@@ -89,7 +89,7 @@ async def resolve_routing_candidates(
         .filter(LLMModel.deleted_at == None)  # noqa: E711
         .filter(LLMModel.is_enabled == True)  # noqa: E712
         .filter(LLMModel.supports_image_generation == False)  # noqa: E712 — cannot chat
-        .filter(LLMModel.model_kind != "decision")
+        .filter(LLMModel.model_kind.notin_(["decision", "agent"]))
         .filter(LLMProvider.deleted_at == None)  # noqa: E711
         .filter(LLMProvider.is_enabled == True)  # noqa: E712
     )
@@ -216,6 +216,13 @@ class RoutingController:
         observation and leaves the current model in place.
         """
         target = self._match(str(model_ref or ""))
+        if target is not None and getattr(target, "model_kind", None) == "agent":
+            agent = self._agent
+            eligible = await assigned_agent_model(
+                agent.db, agent.organization, getattr(agent.head_completion, "user", None), agent.report
+            )
+            if eligible is None or eligible.id != target.id:
+                target = None
         if target is None:
             return {
                 "summary": f"Model '{model_ref}' is not an available routing target; keeping current model.",
@@ -262,7 +269,9 @@ def compute_routing_savings_usd(
     """
     total = 0.0
     for r in records:
-        if not getattr(r, "routed", False):
+        # A dedicated SageMaker endpoint is billed by host uptime. Its zero
+        # per-token rate cannot be counted as realized savings on this call.
+        if not getattr(r, "routed", False) or getattr(r, "provider_type", None) == "sagemaker":
             continue
         baseline_id = getattr(r, "baseline_model_id", None)
         rates = baseline_rates_by_model_id.get(str(baseline_id)) if baseline_id else None
@@ -476,3 +485,36 @@ async def decide_starting_model(
     if small_model is not None and str(target.id) == str(small_model.id):
         return DecisionOutcome(reason="picked_small_model", **base)
     return DecisionOutcome(model=target, **base)
+
+
+async def assigned_agent_model(db, organization, user, report):
+    """Use an adapter only in its focused agent scope, including all training sources."""
+    from app.models.data_source import DataSource
+    from app.models.report_data_source_association import report_data_source_association as attached
+
+    if user is None or report is None:
+        return None
+    focus = getattr(report, "focused_data_source_ids", None)
+    if focus is not None and len(focus) != 1:
+        return None
+    statement = select(DataSource).join(attached, attached.c.data_source_id == DataSource.id).where(
+        attached.c.report_id == report.id, DataSource.organization_id == organization.id,
+        DataSource.deleted_at.is_(None))
+    if focus:
+        statement = statement.where(DataSource.id == focus[0])
+    sources = (await db.scalars(statement.limit(2))).all()
+    if len(sources) != 1 or not sources[0].active_llm_model_id:
+        return None
+    model = await db.scalar(select(LLMModel).join(LLMModel.provider).where(
+        LLMModel.id == sources[0].active_llm_model_id, LLMModel.organization_id == organization.id,
+        LLMProvider.organization_id == organization.id, LLMProvider.is_enabled.is_(True),
+        LLMProvider.deleted_at.is_(None), LLMModel.is_enabled.is_(True), LLMModel.deleted_at.is_(None),
+        LLMModel.model_kind == "agent"))
+    if not model:
+        return None
+    ids = set((model.config or {}).get("training_agent_ids", []))
+    if sources[0].id not in ids:
+        return None
+    from app.ai.tools.implementations.agent_focus_common import accessible_agents
+    visible = {source.id for source in await accessible_agents(db, organization, user)}
+    return model if ids.issubset(visible) else None

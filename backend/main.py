@@ -345,6 +345,8 @@ from app.routes import folders, world
 app.include_router(folders.router, prefix="/api")
 app.include_router(rbac.router, prefix="/api")
 app.include_router(usage_limits.router, prefix="/api")
+from app.routes import model_training
+app.include_router(model_training.router, prefix="/api")
 app.include_router(llm.router, prefix="/api")
 app.include_router(git.router, prefix="/api")
 app.include_router(organization_settings.router, prefix="/api")

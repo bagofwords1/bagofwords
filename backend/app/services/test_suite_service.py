@@ -269,7 +269,7 @@ class TestSuiteService:
             select(LLMModel, LLMProvider)
             .join(LLMModel.provider)
             .where(LLMModel.organization_id == str(organization_id))
-            .where(LLMModel.model_kind != "decision")
+            .where(LLMModel.model_kind.notin_(["decision", "agent"]))
         )
         rows = [
             (model, provider)

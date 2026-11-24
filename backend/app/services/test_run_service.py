@@ -2191,7 +2191,13 @@ class TestRunService:
                         model = None
                 if not model:
                     model = await self.completions.llm_service.get_default_model_for_user(db, organization, current_user)
-                small_model = await self.completions.llm_service.get_default_model(db, organization, current_user, is_small=True)
+                if prompt.model_id:
+                    small_model = await self.completions.llm_service.get_default_model(db, organization, current_user, is_small=True)
+                else:
+                    report = await db.get(Report, str(head.report_id))
+                    model, small_model, _ = await self.completions._resolve_completion_models(
+                        db, organization, current_user, report, None
+                    )
                 if not model:
                     # Cannot start - mark error
                     try:

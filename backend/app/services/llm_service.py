@@ -74,6 +74,8 @@ def _reject_image_model(model) -> None:
     """Image-generation models produce images; they cannot run a chat. Raised
     wherever a model is picked for chat (explicit pick, personal default,
     report/dashboard model, fallback target)."""
+    if getattr(model, "model_kind", "chat") == "agent":
+        raise HTTPException(403, detail="Agent models are selected through the assigned agent")
     if getattr(model, "supports_image_generation", False):
         raise HTTPException(
             status_code=400,
@@ -972,7 +974,7 @@ class LLMService:
             .filter(LLMModel.deleted_at == None)  # noqa: E711
             .filter(LLMModel.is_enabled == True)  # noqa: E712
             .filter(LLMModel.supports_image_generation == False)  # noqa: E712
-            .filter(LLMModel.model_kind != "decision")
+            .filter(LLMModel.model_kind.notin_(["decision", "agent"]))
             .filter(LLMProvider.deleted_at == None)  # noqa: E711
             .filter(LLMProvider.is_enabled == True)  # noqa: E712
         )
@@ -1461,7 +1463,7 @@ class LLMService:
         if is_enabled is not None:
             query = query.filter(LLMModel.is_enabled == is_enabled)
         if kind == "chat":
-            query = query.filter(LLMModel.model_kind != "decision")
+            query = query.filter(LLMModel.model_kind.notin_(["decision", "agent"]))
         elif kind == "decision":
             query = query.filter(LLMModel.model_kind == "decision")
 
@@ -3258,7 +3260,7 @@ class LLMService:
             .filter(LLMModel.deleted_at == None)
             .filter(LLMModel.is_enabled == True)
             .filter(LLMModel.supports_image_generation == False)
-            .filter(LLMModel.model_kind != "decision")
+            .filter(LLMModel.model_kind.notin_(["decision", "agent"]))
             .filter(LLMProvider.deleted_at == None)
             .filter(LLMProvider.is_enabled == True)
         )
@@ -3306,7 +3308,7 @@ class LLMService:
                 .filter(LLMModel.organization_id == organization.id)
                 .filter(getattr(LLMModel, "is_small_default") == True)
                 .filter(LLMModel.is_enabled == True)
-                .filter(LLMModel.model_kind != "decision")
+                .filter(LLMModel.model_kind.notin_(["decision", "agent"]))
             )).scalars().first()
             # .first() so a duplicated small-default flag resolves to one model
             # instead of raising MultipleResultsFound on the hot completion path.
@@ -3323,7 +3325,7 @@ class LLMService:
             .filter(LLMModel.organization_id == organization.id)
             .filter(LLMModel.is_default == True)
             .filter(LLMModel.is_enabled == True)
-            .filter(LLMModel.model_kind != "decision")
+            .filter(LLMModel.model_kind.notin_(["decision", "agent"]))
         )).scalars().first()
         if await _usable(default_model):
             return _out(default_model, "org")
@@ -3340,7 +3342,7 @@ class LLMService:
             .filter(LLMModel.is_enabled == True)
             .filter(LLMModel.deleted_at == None)
             .filter(LLMModel.supports_image_generation == False)
-            .filter(LLMModel.model_kind != "decision")
+            .filter(LLMModel.model_kind.notin_(["decision", "agent"]))
             .filter(LLMProvider.is_enabled == True)
             .filter(LLMProvider.deleted_at == None)
             .order_by(LLMModel.is_restricted.asc(), LLMModel.created_at.asc(), LLMModel.id.asc())
@@ -3394,7 +3396,7 @@ class LLMService:
                     .filter(LLMModel.deleted_at == None)
                     .filter(LLMModel.is_enabled == True)
                     .filter(LLMModel.supports_image_generation == False)
-                    .filter(LLMModel.model_kind != "decision")
+                    .filter(LLMModel.model_kind.notin_(["decision", "agent"]))
                     .filter(LLMProvider.deleted_at == None)
                     .filter(LLMProvider.is_enabled == True)
                 )
@@ -3483,7 +3485,7 @@ class LLMService:
                 .filter(LLMModel.deleted_at == None)
                 .filter(LLMModel.is_enabled == True)
                 .filter(LLMModel.supports_image_generation == False)
-                .filter(LLMModel.model_kind != "decision")
+                .filter(LLMModel.model_kind.notin_(["decision", "agent"]))
                 .filter(LLMProvider.deleted_at == None)
                 .filter(LLMProvider.is_enabled == True)
             )

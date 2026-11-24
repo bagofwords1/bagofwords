@@ -1336,6 +1336,7 @@ import RequestAgentSigninTool from '~/components/tools/RequestAgentSigninTool.vu
 import SetReportAgentsTool from '~/components/tools/SetReportAgentsTool.vue'
 import SearchEvalsTool from '~/components/tools/SearchEvalsTool.vue'
 import CreateEvalTool from '~/components/tools/CreateEvalTool.vue'
+import ModelTrainingCard from '~/components/training/ModelTrainingCard.vue'
 import RunEvalTool from '~/components/tools/RunEvalTool.vue'
 import EditEvalTool from '~/components/tools/EditEvalTool.vue'
 import GetEvalRunTool from '~/components/tools/GetEvalRunTool.vue'
@@ -3796,6 +3797,9 @@ function getToolComponent(toolName: string) {
 			return SearchEvalsTool
 		case 'create_eval':
 			return CreateEvalTool
+		case 'prepare_training_dataset':
+		case 'model_training_run':
+			return ModelTrainingCard
 		case 'run_eval':
 			return RunEvalTool
 		case 'edit_eval':

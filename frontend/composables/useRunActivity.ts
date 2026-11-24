@@ -198,6 +198,8 @@ export const DELIVERABLE_TOOLS = new Set<string>([
   'create_eval',
   'edit_eval',
   'run_eval',
+  'prepare_training_dataset',
+  'model_training_run',
   'create_agent',
   'create_demo_dataset',
   'send_email',
@@ -238,6 +240,7 @@ export function deliverableKey(block: any): string {
   if (!te || !isDeliverableTool(name) || isBlockFailed(block) || te.status !== 'success') return ''
   const rj = te.result_json || {}
   const aj = te.arguments_json || {}
+  if ((name === 'prepare_training_dataset' || name === 'model_training_run') && rj.id) return 'training:' + rj.id
   if (CODE_TOOLS.has(name)) {
     return te.created_widget || te.created_step ? `data:${String(te.created_step_id || block.id)}` : ''
   }

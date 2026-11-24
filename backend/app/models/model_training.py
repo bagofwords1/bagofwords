@@ -1,0 +1,21 @@
+from sqlalchemy import JSON, Column, ForeignKey, String
+
+from app.ee.encryption import EncryptedJSON
+from app.models.base import BaseSchema
+
+
+class ModelTrainingRun(BaseSchema):
+    __tablename__ = "model_training_runs"
+
+    organization_id = Column(String(36), ForeignKey("organizations.id"), nullable=False, index=True)
+    report_id = Column(String(36), ForeignKey("reports.id"), nullable=False, index=True)
+    created_by = Column(String(36), ForeignKey("users.id"), nullable=False)
+    provider_id = Column(String(36), ForeignKey("llm_providers.id"), nullable=False)
+    output_model_id = Column(String(36), ForeignKey("llm_models.id"))
+    name = Column(String, nullable=False)
+    agent_ids = Column(JSON, nullable=False)
+    recipe = Column(JSON, nullable=False)
+    dataset = Column(EncryptedJSON, nullable=False)
+    status = Column(String, nullable=False, default="draft")
+    metrics = Column(JSON, nullable=False, default=dict)
+    failure = Column(String)

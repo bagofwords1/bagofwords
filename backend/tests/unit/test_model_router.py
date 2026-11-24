@@ -241,7 +241,9 @@ def test_savings_ignores_non_routed_and_missing_baseline_records():
     rates = {"base": {"in": 10.0, "out": 30.0}}
     not_routed = _usage(False, "base", 1_000_000, 0, 1.0)
     no_baseline = _usage(True, None, 1_000_000, 0, 1.0)
-    assert compute_routing_savings_usd([not_routed, no_baseline], rates) == 0.0
+    hosted = _usage(True, "base", 1_000_000, 0, 0)
+    hosted.provider_type = "sagemaker"
+    assert compute_routing_savings_usd([not_routed, no_baseline, hosted], rates) == 0.0
 
 
 def test_savings_nets_escalation_overhead_negative_when_actual_exceeds_baseline():

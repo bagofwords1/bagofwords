@@ -323,6 +323,12 @@ class LLMModelBase(BaseModel):
         return v
 
 class LLMModelSchema(LLMModelBase):
+    @field_validator("model_kind", mode="before")
+    @classmethod
+    def _model_kind(cls, value):
+        # Only a completed, deployed training run may create an agent model.
+        return value if value == "agent" else super()._model_kind(value)
+
     id: Optional[str] = None  # Optional for new models
     provider_id: Optional[str] = None  # Optional for new models
     is_preset: bool = False

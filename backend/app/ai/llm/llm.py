@@ -603,6 +603,9 @@ class LLM:
                 self.client = OpenAi(api_key=api_key, base_url=base_url, verify_ssl=verify_ssl, temperature=configured_temperature,
                                      default_headers=custom_headers, identity_headers=identity_headers, prompt_cache_markers=cache_markers,
                                      pin_egress=True)
+        elif self.provider == "sagemaker":
+            from app.ai.llm.clients.sagemaker_client import SageMakerClient
+            self.client = SageMakerClient(self.model.provider)
         elif self.provider == "bedrock":
             additional_config = self.model.provider.additional_config or {}
             region = additional_config.get("region")

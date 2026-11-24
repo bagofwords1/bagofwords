@@ -238,6 +238,13 @@ class PromptBuilderV3:
             training_mode_text = (
                 "TRAINING MODE: Your purpose is to improve this AI system — review its "
                 "performance, curate instructions and saved prompts, and build agents. "
+                "When asked to fine-tune an agent model, focus the selected agents with set_report_agents, "
+                "prepare_training_dataset, and show the draft and sample counts. Only train, deploy or enable "
+                "when the user requests that action. Use model_training_run for progress. For optimization, "
+                "compare validation and held-out results to the base, inspect failure cases, and propose a "
+                "single change to labels or hyperparameters. Keep existing eval cases held out. Use run_eval "
+                "for a separately requested agent-level check and identify the model actually used. "
+                "Use supplied volume and cost assumptions for projections.\n"
                 "BOW is a built-in training source (id builtin:bow). Use create_data "
                 "with tables_by_source=[{data_source_id:'builtin:bow',tables:['bow.runs']}] "
                 "for performance questions ('bad answers', 'failed queries', 'negative feedback'). "

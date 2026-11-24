@@ -540,13 +540,18 @@ class CompletionService:
         # a hard no-op regardless of the org setting, so community installs (or a
         # lapsed license) always run the resolved default — never a routed model.
         from app.ee.license import has_feature
-        if can_route and has_feature("model_routing"):
+        if not report_pinned and getattr(report, "mode", None) != "training" and has_feature("model_routing"):
             try:
                 settings = await organization.get_settings(db)
                 routing_on = bool(getattr(settings.get_config("model_routing"), "value", False))
             except Exception:
                 routing_on = False
             if routing_on:
+                from app.ai.model_router import assigned_agent_model
+                specialist = await assigned_agent_model(db, organization, current_user, report)
+                if specialist:
+                    return specialist, (small_model or baseline), {"routed": True, "baseline_model_id": str(baseline.id)}
+            if routing_on and can_route:
                 try:
                     from app.ai.model_router import resolve_routing_candidates
                     candidates = await resolve_routing_candidates(db, organization, current_user)

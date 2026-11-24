@@ -103,7 +103,7 @@ export function useAdminNav() {
 
   const visibleItems = computed(() =>
     ADMIN_NAV_ITEMS
-      .filter(item => allowed(item.permission, item.feature, item.resourceType))
+      .filter(item => allowed(item.permission, item.feature, item.resourceType) || (item.name === 'models' && useCanAny('manage', 'data_source')))
       .filter(item => !item.superuserOnly || currentUser.value?.is_superuser === true)
       .filter(item => !item.enabledBySetting || appSettings.value?.[item.enabledBySetting]?.enabled === true)
       .map(item => ({
