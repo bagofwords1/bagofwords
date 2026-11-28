@@ -317,7 +317,7 @@ class MsFabricClient(DataSourceClient):
         try:
             if self.company_filtered and (policy, employee, identity) != self._company_reader:
                 raise ValueError("Company reader mismatch")
-            statement, bindings = protect_query(sql, policy, employee, identity=identity, preview_columns=preview_columns)
+            statement, bindings = protect_query(sql, policy, employee, identity=identity, preview_columns=preview_columns, query_values=getattr(self, "_protected_query_values", None))
             with self._session() as conn:
                 cursor = conn.cursor()
                 try:

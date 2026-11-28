@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.exc import StatementError
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List, Optional
@@ -26,6 +26,23 @@ from app.services.entity_service import EntityService
 
 router = APIRouter(prefix="/entities", tags=["entities"])
 service = EntityService()
+
+
+async def _entity_schema(db, entity, user, *, viewer_data=None):
+    from app.services.protected_entity_read import display_code, public_parameter_specs
+    from app.services.viewer_data_policy import entity_has_company_policy
+
+    schema = EntitySchema.model_validate(entity)
+    if entity.protected_read or await entity_has_company_policy(db, entity):
+        schema.code = await display_code(db, entity, user)
+        schema.data = viewer_data if viewer_data is not None else {}
+        schema.snapshot_withheld = viewer_data is None
+        schema.applied_params = None
+        if not schema.code and schema.parameters:
+            schema.parameters = public_parameter_specs(schema.parameters)
+        schema.data_model = None
+        schema.view = None
+    return schema
 
 
 async def _holds_create_entities(db, user, organization, ds_ids: List[str]) -> bool:
@@ -255,7 +272,7 @@ async def create_private_entity(
     entity = await service.create_entity(
         db, payload, current_user, organization, creator_can_publish=can_publish,
     )
-    return EntitySchema.model_validate(entity)
+    return await _entity_schema(db, entity, current_user)
 
 
 @router.post("/preview")
@@ -313,7 +330,7 @@ async def create_global_entity(
             db, str(current_user.id), str(organization.id), "create_entities",
         )
     entity = await service.create_entity(db, payload, current_user, organization)
-    return EntitySchema.model_validate(entity)
+    return await _entity_schema(db, entity, current_user)
 
 
 # No org-level perm gate: entity visibility is derived from data_source
@@ -370,19 +387,29 @@ async def get_entity_counts(
 @router.get("/{entity_id}", response_model=EntitySchema)
 async def get_entity(
     entity_id: str,
+    response: Response,
     db: AsyncSession = Depends(get_async_db),
     current_user: User = Depends(current_user),
     organization: Organization = Depends(get_current_organization),
 ):
+    response.headers["Cache-Control"] = "private, no-store"
     entity = await service.get_entity(db, entity_id, organization, current_user)
     if not entity:
         raise AppError.not_found(ErrorCode.ENTITY_NOT_FOUND, "Entity not found or access denied")
-    schema = EntitySchema.model_validate(entity)
+    schema = await _entity_schema(db, entity, current_user)
     # Withhold the materialized snapshot from non-owners when the entity reads
     # a credential-differentiated source (user_required / RLS): its `data` is
     # one identity's row slice and must not be served to other readers.
     from app.services.viewer_data_policy import entity_data_withheld
-    if await entity_data_withheld(db, entity, current_user):
+    if entity.protected_read:
+        from app.ai.code_execution.query_params import missing_required_inputs
+        from app.schemas.param_schema import parse_param_specs
+        from app.services.dashboard_runs import needs_input_frame
+        missing = missing_required_inputs(parse_param_specs(entity.parameters), {})
+        schema.data = (needs_input_frame(None, missing) if missing else
+                       await service.resolve_entity_data_for_user(db, entity, organization, current_user) or {})
+        schema.snapshot_withheld = False
+    elif await entity_data_withheld(db, entity, current_user):
         schema.data = {}
         schema.snapshot_withheld = True
     return schema
@@ -450,7 +477,7 @@ async def update_entity(
     )
     if not entity:
         raise AppError.not_found(ErrorCode.ENTITY_NOT_FOUND, "Entity not found")
-    return EntitySchema.model_validate(entity)
+    return await _entity_schema(db, entity, current_user)
 
 
 @router.delete("/{entity_id}")
@@ -544,7 +571,7 @@ async def create_entity_from_step(
             data_source_ids_override=(payload.data_source_ids or target_ds_ids or None),
             creator_can_publish=can_publish,
         )
-        return EntitySchema.model_validate(entity)
+        return await _entity_schema(db, entity, current_user)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -553,6 +580,7 @@ async def create_entity_from_step(
 @requires_permission('view_reports', model=Entity)
 async def run_entity(
     entity_id: str,
+    response: Response,
     payload: EntityRunPayload,
     db: AsyncSession = Depends(get_async_db),
     current_user: User = Depends(current_user),
@@ -567,7 +595,11 @@ async def run_entity(
     rewrites the shared snapshot, so it needs only what reading the entity
     needs — the entity visible to the caller and access to its data sources.
     That is the "load a saved query with my values" path for every member."""
-    if payload.params:
+    response.headers["Cache-Control"] = "private, no-store"
+    existing = await service.get_entity(db, entity_id, organization, current_user)
+    protected_viewer_run = bool(existing and existing.protected_read and
+                                not payload.model_fields_set.difference({"params", "force_refresh"}))
+    if payload.params or protected_viewer_run:
         await _require_entity_view_access(db, entity_id, organization, current_user)
     else:
         await _require_entity_run_access(db, entity_id, organization, current_user, payload)
@@ -578,7 +610,7 @@ async def run_entity(
     from app.ai.code_execution.query_params import ParamError
     try:
         entity = await service.run_entity_with_update(db, entity_id, payload, organization, current_user=current_user)
-        return EntitySchema.model_validate(entity)
+        return await _entity_schema(db, entity, current_user, viewer_data=entity.data if entity.protected_read else None)
     except ParamError as e:
         # Bad parameter VALUES (unknown name, identity-locked, required
         # missing, wrong type) are a client error, not a missing entity.
@@ -655,7 +687,7 @@ async def suggest_entity(
 ):
     """User promotes their private entity to suggestion - Private Published -> Suggested"""
     entity = await service.suggest_entity(db, entity_id, current_user, organization)
-    return EntitySchema.model_validate(entity)
+    return await _entity_schema(db, entity, current_user)
 
 
 @router.post("/{entity_id}/withdraw", response_model=EntitySchema)
@@ -668,7 +700,7 @@ async def withdraw_suggestion(
 ):
     """User withdraws their suggestion back to private - Suggested -> Private Published"""
     entity = await service.withdraw_suggestion(db, entity_id, current_user, organization)
-    return EntitySchema.model_validate(entity)
+    return await _entity_schema(db, entity, current_user)
 
 
 @router.post("/{entity_id}/approve", response_model=EntitySchema)
@@ -690,7 +722,7 @@ async def approve_suggestion(
     )
     if not entity:
         raise AppError.not_found(ErrorCode.ENTITY_NOT_FOUND, "Entity not found")
-    return EntitySchema.model_validate(entity)
+    return await _entity_schema(db, entity, current_user)
 
 
 @router.post("/{entity_id}/reject", response_model=EntitySchema)
@@ -712,6 +744,6 @@ async def reject_suggestion(
     )
     if not entity:
         raise AppError.not_found(ErrorCode.ENTITY_NOT_FOUND, "Entity not found")
-    return EntitySchema.model_validate(entity)
+    return await _entity_schema(db, entity, current_user)
 
 

@@ -270,7 +270,7 @@ async def check_visibility(db, artifact: Artifact, user) -> None:
         raise AppError.forbidden()
 
 
-async def open_published(db, ref: str, user, *, live_company_view=False) -> tuple[Artifact, ArtifactRelease]:
+async def open_published(db, ref: str, user, *, live_company_view=False, viewer_layout=False) -> tuple[Artifact, ArtifactRelease]:
     """The dashboard and its live release, or the error `user` should get."""
     from app.services.bow_source_access import assert_read
 
@@ -286,14 +286,20 @@ async def open_published(db, ref: str, user, *, live_company_view=False) -> tupl
     if not editor:
         await check_visibility(db, artifact, user)
     from app.services.dashboard_data import release_has_company_policy
-    if not live_company_view and await release_has_company_policy(db, release):
+    if release.viewer_layout:
+        from app.core.permission_resolver import principal_belongs_to_org
+        if not user or not await principal_belongs_to_org(db, user, str(artifact.organization_id)):
+            raise _not_found()
+        if not (viewer_layout or live_company_view):
+            raise _not_found()
+    elif not live_company_view and await release_has_company_policy(db, release):
         # The release may contain generated prose, charts, or rendered files.
         # Until the full artifact can be rebuilt, withhold it before serialization.
         raise _not_found()
     return artifact, release
 
 
-async def open_draft(db, ref: str, user) -> Artifact:
+async def open_draft(db, ref: str, user, *, verify_layout=False) -> Artifact:
     """The dashboard, for its editors -- and, to read, the organization's
     admin, as main's /r shows an admin every conversation's dashboard (#1400).
     Every draft route is a read; running and editing go through the
@@ -317,7 +323,7 @@ async def open_draft(db, ref: str, user) -> Artifact:
         raise _not_found()
     from app.services.viewer_data_policy import report_has_company_policy
     for report_id in editing:
-        if await report_has_company_policy(db, report_id, artifact.organization_id):
+        if not verify_layout and await report_has_company_policy(db, report_id, artifact.organization_id):
             raise _not_found()
     await assert_read(db, await report_access(db, editing[0]), user)
     return artifact

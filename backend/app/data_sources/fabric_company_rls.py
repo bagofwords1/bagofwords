@@ -102,8 +102,14 @@ for _name in "eq neq gt gte lt lte is and or".split():
 _ALLOWED = {name: set(fields.split()) for name, fields in _FIELDS.items()}
 
 
-def _validate(tree):
+def _validate(tree, query_params=()):
     for node in tree.walk():
+        if isinstance(node, exp.Placeholder) and node.name in query_params:
+            parent = node.parent
+            if (isinstance(parent, (exp.EQ, exp.NEQ, exp.GT, exp.GTE, exp.LT, exp.LTE))
+                    and parent.expression is node and isinstance(parent.this, exp.Column)
+                    and node.find_ancestor(exp.Where)):
+                continue
         fields = _ALLOWED.get(node.key)
         if fields is None or any(k not in fields and v is not None and v != [] and v is not False
                                  for k, v in node.args.items()):
@@ -180,7 +186,7 @@ def preview_projection(schema, rule, employee, identity, checked_column):
     return len(visible), tuple(selected)[:4]
 
 
-def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, identity: Identity | None = None, dialect: str = "fabric", grant_probe: bool = False, preview_columns: tuple[str, ...] | None = None):
+def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, identity: Identity | None = None, dialect: str = "fabric", grant_probe: bool = False, query_values: dict | None = None, preview_columns: tuple[str, ...] | None = None):
     if dialect not in {"fabric", "tsql", "oracle", "postgres"}:
         raise ValueError("Unsupported policy dialect")
     if not employee or not employee.strip():
@@ -195,7 +201,11 @@ def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, iden
         for ident in tree.find_all(exp.Identifier):
             if not ident.quoted:
                 ident.set("this", ident.name.upper() if dialect == "oracle" else ident.name.lower())
-    _validate(tree)
+    supplied = query_values or {}
+    placeholders = list(tree.find_all(exp.Placeholder))
+    if {marker.name for marker in placeholders} != set(supplied):
+        raise ValueError("Protected query parameter mismatch")
+    _validate(tree, supplied)
     rules = {item.table: item for item in policy.tables}
     classified = set()
     filters = []
@@ -223,6 +233,12 @@ def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, iden
         if dialect in {"fabric", "tsql"}:
             return exp.Parameter(this=exp.Var(this=name))
         return exp.Placeholder(this=name)
+
+    for marker in placeholders:
+        value = supplied[marker.name]
+        if value is not None and not isinstance(value, (str, int, float, bool)):
+            raise ValueError("Unsupported protected parameter")
+        marker.replace(bind(value))
 
     def exact(value):
         if dialect in {"fabric", "tsql"}:
@@ -289,23 +305,66 @@ def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, iden
     return statement, values
 
 
-def shared_query_code(code, clients):
-    """Rebuild a supported saved report read using only a protected client and physical columns.
+def _viewer_projection(node):
+    if isinstance(node, (exp.Column, exp.Star)):
+        return True
+    value = node.this if isinstance(node, exp.Alias) else node
+    if not isinstance(value, (exp.Sum, exp.Avg, exp.Min, exp.Max, exp.Count)):
+        return False
+    operand = value.this
+    if not isinstance(operand, exp.Column) and not (isinstance(value, exp.Count) and isinstance(operand, exp.Star)):
+        return False
+    # Labels in shared objects must not carry literals baked into an author's code.
+    aliases = {value.key, f"{value.key}_{operand.name}".lower()}
+    return not isinstance(node, exp.Alias) or node.alias.lower() in aliases
 
-    Replaying arbitrary Python would let baked-in values from an earlier author run
-    survive even if every new SQL statement had the right employee binding.
-    """
+
+def _diagnostic_print(node, frame):
+    """Recognize the coder's optional debug logging. No log expression is replayed."""
+    import ast
+    match node:
+        case ast.Expr(value=ast.Call(func=ast.Name(id="print"), args=args, keywords=[])):
+            for arg in args:
+                match arg:
+                    case ast.Constant():
+                        continue
+                    case ast.Attribute(value=ast.Name(id=name), attr="shape" | "columns") if name == frame:
+                        continue
+                    case ast.Call(func=ast.Attribute(value=ast.Name(id=name), attr="head"), args=[], keywords=[]) if name == frame:
+                        continue
+                    case ast.Call(func=ast.Name(id="list"), args=[ast.Attribute(value=ast.Name(id=name), attr="columns")], keywords=[]) if name == frame:
+                        continue
+                    case _:
+                        return False
+            return True
+    return False
+
+
+def saved_read(code, clients, *, connection_id=None, parameter_names=()):
+    """Extract a direct protected read. No byte of the author's Python runs."""
     import ast
 
     message = "This report needs a live company-filtered table query"
     try:
-        module = ast.parse(code)
-        match module.body:
-            case [ast.FunctionDef(name="generate_df", body=[ast.Return(value=ast.Call(
-                    func=ast.Attribute(value=ast.Subscript(value=ast.Name(id="ds_clients"),
-                                                           slice=ast.Constant(value=key)),
-                                       attr="execute_query"),
-                    args=[ast.Constant(value=sql)], keywords=[]))])]:
+        match ast.parse(code).body:
+            case [ast.FunctionDef(name="generate_df", body=body)]:
+                pass
+            case _:
+                raise ValueError(message)
+        if len(body) >= 2 and isinstance(body[-1], ast.Return) and isinstance(body[-1].value, ast.Name):
+            frame = body[-1].value.id
+            body = [node for node in body if not _diagnostic_print(node, frame)]
+        match body:
+            case [ast.Return(value=call)]:
+                pass
+            case [ast.Assign(targets=[ast.Name(id=target)], value=call), ast.Return(value=ast.Name(id=returned))] if target == returned:
+                pass
+            case _:
+                raise ValueError(message)
+        match call:
+            case ast.Call(func=ast.Attribute(value=ast.Subscript(value=ast.Name(id="ds_clients"),
+                              slice=ast.Constant(value=key)), attr="execute_query"),
+                          args=[ast.Constant(value=sql)], keywords=[]):
                 pass
             case _:
                 raise ValueError(message)
@@ -313,21 +372,29 @@ def shared_query_code(code, clients):
             raise ValueError(message)
         if getattr(clients.get(key), "company_filtered", False) is not True:
             raise ValueError(message)
+        if connection_id is not None and (not connection_id or connection_id != getattr(clients[key], "_bow_connection_id", None)):
+            raise ValueError(message)
         dialect = getattr(clients[key], "policy_dialect", "fabric")
         trees = sqlglot.parse(sql, read=dialect)
         if len(trees) != 1 or not isinstance(trees[0], exp.Select):
             raise ValueError(message)
         tree = trees[0]
-        # Only physical source fields can provide output values and headings.
-        # Limit projections to the ordinary saved table view until other
-        # visualizations have a verified way to regenerate their labels.
-        if (set(k for k, v in tree.args.items() if v) - {"expressions", "from", "where", "order", "limit"}
+        # Only physical fields and aggregates over the viewer relation supply output.
+        if (set(k for k, v in tree.args.items() if v) - {"expressions", "from", "where", "order", "limit", "group", "distinct"}
                 or len(list(tree.find_all(exp.Select))) != 1
                 or len(list(tree.find_all(exp.Table))) != 1
-                or not all(isinstance(col, (exp.Column, exp.Star)) for col in tree.expressions)):
+                or not all(_viewer_projection(col) for col in tree.expressions)):
             raise ValueError(message)
-        _validate(tree)
-        checked = tree.sql(dialect=dialect, identify=True, comments=False, unsupported_level=ErrorLevel.RAISE)
-        return f"def generate_df(ds_clients, excel_files):\n    return ds_clients[{key!r}].execute_query({checked!r})"
+        if {marker.name for marker in tree.find_all(exp.Placeholder)} != set(parameter_names):
+            raise ValueError(message)
+        _validate(tree, parameter_names)
+        return clients[key], sql
     except Exception:
         raise ValueError(message) from None
+
+
+def shared_query_code(code, clients):
+    """Rebuild approved execution without carrying Python from an earlier user."""
+    client, sql = saved_read(code, clients)
+    key = next(key for key, value in clients.items() if value is client)
+    return f"def generate_df(ds_clients, excel_files):\n    return ds_clients[{key!r}].execute_query({sql!r})"

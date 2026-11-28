@@ -967,7 +967,12 @@ class QueryService:
             code = step.code
             if company_filtered:
                 from app.data_sources.fabric_company_rls import shared_query_code
-                code = shared_query_code(code, ds_clients)
+                from app.services.protected_dashboard import entity_reference
+                ref = entity_reference(code)
+                if ref and ref in getattr(loadables, "protected_entities", {}):
+                    code = f"def generate_df(ds_clients, excel_files):\n    return load_entity({ref!r})"
+                else:
+                    code = shared_query_code(code, ds_clients)
             exec_df, execution_log, _ = await executor.execute_code_async(
                 code=code,
                 ds_clients=ds_clients,

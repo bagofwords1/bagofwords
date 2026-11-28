@@ -91,7 +91,7 @@ async def run_identity(db, artifact: Artifact, release: ArtifactRelease, caller,
     from app.services.viewer_data_policy import _any_rls_relation
 
     identity = artifact.shared_run_identity if artifact.shared_run_identity in ("viewer", "creator") else "viewer"
-    if release.bow_source_access:
+    if release.bow_source_access or getattr(release, "viewer_layout", None):
         identity = "viewer"
     if identity == "creator" and await _any_rls_relation(db, await release_run_data_source_ids(db, release)):
         identity = "viewer"
