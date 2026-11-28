@@ -204,7 +204,7 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("kubernetes_client", "KubernetesClient", f"{_JSON}, kubernetes_client.py:1401"),
     _refused("monday_client", "MondayClient", f"{_JSON}, monday_client.py:680"),
     _refused("netapp_ontap_client", "NetAppOntapClient", f"{_JSON}, netapp_ontap_client.py:374"),
-    _refused("servicenow_client", "ServiceNowClient", f"{_JSON}, servicenow_client.py:614"),
+    _refused("servicenow_client", "ServiceNowClient", f"{_JSON}, servicenow_client.py:616"),
     _refused("graph_list_client", "SharepointListsClient", f"{_JSON}, graph_list_client.py:350"),
     _refused("sharepoint_onprem_lists_client", "SharepointOnpremListsClient",
              f"{_JSON}, sharepoint_onprem_lists_client.py:755"),
@@ -251,8 +251,8 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("documentum_client", "DocumentumClient", f"{_FILE}, documentum_client.py:629"),
     _refused("sharepoint_onprem_client", "SharepointOnpremClient", f"{_FILE}, sharepoint_onprem_client.py:359"),
     _refused("kms_lighthouse_client", "KmsLighthouseClient", f"{_FILE}, kms_lighthouse_client.py:2657"),
-    _refused("confluence_dc_client", "ConfluenceDcClient", f"{_FILE}, confluence_dc_client.py:587"),
-    _refused("jira_dc_client", "JiraDcClient", f"{_JSON}, jira_dc_client.py:617"),
+    _refused("confluence_dc_client", "ConfluenceDcClient", f"{_FILE}, confluence_dc_client.py:589"),
+    _refused("jira_dc_client", "JiraDcClient", f"{_JSON}, jira_dc_client.py:619"),
     _refused("qlik_sense_client", "QlikSenseClient", f"{_ID} (app), qlik_sense_client.py:559"),
     _refused("qlik_sense_onprem_client", "QlikSenseOnPremClient",
              f"{_ID} (app), the Engine query it shares with the cloud client, _qix_catalog.py:1158"),
@@ -356,7 +356,7 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
     _exempt("monday_client", "MondayClient",
             f"{_SPEC}: one fixed GraphQL query, spec values as variables, monday_client.py:840"),
     _exempt("netapp_ontap_client", "NetAppOntapClient", f"{_SPEC}: GETs only, netapp_ontap_client.py:665"),
-    _exempt("servicenow_client", "ServiceNowClient", f"{_SPEC}: GETs only, servicenow_client.py:279"),
+    _exempt("servicenow_client", "ServiceNowClient", f"{_SPEC}: GETs only, servicenow_client.py:281"),
     _exempt("graph_list_client", "SharepointListsClient", f"{_SPEC}: GETs only, graph_list_client.py:427"),
     # SharePoint Server lists: the spec's filter and sort are evaluated in the
     # client over rows it read; the server gets no filter text.
@@ -406,13 +406,13 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
     _exempt("sharepoint_onprem_client", "SharepointOnpremClient",
             f"{_SPEC}: file id read over bounded read-only HTTP, sharepoint_onprem_client.py:155"),
     _exempt("kms_lighthouse_client", "KmsLighthouseClient", f"{_SPEC}: item id read by GET, kms_lighthouse_client.py:2174"),
-    # Confluence and Jira Data Center: every request is one GET (_atlassian_dc_http.py:222).
+    # Confluence and Jira Data Center: every request is one GET (_atlassian_dc_http.py:234).
     _exempt("confluence_dc_client", "ConfluenceDcClient",
-            f"{_SPEC}: page id read by GET (confluence_dc_client.py:587), "
-            "every request one GET, _atlassian_dc_http.py:222"),
+            f"{_SPEC}: page id read by GET (confluence_dc_client.py:589), "
+            "every request one GET, _atlassian_dc_http.py:234"),
     _exempt("jira_dc_client", "JiraDcClient",
-            f"{_SPEC}: table spec mapped to GETs, JQL only to the search read API (jira_dc_client.py:569), "
-            "jira_dc_client.py:617, every request one GET, _atlassian_dc_http.py:222"),
+            f"{_SPEC}: table spec mapped to GETs, JQL only to the search read API (jira_dc_client.py:571), "
+            "jira_dc_client.py:619, every request one GET, _atlassian_dc_http.py:234"),
     # No text statement at all.
     _exempt("browser_client", "BrowserClient", "keyword-only API: execute_query(self, **kwargs), browser_client.py:79"),
     _exempt("tool_provider_base", "ToolProviderClient", "no execute_query text: defines none, tool_provider_base.py:9"),
