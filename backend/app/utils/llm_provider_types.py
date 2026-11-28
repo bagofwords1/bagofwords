@@ -7,7 +7,8 @@ from typing import Optional
 LITELLM_PROVIDER_TYPE = "litellm"
 # Bookkeeping kept in a LiteLLM provider's additional_config; never sent to a client.
 LITELLM_SEEN_KEY = "litellm_seen_model_ids"
-LITELLM_INTERNAL_CONFIG_KEYS = (LITELLM_SEEN_KEY,)
+LITELLM_MISSING_STREAK_KEY = "litellm_missing_streak"
+LITELLM_INTERNAL_CONFIG_KEYS = (LITELLM_SEEN_KEY, LITELLM_MISSING_STREAK_KEY)
 OPENAI_COMPATIBLE_PROVIDER_TYPES: tuple[str, ...] = ("custom", LITELLM_PROVIDER_TYPE)
 
 

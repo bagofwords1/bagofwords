@@ -23,6 +23,7 @@ from app.schemas.llm_schema import (
     LLMModelCreate,
     LLMModelUpdate,
     LLMModelSchemaWithProvider,
+    LiteLLMAutoSyncSettings,
     LiteLLMDiscoverRequest,
     LiteLLMDiscoverResponse,
     LiteLLMSyncRequest,
@@ -248,6 +249,20 @@ async def sync_litellm_models(
     """Re-read a LiteLLM provider's proxy: refresh its models' facts, add the
     named models, remove the named models that left the proxy. Org LLM admins only."""
     return await litellm_sync_service.sync(db, organization, current_user, provider_id, body)
+
+
+@router.put("/llm/providers/{provider_id}/litellm/auto_sync", response_model=LLMProviderSchema)
+@requires_permission('manage_llm')
+async def set_litellm_auto_sync(
+    provider_id: str,
+    body: LiteLLMAutoSyncSettings,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization)
+):
+    """Switch a LiteLLM provider's automatic sync, and whether it adds new
+    models and removes models that left the proxy. Org LLM admins only."""
+    return await litellm_sync_service.set_auto_sync(db, organization, current_user, provider_id, body)
 
 
 @router.delete("/llm/providers/{provider_id}")

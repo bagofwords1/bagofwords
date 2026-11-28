@@ -353,6 +353,12 @@ class LLMService:
             k for k in set(before_config) | set(after_config) if before_config.get(k) != after_config.get(k)
         )
         secret_changed = before_secret != (provider.api_key, provider.api_secret)
+        auto_sync_disabled = False
+        if as_manager and (moved or secret_changed) and provider.provider_type == LITELLM_PROVIDER_TYPE:
+            # Automatic sync imports models and prices, which a manager may not
+            # do; it stays off until an admin approves the new proxy or key.
+            from app.services.litellm_sync_service import disable_auto_sync
+            auto_sync_disabled = disable_auto_sync(provider)
 
         db.add(provider)
         try:
@@ -382,7 +388,8 @@ class LLMService:
                          # "key_rotated", not "credentials_*": the audit
                          # sanitizer blanks any credential-named key.
                          "key_rotated": bool(secret_changed),
-                         "settings_changed": changed_settings},
+                         "settings_changed": changed_settings,
+                         **({"litellm_auto_sync_disabled": True} if auto_sync_disabled else {})},
             )
         except Exception:
             pass

@@ -20,6 +20,7 @@ from app.models.llm_model import LLMModel
 from app.models.llm_provider import LLMProvider
 from app.models.organization import Organization
 from app.schemas.llm_schema import (
+    LiteLLMAutoSyncSettings,
     LiteLLMDiscoveredModel,
     LiteLLMDiscoverRequest,
     LiteLLMDiscoverResponse,
@@ -28,13 +29,29 @@ from app.schemas.llm_schema import (
 )
 from app.services.llm_service import LLMService
 from app.settings.logging_config import get_logger
-from app.utils.llm_provider_types import LITELLM_PROVIDER_TYPE, LITELLM_SEEN_KEY
+from app.utils.llm_provider_types import LITELLM_MISSING_STREAK_KEY, LITELLM_PROVIDER_TYPE, LITELLM_SEEN_KEY
 
 logger = get_logger(__name__)
 
 SEEN_KEY = LITELLM_SEEN_KEY
 SERVER_OWNED_CONFIG_PREFIX = "litellm_"
 AUTO_SYNC_ACTOR = "litellm_auto_sync"
+AUTO_SYNC_KEY = "litellm_auto_sync"
+AUTO_ADD_KEY = "litellm_auto_add"
+AUTO_PRUNE_KEY = "litellm_auto_prune"
+STATUS_KEY = "litellm_sync_status"
+MISSING_STREAK_KEY = LITELLM_MISSING_STREAK_KEY
+
+
+def disable_auto_sync(provider: LLMProvider) -> bool:
+    """Switch automatic sync, add and prune off. True when something was on."""
+    config = dict(provider.additional_config or {})
+    was_on = any(config.get(k) for k in (AUTO_SYNC_KEY, AUTO_ADD_KEY, AUTO_PRUNE_KEY))
+    if was_on or MISSING_STREAK_KEY in config:
+        config.update({AUTO_SYNC_KEY: False, AUTO_ADD_KEY: False, AUTO_PRUNE_KEY: False})
+        config.pop(MISSING_STREAK_KEY, None)
+        provider.additional_config = config
+    return was_on
 
 _ERROR_CODES = {
     "unauthorized": ErrorCode.LLM_LITELLM_UNAUTHORIZED,
@@ -204,6 +221,31 @@ class LiteLLMSyncService:
             add_model_ids=request.add_model_ids, remove_model_ids=request.remove_model_ids,
             actor_user_id=str(current_user.id),
         )
+
+    async def set_auto_sync(self, db: AsyncSession, organization: Organization, current_user, provider_id: str,
+                            settings: LiteLLMAutoSyncSettings) -> LLMProvider:
+        provider = await self._llm._get_live_provider(db, organization, provider_id)
+        self._require_litellm(provider)
+        if settings.auto_sync:
+            provider.additional_config = {
+                **(provider.additional_config or {}),
+                AUTO_SYNC_KEY: True, AUTO_ADD_KEY: settings.auto_add, AUTO_PRUNE_KEY: settings.auto_prune,
+            }
+        else:
+            disable_auto_sync(provider)
+        db.add(provider)
+        await db.commit()
+        await db.refresh(provider)
+        try:
+            await audit_service.log(
+                db=db, organization_id=str(organization.id), action="llm_provider.litellm_auto_sync_updated",
+                user_id=str(current_user.id), resource_type="llm_provider", resource_id=str(provider.id),
+                details={"name": provider.name, "auto_sync": settings.auto_sync,
+                         "auto_add": settings.auto_add, "auto_prune": settings.auto_prune},
+            )
+        except Exception:
+            pass
+        return provider
 
     @staticmethod
     def _refresh(db: AsyncSession, model: LLMModel, d: DiscoveredModel) -> None:

@@ -171,6 +171,19 @@ class LiteLLMSyncRequest(BaseModel):
     remove_model_ids: List[str] = Field(default_factory=list, max_length=2000)
 
 
+class LiteLLMAutoSyncSettings(BaseModel):
+    """Adding and removing models by itself only makes sense while the sync runs."""
+    auto_sync: bool
+    auto_add: bool = False
+    auto_prune: bool = False
+
+    @model_validator(mode="after")
+    def _add_and_prune_need_sync(self):
+        if not self.auto_sync and (self.auto_add or self.auto_prune):
+            raise ValueError("auto_add and auto_prune need auto_sync")
+        return self
+
+
 class LiteLLMSyncResponse(BaseModel):
     source: str
     added: List[str]
