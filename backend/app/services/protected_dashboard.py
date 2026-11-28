@@ -180,7 +180,7 @@ async def query_rows(db, artifact, release, reader, *, query_id=None, values=Non
     from app.models.organization import Organization
     from app.services.dashboard_runs import release_data_sources, run_identity, needs_input_frame
     from app.services.entity_service import EntityService
-    from app.services.protected_entity_read import resolve_read, execute_read
+    from app.services.protected_entity_read import ProtectedReadUnavailable, resolve_read, execute_read
     from app.ai.code_execution.query_params import ParamError, missing_required_inputs, resolve_param_values
     from app.services.query_service import QueryService
     from app.data_sources.query_tag import query_tag_defaults
@@ -207,6 +207,21 @@ async def query_rows(db, artifact, release, reader, *, query_id=None, values=Non
             raise dashboard_data.not_found()
         visiting.add(qid)
         recipe = recipes[qid]
+        try:
+            result = await evaluate(qid, recipe)
+        except ProtectedReadUnavailable:
+            # No field names, option declarations or previous rows leave a withheld query.
+            result = {"id": qid, "title": "", "parameters": [], "visualizations": [],
+                      "default_step_id": recipe["step"], "default_step": {
+                          "id": recipe["step"], "title": "", "type": "table", "status": "error",
+                          "data": {"columns": [], "rows": []}, "data_model": {},
+                          "snapshot_withheld": True, "applied_params": {}}}
+        finally:
+            visiting.remove(qid)
+        results[qid] = result
+        return result
+
+    async def evaluate(qid, recipe):
         specs = [ParamSpec.model_validate(p) for p in recipe["params"]]
         supplied = (values or {}) if qid == query_id else {}
         missing = missing_required_inputs(specs, supplied)
@@ -220,7 +235,7 @@ async def query_rows(db, artifact, release, reader, *, query_id=None, values=Non
                 grid = options_result["default_step"]["data"]
                 visible = {c["field"] for c in grid.get("columns", [])}
                 if any(c and c not in visible for c in (options.value_column, options.label_column)):
-                    raise dashboard_data.not_found()
+                    raise ProtectedReadUnavailable()
                 if spec.strict_options and spec.name in supplied:
                     allowed = [row[options.value_column] for row in grid["rows"]]
                     if supplied[spec.name] not in allowed:
@@ -233,6 +248,8 @@ async def query_rows(db, artifact, release, reader, *, query_id=None, values=Non
             resolved = resolve_param_values(specs, supplied, identity)
             if recipe.get("upstream"):
                 source = await run(recipe["upstream"])
+                if source["default_step"]["snapshot_withheld"]:
+                    raise ProtectedReadUnavailable()
                 data = source["default_step"]["data"]
             elif recipe.get("entity"):
                 service = EntityService()
@@ -257,17 +274,14 @@ async def query_rows(db, artifact, release, reader, *, query_id=None, values=Non
             fields = chart["fields"]
             if not missing and any(c not in visible for field in fields.values()
                                    for c in (field if isinstance(field, list) else [field])):
-                raise dashboard_data.not_found()
+                raise ProtectedReadUnavailable()
             view = {"type": chart["kind"], **fields} if not missing else {"type": "table"}
             visualizations.append({"id": chart["viz"], "title": "", "view": {"type": view["type"], "view": view}})
-        result = {"id": qid, "title": "", "parameters": public_params, "visualizations": visualizations,
+        return {"id": qid, "title": "", "parameters": public_params, "visualizations": visualizations,
                   "default_step_id": recipe["step"], "default_step": {
                       "id": recipe["step"], "title": "", "type": "table", "status": "success", "data": data,
                       "data_model": {}, "snapshot_withheld": False,
                       "applied_params": {k: v for k, v in resolved.items() if k in supplied}}}
-        visiting.remove(qid)
-        results[qid] = result
-        return result
     try:
         return [await run(qid) for qid in ([str(query_id)] if query_id is not None else recipes)]
     except ValueError:

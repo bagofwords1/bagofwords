@@ -154,7 +154,7 @@ def _exact_text(value, dialect):
     return exp.Collate(this=terminated, expression=exp.Var(this="Latin1_General_100_BIN2_UTF8" if dialect == "fabric" else "Latin1_General_100_BIN2"))
 
 
-def _native_guid_match(rule, key, allowed, bind, dialect):
+def _native_guid_match(table_name, key, allowed, bind, dialect):
     # Only native GUIDs have case-insensitive identity. Check the live column
     # type in this statement so changing a GUID key to text restores exact matching.
     guids = [value.upper() for value in allowed if re.fullmatch(
@@ -162,10 +162,10 @@ def _native_guid_match(rule, key, allowed, bind, dialect):
     )]
     if not guids:
         return None
-    schema, table = rule.table.split(".")
+    schema, table = table_name.split(".")
     metadata = exp.select(exp.Literal.number(1)).from_("INFORMATION_SCHEMA.COLUMNS")
     for field, value in (("TABLE_SCHEMA", schema), ("TABLE_NAME", table),
-                         ("COLUMN_NAME", rule.company_column), ("DATA_TYPE", "uniqueidentifier")):
+                         ("COLUMN_NAME", key.name), ("DATA_TYPE", "uniqueidentifier")):
         name = _exact_text(exp.column(field), dialect)
         metadata = metadata.where(name.eq(_exact_text(exp.Literal.string(value), dialect)))
     canonical_key = _exact_text(exp.Upper(this=key.copy()), dialect)
@@ -248,18 +248,24 @@ def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, iden
         # Binary comparison is independent of Oracle session NLS settings.
         return exp.Anonymous(this="UTL_RAW.CAST_TO_RAW", expressions=[value])
 
+    def match_values(table, key, allowed):
+        if not allowed:
+            return exp.Literal.number(1).eq(exp.Literal.number(0))
+        expressions = [exact(bind(value)) for value in allowed]
+        matches = exact(key.copy()).isin(*expressions) if len(expressions) > 1 else exact(key.copy()).eq(expressions[0])
+        if dialect in {"fabric", "tsql"}:
+            guid_match = _native_guid_match(table, key, allowed, bind, dialect)
+            if guid_match is not None:
+                matches = exp.or_(matches, guid_match)
+        return matches
+
     for ref, rule in filters:
         key = exp.column(rule.company_column, table="r", quoted=True)
         if rule.row_attribute:
             allowed = resolve_source(rule.row_attribute, identity) if identity else []
             if len(allowed) > 256:
                 raise ValueError("Too many policy values")
-            predicate = (exact(key).isin(*[exact(bind(v)) for v in allowed])
-                         if allowed else exp.EQ(this=exp.Literal.number(1), expression=exp.Literal.number(0)))
-            if dialect in {"fabric", "tsql"}:
-                guid_match = _native_guid_match(rule, key, allowed, bind, dialect)
-                if guid_match is not None:
-                    predicate = exp.or_(predicate, guid_match)
+            predicate = match_values(rule.table, key, allowed)
         else:
             grants = exp.to_table(policy.grants_table).as_("g")
             principals = ([employee] if policy.grant_principal == "user.email" else
@@ -267,16 +273,11 @@ def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, iden
             principals = list(dict.fromkeys(value for value in principals if value and value.strip()))
             if len(principals) > 256:
                 raise ValueError("Too many grant principal values")
-            principal_key = exact(exp.column(policy.employee_column, table="g", quoted=True))
-            if len(principals) == 1:
-                matches = principal_key.eq(exact(bind(principals[0])))
-            elif principals:
-                matches = principal_key.isin(*[exact(bind(value)) for value in principals])
-            else:
-                matches = exp.Literal.number(1).eq(exp.Literal.number(0))
+            principal_key = exp.column(policy.employee_column, table="g", quoted=True)
+            matches = match_values(policy.grants_table, principal_key, principals)
             if policy.source_column:
-                type_key = exact(exp.column(policy.source_column, table="g", quoted=True))
-                matches = exp.and_(matches, type_key.eq(exact(bind(rule.source))))
+                source_key = exp.column(policy.source_column, table="g", quoted=True)
+                matches = exp.and_(matches, match_values(policy.grants_table, source_key, [rule.source]))
             if not grant_probe:
                 granted = exp.column(policy.company_column, table="g", quoted=True)
                 same_company = exp.and_(granted.copy().eq(key.copy()), exact(granted).eq(exact(key)))

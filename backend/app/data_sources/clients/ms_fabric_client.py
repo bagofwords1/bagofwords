@@ -294,10 +294,7 @@ class MsFabricClient(DataSourceClient):
 
     def has_company_grant(self, rule):
         from app.data_sources.fabric_company_rls import protect_query
-        from app.data_sources.fast.rls import resolve_source
         policy, employee, identity = self._company_reader
-        if rule.row_attribute:
-            return bool(resolve_source(rule.row_attribute, identity))
         statement, bindings = protect_query(f"SELECT * FROM {rule.table}", policy, employee,
             identity=identity, dialect=getattr(self, "policy_dialect", "fabric"), grant_probe=True)
         with self._session() as conn:

@@ -5,7 +5,7 @@ import os
 
 import pytest
 
-from app.data_sources.fabric_company_rls import CompanyPolicy
+from app.data_sources.fabric_company_rls import CompanyPolicy, protect_query
 from app.data_sources.fast.rls import Identity
 
 
@@ -94,4 +94,45 @@ def test_committed_entitlement_revocation(kind):
     finally:
         with operator.connect() as conn:
             conn.execute(text(f"INSERT INTO {grants} VALUES (:viewer, '101', 'sales')"), {"viewer": "one@example.com"})
+            conn.commit()
+
+
+@pytest.mark.parametrize("column_type", ["uniqueidentifier", "varchar(36)"])
+def test_native_guid_grant_principal_matches_only_its_owner(column_type):
+    """A GUID has native identity semantics, while a text principal remains case-sensitive."""
+    from uuid import uuid4
+    from sqlalchemy import text
+    from app.schemas.data_source_registry import resolve_client_class
+
+    config = os.getenv("BOW_ACCESS_MSSQL")
+    if not config or os.getenv("BOW_ACCESS_MUTABLE_FIXTURE") != "1":
+        pytest.skip("Requires disposable SQL Server")
+    client = resolve_client_class("MSSQL")(**json.loads(config))
+    table = os.environ["BOW_ACCESS_MSSQL_TABLE"]
+    grants = f"{table.split('.')[0]}.access_{uuid4().hex}"
+    guid = "abcd2345-0078-406b-b313-a7614a4e86eb"
+    with client.connect() as conn:
+        conn.execute(text(f"CREATE TABLE {grants} (principal {column_type}, company varchar(20))"))
+        conn.execute(text(f"INSERT INTO {grants} VALUES (:principal, '101')"), {"principal": guid.upper()})
+        conn.commit()
+    try:
+        policy = CompanyPolicy.model_validate(dict(
+            grants_table=grants, employee_column="principal", company_column="company",
+            grant_principal="custom.keys", tables=[dict(table=table, company_column="company")],
+        ))
+        for values, match in (([guid], column_type == "uniqueidentifier"), ([guid.upper()], True),
+                              ([str(uuid4()), guid], column_type == "uniqueidentifier"), ([str(uuid4())], False)):
+            reader = resolve_client_class("MSSQL")(**json.loads(config))
+            identity = Identity(user_id="test", custom_attributes={"keys": values})
+            reader.bind_company_reader(policy, "reader", identity)
+            assert reader.has_company_grant(policy.tables[0]) is match
+            query = f"SELECT company FROM {table}"
+            assert reader.execute_query(query).values.tolist() == ([["101"]] if match else [])
+            # Exercise the Fabric compiler's UTF-8 collation on the same T-SQL engine.
+            statement, params = protect_query(query, policy, "reader", identity=identity, dialect="fabric")
+            with client.connect() as conn:
+                assert conn.exec_driver_sql(statement, params).scalars().all() == (["101"] if match else [])
+    finally:
+        with client.connect() as conn:
+            conn.execute(text(f"DROP TABLE {grants}"))
             conn.commit()

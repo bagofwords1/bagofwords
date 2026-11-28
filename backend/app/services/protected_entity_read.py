@@ -6,6 +6,10 @@ from app.ai.code_execution.query_params import ParamError
 from app.data_sources.fabric_company_rls import saved_read
 
 
+class ProtectedReadUnavailable(ParamError):
+    """A verified source could not return a result for this reader."""
+
+
 async def resolve_read(db, sources, user, code, *, pinned=None, parameter_names=(), declarations=None):
     from app.services.data_source_service import DataSourceService
     from app.core.permission_resolver import user_can_access_data_source
@@ -91,7 +95,7 @@ async def execute_read(client, sql, values=None):
         frame, _, _ = await executor.execute_code_async(code=code, ds_clients={"source": client}, excel_files=[])
     except Exception:
         # Driver diagnostics may contain private relation names or parameter values.
-        raise ParamError("The protected query could not be run for this viewer.") from None
+        raise ProtectedReadUnavailable("The protected query could not be run for this viewer.") from None
     return executor.format_df_for_widget(frame)
 
 

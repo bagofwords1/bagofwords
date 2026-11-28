@@ -74,3 +74,34 @@ async def test_required_dashboard_input_does_not_replay_saved_rows(monkeypatch):
     result, = await dashboards.query_rows(db, object(), release, reader, query_id="q")
     assert result["default_step"]["data"]["rows"] == []
     assert result["default_step"]["data"]["info"]["needs_input"] == ["minimum"]
+
+
+@pytest.mark.asyncio
+async def test_hidden_chart_does_not_hide_independent_queries(monkeypatch):
+    from app.services import dashboard_runs
+    from app.services.entity_service import EntityService
+    from app.services.query_service import QueryService
+
+    reader = SimpleNamespace(id="reader")
+    binding = {"connection_id": "conn"}
+    entity = SimpleNamespace(deleted_at=None, status="published", protected_read=binding)
+    db = SimpleNamespace(get=AsyncMock(return_value=SimpleNamespace(id="org")))
+    monkeypatch.setattr(dashboard_runs, "run_identity", AsyncMock(return_value=("viewer", reader)))
+    monkeypatch.setattr(dashboard_runs, "release_data_sources", AsyncMock(return_value=[]))
+    monkeypatch.setattr(QueryService, "_resolve_identity_for", AsyncMock(return_value=None))
+    monkeypatch.setattr(EntityService, "get_entity", AsyncMock(return_value=entity))
+    grid = {"columns": [{"field": "count"}], "rows": [{"count": 12}]}
+    monkeypatch.setattr(EntityService, "run_entity_for_user", AsyncMock(return_value={"data": grid}))
+    recipe = {"step": "s", "entity": "e", "binding": binding, "params": []}
+    release = SimpleNamespace(organization_id="org", viewer_layout={
+        "queries": {"restricted": recipe, "dependent": {"step": "d", "upstream": "restricted", "params": []},
+                    "independent": recipe},
+        "charts": [{"query": "restricted", "viz": "a", "kind": "bar_chart", "fields": {"y": "salary"}},
+                   {"query": "independent", "viz": "b", "kind": "table", "fields": {}}],
+    })
+    rows = await dashboards.query_rows(db, object(), release, reader)
+    assert "salary" not in str(rows)
+    steps = {row["id"]: row["default_step"] for row in rows}
+    for key in ("restricted", "dependent"):
+        assert steps[key]["snapshot_withheld"] and steps[key]["data"]["rows"] == []
+    assert steps["independent"]["data"] == grid

@@ -391,3 +391,87 @@ def test_protected_agent_schema_excludes_cached_values_and_uncategorized_tables(
             assert "company_id" in rendered and "PRIVATE_OLD_SAMPLE" not in rendered
 
     asyncio.run(render())
+
+
+def test_live_cls_keeps_independent_chart_and_export_available(
+        corpus, corpus_rows, test_client, create_data_source):
+    import os
+
+    if not os.getenv("BOW_ACCESS_MSSQL"):
+        pytest.skip("Requires disposable SQL Server")
+    config = json.loads(os.environ["BOW_ACCESS_MSSQL"])
+    credentials = {k: config.pop(k) for k in ("user", "password")}
+    table = os.environ["BOW_ACCESS_MSSQL_TABLE"]
+    admin = corpus.cast.people["admin"]
+    member = corpus.cast.people["member"]
+    aid, release = _published(corpus, corpus_rows, test_client, "refs_in_code/dash")
+    copies = [q for q in _copies(corpus_rows, release) if q["step"] and not q["deleted_at"]]
+    restricted, independent = copies[:2]
+    name = "CLS sales"
+    source = create_data_source(name=name, type="MSSQL", config=config, credentials=credentials,
+                                user_token=admin.token, org_id=corpus.cast.org_id)
+    # The corpus's copy fixture freezes the artifact graph. Populate its verified
+    # manifest from a real saved entity and use the reader API for each assertion.
+    corpus_rows.update("data_sources", source["id"], is_public=True)
+    cid = source["connections"][0]["id"]
+    known = _rows(corpus_rows, "SELECT id FROM connection_tables WHERE connection_id=:cid AND name=:name",
+                  cid=cid, name=table)
+    table_id = known[0]["id"] if known else corpus_rows.insert(
+        "connection_tables", connection_id=cid, name=table, pks=[], fks=[], no_rows=2,
+        columns=[{"name": "company", "dtype": "varchar"}, {"name": "amount", "dtype": "int"}])
+    linked = _rows(corpus_rows, "SELECT id FROM datasource_tables WHERE datasource_id=:ds AND connection_table_id=:t",
+                   ds=source["id"], t=table_id)
+    if linked:
+        corpus_rows.update("datasource_tables", linked[0]["id"], is_active=True)
+    else:
+        corpus_rows.insert("datasource_tables", datasource_id=source["id"], connection_table_id=table_id,
+                           name=table, is_active=True)
+    corpus_rows.update("connections", cid, active_company_policy={
+        "reader_source": "verified_email", "tables": [{
+            "table": table, "row_attribute": "custom.companies", "company_column": "company",
+            "columns": {"company": None, "amount": [admin.email]},
+        }],
+    })
+    corpus_rows.update("organizations", corpus.cast.org_id, withhold_unverified_company_content=True)
+    for actor in (admin, member):
+        corpus_rows.update("users", actor.user_id, is_verified=True)
+        mid = _rows(corpus_rows, "SELECT id FROM memberships WHERE user_id=:u AND organization_id=:o",
+                    u=actor.user_id, o=corpus.cast.org_id)[0]["id"]
+        corpus_rows.update("memberships", mid, custom_attributes={"companies": ["101"]})
+    code = f"def generate_df(ds_clients, excel_files):\n    return ds_clients[{name!r}].execute_query('SELECT * FROM {table}')"
+    response = test_client.post("/api/entities", headers=as_(corpus, "admin"), json={
+        "title": name, "type": "model", "status": "published", "data_source_ids": [source["id"]], "code": code})
+    assert response.status_code == 200, response.text
+    eid = response.json()["id"]
+    binding = _rows(corpus_rows, "SELECT protected_read FROM entities WHERE id=:e", e=eid)[0]["protected_read"]
+    binding = json.loads(binding) if isinstance(binding, str) else binding
+    assert binding
+    charts = [{"query": q["id"], "viz": str(uuid.uuid4()), "kind": "bar_chart", "fields": {"x": field}}
+              for q, field in ((restricted, "amount"), (independent, "company"))]
+    corpus_rows.update("artifact_releases", release, viewer_layout={
+        "charts": charts, "source_ids": [source["id"]], "markdown": "",
+        "queries": {q["id"]: {"step": q["step"], "entity": eid, "binding": binding, "params": []}
+                    for q in (restricted, independent)},
+    })
+    path = f"/api/d/{aid}"
+    headers = as_(corpus, "member")
+    visible = [{"company": "101"}]
+    direct = test_client.post(f"/api/entities/{eid}/run", headers=headers, json={})
+    assert direct.status_code == 200 and direct.json()["data"]["rows"] == visible, direct.text
+    for suffix in ("/queries", "/queries_with_steps"):
+        response = test_client.get(path + suffix, headers=headers)
+        assert response.status_code == 200 and "amount" not in response.text, response.text
+    steps = {q["id"]: q["default_step"] for q in response.json()}
+    assert steps[independent["id"]]["data"]["rows"] == visible
+    assert steps[restricted["id"]]["snapshot_withheld"]
+    assert test_client.post(path + "/refresh", headers=headers).json()["skipped"]
+    rerun = test_client.post(path + "/run", headers=headers).json()
+    assert rerun["steps_succeeded"] == rerun["steps_failed"] == 1
+    for key, expected in ((restricted["id"], []), (independent["id"], visible)):
+        result = test_client.post(f"{path}/queries/{key}/run", headers=headers, json={})
+        assert result.status_code == 200 and result.json()["data"]["rows"] == expected
+        export = test_client.get(f"{path}/queries/{key}/export", headers=headers)
+        assert export.status_code == (200 if expected else 403)
+    authorized = _get(test_client, corpus, path + "/queries_with_steps", "admin")
+    assert authorized.status_code == 200
+    assert all(q["default_step"]["data"]["rows"] == [{"company": "101", "amount": 10}] for q in authorized.json())
