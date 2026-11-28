@@ -14,6 +14,8 @@ WORKSPACES = f"{ROOT}/ws"
 ENV_DIR = f"{ROOT}/env"
 ETC_DIR = f"{ROOT}/etc"
 RESOLV_NONE = f"{ETC_DIR}/resolv-none.conf"
+# The server's trusted roots plus the operator's own certificates, mounted into sandboxes.
+CA_BUNDLE = f"{ETC_DIR}/ca-bundle.crt"
 RESOLV_FULL = f"{ETC_DIR}/resolv-full.conf"
 CADDY_DIR = f"{ROOT}/caddy"
 EGRESS_DIR = f"{ROOT}/egress"
@@ -34,6 +36,10 @@ LABEL_ROLE = "bow.role"
 
 CADDY_INTERNAL_PORT = 8443
 EGRESS_PORT = 3128
+# A relay beside the egress proxy, in its network namespace, for an outbound
+# proxy that speaks plain HTTP on another host.
+UPSTREAM_CONTAINER = "bow-sbx-upstream"
+UPSTREAM_RELAY_PORT = 3129
 SANDBOXD_GRPC_PORT = 9090
 SANDBOXD_REST_PORT = 8080
 RUN_UID = 1000

@@ -815,4 +815,84 @@ phase 1, the storing is covered on the fake compute).
 - **Server-written sentences are English**: environment warnings, hook errors, event
   reasons. Run notices carry codes (`note_codes`) and are translated; the others are not
   yet.
-- **Evacuation was only exercised on the fake compute**; there is one real test server.
+
+### Second review of the additions
+
+A further review of the commits above found races and leaks in the new paths. All are
+fixed, each with a test in `tests/e2e/sandbox/test_review_fixes.py`:
+
+- The rename had changed Docker's own `FirewallBackend` key, so the check for an
+  unsupported firewall backend could not fire. Restored, with its test fixture.
+- **Evacuation claims the sandbox** before it snapshots, the way a run does, and gives
+  the claim back when the snapshot fails.
+- **One snapshot per report.** A sandbox restored from a snapshot takes it over; its own
+  next snapshot supersedes it; a deliberate delete removes every copy the report has.
+- **A workspace is restored only into the environment it was made in.** In any other
+  environment the sandbox starts fresh and its setup script runs.
+- **One resolver decides the environment** for both the confirmation and the create
+  (`_resolve_environment`), so a run is never confirmed for one environment and created
+  in another.
+- **A create that is cancelled** is cleaned up at once: what was started is removed and
+  the sandbox is marked failed, so the next run starts over.
+- **A stop is never left busy**: a snapshot that fails for any reason (a full disk
+  included) is skipped and recorded, and the stop goes on.
+- **A compute cannot be pointed at another server while it is being bootstrapped**, and
+  a bootstrap that finds its compute changed stores nothing.
+- **Concurrent placement**: after a sandbox is recorded, its fit is checked again
+  against the sandboxes recorded before it; the later of two backs out.
+- **A pause or stop in flight is not "a run in progress"**: a run that arrives then
+  waits up to 20 seconds for the claim to be released.
+
+Still open after this round:
+
+- **Resume under concurrency.** The fit check before a resume is not repeated after it,
+  so two stopped sandboxes resumed at the same moment can exceed a compute's memory.
+  Creation, the common case, is covered.
+- **Error text**: codes whose detail is the useful part (`sandbox.invalid_request`,
+  `sandbox.unavailable`, `sandbox.invalid_state`, `sandbox.no_compute`,
+  `sandbox.package_install_failed`) have no catalog line on purpose, and server-written
+  details stay English in every locale.
+- **Checkpoint and restore** of a running sandbox's processes is not built.
+
+### Corporate networks (review point 10) — built
+
+Internal address ranges per environment, an outbound proxy, extra CA certificates and
+`NO_PROXY` entries per server compute, and a clearer error for image pulls behind a
+proxy. The decisions, the limits and what was verified on real servers are in
+`agent-sandboxes-proxy-and-network.md`. Not built: an SSH jump host.
+
+### A run and the programs it leaves behind
+
+A run ends when the program it started exits. On a real server a child left in the
+background that still holds the output open delays the end by about five seconds
+(the daemon's own grace period), not until the time limit. The long wait seen earlier
+was the fake compute's stand-in daemon, which has been corrected to behave like the
+real one. The agent is told how to send a background program's output elsewhere.
+
+### Moving a sandbox between two real servers
+
+Checked with two servers: a sandbox was snapshotted, removed from the first and
+recreated on the second by its next run, in the same environment, with its files
+intact (a 5 MB binary compared by hash) and its setup script not run again.
+
+### Wording that still wants a native reader
+
+The Spanish and Hebrew strings of this feature were reviewed in full by a careful
+reviewer that is not a native speaker. These are the choices it was least sure of.
+
+Hebrew:
+- "אימג'" for a container image (chosen because "תמונה" sits next to "תמונת מצב", snapshot).
+- "מצב חם" for keep warm.
+- "אמצעי אחסון" for volume and "חיבור" for mount.
+- "השתלטות" for take over, which may sound hostile.
+- "הפעלה" covers both Enable and Start, on different objects.
+- A few checkbox labels are still in the infinitive.
+- "{used} / {limit}" with two bare numbers may show reversed in a right-to-left layout.
+
+Spanish:
+- "mantener activo" for keep warm, next to the idle state "Inactivo".
+- "Activo / Activar" for Enabled shares its word with keep warm; "Habilitar" would separate them.
+- "runtime" kept as a loanword in the isolation hints.
+- "Servidor" as the short form of compute in headers and buttons, and "Cómputo" as the tab.
+- "script de instalación" for a setup script that may not install anything.
+- "1 permiso" for "1 grant" shares its word with permission.

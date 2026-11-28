@@ -255,6 +255,17 @@
                     <p v-if="!volumes.length" class="mt-2 text-xs text-ink-muted" data-testid="sandbox-env-no-volumes">{{ $t('sandbox.environments.mounts.noVolumes') }}</p>
                 </div>
 
+                <!-- Internal address ranges its sandboxes may reach, under any network policy -->
+                <div class="flex flex-col">
+                    <label for="sandbox-env-internal-networks" class="text-sm font-medium text-ink-2 mb-1.5">
+                        {{ $t('sandbox.environments.form.internalNetworks') }}
+                        <span class="font-normal text-ink-muted">{{ $t('common.optional') }}</span>
+                    </label>
+                    <UInput id="sandbox-env-internal-networks" v-model="form.internal_networks" dir="ltr" placeholder="10.20.30.40, 10.50.0.0/16" class="sm:max-w-md" data-testid="sandbox-env-internal-networks" />
+                    <p class="mt-1.5 text-xs text-ink-muted leading-relaxed">{{ $t('sandbox.environments.form.internalNetworksHint') }}</p>
+                    <p v-if="form.internal_networks.trim()" class="mt-1.5 text-xs text-amber-700 dark:text-amber-500 leading-relaxed" data-testid="sandbox-env-internal-networks-warning">{{ $t('sandbox.environments.form.internalNetworksWarning') }}</p>
+                </div>
+
                 <!-- Which computes may run it -->
                 <div class="flex flex-col">
                     <label for="sandbox-env-compute-labels" class="text-sm font-medium text-ink-2 mb-1.5">
@@ -381,7 +392,7 @@ const DEFAULTS = {
     name: '', description: '', image: '',
     cpus: 1, memory_mb: 2048, disk_mb: 5120, run_timeout_seconds: 600,
     network_policy: 'none', require_strong_isolation: false, is_default: false, enabled: true,
-    confirm_runs: 'never', setup_script: '', start_script: '', stop_script: '', compute_labels: '',
+    confirm_runs: 'never', setup_script: '', start_script: '', stop_script: '', compute_labels: '', internal_networks: '',
 }
 const HOOKS = ['setup_script', 'start_script', 'stop_script'] as const
 const HOOK_PLACEHOLDERS: Record<typeof HOOKS[number], string> = {
@@ -495,6 +506,7 @@ watch(() => props.modelValue, (isOpen) => {
         confirm_runs: env.confirm_runs || 'never',
         setup_script: env.setup_script || '', start_script: env.start_script || '', stop_script: env.stop_script || '',
         compute_labels: (env.compute_labels || []).join(', '),
+        internal_networks: (env.internal_networks || []).join(', '),
     } : {})
     mountErrors.value = {}
     form.mounts = (env?.mounts || []).map(mount => ({
@@ -552,6 +564,7 @@ async function save() {
         enabled: form.enabled,
         confirm_runs: form.confirm_runs,
         compute_labels: form.compute_labels.split(',').map(label => label.trim()).filter(Boolean),
+        internal_networks: form.internal_networks.split(',').map(range => range.trim()).filter(Boolean),
     }
     for (const hook of HOOKS) {
         if (script(hook) !== (env?.[hook] || null)) body[hook] = script(hook)

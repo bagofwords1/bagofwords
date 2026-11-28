@@ -171,6 +171,12 @@ async def validation_warnings(db: AsyncSession, organization_id: str, env: Sandb
             "No compute has every volume this environment mounts (" + ", ".join(sorted(wanted)) + "), "
             "so it cannot run anywhere yet. Add the volume to a compute."
         )
+    if env.internal_networks:
+        warnings.append(
+            "Sandboxes of this environment can reach internal addresses (" + ", ".join(env.internal_networks) + "). "
+            "Code run in them can connect to anything there, and can send report data there. Grant this "
+            "environment only to people who may reach those systems."
+        )
     if any(not m.get("read_only", True) and m.get("shared") for m in (env.mounts or [])):
         warnings.append(
             "A volume is mounted writable and shared: every sandbox of this environment can read and change "
@@ -211,7 +217,8 @@ async def create_environment(db: AsyncSession, organization_id: str, actor_id: O
         run_timeout_seconds=data.run_timeout_seconds, network_policy=data.network_policy,
         allowed_domains=list(data.allowed_domains or []), env_vars=dict(data.env_vars or {}),
         secrets=dict(data.secrets) if data.secrets else None,
-        compute_labels=list(data.compute_labels or []), confirm_runs=data.confirm_runs or "never", mounts=[m.model_dump() for m in (data.mounts or [])], require_strong_isolation=data.require_strong_isolation,
+        compute_labels=list(data.compute_labels or []), confirm_runs=data.confirm_runs or "never",
+        internal_networks=list(data.internal_networks or []), mounts=[m.model_dump() for m in (data.mounts or [])], require_strong_isolation=data.require_strong_isolation,
         ports=list(data.ports or []), is_default=data.is_default, enabled=data.enabled, created_by=actor_id,
     )
     db.add(env)
@@ -263,7 +270,7 @@ async def update_environment(db: AsyncSession, organization_id: str, actor_id: O
             env.mounts = mounts
             flag_modified(env, "mounts")
             changed.append("mounts")
-    for field in ("allowed_domains", "env_vars", "compute_labels", "ports"):
+    for field in ("allowed_domains", "env_vars", "compute_labels", "ports", "internal_networks"):
         if changes.get(field) is not None and changes[field] != getattr(env, field):
             setattr(env, field, changes[field])
             flag_modified(env, field)

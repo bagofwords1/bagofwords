@@ -48,12 +48,68 @@ class DockerSSHConfig(BaseModel):
         default=None, title="BoW address",
         description="Optional. When set, only this address may connect to the sandbox port.",
     )
+    # ── this server's network ──
+    upstream_proxy: Optional[str] = Field(
+        default=None, title="Outbound proxy",
+        description="Only if this server reaches the internet through your own proxy: its address, like "
+                    "http://proxy.example.com:3128. Sandbox traffic that a network policy allows is sent through it.",
+    )
+    upstream_proxy_username: Optional[str] = Field(
+        default=None, title="Outbound proxy user name", description="Leave empty if the proxy needs no login.",
+    )
+    ca_bundle: Optional[str] = Field(
+        default=None, title="Extra CA certificates",
+        description="Only if your network re-signs HTTPS traffic: the PEM certificates sandboxes should trust, "
+                    "in addition to the server's own trusted roots.",
+        json_schema_extra={"multiline": True},
+    )
+    no_proxy: Optional[str] = Field(
+        default=None, title="Hosts sandboxes reach without the proxy",
+        description="Comma separated, added to the sandbox's NO_PROXY. Rarely needed: sandboxes have no direct route out.",
+    )
     images_preloaded: bool = Field(
         default=False, title="Images are preloaded (air-gapped)",
         description="Do not pull images during bootstrap; expect them to be loaded on the server already.",
     )
 
     _address = field_validator("address")(_address)
+
+    @field_validator("upstream_proxy")
+    @classmethod
+    def _upstream_proxy(cls, value):
+        if value in (None, ""):
+            return None
+        from app.services.sandbox.drivers.base import SandboxDriverError
+        from app.services.sandbox.drivers.docker_ssh.commands import upstream_proxy_url
+
+        try:
+            return upstream_proxy_url(value)
+        except SandboxDriverError as exc:
+            raise ValueError(exc.message) from exc
+
+    @field_validator("upstream_proxy_username", "no_proxy")
+    @classmethod
+    def _plain(cls, value):
+        text = str(value or "").strip()
+        if not text:
+            return None
+        if any(ch in text for ch in "\n\r\x00") or len(text) > 500:
+            raise ValueError("must be a single line of at most 500 characters")
+        return text
+
+    @field_validator("ca_bundle")
+    @classmethod
+    def _ca_bundle(cls, value):
+        text = str(value or "").strip()
+        if not text:
+            return None
+        if "-----BEGIN CERTIFICATE-----" not in text or "-----END CERTIFICATE-----" not in text:
+            raise ValueError("must be one or more certificates in PEM format (-----BEGIN CERTIFICATE-----)")
+        if "PRIVATE KEY" in text:
+            raise ValueError("must contain certificates only, never a private key")
+        if len(text) > 400_000:
+            raise ValueError("is too large (at most 400 KB)")
+        return text + "\n"
 
     @field_validator("bow_address")
     @classmethod
@@ -92,6 +148,11 @@ class DockerSSHCredentials(BaseModel):
         description="Paste a private key, or leave empty and BoW generates a key pair and shows you the public key. "
                     "The private key is encrypted at rest and never shown again.",
         json_schema_extra={"secret": True, "multiline": True},
+    )
+    upstream_proxy_password: Optional[str] = Field(
+        default=None, title="Outbound proxy password",
+        description="Encrypted at rest and never shown again. It is written into the egress proxy's configuration on the server.",
+        json_schema_extra={"secret": True},
     )
     one_time_password: Optional[str] = Field(
         default=None, title="One-time password",

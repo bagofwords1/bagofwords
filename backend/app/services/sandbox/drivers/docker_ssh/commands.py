@@ -7,8 +7,10 @@ can be checked in unit tests.
 """
 from __future__ import annotations
 
+import ipaddress
 import json
 import re
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 
@@ -55,20 +57,43 @@ def network_create(addr: Addresses, instance_id: str) -> List[str]:
 # ── sandbox container ────────────────────────────────────────────────────
 
 
-def sandbox_environment(spec: SandboxSpec, addr: Addresses) -> Dict[str, str]:
+# Where the CA bundle is mounted in a sandbox, and the variables the common
+# tools read it from (OpenSSL and Python, requests, pip, Node, curl, git).
+CA_BUNDLE_IN_SANDBOX = "/etc/bow/ca-bundle.crt"
+CA_VARIABLES = ("SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "PIP_CERT", "NODE_EXTRA_CA_CERTS", "CURL_CA_BUNDLE", "GIT_SSL_CAINFO")
+
+
+def sandbox_environment(spec: SandboxSpec, addr: Addresses, *, no_proxy: Sequence[str] = (),
+                        ca_bundle: bool = False) -> Dict[str, str]:
     """Everything injected as environment variables: the environment's own
-    variables and secrets, plus the proxy settings its network policy needs."""
+    variables and secrets, plus the proxy settings its network policy needs.
+
+    The proxy variables are set after the environment's own, on purpose: the
+    egress proxy is the only way out, so a different value could only break
+    things. What an operator may add is ``no_proxy`` entries and a CA bundle."""
     env: Dict[str, str] = {}
     env.update({str(k): str(v) for k, v in spec.env.items()})
     env.update({str(k): str(v) for k, v in spec.secrets.items()})
     env["HOME"] = "/workspace/.home"
     env["SANDBOX_ID"] = spec.sandbox_id
-    if spec.network_policy != POLICY_NONE:
+    if spec.network_policy != POLICY_NONE or spec.internal_networks:
         proxy = f"http://{addr.egress}:{layout.EGRESS_PORT}"
         for name in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
             env[name] = proxy
-        env["NO_PROXY"] = env["no_proxy"] = "localhost,127.0.0.1"
+        extra = [str(entry).strip() for entry in no_proxy if str(entry).strip()]
+        env["NO_PROXY"] = env["no_proxy"] = ",".join(dict.fromkeys(["localhost", "127.0.0.1", *extra]))
+    if ca_bundle:
+        for name in CA_VARIABLES:
+            env[name] = CA_BUNDLE_IN_SANDBOX
     return env
+
+
+def ca_bundle_write(path: str) -> List[str]:
+    """Write the CA bundle sandboxes are given: the server's own trusted roots
+    followed by the operator's certificates (read from standard input). The
+    variables above replace a tool's default store, so the public roots must
+    be in the file too."""
+    return ["sh", "-c", '{ cat /etc/ssl/certs/ca-certificates.crt 2>/dev/null; cat; } > "$1" && chmod 644 "$1"', "sh", path]
 
 
 def env_file(env: Mapping[str, str]) -> str:
@@ -84,7 +109,8 @@ def env_file(env: Mapping[str, str]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def sandbox_run(spec: SandboxSpec, *, ip: str, runtime: str, instance_id: str, env_file_path: str) -> List[str]:
+def sandbox_run(spec: SandboxSpec, *, ip: str, runtime: str, instance_id: str, env_file_path: str,
+                ca_bundle: bool = False) -> List[str]:
     """``docker run`` for one sandbox. The runtime is always named, so nothing
     depends on Docker's default runtime."""
     name = layout.sandbox_container(spec.sandbox_id)
@@ -111,6 +137,7 @@ def sandbox_run(spec: SandboxSpec, *, ip: str, runtime: str, instance_id: str, e
         "-v", f"{layout.workspace_mount(spec.sandbox_id)}:/workspace",
         "-v", f"{layout.SANDBOXD_PATH}:/usr/local/bin/sandboxd:ro",
         "-v", f"{resolv}:/etc/resolv.conf:ro",
+        *(["-v", f"{layout.CA_BUNDLE}:{CA_BUNDLE_IN_SANDBOX}:ro"] if ca_bundle else []),
         *mount_args(spec.mounts),
         "-w", "/workspace",
         "--entrypoint", "/usr/local/bin/sandboxd",
@@ -296,7 +323,7 @@ def firewall_run(image: str, instance_id: str) -> List[str]:
 
 
 def firewall_env(addr: Addresses, *, bow_address: Optional[str], full_ips: Iterable[str],
-                 sandbox_ports: Iterable[int] = ()) -> str:
+                 sandbox_ports: Iterable[int] = (), egress_allow: Iterable[str] = ()) -> str:
     ports = [layout.SANDBOXD_REST_PORT, layout.SANDBOXD_GRPC_PORT, *[int(p) for p in sandbox_ports]]
     return "".join([
         f"BRIDGE={layout.BRIDGE}\n",
@@ -306,6 +333,8 @@ def firewall_env(addr: Addresses, *, bow_address: Optional[str], full_ips: Itera
         f"SANDBOX_PORTS={','.join(str(p) for p in sorted(set(ports)))}\n",
         f'BOW_ADDRESS="{bow_address or ""}"\n',
         f'FULL_IPS="{" ".join(sorted(set(full_ips)))}"\n',
+        # Only checked address ranges get here; anything else is dropped rather than written into a shell file.
+        f'EGRESS_ALLOW="{" ".join(sorted({internal_network(n) for n in egress_allow}))}"\n',
     ])
 
 
@@ -353,16 +382,133 @@ def router_route(sandbox_id: str, ip: str, ports: Sequence[int] = ()) -> Dict[st
     }
 
 
-def egress_route(sandbox_id: str, ip: str, policy: str, domains: Sequence[str]) -> Optional[Dict[str, Any]]:
+def upstream_proxy_url(url: Any, username: Any = None, password: Any = None) -> Optional[str]:
+    """The proxy a server must leave through, checked, with its credentials in
+    the URL the way the egress proxy takes them. None when none is set."""
+    from urllib.parse import quote, urlsplit
+
+    text = str(url or "").strip()
+    if not text:
+        return None
+    parts = urlsplit(text)
+    if parts.scheme not in ("http", "https") or not parts.hostname or parts.username or parts.password \
+            or parts.path not in ("", "/") or parts.query or parts.fragment:
+        raise SandboxDriverError(
+            "The upstream proxy must look like http://proxy.example.com:3128 (http or https, a host, an optional "
+            "port, nothing else). Give its user name and password in their own fields.", code="invalid_config",
+        )
+    if not re.match(r"^[A-Za-z0-9.-]+$", parts.hostname):
+        raise SandboxDriverError("The upstream proxy's host name is not valid.", code="invalid_config")
+    host = parts.hostname + (f":{parts.port}" if parts.port else "")
+    user = str(username or "").strip()
+    credentials = f"{quote(user, safe='')}:{quote(str(password or ''), safe='')}@" if user else ""
+    return f"{parts.scheme}://{credentials}{host}"
+
+
+def upstream_target(url: Optional[str]) -> Optional[tuple]:
+    """``(scheme, host, port)`` of an outbound proxy URL."""
+    from urllib.parse import urlsplit
+
+    if not url:
+        return None
+    parts = urlsplit(url)
+    return parts.scheme, parts.hostname, parts.port or (443 if parts.scheme == "https" else 80)
+
+
+def needs_relay(url: Optional[str]) -> bool:
+    """The forward-proxy plugin takes a plain-HTTP outbound proxy only on
+    localhost. One on another host is reached through a local relay."""
+    target = upstream_target(url)
+    return bool(target) and target[0] == "http" and target[1] not in ("localhost", "127.0.0.1")
+
+
+def route_upstream(url: Optional[str]) -> Optional[str]:
+    """The outbound proxy as a sandbox's route names it: itself, or the local
+    relay to it (with the same credentials)."""
+    from urllib.parse import urlsplit
+
+    if not url or not needs_relay(url):
+        return url
+    parts = urlsplit(url)
+    credentials = parts.netloc.rsplit("@", 1)[0] + "@" if "@" in parts.netloc else ""
+    return f"http://{credentials}127.0.0.1:{layout.UPSTREAM_RELAY_PORT}"
+
+
+def upstream_relay_run(image: str, host: str, port: int, instance_id: str) -> List[str]:
+    """A TCP relay in the egress proxy's network namespace: localhost there,
+    the outbound proxy on the other side. No capabilities, read-only, nobody."""
+    if not re.match(r"^[A-Za-z0-9.-]+$", str(host)):
+        raise SandboxDriverError("The outbound proxy's host name is not valid.", code="invalid_config")
+    return [
+        "docker", "run", "-d", "--name", layout.UPSTREAM_CONTAINER, *labels(instance_id, role="upstream", upstream=f"{host}:{int(port)}"),
+        "--network", f"container:{layout.EGRESS_CONTAINER}", "--restart", "unless-stopped",
+        "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--read-only", "--user", "65534:65534",
+        "--entrypoint", "socat", image,
+        f"TCP-LISTEN:{layout.UPSTREAM_RELAY_PORT},bind=127.0.0.1,fork,reuseaddr", f"TCP:{host}:{int(port)}",
+    ]
+
+
+@dataclass(frozen=True)
+class EgressOptions:
+    """What is the same for every sandbox on one server."""
+
+    # The proxy this server must go through to reach the internet, with any
+    # credentials in the URL: "http://user:password@proxy.corp:3128".
+    upstream: Optional[str] = None
+    # Addresses no sandbox may ever reach, whatever an environment allows:
+    # the server's own, BoW's, the sandbox network.
+    never: Sequence[str] = ()
+
+
+# Never reachable, under any policy and whatever an environment's internal
+# networks say: loopback, link-local (which holds the cloud metadata address),
+# "this network", and their IPv6 equivalents.
+ALWAYS_DENIED_RANGES = ["127.0.0.0/8", "169.254.0.0/16", "0.0.0.0/8", "::1/128", "fe80::/10"]
+
+
+def internal_network(value: Any) -> str:
+    """One internal range an environment may reach, checked and normalised.
+    Never one that covers what must stay unreachable."""
+    try:
+        network = ipaddress.ip_network(str(value).strip(), strict=False)
+    except ValueError as exc:
+        raise SandboxDriverError(f"'{value}' is not an address range such as 10.20.0.0/16 or 10.20.30.40/32.", code="invalid_config") from exc
+    if network.prefixlen < (8 if network.version == 4 else 32):
+        raise SandboxDriverError(f"{network} is too wide. Name the internal network itself, /8 or narrower.", code="invalid_config")
+    for forbidden in ALWAYS_DENIED_RANGES:
+        other = ipaddress.ip_network(forbidden)
+        if other.version == network.version and network.overlaps(other):
+            raise SandboxDriverError(
+                f"{network} covers {forbidden}, which sandboxes may never reach (loopback and the cloud metadata address).",
+                code="invalid_config",
+            )
+    return str(network)
+
+
+def egress_route(sandbox_id: str, ip: str, policy: str, domains: Sequence[str], *,
+                 internal: Sequence[str] = (), options: Optional[EgressOptions] = None) -> Optional[Dict[str, Any]]:
     """What a sandbox may reach, keyed by its address on the sandbox network.
 
-    ``none``: no route, so the proxy's default (403) applies. ``registries``
-    and ``allowlist``: the listed domains only. ``full``: everything public.
-    Private, link-local and loopback destinations are refused under every policy.
+    The rules are tried in order and the first that matches decides:
+
+    1. never: loopback, link-local and metadata, the server's own addresses,
+       BoW's address, the sandbox network;
+    2. the internal ranges its environment allows (``internal``);
+    3. every other private range: refused;
+    4. the policy: ``none`` nothing, ``registries`` and ``allowlist`` the
+       listed domains, ``full`` everything public.
+
+    With no internal range and policy ``none`` there is no route at all, so
+    the proxy's default (403) applies.
     """
-    if policy == POLICY_NONE:
+    options = options or EgressOptions()
+    internal = [internal_network(entry) for entry in internal]
+    if policy == POLICY_NONE and not internal:
         return None
-    acl: List[Dict[str, Any]] = [{"subjects": list(PROXY_DENIED_RANGES)}]
+    acl: List[Dict[str, Any]] = [{"subjects": list(dict.fromkeys([*ALWAYS_DENIED_RANGES, *options.never]))}]
+    if internal:
+        acl.append({"subjects": internal, "allow": True})
+    acl.append({"subjects": list(PROXY_DENIED_RANGES)})
     if policy == POLICY_FULL:
         acl.append({"subjects": ["all"], "allow": True})
     elif policy in (POLICY_REGISTRIES, POLICY_ALLOWLIST):
@@ -370,12 +516,17 @@ def egress_route(sandbox_id: str, ip: str, policy: str, domains: Sequence[str]) 
         if subjects:
             acl.append({"subjects": subjects, "allow": True})
         acl.append({"subjects": ["all"]})
+    elif policy == POLICY_NONE:
+        acl.append({"subjects": ["all"]})
     else:
         raise SandboxDriverError(f"Unknown network policy: {policy}", code="invalid_config")
+    handler: Dict[str, Any] = {"handler": "forward_proxy", "hide_ip": True, "hide_via": True, "acl": acl}
+    if options.upstream:
+        handler["upstream"] = route_upstream(options.upstream)
     return {
         "@id": egress_route_id(sandbox_id),
         "match": [{"remote_ip": {"ranges": [ip]}}],
-        "handle": [{"handler": "forward_proxy", "hide_ip": True, "hide_via": True, "acl": acl}],
+        "handle": [handler],
     }
 
 
@@ -432,11 +583,11 @@ def describe_docker(info: Mapping[str, Any], version_text: str) -> Dict[str, Any
     security = [str(option) for option in (info.get("SecurityOptions") or [])]
     if any("rootless" in option for option in security):
         problems.append("Docker runs in rootless mode on this server, which is not supported.")
-    firewall = ((info.get("FirewallCompute") or {}).get("Driver") or "").lower()
+    firewall = ((info.get("FirewallBackend") or {}).get("Driver") or "").lower()
     if firewall and firewall != "iptables":
         problems.append(
             f"Docker uses the '{firewall}' firewall backend on this server. Only Docker's default iptables "
-            "compute is supported."
+            "backend is supported."
         )
     runtimes = sorted((info.get("Runtimes") or {}).keys())
     return {

@@ -12,6 +12,7 @@ database, and they are the registry of addresses in use.
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 from typing import Any, Dict, List, Optional, Sequence
 
@@ -24,11 +25,28 @@ RECORDS_DIR = f"{layout.ROOT}/sandboxes"
 PULL_TIMEOUT = 1200
 
 
+# How a pull that could not reach the registry reads, as opposed to one that was refused.
+_NETWORK_FAILURE_SIGNS = (
+    "i/o timeout", "connection refused", "no such host", "network is unreachable", "tls handshake timeout",
+    "temporary failure in name resolution", "client.timeout exceeded", "context deadline exceeded", "proxyconnect",
+)
+
+
 class Host:
-    def __init__(self, ssh: SSHHost, addr: Addresses, instance_id: str):
+    def __init__(self, ssh: SSHHost, addr: Addresses, instance_id: str,
+                 egress: Optional["commands.EgressOptions"] = None):
         self.ssh = ssh
         self.addr = addr
         self.instance_id = instance_id
+        # What every sandbox's egress route on this server has in common.
+        self.egress = egress or commands.EgressOptions()
+
+    def egress_route(self, sandbox_id: str, record: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """A sandbox's egress route, from what its record on the server says about it."""
+        return commands.egress_route(
+            sandbox_id, record["ip"], record.get("policy", "none"), record.get("domains") or [],
+            internal=record.get("internal") or [], options=self.egress,
+        )
 
     # ── docker ──
 
@@ -100,7 +118,25 @@ class Host:
             finally:
                 await self.ssh.run(["rm", "-rf", config_dir], check=False)
         else:
-            await self.docker("pull", "-q", image, timeout=PULL_TIMEOUT)
+            await self._pull(["pull", "-q", image])
+
+    async def _pull(self, args: List[str]) -> None:
+        """``docker pull`` with an error an operator can act on. Docker's own
+        daemon does the pulling, with its own network settings: a server that
+        only reaches the internet through a proxy needs that set on the daemon."""
+        result = await self.docker(*args, timeout=PULL_TIMEOUT, check=False)
+        if result.ok:
+            return
+        detail = result.detail(600)
+        message = f"`docker pull` failed on the server (exit {result.exit_status}): {detail}"
+        if any(sign in detail.lower() for sign in _NETWORK_FAILURE_SIGNS):
+            message += (
+                " This looks like the server could not reach the image registry. If it reaches the internet only "
+                "through a proxy, set that proxy for the Docker daemon (HTTP_PROXY and HTTPS_PROXY in "
+                "/etc/systemd/system/docker.service.d/http-proxy.conf, then restart Docker), or load the images "
+                "onto the server yourself and tick \"Images are preloaded\"."
+            )
+        raise SandboxDriverError(message, code="command_failed", detail=result.detail(2000))
 
     async def image_digest(self, image: str) -> Optional[str]:
         result = await self.docker("image", "inspect", "--format", "{{range .RepoDigests}}{{.}} {{end}}", image, check=False)
@@ -178,9 +214,14 @@ class Host:
         records = records if records is not None else await self.records()
         full = [r["ip"] for r in records.values() if r.get("policy") == POLICY_FULL and r.get("ip")]
         ports = sorted({int(p) for r in records.values() for p in (r.get("ports") or [])})
+        # Private ranges the egress proxy must be able to reach: what the
+        # environments of the sandboxes here allow, and the outbound proxy.
+        allow = {n for r in records.values() for n in (r.get("internal") or [])}
+        allow |= set(await self.upstream_addresses())
         await self.ssh.write_file(
             f"{layout.FIREWALL_DIR}/firewall.env",
-            commands.firewall_env(self.addr, bow_address=bow_address, full_ips=full, sandbox_ports=ports), mode="644",
+            commands.firewall_env(self.addr, bow_address=bow_address, full_ips=full, sandbox_ports=ports,
+                                  egress_allow=allow), mode="644",
         )
         if await self.container_state(layout.FIREWALL_CONTAINER) != "running":
             return ""
@@ -191,6 +232,65 @@ class Host:
                 code="unsupported" if "unsupported" in result.stdout else "command_failed",
             )
         return result.stdout.strip().splitlines()[-1]
+
+    async def runs_image(self, name: str, image: str) -> bool:
+        """Whether container ``name`` is running the image that ``image`` names
+        *now*. A tag that was rebuilt or pulled again names a new image: a
+        container still on the old one is out of date, although its tag matches."""
+        container = await self.docker("inspect", "--format", "{{.Image}} {{.State.Status}}", name, check=False)
+        if not container.ok:
+            return False
+        image_id, _, state = container.stdout.strip().partition(" ")
+        current = await self.docker("image", "inspect", "--format", "{{.Id}}", image, check=False)
+        return state == "running" and current.ok and current.stdout.strip() == image_id
+
+    # ── the outbound proxy ──
+
+    async def upstream_addresses(self) -> List[str]:
+        """The outbound proxy's addresses that are private (as /32), so the
+        firewall lets the egress proxy reach it. Resolved on the server, which
+        is where it has to resolve."""
+        target = commands.upstream_target(self.egress.upstream)
+        if not target:
+            return []
+        found = await self.ssh.run(["getent", "ahostsv4", target[1]], check=False)
+        addresses = {line.split()[0] for line in found.stdout.splitlines() if line.split()} if found.ok else set()
+        out = []
+        for address in sorted(addresses):
+            try:
+                if ipaddress.ip_address(address).is_private:
+                    out.append(commands.internal_network(address))
+            except (ValueError, SandboxDriverError):
+                continue
+        return out
+
+    async def ensure_upstream_relay(self, image: str) -> None:
+        """Have the relay to a plain-HTTP outbound proxy running beside the
+        egress proxy, pointing at the right place; or gone when none is needed."""
+        target = commands.upstream_target(self.egress.upstream)
+        wanted = f"{target[1]}:{target[2]}" if (target and commands.needs_relay(self.egress.upstream)) else None
+        current = await self.docker(
+            "inspect", "--format",
+            '{{.State.Status}}|{{index .Config.Labels "bow.upstream"}}|{{.HostConfig.NetworkMode}}',
+            layout.UPSTREAM_CONTAINER, check=False,
+        )
+        state, _, rest = (current.stdout.strip() if current.ok else "").partition("|")
+        target_label, _, network_mode = rest.partition("|")
+        if wanted is None:
+            if current.ok:
+                await self.docker("rm", "-f", layout.UPSTREAM_CONTAINER, check=False)
+            return
+        egress_id = (await self.docker("inspect", "--format", "{{.Id}}", layout.EGRESS_CONTAINER, check=False)).stdout.strip()
+        # It shares the egress proxy's network namespace, so it is only valid
+        # for the egress container it was started beside.
+        if state == "running" and target_label == wanted and egress_id and network_mode == f"container:{egress_id}":
+            return
+        await self.docker("rm", "-f", layout.UPSTREAM_CONTAINER, check=False)
+        started = await self.ssh.run(commands.upstream_relay_run(image, target[1], target[2], self.instance_id), check=False)
+        if not started.ok:
+            raise SandboxDriverError(
+                "The relay to the outbound proxy could not be started: " + started.detail(300), code="command_failed",
+            )
 
     # ── workspaces ──
 

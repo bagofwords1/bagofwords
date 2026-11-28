@@ -307,3 +307,45 @@ def test_deleting_an_environment_removes_its_grants_and_is_refused_while_its_san
     assert test_client.delete(f"{BASE}/{env['id']}", params={"delete_sandboxes": "true"}, headers=admin).json() == {"deleted": True}
     assert world.rows(Sandbox, Sandbox.id == sandbox_id)[0].state == "deleted", "it no longer runs with the deleted environment's network policy"
     assert world.call(lambda db: access_module.list_environment_grants(db, world.org_id, env["id"])) == []
+
+
+def test_an_environment_can_be_allowed_internal_address_ranges_and_says_what_that_means(world, test_client, admin):
+    created = _create(test_client, admin, name="Mirror", network_policy="none", internal_networks=["10.20.30.40", "10.50.9.9/16"])
+    assert created.status_code == 200, created.text
+    env = created.json()
+    assert env["internal_networks"] == ["10.20.30.40/32", "10.50.0.0/16"], "normalised"
+    assert any("can reach internal addresses" in w and "10.50.0.0/16" in w for w in env["warnings"]), env["warnings"]
+
+    changed = test_client.put(f"{BASE}/{env['id']}", json={"internal_networks": []}, headers=admin).json()
+    assert changed["internal_networks"] == [] and not any("internal addresses" in w for w in changed["warnings"])
+
+    for bad in (["0.0.0.0/0"], ["10.0.0.0/7"], ["169.254.169.254"], ["127.0.0.1"], ["mirror.corp.example"]):
+        refused = test_client.put(f"{BASE}/{env['id']}", json={"internal_networks": bad}, headers=admin)
+        assert refused.status_code == 422, (bad, refused.text)
+    audit = _audited(world, "sandbox_environment.updated", env["id"])
+    assert any("internal_networks" in (a.details.get("changed") or []) for a in audit), "who opened or closed it is on record"
+
+
+def test_a_sandbox_carries_its_environments_internal_ranges_and_may_try_packages_from_a_mirror(world, test_client, admin, create_report):
+    from app.services.sandbox.drivers import fake as fake_driver
+    from app.services.sandbox.service import RunRequest
+
+    world.add_compute("srv", server="srv-net")
+    _create(test_client, admin, name="Mirror", image="fake-image", network_policy="none", internal_networks=["10.50.0.0/16"])
+    _create(test_client, admin, name="Closed", image="fake-image", network_policy="none")
+    rep = create_report(title="r", user_token=world.cast["admin"]["token"], org_id=world.org_id)
+    out = world.run_code(rep, world.admin_id, RunRequest(language="bash", code="echo ran", environment="Mirror"))
+    row = [r for r in test_client.get("/api/sandbox/sandboxes", headers=admin).json() if r["id"] == out.sandbox_id][0]
+    assert row["limits"]["internal_networks"] == ["10.50.0.0/16"]
+
+    # No internet, but an internal network: a package install is attempted (a mirror may be there).
+    from app.services.sandbox import errors
+    from app.services.sandbox.errors import SandboxError
+    try:
+        world.run_code(rep, world.admin_id, RunRequest(language="python", code="print(1)", packages=["six"]))
+    except SandboxError as exc:
+        assert exc.code != errors.PACKAGES_NEED_NETWORK, "it is allowed to try"
+    other = create_report(title="r2", user_token=world.cast["admin"]["token"], org_id=world.org_id)
+    with pytest.raises(SandboxError) as closed:
+        world.run_code(other, world.admin_id, RunRequest(language="python", code="print(1)", packages=["six"], environment="Closed"))
+    assert closed.value.code == errors.PACKAGES_NEED_NETWORK

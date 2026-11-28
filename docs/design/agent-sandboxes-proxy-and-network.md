@@ -1,12 +1,95 @@
 # Agent sandboxes — corporate proxies, internal hosts and custom CAs
 
-Status: **not built, parked.** Raised in the design review of PR #1941 (point 10 of the
-"Design feedback" comment) and set aside on 27 Nov 2026 so the rest of the review could
-move. This file is the note to come back to. Nothing here is decided.
+Status: **built, except the SSH jump host.** Raised in the design review of PR #1941
+(point 10), parked on 27 Nov 2026, built on 28 Nov 2026 on the same branch. The
+decisions taken are under "What was built and decided"; the original analysis is kept
+below it as the record of why.
 Scope: what a sandbox can reach, and how, on networks that are not "a server with
 direct internet access".
 Related: `docs/design/agent-sandboxes.md` (sections "Network policy and egress" and
 "Deferred").
+
+## What was built and decided
+
+| Item | Outcome |
+|---|---|
+| 1. Outbound corporate proxy | **Built.** A server compute names its proxy, user name and password. |
+| 2. Internal hosts | **Built**, by address range, per environment. |
+| 3. Custom CA | **Built.** Per server compute. |
+| 4. `NO_PROXY` | **Built.** Extra entries per server compute. |
+| 5. Saying what works | **Built.** The policy hints and the agent's description say only HTTP and HTTPS work and what is out of reach. |
+| 6. Host level | **Partly.** A failed image pull that looks like a network failure says how to set the Docker daemon's proxy. An SSH jump host is **not built**. |
+
+### Internal networks: the decisions
+
+- **Per environment** (`internal_networks`), so "who may reach it" is the same question
+  as "who may use this environment". It applies under every network policy; with `none`
+  it gives "no internet, the internal mirror only".
+- **By address range, never by name.** A name allowed today can resolve somewhere else
+  tomorrow, and the proxy's rule for a name bypasses its address rules. A range is what
+  is actually opened, and it is what the firewall can enforce. A single host is a `/32`.
+- **Never openable**, whatever is listed: loopback, link-local (the cloud metadata
+  address), the server's own addresses, BoW's address, the sandbox network. A range must
+  be `/8` or narrower and may not cover loopback or link-local.
+- **Any port** in an allowed range. No per-port list.
+- **Who may set it:** `manage_sandboxes`, like the rest. The change is audited, and the
+  environment carries a standing warning that says code can connect there and send
+  report data there.
+- **Two layers enforce it.** The egress proxy's rule per sandbox (never-list, then the
+  environment's ranges, then every other private range refused, then the policy). And
+  the host firewall, which otherwise drops everything from the sandbox network to a
+  private address: it admits only the egress proxy to the ranges in use on that server
+  (`EGRESS_ALLOW`), never a sandbox directly.
+
+### Outbound proxy, CA, NO_PROXY: how
+
+- Settings of the server compute, in its own form: outbound proxy address, user name,
+  password (a stored secret), extra CA certificates (PEM), extra `NO_PROXY` entries.
+- The egress proxy forwards allowed traffic through the outbound proxy. The plugin takes
+  a plain-HTTP outbound proxy only on localhost, so for one on another host BoW runs a
+  small TCP relay beside the egress proxy (`bow-sbx-upstream`, `socat`, no capabilities).
+  An HTTPS outbound proxy is used directly.
+- The CA file given to sandboxes is the server's own trusted roots followed by the
+  operator's certificates, mounted read-only, with `SSL_CERT_FILE`,
+  `REQUESTS_CA_BUNDLE`, `PIP_CERT`, `NODE_EXTRA_CA_CERTS`, `CURL_CA_BUNDLE` and
+  `GIT_SSL_CAINFO` pointing at it.
+- The proxy variables in a sandbox still cannot be overridden by an environment's own
+  variables. That is deliberate: the egress proxy is the only way out.
+
+### Limits to know
+
+- **The proxy password is written into the egress proxy's configuration on the server**
+  (a root-only directory), as well as stored encrypted in BoW.
+- **Settings apply to sandboxes created after the change.** An existing sandbox keeps
+  the route and variables it was created with until it is recreated.
+- **With an outbound proxy, the "refuse private ranges" rule is evaluated before the
+  proxy**, on what the name resolves to on the server. What the outbound proxy itself
+  can reach beyond that is the customer's proxy's policy.
+- **The egress proxy must be able to resolve names.** On a network where only the
+  outbound proxy resolves public names, the address rules cannot be evaluated. Not
+  tested; the test network resolves names.
+- **The two host images changed** (`sandbox-caddy` gained `socat`, `sandbox-firewall`
+  the `EGRESS_ALLOW` rules). Servers must run the rebuilt images. Repair now recreates a
+  support container when its tag points at a new build.
+- **No SSH jump host.**
+
+### Verified on real servers (28 Nov 2026)
+
+Two servers in one private network; the second played the internal host, the corporate
+proxy (Squid) and the TLS-inspecting proxy (mitmproxy). Over real routing between them:
+
+- no internet plus one internal address: that host answers; another private address,
+  the server itself, the metadata address and the internet are refused;
+- a range that contains the server's own address still does not open the server;
+- an environment without internal ranges cannot reach the internal host, as before;
+- with an outbound proxy set, the internet is reached, and the proxy's own log shows the
+  requests arriving from the sandbox server;
+- behind the inspecting proxy, HTTPS fails with a certificate error without the CA, and
+  works with it, for Python, `requests`, `curl` and `pip`.
+
+Not verified: an outbound proxy that requires a login; an HTTPS outbound proxy; a
+network with no direct route to the internet at all (the test server has one, so a
+missed code path would not have failed); Node and Go clients with the CA.
 
 ## Why this matters
 
@@ -37,7 +120,7 @@ disagreement is open and is the product owner's to settle before release.
 | Image pulls | `drivers/docker_ssh/host.py`, `pull` | Uses the server's Docker daemon as it is configured. Bootstrap neither sets nor checks a daemon proxy |
 | Reaching the server | `drivers/docker_ssh/ssh.py` | Direct SSH. No jump host |
 
-## The six items
+## The six items (the original analysis)
 
 ### 1. Upstream corporate proxy
 
