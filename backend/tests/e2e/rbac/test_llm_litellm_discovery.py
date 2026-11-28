@@ -431,3 +431,14 @@ def test_discovery_is_for_litellm_providers(test_client, h, litellm_proxy):
     for call in (_discover(test_client, h, r.json()["id"]), _sync(test_client, h, r.json()["id"])):
         assert call.status_code == 400 and call.json()["error_code"] == "llm.litellm_not_a_litellm_provider"
     assert litellm_proxy.calls == 0
+
+
+@pytest.mark.e2e
+def test_a_model_row_does_not_repeat_its_providers_whole_model_list(test_client, h, litellm_proxy):
+    _serve(litellm_proxy, group("a"), group("b"), group("c"))
+    pid = _created(test_client, h, ["a", "b", "c"])
+    rows = [m for m in test_client.get("/api/llm/models", headers=h).json() if m["provider_id"] == pid]
+    assert len(rows) == 3
+    assert all(row["provider"]["id"] == pid and row["provider"]["models"] == [] for row in rows)
+    provider = next(p for p in test_client.get("/api/llm/providers", headers=h).json() if p["id"] == pid)
+    assert sorted(m["model_id"] for m in provider["models"]) == ["a", "b", "c"]

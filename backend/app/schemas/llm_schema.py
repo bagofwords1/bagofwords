@@ -468,8 +468,17 @@ class LLMModelSchema(LLMModelBase):
     class Config:
         from_attributes = True
 
+class LLMModelProviderSchema(LLMProviderSchema):
+    """The provider nested in a model row: its settings, not its model list.
+    Every row of a provider would otherwise repeat all of that provider's models."""
+
+    @validator('models', pre=True)
+    def live_models_only(cls, value):
+        return []
+
+
 class LLMModelSchemaWithProvider(LLMModelSchema):
-    provider: LLMProviderSchema
+    provider: LLMModelProviderSchema
 
 class LLMModelCreate(LLMModelBase):
     provider_id: str

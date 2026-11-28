@@ -137,6 +137,7 @@ MOVES = [
     {"base_url": "https://elsewhere.example", "api_key": "another-key"},
     {"api_key": "another-key"},
     {"verify_ssl": False},
+    {"headers": {"Authorization": "Bearer another-key"}},
 ]
 
 
@@ -457,3 +458,41 @@ def test_the_job_syncs_every_opted_in_provider_and_survives_one_failing(test_cli
     assert _rows(test_client, h2, healthy)["a"]["context_window_tokens"] == 64_000
     assert _status(test_client, h2, switched_off) is None
     assert _rows(test_client, h2, switched_off)["a"]["context_window_tokens"] == 200_000
+
+
+@pytest.mark.e2e
+def test_a_model_first_seen_in_an_ids_only_answer_is_still_added_later(test_client, h, provider, litellm_proxy, run_sync):
+    _on(test_client, h, provider, add=True)
+    litellm_proxy.group_info = None
+    litellm_proxy.models = {"data": [{"id": "a"}, {"id": "b"}, {"id": "c"}]}
+    assert run_sync(provider)["added"] == []
+    _serve(litellm_proxy, group("a"), group("b"), group("c"))
+    assert run_sync(provider)["added"] == ["c"]
+    assert "c" in _rows(test_client, h, provider)
+
+
+@pytest.mark.e2e
+def test_a_switch_turned_off_while_a_run_reads_the_proxy_is_respected(test_client, h, provider, litellm_proxy, run_sync, monkeypatch):
+    from app.ai.llm import litellm_discovery
+    from app.dependencies import async_session_maker
+    from app.models.llm_provider import LLMProvider
+
+    _on(test_client, h, provider, prune=True)
+    _serve(litellm_proxy, group("a"))
+    assert run_sync(provider)["removed"] == []
+    read_proxy = litellm_discovery.discover
+
+    async def read_while_an_admin_turns_prune_off(*args, **kwargs):
+        result = await read_proxy(*args, **kwargs)
+        # Written straight to the database: the change has to land between the
+        # run's proxy read and its write, which no API call can time.
+        async with async_session_maker() as other:
+            row = await other.get(LLMProvider, provider)
+            row.additional_config = {**row.additional_config, "litellm_auto_prune": False}
+            await other.commit()
+        return result
+
+    monkeypatch.setattr(litellm_discovery, "discover", read_while_an_admin_turns_prune_off)
+    assert run_sync(provider)["removed"] == []
+    assert set(_rows(test_client, h, provider)) == {"a", "b"}
+    assert _switches(test_client, h, provider) == (True, False, False)

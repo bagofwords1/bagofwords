@@ -174,6 +174,15 @@ class LiteLLMSyncService:
         provider.additional_config = {**(provider.additional_config or {}), SEEN_KEY: sorted(listed)}
         return prepared
 
+    @staticmethod
+    async def _reread(db: AsyncSession, provider: LLMProvider) -> LLMProvider:
+        """The provider as it is now, locked for this write. The proxy read
+        takes seconds; switches and models may have changed meanwhile."""
+        await db.execute(select(LLMProvider.id).where(LLMProvider.id == provider.id).with_for_update())
+        return (await db.execute(
+            select(LLMProvider).where(LLMProvider.id == provider.id).execution_options(populate_existing=True)
+        )).unique().scalar_one()
+
     async def _default_model_ids(self, db: AsyncSession, organization: Organization, models: Sequence[LLMModel]) -> set[str]:
         """Models something starts on: the org default, small default or a group's default."""
         ids = {str(m.id) for m in models if m.is_default or m.is_small_default}
@@ -237,6 +246,7 @@ class LiteLLMSyncService:
         provider = await self._llm._get_live_provider(db, organization, provider_id)
         self._require_litellm(provider)
         result = await self.read_proxy(provider)
+        provider = await self._reread(db, provider)
         return await self.apply(
             db, organization, provider, result,
             add_model_ids=request.add_model_ids, remove_model_ids=request.remove_model_ids,
@@ -305,7 +315,10 @@ class LiteLLMSyncService:
     async def _auto_sync(self, db: AsyncSession, provider: LLMProvider) -> dict:
         organization = await db.get(Organization, provider.organization_id)
         result = await self.read_proxy(provider)
+        provider = await self._reread(db, provider)
         config = provider.additional_config or {}
+        if not config.get(AUTO_SYNC_KEY):
+            return {}
         live = {m.model_id: m for m in _live(provider)}
 
         add, remove, streak, default_missing = [], [], {}, []
@@ -392,9 +405,13 @@ class LiteLLMSyncService:
             source=result.source, added=[d.model_id for d in to_add], removed=removed,
             kept_defaults=kept_defaults, refreshed=refreshed,
         )
+        # What counts as "seen": a list an admin confirmed, or a full answer the
+        # automatic sync decided on. An ids-only answer to the automatic sync
+        # adds nothing, so it must not use up a model's "new".
+        decided = actor_user_id is not None or result.is_full
         provider.additional_config = {
             **(provider.additional_config or {}),
-            SEEN_KEY: sorted((_seen(provider) | set(listed)) - set(removed)),
+            SEEN_KEY: sorted((_seen(provider) | (set(listed) if decided else set())) - set(removed)),
             **(bookkeeping(outcome) if bookkeeping else {}),
         }
         db.add(provider)

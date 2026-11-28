@@ -105,6 +105,10 @@ def test_regions_of_one_model_agree_and_different_models_do_not():
     (["anthropic/claude-opus-4-8-20260115", "vertex_ai/claude-opus-4-8@20260115"], "anthropic/claude-opus-4-8-20260115"),
     (["anthropic/claude-sonnet-5", "anthropic/claude-sonnet-5-5"], None),
     (["openai/gpt-5.5", "azure/gpt-5.5"], "openai/gpt-5.5"),
+    (["bedrock/us.anthropic.claude-sonnet-4-5-20250929-v1:0", "anthropic/claude-sonnet-4-5-20250929",
+      "vertex_ai/claude-sonnet-4-5@20250929"], "bedrock/us.anthropic.claude-sonnet-4-5-20250929-v1:0"),
+    (["openai/gpt-5.5", "openai/gpt-5.5-2026-01-15"], "openai/gpt-5.5"),
+    (["anthropic/claude-opus-4-8", "anthropic/claude-opus-4-1-20250805"], None),
 ])
 def test_one_model_served_by_two_vendors_is_still_one_model(deployments, expected):
     payload = {"data": [{"model_name": "g", "litellm_params": {"model": d}} for d in deployments]}

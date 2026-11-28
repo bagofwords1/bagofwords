@@ -21,7 +21,7 @@ MAX_MODEL_ID_LENGTH = 255
 DISCOVERY_TIMEOUT_SECONDS = 15.0
 MAX_DISCOVERY_BYTES = 5_000_000
 _CHAT_MODES = ("chat", None)
-_VERSION_SUFFIX = re.compile(r"(-v\d+(:\d+)?|-\d{8})$")
+_VERSION_SUFFIX = re.compile(r"(-v\d+(:\d+)?|-\d{8}|-\d{4}-\d{2}-\d{2})$")
 
 _MESSAGES = {
     "unauthorized": "The LiteLLM proxy refused the API key.",
@@ -152,7 +152,14 @@ def parse_model_group_info(payload: object) -> list[DiscoveredModel]:
 
 
 def _same_model_key(model: str) -> str:
-    return _VERSION_SUFFIX.sub("", _capability_key(model))
+    """A model's name without its snapshot date and version, which vendors
+    spell differently ("…-20250929-v1:0" on Bedrock, "…@20250929" on Vertex)."""
+    key = _capability_key(model)
+    while True:
+        shorter = _VERSION_SUFFIX.sub("", key)
+        if shorter == key:
+            return key
+        key = shorter
 
 
 def parse_underlying_models(payload: object) -> dict[str, Optional[str]]:

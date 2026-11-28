@@ -354,9 +354,11 @@ class LLMService:
         )
         secret_changed = before_secret != (provider.api_key, provider.api_secret)
         auto_sync_disabled = False
-        if as_manager and (moved or secret_changed) and provider.provider_type == LITELLM_PROVIDER_TYPE:
+        headers_changed = before_config.get("headers") != after_config.get("headers")
+        if as_manager and (moved or secret_changed or headers_changed) and provider.provider_type == LITELLM_PROVIDER_TYPE:
             # Automatic sync imports models and prices, which a manager may not
             # do; it stays off until an admin approves the new proxy or key.
+            # Static headers count: an Authorization header replaces the key.
             from app.services.litellm_sync_service import disable_auto_sync
             auto_sync_disabled = disable_auto_sync(provider)
 
