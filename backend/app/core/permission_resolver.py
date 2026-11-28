@@ -248,6 +248,27 @@ async def assert_principal_belongs_to_org(db: AsyncSession, user, org_id: str) -
         raise HTTPException(status_code=403, detail="User is not a member of this organization")
 
 
+def can_create_agents_somewhere(resolved: "ResolvedPermissions") -> bool:
+    """True if the user may build an agent on at least one connection, or
+    anywhere in the org.
+
+    This is what gates a *connectionless* agent (instructions, files and a
+    description; no data). It exposes no connection, and linking one later
+    runs the per-connection ``create_data_sources`` check on that connection,
+    so anyone trusted to build agents somewhere may create an empty one.
+    Creating a *new* connection inline is a different capability and is not
+    covered by this check.
+    """
+    if resolved.has_org_permission("create_data_source"):
+        return True
+    # Org perms that imply per-connection create_data_sources on every
+    # connection (e.g. manage_connections).
+    for org_perm in resolved.org_permissions:
+        if "create_data_sources" in ORG_PERM_IMPLIES_RESOURCE.get(org_perm, {}).get("connection", set()):
+            return True
+    return resolved.has_any_resource_permission("create_data_sources", "connection")
+
+
 def has_workspace_access(org_permissions) -> bool:
     """Whether a resolved org permission set may use the BOW workspace (as
     opposed to only the artifacts shared with its holder)."""
