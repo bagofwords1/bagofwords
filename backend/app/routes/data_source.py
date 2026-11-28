@@ -31,7 +31,7 @@ from app.schemas.datasource_table_schema import (
     DeltaUpdateTablesResponse,
 )
 from app.core.permissions_decorator import requires_permission, requires_resource_permission, check_resource_permissions, require_org_permission
-from app.core.permission_resolver import resolve_permissions
+from app.core.permission_resolver import resolve_permissions, can_create_agents_somewhere
 from app.models.data_source import DataSource
 
 router = APIRouter(tags=["data_sources"])
@@ -200,13 +200,24 @@ async def create_data_source(
             db, str(current_user.id), str(organization.id),
             "connection", connection_ids, "create_data_sources",
         )
-    else:
-        # No connection to scope the grant to — an agent built on inline config
-        # belongs to no connection, so a per-connection grant confers nothing
-        # here and this stays an org-level capability.
+    elif data_source.type:
+        # Inline config creates a NEW connection: a per-connection grant on
+        # some other connection confers nothing here, so this stays an
+        # org-level capability.
         await require_org_permission(
             db, str(current_user.id), str(organization.id), "create_data_source",
         )
+    else:
+        # Connectionless agent (instructions, files, description). It exposes
+        # no data, and linking a connection later re-checks per-connection
+        # `create_data_sources`, so anyone who may build agents on at least
+        # one connection may create one.
+        resolved = await resolve_permissions(db, str(current_user.id), str(organization.id))
+        if not can_create_agents_somewhere(resolved):
+            raise HTTPException(
+                status_code=403,
+                detail="Creating an agent requires 'create_data_source' or 'create_data_sources' on a connection",
+            )
     return await data_source_service.create_data_source(db, organization, current_user, data_source)
 
 @router.delete("/data_sources/{data_source_id}")
