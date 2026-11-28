@@ -5,7 +5,6 @@
 - Added report and dashboard retention: reports and dashboards nobody used for N days are deleted for good every night, with their runs, queries and files (#1943) — Settings → AI settings → Data retention, off by default
 - Added a preview of the reader chat bubble on a draft dashboard when "Allow chat" is on (#1935)
 - Added Enterprise row and column access rules on live Fabric, PostgreSQL, SQL Server and Oracle connections and on accelerated custom queries, with a per-member preview (#1948) — activation is off until the `features.fabric_company_rls_activation` setting is on
-- Added per-person copies of custom tables on connections with per-user sign-in, with a Copies tab to see and delete them (#1947)
 - Added Claude Fable 5.2, GPT Image 2.6, Gemini 4 Neon, Carbon and Hydrogen, and Gemini 3.8 Flash models (#1946)
 - Changed `/apps` to "Shared with you", listing every dashboard and doc shared with you, with All / Apps / Dashboards / Docs filters (#1937)
 - Changed a dashboard's back arrow to return to where you opened it from, the launcher or the dashboards list (#1937)
