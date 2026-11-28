@@ -22,7 +22,11 @@ DuckDB names, quoted or not, with their ASCII letters lowered on both
 sides, as DuckDB compares them; other dialects' names case-insensitively. A table reference is set aside
 as a CTE only when a WITH entry holding a query has exactly the name as
 written (for Postgres, as Postgres folds it); any other spelling is
-checked as a table. No WITH entry may take the name of a disabled table:
+checked as a table. Inside its own body an entry's name is the table of
+that name, except in the recursive part of a WITH RECURSIVE entry and,
+on the engines that write no RECURSIVE (`_OWN_NAME_IS_RECURSIVE`), as a
+source of a later UNION ALL branch. No WITH entry may take the name of a
+disabled table:
 wherever an engine reads such a name as the table rather than the entry,
 the table would be read under it. Where an engine resolves an entry's body
 where the entry is used (ClickHouse, MySQL) or the dialect is not known,
@@ -104,6 +108,54 @@ _WITH_RESOLVED_WHERE_DEFINED = frozenset({
     "postgres", "redshift", "tsql", "fabric", "snowflake", "bigquery", "duckdb", "sqlite", "oracle",
     "trino", "presto", "athena", "spark", "databricks", "teradata", "druid",
 })
+
+# Engines that have no RECURSIVE keyword, or make it optional, and read a
+# WITH entry's own name inside its body as the entry itself (a recursive
+# reference), never as the table of that name:
+#   * SQL Server and Fabric (T-SQL has no such keyword): "Any reference to
+#     expression_name in the query uses the common table expression and not
+#     the base object", and a query definition that references the entry is
+#     a recursive member, joined with UNION ALL (T-SQL reference, WITH
+#     common_table_expression). Measured on SQL Server 2019
+#     (tests/integrations/test_sql_guard_dialects_live.py): with a table of
+#     the same name in place, the name in a later UNION ALL branch reads the
+#     entry, and anywhere else in the body it is still the entry or the
+#     statement is an error, never a read of the table. Fabric: from the
+#     reference, not measured.
+#   * Oracle (no keyword): an entry that "refers to its own query_name in
+#     the subquery that defines it" is recursive; the anchor comes first and
+#     the recursive member is joined to it with UNION ALL (SQL Language
+#     Reference, subquery_factoring_clause). From the reference, not
+#     measured.
+#   * Snowflake (keyword optional): "CTEs can be recursive whether or not
+#     RECURSIVE was specified", and only the recursive clause, after UNION
+#     ALL, can reference the entry (SQL reference, WITH). From the
+#     reference, not measured.
+#   * SQLite (keyword optional): measured on the engine
+#     (tests/unit/test_table_scope_guard.py), after UNION as after UNION ALL.
+# The value: whether the recursive branch must be joined with UNION ALL
+# (False: a plain UNION joins one too).
+#
+# Table scope takes that reading in one place only, the narrowest these
+# engines share (`_names_itself_recursively`): the name standing as a
+# source, in FROM or JOIN, of a branch after the first of the UNION that is
+# the entry's whole body. Everywhere else in the body the name is still
+# checked as a table, though these engines read the entry or refuse the
+# statement there. An engine not listed needs RECURSIVE written (Postgres,
+# MySQL, BigQuery, DuckDB and the rest): without it, it reads the table.
+#
+# Keyed by engine, never by the dialect a text happens to be parsed with:
+# SQL Anywhere's and HANA's text is parsed as T-SQL
+# (`_NONPARSING_PARSE_DIALECTS`) and gets none of this.
+_OWN_NAME_IS_RECURSIVE = {"tsql": True, "fabric": True, "oracle": True, "snowflake": True, "sqlite": False}
+
+# The one-row table of an engine sqlglot has a dialect for (the others:
+# `_NONPARSING_ONE_ROW_TABLES`): read under its bare, unquoted name it reads
+# no table of the selection. On MySQL and MariaDB that word is the dummy
+# table and never a table's name (one is named so only in backticks); on
+# Oracle it is SYS.DUAL through its public synonym. With a schema, or
+# quoted, the name is a table like any other.
+_ONE_ROW_TABLES = {"oracle": "dual", "mysql": "dual"}
 
 
 def _qualify(name: Name, default_database: str | None) -> Name:
@@ -314,7 +366,7 @@ def _table_ref(table, dialect: str | None) -> Name:
     return tuple(parts)
 
 
-def _resolves_to_cte(table, dialect: str | None = None) -> bool:
+def _resolves_to_cte(table, dialect: str | None = None, engine: str | None = None) -> bool:
     """True when an unqualified table reference names a CTE where it
     stands: at least one WITH entry visible there has the name as written
     (`_same_name`), and every such entry holds a query. Anything else is
@@ -325,13 +377,15 @@ def _resolves_to_cte(table, dialect: str | None = None) -> bool:
 
     Which entries are visible where the reference stands is
     `_visible_with_entries` (inside an entry's own body, the entries
-    defined before it).
+    defined before it; with `engine`, also the entry itself where that
+    engine reads its name as a recursive reference).
     """
-    entries = _visible_with_entries(table, lambda ident: _same_name(ident, table.this, dialect), later=False)
+    entries = _visible_with_entries(table, lambda ident: _same_name(ident, table.this, dialect), later=False,
+                                    engine=engine)
     return bool(entries) and all(_holds_query(entry) for entry in entries)
 
 
-def _visible_with_entries(node, named, *, later: bool) -> list:
+def _visible_with_entries(node, named, *, later: bool, engine: str | None = None) -> list:
     """The WITH entries visible where `node` stands whose name (an
     Identifier) `named` accepts. Both readings of a name as a WITH entry
     use it: a table reference (`_resolves_to_cte`) and the set of a
@@ -343,7 +397,10 @@ def _visible_with_entries(node, named, *, later: bool) -> list:
         reads its name there as the table of that name (ClickHouse even in
         a WITH RECURSIVE entry). The one exception is the recursive part of
         a WITH RECURSIVE entry whose body is a UNION: inside the UNION's
-        operands after the first, the name is the entry.
+        operands after the first, the name is the entry. With `engine` (the
+        engine the statement is for, when it is one of
+        `_OWN_NAME_IS_RECURSIVE`), so it is without the keyword where
+        `_names_itself_recursively` says so.
       * Inside an entry's own body, the entries of that WITH defined before
         it are visible, and with `later` the ones after it too (ClickHouse
         reads them as the set of an IN).
@@ -366,6 +423,8 @@ def _visible_with_entries(node, named, *, later: bool) -> list:
                 visible = entries[:i] + (entries[i + 1:] if later else [])
                 if w.args.get("recursive") and _in_recursive_part(inside, path):
                     visible.append(inside)
+                elif engine in _OWN_NAME_IS_RECURSIVE and _names_itself_recursively(inside, node, engine):
+                    visible.append(inside)
             else:
                 visible = entries
             found += [c for c in visible if (ident := _cte_ident(c)) is not None and named(ident)]
@@ -383,6 +442,31 @@ def _in_recursive_part(entry, path: set[int]) -> bool:
     while isinstance(body, exp.Union):
         if id(body.expression) in path:
             return True
+        body = body.this
+    return False
+
+
+def _names_itself_recursively(entry, node, engine: str) -> bool:
+    """Whether `node`, a table reference inside the body of the WITH entry
+    `entry`, stands where `engine` (one of `_OWN_NAME_IS_RECURSIVE`) reads
+    the entry's own name as the entry with no RECURSIVE keyword: the body
+    is a UNION, and the reference is a source (in FROM or JOIN) of the
+    SELECT that is one of its branches after the first, joined by UNION ALL
+    (by UNION too where the engine takes one). Not under a subquery of that
+    branch, not in an expression, not in a UNION nested in the body."""
+    from sqlglot import exp
+
+    holder = node.parent
+    if not isinstance(holder, (exp.From, exp.Join)) or holder.this is not node:
+        return False
+    all_only = _OWN_NAME_IS_RECURSIVE[engine]
+    body = entry.this
+    while isinstance(body, exp.Union):
+        branch = body.expression
+        while isinstance(branch, (exp.Subquery, exp.Paren)) and not branch.alias:
+            branch = branch.this
+        if isinstance(branch, exp.Select) and holder.parent is branch:
+            return body.args.get("distinct") is False or not all_only
         body = body.this
     return False
 
@@ -416,11 +500,16 @@ def _holds_query(cte) -> bool:
     return not cte.args.get("scalar") and isinstance(cte.this, (exp.Query, exp.Values))
 
 
-def tables_read(statement, dialect: str | None = None) -> list[Name]:
+def tables_read(statement, dialect: str | None = None, *, engine: str | None = None,
+                one_row_table: str | None = None) -> list[Name]:
     """The tables `statement` reads by name, each once: every
     table reference that is an identifier (not a table function), except a
     one-part name that refers to a CTE visible where it stands, and on
     ClickHouse every table read as the set of an IN (`_in_set_tables`).
+    With `engine` (the engine the statement is for, not merely the dialect
+    it was parsed with), a WITH entry's own name is the entry where that
+    engine reads it so without RECURSIVE (`_OWN_NAME_IS_RECURSIVE`). With
+    `one_row_table`, that bare unquoted name is no table (`_one_row_table`).
     Name parts lowered, or for Postgres and DuckDB (`dialect`) folded as
     their engine folds them. Raises TableScopeViolation for WITH entries that refer to
     each other (`_check_with_loops`, over the whole statement `statement`
@@ -433,7 +522,9 @@ def tables_read(statement, dialect: str | None = None) -> list[Name]:
         if not isinstance(t.this, exp.Identifier):
             continue
         ref = _table_ref(t, dialect)
-        if ref in out or (len(ref) == 1 and _resolves_to_cte(t, dialect)):
+        if ref in out or (len(ref) == 1 and _resolves_to_cte(t, dialect, engine)):
+            continue
+        if one_row_table and len(ref) == 1 and not t.this.quoted and ref[0].lower() == one_row_table:
             continue
         out[ref] = None
     if dialect == "clickhouse":
@@ -768,6 +859,19 @@ def _display(ref: Name) -> str:
     return ".".join(p.upper() for p in ref)
 
 
+def _one_row_table(engine: str | None, scope: TableScope) -> str | None:
+    """The name of `engine`'s one-row table (`_ONE_ROW_TABLES`), or None when
+    it has none or the selection disables a table of that name, in any
+    schema and any spelling: then the name is checked like any other."""
+    name = _ONE_ROW_TABLES.get(engine)
+    if name is None:
+        return None
+    for compared in (scope, scope.exact, scope.ascii_folded, scope.legacy):
+        if compared is not None and any(ref and ref[-1].casefold() == name for ref in compared.inactive):
+            return None
+    return name
+
+
 def _shown(node, dialect: str | None, limit: int = 80) -> str:
     """The start of `node` written as SQL, to name it in a refusal. sqlglot
     writes an expression by recursion, so a long dotted name or a deep
@@ -893,7 +997,9 @@ def check_table_scope(
             _refuse_denied(denied)
             return
         sql = select
-    _check_statements(_parsed(sql, dialect), dialect, scope, exact_catalogs, denied)
+    # The dialect here is the engine's own (`dialect_for_client`), so its
+    # reading of an entry's own name and its one-row table apply.
+    _check_statements(_parsed(sql, dialect), dialect, scope, exact_catalogs, denied, engine=dialect)
 
 
 def _parsed(sql: str, dialect: str) -> list:
@@ -913,9 +1019,14 @@ def _parsed(sql: str, dialect: str) -> list:
 
 
 def _check_statements(statements: list, dialect: str, scope: TableScope,
-                      exact_catalogs: tuple[str, ...] | None, denied: list[str]) -> None:
+                      exact_catalogs: tuple[str, ...] | None, denied: list[str],
+                      *, engine: str | None = None) -> None:
     """The table scope checks on parsed `statements` (`check_table_scope`);
-    `denied` holds the tables already found not enabled."""
+    `denied` holds the tables already found not enabled. `engine` is set
+    only when `dialect` is the dialect of the engine itself: text of
+    another engine parsed with it (`check_nonparsing_table_scope`) gets
+    neither that engine's reading of a WITH entry's own name nor its
+    one-row table."""
     from sqlglot import exp
 
     for stmt in statements:
@@ -952,7 +1063,9 @@ def _check_statements(statements: list, dialect: str, scope: TableScope,
                     "because the table it reads cannot be checked."
                 )
 
-        _collect_denied(tables_read(stmt, dialect), scope, dialect, denied, exact_catalogs)
+        _collect_denied(
+            tables_read(stmt, dialect, engine=engine, one_row_table=_one_row_table(engine, scope)),
+            scope, dialect, denied, exact_catalogs)
 
         for t in stmt.find_all(exp.Table):
             target = t.this
