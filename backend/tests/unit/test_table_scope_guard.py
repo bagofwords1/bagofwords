@@ -985,6 +985,231 @@ def test_duckdb_unified_scope_allows_unified_views(sql):
 
 
 # ---------------------------------------------------------------------------
+# Recursive WITH entries on engines that write no RECURSIVE keyword
+# ---------------------------------------------------------------------------
+
+# SQL Server, Fabric and Oracle have no RECURSIVE keyword, Snowflake and
+# SQLite make it optional: there an entry that names itself as a source of a
+# later UNION ALL branch of its own body is recursive, and the name is the
+# entry. Everywhere else in the body the name is still checked as a table.
+KEYWORDLESS = ["tsql", "fabric", "oracle", "snowflake", "sqlite"]
+KEYWORD_REQUIRED = ["postgres", "redshift", "mysql", "bigquery", "duckdb", "trino", "presto", "athena",
+                    "databricks", "spark", "clickhouse", "teradata", "druid"]
+
+RECURSIVE_WITHOUT_KEYWORD = [
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM r WHERE n < 10) SELECT * FROM r",
+    "WITH r(n) AS (SELECT id FROM sales.orders UNION ALL SELECT n + 1 FROM r WHERE n < 10) SELECT n FROM r",
+    # A hierarchy: the entry joined to an enabled table.
+    "WITH tree AS (SELECT id, parent_id FROM sales.orders WHERE parent_id IS NULL UNION ALL "
+    "SELECT o.id, o.parent_id FROM sales.orders o JOIN tree t ON o.parent_id = t.id) SELECT * FROM tree",
+    "WITH tree AS (SELECT id FROM sales.orders UNION ALL "
+    "SELECT o.id FROM tree JOIN sales.orders o ON o.parent_id = tree.id) SELECT * FROM tree",
+    "WITH tree AS (SELECT id FROM sales.orders UNION ALL "
+    "SELECT o.id FROM sales.orders o, tree WHERE o.parent_id = tree.id) SELECT * FROM tree",
+    # Several anchors and several recursive branches.
+    "WITH g AS (SELECT id FROM sales.orders UNION ALL SELECT id FROM sales.customers UNION ALL "
+    "SELECT o.id FROM g JOIN sales.orders o ON o.id = g.id UNION ALL "
+    "SELECT c.id FROM g JOIN sales.customers c ON c.id = g.id) SELECT * FROM g",
+    # Anchors joined by UNION, then the recursive branch by UNION ALL.
+    "WITH g AS (SELECT id FROM sales.orders UNION SELECT id FROM sales.customers UNION ALL "
+    "SELECT g.id + 1 FROM g WHERE g.id < 5) SELECT * FROM g",
+    # After an earlier entry, and used by a later one.
+    "WITH base AS (SELECT id FROM sales.orders), r AS (SELECT id FROM base UNION ALL "
+    "SELECT id + 1 FROM r WHERE id < 5), last_one AS (SELECT * FROM r) SELECT * FROM last_one",
+]
+
+
+@pytest.mark.parametrize("dialect", KEYWORDLESS)
+@pytest.mark.parametrize("sql", RECURSIVE_WITHOUT_KEYWORD)
+def test_an_entry_that_names_itself_in_a_later_union_all_branch_is_recursive_without_the_keyword(dialect, sql):
+    check_table_scope(sql, dialect, SCOPE)
+
+
+@pytest.mark.parametrize("dialect", KEYWORD_REQUIRED)
+@pytest.mark.parametrize("sql", RECURSIVE_WITHOUT_KEYWORD[:3])
+def test_where_the_keyword_is_required_an_entry_without_it_never_names_itself(dialect, sql):
+    # Without RECURSIVE these engines read the name inside the body as the
+    # table of that name.
+    with pytest.raises(TableScopeViolation, match="(R|TREE) (is|are) not enabled|WITH entries that refer"):
+        check_table_scope(sql, dialect, SCOPE)
+
+
+# The entry's own name anywhere but as a source of a later UNION ALL branch
+# of its own body: checked as the table of that name (here not enabled).
+OWN_NAME_ELSEWHERE = [
+    # In the first branch, or with no UNION at all.
+    "WITH r AS (SELECT n FROM r UNION ALL SELECT n + 1 FROM r WHERE n < 10) SELECT * FROM r",
+    "WITH r AS (SELECT n FROM r) SELECT * FROM r",
+    "WITH r AS (SELECT n FROM r UNION ALL SELECT 1) SELECT * FROM r",
+    # Under a subquery of the later branch, in FROM or in an expression.
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM (SELECT n FROM r) x WHERE n < 10) SELECT * FROM r",
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT 2 WHERE 2 < (SELECT MAX(n) FROM r)) SELECT * FROM r",
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM sales.orders WHERE EXISTS (SELECT 1 FROM r)) "
+    "SELECT * FROM r",
+    # The UNION is not the body itself.
+    "WITH r AS (SELECT * FROM (SELECT 1 AS n UNION ALL SELECT n + 1 FROM r WHERE n < 10) x) SELECT * FROM r",
+    "WITH r AS ((SELECT 1 AS n UNION ALL SELECT n + 1 FROM r WHERE n < 10) UNION ALL SELECT 5) SELECT * FROM r",
+    # Another set operator.
+    "WITH r AS (SELECT 1 AS n INTERSECT SELECT n FROM r) SELECT * FROM r",
+    "WITH r AS (SELECT 1 AS n EXCEPT SELECT n FROM r) SELECT * FROM r",
+    # Written in another case: engines differ in whether that is the entry.
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM R WHERE n < 10) SELECT * FROM r",
+    # With its schema it is the table, never the entry.
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM dbo.r WHERE n < 10) SELECT * FROM r",
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM db.dbo.r WHERE n < 10) SELECT * FROM r",
+    # Another entry's name is not the entry's own: a later entry, each other.
+    "WITH a AS (SELECT 1 AS n UNION ALL SELECT n FROM r), r AS (SELECT 7 AS n) SELECT * FROM a",
+    "WITH a AS (SELECT 1 AS n UNION ALL SELECT n FROM b), b AS (SELECT 1 AS n UNION ALL SELECT n FROM a) "
+    "SELECT * FROM a",
+    # The name in the query after the WITH of another, nested query.
+    "SELECT * FROM r WHERE EXISTS (WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM r WHERE n < 3) "
+    "SELECT * FROM r)",
+]
+
+
+@pytest.mark.parametrize("dialect", KEYWORDLESS)
+@pytest.mark.parametrize("sql", OWN_NAME_ELSEWHERE)
+def test_an_entry_s_own_name_anywhere_else_is_still_checked_as_a_table(dialect, sql):
+    with pytest.raises(TableScopeViolation):
+        check_table_scope(sql, dialect, SCOPE)
+
+
+@pytest.mark.parametrize("dialect", ["tsql", "fabric", "oracle", "snowflake"])
+def test_a_plain_union_makes_no_recursive_entry_where_the_engine_asks_for_union_all(dialect):
+    with pytest.raises(TableScopeViolation, match="R is not enabled"):
+        check_table_scope("WITH r AS (SELECT 1 AS n UNION SELECT n + 1 FROM r WHERE n < 10) SELECT * FROM r",
+                          dialect, SCOPE)
+
+
+@pytest.mark.parametrize("dialect", KEYWORDLESS)
+@pytest.mark.parametrize("sql", [
+    # The entry takes a disabled table's name: refused whatever its shape.
+    "WITH payroll AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM payroll WHERE n < 10) SELECT * FROM payroll",
+    "WITH salaries(n) AS (SELECT id FROM sales.orders UNION ALL SELECT n + 1 FROM salaries WHERE n < 10) "
+    "SELECT * FROM salaries",
+])
+def test_a_recursive_entry_named_after_a_disabled_table_is_refused(dialect, sql):
+    with pytest.raises(TableScopeViolation, match="a WITH entry may not take its name"):
+        check_table_scope(sql, dialect, SCOPE)
+
+
+@pytest.mark.parametrize("dialect", KEYWORDLESS)
+@pytest.mark.parametrize("sql, shown", [
+    # A disabled table read beside the entry, in either branch.
+    ("WITH r AS (SELECT id FROM sales.payroll UNION ALL SELECT id + 1 FROM r WHERE id < 10) SELECT * FROM r",
+     "SALES.PAYROLL"),
+    ("WITH r AS (SELECT 1 AS id UNION ALL SELECT p.id FROM r JOIN sales.payroll p ON p.id = r.id) SELECT * FROM r",
+     "SALES.PAYROLL"),
+    ("WITH r AS (SELECT 1 AS id UNION ALL SELECT p.id FROM r, hr.salaries p WHERE p.id = r.id) SELECT * FROM r",
+     "HR.SALARIES"),
+    # A table that is in no catalog, read beside the entry.
+    ("WITH r AS (SELECT 1 AS id UNION ALL SELECT u.id FROM r JOIN unlisted u ON u.id = r.id) SELECT * FROM r",
+     "UNLISTED"),
+])
+def test_tables_read_beside_a_recursive_entry_are_still_checked(dialect, sql, shown):
+    with pytest.raises(TableScopeViolation, match=shown):
+        check_table_scope(sql, dialect, SCOPE)
+
+
+@pytest.mark.parametrize("module, name", [("sybase_client", "SybaseClient"), ("sap_hana_client", "SapHanaClient"),
+                                          ("vertica_client", "VerticaClient")])
+def test_engines_only_parsed_with_another_engine_s_dialect_keep_refusing_the_keywordless_form(module, name):
+    # SQL Anywhere's and HANA's text is parsed with the T-SQL dialect, but
+    # they are not SQL Server: its rule for an entry's own name is not theirs.
+    client, sent = _nonparsing_client(module, name, TableScope.from_names(active=["orders"], inactive=["payroll"]))
+    with pytest.raises(TableScopeViolation):
+        enforce_table_scope(
+            client, "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM r WHERE n < 10) SELECT * FROM r")
+    assert sent == []
+
+
+def test_table_refs_for_other_callers_still_list_an_own_name_without_the_keyword():
+    from app.ai.code_execution.table_scope import table_refs
+
+    sql = "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM r WHERE n < 10) SELECT * FROM r"
+    assert table_refs(sql, "tsql") == [("r",)]
+
+
+def test_sqlite_reads_the_entry_not_the_table_of_its_name_and_table_scope_lets_the_query_run(tmp_path):
+    """The engine itself, through the real code-execution path: a table named
+    like the entry exists and holds another value; the recursive query never
+    returns it."""
+    path = tmp_path / "numbers.db"
+    con = sqlite3.connect(path)
+    con.execute("CREATE TABLE visits (id INTEGER)")
+    con.execute("CREATE TABLE r (n INTEGER)")
+    con.execute("INSERT INTO r VALUES (42)")
+    con.commit()
+    con.close()
+    client = SqliteClient(database=str(path))
+    setattr(client, TABLE_SCOPE_ATTR, TableScope.from_names(active=["visits"], inactive=[]))
+
+    def run(sql):
+        code = f"def generate_df(ds_clients, excel_files):\n    return ds_clients['db'].execute_query({sql!r})\n"
+        return StreamingCodeExecutor().execute_code(code=code, ds_clients={"db": client}, excel_files=[])[0]
+
+    for union in ("UNION ALL", "UNION"):
+        df = run(f"WITH r AS (SELECT 1 AS n {union} SELECT n + 1 FROM r WHERE n < 3) SELECT n FROM r")
+        assert df["n"].tolist() == [1, 2, 3]
+    # The table of that name stays out of reach under every other spelling.
+    for sql in ("SELECT n FROM r", "WITH r AS (SELECT n FROM r) SELECT n FROM r",
+                "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM main.r WHERE n < 44) SELECT n FROM r"):
+        with pytest.raises(TableAccessError):
+            run(sql)
+
+
+# ---------------------------------------------------------------------------
+# Oracle's and MySQL's one-row table
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("dialect", ["oracle", "mysql"])
+@pytest.mark.parametrize("sql", [
+    "SELECT 1 FROM dual",
+    "SELECT 1 FROM DUAL",
+    "SELECT COUNT(*) FROM sales.orders WHERE id IN (SELECT 1 FROM dual)",
+    "SELECT o.id, d.dummy FROM sales.orders o CROSS JOIN dual d",
+])
+def test_the_one_row_table_dual_reads_no_table_of_the_selection(dialect, sql):
+    check_table_scope(sql, dialect, SCOPE)
+
+
+@pytest.mark.parametrize("dialect", ["oracle", "mysql"])
+@pytest.mark.parametrize("sql", [
+    # With a schema or a database it names a table like any other.
+    "SELECT 1 FROM sys.dual",
+    "SELECT 1 FROM hr.dual",
+    "SELECT 1 FROM db.sys.dual",
+    # A quoted name can be a table of the schema.
+    'SELECT 1 FROM "dual"',
+    'SELECT 1 FROM "DUAL"',
+    # DUAL beside a disabled table changes nothing for that table.
+    "SELECT 1 FROM dual, sales.payroll",
+])
+def test_dual_under_any_other_spelling_and_tables_beside_it_are_checked(dialect, sql):
+    with pytest.raises(TableScopeViolation):
+        check_table_scope(sql, dialect, SCOPE)
+
+
+def test_a_backticked_dual_is_a_table_on_mysql():
+    with pytest.raises(TableScopeViolation, match="DUAL"):
+        check_table_scope("SELECT 1 FROM `dual`", "mysql", SCOPE)
+
+
+@pytest.mark.parametrize("dialect", ["oracle", "mysql"])
+@pytest.mark.parametrize("inactive", [["dual"], ["hr.dual"], ["DUAL"], ["db.hr.Dual"]])
+def test_a_selection_that_disables_a_table_named_dual_keeps_dual_refused(dialect, inactive):
+    scope = TableScope.from_names(active=["sales.orders"], inactive=inactive)
+    with pytest.raises(TableScopeViolation):
+        check_table_scope("SELECT 1 FROM dual", dialect, scope)
+
+
+@pytest.mark.parametrize("dialect", [d for d in DIALECTS + ["sqlite", "fabric", "teradata"] if d not in ("oracle", "mysql")])
+def test_dual_is_a_table_like_any_other_on_engines_without_it(dialect):
+    with pytest.raises(TableScopeViolation, match="DUAL"):
+        check_table_scope("SELECT 1 FROM dual", dialect, SCOPE)
+
+
+# ---------------------------------------------------------------------------
 # A refusal whose subject is too long to show is still that refusal
 # ---------------------------------------------------------------------------
 

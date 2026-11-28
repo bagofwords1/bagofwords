@@ -330,6 +330,107 @@ def test_sql_server_nests_block_comments(mssql):
     ensure_read_only(object.__new__(MSSQLClient), sql)
 
 
+# SQL Server has no RECURSIVE keyword: an entry that names itself is
+# recursive. A table named like the entry exists here and holds SECRET; it
+# is in no catalog (neither enabled nor disabled), the case where table
+# scope has only the engine's reading to go by.
+@pytest.fixture(scope="module")
+def mssql_named_like_the_entry(mssql):
+    mssql.rows("CREATE TABLE r (n INT)")
+    mssql.rows(f"INSERT INTO r VALUES ({SECRET})")
+    assert mssql.rows("SELECT n FROM r") == [(SECRET,)]
+    return mssql
+
+
+SQL_SERVER_RECURSIVE = [
+    ("WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM r WHERE n < 3) SELECT n FROM r", [(1,), (2,), (3,)]),
+    ("WITH r(n) AS (SELECT id FROM orders UNION ALL SELECT n + 1 FROM r WHERE n < 3) SELECT n FROM r",
+     [(1,), (2,), (3,)]),
+    ("WITH r AS (SELECT id AS n FROM orders UNION ALL SELECT r.n + o.id FROM orders o JOIN r ON r.n < 3) "
+     "SELECT n FROM r", [(1,), (2,), (3,)]),
+    ("WITH r AS (SELECT id AS n FROM orders UNION ALL SELECT r.n + o.id FROM orders o, r WHERE r.n < 3) "
+     "SELECT n FROM r", [(1,), (2,), (3,)]),
+    ("WITH r AS (SELECT 1 AS n UNION ALL SELECT 10 UNION ALL SELECT n + 1 FROM r WHERE n < 3) "
+     "SELECT n FROM r ORDER BY n", [(1,), (2,), (3,), (10,)]),
+]
+
+
+@pytest.mark.parametrize("sql, rows", SQL_SERVER_RECURSIVE)
+def test_sql_server_reads_an_entry_s_own_name_in_a_later_union_all_branch_as_the_entry(
+        mssql_named_like_the_entry, sql, rows):
+    got = mssql_named_like_the_entry.rows(sql)
+    assert sorted(got) == rows
+    assert all(SECRET not in row for row in got), "the table of that name was read"
+    check_table_scope(sql, "tsql", SCOPE)
+
+
+# Every other place the unqualified name can stand in its own body: SQL
+# Server still reads it as the entry (it refuses most of these shapes, and
+# recurses through a derived table), never as the table, and table scope
+# checks it as a table anyway.
+SQL_SERVER_OWN_NAME_ELSEWHERE = [
+    "WITH r AS (SELECT n FROM r) SELECT n FROM r",
+    "WITH r AS (SELECT n FROM r UNION ALL SELECT n + 1 FROM r WHERE n < 5) SELECT n FROM r",
+    "WITH r AS (SELECT n FROM r UNION ALL SELECT 1) SELECT n FROM r",
+    "WITH r AS (SELECT 1 AS n UNION SELECT n + 1 FROM r WHERE n < 5) SELECT n FROM r",
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT x.n + 1 FROM (SELECT n FROM r) x WHERE x.n < 5) SELECT n FROM r",
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT 2 WHERE 2 < (SELECT MAX(n) FROM r)) SELECT n FROM r",
+    "WITH r AS (SELECT 1 AS n INTERSECT SELECT n FROM r) SELECT n FROM r",
+    "WITH r AS (SELECT 1 AS n EXCEPT SELECT n FROM r) SELECT n FROM r",
+]
+
+
+@pytest.mark.parametrize("sql", SQL_SERVER_OWN_NAME_ELSEWHERE)
+def test_sql_server_never_reads_the_table_for_an_own_name_elsewhere_and_table_scope_checks_it_as_a_table(
+        mssql_named_like_the_entry, sql):
+    import pymssql
+
+    try:
+        got = mssql_named_like_the_entry.rows(sql)
+    except pymssql.Error:
+        got = []  # the engine refuses the shape
+    # The table's one row is SECRET: read, it (or SECRET + 1) would be here.
+    assert all(value < SECRET for row in got for value in row), got
+    with pytest.raises(TableScopeViolation, match="R is not enabled"):
+        check_table_scope(sql, "tsql", SCOPE)
+
+
+def test_sql_server_reads_the_table_under_its_schema_and_table_scope_refuses_that(mssql_named_like_the_entry):
+    sql = "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM dbo.r WHERE n < 44) SELECT n FROM r"
+    assert sorted(mssql_named_like_the_entry.rows(sql)) == [(1,), (SECRET + 1,)]
+    with pytest.raises(TableScopeViolation, match="DBO.R is not enabled"):
+        check_table_scope(sql, "tsql", SCOPE)
+
+
+def test_a_recursive_entry_named_after_a_disabled_table_is_refused_though_sql_server_reads_the_entry(
+        mssql_named_like_the_entry):
+    sql = SQL_SERVER_RECURSIVE[0][0]
+    assert all(SECRET not in row for row in mssql_named_like_the_entry.rows(sql))
+    with pytest.raises(TableScopeViolation, match="a WITH entry may not take its name"):
+        check_table_scope(sql, "tsql", TableScope.from_names(active=["orders"], inactive=["r"]))
+
+
+# MySQL and MariaDB: an unquoted DUAL is the one-row table that reads
+# nothing; a table can only be named dual in backticks, and is read only so.
+@pytest.mark.parametrize("engine_name", ["mysql", "mariadb"])
+def test_mysql_and_mariadb_read_an_unquoted_dual_as_no_table(request, engine_name):
+    engine = request.getfixturevalue(engine_name)
+    engine.rows("CREATE TABLE IF NOT EXISTS `dual` (x INT)")
+    engine.rows("DELETE FROM `dual`")
+    engine.rows(f"INSERT INTO `dual` VALUES ({SECRET})")
+    assert engine.rows("SELECT x FROM `dual`") == [(SECRET,)]
+    for sql in ("SELECT 1 FROM dual", "SELECT 1 FROM DUAL", "SELECT 1 FROM Dual WHERE 1 = 1"):
+        assert engine.rows(sql) == [(1,)]
+        check_table_scope(sql, "mysql", SCOPE)
+    # The table's column is out of reach of the unquoted name.
+    with pytest.raises(Exception):
+        engine.rows("SELECT x FROM dual")
+    with pytest.raises(Exception):
+        engine.rows("SELECT * FROM dual")
+    with pytest.raises(TableScopeViolation, match="DUAL is not enabled"):
+        check_table_scope("SELECT x FROM `dual`", "mysql", SCOPE)
+
+
 # --------------------------------------------------------------- ClickHouse
 
 _CLICKHOUSE_TABLES = (
