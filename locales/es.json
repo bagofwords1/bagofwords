@@ -52,6 +52,16 @@
     "applySetup": "Volver a las reglas",
     "myself": "Mi cuenta"
   },
+  "ruleSave": {
+    "live": "Las reglas de acceso están activas.",
+    "unsaved": "Cambios sin guardar",
+    "bulk": "Aplicar a las tablas seleccionadas ({count})",
+    "selectPage": "Seleccionar las tablas de esta página",
+    "preview": "Prueba las reglas actuales para este miembro antes de guardar.",
+    "mapping": "En el mapeo de la conexión, elige la tabla de permisos, la columna del miembro y la columna del valor permitido.",
+    "grantConflict": "La tabla de permisos no puede ser también una tabla filtrada.",
+    "failed": "No se pudieron cargar o guardar las reglas de acceso."
+  },
   "liveAccess": {
     "title": "Reglas de acceso",
     "coverage": "Cobertura de tablas",

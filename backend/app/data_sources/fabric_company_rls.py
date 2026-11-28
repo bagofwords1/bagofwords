@@ -13,10 +13,22 @@ from app.data_sources.fast.rls import Identity, resolve_source
 
 _IDENT = r"[A-Za-z_][A-Za-z0-9_]{0,127}"
 Identifier = Annotated[str, Field(pattern=rf"^{_IDENT}$")]
-TableName = Annotated[str, Field(pattern=rf"^{_IDENT}\.{_IDENT}$")]
+TableName = Annotated[str, Field(pattern=rf"^(?:{_IDENT}\.)?{_IDENT}$")]
 
 
 AttributeSource = Annotated[str, Field(pattern=r"^(?:user\.email|groups|roles|(?:profile|custom)\.[A-Za-z][A-Za-z0-9_.-]{0,63})$")]
+
+
+class PolicyMappingError(ValueError):
+    """Safe to show the administrator. Contains only identifiers from their mapping."""
+
+
+def require_policy_columns(table, schema, columns):
+    if not schema:
+        raise PolicyMappingError(f"Could not find the mapped table {table}.")
+    for name in columns:
+        if name and name not in schema:
+            raise PolicyMappingError(f"Choose an existing column on {table}. The mapping refers to {name}.")
 
 
 class AttributeMatch(BaseModel):
@@ -187,7 +199,7 @@ def preview_projection(schema, rule, employee, identity, checked_column):
 
 
 def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, identity: Identity | None = None, dialect: str = "fabric", grant_probe: bool = False, query_values: dict | None = None, preview_columns: tuple[str, ...] | None = None):
-    if dialect not in {"fabric", "tsql", "oracle", "postgres"}:
+    if dialect not in {"fabric", "tsql", "oracle", "postgres", "sqlite"}:
         raise ValueError("Unsupported policy dialect")
     if not employee or not employee.strip():
         raise ValueError("A verified employee identity is required")
@@ -206,7 +218,7 @@ def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, iden
     if {marker.name for marker in placeholders} != set(supplied):
         raise ValueError("Protected query parameter mismatch")
     _validate(tree, supplied)
-    rules = {item.table: item for item in policy.tables}
+    rules = {(item.table.lower() if dialect == "sqlite" else item.table): item for item in policy.tables}
     classified = set()
     filters = []
     for scope in traverse_scope(tree):
@@ -216,6 +228,10 @@ def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, iden
                 if isinstance(source, Scope) and not ref.db and not ref.catalog:
                     continue
                 key = f"{ref.db}.{ref.name}"
+                if dialect == "sqlite":
+                    if ref.catalog or ref.db.lower() not in ("", "main"):
+                        raise ValueError("Only the main SQLite database is supported")
+                    key = ref.name.lower()
                 if not isinstance(source, exp.Table) or key not in rules:
                     raise ValueError("Table outside company policy")
                 filters.append((ref, rules[key]))
@@ -240,9 +256,18 @@ def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, iden
             raise ValueError("Unsupported protected parameter")
         marker.replace(bind(value))
 
+    def supported_key(value):
+        # SQLite storage classes belong to values. A BLOB must never inherit
+        # a text principal's grant merely because their bytes are identical.
+        return exp.Anonymous(this="TYPEOF", expressions=[value.copy()]).isin(
+            exp.Literal.string("text"), exp.Literal.string("integer"))
+
     def exact(value):
         if dialect in {"fabric", "tsql"}:
             return _exact_text(value, dialect)
+        if dialect == "sqlite":
+            # Byte comparison is independent of the file's column affinity and collation.
+            return exp.cast(value, "BLOB", dialect="sqlite")
         if dialect == "postgres":
             return exp.Collate(this=exp.cast(value, "TEXT"), expression=exp.to_identifier("C", quoted=True))
         # Binary comparison is independent of Oracle session NLS settings.
@@ -253,11 +278,18 @@ def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, iden
             return exp.Literal.number(1).eq(exp.Literal.number(0))
         expressions = [exact(bind(value)) for value in allowed]
         matches = exact(key.copy()).isin(*expressions) if len(expressions) > 1 else exact(key.copy()).eq(expressions[0])
+        if dialect == "sqlite":
+            matches = exp.and_(supported_key(key), matches)
         if dialect in {"fabric", "tsql"}:
             guid_match = _native_guid_match(table, key, allowed, bind, dialect)
             if guid_match is not None:
                 matches = exp.or_(matches, guid_match)
         return matches
+
+    def physical_table(name):
+        # Qualifying policy-owned names also prevents a CTE with the same name
+        # from shadowing either the entitlement table or the protected base table.
+        return exp.table_(name, db="main") if dialect == "sqlite" else exp.to_table(name)
 
     for ref, rule in filters:
         key = exp.column(rule.company_column, table="r", quoted=True)
@@ -267,7 +299,7 @@ def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, iden
                 raise ValueError("Too many policy values")
             predicate = match_values(rule.table, key, allowed)
         else:
-            grants = exp.to_table(policy.grants_table).as_("g")
+            grants = physical_table(policy.grants_table).as_("g")
             principals = ([employee] if policy.grant_principal == "user.email" else
                           resolve_source(policy.grant_principal, identity) if identity else [])
             principals = list(dict.fromkeys(value for value in principals if value and value.strip()))
@@ -281,6 +313,8 @@ def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, iden
             if not grant_probe:
                 granted = exp.column(policy.company_column, table="g", quoted=True)
                 same_company = exp.and_(granted.copy().eq(key.copy()), exact(granted).eq(exact(key)))
+                if dialect == "sqlite":
+                    same_company = exp.and_(supported_key(granted), supported_key(key), same_company)
                 matches = exp.and_(matches, same_company)
             predicate = exp.Exists(this=exp.select(exp.Literal.number(1)).from_(grants).where(matches))
         if grant_probe:
@@ -298,7 +332,7 @@ def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, iden
         if columns == []:
             raise ValueError("No visible columns")
         projection = ["*"] if columns is None else [exp.column(c, table="r", quoted=True) for c in columns]
-        rows = exp.select(*projection).from_(exp.to_table(rule.table).as_("r")).where(predicate)
+        rows = exp.select(*projection).from_(physical_table(rule.table).as_("r")).where(predicate)
         ref.replace(rows.subquery(ref.alias_or_name))
     statement = tree.sql(dialect=dialect, identify=True, comments=False, unsupported_level=ErrorLevel.RAISE)
     if dialect in {"fabric", "tsql"}:

@@ -393,22 +393,30 @@ def test_protected_agent_schema_excludes_cached_values_and_uncategorized_tables(
     asyncio.run(render())
 
 
+@pytest.mark.parametrize("connector", ["MSSQL", "sqlite"])
 def test_live_cls_keeps_independent_chart_and_export_available(
-        corpus, corpus_rows, test_client, create_data_source):
+        corpus, corpus_rows, test_client, create_data_source, connector, tmp_path):
     import os
+    import sqlite3
 
-    if not os.getenv("BOW_ACCESS_MSSQL"):
+    if connector == "MSSQL" and not os.getenv("BOW_ACCESS_MSSQL"):
         pytest.skip("Requires disposable SQL Server")
-    config = json.loads(os.environ["BOW_ACCESS_MSSQL"])
-    credentials = {k: config.pop(k) for k in ("user", "password")}
-    table = os.environ["BOW_ACCESS_MSSQL_TABLE"]
+    if connector == "sqlite":
+        file = tmp_path / "dashboard.db"
+        with sqlite3.connect(file) as db:
+            db.executescript("CREATE TABLE sales(company TEXT, amount INTEGER); INSERT INTO sales VALUES ('101',10),('202',90)")
+        config, credentials, table = {"database": str(file)}, {}, "sales"
+    else:
+        config = json.loads(os.environ["BOW_ACCESS_MSSQL"])
+        credentials = {k: config.pop(k) for k in ("user", "password")}
+        table = os.environ["BOW_ACCESS_MSSQL_TABLE"]
     admin = corpus.cast.people["admin"]
     member = corpus.cast.people["member"]
     aid, release = _published(corpus, corpus_rows, test_client, "refs_in_code/dash")
     copies = [q for q in _copies(corpus_rows, release) if q["step"] and not q["deleted_at"]]
     restricted, independent = copies[:2]
     name = "CLS sales"
-    source = create_data_source(name=name, type="MSSQL", config=config, credentials=credentials,
+    source = create_data_source(name=name, type=connector, config=config, credentials=credentials,
                                 user_token=admin.token, org_id=corpus.cast.org_id)
     # The corpus's copy fixture freezes the artifact graph. Populate its verified
     # manifest from a real saved entity and use the reader API for each assertion.
@@ -426,12 +434,16 @@ def test_live_cls_keeps_independent_chart_and_export_available(
     else:
         corpus_rows.insert("datasource_tables", datasource_id=source["id"], connection_table_id=table_id,
                            name=table, is_active=True)
-    corpus_rows.update("connections", cid, active_company_policy={
-        "reader_source": "verified_email", "tables": [{
-            "table": table, "row_attribute": "custom.companies", "company_column": "company",
-            "columns": {"company": None, "amount": [admin.email]},
-        }],
-    })
+    rule = {"table": table, "company_column": "company", "columns": {"company": None, "amount": [admin.email]}}
+    policy = {"reader_source": "verified_email", "tables": [rule]}
+    if connector == "sqlite":
+        with sqlite3.connect(file) as db:
+            db.execute("CREATE TABLE grants(employee TEXT, company TEXT)")
+            db.executemany("INSERT INTO grants VALUES (?,?)", [(member.email, "101"), (admin.email, "202")])
+        policy.update(grants_table="grants", employee_column="employee", company_column="company")
+    else:
+        rule["row_attribute"] = "custom.companies"
+    corpus_rows.update("connections", cid, active_company_policy=policy)
     corpus_rows.update("organizations", corpus.cast.org_id, withhold_unverified_company_content=True)
     for actor in (admin, member):
         corpus_rows.update("users", actor.user_id, is_verified=True)
@@ -474,4 +486,14 @@ def test_live_cls_keeps_independent_chart_and_export_available(
         assert export.status_code == (200 if expected else 403)
     authorized = _get(test_client, corpus, path + "/queries_with_steps", "admin")
     assert authorized.status_code == 200
-    assert all(q["default_step"]["data"]["rows"] == [{"company": "101", "amount": 10}] for q in authorized.json())
+    admin_rows = [{"company": "202", "amount": 90}] if connector == "sqlite" else [{"company": "101", "amount": 10}]
+    assert all(q["default_step"]["data"]["rows"] == admin_rows for q in authorized.json())
+    if connector == "sqlite":
+        with sqlite3.connect(file) as db:
+            db.execute("DELETE FROM grants WHERE employee=?", (member.email,))
+        assert test_client.post(f"/api/entities/{eid}/run", headers=headers, json={}).json()["data"]["rows"] == []
+        rerun = test_client.post(f"{path}/queries/{independent['id']}/run", headers=headers, json={})
+        assert rerun.status_code == 200 and rerun.json()["data"]["rows"] == []
+        export = test_client.get(f"{path}/queries/{independent['id']}/export", headers=headers)
+        assert export.status_code == 200 and "101" not in export.text
+        assert _get(test_client, corpus, path + "/queries_with_steps", "admin").json()[0]["default_step"]["data"]["rows"] == admin_rows

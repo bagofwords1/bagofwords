@@ -62,3 +62,17 @@ cd backend
 - A canonical GUID now matches either case for native GUID principal columns. A GUID-shaped text principal retains case-sensitive matching. A different GUID grants no rows. The native fixture exercises both the SQL Server client and the Fabric compiler on SQL Server 2022.
 - The dashboard withholds the affected query and its dependent outputs. Inspect the query list, rows, run counts and exports for both a reader with restricted columns and a reader with full column access. A normal page refresh leaves owner materialization disabled for a verified viewer release.
 - In the member preview, an identity property absent from the account yields **No grant**. A present property with no matching rows yields **No matching rows**. A grant-table rule checks the grant table before choosing the status.
+
+## SQLite
+
+Open **Manage connection → Access rules** on a file-backed SQLite connection. Pick the table by its indexed name (for example, `sales`). The agent can query it as `sales` or `main.sales`. SQLite policy keys use TEXT or INTEGER affinity. Configure ordinary tables in the main database. Views, virtual tables, generated columns and in-memory databases are excluded. The protected reader opens the file read-only and validates its physical relations and reads its grants in one transaction.
+
+The SQLite fixtures create disposable databases locally. The connector test uses two case-distinct company keys on a NOCASE column. The API tests cover draft preview, activation, member-specific columns, a shared entity and dashboard, CSV and grant deletion between requests.
+
+```sh
+cd backend
+.venv/bin/python -m pytest -q tests/unit/test_sqlite_live_policy.py
+.venv/bin/python -m pytest -q tests/e2e/test_live_access_policy.py tests/e2e/dashboards/test_dashboard_data.py -k sqlite
+```
+
+Before adding support, the native reader regression failed at the indexed table name. After enabling it, each reader received their own projection, removal of a committed grant emptied subsequent reads and CSV, and a table replaced by a view was withheld. [Connection before](../../media/pr/live-access-rules/sqlite-before.png) · [SQLite access rules](../../media/pr/live-access-rules/sqlite-after.png)

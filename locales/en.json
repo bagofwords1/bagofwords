@@ -52,6 +52,16 @@
     "applySetup": "Return to rules",
     "myself": "My account"
   },
+  "ruleSave": {
+    "live": "Access rules are live.",
+    "unsaved": "Unsaved changes",
+    "bulk": "Apply to selected tables ({count})",
+    "selectPage": "Select tables on this page",
+    "preview": "Preview the current rules for this member before saving.",
+    "mapping": "Choose the grant table, matching member column and granted value column in Connection mapping.",
+    "grantConflict": "The grant table cannot also be a filtered table.",
+    "failed": "Could not load or save access rules."
+  },
   "liveAccess": {
     "title": "Access rules",
     "coverage": "Table coverage",

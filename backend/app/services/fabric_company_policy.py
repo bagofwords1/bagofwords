@@ -1,4 +1,5 @@
 """Resolve the warehouse employee from an organization's verified Entra membership."""
+import hashlib
 import json
 import time
 from uuid import UUID
@@ -9,13 +10,13 @@ from pydantic import model_validator
 from pydantic import EmailStr, TypeAdapter, ValidationError
 from sqlalchemy import select, update
 
-from app.data_sources.fabric_company_rls import CompanyPolicy, TableName
+from app.data_sources.fabric_company_rls import CompanyPolicy, PolicyMappingError, TableName
 from app.models.membership import Membership
 from app.models.oauth_account import OAuthAccount
 from app.models.user import User
 
 
-POLICY_CONNECTORS = {"ms_fabric", "postgresql", "mssql", "oracledb"}
+POLICY_CONNECTORS = {"ms_fabric", "postgresql", "mssql", "oracledb", "sqlite"}
 
 
 class ConnectionCompanyPolicy(CompanyPolicy):
@@ -28,6 +29,17 @@ class ConnectionCompanyPolicy(CompanyPolicy):
         if self.reader_source == "entra" and not self.tenant_id:
             raise ValueError("An Entra policy requires its tenant")
         return self
+
+
+def check_policy_names(policy, connector):
+    names = [r.table for r in policy.tables] + list(policy.inventory)
+    if policy.grants_table:
+        names.append(policy.grants_table)
+    if connector.lower() == "sqlite":
+        if any("." in name for name in names):
+            raise ValueError("Use the indexed SQLite table name without a schema")
+    elif any("." not in name for name in names):
+        raise ValueError("Use schema-qualified table names for this connection")
 
 
 async def employee_for(db, organization_id, user, policy: ConnectionCompanyPolicy) -> str:
@@ -77,7 +89,8 @@ async def bind_company_reader(db, connection, client, viewer):
     if not isinstance(client, (MsFabricClient, ProtectedSql)):
         raise ValueError("Company-filtered connection unavailable")
     config = json.loads(connection.config) if isinstance(connection.config, str) else connection.config
-    keys = (("server_hostname", "database") if connection.type == "ms_fabric" else
+    keys = (("database",) if connection.type.lower() == "sqlite" else
+            ("server_hostname", "database") if connection.type == "ms_fabric" else
             ("host", "port", "service_name" if connection.type.lower() == "oracledb" else "database"))
     if connection.auth_policy != "system_only" or any(
         str(getattr(client, k)) != str(config.get(k)) for k in keys):
@@ -106,7 +119,12 @@ def visible_company_tables(connection):
     return {rule.table for rule in ConnectionCompanyPolicy.model_validate(policy_data).tables}
 
 
-async def activate_company_policy(db, organization, connection_id, expected, actor):
+def policy_revision(draft, live):
+    encoded = json.dumps([draft, live], sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(encoded.encode()).hexdigest()
+
+
+async def activate_company_policy(db, organization, connection_id, expected, actor, *, revision=None):
     """Validate and commit the draft and the workspace hold in one transaction."""
     import asyncio
 
@@ -122,21 +140,27 @@ async def activate_company_policy(db, organization, connection_id, expected, act
     if connection is None or connection.type.lower() not in POLICY_CONNECTORS:
         raise HTTPException(404, "Fabric connection unavailable")
     payload = expected.model_dump(mode="json")
-    if not connection.company_policy or expected != ConnectionCompanyPolicy.model_validate(connection.company_policy):
+    if revision is not None:
+        if revision != policy_revision(connection.company_policy, connection.active_company_policy):
+            raise HTTPException(409, "The access rules changed. Reopen the editor before saving.")
+    elif not connection.company_policy or expected != ConnectionCompanyPolicy.model_validate(connection.company_policy):
         raise HTTPException(409, "Reload the saved mapping before activation")
     if connection.auth_policy != "system_only":
         raise HTTPException(409, "A system-credential Fabric connection is required")
     try:
+        check_policy_names(expected, connection.type)
         await employee_for(db, organization.id, actor, expected)
         client = await ConnectionService().construct_client(db, connection, actor)
         await asyncio.to_thread(client.validate_company_policy, expected)
+    except PolicyMappingError as exc:
+        raise HTTPException(400, str(exc)) from None
     except ValueError:
-        raise HTTPException(400, "Company policy validation failed") from None
+        raise HTTPException(400, "Verify the mapped tables and columns, their key types, and the configured member identity.") from None
 
     activated = await db.execute(update(Connection).where(
         Connection.id == connection_id, Connection.updated_at == connection.updated_at,
         Connection.deleted_at.is_(None),
-    ).values(active_company_policy=payload))
+    ).values(company_policy=payload, active_company_policy=payload))
     if activated.rowcount != 1:
         raise HTTPException(409, "The connection changed during validation")
     organization.withhold_unverified_company_content = True

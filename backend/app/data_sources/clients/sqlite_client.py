@@ -6,7 +6,6 @@ import os
 import sqlite3
 import urllib.parse
 from contextlib import contextmanager
-from functools import cached_property
 from typing import Generator, List, Optional
 
 import pandas as pd
@@ -14,6 +13,8 @@ import pandas as pd
 from app.ai.prompt_formatters import Table, TableColumn, TableFormatter
 from app.data_sources.clients.progress import IndexingCancelled
 from app.data_sources.clients.base import DataSourceClient
+from app.data_sources.clients._protected_sql import ProtectedSql
+from app.data_sources.fabric_company_rls import PolicyMappingError, require_policy_columns
 from app.data_sources.clients.progress import ProgressCallback, make_reporter
 from app.data_sources.fk_reflection import attach_foreign_keys
 
@@ -38,11 +39,12 @@ def _authorize_read(action, arg1, arg2, _db, _source):
     return sqlite3.SQLITE_OK
 
 
-class SqliteClient(DataSourceClient):
+class SqliteClient(ProtectedSql, DataSourceClient):
     """Lightweight SQLite client primarily intended for dev/test workflows."""
 
     # SQLite: '' only (sqlglot sqlite).
     sql_literal_style = "standard"
+    policy_dialect = "sqlite"
 
     # Rendered into codegen prompts (<connection_clients>) so generated queries
     # express time windows with the engine's own relative date functions instead
@@ -70,7 +72,7 @@ class SqliteClient(DataSourceClient):
             if storage.enabled() and storage.key_for(database):
                 storage.ensure_local(database, fresh=False)
 
-    @cached_property
+    @property
     def sqlite_uri(self) -> str:
         """SQLAlchemy URI for the same file this client opens with raw sqlite3.
 
@@ -80,7 +82,7 @@ class SqliteClient(DataSourceClient):
         fetch), so it addresses the database through this URI. Both point at
         one file; SQLite's own locking is what keeps them honest.
         """
-        if not self.database or self.database == ":memory:":
+        if self.company_filtered or not self.database or self.database == ":memory:":
             # An in-memory database is private to the connection that made it,
             # so a second handle would open a *different*, empty database.
             return ""
@@ -102,6 +104,8 @@ class SqliteClient(DataSourceClient):
         """
         from app.data_sources.engine_pool import get_engine
 
+        if self.company_filtered:
+            raise ValueError("Raw extraction is unavailable for a protected reader")
         if not self.sqlite_uri:
             raise RuntimeError(
                 "An in-memory SQLite database cannot be materialized: a second "
@@ -161,6 +165,8 @@ class SqliteClient(DataSourceClient):
 
     @contextmanager
     def connect(self) -> Generator[sqlite3.Connection, None, None]:
+        if self.company_filtered:
+            raise ValueError("Raw connections are unavailable to protected readers")
         conn: sqlite3.Connection | None = None
         try:
             conn = self._open()
@@ -172,7 +178,107 @@ class SqliteClient(DataSourceClient):
             if conn is not None:
                 conn.close()
 
+    @contextmanager
+    def _protected_session(self):
+        """A new read-only transaction pins the schema and grant rows to the same snapshot."""
+        from sqlalchemy import create_engine
+        from sqlalchemy.pool import NullPool
+
+        if not self.database or self.database == ":memory:":
+            raise ValueError("A file-backed SQLite database is required")
+        self.check_config_paths()
+
+        def open_reader():
+            raw = sqlite3.connect(self._read_only_file_uri(), uri=True)
+            try:
+                # A missing quoted column must fail, including after a CLS change.
+                raw.setconfig(sqlite3.SQLITE_DBCONFIG_DQS_DML, False)
+                raw.setconfig(sqlite3.SQLITE_DBCONFIG_TRUSTED_SCHEMA, False)
+                raw.set_authorizer(_authorize_read)
+                return raw
+            except BaseException:
+                raw.close()
+                raise
+
+        engine = create_engine("sqlite://", creator=open_reader, poolclass=NullPool)
+        try:
+            with engine.connect() as conn:
+                conn.exec_driver_sql("BEGIN")
+                yield conn
+        finally:
+            engine.dispose()
+
+    @staticmethod
+    def _policy_catalog(conn, policy, table_names=None):
+        rules = [r for r in policy.tables if table_names is None or r.table in table_names]
+        tables = {r.table for r in rules}
+        if policy.grants_table and (table_names is None or policy.grants_table in table_names):
+            tables.add(policy.grants_table)
+        if table_names is not None and (not table_names or table_names != tables):
+            raise ValueError("Unmapped SQLite relation")
+        physical = {name for schema, name, kind, *_ in conn.exec_driver_sql("PRAGMA main.table_list")
+                    if schema == "main" and kind == "table" and not name.lower().startswith("sqlite_")}
+        if not tables.issubset(physical):
+            raise PolicyMappingError(f"Choose an ordinary table in the main SQLite database for {min(tables - physical)}.")
+        schemas = {}
+        for name in tables:
+            rows = conn.exec_driver_sql("SELECT name, type, hidden FROM pragma_table_xinfo(?, 'main')", (name,)).all()
+            if any(hidden for _, _, hidden in rows):
+                raise ValueError("Generated and hidden SQLite columns are unsupported")
+            schemas[name] = {column: dtype.upper() for column, dtype, _ in rows}
+        def key_affinity(dtype):
+            if "INT" in dtype:
+                return "integer"
+            if any(kind in dtype for kind in ("CHAR", "CLOB", "TEXT")):
+                return "text"
+            raise ValueError("SQLite rule keys must have INTEGER or TEXT affinity")
+
+        for rule in rules:
+            schema = schemas[rule.table]
+            require_policy_columns(rule.table, schema, [rule.company_column, *(rule.columns or {})])
+            key_type = key_affinity(schema[rule.company_column])
+            if not rule.row_attribute:
+                grants = schemas[policy.grants_table]
+                require_policy_columns(policy.grants_table, grants, [policy.employee_column, policy.source_column, policy.company_column])
+                if key_type != key_affinity(grants[policy.company_column]):
+                    raise ValueError("Incompatible grant columns")
+        if policy.grants_table in schemas:
+            grants = schemas[policy.grants_table]
+            key_affinity(grants[policy.employee_column])
+            key_affinity(grants[policy.company_column])
+            if policy.source_column:
+                key_affinity(grants[policy.source_column])
+        return schemas
+
+    def _validated_policy_catalog(self, policy):
+        try:
+            with self._protected_session() as conn:
+                return self._policy_catalog(conn, policy)
+        except PolicyMappingError:
+            raise
+        except Exception:
+            raise ValueError("The SQLite policy catalog could not be verified") from None
+
+    @contextmanager
+    def _read_session(self):
+        if not self.company_filtered:
+            raise ValueError("A bound SQLite reader is required")
+        with self._protected_session() as conn:
+            yield conn
+
+    def _execute_protected(self, conn, statement, bindings):
+        from sqlglot import exp, parse_one
+
+        # The compiler qualifies every physical read with main, including the
+        # grant probe. Revalidate only these tables on this transaction.
+        tree = parse_one(statement, read="sqlite")
+        tables = {table.name for table in tree.find_all(exp.Table) if table.db == "main"}
+        self._policy_catalog(conn, self._company_reader[0], tables)
+        return conn.exec_driver_sql(statement, bindings)
+
     def execute_query(self, sql: str) -> pd.DataFrame:
+        if self.company_filtered:
+            return self.execute_company_query(sql, *self._company_reader)
         try:
             with self.connect() as conn:
                 df = pd.read_sql_query(sql, conn)

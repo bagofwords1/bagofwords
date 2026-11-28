@@ -52,6 +52,16 @@
     "applySetup": "Tillbaka till reglerna",
     "myself": "Mitt konto"
   },
+  "ruleSave": {
+    "live": "Åtkomstreglerna är aktiva.",
+    "unsaved": "Osparade ändringar",
+    "bulk": "Tillämpa på valda tabeller ({count})",
+    "selectPage": "Välj tabeller på sidan",
+    "preview": "Förhandsvisa reglerna för medlemmen innan du sparar.",
+    "mapping": "Välj behörighetstabell, medlemskolumn och kolumn för tillåtet värde i anslutningens mappning.",
+    "grantConflict": "Behörighetstabellen kan inte samtidigt vara den filtrerade tabellen.",
+    "failed": "Kunde inte läsa in eller spara åtkomstreglerna."
+  },
   "liveAccess": {
     "title": "Access rules",
     "coverage": "Table coverage",

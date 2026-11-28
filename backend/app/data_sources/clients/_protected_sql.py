@@ -4,7 +4,7 @@ import pandas as pd
 from app.data_sources.clients._pg_session import prepare_pg_session, verify_pg_session_after
 from app.data_sources.policy_history import record_protected_execution
 
-from app.data_sources.fabric_company_rls import protect_query
+from app.data_sources.fabric_company_rls import PolicyMappingError, protect_query, require_policy_columns
 
 
 class ProtectedSql:
@@ -91,23 +91,19 @@ class ProtectedSql:
                     )
                     schemas[name] = dict(rows.fetchall())
                     if not schemas[name]:
-                        raise ValueError("A protected source must be a base table")
+                        raise PolicyMappingError(f"Choose an existing base table for {name}.")
                     continue
                 if schema not in base_tables:
                     base_tables[schema] = set(catalog.get_table_names(schema=schema))
                 if table not in base_tables[schema]:
-                    raise ValueError("A protected source must be a base table")
+                    raise PolicyMappingError(f"Choose an existing base table for {name}.")
                 schemas[name] = {c["name"]: c["type"] for c in catalog.get_columns(table, schema=schema)}
             for rule in policy.tables:
                 fields = schemas[rule.table]
-                if rule.company_column not in fields or set(rule.columns or {}).difference(fields):
-                    raise ValueError("Invalid protected columns")
+                require_policy_columns(rule.table, fields, [rule.company_column, *(rule.columns or {})])
                 if not rule.row_attribute:
                     grants = schemas[policy.grants_table]
-                    if not all(
-                        c in grants for c in (policy.employee_column, policy.source_column, policy.company_column) if c
-                    ):
-                        raise ValueError("Invalid entitlement columns")
+                    require_policy_columns(policy.grants_table, grants, [policy.employee_column, policy.source_column, policy.company_column])
                     if str(grants[policy.company_column]) != str(fields[rule.company_column]):
-                        raise ValueError("Incompatible company keys")
+                        raise PolicyMappingError(f"The filter column on {rule.table} must match the type of {policy.grants_table}.{policy.company_column}.")
             return schemas
