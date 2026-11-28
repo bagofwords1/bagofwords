@@ -1,6 +1,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.llm import pricing
+from app.ai.llm.reasoning import capability_model_id
 from app.models.llm_model import LLMModel
 from app.models.llm_usage_record import LLMUsageRecord
 
@@ -115,7 +116,7 @@ class LLMUsageRecorderService:
             cache_write_1h_tokens=cache_write_1h_tokens,
             cache_write_12h_tokens=cache_write_12h_tokens,
             provider_type=provider_type,
-            model_id=getattr(llm_model, "model_id", None),
+            model_id=capability_model_id(getattr(llm_model, "model_id", None), getattr(llm_model, "config", None)),
         )
 
     @staticmethod
@@ -123,7 +124,8 @@ class LLMUsageRecorderService:
         rate = llm_model.get_output_cost_rate()
         if not tokens or rate is None:
             return 0.0
-        if pricing.long_context_pricing(getattr(llm_model, "model_id", None), prompt_tokens):
+        if pricing.long_context_pricing(
+                capability_model_id(getattr(llm_model, "model_id", None), getattr(llm_model, "config", None)), prompt_tokens):
             rate *= 1.5
         return (tokens / 1_000_000) * float(rate)
 

@@ -41,8 +41,10 @@ from app.ai.llm.pii.vault import MODEL_HINT, PiiVault, StreamRestorer, vault_for
 from app.models.llm_model import LLMModel
 from app.ai.llm.usage_attribution import get_usage_attribution
 from app.ai.llm.header_injection import identity_header_resolver, static_provider_headers
-from app.utils.llm_provider_types import is_openai_compatible
-from app.ai.llm.reasoning import needs_responses_for_tools, reasoning_mode, reasoning_params, _effort_to_thinking_config
+from app.utils.llm_provider_types import LITELLM_PROVIDER_TYPE, is_openai_compatible
+from app.ai.llm.reasoning import (
+    capability_model_id, litellm_meta, needs_responses_for_tools, reasoning_mode, reasoning_params, _effort_to_thinking_config,
+)
 from app.services.llm_usage_recorder import LLMUsageRecorderService
 from app.services.usage_policy_service import UsageLimitContext, usage_policy_service
 from app.settings.logging_config import get_logger
@@ -599,7 +601,8 @@ class LLM:
             else:
                 # Claude behind the gateway caches only what the request marks;
                 # an admin whose endpoint rejects cache_control turns it off.
-                cache_markers = (_is_anthropic_model_id(self.model_id)
+                cache_identity = self._capability_model_id() if self.provider == LITELLM_PROVIDER_TYPE else self.model_id
+                cache_markers = (_is_anthropic_model_id(cache_identity)
                                  and additional_config.get("prompt_cache_markers", True) is not False)
                 self.client = OpenAi(api_key=api_key, base_url=base_url, verify_ssl=verify_ssl, temperature=configured_temperature,
                                      default_headers=custom_headers, identity_headers=identity_headers, prompt_cache_markers=cache_markers,
@@ -646,6 +649,9 @@ class LLM:
             self.client.reasoning_model_id = model_config["reasoning_model_id"]
         self.client.reasoning_mode = _mode
         self.client.reasoning_params = reasoning_params(model_config)
+        if self.provider == LITELLM_PROVIDER_TYPE:
+            self.client.wire = LITELLM_PROVIDER_TYPE
+            self.client.litellm_meta = litellm_meta(model_config)
 
     def _build_vertex_client(self, additional_config: dict, configured_temperature, custom_headers, identity_headers=None):
         """Pick the transport for a Vertex model and build its client.
@@ -756,10 +762,7 @@ class LLM:
     def _capability_model_id(self) -> str:
         """The model whose API capabilities apply: an admin's "behaves like"
         model for opaque deployment names, else the model id itself."""
-        cfg = getattr(self.model, "config", None) or {}
-        if isinstance(cfg, dict) and reasoning_mode(cfg) == "like" and isinstance(cfg.get("reasoning_model_id"), str):
-            return cfg["reasoning_model_id"]
-        return self.model_id
+        return capability_model_id(self.model_id, getattr(self.model, "config", None))
 
     @staticmethod
     def _azure_v1_base_url(endpoint_url: str) -> str:

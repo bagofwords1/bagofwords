@@ -4,7 +4,8 @@ No imports from ``app``: models, schemas and services all read this.
 """
 from typing import Optional
 
-OPENAI_COMPATIBLE_PROVIDER_TYPES: tuple[str, ...] = ("custom", "litellm")
+LITELLM_PROVIDER_TYPE = "litellm"
+OPENAI_COMPATIBLE_PROVIDER_TYPES: tuple[str, ...] = ("custom", LITELLM_PROVIDER_TYPE)
 
 
 def is_openai_compatible(provider_type: Optional[str]) -> bool:
