@@ -442,10 +442,14 @@ class ToolRunner:
                 last_error_type = err_type
             except Exception as e:
                 await emit({"type": "tool.error", "payload": {"message": str(e)}})
-                if getattr(e, "terminal_execution_error", False):
-                    # No retry can repair it (e.g. the caller's transaction
-                    # is gone): end the run with the error's fixed message,
-                    # as create_data does for such a failure.
+                if getattr(e, "ends_agent_run", False):
+                    # The caller's transaction is gone (CallerTransactionLost):
+                    # nothing this run does next can be saved, so it ends
+                    # with the error's fixed message, as create_data reports
+                    # such a failure. An error that is terminal for one code
+                    # attempt only (a refused table, a busy connection, a
+                    # cancelled query, the sandbox) is an ordinary error
+                    # observation below: the planner explains and carries on.
                     return {
                         "summary": f"Execution failed for '{tool.name}'",
                         "success": False,
