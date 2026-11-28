@@ -423,3 +423,37 @@ def test_automatic_changes_are_recorded_and_quiet_runs_are_not(test_client, cast
     run_sync(cast.pid)
     (entry,) = synced()
     assert entry["details"]["added"] == ["c"] and entry["details"]["actor"] == "litellm_auto_sync"
+
+
+# ── the hourly job ─────────────────────────────────────────────────────────
+
+@pytest.mark.e2e
+def test_the_job_syncs_every_opted_in_provider_and_survives_one_failing(test_client, bootstrap_admin, litellm_proxy):
+    import asyncio
+
+    from app.services.litellm_sync_service import sync_opted_in_providers
+
+    _serve(litellm_proxy, group("a"))
+    one = bootstrap_admin("jobone")
+    h1 = _h(one["token"], one["org_id"])
+    failing = _created(test_client, h1, ["a"], base_url="https://one.example")
+    two = bootstrap_admin("jobtwo")
+    h2 = _h(two["token"], two["org_id"])
+    healthy = _created(test_client, h2, ["a"], base_url="https://two.example")
+    switched_off = _created(test_client, h2, ["a"], base_url="https://three.example")
+    disabled = _created(test_client, h2, ["a"], base_url="https://four.example")
+    for headers, pid in ((h1, failing), (h2, healthy), (h2, disabled)):
+        _on(test_client, headers, pid)
+    assert test_client.post(f"/api/llm/providers/{disabled}/toggle", params={"enabled": "false"}, headers=h2).status_code == 200
+
+    _serve(litellm_proxy, group("a", max_input_tokens=64_000))
+    litellm_proxy.by_host["one.example"] = {"status": 500}
+    litellm_proxy.hosts.clear()
+    assert asyncio.run(sync_opted_in_providers()) == 2
+    assert set(litellm_proxy.hosts) == {"one.example", "two.example"}
+
+    assert _status(test_client, h1, failing)["ok"] is False
+    assert _status(test_client, h2, healthy)["ok"] is True
+    assert _rows(test_client, h2, healthy)["a"]["context_window_tokens"] == 64_000
+    assert _status(test_client, h2, switched_off) is None
+    assert _rows(test_client, h2, switched_off)["a"]["context_window_tokens"] == 200_000

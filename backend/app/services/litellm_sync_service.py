@@ -4,10 +4,12 @@
 admin ticked and removed, and so does anything that syncs without an admin.
 The proxy is re-read on every write; a request names model ids, never facts.
 """
+import asyncio
 from datetime import datetime, timezone
 from typing import Callable, Optional, Sequence
 
 from fastapi import HTTPException
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.llm import litellm_discovery
@@ -43,6 +45,9 @@ AUTO_PRUNE_KEY = "litellm_auto_prune"
 STATUS_KEY = "litellm_sync_status"
 MISSING_STREAK_KEY = LITELLM_MISSING_STREAK_KEY
 PRUNE_AFTER_MISSING_SYNCS = 2
+AUTO_SYNC_INTERVAL_HOURS = 1
+AUTO_SYNC_JOB_ID = "litellm_auto_sync_hourly"
+AUTO_SYNC_PROVIDER_TIMEOUT_SECONDS = 120
 
 
 def disable_auto_sync(provider: LLMProvider) -> bool:
@@ -274,21 +279,25 @@ class LiteLLMSyncService:
                 code = ErrorCode.LLM_LITELLM_SYNC_FAILED.value
                 # The type only: a message may quote a URL or a key.
                 logger.error("LiteLLM automatic sync failed: provider_id=%s, error=%s", provider_id, type(exc).__name__)
-            try:
-                await db.rollback()
-                provider = await db.get(LLMProvider, provider_id, populate_existing=True)
-                status = _status(ok=False, error_code=code)
-                provider.additional_config = {
-                    **{k: v for k, v in (provider.additional_config or {}).items() if k != MISSING_STREAK_KEY},
-                    STATUS_KEY: status,
-                }
-                db.add(provider)
-                await db.commit()
-                return status
-            except Exception as store_exc:
-                logger.error("LiteLLM automatic sync status not stored: provider_id=%s, error=%s",
-                             provider_id, type(store_exc).__name__)
-                return _status(ok=False, error_code=code)
+            return await self.store_failure(db, provider_id, code)
+
+    @staticmethod
+    async def store_failure(db: AsyncSession, provider_id: str, code: str) -> dict:
+        """Record a failed run: the code, and the missing-count starts again."""
+        status = _status(ok=False, error_code=code)
+        try:
+            await db.rollback()
+            provider = await db.get(LLMProvider, provider_id, populate_existing=True)
+            provider.additional_config = {
+                **{k: v for k, v in (provider.additional_config or {}).items() if k != MISSING_STREAK_KEY},
+                STATUS_KEY: status,
+            }
+            db.add(provider)
+            await db.commit()
+        except Exception as exc:
+            logger.error("LiteLLM automatic sync status not stored: provider_id=%s, error=%s",
+                         provider_id, type(exc).__name__)
+        return status
 
     async def _auto_sync(self, db: AsyncSession, provider: LLMProvider) -> dict:
         organization = await db.get(Organization, provider.organization_id)
@@ -414,3 +423,63 @@ class LiteLLMSyncService:
 
 
 litellm_sync_service = LiteLLMSyncService()
+
+
+async def sync_opted_in_providers() -> int:
+    """Sync every enabled LiteLLM provider that has automatic sync on, each in
+    its own session and under its own time limit. Returns how many were attempted."""
+    from app.dependencies import async_session_maker
+
+    async with async_session_maker() as db:
+        rows = (await db.execute(
+            select(LLMProvider.id, LLMProvider.additional_config)
+            .join(Organization, Organization.id == LLMProvider.organization_id)
+            .where(
+                LLMProvider.provider_type == LITELLM_PROVIDER_TYPE,
+                LLMProvider.deleted_at.is_(None),
+                LLMProvider.is_enabled.is_(True),
+                Organization.deleted_at.is_(None),
+            )
+        )).all()
+    provider_ids = [str(pid) for pid, config in rows if isinstance(config, dict) and config.get(AUTO_SYNC_KEY)]
+    for provider_id in provider_ids:
+        try:
+            async with async_session_maker() as db:
+                provider = await db.get(LLMProvider, provider_id)
+                if provider is None:
+                    continue
+                try:
+                    await asyncio.wait_for(litellm_sync_service.run_auto_sync(db, provider),
+                                           timeout=AUTO_SYNC_PROVIDER_TIMEOUT_SECONDS)
+                except asyncio.TimeoutError:
+                    await litellm_sync_service.store_failure(db, provider_id, ErrorCode.LLM_LITELLM_UNREACHABLE.value)
+        except Exception as exc:  # noqa: BLE001 — one provider's failure must not stop the others
+            logger.error("LiteLLM automatic sync failed: provider_id=%s, error=%s", provider_id, type(exc).__name__)
+    return len(provider_ids)
+
+
+async def scheduled_litellm_auto_sync() -> int:
+    """The hourly job. It fires in every worker (shared job store), so it
+    claims the run first: only one worker syncs."""
+    from app.core import scheduler
+
+    try:
+        if not await asyncio.to_thread(scheduler.claim_scheduled_run, AUTO_SYNC_JOB_ID):
+            return 0
+        return await sync_opted_in_providers()
+    except Exception as exc:  # noqa: BLE001 — a job must not raise into the scheduler
+        logger.error("LiteLLM automatic sync job failed: error=%s", type(exc).__name__)
+        return 0
+
+
+def register_auto_sync_job(scheduler) -> None:
+    scheduler.add_job(
+        scheduled_litellm_auto_sync,
+        trigger="interval",
+        hours=AUTO_SYNC_INTERVAL_HOURS,
+        id=AUTO_SYNC_JOB_ID,
+        replace_existing=True,
+        coalesce=True,
+        max_instances=1,
+        misfire_grace_time=600,
+    )

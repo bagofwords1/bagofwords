@@ -26,12 +26,14 @@ def deployment(model_name, model, **params):
 def litellm_proxy(monkeypatch):
     """Set ``group_info`` / ``model_info`` / ``models`` (None = 404), ``status`` or
     ``error`` to shape the proxy's answer; ``by_host[host]`` overrides any of them
-    for one base URL. ``calls`` counts requests that reached the proxy."""
+    for one base URL. ``calls`` counts requests that reached the proxy and
+    ``hosts`` names where each one went."""
     state = SimpleNamespace(group_info={"data": []}, model_info={"data": []}, models=None,
-                            status=200, error=None, calls=0, by_host={})
+                            status=200, error=None, calls=0, by_host={}, hosts=[])
 
     def handler(request: httpx.Request) -> httpx.Response:
         state.calls += 1
+        state.hosts.append(request.url.host)
         answer = {**vars(state), **state.by_host.get(request.url.host, {})}
         if answer["error"] is not None:
             raise answer["error"]

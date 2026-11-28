@@ -694,6 +694,13 @@ async def startup_event():
             logger.info("Scheduled job: purge_expired_files (file retention) @ 03:45 daily")
         except Exception as e:
             logger.error(f"Failed to schedule file retention job: {e}")
+        # LiteLLM providers with automatic sync on (off by default).
+        try:
+            from app.services.litellm_sync_service import register_auto_sync_job
+            register_auto_sync_job(scheduler)
+            logger.info("Scheduled job: litellm_auto_sync (LiteLLM providers) hourly")
+        except Exception as e:
+            logger.error(f"Failed to schedule LiteLLM automatic sync: {e}")
         # A dashboard's refresh history keeps 30 days (refhist01).
         try:
             from app.services.dashboard_refresh_history import purge_old_runs
