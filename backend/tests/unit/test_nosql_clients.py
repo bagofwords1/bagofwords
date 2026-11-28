@@ -273,10 +273,58 @@ def test_a_type_whose_client_cannot_be_resolved_is_not_offered_custom_tables(mon
         assert not service.is_accelerable_type("postgresql")
     logged = [r.getMessage() for r in caplog.records if r.name == service.__name__]
     assert logged and all("RuntimeError" in m and "detail-not-for-logs" not in m for m in logged), logged
-    # Remembered for the life of the process: the type stays refused (fails
-    # closed) even once the client resolves, until a restart.
+    # Remembered for a while: the type stays refused (fails closed) even
+    # once the client resolves, until the lookup is tried again.
     monkeypatch.setattr(data_source_registry, "resolve_client_class", real)
     assert not service.is_accelerable_type("postgresql")
+
+
+def test_a_failed_client_lookup_is_tried_again_after_a_while_and_a_good_answer_is_kept(monkeypatch):
+    """One failed lookup (a transient import or registry error) must not turn
+    custom tables off for the connection type until the next restart."""
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+
+    from app.schemas import data_source_registry
+
+    real = data_source_registry.resolve_client_class
+    service = _unresolvable(monkeypatch)
+    now = [1000.0]
+    monkeypatch.setattr(service, "_monotonic", lambda: now[0], raising=False)
+    connection = SimpleNamespace(type="postgresql", auth_policy="system_only")
+
+    assert not service.is_accelerable_type("postgresql")
+    # The client loads again, but the failed answer is still fresh: refused.
+    asked = []
+
+    def _counting(key):
+        asked.append(key)
+        return real(key)
+
+    monkeypatch.setattr(data_source_registry, "resolve_client_class", _counting)
+    now[0] += 59
+    assert not service.is_accelerable_type("postgresql")
+    with pytest.raises(HTTPException) as refused:
+        service.CustomQueryService.ensure_accelerable(connection)
+    assert "could not be loaded" in str(refused.value.detail)
+    assert asked == []
+    # Past the wait the lookup runs again, and its good answer is kept.
+    now[0] += 2
+    assert service.is_accelerable_type("postgresql")
+    service.CustomQueryService.ensure_accelerable(connection)
+    now[0] += 100_000
+    assert service.is_accelerable_type("postgresql")
+    assert len(asked) == 1
+
+
+def test_a_client_that_still_cannot_be_loaded_stays_refused_after_each_retry(monkeypatch):
+    service = _unresolvable(monkeypatch)
+    now = [50.0]
+    monkeypatch.setattr(service, "_monotonic", lambda: now[0], raising=False)
+    for _ in range(3):
+        assert not service.is_accelerable_type("postgresql")
+        now[0] += 61
 
 
 def _unresolvable(monkeypatch):
@@ -326,7 +374,7 @@ def test_a_client_that_cannot_be_loaded_is_logged_once_and_asked_once_per_type(m
             assert not service.is_accelerable_type("mysql")
     logged = [r.getMessage() for r in caplog.records if r.name == service.__name__]
     assert len(logged) == 2, logged
-    # The verdict is cached for the process: each type is asked once.
+    # The verdict is kept for a while: each type is asked once.
     assert len(calls) == 2
 
 
