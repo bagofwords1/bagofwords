@@ -874,3 +874,25 @@ real one. The agent is told how to send a background program's output elsewhere.
 Checked with two servers: a sandbox was snapshotted, removed from the first and
 recreated on the second by its next run, in the same environment, with its files
 intact (a 5 MB binary compared by hash) and its setup script not run again.
+
+### Wording that still wants a native reader
+
+The Spanish and Hebrew strings of this feature were reviewed in full by a careful
+reviewer that is not a native speaker. These are the choices it was least sure of.
+
+Hebrew:
+- "אימג'" for a container image (chosen because "תמונה" sits next to "תמונת מצב", snapshot).
+- "מצב חם" for keep warm.
+- "אמצעי אחסון" for volume and "חיבור" for mount.
+- "השתלטות" for take over, which may sound hostile.
+- "הפעלה" covers both Enable and Start, on different objects.
+- A few checkbox labels are still in the infinitive.
+- "{used} / {limit}" with two bare numbers may show reversed in a right-to-left layout.
+
+Spanish:
+- "mantener activo" for keep warm, next to the idle state "Inactivo".
+- "Activo / Activar" for Enabled shares its word with keep warm; "Habilitar" would separate them.
+- "runtime" kept as a loanword in the isolation hints.
+- "Servidor" as the short form of compute in headers and buttons, and "Cómputo" as the tab.
+- "script de instalación" for a setup script that may not install anything.
+- "1 permiso" for "1 grant" shares its word with permission.
