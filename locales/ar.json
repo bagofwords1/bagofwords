@@ -5158,7 +5158,8 @@
       "litellm_unreachable": "تعذّر الوصول إلى وكيل LiteLLM. تحقّق من عنوان URL الأساسي.",
       "litellm_bad_response": "لم يُجب هذا العنوان كما يجيب وكيل LiteLLM.",
       "litellm_model_still_on_proxy": "يمكن هنا إزالة النماذج التي لم تعد موجودة على الوكيل فقط.",
-      "litellm_not_a_litellm_provider": "هذا ليس مزوّد LiteLLM."
+      "litellm_not_a_litellm_provider": "هذا ليس مزوّد LiteLLM.",
+      "litellm_sync_failed": "فشلت المزامنة التلقائية بشكل غير متوقع."
     },
     "data_source.in_use": "الوكيل \"{agent}\" لا يزال قيد الاستخدام ({reference})، لذا لا يمكن حذفه. لم يُحذف أي شيء.",
     "memory.disabled": "ذاكرة المستخدم متوقفة في هذه المؤسسة.",

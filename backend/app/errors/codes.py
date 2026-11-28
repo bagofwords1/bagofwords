@@ -228,6 +228,7 @@ class ErrorCode(str, Enum):
     LLM_LITELLM_BAD_RESPONSE = "llm.litellm_bad_response"
     LLM_LITELLM_MODEL_STILL_ON_PROXY = "llm.litellm_model_still_on_proxy"
     LLM_LITELLM_NOT_A_LITELLM_PROVIDER = "llm.litellm_not_a_litellm_provider"
+    LLM_LITELLM_SYNC_FAILED = "llm.litellm_sync_failed"
 
     # Member attributes
     MEMBER_ATTRIBUTES_INVALID = "member_attributes.invalid"

@@ -5837,7 +5837,8 @@
       "litellm_unreachable": "לא ניתן להגיע לפרוקסי ה-LiteLLM. בדקו את כתובת הבסיס.",
       "litellm_bad_response": "הכתובת הזו לא ענתה כמו פרוקסי של LiteLLM.",
       "litellm_model_still_on_proxy": "כאן אפשר להסיר רק מודלים שכבר אינם בפרוקסי.",
-      "litellm_not_a_litellm_provider": "זה אינו ספק LiteLLM."
+      "litellm_not_a_litellm_provider": "זה אינו ספק LiteLLM.",
+      "litellm_sync_failed": "הסנכרון האוטומטי נכשל באופן בלתי צפוי."
     },
     "data_source.in_use": "הסוכן \"{agent}\" עדיין בשימוש ({reference}), ולכן אי אפשר למחוק אותו. שום דבר לא נמחק.",
     "memory.disabled": "זיכרון המשתמש כבוי בארגון הזה.",

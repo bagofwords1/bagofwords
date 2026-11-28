@@ -5912,7 +5912,8 @@
       "litellm_unreachable": "The LiteLLM proxy could not be reached. Check the base URL.",
       "litellm_bad_response": "This address did not answer like a LiteLLM proxy.",
       "litellm_model_still_on_proxy": "Only models that are no longer on the proxy can be removed here.",
-      "litellm_not_a_litellm_provider": "This is not a LiteLLM provider."
+      "litellm_not_a_litellm_provider": "This is not a LiteLLM provider.",
+      "litellm_sync_failed": "The automatic sync failed unexpectedly."
     },
     "data_source.in_use": "Agent \"{agent}\" is still in use ({reference}), so it cannot be deleted. Nothing was deleted.",
     "memory.disabled": "User memory is turned off for this organization.",

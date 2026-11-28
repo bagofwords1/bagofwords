@@ -5837,7 +5837,8 @@
       "litellm_unreachable": "No se pudo conectar con el proxy de LiteLLM. Comprueba la URL base.",
       "litellm_bad_response": "Esta dirección no respondió como un proxy de LiteLLM.",
       "litellm_model_still_on_proxy": "Aquí solo se pueden quitar los modelos que ya no están en el proxy.",
-      "litellm_not_a_litellm_provider": "Este no es un proveedor de LiteLLM."
+      "litellm_not_a_litellm_provider": "Este no es un proveedor de LiteLLM.",
+      "litellm_sync_failed": "La sincronización automática falló de forma inesperada."
     },
     "data_source.in_use": "El agente \"{agent}\" todavía está en uso ({reference}), así que no se puede eliminar. No se eliminó nada.",
     "memory.disabled": "La memoria del usuario está desactivada en esta organización.",

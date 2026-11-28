@@ -4,7 +4,8 @@
 admin ticked and removed, and so does anything that syncs without an admin.
 The proxy is re-read on every write; a request names model ids, never facts.
 """
-from typing import Optional, Sequence
+from datetime import datetime, timezone
+from typing import Callable, Optional, Sequence
 
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -41,6 +42,7 @@ AUTO_ADD_KEY = "litellm_auto_add"
 AUTO_PRUNE_KEY = "litellm_auto_prune"
 STATUS_KEY = "litellm_sync_status"
 MISSING_STREAK_KEY = LITELLM_MISSING_STREAK_KEY
+PRUNE_AFTER_MISSING_SYNCS = 2
 
 
 def disable_auto_sync(provider: LLMProvider) -> bool:
@@ -106,6 +108,17 @@ def missing_model_ids(provider: LLMProvider, result: DiscoveryResult) -> list[st
         return []
     return sorted(m.model_id for m in _live(provider)
                   if m.model_kind != "decision" and not result.lists(m.model_id))
+
+
+def _status(*, ok: bool, error_code: Optional[str] = None, source: Optional[str] = None,
+            proxy_model_count: Optional[int] = None, added: Sequence[str] = (), removed: Sequence[str] = (),
+            default_missing: Sequence[str] = ()) -> dict:
+    """What the provider shows about its last automatic sync. A code, never a message."""
+    return {
+        "at": datetime.now(timezone.utc).isoformat(), "ok": ok, "error_code": error_code,
+        "source": source, "proxy_model_count": proxy_model_count,
+        "added": list(added), "removed": list(removed), "default_missing": list(default_missing),
+    }
 
 
 class LiteLLMSyncService:
@@ -247,6 +260,70 @@ class LiteLLMSyncService:
             pass
         return provider
 
+    async def run_auto_sync(self, db: AsyncSession, provider: LLMProvider) -> dict:
+        """One provider's automatic sync. Returns the status it stored ({} when
+        the switch is off). Never raises: a failure changes no model."""
+        if not (provider.additional_config or {}).get(AUTO_SYNC_KEY):
+            return {}
+        provider_id = str(provider.id)
+        try:
+            return await self._auto_sync(db, provider)
+        except Exception as exc:
+            code = getattr(exc, "error_code", None) if isinstance(exc, AppError) else None
+            if code not in {c.value for c in _ERROR_CODES.values()}:
+                code = ErrorCode.LLM_LITELLM_SYNC_FAILED.value
+                # The type only: a message may quote a URL or a key.
+                logger.error("LiteLLM automatic sync failed: provider_id=%s, error=%s", provider_id, type(exc).__name__)
+            try:
+                await db.rollback()
+                provider = await db.get(LLMProvider, provider_id, populate_existing=True)
+                status = _status(ok=False, error_code=code)
+                provider.additional_config = {
+                    **{k: v for k, v in (provider.additional_config or {}).items() if k != MISSING_STREAK_KEY},
+                    STATUS_KEY: status,
+                }
+                db.add(provider)
+                await db.commit()
+                return status
+            except Exception as store_exc:
+                logger.error("LiteLLM automatic sync status not stored: provider_id=%s, error=%s",
+                             provider_id, type(store_exc).__name__)
+                return _status(ok=False, error_code=code)
+
+    async def _auto_sync(self, db: AsyncSession, provider: LLMProvider) -> dict:
+        organization = await db.get(Organization, provider.organization_id)
+        result = await self.read_proxy(provider)
+        config = provider.additional_config or {}
+        live = {m.model_id: m for m in _live(provider)}
+
+        add, remove, streak, default_missing = [], [], {}, []
+        if result.is_full:
+            missing = missing_model_ids(provider, result)
+            counted = config.get(MISSING_STREAK_KEY)
+            counted = counted if isinstance(counted, dict) else {}
+            streak = {i: int(counted.get(i) or 0) + 1 for i in missing}
+            if config.get(AUTO_ADD_KEY):
+                seen = _seen(provider)
+                add = [d.model_id for d in result.models if d.model_id not in live and d.model_id not in seen]
+            if config.get(AUTO_PRUNE_KEY):
+                remove = [i for i in missing if streak[i] >= PRUNE_AFTER_MISSING_SYNCS]
+            defaults = await self._default_model_ids(db, organization, [live[i] for i in missing])
+            default_missing = [i for i in missing if str(live[i].id) in defaults]
+
+        status: dict = {}
+
+        def bookkeeping(outcome: LiteLLMSyncResponse) -> dict:
+            status.update(_status(
+                ok=True, source=result.source, proxy_model_count=len(result.models),
+                added=outcome.added, removed=outcome.removed, default_missing=default_missing,
+            ))
+            return {MISSING_STREAK_KEY: {i: n for i, n in streak.items() if i not in outcome.removed},
+                    STATUS_KEY: status}
+
+        await self.apply(db, organization, provider, result, add_model_ids=add, remove_model_ids=remove,
+                         actor_user_id=None, bookkeeping=bookkeeping)
+        return status
+
     @staticmethod
     def _refresh(db: AsyncSession, model: LLMModel, d: DiscoveredModel) -> None:
         """Take the proxy's facts for an added model. A value the proxy does not
@@ -268,7 +345,10 @@ class LiteLLMSyncService:
 
     async def apply(self, db: AsyncSession, organization: Organization, provider: LLMProvider,
                     result: DiscoveryResult, *, add_model_ids: Sequence[str], remove_model_ids: Sequence[str],
-                    actor_user_id: Optional[str]) -> LiteLLMSyncResponse:
+                    actor_user_id: Optional[str],
+                    bookkeeping: Optional[Callable[[LiteLLMSyncResponse], dict]] = None) -> LiteLLMSyncResponse:
+        """``actor_user_id`` None: nobody asked for this run (the automatic sync).
+        ``bookkeeping`` returns provider settings to store in the same commit."""
         live = {m.model_id: m for m in _live(provider)}
         listed = {d.model_id: d for d in result.models}
         remove = sorted(set(remove_model_ids))
@@ -296,9 +376,14 @@ class LiteLLMSyncService:
                 removed.append(model_id)
 
         to_add = [listed[i] for i in dict.fromkeys(add_model_ids) if i in listed and i not in live]
+        outcome = LiteLLMSyncResponse(
+            source=result.source, added=[d.model_id for d in to_add], removed=removed,
+            kept_defaults=kept_defaults, refreshed=refreshed,
+        )
         provider.additional_config = {
             **(provider.additional_config or {}),
             SEEN_KEY: sorted((_seen(provider) | set(listed)) - set(removed)),
+            **(bookkeeping(outcome) if bookkeeping else {}),
         }
         db.add(provider)
         if to_add:
@@ -306,10 +391,6 @@ class LiteLLMSyncService:
         else:
             await db.commit()
 
-        outcome = LiteLLMSyncResponse(
-            source=result.source, added=[d.model_id for d in to_add], removed=removed,
-            kept_defaults=kept_defaults, refreshed=refreshed,
-        )
         logger.info(
             "LiteLLM provider synced: provider_id=%s, org_id=%s, source=%s, added=%d, removed=%d, refreshed=%d, by=%s",
             provider_id, organization_id, outcome.source, len(outcome.added), len(removed), refreshed,
@@ -318,6 +399,8 @@ class LiteLLMSyncService:
         details = {"source": outcome.source, "added": outcome.added, "removed": removed,
                    "kept_defaults": kept_defaults, "refreshed": refreshed}
         if actor_user_id is None:
+            if not (outcome.added or removed):
+                return outcome
             details["actor"] = AUTO_SYNC_ACTOR
         try:
             await audit_service.log(

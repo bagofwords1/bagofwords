@@ -5158,7 +5158,8 @@
       "litellm_unreachable": "Не удалось подключиться к прокси LiteLLM. Проверьте базовый URL.",
       "litellm_bad_response": "Этот адрес ответил не так, как отвечает прокси LiteLLM.",
       "litellm_model_still_on_proxy": "Здесь можно удалить только модели, которых больше нет на прокси.",
-      "litellm_not_a_litellm_provider": "Это не провайдер LiteLLM."
+      "litellm_not_a_litellm_provider": "Это не провайдер LiteLLM.",
+      "litellm_sync_failed": "Автоматическая синхронизация неожиданно завершилась ошибкой."
     },
     "data_source.in_use": "Агент «{agent}» всё ещё используется ({reference}), поэтому его нельзя удалить. Ничего не было удалено.",
     "memory.disabled": "Память пользователя отключена в этой организации.",

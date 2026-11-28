@@ -5158,7 +5158,8 @@
       "litellm_unreachable": "Det gick inte att nå LiteLLM-proxyn. Kontrollera bas-URL:en.",
       "litellm_bad_response": "Den här adressen svarade inte som en LiteLLM-proxy.",
       "litellm_model_still_on_proxy": "Här kan bara modeller som inte längre finns på proxyn tas bort.",
-      "litellm_not_a_litellm_provider": "Det här är inte en LiteLLM-leverantör."
+      "litellm_not_a_litellm_provider": "Det här är inte en LiteLLM-leverantör.",
+      "litellm_sync_failed": "Den automatiska synkroniseringen misslyckades oväntat."
     },
     "data_source.in_use": "Agenten \"{agent}\" används fortfarande ({reference}) och kan därför inte tas bort. Inget har tagits bort.",
     "memory.disabled": "Användarminnet är avstängt i den här organisationen.",
