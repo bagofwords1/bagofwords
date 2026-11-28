@@ -3581,6 +3581,9 @@ class ConfluenceDcConfig(BaseModel):
     allow_http: bool = Field(False, title="Allow HTTP (test labs only)",
         description="Allow unencrypted HTTP for an isolated lab. Use HTTPS with a trusted certificate for real deployments.",
         json_schema_extra={"ui:type": "boolean"})
+    verify_ssl: bool = Field(True, title="Verify SSL",
+        description="Verify the server TLS certificate. Disable only for internal CAs the backend host does not trust.",
+        json_schema_extra={"ui:type": "boolean"})
     # No catalog (live only): keeps the index_mode consumers reporting "Live".
     index_mode: str = Field("none", title="Indexing", json_schema_extra={"ui:hidden": True})
 
@@ -3701,6 +3704,9 @@ class JiraDcConfig(BaseModel):
     )
     allow_http: bool = Field(False, title="Allow HTTP (test labs only)",
         description="Allow unencrypted HTTP for an isolated lab. Use HTTPS with a trusted certificate for real deployments.",
+        json_schema_extra={"ui:type": "boolean"})
+    verify_ssl: bool = Field(True, title="Verify SSL",
+        description="Verify the server TLS certificate. Disable only for internal CAs the backend host does not trust.",
         json_schema_extra={"ui:type": "boolean"})
 
     @field_validator("projects")
