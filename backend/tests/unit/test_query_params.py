@@ -3458,3 +3458,177 @@ def test_missing_required_inputs_names_each_missing_one_in_declaration_order():
     assert missing_required_inputs(specs, {"c_stored": 27}) == ["b_second", "a_first"]
     assert missing_required_inputs(specs, {"b_second": 1, "a_first": 2, "c_stored": 3}) == []
     assert missing_required_inputs([], None) == []
+
+
+# ---------------------------------------------------------------------------
+# Numbers are written from their value, never from an object's own text
+# ---------------------------------------------------------------------------
+
+ALL_RENDERERS = sorted(query_params._RENDERERS)
+_NUMBER_TEMPLATE = "SELECT * FROM t WHERE a = :v"
+
+
+def _np():
+    import numpy as np
+
+    return np
+
+
+@pytest.mark.parametrize("make, written", [
+    (lambda np: np.int64(5), "5"),
+    (lambda np: np.int32(-7), "-7"),
+    (lambda np: np.uint8(200), "200"),
+    (lambda np: np.int64(2 ** 62), "4611686018427387904"),
+    (lambda np: np.float64(1.5), "1.5"),
+    (lambda np: np.float32(0.25), "0.25"),
+    (lambda np: np.float64(-2.0), "-2.0"),
+], ids=["int64", "int32 negative", "uint8", "int64 large", "float64", "float32", "float64 negative"])
+@pytest.mark.parametrize("renderer", ALL_RENDERERS)
+def test_a_numpy_number_is_written_as_the_plain_number_it_holds(renderer, make, written):
+    # A value from a DataFrame (df["x"].max()) is a numpy scalar: it is the
+    # number, not text to quote and not its own description of itself.
+    out = render_sql_with_params(_NUMBER_TEMPLATE, {"v": make(_np())}, renderer=query_params._RENDERERS[renderer])
+    assert out == "SELECT * FROM t WHERE a = " + written
+
+
+def test_numpy_numbers_in_a_list_are_written_as_plain_numbers():
+    np = _np()
+    out = render_sql_with_params("SELECT * FROM t WHERE a IN :v", {"v": [np.int64(1), np.float64(2.5), 3]})
+    assert out == "SELECT * FROM t WHERE a IN (1, 2.5, 3)"
+
+
+def _labelled_numbers():
+    from enum import IntEnum
+
+    class Status(IntEnum):
+        ACTIVE = 1
+
+    class Shown(float):
+        def __repr__(self):
+            return "np.float64(1.5)"  # what numpy 2 shows for its float
+
+    class Count(int):
+        pass
+
+    return [Status.ACTIVE, Shown(1.5), Count(3)]
+
+
+@pytest.mark.parametrize("index", range(3), ids=["an IntEnum member", "a float subclass", "an int subclass"])
+@pytest.mark.parametrize("renderer", ["ansi", "postgres", "tsql", "mysql", "kql"])
+@pytest.mark.parametrize("template", [_NUMBER_TEMPLATE, "SELECT * FROM t WHERE a IN :v"])
+def test_a_number_of_another_class_is_refused_rather_than_written_as_it_shows_itself(renderer, index, template):
+    value = _labelled_numbers()[index]
+    with pytest.raises(ParamError, match="plain number"):
+        render_sql_with_params(template, {"v": value if "IN" not in template else [1, value]},
+                               renderer=query_params._RENDERERS[renderer])
+
+
+@pytest.mark.parametrize("make", [
+    lambda np: np.float64("nan"), lambda np: np.float64("inf"), lambda np: np.float32("-inf"),
+    lambda np: float("nan"), lambda np: float("inf"),
+], ids=["numpy nan", "numpy inf", "numpy float32 -inf", "nan", "inf"])
+def test_a_number_that_is_not_finite_is_still_refused(make):
+    with pytest.raises(ParamError, match="non-finite"):
+        render_sql_with_params(_NUMBER_TEMPLATE, {"v": make(_np())})
+
+
+def test_plain_numbers_and_booleans_are_written_as_before():
+    out = render_sql_with_params(
+        "WHERE a = :i AND b = :f AND c = :t AND d = :n AND e = :big AND f = :neg",
+        {"i": 5, "f": 1.5, "t": False, "n": None, "big": 1e+16, "neg": -0.5})
+    assert out == "WHERE a = 5 AND b = 1.5 AND c = FALSE AND d = NULL AND e = 1e+16 AND f = -0.5"
+
+
+# ---------------------------------------------------------------------------
+# A list inside the template's own IN (...) is written once, not as a row
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("template, values, written", [
+    ("WHERE a IN (:v)", [1, 2, 3], "WHERE a IN (1, 2, 3)"),
+    ("WHERE a in (:v)", ["x", "y"], "WHERE a in ('x', 'y')"),
+    ("WHERE a NOT IN ( :v )", ["it's", "b"], "WHERE a NOT IN ( 'it''s', 'b' )"),
+    ("WHERE a IN(:v) AND b = 1", [7], "WHERE a IN(7) AND b = 1"),
+    ("WHERE a IN (:v)", [], "WHERE a IN (NULL)"),
+    ("WHERE a IN (:v)", [-1, 2], "WHERE a IN ( -1, 2)"),
+    ("WHERE (a, b) IN (:v)", [(1, 2), (3, 4)], "WHERE (a, b) IN ((1, 2), (3, 4))"),
+    ("WHERE a IN (:v) OR b IN (:w)", [1, 2], "WHERE a IN (1, 2) OR b IN (8, 9)"),
+])
+def test_a_list_placed_inside_the_parentheses_of_an_in_is_not_parenthesised_again(template, values, written):
+    assert render_sql_with_params(template, {"v": values, "w": [8, 9]}) == written
+
+
+@pytest.mark.parametrize("template, values, written", [
+    # The tested spelling, a bare placeholder after IN, keeps its parentheses.
+    ("WHERE a IN :v", [1, 2, 3], "WHERE a IN (1, 2, 3)"),
+    ("WHERE a IN :v", [], "WHERE a IN (NULL)"),
+    # One value inside IN (...) was always written as it is.
+    ("WHERE a IN (:v)", 5, "WHERE a IN (5)"),
+    ("WHERE a IN (:v)", "x", "WHERE a IN ('x')"),
+    # Other parentheses are not an IN list: the list stays one value.
+    ("WHERE f(:v) = 1", [1, 2], "WHERE f((1, 2)) = 1"),
+    ("WHERE (a, b) = (:v)", [1, 2], "WHERE (a, b) = ((1, 2))"),
+    ("WHERE a IN (:v, 4)", [1, 2], "WHERE a IN ((1, 2), 4)"),
+    ("WHERE a IN (3, :v)", [1, 2], "WHERE a IN (3, (1, 2))"),
+    ("WHERE domain (:v)", [1, 2], "WHERE domain ((1, 2))"),
+])
+def test_every_other_placement_of_a_list_is_written_as_before(template, values, written):
+    assert render_sql_with_params(template, {"v": values}) == written
+
+
+@pytest.mark.parametrize("renderer", sorted(query_params._SQLGLOT_RENDERER_DIALECTS))
+def test_both_spellings_of_an_in_list_are_read_as_the_same_values_on_every_sql_dialect(renderer):
+    import sqlglot
+    from sqlglot import exp
+
+    values = ["it's", "b", 3]
+    for template in ("SELECT * FROM t WHERE a IN (:v)", "SELECT * FROM t WHERE a IN :v"):
+        out = render_sql_with_params(template, {"v": values}, renderer=query_params._RENDERERS[renderer])
+        [condition] = sqlglot.parse_one(out, read=renderer).find_all(exp.In)
+        items = condition.expressions
+        assert len(items) == len(values), out  # three values, not one row of three
+        assert [item.this if item.is_string else int(item.this) for item in items] == values, out
+
+
+# ---------------------------------------------------------------------------
+# A list nested too deeply is a params error, not a crash
+# ---------------------------------------------------------------------------
+
+def _deeply_nested_list(depth: int = 100_000) -> list:
+    nested: list = [1]
+    for _ in range(depth):
+        nested = [nested]
+    return nested
+
+
+def _list_holding_itself() -> list:
+    looped: list = [1]
+    looped.append(looped)
+    return looped
+
+
+@pytest.mark.parametrize("make_value", [_deeply_nested_list, _list_holding_itself],
+                         ids=["nested too deep", "holding itself"])
+@pytest.mark.parametrize("renderer", ["ansi", "postgres", "kql"])
+def test_a_list_nested_too_deeply_is_refused_with_the_param_error(renderer, make_value):
+    with pytest.raises(ParamError, match="nested"):
+        render_sql_with_params("SELECT * FROM t WHERE a IN :v", {"v": make_value()},
+                               renderer=query_params._RENDERERS[renderer])
+
+
+def test_lists_of_rows_still_render():
+    out = render_sql_with_params("WHERE (a, b) IN :v", {"v": [(1, "x"), (2, "y")]})
+    assert out == "WHERE (a, b) IN ((1, 'x'), (2, 'y'))"
+
+
+@pytest.mark.parametrize("make_value", [_deeply_nested_list, _list_holding_itself],
+                         ids=["nested too deep", "holding itself"])
+@pytest.mark.parametrize("make_client", [_guarded_sql_client, _PlainObjectClient],
+                         ids=["guarded", "unguarded"])
+def test_a_list_nested_too_deeply_is_refused_at_the_wrapper_captured_and_timed(make_client, make_value):
+    client = make_client()
+    wrapper, queries, timings = _wrapped(client)
+    with pytest.raises(ParamError, match="nested"):
+        wrapper.execute_query("SELECT * FROM t WHERE a IN :v", params={"v": make_value()})
+    assert client.received == []
+    assert [str(q) for q in queries] == ["SELECT * FROM t WHERE a IN :v"]
+    assert len(timings) == 1 and "nested" in timings[0]["error"]
