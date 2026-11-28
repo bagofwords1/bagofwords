@@ -2428,7 +2428,14 @@ async def preview_company_policy_draft(
             result = json.loads(frame.to_json(orient="split", index=False, date_format="iso"))
             state = "rows"
             if frame.empty:
-                state = "empty" if await asyncio.to_thread(client.has_company_grant, rule) else "denied"
+                if rule.row_attribute:
+                    from app.data_sources.fast.rls import resolve_source
+                    # An identity value can match zero rows. Only a missing value proves denial.
+                    has_values = identity is not None and bool(resolve_source(rule.row_attribute, identity))
+                    state = "empty" if has_values else "denied"
+                else:
+                    grant = await asyncio.to_thread(client.has_company_grant, rule)
+                    state = "empty" if grant else "denied"
     except ValueError:
         raise HTTPException(status_code=400, detail="Company-filtered preview unavailable") from None
     await audit_service.log(db, organization_id=str(organization.id), user_id=str(current_user.id),

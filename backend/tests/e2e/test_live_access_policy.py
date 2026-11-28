@@ -105,7 +105,6 @@ def test_draft_and_coverage_require_enterprise_and_management(test_client, acces
 
 
 @pytest.mark.parametrize("access_connection", ["postgresql", "mssql", "oracledb"], indirect=True)
-@pytest.mark.skipif(not os.getenv("BOW_ACCESS_POSTGRESQL"), reason="requires seeded disposable SQL fixtures")
 def test_live_preview_and_activation(test_client, access_connection, actors, monkeypatch, request):
     from app.services import custom_query_service
     from app.settings.config import settings
@@ -158,6 +157,9 @@ def test_live_preview_and_activation(test_client, access_connection, actors, mon
     response = test_client.post(root + "/activate", headers=headers, json=data)
     assert response.status_code == 204, response.text
     assert test_client.get(root + "/coverage", headers=headers).json()["active"] is True
+    assert test_client.put(url, headers=headers, json={"custom_attributes": {"regions": ["absent"]}}).status_code == 200
+    unmatched = preview(member.email)
+    assert unmatched["data"] == [] and unmatched["access_status"] == "empty"
     assert test_client.put(url, headers=headers, json={"custom_attributes": {}}).status_code == 200
     assert preview(member.email)["access_status"] == "denied"
     history = test_client.get(root.replace("/company-policy", "/queries"), headers=headers)

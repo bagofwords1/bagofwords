@@ -46,3 +46,19 @@ cd backend
 ```
 
 Screenshots and CSV downloads already delivered to a viewer remain in their possession. Revocation checks cover subsequent server reads. This loop exercises Fabric, a chart document and CSV. Independently test other connectors, column or membership revocation, queued delivery and in-flight responses before claiming those scenarios as verified.
+
+## Review regressions on SQL Server
+
+Use a disposable SQL Server with the sales and grants fixture described by `backend/tests/integrations/test_live_access_connectors.py`. Set `BOW_ACCESS_MSSQL` to its connector configuration in the process environment, `BOW_ACCESS_MSSQL_TABLE` to the qualified sales table and `BOW_ACCESS_MUTABLE_FIXTURE=1`. The native GUID test creates and drops its own uniquely named grant table. The dashboard API test uses two BOW accounts and the real database driver.
+
+```sh
+cd backend
+.venv/bin/python -m pytest -q tests/integrations/test_live_access_connectors.py \
+  tests/unit/test_protected_dashboard.py tests/e2e/dashboards/test_dashboard_data.py \
+  tests/e2e/test_live_access_policy.py
+```
+
+- Before the fix, a lowercase directory GUID missed a native GUID grant in the probe, and a hidden chart field caused a 404 when listing a second, readable query. The two reproduction tests failed independently.
+- A canonical GUID now matches either case for native GUID principal columns. A GUID-shaped text principal retains case-sensitive matching. A different GUID grants no rows. The native fixture exercises both the SQL Server client and the Fabric compiler on SQL Server 2022.
+- The dashboard withholds the affected query and its dependent outputs. Inspect the query list, rows, run counts and exports for both a reader with restricted columns and a reader with full column access. A normal page refresh leaves owner materialization disabled for a verified viewer release.
+- In the member preview, an identity property absent from the account yields **No grant**. A present property with no matching rows yields **No matching rows**. A grant-table rule checks the grant table before choosing the status.

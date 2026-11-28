@@ -965,7 +965,8 @@ async def export_published_step(
     if release.viewer_layout:
         from app.services.viewer_data_policy import StepDataResolution
         rows = await protected_dashboard.query_rows(db, artifact, release, user, query_id=query_id)
-        resolution = StepDataResolution(data=rows[0]["default_step"]["data"])
+        viewer_step = rows[0]["default_step"]
+        resolution = StepDataResolution(data=viewer_step["data"], withheld=viewer_step["snapshot_withheld"])
     else:
         resolution = await dashboard_data.resolve_release_step(db, step, artifact, release, user)
     if resolution.withheld:
@@ -1313,7 +1314,10 @@ async def refresh_published_dashboard_on_view(
     off, fresh, being published or already refreshing (phase 6)."""
     from app.services import dashboard_refresh
 
-    artifact, _ = await dashboard_access.open_published(db, ref, user)
+    artifact, release = await dashboard_access.open_published(db, ref, user, viewer_layout=True)
+    if release.viewer_layout:
+        # Protected chart reads already query the warehouse as the current viewer.
+        return _reader_response({"skipped": True, "reason": "viewer", "last_run_at": None})
     return await dashboard_refresh.refresh_on_view(db, artifact)
 
 
@@ -1331,7 +1335,9 @@ async def run_published_dashboard(
     artifact, release = await dashboard_access.open_published(db, ref, user, viewer_layout=True)
     if release.viewer_layout:
         rows = await protected_dashboard.query_rows(db, artifact, release, user)
-        return _reader_response({"executed_as": "viewer", "steps_total": len(rows), "steps_succeeded": len(rows), "steps_failed": 0, "data_source_errors": []})
+        failed = sum(row["default_step"]["snapshot_withheld"] for row in rows)
+        return _reader_response({"executed_as": "viewer", "steps_total": len(rows),
+                                 "steps_succeeded": len(rows) - failed, "steps_failed": failed, "data_source_errors": []})
     return await dashboard_runs.viewer_run(db, artifact, release, user)
 
 
@@ -1354,7 +1360,7 @@ async def run_published_query(
             raise AppError.bad_request(ErrorCode.VALIDATION, "Unsupported protected viewer parameters")
         rows = await protected_dashboard.query_rows(db, artifact, release, user, query_id=query_id, values=payload.params)
         step = rows[0]["default_step"]
-        return _reader_response({"data": step["data"], "step_id": step["id"], "cached": False, "status": "success", "applied_params": step["applied_params"]})
+        return _reader_response({"data": step["data"], "step_id": step["id"], "cached": False, "status": step["status"], "applied_params": step["applied_params"]})
     query = await dashboard_data.release_query(db, release, query_id)
     return await dashboard_runs.filter_run(db, artifact, release, query, user, payload)
 
@@ -1569,7 +1575,7 @@ async def run_draft_query(
             raise AppError.bad_request(ErrorCode.VALIDATION, "Viewing as another member is unavailable")
         rows = await protected_dashboard.query_rows(db, artifact, shown, user, query_id=query_id, values=payload.params)
         step = rows[0]["default_step"]
-        return _reader_response({"status": "success", "data": step["data"], "step_id": step["id"], "cached": False, "applied_params": step["applied_params"]})
+        return _reader_response({"status": step["status"], "data": step["data"], "step_id": step["id"], "cached": False, "applied_params": step["applied_params"]})
     if shown is None or str(query_id) not in await dashboard_data.draft_query_ids(db, shown):
         raise dashboard_data.not_found()
     # Parameter values only: no code, no view-as.

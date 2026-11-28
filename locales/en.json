@@ -76,7 +76,7 @@
     "member": "Member email",
     "previewMember": "Preview member",
     "rows": "Visible rows",
-    "empty": "No matching data",
+    "empty": "No matching rows",
     "denied": "No grant",
     "multi": "Multiple values (one per line)",
     "custom": "Admin property",
