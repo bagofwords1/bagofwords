@@ -5650,7 +5650,10 @@
         "stop_script": "Stop script",
         "stop_scriptHint": "Runs before a sandbox is stopped or deleted. Best effort: it has 30 seconds, and a failure does not prevent the stop.",
         "computeLabels": "Compute labels",
-        "computeLabelsHint": "Separate with commas. Sandboxes run only on computes that have every label listed. Empty: any compute."
+        "computeLabelsHint": "Separate with commas. Sandboxes run only on computes that have every label listed. Empty: any compute.",
+        "internalNetworks": "Internal networks",
+        "internalNetworksHint": "Internal addresses or ranges sandboxes of this environment may reach, under any network policy. Separate with commas, for example an internal package mirror: 10.20.30.40. Empty: nothing internal is ever reachable.",
+        "internalNetworksWarning": "Code run in these sandboxes can connect to anything in these ranges and can send report data there. Grant this environment only to people who may reach those systems."
       },
       "delete": {
         "title": "Delete {name}?",

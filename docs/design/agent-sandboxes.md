@@ -815,7 +815,6 @@ phase 1, the storing is covered on the fake compute).
 - **Server-written sentences are English**: environment warnings, hook errors, event
   reasons. Run notices carry codes (`note_codes`) and are translated; the others are not
   yet.
-- **Evacuation was only exercised on the fake compute**; there is one real test server.
 
 ### Second review of the additions
 
@@ -853,6 +852,25 @@ Still open after this round:
   `sandbox.unavailable`, `sandbox.invalid_state`, `sandbox.no_compute`,
   `sandbox.package_install_failed`) have no catalog line on purpose, and server-written
   details stay English in every locale.
-- **Corporate proxies and internal hosts are not supported.** The network policy hints
-  in the UI say so. See `agent-sandboxes-proxy-and-network.md`.
 - **Checkpoint and restore** of a running sandbox's processes is not built.
+
+### Corporate networks (review point 10) — built
+
+Internal address ranges per environment, an outbound proxy, extra CA certificates and
+`NO_PROXY` entries per server compute, and a clearer error for image pulls behind a
+proxy. The decisions, the limits and what was verified on real servers are in
+`agent-sandboxes-proxy-and-network.md`. Not built: an SSH jump host.
+
+### A run and the programs it leaves behind
+
+A run ends when the program it started exits. On a real server a child left in the
+background that still holds the output open delays the end by about five seconds
+(the daemon's own grace period), not until the time limit. The long wait seen earlier
+was the fake compute's stand-in daemon, which has been corrected to behave like the
+real one. The agent is told how to send a background program's output elsewhere.
+
+### Moving a sandbox between two real servers
+
+Checked with two servers: a sandbox was snapshotted, removed from the first and
+recreated on the second by its next run, in the same environment, with its files
+intact (a 5 MB binary compared by hash) and its setup script not run again.

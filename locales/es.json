@@ -5573,7 +5573,10 @@
         "stop_script": "Script de parada",
         "stop_scriptHint": "Se ejecuta antes de detener o eliminar un sandbox. Sin garantías: tiene 30 segundos, y un fallo no impide la parada.",
         "computeLabels": "Etiquetas de cómputo",
-        "computeLabelsHint": "Sepáralas con comas. Los sandboxes solo se ejecutan en servidores de cómputo que tengan todas las etiquetas. Vacío: cualquiera."
+        "computeLabelsHint": "Sepáralas con comas. Los sandboxes solo se ejecutan en servidores de cómputo que tengan todas las etiquetas. Vacío: cualquiera.",
+        "internalNetworks": "Redes internas",
+        "internalNetworksHint": "Direcciones o rangos internos a los que pueden acceder los sandboxes de este entorno, con cualquier política de red. Sepáralos con comas; por ejemplo, un repositorio interno de paquetes: 10.20.30.40. Vacío: nunca se puede acceder a nada interno.",
+        "internalNetworksWarning": "El código que se ejecute en estos sandboxes puede conectarse a cualquier sistema de estos rangos y enviar allí datos de los informes. Da acceso a este entorno solo a quienes puedan acceder a esos sistemas."
       },
       "delete": {
         "title": "¿Eliminar {name}?",

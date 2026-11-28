@@ -54,6 +54,19 @@
                     :data-testid="`sandbox-input-${field.key}`"
                     @update:model-value="set(field.key, $event)"
                 />
+                <!-- Long text that is not a secret (a certificate bundle): shown and editable -->
+                <UTextarea
+                    v-else-if="field.multiline"
+                    :id="inputId(field.key)"
+                    :model-value="modelValue[field.key] ?? ''"
+                    :rows="4"
+                    dir="ltr"
+                    autocomplete="off"
+                    spellcheck="false"
+                    :data-testid="`sandbox-input-${field.key}`"
+                    :ui="{ base: 'font-mono text-xs' }"
+                    @update:model-value="set(field.key, $event)"
+                />
                 <UInput
                     v-else-if="field.type === 'integer' || field.type === 'number'"
                     :id="inputId(field.key)"

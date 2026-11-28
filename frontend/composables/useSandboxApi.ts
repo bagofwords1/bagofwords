@@ -121,6 +121,7 @@ export interface SandboxEnvironment {
   hook_failures?: number
   hook_last_error?: string | null
   compute_labels?: string[]
+  internal_networks?: string[]
   confirm_runs?: SandboxConfirmRuns | string
   mounts?: SandboxMount[]
 }
