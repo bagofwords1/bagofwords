@@ -881,3 +881,88 @@ def test_existing_organizations_move_from_the_old_default_to_12(tmp_path):
     assert rows["chosen"]["max_concurrent_queries_per_connection"]["value"] == 2
     assert rows["unset"] == {"other": 1}
     assert qcc.DEFAULT_MAX_CONCURRENT_QUERIES == 12
+
+
+# --------------------------------------------------------------------------
+# Metering: a query that never got a slot sent nothing, so it is not charged
+# --------------------------------------------------------------------------
+
+
+class _RecordingSource:
+    def __init__(self, connection_id):
+        self._bow_connection_id = connection_id
+        self.sent = []
+
+    def execute_query(self, query):
+        self.sent.append(query)
+        return pd.DataFrame({"x": [1]})
+
+
+async def _metered_context(monkeypatch):
+    """A usage context that meters data queries, as an agent run has."""
+    import asyncio
+
+    import app.services.usage_policy_service as ups
+    from app.dependencies import async_session_maker
+    from tests.unit.test_usage_metering_buffer import _seed_org_user
+
+    monkeypatch.setattr(ups, "has_feature", lambda name: True)
+    async with async_session_maker() as db:
+        org_id, user_id = await _seed_org_user(db)
+    ctx = ups.UsageLimitContext(organization_id=org_id, user_id=user_id, source="agent",
+                                source_ref_id="run-1", session_maker=async_session_maker)
+    ctx.loop = asyncio.get_running_loop()
+    return ctx, org_id
+
+
+async def _charged_queries(ctx, org_id) -> int:
+    """The data queries the run is charged for once its usage is saved."""
+    from app.dependencies import async_session_maker
+    from app.models.usage_policy import UsageEvent
+    from app.services.usage_policy_service import METRIC_DATA_QUERIES
+
+    await ctx.flush()
+    async with async_session_maker() as db:
+        events = (await db.execute(select(UsageEvent).where(
+            UsageEvent.organization_id == org_id, UsageEvent.metric == METRIC_DATA_QUERIES,
+        ))).scalars().all()
+    return sum(event.amount for event in events)
+
+
+@pytest.mark.db
+@pytest.mark.asyncio
+async def test_a_query_that_finds_the_connection_busy_is_not_charged(connection_id, monkeypatch):
+    import asyncio
+
+    ctx, org_id = await _metered_context(monkeypatch)
+    source = _RecordingSource(connection_id)
+    wrapper = QueryCapturingClientWrapper(source, [], [], usage_context=ctx, query_timeout_seconds=1,
+                                          max_concurrent_queries=1)
+    # With a free slot the query runs and is charged once.
+    await asyncio.to_thread(wrapper.execute_query, "SELECT 'ran'")
+    assert await _charged_queries(ctx, org_id) == 1
+
+    _foreign_running(connection_id)  # the only slot is taken
+    with pytest.raises(ConnectionBusyError):
+        await asyncio.to_thread(wrapper.execute_query, "SELECT 'never sent'")
+    assert source.sent == ["SELECT 'ran'"]
+    assert await _charged_queries(ctx, org_id) == 1
+
+
+@pytest.mark.db
+@pytest.mark.asyncio
+async def test_a_query_stopped_while_it_waits_for_a_slot_is_not_charged(connection_id, monkeypatch):
+    import asyncio
+
+    ctx, org_id = await _metered_context(monkeypatch)
+    _foreign_running(connection_id)  # the only slot is taken
+    source = _RecordingSource(connection_id)
+    wrapper = QueryCapturingClientWrapper(source, [], [], usage_context=ctx, query_timeout_seconds=60,
+                                          max_concurrent_queries=1)
+    waiting = asyncio.create_task(asyncio.to_thread(wrapper.execute_query, "SELECT 'never sent'"))
+    await asyncio.to_thread(_wait_for, lambda: any(r["status"] == "queued" for r in _rows(connection_id)))
+    wrapper.cancel_active_query()  # what the sandbox runner does on Stop
+    with pytest.raises(qe.QueryRunStoppedError):
+        await asyncio.wait_for(waiting, 10)
+    assert source.sent == []
+    assert await _charged_queries(ctx, org_id) == 0

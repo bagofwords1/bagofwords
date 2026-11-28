@@ -1473,7 +1473,14 @@ class QueryCapturingClientWrapper:
                 # Record the query and take an app-wide slot on its connection
                 # (query_executions). Waits its turn when the connection is at
                 # its limit; raises ConnectionBusyError / QueryKilledError.
-                handle = self._begin_tracking(capture, idx)
+                try:
+                    handle = self._begin_tracking(capture, idx)
+                except BaseException:
+                    # No slot was claimed (the connection stayed busy, the
+                    # run was stopped or the query cancelled while it
+                    # waited): nothing was sent, so the query is not charged.
+                    self._refund_query_quota(usage_event)
+                    raise
                 # The handle holds the connection's slot until it is finished:
                 # every exit below finishes it exactly once.
                 tracking_open = True
