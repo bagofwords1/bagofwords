@@ -12,6 +12,7 @@ the handle BoW stores and the records on the host are enough.
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 import re
 import secrets
@@ -118,6 +119,30 @@ class DockerSSHDriver(SandboxDriver):
         info["host_key_pinned"] = bool(driver_state.get("ssh_host_key"))
         return info
 
+    # ── the compute's own network ──
+
+    def _egress_options(self) -> "commands.EgressOptions":
+        """The upstream proxy every sandbox's traffic leaves through (if this
+        server needs one), and the addresses no sandbox may reach whatever an
+        environment allows: this server's own, BoW's, the sandbox network."""
+        never = [self.addr.subnet]
+        for address in [*(self.ctx.driver_state.get("host_addresses") or []), self.config.bow_address]:
+            try:
+                parsed = ipaddress.ip_address(str(address).strip())
+                never.append(f"{parsed}/{32 if parsed.version == 4 else 128}")
+            except ValueError:
+                continue  # a host name: the private-range rule still covers it
+        return commands.EgressOptions(
+            upstream=commands.upstream_proxy_url(
+                self.config.upstream_proxy, self.config.upstream_proxy_username,
+                (self.ctx.credentials or {}).get("upstream_proxy_password"),
+            ),
+            never=tuple(dict.fromkeys(never)),
+        )
+
+    def _ca_bundle(self) -> Optional[str]:
+        return (self.config.ca_bundle or "").strip() or None
+
     # ── connections ──
 
     @property
@@ -134,7 +159,7 @@ class DockerSSHDriver(SandboxDriver):
     @property
     def host(self) -> Host:
         if self._host is None:
-            self._host = Host(self.ssh, self.addr, self.ctx.instance_id)
+            self._host = Host(self.ssh, self.addr, self.ctx.instance_id, egress=self._egress_options())
         return self._host
 
     async def close(self) -> None:
@@ -243,6 +268,10 @@ class DockerSSHDriver(SandboxDriver):
             self.ssh.mode = None  # detect again: the user's privileges may have changed
             mode = await self.ssh.detect_mode()
             state["user_mode"] = mode
+            # Its own addresses: no sandbox may reach them, whatever an environment allows.
+            addresses = await self.ssh.run(["hostname", "-I"], check=False)
+            if addresses.ok:
+                state["host_addresses"] = addresses.stdout.split()
             line("ssh", "SSH access", "ok", "Logged in as root." if mode == "root"
                  else f"Logged in as {self.config.ssh_user}; commands run through sudo -n.")
 
@@ -342,7 +371,12 @@ class DockerSSHDriver(SandboxDriver):
         if spec.registry_username and spec.registry_password:
             await host.pull(spec.image, username=spec.registry_username, password=spec.registry_password)
         env_path = f"{layout.ENV_DIR}/{spec.sandbox_id}.env"
-        env_content = commands.env_file(commands.sandbox_environment(spec, self.addr))
+        ca_bundle = self._ca_bundle()
+        if ca_bundle:
+            await host.ssh.run(commands.ca_bundle_write(layout.CA_BUNDLE), input=ca_bundle)
+        env_content = commands.env_file(commands.sandbox_environment(
+            spec, self.addr, no_proxy=(self.config.no_proxy or "").split(","), ca_bundle=bool(ca_bundle),
+        ))
         for argv in commands.mount_prepare(spec.mounts):
             await host.ssh.run(argv)
         try:
@@ -356,9 +390,11 @@ class DockerSSHDriver(SandboxDriver):
                 await host.write_record(spec.sandbox_id, {
                     "sandbox_id": spec.sandbox_id, "instance": self.ctx.instance_id, "ip": ip,
                     "policy": spec.network_policy, "domains": list(spec.allowed_domains), "ports": list(spec.ports),
+                    "internal": list(spec.internal_networks),
                 })
                 started = await host.ssh.run(
-                    commands.sandbox_run(spec, ip=ip, runtime=runtime, instance_id=self.ctx.instance_id, env_file_path=env_path),
+                    commands.sandbox_run(spec, ip=ip, runtime=runtime, instance_id=self.ctx.instance_id, env_file_path=env_path,
+                                         ca_bundle=bool(ca_bundle)),
                     check=False, timeout=600,
                 )
                 if started.ok:
@@ -385,8 +421,10 @@ class DockerSSHDriver(SandboxDriver):
                     "The sandbox container stopped right after starting: " + (logs.stdout + logs.stderr).strip()[-400:],
                     code="command_failed",
                 )
-            egress = commands.egress_route(spec.sandbox_id, ip, spec.network_policy, spec.allowed_domains)
+            egress = commands.egress_route(spec.sandbox_id, ip, spec.network_policy, spec.allowed_domains,
+                                           internal=spec.internal_networks, options=host.egress)
             if egress is not None:
+                await host.ensure_upstream_relay(layout.caddy_image())
                 await host.set_route(layout.EGRESS_DIR, "egress", egress)
             await host.apply_firewall(bow_address=self.config.bow_address)
             await host.set_route(layout.CADDY_DIR, "sbx", commands.router_route(spec.sandbox_id, ip, spec.ports))
@@ -422,7 +460,9 @@ class DockerSSHDriver(SandboxDriver):
             if commands.router_route_id(handle.sandbox_id) not in present:
                 await self.host.set_route(layout.CADDY_DIR, "sbx", commands.router_route(
                     handle.sandbox_id, record["ip"], record.get("ports") or []))
-            egress = commands.egress_route(handle.sandbox_id, record["ip"], record.get("policy", "none"), record.get("domains") or [])
+            egress = self.host.egress_route(handle.sandbox_id, record)
+            if egress is not None:
+                await self.host.ensure_upstream_relay(layout.caddy_image())
             if egress is not None and egress["@id"] not in set(await self.host.route_ids(layout.EGRESS_DIR, "egress")):
                 await self.host.set_route(layout.EGRESS_DIR, "egress", egress)
 
@@ -549,7 +589,7 @@ class DockerSSHDriver(SandboxDriver):
                 if not record or not record.get("ip"):
                     continue
                 route = (commands.router_route(sandbox_id, record["ip"], record.get("ports") or []) if server == "sbx"
-                         else commands.egress_route(sandbox_id, record["ip"], record.get("policy", "none"), record.get("domains") or []))
+                         else host.egress_route(sandbox_id, record))
                 if route is not None and route["@id"] not in present:
                     await host.set_route(host_dir, server, route)
                     result.repaired.append(f"route:{route['@id']}")

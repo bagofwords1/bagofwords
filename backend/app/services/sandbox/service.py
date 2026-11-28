@@ -508,6 +508,7 @@ class SandboxService:
             registry_username=env.registry_username, registry_password=env.registry_password,
             labels={"report": sandbox.report_id},
             mounts=self._mounts(sandbox, env, compute),
+            internal_networks=list(env.internal_networks or []),
         )
 
     async def _resolve_environment(self, db: AsyncSession, report: ReportRef, actor_id: Optional[str],
@@ -577,6 +578,7 @@ class SandboxService:
                 "cpus": env.cpus, "memory_mb": env.memory_mb, "disk_mb": env.disk_mb,
                 "run_timeout_seconds": env.run_timeout_seconds, "network_policy": env.network_policy,
                 "environment": env.name, "setup": environment_service.setup_fingerprint(env),
+                "internal_networks": list(env.internal_networks or []),
                 "mounts": [{"volume": m.get("volume"), "path": m.get("path"), "read_only": bool(m.get("read_only", True))}
                            for m in (env.mounts or [])],
             },
@@ -939,7 +941,10 @@ class SandboxService:
 
         env = await db.get(SandboxEnvironment, sandbox.environment_id) if sandbox.environment_id else None
         policy = (sandbox.limits or {}).get("network_policy") or (env.network_policy if env else POLICY_NONE)
-        if plan.packages and policy == POLICY_NONE:
+        internal = (sandbox.limits or {}).get("internal_networks") or (list(env.internal_networks or []) if env else [])
+        # With no internet but an internal network allowed, packages may come
+        # from a mirror there (the image or environment names it); let it try.
+        if plan.packages and policy == POLICY_NONE and not internal:
             raise SandboxError(
                 errors.PACKAGES_NEED_NETWORK,
                 "This sandbox has no internet access, so it cannot install packages. Use what is already "

@@ -181,8 +181,9 @@ def test_listed_policies_allow_their_domains_and_nothing_else(policy):
     route = commands.egress_route("s", "10.213.77.10", policy, ["PyPI.org", "files.pythonhosted.org", "pypi.org", ""])
     assert route["match"] == [{"remote_ip": {"ranges": ["10.213.77.10"]}}], "the rule is keyed by the sandbox's address"
     acl = route["handle"][0]["acl"]
-    assert acl[0] == {"subjects": commands.PROXY_DENIED_RANGES} and "allow" not in acl[0]
-    assert acl[1] == {"subjects": ["pypi.org", "files.pythonhosted.org"], "allow": True}
+    assert acl[0] == {"subjects": commands.ALWAYS_DENIED_RANGES}, "loopback and metadata first, whatever else is allowed"
+    assert acl[1] == {"subjects": commands.PROXY_DENIED_RANGES} and "allow" not in acl[1]
+    assert acl[2] == {"subjects": ["pypi.org", "files.pythonhosted.org"], "allow": True}
     assert acl[-1] == {"subjects": ["all"]}, "everything not listed is refused"
 
 
@@ -193,7 +194,8 @@ def test_a_listed_policy_with_no_domains_allows_nothing():
 
 def test_the_full_policy_allows_the_internet_but_never_private_destinations():
     acl = commands.egress_route("s", "10.213.77.10", "full", [])["handle"][0]["acl"]
-    assert acl == [{"subjects": commands.PROXY_DENIED_RANGES}, {"subjects": ["all"], "allow": True}]
+    assert acl == [{"subjects": commands.ALWAYS_DENIED_RANGES}, {"subjects": commands.PROXY_DENIED_RANGES},
+                   {"subjects": ["all"], "allow": True}]
     for network in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "169.254.0.0/16", "127.0.0.0/8"):
         assert network in commands.PROXY_DENIED_RANGES
 

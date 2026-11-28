@@ -90,6 +90,9 @@ class Bootstrap:
         self.host.ssh.mode = None  # detect again: the user's privileges may have changed
         mode = await self.host.ssh.detect_mode()
         self.state["user_mode"] = mode
+        addresses = await self.host.ssh.run(["hostname", "-I"], check=False)
+        if addresses.ok:
+            self.state["host_addresses"] = addresses.stdout.split()
         facts = await self.host.docker_info()
         self.state["docker"] = {k: facts[k] for k in ("docker_version", "storage_driver", "firewall_backend", "cgroup_version", "cpus", "memory_bytes")}
         if facts["problems"]:
@@ -221,8 +224,7 @@ class Bootstrap:
         image with the right base configuration. Returns whether it was (re)created."""
         wanted = json.dumps(base, sort_keys=True) + "\n"
         current = await self.host.ssh.read_file(f"{host_dir}/etc/base.json")
-        running_image = await self.host.docker("inspect", "--format", "{{.Config.Image}} {{.State.Status}}", name, check=False)
-        if current == wanted and running_image.ok and running_image.stdout.strip() == f"{image} running":
+        if current == wanted and await self.host.runs_image(name, image):
             return False
         await self.host.docker("rm", "-f", name, check=False)
         await self.host.ssh.run(["mkdir", "-p", f"{host_dir}/admin", f"{host_dir}/data", f"{host_dir}/config", f"{host_dir}/etc"])
@@ -256,6 +258,7 @@ class Bootstrap:
             layout.EGRESS_CONTAINER, layout.EGRESS_DIR, commands.egress_base_config(),
             commands.egress_run(image, self.host.addr, self.host.instance_id), image,
         )
+        await self.host.ensure_upstream_relay(image)
         await self._restore_routes(egress=True)
         return f"Egress proxy {'started' if recreated else 'already running'}. Sandboxes reach the internet only through it."
 
@@ -267,7 +270,7 @@ class Bootstrap:
             if record.get("instance") != self.host.instance_id or not record.get("ip"):
                 continue
             if egress:
-                route = commands.egress_route(sandbox_id, record["ip"], record.get("policy", POLICY_NONE), record.get("domains") or [])
+                route = self.host.egress_route(sandbox_id, record)
             else:
                 route = commands.router_route(sandbox_id, record["ip"], record.get("ports") or [])
             if route is not None and route["@id"] not in present:
@@ -281,9 +284,7 @@ class Bootstrap:
             f"{layout.FIREWALL_DIR}/firewall.env",
             commands.firewall_env(self.host.addr, bow_address=self.config.bow_address, full_ips=[]), mode="644",
         )
-        current = await self.host.docker("inspect", "--format", "{{.Config.Image}} {{.State.Status}}",
-                                         layout.FIREWALL_CONTAINER, check=False)
-        if not (current.ok and current.stdout.strip() == f"{image} running"):
+        if not await self.host.runs_image(layout.FIREWALL_CONTAINER, image):
             await self.host.docker("rm", "-f", layout.FIREWALL_CONTAINER, check=False)
             await self.host.ssh.run(commands.firewall_run(image, self.host.instance_id))
             await asyncio.sleep(1.0)

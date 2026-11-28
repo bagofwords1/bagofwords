@@ -12,6 +12,9 @@ ARG FORWARDPROXY_VERSION=v0.0.0-20260321230143-0aab84dad4fc
 RUN xcaddy build --with github.com/caddyserver/forwardproxy@${FORWARDPROXY_VERSION}
 
 FROM caddy:${CADDY_VERSION}
+# socat: the relay that lets the egress proxy use a plain-HTTP outbound proxy
+# on another host (the forward-proxy plugin only accepts those on localhost).
+RUN apk add --no-cache socat
 COPY --from=build /usr/bin/caddy /usr/bin/caddy
 # The binary carries a file capability, so containers that drop all
 # capabilities must add NET_BIND_SERVICE back or it cannot start.

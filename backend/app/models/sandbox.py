@@ -172,6 +172,9 @@ class SandboxEnvironment(BaseSchema):
     env_vars = Column(JSON, nullable=False, default=dict)
     # {NAME: value}; injected as environment variables, never returned by the API.
     secrets = Column(SecretJSON, nullable=True)
+    # Internal address ranges (CIDR) sandboxes of this environment may reach,
+    # under any network policy. Empty: nothing private is ever reachable.
+    internal_networks = Column(JSON, nullable=False, default=list)
     # When a run asks the person in the chat before it starts: "never",
     # "always", "full_network" (only if this environment has full internet
     # access), "packages" (only when the run installs packages).

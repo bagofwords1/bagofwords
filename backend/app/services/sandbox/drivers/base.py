@@ -122,6 +122,9 @@ class SandboxSpec:
     labels: Mapping[str, str] = field(default_factory=dict)
     # Volumes of the compute to mount. They do not count against ``disk_mb``.
     mounts: Sequence[MountSpec] = ()
+    # Internal address ranges (CIDR) this sandbox may reach, under any network
+    # policy. Everything else that is private stays unreachable.
+    internal_networks: Sequence[str] = ()
 
     def __post_init__(self):
         if self.network_policy not in NETWORK_POLICIES:

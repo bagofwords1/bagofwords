@@ -95,6 +95,28 @@ class EnvironmentMount(BaseModel):
         return path
 
 
+# Never reachable from a sandbox, whatever an environment allows: loopback,
+# link-local (which holds the cloud metadata address), "this network".
+_NEVER_INTERNAL = ("127.0.0.0/8", "169.254.0.0/16", "0.0.0.0/8", "::1/128", "fe80::/10")
+
+
+def _internal_network(value) -> str:
+    """One internal range, normalised: "10.20.30.40" -> "10.20.30.40/32"."""
+    import ipaddress
+
+    try:
+        network = ipaddress.ip_network(str(value).strip(), strict=False)
+    except ValueError as exc:
+        raise ValueError(f"'{value}' is not an address or range such as 10.20.30.40 or 10.20.0.0/16") from exc
+    if network.prefixlen < (8 if network.version == 4 else 32):
+        raise ValueError(f"{network} is too wide: name the internal network itself, /8 or narrower")
+    for forbidden in _NEVER_INTERNAL:
+        other = ipaddress.ip_network(forbidden)
+        if other.version == network.version and network.overlaps(other):
+            raise ValueError(f"{network} covers {forbidden}, which sandboxes may never reach (loopback and the cloud metadata address)")
+    return str(network)
+
+
 def _unique(items, key: str, what: str):
     seen = set()
     for item in items or []:
@@ -247,6 +269,9 @@ class _EnvironmentFields(BaseModel):
     allowed_domains: Optional[List[str]] = None
     env_vars: Optional[Dict[str, str]] = None
     compute_labels: Optional[List[str]] = None
+    # Internal address ranges (CIDR) sandboxes of this environment may reach under
+    # any network policy, e.g. ["10.20.30.40/32", "10.50.0.0/16"]. The whole list.
+    internal_networks: Optional[List[str]] = Field(default=None, max_length=20)
     # Ask the person in the chat before a run: never / always / only when this
     # environment has full internet access / only when the run installs packages.
     confirm_runs: Optional[Literal["never", "always", "full_network", "packages"]] = None
@@ -267,6 +292,13 @@ class _EnvironmentFields(BaseModel):
     @classmethod
     def _labels(cls, value):
         return None if value is None else _clean_labels(value)
+
+    @field_validator("internal_networks")
+    @classmethod
+    def _internal_networks(cls, value):
+        if value is None:
+            return None
+        return list(dict.fromkeys(_internal_network(item) for item in value if str(item).strip()))
 
     @field_validator("mounts")
     @classmethod
@@ -381,6 +413,7 @@ class SandboxEnvironmentSchema(BaseModel):
     secret_names: List[str]
     compute_labels: List[str]
     confirm_runs: str = "never"
+    internal_networks: List[str] = []
     mounts: List[EnvironmentMount] = []
     require_strong_isolation: bool
     ports: List[int]
@@ -414,6 +447,7 @@ class SandboxEnvironmentSchema(BaseModel):
             secret_names=sorted((env.secrets or {}).keys()),
             compute_labels=list(env.compute_labels or []),
             confirm_runs=env.confirm_runs or "never",
+            internal_networks=list(env.internal_networks or []),
             mounts=[EnvironmentMount(**m) for m in (env.mounts or [])],
             require_strong_isolation=bool(env.require_strong_isolation),
             ports=list(env.ports or []),
