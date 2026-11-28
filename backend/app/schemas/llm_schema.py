@@ -164,6 +164,8 @@ class LiteLLMDiscoveredModel(BaseModel):
 class LiteLLMDiscoverResponse(BaseModel):
     source: str
     models: List[LiteLLMDiscoveredModel]
+    # What a model gets when the proxy reports no context window.
+    default_context_window_tokens: int
 
 
 class LiteLLMSyncRequest(BaseModel):

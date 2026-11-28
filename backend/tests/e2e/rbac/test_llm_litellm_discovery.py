@@ -160,7 +160,8 @@ def test_ids_only_proxy_adds_models_without_facts(test_client, h, litellm_proxy)
     assert [m["model_id"] for m in r.json()["models"]] == ["a", "b"]
     pid = _created(test_client, h, ["a"])
     row = _rows(test_client, h, pid)["a"]
-    assert row["context_window_tokens"] and row["input_cost_per_million_tokens_usd"] is None
+    assert row["context_window_tokens"] == r.json()["default_context_window_tokens"] > 0
+    assert row["input_cost_per_million_tokens_usd"] is None
 
 
 # ── refresh ────────────────────────────────────────────────────────────────

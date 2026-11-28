@@ -19,7 +19,7 @@ from app.ai.llm.reasoning import litellm_meta, reasoning_info
 from app.core.url_safety import UnsafeURLError
 from app.ee.audit.service import audit_service
 from app.errors import AppError, ErrorCode
-from app.models.llm_model import LLMModel
+from app.models.llm_model import DEFAULT_CUSTOM_MODEL_CONTEXT_WINDOW, LLMModel
 from app.models.llm_provider import LLMProvider
 from app.models.organization import Organization
 from app.schemas.llm_schema import (
@@ -227,7 +227,10 @@ class LiteLLMSyncService:
                 reasoning=reasoning_info(model_id, model.config, LITELLM_PROVIDER_TYPE),
                 status="missing", **added(model),
             ))
-        return LiteLLMDiscoverResponse(source=result.source, models=sorted(rows, key=lambda r: r.model_id))
+        return LiteLLMDiscoverResponse(
+            source=result.source, models=sorted(rows, key=lambda r: r.model_id),
+            default_context_window_tokens=DEFAULT_CUSTOM_MODEL_CONTEXT_WINDOW,
+        )
 
     async def sync(self, db: AsyncSession, organization: Organization, current_user, provider_id: str,
                    request: LiteLLMSyncRequest) -> LiteLLMSyncResponse:

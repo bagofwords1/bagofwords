@@ -3986,6 +3986,48 @@
         "customRequired": "Le mode personnalisé nécessite des champs pour au moins un niveau",
         "saveFailed": "Impossible d'enregistrer les paramètres de raisonnement"
       },
+      "litellm": {
+        "loadModels": "Charger les modèles",
+        "refreshModels": "Actualiser les modèles",
+        "found": "{count} modèles trouvés",
+        "search": "Rechercher des modèles…",
+        "selectAll": "Tout sélectionner ({count})",
+        "add": "Ajouter {count}",
+        "badgeNew": "Nouveau",
+        "notOnProxy": "Absent de LiteLLM",
+        "remove": "Retirer",
+        "keep": "Conserver",
+        "removeAllMissing": "Retirer les {count} absents",
+        "noPrice": "sans prix",
+        "defaultContext": "{tokens} ctx (par défaut)",
+        "context": "{tokens} ctx",
+        "pricePerMillion": "${input} / ${output} par 1M",
+        "vision": "vision",
+        "effort": "effort",
+        "idsOnly": "Ce proxy n'a pas renvoyé les détails des modèles. Les modèles sont ajoutés sans prix ni fenêtre de contexte.",
+        "empty": "Le proxy ne propose aucun modèle de chat pour cette clé.",
+        "defaultKept": "C'est un modèle par défaut. Choisissez un autre modèle par défaut avant de le retirer.",
+        "keptDefaults": "Non retirés car ce sont des modèles par défaut : {models}",
+        "loading": "Chargement des modèles…",
+        "baseUrlHint": "L'adresse de votre proxy LiteLLM. Ses modèles sont lus depuis le proxy.",
+        "autoSync": {
+          "sync": "Synchroniser automatiquement (toutes les heures)",
+          "add": "Ajouter automatiquement les nouveaux modèles",
+          "prune": "Retirer les modèles qui ont quitté le proxy",
+          "lastSynced": "Dernière synchronisation {when} · {count} modèles sur le proxy",
+          "added": "{count} ajoutés",
+          "removed": "{count} retirés",
+          "lastFailed": "La dernière synchronisation a échoué {when} : {reason}",
+          "defaultMissing": "Le modèle par défaut « {model} » n'est plus sur le proxy. Choisissez un autre modèle par défaut.",
+          "neverSynced": "Pas encore synchronisé",
+          "reasons": {
+            "unauthorized": "le proxy a refusé la clé",
+            "unreachable": "le proxy est injoignable",
+            "bad_response": "le proxy a renvoyé une réponse inattendue",
+            "sync_failed": "une erreur inattendue s'est produite"
+          }
+        }
+      },
       "groupDefaults": {
         "title": "Modèles par défaut des groupes",
         "subtitle": "Les membres utilisent le modèle par défaut de leur groupe au lieu de celui de l'organisation. Le modèle par défaut d'un groupe reste toujours utilisable par ses membres, même si le modèle est restreint.",

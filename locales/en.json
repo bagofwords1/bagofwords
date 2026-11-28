@@ -4590,6 +4590,48 @@
         "customRequired": "Custom mode needs raw fields for at least one level",
         "saveFailed": "Could not save reasoning settings"
       },
+      "litellm": {
+        "loadModels": "Load models",
+        "refreshModels": "Refresh models",
+        "found": "{count} models found",
+        "search": "Search models…",
+        "selectAll": "Select all ({count})",
+        "add": "Add {count}",
+        "badgeNew": "New",
+        "notOnProxy": "Not on LiteLLM",
+        "remove": "Remove",
+        "keep": "Keep",
+        "removeAllMissing": "Remove all {count} missing",
+        "noPrice": "no price",
+        "defaultContext": "{tokens} ctx (default)",
+        "context": "{tokens} ctx",
+        "pricePerMillion": "${input} / ${output} per 1M",
+        "vision": "vision",
+        "effort": "effort",
+        "idsOnly": "This proxy did not return model details. Models are added without price or context window.",
+        "empty": "The proxy lists no chat models for this key.",
+        "defaultKept": "This is a default model. Choose another default before removing it.",
+        "keptDefaults": "Not removed because they are default models: {models}",
+        "loading": "Loading models…",
+        "baseUrlHint": "The address of your LiteLLM proxy. Its models are read from the proxy.",
+        "autoSync": {
+          "sync": "Sync automatically (every hour)",
+          "add": "Add new models automatically",
+          "prune": "Remove models that left the proxy",
+          "lastSynced": "Last synced {when} · {count} models on the proxy",
+          "added": "{count} added",
+          "removed": "{count} removed",
+          "lastFailed": "Last sync failed {when}: {reason}",
+          "defaultMissing": "Default model \"{model}\" is no longer on the proxy. Choose another default.",
+          "neverSynced": "Not synced yet",
+          "reasons": {
+            "unauthorized": "the proxy refused the key",
+            "unreachable": "the proxy could not be reached",
+            "bad_response": "the proxy returned something unexpected",
+            "sync_failed": "an unexpected error occurred"
+          }
+        }
+      },
       "groupDefaults": {
         "title": "Group default models",
         "subtitle": "Members get their group's default instead of the organization default. A group's default is always usable by its members, even when the model is restricted.",

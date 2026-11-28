@@ -3986,6 +3986,48 @@
         "customRequired": "O modo personalizado precisa de campos para pelo menos um nível",
         "saveFailed": "Não foi possível salvar as configurações de raciocínio"
       },
+      "litellm": {
+        "loadModels": "Carregar modelos",
+        "refreshModels": "Atualizar modelos",
+        "found": "{count} modelos encontrados",
+        "search": "Buscar modelos…",
+        "selectAll": "Selecionar tudo ({count})",
+        "add": "Adicionar {count}",
+        "badgeNew": "Novo",
+        "notOnProxy": "Não está no LiteLLM",
+        "remove": "Remover",
+        "keep": "Manter",
+        "removeAllMissing": "Remover os {count} ausentes",
+        "noPrice": "sem preço",
+        "defaultContext": "{tokens} ctx (padrão)",
+        "context": "{tokens} ctx",
+        "pricePerMillion": "${input} / ${output} por 1M",
+        "vision": "visão",
+        "effort": "esforço",
+        "idsOnly": "Este proxy não retornou detalhes dos modelos. Os modelos são adicionados sem preço nem janela de contexto.",
+        "empty": "O proxy não lista modelos de chat para esta chave.",
+        "defaultKept": "Este é um modelo padrão. Escolha outro padrão antes de removê-lo.",
+        "keptDefaults": "Não removidos porque são modelos padrão: {models}",
+        "loading": "Carregando modelos…",
+        "baseUrlHint": "O endereço do seu proxy LiteLLM. Os modelos são lidos do proxy.",
+        "autoSync": {
+          "sync": "Sincronizar automaticamente (a cada hora)",
+          "add": "Adicionar novos modelos automaticamente",
+          "prune": "Remover modelos que saíram do proxy",
+          "lastSynced": "Última sincronização {when} · {count} modelos no proxy",
+          "added": "{count} adicionados",
+          "removed": "{count} removidos",
+          "lastFailed": "A última sincronização falhou {when}: {reason}",
+          "defaultMissing": "O modelo padrão \"{model}\" não está mais no proxy. Escolha outro padrão.",
+          "neverSynced": "Ainda não sincronizado",
+          "reasons": {
+            "unauthorized": "o proxy recusou a chave",
+            "unreachable": "não foi possível acessar o proxy",
+            "bad_response": "o proxy retornou algo inesperado",
+            "sync_failed": "ocorreu um erro inesperado"
+          }
+        }
+      },
       "groupDefaults": {
         "title": "Modelos padrão por grupo",
         "subtitle": "Os membros recebem o modelo padrão do seu grupo em vez do padrão da organização. O modelo padrão de um grupo está sempre disponível para os seus membros, mesmo quando o modelo é restrito.",

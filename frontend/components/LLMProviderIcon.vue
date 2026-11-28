@@ -63,7 +63,7 @@ const brand = computed(() =>
 );
 
 // Custom/unknown brand: skip image loading entirely, show the generic chip
-const isCustomProvider = computed(() => brand.value === 'custom');
+const isCustomProvider = computed(() => isOpenAICompatible(brand.value));
 
 // Reset error state when the resolved brand changes
 watch(brand, () => {

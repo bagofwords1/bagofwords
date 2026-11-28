@@ -3986,6 +3986,48 @@
         "customRequired": "Der benutzerdefinierte Modus braucht Felder für mindestens eine Stufe",
         "saveFailed": "Reasoning-Einstellungen konnten nicht gespeichert werden"
       },
+      "litellm": {
+        "loadModels": "Modelle laden",
+        "refreshModels": "Modelle aktualisieren",
+        "found": "{count} Modelle gefunden",
+        "search": "Modelle suchen…",
+        "selectAll": "Alle auswählen ({count})",
+        "add": "{count} hinzufügen",
+        "badgeNew": "Neu",
+        "notOnProxy": "Nicht in LiteLLM",
+        "remove": "Entfernen",
+        "keep": "Behalten",
+        "removeAllMissing": "Alle {count} fehlenden entfernen",
+        "noPrice": "kein Preis",
+        "defaultContext": "{tokens} Kontext (Standard)",
+        "context": "{tokens} Kontext",
+        "pricePerMillion": "${input} / ${output} pro 1M",
+        "vision": "Vision",
+        "effort": "Aufwand",
+        "idsOnly": "Dieser Proxy hat keine Modelldetails geliefert. Modelle werden ohne Preis und Kontextfenster hinzugefügt.",
+        "empty": "Der Proxy listet für diesen Schlüssel keine Chat-Modelle.",
+        "defaultKept": "Das ist ein Standardmodell. Wähle ein anderes Standardmodell, bevor du es entfernst.",
+        "keptDefaults": "Nicht entfernt, weil es Standardmodelle sind: {models}",
+        "loading": "Modelle werden geladen…",
+        "baseUrlHint": "Die Adresse deines LiteLLM-Proxys. Seine Modelle werden vom Proxy gelesen.",
+        "autoSync": {
+          "sync": "Automatisch synchronisieren (stündlich)",
+          "add": "Neue Modelle automatisch hinzufügen",
+          "prune": "Modelle entfernen, die der Proxy nicht mehr anbietet",
+          "lastSynced": "Zuletzt synchronisiert {when} · {count} Modelle auf dem Proxy",
+          "added": "{count} hinzugefügt",
+          "removed": "{count} entfernt",
+          "lastFailed": "Letzte Synchronisierung fehlgeschlagen {when}: {reason}",
+          "defaultMissing": "Das Standardmodell „{model}“ ist nicht mehr auf dem Proxy. Wähle ein anderes Standardmodell.",
+          "neverSynced": "Noch nicht synchronisiert",
+          "reasons": {
+            "unauthorized": "der Proxy hat den Schlüssel abgelehnt",
+            "unreachable": "der Proxy war nicht erreichbar",
+            "bad_response": "der Proxy hat etwas Unerwartetes geliefert",
+            "sync_failed": "ein unerwarteter Fehler ist aufgetreten"
+          }
+        }
+      },
       "groupDefaults": {
         "title": "Standardmodelle für Gruppen",
         "subtitle": "Mitglieder erhalten das Standardmodell ihrer Gruppe statt des Standardmodells der Organisation. Das Standardmodell einer Gruppe ist für ihre Mitglieder immer nutzbar, auch wenn das Modell eingeschränkt ist.",

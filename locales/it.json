@@ -3986,6 +3986,48 @@
         "customRequired": "La modalità personalizzata richiede campi per almeno un livello",
         "saveFailed": "Impossibile salvare le impostazioni di ragionamento"
       },
+      "litellm": {
+        "loadModels": "Carica modelli",
+        "refreshModels": "Aggiorna modelli",
+        "found": "{count} modelli trovati",
+        "search": "Cerca modelli…",
+        "selectAll": "Seleziona tutto ({count})",
+        "add": "Aggiungi {count}",
+        "badgeNew": "Nuovo",
+        "notOnProxy": "Non su LiteLLM",
+        "remove": "Rimuovi",
+        "keep": "Mantieni",
+        "removeAllMissing": "Rimuovi tutti i {count} mancanti",
+        "noPrice": "nessun prezzo",
+        "defaultContext": "{tokens} ctx (predefinito)",
+        "context": "{tokens} ctx",
+        "pricePerMillion": "${input} / ${output} per 1M",
+        "vision": "visione",
+        "effort": "impegno",
+        "idsOnly": "Questo proxy non ha restituito i dettagli dei modelli. I modelli vengono aggiunti senza prezzo né finestra di contesto.",
+        "empty": "Il proxy non elenca modelli di chat per questa chiave.",
+        "defaultKept": "Questo è un modello predefinito. Scegli un altro predefinito prima di rimuoverlo.",
+        "keptDefaults": "Non rimossi perché sono modelli predefiniti: {models}",
+        "loading": "Caricamento dei modelli…",
+        "baseUrlHint": "L'indirizzo del tuo proxy LiteLLM. I suoi modelli vengono letti dal proxy.",
+        "autoSync": {
+          "sync": "Sincronizza automaticamente (ogni ora)",
+          "add": "Aggiungi automaticamente i nuovi modelli",
+          "prune": "Rimuovi i modelli non più presenti sul proxy",
+          "lastSynced": "Ultima sincronizzazione {when} · {count} modelli sul proxy",
+          "added": "{count} aggiunti",
+          "removed": "{count} rimossi",
+          "lastFailed": "Ultima sincronizzazione non riuscita {when}: {reason}",
+          "defaultMissing": "Il modello predefinito «{model}» non è più sul proxy. Scegli un altro predefinito.",
+          "neverSynced": "Non ancora sincronizzato",
+          "reasons": {
+            "unauthorized": "il proxy ha rifiutato la chiave",
+            "unreachable": "impossibile raggiungere il proxy",
+            "bad_response": "il proxy ha restituito una risposta inattesa",
+            "sync_failed": "si è verificato un errore imprevisto"
+          }
+        }
+      },
       "groupDefaults": {
         "title": "Modelli predefiniti dei gruppi",
         "subtitle": "I membri ricevono il modello predefinito del loro gruppo invece di quello dell'organizzazione. Il modello predefinito di un gruppo è sempre utilizzabile dai suoi membri, anche quando il modello è limitato.",

@@ -3986,6 +3986,48 @@
         "customRequired": "Anpassat läge kräver fält för minst en nivå",
         "saveFailed": "Det gick inte att spara resonemangsinställningarna"
       },
+      "litellm": {
+        "loadModels": "Läs in modeller",
+        "refreshModels": "Uppdatera modeller",
+        "found": "{count} modeller hittades",
+        "search": "Sök modeller…",
+        "selectAll": "Markera alla ({count})",
+        "add": "Lägg till {count}",
+        "badgeNew": "Ny",
+        "notOnProxy": "Finns inte i LiteLLM",
+        "remove": "Ta bort",
+        "keep": "Behåll",
+        "removeAllMissing": "Ta bort alla {count} som saknas",
+        "noPrice": "inget pris",
+        "defaultContext": "{tokens} kontext (standard)",
+        "context": "{tokens} kontext",
+        "pricePerMillion": "${input} / ${output} per 1M",
+        "vision": "vision",
+        "effort": "ansträngning",
+        "idsOnly": "Proxyn returnerade inga modelluppgifter. Modeller läggs till utan pris och kontextfönster.",
+        "empty": "Proxyn listar inga chattmodeller för den här nyckeln.",
+        "defaultKept": "Det här är en standardmodell. Välj en annan standardmodell innan du tar bort den.",
+        "keptDefaults": "Togs inte bort eftersom de är standardmodeller: {models}",
+        "loading": "Läser in modeller…",
+        "baseUrlHint": "Adressen till din LiteLLM-proxy. Modellerna läses från proxyn.",
+        "autoSync": {
+          "sync": "Synkronisera automatiskt (varje timme)",
+          "add": "Lägg till nya modeller automatiskt",
+          "prune": "Ta bort modeller som har lämnat proxyn",
+          "lastSynced": "Senast synkroniserad {when} · {count} modeller på proxyn",
+          "added": "{count} tillagda",
+          "removed": "{count} borttagna",
+          "lastFailed": "Senaste synkroniseringen misslyckades {when}: {reason}",
+          "defaultMissing": "Standardmodellen \"{model}\" finns inte längre på proxyn. Välj en annan standardmodell.",
+          "neverSynced": "Inte synkroniserad ännu",
+          "reasons": {
+            "unauthorized": "proxyn avvisade nyckeln",
+            "unreachable": "proxyn kunde inte nås",
+            "bad_response": "proxyn returnerade något oväntat",
+            "sync_failed": "ett oväntat fel inträffade"
+          }
+        }
+      },
       "groupDefaults": {
         "title": "Standardmodeller för grupper",
         "subtitle": "Medlemmar får sin grupps standardmodell i stället för organisationens. En grupps standardmodell kan alltid användas av gruppens medlemmar, även när modellen är begränsad.",

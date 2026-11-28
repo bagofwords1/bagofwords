@@ -156,7 +156,7 @@ const rawPlaceholder = computed(() => {
         return '{"thinking": {"type": "adaptive"}, "output_config": {"effort": "high"}}'
     }
     if (type === 'google' || id.includes('gemini')) return '{"thinking_config": {"thinking_budget": 8192}}'
-    if (type === 'custom') return '{"reasoning_effort": "high"}  or  {"think": "high"}'
+    if (isOpenAICompatible(type)) return '{"reasoning_effort": "high"}  or  {"think": "high"}'
     // Azure and OpenAI-compatible gateways serve most models over Chat
     // Completions; GPT-5.6 / GPT-6 (and native OpenAI) use the Responses API.
     const responses = type === 'openai' && !props.model?.provider?.additional_config?.base_url

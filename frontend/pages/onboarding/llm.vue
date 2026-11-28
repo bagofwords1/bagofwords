@@ -213,7 +213,7 @@
                       </div>
                     </template>
                   </template>
-                  <div v-if="providerForm.provider_type === 'custom'" class="flex items-center gap-2 mt-3">
+                  <div v-if="isOpenAICompatible(providerForm.provider_type)" class="flex items-center gap-2 mt-3">
                     <UCheckbox v-model="providerForm.credentials.verify_ssl" @change="clearTestResult()" />
                     <label class="text-sm text-gray-700 dark:text-gray-300">{{ $t('onboarding.llm.verifySsl') }}</label>
                   </div>
@@ -471,7 +471,7 @@ watch(() => providerForm.value.provider_type, (providerType: string) => {
     models.value
       .filter((m: AvailableModel) => m.provider_type === providerType)
       .forEach((m: AvailableModel) => { m.is_enabled = true })
-    if (providerType === 'custom') {
+    if (isOpenAICompatible(providerType)) {
       providerForm.value.credentials.verify_ssl = true
     }
   }
