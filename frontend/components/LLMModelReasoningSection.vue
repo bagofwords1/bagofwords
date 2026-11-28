@@ -113,6 +113,7 @@
 </template>
 
 <script setup lang="ts">
+import { isOpenAICompatible } from '~/utils/llmProviderTypes'
 // Reasoning settings for one model: how effort is sent (mode), the model's
 // default level, and raw request fields per level. Holds its own drafts; the
 // card calls save() with the rest of its fields.

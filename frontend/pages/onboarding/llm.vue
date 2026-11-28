@@ -312,6 +312,7 @@
 </template>
 
 <script setup lang="ts">
+import { isOpenAICompatible } from '~/utils/llmProviderTypes'
 definePageMeta({ auth: true, layout: 'onboarding' })
 import OnboardingView from '@/components/onboarding/OnboardingView.vue'
 import Spinner from '@/components/Spinner.vue'

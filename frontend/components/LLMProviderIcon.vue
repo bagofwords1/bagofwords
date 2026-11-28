@@ -35,6 +35,7 @@
 import { computed, ref, watch } from 'vue';
 
 import { resolveModelBrand } from '~/utils/llmBrand';
+import { isOpenAICompatible } from '~/utils/llmProviderTypes';
 
 const props = defineProps<{
     provider: string;

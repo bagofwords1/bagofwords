@@ -167,3 +167,30 @@ async def test_an_empty_or_ids_only_answer_is_not_a_full_one(proxy, routes):
     proxy.routes.update(routes)
     assert not (await discover("https://p.example", "k")).is_full
 
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("api_key,headers", [("••••••••", None), ("k", {"X-Team": "données"})])
+async def test_a_key_or_header_that_cannot_be_sent_is_a_typed_refusal(proxy, api_key, headers):
+    _full(proxy)
+    with pytest.raises(LiteLLMDiscoveryError) as e:
+        await discover("https://p.example", api_key, headers=headers)
+    assert e.value.code == "unauthorized"
+    assert proxy.calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("base_url", ["https://p.example:notaport", "https://[::1"])
+async def test_a_malformed_address_is_a_typed_failure(proxy, base_url):
+    _full(proxy)
+    with pytest.raises((LiteLLMDiscoveryError, UnsafeURLError)):
+        await discover(base_url, "k")
+    assert proxy.calls == []
+
+
+@pytest.mark.asyncio
+async def test_an_admin_authorization_header_replaces_the_key_whatever_its_case(proxy):
+    _full(proxy)
+    await discover("https://p.example", "k", headers={"authorization": "Bearer from-header"})
+    assert {auth for _, auth in proxy.calls} == {"Bearer from-header"}
+

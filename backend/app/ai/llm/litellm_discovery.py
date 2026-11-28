@@ -256,14 +256,18 @@ async def discover(base_url: str, api_key: Optional[str], *, verify_ssl: bool = 
 
     Failures carry a code and a fixed sentence, never the URL, the key or the proxy's reply.
     """
-    check_admin_url(base_url)
+    headers = headers or {}
+    if not all(str(text).isascii() for text in (api_key or "", *headers.keys(), *headers.values())):
+        # An HTTP header cannot carry it, so the proxy could never accept it.
+        raise LiteLLMDiscoveryError("unauthorized")
     request_headers = httpx.Headers({"Authorization": f"Bearer {api_key}"} if api_key else {})
-    request_headers.update(headers or {})
+    request_headers.update(headers)
     try:
+        check_admin_url(base_url)
         async with httpx.AsyncClient(transport=_build_transport(verify_ssl), headers=request_headers,
                                      timeout=DISCOVERY_TIMEOUT_SECONDS) as client:
             return await _read(client, proxy_root(base_url))
     except UnsafeURLError:
         raise
-    except httpx.HTTPError:
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError):
         raise LiteLLMDiscoveryError("unreachable") from None

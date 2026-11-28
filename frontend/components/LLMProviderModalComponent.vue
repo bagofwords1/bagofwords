@@ -882,6 +882,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue';
 import Spinner from './Spinner.vue';
+import { isLiteLLM, isOpenAICompatible } from '~/utils/llmProviderTypes';
 
 const props = withDefaults(defineProps<{
     modelValue: boolean;

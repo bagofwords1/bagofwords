@@ -203,6 +203,7 @@
 </template>
 
 <script setup lang="ts">
+import { OPENAI_COMPATIBLE_PROVIDER_TYPES } from '~/utils/llmProviderTypes'
 // Add a model to an existing provider. Same minimal card layout as the model
 // settings modal: provider (icon select), model id, vision/image-gen toggles,
 // context window and cost. Creates via POST /llm/models.
