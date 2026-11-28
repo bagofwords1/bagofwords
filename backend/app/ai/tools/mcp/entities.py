@@ -46,10 +46,12 @@ logger = logging.getLogger(__name__)
 NOT_FOUND = "No published saved query matches that name or id, or you don't have access to it."
 
 
-def _parameters(entity: Entity) -> List[MCPEntityParameter]:
+def _parameters(entity: Entity, *, protected=False) -> List[MCPEntityParameter]:
     """Declared ParamSpec dicts as the MCP contract exposes them."""
     out: List[MCPEntityParameter] = []
-    for p in (getattr(entity, "parameters", None) or []):
+    from app.services.protected_entity_read import public_parameter_specs
+    specs = getattr(entity, "parameters", None) or []
+    for p in public_parameter_specs(specs) if protected else specs:
         if not isinstance(p, dict) or not p.get("name"):
             continue
         opts = p.get("options")
@@ -158,6 +160,8 @@ class ListEntitiesMCPTool(MCPTool):
                     for kw in keywords
                 )
             ]
+        from app.services.viewer_data_policy import org_has_company_policy
+        protected = await org_has_company_policy(db, organization.id)
         items = [
             MCPEntityItem(
                 id=str(e.id),
@@ -166,7 +170,7 @@ class ListEntitiesMCPTool(MCPTool):
                 title=e.title,
                 description=e.description or None,
                 agents=entity_agent_names(e),
-                parameters=_parameters(e),
+                parameters=_parameters(e, protected=protected),
             )
             for e in entities
         ]
@@ -244,6 +248,7 @@ class DescribeEntityMCPTool(MCPTool):
 
         from app.services.viewer_data_policy import entity_data_withheld
 
+        from app.services.viewer_data_policy import entity_has_company_policy
         withheld = await entity_data_withheld(db, entity, user)
         request_values = dict(data.params or {})
         rows_source = "withheld" if withheld else "snapshot"
@@ -251,6 +256,7 @@ class DescribeEntityMCPTool(MCPTool):
         applied_params = dict(getattr(entity, "applied_params", None) or {}) or None
         error_message = None
         # What the output reports about the entity.
+        from app.services.protected_entity_read import display_code
         described = dict(
             entity_id=str(entity.id),
             slug=getattr(entity, "slug", None),
@@ -258,15 +264,15 @@ class DescribeEntityMCPTool(MCPTool):
             title=entity.title,
             description=entity.description or None,
             agents=entity_agent_names(entity),
-            code=entity.code or None,
-            parameters=_parameters(entity),
+            code=await display_code(db, entity, user) or None,
+            parameters=_parameters(entity, protected=withheld and await entity_has_company_policy(db, entity)),
         )
 
         if request_values or data.run or withheld:
             # The no-codegen path: the saved code runs with defaults <- the
             # requested values <- this caller's identity bindings, cached per
             # (entity, user, values).
-            if not (described["code"] or "").strip():
+            if not (entity.code or "").strip():
                 error_message = "This saved query has no code to run."
             else:
                 snapshot = grid

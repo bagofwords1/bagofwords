@@ -551,7 +551,10 @@ async def _run_copies(db, release_id: str, *, failures: list | None = None, done
         return _ABANDONED
     from app.services.viewer_data_policy import org_has_company_policy
     if await org_has_company_policy(db, artifact.organization_id):
-        return None  # the shared reader executes the selected projections live
+        from app.services import protected_dashboard
+        release.viewer_layout = await protected_dashboard.prepare(db, artifact, release)
+        await db.commit()
+        return None  # Reader executions never materialize publisher rows.
     if artifact.mode == "slides":
         return None  # a published deck is frozen
     publisher = await db.get(User, str(release.published_by)) if release.published_by else None

@@ -302,7 +302,7 @@ class DescribeEntityTool(Tool):
         # (user_required/RLS) source it is the OWNER's row slice — any other
         # reader gets no cached rows and the tool re-executes under THEIR
         # credentials instead.
-        from app.services.viewer_data_policy import entity_data_withheld
+        from app.services.viewer_data_policy import entity_data_withheld, entity_has_company_policy
         snapshot_withheld = await entity_data_withheld(db, entity, user)
         entity_data = {} if snapshot_withheld else (entity.data or {})
         execution_log = None
@@ -314,10 +314,15 @@ class DescribeEntityTool(Tool):
         request_values = dict(data.params or {})
         # What the output and the observation report about the entity.
         allow_llm_see_data = _llm_may_see_data(organization_settings)
+        from app.services.protected_entity_read import display_code, public_parameter_specs
         described = {
             "entity_id": str(entity.id), "entity_type": entity.type, "title": entity.title,
-            "description": entity.description, "code": entity.code,
+            "description": entity.description, "code": await display_code(db, entity, user),
         }
+
+        if snapshot_withheld and await entity_has_company_policy(db, entity):
+            declared_params = public_parameter_specs(declared_params) or None
+            applied_params = None
 
         if request_values or data.should_rerun or snapshot_withheld:
             # Viewer-mode run of the SAVED code: defaults <- the requested

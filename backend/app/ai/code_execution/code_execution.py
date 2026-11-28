@@ -2386,10 +2386,14 @@ class StreamingCodeExecutor:
             protected_clients = {name: client for name, client in ds_clients.items()
                                  if getattr(client, "company_filtered", False) is True}
             company_filtered = bool(protected_clients)
+            from app.ai.code_execution.loadables import ViewerLoadables
             if company_filtered:
                 ds_clients = protected_clients
                 excel_files = []
-                loadables = None
+                loadables = ({"steps": {}, "entities": loadables.protected_entities}
+                             if isinstance(loadables, ViewerLoadables) else None)
+            elif isinstance(loadables, ViewerLoadables):
+                loadables = dict(loadables)  # Do not import server models in the sandbox child.
             helpers = None if company_filtered else self.sandbox_helpers
             _missing = missing_helper_error(code, helpers, self.organization_settings)
             if _missing is not None:
@@ -3204,10 +3208,8 @@ class StreamingCodeExecutor:
                     step_refs, entity_refs = extract_loadable_refs(final_code)
                     if step_refs or entity_refs:
                         resolved = await loadable_resolver_fn(step_refs, entity_refs)
-                        loadables = {
-                            "steps": resolved.get("steps", {}),
-                            "entities": resolved.get("entities", {}),
-                        }
+                        from app.ai.code_execution.loadables import ViewerLoadables
+                        loadables = ViewerLoadables(resolved)
                         resolve_errors = resolved.get("errors") or []
                         if resolve_errors:
                             msg = "Loadable resolution failed: " + " | ".join(resolve_errors)

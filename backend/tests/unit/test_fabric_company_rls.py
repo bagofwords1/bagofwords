@@ -230,3 +230,47 @@ def test_changing_a_guid_key_to_text_immediately_restores_case_sensitive_matchin
         assert db.execute(sql, params).fetchall() == [(guid.upper(),)]
         db.execute("UPDATE INFORMATION_SCHEMA.COLUMNS SET DATA_TYPE='varchar'")
         assert db.execute(sql, params).fetchall() == []
+
+
+def test_saved_entity_replays_authored_sql_and_requires_original_connection():
+    from types import SimpleNamespace
+    from app.data_sources.fabric_company_rls import saved_read
+    sql = 'SELECT company_id, amount FROM warehouse.sales'
+    code = f"def generate_df(ds_clients, excel_files):\n    df = ds_clients['Sales'].execute_query({sql!r})\n    return df"
+    client = SimpleNamespace(company_filtered=True, policy_dialect='tsql', _bow_connection_id='conn1')
+    assert saved_read(code, {'Sales': client}, connection_id='conn1') == (client, sql)
+    for other in ('conn2', ''):
+        with pytest.raises(ValueError):
+            saved_read(code, {'Sales': client}, connection_id=other)
+    with pytest.raises(ValueError):
+        saved_read(code.replace('return df', 'return df.head(1)'), {'Sales': client}, connection_id='conn1')
+
+
+def test_saved_aggregate_keeps_authored_sql_and_only_structural_labels():
+    from types import SimpleNamespace
+    from app.data_sources.fabric_company_rls import saved_read
+    client = SimpleNamespace(company_filtered=True, policy_dialect="fabric")
+    sql = "SELECT company, SUM(amount) AS sum_amount FROM demo.sales GROUP BY company"
+    def saved(text):
+        return f"def generate_df(ds_clients, excel_files):\n    return ds_clients['sales'].execute_query({text!r})"
+    assert saved_read(saved(sql), {"sales": client}) == (client, sql)
+    with pytest.raises(ValueError):
+        saved_read(saved(sql.replace("AS sum_amount", "AS private_caption")), {"sales": client})
+
+
+@pytest.mark.parametrize("dialect", ["fabric", "tsql", "postgres", "oracle"])
+def test_reader_filter_values_are_native_binds_separate_from_grants(dialect):
+    from app.data_sources.fast.rls import Identity
+    table = "DEMO.SALES" if dialect == "oracle" else "demo.sales"
+    key = "COMPANY" if dialect == "oracle" else "company"
+    policy = CompanyPolicy.model_validate({"tables": [
+        {"table": table, "company_column": key, "row_attribute": "roles"}
+    ]})
+    value = "requested-region"
+    identity = Identity(user_id="member", role_names={"authorized-company"})
+    sql = f"SELECT * FROM {table} WHERE {key} = :choice"
+    stmt, binds = protect_query(sql, policy, "member", dialect=dialect, identity=identity, query_values={"choice": value})
+    assert value not in stmt and "authorized-company" not in stmt
+    assert set(binds.values() if isinstance(binds, dict) else binds) == {value, "authorized-company"}
+    with pytest.raises(ValueError):
+        protect_query(sql, policy, "member", dialect=dialect, identity=identity)

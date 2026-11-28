@@ -121,6 +121,13 @@ def grid_to_df(data) -> pd.DataFrame:
     return df
 
 
+class ViewerLoadables(dict):
+    """Only rows freshly read under an active connection policy can enter protected runs."""
+    def __init__(self, resolved):
+        super().__init__(steps=resolved.get("steps", {}), entities=resolved.get("entities", {}))
+        self.protected_entities = resolved.get("protected_entities", {})
+
+
 async def resolve_loadables_for_code(
     db: AsyncSession, organization, report, current_user, code: str,
     *, enable_load_step: bool = True, release=None, fresh_rows: Optional[Dict] = None,
@@ -145,7 +152,7 @@ async def resolve_loadables_for_code(
         fresh_rows=fresh_rows,
     )
     resolved = await resolver.resolve(step_refs, entity_refs)
-    return {"steps": resolved.get("steps", {}), "entities": resolved.get("entities", {})}
+    return ViewerLoadables(resolved)
 
 
 def _summary_has_shape(summary: Any) -> bool:
@@ -404,6 +411,8 @@ class LoadablesResolver:
                 )
                 continue
             result["entities"][key] = grid_to_df(data)
+            if getattr(entity, "protected_read", None) and key == str(entity.id):
+                result.setdefault("protected_entities", {})[key] = result["entities"][key]
             access = getattr(entity, "bow_source_access", None)
             if access:
                 from app.services.bow_source_access import protect_release, protect_report

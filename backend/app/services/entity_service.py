@@ -314,8 +314,12 @@ class EntityService:
         from app.services.bow_source_access import assert_read
         await assert_read(db, getattr(entity, "bow_source_access", None), user)
         from app.services.viewer_data_policy import entity_has_company_policy
-        if await entity_has_company_policy(db, entity):
-            return None
+        if entity.protected_read or await entity_has_company_policy(db, entity):
+            if user is None or not entity.protected_read:
+                return None
+            from app.services.protected_entity_read import read
+            resolved = await self._resolve_entity_params(db, entity, user, organization, {})
+            return await read(db, entity, user, resolved)
         from app.services.identity_taint import entity_identity_scope
         has_identity, _upstream = await entity_identity_scope(db, entity)
         owner_id = str(getattr(entity, "owner_id", "") or "")
@@ -368,8 +372,10 @@ class EntityService:
         if user is None:
             raise ParamError("running an entity with parameters requires an authenticated user")
         from app.services.viewer_data_policy import entity_has_company_policy
-        if await entity_has_company_policy(db, entity):
-            raise ParamError("Saved entity results unavailable on a company-filtered connection")
+        if entity.protected_read or await entity_has_company_policy(db, entity):
+            from app.services.protected_entity_read import read
+            resolved = await self._resolve_entity_params(db, entity, user, organization, request_values)
+            return {"data": await read(db, entity, user, resolved), "applied_params": resolved, "cached": False}
         entity_id = str(entity.id)
         ids = {"entity_id": entity_id, "user_id": str(user.id), "organization_id": str(entity.organization_id)}
 
@@ -638,8 +644,6 @@ class EntityService:
             entity.status = "draft"
             entity.published_at = None
 
-        if data_source_ids_override:
-            await self._org_data_sources(db, organization, data_source_ids_override)
         db.add(entity)
         # Link data sources - use override if provided, otherwise use report data sources
         ds_ids: list[str] = []
@@ -650,6 +654,9 @@ class EntityService:
             report_ds = list((step.query.report.data_sources or []))
             if report_ds:
                 ds_ids = list({str(ds.id) for ds in report_ds})
+
+        from app.services.protected_entity_read import initialize
+        await initialize(db, entity, await self._org_data_sources(db, organization, ds_ids), current_user)
 
         if ds_ids:
             # Insert association rows explicitly to avoid async lazy-load on relationship set
@@ -712,7 +719,7 @@ class EntityService:
         *,
         creator_can_publish: bool = True,
     ) -> Entity:
-        await self._org_data_sources(db, organization, payload.data_source_ids)
+        sources = await self._org_data_sources(db, organization, payload.data_source_ids)
         slug = await self._unique_slug(db, organization, payload.slug or payload.title)
         entity = Entity(
             organization_id=str(organization.id),
@@ -747,6 +754,8 @@ class EntityService:
             entity.global_status = "suggested"
             entity.status = "draft"
             entity.published_at = None
+        from app.services.protected_entity_read import initialize
+        await initialize(db, entity, sources, current_user)
         db.add(entity)
         if payload.data_source_ids:
             from sqlalchemy import insert
@@ -1056,6 +1065,16 @@ class EntityService:
             else:
                 entity.data_sources = []
 
+        from app.services.protected_entity_read import initialize
+        from app.services.viewer_data_policy import entity_has_company_policy
+        if entity.protected_read or await entity_has_company_policy(db, entity):
+            entity.data = {}
+            entity.original_data_model = {}
+            entity.view = None
+            entity.applied_params = None
+            if payload.model_fields_set.intersection({"code", "data_source_ids", "parameters"}):
+                await initialize(db, entity, entity.data_sources, current_user)
+
         await db.flush()
         await db.commit()
         await db.refresh(entity)
@@ -1131,7 +1150,11 @@ class EntityService:
         # shared snapshot (defaults + owner identity) is never rewritten by a
         # values run — that is what keeps load_entity/describe_entity stable.
         request_values = dict(getattr(payload, "params", None) or {}) if payload else {}
-        if request_values:
+        from app.services.viewer_data_policy import entity_has_company_policy
+        protected = entity.protected_read or await entity_has_company_policy(db, entity)
+        if protected and payload and payload.model_fields_set.difference({"params", "force_refresh"}):
+            raise ParamError("Edit the saved definition before running it")
+        if request_values or protected:
             result = await self.run_entity_for_user(
                 db, entity, organization, current_user, request_values,
                 force_refresh=bool(getattr(payload, "force_refresh", False)),
@@ -1328,6 +1351,21 @@ class EntityService:
         `entity` is the saved row when there is one: its BOW source access
         gates the run and is widened by what the run read. `source` labels the
         run's metered queries with its caller."""
+        from app.services.viewer_data_policy import org_has_company_policy
+        if await org_has_company_policy(db, organization.id):
+            from app.services.protected_entity_read import resolve_read, execute_read
+            from app.data_sources.query_tag import query_tag_defaults
+            pinned = entity.protected_read if entity and code == entity.code else None
+            if entity and code == entity.code and not pinned:
+                raise ValueError("This saved definition has no verified source")
+            client, sql, _ = await resolve_read(db, ds_list, current_user, code, pinned=pinned,
+                                                parameter_names=resolved_params or {},
+                                                declarations=entity.parameters if pinned else None)
+            with query_tag_defaults(source=source, entity_id=getattr(entity, "id", None),
+                                    org_id=organization.id, user_id=current_user.id):
+                data = await execute_read(client, sql, resolved_params)
+            return {"data": data, "execution_log": "", "applied_params": resolved_params or None}
+
         from app.ai.code_execution.code_execution import StreamingCodeExecutor
         from app.services.data_source_service import DataSourceService
         ds_service = DataSourceService()

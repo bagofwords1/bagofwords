@@ -201,6 +201,18 @@ async def console_identity(
     return scope
 
 
+async def trace_identity(
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+    user: User = Depends(current_user),
+) -> ConsoleScope:
+    """Only for trace routes which project protected query history on the server."""
+    from app.core.code_visibility import set_code_visibility, can_view_code
+    scope, resolved = await _resolve_console_access(db, organization, user, projected_trace=True)
+    set_code_visibility(can_view_code(resolved))
+    return scope
+
+
 async def console_scope(scope: ConsoleScope = Depends(console_identity), db: AsyncSession = Depends(get_async_db)) -> ConsoleScope:
     from app.services.folder_monitoring import readable_reports
     scope.readable_folders = await readable_reports(db, scope.organization, scope.user, scope.data_source_ids)
@@ -213,8 +225,8 @@ async def resolve_console_scope(db: AsyncSession, organization: Organization, us
     return scope
 
 
-async def _resolve_console_access(db: AsyncSession, organization: Organization, user: User):
-    if getattr(organization, "withhold_unverified_company_content", False) is True:
+async def _resolve_console_access(db: AsyncSession, organization: Organization, user: User, *, projected_trace=False):
+    if not projected_trace and getattr(organization, "withhold_unverified_company_content", False) is True:
         raise HTTPException(status_code=403, detail="Stored report monitoring unavailable")
     if not user.is_verified and settings.bow_config.features.verify_emails:
         raise HTTPException(status_code=403, detail="User is not verified")

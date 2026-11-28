@@ -64,7 +64,7 @@ class ProtectedSql:
 
         record_policy(policy)
         try:
-            text, bindings = protect_query(sql, policy, employee, identity=identity, dialect=self.policy_dialect, preview_columns=preview_columns)
+            text, bindings = protect_query(sql, policy, employee, identity=identity, dialect=self.policy_dialect, preview_columns=preview_columns, query_values=getattr(self, "_protected_query_values", None))
             with self._read_session() as conn:
                 record_policy(policy, text)
                 result = self._execute_protected(conn, text, bindings)
