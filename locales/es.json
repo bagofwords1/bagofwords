@@ -4346,11 +4346,11 @@
         },
         "report_retention_days": {
           "name": "Retención de informes (días)",
-          "description": "Elimina definitivamente, cada noche, los informes que nadie ha usado en este número de días: cada mensaje, ejecución del agente, llamada a herramienta, consulta y resultado, y los archivos que nada más usa. Se conservan los informes programados, compartidos y publicados, y los que tienen un panel activo. Vacío conserva los informes para siempre."
+          "description": "Enterprise. Elimina definitivamente, cada noche, los informes que nadie ha usado en este número de días: cada mensaje, ejecución del agente, llamada a herramienta, consulta y resultado, y los archivos que nada más usa. Se conservan los informes programados, compartidos y publicados, y los que tienen un panel activo. Vacío conserva los informes para siempre."
         },
         "artifact_retention_days": {
           "name": "Retención de paneles (días)",
-          "description": "Elimina definitivamente, cada noche, los paneles y páginas que nadie ha editado ni ejecutado en este número de días, con sus versiones, datos y archivos. Se conservan los paneles publicados, compartidos, programados e incrustados. Vacío los conserva para siempre."
+          "description": "Enterprise. Elimina definitivamente, cada noche, los paneles y páginas que nadie ha editado ni ejecutado en este número de días, con sus versiones, datos y archivos. Se conservan los paneles publicados, compartidos, programados e incrustados. Vacío los conserva para siempre."
         },
         "enable_excel_addin": {
           "name": "Complemento de Excel",
@@ -4469,7 +4469,8 @@
         "keepForever": "Conservar siempre",
         "warning": "La retención elimina de forma definitiva. Los informes, paneles y archivos eliminados no se pueden recuperar.",
         "preview": "La ejecución de esta noche eliminaría {reports} informes, {artifacts} paneles y {files} archivos.",
-        "previewNone": "La ejecución de esta noche no eliminaría nada."
+        "previewNone": "La ejecución de esta noche no eliminaría nada.",
+        "enterpriseRequired": "La retención de informes y paneles requiere una licencia empresarial. La retención de archivos está disponible en todas las ediciones."
       },
       "permissionMode": {
         "title": "Modo de permisos de herramientas",

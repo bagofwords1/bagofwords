@@ -7,7 +7,9 @@ from app.models.organization import Organization
 from app.models.user import User
 from app.models.organization_settings import OrganizationSettings
 from app.ee.license import has_feature
-from app.services.retention.settings import RETENTION_KEYS, normalize_setting as normalize_retention
+from app.services.retention.settings import (
+    ENTERPRISE_RETENTION_KEYS, RETENTION_KEYS, RETENTION_LICENSE_FEATURE, normalize_setting as normalize_retention,
+)
 from app.schemas.organization_settings_schema import (
     OrganizationSettingsCreate,
     OrganizationSettingsUpdate,
@@ -343,6 +345,14 @@ class OrganizationSettingsService:
                             value_update = {'value': normalize_retention(new_value)}
                         except ValueError as e:
                             raise HTTPException(status_code=400, detail=str(e))
+                        # Report and dashboard retention are enterprise; turning
+                        # either off (0) is always allowed.
+                        if (key in ENTERPRISE_RETENTION_KEYS and value_update['value']
+                                and not has_feature(RETENTION_LICENSE_FEATURE)):
+                            raise HTTPException(
+                                status_code=402,
+                                detail="Report and dashboard retention require an enterprise license."
+                            )
                     # Enterprise check for the Auto model router. Enabling it
                     # requires the license; turning it OFF is always allowed so a
                     # lapsed license can't strand an org with routing stuck on.

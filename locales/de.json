@@ -3911,11 +3911,11 @@
         },
         "report_retention_days": {
           "name": "Aufbewahrung von Berichten (Tage)",
-          "description": "Löscht jede Nacht endgültig Berichte, die so viele Tage niemand verwendet hat: jede Nachricht, jeden Agentenlauf, jeden Tool-Aufruf, jede Abfrage und jedes Ergebnis sowie Dateien, die nichts anderes verwendet. Geplante, geteilte und veröffentlichte Berichte und Berichte mit einem aktiven Dashboard bleiben erhalten. Leer behält Berichte für immer."
+          "description": "Enterprise. Löscht jede Nacht endgültig Berichte, die so viele Tage niemand verwendet hat: jede Nachricht, jeden Agentenlauf, jeden Tool-Aufruf, jede Abfrage und jedes Ergebnis sowie Dateien, die nichts anderes verwendet. Geplante, geteilte und veröffentlichte Berichte und Berichte mit einem aktiven Dashboard bleiben erhalten. Leer behält Berichte für immer."
         },
         "artifact_retention_days": {
           "name": "Aufbewahrung von Dashboards (Tage)",
-          "description": "Löscht jede Nacht endgültig Dashboards und Seiten, die so viele Tage niemand bearbeitet oder ausgeführt hat, mit ihren Versionen, Daten und Dateien. Veröffentlichte, geteilte, geplante und eingebettete Dashboards bleiben erhalten. Leer behält sie für immer."
+          "description": "Enterprise. Löscht jede Nacht endgültig Dashboards und Seiten, die so viele Tage niemand bearbeitet oder ausgeführt hat, mit ihren Versionen, Daten und Dateien. Veröffentlichte, geteilte, geplante und eingebettete Dashboards bleiben erhalten. Leer behält sie für immer."
         },
         "enable_excel_addin": {
           "name": "Excel-Add-in",
@@ -3966,7 +3966,8 @@
         "keepForever": "Für immer behalten",
         "warning": "Aufbewahrung löscht endgültig. Gelöschte Berichte, Dashboards und Dateien können nicht wiederhergestellt werden.",
         "preview": "Der Lauf heute Nacht würde {reports} Berichte, {artifacts} Dashboards und {files} Dateien löschen.",
-        "previewNone": "Der Lauf heute Nacht würde nichts löschen."
+        "previewNone": "Der Lauf heute Nacht würde nichts löschen.",
+        "enterpriseRequired": "Die Aufbewahrung von Berichten und Dashboards erfordert eine Enterprise-Lizenz. Die Dateiaufbewahrung ist in jeder Edition verfügbar."
       },
       "permissionMode": {
         "title": "Tool-Berechtigungsmodus",

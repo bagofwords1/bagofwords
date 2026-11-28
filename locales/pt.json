@@ -3911,11 +3911,11 @@
         },
         "report_retention_days": {
           "name": "Retenção de relatórios (dias)",
-          "description": "Exclui definitivamente, toda noite, os relatórios que ninguém usou por esse número de dias: cada mensagem, execução do agente, chamada de ferramenta, consulta e resultado, e os arquivos que nada mais usa. Relatórios agendados, compartilhados e publicados, e relatórios com um painel ativo, são mantidos. Vazio mantém os relatórios para sempre."
+          "description": "Enterprise. Exclui definitivamente, toda noite, os relatórios que ninguém usou por esse número de dias: cada mensagem, execução do agente, chamada de ferramenta, consulta e resultado, e os arquivos que nada mais usa. Relatórios agendados, compartilhados e publicados, e relatórios com um painel ativo, são mantidos. Vazio mantém os relatórios para sempre."
         },
         "artifact_retention_days": {
           "name": "Retenção de painéis (dias)",
-          "description": "Exclui definitivamente, toda noite, os painéis e páginas que ninguém editou nem executou por esse número de dias, com suas versões, dados e arquivos. Painéis publicados, compartilhados, agendados e incorporados são mantidos. Vazio os mantém para sempre."
+          "description": "Enterprise. Exclui definitivamente, toda noite, os painéis e páginas que ninguém editou nem executou por esse número de dias, com suas versões, dados e arquivos. Painéis publicados, compartilhados, agendados e incorporados são mantidos. Vazio os mantém para sempre."
         },
         "enable_excel_addin": {
           "name": "Suplemento do Excel",
@@ -3966,7 +3966,8 @@
         "keepForever": "Manter para sempre",
         "warning": "A retenção exclui definitivamente. Relatórios, painéis e arquivos excluídos não podem ser restaurados.",
         "preview": "A execução desta noite excluiria {reports} relatórios, {artifacts} painéis e {files} arquivos.",
-        "previewNone": "A execução desta noite não excluiria nada."
+        "previewNone": "A execução desta noite não excluiria nada.",
+        "enterpriseRequired": "A retenção de relatórios e painéis requer uma licença empresarial. A retenção de arquivos está disponível em todas as edições."
       },
       "permissionMode": {
         "title": "Modo de permissões de ferramentas",

@@ -64,6 +64,10 @@
                                 <Icon name="heroicons:exclamation-triangle" class="w-3.5 h-3.5 shrink-0" />
                                 {{ $t('settings.aiSettingsPage.retention.warning') }}
                             </p>
+                            <p v-if="!retentionLicensed" class="flex items-center gap-1.5 text-xs text-ink-muted" data-testid="retention-enterprise">
+                                <Icon name="heroicons:lock-closed" class="w-3.5 h-3.5 shrink-0" />
+                                {{ $t('settings.aiSettingsPage.retention.enterpriseRequired') }}
+                            </p>
                             <p v-if="retentionPreviewText" class="text-xs text-ink-muted tabular-nums" data-testid="retention-preview">
                                 {{ retentionPreviewText }}
                             </p>
@@ -196,7 +200,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useToast } from '#imports'
 import AiSettingRow from '~/components/settings/AiSettingRow.vue'
 import ToolPermissionModeSetting from '~/components/settings/ToolPermissionModeSetting.vue'
@@ -307,6 +311,20 @@ const SECTIONS: { id: string, keys: string[] }[] = [
 ]
 
 const RETENTION_KEYS = new Set(['report_retention_days', 'artifact_retention_days', 'file_retention_days'])
+// Report and dashboard retention are enterprise (license feature
+// `data_retention`, enforced by the backend too); file retention is not.
+// The license loads after a hard reload, so the lock is watched, not set once.
+const ENTERPRISE_RETENTION_KEYS = ['report_retention_days', 'artifact_retention_days']
+const { hasFeature } = useEnterprise()
+const retentionLicensed = computed(() => hasFeature('data_retention'))
+const applyRetentionLock = () => {
+    for (const key of ENTERPRISE_RETENTION_KEYS) {
+        const f = configFeatures.value[key]
+        if (!f) continue
+        if (!retentionLicensed.value) f.state = 'locked'
+        else if (f.state === 'locked') f.state = f.value ? 'enabled' : 'disabled'
+    }
+}
 
 // What tonight's retention run would delete with the saved settings.
 interface RetentionPreview { reports: number, artifacts: number, files: number }
@@ -337,6 +355,7 @@ const MANAGED_ELSEWHERE = new Set(['model_routing', 'model_routing_decision', 'l
 const HIDDEN = new Set(['enable_file_upload'])
 
 const configFeatures = ref<Record<string, Feature>>({})
+watch(retentionLicensed, applyRetentionLock)
 
 interface Section { id: string, keys: string[], total: number, on: number, booleans: number, hasLocked: boolean }
 
@@ -433,6 +452,7 @@ const fetchSettings = async () => {
             }
         }
         configFeatures.value = generalConfig
+        applyRetentionLock()
 
     } catch (err: any) {
         error.value = err.message || t('settings.aiSettingsPage.fetchErrorGeneric')

@@ -41,7 +41,19 @@ async def apply_retention(now: Optional[datetime] = None) -> dict:
     from app.services.retention.artifacts import purge_expired_artifacts_for_org
     from app.services.retention.blobs import retry_pending
     from app.services.retention.reports import purge_expired_reports_for_org
-    from app.services.retention.settings import ARTIFACT_RETENTION_KEY, REPORT_RETENTION_KEY, days_from_config
+    from app.services.retention.settings import (
+        ARTIFACT_RETENTION_KEY, REPORT_RETENTION_KEY, days_from_config, retention_licensed,
+    )
+
+    totals = {"reports": 0, "artifacts": 0, "files": 0}
+    # Enterprise: an unlicensed instance deletes no reports or dashboards,
+    # whatever the stored settings say (e.g. left over from a lapsed license).
+    if not retention_licensed():
+        try:
+            totals["blobs"] = await retry_pending()
+        except Exception:  # noqa: BLE001
+            logger.exception("Retention: retrying pending file byte deletes failed")
+        return totals
 
     async with async_session_maker() as db:
         rows = (await db.execute(
@@ -50,7 +62,6 @@ async def apply_retention(now: Optional[datetime] = None) -> dict:
             .where(Organization.deleted_at.is_(None))
         )).all()
 
-    totals = {"reports": 0, "artifacts": 0, "files": 0}
     for org_id, config in rows:
         report_days = days_from_config(config, REPORT_RETENTION_KEY)
         artifact_days = days_from_config(config, ARTIFACT_RETENTION_KEY)
@@ -105,12 +116,13 @@ async def preview(db, organization_id: str, config: Optional[dict], now: Optiona
     from app.services.file_retention_service import _expirable_files
     from app.services.retention import artifacts, reports
     from app.services.retention.settings import (
-        ARTIFACT_RETENTION_KEY, FILE_RETENTION_KEY, REPORT_RETENTION_KEY, days_from_config,
+        ARTIFACT_RETENTION_KEY, FILE_RETENTION_KEY, REPORT_RETENTION_KEY, days_from_config, retention_licensed,
     )
     from sqlalchemy import func
 
-    r_days = days_from_config(config, REPORT_RETENTION_KEY)
-    a_days = days_from_config(config, ARTIFACT_RETENTION_KEY)
+    licensed = retention_licensed()
+    r_days = days_from_config(config, REPORT_RETENTION_KEY) if licensed else 0
+    a_days = days_from_config(config, ARTIFACT_RETENTION_KEY) if licensed else 0
     f_days = days_from_config(config, FILE_RETENTION_KEY)
     files = 0
     if f_days:

@@ -3911,11 +3911,11 @@
         },
         "report_retention_days": {
           "name": "Conservazione dei report (giorni)",
-          "description": "Elimina definitivamente, ogni notte, i report che nessuno usa da questo numero di giorni: ogni messaggio, esecuzione dell'agente, chiamata a strumento, query e risultato, e i file che nient'altro usa. I report pianificati, condivisi e pubblicati, e quelli con una dashboard attiva, vengono conservati. Vuoto conserva i report per sempre."
+          "description": "Enterprise. Elimina definitivamente, ogni notte, i report che nessuno usa da questo numero di giorni: ogni messaggio, esecuzione dell'agente, chiamata a strumento, query e risultato, e i file che nient'altro usa. I report pianificati, condivisi e pubblicati, e quelli con una dashboard attiva, vengono conservati. Vuoto conserva i report per sempre."
         },
         "artifact_retention_days": {
           "name": "Conservazione delle dashboard (giorni)",
-          "description": "Elimina definitivamente, ogni notte, le dashboard e le pagine che nessuno ha modificato o eseguito da questo numero di giorni, con versioni, dati e file. Le dashboard pubblicate, condivise, pianificate e incorporate vengono conservate. Vuoto le conserva per sempre."
+          "description": "Enterprise. Elimina definitivamente, ogni notte, le dashboard e le pagine che nessuno ha modificato o eseguito da questo numero di giorni, con versioni, dati e file. Le dashboard pubblicate, condivise, pianificate e incorporate vengono conservate. Vuoto le conserva per sempre."
         },
         "enable_excel_addin": {
           "name": "Componente aggiuntivo di Excel",
@@ -3966,7 +3966,8 @@
         "keepForever": "Conserva per sempre",
         "warning": "La conservazione elimina definitivamente. Report, dashboard e file eliminati non possono essere ripristinati.",
         "preview": "L'esecuzione di stanotte eliminerebbe {reports} report, {artifacts} dashboard e {files} file.",
-        "previewNone": "L'esecuzione di stanotte non eliminerebbe nulla."
+        "previewNone": "L'esecuzione di stanotte non eliminerebbe nulla.",
+        "enterpriseRequired": "La conservazione di report e dashboard richiede una licenza enterprise. La conservazione dei file è disponibile in ogni edizione."
       },
       "permissionMode": {
         "title": "Modalità dei permessi degli strumenti",

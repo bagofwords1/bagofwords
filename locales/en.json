@@ -4447,11 +4447,11 @@
         },
         "report_retention_days": {
           "name": "Report retention (days)",
-          "description": "Delete reports nobody has used for this many days, for good, every night: every message, agent run, tool call, query and result, and files nothing else uses. Scheduled, shared and published reports, and reports with a live dashboard, are kept. Empty keeps reports forever."
+          "description": "Enterprise. Delete reports nobody has used for this many days, for good, every night: every message, agent run, tool call, query and result, and files nothing else uses. Scheduled, shared and published reports, and reports with a live dashboard, are kept. Empty keeps reports forever."
         },
         "artifact_retention_days": {
           "name": "Dashboard retention (days)",
-          "description": "Delete dashboards and pages nobody has edited or run for this many days, for good, every night, with their versions, data and files. Published, shared, scheduled and embedded dashboards are kept. Empty keeps them forever."
+          "description": "Enterprise. Delete dashboards and pages nobody has edited or run for this many days, for good, every night, with their versions, data and files. Published, shared, scheduled and embedded dashboards are kept. Empty keeps them forever."
         },
         "enable_excel_addin": {
           "name": "Excel Add-in",
@@ -4570,7 +4570,8 @@
         "keepForever": "Keep forever",
         "warning": "Retention deletes for good. Deleted reports, dashboards and files cannot be restored.",
         "preview": "Tonight's run would delete {reports} reports, {artifacts} dashboards and {files} files.",
-        "previewNone": "Tonight's run would delete nothing."
+        "previewNone": "Tonight's run would delete nothing.",
+        "enterpriseRequired": "Report and dashboard retention require an enterprise license. File retention is available on every edition."
       },
       "permissionMode": {
         "title": "Tool permission mode",

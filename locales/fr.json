@@ -3911,11 +3911,11 @@
         },
         "report_retention_days": {
           "name": "Conservation des rapports (jours)",
-          "description": "Supprime définitivement, chaque nuit, les rapports que personne n'a utilisés depuis ce nombre de jours : chaque message, exécution d'agent, appel d'outil, requête et résultat, et les fichiers que rien d'autre n'utilise. Les rapports planifiés, partagés et publiés, et ceux avec un tableau de bord actif, sont conservés. Vide conserve les rapports pour toujours."
+          "description": "Enterprise. Supprime définitivement, chaque nuit, les rapports que personne n'a utilisés depuis ce nombre de jours : chaque message, exécution d'agent, appel d'outil, requête et résultat, et les fichiers que rien d'autre n'utilise. Les rapports planifiés, partagés et publiés, et ceux avec un tableau de bord actif, sont conservés. Vide conserve les rapports pour toujours."
         },
         "artifact_retention_days": {
           "name": "Conservation des tableaux de bord (jours)",
-          "description": "Supprime définitivement, chaque nuit, les tableaux de bord et pages que personne n'a modifiés ni exécutés depuis ce nombre de jours, avec leurs versions, données et fichiers. Les tableaux de bord publiés, partagés, planifiés et intégrés sont conservés. Vide les conserve pour toujours."
+          "description": "Enterprise. Supprime définitivement, chaque nuit, les tableaux de bord et pages que personne n'a modifiés ni exécutés depuis ce nombre de jours, avec leurs versions, données et fichiers. Les tableaux de bord publiés, partagés, planifiés et intégrés sont conservés. Vide les conserve pour toujours."
         },
         "enable_excel_addin": {
           "name": "Complément Excel",
@@ -3966,7 +3966,8 @@
         "keepForever": "Conserver toujours",
         "warning": "La conservation supprime définitivement. Les rapports, tableaux de bord et fichiers supprimés ne peuvent pas être restaurés.",
         "preview": "L'exécution de cette nuit supprimerait {reports} rapports, {artifacts} tableaux de bord et {files} fichiers.",
-        "previewNone": "L'exécution de cette nuit ne supprimerait rien."
+        "previewNone": "L'exécution de cette nuit ne supprimerait rien.",
+        "enterpriseRequired": "La conservation des rapports et des tableaux de bord nécessite une licence entreprise. La conservation des fichiers est disponible dans toutes les éditions."
       },
       "permissionMode": {
         "title": "Mode d'autorisation des outils",

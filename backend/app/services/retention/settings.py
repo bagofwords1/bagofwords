@@ -15,6 +15,15 @@ REPORT_RETENTION_KEY = "report_retention_days"
 ARTIFACT_RETENTION_KEY = "artifact_retention_days"
 FILE_RETENTION_KEY = "file_retention_days"
 RETENTION_KEYS = (REPORT_RETENTION_KEY, ARTIFACT_RETENTION_KEY, FILE_RETENTION_KEY)
+# Enterprise (license feature ``data_retention``). File retention predates the
+# gate and stays available on every edition.
+ENTERPRISE_RETENTION_KEYS = (REPORT_RETENTION_KEY, ARTIFACT_RETENTION_KEY)
+RETENTION_LICENSE_FEATURE = "data_retention"
+
+
+def retention_licensed() -> bool:
+    from app.ee.license import has_feature
+    return has_feature(RETENTION_LICENSE_FEATURE)
 
 MAX_RETENTION_DAYS = 3650
 

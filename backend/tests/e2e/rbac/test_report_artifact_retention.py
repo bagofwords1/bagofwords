@@ -438,3 +438,67 @@ def test_preview_counts_what_tonight_would_delete_and_the_run_is_audited(test_cl
     details = _db(_audits)
     assert len(details) == 1
     assert details[0]["reports"] == 2 and details[0]["retention_days"] == 1
+
+
+# -- enterprise gate --------------------------------------------------------
+# Report and dashboard retention are licence feature ``data_retention``; file
+# retention predates the gate and stays open on every edition.
+
+
+@pytest.fixture
+def unlicensed_retention():
+    """An enterprise licence without ``data_retention`` for one test."""
+    from app.ee import license as ee_license
+
+    saved = (ee_license._cached_license, ee_license._cache_initialized)
+    current = ee_license._cached_license
+    ee_license._cached_license = ee_license.LicenseInfo(
+        licensed=True, tier="enterprise", org_name="retention-unlicensed",
+        features=[f for f in (current.features or []) if f != "data_retention"] if current else ["audit_logs"],
+        license_id="retention-unlicensed",
+    )
+    ee_license._cache_initialized = True
+    try:
+        yield
+    finally:
+        ee_license._cached_license, ee_license._cache_initialized = saved
+
+
+@pytest.mark.parametrize("key", ["report_retention_days", "artifact_retention_days"])
+def test_report_and_dashboard_retention_need_the_enterprise_feature(test_client, admin, unlicensed_retention, key):
+    refused = _set(test_client, admin, **{key: 30})
+    assert refused.status_code == 402, refused.text
+    config = test_client.get("/api/organization/settings", headers=_h(admin["token"], admin["org_id"])).json()["config"]
+    assert config[key]["value"] == 0
+    # Turning it off stays allowed (e.g. after a licence lapses).
+    assert _set(test_client, admin, **{key: 0}).status_code == 200
+
+
+def test_file_retention_stays_open_without_the_enterprise_feature(test_client, admin, unlicensed_retention):
+    assert _set(test_client, admin, file_retention_days=30).status_code == 200
+
+
+def test_an_unlicensed_instance_deletes_no_report_even_with_a_stored_setting(test_client, admin):
+    """A setting saved while licensed (or written directly) does nothing once
+    the feature is gone: the nightly run and the preview both ignore it."""
+    from app.ee import license as ee_license
+
+    rid = _report(test_client, admin)
+    assert _set(test_client, admin, report_retention_days=30, artifact_retention_days=30).status_code == 200
+    saved = (ee_license._cached_license, ee_license._cache_initialized)
+    ee_license._cached_license = ee_license.LicenseInfo(
+        licensed=True, tier="enterprise", org_name="retention-unlicensed",
+        features=[f for f in (saved[0].features or []) if f != "data_retention"],
+        license_id="retention-unlicensed",
+    )
+    try:
+        preview = test_client.get("/api/organization/retention/preview",
+                                  headers=_h(admin["token"], admin["org_id"])).json()
+        assert (preview["reports"], preview["artifacts"]) == (0, 0), preview
+        assert _run(days_later=5000)["reports"] == 0
+        assert _api_sees(test_client, admin, rid)
+    finally:
+        ee_license._cached_license, ee_license._cache_initialized = saved
+    # Licensed again, the same setting deletes it.
+    assert _run(days_later=5000)["reports"] == 1
+    assert not _report_exists(test_client, admin, rid)

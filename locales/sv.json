@@ -3911,11 +3911,11 @@
         },
         "report_retention_days": {
           "name": "Lagring av rapporter (dagar)",
-          "description": "Raderar permanent, varje natt, rapporter som ingen har använt på så många dagar: varje meddelande, agentkörning, verktygsanrop, fråga och resultat, och filer som inget annat använder. Schemalagda, delade och publicerade rapporter, och rapporter med en aktiv instrumentpanel, behålls. Tomt behåller rapporter för alltid."
+          "description": "Enterprise. Raderar permanent, varje natt, rapporter som ingen har använt på så många dagar: varje meddelande, agentkörning, verktygsanrop, fråga och resultat, och filer som inget annat använder. Schemalagda, delade och publicerade rapporter, och rapporter med en aktiv instrumentpanel, behålls. Tomt behåller rapporter för alltid."
         },
         "artifact_retention_days": {
           "name": "Lagring av instrumentpaneler (dagar)",
-          "description": "Raderar permanent, varje natt, instrumentpaneler och sidor som ingen har redigerat eller kört på så många dagar, med deras versioner, data och filer. Publicerade, delade, schemalagda och inbäddade instrumentpaneler behålls. Tomt behåller dem för alltid."
+          "description": "Enterprise. Raderar permanent, varje natt, instrumentpaneler och sidor som ingen har redigerat eller kört på så många dagar, med deras versioner, data och filer. Publicerade, delade, schemalagda och inbäddade instrumentpaneler behålls. Tomt behåller dem för alltid."
         },
         "enable_excel_addin": {
           "name": "Excel-tillägg",
@@ -3966,7 +3966,8 @@
         "keepForever": "Behåll för alltid",
         "warning": "Lagringsregler raderar permanent. Raderade rapporter, instrumentpaneler och filer kan inte återställas.",
         "preview": "Nattens körning skulle radera {reports} rapporter, {artifacts} instrumentpaneler och {files} filer.",
-        "previewNone": "Nattens körning skulle inte radera något."
+        "previewNone": "Nattens körning skulle inte radera något.",
+        "enterpriseRequired": "Lagring av rapporter och instrumentpaneler kräver en enterpriselicens. Fillagring finns i alla utgåvor."
       },
       "permissionMode": {
         "title": "Behörighetsläge för verktyg",

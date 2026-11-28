@@ -35,6 +35,9 @@ TIER_FEATURES = {
         "model_routing",
         "llm_fallback",
         "pii_protection",
+        # Report and dashboard retention (report_retention_days,
+        # artifact_retention_days). File retention predates it and stays open.
+        "data_retention",
         "rls",
         "data_encryption",
         "audit_log_streams",
