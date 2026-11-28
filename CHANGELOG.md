@@ -10,6 +10,7 @@
 - Changed a dashboard's back arrow to return to where you opened it from, the launcher or the dashboards list (#1937)
 - Changed Fix Error on a dashboard to send the fix request at once and show it in chat as a card (#1936)
 - Fixed charts that can't draw passing the agent's render check; they are now render errors the agent repairs (#1938)
+- Fixed members who can create agents on only some connections being refused when creating an agent with no connection, in the app and through the assistant (#1951)
 - Fixed deleting a file agent (OneDrive, SharePoint, Drive, S3) taking minutes (#1940)
 - Fixed in-app dashboards holding extra copies of their rows and reloading the frame on refresh (#1942)
 - Fixed Sonnet 5, Haiku 5.5 and Gemini 3.1 Pro pricing, including the long-prompt tiers (#1946)
