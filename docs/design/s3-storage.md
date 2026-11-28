@@ -305,7 +305,7 @@ must be short-lived and only minted after the existing access check
     `ephemeral-storage` requests.
   - Optional uploads PVC for `local` mode (fixes the data-loss gap above
     independently of object storage).
-- Docs: docs.bagofwords.com self-hosting page, one section per provider with
+- Docs: docs.bow.ai self-hosting page, one section per provider with
   the IAM policy / role assignment (via the `docs-update` skill).
 
 ## Migration for existing installs

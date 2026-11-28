@@ -86,7 +86,7 @@ the unit tests pin to the documented person schema.
 
 Steps and evidence:
 
-1. **Seed:** UI signup `bow@bagofwords.com` (auto-creates Main Org), enable
+1. **Seed:** UI signup `bow@bow.ai` (auto-creates Main Org), enable
    **Google Profile Sync** on Settings → Identity Provider (defaults:
    displayName, jobTitle, department, organization). Saved config verified in
    sqlite: `organization_settings.config.google_profile_sync =

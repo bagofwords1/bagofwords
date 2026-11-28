@@ -71,9 +71,9 @@
 
       <p class="mt-6 text-xs leading-relaxed text-center text-ink-muted">
         {{ $t('auth.termsPrefix') }}
-        <a href="https://bagofwords.com/terms" target="_blank" class="underline underline-offset-2 hover:text-gray-600 dark:hover:text-gray-300">{{ $t('auth.termsOfService') }}</a>
+        <a href="https://bow.ai/terms" target="_blank" class="underline underline-offset-2 hover:text-gray-600 dark:hover:text-gray-300">{{ $t('auth.termsOfService') }}</a>
         {{ $t('common.and') }}
-        <a href="https://bagofwords.com/privacy" target="_blank" class="underline underline-offset-2 hover:text-gray-600 dark:hover:text-gray-300">{{ $t('auth.privacyPolicy') }}</a>
+        <a href="https://bow.ai/privacy" target="_blank" class="underline underline-offset-2 hover:text-gray-600 dark:hover:text-gray-300">{{ $t('auth.privacyPolicy') }}</a>
       </p>
     </div>
   </div>

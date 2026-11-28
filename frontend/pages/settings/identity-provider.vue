@@ -26,7 +26,7 @@
         <!-- Enterprise gate -->
         <div v-if="!hasFeature('scim')" class="rounded-lg bg-surface-subtle px-4 py-3">
           <p class="text-sm text-ink-2">{{ $t('settings.identityProvider.enterpriseScim') }}</p>
-          <UButton to="https://docs.bagofwords.com/enterprise" target="_blank" color="gray" variant="link" size="sm" trailing-icon="i-heroicons-arrow-up-right" class="mt-1 -ms-2.5 px-0">
+          <UButton to="https://docs.bow.ai/enterprise" target="_blank" color="gray" variant="link" size="sm" trailing-icon="i-heroicons-arrow-up-right" class="mt-1 -ms-2.5 px-0">
             {{ $t('settings.identityProvider.learnMore') }}
           </UButton>
         </div>
@@ -86,7 +86,7 @@
 
         <div v-if="!hasFeature('ldap')" class="rounded-lg bg-surface-subtle px-4 py-3">
           <p class="text-sm text-ink-2">{{ $t('settings.identityProvider.enterpriseLdap') }}</p>
-          <UButton to="https://docs.bagofwords.com/enterprise" target="_blank" color="gray" variant="link" size="sm" trailing-icon="i-heroicons-arrow-up-right" class="mt-1 -ms-2.5 px-0">
+          <UButton to="https://docs.bow.ai/enterprise" target="_blank" color="gray" variant="link" size="sm" trailing-icon="i-heroicons-arrow-up-right" class="mt-1 -ms-2.5 px-0">
             {{ $t('settings.identityProvider.learnMore') }}
           </UButton>
         </div>

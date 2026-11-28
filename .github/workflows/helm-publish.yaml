@@ -45,7 +45,7 @@ jobs:
     permissions:
       contents: read
     env:
-      HELM_REPO_URL: https://helm.bagofwords.com
+      HELM_REPO_URL: https://helm.bow.ai
       S3_BUCKET: helm.bagofwords.com
       AWS_REGION: us-east-1
     steps:

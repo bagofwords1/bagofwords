@@ -679,7 +679,7 @@ Anthropic's explicit breakpoints.
   - The design doc is updated with the "Lists" naming and any deviation found while building.
   - [ ] A `CHANGELOG.md` entry and `VERSION` bump through the **release-notes** skill. This
     is done when the change ships.
-  - [ ] docs.bagofwords.com is updated through the **docs-update** skill after merge.
+  - [ ] docs.bow.ai is updated through the **docs-update** skill after merge.
 - [x] Guardrails are verified (all by tests):
   - The limit of 10 lists per agent is enforced.
   - Rows are invisible to users without agent access.

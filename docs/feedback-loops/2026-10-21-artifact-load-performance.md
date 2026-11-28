@@ -1,6 +1,6 @@
 # Feedback Loop — "it takes a long time until the artifact is loaded" (/reports/:id, /r/:id)
 
-On app.bagofwords.com an artifact took ~4.2s to appear on `/r/:id` and ~5.7s
+On app.bow.ai an artifact took ~4.2s to appear on `/r/:id` and ~5.7s
 on `/reports/:id`. No single request was slow: the time was a chain of steps
 that each waited for the previous one. This loop reproduces the chain on a
 seeded sandbox, changes it, and proves the dashboards render **exactly** as

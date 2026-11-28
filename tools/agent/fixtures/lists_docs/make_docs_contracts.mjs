@@ -1,4 +1,4 @@
-// Fictional English contracts for the Lists docs screenshots (docs.bagofwords.com).
+// Fictional English contracts for the Lists docs screenshots (docs.bow.ai).
 // All companies and people are made up. Re-run to regenerate the PDFs:
 //   node tools/agent/fixtures/lists_docs/make_docs_contracts.mjs [outDir]
 // (needs `playwright`; uses the pre-installed Chromium).

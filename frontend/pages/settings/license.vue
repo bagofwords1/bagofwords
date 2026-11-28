@@ -169,7 +169,7 @@
           :description="isExpired ? $t('settings.licensePage.renewInfo') : $t('settings.licensePage.enterpriseInfo')"
         >
           <UButton
-            to="https://docs.bagofwords.com/enterprise"
+            to="https://docs.bow.ai/enterprise"
             target="_blank"
             color="gray"
             variant="ghost"

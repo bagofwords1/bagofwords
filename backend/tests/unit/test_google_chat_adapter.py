@@ -122,7 +122,7 @@ def _message_event(
         "sender": {
             "name": "users/117300060449094535067",
             "displayName": "Yochay Ettun",
-            "email": "yochay@bagofwords.com",
+            "email": "yochay@bow.ai",
             "type": sender_type,
         },
         "createTime": "2026-07-25T14:46:55.237167Z",
@@ -196,7 +196,7 @@ async def test_sender_identity_served_by_get_user_info():
     adapter = make_adapter()
     await adapter.process_incoming_message(_message_event())
     info = await adapter.get_user_info("users/117300060449094535067")
-    assert info["email"] == "yochay@bagofwords.com"
+    assert info["email"] == "yochay@bow.ai"
     assert info["real_name"] == "Yochay Ettun"
 
 

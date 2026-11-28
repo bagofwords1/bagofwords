@@ -4,7 +4,7 @@ An analyst asks for annual sales and best-selling products. A query references a
 
 ## Root cause (validated)
 
-Reported conversation: https://app.bagofwords.com/reports/3a9b3236-352a-4887-8dc9-61d8f03e45e7.
+Reported conversation: https://app.bow.ai/reports/3a9b3236-352a-4887-8dc9-61d8f03e45e7.
 
 Read-only investigation on November 4, 2026 found native `Album` inactive and cached `album_1` active (`select * from album`). The saved describe_tables response offered `album_1`, Invoice, InvoiceLine and Track. Older instructions still named Album, and the generated query used the native SQLite Album table. Table-selection enforcement, shipped in v0.0.601 / PR #1522, correctly refused it. Nothing in production was changed.
 

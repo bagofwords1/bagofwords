@@ -1,4 +1,4 @@
-# Lists docs workspace (docs.bagofwords.com → Agents → Lists)
+# Lists docs workspace (docs.bow.ai → Agents → Lists)
 
 Recreates the fictional "Northwind Analytics / Contract Desk" workspace used for
 the Lists docs screenshots. All companies and people are made up.

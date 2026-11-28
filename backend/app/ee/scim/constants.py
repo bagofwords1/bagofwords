@@ -4,7 +4,7 @@
 
 SERVICE_PROVIDER_CONFIG = {
     "schemas": ["urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig"],
-    "documentationUri": "https://docs.bagofwords.com/enterprise/scim",
+    "documentationUri": "https://docs.bow.ai/enterprise/scim",
     "patch": {"supported": True},
     "bulk": {"supported": False, "maxOperations": 0, "maxPayloadSize": 0},
     "filter": {"supported": True, "maxResults": 100},

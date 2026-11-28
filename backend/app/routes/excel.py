@@ -48,7 +48,7 @@ _MANIFEST_TEMPLATE = """\
   <Description DefaultValue="Chat with your data and paste AI-generated analysis directly into Excel."/>
   <IconUrl DefaultValue="{base_url}/icons/excel/icon-32.png"/>
   <HighResolutionIconUrl DefaultValue="{base_url}/icons/excel/icon-80.png"/>
-  <SupportUrl DefaultValue="https://docs.bagofwords.com"/>
+  <SupportUrl DefaultValue="https://docs.bow.ai"/>
   <Hosts>
     <Host Name="Workbook"/>
   </Hosts>
@@ -105,7 +105,7 @@ _MANIFEST_TEMPLATE = """\
         <bt:Image id="Icon.80x80" DefaultValue="{base_url}/icons/excel/icon-80.png"/>
       </bt:Images>
       <bt:Urls>
-        <bt:Url id="GetStarted.LearnMoreUrl" DefaultValue="https://docs.bagofwords.com"/>
+        <bt:Url id="GetStarted.LearnMoreUrl" DefaultValue="https://docs.bow.ai"/>
         <bt:Url id="Commands.Url" DefaultValue="{base_url}/excel/commands.html"/>
         <bt:Url id="Taskpane.Url" DefaultValue="{base_url}/excel/taskpane.html"/>
       </bt:Urls>

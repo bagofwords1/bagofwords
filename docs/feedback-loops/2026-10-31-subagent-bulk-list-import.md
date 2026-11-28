@@ -1,6 +1,6 @@
 # Feedback Loop — delegated workbook import stops after trial rows
 
-The shared conversation at https://eu.bagofwords.com/c/89265ebe2eed42c5b479665ea7cf4ffa
+The shared conversation at https://eu.bow.ai/c/89265ebe2eed42c5b479665ea7cf4ffa
 asked to load all nine workbook sheets into the agent's Lists. Inspection through
 `ssh bow-eu` found a capability mismatch: validation children were instructed to
 use `create_data` and `lists.submit`, but the mode-filtered catalog excluded
