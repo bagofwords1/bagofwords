@@ -971,7 +971,8 @@ class ConnectionService:
         connection = await self.get_connection(db, connection_id, organization)
         if connection.active_company_policy is not None and {"config", "auth_policy"}.intersection(updates):
             raise HTTPException(409, "The destination and authentication mode of a protected connection are fixed")
-        if connection.type.lower() in {"ms_fabric","mssql","postgresql","oracledb"} and {"config", "auth_policy"}.intersection(updates):
+        from app.services.fabric_company_policy import POLICY_CONNECTORS
+        if connection.type.lower() in POLICY_CONNECTORS and {"config", "auth_policy"}.intersection(updates):
             # Serialize destination changes against activation, including on SQLite.
             reserved = await db.execute(update(Connection).where(
                 Connection.id == connection.id, Connection.updated_at == connection.updated_at,

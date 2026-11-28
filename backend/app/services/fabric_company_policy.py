@@ -15,7 +15,7 @@ from app.models.oauth_account import OAuthAccount
 from app.models.user import User
 
 
-POLICY_CONNECTORS = {"ms_fabric", "postgresql", "mssql", "oracledb"}
+POLICY_CONNECTORS = {"ms_fabric", "postgresql", "mssql", "oracledb", "sqlite"}
 
 
 class ConnectionCompanyPolicy(CompanyPolicy):
@@ -28,6 +28,17 @@ class ConnectionCompanyPolicy(CompanyPolicy):
         if self.reader_source == "entra" and not self.tenant_id:
             raise ValueError("An Entra policy requires its tenant")
         return self
+
+
+def check_policy_names(policy, connector):
+    names = [r.table for r in policy.tables] + list(policy.inventory)
+    if policy.grants_table:
+        names.append(policy.grants_table)
+    if connector.lower() == "sqlite":
+        if any("." in name for name in names):
+            raise ValueError("Use the indexed SQLite table name without a schema")
+    elif any("." not in name for name in names):
+        raise ValueError("Use schema-qualified table names for this connection")
 
 
 async def employee_for(db, organization_id, user, policy: ConnectionCompanyPolicy) -> str:
@@ -77,7 +88,8 @@ async def bind_company_reader(db, connection, client, viewer):
     if not isinstance(client, (MsFabricClient, ProtectedSql)):
         raise ValueError("Company-filtered connection unavailable")
     config = json.loads(connection.config) if isinstance(connection.config, str) else connection.config
-    keys = (("server_hostname", "database") if connection.type == "ms_fabric" else
+    keys = (("database",) if connection.type.lower() == "sqlite" else
+            ("server_hostname", "database") if connection.type == "ms_fabric" else
             ("host", "port", "service_name" if connection.type.lower() == "oracledb" else "database"))
     if connection.auth_policy != "system_only" or any(
         str(getattr(client, k)) != str(config.get(k)) for k in keys):
@@ -127,6 +139,7 @@ async def activate_company_policy(db, organization, connection_id, expected, act
     if connection.auth_policy != "system_only":
         raise HTTPException(409, "A system-credential Fabric connection is required")
     try:
+        check_policy_names(expected, connection.type)
         await employee_for(db, organization.id, actor, expected)
         client = await ConnectionService().construct_client(db, connection, actor)
         await asyncio.to_thread(client.validate_company_policy, expected)

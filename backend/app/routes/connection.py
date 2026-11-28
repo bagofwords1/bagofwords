@@ -2350,6 +2350,11 @@ async def save_company_policy_draft(
 ):
     custom_query_service.ensure_rls_licensed()
     connection = await _fabric_policy_connection(db, connection_id, organization)
+    from app.services.fabric_company_policy import check_policy_names
+    try:
+        check_policy_names(payload, connection.type)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
     connection.company_policy = payload.model_dump(mode="json")
     await audit_service.log(db, organization_id=str(organization.id), user_id=str(current_user.id),
                             action="connection.company_policy.drafted", resource_type="connection",

@@ -46,10 +46,17 @@ def actors(test_client, create_user, login_user, whoami):
 
 
 @pytest.fixture
-def access_connection(actors, create_connection, request):
+def access_connection(actors, create_connection, request, tmp_path, monkeypatch):
     kind = getattr(request, "param", "postgresql")
     key = "BOW_ACCESS_" + kind.upper()
     admin = actors.admin
+    if kind == "sqlite":
+        import sqlite3
+        file = tmp_path / "preview.db"
+        with sqlite3.connect(file) as db:
+            db.executescript("CREATE TABLE sales(company TEXT, amount INTEGER); INSERT INTO sales VALUES ('101',10),('202',90)")
+        monkeypatch.setenv(key, json.dumps({"database": str(file)}))
+        monkeypatch.setenv(key + "_TABLE", "sales")
     if not os.getenv(key):
         if hasattr(request, "param"):
             pytest.skip(f"Dedicated {kind} source required")
@@ -104,7 +111,7 @@ def test_draft_and_coverage_require_enterprise_and_management(test_client, acces
     assert test_client.put(root + "/draft", headers=actors.headers(actors.member), json=draft).status_code in (403, 404)
 
 
-@pytest.mark.parametrize("access_connection", ["postgresql", "mssql", "oracledb"], indirect=True)
+@pytest.mark.parametrize("access_connection", ["postgresql", "mssql", "oracledb", "sqlite"], indirect=True)
 def test_live_preview_and_activation(test_client, access_connection, actors, monkeypatch, request):
     from app.services import custom_query_service
     from app.settings.config import settings

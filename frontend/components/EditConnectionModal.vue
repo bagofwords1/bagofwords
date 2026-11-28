@@ -92,7 +92,7 @@ const activeTab = ref<'settings' | 'tools' | 'queries' | 'company'>('settings')
 // built-in connectors with write actions (Outlook, Teams).
 const TOOL_TYPES = ['mcp', 'custom_api', 'remote_ssh', 'remote_smb', 'outlook_mail', 'teams_messages']
 const hasTools = computed(() => TOOL_TYPES.includes(props.connection?.type))
-const supportsAccessRules = computed(() => ['ms_fabric', 'mssql', 'oracledb', 'postgresql'].includes(String(props.connection?.type).toLowerCase()))
+const supportsAccessRules = computed(() => ['ms_fabric', 'mssql', 'oracledb', 'postgresql', 'sqlite'].includes(String(props.connection?.type).toLowerCase()))
 const tabs = computed(() => [
   { key: 'settings' as const, label: t('connectionQueries.tabSettings') },
   ...(supportsAccessRules.value ? [{ key: 'company' as const, label: t('liveAccess.title') }] : []),
