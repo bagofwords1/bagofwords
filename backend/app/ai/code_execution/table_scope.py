@@ -757,7 +757,7 @@ def _check_clickhouse_settings(statement) -> None:
             known = (isinstance(name, exp.Column) and isinstance(name.this, exp.Identifier) and not name.table
                      and name.name in _CLICKHOUSE_QUERY_SETTINGS and _is_value(setting.expression))
             if not known:
-                shown = name.name if isinstance(name, exp.Column) else str(setting.sql(dialect="clickhouse"))[:60]
+                shown = name.name if isinstance(name, exp.Column) else _shown(setting, "clickhouse", 60)
                 raise TableScopeViolation(
                     f"The query setting {shown} is not allowed in agent queries, because table scope cannot "
                     f"check what it reads. Allowed settings: {', '.join(sorted(_CLICKHOUSE_QUERY_SETTINGS))}."
@@ -766,6 +766,17 @@ def _check_clickhouse_settings(statement) -> None:
 
 def _display(ref: Name) -> str:
     return ".".join(p.upper() for p in ref)
+
+
+def _shown(node, dialect: str | None, limit: int = 80) -> str:
+    """The start of `node` written as SQL, to name it in a refusal. sqlglot
+    writes an expression by recursion, so a long dotted name or a deep
+    expression can run out of stack (or fail otherwise) here; the refusal is
+    raised all the same, about text it then does not quote."""
+    try:
+        return str(node.sql(dialect=dialect))[:limit]
+    except Exception:  # RecursionError included: only the wording depends on it
+        return "this expression"
 
 
 _UNVERIFIED = "Could not verify which tables this query reads, so it was not run."
@@ -955,7 +966,7 @@ def _check_statements(statements: list, dialect: str, scope: TableScope,
             if name in safe_functions:
                 continue
             raise TableScopeViolation(
-                f"'{t.sql(dialect=dialect)[:80]}' is not allowed as a query source, because "
+                f"'{_shown(t, dialect)}' is not allowed as a query source, because "
                 "the table it reads cannot be checked."
             )
 
@@ -986,7 +997,7 @@ def _check_statements(statements: list, dialect: str, scope: TableScope,
                     and _func_name(target).lower() in _DUCKDB_LATERAL_FUNCTIONS):
                 continue
             raise TableScopeViolation(
-                f"'{lateral.sql(dialect=dialect)[:80]}' is not allowed as a query source, because "
+                f"'{_shown(lateral, dialect)}' is not allowed as a query source, because "
                 "the table it reads cannot be checked. Apply a subquery over the enabled tables instead."
             )
 
@@ -1047,7 +1058,7 @@ def _check_row_limits(statement) -> None:
             if not plain:
                 raise TableScopeViolation(
                     f"{_UNVERIFIED} A row limit (LIMIT, OFFSET, FETCH, TOP) must be a plain number here: "
-                    f"'{count.sql(dialect='')[:60]}' is not. Write the number of rows."
+                    f"'{_shown(count, '', 60)}' is not. Write the number of rows."
                 )
 
 
@@ -1074,7 +1085,7 @@ def _check_named_windows(statement, dialect: str | None) -> None:
             if not plain:
                 raise TableScopeViolation(
                     f"{_UNVERIFIED} A WINDOW clause must give each window a name and a specification, as in "
-                    f"WINDOW w AS (PARTITION BY a ORDER BY b): '{entry.sql(dialect='')[:60]}' is not that. "
+                    f"WINDOW w AS (PARTITION BY a ORDER BY b): '{_shown(entry, '', 60)}' is not that. "
                     "Write the specification inside OVER (...) instead."
                 )
 

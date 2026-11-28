@@ -982,3 +982,54 @@ def test_duckdb_unified_scope_refuses_escape_hatches(sql):
 @pytest.mark.parametrize("sql", UNIFIED_ALLOWED)
 def test_duckdb_unified_scope_allows_unified_views(sql):
     check_table_scope(sql, "duckdb", UNIFIED_SCOPE, ("memory",))
+
+
+# ---------------------------------------------------------------------------
+# A refusal whose subject is too long to show is still that refusal
+# ---------------------------------------------------------------------------
+
+def _long_name() -> str:
+    """A dotted name with more parts than Python's stack has frames: writing
+    it back overflows sqlglot's generator. Built when the test runs, since
+    libraries raise the limit as they load."""
+    import sys
+
+    return "a" + ".a" * sys.getrecursionlimit()
+
+
+TOO_LONG_TO_SHOW = [
+    ("tsql", "SELECT * FROM {name}"),
+    ("postgres", "SELECT * FROM {name}"),
+    ("oracle", "SELECT * FROM {name}"),
+    ("mysql", "SELECT * FROM {name}"),
+    ("snowflake", "SELECT * FROM {name}"),
+    ("bigquery", "SELECT * FROM {name}"),
+    ("clickhouse", "SELECT * FROM {name}"),
+    ("postgres", "SELECT * FROM sales.orders LIMIT {name}"),
+    ("tsql", "SELECT * FROM sales.orders CROSS APPLY {name}"),
+    ("tsql", "SELECT * FROM sales.orders CROSS APPLY {name}(1)"),
+    ("postgres", "SELECT * FROM sales.orders, LATERAL {name}(1)"),
+    ("clickhouse", "SELECT * FROM sales.orders SETTINGS {name} = 1"),
+]
+
+
+@pytest.mark.parametrize("dialect, template", TOO_LONG_TO_SHOW,
+                         ids=[f"{d}-{k}" for k, (d, _) in enumerate(TOO_LONG_TO_SHOW)])
+def test_a_refusal_about_text_too_long_to_show_is_still_a_table_scope_refusal(dialect, template):
+    with pytest.raises(TableScopeViolation) as refused:
+        check_table_scope(template.format(name=_long_name()), dialect, SCOPE)
+    assert len(str(refused.value)) < 600  # a message, not the text
+
+
+def test_generated_code_sees_a_table_refusal_for_a_name_too_long_to_show(clinic_db):
+    code = ("def generate_df(ds_clients, excel_files):\n"
+            f"    return ds_clients['clinic'].execute_query('SELECT * FROM {_long_name()}')\n")
+    with pytest.raises(TableAccessError):
+        StreamingCodeExecutor().execute_code(code=code, ds_clients={"clinic": _scoped_client(clinic_db)},
+                                             excel_files=[])
+
+
+def test_short_refusals_still_show_the_source_they_are_about():
+    with pytest.raises(TableScopeViolation) as refused:
+        check_table_scope("SELECT * FROM sales.orders CROSS APPLY dbo.some_function(1)", "tsql", SCOPE)
+    assert "some_function" in str(refused.value).lower()
