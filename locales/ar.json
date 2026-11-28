@@ -5153,7 +5153,12 @@
       "provider_manager_admin_only": "يمكن للمسؤول فقط فعل ذلك في هذا المزوّد.",
       "provider_manager_not_member": "يمكن لعضو في هذه المؤسسة فقط إدارة مزوّد.",
       "provider_key_required_for_new_destination": "أدخل مفتاح API مرة أخرى عند تغيير الوجهة التي يتصل بها هذا المزوّد.",
-      "provider_host_identity_admin_only": "يسجّل هذا المزوّد الدخول بهوية الخادم السحابية نفسها. يمكن للمسؤول فقط تغيير وجهة اتصاله أو التبديل إلى طريقة تسجيل الدخول هذه."
+      "provider_host_identity_admin_only": "يسجّل هذا المزوّد الدخول بهوية الخادم السحابية نفسها. يمكن للمسؤول فقط تغيير وجهة اتصاله أو التبديل إلى طريقة تسجيل الدخول هذه.",
+      "litellm_unauthorized": "رفض وكيل LiteLLM مفتاح API.",
+      "litellm_unreachable": "تعذّر الوصول إلى وكيل LiteLLM. تحقّق من عنوان URL الأساسي.",
+      "litellm_bad_response": "لم يُجب هذا العنوان كما يجيب وكيل LiteLLM.",
+      "litellm_model_still_on_proxy": "يمكن هنا إزالة النماذج التي لم تعد موجودة على الوكيل فقط.",
+      "litellm_not_a_litellm_provider": "هذا ليس مزوّد LiteLLM."
     },
     "data_source.in_use": "الوكيل \"{agent}\" لا يزال قيد الاستخدام ({reference})، لذا لا يمكن حذفه. لم يُحذف أي شيء.",
     "memory.disabled": "ذاكرة المستخدم متوقفة في هذه المؤسسة.",

@@ -12,10 +12,11 @@ from app.models.llm_provider import LLM_PROVIDER_DETAILS, EDITABLE_MODEL_ID_PROV
 from app.models.llm_model import LLM_MODEL_DETAILS, DEFAULT_CUSTOM_MODEL_CONTEXT_WINDOW
 from app.schemas.llm_schema import AnthropicCredentials, OpenAICredentials, GoogleCredentials, LLMModelSchema, LLMProviderCreate, LLMProviderTestConnection
 from app.ai.llm.llm import LLM
-from app.utils.llm_provider_types import is_openai_compatible
+from app.utils.llm_provider_types import LITELLM_PROVIDER_TYPE, is_openai_compatible
 from app.ai.llm.header_injection import validate_header_config
 from app.dependencies import async_session_maker
 from datetime import datetime
+from typing import Optional
 import json
 from app.core.telemetry import telemetry
 from app.core.url_safety import UnsafeURLError, check_admin_url
@@ -58,6 +59,13 @@ def _host_identity_change(provider_type: str, before_cfg: dict, after_cfg: dict)
     keys = set(scope_keys) | set(_DESTINATION_CONFIG_KEYS)
     return any(before_cfg.get(k, _DESTINATION_CONFIG_KEYS.get(k)) != after_cfg.get(k, _DESTINATION_CONFIG_KEYS.get(k))
                for k in keys)
+
+
+def _without_proxy_facts(config):
+    """``config["litellm"]`` holds what a LiteLLM proxy reported; only discovery writes it."""
+    if isinstance(config, dict) and "litellm" in config:
+        return {k: v for k, v in config.items() if k != "litellm"}
+    return config
 
 
 def _check_provider_url(url: str) -> None:
@@ -197,11 +205,18 @@ class LLMService:
         # anything is persisted.
         for m in models or []:
             _prepare_decision_model(provider_data.provider_type, m)
+            if "config" in m:
+                m["config"] = _without_proxy_facts(m["config"])
 
         provider = LLMProvider(**provider_data.dict())
         self._set_provider_credentials(provider, credentials)
 
         provider.organization_id = organization.id
+
+        if provider.provider_type == LITELLM_PROVIDER_TYPE and models:
+            # Read the proxy before anything is saved: a refused key creates nothing.
+            from app.services.litellm_sync_service import litellm_sync_service
+            models = await litellm_sync_service.prepare_new_provider(provider, models)
 
         # Persist the provider first so duplicate name errors are caught cleanly here
         db.add(provider)
@@ -456,7 +471,7 @@ class LLMService:
             output_cost_per_million_tokens_usd=getattr(model, "output_cost_per_million_tokens_usd", None),
             # Model-specific config (e.g. an explicit sampling temperature) —
             # update_model already accepts and merges this; creation should too.
-            config=dict(getattr(model, "config", None) or {}) or None,
+            config=_without_proxy_facts(dict(getattr(model, "config", None) or {})) or None,
             model_kind=getattr(model, "model_kind", None) or "chat",
         )
         # Same NULL-window guard as _create_models: a custom model with no
@@ -520,6 +535,8 @@ class LLMService:
             if "name" not in data and model.name == model.model_id:
                 model.name = new_model_id
             model.model_id = new_model_id
+            # What the proxy reported was about the old id.
+            model.config = _without_proxy_facts(model.config)
             # Re-pointing the id is the remedy for a deployment name that does
             # not resolve, and that failure classifies as model_not_found, which
             # opens a *sticky* fallback breaker keyed by this row's db id — an id
@@ -537,7 +554,7 @@ class LLMService:
                 )
         if data.get("config") is not None:
             # Reassign (not mutate) so SQLAlchemy detects the JSON change.
-            model.config = {**dict(model.config or {}), **data["config"]}
+            model.config = {**dict(model.config or {}), **_without_proxy_facts(data["config"])}
         db.add(model)
         await db.commit()
         await db.refresh(model)
@@ -583,13 +600,18 @@ class LLMService:
                 detail="Models of a preset provider are managed by the catalog and cannot be deleted. Disable the model instead.",
             )
 
-        model.deleted_at = datetime.now()
-        model.is_enabled = False
-        db.add(model)
+        self._soft_delete_model(db, model)
         await db.commit()
 
         logger.info("LLM model deleted: id=%s, name=%s, model_id=%s, org_id=%s", model.id, model.name, model.model_id, organization.id)
         return {"message": "Model deleted successfully"}
+
+    @staticmethod
+    def _soft_delete_model(db: AsyncSession, model: LLMModel) -> None:
+        """Take a model out of every picker and list; its usage history stays."""
+        model.deleted_at = datetime.now()
+        model.is_enabled = False
+        db.add(model)
 
     async def get_model_by_id(
         self,
@@ -3813,24 +3835,29 @@ class LLMService:
             desired_small_default.is_small_default = True
             db.add(desired_small_default)
         
-    async def test_connection(
+    async def _effective_provider(
         self,
         db: AsyncSession,
         organization: Organization,
-        current_user: User,
-        provider: LLMProviderTestConnection,
         *,
+        provider_type: str,
+        name: Optional[str],
+        credentials: dict,
+        provider_id: Optional[str] = None,
         as_manager: bool = False,
     ):
-        logger.info("Testing LLM connection: provider_type=%s, name=%s, provider_id=%s, org_id=%s, user_id=%s", provider.provider_type, provider.name, getattr(provider, 'provider_id', None), organization.id, current_user.id)
+        """An in-memory provider for one outbound call (no DB writes), and the
+        saved provider it was built from, if any.
 
+        A saved provider's key and settings are the base; ``credentials`` go on
+        top. A stored key is used only while the destination is unchanged."""
         # When testing an already-saved provider, load it so blank credential
         # fields fall back to the stored (encrypted) values.
         stored_provider = None
-        if getattr(provider, 'provider_id', None):
+        if provider_id:
             result = await db.execute(
                 select(LLMProvider)
-                .filter(LLMProvider.id == provider.provider_id)
+                .filter(LLMProvider.id == provider_id)
                 .filter(LLMProvider.organization_id == organization.id)
                 .filter(LLMProvider.deleted_at == None)
             )
@@ -3840,8 +3867,8 @@ class LLMService:
 
         # Build an in-memory provider based on the payload (no DB writes)
         provider_obj = LLMProvider(
-            name=provider.name,
-            provider_type=provider.provider_type,
+            name=name,
+            provider_type=provider_type,
             organization_id=organization.id,
             is_preset=False,
             is_enabled=True,
@@ -3853,14 +3880,14 @@ class LLMService:
         # credentials supplied in the payload override these below.
         if stored_provider is not None:
             # The stored secret is bound to the stored provider type.
-            if provider.provider_type != stored_provider.provider_type:
+            if provider_type != stored_provider.provider_type:
                 raise HTTPException(status_code=400, detail="provider_type does not match the saved provider")
             provider_obj.api_key = stored_provider.api_key
             provider_obj.api_secret = stored_provider.api_secret
             provider_obj.additional_config = dict(stored_provider.additional_config or {})
 
         # Set credentials and merge provider-specific additional_config
-        self._set_provider_credentials(provider_obj, provider.credentials or {})
+        self._set_provider_credentials(provider_obj, credentials)
 
         # Same binding as a save: a provider manager can't test the host's own
         # cloud identity against a destination or scope an admin didn't save.
@@ -3888,7 +3915,26 @@ class LLMService:
                 provider_obj.api_secret = None
                 # Re-apply the payload: config is unchanged, secrets now come
                 # from the payload alone.
-                self._set_provider_credentials(provider_obj, provider.credentials or {})
+                self._set_provider_credentials(provider_obj, credentials)
+
+        return provider_obj, stored_provider
+
+    async def test_connection(
+        self,
+        db: AsyncSession,
+        organization: Organization,
+        current_user: User,
+        provider: LLMProviderTestConnection,
+        *,
+        as_manager: bool = False,
+    ):
+        logger.info("Testing LLM connection: provider_type=%s, name=%s, provider_id=%s, org_id=%s, user_id=%s", provider.provider_type, provider.name, getattr(provider, 'provider_id', None), organization.id, current_user.id)
+
+        provider_obj, _ = await self._effective_provider(
+            db, organization, provider_type=provider.provider_type, name=provider.name,
+            credentials=provider.credentials or {}, provider_id=getattr(provider, 'provider_id', None),
+            as_manager=as_manager,
+        )
 
         # Choose a model to test from user-provided list, preferring default or custom
         selected_model = None

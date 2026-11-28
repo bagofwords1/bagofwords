@@ -144,3 +144,26 @@ async def test_metadata_address_is_refused_before_any_call(proxy):
     with pytest.raises(UnsafeURLError):
         await discover("http://169.254.169.254/", "k")
     assert proxy.calls == []
+
+
+@pytest.mark.asyncio
+async def test_the_answer_knows_what_the_proxy_serves_beyond_the_chat_models(proxy):
+    proxy.routes["/model_group/info"] = httpx.Response(200, json={"data": [
+        {"model_group": "a", "mode": "chat"}, {"model_group": "embed", "mode": "embedding"},
+        {"model_group": "anthropic/*", "mode": "chat"}, {"model_group": "team.[x]/*", "mode": "chat"}]})
+    result = await discover("https://p.example", "k")
+    assert [m.model_id for m in result.models] == ["a"]
+    assert result.is_full
+    assert all(result.lists(i) for i in ("a", "embed", "anthropic/claude-sonnet-5-5", "team.[x]/m"))
+    assert not any(result.lists(i) for i in ("b", "openai/gpt-5.5", "teamAx/m", "xanthropic/y"))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("routes", [
+    {"/model_group/info": httpx.Response(200, json={"data": []})},
+    {"/v1/models": httpx.Response(200, json={"data": [{"id": "a"}]})},
+])
+async def test_an_empty_or_ids_only_answer_is_not_a_full_one(proxy, routes):
+    proxy.routes.update(routes)
+    assert not (await discover("https://p.example", "k")).is_full
+

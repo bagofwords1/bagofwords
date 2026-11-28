@@ -8,6 +8,7 @@ import pytest
 from app.ai.llm.litellm_discovery import (
     MAX_DISCOVERED_MODELS,
     LiteLLMDiscoveryError,
+    parse_listed_ids,
     parse_model_group_info,
     parse_models_list,
     parse_underlying_models,
@@ -125,3 +126,16 @@ def test_models_list_gives_ids_only():
 def test_a_huge_proxy_is_truncated():
     payload = {"data": [{"model_group": f"m{i:05d}", "mode": "chat"} for i in range(MAX_DISCOVERED_MODELS + 50)]}
     assert len(parse_model_group_info(payload)) == MAX_DISCOVERED_MODELS
+
+
+def test_every_id_the_proxy_lists_counts_as_listed_whatever_its_mode():
+    assert parse_listed_ids(GROUP_INFO, "model_group") == {"sonnet-5-5", "local-llama", "one-sided", "embed-3", "img"}
+    assert parse_listed_ids({"data": [{"id": "a"}, {"object": "model"}]}, "id") == {"a"}
+
+
+def test_a_wildcard_route_is_listed_but_is_not_a_model_to_add():
+    payload = {"data": [{"model_group": "anthropic/*", "mode": "chat"}, {"model_group": "a", "mode": "chat"}]}
+    assert [m.model_id for m in parse_model_group_info(payload)] == ["a"]
+    assert [m.model_id for m in parse_models_list({"data": [{"id": "openai/*"}, {"id": "b"}]})] == ["b"]
+    assert parse_listed_ids(payload, "model_group") == {"anthropic/*", "a"}
+

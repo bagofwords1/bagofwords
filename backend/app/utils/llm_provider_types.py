@@ -5,6 +5,9 @@ No imports from ``app``: models, schemas and services all read this.
 from typing import Optional
 
 LITELLM_PROVIDER_TYPE = "litellm"
+# Bookkeeping kept in a LiteLLM provider's additional_config; never sent to a client.
+LITELLM_SEEN_KEY = "litellm_seen_model_ids"
+LITELLM_INTERNAL_CONFIG_KEYS = (LITELLM_SEEN_KEY,)
 OPENAI_COMPATIBLE_PROVIDER_TYPES: tuple[str, ...] = ("custom", LITELLM_PROVIDER_TYPE)
 
 

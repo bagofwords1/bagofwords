@@ -5153,7 +5153,12 @@
       "provider_manager_admin_only": "Bara en administratör kan göra det hos den här leverantören.",
       "provider_manager_not_member": "Bara en medlem i den här organisationen kan ansvara för en leverantör.",
       "provider_key_required_for_new_destination": "Ange API-nyckeln igen när du ändrar vart den här leverantören ansluter.",
-      "provider_host_identity_admin_only": "Den här leverantören loggar in med serverns egen molnidentitet. Bara en administratör kan ändra vart den ansluter eller byta till den inloggningen."
+      "provider_host_identity_admin_only": "Den här leverantören loggar in med serverns egen molnidentitet. Bara en administratör kan ändra vart den ansluter eller byta till den inloggningen.",
+      "litellm_unauthorized": "LiteLLM-proxyn avvisade API-nyckeln.",
+      "litellm_unreachable": "Det gick inte att nå LiteLLM-proxyn. Kontrollera bas-URL:en.",
+      "litellm_bad_response": "Den här adressen svarade inte som en LiteLLM-proxy.",
+      "litellm_model_still_on_proxy": "Här kan bara modeller som inte längre finns på proxyn tas bort.",
+      "litellm_not_a_litellm_provider": "Det här är inte en LiteLLM-leverantör."
     },
     "data_source.in_use": "Agenten \"{agent}\" används fortfarande ({reference}) och kan därför inte tas bort. Inget har tagits bort.",
     "memory.disabled": "Användarminnet är avstängt i den här organisationen.",

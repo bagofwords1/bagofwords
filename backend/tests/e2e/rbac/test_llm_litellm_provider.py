@@ -1,5 +1,5 @@
 """A LiteLLM provider is an OpenAI-compatible provider: it is offered, created,
-edited and guarded exactly as a Custom one is. No proxy is contacted here."""
+edited and guarded exactly as a Custom one is."""
 import uuid
 
 import pytest
@@ -11,7 +11,7 @@ def _h(token, org_id):
 
 @pytest.mark.e2e
 @pytest.mark.parametrize("ptype", ["custom", "litellm"])
-def test_provider_with_a_hand_typed_model_is_created_and_editable(test_client, bootstrap_admin, ptype):
+def test_provider_with_a_hand_typed_model_is_created_and_editable(test_client, bootstrap_admin, litellm_proxy, ptype):
     admin = bootstrap_admin("lite")
     h = _h(admin["token"], admin["org_id"])
     sfx = uuid.uuid4().hex[:6]

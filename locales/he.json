@@ -5832,7 +5832,12 @@
       "provider_manager_admin_only": "רק מנהל יכול לעשות את זה בספק הזה.",
       "provider_manager_not_member": "רק חבר בארגון הזה יכול לנהל ספק.",
       "provider_key_required_for_new_destination": "יש להזין שוב את מפתח ה-API כשמשנים לאן הספק הזה מתחבר.",
-      "provider_host_identity_admin_only": "הספק הזה מתחבר עם זהות הענן של השרת עצמו. רק מנהל יכול לשנות לאן הוא מתחבר או להעביר אותו לסוג ההתחברות הזה."
+      "provider_host_identity_admin_only": "הספק הזה מתחבר עם זהות הענן של השרת עצמו. רק מנהל יכול לשנות לאן הוא מתחבר או להעביר אותו לסוג ההתחברות הזה.",
+      "litellm_unauthorized": "פרוקסי ה-LiteLLM דחה את מפתח ה-API.",
+      "litellm_unreachable": "לא ניתן להגיע לפרוקסי ה-LiteLLM. בדקו את כתובת הבסיס.",
+      "litellm_bad_response": "הכתובת הזו לא ענתה כמו פרוקסי של LiteLLM.",
+      "litellm_model_still_on_proxy": "כאן אפשר להסיר רק מודלים שכבר אינם בפרוקסי.",
+      "litellm_not_a_litellm_provider": "זה אינו ספק LiteLLM."
     },
     "data_source.in_use": "הסוכן \"{agent}\" עדיין בשימוש ({reference}), ולכן אי אפשר למחוק אותו. שום דבר לא נמחק.",
     "memory.disabled": "זיכרון המשתמש כבוי בארגון הזה.",

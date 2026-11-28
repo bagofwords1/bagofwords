@@ -52,8 +52,22 @@ class DiscoveredModel:
 
 @dataclass(frozen=True)
 class DiscoveryResult:
+    """``models``: the chat models an admin can add. ``listed_ids``: every id the
+    proxy listed, whatever its mode, wildcard routes ("anthropic/*") included."""
     source: Literal["model_group_info", "models"]
     models: tuple[DiscoveredModel, ...]
+    listed_ids: frozenset[str] = frozenset()
+
+    @property
+    def is_full(self) -> bool:
+        """Only this kind of answer can say that a model left the proxy."""
+        return self.source == "model_group_info" and bool(self.listed_ids)
+
+    def lists(self, model_id: str) -> bool:
+        return model_id in self.listed_ids or any(
+            "*" in route and re.fullmatch(".*".join(map(re.escape, route.split("*"))), model_id)
+            for route in self.listed_ids
+        )
 
 
 def _rows(payload: object) -> list:
@@ -99,10 +113,16 @@ def _efforts(value: object) -> Optional[tuple[str, ...]]:
     return tuple(e for e in KNOWN_EFFORTS if e in listed) or None
 
 
+def parse_listed_ids(payload: object, id_field: str) -> frozenset[str]:
+    ids = (_model_id(row.get(id_field)) for row in _rows(payload) if isinstance(row, dict))
+    return frozenset(i for i in ids if i)
+
+
 def _unique_sorted(models: list[DiscoveredModel]) -> list[DiscoveredModel]:
     first: dict[str, DiscoveredModel] = {}
     for model in models:
-        first.setdefault(model.model_id, model)
+        if "*" not in model.model_id:
+            first.setdefault(model.model_id, model)
     return sorted(first.values(), key=lambda m: m.model_id)[:MAX_DISCOVERED_MODELS]
 
 
@@ -220,13 +240,14 @@ async def _read(client: httpx.AsyncClient, root: str) -> DiscoveryResult:
         except LiteLLMDiscoveryError:
             models = None
         if models is not None:
-            return DiscoveryResult("model_group_info", tuple(with_underlying(models, await _underlying(client, root))))
+            return DiscoveryResult("model_group_info", tuple(with_underlying(models, await _underlying(client, root))),
+                                   parse_listed_ids(payload, "model_group"))
     status, payload = await _get(client, f"{root}/v1/models")
     if status in _REFUSED:
         raise LiteLLMDiscoveryError("unauthorized")
     if status != 200:
         raise LiteLLMDiscoveryError("bad_response")
-    return DiscoveryResult("models", tuple(parse_models_list(payload)))
+    return DiscoveryResult("models", tuple(parse_models_list(payload)), parse_listed_ids(payload, "id"))
 
 
 async def discover(base_url: str, api_key: Optional[str], *, verify_ssl: bool = True,

@@ -5153,7 +5153,12 @@
       "provider_manager_admin_only": "Apenas um administrador pode fazer isso neste provedor.",
       "provider_manager_not_member": "Apenas um membro desta organização pode gerir um provedor.",
       "provider_key_required_for_new_destination": "Insira a chave de API novamente ao mudar para onde este provedor se conecta.",
-      "provider_host_identity_admin_only": "Este provedor entra com a identidade de nuvem do próprio servidor. Apenas um administrador pode mudar para onde ele se conecta ou ativar esse tipo de acesso."
+      "provider_host_identity_admin_only": "Este provedor entra com a identidade de nuvem do próprio servidor. Apenas um administrador pode mudar para onde ele se conecta ou ativar esse tipo de acesso.",
+      "litellm_unauthorized": "O proxy LiteLLM recusou a chave de API.",
+      "litellm_unreachable": "Não foi possível acessar o proxy LiteLLM. Verifique a URL base.",
+      "litellm_bad_response": "Este endereço não respondeu como um proxy LiteLLM.",
+      "litellm_model_still_on_proxy": "Aqui só é possível remover modelos que não estão mais no proxy.",
+      "litellm_not_a_litellm_provider": "Este não é um provedor LiteLLM."
     },
     "data_source.in_use": "O agente \"{agent}\" ainda está em uso ({reference}), então não pode ser excluído. Nada foi excluído.",
     "memory.disabled": "A memória do usuário está desativada nesta organização.",

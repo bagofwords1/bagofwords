@@ -5907,7 +5907,12 @@
       "provider_manager_admin_only": "Only an admin can do that on this provider.",
       "provider_manager_not_member": "Only a member of this organization can manage a provider.",
       "provider_key_required_for_new_destination": "Enter the API key again when changing where this provider connects.",
-      "provider_host_identity_admin_only": "This provider signs in with the server's own cloud identity. Only an admin can change where it connects or switch it to that sign-in."
+      "provider_host_identity_admin_only": "This provider signs in with the server's own cloud identity. Only an admin can change where it connects or switch it to that sign-in.",
+      "litellm_unauthorized": "The LiteLLM proxy refused the API key.",
+      "litellm_unreachable": "The LiteLLM proxy could not be reached. Check the base URL.",
+      "litellm_bad_response": "This address did not answer like a LiteLLM proxy.",
+      "litellm_model_still_on_proxy": "Only models that are no longer on the proxy can be removed here.",
+      "litellm_not_a_litellm_provider": "This is not a LiteLLM provider."
     },
     "data_source.in_use": "Agent \"{agent}\" is still in use ({reference}), so it cannot be deleted. Nothing was deleted.",
     "memory.disabled": "User memory is turned off for this organization.",
