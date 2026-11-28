@@ -7,10 +7,11 @@ from app.models.agent_execution import AgentExecution
 from app.models.user import User
 from app.models.organization import Organization
 from app.core.auth import current_user
-from app.core.console_access import ConsoleScope, console_identity
+from app.core.console_access import ConsoleScope, console_identity, trace_identity
 from app.schemas.agent_execution_schema import ContextSnapshotSchema
 from app.schemas.agent_execution_trace_schema import AgentExecutionTraceResponse, ConversationTraceResponse
 from app.services.console_service import ConsoleService
+from app.services.viewer_data_policy import org_has_company_policy
 from app.services.diagnosis.service import diagnosis_service
 
 import logging
@@ -48,6 +49,35 @@ async def _trace(db, organization, user, execution_id):
     from app.models.data_source import DataSource
     from app.models.agent_execution import folder_execution_agents
 
+    if await org_has_company_policy(db, organization.id):
+        from app.core.code_visibility import can_view_code
+        from app.models.query_execution import QueryExecution
+        from app.schemas.agent_execution_schema import AgentExecutionSchema
+        from app.schemas.completion_v2_schema import CompletionBlockV2Schema
+
+        execution = await db.get(AgentExecution, execution_id)
+        rights = await resolve_permissions(db, user.id, organization.id)
+        reads = (await db.scalars(select(QueryExecution).where(
+            QueryExecution.organization_id == organization.id, QueryExecution.agent_execution_id == execution_id,
+            QueryExecution.policy_version.is_not(None), QueryExecution.status == "success",
+        ).order_by(QueryExecution.created_at, QueryExecution.id))).all()
+        blocks = []
+        for read in reads:
+            if (not can_view_code(rights) or not read.query_text or (str(read.user_id) != str(user.id) and
+                    not rights.has_resource_permission("connection", read.connection_id, "manage_connection"))):
+                continue
+            # The trace viewer already renders Markdown code. Indenting each
+            # line keeps authored SQL literal, including any Markdown in it.
+            blocks.append(CompletionBlockV2Schema(
+                id=read.id, completion_id=execution.completion_id, agent_execution_id=execution.id,
+                block_index=len(blocks), loop_index=None, title="SQL", status="completed", icon=None,
+                content="\n".join("    " + line for line in read.query_text.splitlines()), reasoning=None,
+                started_at=read.started_at, completed_at=read.ended_at, duration_ms=read.duration_ms,
+                created_at=read.created_at, updated_at=read.updated_at))
+        meta = AgentExecutionSchema(id=execution.id, completion_id=execution.completion_id,
+            organization_id=organization.id, report_id=execution.report_id, status=execution.status,
+            latest_seq=execution.latest_seq, created_at=execution.created_at, updated_at=execution.updated_at)
+        return AgentExecutionTraceResponse(agent_execution=meta, completion_blocks=blocks)
     trace = await console_service.get_agent_execution_trace(db, organization, execution_id)
     trace.agents = (await diagnosis_service.agents_for_runs(db, [execution_id])).get(str(execution_id), [])
     primary, folders = (await db.execute(select(AgentExecution.starting_folder_id, AgentExecution.starting_folder_ids)
@@ -77,6 +107,8 @@ async def get_context_snapshot(
 ):
     """Get context snapshot for an agent execution"""
     await _assert_execution_visible(db, organization, scope, agent_execution_id)
+    if await org_has_company_policy(db, organization.id):
+        raise HTTPException(status_code=404, detail="Stored context unavailable")
     return await context_snapshot_service.get_context_snapshot(db, agent_execution_id, id)
 
 @router.get("/console/agent_executions/{agent_execution_id}", response_model=AgentExecutionTraceResponse)
@@ -85,7 +117,7 @@ async def get_agent_execution_trace(
     organization: Organization = Depends(get_current_organization),
     current_user: User = Depends(current_user),
     db: AsyncSession = Depends(get_async_db),
-    scope: ConsoleScope = Depends(console_identity)
+    scope: ConsoleScope = Depends(trace_identity)
 ):
     """Get agent execution with completion blocks and minimal metadata for the trace modal."""
     await _assert_execution_visible(db, organization, scope, agent_execution_id)
@@ -97,7 +129,7 @@ async def get_agent_execution_trace_by_completion(
     organization: Organization = Depends(get_current_organization),
     current_user: User = Depends(current_user),
     db: AsyncSession = Depends(get_async_db),
-    scope: ConsoleScope = Depends(console_identity)
+    scope: ConsoleScope = Depends(trace_identity)
 ):
     """Get agent execution trace for the latest execution attached to a completion."""
     ae_id = (await db.execute(
@@ -117,10 +149,20 @@ async def get_report_conversation(
     organization: Organization = Depends(get_current_organization),
     current_user: User = Depends(current_user),
     db: AsyncSession = Depends(get_async_db),
-    scope: ConsoleScope = Depends(console_identity)
+    scope: ConsoleScope = Depends(trace_identity)
 ):
     """Get the whole report conversation as ordered turns for the trace modal."""
     runs = await scope.assert_report_partly_visible(db, report_id)
+    if await org_has_company_policy(db, organization.id):
+        from app.schemas.agent_execution_trace_schema import ConversationTurnSchema
+        stmt = select(AgentExecution).where(AgentExecution.report_id == report_id,
+                                             AgentExecution.organization_id == organization.id)
+        if runs is not None:
+            stmt = stmt.where(AgentExecution.id.in_(runs))
+        executions = (await db.scalars(stmt.order_by(AgentExecution.created_at))).all()
+        turns = [ConversationTurnSchema(completion_id=e.completion_id, agent_execution_id=e.id,
+                                         status=e.status, created_at=e.created_at) for e in executions]
+        return ConversationTraceResponse(report_id=report_id, total_turns=len(turns), turns=turns)
     return await console_service.get_report_conversation(
         db, organization, report_id, viewer_id=str(current_user.id), visible_run_ids=runs
     )

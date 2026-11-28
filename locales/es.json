@@ -1,4 +1,123 @@
 {
+  "samplePreview": {
+    "filterHelp": "Elige la columna que determina qué filas puede ver un miembro.",
+    "mappingHelp": "Relaciona una propiedad del miembro con una fila de permisos. El valor concedido determina a qué puede acceder.",
+    "previewHelp": "Consulta una muestra de las filas y columnas que este miembro puede leer con el borrador guardado.",
+    "summary": "{member} · Filas de muestra: {rows} · Columnas visibles: {columns}",
+    "checkColumn": "Comprobar una columna",
+    "check": "Comprobar visibilidad",
+    "visible": "{member} puede ver {column}.",
+    "hidden": "{member} no puede ver {column}.",
+    "noColumns": "Este miembro no puede ver ninguna columna."
+  },
+  "grantMapping": {
+    "previewError": "No se pudo mostrar la vista previa. Revisa la regla y la conexión.",
+    "importTyped": "Una tabla por línea. Para crear una regla, escribe tabla, columna de filtro y tipo de recurso.",
+    "importSimple": "Una tabla por línea. Para crear una regla, separa la tabla y la columna de filtro con una coma.",
+    "target": "Columna que se filtrará",
+    "principal": "Propiedad del miembro",
+    "principalColumn": "Columna que identifica al destinatario",
+    "valueColumn": "Columna del valor concedido",
+    "useType": "Distinguir los permisos por tipo de recurso",
+    "typeColumn": "Columna del tipo de recurso",
+    "resourceTypeValue": "Valor del tipo de recurso",
+    "chooseColumn": "Selecciona una columna"
+  },
+  "accessEditor": {
+    "tables": "Acceso por tabla",
+    "chooseTable": "Selecciona una tabla para editar sus reglas y comprobar el acceso de un miembro.",
+    "connectionSetup": "Asignación de la conexión",
+    "status": "Estado",
+    "import": "Importar",
+    "noTables": "Ninguna tabla coincide con la búsqueda.",
+    "rows": "Acceso a filas",
+    "columns": "Acceso a columnas",
+    "grantVia": "Conceder acceso mediante",
+    "property": "Propiedad del miembro",
+    "allColumns": "Los lectores pueden ver todas las columnas de sus filas.",
+    "selectedColumns": "Selecciona las columnas visibles. Las demás y las nuevas permanecerán ocultas.",
+    "audience": "Acceso a la columna",
+    "everyReader": "Todos con acceso a las filas",
+    "match": "Miembros con una propiedad coincidente",
+    "values": "Valores permitidos (separados por comas)",
+    "columnName": "Nombre de columna",
+    "add": "Añadir",
+    "removeRule": "Quitar regla",
+    "previewAs": "Vista previa como",
+    "previewHint": "Prueba el borrador guardado con un miembro del espacio.",
+    "saveFirst": "Guarda el borrador para probar los cambios.",
+    "runPreview": "Ver resultado",
+    "hideCompare": "Ocultar comparación",
+    "compare": "Comparar otro miembro",
+    "applySetup": "Volver a las reglas",
+    "myself": "Mi cuenta"
+  },
+  "ruleSave": {
+    "live": "Las reglas de acceso están activas.",
+    "unsaved": "Cambios sin guardar",
+    "bulk": "Aplicar a las tablas seleccionadas ({count})",
+    "selectPage": "Seleccionar las tablas de esta página",
+    "preview": "Prueba las reglas actuales para este miembro antes de guardar.",
+    "mapping": "En el mapeo de la conexión, elige la tabla de permisos, la columna del miembro y la columna del valor permitido.",
+    "grantConflict": "La tabla de permisos no puede ser también una tabla filtrada.",
+    "failed": "No se pudieron cargar o guardar las reglas de acceso."
+  },
+  "liveAccess": {
+    "title": "Reglas de acceso",
+    "coverage": "Cobertura de tablas",
+    "all": "Todas las tablas",
+    "protected": "Protegida",
+    "missing": "Sin asignación",
+    "pending": "Cambios pendientes",
+    "search": "Buscar en el catálogo de la conexión",
+    "inventory": "Solo tablas del inventario importado",
+    "active": "Política activa",
+    "identity": "Identidad del lector",
+    "email": "Correo verificado",
+    "bulk": "Importar asignaciones",
+    "bulkHint": "Una tabla por línea. Para asignarla, escribe tabla, columna de empresa y origen del permiso.",
+    "apply": "Aplicar al borrador",
+    "rowAttribute": "Relacionar la clave con una propiedad de identidad",
+    "columns": "Columnas visibles, una por línea. Para restringir una columna, añade su propiedad y sus valores permitidos.",
+    "review": "Revisar activación",
+    "impact": "La activación retiene informes históricos, exportaciones y adjuntos programados sin verificar en este espacio.",
+    "activate": "Activar política guardada",
+    "compare": "Comparar acceso",
+    "member": "Correo del miembro",
+    "previewMember": "Vista previa del miembro",
+    "rows": "Filas visibles",
+    "empty": "No hay filas coincidentes",
+    "denied": "Sin permiso",
+    "multi": "Varios valores (uno por línea)",
+    "custom": "Propiedad del administrador",
+    "submitted": "SQL enviado por el usuario",
+    "sent": "SQL enviado a la base de datos",
+    "blocked": "Bloqueada antes de ejecutarse",
+    "restrict": "Limitar columnas visibles",
+    "freshness": "Cada consulta protegida lee los datos y permisos de la fuente.",
+    "cachedFreshness": "Los datos proceden de la última actualización. El acceso se evalúa para cada lector.",
+    "previous": "Anterior",
+    "next": "Siguiente"
+  },
+  "fabricCompany": {
+    "preview": "Ver mis filas",
+    "previewFailed": "Inicia sesión con la identidad de Entra configurada y revisa la asignación.",
+    "tab": "RLS por empresa",
+    "mapping": "Asignación de acceso por empresa",
+    "scope": "Guarda un borrador para probar la asignación. Solo se aplica a las vistas previas de la política.",
+    "tenant_id": "ID de inquilino de Entra",
+    "grants_table": "Tabla de permisos",
+    "employee_column": "Columna de empleado",
+    "company_column": "Columna de empresa",
+    "source_column": "Columna de origen",
+    "tables": "Tablas protegidas",
+    "table": "Tabla de origen",
+    "source": "Valor de origen del permiso",
+    "add": "Añadir tabla",
+    "save": "Guardar borrador",
+    "saved": "Borrador guardado",
+    "failed": "No se pudo cargar o guardar el borrador."
+  },
   "world": {
     "tree": "Árbol",
     "usage": "Uso",
@@ -2716,6 +2835,7 @@
     "stepRequired": "Se requiere un paso para guardar",
     "publishedToast": "Consulta publicada en el catálogo",
     "suggestedToast": "Sugerencia enviada para revisión",
+    "savedRunFailed": "Se guardó, pero la consulta no se pudo ejecutar",
     "parametersHeading": "Parámetros",
     "parametersBody": "Se guardan con la consulta. Quien cargue esta entidad puede pasar sus propios valores; los parámetros de identidad siempre se vinculan al usuario que la ve. La comprobación del filtro de identidad es una salvaguarda; para un aislamiento estricto usa seguridad a nivel de fila en la base de datos o credenciales por usuario.",
     "paramIdentity": "según el usuario",
@@ -3993,7 +4113,11 @@
         },
         "workspace": {
           "title": "Espacio de trabajo",
-          "description": "Enlaces públicos, webhooks, bifurcaciones y retención de datos"
+          "description": "Enlaces públicos, solicitudes de acceso, webhooks y bifurcaciones"
+        },
+        "retention": {
+          "title": "Retención de datos",
+          "description": "Elimina definitivamente informes, paneles y archivos antiguos"
         },
         "other": {
           "title": "Otros",
@@ -4218,7 +4342,15 @@
         },
         "file_retention_days": {
           "name": "Retención de archivos (días)",
-          "description": "Elimina cada noche los archivos con más de estos días. Se conservan los archivos que usa un panel, los de la biblioteca de un agente o proyecto y los subidos a un informe programado. 0 los conserva para siempre."
+          "description": "Elimina definitivamente, cada noche, los archivos con más de este número de días. Se conservan los archivos que usa un panel, los de la biblioteca de un agente o proyecto y las cargas que alimentan un informe programado. Vacío conserva los archivos para siempre."
+        },
+        "report_retention_days": {
+          "name": "Retención de informes (días)",
+          "description": "Enterprise. Elimina definitivamente, cada noche, los informes que nadie ha usado en este número de días: cada mensaje, ejecución del agente, llamada a herramienta, consulta y resultado, y los archivos que nada más usa. Se conservan los informes programados, compartidos y publicados, y los que tienen un panel activo. Vacío conserva los informes para siempre."
+        },
+        "artifact_retention_days": {
+          "name": "Retención de paneles (días)",
+          "description": "Enterprise. Elimina definitivamente, cada noche, los paneles y páginas que nadie ha editado ni ejecutado en este número de días, con sus versiones, datos y archivos. Se conservan los paneles publicados, compartidos, programados e incrustados. Vacío los conserva para siempre."
         },
         "enable_excel_addin": {
           "name": "Complemento de Excel",
@@ -4332,6 +4464,13 @@
           "name": "Top K de columnas por tabla",
           "description": "Cuántas columnas de una tabla ancha ve el agente completas en su contexto, ordenadas por uso de columnas, referencias en instrucciones y claves/marcas de tiempo. El resto se resume por prefijo y se puede buscar con describe_tables. 0 = sin límite."
         }
+      },
+      "retention": {
+        "keepForever": "Conservar siempre",
+        "warning": "La retención elimina de forma definitiva. Los informes, paneles y archivos eliminados no se pueden recuperar.",
+        "preview": "La ejecución de esta noche eliminaría {reports} informes, {artifacts} paneles y {files} archivos.",
+        "previewNone": "La ejecución de esta noche no eliminaría nada.",
+        "enterpriseRequired": "La retención de informes y paneles requiere una licencia empresarial. La retención de archivos está disponible en todas las ediciones."
       },
       "permissionMode": {
         "title": "Modo de permisos de herramientas",
@@ -5799,6 +5938,7 @@
     "rewind.invalid_target": "Solo puedes retroceder a un mensaje que enviaste",
     "rewind.run_in_progress": "Espera a que termine la respuesta actual y luego retrocede",
     "entity.not_found": "Entidad no encontrada",
+    "entity.run_failed": "La consulta guardada no se pudo ejecutar. Pide a su propietario que la revise.",
     "user.not_found": "Usuario no encontrado",
     "membership.not_found": "Membresía no encontrada",
     "role.not_found": "Rol no encontrado",
@@ -5817,7 +5957,8 @@
     "resource.duplicate": "Recurso duplicado",
     "setting.update_failed": "No se pudo actualizar la configuración",
     "query": {
-      "failed_silently": "Una consulta falló, pero el código generado devolvió un resultado vacío en lugar de informarlo"
+      "failed_silently": "Una consulta falló, pero el código generado devolvió un resultado vacío en lugar de informarlo: {query_errors}",
+      "timeout": "La consulta tardó más de {timeout_seconds} segundos y se detuvo. Acótala con filtros, un límite de filas o una agregación, o divídela en consultas más pequeñas."
     },
     "llm": {
       "model_id_required": "El ID del modelo no puede estar vacío",
@@ -6278,9 +6419,12 @@
   },
   "toolbar": {
     "polishDashboard": "Pulir panel",
-    "polishRequestLabel": "Pulir"
+    "polishRequestLabel": "Pulir",
+    "fixErrorRequestLabel": "Corregir error de visualización"
   },
   "artifactFrame": {
+    "renderFailedTitle": "No se pudo mostrar el panel",
+    "fixError": "Corregir error",
     "dataAddQuery": "Añadir consulta",
     "dataNoQueriesToAdd": "No hay consultas para añadir",
     "dataAddFailed": "No se pudo añadir la consulta al panel",
@@ -8544,7 +8688,8 @@
       "deniedTitle": "Acceso denegado",
       "deniedBody": "No tienes acceso a esta página. Pide a su propietario que la comparta contigo.",
       "goHome": "Ir al inicio",
-      "backToApp": "Volver a la app"
+      "backToDashboards": "Volver a los paneles",
+      "backToHome": "Volver al inicio"
     },
     "accessRequest": {
       "noAccessTitle": "No tienes acceso",
@@ -9376,29 +9521,46 @@
     "deleteRemovesConnectors": "Se eliminan con ella (conectores que solo usan esta conexión): {names}"
   },
   "apps": {
-    "title": "Tus aplicaciones",
-    "subtitle": "Abre una aplicación para empezar.",
+    "title": "Compartido contigo",
+    "subtitle": "Aplicaciones, paneles y documentos que puedes abrir.",
     "openWorkspace": "Abrir el espacio de trabajo",
-    "search": "Buscar aplicaciones",
-    "untitled": "Aplicación sin título",
+    "search": "Buscar",
+    "untitled": "Sin título",
     "inApplication": "En {name}",
-    "allApps": "Todas las aplicaciones",
+    "backToLauncher": "Volver a Compartido contigo",
     "language": "Idioma",
     "account": "Cuenta",
     "signOut": "Cerrar sesión",
-    "loadFailed": "No se pudieron cargar tus aplicaciones.",
+    "loadFailed": "No se pudo cargar esta lista.",
     "retry": "Reintentar",
-    "noMatches": "Ninguna aplicación coincide con «{query}».",
+    "noMatches": "Nada coincide con “{query}”.",
     "empty": {
-      "title": "Aún no hay aplicaciones",
-      "body": "Cuando alguien comparta una aplicación contigo, aparecerá aquí."
+      "title": "Aún no se ha compartido nada contigo",
+      "body": "Cuando alguien comparta contigo una aplicación, un panel o un documento, aparecerá aquí."
     },
     "requestAccess": {
-      "prompt": "¿Necesitas algo más que estas aplicaciones?",
+      "prompt": "¿Necesitas algo más que lo que se ha compartido contigo?",
       "button": "Solicitar acceso completo",
       "sent": "Solicitud enviada. Un administrador la revisará.",
       "failed": "No se pudo enviar la solicitud. Inténtalo de nuevo."
     },
-    "showMore": "Mostrar más"
+    "showMore": "Mostrar más",
+    "filter": {
+      "label": "Filtrar por tipo",
+      "all": "Todo",
+      "apps": "Aplicaciones",
+      "dashboards": "Paneles",
+      "docs": "Documentos"
+    },
+    "kind": {
+      "app": "Aplicación",
+      "dashboard": "Panel",
+      "doc": "Documento"
+    },
+    "emptyKind": {
+      "app": "Aún no se han compartido aplicaciones contigo.",
+      "dashboard": "Aún no se han compartido paneles contigo.",
+      "doc": "Aún no se han compartido documentos contigo."
+    }
   }
 }

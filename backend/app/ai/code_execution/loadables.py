@@ -121,6 +121,13 @@ def grid_to_df(data) -> pd.DataFrame:
     return df
 
 
+class ViewerLoadables(dict):
+    """Only rows freshly read under an active connection policy can enter protected runs."""
+    def __init__(self, resolved):
+        super().__init__(steps=resolved.get("steps", {}), entities=resolved.get("entities", {}))
+        self.protected_entities = resolved.get("protected_entities", {})
+
+
 async def resolve_loadables_for_code(
     db: AsyncSession, organization, report, current_user, code: str,
     *, enable_load_step: bool = True, release=None, fresh_rows: Optional[Dict] = None,
@@ -145,7 +152,7 @@ async def resolve_loadables_for_code(
         fresh_rows=fresh_rows,
     )
     resolved = await resolver.resolve(step_refs, entity_refs)
-    return {"steps": resolved.get("steps", {}), "entities": resolved.get("entities", {})}
+    return ViewerLoadables(resolved)
 
 
 def _summary_has_shape(summary: Any) -> bool:
@@ -196,6 +203,14 @@ class LoadablesResolver:
         name. Returns None when load_step is disabled.
         """
         if not self.enable_load_step:
+            return None
+        from app.services.dashboard_data import release_has_company_policy
+        from app.services.viewer_data_policy import report_has_company_policy
+        if self.release and await release_has_company_policy(self.db, self.release):
+            return None
+        if self.report and await report_has_company_policy(
+            self.db, self.report.id, getattr(self.report, "organization_id", None)
+        ):
             return None
         steps = await self._report_default_steps(
             limit=limit, max_age_seconds=self.step_max_age_seconds, light=True
@@ -374,11 +389,15 @@ class LoadablesResolver:
             # resolve to the RUN USER's own slice (cached per viewer, executed
             # with their identity binding on a miss); other entities serve the
             # shared snapshot unless the credential policy withholds it.
-            from app.services.entity_service import EntityService
+            from app.services.entity_service import CallerTransactionLost, EntityService
             try:
                 data = await EntityService().resolve_entity_data_for_user(
                     self.db, entity, self.organization, self.current_user
                 )
+            except CallerTransactionLost:
+                # This run's own writes are gone with its transaction: it
+                # cannot go on as if only this entity were missing.
+                raise
             except Exception as e:
                 result["errors"].append(
                     f"load_entity({key!r}): failed to resolve the caller's slice: {str(e)[:200]}"
@@ -392,6 +411,8 @@ class LoadablesResolver:
                 )
                 continue
             result["entities"][key] = grid_to_df(data)
+            if getattr(entity, "protected_read", None) and key == str(entity.id):
+                result.setdefault("protected_entities", {})[key] = result["entities"][key]
             access = getattr(entity, "bow_source_access", None)
             if access:
                 from app.services.bow_source_access import protect_release, protect_report

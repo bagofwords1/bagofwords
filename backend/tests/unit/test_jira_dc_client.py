@@ -412,3 +412,11 @@ def test_prompt_text_states_scope_tables_and_how_to_aggregate(jira):
     text = c.system_prompt()
     assert "limited to the projects OPS" in text and "issue_changelog" in text and "pandas" in text
     assert "OPS" in jc.planner_scope_note({"projects": "ops"})
+
+
+@pytest.mark.parametrize("form, expected", [({}, True), ({"verify_ssl": False}, False), ({"verify_ssl": "false"}, False)])
+def test_verify_ssl_is_a_form_switch_that_defaults_on(form, expected):
+    # The HTTP behaviour (proxy, per-request verify) is shared with Confluence and covered there.
+    cfg = REGISTRY["jira_dc"].config_schema(base_url="https://jira.example.com", **form)
+    assert cfg.verify_ssl is expected
+    assert jc.JiraDcClient(base_url="https://jira.example.com", personal_access_token="t", **form).verify_ssl is expected

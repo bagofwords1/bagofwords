@@ -1,4 +1,123 @@
 {
+  "samplePreview": {
+    "filterHelp": "Choose the column that determines which rows a member can see.",
+    "mappingHelp": "Match a member property to a grant row. Its granted value determines what the member can access.",
+    "previewHelp": "See a sample of the rows and columns this member can read using the saved draft.",
+    "summary": "{member} · Sample rows: {rows} · Visible columns: {columns}",
+    "checkColumn": "Check a column",
+    "check": "Check visibility",
+    "visible": "{column} is visible to {member}.",
+    "hidden": "{column} is not visible to {member}.",
+    "noColumns": "No columns are visible to this member."
+  },
+  "grantMapping": {
+    "previewError": "Preview failed. Check the saved rule and the connection.",
+    "importTyped": "One table per line. To add a rule, enter table, filter column, resource type value.",
+    "importSimple": "One table per line. To add a rule, enter table and filter column, separated by a comma.",
+    "target": "Column to filter",
+    "principal": "Member property",
+    "principalColumn": "Matching grant column",
+    "valueColumn": "Granted value column",
+    "useType": "Use a resource type to distinguish grants",
+    "typeColumn": "Resource type column",
+    "resourceTypeValue": "Resource type value",
+    "chooseColumn": "Choose a column"
+  },
+  "accessEditor": {
+    "tables": "Table access",
+    "chooseTable": "Select a table to edit its rules and preview member access.",
+    "connectionSetup": "Connection mapping",
+    "status": "Status",
+    "import": "Import",
+    "noTables": "No tables match this search.",
+    "rows": "Row access",
+    "columns": "Column access",
+    "grantVia": "Grant access using",
+    "property": "Member property",
+    "allColumns": "Readers can see every column in the rows they can access.",
+    "selectedColumns": "Select the columns readers can see. Unselected and newly added columns stay hidden.",
+    "audience": "Column audience",
+    "everyReader": "Everyone with row access",
+    "match": "Members matching a property",
+    "values": "Allowed values (comma-separated)",
+    "columnName": "Column name",
+    "add": "Add",
+    "removeRule": "Remove rule",
+    "previewAs": "Preview as",
+    "previewHint": "Run the saved draft for a workspace member.",
+    "saveFirst": "Save your draft to preview these changes.",
+    "runPreview": "Run preview",
+    "hideCompare": "Hide comparison",
+    "compare": "Compare another member",
+    "applySetup": "Return to rules",
+    "myself": "My account"
+  },
+  "ruleSave": {
+    "live": "Access rules are live.",
+    "unsaved": "Unsaved changes",
+    "bulk": "Apply to selected tables ({count})",
+    "selectPage": "Select tables on this page",
+    "preview": "Preview the current rules for this member before saving.",
+    "mapping": "Choose the grant table, matching member column and granted value column in Connection mapping.",
+    "grantConflict": "The grant table cannot also be a filtered table.",
+    "failed": "Could not load or save access rules."
+  },
+  "liveAccess": {
+    "title": "Access rules",
+    "coverage": "Table coverage",
+    "all": "All tables",
+    "protected": "Protected",
+    "missing": "Missing mapping",
+    "pending": "Pending changes",
+    "search": "Search the connection catalog",
+    "inventory": "Only tables from the imported inventory",
+    "active": "Active policy",
+    "identity": "Reader identity",
+    "email": "Verified member email",
+    "bulk": "Import table mappings",
+    "bulkHint": "One table per line. To map a table, enter table, company column, grant source.",
+    "apply": "Apply to draft",
+    "rowAttribute": "Match row key to identity property",
+    "columns": "Visible columns, one per line. To restrict a column, add its property and allowed values.",
+    "review": "Review activation",
+    "impact": "Activation withholds unverified historical reports, exports and scheduled attachments across this workspace.",
+    "activate": "Activate saved policy",
+    "compare": "Compare access",
+    "member": "Member email",
+    "previewMember": "Preview member",
+    "rows": "Visible rows",
+    "empty": "No matching rows",
+    "denied": "No grant",
+    "multi": "Multiple values (one per line)",
+    "custom": "Admin property",
+    "submitted": "Submitted SQL",
+    "sent": "SQL sent to the database",
+    "blocked": "Blocked before execution",
+    "restrict": "Limit visible columns",
+    "freshness": "Data and company grants are read from the source on each protected query.",
+    "cachedFreshness": "Data comes from the last refresh. Row access is evaluated for the reader.",
+    "previous": "Previous",
+    "next": "Next"
+  },
+  "fabricCompany": {
+    "preview": "Preview my rows",
+    "previewFailed": "Sign in with the configured Entra identity and verify the mapping.",
+    "tab": "Company RLS",
+    "mapping": "Company access mapping",
+    "scope": "Save a draft to test the mapping. Drafts apply only to policy previews.",
+    "tenant_id": "Entra tenant ID",
+    "grants_table": "Grant table",
+    "employee_column": "Employee column",
+    "company_column": "Company column",
+    "source_column": "Source column",
+    "tables": "Protected tables",
+    "table": "Source table",
+    "source": "Grant source value",
+    "add": "Add table",
+    "save": "Save draft",
+    "saved": "Draft saved",
+    "failed": "Could not load or save the draft."
+  },
   "world": {
     "tree": "Tree",
     "usage": "Usage",
@@ -2757,6 +2876,7 @@
     "stepRequired": "Step is required to save",
     "publishedToast": "Query published to the catalog",
     "suggestedToast": "Suggestion submitted for review",
+    "savedRunFailed": "Saved, but the query failed to run",
     "parametersHeading": "Parameters",
     "parametersBody": "Saved with the query. Anyone loading this entity can pass their own values; identity parameters always bind to the viewer. The identity filter check is a guardrail; for strict isolation use database row-level security or per-user credentials.",
     "paramIdentity": "scoped to viewer",
@@ -4094,7 +4214,11 @@
         },
         "workspace": {
           "title": "Workspace",
-          "description": "Public links, webhooks, forks and data retention"
+          "description": "Public links, access requests, webhooks and forks"
+        },
+        "retention": {
+          "title": "Data retention",
+          "description": "Delete old reports, dashboards and files for good"
         },
         "other": {
           "title": "Other",
@@ -4319,7 +4443,15 @@
         },
         "file_retention_days": {
           "name": "File retention (days)",
-          "description": "Delete files older than this many days, every night. Files used by a dashboard, files in an agent or project library, and uploads that feed a scheduled report are kept. 0 keeps files forever."
+          "description": "Delete files older than this many days, for good, every night. Files used by a dashboard, files in an agent or project library, and uploads that feed a scheduled report are kept. Empty keeps files forever."
+        },
+        "report_retention_days": {
+          "name": "Report retention (days)",
+          "description": "Enterprise. Delete reports nobody has used for this many days, for good, every night: every message, agent run, tool call, query and result, and files nothing else uses. Scheduled, shared and published reports, and reports with a live dashboard, are kept. Empty keeps reports forever."
+        },
+        "artifact_retention_days": {
+          "name": "Dashboard retention (days)",
+          "description": "Enterprise. Delete dashboards and pages nobody has edited or run for this many days, for good, every night, with their versions, data and files. Published, shared, scheduled and embedded dashboards are kept. Empty keeps them forever."
         },
         "enable_excel_addin": {
           "name": "Excel Add-in",
@@ -4433,6 +4565,13 @@
           "name": "Top K columns per table",
           "description": "How many columns of a wide table the agent sees in full in its context, ranked by column usage, instruction references and keys/timestamps. The rest are summarized by prefix and stay searchable with describe_tables. 0 = no limit."
         }
+      },
+      "retention": {
+        "keepForever": "Keep forever",
+        "warning": "Retention deletes for good. Deleted reports, dashboards and files cannot be restored.",
+        "preview": "Tonight's run would delete {reports} reports, {artifacts} dashboards and {files} files.",
+        "previewNone": "Tonight's run would delete nothing.",
+        "enterpriseRequired": "Report and dashboard retention require an enterprise license. File retention is available on every edition."
       },
       "permissionMode": {
         "title": "Tool permission mode",
@@ -5876,6 +6015,7 @@
     "rewind.invalid_target": "You can only rewind to a prompt you sent",
     "rewind.run_in_progress": "Wait for the current response to finish, then rewind",
     "entity.not_found": "Entity not found",
+    "entity.run_failed": "The saved query failed to run. Ask its owner to check it.",
     "user.not_found": "User not found",
     "membership.not_found": "Membership not found",
     "role.not_found": "Role not found",
@@ -5893,7 +6033,8 @@
     "review.stale_main": "This changed since you last viewed it. Refresh and try again.",
     "resource.duplicate": "Duplicate resource",
     "setting.update_failed": "Failed to update setting",
-    "query.failed_silently": "A query failed but the generated code returned an empty result instead of reporting it",
+    "query.failed_silently": "A query failed but the generated code returned an empty result instead of reporting it: {query_errors}",
+    "query.timeout": "The query took longer than {timeout_seconds} seconds and was stopped. Narrow it with filters, a row limit or aggregation, or split it into smaller queries.",
     "llm": {
       "model_id_required": "Model ID cannot be empty",
       "model_id_not_editable": "Only custom models on Azure, AWS Bedrock or custom (OpenAI-compatible) providers can have their model ID edited",
@@ -6373,9 +6514,12 @@
   },
   "toolbar": {
     "polishDashboard": "Polish Dashboard",
-    "polishRequestLabel": "Polish"
+    "polishRequestLabel": "Polish",
+    "fixErrorRequestLabel": "Fix render error"
   },
   "artifactFrame": {
+    "renderFailedTitle": "Dashboard failed to render",
+    "fixError": "Fix Error",
     "dataAddQuery": "Add query",
     "dataNoQueriesToAdd": "No queries to add",
     "dataAddFailed": "Failed to add query to the dashboard",
@@ -8573,7 +8717,8 @@
       "deniedTitle": "Access denied",
       "deniedBody": "You don't have access to this page. Ask its owner to share it with you.",
       "goHome": "Go home",
-      "backToApp": "Back to app"
+      "backToDashboards": "Back to dashboards",
+      "backToHome": "Back to home"
     },
     "accessRequest": {
       "noAccessTitle": "You don't have access",
@@ -9405,29 +9550,46 @@
     "deleteRemovesConnectors": "Deleted with it (connectors that use only this connection): {names}"
   },
   "apps": {
-    "title": "Your apps",
-    "subtitle": "Open an app to get started.",
+    "title": "Shared with you",
+    "subtitle": "Apps, dashboards and docs you can open.",
     "openWorkspace": "Open workspace",
-    "search": "Search apps",
-    "untitled": "Untitled app",
+    "search": "Search",
+    "untitled": "Untitled",
     "inApplication": "In {name}",
-    "allApps": "All apps",
+    "backToLauncher": "Back to Shared with you",
     "language": "Language",
     "account": "Account",
     "signOut": "Sign out",
-    "loadFailed": "Couldn't load your apps.",
+    "loadFailed": "Couldn't load this list.",
     "retry": "Try again",
-    "noMatches": "No apps match “{query}”.",
+    "noMatches": "Nothing matches “{query}”.",
     "empty": {
-      "title": "No apps yet",
-      "body": "When someone shares an app with you, it will show up here."
+      "title": "Nothing shared with you yet",
+      "body": "When someone shares an app, dashboard or doc with you, it will show up here."
     },
     "requestAccess": {
-      "prompt": "Need more than these apps?",
+      "prompt": "Need more than what's shared with you?",
       "button": "Request full access",
       "sent": "Request sent. An admin will review it.",
       "failed": "Couldn't send the request. Try again."
     },
-    "showMore": "Show more"
+    "showMore": "Show more",
+    "filter": {
+      "label": "Filter by type",
+      "all": "All",
+      "apps": "Apps",
+      "dashboards": "Dashboards",
+      "docs": "Docs"
+    },
+    "kind": {
+      "app": "App",
+      "dashboard": "Dashboard",
+      "doc": "Doc"
+    },
+    "emptyKind": {
+      "app": "No apps shared with you yet.",
+      "dashboard": "No dashboards shared with you yet.",
+      "doc": "No docs shared with you yet."
+    }
   }
 }
