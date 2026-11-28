@@ -16,5 +16,9 @@ def upgrade():
 
 
 def downgrade():
-    op.drop_column("artifact_releases", "viewer_layout")
-    op.drop_column("entities", "protected_read")
+    # Idempotent like upgrade(): the dashboard corpus replays schema-only
+    # revisions unstamped in both directions.
+    inspector = sa.inspect(op.get_bind())
+    for table, column in (("artifact_releases", "viewer_layout"), ("entities", "protected_read")):
+        if column in {field["name"] for field in inspector.get_columns(table)}:
+            op.drop_column(table, column)
