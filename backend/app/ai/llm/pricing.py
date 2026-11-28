@@ -33,6 +33,7 @@ from dataclasses import dataclass, replace
 from typing import Optional
 
 from app.ai.llm.reasoning import OPENAI_WIRE_PROVIDER_TYPES
+from app.utils.llm_provider_types import is_openai_compatible
 
 # Model families. The name is the billing behavior, not the vendor: a Claude
 # model served by Bedrock is ANTHROPIC here because that is how its tokens price.
@@ -132,12 +133,12 @@ def resolve_family(provider_type: Optional[str], model_id: Optional[str] = None)
         return ANTHROPIC
     if _is_gemini_model_id(model_id):
         return GOOGLE
-    if ptype in ("openai", "azure", "custom", "bedrock", "vertex"):
+    if ptype in ("openai", "azure", "bedrock", "vertex") or is_openai_compatible(ptype):
         # Bedrock and Vertex also serve first-party model families (Nova,
         # Gemini) that we have no cache telemetry for; those fall through to
         # the OpenAI-shaped rebate only when the client actually reports a
         # cached-token count, which today it does not.
-        return OPENAI if ptype in ("openai", "azure", "custom") else UNKNOWN
+        return UNKNOWN if ptype in ("bedrock", "vertex") else OPENAI
     return UNKNOWN
 
 

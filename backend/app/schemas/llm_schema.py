@@ -63,6 +63,7 @@ class LLMProviderCreate(LLMProviderBase):
             'google': GoogleCredentials,
             'azure': AzureCredentials,
             'custom': CustomCredentials,
+            'litellm': LiteLLMCredentials,
             'bedrock': BedrockCredentials,
             'vertex': VertexCredentials,
             'typesafe': TypeSafeCredentials,
@@ -92,6 +93,7 @@ class LLMProviderTestConnection(LLMProviderBase):
             'google': GoogleCredentials,
             'azure': AzureCredentials,
             'custom': CustomCredentials,
+            'litellm': LiteLLMCredentials,
             'bedrock': BedrockCredentials,
             'vertex': VertexCredentials,
             'typesafe': TypeSafeCredentials,
@@ -241,6 +243,14 @@ class TypeSafeCredentials(ProviderHeadersMixin):
     api_key: str
 
 class CustomConfig(BaseModel):
+    max_tokens: Optional[int] = 4096
+    temperature: Optional[float] = 0.7
+
+class LiteLLMCredentials(CustomCredentials):
+    """A LiteLLM proxy. Same fields as Custom: the proxy speaks the OpenAI API,
+    and its model list is read from the proxy instead of typed in."""
+
+class LiteLLMConfig(BaseModel):
     max_tokens: Optional[int] = 4096
     temperature: Optional[float] = 0.7
 

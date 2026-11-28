@@ -41,6 +41,7 @@ from app.ai.llm.pii.vault import MODEL_HINT, PiiVault, StreamRestorer, vault_for
 from app.models.llm_model import LLMModel
 from app.ai.llm.usage_attribution import get_usage_attribution
 from app.ai.llm.header_injection import identity_header_resolver, static_provider_headers
+from app.utils.llm_provider_types import is_openai_compatible
 from app.ai.llm.reasoning import needs_responses_for_tools, reasoning_mode, reasoning_params, _effort_to_thinking_config
 from app.services.llm_usage_recorder import LLMUsageRecorderService
 from app.services.usage_policy_service import UsageLimitContext, usage_policy_service
@@ -582,10 +583,10 @@ class LLM:
                         default_headers=custom_headers, identity_headers=identity_headers,
                         azure_ad_token_provider=azure_ad_token_provider,
                     )
-        elif self.provider == "custom":
+        elif is_openai_compatible(self.provider):
             base_url = self.model.provider.additional_config.get("base_url") if self.model.provider.additional_config else None
             if not base_url:
-                raise ValueError("Custom provider requires base_url in additional_config")
+                raise ValueError("An OpenAI-compatible provider requires base_url in additional_config")
             verify_ssl = self.model.provider.additional_config.get("verify_ssl", True) if self.model.provider.additional_config else True
             # Use empty string for api_key if not provided (some local servers don't need auth)
             api_key = self.api_key or ""

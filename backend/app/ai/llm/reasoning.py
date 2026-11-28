@@ -2,6 +2,7 @@
 import logging
 from typing import Optional, Sequence, Tuple
 
+from app.utils.llm_provider_types import OPENAI_COMPATIBLE_PROVIDER_TYPES
 from app.utils.reasoning_effort import EFFORT_ORDER, USER_EFFORTS, normalize_effort  # noqa: F401 (re-exported)
 
 logger = logging.getLogger(__name__)
@@ -278,7 +279,7 @@ def uses_thinking_budget(model_id: Optional[str]) -> bool:
     return key.startswith(_BUDGET_PREFIXES)
 
 
-OPENAI_WIRE_PROVIDER_TYPES = ("openai", "custom")
+OPENAI_WIRE_PROVIDER_TYPES = ("openai", *OPENAI_COMPATIBLE_PROVIDER_TYPES)
 
 
 def _openai_wire_reasons(mode: str, like_id: Optional[str], model_id: Optional[str]) -> bool:

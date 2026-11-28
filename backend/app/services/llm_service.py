@@ -12,6 +12,7 @@ from app.models.llm_provider import LLM_PROVIDER_DETAILS, EDITABLE_MODEL_ID_PROV
 from app.models.llm_model import LLM_MODEL_DETAILS, DEFAULT_CUSTOM_MODEL_CONTEXT_WINDOW
 from app.schemas.llm_schema import AnthropicCredentials, OpenAICredentials, GoogleCredentials, LLMModelSchema, LLMProviderCreate, LLMProviderTestConnection
 from app.ai.llm.llm import LLM
+from app.utils.llm_provider_types import is_openai_compatible
 from app.ai.llm.header_injection import validate_header_config
 from app.dependencies import async_session_maker
 from datetime import datetime
@@ -2657,7 +2658,7 @@ class LLMService:
             need = {"api_key": ["api_key"], "access_keys": ["api_key", "api_secret"]}.get(mode, [])
         elif ptype == "vertex":
             need = ["api_key"] if (cfg.get("auth_mode") or "adc") == "service_account" else []
-        elif ptype == "custom":
+        elif is_openai_compatible(ptype):
             need = []
         else:
             need = ["api_key"]
@@ -2738,7 +2739,7 @@ class LLMService:
         # Azure: gates web search. Custom: for OpenAI-compatible servers whose
         # Chat Completions path drops tool calls (e.g. gpt-oss on vLLM/NIM
         # without a tool-call parser) but whose /v1/responses parses them.
-        if provider.provider_type in ("azure", "custom"):
+        if provider.provider_type == "azure" or is_openai_compatible(provider.provider_type):
             if "use_responses_api" in credentials:
                 existing_additional_config = {
                     **existing_additional_config,
@@ -2746,7 +2747,7 @@ class LLMService:
                 }
 
         # Custom (OpenAI-compatible): base_url (required), verify_ssl (optional)
-        if provider.provider_type == "custom":
+        if is_openai_compatible(provider.provider_type):
             base_url = credentials.get("base_url")
             if base_url:
                 _check_provider_url(base_url)
