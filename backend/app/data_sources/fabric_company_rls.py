@@ -19,6 +19,18 @@ TableName = Annotated[str, Field(pattern=rf"^(?:{_IDENT}\.)?{_IDENT}$")]
 AttributeSource = Annotated[str, Field(pattern=r"^(?:user\.email|groups|roles|(?:profile|custom)\.[A-Za-z][A-Za-z0-9_.-]{0,63})$")]
 
 
+class PolicyMappingError(ValueError):
+    """Safe to show the administrator. Contains only identifiers from their mapping."""
+
+
+def require_policy_columns(table, schema, columns):
+    if not schema:
+        raise PolicyMappingError(f"Could not find the mapped table {table}.")
+    for name in columns:
+        if name and name not in schema:
+            raise PolicyMappingError(f"Choose an existing column on {table}. The mapping refers to {name}.")
+
+
 class AttributeMatch(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     source: AttributeSource

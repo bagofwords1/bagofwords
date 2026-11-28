@@ -2331,6 +2331,34 @@ async def _fabric_policy_connection(db, connection_id, organization):
     return connection
 
 
+@router.get("/{connection_id}/company-policy")
+@requires_resource_permission("connection", "manage_connection")
+async def get_access_rules(connection_id: str, current_user: User = Depends(current_user),
+                           db: AsyncSession = Depends(get_async_db), organization: Organization = Depends(get_current_organization)):
+    from app.services.fabric_company_policy import policy_revision
+    custom_query_service.ensure_rls_licensed()
+    conn = await _fabric_policy_connection(db, connection_id, organization)
+    draft, live = conn.company_policy, conn.active_company_policy
+    return {"policy": draft or live, "unpublished": draft is not None and draft != live,
+            "revision": policy_revision(draft, live)}
+
+
+@router.put("/{connection_id}/company-policy")
+@requires_resource_permission("connection", "manage_connection")
+async def save_access_rules(connection_id: str, payload: ConnectionCompanyPolicy, revision: str,
+                            current_user: User = Depends(current_user), db: AsyncSession = Depends(get_async_db),
+                            organization: Organization = Depends(get_current_organization)):
+    from app.services.fabric_company_policy import activate_company_policy, policy_revision
+    from app.settings.config import settings
+    custom_query_service.ensure_rls_licensed()
+    await require_org_permission(db, str(current_user.id), str(organization.id), "manage_connections")
+    if not settings.bow_config.features.fabric_company_rls_activation:
+        raise HTTPException(404, "Publishing access rules is disabled")
+    await activate_company_policy(db, organization, connection_id, payload, current_user, revision=revision)
+    data = payload.model_dump(mode="json")
+    return {"policy": data, "revision": policy_revision(data, data)}
+
+
 @router.get("/{connection_id}/company-policy/draft", response_model=ConnectionCompanyPolicy | None)
 @requires_resource_permission("connection", "manage_connection")
 async def get_company_policy_draft(
@@ -2391,6 +2419,21 @@ async def preview_company_policy_draft(
     if not connection.company_policy:
         raise HTTPException(status_code=404, detail="No saved mapping")
     policy = ConnectionCompanyPolicy.model_validate(connection.company_policy)
+    return await _preview_access_rules(db, connection, organization, current_user, policy, table, member_email, checked_column)
+
+
+@router.post("/{connection_id}/company-policy/preview")
+@requires_resource_permission("connection", "manage_connection")
+async def preview_access_rules(connection_id: str, payload: ConnectionCompanyPolicy, table: str,
+                               member_email: str | None = None, checked_column: str | None = None,
+                               current_user: User = Depends(current_user), db: AsyncSession = Depends(get_async_db),
+                               organization: Organization = Depends(get_current_organization)):
+    custom_query_service.ensure_rls_licensed()
+    connection = await _fabric_policy_connection(db, connection_id, organization)
+    return await _preview_access_rules(db, connection, organization, current_user, payload, table, member_email, checked_column)
+
+
+async def _preview_access_rules(db, connection, organization, current_user, policy, table, member_email, checked_column):
     rule = next((r for r in policy.tables if r.table == table), None)
     if rule is None:
         raise HTTPException(status_code=404, detail="Table unavailable")

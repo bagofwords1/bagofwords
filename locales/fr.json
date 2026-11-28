@@ -52,6 +52,16 @@
     "applySetup": "Revenir aux règles",
     "myself": "Mon compte"
   },
+  "ruleSave": {
+    "live": "Les règles d’accès sont actives.",
+    "unsaved": "Modifications non enregistrées",
+    "bulk": "Appliquer aux tables sélectionnées ({count})",
+    "selectPage": "Sélectionner les tables de cette page",
+    "preview": "Tester les règles pour ce membre avant de les enregistrer.",
+    "mapping": "Dans le mappage de connexion, choisissez la table des droits, la colonne du membre et celle de la valeur autorisée.",
+    "grantConflict": "La table des droits ne peut pas être la table filtrée.",
+    "failed": "Impossible de charger ou d’enregistrer les règles."
+  },
   "liveAccess": {
     "title": "Access rules",
     "coverage": "Table coverage",

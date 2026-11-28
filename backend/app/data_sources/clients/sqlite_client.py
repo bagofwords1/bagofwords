@@ -14,6 +14,7 @@ from app.ai.prompt_formatters import Table, TableColumn, TableFormatter
 from app.data_sources.clients.progress import IndexingCancelled
 from app.data_sources.clients.base import DataSourceClient
 from app.data_sources.clients._protected_sql import ProtectedSql
+from app.data_sources.fabric_company_rls import PolicyMappingError, require_policy_columns
 from app.data_sources.clients.progress import ProgressCallback, make_reporter
 from app.data_sources.fk_reflection import attach_foreign_keys
 
@@ -218,7 +219,7 @@ class SqliteClient(ProtectedSql, DataSourceClient):
         physical = {name for schema, name, kind, *_ in conn.exec_driver_sql("PRAGMA main.table_list")
                     if schema == "main" and kind == "table" and not name.lower().startswith("sqlite_")}
         if not tables.issubset(physical):
-            raise ValueError("The mapping requires ordinary tables in the main SQLite database")
+            raise PolicyMappingError(f"Choose an ordinary table in the main SQLite database for {min(tables - physical)}.")
         schemas = {}
         for name in tables:
             rows = conn.exec_driver_sql("SELECT name, type, hidden FROM pragma_table_xinfo(?, 'main')", (name,)).all()
@@ -234,11 +235,11 @@ class SqliteClient(ProtectedSql, DataSourceClient):
 
         for rule in rules:
             schema = schemas[rule.table]
-            if rule.company_column not in schema or set(rule.columns or {}).difference(schema):
-                raise ValueError("Invalid protected columns")
+            require_policy_columns(rule.table, schema, [rule.company_column, *(rule.columns or {})])
             key_type = key_affinity(schema[rule.company_column])
             if not rule.row_attribute:
                 grants = schemas[policy.grants_table]
+                require_policy_columns(policy.grants_table, grants, [policy.employee_column, policy.source_column, policy.company_column])
                 if key_type != key_affinity(grants[policy.company_column]):
                     raise ValueError("Incompatible grant columns")
         if policy.grants_table in schemas:
@@ -253,6 +254,8 @@ class SqliteClient(ProtectedSql, DataSourceClient):
         try:
             with self._protected_session() as conn:
                 return self._policy_catalog(conn, policy)
+        except PolicyMappingError:
+            raise
         except Exception:
             raise ValueError("The SQLite policy catalog could not be verified") from None
 

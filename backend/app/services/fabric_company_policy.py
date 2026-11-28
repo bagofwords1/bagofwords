@@ -1,4 +1,5 @@
 """Resolve the warehouse employee from an organization's verified Entra membership."""
+import hashlib
 import json
 import time
 from uuid import UUID
@@ -9,7 +10,7 @@ from pydantic import model_validator
 from pydantic import EmailStr, TypeAdapter, ValidationError
 from sqlalchemy import select, update
 
-from app.data_sources.fabric_company_rls import CompanyPolicy, TableName
+from app.data_sources.fabric_company_rls import CompanyPolicy, PolicyMappingError, TableName
 from app.models.membership import Membership
 from app.models.oauth_account import OAuthAccount
 from app.models.user import User
@@ -118,7 +119,12 @@ def visible_company_tables(connection):
     return {rule.table for rule in ConnectionCompanyPolicy.model_validate(policy_data).tables}
 
 
-async def activate_company_policy(db, organization, connection_id, expected, actor):
+def policy_revision(draft, live):
+    encoded = json.dumps([draft, live], sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(encoded.encode()).hexdigest()
+
+
+async def activate_company_policy(db, organization, connection_id, expected, actor, *, revision=None):
     """Validate and commit the draft and the workspace hold in one transaction."""
     import asyncio
 
@@ -134,7 +140,10 @@ async def activate_company_policy(db, organization, connection_id, expected, act
     if connection is None or connection.type.lower() not in POLICY_CONNECTORS:
         raise HTTPException(404, "Fabric connection unavailable")
     payload = expected.model_dump(mode="json")
-    if not connection.company_policy or expected != ConnectionCompanyPolicy.model_validate(connection.company_policy):
+    if revision is not None:
+        if revision != policy_revision(connection.company_policy, connection.active_company_policy):
+            raise HTTPException(409, "The access rules changed. Reopen the editor before saving.")
+    elif not connection.company_policy or expected != ConnectionCompanyPolicy.model_validate(connection.company_policy):
         raise HTTPException(409, "Reload the saved mapping before activation")
     if connection.auth_policy != "system_only":
         raise HTTPException(409, "A system-credential Fabric connection is required")
@@ -143,13 +152,15 @@ async def activate_company_policy(db, organization, connection_id, expected, act
         await employee_for(db, organization.id, actor, expected)
         client = await ConnectionService().construct_client(db, connection, actor)
         await asyncio.to_thread(client.validate_company_policy, expected)
+    except PolicyMappingError as exc:
+        raise HTTPException(400, str(exc)) from None
     except ValueError:
-        raise HTTPException(400, "Company policy validation failed") from None
+        raise HTTPException(400, "Verify the mapped tables and columns, their key types, and the configured member identity.") from None
 
     activated = await db.execute(update(Connection).where(
         Connection.id == connection_id, Connection.updated_at == connection.updated_at,
         Connection.deleted_at.is_(None),
-    ).values(active_company_policy=payload))
+    ).values(company_policy=payload, active_company_policy=payload))
     if activated.rowcount != 1:
         raise HTTPException(409, "The connection changed during validation")
     organization.withhold_unverified_company_content = True

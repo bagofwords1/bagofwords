@@ -52,6 +52,16 @@
     "applySetup": "Zurück zu den Regeln",
     "myself": "Mein Konto"
   },
+  "ruleSave": {
+    "live": "Die Zugriffsregeln sind aktiv.",
+    "unsaved": "Ungespeicherte Änderungen",
+    "bulk": "Auf ausgewählte Tabellen anwenden ({count})",
+    "selectPage": "Tabellen auf dieser Seite auswählen",
+    "preview": "Aktuelle Regeln vor dem Speichern für dieses Mitglied prüfen.",
+    "mapping": "In der Verbindungszuordnung die Berechtigungstabelle, Mitgliedsspalte und Wertespalte auswählen.",
+    "grantConflict": "Die Berechtigungstabelle kann nicht zugleich gefiltert werden.",
+    "failed": "Zugriffsregeln konnten nicht geladen oder gespeichert werden."
+  },
   "liveAccess": {
     "title": "Access rules",
     "coverage": "Table coverage",

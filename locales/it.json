@@ -52,6 +52,16 @@
     "applySetup": "Torna alle regole",
     "myself": "Il mio account"
   },
+  "ruleSave": {
+    "live": "Le regole di accesso sono attive.",
+    "unsaved": "Modifiche non salvate",
+    "bulk": "Applica alle tabelle selezionate ({count})",
+    "selectPage": "Seleziona le tabelle in questa pagina",
+    "preview": "Verifica le regole per questo membro prima di salvare.",
+    "mapping": "Nella mappatura scegli la tabella dei permessi, la colonna del membro e quella del valore consentito.",
+    "grantConflict": "La tabella dei permessi non può essere anche quella filtrata.",
+    "failed": "Impossibile caricare o salvare le regole."
+  },
   "liveAccess": {
     "title": "Access rules",
     "coverage": "Table coverage",

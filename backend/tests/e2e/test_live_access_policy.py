@@ -177,3 +177,47 @@ def test_live_preview_and_activation(test_client, access_connection, actors, mon
     # Enforcement survives expiry; license checks still guard management and history.
     monkeypatch.setattr(custom_query_service, "has_feature", lambda key: False)
     assert test_client.get(root + "/coverage", headers=headers).status_code == 402
+
+
+@pytest.mark.parametrize("access_connection", ["sqlite"], indirect=True)
+def test_publish_bulk_rules_atomically(test_client, access_connection, actors, monkeypatch):
+    import sqlite3
+    from app.services import custom_query_service
+
+    monkeypatch.setattr(custom_query_service, "has_feature", lambda key: True)
+    root, headers = access_connection
+    with sqlite3.connect(json.loads(os.environ["BOW_ACCESS_SQLITE"])["database"]) as warehouse:
+        warehouse.executescript("CREATE TABLE costs(company TEXT, amount INTEGER); INSERT INTO costs VALUES ('101',4);"
+                                "CREATE TABLE grants(employee TEXT, company TEXT, resource TEXT);")
+        warehouse.executemany("INSERT INTO grants VALUES (?,?,?)", [
+            (actors.admin.email, "101", "sales"), (actors.member.email, "202", "sales"),
+            (actors.member.email, "101", "costs")])
+    engine = app_test_engine()
+    with engine.begin() as db:
+        db.execute(update(User).where(User.id.in_([actors.admin.user_id, actors.member.user_id])).values(is_verified=True))
+    engine.dispose()
+    policy = dict(reader_source="verified_email", grants_table="grants", employee_column="employee",
+                  company_column="company", source_column="resource", tables=[
+                      dict(table=t, company_column="company", source=t) for t in ("sales", "costs")])
+    assert test_client.put(root + "/draft", headers=headers, json=policy).status_code == 200
+    state = test_client.get(root, headers=headers).json()
+    assert state["unpublished"]
+    query = {"revision": state["revision"]}
+    sample = test_client.post(root + "/preview", headers=headers, json=policy,
+                              params={"table": "sales", "member_email": actors.member.email})
+    assert sample.status_code == 200 and sample.json()["data"] == [["202", 90]]
+    assert not test_client.get(root + "/coverage", headers=headers).json()["active"]
+    assert test_client.put(root, headers=actors.headers(actors.member), params=query, json=policy).status_code == 403
+    saved = test_client.put(root, headers=headers, params=query, json=policy)
+    assert saved.status_code == 200, saved.text
+    assert not test_client.get(root, headers=headers).json()["unpublished"]
+    assert test_client.put(root, headers=headers, params=query, json=policy).status_code == 409
+    invalid = dict(policy, tables=[policy["tables"][0], dict(policy["tables"][1], company_column="missing")])
+    rejected = test_client.put(root, headers=headers, params={"revision": saved.json()["revision"]}, json=invalid)
+    assert rejected.status_code == 400 and "costs" in rejected.json()["detail"] and "missing" in rejected.json()["detail"]
+    assert test_client.get(root, headers=headers).json()["policy"] == saved.json()["policy"]
+    for email, table, expected in ((actors.admin.email, "sales", [["101", 10]]),
+                                   (actors.member.email, "sales", [["202", 90]]),
+                                   (actors.admin.email, "costs", []), (actors.member.email, "costs", [["101", 4]])):
+        result = test_client.get(root + "/draft/preview", headers=headers, params={"table": table, "member_email": email})
+        assert result.status_code == 200 and result.json()["data"] == expected

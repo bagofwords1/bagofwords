@@ -252,6 +252,8 @@ class MsFabricClient(DataSourceClient):
 
     def _validated_policy_catalog(self, policy):
         """Check the exact catalog objects and comparable key types before publishing a mapping."""
+        from app.data_sources.fabric_company_rls import PolicyMappingError, require_policy_columns
+
         expected = [rule.table for rule in policy.tables]
         if policy.grants_table:
             expected.append(policy.grants_table)
@@ -273,13 +275,11 @@ class MsFabricClient(DataSourceClient):
                 finally:
                     cursor.close()
             for rule in policy.tables:
-                if rule.columns is not None and set(rule.columns).difference(catalog[rule.table]):
-                    raise ValueError("Unknown projected column")
-                if rule.company_column not in catalog[rule.table]:
-                    raise ValueError("Invalid row policy column")
+                require_policy_columns(rule.table, catalog[rule.table], [rule.company_column, *(rule.columns or {})])
             if not any(not r.row_attribute for r in policy.tables):
                 return catalog
             grants = catalog[policy.grants_table]
+            require_policy_columns(policy.grants_table, grants, [policy.employee_column, policy.source_column, policy.company_column])
             identifier_types = {"tinyint", "smallint", "int", "bigint", "uniqueidentifier"}
             text_types = {"nvarchar", "varchar"}
             if (grants.get(policy.employee_column) not in (text_types | identifier_types)
@@ -289,6 +289,8 @@ class MsFabricClient(DataSourceClient):
                            for r in policy.tables if not r.row_attribute)):
                 raise ValueError("Incompatible grant schema")
             return catalog
+        except PolicyMappingError:
+            raise
         except Exception:
             raise ValueError("The configured base tables and grant columns could not be verified") from None
 
