@@ -1,7 +1,6 @@
 # Release Notes
 
 ## Version 0.0.639 (November 28, 2026)
-- Added agent sandboxes: containers on your own Linux servers where a report's agent runs code and saves the files it writes to the report (#1941) — off until `BOW_AGENT_SANDBOXES_ENABLED` is set, then set up in Settings → Sandbox
 - Added report and dashboard retention: reports and dashboards nobody used for N days are deleted for good every night, with their runs, queries and files (#1943) — Settings → AI settings → Data retention, off by default
 - Added a preview of the reader chat bubble on a draft dashboard when "Allow chat" is on (#1935)
 - Added Enterprise row and column access rules on live Fabric, PostgreSQL, SQL Server and Oracle connections and on accelerated custom queries, with a per-member preview (#1948) — activation is off until the `features.fabric_company_rls_activation` setting is on
