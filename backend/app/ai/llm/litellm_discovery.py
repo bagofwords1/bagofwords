@@ -1,0 +1,160 @@
+"""Read the models a LiteLLM proxy serves.
+
+Shapes follow LiteLLM 1.111.0. Every field is optional there, so a missing or
+malformed field is dropped and the model is still listed.
+"""
+import math
+import re
+from dataclasses import dataclass, replace
+from typing import Literal, Optional
+
+from app.ai.llm.reasoning import _capability_key
+
+KNOWN_EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
+MAX_DISCOVERED_MODELS = 2000
+MAX_MODEL_ID_LENGTH = 255
+_CHAT_MODES = ("chat", None)
+_VERSION_SUFFIX = re.compile(r"(-v\d+(:\d+)?|-\d{8})$")
+
+_MESSAGES = {
+    "unauthorized": "The LiteLLM proxy refused the API key.",
+    "unreachable": "The LiteLLM proxy could not be reached.",
+    "bad_response": "The LiteLLM proxy returned something that is not a model list.",
+}
+
+
+class LiteLLMDiscoveryError(Exception):
+    def __init__(self, code: Literal["unauthorized", "unreachable", "bad_response"]):
+        self.code = code
+        super().__init__(_MESSAGES[code])
+
+
+@dataclass(frozen=True)
+class DiscoveredModel:
+    model_id: str
+    providers: tuple[str, ...] = ()
+    underlying_model: Optional[str] = None
+    context_window_tokens: Optional[int] = None
+    max_output_tokens: Optional[int] = None
+    input_cost_per_million_tokens_usd: Optional[float] = None
+    output_cost_per_million_tokens_usd: Optional[float] = None
+    supports_vision: Optional[bool] = None
+    supports_reasoning: Optional[bool] = None
+    supported_reasoning_efforts: Optional[tuple[str, ...]] = None
+
+
+@dataclass(frozen=True)
+class DiscoveryResult:
+    source: Literal["model_group_info", "models"]
+    models: tuple[DiscoveredModel, ...]
+
+
+def _rows(payload: object) -> list:
+    data = payload.get("data") if isinstance(payload, dict) else None
+    if not isinstance(data, list):
+        raise LiteLLMDiscoveryError("bad_response")
+    return data
+
+
+def _model_id(value: object) -> Optional[str]:
+    if not isinstance(value, str):
+        return None
+    value = value.strip()
+    return value if value and len(value) <= MAX_MODEL_ID_LENGTH else None
+
+
+def _number(value: object) -> Optional[float]:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value) if math.isfinite(value) and value >= 0 else None
+
+
+def _tokens(value: object) -> Optional[int]:
+    number = _number(value)
+    return int(number) if number and number <= 2_147_483_647 else None
+
+
+def _flag(value: object) -> Optional[bool]:
+    return value if isinstance(value, bool) else None
+
+
+def _prices(row: dict) -> tuple[Optional[float], Optional[float]]:
+    per_token = (_number(row.get("input_cost_per_token")), _number(row.get("output_cost_per_token")))
+    if not any(per_token):
+        return None, None
+    return tuple(None if cost is None else round(cost * 1_000_000, 6) for cost in per_token)
+
+
+def _efforts(value: object) -> Optional[tuple[str, ...]]:
+    if not isinstance(value, list):
+        return None
+    listed = {str(e).lower() for e in value if isinstance(e, str)}
+    return tuple(e for e in KNOWN_EFFORTS if e in listed) or None
+
+
+def _unique_sorted(models: list[DiscoveredModel]) -> list[DiscoveredModel]:
+    first: dict[str, DiscoveredModel] = {}
+    for model in models:
+        first.setdefault(model.model_id, model)
+    return sorted(first.values(), key=lambda m: m.model_id)[:MAX_DISCOVERED_MODELS]
+
+
+def parse_model_group_info(payload: object) -> list[DiscoveredModel]:
+    """``GET /model_group/info``: one row per callable chat model, with its facts."""
+    models = []
+    for row in _rows(payload):
+        if not isinstance(row, dict) or row.get("mode") not in _CHAT_MODES:
+            continue
+        model_id = _model_id(row.get("model_group"))
+        if not model_id:
+            continue
+        providers = row.get("providers")
+        input_price, output_price = _prices(row)
+        models.append(DiscoveredModel(
+            model_id=model_id,
+            providers=tuple(p for p in providers if isinstance(p, str) and p) if isinstance(providers, list) else (),
+            context_window_tokens=_tokens(row.get("max_input_tokens")),
+            max_output_tokens=_tokens(row.get("max_output_tokens")),
+            input_cost_per_million_tokens_usd=input_price,
+            output_cost_per_million_tokens_usd=output_price,
+            supports_vision=_flag(row.get("supports_vision")),
+            supports_reasoning=_flag(row.get("supports_reasoning")),
+            supported_reasoning_efforts=_efforts(row.get("supported_reasoning_efforts")),
+        ))
+    return _unique_sorted(models)
+
+
+def _same_model_key(model: str) -> str:
+    return _VERSION_SUFFIX.sub("", _capability_key(model))
+
+
+def parse_underlying_models(payload: object) -> dict[str, Optional[str]]:
+    """``GET /model/info``: the model behind each name, when its deployments agree.
+
+    Reads ``model_name`` and ``litellm_params.model`` only.
+    """
+    deployments: dict[str, list[Optional[str]]] = {}
+    for row in _rows(payload):
+        if not isinstance(row, dict):
+            continue
+        name = _model_id(row.get("model_name"))
+        if not name:
+            continue
+        params = row.get("litellm_params")
+        model = params.get("model") if isinstance(params, dict) else None
+        deployments.setdefault(name, []).append(model.strip() if isinstance(model, str) and model.strip() else None)
+    underlying: dict[str, Optional[str]] = {}
+    for name, models in deployments.items():
+        agree = all(models) and len({_same_model_key(m) for m in models}) == 1
+        underlying[name] = models[0] if agree else None
+    return underlying
+
+
+def parse_models_list(payload: object) -> list[DiscoveredModel]:
+    """``GET /v1/models``: ids only."""
+    ids = (_model_id(row.get("id")) for row in _rows(payload) if isinstance(row, dict))
+    return _unique_sorted([DiscoveredModel(model_id=i) for i in ids if i])
+
+
+def with_underlying(models: list[DiscoveredModel], underlying: dict[str, Optional[str]]) -> list[DiscoveredModel]:
+    return [replace(m, underlying_model=underlying.get(m.model_id)) for m in models]
