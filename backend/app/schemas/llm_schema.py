@@ -28,6 +28,14 @@ class LLMProviderSchema(LLMProviderBase):
                     and not (isinstance(m, dict) and m.get("deleted_at"))]
         return value
 
+    @model_validator(mode="after")
+    def _reasoning_for_this_provider(self):
+        from app.ai.llm.reasoning import reasoning_info
+        for m in self.models:
+            if m.model_kind != "decision" and m.model_id:
+                m.reasoning = reasoning_info(m.model_id, m.config, self.provider_type)
+        return self
+
     @validator('config', pre=True)
     def parse_config(cls, value):
         if isinstance(value, str):
@@ -368,7 +376,8 @@ class LLMModelSchema(LLMModelBase):
             return self
         if self.reasoning is None and self.model_id:
             from app.ai.llm.reasoning import reasoning_info
-            self.reasoning = reasoning_info(self.model_id, self.config)
+            provider_type = getattr(getattr(self, "provider", None), "provider_type", None)
+            self.reasoning = reasoning_info(self.model_id, self.config, provider_type)
         return self
 
     class Config:

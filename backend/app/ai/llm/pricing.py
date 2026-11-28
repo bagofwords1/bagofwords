@@ -32,6 +32,8 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Optional
 
+from app.ai.llm.reasoning import OPENAI_WIRE_PROVIDER_TYPES
+
 # Model families. The name is the billing behavior, not the vendor: a Claude
 # model served by Bedrock is ANTHROPIC here because that is how its tokens price.
 ANTHROPIC = "anthropic"
@@ -204,7 +206,7 @@ def _anthropic_read_rate_override(model_id: Optional[str]) -> Optional[float]:
 # writes are already inside prompt_tokens. Every other provider serves Claude
 # through the native Messages client (anthropic, azure, vertex) or Converse
 # (bedrock), which report them beside it.
-_OPENAI_WIRE_PROVIDERS = ("openai", "custom")
+_OPENAI_WIRE_PROVIDERS = OPENAI_WIRE_PROVIDER_TYPES
 
 
 def rates_for(provider_type: Optional[str], model_id: Optional[str] = None) -> CacheRates:

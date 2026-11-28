@@ -2079,6 +2079,7 @@ class LLMService:
         if not model:
             raise HTTPException(status_code=404, detail="Model not found")
         _reject_decision_model(model, "reasoning settings")
+        provider_type = model.provider.provider_type
 
         cfg = dict(model.config or {})
         fields = update.model_fields_set
@@ -2136,7 +2137,7 @@ class LLMService:
             )
         except Exception:
             pass
-        return {"success": True, "reasoning": reasoning_info(model.model_id, cfg)}
+        return {"success": True, "reasoning": reasoning_info(model.model_id, cfg, provider_type)}
 
     async def test_reasoning(
         self,

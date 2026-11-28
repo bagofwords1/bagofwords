@@ -188,3 +188,53 @@ def test_scheduled_prompt_level_is_validated_and_normalized(test_client, cast):
     assert r.json()["prompt"]["reasoning_effort"] == "max"
     body["prompt"]["reasoning_effort"] = "ultra"
     assert test_client.post(f"/api/reports/{rid}/scheduled-prompts", json=body, headers=h).status_code == 422
+
+
+@pytest.fixture
+def gateway(test_client, bootstrap_admin):
+    admin = bootstrap_admin("gw")
+    t, org = admin["token"], admin["org_id"]
+    sfx = uuid.uuid4().hex[:6]
+    r = test_client.post("/api/llm/providers", json={
+        "name": f"gw-{sfx}", "provider_type": "custom",
+        "credentials": {"base_url": "https://gateway.example/v1", "api_key": "dummy"},
+        "models": [
+            {"model_id": "claude-sonnet-5-5", "name": "Claude via gateway", "is_custom": True, "is_enabled": True},
+            {"model_id": "gpt-5.5", "name": "GPT via gateway", "is_custom": True, "is_enabled": True},
+        ],
+    }, headers=_headers(t, org))
+    assert r.status_code == 200, r.json()
+    return {"token": t, "org_id": org, "provider_id": r.json()["id"]}
+
+
+def _gateway_models(test_client, gw):
+    rows = test_client.get("/api/llm/models", headers=_headers(gw["token"], gw["org_id"])).json()
+    return {m["model_id"]: m for m in rows if m["provider_id"] == gw["provider_id"]}
+
+
+@pytest.mark.e2e
+def test_gateway_claude_model_reports_no_levels_until_admin_picks_generic(test_client, gateway):
+    models = _gateway_models(test_client, gateway)
+    assert models["claude-sonnet-5-5"]["reasoning"]["supported"] is False
+    assert models["claude-sonnet-5-5"]["reasoning"]["wire_limited"] is True
+    assert models["gpt-5.5"]["reasoning"]["supported"] is True
+
+    r = _set_reasoning(test_client, gateway["token"], gateway["org_id"], models["claude-sonnet-5-5"]["id"],
+                       {"mode": "like", "like_model_id": "claude-opus-4-8"})
+    assert r.status_code == 200, r.json()
+    assert r.json()["reasoning"]["supported"] is False and r.json()["reasoning"]["wire_limited"] is True
+
+    r = _set_reasoning(test_client, gateway["token"], gateway["org_id"], models["claude-sonnet-5-5"]["id"], {"mode": "generic"})
+    assert r.status_code == 200, r.json()
+    assert r.json()["reasoning"]["supported"] is True
+    after = _gateway_models(test_client, gateway)["claude-sonnet-5-5"]["reasoning"]
+    assert after["supported"] is True and after["wire_limited"] is False
+
+
+@pytest.mark.e2e
+def test_provider_listing_and_model_listing_agree_on_levels(test_client, gateway):
+    by_model = _gateway_models(test_client, gateway)
+    providers = test_client.get("/api/llm/providers", headers=_headers(gateway["token"], gateway["org_id"])).json()
+    nested = {m["model_id"]: m for p in providers if p["id"] == gateway["provider_id"] for m in p["models"]}
+    for model_id, row in by_model.items():
+        assert nested[model_id]["reasoning"]["supported"] is row["reasoning"]["supported"]

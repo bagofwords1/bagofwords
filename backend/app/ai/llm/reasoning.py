@@ -278,10 +278,32 @@ def uses_thinking_budget(model_id: Optional[str]) -> bool:
     return key.startswith(_BUDGET_PREFIXES)
 
 
-def reasoning_info(model_id: Optional[str], config: Optional[dict] = None) -> dict:
+OPENAI_WIRE_PROVIDER_TYPES = ("openai", "custom")
+
+
+def _openai_wire_reasons(mode: str, like_id: Optional[str], model_id: Optional[str]) -> bool:
+    if mode == "off":
+        return False
+    if mode in ("generic", "custom"):
+        return True
+    return is_openai_reasoning_model((like_id if mode == "like" else None) or model_id)
+
+
+def wire_sends_effort(provider_type: Optional[str], model_id: Optional[str], config: Optional[dict]) -> bool:
+    """Whether the provider's client puts reasoning parameters on the request for this model."""
+    if (provider_type or "").strip().lower() not in OPENAI_WIRE_PROVIDER_TYPES:
+        return True
+    cfg = config if isinstance(config, dict) else {}
+    return _openai_wire_reasons(reasoning_mode(cfg), cfg.get("reasoning_model_id"), model_id)
+
+
+def reasoning_info(model_id: Optional[str], config: Optional[dict] = None, provider_type: Optional[str] = None) -> dict:
     """What the model picker and admin card need about a model's reasoning."""
     cfg = config if isinstance(config, dict) else {}
     efforts = model_efforts(model_id, cfg)
+    wire_limited = bool(efforts) and not wire_sends_effort(provider_type, model_id, cfg)
+    if wire_limited:
+        efforts = ()
     try:
         default = normalize_effort(cfg.get("reasoning_effort"))
     except ValueError:
@@ -294,6 +316,7 @@ def reasoning_info(model_id: Optional[str], config: Optional[dict] = None) -> di
         "levels": {lvl: clamp_effort(lvl, efforts) for lvl in USER_EFFORTS} if efforts else {},
         "default": default,
         "params": reasoning_params(cfg),
+        "wire_limited": wire_limited,
     }
 
 
@@ -331,12 +354,8 @@ def capability_model(client, model_id: Optional[str]) -> Optional[str]:
 
 def client_reasons(client, model_id: Optional[str]) -> bool:
     """Whether an OpenAI-shaped client should send reasoning params for this model."""
-    mode, like_id, params = _client_cfg(client)
-    if mode == "off":
-        return False
-    if mode in ("generic", "custom"):
-        return True
-    return is_openai_reasoning_model((like_id if mode == "like" else None) or model_id)
+    mode, like_id, _ = _client_cfg(client)
+    return _openai_wire_reasons(mode, like_id, model_id)
 
 
 def raw_params_for(client, requested: Optional[str], sent: Optional[str]) -> dict:
