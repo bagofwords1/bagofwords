@@ -3,16 +3,23 @@
 Shapes follow LiteLLM 1.111.0. Every field is optional there, so a missing or
 malformed field is dropped and the model is still listed.
 """
+import json
 import math
 import re
 from dataclasses import dataclass, replace
 from typing import Literal, Optional
+from urllib.parse import urlsplit, urlunsplit
+
+import httpx
 
 from app.ai.llm.reasoning import _capability_key
+from app.core.url_safety import UnsafeURLError, check_admin_url
 
 KNOWN_EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
 MAX_DISCOVERED_MODELS = 2000
 MAX_MODEL_ID_LENGTH = 255
+DISCOVERY_TIMEOUT_SECONDS = 15.0
+MAX_DISCOVERY_BYTES = 5_000_000
 _CHAT_MODES = ("chat", None)
 _VERSION_SUFFIX = re.compile(r"(-v\d+(:\d+)?|-\d{8})$")
 
@@ -158,3 +165,84 @@ def parse_models_list(payload: object) -> list[DiscoveredModel]:
 
 def with_underlying(models: list[DiscoveredModel], underlying: dict[str, Optional[str]]) -> list[DiscoveredModel]:
     return [replace(m, underlying_model=underlying.get(m.model_id)) for m in models]
+
+
+def proxy_root(base_url: str) -> str:
+    """The proxy's own root: ``base_url`` without a trailing slash or a trailing ``/v1``."""
+    parts = urlsplit(base_url.strip())
+    path = parts.path.rstrip("/")
+    if path.endswith("/v1"):
+        path = path[:-3]
+    return urlunsplit((parts.scheme, parts.netloc, path, "", ""))
+
+
+def _build_transport(verify_ssl: bool) -> httpx.AsyncBaseTransport:
+    from app.core.egress import AsyncPinnedTransport, Policy
+    from app.core.tls import shared_ssl_context
+
+    return AsyncPinnedTransport(Policy.ADMIN, verify=shared_ssl_context() if verify_ssl else False)
+
+
+_UNREADABLE = object()
+_REFUSED = (401, 403)
+
+
+async def _get(client: httpx.AsyncClient, url: str) -> tuple[int, object]:
+    async with client.stream("GET", url) as response:
+        if response.status_code != 200:
+            return response.status_code, _UNREADABLE
+        body = bytearray()
+        async for chunk in response.aiter_bytes():
+            body += chunk
+            if len(body) > MAX_DISCOVERY_BYTES:
+                raise LiteLLMDiscoveryError("bad_response")
+    try:
+        return 200, json.loads(body)
+    except ValueError:
+        return 200, _UNREADABLE
+
+
+async def _underlying(client: httpx.AsyncClient, root: str) -> dict[str, Optional[str]]:
+    try:
+        status, payload = await _get(client, f"{root}/model/info")
+        return parse_underlying_models(payload) if status == 200 else {}
+    except (LiteLLMDiscoveryError, httpx.HTTPError):
+        return {}
+
+
+async def _read(client: httpx.AsyncClient, root: str) -> DiscoveryResult:
+    status, payload = await _get(client, f"{root}/model_group/info")
+    if status in _REFUSED:
+        raise LiteLLMDiscoveryError("unauthorized")
+    if status == 200:
+        try:
+            models = parse_model_group_info(payload)
+        except LiteLLMDiscoveryError:
+            models = None
+        if models is not None:
+            return DiscoveryResult("model_group_info", tuple(with_underlying(models, await _underlying(client, root))))
+    status, payload = await _get(client, f"{root}/v1/models")
+    if status in _REFUSED:
+        raise LiteLLMDiscoveryError("unauthorized")
+    if status != 200:
+        raise LiteLLMDiscoveryError("bad_response")
+    return DiscoveryResult("models", tuple(parse_models_list(payload)))
+
+
+async def discover(base_url: str, api_key: Optional[str], *, verify_ssl: bool = True,
+                   headers: Optional[dict[str, str]] = None) -> DiscoveryResult:
+    """List the proxy's chat models: ``/model_group/info`` (+ ``/model/info``), else ``/v1/models``.
+
+    Failures carry a code and a fixed sentence, never the URL, the key or the proxy's reply.
+    """
+    check_admin_url(base_url)
+    request_headers = httpx.Headers({"Authorization": f"Bearer {api_key}"} if api_key else {})
+    request_headers.update(headers or {})
+    try:
+        async with httpx.AsyncClient(transport=_build_transport(verify_ssl), headers=request_headers,
+                                     timeout=DISCOVERY_TIMEOUT_SECONDS) as client:
+            return await _read(client, proxy_root(base_url))
+    except UnsafeURLError:
+        raise
+    except httpx.HTTPError:
+        raise LiteLLMDiscoveryError("unreachable") from None
