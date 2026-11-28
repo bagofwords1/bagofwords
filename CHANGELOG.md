@@ -1,5 +1,10 @@
 # Release Notes
 
+## Version 0.0.639 (November 28, 2026)
+- Added LiteLLM as an LLM provider: pick from the models your proxy serves, each with its context window, price and reasoning effort
+- Added automatic sync for LiteLLM providers — "Sync automatically" on the provider, with optional adding of new models and removing of models that left the proxy
+- Fixed the effort picker offering levels on a Custom (OpenAI-compatible) provider for models that never received them
+
 ## Version 0.0.638 (November 25, 2026)
 - Added a Microsoft Learn connector for searching and reading Microsoft and Azure documentation, with no sign-in needed (#1929)
 - Added Rewind to report chat: remove a prompt and everything after it from the chat and the agent's context, then edit and resend it (#1913)
