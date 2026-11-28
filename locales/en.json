@@ -4574,6 +4574,7 @@
         "likePlaceholder": "e.g. gpt-6-luna",
         "defaultLevel": "Default level",
         "unsupported": "Effort does not apply to this model",
+        "wireLimited": "This provider speaks the OpenAI API, so it only sends effort for OpenAI reasoning models. For another model behind a gateway, choose Generic or Custom request fields.",
         "savedSettings": "saved settings",
         "rawTitle": "Raw request fields per level (advanced)",
         "rawHelp": "JSON merged into the provider request when that level is used. Keys already in the request are merged; others are passed through as-is.",

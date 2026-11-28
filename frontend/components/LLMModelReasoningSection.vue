@@ -54,6 +54,7 @@
                     <span v-if="i" class="mx-1 text-gray-300">·</span>{{ $t(`prompt.effort.levels.${lvl}`) }} → <code class="text-gray-700 dark:text-gray-300">{{ reasoning.levels?.[lvl] || '—' }}</code>
                 </span>
             </template>
+            <span v-else-if="reasoning?.wire_limited" data-testid="card-reasoning-wire-limited">{{ $t('settings.llms.reasoning.wireLimited') }}</span>
             <span v-else>{{ $t('settings.llms.reasoning.unsupported') }}</span>
             <span v-if="isDirty" class="ms-1 italic">({{ $t('settings.llms.reasoning.savedSettings') }})</span>
         </div>

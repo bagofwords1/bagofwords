@@ -3970,6 +3970,7 @@
         "likePlaceholder": "es. gpt-6-luna",
         "defaultLevel": "Livello predefinito",
         "unsupported": "L'impegno non si applica a questo modello",
+        "wireLimited": "Questo provider usa l'API OpenAI, quindi invia l'impegno solo per i modelli di ragionamento OpenAI. Per un altro modello dietro un gateway, scegli «Generico (reasoning_effort)» o «Solo campi di richiesta personalizzati».",
         "savedSettings": "impostazioni salvate",
         "rawTitle": "Campi di richiesta grezzi per livello (avanzato)",
         "rawHelp": "JSON unito alla richiesta al provider quando si usa quel livello. Le chiavi esistenti vengono unite; le altre sono inoltrate così come sono.",

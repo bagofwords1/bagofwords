@@ -3970,6 +3970,7 @@
         "likePlaceholder": "z. B. gpt-6-luna",
         "defaultLevel": "Standardstufe",
         "unsupported": "Aufwand gilt für dieses Modell nicht",
+        "wireLimited": "Dieser Anbieter spricht die OpenAI-API und sendet den Aufwand daher nur für OpenAI-Reasoning-Modelle. Für ein anderes Modell hinter einem Gateway „Generisch (reasoning_effort)“ oder „Nur eigene Anfragefelder“ wählen.",
         "savedSettings": "gespeicherte Einstellungen",
         "rawTitle": "Rohe Anfragefelder pro Stufe (erweitert)",
         "rawHelp": "JSON, das bei dieser Stufe in die Anfrage an den Anbieter eingefügt wird. Vorhandene Schlüssel werden zusammengeführt, andere unverändert übergeben.",

@@ -4473,6 +4473,7 @@
         "likePlaceholder": "p. ej. gpt-6-luna",
         "defaultLevel": "Nivel predeterminado",
         "unsupported": "El esfuerzo no se aplica a este modelo",
+        "wireLimited": "Este proveedor usa la API de OpenAI, así que solo envía el esfuerzo para los modelos de razonamiento de OpenAI. Para otro modelo detrás de una pasarela, elige «Genérico (reasoning_effort)» o «Solo campos personalizados».",
         "savedSettings": "configuración guardada",
         "rawTitle": "Campos de solicitud por nivel (avanzado)",
         "rawHelp": "JSON que se combina con la solicitud al proveedor cuando se usa ese nivel. Las claves existentes se combinan; las demás se envían tal cual.",

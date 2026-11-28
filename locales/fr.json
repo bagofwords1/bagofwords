@@ -3970,6 +3970,7 @@
         "likePlaceholder": "ex. gpt-6-luna",
         "defaultLevel": "Niveau par défaut",
         "unsupported": "L'effort ne s'applique pas à ce modèle",
+        "wireLimited": "Ce fournisseur utilise l'API OpenAI et n'envoie donc l'effort que pour les modèles de raisonnement OpenAI. Pour un autre modèle derrière une passerelle, choisissez « Générique (reasoning_effort) » ou « Champs de requête personnalisés uniquement ».",
         "savedSettings": "paramètres enregistrés",
         "rawTitle": "Champs de requête bruts par niveau (avancé)",
         "rawHelp": "JSON fusionné dans la requête au fournisseur quand ce niveau est utilisé. Les clés existantes sont fusionnées ; les autres sont transmises telles quelles.",

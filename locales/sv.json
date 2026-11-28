@@ -3970,6 +3970,7 @@
         "likePlaceholder": "t.ex. gpt-6-luna",
         "defaultLevel": "Standardnivå",
         "unsupported": "Ansträngning gäller inte den här modellen",
+        "wireLimited": "Den här leverantören använder OpenAI:s API och skickar därför bara ansträngning för OpenAI:s resonemangsmodeller. För en annan modell bakom en gateway väljer du ”Generisk (reasoning_effort)” eller ”Endast egna begärandefält”.",
         "savedSettings": "sparade inställningar",
         "rawTitle": "Råa begärandefält per nivå (avancerat)",
         "rawHelp": "JSON som slås ihop med begäran till leverantören när nivån används. Befintliga nycklar slås ihop; övriga skickas som de är.",
