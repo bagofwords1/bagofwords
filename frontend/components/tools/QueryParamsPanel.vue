@@ -39,7 +39,17 @@
       </div>
       <input v-model="spec.label" placeholder="label (control caption)" class="w-full px-2 py-1 text-xs border rounded" />
       <template v-if="spec.source === 'input'">
-        <input v-model="spec.default" placeholder="default (empty = All)" class="w-full px-2 py-1 text-xs border rounded" data-testid="param-default" />
+        <!-- date_range values are {from, to}: two date inputs, never a text
+             box (which would show and save "[object Object]"). -->
+        <div v-if="spec.type === 'date_range'" class="flex flex-wrap items-center gap-1">
+          <span class="w-full text-2xs text-ink-muted">default (empty = All)</span>
+          <input type="date" :value="dateInputValue(spec.default?.from)" class="flex-1 min-w-0 px-2 py-1 text-xs border rounded" data-testid="param-default-from"
+            @input="spec.default = dateRangeToSend(withDateRangeBound(spec.default, 'from', ($event.target as HTMLInputElement).value))" />
+          <span class="text-2xs text-ink-muted">–</span>
+          <input type="date" :value="dateInputValue(spec.default?.to)" class="flex-1 min-w-0 px-2 py-1 text-xs border rounded" data-testid="param-default-to"
+            @input="spec.default = dateRangeToSend(withDateRangeBound(spec.default, 'to', ($event.target as HTMLInputElement).value))" />
+        </div>
+        <input v-else v-model="spec.default" placeholder="default (empty = All)" class="w-full px-2 py-1 text-xs border rounded" data-testid="param-default" />
         <!-- Control choices: a static list, or another query as the filter
              space (e.g. 'Genres' feeding the genre control) — choices then
              never self-narrow. -->
@@ -94,9 +104,17 @@
          default, or NULL when there is none. -->
     <div v-if="editable.length" class="border-t pt-2 space-y-1.5">
       <div class="text-xs font-medium text-gray-700 dark:text-gray-300">Test values</div>
-      <div v-for="spec in editable" :key="spec.name" class="flex items-center gap-1.5">
+      <div v-for="spec in editable" :key="spec.name" class="flex flex-wrap items-center gap-1.5">
         <span class="text-2xs text-ink-muted font-mono w-24 truncate">{{ spec.name }}=</span>
-        <input v-model="testValues[spec.name]" :placeholder="testValuePlaceholder(code, spec)"
+        <!-- own full-width line: two date inputs don't fit beside the name -->
+        <div v-if="spec.type === 'date_range'" class="w-full flex items-center gap-1">
+          <input type="date" :value="dateInputValue(testValues[spec.name]?.from)" class="flex-1 min-w-0 px-2 py-1 text-xs border rounded" :data-testid="`param-value-${spec.name}-from`"
+            @input="testValues[spec.name] = withDateRangeBound(testValues[spec.name], 'from', ($event.target as HTMLInputElement).value)" />
+          <span class="text-2xs text-ink-muted">–</span>
+          <input type="date" :value="dateInputValue(testValues[spec.name]?.to)" class="flex-1 min-w-0 px-2 py-1 text-xs border rounded" :data-testid="`param-value-${spec.name}-to`"
+            @input="testValues[spec.name] = withDateRangeBound(testValues[spec.name], 'to', ($event.target as HTMLInputElement).value)" />
+        </div>
+        <input v-else v-model="testValues[spec.name]" :placeholder="testValuePlaceholder(code, spec)"
           class="flex-1 min-w-0 px-2 py-1 text-xs border rounded" :data-testid="`param-value-${spec.name}`" />
       </div>
       <button class="px-3 py-1.5 text-xs rounded border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 flex items-center" :disabled="running" data-testid="param-preview-run" @click="$emit('run')">
@@ -127,6 +145,7 @@
 import { computed } from 'vue'
 import {
   PARAM_TYPES, newParamSpec, editableParamSpecs, parseParamOptions, testValuePlaceholder,
+  dateInputValue, withDateRangeBound, dateRangeToSend,
   type ParamSpecDraft,
 } from '~/composables/useQueryParams'
 
