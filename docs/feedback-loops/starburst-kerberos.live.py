@@ -124,7 +124,8 @@ def error_of(fn) -> str:
 
 def main() -> None:
     subprocess.check_call([sys.executable, COORDINATOR, "--state", STATE, "init"], stdout=subprocess.DEVNULL)
-    ca = open(os.path.join(STATE, "ca.pem")).read()
+    with open(os.path.join(STATE, "ca.pem")) as fh:
+        ca = fh.read()
     # A deployment-wide CA bundle (as behind a corporate proxy) must not
     # override the CA pasted on the connection.
     os.environ.setdefault("REQUESTS_CA_BUNDLE", "/etc/ssl/certs/ca-certificates.crt")

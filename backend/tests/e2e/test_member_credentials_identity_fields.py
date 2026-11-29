@@ -32,7 +32,8 @@ from app.models.organization import Organization
 from app.models.user import User
 from app.models.user_data_source_credentials import UserDataSourceCredentials
 from app.schemas.user_data_source_credentials_schema import (
-    UserDataSourceCredentialsCreate, UserDataSourceCredentialsUpdate,
+    UserDataSourceCredentialsCreate,
+    UserDataSourceCredentialsUpdate,
 )
 from app.services.connection_service import ConnectionService
 from app.services.data_source_service import DataSourceService

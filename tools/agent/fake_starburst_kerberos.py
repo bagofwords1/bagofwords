@@ -39,12 +39,10 @@ import os
 import re
 import secrets
 import ssl
-import sys
 import threading
 import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-
 
 
 def _load_fake_realm():
@@ -106,7 +104,7 @@ def write_certificates(state: str, hosts: list[str]) -> None:
     from cryptography.hazmat.primitives.asymmetric import rsa
     from cryptography.x509.oid import NameOID
 
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
 
     def key():
         return rsa.generate_private_key(public_exponent=65537, key_size=2048)

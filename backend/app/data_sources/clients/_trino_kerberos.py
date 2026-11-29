@@ -21,7 +21,8 @@ from __future__ import annotations
 
 import threading
 import time
-from typing import Any, Callable, Optional, Tuple
+from collections.abc import Callable
+from typing import Any
 from urllib.parse import urlsplit
 
 from requests.auth import AuthBase
@@ -66,7 +67,7 @@ class TrinoKerberosAuthentication(Authentication):
         *,
         identity: str,
         service_name: str = "HTTP",
-        hostname_override: Optional[str] = None,
+        hostname_override: str | None = None,
     ):
         self._credentials = credentials
         self.identity = identity
@@ -108,7 +109,7 @@ class TrinoKerberosAuthentication(Authentication):
         with self._lock:
             self._creds, self._renew_at = None, 0.0
 
-    def principal(self) -> Optional[str]:
+    def principal(self) -> str | None:
         """The client principal the current credential belongs to."""
         name = getattr(self.credentials(), "name", None)
         return str(name) if name is not None else None
@@ -147,7 +148,7 @@ class TrinoKerberosAuthentication(Authentication):
         http_session.auth = _SpnegoPerRequest(self)
         return http_session
 
-    def get_exceptions(self) -> Tuple[Any, ...]:
+    def get_exceptions(self) -> tuple[Any, ...]:
         # Nothing here is worth the driver's blind retry: a refused password
         # must not be sent again, and a missing ticket will not appear.
         return ()
