@@ -1647,6 +1647,83 @@ class TrinoTokenCredentials(BaseModel):
     user: str = Field("", title="User", description="Optional session user the token acts as; leave blank to use the token's identity", json_schema_extra={"ui:type": "string"})
 
 
+class TrinoKerberosPasswordCredentials(BaseModel):
+    """Kerberos sign-in with a typed principal and password.
+
+    The ticket is acquired from the password on the BOW server and presented
+    to the coordinator over SPNEGO. Works for a shared service account and for
+    each person's own login; needs only a krb5.conf on the BOW server.
+    """
+    kerberos_principal: str = Field(
+        ...,
+        title="Kerberos principal",
+        description="The account to sign in as, with its realm, for example alice@CORP.EXAMPLE.COM",
+        json_schema_extra={"ui:type": "string"},
+    )
+    kerberos_password: str = Field(
+        ...,
+        title="Password",
+        description="The account's domain password. If it is changed or expires, enter the new one here",
+        json_schema_extra={"ui:type": "password"},
+    )
+
+    @field_validator("kerberos_principal")
+    @classmethod
+    def _full_principal(cls, value: str) -> str:
+        value = (value or "").strip()
+        name, _, realm = value.rpartition("@")
+        if not name or not realm or any(c.isspace() for c in value):
+            raise ValueError("Enter the full principal with its realm, for example alice@CORP.EXAMPLE.COM")
+        return value
+
+    @field_validator("kerberos_password")
+    @classmethod
+    def _password_present(cls, value: str) -> str:
+        if not value:
+            raise ValueError("A password is required")
+        return value
+
+
+class TrinoKerberosCredentials(BaseModel):
+    """BOW's own Kerberos identity (keytab or default credential cache), as
+    for SQL Server. Needs krb5.conf and a keytab on the BOW server."""
+    use_kerberos: bool = Field(
+        True,
+        title="Use Kerberos",
+        description="Sign in with the BOW server's Kerberos identity. Needs krb5 on the BOW server (keytab + krb5.conf).",
+        json_schema_extra={"ui:type": "boolean"},
+    )
+    kerberos_principal: Optional[str] = Field(
+        None,
+        title="Service principal (optional)",
+        description="Client principal to sign in as, e.g. svc-bow@CORP.EXAMPLE.COM. Needs a matching keytab entry. Leave blank for the default credential cache.",
+        json_schema_extra={"ui:type": "string"},
+    )
+
+    @model_validator(mode="after")
+    def _kerberos_stays_on(self) -> "TrinoKerberosCredentials":
+        if not self.use_kerberos:
+            raise ValueError("Kerberos must remain enabled for this authentication method.")
+        return self
+
+
+class TrinoKerberosDelegatedCredentials(BaseModel):
+    """Per-user Kerberos SSO via constrained delegation (S4U2Self + S4U2Proxy),
+    the same flow as SQL Server's. No secret is stored for the user."""
+    use_kerberos: bool = Field(
+        True,
+        title="Use Kerberos SSO",
+        description="Queries run under your own Active Directory identity via Kerberos Constrained Delegation.",
+        json_schema_extra={"ui:type": "boolean"},
+    )
+
+    @model_validator(mode="after")
+    def _kerberos_stays_on(self) -> "TrinoKerberosDelegatedCredentials":
+        if not self.use_kerberos:
+            raise ValueError("Kerberos must remain enabled for this authentication method.")
+        return self
+
+
 class TrinoConfig(BaseModel):
     host: str = Field(..., title="Host", description="Coordinator hostname, without http:// (Starburst Galaxy: <account>-<cluster>.trino.galaxy.starburst.io)", json_schema_extra={"ui:type": "string"})
     port: int = Field(8080, ge=1, le=65535, title="Port", description="8080 for plain HTTP, 8443 for a TLS-enabled Starburst Enterprise coordinator, 443 for Starburst Galaxy", json_schema_extra={"ui:type": "number"})
@@ -1688,6 +1765,28 @@ class TrinoConfig(BaseModel):
         description="Optional IANA timezone for the session (for example Europe/Berlin); relative dates such as current_date are computed in it. Blank uses the cluster default",
         json_schema_extra={"ui:type": "string"},
     )
+    kerberos_service_name: Optional[str] = Field(
+        None,
+        title="Kerberos service name",
+        description="Only for Kerberos authentication: the service part of the coordinator's principal. Blank uses HTTP (the coordinator's http-server.authentication.krb5.service-name)",
+        json_schema_extra={"ui:type": "string"},
+    )
+    kerberos_hostname_override: Optional[str] = Field(
+        None,
+        title="Kerberos hostname override",
+        description="Only for Kerberos authentication: the host name in the coordinator's principal, when Host is an alias or a load balancer and the principal is registered for another name. Blank uses Host",
+        json_schema_extra={"ui:type": "string"},
+    )
+
+    @field_validator("kerberos_service_name", "kerberos_hostname_override")
+    @classmethod
+    def _principal_part(cls, value: Optional[str]) -> Optional[str]:
+        value = (value or "").strip()
+        if not value:
+            return None
+        if any(c.isspace() or c in "@/" for c in value):
+            raise ValueError("Enter a single name, without spaces, @ or /")
+        return value
 
 
 class StarburstConfig(TrinoConfig):
@@ -5621,6 +5720,10 @@ __all__ = [
     "SQLCredentials",
     "PrestoCredentials",
     "TrinoCredentials",
+    "TrinoTokenCredentials",
+    "TrinoKerberosPasswordCredentials",
+    "TrinoKerberosCredentials",
+    "TrinoKerberosDelegatedCredentials",
     "GoogleAnalyticsCredentials",
     "GCPCredentials",
     "AWSCostCredentials",

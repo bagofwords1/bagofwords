@@ -383,7 +383,7 @@ class TestRegistry:
         for props in (trino, sb):
             assert {"catalog", "schema", "additional_catalogs", "role", "verify_ssl", "ca_certificate", "timezone"} <= set(props)
         for t in ("trino", "starburst"):
-            assert set(get_entry(t).credentials_auth.by_auth) == {"userpass", "token"}
+            assert {"userpass", "token"} <= set(get_entry(t).credentials_auth.by_auth)
         assert get_entry("starburst").setup_guide
 
     def test_presto_entry_is_the_same_client_family(self):

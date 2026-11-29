@@ -346,6 +346,41 @@ async def is_admin_or_owner(db: AsyncSession, connection: Connection, user) -> b
 
 KERBEROS_SSO_MODE = "kerberos_delegated"
 
+# Connectors with a Kerberos identity the server can lend (its own keytab, or
+# a user it acts for). Their clients take `use_kerberos` / `kerberos_impersonate`
+# as plain constructor arguments, so what a member's saved row contributes must
+# be exactly the fields of the sign-in method the member chose — never a field
+# that selects the server's identity or names somebody else's.
+_STRICT_MEMBER_ROW_TYPES = {"mssql", "neo4j", "trino", "starburst"}
+
+
+def member_row_credentials(connection: Connection, row) -> dict:
+    """A member's saved credential row as the client may receive it.
+
+    For the Kerberos-capable connectors the stored payload is re-validated
+    against the row's own sign-in method and reduced to that method's fields.
+    A row is written by its member (save, edit), so anything else in it — a
+    `kerberos_impersonate` naming another user, a `use_kerberos` that would
+    borrow the service keytab — is dropped here, at the one place every
+    resolver reads a row. The Kerberos SSO marker carries no credential at
+    all: delegation is derived from the verified directory identity, so a
+    marker reaching this point (SSO no longer offered) is refused.
+    """
+    from fastapi import HTTPException
+
+    credentials = row.decrypt_credentials() or {}
+    if (connection.type or "").lower() not in _STRICT_MEMBER_ROW_TYPES:
+        return credentials
+    from app.schemas.data_source_registry import get_entry
+
+    variant = get_entry(connection.type).credentials_auth.by_auth.get(row.auth_mode)
+    if variant is None or "user" not in (variant.scopes or []) or row.auth_mode == KERBEROS_SSO_MODE:
+        raise HTTPException(status_code=403, detail="User authentication mode rejected")
+    try:
+        return variant.schema(**credentials).model_dump()
+    except ValueError:
+        raise HTTPException(status_code=403, detail="Saved user credentials are not valid for this authentication mode")
+
 
 def supports_user_kerberos_sso(connection: Connection) -> bool:
     """True if members authenticate to this connection via Kerberos delegation."""
