@@ -4521,10 +4521,6 @@
           "name": "Allow sub-agent model override",
           "description": "Let the agent pick a different model for one sub-agent when the user asked for it or an instruction names one. The pick is validated against the models the asking user may use."
         },
-        "sub_agent_allow_create_data": {
-          "name": "Sub-agents may create queries",
-          "description": "Let sub-agents create tracked queries (create_data) whose ids come back as evidence the agent can chart and cite. Off = research-only sub-agents."
-        },
         "enable_sandbox_web_fetch": {
           "name": "Web fetch in code",
           "description": "Give generated code an `http` client that fetches public URLs in bulk. Pages are read by the code, not by the model, so scraping many pages costs no extra tokens. Separate from Web Fetch, which lets the agent itself read a page."

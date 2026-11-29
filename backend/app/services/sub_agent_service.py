@@ -92,7 +92,6 @@ def sub_agent_limits(settings) -> Dict[str, Any]:
         "max_per_wave": _clamp(_cfg(settings, "sub_agent_max_per_wave", 5), 1, 10, 5),
         "model": str(_cfg(settings, "sub_agent_model", "auto") or "auto").strip(),
         "allow_model_override": bool(_cfg(settings, "sub_agent_allow_model_override", True)),
-        "allow_create_data": bool(_cfg(settings, "sub_agent_allow_create_data", False)),
     }
 
 

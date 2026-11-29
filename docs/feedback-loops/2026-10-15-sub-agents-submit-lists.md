@@ -4,6 +4,8 @@
 **Claude Haiku 5.5**: the parent delegated, a `validate` child wrote three rows into the parent's list
 through `submit_top_customers`, and finished with the saved count.
 
+**Current behavior.** Both profiles now share data tools. The [shared data tools regression check](sub-agent-data-tools.md) supersedes the original flag-dependent expectations below.
+
 Before this change a child could never write into an Agent List: `submit_list` sat in
 `BLOCKED_IN_SUB_AGENTS`, so every `submit_<slug>` call was rewritten to the gateway and refused at
 dispatch ("not available to a sub-agent"). Worse, the child's catalog still advertised the
