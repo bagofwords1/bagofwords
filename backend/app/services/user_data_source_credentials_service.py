@@ -63,6 +63,28 @@ class UserDataSourceCredentialsService:
             raise HTTPException(status_code=400, detail="Authentication mode not permitted by data source policy")
         return variant
 
+    @staticmethod
+    def _require_kerberos_sso(delegated_credentials) -> None:
+        """Kerberos SSO is something the connection offers, not something a
+        member can opt into: without it there is no identity to delegate, and
+        saving the mode would leave a credential row that resolves to nothing."""
+        if not delegated_credentials:
+            raise HTTPException(status_code=400, detail="Kerberos SSO is not enabled for this connection")
+
+    def _storable_member_credentials(self, ds_type, connection, user, auth_mode, validated, raw) -> dict:
+        """What an edit may store, by the same rules as a first save: for the
+        Kerberos-capable connectors only the chosen method's own fields (an
+        edit must not be a way to add `kerberos_impersonate`), and for
+        Kerberos SSO the server-derived identity, never the member's payload."""
+        if auth_mode == "kerberos_delegated":
+            from app.services.connection_service import ConnectionService
+            derived = ConnectionService._kerberos_delegated_credentials(connection, user, None)
+            self._require_kerberos_sso(derived)
+            return derived
+        if (ds_type or "").lower() in ("mssql", "neo4j", "trino", "starburst"):
+            return validated.model_dump()
+        return raw or {}
+
     async def get_primary_active_row(self, db: AsyncSession, data_source: DataSource, user: User) -> Optional[UserDataSourceCredentials]:
         stmt = (
             select(UserDataSourceCredentials)
@@ -258,7 +280,7 @@ class UserDataSourceCredentialsService:
         # toggle (service account vs self) — handled in one place.
         from app.services.connection_identity import (
             supports_user_token, build_token_identity_status,
-            supports_user_kerberos_sso, build_kerberos_sso_status,
+            supports_user_kerberos_sso, build_kerberos_sso_status, KERBEROS_SSO_MODE,
         )
         if supports_user_token(connection):
             return await build_token_identity_status(
@@ -270,10 +292,20 @@ class UserDataSourceCredentialsService:
         # principal (login UPN or an explicit override), so a resolvable UPN is
         # itself "user" access. This is what lets their per-user overlay build.
         if supports_user_kerberos_sso(connection):
-            return await build_kerberos_sso_status(
-                db, connection, user, get_cached_status(), get_last_checked_at(),
-                cred_index=cred_index,
-            )
+            # A member who saved a login of their own (where the connection
+            # also allows one) runs as that login, not through delegation:
+            # report the saved credential below instead.
+            own = None
+            if data_source:
+                own = (
+                    cred_index.data_source_row(data_source.id) if cred_index is not None
+                    else await self.get_primary_active_row(db, data_source, user)
+                )
+            if own is None or own.auth_mode == KERBEROS_SSO_MODE:
+                return await build_kerberos_sso_status(
+                    db, connection, user, get_cached_status(), get_last_checked_at(),
+                    cred_index=cred_index,
+                )
 
         # For user_required, check if user has credentials
         # First check data-source-level credentials, then connection-level credentials (OAuth)
@@ -365,7 +397,7 @@ class UserDataSourceCredentialsService:
             validated = schema_cls(**(payload.credentials or {}))
             # KMS: only the validated fields reach the client, so a member's
             # extra keys cannot override the connection's config (e.g. base_url).
-            if ds_type.lower() in ("mssql", "neo4j", "kms_lighthouse", "confluence_dc", "jira_dc"):
+            if ds_type.lower() in ("mssql", "neo4j", "trino", "starburst", "kms_lighthouse", "confluence_dc", "jira_dc"):
                 payload.credentials = validated.model_dump()
         except Exception as e:
             if ds_type == "kms_lighthouse":
@@ -386,6 +418,7 @@ class UserDataSourceCredentialsService:
         if payload.auth_mode == "kerberos_delegated":
             from app.services.connection_service import ConnectionService
             creds = ConnectionService._kerberos_delegated_credentials(connection, user, None)
+            self._require_kerberos_sso(creds)
         ClientClass = resolve_client_class(ds_type)
         params = merge_client_credentials(config, creds)
         # Strip meta keys
@@ -429,7 +462,7 @@ class UserDataSourceCredentialsService:
         schema_cls = variant.schema
         try:
             validated = schema_cls(**(payload.credentials or {}))
-            if ds_type.lower() in ("mssql", "neo4j"):
+            if ds_type.lower() in ("mssql", "neo4j", "trino", "starburst"):
                 payload.credentials = validated.model_dump()
         except Exception as e:
             raise HTTPException(status_code=422, detail=credentials_error_detail(e))
@@ -439,6 +472,7 @@ class UserDataSourceCredentialsService:
         if payload.auth_mode == "kerberos_delegated":
             from app.services.connection_service import ConnectionService
             payload.credentials = ConnectionService._kerberos_delegated_credentials(connection, user, None)
+            self._require_kerberos_sso(payload.credentials)
 
         # Find existing (active) row
         stmt = (
@@ -528,11 +562,11 @@ class UserDataSourceCredentialsService:
             # Validate new credentials
             schema_cls = variant.schema
             try:
-                schema_cls(**(payload.credentials or {}))
+                validated = schema_cls(**(payload.credentials or {}))
             except Exception as e:
                 raise HTTPException(status_code=422, detail=credentials_error_detail(e))
             row.auth_mode = payload.auth_mode
-            row.encrypt_credentials(payload.credentials or {})
+            row.encrypt_credentials(self._storable_member_credentials(ds_type, connection, user, payload.auth_mode, validated, payload.credentials))
 
         if payload.credentials and not payload.auth_mode:
             # Validate against current auth_mode
@@ -542,10 +576,10 @@ class UserDataSourceCredentialsService:
             if schema_cls is None:
                 raise HTTPException(status_code=400, detail="Cannot validate credentials for current auth_mode")
             try:
-                schema_cls(**payload.credentials)
+                validated = schema_cls(**payload.credentials)
             except Exception as e:
                 raise HTTPException(status_code=422, detail=credentials_error_detail(e))
-            row.encrypt_credentials(payload.credentials)
+            row.encrypt_credentials(self._storable_member_credentials(ds_type, connection, user, row.auth_mode, validated, payload.credentials))
 
         if payload.is_active is not None:
             row.is_active = bool(payload.is_active)

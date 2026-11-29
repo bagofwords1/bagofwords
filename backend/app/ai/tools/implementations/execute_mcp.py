@@ -1548,18 +1548,19 @@ Do not use when:
             # would deadlock it into a 500. Mirrors _release_db_between_steps.
             await self._release_db(db)
             response: Dict[str, Any] | None = None
+            confirmation_event = {
+                "kind": "mcp_tool_policy",
+                "confirmation_id": confirmation_id,
+                "tool_name": data.tool_name,
+                "connection_id": str(connection.id),
+                "connection_name": connection.name,
+                "connection_tool_id": str(tool_record.id),
+                "arguments": confirmation_arguments,
+                "display": confirmation_display,
+                "timeout_seconds": self._ASK_TIMEOUT_S,
+            }
             try:
-                yield ToolConfirmationEvent(type="tool.confirmation", payload={
-                    "kind": "mcp_tool_policy",
-                    "confirmation_id": confirmation_id,
-                    "tool_name": data.tool_name,
-                    "connection_id": str(connection.id),
-                    "connection_name": connection.name,
-                    "connection_tool_id": str(tool_record.id),
-                    "arguments": confirmation_arguments,
-                    "display": confirmation_display,
-                    "timeout_seconds": self._ASK_TIMEOUT_S,
-                })
+                yield ToolConfirmationEvent(type="tool.confirmation", payload=confirmation_event)
                 sigkill = runtime_ctx.get("sigkill_event")
                 waited = 0.0
                 while waited < self._ASK_TIMEOUT_S:
@@ -1582,9 +1583,14 @@ Do not use when:
                         # it out of the stage timings). Emitted on the original
                         # cadence, not on every (shorter) poll.
                         if waited % self._ASK_KEEPALIVE_S < self._ASK_POLL_S:
+                            # Carries the card too: the tool.confirmation event is
+                            # sent once, and a client that missed it (reconnect,
+                            # reload, event routed to another block) otherwise
+                            # showed "waiting for your approval" with no buttons.
                             yield ToolProgressEvent(type="tool.progress", payload={
                                 "stage": "awaiting_approval", "timing": False,
                                 "remaining_seconds": max(0, int(self._ASK_TIMEOUT_S - waited)),
+                                "confirmation": confirmation_event,
                             })
             finally:
                 discard_confirmation(confirmation_id)

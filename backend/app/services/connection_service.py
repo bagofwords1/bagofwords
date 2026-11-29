@@ -615,6 +615,18 @@ def default_user_auth_modes(conn_type: str, config: dict, credentials: dict) -> 
         # constrained delegation (no per-user secret; UPN derived at query
         # time from the login identity).
         return ["kerberos_delegated"]
+    if conn_type in ("trino", "starburst"):
+        auth_type = (config or {}).get("auth_type")
+        if auth_type == "kerberos":
+            # System auth is the service keytab → members run as themselves
+            # through delegation, as for SQL Server. A member delegation
+            # cannot cover (no directory sign-in, an account that may not be
+            # delegated) can save their own principal and password instead.
+            return ["kerberos_delegated", "kerberos_password"]
+        if auth_type == "kerberos_password":
+            # A coordinator the admin reaches with a typed Kerberos login:
+            # members type their own.
+            return ["kerberos_password"]
     if conn_type == "documentum":
         # Per-user auth follows what the admin stored on the connection: an
         # OTDS OAuth client enables both impersonation (identity overlay, no
@@ -3386,13 +3398,8 @@ class ConnectionService:
         # Overlay variants (e.g. Qlik on-prem "identity") carry only the user's
         # identity fields — merge them over the connection's system credentials.
         from app.schemas.data_source_registry import overlay_system_credentials
-        credentials = row.decrypt_credentials() or {}
-        if connection.type.lower() == "mssql":
-            from app.schemas.data_source_registry import get_entry
-            variant = get_entry("MSSQL").credentials_auth.by_auth.get(row.auth_mode)
-            if variant is None or "user" not in variant.scopes:
-                raise HTTPException(status_code=403, detail="User authentication mode rejected")
-            credentials = variant.schema(**credentials).model_dump()
+        from app.services.connection_identity import member_row_credentials
+        credentials = member_row_credentials(connection, row)
         return overlay_system_credentials(connection, credentials, row.auth_mode)
 
     @staticmethod
