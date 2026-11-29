@@ -3474,27 +3474,51 @@ def _np():
     return np
 
 
-@pytest.mark.parametrize("make, written", [
-    (lambda np: np.int64(5), "5"),
-    (lambda np: np.int32(-7), "-7"),
-    (lambda np: np.uint8(200), "200"),
-    (lambda np: np.int64(2 ** 62), "4611686018427387904"),
-    (lambda np: np.float64(1.5), "1.5"),
-    (lambda np: np.float32(0.25), "0.25"),
-    (lambda np: np.float64(-2.0), "-2.0"),
+def _number_read_from(text: str):
+    """The Python number the literal `text` is (an int for an integer
+    literal, a float for one with a fraction or an exponent); the text
+    itself when it is not a number literal."""
+    import ast
+
+    try:
+        number = ast.literal_eval(text.strip())
+    except (ValueError, SyntaxError):
+        return text
+    return number if type(number) in (int, float) else text
+
+
+@pytest.mark.parametrize("make, number", [
+    (lambda np: np.int64(5), 5),
+    (lambda np: np.int32(-7), -7),
+    (lambda np: np.uint8(200), 200),
+    (lambda np: np.int64(2 ** 62), 2 ** 62),
+    (lambda np: np.float64(1.5), 1.5),
+    (lambda np: np.float32(0.25), 0.25),
+    (lambda np: np.float64(-2.0), -2.0),
 ], ids=["int64", "int32 negative", "uint8", "int64 large", "float64", "float32", "float64 negative"])
 @pytest.mark.parametrize("renderer", ALL_RENDERERS)
-def test_a_numpy_number_is_written_as_the_plain_number_it_holds(renderer, make, written):
+def test_a_numpy_number_is_written_as_the_plain_number_it_holds(renderer, make, number):
     # A value from a DataFrame (df["x"].max()) is a numpy scalar: it is the
     # number, not text to quote and not its own description of itself.
     out = render_sql_with_params(_NUMBER_TEMPLATE, {"v": make(_np())}, renderer=query_params._RENDERERS[renderer])
-    assert out == "SELECT * FROM t WHERE a = " + written
+    code, _, literal = out.partition(" = ")
+    assert code == "SELECT * FROM t WHERE a"
+    written = _number_read_from(literal)
+    # The same value, as the same kind of literal (an integer stays one).
+    assert type(written) is type(number) and written == number, out
 
 
 def test_numpy_numbers_in_a_list_are_written_as_plain_numbers():
+    import sqlglot
+    from sqlglot import exp
+
     np = _np()
     out = render_sql_with_params("SELECT * FROM t WHERE a IN :v", {"v": [np.int64(1), np.float64(2.5), 3]})
-    assert out == "SELECT * FROM t WHERE a IN (1, 2.5, 3)"
+    [condition] = sqlglot.parse_one(out).find_all(exp.In)
+    items = condition.expressions
+    assert all(isinstance(item, exp.Literal) and not item.is_string for item in items), out
+    written = [_number_read_from(item.this) for item in items]
+    assert written == [1, 2.5, 3] and [type(n) for n in written] == [int, float, int], out
 
 
 def _labelled_numbers():
@@ -3532,11 +3556,28 @@ def test_a_number_that_is_not_finite_is_still_refused(make):
         render_sql_with_params(_NUMBER_TEMPLATE, {"v": make(_np())})
 
 
-def test_plain_numbers_and_booleans_are_written_as_before():
+def test_plain_numbers_booleans_and_null_are_written_as_the_values_they_are():
+    import sqlite3
+
+    import sqlglot
+    from sqlglot import exp
+
     out = render_sql_with_params(
-        "WHERE a = :i AND b = :f AND c = :t AND d = :n AND e = :big AND f = :neg",
-        {"i": 5, "f": 1.5, "t": False, "n": None, "big": 1e+16, "neg": -0.5})
-    assert out == "WHERE a = 5 AND b = 1.5 AND c = FALSE AND d = NULL AND e = 1e+16 AND f = -0.5"
+        "SELECT :i, :f, :t, :n, :big, :neg, :whole",
+        {"i": 5, "f": 1.5, "t": False, "n": None, "big": 1e+16, "neg": -0.5, "whole": 2.0})
+    # What an engine reads: each number with its value, an integer as an
+    # integer and a float as a float (2.0 does not turn into the integer 2).
+    db = sqlite3.connect(":memory:")
+    try:
+        [row] = db.execute(out).fetchall()
+    finally:
+        db.close()
+    assert row == (5, 1.5, 0, None, 1e+16, -0.5, 2.0)
+    assert [type(value) for value in row] == [int, float, int, type(None), float, float, float]
+    # A boolean and a null are written as the keywords, not as numbers.
+    written = sqlglot.parse_one(out, read="sqlite").expressions
+    assert isinstance(written[2], exp.Boolean) and written[2].this is False, out
+    assert isinstance(written[3], exp.Null), out
 
 
 # ---------------------------------------------------------------------------
