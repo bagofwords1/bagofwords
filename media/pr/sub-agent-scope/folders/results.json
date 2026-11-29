@@ -1,0 +1,25 @@
+{
+  "folders": {
+    "report_id": "caa3c9ba-28f8-4c42-a624-864137db4dd5",
+    "wave_status": "done",
+    "cards": 2,
+    "scopes": [
+      "Folders: Company8120 / Sales / Americas",
+      "Folders: Company8120 / Sales / EMEA"
+    ],
+    "sub_agents": [
+      {
+        "id": "19d9690a-fa59-4474-a2c5-4f4dad9c11fb",
+        "title": "Americas region revenue total",
+        "status": "finished",
+        "outcome": "blocked"
+      },
+      {
+        "id": "9b3c8303-daaa-4795-84b2-8f1cb5d71237",
+        "title": "EMEA region revenue total",
+        "status": "finished",
+        "outcome": "partial"
+      }
+    ]
+  }
+}
