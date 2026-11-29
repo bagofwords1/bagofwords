@@ -112,7 +112,7 @@ _WITH_RESOLVED_WHERE_DEFINED = frozenset({
 # Engines that have no RECURSIVE keyword, or make it optional, and read a
 # WITH entry's own name inside its body as the entry itself (a recursive
 # reference), never as the table of that name:
-#   * SQL Server and Fabric (T-SQL has no such keyword): "Any reference to
+#   * SQL Server (T-SQL has no such keyword): "Any reference to
 #     expression_name in the query uses the common table expression and not
 #     the base object", and a query definition that references the entry is
 #     a recursive member, joined with UNION ALL (T-SQL reference, WITH
@@ -120,8 +120,9 @@ _WITH_RESOLVED_WHERE_DEFINED = frozenset({
 #     (tests/integrations/test_sql_guard_dialects_live.py): with a table of
 #     the same name in place, the name in a later UNION ALL branch reads the
 #     entry, and anywhere else in the body it is still the entry or the
-#     statement is an error, never a read of the table. Fabric: from the
-#     reference, not measured.
+#     statement is an error, never a read of the table. Not Fabric: its
+#     warehouse lists recursive queries as not supported (T-SQL surface
+#     area, Limitations), so the form keeps being checked as a table there.
 #   * Oracle (no keyword): an entry that "refers to its own query_name in
 #     the subquery that defines it" is recursive; the anchor comes first and
 #     the recursive member is joined to it with UNION ALL (SQL Language
@@ -147,7 +148,7 @@ _WITH_RESOLVED_WHERE_DEFINED = frozenset({
 # Keyed by engine, never by the dialect a text happens to be parsed with:
 # SQL Anywhere's and HANA's text is parsed as T-SQL
 # (`_NONPARSING_PARSE_DIALECTS`) and gets none of this.
-_OWN_NAME_IS_RECURSIVE = {"tsql": True, "fabric": True, "oracle": True, "snowflake": True, "sqlite": False}
+_OWN_NAME_IS_RECURSIVE = {"tsql": True, "oracle": True, "snowflake": True, "sqlite": False}
 
 # The one-row table of an engine sqlglot has a dialect for (the others:
 # `_NONPARSING_ONE_ROW_TABLES`): read under its bare, unquoted name it reads
