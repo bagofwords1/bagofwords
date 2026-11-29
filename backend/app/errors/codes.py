@@ -40,6 +40,7 @@ class ErrorCode(str, Enum):
     WORKSPACE_ACCESS_REQUIRED = "workspace.access_required"
     ACCOUNT_DISABLED = "account.disabled"
     API_KEY_INVALID = "api_key.invalid"
+    API_KEY_DISABLED_BY_ORG = "api_key.disabled_by_org"
     VERIFICATION_INVALID = "verification.invalid"
 
     # Organization

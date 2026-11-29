@@ -355,11 +355,26 @@
                 size="sm"
                 class="shrink-0"
                 :loading="apiKeysCreating"
+                :disabled="!personalKeysAllowed"
+                data-testid="api-keys-generate"
                 @click="createApiKey"
               >
                 <UIcon name="i-heroicons-plus" class="w-4 h-4 mr-1" />
                 {{ $t('profile.apiKeys.generate') }}
               </UButton>
+            </div>
+
+            <!-- Org turned off personal API keys (allow_user_api_keys) -->
+            <div
+              v-if="!personalKeysAllowed"
+              data-testid="api-keys-disabled"
+              class="flex items-start gap-2.5 rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50/70 dark:bg-amber-500/10 px-3 py-2.5"
+            >
+              <UIcon name="i-heroicons-lock-closed" class="w-4 h-4 mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
+              <div class="text-xs text-gray-700 dark:text-gray-300 space-y-0.5">
+                <div class="font-medium text-gray-900 dark:text-gray-100">{{ $t('profile.apiKeys.disabledTitle') }}</div>
+                <p>{{ $t('profile.apiKeys.disabledBody') }}</p>
+              </div>
             </div>
 
             <!-- Freshly created key (shown once) -->
@@ -394,6 +409,7 @@
                     <div class="flex items-center gap-2">
                       <span class="text-sm font-medium text-gray-800 dark:text-gray-200 truncate">{{ key.name }}</span>
                       <code class="font-mono text-2xs text-gray-500 dark:text-gray-400">{{ key.key_prefix }}…</code>
+                      <UBadge v-if="!personalKeysAllowed" color="gray" variant="soft" size="xs" data-testid="api-key-inactive">{{ $t('profile.apiKeys.inactive') }}</UBadge>
                     </div>
                     <div class="text-2xs text-ink-muted mt-0.5">
                       {{ $t('profile.apiKeys.created', { date: formatApiKeyDate(key.created_at) }) }}
@@ -464,6 +480,9 @@
             <div v-if="mcpLoading" class="py-12 flex items-center justify-center">
               <Spinner class="w-6 h-6 text-ink-muted" />
             </div>
+
+            <!-- Org turned off personal API keys: OAuth sign-in only -->
+            <McpKeysDisabledPanel v-else-if="!personalKeysAllowed" :server-url="mcpServerUrl" />
 
             <template v-else>
               <!-- Server status + generate/regenerate -->
@@ -558,6 +577,7 @@
 import { markRaw } from 'vue'
 import Spinner from '~/components/Spinner.vue'
 import McpIcon from '~/components/icons/McpIcon.vue'
+import McpKeysDisabledPanel from '~/components/McpKeysDisabledPanel.vue'
 import LLMProviderIcon from '~/components/LLMProviderIcon.vue'
 import UserMemoryPanel from '~/components/profile/UserMemoryPanel.vue'
 
@@ -896,6 +916,8 @@ const apiKeysLoading = ref(false)
 const apiKeysCreating = ref(false)
 const apiKeysLoaded = ref(false)
 const newApiKey = ref<string | null>(null)
+// Org setting allow_user_api_keys; refreshed every time a key view opens.
+const { personalKeysAllowed, loadPolicy } = useApiKeyPolicy()
 
 const _apiKeyDf = useFormatDate()
 function formatApiKeyDate(dateStr: string) {
@@ -903,7 +925,8 @@ function formatApiKeyDate(dateStr: string) {
 }
 
 async function loadApiKeys() {
-  if (apiKeysLoaded.value) return
+  const policy = loadPolicy()
+  if (apiKeysLoaded.value) return policy
   apiKeysLoading.value = true
   try {
     const res = await useMyFetch('/api/api_keys')
@@ -912,6 +935,7 @@ async function loadApiKeys() {
   } catch {
     // non-fatal
   } finally {
+    await policy
     apiKeysLoading.value = false
   }
 }
