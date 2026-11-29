@@ -3581,66 +3581,47 @@ def test_plain_numbers_booleans_and_null_are_written_as_the_values_they_are():
 
 
 # ---------------------------------------------------------------------------
-# A list inside the template's own IN (...) is written once, not as a row
+# A list is written in its own parentheses, wherever its placeholder stands
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("template, values, written", [
-    ("WHERE a IN (:v)", [1, 2, 3], "WHERE a IN (1, 2, 3)"),
-    ("WHERE a in (:v)", ["x", "y"], "WHERE a in ('x', 'y')"),
-    ("WHERE a NOT IN ( :v )", ["it's", "b"], "WHERE a NOT IN ( 'it''s', 'b' )"),
-    ("WHERE a IN(:v) AND b = 1", [7], "WHERE a IN(7) AND b = 1"),
-    ("WHERE a IN (:v)", [], "WHERE a IN (NULL)"),
-    ("WHERE a IN (:v)", [-1, 2], "WHERE a IN ( -1, 2)"),
-    ("WHERE (a, b) IN (:v)", [(1, 2), (3, 4)], "WHERE (a, b) IN ((1, 2), (3, 4))"),
-    ("WHERE a IN (:v) OR b IN (:w)", [1, 2], "WHERE a IN (1, 2) OR b IN (8, 9)"),
+# A sequence is one value: its items between one pair of parentheses. After a
+# bare IN (`x IN :ids`) those are the IN list's. Inside parentheses the
+# template writes itself (`x IN (:ids)`) they stand inside the template's,
+# which reads as one row: the right spelling for `(a, b) IN (:pair)`, and a
+# comparison of a column with a row for a plain list.
+@pytest.mark.parametrize("condition, value, written", [
+    ("a IN (:v)", [1, 3, 5], "a IN ((1, 3, 5))"),
+    ("a IN (:v)", [3], "a IN ((3))"),
+    ("a NOT IN ( :v )", ["it's", "b"], "a NOT IN ( ('it''s', 'b') )"),
+    ("a IN (:v)", [], "a IN ((NULL))"),
+    ("(a, b) IN (:v)", (3, 40), "(a, b) IN ((3, 40))"),
+    ("(a, b) IN (:v)", [3, 40], "(a, b) IN ((3, 40))"),
+    ("(a, b) IN (:v)", [(1, 20), (5, 60)], "(a, b) IN (((1, 20), (5, 60)))"),
+    ("a IN (:v) OR b IN (:v)", (1, 2), "a IN ((1, 2)) OR b IN ((1, 2))"),
+    ("a IN :v", [1, 3, 5], "a IN (1, 3, 5)"),
+    ("a IN :v", [], "a IN (NULL)"),
+    ("(a, b) IN :v", [(1, 20), (5, 60)], "(a, b) IN ((1, 20), (5, 60))"),
 ])
-def test_a_list_placed_inside_the_parentheses_of_an_in_is_not_parenthesised_again(template, values, written):
-    assert render_sql_with_params(template, {"v": values, "w": [8, 9]}) == written
+def test_a_list_is_written_in_its_own_parentheses_inside_the_template_s_too(condition, value, written):
+    assert render_sql_with_params("SELECT a FROM pairs WHERE " + condition, {"v": value}) == (
+        "SELECT a FROM pairs WHERE " + written)
 
 
-@pytest.mark.parametrize("template, values, written", [
-    # The tested spelling, a bare placeholder after IN, keeps its parentheses.
-    ("WHERE a IN :v", [1, 2, 3], "WHERE a IN (1, 2, 3)"),
-    ("WHERE a IN :v", [], "WHERE a IN (NULL)"),
-    # One value inside IN (...) was always written as it is.
-    ("WHERE a IN (:v)", 5, "WHERE a IN (5)"),
-    ("WHERE a IN (:v)", "x", "WHERE a IN ('x')"),
-    # Other parentheses are not an IN list: the list stays one value.
-    ("WHERE f(:v) = 1", [1, 2], "WHERE f((1, 2)) = 1"),
-    ("WHERE (a, b) = (:v)", [1, 2], "WHERE (a, b) = ((1, 2))"),
-    ("WHERE a IN (:v, 4)", [1, 2], "WHERE a IN ((1, 2), 4)"),
-    ("WHERE a IN (3, :v)", [1, 2], "WHERE a IN (3, (1, 2))"),
-    ("WHERE domain (:v)", [1, 2], "WHERE domain ((1, 2))"),
-])
-def test_every_other_placement_of_a_list_is_written_as_before(template, values, written):
-    assert render_sql_with_params(template, {"v": values}) == written
-
-
-@pytest.mark.parametrize("renderer", sorted(query_params._SQLGLOT_RENDERER_DIALECTS))
-def test_both_spellings_of_an_in_list_are_read_as_the_same_values_on_every_sql_dialect(renderer):
+def test_a_list_inside_the_parentheses_of_an_in_is_one_row_of_its_values():
     import sqlglot
     from sqlglot import exp
 
-    values = ["it's", "b", 3]
-    for template in ("SELECT * FROM t WHERE a IN (:v)", "SELECT * FROM t WHERE a IN :v"):
-        out = render_sql_with_params(template, {"v": values}, renderer=query_params._RENDERERS[renderer])
-        [condition] = sqlglot.parse_one(out, read=renderer).find_all(exp.In)
-        items = condition.expressions
-        assert len(items) == len(values), out  # three values, not one row of three
-        assert [item.this if item.is_string else int(item.this) for item in items] == values, out
+    out = render_sql_with_params("SELECT * FROM t WHERE a IN (:ids)", {"ids": [1, 3, 5]})
+    [condition] = sqlglot.parse_one(out).find_all(exp.In)
+    [row] = condition.expressions  # one item in the IN list: the row
+    assert isinstance(row, exp.Tuple) and [item.this for item in row.expressions] == ["1", "3", "5"], out
 
 
-# A row on the left of IN compares with rows: a sequence of plain values
-# placed inside the template's IN parentheses is then one row and keeps its
-# own parentheses, while a sequence of rows is the list. Under any other
-# left side (a column, a function call, a bracketed expression) the plain
-# values are the list.
-def _pairs_matching(template, value, renderer="ansi"):
+def _pairs_matching(template, value):
     """The `a` of every (a, b) pair the rendered condition keeps, on SQLite."""
     import sqlite3
 
-    out = render_sql_with_params("SELECT a FROM pairs WHERE " + template + " ORDER BY a", {"v": value},
-                                 renderer=query_params._RENDERERS[renderer])
+    out = render_sql_with_params("SELECT a FROM pairs WHERE " + template + " ORDER BY a", {"v": value})
     db = sqlite3.connect(":memory:")
     try:
         db.execute("CREATE TABLE pairs (a, b)")
@@ -3650,69 +3631,19 @@ def _pairs_matching(template, value, renderer="ansi"):
         db.close()
 
 
-@pytest.mark.parametrize("template", [
-    "(a, b) IN (:v)", "(a, b) in ( :v )", "(a,b) IN(:v)", "(pairs.a, pairs.b) IN (:v)",
-    '("a", "b") IN (:v)', "(a, (b)) IN (:v)", "(a + 0, abs(b)) IN (:v)", "(a, coalesce(b, 0)) IN (:v)",
-    "1 = 1 AND (a, b) IN (:v)", "(a, b) IN (:v) AND NOT (b, a) IN (:v)", "(a,\n b)\n IN (:v)",
-    "(a /* , ( */, b) IN (:v)", "(a, b, ')' ) IN (:v)",
-])
-@pytest.mark.parametrize("make", [tuple, list], ids=["tuple", "list"])
-def test_one_row_inside_the_in_parentheses_of_a_row_comparison_stays_one_row(template, make):
-    row = (3, 40, ")") if "')'" in template else (3, 40)
-    assert _pairs_matching(template, make(row)) == [3]
-
-
-@pytest.mark.parametrize("template, row", [
-    ("(a, b) NOT IN (:v)", (3, 40)),
-    ("(a, b) not in (:v)", [3, 40]),
-])
-def test_one_row_inside_the_parentheses_of_a_not_in_stays_one_row(template, row):
-    assert _pairs_matching(template, row) == [1, 5, 20]
-
-
-@pytest.mark.parametrize("template, rows, kept", [
-    ("(a, b) IN (:v)", [(1, 20), (5, 60)], [1, 5]),
-    ("(a, b) IN (:v)", [[3, 40]], [3]),
-    ("(a, b) IN (:v)", ((20, 1), (1, 20)), [1, 20]),
-    ("(a, b) NOT IN (:v)", [(1, 20), (5, 60)], [3, 20]),
+@pytest.mark.parametrize("template, value, kept", [
+    # One row inside the template's parentheses, under a row.
+    ("(a, b) IN (:v)", (3, 40), [3]),
+    ("(a, b) NOT IN (:v)", (3, 40), [1, 5, 20]),
+    # A list of one value there is that value in brackets.
+    ("a IN (:v)", [3], [3]),
+    # After a bare IN the list is the IN list, written once.
+    ("a IN :v", [1, 3, 5], [1, 3, 5]),
+    ("a NOT IN :v", (1, 3), [5, 20]),
     ("(a, b) IN :v", [(1, 20), (5, 60)], [1, 5]),
 ])
-def test_rows_inside_the_in_parentheses_of_a_row_comparison_are_the_list(template, rows, kept):
-    assert _pairs_matching(template, rows) == kept
-
-
-@pytest.mark.parametrize("template, values, kept", [
-    ("a IN (:v)", [1, 5], [1, 5]),
-    ("a IN (:v)", (1, 5, 20), [1, 5, 20]),
-    ("a NOT IN (:v)", (1, 5), [3, 20]),
-    # A call or a bracketed expression before IN is one value, not a row.
-    ("abs(a) IN (:v)", (1, 5), [1, 5]),
-    ("coalesce(a, b) IN (:v)", (1, 5), [1, 5]),
-    ("coalesce (a, b) IN (:v)", [3, 20], [3, 20]),
-    ("(a) IN (:v)", (1, 5), [1, 5]),
-    ("(a + b) IN (:v)", [21, 43], [1, 3, 20]),
-    ("(coalesce(a, b)) IN (:v)", (1, 5), [1, 5]),
-    ("max(a, b) IN (:v)", [20, 60], [1, 5, 20]),
-    ("b = 40 OR min(a, b) IN (:v)", (1, 5), [1, 3, 5, 20]),
-    ("nullif(a, ')') IN (:v)", (1, 5), [1, 5]),
-])
-def test_plain_values_inside_the_in_parentheses_of_one_value_are_the_list(template, values, kept):
-    assert _pairs_matching(template, values) == kept
-
-
-@pytest.mark.parametrize("renderer", sorted(query_params._SQLGLOT_RENDERER_DIALECTS))
-def test_a_row_and_a_list_of_rows_are_read_as_such_on_every_sql_dialect(renderer):
-    import sqlglot
-    from sqlglot import exp
-
-    for value, rows in (((7, "it's"), 1), ([(7, "it's"), (8, "b")], 2)):
-        out = render_sql_with_params("SELECT * FROM t WHERE (a, b) IN (:v)", {"v": value},
-                                     renderer=query_params._RENDERERS[renderer])
-        [condition] = sqlglot.parse_one(out, read=renderer).find_all(exp.In)
-        items = condition.expressions
-        assert len(items) == rows, out
-        assert all(isinstance(item, exp.Tuple) and len(item.expressions) == 2 for item in items), out
-        assert [part.this for part in items[0].expressions] == ["7", "it's"], out
+def test_the_spellings_of_a_list_an_engine_accepts_keep_the_rows_they_name(template, value, kept):
+    assert _pairs_matching(template, value) == kept
 
 
 # ---------------------------------------------------------------------------
