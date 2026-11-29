@@ -22,7 +22,7 @@ from app.schemas.entity_schema import (
     EntityPreviewPayload,
     EntityCodePreviewPayload,
 )
-from app.services.entity_service import EntityService
+from app.services.entity_service import EntityService, run_edits_definition as _run_edits_definition
 
 router = APIRouter(prefix="/entities", tags=["entities"])
 service = EntityService()
@@ -154,9 +154,7 @@ async def _require_entity_run_access(db, entity_id: str, organization, user, pay
     if not existing:
         raise AppError.not_found(ErrorCode.ENTITY_NOT_FOUND, "Entity not found")
     ds_ids = [str(ds.id) for ds in (existing.data_sources or [])]
-    edits_definition = payload is not None and any(
-        getattr(payload, f, None) is not None for f in _RUN_EDIT_FIELDS
-    )
+    edits_definition = payload is not None and _run_edits_definition(payload, _RUN_EDIT_FIELDS)
     owner_may_edit = not (edits_definition and existing.global_status == "approved")
     if str(existing.owner_id) == str(user.id) and owner_may_edit:
         if ds_ids:
@@ -185,10 +183,17 @@ async def _may_write_shared_snapshot(db, entity, organization, user) -> bool:
 
     Org admins and holders of the org-level `manage_entities` do; otherwise
     only a `manage` grant on EVERY agent the query reads (agent owner /
-    manager tier) does. Owning the query, or a narrower `create_entities`
-    grant, is not enough: those callers get their own result instead. A query
-    with no agent is org-wide, so only the org-level holders write it.
+    manager tier) does. A narrower `create_entities` grant is not enough:
+    those callers get their own result instead. A query with no agent is
+    org-wide, so only the org-level holders write it.
+
+    The one exception is the query's owner while it is still theirs - not yet
+    approved (private, suggested or rejected): they keep its result fresh for
+    the reviewers who will open it. Once approved it is shared, and only the
+    managers above refresh it.
     """
+    if str(getattr(entity, "owner_id", "")) == str(user.id) and getattr(entity, "global_status", None) != "approved":
+        return True
     from app.core.permission_resolver import resolve_permissions
     resolved = await resolve_permissions(db, str(user.id), str(organization.id))
     if resolved.has_org_permission("manage_entities"):  # full admins included
@@ -611,7 +616,8 @@ async def run_entity(
       needs only read access (the entity visible + access to its agents).
     - Plain Run (no values, no definition fields): needs only read access.
       It rewrites the shared snapshot only for org admins / `manage_entities`
-      holders / `manage` on every agent (_may_write_shared_snapshot), and
+      holders / `manage` on every agent, or the owner of a not-yet-approved
+      query (_may_write_shared_snapshot), and
       only when the snapshot-identity guard allows it; anyone else gets their
       own result with the defaults. The response's `run_scope` says which.
     - With definition fields (code, title, view, ...): the editor's save-run,
@@ -619,13 +625,12 @@ async def run_entity(
       or the owner), which writes the shared snapshot."""
     response.headers["Cache-Control"] = "private, no-store"
     existing = await service.get_entity(db, entity_id, organization, current_user)
-    protected_viewer_run = bool(existing and existing.protected_read and
-                                not payload.model_fields_set.difference({"params", "force_refresh"}))
+    protected_viewer_run = bool(existing and existing.protected_read and not _run_edits_definition(payload))
     # A plain Run: no parameter values and no definition edits. It needs only
     # read access; it rewrites the shared snapshot only for those who manage
     # the query's agents (see _may_write_shared_snapshot) and is the caller's
     # own run with the defaults for everyone else.
-    plain_run = not payload.params and not payload.model_fields_set.difference({"params", "force_refresh"})
+    plain_run = not payload.params and not _run_edits_definition(payload)
     personal = False
     if payload.params or protected_viewer_run:
         await _require_entity_view_access(db, entity_id, organization, current_user)

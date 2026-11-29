@@ -168,7 +168,7 @@
               v-else
               v-model="paramValues[spec.name]"
               class="w-32 px-1.5 py-0.5 border border-gray-200 dark:border-gray-700 rounded text-xs bg-white dark:bg-gray-900"
-              :placeholder="spec.type === 'list' ? $t('queries.detail.paramListPlaceholder') : (spec.default != null ? String(spec.default) : $t('queries.detail.paramAll'))"
+              :placeholder="spec.type === 'list' ? $t('queries.detail.paramListPlaceholder') : spec.source === 'input_identity_default' ? $t('queries.detail.paramScopedToYou') : (spec.default != null ? String(spec.default) : $t('queries.detail.paramAll'))"
               :data-testid="`entity-param-${spec.name}`"
               @keyup.enter="runWithParams"
             />
@@ -322,6 +322,7 @@
 import { ref, computed, onMounted, watch, provide, defineAsyncComponent } from 'vue'
 import { useMyFetch } from '~/composables/useMyFetch'
 import { dateInputValue, withDateRangeBound, dateRangeRunValue, dateRangeReversed, dateRangeToSend } from '~/composables/useQueryParams'
+import { buildRunParams } from '~/composables/useParamDefaults'
 import { useCan } from '~/composables/usePermissions'
 import { useAuth } from '#imports'
 import RenderVisual from '~/components/RenderVisual.vue'
@@ -633,23 +634,6 @@ const paramOptions = ref<Record<string, Array<{ value: any; label: string }>>>({
 const paramRunLoading = ref(false)
 const paramRunError = ref<string | null>(null)
 
-function normalizeParamValue(spec: any, v: any): any {
-  if (v === undefined || v === '') return null
-  if (spec.type === 'list' && typeof v === 'string') {
-    const items = v.split(',').map((x: string) => x.trim()).filter(Boolean)
-    return items.length ? items : null
-  }
-  return v
-}
-
-function isDefaultValue(spec: any, v: any): boolean {
-  if (v === null) return true // empty input runs with the default
-  const d = normalizeParamValue(spec, spec.default ?? null)
-  // A text input always yields a string: "2021" is the default 2021.
-  if (d !== null && typeof d !== 'object' && typeof v !== 'object') return String(v).trim() === String(d)
-  return JSON.stringify(v) === JSON.stringify(d)
-}
-
 function formatAppliedParams(applied: Record<string, any>): string {
   return Object.entries(applied || {})
     .map(([k, v]) => `${k} = ${v === null || v === undefined ? t('queries.detail.paramAll') : JSON.stringify(v)}`)
@@ -662,6 +646,10 @@ function seedParamValuesFromApplied() {
   const applied = detail.value?.applied_params || {}
   for (const s of editableParamSpecs.value) {
     if (paramValues.value[s.name] !== undefined) continue
+    // input_identity_default: the snapshot's value is its runner's identity
+    // (e.g. the admin's region). Seeding it would run every viewer with
+    // someone else's value; left empty, the server binds the viewer's own.
+    if (s.source === 'input_identity_default') continue
     const v = (applied as any)[s.name]
     const seeded = v === undefined ? (s.default ?? null) : v
     // date_range: a copy, so editing a bound never mutates applied_params
@@ -692,25 +680,20 @@ async function runWithParams() {
   paramRunLoading.value = true
   paramRunError.value = null
   try {
-    // Only values that differ from the defaults are sent (list-typed params
-    // submit arrays; the input takes comma-separated text).
-    const params: Record<string, any> = {}
-    for (const s of editableParamSpecs.value) {
-      // date_range: the set bounds; cleared over a default = an explicit null
-      // (All) — omitting it would bring the default back. Bounds equal to the
-      // default are a default like any other, so the Run stays a plain Run.
-      if (s.type === 'date_range') {
-        const raw = paramValues.value[s.name]
-        if (dateRangeReversed(raw)) { paramRunError.value = t('queries.detail.errDateRangeReversed'); return }
-        const rv = dateRangeRunValue(s, raw)
-        if (rv === undefined) continue
-        if (rv !== null && JSON.stringify(rv) === JSON.stringify(dateRangeToSend(s.default))) continue
-        params[s.name] = rv
-        continue
-      }
-      const v = normalizeParamValue(s, paramValues.value[s.name])
-      if (isDefaultValue(s, v)) continue
-      params[s.name] = v
+    // Only values that differ from the defaults are sent (buildRunParams).
+    const specs = editableParamSpecs.value
+    const params = buildRunParams(specs.filter((s: any) => s.type !== 'date_range'), paramValues.value)
+    // date_range: the set bounds; cleared over a default = an explicit null
+    // (All) — omitting it would bring the default back. Bounds equal to the
+    // default are a default like any other, so the Run stays a plain Run.
+    for (const s of specs) {
+      if (s.type !== 'date_range') continue
+      const raw = paramValues.value[s.name]
+      if (dateRangeReversed(raw)) { paramRunError.value = t('queries.detail.errDateRangeReversed'); return }
+      const rv = dateRangeRunValue(s, raw)
+      if (rv === undefined) continue
+      if (rv !== null && JSON.stringify(rv) === JSON.stringify(dateRangeToSend(s.default))) continue
+      params[s.name] = rv
     }
     // All defaults → a plain Run (shared refresh when the caller may).
     if (!Object.keys(params).length) { await refreshEntity(); return }

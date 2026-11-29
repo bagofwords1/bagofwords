@@ -185,6 +185,29 @@ def principals(test_client, world, invite_user_to_org, grant_resource, create_ro
     return member_with
 
 
+def _member_query(test_client, world, *, code=CODE, parameters=None, approved=False):
+    """A query the plain member authored on the public agent (they do not
+    manage it): their draft, or - with approved=True - suggested and approved
+    by the admin, i.e. shared with everyone."""
+    h = _hdr(world["member"]["token"], world["org_id"])
+    created = test_client.post("/api/entities", json={
+        "type": "model", "title": f"Mine {uuid.uuid4().hex[:6]}", "code": code, "data": {}, "status": "published",
+        "parameters": [YEAR_SPEC] if parameters is None else parameters,
+        "data_source_ids": [world["ds_public"]["id"]],
+    }, headers=h)
+    assert created.status_code == 200, created.text
+    ent = created.json()
+    assert ent["owner_id"] == world["member"]["user_id"]
+    if approved:
+        if ent.get("global_status") != "suggested":
+            assert test_client.post(f"/api/entities/{ent['id']}/suggest", headers=h).status_code == 200
+        r = test_client.post(f"/api/entities/{ent['id']}/approve", headers=_hdr(world["admin"]["token"], world["org_id"]))
+        assert r.status_code == 200, r.text
+        assert r.json()["global_status"] == "approved"
+        ent = r.json()
+    return ent
+
+
 def _plain_run_scope(test_client, world, ent, token):
     before = _snapshot(test_client, world, ent)
     run = test_client.post(f"/api/entities/{ent['id']}/run", json={}, headers=_hdr(token, world["org_id"]))
@@ -222,18 +245,23 @@ def test_plain_run_writes_the_shared_result_only_for_managers(test_client, world
 
 
 @pytest.mark.e2e
-def test_owning_the_query_is_not_enough_to_write_the_shared_result(test_client, world):
-    """A member who wrote the query (their draft) but does not manage its agent
-    runs it for themselves."""
-    h = _hdr(world["member"]["token"], world["org_id"])
-    created = test_client.post("/api/entities", json={
-        "type": "model", "title": f"Mine {uuid.uuid4().hex[:6]}", "code": CODE, "data": {}, "status": "published",
-        "parameters": [YEAR_SPEC], "data_source_ids": [world["ds_public"]["id"]],
-    }, headers=h)
-    assert created.status_code == 200, created.text
-    ent = created.json()
-    assert ent["owner_id"] == world["member"]["user_id"]
-    assert _plain_run_scope(test_client, world, ent, world["member"]["token"]) == "personal"
+@pytest.mark.parametrize("approved, expected", [(False, "shared"), (True, "personal")])
+def test_the_owner_refreshes_their_query_only_until_it_is_approved(test_client, world, approved, expected):
+    """An owner who does not manage the agent keeps their own unapproved query
+    (draft / suggested) fresh for its reviewers; once approved it is shared,
+    and their Run is their own."""
+    ent = _member_query(test_client, world, approved=approved)
+    assert _plain_run_scope(test_client, world, ent, world["member"]["token"]) == expected
+
+
+@pytest.mark.e2e
+def test_only_the_owner_refreshes_an_unapproved_draft(test_client, world, principals):
+    """The draft exception is the owner's alone: another reader without
+    `manage` runs the same draft for themselves."""
+    ent = _member_query(test_client, world)
+    # A reviewer-tier member (create_entities, not manage) can open the draft.
+    reviewer = principals(grants=[("ds_public", ["create_entities"])])
+    assert _plain_run_scope(test_client, world, ent, reviewer["token"]) == "personal"
 
 
 @pytest.mark.e2e
@@ -277,16 +305,13 @@ def generate_df(ds_clients, excel_files, params):
 
 @pytest.mark.e2e
 def test_the_owner_sees_their_own_querys_error(test_client, world):
-    """An owner without `manage` runs their query for themselves - and still
-    gets their code's error, as when they edit it. A reader of someone else's
-    query does not."""
+    """An owner without `manage` runs their approved query for themselves - and
+    still gets their code's error, as when they edit it. A reader of someone
+    else's query does not."""
     h = _hdr(world["member"]["token"], world["org_id"])
-    created = test_client.post("/api/entities", json={
-        "type": "model", "title": f"Broken {uuid.uuid4().hex[:6]}", "code": FAILING_CODE, "data": {},
-        "status": "published", "data_source_ids": [world["ds_public"]["id"]],
-    }, headers=h)
-    assert created.status_code == 200, created.text
-    ent = created.json()
+    ent = _member_query(test_client, world, approved=True)
+    admin_h = _hdr(world["admin"]["token"], world["org_id"])
+    assert test_client.put(f"/api/entities/{ent['id']}", json={"code": FAILING_CODE}, headers=admin_h).status_code == 200
     before = _snapshot(test_client, world, ent)
 
     run = test_client.post(f"/api/entities/{ent['id']}/run", json={}, headers=h)
@@ -300,3 +325,42 @@ def test_the_owner_sees_their_own_querys_error(test_client, world):
     run = test_client.post(f"/api/entities/{other['id']}/run", json={}, headers=h)
     assert run.status_code == 422, run.text
     assert "missing_column_zq7" not in run.text
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("body", [
+    {"title": None}, {"code": None}, {"view": None}, {"status": None}, {"description": None},
+    {"slug": "not-applied-by-run"},
+])
+def test_a_body_that_changes_nothing_is_a_plain_run(test_client, world, body):
+    """Classification follows what the run applies, not which keys are present:
+    null definition fields are skipped and `slug` is never written by a run, so
+    such a body is a plain Run - the owner without `manage` gets their own
+    result and the shared snapshot is untouched."""
+    h = _hdr(world["member"]["token"], world["org_id"])
+    ent = _member_query(test_client, world, approved=True)
+    before = _snapshot(test_client, world, ent)
+    run = test_client.post(f"/api/entities/{ent['id']}/run", json=body, headers=h)
+    assert run.status_code == 200, run.text
+    assert run.json()["run_scope"] == "personal"
+    assert _snapshot(test_client, world, ent) == before
+
+
+@pytest.mark.e2e
+def test_an_owners_personal_run_reports_the_values_it_ran_with(test_client, world):
+    """The owner's personal Run returns `applied_params` of THIS run (the
+    defaults), not those the shared snapshot was produced with."""
+    admin_h = _hdr(world["admin"]["token"], world["org_id"])
+    h = _hdr(world["member"]["token"], world["org_id"])
+    ent = _member_query(test_client, world, parameters=[dict(YEAR_SPEC, default=2024)], approved=True)
+    # The shared snapshot is produced with 2024; then the default moves on.
+    shared = test_client.post(f"/api/entities/{ent['id']}/run", json={}, headers=admin_h)
+    assert shared.status_code == 200 and shared.json()["applied_params"] == {"year": 2024}, shared.text
+    moved = test_client.put(f"/api/entities/{ent['id']}", json={"parameters": [dict(YEAR_SPEC, default=2030)]},
+                            headers=admin_h)
+    assert moved.status_code == 200, moved.text
+    run = test_client.post(f"/api/entities/{ent['id']}/run", json={}, headers=h)
+    assert run.status_code == 200, run.text
+    assert run.json()["run_scope"] == "personal"
+    assert run.json()["applied_params"] == {"year": 2030}, "this run's values, not the snapshot's"
+    assert run.json()["data"]["rows"][0]["year"] == 2030
