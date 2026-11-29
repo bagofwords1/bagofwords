@@ -1390,7 +1390,7 @@ def test_sqlite_reads_the_entry_not_the_table_of_its_name_and_table_scope_lets_t
 
     for union in ("UNION ALL", "UNION"):
         df = run(f"WITH r AS (SELECT 1 AS n {union} SELECT n + 1 FROM r WHERE n < 3) SELECT n FROM r")
-        assert df["n"].tolist() == [1, 2, 3]
+        assert sorted(df["n"].tolist()) == [1, 2, 3]  # the query sets no order
     # The table of that name stays out of reach under every other spelling.
     for sql in ("SELECT n FROM r", "WITH r AS (SELECT n FROM r) SELECT n FROM r",
                 "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM main.r WHERE n < 44) SELECT n FROM r"):
@@ -1399,10 +1399,15 @@ def test_sqlite_reads_the_entry_not_the_table_of_its_name_and_table_scope_lets_t
 
 
 # ---------------------------------------------------------------------------
-# Oracle's and MySQL's one-row table
+# MySQL's one-row table, and Oracle's DUAL, which stays a table like any other
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("dialect", ["oracle", "mysql"])
+# The engines whose bare DUAL reads no table of the selection: MySQL and
+# MariaDB, where the bare word can be nothing else. Not Oracle (below).
+BARE_DUAL_READS_NO_TABLE = ["mysql"]
+
+
+@pytest.mark.parametrize("dialect", BARE_DUAL_READS_NO_TABLE)
 @pytest.mark.parametrize("sql", [
     "SELECT 1 FROM dual",
     "SELECT 1 FROM DUAL",
@@ -1430,7 +1435,7 @@ def test_dual_under_any_other_spelling_and_tables_beside_it_are_checked(dialect,
         check_table_scope(sql, dialect, SCOPE)
 
 
-@pytest.mark.parametrize("dialect", ["oracle", "mysql"])
+@pytest.mark.parametrize("dialect", BARE_DUAL_READS_NO_TABLE)
 @pytest.mark.parametrize("dots", LEADING_DOTS, ids=lambda d: f"dots-{len(d)}-{d.count('.')}")
 @pytest.mark.parametrize("sql", [
     "SELECT 1 FROM {dots}dual",
@@ -1447,7 +1452,7 @@ def test_dual_written_after_a_dot_is_a_table_like_any_other(dialect, dots, sql):
         check_table_scope(sql.format(dots=dots), dialect, SCOPE)
 
 
-@pytest.mark.parametrize("dialect", ["oracle", "mysql"])
+@pytest.mark.parametrize("dialect", BARE_DUAL_READS_NO_TABLE)
 def test_dual_whose_place_in_the_text_is_unknown_is_a_table_like_any_other(dialect):
     from app.ai.code_execution.sql_parser import parse_guard_sql
     from app.ai.code_execution.table_scope import tables_read
@@ -1456,7 +1461,7 @@ def test_dual_whose_place_in_the_text_is_unknown_is_a_table_like_any_other(diale
     assert tables_read(stmt, dialect, engine=dialect, one_row_table="dual") == [("dual",)]
 
 
-@pytest.mark.parametrize("dialect", ["oracle", "mysql"])
+@pytest.mark.parametrize("dialect", BARE_DUAL_READS_NO_TABLE)
 @pytest.mark.parametrize("link", SPACED_LINKS)
 @pytest.mark.parametrize("sql", [
     "SELECT 1 FROM dual{link}",
@@ -1466,8 +1471,8 @@ def test_dual_whose_place_in_the_text_is_unknown_is_a_table_like_any_other(diale
     "SELECT o.id FROM sales.orders o, dual{link}",
 ])
 def test_dual_followed_by_what_is_no_plain_alias_is_a_table_like_any_other(dialect, link, sql):
-    # An `@` and a word after the name: sqlglot reads an alias, Oracle a
-    # database link, the table of that name in another database.
+    # An `@` and a word after the name: sqlglot reads an alias; it is more
+    # than the bare name.
     plain = sql.replace("SELECT x", "SELECT 1")
     check_table_scope(plain.format(link=""), dialect, SCOPE)
     check_table_scope(plain.format(link=" d"), dialect, SCOPE)  # a plain alias changes nothing
@@ -1475,7 +1480,7 @@ def test_dual_followed_by_what_is_no_plain_alias_is_a_table_like_any_other(diale
         check_table_scope(sql.format(link=link), dialect, SCOPE)
 
 
-@pytest.mark.parametrize("dialect", ["oracle", "mysql"])
+@pytest.mark.parametrize("dialect", BARE_DUAL_READS_NO_TABLE)
 @pytest.mark.parametrize("clause", CLAUSES_AFTER_A_NAME + [" FORCE INDEX (i)", " IGNORE INDEX (i)", " PARTITION (p) d"])
 @pytest.mark.parametrize("sql", [
     "SELECT 1 FROM dual{clause}",
@@ -1508,28 +1513,6 @@ def test_dual_followed_by_a_clause_sqlglot_keeps_elsewhere_is_a_table_like_any_o
 # What may follow the bare DUAL (or its plain alias): the end of the query,
 # its next source, its next clause, a set operator.
 DUAL_THEN_THE_REST_OF_THE_QUERY = [
-    ("oracle", "SELECT 1 FROM dual;"),
-    ("oracle", "SELECT 1 FROM dual ORDER BY 1"),
-    ("oracle", "SELECT 1 FROM dual d ORDER BY 1"),
-    ("oracle", "SELECT 1 FROM dual AS d WHERE 1 = 1"),
-    ("oracle", "SELECT COUNT(*) FROM dual GROUP BY 1"),
-    ("oracle", "SELECT COUNT(*) FROM dual HAVING COUNT(*) > 0"),
-    ("oracle", "SELECT 1 FROM dual UNION ALL SELECT 2 FROM dual"),
-    ("oracle", "SELECT 1 FROM dual MINUS SELECT 2 FROM dual"),
-    ("oracle", "SELECT 1 FROM dual INTERSECT SELECT 1 FROM dual"),
-    ("oracle", "SELECT LEVEL FROM dual CONNECT BY LEVEL <= 3"),
-    ("oracle", "SELECT LEVEL FROM dual START WITH 1 = 1 CONNECT BY LEVEL <= 3"),
-    ("oracle", "SELECT 1 FROM dual FETCH FIRST 1 ROWS ONLY"),
-    ("oracle", "SELECT o.id FROM dual, sales.orders o"),
-    ("oracle", "SELECT o.id FROM dual JOIN sales.orders o ON 1 = 1"),
-    ("oracle", "SELECT o.id FROM dual d INNER JOIN sales.orders o ON 1 = 1"),
-    ("oracle", "SELECT o.id FROM dual LEFT JOIN sales.orders o ON 1 = 1"),
-    ("oracle", "SELECT o.id FROM dual RIGHT JOIN sales.orders o ON 1 = 1"),
-    ("oracle", "SELECT o.id FROM dual FULL JOIN sales.orders o ON 1 = 1"),
-    ("oracle", "SELECT o.id FROM dual CROSS JOIN sales.orders o"),
-    ("oracle", "SELECT 1 FROM dual NATURAL JOIN sales.orders"),
-    ("oracle", "SELECT o.id FROM sales.orders o JOIN dual ON 1 = 1"),
-    ("oracle", "SELECT o.id FROM sales.orders o JOIN dual USING (id)"),
     ("mysql", "SELECT 1 FROM dual;"),
     ("mysql", "SELECT 1 FROM dual ORDER BY 1"),
     ("mysql", "SELECT 1 FROM dual AS d WHERE 1 = 1"),
@@ -1581,6 +1564,81 @@ def test_a_selection_that_disables_a_table_named_dual_keeps_dual_refused(dialect
 def test_dual_is_a_table_like_any_other_on_engines_without_it(dialect):
     with pytest.raises(TableScopeViolation, match="DUAL"):
         check_table_scope("SELECT 1 FROM dual", dialect, SCOPE)
+
+
+# Oracle has a DUAL too, but its bare name does not say which object is read.
+ORACLE_BARE_DUAL = [
+    "SELECT 1 FROM dual",
+    "SELECT 1 FROM DUAL",
+    "SELECT * FROM dual",
+    "SELECT COUNT(*) FROM sales.orders WHERE id IN (SELECT 1 FROM dual)",
+    "SELECT o.id, d.dummy FROM sales.orders o CROSS JOIN dual d",
+    "SELECT 1 FROM dual;",
+    "SELECT 1 FROM dual ORDER BY 1",
+    "SELECT 1 FROM dual d ORDER BY 1",
+    "SELECT 1 FROM dual AS d WHERE 1 = 1",
+    "SELECT COUNT(*) FROM dual GROUP BY 1",
+    "SELECT COUNT(*) FROM dual HAVING COUNT(*) > 0",
+    "SELECT 1 FROM dual UNION ALL SELECT 2 FROM dual",
+    "SELECT 1 FROM dual MINUS SELECT 2 FROM dual",
+    "SELECT 1 FROM dual INTERSECT SELECT 1 FROM dual",
+    "SELECT LEVEL FROM dual CONNECT BY LEVEL <= 3",
+    "SELECT LEVEL FROM dual START WITH 1 = 1 CONNECT BY LEVEL <= 3",
+    "SELECT 1 FROM dual FETCH FIRST 1 ROWS ONLY",
+    "SELECT o.id FROM dual, sales.orders o",
+    "SELECT o.id FROM dual JOIN sales.orders o ON 1 = 1",
+    "SELECT o.id FROM dual d INNER JOIN sales.orders o ON 1 = 1",
+    "SELECT o.id FROM dual LEFT JOIN sales.orders o ON 1 = 1",
+    "SELECT o.id FROM dual RIGHT JOIN sales.orders o ON 1 = 1",
+    "SELECT o.id FROM dual FULL JOIN sales.orders o ON 1 = 1",
+    "SELECT o.id FROM dual CROSS JOIN sales.orders o",
+    "SELECT 1 FROM dual NATURAL JOIN sales.orders",
+    "SELECT o.id FROM sales.orders o JOIN dual ON 1 = 1",
+    "SELECT o.id FROM sales.orders o JOIN dual USING (id)",
+]
+
+
+@pytest.mark.parametrize("sql", ORACLE_BARE_DUAL)
+def test_oracle_s_bare_dual_is_checked_as_a_table_like_any_other(sql):
+    """Oracle looks a bare name up in the login's own schema first, private
+    synonyms included, and only then among the public synonyms, where DUAL
+    stands for SYS.DUAL. A private synonym named DUAL can point at any
+    table, a disabled one too, and the catalog the selection is made from
+    lists tables and views, not synonyms: nothing the guard holds says
+    which object the word reads. So the word gets no exemption: the query
+    runs only when the selection enables a table of that name."""
+    with pytest.raises(TableScopeViolation, match="DUAL is not enabled"):
+        check_table_scope(sql, "oracle", SCOPE)
+
+
+def test_oracle_s_dual_runs_when_the_selection_enables_it():
+    scope = TableScope.from_names(active=["sales.orders", "dual"], inactive=["sales.payroll"])
+    check_table_scope("SELECT 1 FROM dual", "oracle", scope)
+    with pytest.raises(TableScopeViolation, match="SALES.PAYROLL is not enabled"):
+        check_table_scope("SELECT 1 FROM dual, sales.payroll", "oracle", scope)
+
+
+@pytest.mark.parametrize("around", [(dots, "") for dots in LEADING_DOTS] + [("", link) for link in SPACED_LINKS],
+                         ids=lambda a: f"dots-{len(a[0])}-link-{len(a[1])}")
+@pytest.mark.parametrize("sql", [
+    "SELECT 1 FROM {dots}dual{link}",
+    "SELECT x FROM {dots}DUAL{link}",
+    "SELECT COUNT(*) FROM sales.orders WHERE id IN (SELECT 1 FROM {dots}dual{link})",
+    "SELECT o.id FROM sales.orders o CROSS JOIN {dots}dual{link}",
+    "SELECT o.id FROM sales.orders o, {dots}dual{link}",
+])
+def test_oracle_s_dual_after_a_dot_or_before_a_database_link_is_checked_as_a_table(around, sql):
+    # After a dot Oracle reads a qualified name, before `@` and a word the
+    # table of that name in another database.
+    dots, link = around
+    with pytest.raises(TableScopeViolation, match="DUAL is not enabled"):
+        check_table_scope(sql.format(dots=dots, link=link), "oracle", SCOPE)
+
+
+@pytest.mark.parametrize("clause", CLAUSES_AFTER_A_NAME)
+def test_oracle_s_dual_followed_by_a_clause_is_refused(clause):
+    with pytest.raises(TableScopeViolation):
+        check_table_scope(f"SELECT 1 FROM dual{clause}", "oracle", SCOPE)
 
 
 # ---------------------------------------------------------------------------
