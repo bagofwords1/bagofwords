@@ -22,7 +22,7 @@ from app.schemas.entity_schema import (
     EntityPreviewPayload,
     EntityCodePreviewPayload,
 )
-from app.services.entity_service import EntityService
+from app.services.entity_service import EntityService, run_edits_definition as _run_edits_definition
 
 router = APIRouter(prefix="/entities", tags=["entities"])
 service = EntityService()
@@ -139,18 +139,6 @@ def _refusal_http_error(exc: Optional[BaseException]) -> Optional[HTTPException]
 
 # EntityRunPayload fields a run persists onto the entity (besides the data).
 _RUN_EDIT_FIELDS = ("type", "title", "slug", "description", "code", "view", "status")
-
-
-# The fields EntityService.run_entity_with_update actually writes (no slug).
-_RUN_APPLIED_FIELDS = ("type", "title", "description", "code", "view", "status")
-
-
-def _run_edits_definition(payload, fields=_RUN_APPLIED_FIELDS) -> bool:
-    """Whether a /run body changes the saved definition: a field the service
-    applies, carrying a value. The service skips null fields and never writes
-    `slug`, so `{"title": null}` or `{"slug": ...}` is a plain Run, not an
-    edit - classify by what is applied, never by what is present."""
-    return any(getattr(payload, f, None) is not None for f in fields)
 
 
 async def _require_entity_run_access(db, entity_id: str, organization, user, payload=None) -> None:
@@ -637,8 +625,7 @@ async def run_entity(
       or the owner), which writes the shared snapshot."""
     response.headers["Cache-Control"] = "private, no-store"
     existing = await service.get_entity(db, entity_id, organization, current_user)
-    protected_viewer_run = bool(existing and existing.protected_read and
-                                not payload.model_fields_set.difference({"params", "force_refresh"}))
+    protected_viewer_run = bool(existing and existing.protected_read and not _run_edits_definition(payload))
     # A plain Run: no parameter values and no definition edits. It needs only
     # read access; it rewrites the shared snapshot only for those who manage
     # the query's agents (see _may_write_shared_snapshot) and is the caller's

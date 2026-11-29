@@ -21,12 +21,12 @@ export function normalizeParamValue(spec: any, v: any): any {
 // date with surrounding spaces ignored.
 export function isDefaultValue(spec: any, v: any): boolean {
   if (v === undefined) return true
+  // input_identity_default: the server never uses spec.default - an absent or
+  // null value resolves to the runner's identity binding. So only "nothing
+  // given" is the default; any typed value is a filter and is sent.
+  if (spec.source === 'input_identity_default') return v === null
   const d = spec.default ?? null
-  if (v === null || d === null) {
-    // An explicit null on an input_identity_default param falls back to the
-    // identity binding server-side, i.e. its default.
-    return v === d || (v === null && spec.source === 'input_identity_default')
-  }
+  if (v === null || d === null) return v === d
   switch (spec.type) {
     case 'number': {
       const s = String(v).trim()

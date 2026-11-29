@@ -34,8 +34,15 @@ for (const s of [spec('string', 'USA'), spec('number', 5), spec('string', null)]
 // explicit "All" (a select's null option)
 assert.equal(same(spec('string', 'USA'), null), false, 'All over a non-null default is a value')
 assert.equal(same(spec('string', null), null), true, 'All when All is the default')
-assert.equal(same(spec('string', 'USA', { source: 'input_identity_default' }), null), true,
-  'null on input_identity_default falls back to the identity binding server-side')
+// input_identity_default: the server never uses spec.default - nothing given
+// resolves to the runner's identity, so any typed value is a filter
+const idDefault = spec('string', 'EMEA', { source: 'input_identity_default' })
+assert.equal(same(idDefault, null), true, 'null falls back to the identity binding server-side')
+assert.equal(same(idDefault, ''), true, 'empty input: the identity binding')
+assert.equal(same(idDefault, 'EMEA'), false, 'typing the declared default is still a filter')
+assert.equal(same(idDefault, 'APAC'), false)
+assert.deepEqual(buildRunParams([{ ...idDefault, name: 'region' }], { region: 'EMEA' }), { region: 'EMEA' })
+assert.deepEqual(buildRunParams([{ ...idDefault, name: 'region' }], {}), {}, 'untouched: a plain Run')
 
 // list: comma text vs array default
 assert.equal(same(spec('list', ['a', 'b']), 'a, b'), true)

@@ -145,7 +145,7 @@
               v-else
               v-model="paramValues[spec.name]"
               class="w-32 px-1.5 py-0.5 border border-gray-200 dark:border-gray-700 rounded text-xs bg-white dark:bg-gray-900"
-              :placeholder="spec.type === 'list' ? $t('queries.detail.paramListPlaceholder') : (spec.default != null ? String(spec.default) : $t('queries.detail.paramAll'))"
+              :placeholder="spec.type === 'list' ? $t('queries.detail.paramListPlaceholder') : spec.source === 'input_identity_default' ? $t('queries.detail.paramScopedToYou') : (spec.default != null ? String(spec.default) : $t('queries.detail.paramAll'))"
               :data-testid="`entity-param-${spec.name}`"
               @keyup.enter="runWithParams"
             />
@@ -622,6 +622,10 @@ function seedParamValuesFromApplied() {
   const applied = detail.value?.applied_params || {}
   for (const s of editableParamSpecs.value) {
     if (paramValues.value[s.name] !== undefined) continue
+    // input_identity_default: the snapshot's value is its runner's identity
+    // (e.g. the admin's region). Seeding it would run every viewer with
+    // someone else's value; left empty, the server binds the viewer's own.
+    if (s.source === 'input_identity_default') continue
     const v = (applied as any)[s.name]
     paramValues.value[s.name] = v === undefined ? (s.default ?? null) : v
   }
