@@ -21,8 +21,7 @@ logger = logging.getLogger(__name__)
 
 async def build_list_tools(db, report, user, organization, *, platform_context=None) -> Tuple[List[Dict[str, Any]], Dict[str, Dict[str, str]]]:
     from app.models.data_source import DataSource
-    from app.models.report_data_source_association import report_data_source_association
-    from app.services.agent_lists.access import viewable_agent_ids
+    from app.services.agent_lists.access import report_list_scope_ids, viewable_agent_ids
     from app.services.agent_lists.compiler import compile_list_schema, tool_description
     from app.services.agent_lists.naming import agent_slug, table_name_for, tool_name_for
     from app.services.agent_lists.service import live_lists_for_agents
@@ -32,10 +31,7 @@ async def build_list_tools(db, report, user, organization, *, platform_context=N
     # Dashboard viewer chat stays read-only; apps use the list permission checks below.
     if is_dashboard_chat(report, platform_context):
         return [], {}
-    ds_ids = [str(r[0]) for r in (await db.execute(
-        select(report_data_source_association.c.data_source_id)
-        .where(report_data_source_association.c.report_id == str(report.id))
-    )).all()]
+    ds_ids = await report_list_scope_ids(db, user, organization, report)
     if not ds_ids:
         return [], {}
     allowed = await viewable_agent_ids(db, user, organization, ds_ids)
