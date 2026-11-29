@@ -138,7 +138,8 @@
               class="px-1.5 py-0.5 border border-gray-200 dark:border-gray-700 rounded text-xs bg-white dark:bg-gray-900"
               :data-testid="`entity-param-${spec.name}`"
             >
-              <option :value="null">{{ $t('queries.detail.paramAll') }}</option>
+              <!-- On an identity-default param, null binds the viewer's own value, not "All". -->
+              <option :value="null">{{ spec.source === 'input_identity_default' ? $t('queries.detail.paramScopedToYou') : $t('queries.detail.paramAll') }}</option>
               <option v-for="o in paramOptions[spec.name]" :key="String(o.value)" :value="o.value">{{ o.label }}</option>
             </select>
             <input
@@ -624,8 +625,9 @@ function seedParamValuesFromApplied() {
     if (paramValues.value[s.name] !== undefined) continue
     // input_identity_default: the snapshot's value is its runner's identity
     // (e.g. the admin's region). Seeding it would run every viewer with
-    // someone else's value; left empty, the server binds the viewer's own.
-    if (s.source === 'input_identity_default') continue
+    // someone else's value; left empty (null - which a select shows as its
+    // "scoped to you" option), the server binds the viewer's own.
+    if (s.source === 'input_identity_default') { paramValues.value[s.name] = null; continue }
     const v = (applied as any)[s.name]
     paramValues.value[s.name] = v === undefined ? (s.default ?? null) : v
   }
