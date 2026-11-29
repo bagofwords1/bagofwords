@@ -106,7 +106,7 @@ def _count(clients, table):
 
 
 @pytest.mark.parametrize("active,inactive", [
-    (["events"], ["kno2_patients", "kno2_documents"]),
+    (["events"], ["partner_people", "partner_documents"]),
     (["orders", "customers"], ["payroll"]),
 ])
 def test_only_activated_tables_are_queryable(tmp_path, active, inactive):
