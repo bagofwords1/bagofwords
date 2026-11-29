@@ -1089,107 +1089,6 @@ def _render_literal(value: Any, renderer: LiteralRenderer) -> str:
     return _rendered_value(value, renderer)[0]
 
 
-def _in_of_parentheses(sql: str, start: int, end: int) -> Optional[int]:
-    """Where the word IN starts when the placeholder at sql[start:end] is
-    all that stands inside the parentheses of an IN, as in `x IN (:ids)`:
-    only spaces between the word IN, the '(' , the placeholder and the ')'.
-    A list written there is the IN list itself, so it takes no parentheses
-    of its own (`IN ((1, 2))` compares with one row, which most engines
-    refuse). Any other parentheses (a function call, a row, more items
-    beside the placeholder) are not that: None."""
-    after = end
-    while after < len(sql) and sql[after] in _SPACES:
-        after += 1
-    if after >= len(sql) or sql[after] != ")":
-        return None
-    before = start
-    while before > 0 and sql[before - 1] in _SPACES:
-        before -= 1
-    if before == 0 or sql[before - 1] != "(":
-        return None
-    before -= 1
-    while before > 0 and sql[before - 1] in _SPACES:
-        before -= 1
-    if before < 2 or sql[before - 2:before] not in ("IN", "in", "In", "iN"):
-        return None
-    # The word IN itself, not the end of a longer name or a part of one.
-    return before - 2 if before == 2 or not _JOINS_AFTER_RE.match(sql[before - 3]) else None
-
-
-# The words a row may be written straight after. Before the '(' of a row
-# stands nothing, an operator, a bracket, one of these, or the word ROW
-# itself; any other word there is a function's name, and what the function
-# is called with is not a row.
-_BEFORE_A_ROW = frozenset({"WHERE", "AND", "OR", "NOT", "ON", "WHEN", "THEN", "ELSE", "HAVING", "SELECT",
-                           "BY", "QUALIFY", "PREWHERE", "ROW"})
-
-
-def _row_before(sql: str, at: int, renderer: LiteralRenderer) -> bool:
-    """Whether what the IN (or NOT IN) whose word IN starts at sql[at]
-    compares is a row, as in `(a, b) IN (...)`: brackets that close right
-    before it, hold a comma of their own and are not a function's call
-    (`_BEFORE_A_ROW`). An IN with a row on its left compares with rows.
-    What `renderer.string_spans` finds (strings; for the scanned grammars
-    comments and quoted names too) is not read for brackets or commas."""
-    code = list(sql[:at])
-    for start, end in renderer.string_spans(sql):
-        for i in range(start, min(end, at)):
-            code[i] = "'"  # no bracket, comma, space or part of a word
-    i = _before_spaces(code, at)
-    word = _word_start(code, i)
-    if "".join(code[word:i]).upper() == "NOT":
-        i = _before_spaces(code, word)
-    if i == 0 or code[i - 1] != ")":
-        return False
-    depth, own_comma = 0, False
-    while i > 0:
-        i -= 1
-        if code[i] == ")":
-            depth += 1
-        elif code[i] == "(":
-            depth -= 1
-            if depth == 0:
-                break
-        elif code[i] == "," and depth == 1:
-            own_comma = True
-    if depth or not own_comma:
-        return False
-    i = _before_spaces(code, i)
-    word = _word_start(code, i)
-    if word == i:
-        return i == 0 or code[i - 1] != "'"  # a quoted name there is a function's
-    return "".join(code[word:i]).upper() in _BEFORE_A_ROW
-
-
-def _before_spaces(code: List[str], at: int) -> int:
-    while at > 0 and code[at - 1] in _SPACES:
-        at -= 1
-    return at
-
-
-def _word_start(code: List[str], end: int) -> int:
-    """Where the word (a name or a keyword) that ends at code[end] starts;
-    `end` when none ends there."""
-    start = end
-    while start > 0 and _JOINS_AFTER_RE.match(code[start - 1]):
-        start -= 1
-    return start
-
-
-def _items_alone(sql: str, m: "re.Match[str]", value: Any, renderer: LiteralRenderer) -> bool:
-    """Whether the sequence `value` placed at `m` is written as its items
-    alone, the template's own IN parentheses being the list's
-    (`_in_of_parentheses`). Not when it is one row: plain values compared
-    with a row (`_row_before`) are that row, which keeps its parentheses
-    inside the list's (`(a, b) IN (:pair)`). Rows compared with a row are
-    the list, and so is an empty sequence."""
-    at = _in_of_parentheses(sql, m.start(), m.end())
-    if at is None:
-        return False
-    one_row = bool(value) and not all(isinstance(item, (list, tuple, set)) for item in value)
-    return not (one_row and _row_before(sql, at, renderer))
-
-
 _SPACES = frozenset(" \t\n\r")
 # What may stand right before a placeholder: the start of the text, a space,
 # or a character that ends an operator or opens a list. '=<>!' compare, '+-*/%'
@@ -1362,10 +1261,7 @@ def render_sql_with_params(
     in every statement. Values only, never identifiers. A placeholder must
     stand as code: one inside or against a string, comment or quoted name is
     refused, as is a query whose strings or comments the engine may read
-    differently from the check. A list is written in parentheses (`x IN
-    :ids`), or as the items alone where the template's own IN parentheses
-    hold just the placeholder (`x IN (:ids)`); plain values placed there
-    under a row (`(a, b) IN (:pair)`) are one row and keep their parentheses.
+    differently from the check.
 
     String values are written with `renderer` (the connection's, from
     `renderer_for`); without one, with the renderer of the family
@@ -1407,11 +1303,7 @@ def render_sql_with_params(
     placed: List[Tuple[int, int, List[Tuple[int, int]]]] = []
     pos, length = 0, 0
     for m in matches:
-        value = values[m.group(1)]
-        text, spans = _rendered_value(value, renderer)
-        if isinstance(value, (list, tuple, set)) and _items_alone(sql, m, value, renderer):
-            # The template's own parentheses are the list's.
-            text, spans = text[1:-1], [(s - 1, e - 1) for s, e in spans]
+        text, spans = _rendered_value(values[m.group(1)], renderer)
         written = _separated(sql, m.start(), text, renderer)
         lead = len(written) - len(text)
         parts.append(sql[pos:m.start()])
