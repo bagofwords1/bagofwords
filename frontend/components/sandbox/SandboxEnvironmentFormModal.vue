@@ -306,7 +306,16 @@
                     <div class="text-sm font-semibold text-ink">{{ $t('sandbox.environments.form.access') }}</div>
                     <p class="mt-0.5 mb-3 text-xs text-ink-muted leading-relaxed">{{ $t('sandbox.environments.form.accessHint') }}</p>
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                        <div v-for="picker in pickers" :key="picker.type" class="flex flex-col min-w-0">
+                        <!-- The menu is positioned "fixed" so the dialog does not clip
+                             it, which also detaches its width from the field. It is
+                             given the field's own width through --picker-width. -->
+                        <div
+                            v-for="picker in pickers"
+                            :key="picker.type"
+                            :ref="el => trackPicker(picker.type, el)"
+                            class="flex flex-col min-w-0"
+                            :style="{ '--picker-width': `${pickerWidths[picker.type] || 0}px` }"
+                        >
                             <label class="text-sm font-medium text-ink-2 mb-1.5">{{ picker.label }}</label>
                             <USelectMenu
                                 v-model="access[picker.type]"
@@ -317,16 +326,21 @@
                                 value-attribute="id"
                                 :disabled="!picker.options.length"
                                 :searchable-placeholder="$t('common.search')"
-                                :popper="{ strategy: 'fixed' }"
+                                :popper="{ strategy: 'fixed', placement: 'bottom-start' }"
+                                :ui-menu="{ width: 'w-[var(--picker-width)]' }"
                                 :data-testid="`sandbox-env-access-${picker.type}`"
                             >
                                 <template #label>
                                     <span v-if="access[picker.type].length" class="truncate">{{ picker.summary }}</span>
                                     <span v-else class="text-ink-subtle truncate">{{ picker.options.length ? picker.placeholder : picker.empty }}</span>
                                 </template>
+                                <!-- Name over description: side by side they both
+                                     get cut short in a menu as narrow as the field. -->
                                 <template #option="{ option }">
-                                    <span class="truncate" :data-testid="`sandbox-env-access-option-${picker.type}`">{{ option.label }}</span>
-                                    <span v-if="option.hint" class="truncate text-xs text-ink-muted">{{ option.hint }}</span>
+                                    <span class="flex min-w-0 flex-col text-start">
+                                        <span class="truncate" :data-testid="`sandbox-env-access-option-${picker.type}`">{{ option.label }}</span>
+                                        <span v-if="option.hint" class="truncate text-xs text-ink-muted">{{ option.hint }}</span>
+                                    </span>
                                 </template>
                             </USelectMenu>
                         </div>
@@ -476,6 +490,32 @@ const selectedChips = computed(() => (['role', 'group', 'user'] as PrincipalType
         label: optionsOf(type).find(option => option.id === id)?.label || t('sandbox.environments.form.unknownPrincipal'),
     }))
 ))
+
+// Each picker's own width, kept current as the dialog resizes.
+const pickerWidths = reactive<Record<string, number>>({})
+const pickerEls = new Map<string, Element>()
+const pickerObserver = import.meta.client && typeof ResizeObserver !== 'undefined'
+    ? new ResizeObserver((entries) => {
+        for (const entry of entries) {
+            for (const [type, el] of pickerEls) {
+                if (el === entry.target) pickerWidths[type] = Math.round(entry.contentRect.width)
+            }
+        }
+    })
+    : null
+function trackPicker(type: string, el: any) {
+    const previous = pickerEls.get(type)
+    if (previous === el) return
+    if (previous) pickerObserver?.unobserve(previous)
+    if (el instanceof Element) {
+        pickerEls.set(type, el)
+        pickerWidths[type] = Math.round(el.getBoundingClientRect().width)
+        pickerObserver?.observe(el)
+    } else {
+        pickerEls.delete(type)
+    }
+}
+onBeforeUnmount(() => pickerObserver?.disconnect())
 
 function removeGrant(type: PrincipalType, id: string) {
     access[type] = access[type].filter(item => item !== id)

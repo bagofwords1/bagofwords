@@ -191,8 +191,10 @@ const outcome = computed(() => sandboxRunOutcome(props.toolExecution, props.runS
 const isFinished = computed(() => !['running', 'awaiting'].includes(outcome.value))
 const isProblem = computed(() => ['failed', 'timeout', 'error'].includes(outcome.value))
 
-// Open while it runs, so the output is seen arriving; a stored run starts closed.
-const expanded = ref(outcome.value === 'running')
+// Closed by default, while it runs and afterwards: the row says what is
+// running and how it ended, and the answer below is not pushed out of view.
+// The details (code, output) open when the reader asks for them.
+const expanded = ref(false)
 
 const languageLabel = computed(() => {
   const language = args.value.language || confirmation.value.language || 'python'
