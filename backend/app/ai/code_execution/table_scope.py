@@ -142,11 +142,12 @@ _WITH_RESOLVED_WHERE_DEFINED = frozenset({
 # source, in FROM or JOIN, of a branch after the first of the UNION that is
 # the entry's whole body. Everywhere else in the body the name is still
 # checked as a table, though these engines read the entry or refuse the
-# statement there. So is the name written directly after a dot
-# (`_written_after_a_dot`): that is a qualified name, which SQL Server was
-# measured to read as the table, and sqlglot drops the dots. An engine not
-# listed needs RECURSIVE written (Postgres, MySQL, BigQuery, DuckDB and the
-# rest): without it, it reads the table.
+# statement there. So is a name the text does not show to be bare
+# (`_written_bare`): after a dot it is a qualified name and after SQL
+# Server's temporary-table mark a temporary table, both measured to be read
+# as a table by SQL Server, and sqlglot hands back the bare name for both.
+# An engine not listed needs RECURSIVE written (Postgres, MySQL, BigQuery,
+# DuckDB and the rest): without it, it reads the table.
 #
 # Keyed by engine, never by the dialect a text happens to be parsed with:
 # SQL Anywhere's and HANA's text is parsed as T-SQL
@@ -158,9 +159,9 @@ _OWN_NAME_IS_RECURSIVE = {"tsql": True, "oracle": True, "snowflake": True, "sqli
 # no table of the selection. On MySQL and MariaDB that bare word is the
 # dummy table, not the table a schema may hold under that name (created in
 # backticks); on Oracle it is SYS.DUAL through its public synonym. With a
-# schema, quoted, or written directly after a dot (`_written_after_a_dot`:
-# MariaDB was measured to read the schema's table there, and sqlglot drops
-# the dot), the name is a table like any other.
+# schema, quoted, or not shown by the text to be bare (`_written_bare`:
+# after a dot MariaDB was measured to read the schema's table, and sqlglot
+# drops the dot), the name is a table like any other.
 _ONE_ROW_TABLES = {"oracle": "dual", "mysql": "dual"}
 
 
@@ -472,7 +473,7 @@ def _names_itself_recursively(entry, node, engine: str) -> bool:
         while isinstance(branch, (exp.Subquery, exp.Paren)) and not branch.alias:
             branch = branch.this
         if isinstance(branch, exp.Select) and holder.parent is branch:
-            return (body.args.get("distinct") is False or not all_only) and not _written_after_a_dot(node)
+            return (body.args.get("distinct") is False or not all_only) and _written_bare(node)
         body = body.this
     return False
 
@@ -487,45 +488,65 @@ class _SourceText:
 
     def __init__(self, sql: str, dialect: str):
         self._sql, self._dialect = sql, dialect
-        self._after_a_dot: dict[int, bool] | None = None
+        self._before: dict[int, str | None] | None = None
 
-    def after_a_dot(self, start: int) -> bool:
-        """Whether the token that starts at `start` directly follows a `.`
-        token. True when there is no such token."""
-        if self._after_a_dot is None:
+    def token_before(self, start: int) -> str | None:
+        """The type (by its name) of the token directly before the token
+        that starts at `start`. None when no token starts there, or when it
+        is the first."""
+        if self._before is None:
             from app.ai.code_execution.sql_parser import tokenize_guard_sql
-            from sqlglot.tokens import TokenType
 
-            after_a_dot, before = {}, None
+            before, last = {}, None
             for token in tokenize_guard_sql(self._sql, self._dialect):
-                after_a_dot[token.start] = before is TokenType.DOT
-                before = token.token_type
-            self._after_a_dot = after_a_dot
-        return self._after_a_dot.get(start, True)
+                before[token.start] = last
+                last = token.token_type.name
+            self._before = before
+        return self._before.get(start)
 
 
-def _written_after_a_dot(table) -> bool:
-    """Whether the name of the table reference `table` (its last part) is
-    written directly after a `.`, spaces and comments aside. To an engine
-    that is a qualified name, the table of a default schema or database and
-    never a WITH entry or a one-row table. sqlglot drops leading dots and
-    hands back the same node as for the bare name, so this is read from the
-    tokens of the text (`_parsed` leaves it on each statement).
+# The tokens a bare table name is written straight after: the ones measured
+# before every name the tests take for an entry's own name or a one-row
+# table (a join's other keywords stand before its JOIN). Anything else
+# before the name (a dot, a temporary-table mark, a bracket, another word)
+# is not listed, so the name is not taken for bare.
+_BEFORE_A_BARE_NAME = frozenset({"FROM", "JOIN", "COMMA"})
 
-    True too when it cannot be told (no text on the statement, no position
+
+def _written_bare(table) -> bool:
+    """Whether the text shows the name of the table reference `table` to be
+    bare: one word standing alone as a source, with nothing around it that
+    makes an engine read another object than the WITH entry or the one-row
+    table of that name. That is:
+
+    * it is written straight after FROM, JOIN or a comma
+      (`_BEFORE_A_BARE_NAME`), spaces and comments aside. sqlglot drops
+      leading dots and SQL Server's temporary-table marks and hands back
+      the same name as for the bare one, so this is read from the tokens of
+      the text (`_parsed` leaves it on each statement);
+    * sqlglot did not flag the name as a temporary table's;
+    * nothing follows it, or a plain alias. sqlglot also reads as an alias
+      what an engine reads as part of the name (Oracle: a database link
+      written after a space).
+
+    False too when it cannot be told (no text on the statement, no position
     on the name, no token there, text that does not tokenize): a name is
     taken for bare only when the text shows it."""
     from sqlglot import exp
 
-    name = table.this
-    start = name.meta.get("start") if isinstance(name, exp.Identifier) else None
+    name, alias = table.this, table.args.get("alias")
+    if not isinstance(name, exp.Identifier) or name.args.get("temporary") or name.args.get("global"):
+        return False
+    if alias is not None and not (isinstance(alias, exp.TableAlias) and isinstance(alias.this, exp.Identifier)):
+        return False
+    start = name.meta.get("start")
     source = table.root().meta.get(_SOURCE_TEXT)
     if not isinstance(start, int) or not isinstance(source, _SourceText):
-        return True
+        return False
     try:
-        return source.after_a_dot(start)
+        return source.token_before(start) in _BEFORE_A_BARE_NAME
     except Exception:  # the tokenizer's failure: not told, so not bare
-        return True
+        return False
 
 
 def _cte_ident(cte):
@@ -568,7 +589,7 @@ def tables_read(statement, dialect: str | None = None, *, engine: str | None = N
     engine reads it so without RECURSIVE (`_OWN_NAME_IS_RECURSIVE`). With
     `one_row_table`, that bare unquoted name is no table (`_one_row_table`).
     Both hold only for a name the statement's text shows to be bare
-    (`_written_after_a_dot`), so only for statements from `_parsed`.
+    (`_written_bare`), so only for statements from `_parsed`.
     Name parts lowered, or for Postgres and DuckDB (`dialect`) folded as
     their engine folds them. Raises TableScopeViolation for WITH entries that refer to
     each other (`_check_with_loops`, over the whole statement `statement`
@@ -584,7 +605,7 @@ def tables_read(statement, dialect: str | None = None, *, engine: str | None = N
         if ref in out or (len(ref) == 1 and _resolves_to_cte(t, dialect, engine)):
             continue
         if (one_row_table and len(ref) == 1 and not t.this.quoted and ref[0].lower() == one_row_table
-                and not _written_after_a_dot(t)):
+                and _written_bare(t)):
             continue
         out[ref] = None
     if dialect == "clickhouse":
@@ -1065,7 +1086,7 @@ def check_table_scope(
 def _parsed(sql: str, dialect: str) -> list:
     """The statements of `sql` as sqlglot's `dialect` parses them ("" is
     its generic dialect); a parse failure is refused. Each carries the text
-    it was parsed from (`_SOURCE_TEXT`), for `_written_after_a_dot`."""
+    it was parsed from (`_SOURCE_TEXT`), for `_written_bare`."""
     from app.ai.code_execution.sql_parser import parse_guard_sql
     from sqlglot import exp
 
