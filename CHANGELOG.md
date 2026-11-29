@@ -1,5 +1,9 @@
 # Release Notes
 
+## Version 0.0.641 (November 29, 2026)
+- Added an "Allow personal API keys" organization setting; off blocks members from creating keys and stops their existing ones on the API and MCP (#1964) — Settings → AI settings → Workspace, on by default
+- Fixed date range query parameters showing `[object Object]`; they now have from and to date inputs (#1963)
+
 ## Version 0.0.640 (November 29, 2026)
 - Added Kerberos sign-in for Starburst and Trino connections: typed login, keytab, or per-user delegation (#1956)
 - Fixed tool approval prompts stuck without Allow/Deny buttons when the approval event was missed (#1955)
