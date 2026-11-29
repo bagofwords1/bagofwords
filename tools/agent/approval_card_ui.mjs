@@ -12,8 +12,15 @@
 // Env: BOW_EMAIL, BOW_PASSWORD, BOW_ORIGIN, DROP_CONFIRMATION (default 1),
 //      CARD_WAIT_MS (default 30000; one keepalive is 15s).
 // Prints a JSON verdict; exit 1 when no card appears or the run does not finish.
-import { chromium } from '@playwright/test';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+
+// Resolve Playwright from the working directory (frontend/) or the global
+// install: ESM imports resolve from this file's folder, which has neither.
+const require = createRequire(`${process.cwd()}/`);
+const { chromium } = (() => {
+  try { return require('@playwright/test'); } catch { return require('playwright'); }
+})();
 
 const BASE = process.env.BOW_ORIGIN || 'http://localhost:3000';
 const EMAIL = process.env.BOW_EMAIL || 'admin@example.com';
@@ -25,7 +32,10 @@ const CARD_WAIT_MS = Number(process.env.CARD_WAIT_MS || 30000);
 if (!REPORT_ID) { console.error('REPORT_ID is required'); process.exit(2); }
 mkdirSync(OUT, { recursive: true });
 
-const browser = await chromium.launch();
+// A pinned @playwright/test may expect another browser build than the one
+// pre-installed in cloud sandboxes: use that binary when it is there.
+const execPath = process.env.PW_CHROMIUM || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
+const browser = await chromium.launch(execPath ? { executablePath: execPath } : {});
 // Phone-sized, like the report that prompted this loop.
 const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
 if (DROP) {

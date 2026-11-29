@@ -14,6 +14,7 @@ tools/agent/approval_card_ui.mjs.
 """
 import argparse
 import os
+import uuid
 
 import httpx
 
@@ -32,7 +33,7 @@ H = {"Authorization": f"Bearer {tok}", "X-Organization-Id": org}
 c.put("/api/organization/settings", headers=H,
       json={"config": {"mcp_enabled": {"value": True}}}).raise_for_status()
 r = c.post("/api/data_sources", headers=H, json={
-    "name": "Approval card MCP", "type": "mcp",
+    "name": f"Approval card MCP {uuid.uuid4().hex[:6]}", "type": "mcp",
     "config": {"server_url": a.mcp_url, "transport": "streamable_http"}, "credentials": {},
     "auth_policy": "system_only", "generate_summary": False,
     "generate_conversation_starters": False, "generate_ai_rules": False,
