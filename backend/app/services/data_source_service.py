@@ -2978,8 +2978,11 @@ class DataSourceService:
             .order_by(UserDataSourceCredentials.is_primary.desc(), UserDataSourceCredentials.updated_at.desc())
         )
         row = row.scalars().first()
-        if not row:
-            # No data-source-level creds — delegate to the connection-level resolver,
+        from app.services.connection_identity import KERBEROS_SSO_MODE, member_row_credentials
+        if not row or row.auth_mode == KERBEROS_SSO_MODE:
+            # No data-source-level creds (a Kerberos SSO row holds none: the
+            # identity is derived and re-verified, never read back from a row
+            # its member can edit) — delegate to the connection-level resolver,
             # the single source of truth for delegated/OBO tokens, the admin
             # query-identity toggle, OAuth refresh, the legacy admin system
             # fallback, and the "connect required" 403.
@@ -2988,7 +2991,7 @@ class DataSourceService:
         # Overlay variants (e.g. Qlik on-prem "identity") carry only the user's
         # identity fields — the connection's system credentials supply the rest.
         from app.schemas.data_source_registry import overlay_system_credentials
-        return overlay_system_credentials(conn, row.decrypt_credentials() or {}, row.auth_mode)
+        return overlay_system_credentials(conn, member_row_credentials(conn, row), row.auth_mode)
 
     async def construct_client(self, db: AsyncSession, data_source: DataSource, current_user: User | None):
         """
@@ -3759,15 +3762,23 @@ class DataSourceService:
             # Data-source-level per-user creds (legacy user/pass keyed on the DS).
             from app.services.user_data_source_credentials_service import UserDataSourceCredentialsService
             u_svc = UserDataSourceCredentialsService()
+            from fastapi import HTTPException as _HTTPException
+            from app.services.connection_identity import KERBEROS_SSO_MODE, member_row_credentials
             try:
                 row = await u_svc.get_primary_active_row(db, data_source, current_user)
-                if row:
+                # A Kerberos SSO row holds no credential: the identity is
+                # derived and re-verified by the connection-level resolver.
+                if row and row.auth_mode != KERBEROS_SSO_MODE:
                     # Overlay variants merge over the connection's system
                     # credentials instead of replacing them.
                     from app.schemas.data_source_registry import overlay_system_credentials
                     return overlay_system_credentials(
-                        connection, row.decrypt_credentials() or {}, row.auth_mode
+                        connection, member_row_credentials(connection, row), row.auth_mode
                     )
+            except _HTTPException:
+                # A row the connector refuses must not fall through to
+                # another identity.
+                raise
             except Exception:
                 pass
 

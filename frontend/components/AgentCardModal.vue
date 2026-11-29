@@ -48,8 +48,11 @@
         <p v-if="rows.some(row => row.configured)" class="mt-3 text-2xs leading-4 text-ink-muted">{{ $t('agentCard.configuredCountsHint') }}</p>
       </section>
     </div>
+    <!-- Inside this modal, not beside it: a dialog rendered as a sibling is
+         outside this one's focus trap, which then takes the keyboard back from
+         every field the member tries to type their credentials into. -->
+    <UserDataSourceCredentialsModal v-model="showCredentials" :data-source="credentialSource" @saved="onCredentialsSaved" />
   </UModal>
-  <UserDataSourceCredentialsModal v-model="showCredentials" :data-source="credentialSource" @saved="onCredentialsSaved" />
 </template>
 
 <script setup lang="ts">
