@@ -114,7 +114,7 @@
             data-testid="entity-run"
             @click="refreshEntity"
           >
-            <Icon name="heroicons-play" class="w-3 h-3" />{{ refreshing ? $t('queries.detail.paramsRunning') : $t('queries.detail.paramsRun') }}
+            <Icon :name="refreshing ? 'heroicons-arrow-path' : 'heroicons-play'" class="w-3 h-3" :class="{ 'animate-spin': refreshing }" />{{ refreshing ? $t('queries.detail.paramsRunning') : $t('queries.detail.paramsRun') }}
           </button>
           <span v-if="lastRunScope && !editableParamSpecs.length" class="text-2xs text-ink-muted" data-testid="entity-run-scope">
             {{ lastRunScope === 'shared' ? $t('queries.detail.runScopeShared') : $t('queries.detail.runScopePersonal') }}
@@ -182,11 +182,11 @@
           <button
             v-if="editableParamSpecs.length"
             class="px-2 py-0.5 rounded border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 flex items-center gap-1"
-            :disabled="paramRunLoading"
+            :disabled="isRunning"
             data-testid="entity-param-run"
             @click="runWithParams"
           >
-            <Icon name="heroicons-play" class="w-3 h-3" />{{ paramRunLoading ? $t('queries.detail.paramsRunning') : $t('queries.detail.paramsRun') }}
+            <Icon :name="isRunning ? 'heroicons-arrow-path' : 'heroicons-play'" class="w-3 h-3" :class="{ 'animate-spin': isRunning }" />{{ isRunning ? $t('queries.detail.paramsRunning') : $t('queries.detail.paramsRun') }}
           </button>
           <span v-if="detail?.applied_params" class="text-2xs text-ink-muted" data-testid="entity-applied">
             {{ $t('queries.detail.paramsRanWith', { values: formatAppliedParams(detail.applied_params) }) }}
@@ -198,7 +198,19 @@
         </div>
 
         <div class="mt-4">
-          <div class="border border-gray-100 dark:border-gray-800 rounded bg-white dark:bg-gray-900">
+          <div class="relative border border-gray-100 dark:border-gray-800 rounded bg-white dark:bg-gray-900" :aria-busy="isRunning">
+            <!-- While a Run is in flight the result below is the previous one;
+                 dim it so nobody reads stale rows as fresh. -->
+            <div
+              v-if="isRunning"
+              class="absolute inset-0 z-10 flex items-start justify-center pt-16 bg-white/60 dark:bg-gray-900/60 rounded"
+              data-testid="entity-run-overlay"
+            >
+              <div class="flex items-center gap-2 px-3 py-1.5 rounded-full border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-sm text-xs text-gray-600 dark:text-gray-300" role="status">
+                <Icon name="heroicons-arrow-path" class="w-3.5 h-3.5 animate-spin" />
+                <span>{{ $t('queries.detail.paramsRunning') }}</span>
+              </div>
+            </div>
             <!-- Tab Navigation -->
             <div class="flex border-b border-gray-100 dark:border-gray-800">
               <button
@@ -712,6 +724,8 @@ async function runWithParams() {
 }
 
 const refreshing = ref(false)
+// Either Run path (plain refresh or with parameter values) is in flight.
+const isRunning = computed(() => refreshing.value || paramRunLoading.value)
 async function refreshEntity() {
   if (refreshing.value) return
   refreshing.value = true
