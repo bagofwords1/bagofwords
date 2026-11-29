@@ -119,7 +119,7 @@
           <label v-for="spec in editableParamSpecs" :key="spec.name" class="flex items-center gap-1 text-gray-500 dark:text-gray-400">
             <span class="text-2xs">{{ spec.label || spec.name }}</span>
             <select
-              v-if="paramOptions[spec.name] && spec.type !== 'list'"
+              v-if="paramOptions[spec.name] && spec.type !== 'list' && spec.type !== 'date_range'"
               v-model="paramValues[spec.name]"
               class="px-1.5 py-0.5 border border-gray-200 dark:border-gray-700 rounded text-xs bg-white dark:bg-gray-900"
               :data-testid="`entity-param-${spec.name}`"
@@ -127,6 +127,26 @@
               <option :value="null">{{ $t('queries.detail.paramAll') }}</option>
               <option v-for="o in paramOptions[spec.name]" :key="String(o.value)" :value="o.value">{{ o.label }}</option>
             </select>
+            <!-- date_range travels as {from, to}; a plain text input would
+                 stringify it to "[object Object]". Untouched bounds keep
+                 their original wire value. -->
+            <template v-else-if="spec.type === 'date_range'">
+              <input
+                type="date"
+                :value="dateInputValue(paramValues[spec.name]?.from)"
+                class="px-1.5 py-0.5 border border-gray-200 dark:border-gray-700 rounded text-xs bg-white dark:bg-gray-900"
+                :data-testid="`entity-param-${spec.name}-from`"
+                @input="setDateRangeBound(spec.name, 'from', ($event.target as HTMLInputElement).value)"
+              />
+              <span class="text-2xs">–</span>
+              <input
+                type="date"
+                :value="dateInputValue(paramValues[spec.name]?.to)"
+                class="px-1.5 py-0.5 border border-gray-200 dark:border-gray-700 rounded text-xs bg-white dark:bg-gray-900"
+                :data-testid="`entity-param-${spec.name}-to`"
+                @input="setDateRangeBound(spec.name, 'to', ($event.target as HTMLInputElement).value)"
+              />
+            </template>
             <input
               v-else
               v-model="paramValues[spec.name]"
@@ -281,6 +301,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch, provide, defineAsyncComponent } from 'vue'
 import { useMyFetch } from '~/composables/useMyFetch'
+import { dateInputValue, withDateRangeBound, dateRangeToSend } from '~/composables/useQueryParams'
 import { useCan } from '~/composables/usePermissions'
 import { useAuth } from '#imports'
 import RenderVisual from '~/components/RenderVisual.vue'
@@ -597,8 +618,15 @@ function seedParamValuesFromApplied() {
   for (const s of editableParamSpecs.value) {
     if (paramValues.value[s.name] !== undefined) continue
     const v = (applied as any)[s.name]
-    paramValues.value[s.name] = v === undefined ? (s.default ?? null) : v
+    const seeded = v === undefined ? (s.default ?? null) : v
+    // date_range: a copy, so editing a bound never mutates applied_params
+    paramValues.value[s.name] = (s.type === 'date_range' && seeded && typeof seeded === 'object')
+      ? { ...seeded } : seeded
   }
+}
+
+function setDateRangeBound(name: string, key: 'from' | 'to', value: string) {
+  paramValues.value[name] = withDateRangeBound(paramValues.value[name], key, value)
 }
 
 function resolveParamOptions() {
@@ -628,6 +656,11 @@ async function runWithParams() {
         const items = v.split(',').map((x: string) => x.trim()).filter(Boolean)
         if (!items.length) continue
         v = items
+      }
+      // date_range: send only the bounds that are set; none set = default/All
+      if (s.type === 'date_range') {
+        v = dateRangeToSend(v)
+        if (!v) continue
       }
       params[s.name] = v
     }

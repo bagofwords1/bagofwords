@@ -86,7 +86,9 @@ export function cleanParamSpecs(specs: ParamSpecDraft[]): any[] {
 export function collectTestValues(specs: ParamSpecDraft[], values: Record<string, any>): Record<string, any> {
   const out: Record<string, any> = {}
   for (const spec of editableParamSpecs(specs)) {
-    const v = (values || {})[spec.name]
+    let v = (values || {})[spec.name]
+    // date_range: only the bounds that are set; none set = the default
+    if (spec.type === 'date_range') v = dateRangeToSend(v) ?? undefined
     if (v !== undefined && v !== '') out[spec.name] = v
   }
   return out
@@ -111,4 +113,33 @@ export function zeroRowsHint(
   if (!culprit) return null
   return `'${culprit.name}' was empty and resolved to NULL — a strict '= :${culprit.name}' filter matches nothing. ` +
     `Set a test value, or use the '(:${culprit.name} IS NULL OR col = :${culprit.name})' pattern for an All behavior.`
+}
+
+// ── date_range values in viewer controls ─────────────────────────────────────
+// A date_range value travels as {from, to} (either bound optional). A plain
+// text input bound to it renders "[object Object]", so the param bars show
+// two date inputs and go through these helpers instead.
+
+/** <input type="date"> only accepts YYYY-MM-DD: the date part of a bound, or ''. */
+export function dateInputValue(v: any): string {
+  const m = typeof v === 'string' ? v.match(/^\d{4}-\d{2}-\d{2}/) : null
+  return m ? m[0] : ''
+}
+
+/** A copy of `range` with one bound set (or removed when `value` is empty). */
+export function withDateRangeBound(range: any, key: 'from' | 'to', value: string): Record<string, any> {
+  const next: Record<string, any> = range && typeof range === 'object' && !Array.isArray(range) ? { ...range } : {}
+  if (value) next[key] = value
+  else delete next[key]
+  return next
+}
+
+/** The bounds worth sending; null when neither is set (= the param's default/All). */
+export function dateRangeToSend(range: any): Record<string, any> | null {
+  if (!range || typeof range !== 'object' || Array.isArray(range)) return null
+  const out: Record<string, any> = {}
+  for (const k of ['from', 'to'] as const) {
+    if (range[k] != null && range[k] !== '') out[k] = range[k]
+  }
+  return Object.keys(out).length ? out : null
 }
