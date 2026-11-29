@@ -432,6 +432,12 @@ class OrganizationSettingsConfig(BaseModel):
     # requests already sent stay answerable. Enforced in
     # app/services/access_requests_policy.py.
     allow_access_requests: FeatureConfig = FeatureConfig(value=True, name="Allow access requests", description="Let members ask a dashboard's editors for view access from the no-access page. When off, the page just names the owner to ask, and no new requests can be sent; requests already sent stay answerable.", is_lab=False, editable=True)
+    # On by default. When off, members cannot create personal API keys and
+    # the ones they already have stop authenticating (REST API and MCP); they
+    # work again once it is turned back on. Service-account keys and MCP
+    # sign-in with OAuth are not affected. Enforced in
+    # app/services/api_keys_policy.py.
+    allow_user_api_keys: FeatureConfig = FeatureConfig(value=True, name="Allow personal API keys", description="Let members create personal API keys for the REST API and MCP clients. When off, no new keys can be created and existing personal keys stop working until it is turned back on. Service-account keys and MCP sign-in with OAuth are not affected.", is_lab=False, editable=True)
     allow_forks: FeatureConfig = FeatureConfig(value=True, name="Allow Forks", description="Allow users to fork published reports into their own workspace", is_lab=False, editable=True)
     mcp_enabled: FeatureConfig = FeatureConfig(value=True, name="MCP", description="Enable Model Context Protocol (MCP) endpoint for integration with AI assistants like Cursor, Claude, or others", is_lab=False, editable=True)
     enable_mcp_tools: FeatureConfig = FeatureConfig(value=True, name="MCP & Custom API Tools", description="Allow connecting external MCP servers and custom API endpoints to data sources as tool providers", is_lab=True, editable=True)

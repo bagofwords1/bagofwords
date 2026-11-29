@@ -4463,6 +4463,10 @@
         "top_k_schema_columns": {
           "name": "Top K עמודות לטבלה",
           "description": "כמה עמודות של טבלה רחבה הסוכן רואה במלואן בהקשר שלו, מדורגות לפי שימוש בעמודות, אזכורים בהנחיות ומפתחות/חותמות זמן. השאר מסוכמות לפי קידומת ונשארות זמינות לחיפוש עם describe_tables. 0 = ללא הגבלה."
+        },
+        "allow_user_api_keys": {
+          "name": "אפשר מפתחות API אישיים",
+          "description": "מאפשר לחברים ליצור מפתחות API אישיים עבור ה-REST API ולקוחות MCP. כשכבוי, לא ניתן ליצור מפתחות חדשים ומפתחות אישיים קיימים מפסיקים לעבוד עד שמפעילים מחדש. מפתחות של חשבונות שירות וכניסה ל-MCP עם OAuth אינם מושפעים."
         }
       },
       "retention": {
@@ -6084,7 +6088,8 @@
     "organization.signup_domains_instance_admin_required": "רק מנהל המופע יכול לשייך דומיינים להרשמה לארגון.",
     "organization.signup_domain_claimed": "הדומיין {domain} כבר משויך לארגון אחר.",
     "organization.member_instance_admin": "חשבון זה שייך למנהל מערכת. רק מנהל מערכת יכול להוסיף אותו לארגון.",
-    "workspace.access_required": "החשבון שלך יכול להשתמש באפליקציות ששותפו איתך, אבל לא בסביבת העבודה."
+    "workspace.access_required": "החשבון שלך יכול להשתמש באפליקציות ששותפו איתך, אבל לא בסביבת העבודה.",
+    "api_key.disabled_by_org": "מפתחות API אישיים כבויים בארגון הזה."
   },
   "email": {
     "dashboardShare": {
@@ -7388,7 +7393,10 @@
     "toastOauthGenerated": "אישורי OAuth נוצרו",
     "toastOauthFailed": "יצירת האישורים נכשלה",
     "toastSecretRegenerated": "הסוד נוצר מחדש",
-    "toastSecretFailed": "יצירת הסוד מחדש נכשלה"
+    "toastSecretFailed": "יצירת הסוד מחדש נכשלה",
+    "keysDisabledTitle": "אסימוני גישה כבויים",
+    "keysDisabledBody": "מנהל הארגון כיבה את מפתחות ה-API האישיים, ולכן אי אפשר ליצור אסימון גישה. התחבר עם לקוח MCP שנכנס דרך הדפדפן (OAuth), כמו Claude או Cursor, באמצעות כתובת השרת שלמטה.",
+    "serverUrl": "כתובת השרת"
   },
   "scheduledPrompt": {
     "editTitle": "ערוך משימה מתוזמנת",
@@ -7597,7 +7605,10 @@
       "toastGenerated": "מפתח API נוצר",
       "toastGenerateFailed": "יצירת מפתח ה-API נכשלה",
       "toastDeleted": "מפתח API נמחק",
-      "toastDeleteFailed": "מחיקת מפתח ה-API נכשלה"
+      "toastDeleteFailed": "מחיקת מפתח ה-API נכשלה",
+      "disabledTitle": "מפתחות API אישיים כבויים",
+      "disabledBody": "מנהל הארגון כיבה את מפתחות ה-API האישיים. אי אפשר ליצור מפתחות חדשים, והמפתחות שלמטה לא עובדים עד שמנהל יפעיל אותם מחדש. עדיין אפשר למחוק אותם.",
+      "inactive": "לא פעיל"
     },
     "memory": {
       "title": "זיכרון",

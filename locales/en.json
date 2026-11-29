@@ -4564,6 +4564,10 @@
         "top_k_schema_columns": {
           "name": "Top K columns per table",
           "description": "How many columns of a wide table the agent sees in full in its context, ranked by column usage, instruction references and keys/timestamps. The rest are summarized by prefix and stay searchable with describe_tables. 0 = no limit."
+        },
+        "allow_user_api_keys": {
+          "name": "Allow personal API keys",
+          "description": "Let members create personal API keys for the REST API and MCP clients. When off, no new keys can be created and existing personal keys stop working until it is turned back on. Service-account keys and MCP sign-in with OAuth are not affected."
         }
       },
       "retention": {
@@ -6159,7 +6163,8 @@
     "organization.signup_domains_instance_admin_required": "Only an instance administrator can assign sign-up domains to an organization.",
     "organization.signup_domain_claimed": "The domain {domain} is already assigned to another organization.",
     "organization.member_instance_admin": "This account is an instance administrator. Only an instance administrator can add it to an organization.",
-    "workspace.access_required": "Your account can use the apps shared with you, but not the workspace."
+    "workspace.access_required": "Your account can use the apps shared with you, but not the workspace.",
+    "api_key.disabled_by_org": "Personal API keys are turned off for this organization."
   },
   "email": {
     "dashboardShare": {
@@ -7474,7 +7479,10 @@
     "toastOauthGenerated": "OAuth credentials generated",
     "toastOauthFailed": "Failed to generate credentials",
     "toastSecretRegenerated": "Secret regenerated",
-    "toastSecretFailed": "Failed to regenerate secret"
+    "toastSecretFailed": "Failed to regenerate secret",
+    "keysDisabledTitle": "Access tokens are turned off",
+    "keysDisabledBody": "Your organization's admin has turned off personal API keys, so you can't generate an access token. Connect with an MCP client that signs in through your browser (OAuth), such as Claude or Cursor, using the server URL below.",
+    "serverUrl": "Server URL"
   },
   "scheduledPrompt": {
     "editTitle": "Edit scheduled task",
@@ -7668,7 +7676,10 @@
       "toastGenerated": "API key generated",
       "toastGenerateFailed": "Failed to generate API key",
       "toastDeleted": "API key deleted",
-      "toastDeleteFailed": "Failed to delete API key"
+      "toastDeleteFailed": "Failed to delete API key",
+      "disabledTitle": "Personal API keys are turned off",
+      "disabledBody": "Your organization's admin has turned off personal API keys. You can't create new keys, and the keys below don't work until an admin turns them back on. You can still delete them.",
+      "inactive": "Inactive"
     },
     "memory": {
       "title": "Memory",
