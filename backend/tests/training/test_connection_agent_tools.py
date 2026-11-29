@@ -733,7 +733,7 @@ async def test_create_agent_tool_selection_overlay():
 @pytest.mark.asyncio
 async def test_create_agent_with_no_connection():
     """An agent can be built with no connection (instructions, files and a
-    description only); the org-level create permission still gates it."""
+    description only); it still needs create authority somewhere."""
     ids = await _seed()
     async with async_session_maker() as db:
         org = await db.get(Organization, ids["org"])
@@ -755,5 +755,42 @@ async def test_create_agent_with_no_connection():
 
         ev = await _final(CreateAgentTool(), {"name": f"Nope {ids['suffix']}"},
                           {"db": db, "organization": org, "user": member})
+        out = ev.payload["output"]
+        assert out["success"] is False and out["rejected_reason"] == "permission_denied"
+
+
+@pytest.mark.asyncio
+async def test_connection_grant_alone_builds_agents_through_the_tools():
+    """A member whose ONLY authority is per-connection `create_data_sources`
+    (no org role) can build through the tools exactly as through
+    POST /data_sources: see and build on the granted connection, create a
+    connectionless agent, and nothing on a connection they hold no grant on."""
+    ids = await _seed()
+    async with async_session_maker() as db:
+        org = await db.get(Organization, ids["org"])
+        member = await db.get(User, ids["member"])
+        db.add(ResourceGrant(
+            organization_id=org.id, resource_type="connection", resource_id=ids["conn_main"],
+            principal_type="user", principal_id=member.id, permissions=["create_data_sources"],
+        ))
+        await db.commit()
+        ctx = {"db": db, "organization": org, "user": member}
+
+        ev = await _final(ListConnectionsTool(), {}, ctx)
+        assert {c["id"] for c in ev.payload["output"]["connections"]} == {ids["conn_main"]}
+
+        ev = await _final(CreateAgentTool(), {"name": f"Empty {ids['suffix']}"}, ctx)
+        out = ev.payload["output"]
+        assert out["success"] is True, out
+
+        ev = await _final(CreateAgentTool(), {
+            "name": f"Built {ids['suffix']}", "connection_ids": [ids["conn_main"]], "use_defaults": True,
+        }, ctx)
+        out = ev.payload["output"]
+        assert out["success"] is True, out
+
+        ev = await _final(CreateAgentTool(), {
+            "name": f"Nope {ids['suffix']}", "connection_ids": [ids["conn_other"]],
+        }, ctx)
         out = ev.payload["output"]
         assert out["success"] is False and out["rejected_reason"] == "permission_denied"

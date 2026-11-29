@@ -1,5 +1,25 @@
 # Release Notes
 
+## Version 0.0.640 (November 29, 2026)
+- Added Kerberos sign-in for Starburst and Trino connections: typed login, keytab, or per-user delegation (#1956)
+- Fixed tool approval prompts stuck without Allow/Deny buttons when the approval event was missed (#1955)
+
+## Version 0.0.639 (November 28, 2026)
+- Added report and dashboard retention: reports and dashboards nobody used for N days are deleted for good every night, with their runs, queries and files (#1943) — Enterprise; Settings → AI settings → Data retention, off by default
+- Added a preview of the reader chat bubble on a draft dashboard when "Allow chat" is on (#1935)
+- Added Enterprise row and column access rules on live Fabric, PostgreSQL, SQL Server, Oracle and SQLite connections and on accelerated custom queries, with a per-member preview (#1948) — activation is off until the `features.fabric_company_rls_activation` setting is on
+- Added Claude Fable 5.2, GPT Image 2.6, Gemini 4 Neon, Carbon and Hydrogen, and Gemini 3.8 Flash models (#1946)
+- Changed `/apps` to "Shared with you", listing every dashboard and doc shared with you, with All / Apps / Dashboards / Docs filters (#1937)
+- Changed a dashboard's back arrow to return to where you opened it from, the launcher or the dashboards list (#1937)
+- Changed Fix Error on a dashboard to send the fix request at once and show it in chat as a card (#1936)
+- Fixed charts that can't draw passing the agent's render check; they are now render errors the agent repairs (#1938)
+- Fixed Confluence and Jira Data Center connections ignoring the deployment's outbound proxy (#1952) — and added a Verify SSL switch to both; ServiceNow's switch now takes effect where `REQUESTS_CA_BUNDLE` is set
+- Fixed members who can create agents on only some connections being refused when creating an agent with no connection, in the app and through the assistant (#1951)
+- Fixed deleting a file agent (OneDrive, SharePoint, Drive, S3) taking minutes (#1940)
+- Fixed in-app dashboards holding extra copies of their rows and reloading the frame on refresh (#1942)
+- Fixed Sonnet 5, Haiku 5.5 and Gemini 3.1 Pro pricing, including the long-prompt tiers (#1946)
+- Fixed deleted files' bytes staying in storage when removing them failed once; they are now retried every night (#1943)
+
 ## Version 0.0.638 (November 25, 2026)
 - Added a Microsoft Learn connector for searching and reading Microsoft and Azure documentation, with no sign-in needed (#1929)
 - Added a Siemens Teamcenter connector for parts, BOMs, where-used, engineering changes and attached documents, with Teamcenter SSO sign-in (#1933)

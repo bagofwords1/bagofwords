@@ -276,7 +276,9 @@ class ServiceNowClient(DataSourceClient):
             session.close()
 
     def _get(self, session: requests.Session, path: str, params: dict) -> dict:
-        response = session.get(f"{self.instance_url}{path}", params=params, timeout=120)
+        # verify per request: with trust_env on, REQUESTS_CA_BUNDLE overrides
+        # session.verify = False (psf/requests#3829), ignoring Verify SSL off.
+        response = session.get(f"{self.instance_url}{path}", params=params, timeout=120, verify=self.verify_ssl)
         if response.status_code == 401:
             if self.access_token:
                 raise RuntimeError(
@@ -795,6 +797,7 @@ class ServiceNowClient(DataSourceClient):
             f"{self.instance_url}{ATTACHMENT_API}/{sys_id}/file",
             headers={"Accept": "*/*"},
             timeout=120,
+            verify=self.verify_ssl,
         )
         if response.status_code != 200:
             raise RuntimeError(

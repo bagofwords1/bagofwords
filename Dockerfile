@@ -54,6 +54,14 @@ RUN mkdir -p /opt/duckdb_extensions && python -c "import duckdb; c=duckdb.connec
 # carried most of the image's critical/high CVEs (netty, jackson, avro, ...).
 RUN rm -rf /opt/venv/lib/python3*/site-packages/pyspark/jars
 
+# The standalone interpreter ships its own pip (in site-packages and as the
+# ensurepip wheel). Nothing uses it: /opt/venv has no pip and deps are installed
+# by uv at build time. Removing it keeps pip CVEs out of image scans.
+RUN rm -rf /opt/python/cpython-*/lib/python3*/site-packages/pip \
+           /opt/python/cpython-*/lib/python3*/site-packages/pip-*.dist-info \
+           /opt/python/cpython-*/lib/python3*/ensurepip/_bundled/pip-*.whl \
+           /opt/python/cpython-*/bin/pip /opt/python/cpython-*/bin/pip3*
+
 # Copy the full backend source after deps are installed
 COPY ./backend /app/backend
 RUN rm -f /app/backend/db/app.db

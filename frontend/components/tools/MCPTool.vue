@@ -490,8 +490,11 @@ const modelTitle = computed<string>(() => {
 })
 
 const runningLabel = computed(() => {
-  if (toolName.value === 'execute_mcp' && ['awaiting_confirmation', 'awaiting_approval'].includes(progressStage.value)) {
-    const label = t('tools.mcp.awaitingApproval', { name: args.value.tool_name || 'tool' })
+  // Only ask for approval when the card is on screen to give it. The keepalive
+  // sets the stage on its own; without the card the header asked the user for
+  // a decision there was no button to make, so fall through to "Calling …".
+  if (toolName.value === 'execute_mcp' && showApprovalCard.value) {
+    const label = t('tools.mcp.awaitingApproval', { name: args.value.tool_name || confirmation.value?.tool_name || 'tool' })
     const conn = confirmation.value?.connection_name
     return conn ? `${label} · ${conn}` : label
   }

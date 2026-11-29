@@ -296,6 +296,9 @@ from app.schemas.data_sources.configs import (
     PrestoCredentials,
     TrinoCredentials,
     TrinoTokenCredentials,
+    TrinoKerberosPasswordCredentials,
+    TrinoKerberosCredentials,
+    TrinoKerberosDelegatedCredentials,
     GoogleAnalyticsCredentials,
     GCPCredentials,
     AWSCostCredentials,
@@ -340,6 +343,7 @@ from app.schemas.data_sources.configs import (
 )
 
 from app.settings.config import settings
+from app.settings.environments import DEVELOPMENT_ENVIRONMENTS
 
 
 class AuthVariant(BaseModel):
@@ -581,9 +585,6 @@ class McpPreset(BaseModel):
     setup_guide: list[SetupStep] | None = None
 
 
-_DEV_ENVIRONMENTS = {"development", "dev", "test", "testing"}
-
-
 def _is_dev_environment() -> bool:
     try:
         if getattr(settings, "TESTING", False):
@@ -591,7 +592,7 @@ def _is_dev_environment() -> bool:
         env = (settings.ENVIRONMENT or "").lower()
     except Exception:
         return False
-    return env in _DEV_ENVIRONMENTS
+    return env in DEVELOPMENT_ENVIRONMENTS
 
 
 def _entry_visible(entry: DataSourceRegistryEntry) -> bool:
@@ -702,6 +703,41 @@ EOF
 
 
 # Central registry for data sources
+
+def _trino_auth_options() -> AuthOptions:
+    """Sign-in methods shared by the ``trino`` and ``starburst`` entries.
+
+    The methods are exclusive: a login, a token and a Kerberos identity cannot
+    all be meant at once, so switching method drops the fields of the one left
+    behind (a saved password must not ride along with a Kerberos sign-in).
+    """
+    return AuthOptions(default="userpass", exclusive_methods=True, by_auth={
+        "userpass": AuthVariant(title="Username / Password", schema=TrinoCredentials, scopes=["system", "user"]),
+        "token": AuthVariant(title="Access token (JWT)", schema=TrinoTokenCredentials, scopes=["system", "user"]),
+        # Kerberos with a typed principal and password: a shared account for
+        # the connection, or each person's own login under "Require user
+        # authentication". Needs only krb5.conf on the server.
+        "kerberos_password": AuthVariant(
+            title="Kerberos (principal and password)",
+            schema=TrinoKerberosPasswordCredentials,
+            scopes=["system", "user"],
+            description="Signs in to the Kerberos realm with this principal and password and presents the ticket to the coordinator. The BOW server needs a krb5.conf for the realm.",
+        ),
+        # BOW's own Kerberos identity (keytab / default cache); system scope only.
+        "kerberos": AuthVariant(
+            title="Kerberos (service keytab)",
+            schema=TrinoKerberosCredentials,
+            scopes=["system"],
+            description="Signs in as the BOW server's own Kerberos identity. The BOW server needs a krb5.conf and a mounted keytab (KRB5_CLIENT_KTNAME).",
+        ),
+        # Per-user Kerberos SSO via constrained delegation, as for SQL Server.
+        "kerberos_delegated": AuthVariant(
+            title="Kerberos SSO (per-user delegation)",
+            schema=TrinoKerberosDelegatedCredentials,
+            scopes=["user"],
+        ),
+    })
+
 REGISTRY: Dict[str, DataSourceRegistryEntry] = {
     "postgresql": DataSourceRegistryEntry(
         type="postgresql",
@@ -1441,10 +1477,7 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
         title="Trino",
         description="Trino is a distributed SQL query engine for big data analytics. Federates many catalogs behind one SQL endpoint.",
         config_schema=TrinoConfig,
-        credentials_auth=AuthOptions(default="userpass", by_auth={
-            "userpass": AuthVariant(title="Username / Password", schema=TrinoCredentials, scopes=["system", "user"]),
-            "token": AuthVariant(title="Access token (JWT)", schema=TrinoTokenCredentials, scopes=["system", "user"]),
-        }),
+        credentials_auth=_trino_auth_options(),
         client_path="app.data_sources.clients.trino_client.TrinoClient",
     ),
     # Starburst Galaxy and Starburst Enterprise are Trino with a managed /
@@ -1456,10 +1489,7 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
         title="Starburst",
         description="Starburst Galaxy and Starburst Enterprise: the Trino-based query engine that federates lakehouse, warehouse and operational databases under one SQL endpoint.",
         config_schema=StarburstConfig,
-        credentials_auth=AuthOptions(default="userpass", by_auth={
-            "userpass": AuthVariant(title="Username / Password", schema=TrinoCredentials, scopes=["system", "user"]),
-            "token": AuthVariant(title="Access token (JWT)", schema=TrinoTokenCredentials, scopes=["system", "user"]),
-        }),
+        credentials_auth=_trino_auth_options(),
         setup_guide=[
             SetupStep(
                 title="Starburst Galaxy: create a role for BOW",
@@ -1476,6 +1506,10 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
             SetupStep(
                 title="Starburst Enterprise: use the TLS coordinator",
                 body="Use the coordinator hostname with its TLS port (8443 by default, or 443 behind a load balancer) and keep Protocol on https. Log in with an LDAP or password-file user, or switch the authentication method to Access token for a JWT. If the certificate comes from an internal CA, paste the CA's PEM certificate into CA certificate.",
+            ),
+            SetupStep(
+                title="Starburst Enterprise: Kerberos",
+                body="If the coordinator authenticates with Kerberos, choose one of the Kerberos methods. Host must be the name the coordinator's principal (HTTP/<host>) is registered for; when you connect through an alias or a load balancer, enter that name under Kerberos hostname override. With a principal and password BOW signs in to the realm itself, for a shared account or for each person's own login. The BOW server needs a krb5.conf for the realm in every case.",
             ),
             SetupStep(
                 title="Pick catalog, schema and role, then test",

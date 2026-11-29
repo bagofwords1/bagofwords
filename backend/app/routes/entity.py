@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from sqlalchemy.exc import StatementError
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List, Optional
 
@@ -7,6 +8,7 @@ from app.models.user import User
 from app.models.organization import Organization
 from app.core.auth import current_user
 from app.core.permissions_decorator import requires_permission, check_resource_permissions, require_org_permission
+from app.core.code_visibility import require_run_custom_code
 from app.errors import AppError, ErrorCode
 
 from app.models.entity import Entity
@@ -24,6 +26,23 @@ from app.services.entity_service import EntityService
 
 router = APIRouter(prefix="/entities", tags=["entities"])
 service = EntityService()
+
+
+async def _entity_schema(db, entity, user, *, viewer_data=None):
+    from app.services.protected_entity_read import display_code, public_parameter_specs
+    from app.services.viewer_data_policy import entity_has_company_policy
+
+    schema = EntitySchema.model_validate(entity)
+    if entity.protected_read or await entity_has_company_policy(db, entity):
+        schema.code = await display_code(db, entity, user)
+        schema.data = viewer_data if viewer_data is not None else {}
+        schema.snapshot_withheld = viewer_data is None
+        schema.applied_params = None
+        if not schema.code and schema.parameters:
+            schema.parameters = public_parameter_specs(schema.parameters)
+        schema.data_model = None
+        schema.view = None
+    return schema
 
 
 async def _holds_create_entities(db, user, organization, ds_ids: List[str]) -> bool:
@@ -59,6 +78,63 @@ async def _require_ds_access(db, user, organization, ds_ids: List[str]) -> None:
                 status_code=403,
                 detail=f'No access to agent "{rid}".',
             )
+
+
+def _sends_new_code(code: Optional[str], stored: Optional[str]) -> bool:
+    """Whether a request carries code other than the entity's stored code.
+    Storing or running that code is caller-supplied code, so it takes
+    `run_custom_code`; re-sending the stored code does not."""
+    return code is not None and code.strip() != (stored or "").strip()
+
+
+def _previews_new_code(code: Optional[str], stored: Optional[str]) -> bool:
+    """Whether a preview runs code other than the stored code. An empty
+    preview code runs the stored code."""
+    return bool((code or "").strip()) and _sends_new_code(code, stored)
+
+
+# The answer to a run whose queries found no free slot on their connection.
+_CONNECTION_BUSY = "Too many queries are running on this data source right now. Try again in a moment."
+
+
+def _refusal_http_error(exc: Optional[BaseException]) -> Optional[HTTPException]:
+    """The answer to a run that was refused, or None for any other failure.
+
+    A refusal declines the caller's request; it is neither a missing entity
+    nor a server fault. 403 for the query guard and the code scan, and for
+    in-process execution refused on this host; 429 for a connection rate
+    limit or a usage quota, and with a fixed try-again text for a connection
+    whose query slots are all taken; 503 when this host cannot provide the
+    sandbox (the text tells the operator what to change). Each other refusal
+    carries its own text. What counts as a refusal is `is_run_refusal`'s call, the test
+    the service also applies before it answers a failed viewer run itself."""
+    from app.ai.code_execution.code_execution import CodeSecurityError
+    from app.ai.code_execution.sandbox.runner import (
+        SandboxModeRefused,
+        SandboxUnavailableError,
+    )
+    from app.ai.code_execution.sandbox.runner import SandboxExecutionError
+    from app.data_sources.query_concurrency import ConnectionBusyError
+    from app.routes.usage_limits import _quota_http_error
+    from app.services.connection_rate_limit_service import RateLimitExceeded
+    from app.services.entity_service import is_run_refusal
+    from app.services.usage_policy_service import UsageLimitExceeded
+
+    if not is_run_refusal(exc):
+        return None
+    if isinstance(exc, ConnectionBusyError) or (
+            isinstance(exc, SandboxExecutionError) and exc.exc_type == "ConnectionBusyError"):
+        return HTTPException(status_code=429, detail=_CONNECTION_BUSY)
+    if isinstance(exc, (CodeSecurityError, SandboxModeRefused)):
+        return HTTPException(status_code=403, detail=str(exc))
+    if isinstance(exc, SandboxUnavailableError):
+        return HTTPException(status_code=503, detail=exc.message)
+    if isinstance(exc, UsageLimitExceeded):
+        return _quota_http_error(exc)
+    if isinstance(exc, RateLimitExceeded):
+        return HTTPException(status_code=429, detail=exc.detail)
+    # Reported by the sandbox child by type name.
+    return HTTPException(status_code=429, detail=exc.message)
 
 
 # EntityRunPayload fields a run persists onto the entity (besides the data).
@@ -188,13 +264,15 @@ async def create_private_entity(
     agents saves a SUGGESTION — `(published, suggested, draft)` — that an
     admin reviews, regardless of the `status` they sent.
     """
+    # The entity's code is caller-supplied code that later runs.
+    await require_run_custom_code(db, current_user, organization)
     ds_ids = [str(i) for i in (payload.data_source_ids or []) if i]
     can_publish = await _resolve_create_tier(db, current_user, organization, ds_ids)
     _validate_declared_params(payload)
     entity = await service.create_entity(
         db, payload, current_user, organization, creator_can_publish=can_publish,
     )
-    return EntitySchema.model_validate(entity)
+    return await _entity_schema(db, entity, current_user)
 
 
 @router.post("/preview")
@@ -215,14 +293,7 @@ async def preview_code(
     await _resolve_create_tier(db, current_user, organization, ds_ids)
     # Executes caller-supplied code against the source — same trust boundary as
     # a builder-mode query run, so it takes the same permission.
-    from app.core.permission_resolver import resolve_permissions
-    from app.core.code_visibility import can_run_custom_code
-    _resolved = await resolve_permissions(db, str(current_user.id), str(organization.id))
-    if not can_run_custom_code(_resolved):
-        raise HTTPException(
-            status_code=403,
-            detail="You do not have permission to edit and run custom code",
-        )
+    await require_run_custom_code(db, current_user, organization)
     if not (payload.code or "").strip():
         raise HTTPException(status_code=400, detail="Code is required")
     _validate_declared_params(payload)
@@ -247,6 +318,7 @@ async def create_global_entity(
     organization: Organization = Depends(get_current_organization),
 ):
     """Create a new global entity (admin only) - Global Draft/Published: null, approved, draft/published"""
+    await require_run_custom_code(db, current_user, organization)
     if payload.data_source_ids:
         await check_resource_permissions(
             db, str(current_user.id), str(organization.id),
@@ -258,7 +330,7 @@ async def create_global_entity(
             db, str(current_user.id), str(organization.id), "create_entities",
         )
     entity = await service.create_entity(db, payload, current_user, organization)
-    return EntitySchema.model_validate(entity)
+    return await _entity_schema(db, entity, current_user)
 
 
 # No org-level perm gate: entity visibility is derived from data_source
@@ -315,19 +387,29 @@ async def get_entity_counts(
 @router.get("/{entity_id}", response_model=EntitySchema)
 async def get_entity(
     entity_id: str,
+    response: Response,
     db: AsyncSession = Depends(get_async_db),
     current_user: User = Depends(current_user),
     organization: Organization = Depends(get_current_organization),
 ):
+    response.headers["Cache-Control"] = "private, no-store"
     entity = await service.get_entity(db, entity_id, organization, current_user)
     if not entity:
         raise AppError.not_found(ErrorCode.ENTITY_NOT_FOUND, "Entity not found or access denied")
-    schema = EntitySchema.model_validate(entity)
+    schema = await _entity_schema(db, entity, current_user)
     # Withhold the materialized snapshot from non-owners when the entity reads
     # a credential-differentiated source (user_required / RLS): its `data` is
     # one identity's row slice and must not be served to other readers.
     from app.services.viewer_data_policy import entity_data_withheld
-    if await entity_data_withheld(db, entity, current_user):
+    if entity.protected_read:
+        from app.ai.code_execution.query_params import missing_required_inputs
+        from app.schemas.param_schema import parse_param_specs
+        from app.services.dashboard_runs import needs_input_frame
+        missing = missing_required_inputs(parse_param_specs(entity.parameters), {})
+        schema.data = (needs_input_frame(None, missing) if missing else
+                       await service.resolve_entity_data_for_user(db, entity, organization, current_user) or {})
+        schema.snapshot_withheld = False
+    elif await entity_data_withheld(db, entity, current_user):
         schema.data = {}
         schema.snapshot_withheld = True
     return schema
@@ -350,6 +432,8 @@ async def update_entity(
     existing = await service.get_entity(db, entity_id, organization, current_user)
     if not existing:
         raise AppError.not_found(ErrorCode.ENTITY_NOT_FOUND, "Entity not found")
+    if _sends_new_code(payload.code, existing.code):
+        await require_run_custom_code(db, current_user, organization)
     is_owner_unapproved = (
         str(existing.owner_id) == str(current_user.id)
         and existing.global_status != 'approved'
@@ -393,7 +477,7 @@ async def update_entity(
     )
     if not entity:
         raise AppError.not_found(ErrorCode.ENTITY_NOT_FOUND, "Entity not found")
-    return EntitySchema.model_validate(entity)
+    return await _entity_schema(db, entity, current_user)
 
 
 @router.delete("/{entity_id}")
@@ -487,7 +571,7 @@ async def create_entity_from_step(
             data_source_ids_override=(payload.data_source_ids or target_ds_ids or None),
             creator_can_publish=can_publish,
         )
-        return EntitySchema.model_validate(entity)
+        return await _entity_schema(db, entity, current_user)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -496,6 +580,7 @@ async def create_entity_from_step(
 @requires_permission('view_reports', model=Entity)
 async def run_entity(
     entity_id: str,
+    response: Response,
     payload: EntityRunPayload,
     db: AsyncSession = Depends(get_async_db),
     current_user: User = Depends(current_user),
@@ -510,20 +595,57 @@ async def run_entity(
     rewrites the shared snapshot, so it needs only what reading the entity
     needs — the entity visible to the caller and access to its data sources.
     That is the "load a saved query with my values" path for every member."""
-    if payload.params:
+    response.headers["Cache-Control"] = "private, no-store"
+    existing = await service.get_entity(db, entity_id, organization, current_user)
+    protected_viewer_run = bool(existing and existing.protected_read and
+                                not payload.model_fields_set.difference({"params", "force_refresh"}))
+    if payload.params or protected_viewer_run:
         await _require_entity_view_access(db, entity_id, organization, current_user)
     else:
         await _require_entity_run_access(db, entity_id, organization, current_user, payload)
+        # Running (and saving) code other than the stored code is custom code.
+        existing = await service.get_entity(db, entity_id, organization, current_user)
+        if _sends_new_code(payload.code, existing.code):
+            await require_run_custom_code(db, current_user, organization)
     from app.ai.code_execution.query_params import ParamError
     try:
         entity = await service.run_entity_with_update(db, entity_id, payload, organization, current_user=current_user)
-        return EntitySchema.model_validate(entity)
+        return await _entity_schema(db, entity, current_user, viewer_data=entity.data if entity.protected_read else None)
     except ParamError as e:
         # Bad parameter VALUES (unknown name, identity-locked, required
         # missing, wrong type) are a client error, not a missing entity.
         raise HTTPException(status_code=400, detail=str(e))
     except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+        # A builder run reports a failed execution as ValueError, caused by
+        # the original error, which keeps its own status: a refusal its
+        # refusal status, a typed error (query timeout 408, swallowed query
+        # failure 422, ...) the one its handler gives. Any other failure of
+        # the code or its queries is a 422 with its reason. For a warehouse
+        # client's SQLAlchemy error the reason is the driver's own text,
+        # without the [SQL: ...] and [parameters: ...] SQLAlchemy appends;
+        # the driver's text itself may quote the statement, which is the
+        # builder's own query, shown only to them and never logged. (A failed
+        # save of the result is not a ValueError: the service answers it
+        # itself.)
+        cause = e.__cause__
+        refusal = _refusal_http_error(cause)
+        if refusal is not None:
+            raise refusal from e
+        if isinstance(cause, AppError):
+            raise cause
+        if isinstance(cause, StatementError) and cause.orig is not None:
+            raise HTTPException(status_code=422, detail=f"{type(cause).__name__}: {cause.orig}") from e
+        raise HTTPException(status_code=422, detail=str(e)) from e
+    except Exception as e:
+        # A viewer run (params) answers a failure of the saved code's
+        # execution itself (422 entity.run_failed, without the error's text):
+        # that keeps the owner's code error, and the SQL and values it can
+        # quote, out of another reader's answer and out of the log. A refusal
+        # reaches here unchanged and gets its own status.
+        refusal = _refusal_http_error(e)
+        if refusal is not None:
+            raise refusal from e
+        raise
 
 
 @router.post("/{entity_id}/preview")
@@ -541,15 +663,8 @@ async def preview_entity(
     # same trust boundary as /preview-code and builder-mode query runs, so it
     # takes the same permission. Previewing the stored code stays at the run tier.
     existing = await service.get_entity(db, entity_id, organization, current_user)
-    if (payload.code or "").strip() and (payload.code or "").strip() != (existing.code or "").strip():
-        from app.core.permission_resolver import resolve_permissions
-        from app.core.code_visibility import can_run_custom_code
-        _resolved = await resolve_permissions(db, str(current_user.id), str(organization.id))
-        if not can_run_custom_code(_resolved):
-            raise HTTPException(
-                status_code=403,
-                detail="You do not have permission to edit and run custom code",
-            )
+    if _previews_new_code(payload.code, existing.code):
+        await require_run_custom_code(db, current_user, organization)
     _validate_declared_params(payload)
     from app.ai.code_execution.query_params import ParamError
     try:
@@ -572,7 +687,7 @@ async def suggest_entity(
 ):
     """User promotes their private entity to suggestion - Private Published -> Suggested"""
     entity = await service.suggest_entity(db, entity_id, current_user, organization)
-    return EntitySchema.model_validate(entity)
+    return await _entity_schema(db, entity, current_user)
 
 
 @router.post("/{entity_id}/withdraw", response_model=EntitySchema)
@@ -585,7 +700,7 @@ async def withdraw_suggestion(
 ):
     """User withdraws their suggestion back to private - Suggested -> Private Published"""
     entity = await service.withdraw_suggestion(db, entity_id, current_user, organization)
-    return EntitySchema.model_validate(entity)
+    return await _entity_schema(db, entity, current_user)
 
 
 @router.post("/{entity_id}/approve", response_model=EntitySchema)
@@ -607,7 +722,7 @@ async def approve_suggestion(
     )
     if not entity:
         raise AppError.not_found(ErrorCode.ENTITY_NOT_FOUND, "Entity not found")
-    return EntitySchema.model_validate(entity)
+    return await _entity_schema(db, entity, current_user)
 
 
 @router.post("/{entity_id}/reject", response_model=EntitySchema)
@@ -629,6 +744,6 @@ async def reject_suggestion(
     )
     if not entity:
         raise AppError.not_found(ErrorCode.ENTITY_NOT_FOUND, "Entity not found")
-    return EntitySchema.model_validate(entity)
+    return await _entity_schema(db, entity, current_user)
 
 

@@ -1,4 +1,123 @@
 {
+  "samplePreview": {
+    "filterHelp": "Choisissez la colonne qui détermine les lignes visibles pour un membre.",
+    "mappingHelp": "Associez une propriété du membre à une ligne de droits. La valeur accordée détermine son accès.",
+    "previewHelp": "Affichez un échantillon des lignes et colonnes accessibles avec le brouillon enregistré.",
+    "summary": "{member} · Lignes affichées : {rows} · Colonnes visibles : {columns}",
+    "checkColumn": "Vérifier une colonne",
+    "check": "Vérifier la visibilité",
+    "visible": "{column} est visible pour {member}.",
+    "hidden": "{column} est invisible pour {member}.",
+    "noColumns": "Aucune colonne visible pour ce membre."
+  },
+  "grantMapping": {
+    "previewError": "Échec de l’aperçu. Vérifiez la règle et la connexion.",
+    "importTyped": "Une table par ligne. Pour une règle, saisissez table, colonne de filtre, type de ressource.",
+    "importSimple": "Une table par ligne. Pour une règle, séparez la table et la colonne de filtre par une virgule.",
+    "target": "Colonne à filtrer",
+    "principal": "Propriété du membre",
+    "principalColumn": "Colonne correspondante des droits",
+    "valueColumn": "Colonne de la valeur autorisée",
+    "useType": "Distinguer les droits par type de ressource",
+    "typeColumn": "Colonne du type de ressource",
+    "resourceTypeValue": "Valeur du type de ressource",
+    "chooseColumn": "Choisir une colonne"
+  },
+  "accessEditor": {
+    "tables": "Accès aux tables",
+    "chooseTable": "Sélectionnez une table pour modifier les règles et vérifier les accès.",
+    "connectionSetup": "Correspondance de la connexion",
+    "status": "État",
+    "import": "Importer",
+    "noTables": "Aucune table trouvée.",
+    "rows": "Accès aux lignes",
+    "columns": "Accès aux colonnes",
+    "grantVia": "Accorder l’accès via",
+    "property": "Propriété du membre",
+    "allColumns": "Toutes les colonnes des lignes accessibles sont visibles.",
+    "selectedColumns": "Sélectionnez les colonnes visibles. Les autres et les nouvelles restent masquées.",
+    "audience": "Accès à la colonne",
+    "everyReader": "Tous les lecteurs autorisés",
+    "match": "Membres avec une propriété correspondante",
+    "values": "Valeurs autorisées (séparées par des virgules)",
+    "columnName": "Nom de colonne",
+    "add": "Ajouter",
+    "removeRule": "Supprimer la règle",
+    "previewAs": "Aperçu en tant que",
+    "previewHint": "Testez le brouillon enregistré pour un membre.",
+    "saveFirst": "Enregistrez le brouillon pour tester les modifications.",
+    "runPreview": "Afficher l’aperçu",
+    "hideCompare": "Masquer la comparaison",
+    "compare": "Comparer un autre membre",
+    "applySetup": "Revenir aux règles",
+    "myself": "Mon compte"
+  },
+  "ruleSave": {
+    "live": "Les règles d’accès sont actives.",
+    "unsaved": "Modifications non enregistrées",
+    "bulk": "Appliquer aux tables sélectionnées ({count})",
+    "selectPage": "Sélectionner les tables de cette page",
+    "preview": "Tester les règles pour ce membre avant de les enregistrer.",
+    "mapping": "Dans le mappage de connexion, choisissez la table des droits, la colonne du membre et celle de la valeur autorisée.",
+    "grantConflict": "La table des droits ne peut pas être la table filtrée.",
+    "failed": "Impossible de charger ou d’enregistrer les règles."
+  },
+  "liveAccess": {
+    "title": "Access rules",
+    "coverage": "Table coverage",
+    "all": "All tables",
+    "protected": "Protected",
+    "missing": "Missing mapping",
+    "pending": "Pending changes",
+    "search": "Search the connection catalog",
+    "inventory": "Only tables from the imported inventory",
+    "active": "Active policy",
+    "identity": "Reader identity",
+    "email": "Verified member email",
+    "bulk": "Import table mappings",
+    "bulkHint": "One table per line. To map a table, enter table, company column, grant source.",
+    "apply": "Apply to draft",
+    "rowAttribute": "Match row key to identity property",
+    "columns": "Visible columns, one per line. To restrict a column, add its property and allowed values.",
+    "review": "Review activation",
+    "impact": "Activation withholds unverified historical reports, exports and scheduled attachments across this workspace.",
+    "activate": "Activate saved policy",
+    "compare": "Compare access",
+    "member": "Member email",
+    "previewMember": "Preview member",
+    "rows": "Visible rows",
+    "empty": "Aucune ligne correspondante",
+    "denied": "No grant",
+    "multi": "Multiple values (one per line)",
+    "custom": "Admin property",
+    "submitted": "Submitted SQL",
+    "sent": "SQL sent to the database",
+    "blocked": "Blocked before execution",
+    "restrict": "Limit visible columns",
+    "freshness": "Data and company grants are read from the source on each protected query.",
+    "cachedFreshness": "Data comes from the last refresh. Row access is evaluated for the reader.",
+    "previous": "Previous",
+    "next": "Next"
+  },
+  "fabricCompany": {
+    "preview": "Aperçu de mes lignes",
+    "previewFailed": "Connectez-vous avec l’identité Entra configurée et vérifiez la correspondance.",
+    "tab": "RLS par entreprise",
+    "mapping": "Accès par entreprise",
+    "scope": "Enregistrez un brouillon pour tester les accès. Il s’applique uniquement aux aperçus de la règle.",
+    "tenant_id": "ID du locataire Entra",
+    "grants_table": "Table des droits",
+    "employee_column": "Colonne employé",
+    "company_column": "Colonne entreprise",
+    "source_column": "Colonne source",
+    "tables": "Tables protégées",
+    "table": "Table source",
+    "source": "Valeur source du droit",
+    "add": "Ajouter une table",
+    "save": "Enregistrer le brouillon",
+    "saved": "Brouillon enregistré",
+    "failed": "Impossible de charger ou d’enregistrer le brouillon."
+  },
   "world": {
     "tree": "Arborescence",
     "usage": "Utilisation",
@@ -774,6 +893,7 @@
     "continueWithProvider": "Continuer avec {provider}",
     "invalidCredentials": "Identifiants invalides",
     "signInFailed": "Échec de la connexion. Veuillez réessayer.",
+    "popupReturnFailed": "La connexion est terminée, mais cette fenêtre n'a pas pu la transmettre à la page qui l'a ouverte. Fermez cette fenêtre et réessayez depuis cette page.",
     "registrationError": "Une erreur s'est produite lors de l'inscription.",
     "googleInitError": "Échec de l'initialisation de la connexion Google",
     "providerInitError": "Échec de l'initialisation de la connexion {provider}",
@@ -2387,7 +2507,8 @@
     "saveFailed": "Échec de l'enregistrement de l'entité",
     "stepRequired": "Une étape est requise pour enregistrer",
     "publishedToast": "Requête publiée dans le catalogue",
-    "suggestedToast": "Suggestion soumise pour révision"
+    "suggestedToast": "Suggestion soumise pour révision",
+    "savedRunFailed": "Enregistrée, mais l'exécution de la requête a échoué"
   },
   "mentionInput": {
     "placeholder": "Tapez {'@'} pour mentionner...",
@@ -3569,7 +3690,11 @@
         },
         "workspace": {
           "title": "Espace de travail",
-          "description": "Webhooks, duplications et conservation des données"
+          "description": "Liens publics, demandes d'accès, webhooks et duplications"
+        },
+        "retention": {
+          "title": "Conservation des données",
+          "description": "Supprimer définitivement les anciens rapports, tableaux de bord et fichiers"
         },
         "other": {
           "title": "Autres",
@@ -3782,7 +3907,15 @@
         },
         "file_retention_days": {
           "name": "Conservation des fichiers (jours)",
-          "description": "Supprime chaque nuit les fichiers plus anciens que ce nombre de jours. Les fichiers utilisés par un tableau de bord, ceux d'une bibliothèque d'agent ou de projet et ceux importés dans un rapport planifié sont conservés. 0 les conserve indéfiniment."
+          "description": "Supprime définitivement, chaque nuit, les fichiers plus anciens que ce nombre de jours. Les fichiers utilisés par un tableau de bord, ceux de la bibliothèque d'un agent ou d'un projet et les fichiers importés qui alimentent un rapport planifié sont conservés. Vide conserve les fichiers pour toujours."
+        },
+        "report_retention_days": {
+          "name": "Conservation des rapports (jours)",
+          "description": "Enterprise. Supprime définitivement, chaque nuit, les rapports que personne n'a utilisés depuis ce nombre de jours : chaque message, exécution d'agent, appel d'outil, requête et résultat, et les fichiers que rien d'autre n'utilise. Les rapports planifiés, partagés et publiés, et ceux avec un tableau de bord actif, sont conservés. Vide conserve les rapports pour toujours."
+        },
+        "artifact_retention_days": {
+          "name": "Conservation des tableaux de bord (jours)",
+          "description": "Enterprise. Supprime définitivement, chaque nuit, les tableaux de bord et pages que personne n'a modifiés ni exécutés depuis ce nombre de jours, avec leurs versions, données et fichiers. Les tableaux de bord publiés, partagés, planifiés et intégrés sont conservés. Vide les conserve pour toujours."
         },
         "enable_excel_addin": {
           "name": "Complément Excel",
@@ -3828,6 +3961,13 @@
           "name": "Top K colonnes par table",
           "description": "Nombre de colonnes d'une table large que l'agent voit en entier dans son contexte, classées par utilisation, références dans les instructions et clés/horodatages. Les autres sont résumées par préfixe et restent recherchables avec describe_tables. 0 = sans limite."
         }
+      },
+      "retention": {
+        "keepForever": "Conserver toujours",
+        "warning": "La conservation supprime définitivement. Les rapports, tableaux de bord et fichiers supprimés ne peuvent pas être restaurés.",
+        "preview": "L'exécution de cette nuit supprimerait {reports} rapports, {artifacts} tableaux de bord et {files} fichiers.",
+        "previewNone": "L'exécution de cette nuit ne supprimerait rien.",
+        "enterpriseRequired": "La conservation des rapports et des tableaux de bord nécessite une licence entreprise. La conservation des fichiers est disponible dans toutes les éditions."
       },
       "permissionMode": {
         "title": "Mode d'autorisation des outils",
@@ -5119,6 +5259,7 @@
     "locale.invalid": "Cette langue n'est pas activée",
     "report.not_found": "Rapport introuvable",
     "entity.not_found": "Entité introuvable",
+    "entity.run_failed": "La requête enregistrée n'a pas pu être exécutée. Demandez à son propriétaire de la vérifier.",
     "user.not_found": "Utilisateur introuvable",
     "membership.not_found": "Adhésion introuvable",
     "role.not_found": "Rôle introuvable",
@@ -5137,7 +5278,8 @@
     "resource.duplicate": "Ressource en double",
     "setting.update_failed": "Échec de la mise à jour du paramètre",
     "query": {
-      "failed_silently": "Une requête a échoué mais le code généré a renvoyé un résultat vide au lieu de le signaler"
+      "failed_silently": "Une requête a échoué mais le code généré a renvoyé un résultat vide au lieu de le signaler : {query_errors}",
+      "timeout": "La requête a dépassé {timeout_seconds} secondes et a été arrêtée. Affinez-la avec des filtres, une limite de lignes ou une agrégation, ou divisez-la en requêtes plus petites."
     },
     "llm": {
       "model_id_required": "L'ID du modèle ne peut pas être vide",
@@ -5572,9 +5714,12 @@
   },
   "toolbar": {
     "polishDashboard": "Peaufiner le tableau de bord",
-    "polishRequestLabel": "Peaufiner"
+    "polishRequestLabel": "Peaufiner",
+    "fixErrorRequestLabel": "Corriger l'erreur d'affichage"
   },
   "artifactFrame": {
+    "renderFailedTitle": "Impossible d'afficher le tableau de bord",
+    "fixError": "Corriger l'erreur",
     "dataAddQuery": "Ajouter une requête",
     "dataNoQueriesToAdd": "Aucune requête à ajouter",
     "dataAddFailed": "Échec de l'ajout de la requête au tableau de bord",
@@ -7715,7 +7860,8 @@
       "deniedTitle": "Accès refusé",
       "deniedBody": "Vous n'avez pas accès à cette page. Demandez à son propriétaire de la partager avec vous.",
       "goHome": "Accueil",
-      "backToApp": "Retour à l'application"
+      "backToDashboards": "Retour aux tableaux de bord",
+      "backToHome": "Retour à l'accueil"
     },
     "accessRequest": {
       "noAccessTitle": "Vous n'avez pas accès",
@@ -8411,30 +8557,47 @@
     }
   },
   "apps": {
-    "title": "Vos applications",
-    "subtitle": "Ouvrez une application pour commencer.",
+    "title": "Partagé avec vous",
+    "subtitle": "Applications, tableaux de bord et documents que vous pouvez ouvrir.",
     "openWorkspace": "Ouvrir l'espace de travail",
-    "search": "Rechercher des applications",
-    "untitled": "Application sans titre",
+    "search": "Rechercher",
+    "untitled": "Sans titre",
     "inApplication": "Dans {name}",
-    "allApps": "Toutes les applications",
+    "backToLauncher": "Retour à Partagé avec vous",
     "language": "Langue",
     "account": "Compte",
     "signOut": "Se déconnecter",
-    "loadFailed": "Impossible de charger vos applications.",
+    "loadFailed": "Impossible de charger cette liste.",
     "retry": "Réessayer",
-    "noMatches": "Aucune application ne correspond à « {query} ».",
+    "noMatches": "Aucun résultat pour « {query} ».",
     "empty": {
-      "title": "Pas encore d'applications",
-      "body": "Lorsqu'une application sera partagée avec vous, elle apparaîtra ici."
+      "title": "Rien n'a encore été partagé avec vous",
+      "body": "Lorsqu'une application, un tableau de bord ou un document sera partagé avec vous, il apparaîtra ici."
     },
     "requestAccess": {
-      "prompt": "Besoin de plus que ces applications ?",
+      "prompt": "Besoin de plus que ce qui est partagé avec vous ?",
       "button": "Demander un accès complet",
       "sent": "Demande envoyée. Un administrateur l'examinera.",
       "failed": "Impossible d'envoyer la demande. Réessayez."
     },
-    "showMore": "Afficher plus"
+    "showMore": "Afficher plus",
+    "filter": {
+      "label": "Filtrer par type",
+      "all": "Tout",
+      "apps": "Applications",
+      "dashboards": "Tableaux de bord",
+      "docs": "Documents"
+    },
+    "kind": {
+      "app": "Application",
+      "dashboard": "Tableau de bord",
+      "doc": "Document"
+    },
+    "emptyKind": {
+      "app": "Aucune application n'a encore été partagée avec vous.",
+      "dashboard": "Aucun tableau de bord n'a encore été partagé avec vous.",
+      "doc": "Aucun document n'a encore été partagé avec vous."
+    }
   },
   "hostApps": {
     "newUserRole": "Les nouvelles personnes rejoignent en tant que",

@@ -1604,3 +1604,29 @@ def _machine_turn_real(env, trigger_source):
                 trigger_source=trigger_source, message_type=f"{trigger_source}_event", instruction="resume")
 
     asyncio.run(_run())
+
+
+# ── The approval card survives a missed confirmation event ──────────────────
+
+def test_every_approval_keepalive_carries_the_card(env, monkeypatch):
+    """The card is sent once (tool.confirmation); the run then waits with
+    keepalives. A client that missed that one event (reconnect, reload, event
+    routed to another block) showed "Waiting for your approval" with no
+    buttons until the call timed out. Every keepalive must carry the same card
+    so the client can draw it from any of them."""
+    from app.ai.tools.implementations.execute_mcp import ExecuteMCPTool
+
+    monkeypatch.setattr(ExecuteMCPTool, "_ASK_TIMEOUT_S", 0.3)
+    monkeypatch.setattr(ExecuteMCPTool, "_ASK_POLL_S", 0.05)
+    monkeypatch.setattr(ExecuteMCPTool, "_ASK_KEEPALIVE_S", 0.05)
+
+    out = env.call("delete_branch", branch="feature-x")  # starts on 'ask'
+    cards = [e.payload for e in out.events if _event_type(e) == "tool.confirmation"]
+    keepalives = [e.payload for e in out.events
+                  if _event_type(e) == "tool.progress" and e.payload.get("stage") == "awaiting_approval"]
+
+    assert len(cards) == 1 and keepalives, "expected one card and at least one keepalive"
+    assert all(k.get("confirmation") == cards[0] for k in keepalives)
+    assert cards[0]["tool_name"] == "delete_branch"
+    assert cards[0]["arguments"] == {"branch": "feature-x"}
+    assert not out.ran  # nobody answered: the call still expires unrun

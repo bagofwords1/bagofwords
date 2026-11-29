@@ -278,6 +278,7 @@
 											<div class="user-bubble inline-block rounded-xl px-3 py-2 bg-surface-muted text-ink text-start" :class="m.message_type === 'steering' ? 'border border-amber-200 dark:border-amber-900/60' : ''" :dir="promptDir(m.prompt?.content)">
 												<CollapsiblePrompt v-if="m.prompt?.content" class="pt-1">
 													<PolishRequestCard v-if="parsePolishPrompt(m.prompt.content)" :request="parsePolishPrompt(m.prompt.content)!" />
+													<FixErrorRequestCard v-else-if="parseFixErrorPrompt(m.prompt.content)" :request="parseFixErrorPrompt(m.prompt.content)!" />
 													<ClarifyAnswerCard v-else-if="parseClarifyPrompt(m.prompt.content)" :answers="parseClarifyPrompt(m.prompt.content)!" />
 													<InstructionText
 														v-else
@@ -1386,8 +1387,10 @@ import ImagePreviewModal from '~/components/ImagePreviewModal.vue'
 import Spinner from '~/components/Spinner.vue'
 import InstructionText from '~/components/instructions/InstructionText.vue'
 import PolishRequestCard from '~/components/report/PolishRequestCard.vue'
+import FixErrorRequestCard from '~/components/report/FixErrorRequestCard.vue'
 import CollapsiblePrompt from '~/components/report/CollapsiblePrompt.vue'
 import { parsePolishPrompt } from '~/utils/polishPrompt'
+import { parseFixErrorPrompt } from '~/utils/fixErrorPrompt'
 import ClarifyAnswerCard from '~/components/report/ClarifyAnswerCard.vue'
 import { parseClarifyPrompt } from '~/utils/clarifyPrompt'
 import { isToolRunning } from '~/utils/toolOutcome'
@@ -4762,6 +4765,20 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 					// Record progress stage for tool-specific UIs
 					if (payload.payload && lastBlock.tool_execution) {
 						;(lastBlock.tool_execution as any).progress_stage = payload.payload.stage || null
+						// The approval keepalive re-sends the card. tool.confirmation is
+						// sent once, so a client that missed it (reconnect, reload, or the
+						// event landing on another block) drew "Waiting for your approval"
+						// with no buttons until the call timed out. Never re-open a card
+						// the user already answered here, or hang one on a finished tool.
+						const keepaliveCard = payload.payload.confirmation
+						const keepaliveTe = lastBlock.tool_execution as any
+						if (keepaliveCard?.confirmation_id &&
+							['awaiting_confirmation', 'awaiting_approval'].includes(payload.payload.stage) &&
+							!['success', 'error', 'stopped'].includes(keepaliveTe.status) &&
+							!isConfirmationAnswered(keepaliveCard.confirmation_id) &&
+							keepaliveTe.confirmation?.confirmation_id !== keepaliveCard.confirmation_id) {
+							keepaliveTe.confirmation = keepaliveCard
+						}
 						// Capture icon for read_resources submit_search stage if provided
 						if (payload.tool_name === 'read_resources' && payload.payload.stage === 'submit_search' && payload.payload.icon) {
 							lastBlock.tool_execution.result_json = lastBlock.tool_execution.result_json || {}

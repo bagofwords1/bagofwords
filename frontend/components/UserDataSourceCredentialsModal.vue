@@ -85,6 +85,13 @@ const ds = computed(() => props.dataSource)
 // Use nested connection type (Option A architecture)
 const connectionType = computed(() => ds.value?.connection?.type || ds.value?.type)
 const connectionId = computed(() => ds.value?.connection?.id || ds.value?.connection_id || ds.value?.connections?.[0]?.id)
+// Empty when the connection leaves the choice open.
+const allowedAuthModes = computed<string[]>(() => {
+  const modes = ds.value?.connection?.allowed_user_auth_modes
+    ?? ds.value?.connections?.[0]?.allowed_user_auth_modes
+    ?? ds.value?.allowed_user_auth_modes
+  return Array.isArray(modes) ? modes : []
+})
 const authMode = ref<string>('')
 const form = ref<{ auth_mode: string, credentials: Record<string, any>, is_primary?: boolean }>({ auth_mode: '', credentials: {}, is_primary: true })
 const authOptions = ref<{ label: string, value: string }[]>([])
@@ -119,8 +126,13 @@ async function loadFields() {
   const byAuth = (payload?.credentials_by_auth) || {}
   fieldsByAuth.value = byAuth
   catalogOwnership.value = payload?.catalog_ownership || 'shared'
-  // build options
-  const names = Object.keys((payload?.auth?.by_auth) || {})
+  // build options: the sign-in methods this connection accepts from a member.
+  // The catalog lists every per-user method of the connector; a connection may
+  // allow only some (a Kerberos coordinator takes no plain login), and saving
+  // any other is refused by the server.
+  const everyMode = Object.keys((payload?.auth?.by_auth) || {})
+  const permitted = everyMode.filter((n) => allowedAuthModes.value.includes(n))
+  const names = permitted.length ? permitted : everyMode
   authOptions.value = names.map((n) => ({ label: payload.auth.by_auth[n]?.title || n, value: n }))
   // The OAuth-only direct-redirect path is handled by `useConnectionSignIn`
   // before this modal ever opens. By the time we're here, the user actually

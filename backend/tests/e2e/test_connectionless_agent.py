@@ -3,8 +3,9 @@
 Contract:
   * An agent can be created with no connection at all (instructions, files and
     a description only). Only a half-configured *new* connection (a type
-    without a config, or a config without a type) is still rejected, and the
-    org-level create permission still gates it.
+    without a config, or a config without a type) is still rejected. Creating
+    one needs org `create_data_source` or `create_data_sources` on at least one
+    connection (see tests/e2e/rbac/test_rbac_connections.py).
   * Such an agent is a first-class participant in a run: pinned alone, pinned
     next to a data agent, or picked up by Auto, the completion succeeds and the
     planner is told the agent exists — with its description — and that it has
@@ -141,7 +142,7 @@ def test_half_configured_new_connection_is_still_rejected(test_client, env, body
     assert r.status_code == 422, r.text
 
 
-def test_creating_a_connectionless_agent_needs_the_org_create_permission(test_client, env, create_user, login_user):
+def test_creating_a_connectionless_agent_needs_some_create_permission(test_client, env, create_user, login_user):
     member = _member(test_client, create_user, login_user, env)
     r = test_client.post("/api/data_sources", json={"name": _uniq("Sneaky")}, headers=member)
     assert r.status_code == 403, r.text

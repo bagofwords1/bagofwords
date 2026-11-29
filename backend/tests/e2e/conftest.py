@@ -61,6 +61,7 @@ def _e2e_force_enterprise_license():
             "pii_protection",
             "rls",
             "multi_org",
+            "data_retention",
         ],
         license_id="e2e-fake",
     )
