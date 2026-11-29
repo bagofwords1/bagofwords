@@ -1,7 +1,7 @@
 <template>
   <div class="min-w-0" :data-testid="`delegate-card-${subAgentId || 'refused'}`">
     <!-- Header line -->
-    <ToolCallHeader :tool-execution="toolExecution" icon="heroicons-user-group" :expanded="toolHeaderExpanded" :running="displayStatus === 'in_progress' || displayStatus === 'running'" @toggle="toolHeaderExpanded = !toolHeaderExpanded">
+    <ToolCallHeader :tool-execution="toolExecution" icon="heroicons-user-group" :expanded="toolHeaderExpanded" :running="displayStatus === 'in_progress' || displayStatus === 'running'" @toggle="toggleExpanded">
       <template #label>{{ title }}</template>
       <template #actions><button
         v-if="isLive && !readonly"
@@ -12,19 +12,21 @@
         @click.stop="stop"
       ><Icon name="heroicons-stop" class="w-3 h-3" /><span>{{ stopping ? t('tools.delegate.stopping') : t('tools.delegate.stop') }}</span></button></template>
     </ToolCallHeader>
-    <div v-show="toolHeaderExpanded" class="tool-call-details w-full min-w-0 mt-2">
-      <div class="mb-2 flex flex-wrap items-center gap-2 text-chat-3 text-ink-muted"><span v-if="outcome" class="px-1.5 py-0.5 rounded text-chat-3 font-medium flex-shrink-0" :class="outcomeClass">{{ t(`tools.delegate.outcomes.${outcome}`, outcome) }}<span v-if="confidence !== null"> · {{ Math.round(confidence * 100) }}%</span></span><span v-else-if="refused" class="px-1.5 py-0.5 rounded text-chat-3 font-medium bg-gray-100 dark:bg-gray-800 text-ink-muted flex-shrink-0">{{ t('tools.delegate.refused') }}</span><span v-else class="text-chat-3 text-ink-muted flex-shrink-0">{{ t(`tools.delegate.status.${displayStatus}`, displayStatus) }}</span><span class="text-chat-3 text-ink-muted flex-shrink-0 tabular-nums" dir="ltr">
+    <div class="tool-call-details w-full min-w-0 mt-1">
+      <!-- Always visible: status, steps, elapsed, tokens, goal; a finished
+           card also previews its summary while collapsed. -->
+      <div class="ms-5 flex flex-wrap items-center gap-2 text-chat-3 text-ink-muted" data-testid="delegate-meta"><span v-if="outcome" class="px-1.5 py-0.5 rounded text-chat-3 font-medium flex-shrink-0" :class="outcomeClass">{{ t(`tools.delegate.outcomes.${outcome}`, outcome) }}<span v-if="confidence !== null"> · {{ Math.round(confidence * 100) }}%</span></span><span v-else-if="refused" class="px-1.5 py-0.5 rounded text-chat-3 font-medium bg-gray-100 dark:bg-gray-800 text-ink-muted flex-shrink-0">{{ t('tools.delegate.refused') }}</span><span v-else class="text-chat-3 text-ink-muted flex-shrink-0">{{ t(`tools.delegate.status.${displayStatus}`, displayStatus) }}</span><span class="text-chat-3 text-ink-muted flex-shrink-0 tabular-nums" dir="ltr">
       <template v-if="stepsLabel">{{ stepsLabel }}</template>
       <template v-if="elapsedLabel"> · {{ elapsedLabel }}</template>
       <template v-if="tokensLabel"> · {{ tokensLabel }}</template></span></div>
 
     <!-- Refused: say why -->
     <p v-if="refused" dir="auto" class="ms-5 mt-0.5 text-chat-2 text-gray-500 dark:text-gray-400">{{ refused }}</p>
+    <p v-else-if="goal" class="ms-5 mt-0.5 text-chat-2 text-ink-muted line-clamp-2" dir="auto" :title="goal" data-testid="delegate-goal">{{ goal }}</p>
+    <p v-if="!toolHeaderExpanded && record?.summary" class="ms-5 mt-0.5 text-chat-2 text-ink-2 line-clamp-1" dir="auto" :title="record.summary" data-testid="delegate-summary-preview">{{ record.summary }}</p>
 
     <!-- Body -->
     <div v-if="toolHeaderExpanded && canExpand" class="ms-5 mt-1.5 space-y-2 text-chat-2 text-gray-600 dark:text-gray-400">
-      <!-- Goal -->
-      <p class="text-chat-2 text-gray-500 dark:text-gray-500 line-clamp-3" dir="auto" :title="goal">{{ goal }}</p>
 
       <!-- Live: latest tool calls -->
       <ul v-if="isLive && calls.length" class="space-y-0.5" data-testid="delegate-steps">
@@ -115,8 +117,15 @@ const emit = defineEmits<{ (e: 'openNote', noteId: string): void }>()
 // provides the rows by id; the card reads them so N cards cost one poll.
 const subAgents = inject<any>('subAgents', null)
 
-// Open/closed state of the card; opening it starts the live detail poll.
+// Open/closed state of the card. A live card opens by default (its call feed
+// is the point); a finished one collapses to its status line and a one-line
+// summary, unless the reader opened or closed it themselves.
 const toolHeaderExpanded = ref(false)
+const userToggled = ref(false)
+function toggleExpanded() {
+  userToggled.value = true
+  toolHeaderExpanded.value = !toolHeaderExpanded.value
+}
 const stopping = ref(false)
 const detail = ref<any>(null)
 const now = ref(Date.now())
@@ -234,10 +243,15 @@ function syncDetailPolling() {
     // A finished card already has its result in the wave snapshot, but its
     // durable message history is only returned by the detail endpoint.
     fetchDetail()
-    if (isLive.value) detailTimer = setInterval(fetchDetail, 3000)
+    // Poll only while the child is actually running: queued/waiting cards have
+    // no calls yet, so at most `sub_agent_concurrency` cards poll at once even
+    // though every live card is open.
+    if (status.value === 'running') detailTimer = setInterval(fetchDetail, 3000)
   }
 }
-watch([toolHeaderExpanded, isLive], syncDetailPolling)
+// Default open while live, collapsed once finished, until the reader toggles.
+watch(isLive, (v) => { if (!userToggled.value) toolHeaderExpanded.value = v }, { immediate: true })
+watch([toolHeaderExpanded, status], syncDetailPolling, { immediate: true })
 // When the run ends, pull the final record once (envelope + calls).
 watch(isLive, (v, prev) => { if (prev && !v) fetchDetail() })
 
