@@ -941,3 +941,15 @@ Seven findings, each with a test in `backend/tests/e2e/sandbox/test_review_data_
 - **Another server is not "bootstrapped before".** Changing a compute's address or SSH
   port clears `bootstrapped_at` with the rest of the server-specific state, so Test on
   the new server is a connection check until it has been bootstrapped.
+
+### Two UI points from the same review
+
+- **A sandbox run is collapsed by default**, while it runs and after it ends
+  (`RunInSandboxTool.vue`). The row says what is running, the stage and how it ended;
+  code and output open on a click. The approval card is outside the collapsible
+  details, so a question is always visible.
+- **The roles, groups and people menus in the environment form are as wide as their
+  field** and aligned with it, above or below. The menu is positioned "fixed" so the
+  dialog does not clip it, which detached its width; each picker now passes its own
+  width down as `--picker-width`. In a menu that narrow an option shows its name over
+  its description.
