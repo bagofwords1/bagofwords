@@ -107,7 +107,8 @@
                values in place. Viewer-mode runs only — the shared snapshot
                changes through the editor's Save, never from here. -->
           <div v-if="cardParamSpecs.length && !compact" class="mb-2 flex flex-wrap items-center gap-2 text-xs border-b border-gray-50 dark:border-gray-800 pb-2" data-testid="param-value-bar" @click.stop>
-            <label v-for="spec in editableCardSpecs" :key="spec.name" class="flex items-center gap-1 text-gray-500 dark:text-gray-400">
+            <!-- a range's two inputs aren't in a <label> (it would focus only the first) -->
+            <component :is="spec.type === 'date_range' ? 'div' : 'label'" v-for="spec in editableCardSpecs" :key="spec.name" class="flex items-center gap-1 text-gray-500 dark:text-gray-400">
               <span class="text-2xs">{{ spec.label || spec.name }}</span>
               <select v-if="cardParamOptions[spec.name] && spec.type !== 'list' && spec.type !== 'date_range'" v-model="cardParamValues[spec.name]"
                 class="px-1.5 py-0.5 border border-gray-200 dark:border-gray-700 rounded text-xs bg-white dark:bg-gray-900" :data-testid="`card-param-${spec.name}`">
@@ -115,24 +116,25 @@
                 <option v-for="o in cardParamOptions[spec.name]" :key="String(o.value)" :value="o.value">{{ o.label }}</option>
               </select>
               <!-- date_range travels as {from, to}; a plain text input would
-                   stringify it to "[object Object]". Untouched bounds keep
-                   their original wire value. -->
+                   stringify it to "[object Object]". -->
               <template v-else-if="spec.type === 'date_range'">
                 <input type="date" :value="dateInputValue(cardParamValues[spec.name]?.from)"
                   @input="setDateRangeBound(spec.name, 'from', ($event.target as HTMLInputElement).value)"
                   class="px-1.5 py-0.5 border border-gray-200 dark:border-gray-700 rounded text-xs bg-white dark:bg-gray-900"
+                  :aria-label="`${spec.label || spec.name} from`"
                   :data-testid="`card-param-${spec.name}-from`" />
                 <span class="text-2xs">–</span>
                 <input type="date" :value="dateInputValue(cardParamValues[spec.name]?.to)"
                   @input="setDateRangeBound(spec.name, 'to', ($event.target as HTMLInputElement).value)"
                   class="px-1.5 py-0.5 border border-gray-200 dark:border-gray-700 rounded text-xs bg-white dark:bg-gray-900"
+                  :aria-label="`${spec.label || spec.name} to`"
                   :data-testid="`card-param-${spec.name}-to`" />
               </template>
               <input v-else v-model="cardParamValues[spec.name]"
                 class="w-32 px-1.5 py-0.5 border border-gray-200 dark:border-gray-700 rounded text-xs bg-white dark:bg-gray-900"
                 :placeholder="spec.type === 'list' ? 'a, b, … (empty = All)' : (spec.default != null ? String(spec.default) : 'All')"
                 :data-testid="`card-param-${spec.name}`" />
-            </label>
+            </component>
             <span v-for="spec in identityCardSpecs" :key="spec.name"
               class="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-2xs">
               {{ spec.label || spec.name }}: scoped to you
@@ -477,7 +479,7 @@
 import { computed, ref, watch, nextTick, defineAsyncComponent, inject, provide, onMounted, onUnmounted, unref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useMyFetch } from '~/composables/useMyFetch'
-import { dateInputValue, withDateRangeBound, dateRangeToSend } from '~/composables/useQueryParams'
+import { dateInputValue, withDateRangeBound, dateRangeToSend, dateRangeRunValue, dateRangeReversed } from '~/composables/useQueryParams'
 import { cardHydrationRequest, deriveViewerRun } from '~/utils/viewerRunHydration'
 import {
   withSentRequests,
@@ -690,17 +692,20 @@ async function runCardParams() {
     const params: Record<string, any> = {}
     for (const s of editableCardSpecs.value) {
       let v = cardParamValues.value[s.name]
+      // date_range: the set bounds; cleared over a default = an explicit null
+      // (All) — omitting it would bring the default back
+      if (s.type === 'date_range') {
+        if (dateRangeReversed(v)) { cardRunError.value = "'from' must not be after 'to'"; return }
+        const rv = dateRangeRunValue(s, v)
+        if (rv !== undefined) params[s.name] = rv
+        continue
+      }
       if (v === undefined || v === '' || v === null) continue
       // list-typed params submit arrays; the input takes comma-separated text
       if (s.type === 'list' && typeof v === 'string') {
         const items = v.split(',').map((x: string) => x.trim()).filter(Boolean)
         if (!items.length) continue
         v = items
-      }
-      // date_range: send only the bounds that are set; none set = default/All
-      if (s.type === 'date_range') {
-        v = dateRangeToSend(v)
-        if (!v) continue
       }
       params[s.name] = v
     }
@@ -733,12 +738,15 @@ function seedCardValuesFromApplied() {
   for (const s of editableCardSpecs.value) {
     if (cardParamValues.value[s.name] !== undefined) continue
     const av = (applied as any)[s.name]
-    if (av === null || av === undefined) continue
     if (s.type === 'date_range') {
-      // copy, so editing a bound never mutates the snapshot's applied_params
-      if (typeof av === 'object' && !Array.isArray(av)) cardParamValues.value[s.name] = { ...av }
+      // No applied value recorded → the rows came from the default: show it.
+      // (An applied null means the run was All: leave the inputs empty.)
+      // A copy, so editing a bound never mutates applied_params/the spec.
+      const seed = av === undefined ? dateRangeToSend(s.default) : av
+      if (seed && typeof seed === 'object' && !Array.isArray(seed)) cardParamValues.value[s.name] = { ...seed }
       continue
     }
+    if (av === null || av === undefined) continue
     cardParamValues.value[s.name] = Array.isArray(av) ? av.join(', ') : av
   }
 }

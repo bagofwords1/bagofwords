@@ -6194,6 +6194,9 @@
       "paramAll": "הכל",
       "paramListPlaceholder": "a, b, … (ריק = הכל)",
       "errRunParams": "ההרצה נכשלה",
+      "errDateRangeReversed": "\"מ־\" לא יכול להיות אחרי \"עד\"",
+      "paramRangeFrom": "{name} מ־",
+      "paramRangeTo": "{name} עד",
       "paramsCached": "מהמטמון"
     }
   },

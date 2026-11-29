@@ -116,7 +116,9 @@
           class="mt-3 flex flex-wrap items-center gap-2 text-xs border border-gray-100 dark:border-gray-800 rounded bg-white dark:bg-gray-900 px-3 py-2"
           data-testid="entity-param-bar"
         >
-          <label v-for="spec in editableParamSpecs" :key="spec.name" class="flex items-center gap-1 text-gray-500 dark:text-gray-400">
+          <!-- a <label> would send every click to its first input: a range's
+               two inputs sit in a plain element with their own aria-labels -->
+          <component :is="spec.type === 'date_range' ? 'div' : 'label'" v-for="spec in editableParamSpecs" :key="spec.name" class="flex items-center gap-1 text-gray-500 dark:text-gray-400">
             <span class="text-2xs">{{ spec.label || spec.name }}</span>
             <select
               v-if="paramOptions[spec.name] && spec.type !== 'list' && spec.type !== 'date_range'"
@@ -128,13 +130,13 @@
               <option v-for="o in paramOptions[spec.name]" :key="String(o.value)" :value="o.value">{{ o.label }}</option>
             </select>
             <!-- date_range travels as {from, to}; a plain text input would
-                 stringify it to "[object Object]". Untouched bounds keep
-                 their original wire value. -->
+                 stringify it to "[object Object]". -->
             <template v-else-if="spec.type === 'date_range'">
               <input
                 type="date"
                 :value="dateInputValue(paramValues[spec.name]?.from)"
                 class="px-1.5 py-0.5 border border-gray-200 dark:border-gray-700 rounded text-xs bg-white dark:bg-gray-900"
+                :aria-label="$t('queries.detail.paramRangeFrom', { name: spec.label || spec.name })"
                 :data-testid="`entity-param-${spec.name}-from`"
                 @input="setDateRangeBound(spec.name, 'from', ($event.target as HTMLInputElement).value)"
               />
@@ -143,6 +145,7 @@
                 type="date"
                 :value="dateInputValue(paramValues[spec.name]?.to)"
                 class="px-1.5 py-0.5 border border-gray-200 dark:border-gray-700 rounded text-xs bg-white dark:bg-gray-900"
+                :aria-label="$t('queries.detail.paramRangeTo', { name: spec.label || spec.name })"
                 :data-testid="`entity-param-${spec.name}-to`"
                 @input="setDateRangeBound(spec.name, 'to', ($event.target as HTMLInputElement).value)"
               />
@@ -155,7 +158,7 @@
               :data-testid="`entity-param-${spec.name}`"
               @keyup.enter="runWithParams"
             />
-          </label>
+          </component>
           <span
             v-for="spec in identityParamSpecs"
             :key="spec.name"
@@ -301,7 +304,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch, provide, defineAsyncComponent } from 'vue'
 import { useMyFetch } from '~/composables/useMyFetch'
-import { dateInputValue, withDateRangeBound, dateRangeToSend } from '~/composables/useQueryParams'
+import { dateInputValue, withDateRangeBound, dateRangeRunValue, dateRangeReversed } from '~/composables/useQueryParams'
 import { useCan } from '~/composables/usePermissions'
 import { useAuth } from '#imports'
 import RenderVisual from '~/components/RenderVisual.vue'
@@ -650,17 +653,20 @@ async function runWithParams() {
     const params: Record<string, any> = {}
     for (const s of editableParamSpecs.value) {
       let v = paramValues.value[s.name]
+      // date_range: the set bounds; cleared over a default = an explicit null
+      // (All) — omitting it would bring the default back
+      if (s.type === 'date_range') {
+        if (dateRangeReversed(v)) { paramRunError.value = t('queries.detail.errDateRangeReversed'); return }
+        const rv = dateRangeRunValue(s, v)
+        if (rv !== undefined) params[s.name] = rv
+        continue
+      }
       if (v === undefined || v === '' || v === null) continue
       // list-typed params submit arrays; the input takes comma-separated text
       if (s.type === 'list' && typeof v === 'string') {
         const items = v.split(',').map((x: string) => x.trim()).filter(Boolean)
         if (!items.length) continue
         v = items
-      }
-      // date_range: send only the bounds that are set; none set = default/All
-      if (s.type === 'date_range') {
-        v = dateRangeToSend(v)
-        if (!v) continue
       }
       params[s.name] = v
     }

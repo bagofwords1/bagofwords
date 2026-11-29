@@ -6269,6 +6269,9 @@
       "paramAll": "All",
       "paramListPlaceholder": "a, b, … (empty = All)",
       "errRunParams": "Run failed",
+      "errDateRangeReversed": "\"from\" must not be after \"to\"",
+      "paramRangeFrom": "{name} from",
+      "paramRangeTo": "{name} to",
       "paramsCached": "served from cache"
     }
   },
