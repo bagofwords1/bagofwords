@@ -10,6 +10,7 @@
 - Changed sub-agent cards in chat to always show their status line, stay open while running and collapse to a summary when done (#1969)
 - Changed sub-agents so both Investigate and Validate runs can save tracked queries, write CSVs and submit list rows; the separate setting is removed (#1971)
 - Fixed sub-agents limited to specific agents still seeing and querying every other agent in the chat; on Auto reports they got every agent you can access (#1973)
+- Fixed the agent stopping with "No query results were returned" when its data inspection printed rows without returning a table (#1974)
 - Fixed readers getting a permission error when running a saved query with its parameter fields empty (#1966)
 - Fixed chats on an agent folder having no Agent List tools, so the agent could not save rows to those agents' lists (#1972)
 - Fixed date range query parameters showing `[object Object]`; they now have from and to date inputs (#1963)
