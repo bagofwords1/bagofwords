@@ -3589,6 +3589,91 @@ def test_both_spellings_of_an_in_list_are_read_as_the_same_values_on_every_sql_d
         assert [item.this if item.is_string else int(item.this) for item in items] == values, out
 
 
+# A row on the left of IN compares with rows: a sequence of plain values
+# placed inside the template's IN parentheses is then one row and keeps its
+# own parentheses, while a sequence of rows is the list. Under any other
+# left side (a column, a function call, a bracketed expression) the plain
+# values are the list.
+def _pairs_matching(template, value, renderer="ansi"):
+    """The `a` of every (a, b) pair the rendered condition keeps, on SQLite."""
+    import sqlite3
+
+    out = render_sql_with_params("SELECT a FROM pairs WHERE " + template + " ORDER BY a", {"v": value},
+                                 renderer=query_params._RENDERERS[renderer])
+    db = sqlite3.connect(":memory:")
+    try:
+        db.execute("CREATE TABLE pairs (a, b)")
+        db.executemany("INSERT INTO pairs VALUES (?, ?)", [(1, 20), (3, 40), (5, 60), (20, 1)])
+        return [row[0] for row in db.execute(out)]
+    finally:
+        db.close()
+
+
+@pytest.mark.parametrize("template", [
+    "(a, b) IN (:v)", "(a, b) in ( :v )", "(a,b) IN(:v)", "(pairs.a, pairs.b) IN (:v)",
+    '("a", "b") IN (:v)', "(a, (b)) IN (:v)", "(a + 0, abs(b)) IN (:v)", "(a, coalesce(b, 0)) IN (:v)",
+    "1 = 1 AND (a, b) IN (:v)", "(a, b) IN (:v) AND NOT (b, a) IN (:v)", "(a,\n b)\n IN (:v)",
+    "(a /* , ( */, b) IN (:v)", "(a, b, ')' ) IN (:v)",
+])
+@pytest.mark.parametrize("make", [tuple, list], ids=["tuple", "list"])
+def test_one_row_inside_the_in_parentheses_of_a_row_comparison_stays_one_row(template, make):
+    row = (3, 40, ")") if "')'" in template else (3, 40)
+    assert _pairs_matching(template, make(row)) == [3]
+
+
+@pytest.mark.parametrize("template, row", [
+    ("(a, b) NOT IN (:v)", (3, 40)),
+    ("(a, b) not in (:v)", [3, 40]),
+])
+def test_one_row_inside_the_parentheses_of_a_not_in_stays_one_row(template, row):
+    assert _pairs_matching(template, row) == [1, 5, 20]
+
+
+@pytest.mark.parametrize("template, rows, kept", [
+    ("(a, b) IN (:v)", [(1, 20), (5, 60)], [1, 5]),
+    ("(a, b) IN (:v)", [[3, 40]], [3]),
+    ("(a, b) IN (:v)", ((20, 1), (1, 20)), [1, 20]),
+    ("(a, b) NOT IN (:v)", [(1, 20), (5, 60)], [3, 20]),
+    ("(a, b) IN :v", [(1, 20), (5, 60)], [1, 5]),
+])
+def test_rows_inside_the_in_parentheses_of_a_row_comparison_are_the_list(template, rows, kept):
+    assert _pairs_matching(template, rows) == kept
+
+
+@pytest.mark.parametrize("template, values, kept", [
+    ("a IN (:v)", [1, 5], [1, 5]),
+    ("a IN (:v)", (1, 5, 20), [1, 5, 20]),
+    ("a NOT IN (:v)", (1, 5), [3, 20]),
+    # A call or a bracketed expression before IN is one value, not a row.
+    ("abs(a) IN (:v)", (1, 5), [1, 5]),
+    ("coalesce(a, b) IN (:v)", (1, 5), [1, 5]),
+    ("coalesce (a, b) IN (:v)", [3, 20], [3, 20]),
+    ("(a) IN (:v)", (1, 5), [1, 5]),
+    ("(a + b) IN (:v)", [21, 43], [1, 3, 20]),
+    ("(coalesce(a, b)) IN (:v)", (1, 5), [1, 5]),
+    ("max(a, b) IN (:v)", [20, 60], [1, 5, 20]),
+    ("b = 40 OR min(a, b) IN (:v)", (1, 5), [1, 3, 5, 20]),
+    ("nullif(a, ')') IN (:v)", (1, 5), [1, 5]),
+])
+def test_plain_values_inside_the_in_parentheses_of_one_value_are_the_list(template, values, kept):
+    assert _pairs_matching(template, values) == kept
+
+
+@pytest.mark.parametrize("renderer", sorted(query_params._SQLGLOT_RENDERER_DIALECTS))
+def test_a_row_and_a_list_of_rows_are_read_as_such_on_every_sql_dialect(renderer):
+    import sqlglot
+    from sqlglot import exp
+
+    for value, rows in (((7, "it's"), 1), ([(7, "it's"), (8, "b")], 2)):
+        out = render_sql_with_params("SELECT * FROM t WHERE (a, b) IN (:v)", {"v": value},
+                                     renderer=query_params._RENDERERS[renderer])
+        [condition] = sqlglot.parse_one(out, read=renderer).find_all(exp.In)
+        items = condition.expressions
+        assert len(items) == rows, out
+        assert all(isinstance(item, exp.Tuple) and len(item.expressions) == 2 for item in items), out
+        assert [part.this for part in items[0].expressions] == ["7", "it's"], out
+
+
 # ---------------------------------------------------------------------------
 # A list nested too deeply is a params error, not a crash
 # ---------------------------------------------------------------------------
