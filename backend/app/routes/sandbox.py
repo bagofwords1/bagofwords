@@ -442,9 +442,11 @@ async def test_compute(
     The checks themselves change nothing on the compute. On a compute that
     has been bootstrapped, and that the checks could log in to, the bootstrap
     steps then run again: each skips what is in place and puts back what is
-    missing. ``repair_started`` says whether they were started; they are stored
-    on the compute as they finish, like a bootstrap. A compute that was never
-    bootstrapped is only checked.
+    missing. ``repair_started`` says whether this call started them; they are
+    stored on the compute as they finish, like a bootstrap. When another
+    bootstrap of this compute is already running, none is started and the
+    compute in the answer says ``bootstrap_status: running``. A compute that
+    was never bootstrapped is only checked.
     """
     data = data or ComputeTestRequest()
     repair_started = False
@@ -454,11 +456,13 @@ async def test_compute(
         if data.repair and compute_service.repair_wanted(compute, health):
             try:
                 await _start_bootstrap(db, organization, current_user, compute, take_over=False, wait=data.wait)
+                repair_started = True
             except AppError as exc:
+                # One is running already: nothing was started here, and the
+                # answer must not say otherwise.
                 if exc.error_code != "sandbox.bootstrap_running":
                     raise
-            repair_started = True
-            if data.wait:
+            if repair_started and data.wait:
                 health = await compute_service.check_compute(db, organization.id, compute)
     except SandboxError as exc:
         raise _http(exc)
@@ -801,7 +805,8 @@ async def snapshot_sandbox(
                 "Stop the run first." if sandbox.state == "busy" else f"A {sandbox.state} sandbox cannot be snapshotted.",
                 status=409,
             )
-        await service.snapshot(db, sandbox, str(current_user.id))
+        # Claimed while it is copied: a second request, or a run, waits its turn.
+        await service.snapshot_at_rest(db, sandbox, str(current_user.id))
     except SandboxError as exc:
         raise _http(exc)
     return (await _fleet_rows(db, service, [sandbox], with_usage=False))[0]

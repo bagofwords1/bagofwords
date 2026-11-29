@@ -219,12 +219,16 @@ class Bootstrap:
 
     # ── 6 and 7. the router and the egress proxy ──
 
-    async def _support(self, name: str, host_dir: str, base: Dict[str, Any], run_argv: List[str], image: str) -> bool:
+    async def _support(self, name: str, host_dir: str, base: Dict[str, Any], run_argv: List[str], image: str, *,
+                       published: Optional[tuple] = None) -> bool:
         """Start a support container, or keep it when it already runs the right
-        image with the right base configuration. Returns whether it was (re)created."""
+        image with the right base configuration and, for one that publishes a
+        port, on the right port (``published``: host port, container port).
+        Returns whether it was (re)created."""
         wanted = json.dumps(base, sort_keys=True) + "\n"
         current = await self.host.ssh.read_file(f"{host_dir}/etc/base.json")
-        if current == wanted and await self.host.runs_image(name, image):
+        if (current == wanted and await self.host.runs_image(name, image)
+                and (published is None or await self.host.publishes(name, *published))):
             return False
         await self.host.docker("rm", "-f", name, check=False)
         await self.host.ssh.run(["mkdir", "-p", f"{host_dir}/admin", f"{host_dir}/data", f"{host_dir}/config", f"{host_dir}/etc"])
@@ -240,6 +244,7 @@ class Bootstrap:
         recreated = await self._support(
             layout.CADDY_CONTAINER, layout.CADDY_DIR, commands.caddy_base_config(self.config.address),
             commands.caddy_run(image, self.host.addr, self.host.instance_id, self.config.sandbox_port), image,
+            published=(self.config.sandbox_port, layout.CADDY_INTERNAL_PORT),
         )
         await self.host.wait_admin(layout.CADDY_DIR)
         status, body = await self.host.admin(layout.CADDY_DIR, "GET", "/pki/ca/local")

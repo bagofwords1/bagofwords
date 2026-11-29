@@ -183,9 +183,12 @@ async function run(withRepair = true) {
         })
         result.value = response
         if (response.compute) emit('updated', response.compute)
-        if (response.repair_started && response.compute) {
+        // Follow the steps this test started, or the ones already running when
+        // it arrived (another tab, another admin): then nothing was started here.
+        const running = response.compute?.bootstrap_status === 'running'
+        if (response.compute && (response.repair_started || (withRepair && running))) {
             repair.value = response.compute
-            if (response.compute.bootstrap_status === 'running') timer = setTimeout(pollRepair, POLL_MS)
+            if (running) timer = setTimeout(pollRepair, POLL_MS)
         }
     } catch (error) {
         result.value = null

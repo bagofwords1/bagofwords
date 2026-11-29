@@ -129,6 +129,10 @@ class SandboxCompute(BaseSchema):
     bootstrap_status = Column(String(20), nullable=False, default="none")
     bootstrap_steps = Column(JSON, nullable=False, default=list)
     bootstrapped_at = Column(DateTime, nullable=True)
+    # When the running bootstrap last made progress (claimed, started a step,
+    # finished one). A claim is abandoned when this is old; nothing else on the
+    # row moves it, so a health check cannot make a dead worker look alive.
+    bootstrap_progress_at = Column(DateTime, nullable=True)
     status = Column(String(20), nullable=False, default="unknown")
     last_checked_at = Column(DateTime, nullable=True)
     last_error = Column(Text, nullable=True)

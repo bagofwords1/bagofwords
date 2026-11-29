@@ -244,6 +244,19 @@ class Host:
         current = await self.docker("image", "inspect", "--format", "{{.Id}}", image, check=False)
         return state == "running" and current.ok and current.stdout.strip() == image_id
 
+    async def publishes(self, name: str, host_port: int, container_port: int) -> bool:
+        """Whether container ``name`` publishes ``container_port`` on ``host_port``.
+        The binding is part of how the container was started, not of its
+        configuration files, so it has to be read from Docker."""
+        found = await self.docker("inspect", "--format", "{{json .HostConfig.PortBindings}}", name, check=False)
+        if not found.ok:
+            return False
+        try:
+            bindings = json.loads(found.stdout.strip() or "null") or {}
+        except ValueError:
+            return False
+        return any(str(b.get("HostPort")) == str(int(host_port)) for b in (bindings.get(f"{int(container_port)}/tcp") or []))
+
     # ── the outbound proxy ──
 
     async def upstream_addresses(self) -> List[str]:

@@ -902,3 +902,42 @@ Spanish:
 - "Servidor" as the short form of compute in headers and buttons, and "Cómputo" as the tab.
 - "script de instalación" for a setup script that may not install anything.
 - "1 permiso" for "1 grant" shares its word with permission.
+
+### Review of the re-land: workspace loss, snapshots, authorization, repair
+
+Seven findings, each with a test in `backend/tests/e2e/sandbox/test_review_data_safety.py`
+(the router port in `tests/unit/test_agent_sandbox_router_port.py`). The rules now in force:
+
+- **"Lost" means confirmed gone.** A sandbox whose container is running but whose
+  daemon does not answer (a router outage, a network fault) is *not* lost. A run gets
+  `sandbox.unavailable` (503) and nothing is touched; the health job counts it as
+  `sandboxes_unreachable` and leaves its state. Only a container the driver reports
+  missing is marked failed and recreated, because recreating deletes the workspace.
+  A sandbox whose daemon is truly hung stays unavailable until an admin stops and
+  starts it from the Sandboxes tab.
+- **One export, one temporary file; one snapshot at a time.** `snapshots.take` writes
+  to a temporary file of its own and publishes it (rename, object-store copy, the size
+  that goes with it) under a per-sandbox lock. The on-request snapshot claims the
+  sandbox for the copy (`SandboxService.snapshot_at_rest`), as a stop and an evacuation
+  already did, so a second request or a run is turned away with `sandbox.busy`.
+- **A confirmed delete deletes the sandbox that was asked about.** `delete_sandbox`
+  carries that sandbox's id through the question. After the answer,
+  `SandboxService.delete_confirmed` checks the organization switch, the permission and
+  the environment grant again, refuses if the report's sandbox is now another one, and
+  claims the sandbox atomically while it is at rest. A run that started meanwhile keeps
+  its container.
+- **The loser of a concurrent create is checked against the winner's environment.**
+  Two collaborators may each have chosen an environment they are allowed; the one whose
+  insert lost is handed the other's sandbox only if they hold `use` on its environment.
+- **A repair applies a changed sandbox port.** The router is kept only if it runs the
+  right image, with the right base configuration, *and* publishes the configured port
+  (`Host.publishes` reads the binding from Docker).
+- **A bootstrap's claim is kept by its own progress.** `bootstrap_progress_at` is set
+  when the claim is taken and at every step. A claim with no progress for 30 minutes is
+  taken over. Health checks and edits move `updated_at` only, so Test can take over a
+  repair whose worker died. `repair_started` is true only when this call started the
+  steps; when another bootstrap is running, it is false and the compute in the answer
+  says `running`.
+- **Another server is not "bootstrapped before".** Changing a compute's address or SSH
+  port clears `bootstrapped_at` with the rest of the server-specific state, so Test on
+  the new server is a connection check until it has been bootstrapped.

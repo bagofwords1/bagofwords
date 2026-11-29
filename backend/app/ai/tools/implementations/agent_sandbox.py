@@ -532,8 +532,13 @@ Use when:
                 if decision.get("refused"):
                     yield _declined(DeleteSandboxOutput, decision, noun="deletion")
                     return
-            async with _session_maker(runtime_ctx)() as db:
-                deleted = await service.delete_for_report(db, ref, actor_id, reason="requested by the agent")
+            deleted = False
+            if existing is not None:
+                # The answer was about that sandbox: delete that one and no other,
+                # with everything checked again now that the person has answered.
+                async with _session_maker(runtime_ctx)() as db:
+                    deleted = await service.delete_confirmed(
+                        db, ref, actor_id, existing.id, reason="requested by the agent")
         except SandboxError as exc:
             yield _failure(DeleteSandboxOutput, "delete_sandbox", exc)
             return

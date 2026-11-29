@@ -511,7 +511,7 @@ def test_two_bootstrap_requests_at_the_same_moment_cannot_both_start(world, test
 
     async def claim_after_the_worker_died(db):
         row = await db.get(SandboxCompute, compute["id"])
-        row.updated_at = datetime.utcnow() - timedelta(hours=1)
+        row.bootstrap_progress_at = datetime.utcnow() - timedelta(hours=1)
         await db.commit()
         return await compute_service.claim_bootstrap(db, row, stale_seconds=1800)
     assert world.call(claim_after_the_worker_died) is True, "a claim nobody is working on is taken over"
