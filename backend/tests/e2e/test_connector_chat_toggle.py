@@ -249,3 +249,68 @@ def test_shared_connector_has_no_toggle_state_and_rejects_the_pref(
     r = test_client.put(f"/api/data_sources/{shared['id']}/chat-preference",
                         headers=a["headers"], json={"enabled": False})
     assert r.status_code == 400, r.text
+
+
+def test_personal_connectors_join_a_folder_scoped_run(
+    test_client, create_user, login_user, whoami, create_data_source
+):
+    """A report scoped to an agent folder runs against that folder's agents AND
+    the person's own connectors (mail, Teams, personal Drive, per-user MCP) —
+    the same rule as a pinned selection. Without them a folder-scoped chat lost
+    every tool those connectors back. The folder still narrows everything else:
+    an agent or a shared connector outside it stays out, and a personal
+    connector switched off for chat stays out too."""
+    a = _bootstrap(create_user, login_user, whoami)
+    suffix = uuid.uuid4().hex[:5]
+    inside = _sqlite_ds(create_data_source, a["token"], a["org_id"], name=f"Sales {suffix}")
+    outside = _sqlite_ds(create_data_source, a["token"], a["org_id"], name=f"Finance {suffix}")
+    mail = _sqlite_ds(create_data_source, a["token"], a["org_id"], name=f"Mail {suffix}")
+    drive = _sqlite_ds(create_data_source, a["token"], a["org_id"], name=f"Drive {suffix}")
+    shared = _sqlite_ds(create_data_source, a["token"], a["org_id"], name=f"Shared MCP {suffix}")
+    _make_connector(mail["id"])
+    _make_connector(drive["id"])
+    _make_shared_connector(shared["id"])
+
+    folder = test_client.post("/api/folders", headers=a["headers"], json={"name": f"Team {suffix}"})
+    assert folder.is_success, folder.text
+    folder_id = folder.json()["id"]
+    moved = test_client.put(f"/api/folders/items/agent/{inside['id']}/placement",
+                            headers=a["headers"], json={"parent_id": folder_id})
+    assert moved.is_success, moved.text
+    created = test_client.post("/api/reports", headers=a["headers"], json={"agent_folder_id": folder_id})
+    assert created.is_success, created.text
+    report_id = created.json()["id"]
+
+    run = _working_set(a["org_id"], a["user_id"], report_id)
+    assert inside["id"] in run
+    assert {mail["id"], drive["id"]} <= run, "the person's own connectors must join a folder-scoped run"
+    assert outside["id"] not in run, "an agent outside the folder must stay out"
+    assert shared["id"] not in run, "a shared connector follows the folder choice like any agent"
+
+    _set_pref(a["user_id"], a["org_id"], mail["id"], False)
+    run = _working_set(a["org_id"], a["user_id"], report_id)
+    assert mail["id"] not in run, "a connector switched off for chat must not reach the run"
+    assert drive["id"] in run and inside["id"] in run
+
+    # A member the folder is shared with gets the same rule on their own report:
+    # the folder's agents plus the connectors they can use, nothing else.
+    for ds in (inside, mail):
+        r = test_client.put(f"/api/data_sources/{ds['id']}", headers=a["headers"], json={"is_public": True})
+        assert r.is_success, r.text
+    b_email = f"member_{uuid.uuid4().hex[:6]}@test.com"
+    r = test_client.post(f"/api/organizations/{a['org_id']}/members", headers=a["headers"],
+                         json={"organization_id": a["org_id"], "email": b_email, "role": "member"})
+    assert r.status_code in (200, 201), r.text
+    create_user(email=b_email, password="test123")
+    b_token = login_user(b_email, "test123")
+    b_id = whoami(b_token)["id"]
+    b_headers = {"Authorization": f"Bearer {b_token}", "X-Organization-Id": str(a["org_id"])}
+    r = test_client.put(f"/api/folders/{folder_id}/share", headers=a["headers"],
+                        json={"principal_type": "user", "principal_id": b_id, "role": "Viewer"})
+    assert r.is_success, r.text
+    created = test_client.post("/api/reports", headers=b_headers, json={"agent_folder_id": folder_id})
+    assert created.is_success, created.text
+    run = _working_set(a["org_id"], b_id, created.json()["id"])
+    assert {inside["id"], mail["id"]} <= run, "the member's folder run must include the connector they can use"
+    assert outside["id"] not in run and shared["id"] not in run
+    assert drive["id"] not in run, "a private connector the member cannot use must not reach their run"
