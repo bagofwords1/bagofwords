@@ -138,12 +138,15 @@ _WITH_RESOLVED_WHERE_DEFINED = frozenset({
 # (False: a plain UNION joins one too).
 #
 # Table scope takes that reading in one place only, the narrowest these
-# engines share (`_names_itself_recursively`): the name standing as a
+# engines share (`_names_itself_recursively`): the bare name standing as a
 # source, in FROM or JOIN, of a branch after the first of the UNION that is
 # the entry's whole body. Everywhere else in the body the name is still
 # checked as a table, though these engines read the entry or refuse the
-# statement there. An engine not listed needs RECURSIVE written (Postgres,
-# MySQL, BigQuery, DuckDB and the rest): without it, it reads the table.
+# statement there. So is the name written directly after a dot
+# (`_written_after_a_dot`): that is a qualified name, which SQL Server was
+# measured to read as the table, and sqlglot drops the dots. An engine not
+# listed needs RECURSIVE written (Postgres, MySQL, BigQuery, DuckDB and the
+# rest): without it, it reads the table.
 #
 # Keyed by engine, never by the dialect a text happens to be parsed with:
 # SQL Anywhere's and HANA's text is parsed as T-SQL
@@ -152,10 +155,12 @@ _OWN_NAME_IS_RECURSIVE = {"tsql": True, "oracle": True, "snowflake": True, "sqli
 
 # The one-row table of an engine sqlglot has a dialect for (the others:
 # `_NONPARSING_ONE_ROW_TABLES`): read under its bare, unquoted name it reads
-# no table of the selection. On MySQL and MariaDB that word is the dummy
-# table and never a table's name (one is named so only in backticks); on
-# Oracle it is SYS.DUAL through its public synonym. With a schema, or
-# quoted, the name is a table like any other.
+# no table of the selection. On MySQL and MariaDB that bare word is the
+# dummy table, not the table a schema may hold under that name (created in
+# backticks); on Oracle it is SYS.DUAL through its public synonym. With a
+# schema, quoted, or written directly after a dot (`_written_after_a_dot`:
+# MariaDB was measured to read the schema's table there, and sqlglot drops
+# the dot), the name is a table like any other.
 _ONE_ROW_TABLES = {"oracle": "dual", "mysql": "dual"}
 
 
@@ -467,9 +472,60 @@ def _names_itself_recursively(entry, node, engine: str) -> bool:
         while isinstance(branch, (exp.Subquery, exp.Paren)) and not branch.alias:
             branch = branch.this
         if isinstance(branch, exp.Select) and holder.parent is branch:
-            return body.args.get("distinct") is False or not all_only
+            return (body.args.get("distinct") is False or not all_only) and not _written_after_a_dot(node)
         body = body.this
     return False
+
+
+# Where a parsed statement keeps the text it was parsed from (its meta).
+_SOURCE_TEXT = "table_scope_source_text"
+
+
+class _SourceText:
+    """The text statements were parsed from, to tell what stands before a
+    name in it. Tokenized on the first question only."""
+
+    def __init__(self, sql: str, dialect: str):
+        self._sql, self._dialect = sql, dialect
+        self._after_a_dot: dict[int, bool] | None = None
+
+    def after_a_dot(self, start: int) -> bool:
+        """Whether the token that starts at `start` directly follows a `.`
+        token. True when there is no such token."""
+        if self._after_a_dot is None:
+            from app.ai.code_execution.sql_parser import tokenize_guard_sql
+            from sqlglot.tokens import TokenType
+
+            after_a_dot, before = {}, None
+            for token in tokenize_guard_sql(self._sql, self._dialect):
+                after_a_dot[token.start] = before is TokenType.DOT
+                before = token.token_type
+            self._after_a_dot = after_a_dot
+        return self._after_a_dot.get(start, True)
+
+
+def _written_after_a_dot(table) -> bool:
+    """Whether the name of the table reference `table` (its last part) is
+    written directly after a `.`, spaces and comments aside. To an engine
+    that is a qualified name, the table of a default schema or database and
+    never a WITH entry or a one-row table. sqlglot drops leading dots and
+    hands back the same node as for the bare name, so this is read from the
+    tokens of the text (`_parsed` leaves it on each statement).
+
+    True too when it cannot be told (no text on the statement, no position
+    on the name, no token there, text that does not tokenize): a name is
+    taken for bare only when the text shows it."""
+    from sqlglot import exp
+
+    name = table.this
+    start = name.meta.get("start") if isinstance(name, exp.Identifier) else None
+    source = table.root().meta.get(_SOURCE_TEXT)
+    if not isinstance(start, int) or not isinstance(source, _SourceText):
+        return True
+    try:
+        return source.after_a_dot(start)
+    except Exception:  # the tokenizer's failure: not told, so not bare
+        return True
 
 
 def _cte_ident(cte):
@@ -511,6 +567,8 @@ def tables_read(statement, dialect: str | None = None, *, engine: str | None = N
     it was parsed with), a WITH entry's own name is the entry where that
     engine reads it so without RECURSIVE (`_OWN_NAME_IS_RECURSIVE`). With
     `one_row_table`, that bare unquoted name is no table (`_one_row_table`).
+    Both hold only for a name the statement's text shows to be bare
+    (`_written_after_a_dot`), so only for statements from `_parsed`.
     Name parts lowered, or for Postgres and DuckDB (`dialect`) folded as
     their engine folds them. Raises TableScopeViolation for WITH entries that refer to
     each other (`_check_with_loops`, over the whole statement `statement`
@@ -525,7 +583,8 @@ def tables_read(statement, dialect: str | None = None, *, engine: str | None = N
         ref = _table_ref(t, dialect)
         if ref in out or (len(ref) == 1 and _resolves_to_cte(t, dialect, engine)):
             continue
-        if one_row_table and len(ref) == 1 and not t.this.quoted and ref[0].lower() == one_row_table:
+        if (one_row_table and len(ref) == 1 and not t.this.quoted and ref[0].lower() == one_row_table
+                and not _written_after_a_dot(t)):
             continue
         out[ref] = None
     if dialect == "clickhouse":
@@ -1005,18 +1064,23 @@ def check_table_scope(
 
 def _parsed(sql: str, dialect: str) -> list:
     """The statements of `sql` as sqlglot's `dialect` parses them ("" is
-    its generic dialect); a parse failure is refused."""
+    its generic dialect); a parse failure is refused. Each carries the text
+    it was parsed from (`_SOURCE_TEXT`), for `_written_after_a_dot`."""
     from app.ai.code_execution.sql_parser import parse_guard_sql
     from sqlglot import exp
 
     try:
-        return [s for s in parse_guard_sql(sql, dialect)
-                if s is not None and not isinstance(s, exp.Semicolon)]
+        statements = [s for s in parse_guard_sql(sql, dialect)
+                      if s is not None and not isinstance(s, exp.Semicolon)]
     except Exception as e:  # any parser failure: the tables cannot be verified
         logger.info("table_scope: %s parser could not read query: %s", dialect, str(e)[:200])
         raise TableScopeViolation(
             f"{_UNVERIFIED} Rewrite it as a plain SELECT over the agent's enabled tables."
         ) from e
+    source = _SourceText(sql, dialect)
+    for statement in statements:
+        statement.meta[_SOURCE_TEXT] = source
+    return statements
 
 
 def _check_statements(statements: list, dialect: str, scope: TableScope,
