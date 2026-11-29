@@ -391,11 +391,11 @@
                     <!-- Connectors: the user's own accounts/tools (mail, Teams,
                          Drive, MCP apps). Not agents — never pinned or picked
                          by Auto; used whenever the user is connected. -->
-                    <ConnectorsMenu />
+                    <ConnectorsMenu v-if="!isCompactPrompt" />
 
                     <!-- Mode selector. Chat is the only mode left once training
                          is unavailable, so the picker would be a one-item menu. -->
-                    <UPopover v-if="canUseTrainingMode" :key="'mode-' + (props.popoverOffset || 0)" :popper="popperLegacy">
+                    <UPopover v-if="canUseTrainingMode && !isCompactPrompt" :key="'mode-' + (props.popoverOffset || 0)" :popper="popperLegacy">
                         <UTooltip :text="isCompactPrompt ? modeLabel : ''" :popper="{ strategy: 'fixed', placement: 'bottom-start' }">
                             <button
                                 class="rounded-md px-2 py-1 text-xs flex items-center"
@@ -424,10 +424,156 @@
                             </div>
                         </template>
                     </UPopover>
+
+                    <!-- Compact (phone / narrow panel): one "+" button holds every
+                         secondary control so the toolbar keeps only agent, model,
+                         mic and send. A bottom sheet on phones, a dropup otherwise.
+                         v-show, not v-if: modals the rows open (connector sign-in,
+                         browse) live inside them and must outlive the menu. -->
+                    <template v-if="isCompactPrompt">
+                        <button
+                            ref="moreButtonRef"
+                            type="button"
+                            data-testid="composer-more-button"
+                            class="relative w-7 h-7 rounded-full flex items-center justify-center text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                            :class="{ 'bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white': moreOpen }"
+                            :aria-label="$t('prompt.more.button')"
+                            :aria-expanded="moreOpen"
+                            aria-haspopup="menu"
+                            @click="toggleMore"
+                        >
+                            <Icon name="heroicons-plus" class="w-4 h-4 transition-transform" :class="{ 'rotate-45': moreOpen }" />
+                            <span v-if="permissionNeedsAttention" class="absolute top-0.5 end-0.5 w-1.5 h-1.5 rounded-full bg-red-500" />
+                        </button>
+                        <Teleport to="body" :disabled="!isMobile">
+                            <div v-show="moreOpen" :class="isMobile ? 'fixed inset-0 z-[95]' : ''">
+                                <div v-if="isMobile" class="absolute inset-0 bg-black/30" @click="closeMore" />
+                                <div
+                                    ref="morePanelRef"
+                                    data-testid="composer-more-menu"
+                                    role="menu"
+                                    class="bg-white dark:bg-gray-900 overflow-y-auto"
+                                    :class="isMobile
+                                        ? 'absolute inset-x-0 bottom-0 max-h-[75vh] rounded-t-2xl shadow-2xl px-2 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]'
+                                        : 'absolute bottom-full start-0 mb-2 w-72 max-h-[60vh] rounded-xl border border-gray-200 dark:border-gray-700 shadow-lg p-1 z-30'"
+                                >
+                                    <div v-if="isMobile" class="mx-auto mb-2 h-1 w-9 rounded-full bg-gray-200 dark:bg-gray-700" />
+
+                                    <!-- Files -->
+                                    <button type="button" data-testid="more-attach" class="w-full flex items-center gap-3 px-3 py-2.5 sm:py-2 rounded-lg text-sm sm:text-xs text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800/70" @click="closeMore(); fileUploadRef?.openUpload?.()">
+                                        <UIcon name="i-heroicons-paper-clip" class="w-4 h-4 text-gray-500 dark:text-gray-400" />
+                                        <span class="flex-1 text-start">{{ $t('prompt.more.attach') }}</span>
+                                        <span v-if="uploadedFiles.length" class="text-ink-muted tabular-nums">{{ uploadedFiles.length }}</span>
+                                    </button>
+
+                                    <!-- Connectors (expands in place) -->
+                                    <ConnectorsMenu
+                                        inline
+                                        :expanded="moreSection === 'connectors'"
+                                        @update:expanded="(v: boolean) => toggleMoreSection('connectors', v)"
+                                        @done="closeMore"
+                                    />
+
+                                    <!-- Project -->
+                                    <div v-if="props.report_id || props.projectSelectable">
+                                        <button type="button" data-testid="project-chip" class="w-full flex items-center gap-3 px-3 py-2.5 sm:py-2 rounded-lg text-sm sm:text-xs text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800/70" :aria-expanded="moreSection === 'project'" @click="toggleMoreSection('project')">
+                                            <Icon name="heroicons-folder" class="w-4 h-4 text-gray-500 dark:text-gray-400" :style="currentProject?.color ? { color: currentProject.color } : undefined" />
+                                            <span class="flex-1 text-start">{{ $t('prompt.more.project') }}</span>
+                                            <span class="text-ink-muted truncate max-w-[45%]">{{ currentProject ? currentProject.name : $t('prompt.more.none') }}</span>
+                                            <Icon name="heroicons-chevron-down" class="w-4 h-4 text-ink-muted transition-transform" :class="{ 'rotate-180': moreSection === 'project' }" />
+                                        </button>
+                                        <div v-if="moreSection === 'project'" class="ps-4 pb-1 text-xs" data-testid="project-picker">
+                                            <button
+                                                v-for="proj in availableProjects"
+                                                :key="proj.id"
+                                                type="button"
+                                                class="w-full flex items-center gap-2 px-2 py-2 sm:py-1.5 rounded hover:bg-gray-100 dark:hover:bg-gray-800/70 text-gray-700 dark:text-gray-200 disabled:opacity-60"
+                                                :disabled="isMovingProject"
+                                                @click="pickProject(proj, closeMore)"
+                                            >
+                                                <Icon name="heroicons-folder" class="w-3.5 h-3.5 shrink-0" :style="proj.color ? { color: proj.color } : undefined" />
+                                                <span class="flex-1 truncate text-start">{{ proj.name }}</span>
+                                                <Icon v-if="currentProject?.id === proj.id" name="heroicons-check" class="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                                            </button>
+                                            <div v-if="!availableProjects.length" class="px-2 py-1.5 text-ink-muted">{{ $t('projects.moveNoProjects') }}</div>
+                                            <button v-if="currentProject" type="button" class="w-full flex items-center gap-2 px-2 py-2 sm:py-1.5 rounded hover:bg-gray-100 dark:hover:bg-gray-800/70 text-gray-700 dark:text-gray-200 disabled:opacity-60" :disabled="isMovingProject" @click="pickProject(null, closeMore)">
+                                                <Icon name="heroicons-folder-minus" class="w-3.5 h-3.5 shrink-0 text-ink-muted" />
+                                                <span class="flex-1 truncate text-start">{{ $t('projects.removeFromProject') }}</span>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <!-- Chat / Training -->
+                                    <div v-if="canUseTrainingMode">
+                                        <button type="button" class="w-full flex items-center gap-3 px-3 py-2.5 sm:py-2 rounded-lg text-sm sm:text-xs text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800/70" :aria-expanded="moreSection === 'mode'" @click="toggleMoreSection('mode')">
+                                            <Icon :name="modeIcon" class="w-4 h-4" :class="mode === 'training' ? 'text-sky-600 dark:text-sky-300' : 'text-gray-500 dark:text-gray-400'" />
+                                            <span class="flex-1 text-start">{{ $t('prompt.more.mode') }}</span>
+                                            <span class="text-ink-muted">{{ modeLabel }}</span>
+                                            <Icon name="heroicons-chevron-down" class="w-4 h-4 text-ink-muted transition-transform" :class="{ 'rotate-180': moreSection === 'mode' }" />
+                                        </button>
+                                        <div v-if="moreSection === 'mode'" class="ps-4 pb-1 text-xs">
+                                            <button v-for="m in modeOptions" :key="m" type="button" class="w-full flex items-center gap-2 px-2 py-2 sm:py-1.5 rounded hover:bg-gray-100 dark:hover:bg-gray-800/70 text-gray-700 dark:text-gray-200 disabled:opacity-60" @click="selectMode(m); closeMore()">
+                                                <Icon :name="m === 'chat' ? 'heroicons-chat-bubble-left-right' : 'heroicons-academic-cap'" class="w-3.5 h-3.5 shrink-0" />
+                                                <span class="flex-1 text-start">{{ m === 'chat' ? $t('prompt.chat') : $t('prompt.training') }}</span>
+                                                <Icon v-if="mode === m" name="heroicons-check" class="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <!-- Tool permissions (expands in place) -->
+                                    <PermissionModePicker
+                                        v-if="props.persistSelection && showPermissionChip"
+                                        inline
+                                        :expanded="moreSection === 'permission'"
+                                        :model-value="permissionMode"
+                                        :org-default="orgPermissionDefault"
+                                        :allow-all-enabled="allowAllEnabled"
+                                        :agent-cap="agentPermissionCap"
+                                        :unknown="permissionSettingsFailed"
+                                        :stored-unknown="storedPermissionModeUnknown"
+                                        @update:expanded="(v: boolean) => toggleMoreSection('permission', v)"
+                                        @update:model-value="(v: any) => { selectPermissionMode(v); closeMore() }"
+                                        @retry="retryPermissionMode"
+                                    />
+
+                                    <!-- Schedule -->
+                                    <button v-if="!props.hideScheduleButton" type="button" data-testid="more-schedule" class="w-full flex items-center gap-3 px-3 py-2.5 sm:py-2 rounded-lg text-sm sm:text-xs text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800/70" @click="closeMore(); openScheduleModal()">
+                                        <Icon name="heroicons-clock" class="w-4 h-4 text-gray-500 dark:text-gray-400" />
+                                        <span class="flex-1 text-start">{{ $t('prompt.schedulePrompt') }}</span>
+                                    </button>
+
+                                    <!-- Context usage (its hover popover is unreachable by touch) -->
+                                    <div v-if="props.showContextIndicator">
+                                        <button type="button" class="w-full flex items-center gap-3 px-3 py-2.5 sm:py-2 rounded-lg text-sm sm:text-xs text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800/70" :aria-expanded="moreSection === 'context'" @click="toggleMoreSection('context')">
+                                            <UIcon :name="contextIndicatorIcon" class="w-4 h-4 text-gray-500 dark:text-gray-400" />
+                                            <span class="flex-1 text-start">{{ $t('prompt.context') }}</span>
+                                            <span class="text-ink-muted font-mono text-2xs">{{ contextUsageValue }}</span>
+                                            <Icon name="heroicons-chevron-down" class="w-4 h-4 text-ink-muted transition-transform" :class="{ 'rotate-180': moreSection === 'context' }" />
+                                        </button>
+                                        <div v-if="moreSection === 'context'" class="ps-10 pe-3 pb-2 text-xs">
+                                            <div class="h-1 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden">
+                                                <div class="h-full rounded-full bg-gray-400 dark:bg-gray-500" :style="{ width: contextUsageBarWidth }" />
+                                            </div>
+                                            <button
+                                                type="button"
+                                                data-testid="compact-button"
+                                                class="mt-2 inline-flex items-center gap-1 rounded border border-gray-200 dark:border-gray-700 px-2 py-1 text-2xs text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-40 disabled:cursor-not-allowed"
+                                                :disabled="isCompacting || !compactionState?.can_compact"
+                                                @click="compactContext({}); closeMore()"
+                                            >
+                                                <UIcon name="i-heroicons-archive-box-arrow-down" class="w-3 h-3" />
+                                                {{ $t('prompt.compact') }}
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </Teleport>
+                    </template>
                 </div>
 
                 <div class="flex items-center space-x-0.5">
-                    <div v-if="props.showContextIndicator" class="flex items-center">
+                    <div v-if="props.showContextIndicator && !isCompactPrompt" class="flex items-center">
                         <UPopover
                             v-model:open="isUsagePopoverOpen"
                             mode="hover"
@@ -548,7 +694,7 @@
                          In standalone mode (no report — e.g. a trigger being
                          configured) it picks a project for whatever the caller
                          is about to create, read back via getProject(). -->
-                    <UPopover v-if="props.report_id || props.projectSelectable" :key="'project-' + (props.popoverOffset || 0)" :popper="popperLegacy">
+                    <UPopover v-if="(props.report_id || props.projectSelectable) && !isCompactPrompt" :key="'project-' + (props.popoverOffset || 0)" :popper="popperLegacy">
                         <UTooltip :text="currentProject ? currentProject.name : $t('projects.moveToProject')" :popper="{ strategy: 'fixed', placement: 'top' }">
                             <button
                                 type="button"
@@ -601,10 +747,12 @@
                     </UPopover>
 
                     <!-- File attach (open files modal) -->
-                    <FileUploadComponent ref="fileUploadRef" :report_id="report_id" :project="currentProject" @update:uploadedFiles="onFilesUploaded" />
+                    <!-- Kept mounted when compact: drag/drop, paste and the
+                         "more" menu's Files row all go through it. -->
+                    <FileUploadComponent v-show="!isCompactPrompt" ref="fileUploadRef" :report_id="report_id" :project="currentProject" @update:uploadedFiles="onFilesUploaded" />
 
                     <!-- Schedule a prompt -->
-                    <UTooltip v-if="!props.hideScheduleButton" :text="$t('prompt.schedulePrompt')" :popper="{ strategy: 'fixed', placement: 'top' }">
+                    <UTooltip v-if="!props.hideScheduleButton && !isCompactPrompt" :text="$t('prompt.schedulePrompt')" :popper="{ strategy: 'fixed', placement: 'top' }">
                         <button
                             class="text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-50 dark:hover:bg-gray-800/50 rounded-md px-2 py-1 text-xs flex items-center"
                             @click="openScheduleModal"
@@ -619,7 +767,7 @@
                          session has no tool that can change anything: with
                          only read-only tools there is nothing for it to decide. -->
                     <PermissionModePicker
-                        v-if="props.persistSelection && showPermissionChip"
+                        v-if="props.persistSelection && showPermissionChip && !isCompactPrompt"
                         :key="'perm-' + (props.popoverOffset || 0)"
                         :model-value="permissionMode"
                         :org-default="orgPermissionDefault"
@@ -746,6 +894,7 @@ import { useCan, useCanAny } from '@/composables/usePermissions'
 import { useOrgSettings } from '@/composables/useOrgSettings'
 import { useSpeechToText, speechLangForLocale } from '@/composables/useSpeechToText'
 import { useExcel } from '@/composables/useExcel'
+import { useMobile } from '@/composables/useMobile'
 
 const props = defineProps({
     report_id: String,
@@ -914,6 +1063,38 @@ watch(selectedDataSources, (val) => {
 const isHydratingDataSources = ref(!!props.report_id && selectedDataSources.value.length === 0)
 const uploadedFiles = ref<any[]>([])
 const isCompactPrompt = ref(false)
+// Compact "more" menu (see the template): open state + which row is expanded.
+const { isMobile } = useMobile()
+const moreOpen = ref(false)
+const moreSection = ref<string | null>(null)
+const moreButtonRef = ref<HTMLElement | null>(null)
+const morePanelRef = ref<HTMLElement | null>(null)
+const modeOptions = ['chat', 'training'] as const
+function closeMore() { moreOpen.value = false; moreSection.value = null }
+function toggleMore() { if (moreOpen.value) closeMore(); else moreOpen.value = true }
+function toggleMoreSection(name: string, open?: boolean) {
+    const next = open ?? moreSection.value !== name
+    moreSection.value = next ? name : null
+}
+// Dropup (the sheet has its own backdrop): close on a tap outside it. Modals
+// the menu opened are teleported elsewhere and close it via closeMore first.
+function onMoreOutside(e: PointerEvent) {
+    const target = e.target as Node
+    if (morePanelRef.value?.contains(target) || moreButtonRef.value?.contains(target)) return
+    closeMore()
+}
+function onMoreKey(e: KeyboardEvent) { if (e.key === 'Escape') closeMore() }
+watch(moreOpen, (open) => {
+    if (typeof document === 'undefined') return
+    if (open) {
+        document.addEventListener('pointerdown', onMoreOutside, true)
+        document.addEventListener('keydown', onMoreKey)
+    } else {
+        document.removeEventListener('pointerdown', onMoreOutside, true)
+        document.removeEventListener('keydown', onMoreKey)
+    }
+})
+watch(isCompactPrompt, (c) => { if (!c) closeMore() })
 const rootRef = ref<HTMLElement | null>(null)
 let compactRO: ResizeObserver | null = null
 const inlineMentions = ref<any[]>([])
@@ -1362,6 +1543,10 @@ const UNCONFIRMED_SAVE_WINDOW_MS = 120000
 // The report's stored mode could not be read back after such a save: it is
 // unknown, the chip says so, and nothing is sent until it is read or saved.
 const storedPermissionModeUnknown = ref(false)
+// The compact "+" button carries a dot while the mode in force is unknown
+// (the chip that would show it in red is folded into the menu).
+const permissionNeedsAttention = computed(() => !!props.persistSelection && showPermissionChip.value
+    && (storedPermissionModeUnknown.value || (permissionSettingsFailed.value && permissionMode.value !== 'ask')))
 
 function selectPermissionMode(m: PermissionMode | null) {
     permissionMode.value = m
@@ -2349,7 +2534,7 @@ onMounted(async () => {
     if (root) {
         compactRO = new ResizeObserver(() => {
             const w = root.clientWidth || 0
-            isCompactPrompt.value = w > 0 && w < 420
+            isCompactPrompt.value = w > 0 && w < 520
         })
         compactRO.observe(root)
     }
@@ -2359,6 +2544,7 @@ onBeforeUnmount(() => {
     window.removeEventListener('prompt:prefill', handlePromptPrefill)
     window.removeEventListener('keydown', handleEscKey)
     if (compactRO) { compactRO.disconnect(); compactRO = null }
+    closeMore()
 })
 
 watch(() => props.report_id, async (newId, oldId) => {

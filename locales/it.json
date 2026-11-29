@@ -1091,6 +1091,13 @@
       },
       "loadFailed": "Impossibile caricare le impostazioni dei permessi",
       "retry": "Riprova"
+    },
+    "more": {
+      "button": "Altre opzioni",
+      "attach": "Aggiungi file",
+      "project": "Progetto",
+      "none": "Nessuno",
+      "mode": "Modalità"
     }
   },
   "reports": {

@@ -1167,6 +1167,13 @@
       },
       "loadFailed": "No se pudo cargar la configuración de permisos",
       "retry": "Reintentar"
+    },
+    "more": {
+      "button": "Más opciones",
+      "attach": "Añadir archivos",
+      "project": "Proyecto",
+      "none": "Ninguno",
+      "mode": "Modo"
     }
   },
   "reports": {

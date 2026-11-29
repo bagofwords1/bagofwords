@@ -1199,6 +1199,13 @@
       },
       "loadFailed": "Couldn't load the permission settings",
       "retry": "Retry"
+    },
+    "more": {
+      "button": "More options",
+      "attach": "Add files",
+      "project": "Project",
+      "none": "None",
+      "mode": "Mode"
     }
   },
   "exports": {

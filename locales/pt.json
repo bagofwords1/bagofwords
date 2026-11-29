@@ -1091,6 +1091,13 @@
       },
       "loadFailed": "Não foi possível carregar as configurações de permissão",
       "retry": "Tentar novamente"
+    },
+    "more": {
+      "button": "Mais opções",
+      "attach": "Adicionar arquivos",
+      "project": "Projeto",
+      "none": "Nenhum",
+      "mode": "Modo"
     }
   },
   "reports": {
