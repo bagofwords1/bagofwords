@@ -1,6 +1,5 @@
 """Unit tests for the MVP permissions registry."""
 from app.core.permissions_registry import (
-    AGENT_SANDBOX_PERMISSION_CATEGORIES,
     ALL_PERMISSIONS,
     BASELINE_PERMISSIONS,
     DEFAULT_ADMIN_PERMISSIONS,
@@ -23,8 +22,6 @@ EXPECTED_ORG_PERMS = {
     "manage_evals",
     "access_workspace",
     "view_code", "run_custom_code",
-    # Agent sandboxes: valid always (AGENT_SANDBOX_PERMISSION_CATEGORIES),
-    # offered in the role editor only while BOW_AGENT_SANDBOXES_ENABLED is on.
     "use_agent_sandbox", "manage_sandboxes",
     "view_members", "manage_members", "manage_service_accounts",
     "manage_settings", "manage_llm",
@@ -43,7 +40,7 @@ def test_full_admin_access_is_not_in_all_permissions():
 
 
 def test_resource_permissions_cover_the_grantable_resource_types():
-    assert set(RESOURCE_PERMISSIONS.keys()) == {"data_source", "connection", "project", "folder"}
+    assert set(RESOURCE_PERMISSIONS.keys()) == {"data_source", "connection", "project", "folder", "sandbox_environment"}
     assert set(RESOURCE_PERMISSIONS["folder"]) == {
         "view", "manage", "manage_instructions", "manage_files", "manage_evals",
     }
@@ -78,8 +75,6 @@ def test_default_admin_uses_wildcard():
 def test_categories_flat_equals_all_permissions():
     flat = {p for perms in PERMISSION_CATEGORIES.values() for p in perms}
     flat |= {p for perms in HIDDEN_PERMISSION_CATEGORIES.values() for p in perms}
-    # Feature-gated permissions are valid strings too, offered only with their flag on.
-    flat |= {p for perms in AGENT_SANDBOX_PERMISSION_CATEGORIES.values() for p in perms}
     assert flat == ALL_PERMISSIONS
 
 
@@ -139,7 +134,7 @@ def test_default_on_permissions_are_grantable_not_baseline():
 
 
 def test_code_permissions_are_registered():
-    assert PERMISSION_CATEGORIES["Code"] == ["view_code", "run_custom_code"]
+    assert PERMISSION_CATEGORIES["Code"] == ["view_code", "run_custom_code", "use_agent_sandbox"]
 
 
 def test_instructions_and_entities_are_separate_categories():

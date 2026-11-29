@@ -7,7 +7,6 @@ from typing import Any, Optional, Sequence
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.sandbox.access import SandboxAccess
-from app.services.sandbox.feature import sandbox_feature_enabled
 from app.services.sandbox.prompt import run_note
 from app.services.sandbox.settings import load_settings
 
@@ -16,7 +15,7 @@ async def sandbox_run_note(db: AsyncSession, organization: Any, report: Any, use
                            data_sources: Optional[Sequence[Any]] = None) -> Optional[str]:
     """``None`` when the tools must not be offered; otherwise the paragraph to
     append to their descriptions for this run."""
-    if not sandbox_feature_enabled() or organization is None or report is None:
+    if organization is None or report is None:
         return None
     organization_id = str(organization.id)
     # A run nobody triggered in person (a scheduled run) acts as the report's owner.

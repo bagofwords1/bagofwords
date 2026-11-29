@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Live end-to-end run of agent sandboxes against one real Docker host.
 
-Drives a running BoW (with BOW_AGENT_SANDBOXES_ENABLED on) through its HTTP
+Drives a running BoW through its HTTP
 API the way an admin and then a user would, and checks the phase 1
 definition of done (BOW-229 / BOW-246):
 

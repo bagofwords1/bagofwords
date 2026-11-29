@@ -26,7 +26,7 @@ def test_importing_the_app_does_not_load_ssh_or_the_docker_ssh_driver():
     proc = subprocess.run(
         [sys.executable, "-c", _PROBE],
         cwd=BACKEND, capture_output=True, text=True, timeout=300,
-        env={**__import__("os").environ, "TESTING": "true", "BOW_AGENT_SANDBOXES_ENABLED": ""},
+        env={**__import__("os").environ, "TESTING": "true"},
     )
     assert proc.returncode == 0, proc.stderr[-2000:]
     line = next(l for l in proc.stdout.splitlines() if l.startswith("LOADED="))

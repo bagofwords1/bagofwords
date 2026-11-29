@@ -358,22 +358,12 @@ def test_with_the_organization_switch_off_the_tools_are_not_offered_and_refuse(w
     assert call(world, "sandbox_status", {}, rep)[0]["error_code"] == "sandbox.disabled"
 
 
-# ── the deployment flag ──────────────────────────────────────────────────
+# ── where the tools are listed ───────────────────────────────────────────
 
 
-def test_with_the_flag_off_the_tools_do_not_exist(sandbox_cast, agent_sandboxes_off):
-    """Not in any catalog, not executable, and the prompt does not mention them."""
-    registry = ToolRegistry()
-    assert not {m.name for m in registry.list_tools()} & SANDBOX_TOOL_NAMES
-    for mode in ("chat", "training", "knowledge", None):
-        for plan in ("action", "research"):
-            names = {t["name"] for t in registry.get_catalog_for_plan_type(plan, None, mode=mode)}
-            assert not names & SANDBOX_TOOL_NAMES, (mode, plan)
-    assert all(registry.get(name) is None for name in SANDBOX_TOOL_NAMES)
-    assert {m.name for m in registry.list_tools()} >= {"create_data", "inspect_data"}, "the other tools are untouched"
 
 
-def test_with_the_flag_on_the_tools_are_listed_for_reports_only(sandbox_cast, agent_sandboxes_on):
+def test_the_tools_are_listed_for_reports_only(sandbox_cast):
     registry = ToolRegistry()
     chat = {t["name"] for plan in ("action", "research") for t in registry.get_catalog_for_plan_type(plan, None, mode="chat")}
     assert SANDBOX_TOOL_NAMES <= chat

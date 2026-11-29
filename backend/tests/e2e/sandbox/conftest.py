@@ -137,8 +137,8 @@ class SandboxWorld:
 
 
 @pytest.fixture
-def sandbox_world(sandbox_cast, agent_sandboxes_on):
-    """The cast's organization with the deployment flag and the organization
+def sandbox_world(sandbox_cast):
+    """The cast's organization with the organization
     switch on. Computes and environments are added by each test."""
     world = SandboxWorld(sandbox_cast["org_id"], sandbox_cast["admin"]["user_id"])
     world.cast = sandbox_cast

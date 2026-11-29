@@ -1,7 +1,6 @@
 """Scheduled jobs for agent sandboxes.
 
-Three jobs, on the scheduler leader, registered only while the deployment
-flag is on:
+Three jobs, on the scheduler leader:
 
 ``lifecycle``       mark idle, stop at the idle timeout, delete after the
                     stopped retention or the maximum lifetime, delete the
@@ -32,7 +31,6 @@ from app.services.sandbox.drivers.base import (
     CAP_PAUSE, CAP_STOP_RESUME, STATUS_MISSING, STATUS_RUNNING, STATUS_STOPPED, SandboxDriverError, SandboxHandle,
 )
 from app.services.sandbox.errors import SandboxError
-from app.services.sandbox.feature import sandbox_feature_enabled
 from app.services.sandbox.audit import audit as service_audit
 from app.services.sandbox.service import SandboxService, deletion_due
 from app.services.sandbox.settings import SandboxSettings, load_settings
@@ -356,12 +354,7 @@ _JOBS = (
 
 
 def register_sandbox_jobs(scheduler) -> List[str]:
-    """Register the sandbox jobs on ``scheduler``; returns the job ids added.
-
-    A no-op returning ``[]`` when the feature is off for this deployment.
-    """
-    if not sandbox_feature_enabled():
-        return []
+    """Register the sandbox jobs on ``scheduler``; returns the job ids added."""
     job_ids: List[str] = []
     for name, function, seconds in _JOBS:
         job_id = f"{JOB_ID_PREFIX}{name}"
@@ -371,26 +364,3 @@ def register_sandbox_jobs(scheduler) -> List[str]:
         )
         job_ids.append(job_id)
     return job_ids
-
-
-async def warn_if_sandboxes_exist_while_disabled(session_factory=None) -> int:
-    """With the flag off nothing cleans up, so sandboxes left behind keep
-    running on their servers. Logs a warning naming how many; returns the count."""
-    if sandbox_feature_enabled():
-        return 0
-    try:
-        async with _session_factory(session_factory)() as db:
-            count = (await db.execute(
-                select(func.count()).select_from(Sandbox).where(
-                    Sandbox.deleted_at.is_(None), Sandbox.state.in_(compute_service.LIVE_STATES),
-                )
-            )).scalar() or 0
-    except Exception:  # noqa: BLE001 - e.g. the table does not exist yet during the first migration
-        return 0
-    if count:
-        logger.warning(
-            "Agent sandboxes are turned off (BOW_AGENT_SANDBOXES_ENABLED) but %d sandbox(es) still exist. "
-            "They are not being stopped or deleted while the feature is off: turn it back on and delete them "
-            "from Settings > Sandbox, or remove them from their servers.", count,
-        )
-    return count

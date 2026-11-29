@@ -5,8 +5,8 @@ Revises: mrgheads15
 Create Date: 2026-11-26
 
 Tables for agent sandboxes: containers on operator-provided servers
-where a report's agent runs code. The feature ships behind the deployment
-flag BOW_AGENT_SANDBOXES_ENABLED and is off by default.
+where a report's agent runs code. The feature is off until an organization's
+admin turns it on in Settings → Sandbox.
 
 This revision only ADDS tables. It alters no existing table:
 

@@ -6,8 +6,8 @@ runs and audit is in ``app.services.sandbox.service``. What lives here is the
 agent-facing part: reading report files into the sandbox, saving what a run
 wrote as report files, and streaming output to the report thread.
 
-The tools ship dark. They are in the planner's catalog only when the
-deployment flag and the organization switch are on, the user holds
+They are in the planner's catalog only when the
+organization switch is on, the user holds
 ``use_agent_sandbox`` and may use an environment, and a compute can run it
 (see ``agent_v2`` and ``services/sandbox/access.py``). The service checks all
 of that again on every call, so a tool that is named without being offered
@@ -63,11 +63,8 @@ def _context(runtime_ctx: Dict[str, Any]):
     """(organization, report, acting user id, report reference) or raises SandboxError."""
     from app.services.sandbox import errors
     from app.services.sandbox.errors import SandboxError
-    from app.services.sandbox.feature import sandbox_feature_enabled
     from app.services.sandbox.service import ReportRef
 
-    if not sandbox_feature_enabled():
-        raise errors.disabled()
     organization = runtime_ctx.get("organization")
     report = runtime_ctx.get("report")
     if organization is None or report is None:

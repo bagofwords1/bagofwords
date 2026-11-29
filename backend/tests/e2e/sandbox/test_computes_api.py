@@ -335,7 +335,7 @@ def test_an_edit_changes_only_what_it_mentions_and_is_audited(world, test_client
 # ── settings ─────────────────────────────────────────────────────────────
 
 
-def test_settings_start_with_the_designs_defaults_and_the_feature_switched_off(sandbox_cast, agent_sandboxes_on, test_client):
+def test_settings_start_with_the_designs_defaults_and_the_feature_switched_off(sandbox_cast, test_client):
     admin = sandbox_cast["admin"]["headers"]
     settings = test_client.get("/api/sandbox/settings", headers=admin).json()
     assert settings["enabled"] is False
@@ -371,7 +371,7 @@ def test_settings_changes_are_partial_validated_and_audited(world, test_client, 
     assert test_client.get("/api/sandbox/settings", headers=admin).json()["idle_timeout_seconds"] == 600
 
 
-def test_the_switch_on_the_settings_tab_is_what_turns_sandboxes_on(sandbox_cast, agent_sandboxes_on, test_client, create_report, enterprise_license):
+def test_the_switch_on_the_settings_tab_is_what_turns_sandboxes_on(sandbox_cast, test_client, create_report, enterprise_license):
     """The whole admin path through the API: compute, bootstrap, environment, switch."""
     from .conftest import SandboxWorld
     admin = sandbox_cast["admin"]["headers"]
@@ -388,7 +388,7 @@ def test_the_switch_on_the_settings_tab_is_what_turns_sandboxes_on(sandbox_cast,
         assert off.value.code == errors.DISABLED
 
         assert test_client.put("/api/sandbox/settings", json={"enabled": True}, headers=admin).json()["enabled"] is True
-        assert test_client.get("/api/sandbox/status", headers=admin).json() == {"feature_enabled": True, "enabled": True}
+        assert test_client.get("/api/sandbox/status", headers=admin).json() == {"enabled": True}
         assert world.run_code(rep, world.admin_id, ECHO).environment == env["name"]
         assert test_client.get("/api/sandbox/settings", headers=admin).json()["running_sandboxes"] == 1
     finally:

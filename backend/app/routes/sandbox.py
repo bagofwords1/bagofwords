@@ -1,11 +1,7 @@
 """Settings → Sandbox: the admin API for agent sandboxes.
 
-Every route here is behind two gates, in this order:
-
-1. the deployment flag (``require_sandbox_feature``): with it off every route
-   answers ``agent_sandboxes.disabled``;
-2. the ``manage_sandboxes`` permission, which is separate from
-   ``manage_settings``.
+Every route here needs the ``manage_sandboxes`` permission, which is separate
+from ``manage_settings``.
 
 Responses never include private keys, registry passwords, secret values or
 sandbox tokens.
@@ -33,13 +29,11 @@ from app.services.sandbox import access as access_service
 from app.services.sandbox import environments as environment_service
 from app.services.sandbox import errors
 from app.services.sandbox.errors import SandboxError
-from app.services.sandbox.feature import require_sandbox_feature
 from app.services.sandbox.settings import load_settings
 
 router = APIRouter(
     prefix="/sandbox",
     tags=["sandbox"],
-    dependencies=[Depends(require_sandbox_feature)],
 )
 
 
@@ -70,9 +64,9 @@ async def get_sandbox_status(
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization),
 ):
-    """Where the feature stands for this organization (the three gate levels)."""
+    """Whether the organization switch is on."""
     settings = await load_settings(db, organization.id)
-    return {"feature_enabled": True, "enabled": bool(settings.enabled)}
+    return {"enabled": bool(settings.enabled)}
 
 
 # ── Environments ─────────────────────────────────────────────────────────

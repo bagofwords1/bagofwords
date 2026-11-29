@@ -350,9 +350,7 @@ app.include_router(llm.router, prefix="/api")
 app.include_router(git.router, prefix="/api")
 app.include_router(organization_settings.router, prefix="/api")
 app.include_router(app_log.router, prefix="/api")
-# Agent sandboxes. Always registered so a disabled deployment answers
-# `agent_sandboxes.disabled` rather than a bare 404; the router's own
-# dependency is the gate (app/services/sandbox/feature.py).
+# Agent sandboxes (Settings → Sandbox). Every route needs `manage_sandboxes`.
 app.include_router(sandbox.router, prefix="/api")
 app.include_router(branding.router, prefix="/api")
 app.include_router(metadata_resource.router, prefix="/api")
@@ -1096,14 +1094,12 @@ async def startup_event():
         except Exception as e:
             logger.error(f"Failed to start Slack Socket Mode listener: {e}")
 
-    # Agent sandboxes: lifecycle, backend health and reconcile jobs. Scheduled
-    # only when the deployment flag is on; with it off nothing sandbox-related
-    # runs (a warning is logged if sandboxes were left behind).
+    # Agent sandboxes: lifecycle, compute health and reconcile jobs. They find
+    # nothing to do in an organization that has no computes.
     if is_scheduler_leader:
         try:
-            from app.services.sandbox.jobs import register_sandbox_jobs, warn_if_sandboxes_exist_while_disabled
+            from app.services.sandbox.jobs import register_sandbox_jobs
             register_sandbox_jobs(scheduler)
-            await warn_if_sandboxes_exist_while_disabled()
         except Exception as e:
             logger.error(f"Failed to register agent sandbox jobs: {e}")
 

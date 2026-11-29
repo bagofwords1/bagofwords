@@ -2,8 +2,12 @@
 
 The phase 1 definition of done of
 [BOW-229 "Sandboxes for BoW agents"](https://linear.app/bow1/issue/BOW-229/sandboxes-for-bow-agents),
-run for real: a running BoW with `BOW_AGENT_SANDBOXES_ENABLED` on, driven through
+run for real: a running BoW driven through
 its HTTP API, against one real Docker host over SSH.
+
+> This run was made while the feature still had a deployment flag
+> (`BOW_AGENT_SANDBOXES_ENABLED`). The flag has since been removed, so nothing
+> needs setting to repeat the run; the counts below are from that time.
 
 Run on 26 Nov 2026 from a DevBox against the dedicated test VM described in
 BOW-234 (Ubuntu 26.04, Docker CE 29, gVisor, login through `sudo -n`). The
@@ -35,7 +39,7 @@ BOW_SANDBOX_TEST_FINGERPRINT=<the server's host key fingerprint> \
 uv run --no-sync python ../tools/agent/agent_sandbox_live.py
 ```
 
-The backend it talks to must run with `BOW_AGENT_SANDBOXES_ENABLED=1`. No sandbox
+No sandbox
 image is published yet, so this run used images built on the host
 (`BOW_SANDBOX_IMAGE`, `BOW_SANDBOX_CADDY_IMAGE`, `BOW_SANDBOX_FIREWALL_IMAGE`,
 `BOW_SANDBOX_TOOLS_IMAGE` set for both the backend and the script, and
@@ -66,7 +70,7 @@ recovering from a failing run).
 ## What is not real
 
 Steps 2 and 4 go through the real agent loop: a user message in a report, the
-planner, the tool registry with its three gates, `run_in_sandbox`, the real
+planner, the tool registry and the gates, `run_in_sandbox`, the real
 server. **The model was not real.** The only model provider configured in the
 DevBox answered "no credits remaining", and no other key was available. So the
 organization's default model was pointed at `tools/agent/stub_llm_sandbox.py`

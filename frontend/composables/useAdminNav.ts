@@ -68,15 +68,13 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   // `manage_llm` org-wide, or as the manager of at least one LLM provider.
   { name: 'models', label: 'settings.llm', icon: 'i-heroicons-cpu-chip', permission: 'manage_llm', resourceType: 'llm_provider', description: 'settings.adminPages.models', width: 'wide' },
   { name: 'ai_settings', label: 'settings.aiSettings', icon: 'i-heroicons-adjustments-horizontal', permission: 'manage_settings', description: 'settings.aiSettingsPage.subtitle', width: 'narrow' },
-  // Agent sandboxes: offered only when the deployment turns the feature on
-  // (GET /api/settings → agent_sandboxes.enabled). `manage_sandboxes` is its
-  // own permission, separate from `manage_settings`.
+  // Agent sandboxes. `manage_sandboxes` is its own permission, separate from
+  // `manage_settings`.
   {
     name: 'sandbox',
     label: 'settings.sandboxTab',
     icon: 'i-heroicons-cube-transparent',
     permission: 'manage_sandboxes',
-    enabledBySetting: 'agent_sandboxes',
     children: [
       { key: 'sandboxes', label: 'settings.sandboxTabs.sandboxes', icon: 'i-heroicons-queue-list', description: 'settings.adminPages.sandboxSandboxes', width: 'wide' },
       { key: 'computes', label: 'settings.sandboxTabs.computes', icon: 'i-heroicons-server-stack', description: 'settings.adminPages.sandboxComputes', width: 'wide' },

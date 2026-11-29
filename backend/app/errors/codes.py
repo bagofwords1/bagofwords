@@ -137,8 +137,6 @@ class ErrorCode(str, Enum):
     SYSTEM_LOGS_INVALID_RANGE = "system_logs.invalid_range"
     SYSTEM_LOGS_DELETE_FAILED = "system_logs.delete_failed"
     SYSTEM_LOGS_DISABLED = "system_logs.disabled"
-    # Agent sandboxes (Settings → Sandbox); see app/services/sandbox/feature.py
-    AGENT_SANDBOXES_DISABLED = "agent_sandboxes.disabled"
     # Agent sandbox operations (app/services/sandbox/errors.py holds the same codes).
     SANDBOX_DISABLED = "sandbox.disabled"
     SANDBOX_FORBIDDEN = "sandbox.forbidden"

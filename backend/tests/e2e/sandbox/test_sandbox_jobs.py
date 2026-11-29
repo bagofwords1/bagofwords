@@ -302,7 +302,7 @@ def test_reconcile_skips_computes_that_are_unreachable_or_not_bootstrapped(world
     assert _tick(jobs.reconcile_tick) == {"computes": 0, "removed": 0, "repaired": 0, "lost": 0, "errors": 0}
 
 
-# ── registration and the flag ────────────────────────────────────────────
+# ── registration ─────────────────────────────────────────────────────────
 
 
 class _Scheduler:
@@ -313,12 +313,9 @@ class _Scheduler:
         self.jobs[options["id"]] = (function, options)
 
 
-def test_no_sandbox_job_is_scheduled_with_the_flag_off(agent_sandboxes_off):
-    scheduler = _Scheduler()
-    assert jobs.register_sandbox_jobs(scheduler) == [] and scheduler.jobs == {}
 
 
-def test_the_three_jobs_are_scheduled_with_the_flag_on(agent_sandboxes_on):
+def test_the_three_jobs_are_scheduled():
     scheduler = _Scheduler()
     job_ids = jobs.register_sandbox_jobs(scheduler)
     assert sorted(job_ids) == sorted(scheduler.jobs) == [
@@ -328,22 +325,3 @@ def test_the_three_jobs_are_scheduled_with_the_flag_on(agent_sandboxes_on):
         assert options["max_instances"] == 1 and options["replace_existing"] is True, "a slow pass never overlaps itself"
         assert function.__module__ == "app.services.sandbox.jobs", "importable by path, as the job store needs"
     assert jobs.register_sandbox_jobs(scheduler) == job_ids, "registering twice replaces, it does not duplicate"
-
-
-def test_turning_the_flag_off_with_sandboxes_left_behind_logs_a_warning(world, report, monkeypatch, caplog):
-    from app.settings.config import settings as bow_settings
-
-    assert run(jobs.warn_if_sandboxes_exist_while_disabled()) == 0, "with the flag on there is nothing to warn about"
-    world.run_code(report(), world.admin_id, ECHO)
-    world.run_code(report(), world.admin_id, ECHO)
-    monkeypatch.setattr(bow_settings.bow_config.agent_sandboxes, "enabled", False)
-
-    with caplog.at_level(logging.WARNING, logger="app.services.sandbox.jobs"):
-        assert run(jobs.warn_if_sandboxes_exist_while_disabled()) == 2
-    assert "2 sandbox(es) still exist" in caplog.text and "BOW_AGENT_SANDBOXES_ENABLED" in caplog.text
-
-
-def test_no_warning_when_nothing_was_left_behind(sandbox_cast, agent_sandboxes_off, caplog):
-    with caplog.at_level(logging.WARNING, logger="app.services.sandbox.jobs"):
-        assert run(jobs.warn_if_sandboxes_exist_while_disabled()) == 0
-    assert "still exist" not in caplog.text

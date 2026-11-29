@@ -26,9 +26,9 @@ code writes under `/workspace/outputs` are saved as report files.
 
 The decisions that shape everything below:
 
-1. **Off three times over.** A deployment flag, an organization switch, and a
-   permission plus a per-environment grant. All default to off. With the deployment
-   flag off the feature does not exist: nothing is registered, scheduled or visible.
+1. **Off twice over.** An organization switch, and a permission plus a
+   per-environment grant. Both default to off. There is no deployment-wide flag
+   (see "No deployment flag" under Feature gate).
 2. **One seam.** Everything infrastructural is behind `SandboxDriver`. The service and
    the runtime client know nothing about Docker, SSH, Caddy or iptables. A unit test
    enforces this.
@@ -51,7 +51,7 @@ another machine, with no data-source credentials, for work on files.
 | Plan item (BOW-229 delivery plan) | Status |
 |---|---|
 | Phase 0: spike on one Docker host | Built. The firewall question is answered for Ubuntu only |
-| 1.1 Feature gate and flag-off tests | Built. Three existing registry tests had to change |
+| 1.1 Feature gate | Built, then the deployment flag was removed (see Feature gate). Two existing registry tests had to change |
 | 1.2 Data model and migration | Built |
 | 1.3 Driver interface, registry, fake driver, contract suite | Built |
 | 1.4 Runtime client for `sandboxd` | Built |
@@ -70,28 +70,29 @@ another machine, with no data-source credentials, for work on files.
 
 | Level | Who turns it on | Where it lives |
 |---|---|---|
-| 1. Deployment flag `BOW_AGENT_SANDBOXES_ENABLED` | Whoever operates the deployment | `AgentSandboxesConfig` in `settings/bow_config.py`, read only through `sandbox_feature_enabled()` |
-| 2. Organization switch | An admin with `manage_sandboxes` | `enabled` under the `agent_sandboxes` key of `OrganizationSettings.config` (`settings.py`) |
-| 3. `use_agent_sandbox` and `use` on an environment | An admin, per role, group or user | `access.py`, `catalog.py` |
+| 1. Organization switch | An admin with `manage_sandboxes` | `enabled` under the `agent_sandboxes` key of `OrganizationSettings.config` (`settings.py`) |
+| 2. `use_agent_sandbox` and `use` on an environment | An admin, per role, group or user | `access.py`, `catalog.py` |
 
-With the deployment flag off:
+**No deployment flag.** The first version had a third level in front of these, the
+environment variable `BOW_AGENT_SANDBOXES_ENABLED`. It was removed before the feature
+shipped: the migration, the dependencies and the code are part of every build whatever
+the flag says, so it protected little and added a second state to keep correct. What
+every deployment has, used or not:
 
 | Area | Behaviour | Code |
 |---|---|---|
-| API | Every `/api/sandbox/*` route answers 404 with code `agent_sandboxes.disabled` | Router dependency `require_sandbox_feature` |
-| `/api/settings` | Reports `agent_sandboxes: {enabled: false}` | `routes/bow_settings.py` |
-| Tools | Not listed by the tool registry in any mode, and not executable | `ToolRegistry._dark` in `ai/registry.py` |
-| Prompt | Unchanged. The section is added only when `run_in_sandbox` is in the catalog | `services/sandbox/prompt.py` |
-| Roles | The two permissions stay valid strings but are not in the role editor payload | `extend_role_editor_payload` |
-| Jobs | Not scheduled. Startup logs a warning if sandboxes still exist | `jobs.py`, `main.py` |
-| Admin menu | No Sandbox entry. The page redirects to `/settings` if opened by URL | `useAdminNav.ts`, `pages/settings/sandbox.vue` |
+| API | `/api/sandbox/*` is mounted; every route needs `manage_sandboxes` | `routes/sandbox.py` |
+| Tools | Registered. Offered to an agent only when the organization switch is on, the user holds `use_agent_sandbox` and may use an environment, and a compute can run it | `ai/agent_v2.py`, `services/sandbox/catalog.py` |
+| Prompt | Unchanged unless `run_in_sandbox` is in the catalog | `services/sandbox/prompt.py` |
+| Roles | The role editor offers `use_agent_sandbox` and `manage_sandboxes`. Neither is on by default for members | `core/permissions_registry.py` |
+| Jobs | Scheduled. They walk existing sandboxes and computes, so they do nothing where there are none | `jobs.py`, `main.py` |
+| Admin menu | Settings → Sandbox, for holders of `manage_sandboxes` (admins) | `useAdminNav.ts`, `pages/settings/sandbox.vue` |
 | Imports | `asyncssh` and the `docker-ssh` driver are loaded on first use only | `drivers/registry.py` |
 
 The organization switch is a plain dict, not a `FeatureConfig`, so the generic settings
 pages do not list it, and the generic settings writer refuses the key. Turning the
 switch off stops new sandboxes and new runs (`SandboxService.ensure` raises
 `sandbox.disabled`); the jobs keep running, so existing sandboxes expire normally.
-Turning the deployment flag off stops the jobs, so delete the sandboxes first.
 
 ## Architecture
 
@@ -343,7 +344,7 @@ the next run, and any state `→ failed` (recreated on the next run).
 - Placement (`choose_compute`): enabled, bootstrapped, not unreachable, labels match,
   capabilities cover the environment, free capacity; then least loaded.
 
-Three jobs run on the scheduler leader, registered only when the flag is on (`jobs.py`):
+Three jobs run on the scheduler leader (`jobs.py`):
 
 | Job | Every | One pass |
 |---|---|---|
@@ -471,7 +472,7 @@ pickers, and the settings form.
 
 | Suite | Where | Runs against |
 |---|---|---|
-| Gate levels, flag off | `backend/tests/e2e/sandbox/test_feature_gate.py`, `tests/unit/test_agent_sandbox_imports.py` | The app |
+| Gates without a compute, lazy imports | `backend/tests/e2e/sandbox/test_feature_gate.py`, `tests/unit/test_agent_sandbox_imports.py` | The app |
 | Driver contract (14 tests) | `backend/tests/contracts/sandbox_driver/` | The fake driver in CI; a real host when `BOW_SANDBOX_TEST_HOST` is set |
 | Driver-only live tests | `tests/contracts/sandbox_driver/test_docker_ssh_host_live.py` | A real host |
 | Command templates, SSH layer | `tests/unit/test_agent_sandbox_docker_ssh_*.py` | No server; an in-process SSH server |
@@ -569,10 +570,8 @@ What shipped differently from BOW-229, and why.
   three were found on the real host.
 - **`grpc` is not part of the lazy-import check.** `grpcio` was already imported at
   startup by an existing dependency. The check covers `asyncssh` and the driver.
-- **Three existing registry tests changed.** They assert the exact set of valid
-  permission strings, and the two new permissions must stay valid with the flag off.
-- **The sandbox router is always mounted**; the gate is a router dependency. The plan
-  also allowed including the router only when the flag is on.
+- **Two existing registry tests changed.** They assert the exact set of valid
+  permission strings and resource types, which now include the sandbox ones.
 - **Settings are a plain dict in organization settings**, not `FeatureConfig` entries.
 - **No foreign keys to existing tables**, so the migration stays additive.
 - **Setup scripts, secrets, registry credentials, labels and the allowlist policy work

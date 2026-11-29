@@ -91,7 +91,7 @@ class SandboxAccess:
     async def tools_offered(self, db: AsyncSession, organization_id: str, user_id: Optional[str]) -> bool:
         """Whether the sandbox tools should be offered to this user's agent:
         the permission, an environment they may use, and a compute to run it on.
-        (The deployment flag and the organization switch are checked by the caller.)"""
+        (The organization switch is checked by the caller.)"""
         if not await self.can_use_sandboxes(db, organization_id, user_id):
             return False
         environments = await self.usable_environments(db, organization_id, user_id)
