@@ -450,6 +450,49 @@ def test_sql_server_reads_a_temporary_table_for_an_own_name_after_its_mark_and_t
         check_table_scope(sql, "tsql", SCOPE)
 
 
+# The mark on the other side: the entry is named with it in the WITH list,
+# and its later branch names the bare name. To SQL Server the entry's name
+# includes the mark, so the bare name in the body is the table r: it returns
+# the table's row. sqlglot hands back the entry under the bare name with a
+# flag on it; table scope does not take the bare name for that entry. The
+# branch stops by itself whichever of the two is read (only SECRET passes
+# its test), and the session's temporary tables of the tests above hold
+# another value.
+SQL_SERVER_ENTRY_UNDER_A_MARK = [
+    "WITH {entry} AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM r WHERE n BETWEEN {low} AND {high}) "
+    "SELECT n FROM {name}",
+    "WITH {entry} AS (SELECT id AS n FROM orders UNION ALL "
+    "SELECT x.n + o.id FROM orders o JOIN r x ON x.n BETWEEN {low} AND {high}) SELECT n FROM {name}",
+    "WITH {entry} AS (SELECT id AS n FROM orders UNION ALL "
+    "SELECT x.n + o.id FROM orders o, r x WHERE x.n BETWEEN {low} AND {high}) SELECT n FROM {name}",
+]
+
+
+@pytest.mark.parametrize("columns", ["", "(n)"])
+@pytest.mark.parametrize("mark", ["#", "##"])
+@pytest.mark.parametrize("sql", SQL_SERVER_ENTRY_UNDER_A_MARK)
+def test_sql_server_reads_the_table_under_an_entry_named_with_a_temporary_table_mark_and_table_scope_refuses_that(
+        mssql_named_like_the_entry, sql, mark, columns):
+    sql = sql.format(entry=mark + "r" + columns, name=mark + "r", low=SECRET, high=SECRET)
+    got = sorted(mssql_named_like_the_entry.first_rows(sql))
+    assert got == [(1,), (SECRET + 1,)], "the table was not read"
+    with pytest.raises(TableScopeViolation, match="R is not enabled"):
+        check_table_scope(sql, "tsql", SCOPE)
+
+
+@pytest.mark.parametrize("sql", SQL_SERVER_ENTRY_UNDER_A_MARK)
+def test_sql_server_refuses_a_space_after_the_mark_of_an_entry_s_name_and_table_scope_refuses_it_too(
+        mssql_named_like_the_entry, sql):
+    # sqlglot reads the mark and the name apart as it reads them together.
+    import pymssql
+
+    sql = sql.format(entry="# r", name="# r", low=SECRET, high=SECRET)
+    with pytest.raises(pymssql.Error):
+        mssql_named_like_the_entry.first_rows(sql)
+    with pytest.raises(TableScopeViolation, match="R is not enabled"):
+        check_table_scope(sql, "tsql", SCOPE)
+
+
 def test_a_recursive_entry_named_after_a_disabled_table_is_refused_though_sql_server_reads_the_entry(
         mssql_named_like_the_entry):
     sql = SQL_SERVER_RECURSIVE[0][0]

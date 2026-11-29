@@ -460,11 +460,19 @@ def _names_itself_recursively(entry, node, engine: str) -> bool:
     is a UNION, and the reference is a source (in FROM or JOIN) of the
     SELECT that is one of its branches after the first, joined by UNION ALL
     (by UNION too where the engine takes one). Not under a subquery of that
-    branch, not in an expression, not in a UNION nested in the body."""
+    branch, not in an expression, not in a UNION nested in the body.
+
+    Both names must be shown bare by the text: the reference
+    (`_written_bare`) and the entry's own name in the WITH list
+    (`_entry_named_bare`). `_same_name` compares the two words only, and an
+    engine reads an entry named under another spelling as an entry of
+    another name, so the bare name in its body as the table."""
     from sqlglot import exp
 
     holder = node.parent
     if not isinstance(holder, (exp.From, exp.Join)) or holder.this is not node:
+        return False
+    if not _entry_named_bare(entry):
         return False
     all_only = _OWN_NAME_IS_RECURSIVE[engine]
     body = entry.this
@@ -483,26 +491,32 @@ _SOURCE_TEXT = "table_scope_source_text"
 
 
 class _SourceText:
-    """The text statements were parsed from, to tell what stands before a
+    """The text statements were parsed from, to tell what stands around a
     name in it. Tokenized on the first question only."""
 
     def __init__(self, sql: str, dialect: str):
         self._sql, self._dialect = sql, dialect
-        self._before: dict[int, str | None] | None = None
+        self._types: list[str] | None = None  # every token's type, by its name
+        self._starts: list[int] = []  # and where it starts
+        self._index: dict[int, int] = {}  # the token that starts at a place
 
-    def token_before(self, start: int) -> str | None:
-        """The type (by its name) of the token directly before the token
-        that starts at `start`. None when no token starts there, or when it
-        is the first."""
-        if self._before is None:
+    def around(self, start: int) -> tuple[str | None, list[tuple[str, int]]] | None:
+        """What is written around the token that starts at `start`: the type
+        (by its name) of the token directly before it (None when it is the
+        first), and the type and start of each of the next three tokens
+        (fewer at the end of the text). None when no token starts there."""
+        if self._types is None:
             from app.ai.code_execution.sql_parser import tokenize_guard_sql
 
-            before, last = {}, None
-            for token in tokenize_guard_sql(self._sql, self._dialect):
-                before[token.start] = last
-                last = token.token_type.name
-            self._before = before
-        return self._before.get(start)
+            tokens = list(tokenize_guard_sql(self._sql, self._dialect))
+            self._starts = [token.start for token in tokens]
+            self._index = {token.start: i for i, token in enumerate(tokens)}
+            self._types = [token.token_type.name for token in tokens]
+        i = self._index.get(start)
+        if i is None:
+            return None
+        after = list(zip(self._types[i + 1:i + 4], self._starts[i + 1:i + 4]))
+        return (self._types[i - 1] if i else None), after
 
 
 # The tokens a bare table name is written straight after: the ones measured
@@ -511,6 +525,63 @@ class _SourceText:
 # before the name (a dot, a temporary-table mark, a bracket, another word)
 # is not listed, so the name is not taken for bare.
 _BEFORE_A_BARE_NAME = frozenset({"FROM", "JOIN", "COMMA"})
+# The same for a WITH entry's own name in the WITH list, measured before
+# every entry the tests take for recursive without the keyword: WITH for
+# the first entry, a comma for a later one.
+_BEFORE_AN_ENTRY_NAME = frozenset({"WITH", "COMMA"})
+# The tokens written straight after a bare reference (its name, or its plain
+# alias when it has one), besides the end of the text: the end of the
+# query's source list or of the query (a bracket, a semicolon), the next
+# source (a comma, a join by any of its first words), the join's condition,
+# and the query's own next clause or set operator. Anything else after it (a
+# hint, a sample, a partition, a point in time, a pivot, a row pattern, a
+# column list, a word sqlglot skips or reads as part of the query) is not
+# listed, so the name is not taken for bare.
+_AFTER_A_BARE_REFERENCE = frozenset({
+    "R_PAREN", "SEMICOLON",
+    "COMMA", "JOIN", "INNER", "LEFT", "RIGHT", "FULL", "CROSS", "NATURAL", "ON", "USING",
+    "WHERE", "GROUP_BY", "HAVING", "ORDER_BY", "LIMIT", "FETCH", "CONNECT_BY", "START_WITH",
+    "UNION", "EXCEPT", "INTERSECT",
+})
+
+# What sqlglot may have set on a bare name and on the nodes around it;
+# anything else set there (a temporary-table flag on the name, a hint, a
+# sample, a partition, a point in time, a pivot or joins on the reference, a
+# column list on its alias, whatever a later sqlglot adds) and the name is
+# not taken for bare.
+_BARE_NAME_ARGS = frozenset({"this", "quoted"})
+_BARE_REFERENCE_ARGS = frozenset({"this", "alias"})
+_PLAIN_ALIAS_ARGS = frozenset({"this"})
+
+
+def _only_sets(node, allowed: frozenset) -> bool:
+    """Whether every argument set on `node` (holding anything but None,
+    False or nothing) is one of `allowed`."""
+    return all(key in allowed for key, value in node.args.items() if value)
+
+
+def _plain_name(ident) -> bool:
+    """Whether `ident` is a name with nothing on it but the word and whether
+    it is quoted (`_BARE_NAME_ARGS`): no temporary-table flag."""
+    from sqlglot import exp
+
+    return isinstance(ident, exp.Identifier) and _only_sets(ident, _BARE_NAME_ARGS)
+
+
+def _written_around(ident) -> tuple[str | None, list[tuple[str, int]]] | None:
+    """What the text shows around the name `ident`, spaces and comments
+    aside (`_SourceText.around`), read from the tokens of the text (`_parsed`
+    leaves it on each statement). None when it cannot be told (no text on
+    the statement, no position on the name, no token there, text that does
+    not tokenize)."""
+    start = ident.meta.get("start")
+    source = ident.root().meta.get(_SOURCE_TEXT)
+    if not isinstance(start, int) or not isinstance(source, _SourceText):
+        return None
+    try:
+        return source.around(start)
+    except Exception:  # the tokenizer's failure: not told
+        return None
 
 
 def _written_bare(table) -> bool:
@@ -523,30 +594,55 @@ def _written_bare(table) -> bool:
       (`_BEFORE_A_BARE_NAME`), spaces and comments aside. sqlglot drops
       leading dots and SQL Server's temporary-table marks and hands back
       the same name as for the bare one, so this is read from the tokens of
-      the text (`_parsed` leaves it on each statement);
-    * sqlglot did not flag the name as a temporary table's;
-    * nothing follows it, or a plain alias. sqlglot also reads as an alias
-      what an engine reads as part of the name (Oracle: a database link
-      written after a space).
+      the text (`_written_around`);
+    * sqlglot did not flag the name as a temporary table's (`_plain_name`);
+    * nothing follows it, or a plain alias. In what sqlglot read: the
+      reference carries its name and at most an alias
+      (`_BARE_REFERENCE_ARGS`), the alias one name and no column list
+      (`_PLAIN_ALIAS_ARGS`); sqlglot also reads as an alias what an engine
+      reads as part of the name (Oracle: a database link written after a
+      space), and then the alias is not a name. And in the text, since
+      sqlglot hangs some clauses written after a name on the query and
+      skips others: after the name, or after the alias written straight
+      after it (an AS between them or not), the text ends or goes on with
+      one of `_AFTER_A_BARE_REFERENCE`.
 
-    False too when it cannot be told (no text on the statement, no position
-    on the name, no token there, text that does not tokenize): a name is
-    taken for bare only when the text shows it."""
+    False too when it cannot be told: a name is taken for bare only when the
+    text shows it."""
     from sqlglot import exp
 
     name, alias = table.this, table.args.get("alias")
-    if not isinstance(name, exp.Identifier) or name.args.get("temporary") or name.args.get("global"):
+    if not _plain_name(name) or not _only_sets(table, _BARE_REFERENCE_ARGS):
         return False
-    if alias is not None and not (isinstance(alias, exp.TableAlias) and isinstance(alias.this, exp.Identifier)):
+    if alias is not None and not (isinstance(alias, exp.TableAlias) and isinstance(alias.this, exp.Identifier)
+                                  and _only_sets(alias, _PLAIN_ALIAS_ARGS)):
         return False
-    start = name.meta.get("start")
-    source = table.root().meta.get(_SOURCE_TEXT)
-    if not isinstance(start, int) or not isinstance(source, _SourceText):
+    around = _written_around(name)
+    if around is None or around[0] not in _BEFORE_A_BARE_NAME:
         return False
-    try:
-        return source.token_before(start) in _BEFORE_A_BARE_NAME
-    except Exception:  # the tokenizer's failure: not told, so not bare
+    after = around[1]
+    if alias is not None:
+        if after and after[0][0] == "ALIAS":
+            after = after[1:]
+        if not after or after[0][1] != alias.this.meta.get("start"):
+            return False
+        after = after[1:]
+    return not after or after[0][0] in _AFTER_A_BARE_REFERENCE
+
+
+def _entry_named_bare(entry) -> bool:
+    """Whether the text shows the WITH entry `entry` to be named by one bare
+    word: sqlglot set nothing on the name (`_plain_name`), and it is written
+    straight after WITH or the comma between entries
+    (`_BEFORE_AN_ENTRY_NAME`). sqlglot consumes SQL Server's temporary-table
+    marks before an entry's name as before a table's and hands back the bare
+    name with a flag; to SQL Server that entry has another name. False too
+    when it cannot be told."""
+    ident = _cte_ident(entry)
+    if ident is None or not _plain_name(ident):
         return False
+    around = _written_around(ident)
+    return around is not None and around[0] in _BEFORE_AN_ENTRY_NAME
 
 
 def _cte_ident(cte):
