@@ -196,3 +196,31 @@ async def test_name_fallback_never_guesses_between_running_calls_of_the_same_too
         states = await review_states_for_running_tools(db, running)
     assert states == {}
 
+
+
+@pytest.mark.asyncio
+async def test_builtin_tool_keepalives_carry_the_card(monkeypatch):
+    """Builtin tools pause through stream_user_confirmation. Its card event is
+    sent once; every keepalive must carry the same card so a client that missed
+    the first event can still render the Allow / Deny buttons."""
+    import app.ai.tools.confirmation as conf
+
+    monkeypatch.setattr(conf, "ASK_POLL_S", 0.05)
+    monkeypatch.setattr(conf, "ASK_KEEPALIVE_S", 0.05)
+
+    events, result = [], {}
+    async with async_session_maker() as db:
+        async for ev in conf.stream_user_confirmation(
+            {"db": db}, kind=conf.KIND_BUILTIN_TOOL, tool_name="set_report_agents",
+            payload={"agents": ["Sales"], "reason": "needs sales data"},
+            result=result, timeout_s=0.3,
+        ):
+            events.append(ev)
+
+    cards = [e.payload for e in events if e.type == "tool.confirmation"]
+    keepalives = [e.payload for e in events
+                  if e.type == "tool.progress" and e.payload.get("stage") == "awaiting_approval"]
+    assert len(cards) == 1 and keepalives
+    assert all(k.get("confirmation") == cards[0] for k in keepalives)
+    assert cards[0]["agents"] == ["Sales"]
+    assert result["timed_out"] is True and result["approved"] is False
