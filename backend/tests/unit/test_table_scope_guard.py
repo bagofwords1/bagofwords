@@ -1076,6 +1076,49 @@ def test_an_entry_s_own_name_anywhere_else_is_still_checked_as_a_table(dialect, 
         check_table_scope(sql, dialect, SCOPE)
 
 
+# The entry's own name written directly after a dot, in the one place a bare
+# own name is the entry. sqlglot drops leading dots and hands back the bare
+# name, but to the engine a name after a dot is a qualified one (the default
+# schema's or database's table), never the entry.
+OWN_NAME_AFTER_A_DOT = [
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM {dots}r WHERE n < 10) SELECT * FROM r",
+    "WITH r AS (SELECT id AS n FROM sales.orders UNION ALL "
+    "SELECT o.id FROM sales.orders o JOIN {dots}r x ON o.id = x.n) SELECT * FROM r",
+    "WITH r AS (SELECT id AS n FROM sales.orders UNION ALL "
+    "SELECT o.id FROM sales.orders o, {dots}r x WHERE o.id = x.n) SELECT * FROM r",
+]
+# One, two and three dots; a space or a comment between the dot and the name.
+LEADING_DOTS = ["." * 1, "." * 2, "." * 3, ". ", "./* c */", "." * 2 + " "]
+
+
+@pytest.mark.parametrize("dialect", KEYWORDLESS)
+@pytest.mark.parametrize("dots", LEADING_DOTS, ids=lambda d: f"dots-{len(d)}-{d.count('.')}")
+@pytest.mark.parametrize("sql", OWN_NAME_AFTER_A_DOT)
+def test_an_entry_s_own_name_written_after_a_dot_is_checked_as_a_table(dialect, dots, sql):
+    check_table_scope(sql.format(dots=""), dialect, SCOPE)  # the bare name is the entry
+    with pytest.raises(TableScopeViolation, match="R is not enabled"):
+        check_table_scope(sql.format(dots=dots), dialect, SCOPE)
+
+
+@pytest.mark.parametrize("dialect", KEYWORDLESS)
+def test_a_quoted_own_name_written_after_a_dot_is_checked_as_a_table(dialect):
+    sql = 'WITH "r" AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM {dots}"r" WHERE n < 10) SELECT * FROM "r"'
+    check_table_scope(sql.format(dots=""), dialect, SCOPE)
+    with pytest.raises(TableScopeViolation, match="R is not enabled"):
+        check_table_scope(sql.format(dots="."), dialect, SCOPE)
+
+
+@pytest.mark.parametrize("dialect", KEYWORDLESS)
+def test_an_own_name_whose_place_in_the_text_is_unknown_is_checked_as_a_table(dialect):
+    # A statement that did not come from the scope check's own parse carries
+    # no text to look the name up in: no engine reading is taken for it.
+    from app.ai.code_execution.sql_parser import parse_guard_sql
+    from app.ai.code_execution.table_scope import tables_read
+
+    stmt = parse_guard_sql(RECURSIVE_WITHOUT_KEYWORD[0], dialect)[0]
+    assert tables_read(stmt, dialect, engine=dialect) == [("r",)]
+
+
 @pytest.mark.parametrize("dialect", ["tsql", "oracle", "snowflake"])
 def test_a_plain_union_makes_no_recursive_entry_where_the_engine_asks_for_union_all(dialect):
     with pytest.raises(TableScopeViolation, match="R is not enabled"):
@@ -1190,6 +1233,32 @@ def test_the_one_row_table_dual_reads_no_table_of_the_selection(dialect, sql):
 def test_dual_under_any_other_spelling_and_tables_beside_it_are_checked(dialect, sql):
     with pytest.raises(TableScopeViolation):
         check_table_scope(sql, dialect, SCOPE)
+
+
+@pytest.mark.parametrize("dialect", ["oracle", "mysql"])
+@pytest.mark.parametrize("dots", LEADING_DOTS, ids=lambda d: f"dots-{len(d)}-{d.count('.')}")
+@pytest.mark.parametrize("sql", [
+    "SELECT 1 FROM {dots}dual",
+    "SELECT x FROM {dots}DUAL",
+    "SELECT COUNT(*) FROM sales.orders WHERE id IN (SELECT 1 FROM {dots}dual)",
+    "SELECT o.id, d.dummy FROM sales.orders o CROSS JOIN {dots}dual d",
+    "SELECT o.id FROM sales.orders o, {dots}dual d",
+])
+def test_dual_written_after_a_dot_is_a_table_like_any_other(dialect, dots, sql):
+    # sqlglot drops leading dots; an engine reads a name after a dot as a
+    # qualified one, a real table of that name.
+    check_table_scope(sql.format(dots="").replace("SELECT x", "SELECT 1"), dialect, SCOPE)
+    with pytest.raises(TableScopeViolation, match="DUAL is not enabled"):
+        check_table_scope(sql.format(dots=dots), dialect, SCOPE)
+
+
+@pytest.mark.parametrize("dialect", ["oracle", "mysql"])
+def test_dual_whose_place_in_the_text_is_unknown_is_a_table_like_any_other(dialect):
+    from app.ai.code_execution.sql_parser import parse_guard_sql
+    from app.ai.code_execution.table_scope import tables_read
+
+    stmt = parse_guard_sql("SELECT 1 FROM dual", dialect)[0]
+    assert tables_read(stmt, dialect, engine=dialect, one_row_table="dual") == [("dual",)]
 
 
 def test_a_backticked_dual_is_a_table_on_mysql():
