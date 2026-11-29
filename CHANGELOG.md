@@ -1,5 +1,9 @@
 # Release Notes
 
+## Version 0.0.640 (November 29, 2026)
+- Added Kerberos sign-in for Starburst and Trino connections: typed login, keytab, or per-user delegation (#1956)
+- Fixed tool approval prompts stuck without Allow/Deny buttons when the approval event was missed (#1955)
+
 ## Version 0.0.639 (November 28, 2026)
 - Added report and dashboard retention: reports and dashboards nobody used for N days are deleted for good every night, with their runs, queries and files (#1943) — Enterprise; Settings → AI settings → Data retention, off by default
 - Added a preview of the reader chat bubble on a draft dashboard when "Allow chat" is on (#1935)
