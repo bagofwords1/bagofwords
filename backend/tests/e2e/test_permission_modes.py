@@ -1604,3 +1604,29 @@ def _machine_turn_real(env, trigger_source):
                 trigger_source=trigger_source, message_type=f"{trigger_source}_event", instruction="resume")
 
     asyncio.run(_run())
+
+
+# ── Approval keepalive carries the card ─────────────────────────────────────
+
+def test_every_awaiting_approval_keepalive_carries_the_approval_card(env, monkeypatch):
+    """The card's data used to go out once, in tool.confirmation; the 15s
+    keepalives only said "awaiting_approval". A client that missed that one
+    event (mobile tab backgrounded, stream reconnect, reload that could not
+    link the running tool) drew "Waiting for your approval to run tool…" with
+    no Allow/Deny buttons until the ask timed out. Each keepalive must carry
+    the same confirmation so any of them can rebuild the card."""
+    from app.ai.tools.implementations.execute_mcp import ExecuteMCPTool
+
+    monkeypatch.setattr(ExecuteMCPTool, "_ASK_TIMEOUT_S", 0.3)
+    monkeypatch.setattr(ExecuteMCPTool, "_ASK_POLL_S", 0.05)
+    monkeypatch.setattr(ExecuteMCPTool, "_ASK_KEEPALIVE_S", 0.1)
+
+    out = env.call("delete_branch", branch="feature-x")  # starts on 'ask'
+    assert out.prompted and not out.ran
+
+    confirmation = next(e.payload for e in out.events if _event_type(e) == "tool.confirmation")
+    keepalives = [e.payload for e in out.events
+                  if _event_type(e) == "tool.progress" and e.payload.get("stage") == "awaiting_approval"]
+    assert keepalives, "no awaiting_approval keepalive was emitted"
+    for k in keepalives:
+        assert k.get("confirmation") == confirmation, k

@@ -1394,6 +1394,7 @@ import { parseFixErrorPrompt } from '~/utils/fixErrorPrompt'
 import ClarifyAnswerCard from '~/components/report/ClarifyAnswerCard.vue'
 import { parseClarifyPrompt } from '~/utils/clarifyPrompt'
 import { isToolRunning } from '~/utils/toolOutcome'
+import { applyApprovalKeepalive } from '~/utils/approvalKeepalive'
 import { useCanViewReportTrace } from '~/composables/usePermissions'
 import { promptMentionsToRefs } from '~/utils/mentions'
 import { createStreamDeliveryTracker, isBufferedDelivery } from '~/utils/streamDelivery'
@@ -4765,6 +4766,8 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 					// Record progress stage for tool-specific UIs
 					if (payload.payload && lastBlock.tool_execution) {
 						;(lastBlock.tool_execution as any).progress_stage = payload.payload.stage || null
+						// Rebuild a missed approval card from the keepalive (see util).
+						applyApprovalKeepalive(lastBlock.tool_execution, payload.payload)
 						// Capture icon for read_resources submit_search stage if provided
 						if (payload.tool_name === 'read_resources' && payload.payload.stage === 'submit_search' && payload.payload.icon) {
 							lastBlock.tool_execution.result_json = lastBlock.tool_execution.result_json || {}

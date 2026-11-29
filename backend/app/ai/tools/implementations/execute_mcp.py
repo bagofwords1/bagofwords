@@ -1549,7 +1549,7 @@ Do not use when:
             await self._release_db(db)
             response: Dict[str, Any] | None = None
             try:
-                yield ToolConfirmationEvent(type="tool.confirmation", payload={
+                confirmation_payload = {
                     "kind": "mcp_tool_policy",
                     "confirmation_id": confirmation_id,
                     "tool_name": data.tool_name,
@@ -1559,7 +1559,8 @@ Do not use when:
                     "arguments": confirmation_arguments,
                     "display": confirmation_display,
                     "timeout_seconds": self._ASK_TIMEOUT_S,
-                })
+                }
+                yield ToolConfirmationEvent(type="tool.confirmation", payload=confirmation_payload)
                 sigkill = runtime_ctx.get("sigkill_event")
                 waited = 0.0
                 while waited < self._ASK_TIMEOUT_S:
@@ -1582,9 +1583,14 @@ Do not use when:
                         # it out of the stage timings). Emitted on the original
                         # cadence, not on every (shorter) poll.
                         if waited % self._ASK_KEEPALIVE_S < self._ASK_POLL_S:
+                            # Carries the card too: a client that missed the
+                            # one tool.confirmation event (backgrounded mobile
+                            # tab, stream reconnect, reload) rebuilds it here
+                            # instead of showing a prompt with no buttons.
                             yield ToolProgressEvent(type="tool.progress", payload={
                                 "stage": "awaiting_approval", "timing": False,
                                 "remaining_seconds": max(0, int(self._ASK_TIMEOUT_S - waited)),
+                                "confirmation": confirmation_payload,
                             })
             finally:
                 discard_confirmation(confirmation_id)

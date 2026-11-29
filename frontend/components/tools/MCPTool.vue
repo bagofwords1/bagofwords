@@ -491,7 +491,9 @@ const modelTitle = computed<string>(() => {
 
 const runningLabel = computed(() => {
   if (toolName.value === 'execute_mcp' && ['awaiting_confirmation', 'awaiting_approval'].includes(progressStage.value)) {
-    const label = t('tools.mcp.awaitingApproval', { name: args.value.tool_name || 'tool' })
+    // A placeholder execution (built from a stream event) has no arguments
+    // yet; the approval card knows which tool is asking.
+    const label = t('tools.mcp.awaitingApproval', { name: args.value.tool_name || confirmation.value?.tool_name || 'tool' })
     const conn = confirmation.value?.connection_name
     return conn ? `${label} · ${conn}` : label
   }

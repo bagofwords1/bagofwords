@@ -132,13 +132,14 @@ async def stream_user_confirmation(
 
     response: dict | None = None
     try:
-        yield ToolConfirmationEvent(type="tool.confirmation", payload={
+        confirmation_payload = {
             "kind": kind,
             "confirmation_id": confirmation_id,
             "tool_name": tool_name,
             "timeout_seconds": timeout_s,
             **(payload or {}),
-        })
+        }
+        yield ToolConfirmationEvent(type="tool.confirmation", payload=confirmation_payload)
         sigkill = runtime_ctx.get("sigkill_event")
         waited = 0.0
         while waited < timeout_s:
@@ -153,9 +154,12 @@ async def stream_user_confirmation(
                     break
                 waited += ASK_POLL_S
                 if waited % ASK_KEEPALIVE_S < ASK_POLL_S:
+                    # Carries the card so a client that missed tool.confirmation
+                    # can still render it (see execute_mcp's keepalive).
                     yield ToolProgressEvent(type="tool.progress", payload={
                         "stage": "awaiting_approval", "timing": False,
                         "remaining_seconds": max(0, int(timeout_s - waited)),
+                        "confirmation": confirmation_payload,
                     })
     finally:
         discard_confirmation(confirmation_id)
