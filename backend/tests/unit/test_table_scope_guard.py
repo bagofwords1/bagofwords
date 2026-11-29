@@ -988,13 +988,15 @@ def test_duckdb_unified_scope_allows_unified_views(sql):
 # Recursive WITH entries on engines that write no RECURSIVE keyword
 # ---------------------------------------------------------------------------
 
-# SQL Server, Fabric and Oracle have no RECURSIVE keyword, Snowflake and
-# SQLite make it optional: there an entry that names itself as a source of a
-# later UNION ALL branch of its own body is recursive, and the name is the
-# entry. Everywhere else in the body the name is still checked as a table.
-KEYWORDLESS = ["tsql", "fabric", "oracle", "snowflake", "sqlite"]
+# SQL Server and Oracle have no RECURSIVE keyword, Snowflake and SQLite make
+# it optional: there an entry that names itself as a source of a later UNION
+# ALL branch of its own body is recursive, and the name is the entry.
+# Everywhere else in the body the name is still checked as a table.
+KEYWORDLESS = ["tsql", "oracle", "snowflake", "sqlite"]
+# Fabric's warehouse runs no recursive query at all, so there, as where the
+# keyword is required, the entry's own name stays a table.
 KEYWORD_REQUIRED = ["postgres", "redshift", "mysql", "bigquery", "duckdb", "trino", "presto", "athena",
-                    "databricks", "spark", "clickhouse", "teradata", "druid"]
+                    "databricks", "spark", "clickhouse", "teradata", "druid", "fabric"]
 
 RECURSIVE_WITHOUT_KEYWORD = [
     "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM r WHERE n < 10) SELECT * FROM r",
@@ -1074,7 +1076,7 @@ def test_an_entry_s_own_name_anywhere_else_is_still_checked_as_a_table(dialect, 
         check_table_scope(sql, dialect, SCOPE)
 
 
-@pytest.mark.parametrize("dialect", ["tsql", "fabric", "oracle", "snowflake"])
+@pytest.mark.parametrize("dialect", ["tsql", "oracle", "snowflake"])
 def test_a_plain_union_makes_no_recursive_entry_where_the_engine_asks_for_union_all(dialect):
     with pytest.raises(TableScopeViolation, match="R is not enabled"):
         check_table_scope("WITH r AS (SELECT 1 AS n UNION SELECT n + 1 FROM r WHERE n < 10) SELECT * FROM r",
