@@ -175,11 +175,16 @@ says what the child may reach — "Folders: Company… / Sales / EMEA" or
   widens the parent's scope.
 - `ERROR … recording run exposure failed` appears in the test logs with and
   without this change (seen on the stashed run too): pre-existing, unrelated.
-- Folder rules apply to the folders a run is scoped to, exactly
-  (`instruction_scope`, `backend/app/services/folder_knowledge.py:30`) — a
-  report on `Company` does not apply the `Company / Sales / EMEA` rule, parent
-  or child. So a child narrowed by `agent_ids` alone gets the report's folder
-  rules; one narrowed by `folders` gets that folder's. Unchanged product rule.
+- Folder rules load per folder, not per agent: a run follows the rules of the
+  folders it is scoped to (`instruction_scope`,
+  `backend/app/services/folder_knowledge.py:30`); focusing an agent loads that
+  agent's own rules only. So a child narrowed by `agent_ids` alone now also
+  gets its agents' home folders as its knowledge folders (visible to the user,
+  and inside the report's folders when the report is folder-scoped) —
+  `knowledge_folders` in `resolve_child_scope`. Seen live before this
+  follow-up: `agent_ids` children answered "2,500", the `folders` child
+  "€2,500". Checked by `test_child_runs_on_exactly_the_agents_it_was_given`
+  (Leaf/Side rules present, Mid's absent; fails with the change reverted).
 - `tests/e2e/rbac/test_list_files_persist_per_user.py` errors in this sandbox
   (`session.verify` is the proxy's CA-bundle path, the test expects `True`);
   environment-only, unrelated. The rest of `tests/e2e/rbac` plus the

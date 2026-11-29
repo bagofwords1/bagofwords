@@ -243,6 +243,34 @@ async def resolve_child_scope(db, *, organization, user, report, scope_agents, a
             )
             return out
 
+    elif chosen:
+        # Narrowed by agent only: the child follows the rules of the folders
+        # its agents live in (folder rules load per folder, not per agent).
+        # Only folders this user can see, and on a folder-scoped report only
+        # folders inside its scope. Shown as knowledge, not as the scope.
+        from app.services.folder_service import (
+            folder_path, load_report_folders, queryable_folder_tree, visible_branch,
+        )
+        homes = list(dict.fromkeys(
+            getattr(agent_pool[k], "folder_id", None) for k in chosen if k in agent_pool
+        ))
+        homes = [h for h in homes if h]
+        if homes:
+            tree = await queryable_folder_tree(db, organization, user)
+            report_folders = [f for f in (await load_report_folders(db, report) if report is not None else []) if f]
+            allowed = None
+            if report_folders:
+                allowed = set()
+                for rf in report_folders:
+                    try:
+                        allowed |= await visible_branch(db, organization.id, getattr(user, "id", None), rf)
+                    except Exception:
+                        continue
+            out["knowledge_folders"] = [
+                {"id": h, "path": folder_path(tree, h)} for h in homes
+                if h in tree and (allowed is None or h in allowed)
+            ]
+
     out["agent_ids"] = chosen
     out["agents"] = _brief(chosen)
     return out
@@ -349,7 +377,7 @@ class SubAgentService:
             goal=data.goal.strip(),
             context=(data.context or "").strip() or None,
             agent_ids_json=agent_ids,
-            folder_ids_json=[f["id"] for f in folders] or None,
+            folder_ids_json=[f["id"] for f in (folders or scope.get("knowledge_folders") or [])] or None,
             model_id=str(model_row.id) if model_row is not None else None,
             model_name=(getattr(model_row, "name", None) or getattr(model_row, "model_id", None)) if model_row is not None else None,
             max_steps=max_steps,
@@ -600,6 +628,10 @@ class SubAgentService:
                     # folders (if any) supply its folder knowledge.
                     run_restrict_agent_ids=list(row.agent_ids_json) if row.agent_ids_json else None,
                     run_folder_ids=list(row.folder_ids_json) if row.folder_ids_json else None,
+                    # With folders, prepare_run_agents resolves their branch;
+                    # the child's agents are pinned too, so one outside every
+                    # given folder (no folder, or a hidden one) is not lost.
+                    run_data_source_ids=list(row.agent_ids_json) if (row.folder_ids_json and row.agent_ids_json) else None,
                 )
             except Exception as e:
                 logger.exception("sub-agent %s: could not start child", sub_agent_id)
