@@ -170,13 +170,32 @@ async def _require_entity_run_access(db, entity_id: str, organization, user, pay
         if not resolved.has_org_permission("manage_entities"):
             raise HTTPException(
                 status_code=403,
-                detail="Refreshing this entity's shared data needs 'manage_entities'. "
-                       "Run it with parameter values instead to get your own result.",
+                detail="Changing this query's definition needs 'manage_entities'. "
+                       "Run it to get your own result.",
             )
         return
     await check_resource_permissions(
         db, str(user.id), str(organization.id),
         "data_source", ds_ids, "create_entities",
+    )
+
+
+async def _may_write_shared_snapshot(db, entity, organization, user) -> bool:
+    """Whether a plain Run by `user` writes the shared snapshot everyone sees.
+
+    Org admins and holders of the org-level `manage_entities` do; otherwise
+    only a `manage` grant on EVERY agent the query reads (agent owner /
+    manager tier) does. Owning the query, or a narrower `create_entities`
+    grant, is not enough: those callers get their own result instead. A query
+    with no agent is org-wide, so only the org-level holders write it.
+    """
+    from app.core.permission_resolver import resolve_permissions
+    resolved = await resolve_permissions(db, str(user.id), str(organization.id))
+    if resolved.has_org_permission("manage_entities"):  # full admins included
+        return True
+    ds_ids = [str(ds.id) for ds in (getattr(entity, "data_sources", None) or [])]
+    return bool(ds_ids) and all(
+        resolved.has_resource_permission("data_source", ds_id, "manage") for ds_id in ds_ids
     )
 
 
@@ -586,21 +605,33 @@ async def run_entity(
     current_user: User = Depends(current_user),
     organization: Organization = Depends(get_current_organization),
 ):
-    """Run/refresh an entity. `create_entities` holders on all its agents, org
-    admins, or the entity's owner (with DS access) — execution always uses the
-    CALLER's credentials, and the service only persists the result when the
-    caller's identity may legitimately author the shared snapshot.
+    """Run an entity. Execution always uses the CALLER's credentials.
 
-    A run carrying parameter VALUES (`params`) is viewer-mode: it never
-    rewrites the shared snapshot, so it needs only what reading the entity
-    needs — the entity visible to the caller and access to its data sources.
-    That is the "load a saved query with my values" path for every member."""
+    - With parameter VALUES (`params`): viewer-mode, the caller's own result;
+      needs only read access (the entity visible + access to its agents).
+    - Plain Run (no values, no definition fields): needs only read access.
+      It rewrites the shared snapshot only for org admins / `manage_entities`
+      holders / `manage` on every agent (_may_write_shared_snapshot), and
+      only when the snapshot-identity guard allows it; anyone else gets their
+      own result with the defaults. The response's `run_scope` says which.
+    - With definition fields (code, title, view, ...): the editor's save-run,
+      gated by _require_entity_run_access (create_entities holders, admins,
+      or the owner), which writes the shared snapshot."""
     response.headers["Cache-Control"] = "private, no-store"
     existing = await service.get_entity(db, entity_id, organization, current_user)
     protected_viewer_run = bool(existing and existing.protected_read and
                                 not payload.model_fields_set.difference({"params", "force_refresh"}))
+    # A plain Run: no parameter values and no definition edits. It needs only
+    # read access; it rewrites the shared snapshot only for those who manage
+    # the query's agents (see _may_write_shared_snapshot) and is the caller's
+    # own run with the defaults for everyone else.
+    plain_run = not payload.params and not payload.model_fields_set.difference({"params", "force_refresh"})
+    personal = False
     if payload.params or protected_viewer_run:
         await _require_entity_view_access(db, entity_id, organization, current_user)
+    elif plain_run:
+        await _require_entity_view_access(db, entity_id, organization, current_user)
+        personal = not await _may_write_shared_snapshot(db, existing, organization, current_user)
     else:
         await _require_entity_run_access(db, entity_id, organization, current_user, payload)
         # Running (and saving) code other than the stored code is custom code.
@@ -609,7 +640,9 @@ async def run_entity(
             await require_run_custom_code(db, current_user, organization)
     from app.ai.code_execution.query_params import ParamError
     try:
-        entity = await service.run_entity_with_update(db, entity_id, payload, organization, current_user=current_user)
+        entity = await service.run_entity_with_update(
+            db, entity_id, payload, organization, current_user=current_user, personal=personal,
+        )
         return await _entity_schema(db, entity, current_user, viewer_data=entity.data if entity.protected_read else None)
     except ParamError as e:
         # Bad parameter VALUES (unknown name, identity-locked, required

@@ -102,6 +102,9 @@ class EntitySchema(EntityBase):
     # because the entity reads a credential-differentiated source (user_required
     # or RLS) and they are not the owner. `data` is empty in that case.
     snapshot_withheld: bool = False
+    # Set only on a /run response: "shared" when the run rewrote the shared
+    # snapshot everyone sees, "personal" when the result is the caller's own.
+    run_scope: Optional[str] = None
 
     class Config:
         from_attributes = True
