@@ -56,10 +56,8 @@ result. It cannot prove what only real Kerberos can — see
   delegation plus a typed login; typed → typed.
 - `backend/app/services/connection_identity.py::member_row_credentials`, used
   by every resolver — **a member's saved row contributes only the fields of the
-  method they chose** (SQL Server, Neo4j, Trino, Starburst). Before this, an
-  edit (`PATCH /data_sources/{id}/my-credentials`) could add
-  `kerberos_impersonate` / `use_kerberos` to a row and the data-source resolver
-  passed them to the client. A Kerberos SSO row is now never read back: the
+  method they chose** (SQL Server, Neo4j, Trino, Starburst), on save, on edit
+  and when a row is read back. A Kerberos SSO row is never read back: the
   identity is derived and re-verified each time.
 - `frontend/components/UserDataSourceCredentialsModal.vue` — offers the methods
   the connection allows. `frontend/components/AgentCardModal.vue` — the
@@ -88,8 +86,7 @@ one); credential never looked up again (expired ticket presented); a leftover
 environment CA bundle allowed to override the pasted CA.
 
 `test_member_credentials_identity_fields.py` on the pre-change services: the
-six SQL Server / Neo4j cases fail (the borrowed identity reaches the client),
-and pass after.
+six SQL Server / Neo4j cases fail, and pass after.
 
 ## Loop A — the client against the coordinator
 
