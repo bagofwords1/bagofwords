@@ -2700,6 +2700,8 @@
     "delegate": {
       "label": "Subagente",
       "refused": "No iniciada",
+      "scopeFolders": "Carpetas: {list}",
+      "scopeAgents": "Agentes: {list}",
       "stop": "Detener",
       "stopping": "Deteniendo…",
       "steps": "pasos",
