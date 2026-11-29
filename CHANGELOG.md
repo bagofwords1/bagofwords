@@ -1,5 +1,8 @@
 # Release Notes
 
+## Version 0.0.641 (November 29, 2026)
+- Added agent sandboxes: containers on your own Linux servers where a report's agent runs code and saves the files it writes to the report (#PRNUM) — off until `BOW_AGENT_SANDBOXES_ENABLED` is set, then set up in Settings → Sandbox
+
 ## Version 0.0.640 (November 29, 2026)
 - Added Kerberos sign-in for Starburst and Trino connections: typed login, keytab, or per-user delegation (#1956)
 - Fixed tool approval prompts stuck without Allow/Deny buttons when the approval event was missed (#1955)
