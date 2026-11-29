@@ -158,11 +158,22 @@ _OWN_NAME_IS_RECURSIVE = {"tsql": True, "oracle": True, "snowflake": True, "sqli
 # `_NONPARSING_ONE_ROW_TABLES`): read under its bare, unquoted name it reads
 # no table of the selection. On MySQL and MariaDB that bare word is the
 # dummy table, not the table a schema may hold under that name (created in
-# backticks); on Oracle it is SYS.DUAL through its public synonym. With a
-# schema, quoted, or not shown by the text to be bare (`_written_bare`:
-# after a dot MariaDB was measured to read the schema's table, and sqlglot
-# drops the dot), the name is a table like any other.
-_ONE_ROW_TABLES = {"oracle": "dual", "mysql": "dual"}
+# backticks), measured on both. With a schema, quoted, or not shown by the
+# text to be bare (`_written_bare`: after a dot MariaDB was measured to read
+# the schema's table, and sqlglot drops the dot), the name is a table like
+# any other.
+#
+# Oracle is not listed, and its DUAL is a table like any other: a query on
+# it runs only when the selection enables a table of that name. Oracle
+# looks a bare name up in the login's own schema first, private synonyms
+# included, and only then among the public synonyms, where DUAL stands for
+# SYS.DUAL. A private synonym named DUAL can point at any table, and the
+# catalog the selection is made from lists tables and views, not synonyms,
+# so the spelling does not say which object is read. Known limit: the
+# common `SELECT ... FROM dual` is refused on Oracle, as it was before
+# this table existed; lifting that needs the object the name resolves to,
+# asked of the database.
+_ONE_ROW_TABLES = {"mysql": "dual"}
 
 
 def _qualify(name: Name, default_database: str | None) -> Name:
