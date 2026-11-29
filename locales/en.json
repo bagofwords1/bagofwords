@@ -5564,7 +5564,7 @@
       "testConnection": "Test connection",
       "testShort": "Test",
       "bootstrapAction": "Bootstrap",
-      "repair": "Repair",
+      "testAndRepair": "Test and repair",
       "enable": "Enable compute",
       "disable": "Disable compute",
       "enableNeedsBootstrap": "Bootstrap this compute before enabling it.",
@@ -5632,7 +5632,7 @@
       },
       "test": {
         "title": "Test connection: {name}",
-        "hint": "Checks the compute without changing anything on it.",
+        "hint": "Checks the compute. If it was bootstrapped before, the setup steps then run again and put back anything that is missing.",
         "running": "Testing the connection…",
         "again": "Test again",
         "failed": "The test could not be run.",
@@ -5643,16 +5643,20 @@
         "hostKeyTitle": "Confirm the server's identity",
         "hostKeyHint": "This is the fingerprint of the SSH host key the server presented. Compare it with the server's own before you trust it. Nothing is sent to the server until you do.",
         "trust": "This is my server, trust it",
-        "trustFailed": "Could not confirm the fingerprint."
+        "trustFailed": "Could not confirm the fingerprint.",
+        "repair": {
+          "running": "Repairing… checking each part of the setup.",
+          "done": "The setup was checked. Nothing is missing.",
+          "failed": "The repair failed."
+        }
       },
       "bootstrap": {
         "title": "Bootstrap {name}",
-        "repairTitle": "Repair {name}",
         "hint": "Prepares the compute to run sandboxes. Safe to run again.",
         "notRun": "This compute has not been bootstrapped yet.",
         "start": "Start bootstrap",
         "retry": "Try again",
-        "runRepair": "Run repair",
+        "runAgain": "Run again",
         "running": "Bootstrapping… this can take a few minutes.",
         "ready": "The compute is ready.",
         "readyHint": "Enable it to let sandboxes start here.",

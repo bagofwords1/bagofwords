@@ -5487,7 +5487,7 @@
       "testConnection": "Probar conexión",
       "testShort": "Probar",
       "bootstrapAction": "Preparar",
-      "repair": "Reparar",
+      "testAndRepair": "Probar y reparar",
       "enable": "Activar servidor de cómputo",
       "disable": "Desactivar servidor de cómputo",
       "enableNeedsBootstrap": "Prepara este servidor de cómputo antes de activarlo.",
@@ -5555,7 +5555,7 @@
       },
       "test": {
         "title": "Probar conexión: {name}",
-        "hint": "Comprueba el servidor de cómputo sin cambiar nada en él.",
+        "hint": "Comprueba el servidor de cómputo. Si ya estaba preparado, después se repiten los pasos de preparación y se repone lo que falte.",
         "running": "Probando la conexión…",
         "again": "Probar de nuevo",
         "failed": "No se pudo ejecutar la prueba.",
@@ -5566,16 +5566,20 @@
         "hostKeyTitle": "Confirma la identidad del servidor",
         "hostKeyHint": "Esta es la huella de la clave de host SSH que presentó el servidor. Compárala con la del propio servidor antes de confiar en ella. No se envía nada al servidor hasta que lo hagas.",
         "trust": "Es mi servidor, confiar en él",
-        "trustFailed": "No se pudo confirmar la huella."
+        "trustFailed": "No se pudo confirmar la huella.",
+        "repair": {
+          "running": "Reparando… se comprueba cada parte de la preparación.",
+          "done": "Se comprobó la preparación. No falta nada.",
+          "failed": "La reparación falló."
+        }
       },
       "bootstrap": {
         "title": "Preparar {name}",
-        "repairTitle": "Reparar {name}",
         "hint": "Prepara el servidor de cómputo para ejecutar sandboxes. Se puede repetir sin riesgo.",
         "notRun": "Este servidor de cómputo aún no se ha preparado.",
         "start": "Iniciar preparación",
         "retry": "Reintentar",
-        "runRepair": "Ejecutar reparación",
+        "runAgain": "Ejecutar de nuevo",
         "running": "Preparando… puede tardar unos minutos.",
         "ready": "El servidor de cómputo está listo.",
         "readyHint": "Actívalo para que los sandboxes puedan arrancar aquí.",

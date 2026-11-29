@@ -162,28 +162,31 @@
                                 <td class="whitespace-nowrap text-end">
                                     <div class="inline-flex flex-col items-end gap-1">
                                     <div class="inline-flex items-center gap-1">
-                                        <UTooltip :text="$t('sandbox.computes.testConnection')">
+                                        <UTooltip :text="isBootstrapped(compute) ? $t('sandbox.computes.testAndRepair') : $t('sandbox.computes.testConnection')">
                                             <UButton
                                                 color="gray"
                                                 variant="soft"
                                                 size="xs"
                                                 icon="i-heroicons-signal"
-                                                :aria-label="$t('sandbox.computes.testConnection')"
+                                                :aria-label="isBootstrapped(compute) ? $t('sandbox.computes.testAndRepair') : $t('sandbox.computes.testConnection')"
                                                 data-testid="sandbox-compute-test"
                                                 @click="openTest(compute)"
                                             >
                                                 {{ $t('sandbox.computes.testShort') }}
                                             </UButton>
                                         </UTooltip>
+                                        <!-- First-time setup only. Afterwards Test checks the
+                                             compute and repairs it. -->
                                         <UButton
+                                            v-if="!isBootstrapped(compute)"
                                             color="gray"
                                             variant="soft"
                                             size="xs"
                                             icon="i-heroicons-wrench-screwdriver"
                                             data-testid="sandbox-compute-bootstrap"
-                                            @click="openBootstrap(compute, !isBootstrapped(compute))"
+                                            @click="openBootstrap(compute, true)"
                                         >
-                                            {{ isBootstrapped(compute) ? $t('sandbox.computes.repair') : $t('sandbox.computes.bootstrapAction') }}
+                                            {{ $t('sandbox.computes.bootstrapAction') }}
                                         </UButton>
                                     </div>
                                     <div class="inline-flex items-center gap-1">

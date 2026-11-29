@@ -188,17 +188,63 @@ def test_compute_names_are_unique(world, test_client, admin):
 # ── test connection, bootstrap, enable ───────────────────────────────────
 
 
-def test_test_connection_reports_each_check_and_changes_nothing(world, test_client, admin):
+def test_test_reports_each_check_and_only_checks_a_compute_never_bootstrapped(world, test_client, admin):
     compute = _create(test_client, admin).json()
     tested = test_client.post(f"{BASE}/{compute['id']}/test", headers=admin).json()
     assert tested["reachable"] is True and tested["prepared"] is False and tested["healthy"] is False
     assert {c["key"]: c["status"] for c in tested["checks"]} == {"connect": "ok", "isolation": "ok", "prepared": "warning"}
     assert tested["compute"]["bootstrap_status"] == "none" and tested["compute"]["last_checked_at"]
+    assert tested["repair_started"] is False and _audit(world, "sandbox_compute.bootstrapped", compute["id"]) == []
 
     down = _create(test_client, admin, config={"unreachable": True}).json()
     tested = test_client.post(f"{BASE}/{down['id']}/test", headers=admin).json()
     assert tested["reachable"] is False and tested["error"] and tested["compute"]["status"] == "unreachable"
     assert tested["compute"]["last_error"]
+
+
+def test_test_repairs_a_bootstrapped_compute_that_lost_part_of_its_setup(world, test_client, admin):
+    """Test is also the repair: on a compute that was bootstrapped, the steps run again."""
+    from app.services.sandbox.drivers import fake
+
+    compute = _ready(test_client, admin, name="sbx-1")
+    fake._COMPUTES[compute["id"]].prepared = False  # e.g. the server was rebuilt
+
+    only_checked = test_client.post(f"{BASE}/{compute['id']}/test", json={"repair": False}, headers=admin).json()
+    assert only_checked["repair_started"] is False and only_checked["healthy"] is False
+    assert {c["key"]: c["status"] for c in only_checked["checks"]}["prepared"] == "warning"
+
+    tested = test_client.post(f"{BASE}/{compute['id']}/test", json={"wait": True}, headers=admin).json()
+    assert tested["repair_started"] is True
+    assert tested["healthy"] is True and tested["prepared"] is True, "the checks are read again after the repair"
+    assert {c["key"]: c["status"] for c in tested["checks"]}["prepared"] == "ok"
+    assert tested["compute"]["bootstrap_status"] == "ready" and tested["compute"]["enabled"] is True
+    assert [s["status"] for s in tested["compute"]["bootstrap_steps"]] == ["ok"] * 5
+    assert len(_audit(world, "sandbox_compute.bootstrapped", compute["id"])) == 2, "the first bootstrap and the repair"
+
+
+def test_test_runs_the_steps_on_a_healthy_bootstrapped_compute_too(world, test_client, admin):
+    compute = _ready(test_client, admin)
+    tested = test_client.post(f"{BASE}/{compute['id']}/test", headers=admin).json()
+    assert tested["repair_started"] is True and tested["healthy"] is True
+    assert tested["compute"]["bootstrap_status"] == "running", "started in the background, like a bootstrap"
+    assert [s["status"] for s in tested["compute"]["bootstrap_steps"]] == ["pending"] * 5
+
+
+def test_test_does_not_start_a_repair_on_a_compute_it_cannot_reach(world, test_client, admin):
+    compute = _ready(test_client, admin)
+    test_client.put(f"{BASE}/{compute['id']}", json={"config": {"unreachable": True}}, headers=admin)
+    tested = test_client.post(f"{BASE}/{compute['id']}/test", json={"wait": True}, headers=admin).json()
+    assert tested["reachable"] is False and tested["repair_started"] is False
+    assert tested["compute"]["bootstrap_status"] == "ready", "the last bootstrap's result is left as it was"
+
+
+def test_a_repair_that_fails_is_reported_by_the_test(world, test_client, admin):
+    compute = _ready(test_client, admin)
+    test_client.put(f"{BASE}/{compute['id']}", json={"config": {"fail_step": "network"}}, headers=admin)
+    tested = test_client.post(f"{BASE}/{compute['id']}/test", json={"wait": True}, headers=admin).json()
+    assert tested["repair_started"] is True and tested["healthy"] is False
+    assert tested["compute"]["bootstrap_status"] == "failed" and tested["compute"]["enabled"] is False
+    assert {s["key"]: s["status"] for s in tested["compute"]["bootstrap_steps"]}["network"] == "failed"
 
 
 def test_bootstrap_runs_the_types_steps_and_a_compute_can_only_be_enabled_after_it(world, test_client, admin):
@@ -247,7 +293,7 @@ def test_a_failed_step_is_shown_and_leaves_the_compute_disabled(world, test_clie
     entry = _audit(world, "sandbox_compute.bootstrapped", compute["id"])[-1]
     assert entry.details["result"] == "failed" and entry.details["failed_step"] == "network" and entry.outcome == "failure"
 
-    # Fix it and bootstrap again: the same button repairs.
+    # Fix it and bootstrap again: the same steps repair.
     test_client.put(f"{BASE}/{compute['id']}", json={"config": {}}, headers=admin)
     repaired = test_client.post(f"{BASE}/{compute['id']}/bootstrap", json={"wait": True}, headers=admin).json()
     assert repaired["bootstrap_status"] == "ready" and repaired["last_error"] is None

@@ -58,11 +58,28 @@
                 </div>
 
                 <SandboxStepList v-if="result.checks?.length" :items="result.checks" data-testid="sandbox-test-checks" />
+
+                <!-- On a compute that was bootstrapped before, the test goes on
+                     to run the bootstrap steps again: each skips what is in
+                     place and puts back what is missing. -->
+                <div v-if="repair" class="space-y-3" data-testid="sandbox-test-repair" :data-status="repair.bootstrap_status">
+                    <hr class="border-line" />
+                    <div class="flex items-center gap-2 text-sm font-medium text-ink-2">
+                        <Spinner v-if="repair.bootstrap_status === 'running'" class="w-4 h-4" />
+                        <UIcon
+                            v-else
+                            :name="repair.bootstrap_status === 'ready' ? 'i-heroicons-check-circle' : 'i-heroicons-x-circle'"
+                            :class="['w-4 h-4', repair.bootstrap_status === 'ready' ? 'text-green-600' : 'text-red-600']"
+                        />
+                        <span>{{ $t(`sandbox.computes.test.repair.${repairKey}`) }}</span>
+                    </div>
+                    <SandboxStepList v-if="repair.bootstrap_steps?.length" :items="repair.bootstrap_steps" data-testid="sandbox-test-repair-steps" />
+                </div>
             </div>
 
             <div class="flex justify-end gap-2 pt-5">
                 <UButton variant="ghost" color="gray" @click="open = false">{{ $t('common.close') }}</UButton>
-                <UButton color="gray" :loading="testing" :disabled="confirming" icon="i-heroicons-arrow-path" data-testid="sandbox-test-again" @click="run">
+                <UButton color="gray" :loading="testing" :disabled="confirming || repairing" icon="i-heroicons-arrow-path" data-testid="sandbox-test-again" @click="run()">
                     {{ $t('sandbox.computes.test.again') }}
                 </UButton>
             </div>
@@ -82,8 +99,11 @@ interface TestResult {
     healthy: boolean
     error: string | null
     checks: Array<{ key: string; title: string; status: string; detail?: string | null }>
+    repair_started?: boolean
     compute: SandboxCompute
 }
+
+const POLL_MS = 1500
 
 const props = defineProps<{ modelValue: boolean; compute: SandboxCompute | null }>()
 const emit = defineEmits<{
@@ -104,6 +124,14 @@ const testing = ref(false)
 const confirming = ref(false)
 const result = ref<TestResult | null>(null)
 const requestError = ref('')
+// The compute as the repair that followed the checks left it (its steps and
+// their status), or null when this test started none.
+const repair = ref<SandboxCompute | null>(null)
+const repairing = computed(() => repair.value?.bootstrap_status === 'running')
+const repairKey = computed(() => {
+    const status = repair.value?.bootstrap_status
+    return status === 'running' ? 'running' : status === 'ready' ? 'done' : 'failed'
+})
 
 const unpinnedFingerprint = computed(() => {
     const info = result.value?.compute?.info
@@ -134,20 +162,55 @@ const summary = computed(() => {
     }
 })
 
-async function run() {
+let timer: ReturnType<typeof setTimeout> | undefined
+function stopPolling() {
+    clearTimeout(timer)
+    timer = undefined
+}
+
+// `withRepair` false only checks: used after a repair to show how it left the
+// compute, without starting another one.
+async function run(withRepair = true) {
     if (!props.compute || testing.value) return
+    stopPolling()
     testing.value = true
     requestError.value = ''
+    if (withRepair) repair.value = null
     try {
-        const response = await call<TestResult>(`/computes/${props.compute.id}/test`, { method: 'POST' })
+        const response = await call<TestResult>(`/computes/${props.compute.id}/test`, {
+            method: 'POST',
+            body: { repair: withRepair },
+        })
         result.value = response
         if (response.compute) emit('updated', response.compute)
+        if (response.repair_started && response.compute) {
+            repair.value = response.compute
+            if (response.compute.bootstrap_status === 'running') timer = setTimeout(pollRepair, POLL_MS)
+        }
     } catch (error) {
         result.value = null
         requestError.value = getErrorMessage(error, t('sandbox.computes.test.failed'))
     } finally {
         testing.value = false
     }
+}
+
+async function pollRepair() {
+    stopPolling()
+    if (!open.value || !props.compute) return
+    try {
+        const compute = await call<SandboxCompute>(`/computes/${props.compute.id}`)
+        if (!open.value) return
+        repair.value = compute
+        if (compute.bootstrap_status !== 'running') {
+            emit('updated', compute)
+            await run(false)
+            return
+        }
+    } catch {
+        // A dropped poll is not the repair failing: keep asking.
+    }
+    timer = setTimeout(pollRepair, POLL_MS)
 }
 
 async function trust() {
@@ -170,9 +233,12 @@ async function trust() {
 }
 
 watch(() => props.modelValue, (isOpen) => {
+    stopPolling()
     if (!isOpen) return
     result.value = null
+    repair.value = null
     requestError.value = ''
     run()
 })
+onBeforeUnmount(stopPolling)
 </script>

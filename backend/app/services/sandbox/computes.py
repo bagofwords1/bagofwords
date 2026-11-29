@@ -391,6 +391,25 @@ async def check_compute(db: AsyncSession, organization_id: str, compute: Sandbox
     return health
 
 
+def repair_wanted(compute: SandboxCompute, health: ComputeHealth) -> bool:
+    """Whether a test should go on to run the bootstrap steps again.
+
+    Only on a compute that was bootstrapped before, that the checks could log
+    in to, and where nothing failed that a repair cannot fix (an untrusted host
+    key, no privileges, a Docker problem). A missing or stopped piece of the
+    setup is exactly what a repair is for.
+    """
+    if not compute.bootstrapped_at or not health.reachable:
+        return False
+    for check in health.checks or []:
+        key, status = check.get("key"), check.get("status")
+        if key in ("bootstrap", "prepared"):
+            continue
+        if status == "failed" or (key == "host_key" and status != "ok"):
+            return False
+    return True
+
+
 async def claim_bootstrap(db: AsyncSession, compute: SandboxCompute, *, stale_seconds: int) -> bool:
     """Take the right to bootstrap this compute, atomically: two requests at the
     same moment cannot both get it. A claim older than ``stale_seconds`` is

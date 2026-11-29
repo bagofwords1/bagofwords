@@ -10,7 +10,7 @@
                 <Icon name="heroicons:x-mark" class="w-5 h-5" />
             </button>
             <h3 class="text-lg font-semibold text-ink pe-8">
-                {{ $t(wasReady ? 'sandbox.computes.bootstrap.repairTitle' : 'sandbox.computes.bootstrap.title', { name: current?.name || '' }) }}
+                {{ $t('sandbox.computes.bootstrap.title', { name: current?.name || '' }) }}
             </h3>
             <p class="text-sm text-ink-muted">{{ $t('sandbox.computes.bootstrap.hint') }}</p>
             <hr class="my-4 border-line" />
@@ -91,7 +91,7 @@ const props = defineProps<{
     modelValue: boolean
     compute: SandboxCompute | null
     // Start a bootstrap as the dialog opens (the row's Bootstrap button), rather
-    // than only showing the last run (the row's status, or Repair).
+    // than only showing the last run (the row's status).
     autoStart?: boolean
 }>()
 const emit = defineEmits<{
@@ -113,7 +113,7 @@ const starting = ref(false)
 const requestError = ref('')
 const confirmingTakeOver = ref(false)
 // Whether the compute had been bootstrapped before this dialog opened: the
-// action is then a repair.
+// action then runs the same steps again.
 const wasReady = ref(false)
 
 const status = computed(() => current.value?.bootstrap_status || 'none')
@@ -156,7 +156,7 @@ const banner = computed(() => {
 
 const startLabel = computed(() => {
     if (status.value === 'failed') return t('sandbox.computes.bootstrap.retry')
-    if (wasReady.value || status.value === 'ready') return t('sandbox.computes.bootstrap.runRepair')
+    if (wasReady.value || status.value === 'ready') return t('sandbox.computes.bootstrap.runAgain')
     return t('sandbox.computes.bootstrap.start')
 })
 

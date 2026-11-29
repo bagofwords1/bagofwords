@@ -393,26 +393,79 @@ class ComputeTestResponse(BaseModel):
     healthy: bool
     error: Optional[str]
     checks: List[dict]
+    # The bootstrap steps were started again to repair the compute (see test_compute).
+    repair_started: bool = False
     compute: SandboxComputeSchema
+
+
+async def _start_bootstrap(db: AsyncSession, organization, user, compute, *, take_over: bool, wait: bool) -> None:
+    """Run the bootstrap steps on a compute, inline (``wait``) or in the
+    background. Raises 409 ``sandbox.bootstrap_running`` when one is running."""
+    from app.core.fire_and_forget import spawn
+
+    previous_status = compute.bootstrap_status if compute.bootstrap_status != "running" else "failed"
+    # Claimed atomically: a double click or two admins cannot both start one.
+    if not await compute_service.claim_bootstrap(db, compute, stale_seconds=BOOTSTRAP_STALE_SECONDS):
+        raise AppError("sandbox.bootstrap_running", "This compute is being bootstrapped already.", status_code=409)
+    try:
+        if wait:
+            await compute_service.bootstrap_compute(db, organization.id, str(user.id), compute, take_over=take_over)
+            spawn(_prefetch_images(str(organization.id), compute.id))
+        else:
+            await compute_service.mark_bootstrap_started(db, compute)
+            spawn(_bootstrap_in_background(str(organization.id), str(user.id), compute.id, take_over))
+    except SandboxError:
+        # Nothing was started (the driver could not even be built): give the claim back.
+        compute.bootstrap_status = previous_status
+        await db.commit()
+        raise
+
+
+class ComputeTestRequest(BaseModel):
+    # Put back what the checks find missing on a compute that was bootstrapped.
+    repair: bool = True
+    # Wait for the repair instead of returning at once and being polled.
+    wait: bool = False
 
 
 @router.post("/computes/{compute_id}/test", response_model=ComputeTestResponse)
 @requires_permission("manage_sandboxes")
 async def test_compute(
     compute_id: str,
+    data: Optional[ComputeTestRequest] = None,
     current_user: User = Depends(current_user),
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization),
 ):
-    """Test connection. Changes nothing on the compute."""
+    """Test a compute, and repair it when it was bootstrapped before.
+
+    The checks themselves change nothing on the compute. On a compute that
+    has been bootstrapped, and that the checks could log in to, the bootstrap
+    steps then run again: each skips what is in place and puts back what is
+    missing. ``repair_started`` says whether they were started; they are stored
+    on the compute as they finish, like a bootstrap. A compute that was never
+    bootstrapped is only checked.
+    """
+    data = data or ComputeTestRequest()
+    repair_started = False
     try:
         compute = await compute_service.get_compute(db, organization.id, compute_id)
         health = await compute_service.check_compute(db, organization.id, compute)
+        if data.repair and compute_service.repair_wanted(compute, health):
+            try:
+                await _start_bootstrap(db, organization, current_user, compute, take_over=False, wait=data.wait)
+            except AppError as exc:
+                if exc.error_code != "sandbox.bootstrap_running":
+                    raise
+            repair_started = True
+            if data.wait:
+                health = await compute_service.check_compute(db, organization.id, compute)
     except SandboxError as exc:
         raise _http(exc)
     return ComputeTestResponse(
         reachable=health.reachable, prepared=health.prepared, healthy=health.healthy, error=health.error,
-        checks=health.checks, compute=await _compute_response(db, organization.id, compute),
+        checks=health.checks, repair_started=repair_started,
+        compute=await _compute_response(db, organization.id, compute),
     )
 
 
@@ -479,31 +532,13 @@ async def bootstrap_compute(
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization),
 ):
-    """Prepare (or repair) a compute. Returns at once; the steps are stored on
-    the compute as they finish, so reading the compute shows the progress."""
-    from datetime import datetime
-
-    from app.core.fire_and_forget import spawn
-
+    """Prepare a compute. Returns at once; the steps are stored on the compute
+    as they finish, so reading the compute shows the progress. Running it again
+    on a prepared compute repairs it, which is what Test does."""
     try:
         compute = await compute_service.get_compute(db, organization.id, compute_id)
+        await _start_bootstrap(db, organization, current_user, compute, take_over=data.take_over, wait=data.wait)
     except SandboxError as exc:
-        raise _http(exc)
-    previous_status = compute.bootstrap_status if compute.bootstrap_status != "running" else "failed"
-    # Claimed atomically: a double click or two admins cannot both start one.
-    if not await compute_service.claim_bootstrap(db, compute, stale_seconds=BOOTSTRAP_STALE_SECONDS):
-        raise AppError("sandbox.bootstrap_running", "This compute is being bootstrapped already.", status_code=409)
-    try:
-        if data.wait:
-            await compute_service.bootstrap_compute(db, organization.id, str(current_user.id), compute, take_over=data.take_over)
-            spawn(_prefetch_images(str(organization.id), compute.id))
-        else:
-            await compute_service.mark_bootstrap_started(db, compute)
-            spawn(_bootstrap_in_background(str(organization.id), str(current_user.id), compute.id, data.take_over))
-    except SandboxError as exc:
-        # Nothing was started (the driver could not even be built): give the claim back.
-        compute.bootstrap_status = previous_status
-        await db.commit()
         raise _http(exc)
     return await _compute_response(db, organization.id, compute)
 

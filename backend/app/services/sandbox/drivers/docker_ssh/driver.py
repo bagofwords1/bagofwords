@@ -308,7 +308,7 @@ class DockerSSHDriver(SandboxDriver):
             elif not prepared:
                 line("bootstrap", "Bootstrapped", "warning", "Not bootstrapped yet.")
             elif down:
-                line("bootstrap", "Bootstrapped", "failed", "Not running: " + ", ".join(down) + ". Bootstrap again to repair.")
+                line("bootstrap", "Bootstrapped", "failed", "Not running: " + ", ".join(down) + ".")
             else:
                 line("bootstrap", "Bootstrapped", "ok", "The router, the egress proxy and the firewall helper are running.")
             for volume in self.ctx.volumes:

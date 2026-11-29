@@ -164,6 +164,13 @@ switch off stops new sandboxes and new runs (`SandboxService.ensure` raises
 
 ### SSH (`ssh.py`)
 
+- **One button after bootstrap: Test.** The first version had Test (read-only checks)
+  and Repair (the bootstrap steps again) side by side. They are one action now: Test
+  runs the checks and then the steps, in the same dialog. Bootstrap stays as the button
+  for a compute that was never prepared, and its dialog still opens from the status
+  cell (that is where Take over is offered). A repair that fails disables the compute,
+  as a failed bootstrap does. A compute that was never bootstrapped, cannot be reached,
+  or whose host key is not trusted is only checked.
 - **Host key first.** Test connection reads the server's host keys without logging in
   and shows the fingerprint. No login happens until an admin confirms it
   (`POST /computes/{id}/confirm-identity`) or a fingerprint entered with the compute
@@ -450,7 +457,7 @@ are sent as `protected_variable_names`.
 | `GET /status`, `GET`/`PUT /settings` | The gate levels; the Sandbox settings |
 | `GET /compute-types` | Form schemas and capabilities per type |
 | `/computes` (list, create), `/computes/{id}` (read, edit, delete) | Delete takes `cleanup` and `delete_sandboxes` |
-| `POST /computes/{id}/test` | Test connection. Changes nothing on the server |
+| `POST /computes/{id}/test` | Test, and repair. The checks change nothing on the server. On a compute that was bootstrapped and that the checks could log in to, the bootstrap steps then run again (each skips what is in place and puts back what is missing); the answer carries `repair_started`. Body: `repair` (default true), `wait` (default false) |
 | `POST /computes/{id}/confirm-identity` | Pin the host key the admin confirmed |
 | `POST /computes/{id}/bootstrap` | Returns at once; progress is read from the compute. Accepts `take_over` |
 | `/environments` (list, create), `/environments/{id}` (read, edit, delete) | Environments |
