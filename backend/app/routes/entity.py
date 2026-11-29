@@ -195,10 +195,17 @@ async def _may_write_shared_snapshot(db, entity, organization, user) -> bool:
 
     Org admins and holders of the org-level `manage_entities` do; otherwise
     only a `manage` grant on EVERY agent the query reads (agent owner /
-    manager tier) does. Owning the query, or a narrower `create_entities`
-    grant, is not enough: those callers get their own result instead. A query
-    with no agent is org-wide, so only the org-level holders write it.
+    manager tier) does. A narrower `create_entities` grant is not enough:
+    those callers get their own result instead. A query with no agent is
+    org-wide, so only the org-level holders write it.
+
+    The one exception is the query's owner while it is still theirs - not yet
+    approved (private, suggested or rejected): they keep its result fresh for
+    the reviewers who will open it. Once approved it is shared, and only the
+    managers above refresh it.
     """
+    if str(getattr(entity, "owner_id", "")) == str(user.id) and getattr(entity, "global_status", None) != "approved":
+        return True
     from app.core.permission_resolver import resolve_permissions
     resolved = await resolve_permissions(db, str(user.id), str(organization.id))
     if resolved.has_org_permission("manage_entities"):  # full admins included
@@ -621,7 +628,8 @@ async def run_entity(
       needs only read access (the entity visible + access to its agents).
     - Plain Run (no values, no definition fields): needs only read access.
       It rewrites the shared snapshot only for org admins / `manage_entities`
-      holders / `manage` on every agent (_may_write_shared_snapshot), and
+      holders / `manage` on every agent, or the owner of a not-yet-approved
+      query (_may_write_shared_snapshot), and
       only when the snapshot-identity guard allows it; anyone else gets their
       own result with the defaults. The response's `run_scope` says which.
     - With definition fields (code, title, view, ...): the editor's save-run,
