@@ -67,6 +67,8 @@ _DEFAULT_LIFETIME_SECONDS = 600
 
 CCACHE_DIR_ENV = "BOW_KRB5_CCACHE_DIR"
 CLIENT_KEYTAB_ENV = "KRB5_CLIENT_KTNAME"
+# The mechanism HTTP Negotiate (requests-gssapi, Trino/Starburst) speaks.
+SPNEGO_OID = "1.3.6.1.5.5.2"
 
 
 class KerberosConfigurationError(RuntimeError):
@@ -359,7 +361,16 @@ class KerberosTicketManager:
             )
         try:
             name = gssapi.Name(principal, gssapi.NameType.kerberos_principal)
-            result = acquire(name, password.encode("utf-8"), usage="initiate")
+            # Name the mechanisms. With none, MIT krb5 acquires for its first
+            # mechanism only (krb5), and an HTTP client negotiating SPNEGO with
+            # that credential fails with "SPNEGO cannot find mechanisms to
+            # negotiate" even though the password was accepted.
+            result = acquire(
+                name,
+                password.encode("utf-8"),
+                mechs=[gssapi.OID.from_int_seq(SPNEGO_OID), gssapi.MechType.kerberos],
+                usage="initiate",
+            )
         except Exception as e:
             refusal = _password_refusal(e)
             if refusal is not None:

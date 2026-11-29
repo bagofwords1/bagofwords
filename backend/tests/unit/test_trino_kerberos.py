@@ -71,9 +71,11 @@ def _spnego_module(gssapi):
 
             target = self.target_name if "@" in self.target_name else f"{self.target_name}@{host}"
             try:
+                # requests-gssapi negotiates SPNEGO unless told otherwise.
                 token = gssapi.SecurityContext(
                     name=gssapi.Name(target, gssapi.NameType.hostbased_service),
-                    creds=self.creds, usage="initiate").step()
+                    creds=self.creds, usage="initiate",
+                    mech=gssapi.OID.from_int_seq("1.3.6.1.5.5.2")).step()
             except gssapi.exceptions.GSSError as error:
                 raise SPNEGOExchangeError(f"stepping context failed: {error.gen_message()}")
             return "Negotiate " + base64.b64encode(token).decode()
@@ -202,6 +204,29 @@ class TestIdentity:
         assert who(shared) == "svc-shared"
         # The catalog is the one Starburst shows that account.
         assert sorted(t.name for t in shared.get_tables()) == ["sales.customers", "sales.orders"]
+
+    def test_password_credential_covers_spnego(self, lab, monkeypatch):
+        # Regression: with no mechanisms named, gss_acquire_cred_with_password
+        # covers krb5 alone, and SPNEGO then fails with "cannot find mechanisms
+        # to negotiate" although the KDC accepted the password.
+        gssapi = sys.modules["gssapi"]
+        asked = []
+        real = gssapi.raw.acquire_cred_with_password
+
+        def spy(name, password, lifetime=None, mechs=None, usage="initiate"):
+            asked.append(sorted(m.dotted for m in mechs or []))
+            return real(name, password, lifetime=lifetime, mechs=mechs, usage=usage)
+
+        monkeypatch.setattr(gssapi.raw, "acquire_cred_with_password", spy)
+        assert who(lab.typed("svc-shared", "Shared-Pass-1")) == "svc-shared"
+        assert asked == [["1.2.840.113554.1.2.2", "1.3.6.1.5.5.2"]]
+
+        # And the stand-in reproduces the field failure for a krb5-only
+        # credential (another account, so nothing is reused from above).
+        monkeypatch.setattr(gssapi.raw, "acquire_cred_with_password",
+                            lambda name, password, mechs=None, **kw: real(name, password, **kw))
+        message = failure(lambda: who(lab.typed("bob", "Bob-Pass-1")))
+        assert "SPNEGO cannot find mechanisms to negotiate" in message
 
     def test_each_person_runs_as_themselves_and_starburst_enforces_their_grants(self, lab):
         alice, bob = lab.typed("asmith", "Alice-Pass-1"), lab.typed("bob", "Bob-Pass-1")
