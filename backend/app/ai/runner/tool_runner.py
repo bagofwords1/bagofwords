@@ -310,6 +310,7 @@ class ToolRunner:
         while True:
             attempt += 1
             hard_timeout_reached = False
+            attempt_terminal = False
             from app.data_sources import query_executions as _qe
 
             _qe.set_attribution(tool_execution_id=runtime_ctx.get("tool_call_id"), tool_attempt=attempt)
@@ -443,6 +444,7 @@ class ToolRunner:
                     # attempt only (a refused table, a busy connection, a
                     # cancelled query, the sandbox) is an ordinary error
                     # observation below: the planner explains and carries on.
+                    # It is not retried either (attempt_terminal).
                     return {
                         "summary": f"Execution failed for '{tool.name}'",
                         "success": False,
@@ -451,14 +453,24 @@ class ToolRunner:
                         "analysis_complete": True,
                         "final_answer": str(e),
                     }
+                # Running the tool again would repeat what the error forbids:
+                # a query an admin cancelled must not be sent a second time.
+                attempt_terminal = bool(getattr(e, "terminal_execution_error", False))
                 err_type = "runtime_error"
                 last_error = str(e)
                 last_error_type = err_type
 
             # retry decision — non-recoverable errors (context window, provider
             # credit) are never retried: the identical call cannot succeed.
+            # Nor is an error that is terminal for the attempt.
             _non_recoverable = is_non_recoverable_error(last_error)
-            if hard_timeout_reached or attempt >= self.retry.max_attempts or err_type not in self.retry.retry_on or _non_recoverable:
+            if (
+                hard_timeout_reached
+                or attempt_terminal
+                or attempt >= self.retry.max_attempts
+                or err_type not in self.retry.retry_on
+                or _non_recoverable
+            ):
                 # Preserve detailed error information for better debugging
                 error_details = {
                     "type": last_error_type or err_type,
@@ -473,6 +485,11 @@ class ToolRunner:
                         "This error cannot succeed on retry (context window or provider "
                         "account limit). Reduce the input size or resolve the account issue "
                         "instead of calling the tool again with the same arguments."
+                    )
+                if attempt_terminal:
+                    error_details["suggestion"] = (
+                        "This error ended the attempt and was not retried. Do not call the tool "
+                        "again with the same arguments; follow the error message."
                     )
 
                 return {
