@@ -63,3 +63,55 @@ async def viewable_agent_ids(db, user, organization, data_source_ids: Iterable[s
     )).scalars().all()
     resolved = await _resolved(db, user, organization)
     return {str(ds.id) for ds in rows if _allowed(resolved, ds, "view")}
+
+
+async def report_list_scope_ids(db, user, organization, report) -> set[str]:
+    """Agents whose lists a report's runs may write to: the agents attached to
+    the report plus, for a folder-scoped report, every agent in the folder
+    branches this user can see. Both the ``submit_<list>`` registry and the
+    ``submit_list`` gateway use this, so the tool a run is offered is always
+    one the gateway accepts.
+
+    Folder agents are resolved at run time (agent_focus_common), never stored
+    as report attachments, so reading only the attachment table left a
+    folder-only report with no list tools. Access to each agent is still
+    checked by the caller (``viewable_agent_ids`` / ``can_submit_to_list``).
+    """
+    from fastapi import HTTPException
+
+    from app.models.report import ReportAdditionalFolder
+    from app.models.report_data_source_association import report_data_source_association
+    from app.services.folder_service import training_curator_only, visible_branch
+
+    if report is None or user is None or organization is None:
+        return set()
+    report_id = str(report.id)
+    scope = {str(r[0]) for r in (await db.execute(
+        select(report_data_source_association.c.data_source_id)
+        .where(report_data_source_association.c.report_id == report_id)
+    )).all()}
+    primary = getattr(report, "agent_folder_id", None)
+    if not primary:
+        return scope
+    # Read the extra folders here rather than through the relationship: the
+    # gateway runs on its own session, where the report object is detached.
+    folder_ids = [primary, *sorted(str(r[0]) for r in (await db.execute(
+        select(ReportAdditionalFolder.folder_id).where(ReportAdditionalFolder.report_id == report_id)
+    )).all())]
+    branch: set[str] = set()
+    mode = getattr(report, "mode", None)
+    for fid in folder_ids:
+        if await training_curator_only(db, organization.id, str(user.id), fid, mode):
+            continue
+        try:
+            branch |= await visible_branch(db, organization.id, str(user.id), fid)
+        except HTTPException:
+            continue  # folder deleted or no longer visible to this user
+    if branch:
+        scope |= {str(i) for i in (await db.execute(
+            select(DataSource.id).where(
+                DataSource.organization_id == str(organization.id),
+                DataSource.folder_id.in_(sorted(branch)),
+            )
+        )).scalars().all()}
+    return scope
