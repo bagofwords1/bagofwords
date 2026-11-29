@@ -99,6 +99,7 @@ def upgrade() -> None:
             sa.Column("bootstrap_status", sa.String(length=20), nullable=False, server_default="none"),
             sa.Column("bootstrap_steps", sa.JSON(), nullable=False),
             sa.Column("bootstrapped_at", sa.DateTime(), nullable=True),
+            sa.Column("bootstrap_progress_at", sa.DateTime(), nullable=True),
             sa.Column("status", sa.String(length=20), nullable=False, server_default="unknown"),
             sa.Column("last_checked_at", sa.DateTime(), nullable=True),
             sa.Column("last_error", sa.Text(), nullable=True),

@@ -592,6 +592,9 @@ class SandboxService:
             winner = await self.get_for_report(db, report.id)
             if winner is None:
                 raise
+            # It may come from another environment than the one this caller
+            # chose: the same grant an existing sandbox is checked against.
+            await self.access.require_environment(db, report.organization_id, actor_id, winner.environment_id)
             return winner, flags
 
         # Placement read what was free without a lock. Now that this sandbox is
@@ -809,7 +812,9 @@ class SandboxService:
     async def _ensure_running(self, db: AsyncSession, sandbox: Sandbox, report: ReportRef,
                               actor_id: Optional[str]) -> bool:
         """Make sure the sandbox answers; resume it if it was stopped. Returns
-        whether it was resumed. Raises ``_Lost`` when it is gone from its compute."""
+        whether it was resumed. Raises ``_Lost`` only when it is confirmed gone
+        from its compute; a sandbox that is there but does not answer is
+        ``sandbox.unavailable`` and is left exactly as it is."""
         # Another call may be creating this sandbox or running in it right now
         # (parallel tool calls, another worker). Its daemon may not answer yet,
         # or answer slowly under load: that is not "lost", and nothing here may
@@ -852,7 +857,11 @@ class SandboxService:
                 if status.state == STATUS_MISSING:
                     raise _Lost("it is no longer on its compute")
                 if status.state != STATUS_STOPPED:
-                    raise _Lost("it is running but does not answer")
+                    # Its container is there and running; only the way to it
+                    # (the router, the network) or its daemon is not answering.
+                    # The workspace is intact, so this is never "lost": a lost
+                    # sandbox is recreated, and recreating deletes the workspace.
+                    raise errors.unreachable()
                 # Stopped behind our back (a reboot, an admin): record it, then resume.
                 await self._set_state(db, sandbox, "stopped", None, details={"reason": "found stopped"})
 
@@ -1656,7 +1665,10 @@ class SandboxService:
             logger.warning("could not collect the last domain log of sandbox %s", sandbox.id)
 
     async def _remove(self, db: AsyncSession, sandbox: Sandbox, actor_id: Optional[str], *, reason: str,
-                      title: Optional[str] = None) -> None:
+                      title: Optional[str] = None, state_was: Optional[str] = None) -> None:
+        """``state_was``: the state the sandbox was in before the caller claimed
+        it (a claim shows as busy, which would skip the stop hook)."""
+        was = state_was or sandbox.state
         compute = await db.get(SandboxCompute, sandbox.compute_id) if sandbox.compute_id else None
         # Only a compute that is really gone means there is nothing to remove.
         # A compute that exists but whose driver cannot be built (or reached)
@@ -1665,14 +1677,14 @@ class SandboxService:
             try:
                 driver = await compute_service.build_driver(db, compute)
                 try:
-                    if sandbox.state == "idle" and CAP_PAUSE in driver.capabilities():
+                    if was == "idle" and CAP_PAUSE in driver.capabilities():
                         try:
                             await driver.unpause(self._handle(sandbox))
                         except SandboxDriverError:
                             pass
-                    if sandbox.state in ("ready", "idle"):
+                    if was in ("ready", "idle"):
                         await self._stop_hook(db, driver, sandbox, actor_id)
-                    if sandbox.state in ("ready", "idle", "busy"):
+                    if was in ("ready", "idle", "busy"):
                         await self._final_egress(db, driver, sandbox)
                     await driver.delete(self._handle(sandbox))
                 finally:
@@ -1712,6 +1724,81 @@ class SandboxService:
             return False
         await self.delete(db, sandbox, actor_id, reason=reason, title=report.title)
         return True
+
+    async def delete_confirmed(self, db: AsyncSession, report: ReportRef, actor_id: Optional[str],
+                               sandbox_id: str, *, reason: str = "requested") -> bool:
+        """Delete the sandbox a person was asked about, and only that one.
+
+        Between the question and the answer the report's sandbox may have been
+        replaced, a run may have started in it, or the person's grant may have
+        gone. So everything is checked again here, and the sandbox is claimed
+        atomically while it is at rest: a run that started meanwhile keeps its
+        container, and a replacement is never deleted on an answer given about
+        its predecessor. Returns False when that sandbox is already gone."""
+        if not (await load_settings(db, report.organization_id)).enabled:
+            raise errors.disabled()
+        await self.access.require_use(db, report.organization_id, actor_id, report)
+        sandbox = await db.get(Sandbox, str(sandbox_id))
+        if (sandbox is None or sandbox.organization_id != str(report.organization_id)
+                or sandbox.report_id != str(report.id) or sandbox.deleted_at is not None or sandbox.state == "deleted"):
+            return False
+        current = await self.get_for_report(db, report.id)
+        if current is None or current.id != sandbox.id:
+            raise SandboxError(
+                errors.INVALID_STATE,
+                "This report's sandbox was replaced while you were being asked. Nothing was deleted.", status=409,
+            )
+        await self.access.require_environment(db, report.organization_id, actor_id, sandbox.environment_id)
+        previous, previous_used = sandbox.state, sandbox.last_used_at
+        claimed = await db.execute(
+            update(Sandbox).where(Sandbox.id == sandbox.id, Sandbox.state.in_(("ready", "idle", "stopped", "failed")))
+            .values(state="busy", last_used_at=_now())
+        )
+        await db.commit()
+        await db.refresh(sandbox)
+        if claimed.rowcount != 1:
+            if sandbox.state == "deleted":
+                return False
+            if sandbox.state == "provisioning":
+                raise errors.starting()
+            raise errors.busy()
+        try:
+            await self._remove(db, sandbox, actor_id, reason=reason, title=report.title, state_was=previous)
+        except BaseException:
+            await db.rollback()
+            await db.execute(
+                update(Sandbox).where(Sandbox.id == sandbox.id, Sandbox.state == "busy")
+                .values(state=previous, last_used_at=previous_used)
+            )
+            await db.commit()
+            raise
+        return True
+
+    async def snapshot_at_rest(self, db: AsyncSession, sandbox: Sandbox, actor_id: Optional[str]) -> Dict[str, Any]:
+        """Snapshot a sandbox on request. It is claimed for the duration, the
+        way a run claims it: two requests at once cannot both export it, and no
+        run starts in the middle of the copy."""
+        previous, previous_used = sandbox.state, sandbox.last_used_at
+        claimed = await db.execute(
+            update(Sandbox).where(Sandbox.id == sandbox.id, Sandbox.state.in_(("ready", "idle", "stopped")))
+            .values(state="busy", last_used_at=_now())
+        )
+        await db.commit()
+        await db.refresh(sandbox)
+        if claimed.rowcount != 1:
+            if sandbox.state in ("busy", "provisioning"):
+                raise errors.busy()
+            raise SandboxError(errors.INVALID_STATE, f"A {sandbox.state} sandbox cannot be snapshotted.", status=409)
+        try:
+            return await self.snapshot(db, sandbox, actor_id)
+        finally:
+            await db.rollback()
+            await db.execute(
+                update(Sandbox).where(Sandbox.id == sandbox.id, Sandbox.state == "busy")
+                .values(state=previous, last_used_at=previous_used)
+            )
+            await db.commit()
+            await db.refresh(sandbox)
 
     async def environment_for(self, db: AsyncSession, report: ReportRef, actor_id: Optional[str],
                               requested: Optional[str] = None) -> Optional[SandboxEnvironment]:
@@ -1849,7 +1936,7 @@ class _HookFailed(SandboxError):
 
 
 class _Lost(Exception):
-    """The sandbox is gone from its compute, or runs but does not answer."""
+    """The sandbox is confirmed gone from its compute (its workspace with it)."""
 
 
 @dataclass

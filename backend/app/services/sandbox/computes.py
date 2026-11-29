@@ -306,6 +306,9 @@ async def update_compute(db: AsyncSession, organization_id: str, actor_id: Optio
                 compute.driver_state = {}
                 flag_modified(compute, "driver_state")
                 compute.bootstrap_status, compute.bootstrap_steps = "none", []
+                # ... and not "was bootstrapped before" either: that is what makes
+                # Test go on to repair, and this server was never prepared.
+                compute.bootstrapped_at, compute.bootstrap_progress_at = None, None
                 flag_modified(compute, "bootstrap_steps")
                 compute.enabled = False
                 compute.status, compute.last_error, compute.last_checked_at = "unknown", None, None
@@ -412,18 +415,20 @@ def repair_wanted(compute: SandboxCompute, health: ComputeHealth) -> bool:
 
 async def claim_bootstrap(db: AsyncSession, compute: SandboxCompute, *, stale_seconds: int) -> bool:
     """Take the right to bootstrap this compute, atomically: two requests at the
-    same moment cannot both get it. A claim older than ``stale_seconds`` is
-    taken over (its worker died)."""
+    same moment cannot both get it. A claim whose bootstrap made no progress
+    for ``stale_seconds`` is taken over (its worker died). Progress has its own
+    timestamp: a health check or an edit moves ``updated_at`` and must not make
+    an abandoned claim look alive."""
     now = _now()
     claimed = await db.execute(
         update(SandboxCompute).where(
             SandboxCompute.id == compute.id,
             or_(
                 SandboxCompute.bootstrap_status != "running",
-                SandboxCompute.updated_at.is_(None),
-                SandboxCompute.updated_at < now - timedelta(seconds=stale_seconds),
+                SandboxCompute.bootstrap_progress_at.is_(None),
+                SandboxCompute.bootstrap_progress_at < now - timedelta(seconds=stale_seconds),
             ),
-        ).values(bootstrap_status="running", updated_at=now)
+        ).values(bootstrap_status="running", bootstrap_progress_at=now)
     )
     await db.commit()
     await db.refresh(compute)
@@ -441,7 +446,7 @@ async def mark_bootstrap_started(db: AsyncSession, compute: SandboxCompute, driv
             await driver.close()
     compute.bootstrap_status = "running"
     compute.bootstrap_steps = steps
-    compute.updated_at = _now()
+    compute.bootstrap_progress_at = _now()
     flag_modified(compute, "bootstrap_steps")
     await db.commit()
     return steps
@@ -476,6 +481,7 @@ async def bootstrap_compute(db: AsyncSession, organization_id: str, actor_id: Op
             if step["key"] == result.key:
                 current[index] = result.as_dict()
         compute.bootstrap_steps = current
+        compute.bootstrap_progress_at = _now()  # still alive: see claim_bootstrap
         flag_modified(compute, "bootstrap_steps")
         await db.commit()
 

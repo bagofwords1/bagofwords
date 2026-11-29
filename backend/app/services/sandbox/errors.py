@@ -51,6 +51,15 @@ def starting() -> SandboxError:
     )
 
 
+def unreachable() -> SandboxError:
+    return SandboxError(
+        UNAVAILABLE,
+        "This report's sandbox is running but could not be reached just now. Nothing in it was changed. "
+        "Try again in a moment; if it keeps happening, an admin can test its compute in Settings > Sandbox.",
+        status=503,
+    )
+
+
 def busy() -> SandboxError:
     return SandboxError(
         BUSY, "This report's sandbox is already running something. One run at a time: wait for it to finish.",

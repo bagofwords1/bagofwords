@@ -196,7 +196,7 @@ async def _fail_running_runs(db, sandbox_id: str, now: datetime) -> None:
 
 async def compute_health_tick(session_factory=None, now: Optional[datetime] = None) -> Dict[str, int]:
     """Test every compute, then every running sandbox on the reachable ones."""
-    counts = {"healthy": 0, "unreachable": 0, "sandboxes_failed": 0, "sandboxes_stopped": 0, "errors": 0}
+    counts = {"healthy": 0, "unreachable": 0, "sandboxes_failed": 0, "sandboxes_stopped": 0, "sandboxes_unreachable": 0, "errors": 0}
     service = SandboxService(session_factory=session_factory)
     async with _session_factory(session_factory)() as db:
         rows = await db.execute(select(SandboxCompute.id).where(SandboxCompute.deleted_at.is_(None)))
@@ -274,11 +274,17 @@ async def _check_sandboxes(db, service: SandboxService, compute: SandboxCompute,
                 if status.state == STATUS_STOPPED:
                     await service._set_state(db, sandbox, "stopped", None, details={"reason": "found stopped"})
                     counts["sandboxes_stopped"] += 1
-                else:
-                    reason = "it is no longer on its compute" if status.state == STATUS_MISSING else "it does not answer"
+                elif status.state == STATUS_MISSING:
+                    reason = "it is no longer on its compute"
                     sandbox.error = f"lost: {reason}"
                     await service._set_state(db, sandbox, "failed", None, details={"reason": f"lost: {reason}"})
                     counts["sandboxes_failed"] += 1
+                else:
+                    # There and running, but not answering (the router, the
+                    # network, its daemon). Its workspace is intact: a failed
+                    # sandbox is recreated, which would delete it. Leave it.
+                    counts["sandboxes_unreachable"] += 1
+                    logger.warning("sandbox %s is running on %s but does not answer", sandbox.id, compute.name)
             except (SandboxDriverError, SandboxError):
                 counts["errors"] += 1
         await db.commit()

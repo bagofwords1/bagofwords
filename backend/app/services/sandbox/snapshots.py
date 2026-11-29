@@ -12,8 +12,11 @@ there; it is deleted when its sandbox is deleted on purpose.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
+import uuid
+import weakref
 from datetime import datetime
 from typing import Any, AsyncIterator, Dict, Optional
 
@@ -23,6 +26,18 @@ logger = logging.getLogger(__name__)
 
 AREA = "sandbox_snapshots"
 CHUNK_BYTES = 1024 * 1024
+
+
+_PUBLISH_LOCKS: "weakref.WeakValueDictionary[str, asyncio.Lock]" = weakref.WeakValueDictionary()
+
+
+def _publishing(sandbox_id: str) -> asyncio.Lock:
+    """One lock per sandbox, in this process. Across workers the callers hold
+    the sandbox's claim (see SandboxService.snapshot_at_rest, stop, move_off)."""
+    lock = _PUBLISH_LOCKS.get(sandbox_id)
+    if lock is None:
+        lock = _PUBLISH_LOCKS[sandbox_id] = asyncio.Lock()
+    return lock
 
 
 def _root() -> str:
@@ -43,20 +58,26 @@ async def take(driver: SandboxDriver, handle: SandboxHandle, *, max_bytes: int) 
     from app.services import storage
 
     final = path_for(handle.sandbox_id)
-    partial = final + ".partial"
+    # Its own temporary file: two exports of one sandbox never write the same
+    # bytes, whatever the callers did to keep them apart.
+    partial = f"{final}.{uuid.uuid4().hex}.partial"
     os.makedirs(os.path.dirname(final), exist_ok=True)
     try:
         async with aiofiles.open(partial, "wb") as out:
             size = await driver.export_workspace(handle, out.write, max_bytes=max_bytes)
-        os.replace(partial, final)
+        # Publishing (the rename, the object-store copy and the size that goes
+        # with them) is one step per sandbox: the stored archive and the
+        # returned metadata always describe the same export.
+        async with _publishing(handle.sandbox_id):
+            os.replace(partial, final)
+            try:
+                await storage.apersist(final, "application/gzip")
+            except Exception:  # noqa: BLE001 - the local copy is still a snapshot
+                logger.warning("could not copy sandbox snapshot %s to the object store", handle.sandbox_id)
+            return {"path": final, "bytes": int(size), "at": datetime.utcnow().isoformat()}
     finally:
         if os.path.exists(partial):
             os.remove(partial)
-    try:
-        await storage.apersist(final, "application/gzip")
-    except Exception:  # noqa: BLE001 - the local copy is still a snapshot
-        logger.warning("could not copy sandbox snapshot %s to the object store", handle.sandbox_id)
-    return {"path": final, "bytes": int(size), "at": datetime.utcnow().isoformat()}
 
 
 async def chunks(snapshot: Dict[str, Any]) -> AsyncIterator[bytes]:
