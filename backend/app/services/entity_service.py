@@ -1282,6 +1282,8 @@ class EntityService:
                     # Detached: the copy handed back, never flushed.
                     entity.bow_source_access = run_access
                 entity.data = df
+                # The values this result was produced with, not the snapshot's.
+                entity.applied_params = dict(resolved_params) if resolved_params else None
                 entity.run_scope = "personal"
                 return entity
             # Persist execution results

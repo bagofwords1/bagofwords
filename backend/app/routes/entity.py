@@ -141,6 +141,18 @@ def _refusal_http_error(exc: Optional[BaseException]) -> Optional[HTTPException]
 _RUN_EDIT_FIELDS = ("type", "title", "slug", "description", "code", "view", "status")
 
 
+# The fields EntityService.run_entity_with_update actually writes (no slug).
+_RUN_APPLIED_FIELDS = ("type", "title", "description", "code", "view", "status")
+
+
+def _run_edits_definition(payload, fields=_RUN_APPLIED_FIELDS) -> bool:
+    """Whether a /run body changes the saved definition: a field the service
+    applies, carrying a value. The service skips null fields and never writes
+    `slug`, so `{"title": null}` or `{"slug": ...}` is a plain Run, not an
+    edit - classify by what is applied, never by what is present."""
+    return any(getattr(payload, f, None) is not None for f in fields)
+
+
 async def _require_entity_run_access(db, entity_id: str, organization, user, payload=None) -> None:
     """Body check for run/preview: the entity's owner needs ACCESS to every
     attached data source; anyone else needs per-DS `create_entities` on all of
@@ -154,9 +166,7 @@ async def _require_entity_run_access(db, entity_id: str, organization, user, pay
     if not existing:
         raise AppError.not_found(ErrorCode.ENTITY_NOT_FOUND, "Entity not found")
     ds_ids = [str(ds.id) for ds in (existing.data_sources or [])]
-    edits_definition = payload is not None and any(
-        getattr(payload, f, None) is not None for f in _RUN_EDIT_FIELDS
-    )
+    edits_definition = payload is not None and _run_edits_definition(payload, _RUN_EDIT_FIELDS)
     owner_may_edit = not (edits_definition and existing.global_status == "approved")
     if str(existing.owner_id) == str(user.id) and owner_may_edit:
         if ds_ids:
@@ -625,7 +635,7 @@ async def run_entity(
     # read access; it rewrites the shared snapshot only for those who manage
     # the query's agents (see _may_write_shared_snapshot) and is the caller's
     # own run with the defaults for everyone else.
-    plain_run = not payload.params and not payload.model_fields_set.difference({"params", "force_refresh"})
+    plain_run = not payload.params and not _run_edits_definition(payload)
     personal = False
     if payload.params or protected_viewer_run:
         await _require_entity_view_access(db, entity_id, organization, current_user)

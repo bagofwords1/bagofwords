@@ -300,3 +300,51 @@ def test_the_owner_sees_their_own_querys_error(test_client, world):
     run = test_client.post(f"/api/entities/{other['id']}/run", json={}, headers=h)
     assert run.status_code == 422, run.text
     assert "missing_column_zq7" not in run.text
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("body", [
+    {"title": None}, {"code": None}, {"view": None}, {"status": None}, {"description": None},
+    {"slug": "not-applied-by-run"},
+])
+def test_a_body_that_changes_nothing_is_a_plain_run(test_client, world, body):
+    """Classification follows what the run applies, not which keys are present:
+    null definition fields are skipped and `slug` is never written by a run, so
+    such a body is a plain Run - the owner without `manage` gets their own
+    result and the shared snapshot is untouched."""
+    h = _hdr(world["member"]["token"], world["org_id"])
+    created = test_client.post("/api/entities", json={
+        "type": "model", "title": f"Mine {uuid.uuid4().hex[:6]}", "code": CODE, "data": {}, "status": "published",
+        "parameters": [YEAR_SPEC], "data_source_ids": [world["ds_public"]["id"]],
+    }, headers=h)
+    assert created.status_code == 200, created.text
+    ent = created.json()
+    before = _snapshot(test_client, world, ent)
+    run = test_client.post(f"/api/entities/{ent['id']}/run", json=body, headers=h)
+    assert run.status_code == 200, run.text
+    assert run.json()["run_scope"] == "personal"
+    assert _snapshot(test_client, world, ent) == before
+
+
+@pytest.mark.e2e
+def test_an_owners_personal_run_reports_the_values_it_ran_with(test_client, world):
+    """The owner's personal Run returns `applied_params` of THIS run (the
+    defaults), not those the shared snapshot was produced with."""
+    admin_h = _hdr(world["admin"]["token"], world["org_id"])
+    h = _hdr(world["member"]["token"], world["org_id"])
+    spec = dict(YEAR_SPEC, default=2024)
+    created = test_client.post("/api/entities", json={
+        "type": "model", "title": f"Mine {uuid.uuid4().hex[:6]}", "code": CODE, "data": {}, "status": "published",
+        "parameters": [spec], "data_source_ids": [world["ds_public"]["id"]],
+    }, headers=h)
+    assert created.status_code == 200, created.text
+    ent = created.json()
+    # The shared snapshot was produced with another year (as when a query is
+    # saved from a step run with a non-default value).
+    assert test_client.put(f"/api/entities/{ent['id']}", json={"applied_params": {"year": 1999}},
+                           headers=admin_h).status_code in (200, 422)
+    run = test_client.post(f"/api/entities/{ent['id']}/run", json={}, headers=h)
+    assert run.status_code == 200, run.text
+    assert run.json()["run_scope"] == "personal"
+    assert run.json()["applied_params"] == {"year": 2024}
+    assert run.json()["data"]["rows"][0]["year"] == 2024

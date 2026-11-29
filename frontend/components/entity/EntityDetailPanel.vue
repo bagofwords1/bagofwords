@@ -298,6 +298,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch, provide, defineAsyncComponent } from 'vue'
 import { useMyFetch } from '~/composables/useMyFetch'
+import { buildRunParams } from '~/composables/useParamDefaults'
 import { useCan } from '~/composables/usePermissions'
 import { useAuth } from '#imports'
 import RenderVisual from '~/components/RenderVisual.vue'
@@ -609,23 +610,6 @@ const paramOptions = ref<Record<string, Array<{ value: any; label: string }>>>({
 const paramRunLoading = ref(false)
 const paramRunError = ref<string | null>(null)
 
-function normalizeParamValue(spec: any, v: any): any {
-  if (v === undefined || v === '') return null
-  if (spec.type === 'list' && typeof v === 'string') {
-    const items = v.split(',').map((x: string) => x.trim()).filter(Boolean)
-    return items.length ? items : null
-  }
-  return v
-}
-
-function isDefaultValue(spec: any, v: any): boolean {
-  if (v === null) return true // empty input runs with the default
-  const d = normalizeParamValue(spec, spec.default ?? null)
-  // A text input always yields a string: "2021" is the default 2021.
-  if (d !== null && typeof d !== 'object' && typeof v !== 'object') return String(v).trim() === String(d)
-  return JSON.stringify(v) === JSON.stringify(d)
-}
-
 function formatAppliedParams(applied: Record<string, any>): string {
   return Object.entries(applied || {})
     .map(([k, v]) => `${k} = ${v === null || v === undefined ? t('queries.detail.paramAll') : JSON.stringify(v)}`)
@@ -661,14 +645,7 @@ async function runWithParams() {
   paramRunLoading.value = true
   paramRunError.value = null
   try {
-    // Only values that differ from the defaults are sent (list-typed params
-    // submit arrays; the input takes comma-separated text).
-    const params: Record<string, any> = {}
-    for (const s of editableParamSpecs.value) {
-      const v = normalizeParamValue(s, paramValues.value[s.name])
-      if (isDefaultValue(s, v)) continue
-      params[s.name] = v
-    }
+    const params = buildRunParams(editableParamSpecs.value, paramValues.value)
     // All defaults → a plain Run (shared refresh when the caller may).
     if (!Object.keys(params).length) { await refreshEntity(); return }
     const { data, error } = await useMyFetch(`/api/entities/${id.value}/run`, { method: 'POST', body: { params } })
