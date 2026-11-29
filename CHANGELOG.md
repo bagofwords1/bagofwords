@@ -5,6 +5,7 @@
 - Added an "Allow personal API keys" organization setting; off blocks members from creating keys and stops their existing ones on the API and MCP (#1964) — Settings → AI settings → Workspace, on by default
 - Changed saved queries to one Run button; only agent managers and admins update the result everyone sees, other runs are your own (#1966)
 - Changed a running saved query to show a spinner on Run and dim the previous result under a "Running…" badge (#1967)
+- Changed sub-agent cards in chat to always show their status line, stay open while running and collapse to a summary when done (#1969)
 - Fixed readers getting a permission error when running a saved query with its parameter fields empty (#1966)
 - Fixed date range query parameters showing `[object Object]`; they now have from and to date inputs (#1963)
 
