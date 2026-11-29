@@ -1195,17 +1195,13 @@ def test_a_bare_name_under_an_entry_named_with_a_temporary_table_mark_is_checked
         check_table_scope(sql.format(entry=mark + "r" + columns), "tsql", SCOPE)
 
 
-@pytest.mark.parametrize("dialect", KEYWORDLESS)
-@pytest.mark.parametrize("flag", ["temporary", "global"])
-def test_an_entry_whose_name_carries_a_temporary_table_flag_never_names_itself(dialect, flag):
-    # However the flag got onto the entry's name, the bare name in its body
-    # is not taken for the entry.
-    from app.ai.code_execution.table_scope import _cte_ident, _parsed, tables_read
-
-    stmt = _parsed(RECURSIVE_WITHOUT_KEYWORD[0], dialect)[0]
-    assert tables_read(stmt, dialect, engine=dialect) == []
-    _cte_ident(stmt.args["with"].expressions[0]).set(flag, True)
-    assert tables_read(stmt, dialect, engine=dialect) == [("r",)]
+@pytest.mark.parametrize("dialect", [d for d in KEYWORDLESS if d != "tsql"])
+@pytest.mark.parametrize("mark", ENTRY_MARKS)
+@pytest.mark.parametrize("sql", ENTRY_UNDER_A_MARK)
+def test_an_entry_named_with_such_a_mark_is_refused_on_the_engines_that_have_no_such_mark(dialect, mark, sql):
+    check_table_scope(sql.format(entry="r"), dialect, SCOPE)  # under its bare name it is the entry
+    with pytest.raises(TableScopeViolation):
+        check_table_scope(sql.format(entry=mark + "r"), dialect, SCOPE)
 
 
 # Something written after the bare own name that is neither nothing nor a
@@ -1295,22 +1291,18 @@ def test_an_entry_s_bare_own_name_stays_the_entry_whatever_part_of_its_branch_fo
     check_table_scope(sql, dialect, SCOPE)
 
 
+# A word written between FROM, JOIN or the comma and the own name: the name
+# is not written straight after them, so it is not shown to be bare.
+WORDS_BEFORE_A_NAME = ["ONLY ", "LATERAL ", "TABLE "]
+
+
 @pytest.mark.parametrize("dialect", KEYWORDLESS)
-@pytest.mark.parametrize("argument", ["hints", "sample", "partition", "pivots", "version", "when", "changes",
-                                      "joins", "laterals", "ordinality", "only", "a_later_sqlglot_s_argument"])
-def test_an_own_name_whose_reference_carries_any_other_argument_is_checked_as_a_table(dialect, argument):
-    # The rule lists what a bare reference may carry (its name, a plain
-    # alias), not what it may not: whatever else sqlglot puts on it, now or
-    # in a later version, the name is checked as a table.
-    from sqlglot import exp
-
-    from app.ai.code_execution.table_scope import _parsed, tables_read
-
-    stmt = _parsed(RECURSIVE_WITHOUT_KEYWORD[0], dialect)[0]
-    assert tables_read(stmt, dialect, engine=dialect) == []
-    inner = next(t for t in stmt.find_all(exp.Table) if isinstance(t.parent.parent.parent, exp.Union))
-    inner.args[argument] = [exp.var("something")]
-    assert tables_read(stmt, dialect, engine=dialect) == [("r",)]
+@pytest.mark.parametrize("word", WORDS_BEFORE_A_NAME)
+@pytest.mark.parametrize("sql", OWN_NAME_AFTER_A_DOT)
+def test_an_entry_s_own_name_written_after_another_word_is_checked_as_a_table(dialect, word, sql):
+    check_table_scope(sql.format(dots=""), dialect, SCOPE)  # the bare name is the entry
+    with pytest.raises(TableScopeViolation):
+        check_table_scope(sql.format(dots=word), dialect, SCOPE)
 
 
 @pytest.mark.parametrize("dialect", ["tsql", "oracle", "snowflake"])

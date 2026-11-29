@@ -898,71 +898,106 @@ class _RecordingSource:
         return pd.DataFrame({"x": [1]})
 
 
-async def _metered_context(monkeypatch):
-    """A usage context that meters data queries, as an agent run has."""
+@pytest.fixture
+def metered_tenant(create_user, login_user, whoami, create_connection, tmp_path):
+    """An organization, its user and one of its connections, each made
+    through the API, on a license that meters usage. `queries_charged()` is
+    the data queries the user's profile shows as used."""
+    import sqlite3
+    from types import SimpleNamespace
+
+    from app.ee import license as ee_license
+
+    saved = ee_license._cached_license, ee_license._cache_initialized
+    ee_license._cached_license = ee_license.LicenseInfo(
+        licensed=True, tier="enterprise", org_name="tests", features=["usage_limits"],
+        license_id="test-query-concurrency")
+    ee_license._cache_initialized = True
+
+    user = create_user(email=f"metering_{uuid.uuid4().hex[:8]}@test.com")
+    token = login_user(user["email"], user["password"])
+    profile = whoami(token)
+    org_id = profile["organizations"][0]["id"]
+    database = tmp_path / "warehouse.sqlite"
+    with sqlite3.connect(database) as db:  # a connection is only saved once it shows a table
+        db.execute("CREATE TABLE orders (id INTEGER)")
+    connection = create_connection(name=f"warehouse-{uuid.uuid4().hex[:6]}", type="sqlite",
+                                   config={"database": str(database)}, credentials={},
+                                   user_token=token, org_id=org_id)
+
+    def queries_charged() -> int:
+        org = next(item for item in whoami(token)["organizations"] if item["id"] == org_id)
+        return org["usage_quota"]["queries"]["used"]
+
+    qe.reset_engine()
+    yield SimpleNamespace(org_id=org_id, user_id=profile["id"], connection_id=connection["id"],
+                          queries_charged=queries_charged)
+    qe.reset_engine()
+    ee_license._cached_license, ee_license._cache_initialized = saved
+
+
+def _run_metered(tenant, scenario) -> None:
+    """Run `scenario(usage_context)` as an agent run of the tenant's user
+    does: on a loop, with a usage context that is saved when the run ends."""
     import asyncio
 
-    import app.services.usage_policy_service as ups
     from app.dependencies import async_session_maker
-    from tests.unit.test_usage_metering_buffer import _seed_org_user
+    from app.services.usage_policy_service import UsageLimitContext
 
-    monkeypatch.setattr(ups, "has_feature", lambda name: True)
-    async with async_session_maker() as db:
-        org_id, user_id = await _seed_org_user(db)
-    ctx = ups.UsageLimitContext(organization_id=org_id, user_id=user_id, source="agent",
+    async def run():
+        ctx = UsageLimitContext(organization_id=tenant.org_id, user_id=tenant.user_id, source="agent",
                                 source_ref_id="run-1", session_maker=async_session_maker)
-    ctx.loop = asyncio.get_running_loop()
-    return ctx, org_id
+        ctx.loop = asyncio.get_running_loop()
+        try:
+            await scenario(ctx)
+        finally:
+            await ctx.flush()
 
-
-async def _charged_queries(ctx, org_id) -> int:
-    """The data queries the run is charged for once its usage is saved."""
-    from app.dependencies import async_session_maker
-    from app.models.usage_policy import UsageEvent
-    from app.services.usage_policy_service import METRIC_DATA_QUERIES
-
-    await ctx.flush()
-    async with async_session_maker() as db:
-        events = (await db.execute(select(UsageEvent).where(
-            UsageEvent.organization_id == org_id, UsageEvent.metric == METRIC_DATA_QUERIES,
-        ))).scalars().all()
-    return sum(event.amount for event in events)
+    asyncio.run(run())
 
 
 @pytest.mark.db
-@pytest.mark.asyncio
-async def test_a_query_that_finds_the_connection_busy_is_not_charged(connection_id, monkeypatch):
+def test_a_query_that_finds_the_connection_busy_is_not_charged(metered_tenant):
     import asyncio
 
-    ctx, org_id = await _metered_context(monkeypatch)
-    source = _RecordingSource(connection_id)
-    wrapper = QueryCapturingClientWrapper(source, [], [], usage_context=ctx, query_timeout_seconds=1,
-                                          max_concurrent_queries=1)
-    # With a free slot the query runs and is charged once.
-    await asyncio.to_thread(wrapper.execute_query, "SELECT 'ran'")
-    assert await _charged_queries(ctx, org_id) == 1
+    source = _RecordingSource(metered_tenant.connection_id)
 
-    _foreign_running(connection_id)  # the only slot is taken
-    with pytest.raises(ConnectionBusyError):
-        await asyncio.to_thread(wrapper.execute_query, "SELECT 'never sent'")
+    async def scenario(ctx):
+        wrapper = QueryCapturingClientWrapper(source, [], [], usage_context=ctx, query_timeout_seconds=1,
+                                              max_concurrent_queries=1)
+        # With a free slot the query runs.
+        await asyncio.to_thread(wrapper.execute_query, "SELECT 'ran'")
+        # The only slot is taken by a query of another worker. Written to
+        # the table directly: no API call leaves a query running on another
+        # worker.
+        _foreign_running(metered_tenant.connection_id)
+        with pytest.raises(ConnectionBusyError):
+            await asyncio.to_thread(wrapper.execute_query, "SELECT 'never sent'")
+
+    _run_metered(metered_tenant, scenario)
     assert source.sent == ["SELECT 'ran'"]
-    assert await _charged_queries(ctx, org_id) == 1
+    assert metered_tenant.queries_charged() == 1  # the one that ran
 
 
 @pytest.mark.db
-@pytest.mark.asyncio
-async def test_a_query_stopped_while_it_waits_for_a_slot_is_not_charged(connection_id, monkeypatch):
+def test_a_query_stopped_while_it_waits_for_a_slot_is_not_charged(metered_tenant):
     import asyncio
 
-    ctx, org_id = await _metered_context(monkeypatch)
-    _foreign_running(connection_id)  # the only slot is taken
+    connection_id = metered_tenant.connection_id
     source = _RecordingSource(connection_id)
-    wrapper = QueryCapturingClientWrapper(source, [], [], usage_context=ctx, query_timeout_seconds=60,
-                                          max_concurrent_queries=1)
-    waiting = asyncio.create_task(asyncio.to_thread(wrapper.execute_query, "SELECT 'never sent'"))
-    await asyncio.to_thread(_wait_for, lambda: any(r["status"] == "queued" for r in _rows(connection_id)))
-    wrapper.cancel_active_query()  # what the sandbox runner does on Stop
-    with pytest.raises(qe.QueryRunStoppedError):
-        await asyncio.wait_for(waiting, 10)
+
+    async def scenario(ctx):
+        # Another worker's query holds the only slot (written directly, as
+        # above: the API cannot produce it).
+        _foreign_running(connection_id)
+        wrapper = QueryCapturingClientWrapper(source, [], [], usage_context=ctx, query_timeout_seconds=60,
+                                              max_concurrent_queries=1)
+        waiting = asyncio.create_task(asyncio.to_thread(wrapper.execute_query, "SELECT 'never sent'"))
+        await asyncio.to_thread(_wait_for, lambda: any(r["status"] == "queued" for r in _rows(connection_id)))
+        wrapper.cancel_active_query()  # what the sandbox runner does on Stop
+        with pytest.raises(qe.QueryRunStoppedError):
+            await asyncio.wait_for(waiting, 10)
+
+    _run_metered(metered_tenant, scenario)
     assert source.sent == []
-    assert await _charged_queries(ctx, org_id) == 0
+    assert metered_tenant.queries_charged() == 0

@@ -279,51 +279,68 @@ def test_a_type_whose_client_cannot_be_resolved_is_not_offered_custom_tables(mon
     assert not service.is_accelerable_type("postgresql")
 
 
-def test_a_failed_client_lookup_is_tried_again_after_a_while_and_a_good_answer_is_kept(monkeypatch):
-    """One failed lookup (a transient import or registry error) must not turn
-    custom tables off for the connection type until the next restart."""
+def _clickhouse_driver_missing(patch):
+    """The ClickHouse driver cannot be imported, as on a host where its
+    package is broken or absent, and the client that imports it has not
+    been loaded yet. Undone with `patch`."""
+    import sys
+
+    patch.setitem(sys.modules, "clickhouse_connect", None)  # `import clickhouse_connect` raises ImportError
+    patch.delitem(sys.modules, "app.data_sources.clients.clickhouse_client", raising=False)
+
+
+def _custom_tables_service(monkeypatch, now):
+    """The service with nothing remembered about any connection type, on a
+    clock the test moves (`now[0]`, the service's monotonic clock)."""
+    from app.services import custom_query_service as service
+
+    # The answers are kept for the life of the process and there is no call
+    # that forgets them, so each test starts from an empty store.
+    monkeypatch.setattr(service, "_UNCHECKED", {})
+    monkeypatch.setattr(service, "_monotonic", lambda: now[0], raising=False)
+    return service
+
+
+def test_a_client_that_could_not_be_loaded_is_tried_again_after_a_while_and_a_good_answer_is_kept(monkeypatch):
+    """One failed load of a client (its driver's import failing once) must
+    not turn custom tables off for the connection type until a restart."""
     from types import SimpleNamespace
 
     from fastapi import HTTPException
 
-    from app.schemas import data_source_registry
-
-    real = data_source_registry.resolve_client_class
-    service = _unresolvable(monkeypatch)
     now = [1000.0]
-    monkeypatch.setattr(service, "_monotonic", lambda: now[0], raising=False)
-    connection = SimpleNamespace(type="postgresql", auth_policy="system_only")
+    service = _custom_tables_service(monkeypatch, now)
+    connection = SimpleNamespace(type="clickhouse", auth_policy="system_only")
 
-    assert not service.is_accelerable_type("postgresql")
-    # The client loads again, but the failed answer is still fresh: refused.
-    asked = []
-
-    def _counting(key):
-        asked.append(key)
-        return real(key)
-
-    monkeypatch.setattr(data_source_registry, "resolve_client_class", _counting)
+    with monkeypatch.context() as broken:
+        _clickhouse_driver_missing(broken)
+        assert not service.is_accelerable_type("clickhouse")
+        with pytest.raises(HTTPException) as refused:
+            service.CustomQueryService.ensure_accelerable(connection)
+        assert "could not be loaded" in str(refused.value.detail)
+    # The driver imports again, but the failed answer is still fresh: refused.
     now[0] += 59
-    assert not service.is_accelerable_type("postgresql")
-    with pytest.raises(HTTPException) as refused:
+    assert not service.is_accelerable_type("clickhouse")
+    with pytest.raises(HTTPException):
         service.CustomQueryService.ensure_accelerable(connection)
-    assert "could not be loaded" in str(refused.value.detail)
-    assert asked == []
-    # Past the wait the lookup runs again, and its good answer is kept.
+    # Past the wait the client is loaded again, and custom tables are back.
     now[0] += 2
-    assert service.is_accelerable_type("postgresql")
+    assert service.is_accelerable_type("clickhouse")
     service.CustomQueryService.ensure_accelerable(connection)
-    now[0] += 100_000
-    assert service.is_accelerable_type("postgresql")
-    assert len(asked) == 1
+    # The good answer is kept: a driver that breaks later does not take it back.
+    with monkeypatch.context() as broken:
+        _clickhouse_driver_missing(broken)
+        now[0] += 100_000
+        assert service.is_accelerable_type("clickhouse")
+        service.CustomQueryService.ensure_accelerable(connection)
 
 
 def test_a_client_that_still_cannot_be_loaded_stays_refused_after_each_retry(monkeypatch):
-    service = _unresolvable(monkeypatch)
     now = [50.0]
-    monkeypatch.setattr(service, "_monotonic", lambda: now[0], raising=False)
+    service = _custom_tables_service(monkeypatch, now)
+    _clickhouse_driver_missing(monkeypatch)
     for _ in range(3):
-        assert not service.is_accelerable_type("postgresql")
+        assert not service.is_accelerable_type("clickhouse")
         now[0] += 61
 
 
