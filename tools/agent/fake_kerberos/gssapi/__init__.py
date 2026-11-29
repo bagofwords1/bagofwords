@@ -53,6 +53,7 @@ _TEXT = {
     "KDC_UNREACH": "Cannot contact any KDC for requested realm",
     "NO_CREDS": "No Kerberos credentials available (default cache: none)",
     "KEYTAB_NOKEY": "Client not found in keytab",
+    "SPNEGO_NO_MECHS": "SPNEGO cannot find mechanisms to negotiate",
 }
 _LOCK = threading.Lock()
 
@@ -87,9 +88,15 @@ class _GSSError(Exception):
         offset = _CODES.get(name)
         signed = (_KRB5_BASE + offset) if offset is not None else -1765328228
         self.min_code = signed & 0xFFFFFFFF  # python-gssapi reports it unsigned
+        if name == "SPNEGO_NO_MECHS":  # what MIT's SPNEGO mechanism reports
+            self.maj_code, self.min_code = 458752, 100001  # GSS_S_NO_CRED
         super().__init__(self.gen_message())
 
     def gen_message(self) -> str:
+        if self.maj_code == 458752:
+            major = ("No credentials were supplied, or the credentials were unavailable "
+                     "or inaccessible")
+            return f"Major (458752): {major}, Minor ({self.min_code}): {_TEXT.get(self.name, self.name)}"
         return f"Major (851968): Unspecified GSS failure.  Minor ({self.min_code}): {_TEXT.get(self.name, self.name)}"
 
 
@@ -106,6 +113,18 @@ class OID:
 
 
 MechType = types.SimpleNamespace(kerberos=OID("1.2.840.113554.1.2.2"))
+_KRB5 = MechType.kerberos.dotted
+_SPNEGO = "1.3.6.1.5.5.2"
+# What a credential covers when the caller names no mechanisms. Credentials
+# loaded from a keytab or a cache cover every mechanism (SPNEGO included);
+# gss_acquire_cred_with_password covers only MIT's first mechanism, krb5.
+_ALL_MECHS = frozenset({_KRB5, _SPNEGO})
+
+
+def _dotted(mechs, default):
+    if not mechs:
+        return default
+    return frozenset(getattr(m, "dotted", str(m)) for m in mechs)
 NameType = types.SimpleNamespace(
     kerberos_principal="kerberos_principal", enterprise_principal="enterprise_principal",
     hostbased_service="hostbased_service", user="user",
@@ -132,8 +151,10 @@ def _canonical_user(realm: dict, name: str):
 
 
 class _RawCred:
-    def __init__(self, client: str, expires: float, impersonator: str | None = None):
+    def __init__(self, client: str, expires: float, impersonator: str | None = None,
+                 mechs: frozenset = _ALL_MECHS):
         self.client, self.expires, self.impersonator = client, expires, impersonator
+        self.mechs = mechs
 
 
 def _lifetime(realm: dict) -> float:
@@ -207,7 +228,9 @@ def _acquire_cred_with_password(name, password, lifetime=None, mechs=None, usage
             record["bad_password_count"] = 0
             _save(realm)
         life = _lifetime(realm)
-        return types.SimpleNamespace(creds=_RawCred(principal, time.time() + life), mechs=None, lifetime=int(life))
+        covered = _dotted(mechs, frozenset({_KRB5}))
+        return types.SimpleNamespace(creds=_RawCred(principal, time.time() + life, mechs=covered),
+                                     mechs=covered, lifetime=int(life))
 
 
 def _acquire_cred_impersonate_name(impersonator, name, lifetime=None, mechs=None, usage="initiate"):
@@ -265,6 +288,10 @@ class SecurityContext:
         service, _, host = str(self.name).partition("@")
         spn = f"{service}/{host}"
         error = None
+        if getattr(self.mech, "dotted", None) == _SPNEGO and _SPNEGO not in raw_cred.mechs:
+            # MIT's SPNEGO finds nothing to negotiate with a credential that
+            # was acquired for krb5 alone; no ticket is requested.
+            raise _GSSError("SPNEGO_NO_MECHS")
         if raw_cred.expires <= time.time():
             error = "TKT_EXPIRED"
         elif spn.casefold() not in (s.casefold() for s in realm.get("services") or []):
