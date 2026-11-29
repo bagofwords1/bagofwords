@@ -3,6 +3,8 @@
 ## Version 0.0.641 (November 29, 2026)
 - Added a Siemens Teamcenter connector for parts, BOMs, where-used, engineering changes and attached documents, with Teamcenter SSO sign-in (#1933) — Enterprise
 - Added an "Allow personal API keys" organization setting; off blocks members from creating keys and stops their existing ones on the API and MCP (#1964) — Settings → AI settings → Workspace, on by default
+- Changed saved queries to one Run button; only agent managers and admins update the result everyone sees, other runs are your own (#1966)
+- Fixed readers getting a permission error when running a saved query with its parameter fields empty (#1966)
 - Fixed date range query parameters showing `[object Object]`; they now have from and to date inputs (#1963)
 
 ## Version 0.0.640 (November 29, 2026)

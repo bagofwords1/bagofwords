@@ -227,8 +227,11 @@ def test_approved_entity_stays_refreshable_and_editable_by_authority(
     test_client, approved_member_entity,
 ):
     e = approved_member_entity
-    # A plain refresh (no definition change) by the owner is still allowed.
-    assert test_client.post(f"/api/entities/{e['id']}/run", json={}, headers=e["member_h"]).status_code == 200
+    # A plain Run (no definition change) by the owner is still allowed - as
+    # their own run: only agent managers and admins write the shared result.
+    run = test_client.post(f"/api/entities/{e['id']}/run", json={}, headers=e["member_h"])
+    assert run.status_code == 200, run.text
+    assert run.json()["run_scope"] == "personal"
     # An admin may still edit through run.
     r = test_client.post(f"/api/entities/{e['id']}/run", json={"title": "Admin edit"}, headers=e["admin_h"])
     assert r.status_code == 200, r.text

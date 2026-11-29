@@ -102,15 +102,29 @@
           </button>
 
 
-          <button class="text-2xs px-2 py-0.5 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800" :class="{ 'ms-auto': !canCreateEntities && !isOwner && !canSuggest && !canWithdraw && !canApprove }" @click="refreshEntity" :disabled="refreshing">
-            <span v-if="refreshing">{{ $t('queries.detail.refreshingInProgress') }}</span>
-            <span v-else>{{ $t('queries.detail.refreshAction') }}</span>
+          <!-- One Run for every query. With editable parameters it lives in
+               the parameter bar; otherwise here. Whether it refreshes the
+               shared result or only the caller's is decided by the server
+               (defaults + permission) and shown in the scope note. -->
+          <button
+            v-if="!editableParamSpecs.length"
+            class="text-2xs px-2 py-0.5 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 flex items-center gap-1"
+            :class="{ 'ms-auto': !canCreateEntities && !isOwner && !canSuggest && !canWithdraw && !canApprove }"
+            :disabled="refreshing"
+            data-testid="entity-run"
+            @click="refreshEntity"
+          >
+            <Icon name="heroicons-play" class="w-3 h-3" />{{ refreshing ? $t('queries.detail.paramsRunning') : $t('queries.detail.paramsRun') }}
           </button>
+          <span v-if="lastRunScope && !editableParamSpecs.length" class="text-2xs text-ink-muted" data-testid="entity-run-scope">
+            {{ lastRunScope === 'shared' ? $t('queries.detail.runScopeShared') : $t('queries.detail.runScopePersonal') }}
+          </span>
         </div>
 
-        <!-- Parameter bar: run the SAVED code with values as the viewer. The
-             result is a per-user slice (cached server-side); the shared
-             snapshot only changes through Refresh Data / the editor. -->
+        <!-- Parameter bar: run the SAVED code with these values. Values that
+             differ from the defaults give the caller their own result (cached
+             server-side); with the defaults it is a plain Run, which refreshes
+             the shared result when the caller may. -->
         <div
           v-if="paramSpecs.length"
           class="mt-3 flex flex-wrap items-center gap-2 text-xs border border-gray-100 dark:border-gray-800 rounded bg-white dark:bg-gray-900 px-3 py-2"
@@ -175,6 +189,9 @@
           </button>
           <span v-if="detail?.applied_params" class="text-2xs text-ink-muted" data-testid="entity-applied">
             {{ $t('queries.detail.paramsRanWith', { values: formatAppliedParams(detail.applied_params) }) }}
+          </span>
+          <span v-if="lastRunScope && editableParamSpecs.length" class="text-2xs text-ink-muted" data-testid="entity-run-scope">
+            {{ lastRunScope === 'shared' ? $t('queries.detail.runScopeShared') : $t('queries.detail.runScopePersonal') }}
           </span>
           <span v-if="paramRunError" class="text-2xs text-red-500" data-testid="entity-param-error">{{ paramRunError }}</span>
         </div>
@@ -304,7 +321,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch, provide, defineAsyncComponent } from 'vue'
 import { useMyFetch } from '~/composables/useMyFetch'
-import { dateInputValue, withDateRangeBound, dateRangeRunValue, dateRangeReversed } from '~/composables/useQueryParams'
+import { dateInputValue, withDateRangeBound, dateRangeRunValue, dateRangeReversed, dateRangeToSend } from '~/composables/useQueryParams'
 import { useCan } from '~/composables/usePermissions'
 import { useAuth } from '#imports'
 import RenderVisual from '~/components/RenderVisual.vue'
@@ -574,13 +591,21 @@ watch(() => props.entityId, () => {
   paramValues.value = {}
   paramOptions.value = {}
   paramRunError.value = null
+  lastRunScope.value = null
   load()
 })
+
+// Where the last Run's result went: 'shared' (everyone sees it) or
+// 'personal' (only the caller). Null until a Run in this view.
+const lastRunScope = ref<'shared' | 'personal' | null>(null)
 
 // Every workflow action returns the updated entity; funnel them through one
 // place so the host is told exactly once, with the row it should now show.
 function applyDetail(v: any) {
   detail.value = v
+  // Every action that swaps the shown rows clears the run note; the Run
+  // handlers set it again right after, from the response.
+  lastRunScope.value = null
   emit('changed', v)
 }
 
@@ -607,6 +632,23 @@ const paramValues = ref<Record<string, any>>({})
 const paramOptions = ref<Record<string, Array<{ value: any; label: string }>>>({})
 const paramRunLoading = ref(false)
 const paramRunError = ref<string | null>(null)
+
+function normalizeParamValue(spec: any, v: any): any {
+  if (v === undefined || v === '') return null
+  if (spec.type === 'list' && typeof v === 'string') {
+    const items = v.split(',').map((x: string) => x.trim()).filter(Boolean)
+    return items.length ? items : null
+  }
+  return v
+}
+
+function isDefaultValue(spec: any, v: any): boolean {
+  if (v === null) return true // empty input runs with the default
+  const d = normalizeParamValue(spec, spec.default ?? null)
+  // A text input always yields a string: "2021" is the default 2021.
+  if (d !== null && typeof d !== 'object' && typeof v !== 'object') return String(v).trim() === String(d)
+  return JSON.stringify(v) === JSON.stringify(d)
+}
 
 function formatAppliedParams(applied: Record<string, any>): string {
   return Object.entries(applied || {})
@@ -650,31 +692,32 @@ async function runWithParams() {
   paramRunLoading.value = true
   paramRunError.value = null
   try {
+    // Only values that differ from the defaults are sent (list-typed params
+    // submit arrays; the input takes comma-separated text).
     const params: Record<string, any> = {}
     for (const s of editableParamSpecs.value) {
-      let v = paramValues.value[s.name]
       // date_range: the set bounds; cleared over a default = an explicit null
-      // (All) — omitting it would bring the default back
+      // (All) — omitting it would bring the default back. Bounds equal to the
+      // default are a default like any other, so the Run stays a plain Run.
       if (s.type === 'date_range') {
-        if (dateRangeReversed(v)) { paramRunError.value = t('queries.detail.errDateRangeReversed'); return }
-        const rv = dateRangeRunValue(s, v)
-        if (rv !== undefined) params[s.name] = rv
+        const raw = paramValues.value[s.name]
+        if (dateRangeReversed(raw)) { paramRunError.value = t('queries.detail.errDateRangeReversed'); return }
+        const rv = dateRangeRunValue(s, raw)
+        if (rv === undefined) continue
+        if (rv !== null && JSON.stringify(rv) === JSON.stringify(dateRangeToSend(s.default))) continue
+        params[s.name] = rv
         continue
       }
-      if (v === undefined || v === '' || v === null) continue
-      // list-typed params submit arrays; the input takes comma-separated text
-      if (s.type === 'list' && typeof v === 'string') {
-        const items = v.split(',').map((x: string) => x.trim()).filter(Boolean)
-        if (!items.length) continue
-        v = items
-      }
+      const v = normalizeParamValue(s, paramValues.value[s.name])
+      if (isDefaultValue(s, v)) continue
       params[s.name] = v
     }
-    // No values at all → the shared-snapshot refresh path.
+    // All defaults → a plain Run (shared refresh when the caller may).
     if (!Object.keys(params).length) { await refreshEntity(); return }
     const { data, error } = await useMyFetch(`/api/entities/${id.value}/run`, { method: 'POST', body: { params } })
     if (error.value) throw error.value
     applyDetail(data.value as any)
+    lastRunScope.value = (data.value as any)?.run_scope || 'personal'
   } catch (e: any) {
     // A refused run (guard, quota, rate limit) says why; show that reason.
     paramRunError.value = getErrorMessage(e, t('queries.detail.errRunParams'))
@@ -691,6 +734,7 @@ async function refreshEntity() {
     const { data, error } = await useMyFetch(`/api/entities/${id.value}/run`, { method: 'POST', body: {} })
     if (error.value) throw error.value
     applyDetail(data.value as any)
+    lastRunScope.value = (data.value as any)?.run_scope || null
   } catch (e: any) {
     toast.add({ title: t('queries.detail.toastErrorTitle'), description: getErrorMessage(e, t('queries.detail.errRunParams')), color: 'red' })
   } finally {
