@@ -79,7 +79,7 @@ await shot(page, 'settings-sub-agents-section', 'org settings: the Sub-agents se
 const settingsBefore = await api('/api/organization/settings');
 const cfg = settingsBefore.body?.config || {};
 const patch = {};
-for (const [k, v] of Object.entries({ enable_sub_agents: true, sub_agent_posture: 'proactive', sub_agent_allow_create_data: true, sub_agent_concurrency: 3, sub_agent_max_steps: 40 })) {
+for (const [k, v] of Object.entries({ enable_sub_agents: true, sub_agent_posture: 'proactive', sub_agent_concurrency: 3, sub_agent_max_steps: 40 })) {
   patch[k] = { ...(cfg[k] || {}), value: v };
 }
 const upd = await api('/api/organization/settings', { method: 'PUT', body: JSON.stringify({ config: patch }) });

@@ -9749,7 +9749,7 @@ class AgentV2:
             return
         limits = sub_agent_limits(self.organization_settings)
         profile = get_profile(row.profile)
-        allowed = allowed_tools(profile, allow_create_data=limits["allow_create_data"])
+        allowed = allowed_tools(profile)
         self._sub_agent = {
             "id": str(row.id), "wave_id": str(row.wave_id), "title": row.title, "profile": row.profile,
             "goal": row.goal, "context": row.context, "max_steps": row.max_steps or limits["max_steps"],

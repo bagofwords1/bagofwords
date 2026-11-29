@@ -4420,10 +4420,6 @@
           "name": "Permitir cambiar el modelo de un subagente",
           "description": "Permite que el agente elija otro modelo para un subagente cuando el usuario lo pide o una instrucción lo indica. La elección se valida contra los modelos que el usuario puede usar."
         },
-        "sub_agent_allow_create_data": {
-          "name": "Las subagentes pueden crear consultas",
-          "description": "Permite que los subagentes creen consultas rastreadas (create_data) cuyos ids vuelven como evidencia que el agente puede graficar y citar. Desactivado = subagentes solo de investigación."
-        },
         "enable_sandbox_web_fetch": {
           "name": "Descarga web en el código",
           "description": "Da al código generado un cliente `http` que descarga URL públicas en bloque. El código lee las páginas, no el modelo, así que extraer muchas páginas no consume tokens adicionales. Es independiente de Descarga web, que permite al propio agente leer una página."

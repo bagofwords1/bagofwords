@@ -17,9 +17,8 @@ BROWSER_TOOLS = {"browser_navigate", "browser_snapshot", "browser_act", "browser
 
 
 @pytest.mark.parametrize("profile", list(PROFILES.values()), ids=list(PROFILES))
-@pytest.mark.parametrize("allow_create_data", [False, True])
-def test_every_profile_offers_browser_tools(profile, allow_create_data):
-    assert BROWSER_TOOLS <= allowed_tools(profile, allow_create_data=allow_create_data)
+def test_every_profile_offers_browser_tools(profile):
+    assert BROWSER_TOOLS <= allowed_tools(profile)
 
 
 def _obj():
