@@ -45,6 +45,7 @@ async def get_frontend_settings(db: AsyncSession = Depends(get_async_db)):
         "ldap": {"enabled": settings.bow_config.ldap.enabled},
         # Whether Settings → System logs is offered at all (instance admins only).
         "system_logs": {"enabled": settings.bow_config.system_logs.enabled},
+        # Whether agent sandboxes exist for this deployment at all (Settings → Sandbox).
         "oidc_providers": [
             {
                 "name": p.name,

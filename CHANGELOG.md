@@ -1,12 +1,15 @@
 # Release Notes
 
 ## Version 0.0.641 (November 29, 2026)
+- Added agent sandboxes: containers on your own Linux servers where a report's agent runs code and saves the files it writes to the report (#1968) — off until an admin turns it on in Settings → Sandbox
 - Added a Siemens Teamcenter connector for parts, BOMs, where-used, engineering changes and attached documents, with Teamcenter SSO sign-in (#1933) — Enterprise
 - Added an "Allow personal API keys" organization setting; off blocks members from creating keys and stops their existing ones on the API and MCP (#1964) — Settings → AI settings → Workspace, on by default
 - Changed saved queries to one Run button; only agent managers and admins update the result everyone sees, other runs are your own (#1966)
 - Changed a running saved query to show a spinner on Run and dim the previous result under a "Running…" badge (#1967)
 - Changed sub-agent cards in chat to always show their status line, stay open while running and collapse to a summary when done (#1969)
+- Changed sub-agents so both Investigate and Validate runs can save tracked queries, write CSVs and submit list rows; the separate setting is removed (#1971)
 - Fixed readers getting a permission error when running a saved query with its parameter fields empty (#1966)
+- Fixed chats on an agent folder having no Agent List tools, so the agent could not save rows to those agents' lists (#1972)
 - Fixed date range query parameters showing `[object Object]`; they now have from and to date inputs (#1963)
 
 ## Version 0.0.640 (November 29, 2026)

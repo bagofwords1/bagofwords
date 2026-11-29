@@ -130,6 +130,7 @@ from app.routes import (
     agent_lists,
     changelog,
     app_log,
+    sandbox,
 )
 from app.routes.oidc_auth import router as oidc_auth_router
 from app.ee.routes import router as enterprise_router
@@ -349,6 +350,8 @@ app.include_router(llm.router, prefix="/api")
 app.include_router(git.router, prefix="/api")
 app.include_router(organization_settings.router, prefix="/api")
 app.include_router(app_log.router, prefix="/api")
+# Agent sandboxes (Settings → Sandbox). Every route needs `manage_sandboxes`.
+app.include_router(sandbox.router, prefix="/api")
 app.include_router(branding.router, prefix="/api")
 app.include_router(metadata_resource.router, prefix="/api")
 app.include_router(bow_settings.router, prefix="/api")
@@ -1090,6 +1093,15 @@ async def startup_event():
             logger.info("Started Slack Socket Mode listener")
         except Exception as e:
             logger.error(f"Failed to start Slack Socket Mode listener: {e}")
+
+    # Agent sandboxes: lifecycle, compute health and reconcile jobs. They find
+    # nothing to do in an organization that has no computes.
+    if is_scheduler_leader:
+        try:
+            from app.services.sandbox.jobs import register_sandbox_jobs
+            register_sandbox_jobs(scheduler)
+        except Exception as e:
+            logger.error(f"Failed to register agent sandbox jobs: {e}")
 
     # Load the license key stored in the database (Settings → License), which
     # overrides BOW_LICENSE_KEY, before anything reads the license status.
