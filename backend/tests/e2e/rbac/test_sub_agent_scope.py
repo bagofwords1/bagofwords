@@ -199,6 +199,10 @@ def test_child_runs_on_exactly_the_agents_it_was_given(scope_env, monkeypatch, m
     assert run["status"] == "finished", run
     assert prompts, "the child never planned"
     assert set().union(*(_seen(p, env) for p in prompts)) == want
+    # It follows the rules of the folders its agents live in, and no others.
+    shown = "\n".join(prompts)
+    assert env["rules"]["leaf"] in shown and env["rules"]["side"] in shown
+    assert env["rules"]["mid"] not in shown
 
 
 @pytest.mark.e2e
