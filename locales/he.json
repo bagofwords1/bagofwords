@@ -2700,6 +2700,8 @@
     "delegate": {
       "label": "סוכן משנה",
       "refused": "לא הופעלה",
+      "scopeFolders": "תיקיות: {list}",
+      "scopeAgents": "סוכנים: {list}",
       "stop": "עצירה",
       "stopping": "עוצר…",
       "steps": "צעדים",

@@ -38,8 +38,16 @@ class DelegateInput(BaseModel):
         "per-source extraction fan-outs (one child per document, all saving into the same list)."
     ))
     agent_ids: Optional[List[str]] = Field(None, description=(
-        "Narrow the child to these agent (data source) ids from <agents>/<available_agents>. "
-        "Default: every agent this conversation has. One source per hypothesis keeps a child focused."
+        "Narrow the child to these agents, by id (or exact name) from <agents>/<available_agents>. "
+        "A hard limit: the child sees and queries ONLY these. Default: every agent this conversation "
+        "has. One source per hypothesis keeps a child focused."
+    ))
+    folders: Optional[List[str]] = Field(None, description=(
+        "Narrow the child to agent folders: each entry is a folder path exactly as an agent's "
+        "folder_path shows it (e.g. 'Marketing / Acquisition') or a folder id. The child gets every "
+        "agent in that folder and its subfolders, and that folder's knowledge (rules, files) — "
+        "use one child per subfolder to split work by team or domain. Combine with agent_ids to "
+        "narrow further. A folder outside this conversation's scope is refused."
     ))
     model: Optional[str] = Field(None, description=(
         "Override the child's model as '<provider>/<model_id>', a model id, or a model's display name "
@@ -50,10 +58,13 @@ class DelegateInput(BaseModel):
         "Lower the child's planner-step budget below the organization ceiling. Leave unset normally."
     ))
 
-    @field_validator("agent_ids", "model", "max_steps", "context", mode="before")
+    @field_validator("agent_ids", "folders", "model", "max_steps", "context", mode="before")
     @classmethod
     def _blank(cls, v):
-        return _null_if_blank(v)
+        v = _null_if_blank(v)
+        if isinstance(v, list):
+            v = [str(x).strip() for x in v if str(x).strip()] or None
+        return v
 
 
 class DelegateOutput(BaseModel):
@@ -63,6 +74,7 @@ class DelegateOutput(BaseModel):
     title: str = ""
     profile: str = "investigate"
     agents: List[Dict[str, Any]] = []
+    folders: List[Dict[str, Any]] = []
     model: Optional[str] = None
     refused: Optional[str] = None
 

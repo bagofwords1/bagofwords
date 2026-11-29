@@ -2741,6 +2741,8 @@
     "delegate": {
       "label": "Sub-agent",
       "refused": "Not started",
+      "scopeFolders": "Folders: {list}",
+      "scopeAgents": "Agents: {list}",
       "stop": "Stop",
       "stopping": "Stopping…",
       "steps": "steps",

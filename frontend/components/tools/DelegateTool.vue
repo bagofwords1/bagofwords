@@ -28,6 +28,9 @@
     <!-- Body -->
     <div v-if="toolHeaderExpanded && canExpand" class="ms-5 mt-1.5 space-y-2 text-chat-2 text-gray-600 dark:text-gray-400">
 
+      <!-- Scope: only when the parent narrowed the child -->
+      <p v-if="scopeLabel" class="text-chat-3 text-ink-muted" dir="auto" data-testid="delegate-scope"><Icon :name="scopeIsFolders ? 'heroicons-folder' : 'heroicons-circle-stack'" class="w-3 h-3 inline-block align-[-2px] me-1" /><bdi>{{ scopeLabel }}</bdi></p>
+
       <!-- Live: latest tool calls -->
       <ul v-if="isLive && calls.length" class="space-y-0.5" data-testid="delegate-steps">
         <li v-for="(c, i) in calls.slice(-6)" :key="i" class="flex items-center gap-1 text-chat-2">
@@ -139,6 +142,17 @@ const refused = computed<string | null>(() => (rj.value?.status === 'refused' ? 
 const live = computed<any>(() => (subAgentId.value && subAgents?.byId?.value?.[subAgentId.value]) || null)
 const title = computed(() => live.value?.title || rj.value?.title || args.value?.title || t('tools.delegate.label'))
 const goal = computed(() => live.value?.goal || detail.value?.goal || args.value?.goal || '')
+// What the child may reach, when the parent narrowed it: its folders first
+// (they carry the folder knowledge too), else the agents it was given.
+const scopeFolders = computed<string[]>(() => (rj.value?.folders || []).map((f: any) => f?.path || f?.id).filter(Boolean))
+const scopeIsFolders = computed(() => scopeFolders.value.length > 0)
+const scopeLabel = computed<string>(() => {
+  const folders = scopeFolders.value
+  if (folders.length) return t('tools.delegate.scopeFolders', { list: folders.join(', ') })
+  if (!(args.value?.agent_ids || []).length) return ''
+  const agents = (rj.value?.agents || []).map((a: any) => a?.name || a?.id).filter(Boolean)
+  return agents.length ? t('tools.delegate.scopeAgents', { list: agents.join(', ') }) : ''
+})
 const status = computed<string>(() => {
   if (refused.value) return 'refused'
   return detail.value?.status || live.value?.status || rj.value?.status || (props.toolExecution?.status === 'in_progress' ? 'running' : 'running')
