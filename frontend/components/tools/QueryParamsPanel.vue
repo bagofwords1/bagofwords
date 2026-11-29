@@ -25,7 +25,7 @@
         <button class="text-xs text-red-500 hover:text-red-700" data-testid="param-delete" @click="specs.splice(idx, 1)">Remove</button>
       </div>
       <div class="flex items-center gap-1.5">
-        <select v-model="spec.type" class="px-1.5 py-1 text-xs border rounded" data-testid="param-type">
+        <select v-model="spec.type" class="px-1.5 py-1 text-xs border rounded" data-testid="param-type" @change="dropMisfitValues(spec)">
           <option v-for="t in PARAM_TYPES" :key="t" :value="t">{{ t }}</option>
         </select>
         <select v-model="spec.source" class="flex-1 min-w-0 px-1.5 py-1 text-xs border rounded" data-testid="param-source">
@@ -114,7 +114,10 @@
           <input type="date" :value="dateInputValue(testValues[spec.name]?.to)" class="flex-1 min-w-0 px-2 py-1 text-xs border rounded" :data-testid="`param-value-${spec.name}-to`"
             @input="testValues[spec.name] = withDateRangeBound(testValues[spec.name], 'to', ($event.target as HTMLInputElement).value)" />
         </div>
-        <input v-else v-model="testValues[spec.name]" :placeholder="testValuePlaceholder(code, spec)"
+        <!-- the date inputs have no placeholder: say what empty resolves to -->
+        <div v-if="spec.type === 'date_range' && !dateRangeToSend(testValues[spec.name])"
+          class="w-full text-2xs text-ink-muted" :data-testid="`param-value-${spec.name}-hint`">{{ rangeTestHint(spec) }}</div>
+        <input v-if="spec.type !== 'date_range'" v-model="testValues[spec.name]" :placeholder="testValuePlaceholder(code, spec)"
           class="flex-1 min-w-0 px-2 py-1 text-xs border rounded" :data-testid="`param-value-${spec.name}`" />
       </div>
       <button class="px-3 py-1.5 text-xs rounded border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 flex items-center" :disabled="running" data-testid="param-preview-run" @click="$emit('run')">
@@ -145,7 +148,7 @@
 import { computed } from 'vue'
 import {
   PARAM_TYPES, newParamSpec, editableParamSpecs, parseParamOptions, testValuePlaceholder,
-  dateInputValue, withDateRangeBound, dateRangeToSend,
+  dateInputValue, withDateRangeBound, dateRangeToSend, valueFitsParamType,
   type ParamSpecDraft,
 } from '~/composables/useQueryParams'
 
@@ -177,6 +180,19 @@ const props = withDefaults(defineProps<{
 defineEmits<{ (e: 'run'): void; (e: 'save'): void }>()
 
 const editable = computed(() => editableParamSpecs(props.specs))
+
+// A default/test value typed for the old type can't be shown by the new
+// type's control (a text default hides behind empty date inputs; a range
+// shows as "[object Object]") yet would still be saved/sent: drop it.
+function dropMisfitValues(spec: ParamSpecDraft) {
+  if (!valueFitsParamType(spec.type, spec.default)) spec.default = null
+  if (spec.name && !valueFitsParamType(spec.type, props.testValues[spec.name])) delete props.testValues[spec.name]
+}
+
+function rangeTestHint(spec: ParamSpecDraft): string {
+  const p = testValuePlaceholder(props.code, spec)
+  return p.startsWith('empty') ? p : `empty = ${p}`
+}
 
 function columnsOf(qid: string | null | undefined): string[] {
   if (!qid) return []

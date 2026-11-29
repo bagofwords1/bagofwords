@@ -6179,6 +6179,9 @@
       "paramAll": "Todos",
       "paramListPlaceholder": "a, b, … (vacío = Todos)",
       "errRunParams": "La ejecución falló",
+      "errDateRangeReversed": "\"desde\" no puede ser posterior a \"hasta\"",
+      "paramRangeFrom": "{name} desde",
+      "paramRangeTo": "{name} hasta",
       "paramsCached": "desde la caché"
     }
   },
