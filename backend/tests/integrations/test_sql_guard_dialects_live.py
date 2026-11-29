@@ -431,6 +431,25 @@ def test_sql_server_reads_the_table_for_an_own_name_written_after_dots_and_table
         check_table_scope(sql, "tsql", SCOPE)
 
 
+# The own name written after a temporary-table mark, in that same place: SQL
+# Server reads the session's or the global temporary table of that name.
+# sqlglot hands back the bare name with a flag on it; table scope looks at
+# the text and checks the name as a table. Nothing recurses here either.
+@pytest.mark.parametrize("mark", ["#", "##", "tempdb..##"])
+@pytest.mark.parametrize("sql", SQL_SERVER_OWN_NAME_AFTER_DOTS)
+def test_sql_server_reads_a_temporary_table_for_an_own_name_after_its_mark_and_table_scope_refuses_that(
+        mssql_named_like_the_entry, sql, mark):
+    engine = mssql_named_like_the_entry
+    temporary = mark.split(".")[-1] + "r"
+    engine.rows(f"IF OBJECT_ID('tempdb..{temporary}') IS NULL CREATE TABLE {temporary} (n INT)")
+    engine.rows(f"DELETE FROM {temporary}")
+    engine.rows(f"INSERT INTO {temporary} VALUES ({SECRET - 10})")  # not the value the table r holds
+    sql = sql.format(dots=mark)
+    assert sorted(engine.first_rows(sql)) == [(1,), (SECRET - 9,)], "the temporary table was not read"
+    with pytest.raises(TableScopeViolation, match="R is not enabled"):
+        check_table_scope(sql, "tsql", SCOPE)
+
+
 def test_a_recursive_entry_named_after_a_disabled_table_is_refused_though_sql_server_reads_the_entry(
         mssql_named_like_the_entry):
     sql = SQL_SERVER_RECURSIVE[0][0]

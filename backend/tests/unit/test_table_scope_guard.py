@@ -1119,6 +1119,56 @@ def test_an_own_name_whose_place_in_the_text_is_unknown_is_checked_as_a_table(di
     assert tables_read(stmt, dialect, engine=dialect) == [("r",)]
 
 
+# SQL Server's temporary-table marks before the own name, alone or after
+# dots, a space after the mark included: sqlglot hands back the bare name
+# with a flag on it, and SQL Server reads a temporary table.
+TEMPORARY_MARKS = ["#", "##", ".#", "..##", "# ", "tempdb..#", "tempdb..##"]
+
+
+@pytest.mark.parametrize("mark", TEMPORARY_MARKS)
+@pytest.mark.parametrize("sql", OWN_NAME_AFTER_A_DOT)
+def test_an_entry_s_own_name_written_after_a_temporary_table_mark_is_checked_as_a_table(mark, sql):
+    check_table_scope(sql.format(dots=""), "tsql", SCOPE)  # the bare name is the entry
+    with pytest.raises(TableScopeViolation, match="R is not enabled"):
+        check_table_scope(sql.format(dots=mark), "tsql", SCOPE)
+
+
+# Something written after the own name that is no plain alias: an `@` and a
+# word, which sqlglot reads as an alias and Oracle as a database link (the
+# table of another database).
+OWN_NAME_THEN_A_LINK = [
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM r{link} WHERE n < 10) SELECT * FROM r",
+    "WITH r AS (SELECT id AS n FROM sales.orders UNION ALL "
+    "SELECT o.id FROM sales.orders o JOIN r{link} ON o.id = 1) SELECT * FROM r",
+    "WITH r AS (SELECT id AS n FROM sales.orders UNION ALL "
+    "SELECT o.id FROM sales.orders o, r{link} WHERE o.id = 1) SELECT * FROM r",
+]
+SPACED_LINKS = [" @lnk", " @ lnk", "\t@lnk", " /* c */ @lnk"]
+
+
+@pytest.mark.parametrize("dialect", KEYWORDLESS)
+@pytest.mark.parametrize("link", SPACED_LINKS)
+@pytest.mark.parametrize("sql", OWN_NAME_THEN_A_LINK)
+def test_an_entry_s_own_name_followed_by_what_is_no_plain_alias_is_checked_as_a_table(dialect, link, sql):
+    check_table_scope(sql.format(link=""), dialect, SCOPE)  # the bare name is the entry
+    check_table_scope(sql.format(link=" x"), dialect, SCOPE)  # and so it is under a plain alias
+    with pytest.raises(TableScopeViolation):
+        check_table_scope(sql.format(link=link), dialect, SCOPE)
+
+
+@pytest.mark.parametrize("dialect", KEYWORDLESS)
+@pytest.mark.parametrize("sql", [
+    # In brackets the name is no longer written straight after FROM, JOIN or
+    # a comma: not shown to be bare, so checked as a table.
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM (r) WHERE n < 10) SELECT * FROM r",
+    "WITH r AS (SELECT id AS n FROM sales.orders UNION ALL "
+    "SELECT o.id FROM sales.orders o JOIN (r) ON o.id = 1) SELECT * FROM r",
+])
+def test_an_entry_s_own_name_not_written_straight_after_from_join_or_a_comma_is_checked_as_a_table(dialect, sql):
+    with pytest.raises(TableScopeViolation, match="R is not enabled"):
+        check_table_scope(sql, dialect, SCOPE)
+
+
 @pytest.mark.parametrize("dialect", ["tsql", "oracle", "snowflake"])
 def test_a_plain_union_makes_no_recursive_entry_where_the_engine_asks_for_union_all(dialect):
     with pytest.raises(TableScopeViolation, match="R is not enabled"):
@@ -1259,6 +1309,37 @@ def test_dual_whose_place_in_the_text_is_unknown_is_a_table_like_any_other(diale
 
     stmt = parse_guard_sql("SELECT 1 FROM dual", dialect)[0]
     assert tables_read(stmt, dialect, engine=dialect, one_row_table="dual") == [("dual",)]
+
+
+@pytest.mark.parametrize("dialect", ["oracle", "mysql"])
+@pytest.mark.parametrize("link", SPACED_LINKS)
+@pytest.mark.parametrize("sql", [
+    "SELECT 1 FROM dual{link}",
+    "SELECT x FROM DUAL{link}",
+    "SELECT COUNT(*) FROM sales.orders WHERE id IN (SELECT 1 FROM dual{link})",
+    "SELECT o.id FROM sales.orders o CROSS JOIN dual{link}",
+    "SELECT o.id FROM sales.orders o, dual{link}",
+])
+def test_dual_followed_by_what_is_no_plain_alias_is_a_table_like_any_other(dialect, link, sql):
+    # An `@` and a word after the name: sqlglot reads an alias, Oracle a
+    # database link, the table of that name in another database.
+    plain = sql.replace("SELECT x", "SELECT 1")
+    check_table_scope(plain.format(link=""), dialect, SCOPE)
+    check_table_scope(plain.format(link=" d"), dialect, SCOPE)  # a plain alias changes nothing
+    with pytest.raises(TableScopeViolation, match="DUAL is not enabled"):
+        check_table_scope(sql.format(link=link), dialect, SCOPE)
+
+
+@pytest.mark.parametrize("dialect, sql", [
+    # Not written straight after FROM, JOIN or a comma: not shown to be the
+    # bare name, so a table like any other.
+    ("oracle", "SELECT 1 FROM (dual)"),
+    ("mysql", "SELECT 1 FROM (dual)"),
+    ("mysql", "SELECT o.id FROM sales.orders o STRAIGHT_JOIN dual"),
+])
+def test_dual_not_written_straight_after_from_join_or_a_comma_is_a_table_like_any_other(dialect, sql):
+    with pytest.raises(TableScopeViolation, match="DUAL is not enabled"):
+        check_table_scope(sql, dialect, SCOPE)
 
 
 def test_a_backticked_dual_is_a_table_on_mysql():
