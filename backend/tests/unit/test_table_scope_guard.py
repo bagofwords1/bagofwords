@@ -8,9 +8,9 @@ string-to-table functions, text the parser cannot read) is refused too. Active
 tables keep working in every supported dialect, and clients without a scope or
 without a SQL dialect are not checked.
 
-Born from a report where an agent queried LAKEHOUSE.GOLD.GL_KNO2_* views that
-were turned off for it: the selection only hid them from the schema, and the
-connection's credentials could read them.
+Born from a report where an agent queried views that were turned off for it:
+the selection only hid them from the schema, and the connection's credentials
+could read them.
 """
 
 import sqlite3
@@ -1198,9 +1198,11 @@ def test_a_bare_name_under_an_entry_named_with_a_temporary_table_mark_is_checked
 @pytest.mark.parametrize("dialect", [d for d in KEYWORDLESS if d != "tsql"])
 @pytest.mark.parametrize("mark", ENTRY_MARKS)
 @pytest.mark.parametrize("sql", ENTRY_UNDER_A_MARK)
-def test_an_entry_named_with_such_a_mark_is_refused_on_the_engines_that_have_no_such_mark(dialect, mark, sql):
+def test_a_query_whose_entry_is_named_with_such_a_mark_cannot_be_read_where_no_engine_has_the_mark(dialect, mark, sql):
+    # Nothing of the entry is looked at here: the mark is not part of these
+    # dialects, so the text is not read at all and is refused as a whole.
     check_table_scope(sql.format(entry="r"), dialect, SCOPE)  # under its bare name it is the entry
-    with pytest.raises(TableScopeViolation):
+    with pytest.raises(TableScopeViolation, match="Could not verify which tables this query reads"):
         check_table_scope(sql.format(entry=mark + "r"), dialect, SCOPE)
 
 
@@ -1291,17 +1293,24 @@ def test_an_entry_s_bare_own_name_stays_the_entry_whatever_part_of_its_branch_fo
     check_table_scope(sql, dialect, SCOPE)
 
 
-# A word written between FROM, JOIN or the comma and the own name: the name
-# is not written straight after them, so it is not shown to be bare.
-WORDS_BEFORE_A_NAME = ["ONLY ", "LATERAL ", "TABLE "]
+# A word written between FROM, JOIN or the comma and the own name. None of
+# these dialects reads the word as a mark on the name, so the own name is
+# never reached as a bare one: the word is read as the table (the own name as
+# its alias), a LATERAL source is refused as one, or the text is not read at
+# all. Each is refused for that reason, whatever the entry is.
+WORDS_BEFORE_A_NAME = {
+    "ONLY ": "ONLY is not enabled|Could not verify which tables this query reads",
+    "TABLE ": "TABLE is not enabled|Could not verify which tables this query reads",
+    "LATERAL ": r"'LATERAL r( AS x)?' is not allowed as a query source",
+}
 
 
 @pytest.mark.parametrize("dialect", KEYWORDLESS)
 @pytest.mark.parametrize("word", WORDS_BEFORE_A_NAME)
 @pytest.mark.parametrize("sql", OWN_NAME_AFTER_A_DOT)
-def test_an_entry_s_own_name_written_after_another_word_is_checked_as_a_table(dialect, word, sql):
+def test_a_word_between_from_and_an_entry_s_own_name_is_refused_as_what_the_word_makes_of_it(dialect, word, sql):
     check_table_scope(sql.format(dots=""), dialect, SCOPE)  # the bare name is the entry
-    with pytest.raises(TableScopeViolation):
+    with pytest.raises(TableScopeViolation, match=WORDS_BEFORE_A_NAME[word]):
         check_table_scope(sql.format(dots=word), dialect, SCOPE)
 
 

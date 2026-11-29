@@ -899,7 +899,7 @@ class _RecordingSource:
 
 
 @pytest.fixture
-def metered_tenant(create_user, login_user, whoami, create_connection, tmp_path):
+def metered_tenant(create_user, login_user, whoami, create_connection, tmp_path, monkeypatch):
     """An organization, its user and one of its connections, each made
     through the API, on a license that meters usage. `queries_charged()` is
     the data queries the user's profile shows as used."""
@@ -908,11 +908,11 @@ def metered_tenant(create_user, login_user, whoami, create_connection, tmp_path)
 
     from app.ee import license as ee_license
 
-    saved = ee_license._cached_license, ee_license._cache_initialized
-    ee_license._cached_license = ee_license.LicenseInfo(
+    # Put back when the test ends, also when the setup below fails.
+    monkeypatch.setattr(ee_license, "_cached_license", ee_license.LicenseInfo(
         licensed=True, tier="enterprise", org_name="tests", features=["usage_limits"],
-        license_id="test-query-concurrency")
-    ee_license._cache_initialized = True
+        license_id="test-query-concurrency"))
+    monkeypatch.setattr(ee_license, "_cache_initialized", True)
 
     user = create_user(email=f"metering_{uuid.uuid4().hex[:8]}@test.com")
     token = login_user(user["email"], user["password"])
@@ -933,7 +933,6 @@ def metered_tenant(create_user, login_user, whoami, create_connection, tmp_path)
     yield SimpleNamespace(org_id=org_id, user_id=profile["id"], connection_id=connection["id"],
                           queries_charged=queries_charged)
     qe.reset_engine()
-    ee_license._cached_license, ee_license._cache_initialized = saved
 
 
 def _run_metered(tenant, scenario) -> None:
