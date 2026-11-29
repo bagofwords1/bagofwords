@@ -233,12 +233,18 @@ async def build_token_identity_status(
     if row is None:
         from app.services.obo_recovery_service import schedule_stored_login_recovery
         schedule_stored_login_recovery(str(user.id), connection)
+    # A connector whose stored credentials cannot read on their own (OneDrive's
+    # /me/drive, a mailbox, an OAuth-client-only Drive) has no service account:
+    # ConnectionService.resolve_credentials ignores the toggle for it, so the
+    # status must too — otherwise the composer shows "Service account" while
+    # every run drops the agent for lacking a sign-in.
     admin_or_owner = await is_admin_or_owner(db, connection, user)
+    can_switch = admin_or_owner and not management_requires_user_auth(connection)
     pref = identity_pref_from_row(row)
     has_token = row_has_token(row)
 
     # Admin/owner explicitly chose the service account → run via system creds.
-    if pref == QUERY_IDENTITY_SERVICE and admin_or_owner:
+    if pref == QUERY_IDENTITY_SERVICE and can_switch:
         return DataSourceUserStatus(
             has_user_credentials=False,
             connection=cached_status,
@@ -262,7 +268,7 @@ async def build_token_identity_status(
             effective_auth="user",
             uses_fallback=False,
             query_identity=QUERY_IDENTITY_SELF,
-            can_switch_identity=admin_or_owner,
+            can_switch_identity=can_switch,
             credentials_id=str(getattr(row, "id", "")) if getattr(row, "id", None) else None,
             last_checked_at=row.last_used_at,
         )
@@ -273,7 +279,7 @@ async def build_token_identity_status(
         connection="offline",
         effective_auth="none",
         query_identity=QUERY_IDENTITY_SELF,
-        can_switch_identity=admin_or_owner,
+        can_switch_identity=can_switch,
     )
 
 

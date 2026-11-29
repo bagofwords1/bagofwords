@@ -617,6 +617,7 @@ _CITED_CALLS = {
     "BusinessObjectsClient": ("result_objects = _split_objects(select or query)",),
     "ConfluenceDcClient": ("def execute_query(",),
     "JiraDcClient": ('self._get("search"', "def execute_query("),
+    "TeamcenterClient": ("OPS: dict[str, tuple[str, ...]] = {", "paths = list(OPS[op])", "def execute_query("),
     "SharepointOnpremListsClient": ("response = self._sessions.get().get(", "def execute_query("),
 }
 

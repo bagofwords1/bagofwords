@@ -38,7 +38,9 @@ class DelegateTool(Tool):
                 "calls in ONE response; they form one wave. After launching, write ONE line to the user "
                 "and END YOUR TURN — results arrive in a later turn as <sub_agent_results>; never wait, "
                 "poll, or redo the work yourself. The user can keep chatting meanwhile. Each child gets "
-                "this conversation's agents (narrow with agent_ids), the schemas and instructions, "
+                "this conversation's agents — narrow it with agent_ids, or with folders (one child per agent "
+                "folder, e.g. per region or team) — a hard limit: it sees and queries only those; then the "
+                "schemas and instructions, "
                 "read-only notes, and NO way to ask the user — an unanswerable goal returns "
                 "'inconclusive'/'blocked' with a named unknown."
             ),
@@ -116,6 +118,15 @@ class DelegateTool(Tool):
         except Exception:
             plan_decision_id = None
 
+        # The agents this run actually executes against (Auto resolves them at
+        # run time, so the report's own attachments can be empty): a child may
+        # be narrowed to any of them, never widened past them.
+        from app.ai.tools.implementations.agent_focus_common import run_scope_agents
+        try:
+            scope_agents = run_scope_agents(runtime_ctx)
+        except Exception:
+            logger.warning("delegate: run scope unavailable; using the report's agents", exc_info=True)
+            scope_agents = list(getattr(report, "data_sources", None) or [])
         try:
             receipt = await sub_agent_service.record_delegation(
                 db, organization=organization, user=user, report=report,
@@ -125,6 +136,7 @@ class DelegateTool(Tool):
                 plan_decision_id=str(plan_decision_id) if plan_decision_id else None,
                 data=data, settings=settings, parent_mode=runtime_ctx.get("mode"),
                 parent_model=runtime_ctx.get("model"), small_model=runtime_ctx.get("small_model"),
+                scope_agents=scope_agents,
             )
         except Exception as e:
             logger.exception("delegate: could not record sub-agent")
@@ -136,7 +148,10 @@ class DelegateTool(Tool):
             obs = {"summary": f"Sub-agent '{data.title}' NOT started: {receipt.get('refused')}", "success": False,
                    "wave_id": receipt.get("wave_id"), "status": "refused"}
         else:
-            agents = ", ".join(a.get("name") or a.get("id") for a in receipt.get("agents") or []) or "all attached agents"
+            agents = ", ".join(a.get("name") or a.get("id") for a in receipt.get("agents") or []) or "all of this conversation's agents"
+            folders = ", ".join(f.get("path") or f.get("id") for f in receipt.get("folders") or [])
+            if folders:
+                agents = f"{agents} (folders: {folders})"
             summary = (
                 f"Started sub-agent '{data.title}' ({receipt['sub_agent_id']}) in wave {receipt['wave_id']} "
                 f"[profile={data.profile}, model={receipt.get('model') or 'default'}, agents={agents}, "

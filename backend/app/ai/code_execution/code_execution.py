@@ -2310,6 +2310,25 @@ class CodeExecutionManager:
         return executor.format_df_for_widget(df=df, max_rows=max_rows)
 
 
+def _printed_from_the_data(stdout: str, queries: List[str], timings: List[dict], excel_files) -> bool:
+    """Whether an attempt that returned no frame still printed an inspection
+    of real data: the code printed something of its own (not just the
+    sandbox's "generate_df returned dict" note) after reading a file or
+    running a query that did not fail. A stub that never touched the source
+    stays a soft failure and is regenerated."""
+    printed = any(
+        line.strip() and not line.startswith("[sandbox]")
+        for line in (stdout or "").splitlines()
+    )
+    if not printed:
+        return False
+    if excel_files:
+        return True
+    return bool(queries) and any(
+        isinstance(t, dict) and not t.get("error") for t in (timings or [])
+    )
+
+
 def code_retries_setting(organization_settings, default: int = 2) -> int:
     """Org-configured codegen attempt count (`limit_code_retries`), clamped 1-10
     so an edited setting can't disable codegen or retry unboundedly."""
@@ -3117,12 +3136,19 @@ class StreamingCodeExecutor:
         loadable_resolver_fn: Optional[Callable] = None,
         params: Optional[Dict] = None,
         param_specs: Optional[List] = None,
+        printed_output_is_result: bool = False,
     ):
         """
         V2: Typed context-based generator. Yields the same event shapes as v1.
 
         `params`: resolved parameter values injected into generate_df when the
         generated code declares a `params` argument.
+
+        `printed_output_is_result`: for inspection, whose prompt makes print()
+        the deliverable and allows `return None`. An attempt that queried the
+        source (or had files to read) and printed something is then a success
+        even though it returned no frame, instead of being discarded and
+        regenerated.
         """
         retries = 0
         # Respect explicit values (including 0→1). `or 2` was swallowing
@@ -3242,6 +3268,10 @@ class StreamingCodeExecutor:
                 # scope so the failure branch can surface the failing SQL / DB error.
                 query_timings.clear()
                 executed_queries.clear()
+                # Neither may carry over from an earlier attempt: the stdout
+                # reported for this run is the attempt that produced it.
+                exec_df = None
+                execution_log = ""
                 # A query waiting for a connection slot reports it here; the
                 # heartbeat streams it as a "waiting_for_slot" stage.
                 _slot_wait: Dict[str, Any] = {"value": None}
@@ -3301,7 +3331,12 @@ class StreamingCodeExecutor:
                 # ds_clients, no excel_files) legitimately may have nothing
                 # to return; the printed output is the deliverable.
                 _has_queryable_source = bool(ds_clients) or bool(excel_files)
-                if _has_queryable_source and (exec_df is None or not hasattr(exec_df, 'columns') or len(exec_df.columns) == 0):
+                _no_frame = exec_df is None or not hasattr(exec_df, 'columns') or len(exec_df.columns) == 0
+                if _no_frame and printed_output_is_result and _printed_from_the_data(
+                    execution_log, executed_queries, query_timings, excel_files,
+                ):
+                    _no_frame = False
+                if _has_queryable_source and _no_frame:
                     msg = (
                         "Code executed but returned None or an empty DataFrame (0 columns). "
                         "You MUST call ds_clients[\"<client_key>\"].execute_query(...) using the "
@@ -3315,7 +3350,7 @@ class StreamingCodeExecutor:
                     if retries < max_retries:
                         yield {"type": "progress", "payload": {"stage": "retry", "attempt": retries, "timing": False}}
                     continue
-                if exec_df is None:
+                if exec_df is None or not hasattr(exec_df, "columns"):
                     exec_df = pd.DataFrame()
                 executed_successfully = True
                 break

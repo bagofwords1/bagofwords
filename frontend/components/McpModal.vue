@@ -29,6 +29,9 @@
                 </div>
             </div>
 
+            <!-- Org turned off personal API keys: OAuth sign-in only -->
+            <McpKeysDisabledPanel v-else-if="!personalKeysAllowed" :server-url="mcpServerUrl" />
+
             <div v-else class="space-y-5">
                 <!-- Top bar: Server status left, Generate/Regenerate right -->
                 <div class="flex items-center justify-between">
@@ -162,6 +165,7 @@
 <script setup lang="ts">
 import McpIcon from '~/components/icons/McpIcon.vue'
 import Spinner from '~/components/Spinner.vue'
+import McpKeysDisabledPanel from '~/components/McpKeysDisabledPanel.vue'
 
 const props = defineProps<{
     modelValue: boolean
@@ -178,6 +182,7 @@ const isOpen = computed({
 
 const toast = useToast()
 const { t } = useI18n()
+const { personalKeysAllowed, loadPolicy } = useApiKeyPolicy()
 
 interface ApiKey {
     id: string
@@ -303,7 +308,8 @@ watch(isOpen, async (open) => {
         showTokens.value = false
         await Promise.all([
             loadSettings(),
-            loadApiKeys()
+            loadApiKeys(),
+            loadPolicy()
         ])
         loading.value = false
     }

@@ -11,6 +11,7 @@ from app.models.api_key import ApiKey
 from app.models.user import User
 from app.models.organization import Organization
 from app.schemas.api_key_schema import ApiKeyCreate, ApiKeyResponse, ApiKeyCreated
+from app.services.api_keys_policy import user_api_keys_allowed
 
 
 class ApiKeyService:
@@ -198,6 +199,15 @@ class ApiKeyService:
         if not api_key_obj.service_account_id and not user.is_active:
             return None
 
+        # Personal keys also follow the org setting `allow_user_api_keys`:
+        # turned off, they stop authenticating (and work again once it is
+        # turned back on, since nothing is revoked). Service-account keys are
+        # governed by their own disable switch above.
+        if not api_key_obj.service_account_id and not await user_api_keys_allowed(
+            db, api_key_obj.organization_id
+        ):
+            return None
+
         # Update last_used_at
         api_key_obj.last_used_at = datetime.utcnow()
         await db.commit()
@@ -233,7 +243,14 @@ class ApiKeyService:
         # Check expiration
         if api_key_obj.expires_at and api_key_obj.expires_at < datetime.utcnow():
             return None
-        
+
+        # A personal key the org has turned off resolves to no org either, so
+        # no caller can use it to pick an organization (see _resolve_api_key).
+        if not api_key_obj.service_account_id and not await user_api_keys_allowed(
+            db, api_key_obj.organization_id
+        ):
+            return None
+
         # Get the organization
         org_result = await db.execute(
             select(Organization).where(Organization.id == api_key_obj.organization_id)

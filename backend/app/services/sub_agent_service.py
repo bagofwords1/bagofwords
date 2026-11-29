@@ -92,7 +92,6 @@ def sub_agent_limits(settings) -> Dict[str, Any]:
         "max_per_wave": _clamp(_cfg(settings, "sub_agent_max_per_wave", 5), 1, 10, 5),
         "model": str(_cfg(settings, "sub_agent_model", "auto") or "auto").strip(),
         "allow_model_override": bool(_cfg(settings, "sub_agent_allow_model_override", True)),
-        "allow_create_data": bool(_cfg(settings, "sub_agent_allow_create_data", False)),
     }
 
 
@@ -136,6 +135,147 @@ async def has_free_child_slot(db, report_id, *, settings=None, concurrency=None)
     return running < limit
 
 
+def _norm_path(p: str) -> str:
+    return " / ".join(part.strip().casefold() for part in str(p or "").split("/") if part.strip())
+
+
+async def resolve_child_scope(db, *, organization, user, report, scope_agents, agent_ids=None, folders=None) -> Dict[str, Any]:
+    """The scope one `delegate` call asks for, checked against the parent's.
+
+    ``scope_agents``: the agents the parent run executes against (Auto resolves
+    them at run time, so this is not ``report.data_sources``). ``agent_ids``
+    entries are ids or exact agent names; ``folders`` entries are folder ids
+    or folder paths as the roster shows them (``folder_path``), clipped at
+    folders the user cannot see exactly like the Knowledge Explorer.
+
+    Returns ``{"agent_ids", "agents", "folders", "notes", "refused"}``:
+    ``agent_ids`` is the child's hard agent scope (None = the parent's whole
+    scope), ``folders`` ``[{"id", "path"}]`` its folder knowledge (empty = the
+    report's), ``refused`` a reason when nothing valid is left to start with.
+    """
+    from app.services.data_source_kind import is_connector
+
+    by_id: Dict[str, Any] = {}
+    for ds in scope_agents or []:
+        by_id.setdefault(str(ds.id), ds)
+    agent_pool = {k: ds for k, ds in by_id.items() if not is_connector(ds)}
+    by_name: Dict[str, List[str]] = {}
+    for k, ds in by_id.items():
+        by_name.setdefault(str(getattr(ds, "name", "") or ""), []).append(k)
+
+    def _brief(ids):
+        return [{"id": i, "name": getattr(by_id[i], "name", "")} for i in ids if i in by_id]
+
+    notes: List[str] = []
+    out = {"agent_ids": None, "agents": _brief(sorted(agent_pool, key=lambda i: getattr(agent_pool[i], "name", ""))),
+           "folders": [], "notes": notes, "refused": None}
+    if not agent_ids and not folders:
+        return out
+
+    chosen: Optional[List[str]] = None
+    if agent_ids:
+        chosen, unknown = [], []
+        for raw in agent_ids:
+            key = str(raw)
+            if key not in by_id and len(by_name.get(key, [])) == 1:
+                key = by_name[key][0]
+            (chosen if key in by_id else unknown).append(key if key in by_id else str(raw))
+        chosen = list(dict.fromkeys(chosen))
+        if unknown:
+            notes.append(f"agents not in this conversation's scope ignored: {', '.join(unknown)}")
+        if not chosen:
+            out["refused"] = (
+                f"none of the requested agents ({', '.join(str(a) for a in agent_ids)}) are in this "
+                "conversation's scope. Use ids from <agents>/<available_agents>, or ask the user to add the agent."
+            )
+            return out
+
+    if folders:
+        from app.services.folder_service import (
+            folder_path, load_report_folders, queryable_folder_tree, visible_branch,
+        )
+        tree = await queryable_folder_tree(db, organization, user)
+        paths: Dict[str, List[str]] = {}
+        for fid in tree:
+            paths.setdefault(_norm_path(folder_path(tree, fid)), []).append(fid)
+        report_folders = [f for f in (await load_report_folders(db, report) if report is not None else []) if f]
+        allowed_branch: Optional[set] = None
+        if report_folders:
+            allowed_branch = set()
+            for rf in report_folders:
+                try:
+                    allowed_branch |= await visible_branch(db, organization.id, getattr(user, "id", None), rf)
+                except Exception:
+                    continue
+        resolved, bad = [], []
+        for raw in folders:
+            key = str(raw)
+            fid = key if key in tree else None
+            if fid is None:
+                hits = paths.get(_norm_path(key), [])
+                fid = hits[0] if len(hits) == 1 else None
+            if fid is None:
+                bad.append(f"'{key}' (no such folder you can see)")
+            elif allowed_branch is not None and fid not in allowed_branch:
+                bad.append(f"'{folder_path(tree, fid)}' (outside this conversation's folders)")
+            else:
+                resolved.append(fid)
+        if bad:
+            out["refused"] = "folders refused: " + "; ".join(bad) + ". Pick folders from the agents' folder_path."
+            return out
+        resolved = list(dict.fromkeys(resolved))
+        branch: set = set()
+        for fid in resolved:
+            branch |= await visible_branch(db, organization.id, getattr(user, "id", None), fid)
+        in_folders = [k for k, ds in agent_pool.items() if getattr(ds, "folder_id", None) in branch]
+        out["folders"] = [{"id": fid, "path": folder_path(tree, fid)} for fid in resolved]
+        if chosen is not None:
+            outside = [k for k in chosen if k in agent_pool and k not in in_folders]
+            chosen = [k for k in chosen if k in in_folders or (k in by_id and k not in agent_pool)]
+            if outside:
+                notes.append(f"agents outside the given folders ignored: {', '.join(getattr(by_id[k], 'name', k) for k in outside)}")
+        else:
+            chosen = in_folders
+        if not [k for k in chosen if k in agent_pool]:
+            out["refused"] = (
+                "the given folders hold no agent this conversation can use: "
+                + ", ".join(f["path"] for f in out["folders"])
+            )
+            return out
+
+    elif chosen:
+        # Narrowed by agent only: the child follows the rules of the folders
+        # its agents live in (folder rules load per folder, not per agent).
+        # Only folders this user can see, and on a folder-scoped report only
+        # folders inside its scope. Shown as knowledge, not as the scope.
+        from app.services.folder_service import (
+            folder_path, load_report_folders, queryable_folder_tree, visible_branch,
+        )
+        homes = list(dict.fromkeys(
+            getattr(agent_pool[k], "folder_id", None) for k in chosen if k in agent_pool
+        ))
+        homes = [h for h in homes if h]
+        if homes:
+            tree = await queryable_folder_tree(db, organization, user)
+            report_folders = [f for f in (await load_report_folders(db, report) if report is not None else []) if f]
+            allowed = None
+            if report_folders:
+                allowed = set()
+                for rf in report_folders:
+                    try:
+                        allowed |= await visible_branch(db, organization.id, getattr(user, "id", None), rf)
+                    except Exception:
+                        continue
+            out["knowledge_folders"] = [
+                {"id": h, "path": folder_path(tree, h)} for h in homes
+                if h in tree and (allowed is None or h in allowed)
+            ]
+
+    out["agent_ids"] = chosen
+    out["agents"] = _brief(chosen)
+    return out
+
+
 class SubAgentService:
 
     # ── parent side ─────────────────────────────────────────────────────────
@@ -157,6 +297,7 @@ class SubAgentService:
         parent_mode: Optional[str],
         parent_model,
         small_model,
+        scope_agents: Optional[List[Any]] = None,
     ) -> Dict[str, Any]:
         """Record one `delegate` call as a pending sub-agent in the decision's wave.
 
@@ -189,20 +330,27 @@ class SubAgentService:
                 ),
             }
 
-        # Agents: default = the parent's attached agents; override narrows to
-        # a subset of them. Anything outside is refused by name, never
-        # silently dropped.
-        attached = {str(ds.id): ds for ds in (getattr(report, "data_sources", None) or [])}
+        # Agents: default = the parent run's whole scope; agent_ids / folders
+        # narrow it to a subset. The child then runs on exactly that subset
+        # (launch_pending passes it as a hard run scope). Nothing outside the
+        # parent's scope is ever granted: it is refused by name, never
+        # silently dropped or silently widened.
+        if scope_agents is None:
+            scope_agents = list(getattr(report, "data_sources", None) or [])
         refused_bits: List[str] = []
-        if data.agent_ids:
-            chosen = [a for a in data.agent_ids if str(a) in attached]
-            unknown = [a for a in data.agent_ids if str(a) not in attached]
-            if unknown:
-                refused_bits.append(f"agent ids not attached to this conversation ignored: {', '.join(unknown)}")
-            agent_ids = chosen or list(attached.keys())
-        else:
-            agent_ids = list(attached.keys())
-        agents = [{"id": aid, "name": getattr(attached[aid], "name", "")} for aid in agent_ids if aid in attached]
+        scope = await resolve_child_scope(
+            db, organization=organization, user=user, report=report, scope_agents=scope_agents,
+            agent_ids=data.agent_ids, folders=data.folders,
+        )
+        if scope["refused"]:
+            return {
+                "sub_agent_id": None, "wave_id": str(wave.id), "status": "refused",
+                "title": data.title, "profile": data.profile, "refused": scope["refused"],
+            }
+        refused_bits.extend(scope["notes"])
+        agent_ids = scope["agent_ids"]
+        agents = scope["agents"]
+        folders = scope["folders"]
 
         # Model: profile/org default, with a validated per-call override.
         model_row, model_note = await self._resolve_model(
@@ -229,6 +377,7 @@ class SubAgentService:
             goal=data.goal.strip(),
             context=(data.context or "").strip() or None,
             agent_ids_json=agent_ids,
+            folder_ids_json=[f["id"] for f in (folders or scope.get("knowledge_folders") or [])] or None,
             model_id=str(model_row.id) if model_row is not None else None,
             model_name=(getattr(model_row, "name", None) or getattr(model_row, "model_id", None)) if model_row is not None else None,
             max_steps=max_steps,
@@ -239,7 +388,7 @@ class SubAgentService:
         await db.refresh(row)
         return {
             "sub_agent_id": str(row.id), "wave_id": str(wave.id), "status": "running",
-            "title": row.title, "profile": row.profile, "agents": agents,
+            "title": row.title, "profile": row.profile, "agents": agents, "folders": folders,
             "model": row.model_name, "max_steps": max_steps,
             "refused": "; ".join(refused_bits) or None,
         }
@@ -474,6 +623,15 @@ class SubAgentService:
                     completion_data=CompletionCreate(prompt=prompt),
                     current_user=user, organization=organization,
                     background=True, trigger_source="sub_agent", started_via=started_via,
+                    # The child's scope, enforced by the run itself: only these
+                    # agents get clients, schema or a roster line, and the
+                    # folders (if any) supply its folder knowledge.
+                    run_restrict_agent_ids=list(row.agent_ids_json) if row.agent_ids_json else None,
+                    run_folder_ids=list(row.folder_ids_json) if row.folder_ids_json else None,
+                    # With folders, prepare_run_agents resolves their branch;
+                    # the child's agents are pinned too, so one outside every
+                    # given folder (no folder, or a hidden one) is not lost.
+                    run_data_source_ids=list(row.agent_ids_json) if (row.folder_ids_json and row.agent_ids_json) else None,
                 )
             except Exception as e:
                 logger.exception("sub-agent %s: could not start child", sub_agent_id)

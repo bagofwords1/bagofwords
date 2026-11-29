@@ -253,6 +253,7 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("kms_lighthouse_client", "KmsLighthouseClient", f"{_FILE}, kms_lighthouse_client.py:2657"),
     _refused("confluence_dc_client", "ConfluenceDcClient", f"{_FILE}, confluence_dc_client.py:589"),
     _refused("jira_dc_client", "JiraDcClient", f"{_JSON}, jira_dc_client.py:619"),
+    _refused("teamcenter_client", "TeamcenterClient", f"{_JSON}, teamcenter_client.py:1347"),
     _refused("qlik_sense_client", "QlikSenseClient", f"{_ID} (app), qlik_sense_client.py:559"),
     _refused("qlik_sense_onprem_client", "QlikSenseOnPremClient",
              f"{_ID} (app), the Engine query it shares with the cloud client, _qix_catalog.py:1158"),
@@ -413,6 +414,11 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
     _exempt("jira_dc_client", "JiraDcClient",
             f"{_SPEC}: table spec mapped to GETs, JQL only to the search read API (jira_dc_client.py:571), "
             "jira_dc_client.py:619, every request one GET, _atlassian_dc_http.py:234"),
+    # Teamcenter: the spec picks a table; every request is one of the fixed read-only SOA
+    # operations (queries, properties, transient BOM windows, read tickets), never caller text.
+    _exempt("teamcenter_client", "TeamcenterClient",
+            f"{_SPEC}: table spec mapped to the fixed read-only SOA operations, teamcenter_client.py:103, "
+            "every call through that table, teamcenter_client.py:698, teamcenter_client.py:1347"),
     # No text statement at all.
     _exempt("browser_client", "BrowserClient", "keyword-only API: execute_query(self, **kwargs), browser_client.py:79"),
     _exempt("tool_provider_base", "ToolProviderClient", "no execute_query text: defines none, tool_provider_base.py:9"),

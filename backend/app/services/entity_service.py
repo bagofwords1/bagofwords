@@ -144,6 +144,19 @@ async def _write_in_callers_transaction(db: AsyncSession, conn, write, entity_id
         raise CallerTransactionLost() from None
 
 
+# The fields run_entity_with_update writes onto the entity (never `slug`).
+RUN_APPLIED_FIELDS = ("type", "title", "description", "code", "view", "status")
+
+
+def run_edits_definition(payload, fields=RUN_APPLIED_FIELDS) -> bool:
+    """Whether a /run body changes the saved definition: one of `fields`
+    carrying a value. Null fields are skipped when applied, so `{"title": null}`
+    or `{"slug": ...}` is a plain Run, not an edit - the route and the
+    protected-entity guard both classify by what is applied, never by which
+    keys are present."""
+    return payload is not None and any(getattr(payload, f, None) is not None for f in fields)
+
+
 class EntityService:
 
     def __init__(self):
@@ -1136,8 +1149,21 @@ class EntityService:
         payload: EntityRunPayload,
         organization: Organization,
         current_user: Optional[User] = None,
+        *,
+        personal: bool = False,
     ) -> Entity:
-        """Execute the entity's code, update its data/view/metadata, and persist."""
+        """Execute the entity's code, update its data/view/metadata, and persist.
+
+        `personal=True` is a plain Run by someone who may not rewrite the shared
+        snapshot: the caller gets their own, freshly executed result with the
+        defaults and the snapshot is left alone. The query's owner takes the
+        author path (their code's own error text, as when they edit it); anyone
+        else the viewer path, which never echoes the code's errors.
+
+        The returned entity carries `run_scope`: "shared" when this run
+        rewrote the shared snapshot, "personal" when the result is the
+        caller's own (values run, personal run, protected entity, or a
+        non-owner run the snapshot-identity guard kept out of the snapshot)."""
         # Load entity scoped to organization
         result = await db.execute(select(Entity).where(Entity.id == str(entity_id), Entity.organization_id == str(organization.id)))
         entity = result.scalar_one_or_none()
@@ -1152,16 +1178,21 @@ class EntityService:
         request_values = dict(getattr(payload, "params", None) or {}) if payload else {}
         from app.services.viewer_data_policy import entity_has_company_policy
         protected = entity.protected_read or await entity_has_company_policy(db, entity)
-        if protected and payload and payload.model_fields_set.difference({"params", "force_refresh"}):
+        if protected and run_edits_definition(payload):
             raise ParamError("Edit the saved definition before running it")
-        if request_values or protected:
+        owner_personal = bool(
+            personal and current_user is not None and str(entity.owner_id) == str(current_user.id)
+        )
+        if request_values or protected or (personal and not owner_personal):
             result = await self.run_entity_for_user(
                 db, entity, organization, current_user, request_values,
-                force_refresh=bool(getattr(payload, "force_refresh", False)),
+                # Run was clicked: execute, never hand back a cached slice.
+                force_refresh=bool(getattr(payload, "force_refresh", False)) or personal,
             )
             db.expunge(entity)
             entity.data = result["data"]
             entity.applied_params = result["applied_params"]
+            entity.run_scope = "personal"
             return entity
 
         # Determine code to run (payload override or stored)
@@ -1204,7 +1235,7 @@ class EntityService:
         # own row slice. entity_data_withheld is exactly that predicate
         # (False for the owner and for system-only, non-identity entities).
         from app.services.viewer_data_policy import entity_data_withheld
-        persist_data = not await entity_data_withheld(db, entity, current_user)
+        persist_data = not personal and not await entity_data_withheld(db, entity, current_user)
 
         # Declared parameters resolve like a step run: defaults + the RUN
         # user's identity bindings. Legacy code (no `params` argument) is
@@ -1264,6 +1295,9 @@ class EntityService:
                     # Detached: the copy handed back, never flushed.
                     entity.bow_source_access = run_access
                 entity.data = df
+                # The values this result was produced with, not the snapshot's.
+                entity.applied_params = dict(resolved_params) if resolved_params else None
+                entity.run_scope = "personal"
                 return entity
             # Persist execution results
             if run_access is not None:
@@ -1304,6 +1338,7 @@ class EntityService:
                              entity_id, describe_for_log(err))
                 raise AppError(ErrorCode.INTERNAL, "The run's result was saved but could not be read back.",
                                status_code=500) from None
+            entity.run_scope = "shared"
             return entity
         finally:
             await flush_usage(usage_context)

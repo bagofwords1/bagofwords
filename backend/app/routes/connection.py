@@ -1112,6 +1112,12 @@ async def set_connection_query_identity(
         raise HTTPException(status_code=404, detail="Connection not found")
     if (connection.auth_policy or "system_only") != "user_required" or not supports_user_token(connection):
         raise HTTPException(status_code=400, detail="This connection does not support query-identity selection")
+    # Nothing stored on such a connection can read without a signed-in user
+    # (resolve_credentials ignores the toggle for it), so a service-account
+    # choice would only make the status lie about a run that cannot happen.
+    from app.services.connection_identity import management_requires_user_auth
+    if identity == QUERY_IDENTITY_SERVICE and management_requires_user_auth(connection):
+        raise HTTPException(status_code=400, detail="This connection has no service account: each user must sign in")
 
     from app.services.credential_coordination import lock_credential_writes
     await lock_credential_writes(db, str(current_user.id))

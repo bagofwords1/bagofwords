@@ -22,6 +22,7 @@ EXPECTED_ORG_PERMS = {
     "manage_evals",
     "access_workspace",
     "view_code", "run_custom_code",
+    "use_agent_sandbox", "manage_sandboxes",
     "view_members", "manage_members", "manage_service_accounts",
     "manage_settings", "manage_llm",
     "view_audit_logs", "manage_identity_providers",
@@ -30,7 +31,7 @@ EXPECTED_ORG_PERMS = {
 
 def test_all_permissions_is_exactly_expected_set():
     assert ALL_PERMISSIONS == EXPECTED_ORG_PERMS
-    assert len(ALL_PERMISSIONS) == 22
+    assert len(ALL_PERMISSIONS) == 24
 
 
 def test_full_admin_access_is_not_in_all_permissions():
@@ -39,7 +40,7 @@ def test_full_admin_access_is_not_in_all_permissions():
 
 
 def test_resource_permissions_cover_the_grantable_resource_types():
-    assert set(RESOURCE_PERMISSIONS.keys()) == {"data_source", "connection", "project", "folder"}
+    assert set(RESOURCE_PERMISSIONS.keys()) == {"data_source", "connection", "project", "folder", "sandbox_environment"}
     assert set(RESOURCE_PERMISSIONS["folder"]) == {
         "view", "manage", "manage_instructions", "manage_files", "manage_evals",
     }
@@ -133,7 +134,7 @@ def test_default_on_permissions_are_grantable_not_baseline():
 
 
 def test_code_permissions_are_registered():
-    assert PERMISSION_CATEGORIES["Code"] == ["view_code", "run_custom_code"]
+    assert PERMISSION_CATEGORIES["Code"] == ["view_code", "run_custom_code", "use_agent_sandbox"]
 
 
 def test_instructions_and_entities_are_separate_categories():

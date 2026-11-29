@@ -102,40 +102,78 @@
           </button>
 
 
-          <button class="text-2xs px-2 py-0.5 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800" :class="{ 'ms-auto': !canCreateEntities && !isOwner && !canSuggest && !canWithdraw && !canApprove }" @click="refreshEntity" :disabled="refreshing">
-            <span v-if="refreshing">{{ $t('queries.detail.refreshingInProgress') }}</span>
-            <span v-else>{{ $t('queries.detail.refreshAction') }}</span>
+          <!-- One Run for every query. With editable parameters it lives in
+               the parameter bar; otherwise here. Whether it refreshes the
+               shared result or only the caller's is decided by the server
+               (defaults + permission) and shown in the scope note. -->
+          <button
+            v-if="!editableParamSpecs.length"
+            class="text-2xs px-2 py-0.5 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 flex items-center gap-1"
+            :class="{ 'ms-auto': !canCreateEntities && !isOwner && !canSuggest && !canWithdraw && !canApprove }"
+            :disabled="refreshing"
+            data-testid="entity-run"
+            @click="refreshEntity"
+          >
+            <Icon :name="refreshing ? 'heroicons-arrow-path' : 'heroicons-play'" class="w-3 h-3" :class="{ 'animate-spin': refreshing }" />{{ refreshing ? $t('queries.detail.paramsRunning') : $t('queries.detail.paramsRun') }}
           </button>
+          <span v-if="lastRunScope && !editableParamSpecs.length" class="text-2xs text-ink-muted" data-testid="entity-run-scope">
+            {{ lastRunScope === 'shared' ? $t('queries.detail.runScopeShared') : $t('queries.detail.runScopePersonal') }}
+          </span>
         </div>
 
-        <!-- Parameter bar: run the SAVED code with values as the viewer. The
-             result is a per-user slice (cached server-side); the shared
-             snapshot only changes through Refresh Data / the editor. -->
+        <!-- Parameter bar: run the SAVED code with these values. Values that
+             differ from the defaults give the caller their own result (cached
+             server-side); with the defaults it is a plain Run, which refreshes
+             the shared result when the caller may. -->
         <div
           v-if="paramSpecs.length"
           class="mt-3 flex flex-wrap items-center gap-2 text-xs border border-gray-100 dark:border-gray-800 rounded bg-white dark:bg-gray-900 px-3 py-2"
           data-testid="entity-param-bar"
         >
-          <label v-for="spec in editableParamSpecs" :key="spec.name" class="flex items-center gap-1 text-gray-500 dark:text-gray-400">
+          <!-- a <label> would send every click to its first input: a range's
+               two inputs sit in a plain element with their own aria-labels -->
+          <component :is="spec.type === 'date_range' ? 'div' : 'label'" v-for="spec in editableParamSpecs" :key="spec.name" class="flex items-center gap-1 text-gray-500 dark:text-gray-400">
             <span class="text-2xs">{{ spec.label || spec.name }}</span>
             <select
-              v-if="paramOptions[spec.name] && spec.type !== 'list'"
+              v-if="paramOptions[spec.name] && spec.type !== 'list' && spec.type !== 'date_range'"
               v-model="paramValues[spec.name]"
               class="px-1.5 py-0.5 border border-gray-200 dark:border-gray-700 rounded text-xs bg-white dark:bg-gray-900"
               :data-testid="`entity-param-${spec.name}`"
             >
-              <option :value="null">{{ $t('queries.detail.paramAll') }}</option>
+              <!-- On an identity-default param, null binds the viewer's own value, not "All". -->
+              <option :value="null">{{ spec.source === 'input_identity_default' ? $t('queries.detail.paramScopedToYou') : $t('queries.detail.paramAll') }}</option>
               <option v-for="o in paramOptions[spec.name]" :key="String(o.value)" :value="o.value">{{ o.label }}</option>
             </select>
+            <!-- date_range travels as {from, to}; a plain text input would
+                 stringify it to "[object Object]". -->
+            <template v-else-if="spec.type === 'date_range'">
+              <input
+                type="date"
+                :value="dateInputValue(paramValues[spec.name]?.from)"
+                class="px-1.5 py-0.5 border border-gray-200 dark:border-gray-700 rounded text-xs bg-white dark:bg-gray-900"
+                :aria-label="$t('queries.detail.paramRangeFrom', { name: spec.label || spec.name })"
+                :data-testid="`entity-param-${spec.name}-from`"
+                @input="setDateRangeBound(spec.name, 'from', ($event.target as HTMLInputElement).value)"
+              />
+              <span class="text-2xs">–</span>
+              <input
+                type="date"
+                :value="dateInputValue(paramValues[spec.name]?.to)"
+                class="px-1.5 py-0.5 border border-gray-200 dark:border-gray-700 rounded text-xs bg-white dark:bg-gray-900"
+                :aria-label="$t('queries.detail.paramRangeTo', { name: spec.label || spec.name })"
+                :data-testid="`entity-param-${spec.name}-to`"
+                @input="setDateRangeBound(spec.name, 'to', ($event.target as HTMLInputElement).value)"
+              />
+            </template>
             <input
               v-else
               v-model="paramValues[spec.name]"
               class="w-32 px-1.5 py-0.5 border border-gray-200 dark:border-gray-700 rounded text-xs bg-white dark:bg-gray-900"
-              :placeholder="spec.type === 'list' ? $t('queries.detail.paramListPlaceholder') : (spec.default != null ? String(spec.default) : $t('queries.detail.paramAll'))"
+              :placeholder="spec.type === 'list' ? $t('queries.detail.paramListPlaceholder') : spec.source === 'input_identity_default' ? $t('queries.detail.paramScopedToYou') : (spec.default != null ? String(spec.default) : $t('queries.detail.paramAll'))"
               :data-testid="`entity-param-${spec.name}`"
               @keyup.enter="runWithParams"
             />
-          </label>
+          </component>
           <span
             v-for="spec in identityParamSpecs"
             :key="spec.name"
@@ -144,20 +182,35 @@
           <button
             v-if="editableParamSpecs.length"
             class="px-2 py-0.5 rounded border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 flex items-center gap-1"
-            :disabled="paramRunLoading"
+            :disabled="isRunning"
             data-testid="entity-param-run"
             @click="runWithParams"
           >
-            <Icon name="heroicons-play" class="w-3 h-3" />{{ paramRunLoading ? $t('queries.detail.paramsRunning') : $t('queries.detail.paramsRun') }}
+            <Icon :name="isRunning ? 'heroicons-arrow-path' : 'heroicons-play'" class="w-3 h-3" :class="{ 'animate-spin': isRunning }" />{{ isRunning ? $t('queries.detail.paramsRunning') : $t('queries.detail.paramsRun') }}
           </button>
           <span v-if="detail?.applied_params" class="text-2xs text-ink-muted" data-testid="entity-applied">
             {{ $t('queries.detail.paramsRanWith', { values: formatAppliedParams(detail.applied_params) }) }}
+          </span>
+          <span v-if="lastRunScope && editableParamSpecs.length" class="text-2xs text-ink-muted" data-testid="entity-run-scope">
+            {{ lastRunScope === 'shared' ? $t('queries.detail.runScopeShared') : $t('queries.detail.runScopePersonal') }}
           </span>
           <span v-if="paramRunError" class="text-2xs text-red-500" data-testid="entity-param-error">{{ paramRunError }}</span>
         </div>
 
         <div class="mt-4">
-          <div class="border border-gray-100 dark:border-gray-800 rounded bg-white dark:bg-gray-900">
+          <div class="relative border border-gray-100 dark:border-gray-800 rounded bg-white dark:bg-gray-900" :aria-busy="isRunning">
+            <!-- While a Run is in flight the result below is the previous one;
+                 dim it so nobody reads stale rows as fresh. -->
+            <div
+              v-if="isRunning"
+              class="absolute inset-0 z-10 flex items-start justify-center pt-16 bg-white/60 dark:bg-gray-900/60 rounded"
+              data-testid="entity-run-overlay"
+            >
+              <div class="flex items-center gap-2 px-3 py-1.5 rounded-full border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-sm text-xs text-gray-600 dark:text-gray-300" role="status">
+                <Icon name="heroicons-arrow-path" class="w-3.5 h-3.5 animate-spin" />
+                <span>{{ $t('queries.detail.paramsRunning') }}</span>
+              </div>
+            </div>
             <!-- Tab Navigation -->
             <div class="flex border-b border-gray-100 dark:border-gray-800">
               <button
@@ -281,6 +334,8 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch, provide, defineAsyncComponent } from 'vue'
 import { useMyFetch } from '~/composables/useMyFetch'
+import { dateInputValue, withDateRangeBound, dateRangeRunValue, dateRangeReversed, dateRangeToSend } from '~/composables/useQueryParams'
+import { buildRunParams } from '~/composables/useParamDefaults'
 import { useCan } from '~/composables/usePermissions'
 import { useAuth } from '#imports'
 import RenderVisual from '~/components/RenderVisual.vue'
@@ -550,13 +605,21 @@ watch(() => props.entityId, () => {
   paramValues.value = {}
   paramOptions.value = {}
   paramRunError.value = null
+  lastRunScope.value = null
   load()
 })
+
+// Where the last Run's result went: 'shared' (everyone sees it) or
+// 'personal' (only the caller). Null until a Run in this view.
+const lastRunScope = ref<'shared' | 'personal' | null>(null)
 
 // Every workflow action returns the updated entity; funnel them through one
 // place so the host is told exactly once, with the row it should now show.
 function applyDetail(v: any) {
   detail.value = v
+  // Every action that swaps the shown rows clears the run note; the Run
+  // handlers set it again right after, from the response.
+  lastRunScope.value = null
   emit('changed', v)
 }
 
@@ -596,9 +659,21 @@ function seedParamValuesFromApplied() {
   const applied = detail.value?.applied_params || {}
   for (const s of editableParamSpecs.value) {
     if (paramValues.value[s.name] !== undefined) continue
+    // input_identity_default: the snapshot's value is its runner's identity
+    // (e.g. the admin's region). Seeding it would run every viewer with
+    // someone else's value; left empty (null - which a select shows as its
+    // "scoped to you" option), the server binds the viewer's own.
+    if (s.source === 'input_identity_default') { paramValues.value[s.name] = null; continue }
     const v = (applied as any)[s.name]
-    paramValues.value[s.name] = v === undefined ? (s.default ?? null) : v
+    const seeded = v === undefined ? (s.default ?? null) : v
+    // date_range: a copy, so editing a bound never mutates applied_params
+    paramValues.value[s.name] = (s.type === 'date_range' && seeded && typeof seeded === 'object')
+      ? { ...seeded } : seeded
   }
+}
+
+function setDateRangeBound(name: string, key: 'from' | 'to', value: string) {
+  paramValues.value[name] = withDateRangeBound(paramValues.value[name], key, value)
 }
 
 function resolveParamOptions() {
@@ -619,23 +694,27 @@ async function runWithParams() {
   paramRunLoading.value = true
   paramRunError.value = null
   try {
-    const params: Record<string, any> = {}
-    for (const s of editableParamSpecs.value) {
-      let v = paramValues.value[s.name]
-      if (v === undefined || v === '' || v === null) continue
-      // list-typed params submit arrays; the input takes comma-separated text
-      if (s.type === 'list' && typeof v === 'string') {
-        const items = v.split(',').map((x: string) => x.trim()).filter(Boolean)
-        if (!items.length) continue
-        v = items
-      }
-      params[s.name] = v
+    // Only values that differ from the defaults are sent (buildRunParams).
+    const specs = editableParamSpecs.value
+    const params = buildRunParams(specs.filter((s: any) => s.type !== 'date_range'), paramValues.value)
+    // date_range: the set bounds; cleared over a default = an explicit null
+    // (All) — omitting it would bring the default back. Bounds equal to the
+    // default are a default like any other, so the Run stays a plain Run.
+    for (const s of specs) {
+      if (s.type !== 'date_range') continue
+      const raw = paramValues.value[s.name]
+      if (dateRangeReversed(raw)) { paramRunError.value = t('queries.detail.errDateRangeReversed'); return }
+      const rv = dateRangeRunValue(s, raw)
+      if (rv === undefined) continue
+      if (rv !== null && JSON.stringify(rv) === JSON.stringify(dateRangeToSend(s.default))) continue
+      params[s.name] = rv
     }
-    // No values at all → the shared-snapshot refresh path.
+    // All defaults → a plain Run (shared refresh when the caller may).
     if (!Object.keys(params).length) { await refreshEntity(); return }
     const { data, error } = await useMyFetch(`/api/entities/${id.value}/run`, { method: 'POST', body: { params } })
     if (error.value) throw error.value
     applyDetail(data.value as any)
+    lastRunScope.value = (data.value as any)?.run_scope || 'personal'
   } catch (e: any) {
     // A refused run (guard, quota, rate limit) says why; show that reason.
     paramRunError.value = getErrorMessage(e, t('queries.detail.errRunParams'))
@@ -645,6 +724,8 @@ async function runWithParams() {
 }
 
 const refreshing = ref(false)
+// Either Run path (plain refresh or with parameter values) is in flight.
+const isRunning = computed(() => refreshing.value || paramRunLoading.value)
 async function refreshEntity() {
   if (refreshing.value) return
   refreshing.value = true
@@ -652,6 +733,7 @@ async function refreshEntity() {
     const { data, error } = await useMyFetch(`/api/entities/${id.value}/run`, { method: 'POST', body: {} })
     if (error.value) throw error.value
     applyDetail(data.value as any)
+    lastRunScope.value = (data.value as any)?.run_scope || null
   } catch (e: any) {
     toast.add({ title: t('queries.detail.toastErrorTitle'), description: getErrorMessage(e, t('queries.detail.errRunParams')), color: 'red' })
   } finally {

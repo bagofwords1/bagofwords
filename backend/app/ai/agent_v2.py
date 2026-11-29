@@ -1369,6 +1369,14 @@ class AgentV2:
         if not _demo_gen_enabled(self.organization_settings):
             all_catalog_dicts = [t for t in all_catalog_dicts if t['name'] != 'create_demo_dataset']
 
+        # Agent sandboxes: the four tools are offered only when the
+        # organization switch is on. The user's
+        # `use_agent_sandbox` permission is checked with the other
+        # required_permissions in _apply_tool_permission_filter.
+        from app.services.sandbox.feature import SANDBOX_TOOL_NAMES as _SBX_TOOLS, sandboxes_enabled_for_org as _sbx_on
+        if not _sbx_on(self.organization_settings):
+            all_catalog_dicts = [t for t in all_catalog_dicts if t['name'] not in _SBX_TOOLS]
+
         # Check-in runs (the agent following up on its own) never create
         # recurring work or re-arm themselves, and reach the user only through
         # `notify` (whose check-in guardrails send_email would bypass).
@@ -4848,6 +4856,35 @@ class AgentV2:
                 if t.name not in denied_tools
             ]
 
+    async def _apply_agent_sandbox_filter(self) -> None:
+        """Agent sandbox tools: offered only when this user can actually use
+        one (permission, an environment they may use, a backend that can run
+        it). When they are offered, the tool descriptions say what the
+        report's sandbox can reach, so the agent does not attempt downloads
+        that cannot work. A no-op unless the tools survived the earlier gates
+        (organization switch, use_agent_sandbox)."""
+        from app.services.sandbox.feature import SANDBOX_TOOL_NAMES
+
+        catalog = self.planner.tool_catalog or []
+        if not any(t.name in SANDBOX_TOOL_NAMES for t in catalog):
+            return
+        note = None
+        try:
+            from app.services.sandbox.catalog import sandbox_run_note
+
+            user = getattr(self.head_completion, 'user', None)
+            note = await sandbox_run_note(
+                self.db, self.organization, self.report, user, self.data_sources,
+            )
+        except Exception:
+            logger.exception("agent sandbox availability check failed; hiding the tools")
+        if note is None:
+            self.planner.tool_catalog = [t for t in catalog if t.name not in SANDBOX_TOOL_NAMES]
+            return
+        for tool in catalog:
+            if tool.name in ("run_in_sandbox", "create_sandbox"):
+                tool.description = (tool.description or "").rstrip() + note
+
     def _user_picked_model(self) -> bool:
         """True when the user explicitly chose the model for this run.
 
@@ -6688,6 +6725,7 @@ class AgentV2:
             # Early scoring will be launched as a background task using an isolated session
             await self._apply_tool_permission_filter()
             await self._apply_email_availability_filter()
+            await self._apply_agent_sandbox_filter()
             # Add native MCP tools AFTER the permission/availability filters so
             # they are never stripped by a filter that doesn't know about them,
             # and before routing/fallback so the catalog is final by loop start.
@@ -9749,7 +9787,7 @@ class AgentV2:
             return
         limits = sub_agent_limits(self.organization_settings)
         profile = get_profile(row.profile)
-        allowed = allowed_tools(profile, allow_create_data=limits["allow_create_data"])
+        allowed = allowed_tools(profile)
         self._sub_agent = {
             "id": str(row.id), "wave_id": str(row.wave_id), "title": row.title, "profile": row.profile,
             "goal": row.goal, "context": row.context, "max_steps": row.max_steps or limits["max_steps"],

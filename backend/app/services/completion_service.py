@@ -759,6 +759,7 @@ class CompletionService:
         run_data_source_ids: list = None,
         run_folder_ids: list = None,
         started_via: str = None,
+        run_restrict_agent_ids: list = None,
     ):
         """``run_data_source_ids``: the agents this run uses instead of the
         report's (a scheduled task with its own agents). None = the report's.
@@ -777,7 +778,7 @@ class CompletionService:
                     trigger_source=trigger_source,
                     return_on_answer=return_on_answer,
                     run_data_source_ids=run_data_source_ids, run_folder_ids=run_folder_ids,
-                    started_via=started_via,
+                    started_via=started_via, run_restrict_agent_ids=run_restrict_agent_ids,
                 )
             except Exception as e:
                 span.set_status(StatusCode.ERROR, str(e))
@@ -807,6 +808,7 @@ class CompletionService:
         run_data_source_ids: list = None,
         run_folder_ids: list = None,
         started_via: str = None,
+        run_restrict_agent_ids: list = None,
     ):
         try:
             print("CompletionService: Starting create_completion (v2, non-stream)")
@@ -1032,6 +1034,7 @@ class CompletionService:
                                 session, organization_obj, user_obj, report_obj,
                                 self.data_source_service,
                                 agent_ids=run_data_source_ids, folder_ids=run_folder_ids,
+                                restrict_agent_ids=run_restrict_agent_ids,
                                 exclude_personal_connectors=_exclude_personal_connectors,
                             )
                             # Pre-load files relationship in async context to avoid greenlet error in AgentV2.__init__
@@ -1134,6 +1137,7 @@ class CompletionService:
                         run_agents, clients = await prepare_run_agents(
                             db, organization, current_user, report, self.data_source_service,
                             agent_ids=run_data_source_ids, folder_ids=run_folder_ids,
+                                restrict_agent_ids=run_restrict_agent_ids,
                             exclude_personal_connectors=_exclude_personal_connectors,
                         )
                         clients_span.set_attribute("data_sources.count", len(run_agents))

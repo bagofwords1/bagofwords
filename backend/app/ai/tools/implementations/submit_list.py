@@ -58,8 +58,7 @@ class SubmitListTool(Tool):
     async def run_stream(self, tool_input: dict[str, Any], runtime_ctx: dict[str, Any]) -> AsyncIterator[ToolEvent]:
         from app.models.agent_list import AgentList
         from app.models.data_source import DataSource
-        from app.models.report_data_source_association import report_data_source_association
-        from app.services.agent_lists.access import can_submit_to_list
+        from app.services.agent_lists.access import can_submit_to_list, report_list_scope_ids
         from app.services.agent_lists.records import ListValidationError, apply_submission_with_retry
         from app.services.agent_lists.verify import collect_report_texts
 
@@ -93,12 +92,7 @@ class SubmitListTool(Tool):
                 yield self._fail(data.list_id, None, None, ["list_id: list not found"])
                 return
             ds = await db.get(DataSource, lst.data_source_id)
-            attached = set()
-            if report_id:
-                attached = {str(r[0]) for r in (await db.execute(
-                    select(report_data_source_association.c.data_source_id)
-                    .where(report_data_source_association.c.report_id == report_id)
-                )).all()}
+            attached = await report_list_scope_ids(db, user, organization, report) if report_id else set()
             platform_context = runtime_ctx.get("platform_context")
             read_only_chat = is_dashboard_chat(report, platform_context)
             if (read_only_chat or str(lst.data_source_id) not in attached
