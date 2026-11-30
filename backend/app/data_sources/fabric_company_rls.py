@@ -40,7 +40,10 @@ class AttributeMatch(BaseModel):
 class TableGrant(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     table: TableName
-    company_column: Identifier
+    # None: the table is allowed with no row filter (every reader sees every
+    # row). Columns can still be limited. While a policy is live, a table
+    # with no rule at all stays unavailable.
+    company_column: Identifier | None = None
     source: Annotated[str, Field(min_length=1, max_length=256)] | None = None
     row_attribute: AttributeSource | None = None
     # A configured projection is closed to new source columns. None on a
@@ -51,9 +54,15 @@ class TableGrant(BaseModel):
     def validate_projection(self):
         if self.row_attribute and self.source:
             raise ValueError("Choose one row rule source")
+        if self.company_column is None and (self.row_attribute or self.source):
+            raise ValueError("Choose the column that filters rows")
         if self.columns is not None and len({c.casefold() for c in self.columns}) != len(self.columns):
             raise ValueError("Column names must be unique")
         return self
+
+    @property
+    def uses_grant_table(self) -> bool:
+        return self.company_column is not None and not self.row_attribute
 
     def visible_columns(self, employee: str, identity: Identity | None = None) -> list[str] | None:
         if self.columns is None:
@@ -79,7 +88,7 @@ class CompanyPolicy(BaseModel):
         names = [item.table.casefold() for item in self.tables]
         if len(set(names)) != len(names) or (self.grants_table or "").casefold() in names:
             raise ValueError("Each protected table must be distinct from the grant table")
-        lookups = [item for item in self.tables if not item.row_attribute]
+        lookups = [item for item in self.tables if item.uses_grant_table]
         if lookups:
             if not all((self.grants_table, self.employee_column, self.company_column)):
                 raise ValueError("Entitlement rules need a complete grant table mapping")
@@ -292,8 +301,10 @@ def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, iden
         return exp.table_(name, db="main") if dialect == "sqlite" else exp.to_table(name)
 
     for ref, rule in filters:
-        key = exp.column(rule.company_column, table="r", quoted=True)
-        if rule.row_attribute:
+        key = exp.column(rule.company_column, table="r", quoted=True) if rule.company_column else None
+        if key is None:
+            predicate = None
+        elif rule.row_attribute:
             allowed = resolve_source(rule.row_attribute, identity) if identity else []
             if len(allowed) > 256:
                 raise ValueError("Too many policy values")
@@ -318,7 +329,7 @@ def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, iden
                 matches = exp.and_(matches, same_company)
             predicate = exp.Exists(this=exp.select(exp.Literal.number(1)).from_(grants).where(matches))
         if grant_probe:
-            if len(filters) != 1 or rule.row_attribute:
+            if len(filters) != 1 or not rule.uses_grant_table:
                 raise ValueError("Unsupported grant probe")
             tree = exp.select(exp.Case().when(predicate, exp.Literal.number(1)).else_(exp.Literal.number(0)))
             if dialect == "oracle":
@@ -332,7 +343,9 @@ def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, iden
         if columns == []:
             raise ValueError("No visible columns")
         projection = ["*"] if columns is None else [exp.column(c, table="r", quoted=True) for c in columns]
-        rows = exp.select(*projection).from_(physical_table(rule.table).as_("r")).where(predicate)
+        rows = exp.select(*projection).from_(physical_table(rule.table).as_("r"))
+        if predicate is not None:
+            rows = rows.where(predicate)
         ref.replace(rows.subquery(ref.alias_or_name))
     statement = tree.sql(dialect=dialect, identify=True, comments=False, unsupported_level=ErrorLevel.RAISE)
     if dialect in {"fabric", "tsql"}:

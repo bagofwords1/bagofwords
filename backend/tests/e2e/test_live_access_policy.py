@@ -252,3 +252,45 @@ def test_published_rules_leave_saved_reports_open(test_client, access_connection
         assert test_client.get(f"/api/reports/{report['id']}/completions", headers=headers).status_code == 200
     assert test_client.get("/api/reports", headers=headers).status_code == 200
     assert test_client.get("/api/reports", headers=actors.headers(actors.member)).status_code == 200
+
+
+@pytest.mark.parametrize("access_connection", ["sqlite"], indirect=True)
+def test_rules_can_allow_whole_tables_and_be_turned_off(test_client, access_connection, actors, monkeypatch):
+    from app.services import custom_query_service
+
+    monkeypatch.setattr(custom_query_service, "has_feature", lambda key: True)
+    root, headers = access_connection
+    engine = app_test_engine()
+    with engine.begin() as db:
+        db.execute(update(User).where(User.id.in_([actors.admin.user_id, actors.member.user_id])).values(is_verified=True))
+    engine.dispose()
+    # No row filter: every reader sees every row; the amount column stays limited.
+    policy = dict(reader_source="verified_email",
+                  tables=[dict(table="sales", columns={"company": None, "amount": [actors.admin.email]})])
+    state = test_client.get(root, headers=headers).json()
+    assert state["live"] is None
+    # Publishing straight away, with no saved draft or preview first, must work.
+    published = test_client.put(root, headers=headers, params={"revision": state["revision"]}, json=policy)
+    assert published.status_code == 200, published.text
+    state = test_client.get(root, headers=headers).json()
+    assert state["live"] == state["policy"] and not state["unpublished"]
+    assert test_client.get(root + "/coverage", headers=headers).json()["active"] is True
+    for email, width in ((actors.member.email, 1), (actors.admin.email, 2)):
+        sample = test_client.get(root + "/draft/preview", headers=headers, params={"table": "sales", "member_email": email})
+        assert sample.status_code == 200, sample.text
+        body = sample.json()
+        assert body["access_status"] == "rows" and len(body["data"]) == 2 and body["visible_column_count"] == width
+
+    # Only connection managers turn rules off, and only from the state they saw.
+    member_headers = actors.headers(actors.member)
+    assert test_client.delete(root, headers=member_headers, params={"revision": state["revision"]}).status_code in (403, 404)
+    assert test_client.delete(root, headers=headers, params={"revision": "stale"}).status_code == 409
+    # A lapsed license never traps the organization behind its own rules.
+    monkeypatch.setattr(custom_query_service, "has_feature", lambda key: False)
+    assert test_client.delete(root, headers=headers, params={"revision": state["revision"]}).status_code == 204
+    monkeypatch.setattr(custom_query_service, "has_feature", lambda key: True)
+    after = test_client.get(root, headers=headers).json()
+    assert after["live"] is None and after["policy"] == state["policy"] and after["unpublished"]
+    assert test_client.get(root + "/coverage", headers=headers).json()["active"] is False
+    # Turning off twice is harmless.
+    assert test_client.delete(root, headers=headers, params={"revision": after["revision"]}).status_code == 204

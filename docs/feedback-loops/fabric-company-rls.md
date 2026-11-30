@@ -22,17 +22,15 @@ TESTING=true BOW_DATABASE_URL=sqlite:///db/app.db .venv/bin/python -m pytest -q 
 
 Before the change, the new unit contract failed to collect because the policy compiler did not exist. The regression tests exercise source-specific grants, duplicate grants, CTE and union parameter ordering, policy refusal, revocation and withheld historical dashboard content. The expanded run across the related execution, dashboard, identity and notification suites passed 3,271 tests with one opt-in integration test skipped.
 
-## Define the mapping
+## Define the rules
 
-In a Fabric connection, open **Company RLS**. Enter the Entra tenant that issued the reader identity, the schema-qualified entitlement table and the employee, company and source columns in that table. For each protected fact table, enter its schema-qualified name, company key and exact source value from the entitlement rows. Save the draft, then select **Preview my rows** beside a saved rule. The preview uses the signed-in administrator's verified identity.
+Open the connection's **Manage connection → Access rules** tab. Under **How people are matched**, choose how readers are identified (verified sign-in email, or a Microsoft Entra account and its tenant) and, for grant lookups, the grant table with its person, allowed-value and optional table-name columns. Then open each table that readers may see and add a rule: every row, rows matching a person's property, or rows looked up in the grant table, plus any column limits. **Preview as** runs the unpublished rule for yourself or, with full admin access, for any member.
 
-![Saved mapping with employee, company and source columns](../../media/pr/fabric-company-rls/company-mapping.png)
+Changes stay unpublished until **Review & publish**. Publishing makes the rules live for the whole connection: tables without a rule are hidden from readers. **Turn off** (or removing the last rule) stops enforcing them and keeps the rules as unpublished changes. Rules apply to new runs; content saved before publishing is left as it was ([#1980](https://github.com/bagofwords1/bagofwords/pull/1980)).
 
-![Adding a protected source table](../../media/pr/fabric-company-rls/add-table.png)
+![A grant-table rule with a member preview](../../media/pr/access-rules-redesign/after-editor-grant.png)
 
-The screenshots use a synthetic tenant and a licensed component fixture displaying a saved draft from the local API. Saving a draft does not activate a connection policy. The live exercise activated the saved mapping through the API in an isolated BOW database.
-
-[View the setup sequence](../../media/pr/fabric-company-rls/define-policy.gif).
+![Publishing access rules](../../media/pr/access-rules-redesign/after-publish.png)
 
 ## Loop B — signed-in readers and a live Warehouse
 
