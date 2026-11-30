@@ -1091,6 +1091,13 @@
       },
       "loadFailed": "Impossible de charger les paramètres d'autorisation",
       "retry": "Réessayer"
+    },
+    "more": {
+      "button": "Plus d'options",
+      "attach": "Ajouter des fichiers",
+      "project": "Projet",
+      "none": "Aucun",
+      "mode": "Mode"
     }
   },
   "reports": {

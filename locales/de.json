@@ -1091,6 +1091,13 @@
       },
       "loadFailed": "Die Berechtigungseinstellungen konnten nicht geladen werden",
       "retry": "Erneut versuchen"
+    },
+    "more": {
+      "button": "Weitere Optionen",
+      "attach": "Dateien hinzufügen",
+      "project": "Projekt",
+      "none": "Keins",
+      "mode": "Modus"
     }
   },
   "reports": {

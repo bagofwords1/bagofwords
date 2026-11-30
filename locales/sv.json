@@ -1091,6 +1091,13 @@
       },
       "loadFailed": "Det gick inte att läsa in behörighetsinställningarna",
       "retry": "Försök igen"
+    },
+    "more": {
+      "button": "Fler alternativ",
+      "attach": "Lägg till filer",
+      "project": "Projekt",
+      "none": "Inget",
+      "mode": "Läge"
     }
   },
   "reports": {
