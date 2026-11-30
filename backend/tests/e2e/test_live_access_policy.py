@@ -223,16 +223,16 @@ def test_publish_bulk_rules_atomically(test_client, access_connection, actors, m
         assert result.status_code == 200 and result.json()["data"] == expected
 
 
+
 @pytest.mark.parametrize("access_connection", ["sqlite"], indirect=True)
-def test_published_rules_keep_saved_reports_open_until_an_admin_hides_them(
-        test_client, access_connection, actors, create_report, monkeypatch):
-    """Publishing access rules must not block the workspace: saved reports stay
-    open for everyone. Hiding them is an explicit, admin-only setting."""
+def test_published_rules_leave_saved_reports_open(test_client, access_connection, actors, create_report, monkeypatch):
+    """Publishing access rules applies them to new runs only: reports saved
+    before or after stay open, for admins and members alike."""
     from app.services import custom_query_service
 
     monkeypatch.setattr(custom_query_service, "has_feature", lambda key: True)
     root, headers = access_connection
-    admin, member = actors.admin, actors.member
+    admin = actors.admin
     before = create_report(title="Saved before publishing", user_token=admin.token, org_id=actors.org)
     engine = app_test_engine()
     with engine.begin() as db:
@@ -246,19 +246,9 @@ def test_published_rules_keep_saved_reports_open_until_an_admin_hides_them(
     assert published.status_code == 200, published.text
     after = create_report(title="Saved after publishing", user_token=admin.token, org_id=actors.org)
 
-    def report_status(actor, report_id):
-        return test_client.get(f"/api/reports/{report_id}", headers=actors.headers(actor)).status_code
-
     for report in (before, after):
-        assert report_status(admin, report["id"]) == 200
+        opened = test_client.get(f"/api/reports/{report['id']}", headers=headers)
+        assert opened.status_code == 200, opened.text
+        assert test_client.get(f"/api/reports/{report['id']}/completions", headers=headers).status_code == 200
     assert test_client.get("/api/reports", headers=headers).status_code == 200
-    hold_url = "/api/organization/stored-report-hold"
-    assert test_client.get(hold_url, headers=headers).json() == {"enabled": False}
-
-    # Only an admin may hide saved reports; when hidden, nobody can open them.
-    assert test_client.put(hold_url, headers=actors.headers(member), json={"enabled": True}).status_code == 403
-    assert test_client.put(hold_url, headers=headers, json={"enabled": True}).json() == {"enabled": True}
-    assert report_status(admin, before["id"]) == 404
-    assert test_client.get("/api/reports", headers=headers).status_code == 404
-    assert test_client.put(hold_url, headers=headers, json={"enabled": False}).json() == {"enabled": False}
-    assert report_status(admin, before["id"]) == 200
+    assert test_client.get("/api/reports", headers=actors.headers(actors.member)).status_code == 200

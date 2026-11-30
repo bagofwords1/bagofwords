@@ -2784,11 +2784,6 @@
     "toastFailed": "Falha ao salvar"
   },
   "settings": {
-    "storedReportHold": {
-      "title": "Regras de acesso",
-      "label": "Ocultar relatórios salvos",
-      "description": "Oculta de todos, inclusive administradores, todos os relatórios salvos, snapshots de painéis e resultados de consultas deste espaço de trabalho. Consultas ao vivo sempre seguem as regras de acesso; ative apenas se resultados salvos nunca puderem ser exibidos."
-    },
     "title": "Configurações",
     "subtitle": "Gerencie a identidade e as preferências do espaço de trabalho",
     "general": "Geral",

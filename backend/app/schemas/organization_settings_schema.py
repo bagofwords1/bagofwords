@@ -591,11 +591,6 @@ class OrgSmtpSchema(BaseModel):
     global_configured: bool = False
 
 
-class StoredReportHoldUpdate(BaseModel):
-    """Body for ``PUT /organization/stored-report-hold``."""
-    enabled: bool
-
-
 class ConnectionAlertsUpdate(BaseModel):
     """Body for ``PUT /organization/connection-alerts``."""
     email_enabled: bool

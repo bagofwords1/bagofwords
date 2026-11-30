@@ -3379,11 +3379,6 @@
     "toastFailed": "Failed to save"
   },
   "settings": {
-    "storedReportHold": {
-      "title": "Access rules",
-      "label": "Hide saved reports",
-      "description": "Hide every saved report, dashboard snapshot and query result in this workspace from everyone, including admins. Live queries always follow access rules; turn this on only if saved results must never be shown."
-    },
     "title": "Settings",
     "subtitle": "Manage workspace identity and preferences",
     "general": "General",

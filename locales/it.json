@@ -2784,11 +2784,6 @@
     "toastFailed": "Impossibile salvare"
   },
   "settings": {
-    "storedReportHold": {
-      "title": "Regole di accesso",
-      "label": "Nascondi i report salvati",
-      "description": "Nasconde a tutti, amministratori compresi, report salvati, snapshot delle dashboard e risultati delle query di questo spazio di lavoro. Le query in tempo reale seguono sempre le regole di accesso; attivalo solo se i risultati salvati non devono mai essere mostrati."
-    },
     "title": "Impostazioni",
     "subtitle": "Gestisci l'identità e le preferenze dello spazio di lavoro",
     "general": "Generali",

@@ -1,11 +1,11 @@
-"""holdoff01: the saved-report hold becomes an organization setting, off by
-default, so a workspace blocked by published access rules opens again on update."""
+"""holdoff01: the hold that publishing access rules set is lifted, so a workspace
+blocked by it opens again on update."""
 import importlib.util
 from pathlib import Path
 
 import sqlalchemy as sa
 
-MIGRATION = Path(__file__).resolve().parents[2] / "alembic" / "versions" / "holdoff01_stored_report_hold_setting.py"
+MIGRATION = Path(__file__).resolve().parents[2] / "alembic" / "versions" / "holdoff01_lift_stored_report_hold.py"
 
 
 def _run(monkeypatch, orgs, policies, step):

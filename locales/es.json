@@ -3302,11 +3302,6 @@
     "toastFailed": "No se pudo guardar"
   },
   "settings": {
-    "storedReportHold": {
-      "title": "Reglas de acceso",
-      "label": "Ocultar informes guardados",
-      "description": "Oculta a todos, incluidos los administradores, todos los informes guardados, instantáneas de paneles y resultados de consultas de este espacio de trabajo. Las consultas en vivo siempre siguen las reglas de acceso; actívalo solo si los resultados guardados nunca deben mostrarse."
-    },
     "title": "Ajustes",
     "subtitle": "Gestione la identidad y las preferencias del espacio",
     "general": "General",

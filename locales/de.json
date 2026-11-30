@@ -2784,11 +2784,6 @@
     "toastFailed": "Speichern fehlgeschlagen"
   },
   "settings": {
-    "storedReportHold": {
-      "title": "Zugriffsregeln",
-      "label": "Gespeicherte Berichte ausblenden",
-      "description": "Blendet alle gespeicherten Berichte, Dashboard-Snapshots und Abfrageergebnisse in diesem Workspace für alle aus, auch für Admins. Live-Abfragen folgen immer den Zugriffsregeln; nur aktivieren, wenn gespeicherte Ergebnisse nie angezeigt werden dürfen."
-    },
     "title": "Einstellungen",
     "subtitle": "Identität und Einstellungen des Arbeitsbereichs verwalten",
     "general": "Allgemein",

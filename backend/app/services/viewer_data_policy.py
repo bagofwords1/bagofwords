@@ -591,13 +591,11 @@ async def has_company_policy(db, data_source_ids) -> bool:
 
 
 async def org_has_company_policy(db, organization_id) -> bool:
-    """Whether the workspace hides its saved reports and results.
+    """Whether the workspace withholds its saved reports and results.
 
-    This is the admin's "hide saved reports" setting
-    (``Organization.withhold_unverified_company_content``, off by default).
-    Publishing access rules no longer turns it on: rules are enforced on live
-    queries, and a report that reads a protected connection is still re-run
-    for each viewer (``has_company_policy`` below).
+    Only the legacy ``Organization.withhold_unverified_company_content`` flag,
+    which nothing sets any more (holdoff01 cleared it). Publishing access rules
+    applies them to new runs; content saved before is left as it was.
     """
     if not organization_id:
         return False

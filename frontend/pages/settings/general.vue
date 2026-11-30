@@ -54,12 +54,6 @@
                 />
             </SettingsSection>
 
-            <SettingsSection v-if="storedReportHoldLoaded" :title="$t('settings.storedReportHold.title')">
-                <SettingsRow :label="$t('settings.storedReportHold.label')" :description="$t('settings.storedReportHold.description')">
-                    <UToggle v-model="form.stored_report_hold" :aria-label="$t('settings.storedReportHold.label')" data-testid="stored-report-hold-toggle" @change="saveStoredReportHold" />
-                </SettingsRow>
-            </SettingsSection>
-
             <SettingsSection v-if="productUpdates.available" :title="$t('productUpdates.settingsTitle')">
                 <SettingsRow
                     :label="$t('productUpdates.toggleLabel')"
@@ -132,7 +126,6 @@ interface Fields {
     timezone: string      // '' === no override (UTC)
     week_start: string    // '' === auto (derive from locale)
     product_updates: boolean
-    stored_report_hold: boolean
     frame_ancestors: string[]
 }
 
@@ -146,7 +139,6 @@ const form = ref<Fields & { icon_url?: string | null }>({
     timezone: '',
     week_start: '',
     product_updates: false,
-    stored_report_hold: false,
     frame_ancestors: [],
     icon_url: null,
 })
@@ -170,8 +162,6 @@ interface ProductUpdatesStatus {
     current_user_email: string | null
 }
 const productUpdates = ref<ProductUpdatesStatus>({ available: false, decided: false, opted_in: false, email: null, current_user_email: null })
-// Hide every saved report and result in the workspace (off by default).
-const storedReportHoldLoaded = ref(false)
 const enabledLocales = ref<string[]>([])
 const systemDefaultLocale = ref<string>('en')
 const supportedTimezones = ref<string[]>([])
@@ -230,9 +220,6 @@ const fetchSettings = async () => {
         if (updatesResp.status.value === 'success' && updatesResp.data.value) {
             productUpdates.value = updatesResp.data.value as ProductUpdatesStatus
         }
-        const holdResp = await useMyFetch('/api/organization/stored-report-hold')
-        const storedReportHold = holdResp.status.value === 'success' && !!(holdResp.data.value as { enabled?: boolean } | null)?.enabled
-        storedReportHoldLoaded.value = holdResp.status.value === 'success'
         const framingResp = await useMyFetch('/api/settings/frame-ancestors')
         if (framingResp.status.value === 'success' && framingResp.data.value) {
             frameAncestors.value = { ...(framingResp.data.value as FrameAncestorsStatus), loaded: true }
@@ -257,7 +244,6 @@ const fetchSettings = async () => {
             timezone: (tzResp.data.value as { org_timezone?: string | null } | null)?.org_timezone ?? '',
             week_start: week?.org_week_start ?? '',
             product_updates: productUpdates.value.opted_in,
-            stored_report_hold: storedReportHold,
             frame_ancestors: [...frameAncestors.value.origins],
         }
         saved.value = { ...fields, frame_ancestors: [...fields.frame_ancestors] }
@@ -393,11 +379,6 @@ const saveWeekStart = () => persist('week_start', async (value) => {
 const saveProductUpdates = () => persist('product_updates', async (value) => {
     productUpdates.value = await send('/api/product-updates', 'PUT', { opted_in: value, source: 'settings' }) as ProductUpdatesStatus
     return productUpdates.value.opted_in
-}, t('settings.failedToUpdate'))
-
-const saveStoredReportHold = () => persist('stored_report_hold', async (value) => {
-    const data = await send('/api/organization/stored-report-hold', 'PUT', { enabled: value }) as { enabled: boolean }
-    return data.enabled
 }, t('settings.failedToUpdate'))
 
 // The editor checks each address before adding it; the server checks the

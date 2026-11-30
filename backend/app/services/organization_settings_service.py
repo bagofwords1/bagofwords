@@ -1659,43 +1659,6 @@ class OrganizationSettingsService:
                 pass
         return {"email_enabled": value}
 
-    async def get_stored_report_hold(self, db: AsyncSession, organization: Organization) -> dict:
-        """Whether saved reports and results are hidden in this workspace (default off)."""
-        from app.models.organization import Organization as _Organization
-        enabled = await db.scalar(select(_Organization.withhold_unverified_company_content)
-                                  .where(_Organization.id == str(organization.id)))
-        return {"enabled": bool(enabled)}
-
-    async def update_stored_report_hold(
-        self,
-        db: AsyncSession,
-        organization: Organization,
-        current_user: User,
-        enabled: bool,
-    ) -> dict:
-        """Hide (or show again) every saved report and result in the workspace."""
-        from sqlalchemy import update as _update
-        from app.models.organization import Organization as _Organization
-        value = bool(enabled)
-        previous = (await self.get_stored_report_hold(db, organization))["enabled"]
-        if previous != value:
-            await db.execute(_update(_Organization).where(_Organization.id == str(organization.id))
-                             .values(withhold_unverified_company_content=value))
-            await db.commit()
-            try:
-                await audit_service.log(
-                    db=db,
-                    organization_id=str(organization.id),
-                    action="settings.stored_report_hold_updated",
-                    user_id=str(current_user.id),
-                    resource_type="organization",
-                    resource_id=str(organization.id),
-                    details={"enabled": value},
-                )
-            except Exception:
-                pass
-        return {"enabled": value}
-
     async def get_timezone(
         self,
         db: AsyncSession,

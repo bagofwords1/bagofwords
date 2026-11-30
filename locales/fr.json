@@ -2784,11 +2784,6 @@
     "toastFailed": "Échec de l'enregistrement"
   },
   "settings": {
-    "storedReportHold": {
-      "title": "Règles d'accès",
-      "label": "Masquer les rapports enregistrés",
-      "description": "Masque à tous, administrateurs compris, les rapports enregistrés, instantanés de tableaux de bord et résultats de requêtes de cet espace de travail. Les requêtes en direct suivent toujours les règles d'accès ; activez cette option seulement si les résultats enregistrés ne doivent jamais être affichés."
-    },
     "title": "Paramètres",
     "subtitle": "Gérer l'identité et les préférences de l'espace de travail",
     "general": "Général",
