@@ -292,8 +292,9 @@ def test_an_owner_who_left_the_organization_gets_a_readers_view(corpus, corpus_r
 
 
 @pytest.mark.e2e
-def test_company_policy_withholds_an_existing_release_including_the_publishers_copy(
+def test_publishing_access_rules_leaves_an_existing_release_as_it_was(
         corpus, corpus_rows, test_client):
+    """Access rules apply to new runs; content saved before them is not withheld."""
     aid, release = _published(corpus, corpus_rows, test_client, "user_required/dash")
     (copy,) = _copies(corpus_rows, release)
     step = f"/api/d/{aid}/queries/{copy['id']}/step"
@@ -308,9 +309,8 @@ def test_company_policy_withholds_an_existing_release_including_the_publishers_c
     assert connections
     for row in connections:
         corpus_rows.update("connections", row["connection_id"], active_company_policy={"tenant_id": "unresolved"})
-    for reader in ("owner", "member"):
-        for path in (step, content, f"/api/d/{aid}/queries/{copy['id']}/export"):
-            assert _get(test_client, corpus, path, reader).status_code == 404
+    assert _get(test_client, corpus, step, "owner").json()["data"]["rows"]
+    assert _get(test_client, corpus, content).status_code == 200
 
 
 @pytest.mark.e2e

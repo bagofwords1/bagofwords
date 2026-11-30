@@ -2378,8 +2378,24 @@ async def get_access_rules(connection_id: str, current_user: User = Depends(curr
     custom_query_service.ensure_rls_licensed()
     conn = await _fabric_policy_connection(db, connection_id, organization)
     draft, live = conn.company_policy, conn.active_company_policy
-    return {"policy": draft or live, "unpublished": draft is not None and draft != live,
+    return {"policy": draft or live, "live": live, "unpublished": draft is not None and draft != live,
             "revision": policy_revision(draft, live)}
+
+
+@router.delete("/{connection_id}/company-policy", status_code=204)
+@requires_resource_permission("connection", "manage_connection")
+async def turn_off_access_rules(connection_id: str, revision: str,
+                                current_user: User = Depends(current_user), db: AsyncSession = Depends(get_async_db),
+                                organization: Organization = Depends(get_current_organization)):
+    """Stop enforcing a connection's access rules. The rules stay as the draft.
+
+    Needs no license: a lapsed license must never trap an organization behind
+    its own filter (see docs/design/custom-query-rls.md).
+    """
+    from app.services.fabric_company_policy import deactivate_company_policy
+    await require_org_permission(db, str(current_user.id), str(organization.id), "manage_connections")
+    await _fabric_policy_connection(db, connection_id, organization)
+    await deactivate_company_policy(db, organization, connection_id, current_user, revision=revision)
 
 
 @router.put("/{connection_id}/company-policy")
@@ -2515,7 +2531,9 @@ async def _preview_access_rules(db, connection, organization, current_user, poli
             result = json.loads(frame.to_json(orient="split", index=False, date_format="iso"))
             state = "rows"
             if frame.empty:
-                if rule.row_attribute:
+                if rule.company_column is None:
+                    state = "empty"
+                elif rule.row_attribute:
                     from app.data_sources.fast.rls import resolve_source
                     # An identity value can match zero rows. Only a missing value proves denial.
                     has_values = identity is not None and bool(resolve_source(rule.row_attribute, identity))

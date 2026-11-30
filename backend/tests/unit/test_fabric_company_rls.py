@@ -274,3 +274,44 @@ def test_reader_filter_values_are_native_binds_separate_from_grants(dialect):
     assert set(binds.values() if isinstance(binds, dict) else binds) == {value, "authorized-company"}
     with pytest.raises(ValueError):
         protect_query(sql, policy, "member", dialect=dialect, identity=identity)
+
+
+def test_table_allowed_without_row_filter_returns_every_row_and_keeps_column_limits(policy):
+    """An "all rows" rule makes a table readable while the policy stays closed to unlisted tables."""
+    open_rule = {"table": "demo.products", "columns": {"name": None, "price": ["finance@example.com"]}}
+    mixed = CompanyPolicy.model_validate({**policy.model_dump(), "tables": [*policy.model_dump()["tables"], open_rule]})
+    unfiltered_only = CompanyPolicy.model_validate({"tables": [open_rule]})
+    with sqlite3.connect(":memory:") as db:
+        db.create_function("CONCAT", 2, lambda a, b: str(a if a is not None else "") + b)
+        db.create_collation("Latin1_General_100_BIN2_UTF8", lambda a, b: (a > b) - (a < b))
+        db.executescript("""
+            ATTACH ':memory:' AS demo;
+            CREATE TABLE demo.products(name TEXT, price INTEGER, cost INTEGER);
+            CREATE TABLE demo.sales(company INTEGER, amount INTEGER);
+            CREATE TABLE demo.access_map(employee TEXT, company INTEGER, source TEXT);
+            INSERT INTO demo.products VALUES ('a',1,9),('b',2,8),('c',3,7);
+            INSERT INTO demo.sales VALUES (101,10),(202,90);
+            INSERT INTO demo.access_map VALUES ('reader@example.com',101,'sales');
+        """)
+        for configured in (mixed, unfiltered_only):
+            for viewer in ("reader@example.com", "finance@example.com", "nobody@example.com"):
+                statement, params = protect_query("SELECT * FROM demo.products", configured, viewer)
+                rows = db.execute(statement, params).fetchall()
+                assert len(rows) == 3
+                assert len(rows[0]) == (2 if viewer == "finance@example.com" else 1)
+                assert "cost" not in statement
+        # Filtered tables in the same policy still filter.
+        statement, params = protect_query("SELECT company FROM demo.sales", mixed, "reader@example.com")
+        assert db.execute(statement, params).fetchall() == [(101,)]
+    # Tables with no rule at all stay outside the policy.
+    with pytest.raises(ValueError):
+        protect_query("SELECT * FROM demo.sales", unfiltered_only, "reader@example.com")
+
+
+@pytest.mark.parametrize("rule", [
+    {"table": "demo.products", "row_attribute": "custom.regions"},
+    {"table": "demo.products", "source": "products"},
+])
+def test_row_sources_require_a_filter_column(rule):
+    with pytest.raises(ValueError):
+        CompanyPolicy.model_validate({"tables": [rule]})
