@@ -309,7 +309,7 @@ class MsFabricClient(DataSourceClient):
     @record_protected_execution
     def execute_company_query(self, sql, policy, employee, identity=None, *, preview_columns=None):
         """Host-side execution. The authenticated caller supplies the binding."""
-        from app.data_sources.fabric_company_rls import protect_query
+        from app.data_sources.fabric_company_rls import PolicyRefusal, explain_no_access, explains_no_access, protect_query
 
         from app.data_sources.policy_history import record_policy
         record_policy(policy)
@@ -317,6 +317,8 @@ class MsFabricClient(DataSourceClient):
             if self.company_filtered and (policy, employee, identity) != self._company_reader:
                 raise ValueError("Company reader mismatch")
             statement, bindings = protect_query(sql, policy, employee, identity=identity, preview_columns=preview_columns, query_values=getattr(self, "_protected_query_values", None))
+            if preview_columns is None and explains_no_access():
+                explain_no_access(sql, policy, identity, "fabric", self.has_company_grant)
             with self._session() as conn:
                 cursor = conn.cursor()
                 try:
@@ -326,6 +328,8 @@ class MsFabricClient(DataSourceClient):
                     return pd.DataFrame.from_records(cursor.fetchall(), columns=columns)
                 finally:
                     cursor.close()
+        except PolicyRefusal:
+            raise
         except Exception:
             # Driver and parser diagnostics may contain source values.
             raise ValueError("Company-filtered query unavailable") from None

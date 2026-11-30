@@ -304,7 +304,8 @@ The UI form covers a subset.
   finally the only one there is. Only environments the acting user may use count.
 - **Built-in "Default".** Seeded once per organization on the first environments
   listing: Python 3.12 with common data packages (`deploy/sandbox/image/`), policy
-  `none`. If an admin deletes it, it does not come back.
+  `none`. Its image is `bagofwords/sandbox:latest`. If an admin deletes it, it does
+  not come back.
 - **Secrets** go in and never come out; responses carry names only. Secrets together
   with `full` return a warning.
 - **Images.** A reference must start with a letter or digit (checked in the schema and
@@ -597,8 +598,9 @@ Not finished:
   `deploy/sandbox/sandbox-images.workflow.yml`, because the push token lacked the
   `workflow` scope. Someone with permission has to move it to
   `.github/workflows/sandbox-images.yml` and run it once.
-- **No image is published.** Until the workflow has run, the default image names do not
-  exist in a registry. Set `BOW_SANDBOX_IMAGE`, `BOW_SANDBOX_CADDY_IMAGE`,
+- **No image is published by CI.** Until the workflow has run, or someone builds and
+  pushes the images by hand, the default image names (all `:latest`, see "Image tags:
+  always `latest`") do not exist in a registry. Set `BOW_SANDBOX_IMAGE`, `BOW_SANDBOX_CADDY_IMAGE`,
   `BOW_SANDBOX_FIREWALL_IMAGE` and `BOW_SANDBOX_TOOLS_IMAGE`, or preload the images
   (`deploy/sandbox/README.md`, which also lists the pinned versions).
 
@@ -953,3 +955,37 @@ Seven findings, each with a test in `backend/tests/e2e/sandbox/test_review_data_
   dialog does not clip it, which detached its width; each picker now passes its own
   width down as `--picker-width`. In a menu that narrow an option shows its name over
   its description.
+
+### Image tags: always `latest`
+
+The four images BoW asks a host for were first named after the BoW version
+(`bagofwords/sandbox-caddy:0.0.642`). That went wrong on an upgrade: the expected name
+changed, a connected compute kept running the old images, and nothing noticed. The
+built-in environment's image name was saved once with the version of that day and never
+moved. Every release also needed four new tags to exist before Bootstrap could work.
+
+Now the default is `:latest` for all four (`layout.py`, `environments.builtin_image`),
+whatever the BoW version. The `BOW_SANDBOX_*_IMAGE` variables still replace the whole
+reference. Migration `sbxlatest01` moves environments saved with the old versioned
+default to `bagofwords/sandbox:latest` and clears their digest; an environment pointed
+at any other image is not touched.
+
+What this does and does not do:
+
+- **A host does not follow `latest` by itself.** It gets a newer build when BoW pulls:
+  on Bootstrap and on Test. Test pulls again, replaces the `sandboxd` binary and
+  recreates a support container whose image changed (`Host.runs_image` compares image
+  ids, not tags). After a BoW upgrade an admin still has to click Test on each compute.
+  Nothing tells them to.
+- **Every BoW version pulls the same tag.** An older BoW that bootstraps a compute gets
+  images built for the newest release. A published `latest` has to keep working with
+  the versions in use. The `sandboxd` binary is the sensitive part: the gRPC stubs are
+  generated for one pinned commit.
+- **An environment's image follows `latest` on a host only while it has no digest.** The
+  built-in environment has none unless an admin pulls it by hand (`POST
+  .../environments/{id}/pull`), which pins it to the digest of that moment.
+- **A sandbox created before the migration shows as set up with an older environment**
+  in the admin list, because the image name it was created from changed.
+
+Not verified on a real server: the images are not published, so a Bootstrap or a Test
+that pulls `latest` from a registry was not run.
