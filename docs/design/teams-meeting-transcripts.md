@@ -1,6 +1,7 @@
 # Teams meeting transcripts in the Teams knowledge source — plan
 
-Status: **plan, not built.**
+Status: **built (Phases 1–2); Phase 0 (live tenant check) still open.** Loop and
+results: `docs/feedback-loops/2026-11-30-teams-meeting-transcripts.md`.
 
 ## Goal
 
@@ -33,9 +34,9 @@ through the user's meetings:
 
 1. **Find meetings.** `GET /me/calendarView?startDateTime=..&endDateTime=..`
    and keep events with `isOnlineMeeting` and an `onlineMeeting.joinUrl`.
-   Second source: meeting chats the client already lists (`chatType == "meeting"`,
-   `onlineMeetingInfo.joinWebUrl`). These also cover meetings that aren't on the
-   user's calendar.
+   Not built yet: meeting chats (`chatType == "meeting"`,
+   `onlineMeetingInfo.joinWebUrl`) as a second source, for meetings that aren't
+   on the user's calendar.
 2. **Look up the meeting.** `GET /me/onlineMeetings?$filter=JoinWebUrl eq '<url>'`.
    Graph refuses to list `/me/onlineMeetings` without this filter.
 3. **List transcripts.** `GET /me/onlineMeetings/{meetingId}/transcripts`. A
@@ -53,7 +54,7 @@ off, the transcript has no speaker names.
 Transcripts exist only when someone started transcription, and only after the
 meeting ends. Meetings hosted in another tenant return 403.
 
-## Phase 0 — confirm the API against a real tenant (blocking)
+## Phase 0 — confirm the API against a real tenant (open)
 
 Microsoft's docs disagree about delegated access. The transcripts overview says
 delegated permissions apply only to ad hoc calls. The per-meeting "list
@@ -74,158 +75,84 @@ committed):
 Write the findings into the feedback-loop doc (see Testing). If attendee access
 doesn't work, stop and re-scope with product before Phase 1.
 
-## Phase 1 — backend
+## Phase 1 — backend (as built)
 
-### Opt-in per connection
+### Two read actions on the Teams connection
 
-Transcripts need three more permissions, all with admin consent, so the feature
-is **off by default**. Existing Teams connections keep working with no
-re-consent.
+The first draft of this plan added a config flag, two new capabilities and a new
+tool family. The connection's existing **connector actions** turned out to cover
+all of that, so transcripts are two actions in `TEAMS_ACTIONS`
+(`graph_teams_client.py`). Each action is a tool row on the connection, with:
+- an on/off switch in the Tools tab
+- per-agent rules and policy
+- its permissions added to the next sign-in (`config.action_scopes`) only while
+  it is on
+- a check that names any missing permission before Graph is called
+- the Tools tab's existing missing-permissions warning and **Grant access**
+  button
 
-- `TeamsMessagesConfig` (`backend/app/schemas/data_sources/configs.py`): add
-  `meeting_transcripts: bool = False`. Title: "Meeting transcripts". The
-  description names the three permissions the app registration needs.
-- `connection_oauth_service.py`: when the flag is on, add
-  `Calendars.Read OnlineMeetings.Read OnlineMeetingTranscript.Read.All` to the
-  `teams_messages` sign-in scopes. Follow the existing `action_scopes` pattern:
-  the base scope string doesn't change. The token exchange path uses `.default`,
-  so it picks up whatever the app registration was granted; nothing to change
-  there.
-- Turning the flag on means users who already signed in must sign in again to
-  get the new scopes. Until they do, the tools return a clear message, not a
-  bare 403.
-
-### Capabilities and tools
-
-Keep the separate-vocabulary rule the chat and mail sources follow: a meeting is
-neither a file nor a chat thread.
-
-- `base.py`: add `Capability.LIST_MEETINGS` and
-  `Capability.READ_MEETING_TRANSCRIPT`.
-- `GraphTeamsClient` declares them only when `meeting_transcripts` is on (the
-  per-instance gating that `WRITE_FILE` already uses).
-- New tools in `backend/app/ai/tools/implementations/meeting_tools.py`, with
-  schemas in `backend/app/ai/tools/schemas/meeting_tools.py`:
-
-| Tool | Input | Output |
+| Action | Arguments | Returns |
 |---|---|---|
-| `list_meetings` | `connection_id`, `after?`, `before?` (default: last 14 days; max window 90 days), `query?` (matches subject / organizer / attendee names), `max_results?` | One row per meeting occurrence: id, subject, start/end, organizer, attendee count, `has_transcript`, link. The newest first. |
-| `read_meeting_transcript` | `connection_id`, `meeting_id` (an id from `list_meetings`) | The cleaned transcript (below), with a header: subject, time, organizer, Link. |
+| `list_meetings` | `after?`, `before?` (default: the last 14 days; at most 90), `query?` (subject / organizer / attendee words), `max_results?` (25, max 100) | One row per occurrence: subject, start/end, organizer, attendees, `has_transcript`, `transcript_ids`, link, and a `status` when there's no transcript. Newest first, `truncated` when cut. |
+| `read_meeting_transcript` | `transcript_id`, `offset?`, `max_chars?` (40,000, max 100,000) | Header (subject, time, `Link:`, speakers, character range), then `[hh:mm:ss] Speaker: text` lines; `INCOMPLETE: ... offset=N` when there is more. |
 
-- `read_meeting_transcript` subclasses `ReadFileTool`, like `ReadChatThreadTool`.
-  That reuses connection resolution, saving long output to a session file, and
-  the citation link. A one-hour transcript can run to ~60k characters, so it
-  must go through the session-file path, not into the agent's context.
-- `has_transcript` costs one extra call per meeting. Fetch it concurrently and
-  capped (as `list_messages` does), only for meetings that have already ended.
+Both are `effect="read"` but `default_enabled=False`: they need three
+permissions with admin consent, so an admin turning them on is what asks for
+those permissions. Both are `keep_copy=False`: `execute_mcp` shows the result to
+the agent but doesn't save it as a report file. This matches chat thread
+reads, which never leave a copy for whoever the report is shared with.
+
+Discovery, matching, cleaning and errors live in
+`backend/app/data_sources/clients/teams_meetings.py` (`TeamsMeetingsMixin`).
+- Only meetings that have started are looked up.
+- Lookups run concurrently and capped, and results are cached per client.
+- A meeting Graph won't resolve (another organization) or serve is listed with
+  `has_transcript: false` and a `status`; it doesn't fail the call.
+- A tenant with transcript access turned off fails the call with a plain
+  explanation.
 
 ### Ids
 
-Readable and self-describing, like `channel:` / `chat:`:
-`meeting:<meetingId>` and `meeting:<meetingId>/<transcriptId>`. If Phase 0 shows
-meeting ids can contain `/`, encode the meeting id (URL-safe base64). Teach
-`parse_teams_id` the new kind; unknown ids keep the existing guidance error.
-
-### Cleaning the transcript
-
-Turn VTT into lines the agent can read:
-
-```
-[00:03:12] Dana Cohen: I think the Q3 number excludes refunds.
-[00:03:20] Lee Park: Right, finance restated it last week.
-```
-
-- Drop cue ids, `NOTE` blocks and styling tags.
-- Speaker tags (`<v Name>`) become `Name:`.
-- Merge consecutive cues from the same speaker. Keep the first cue's start time,
-  rounded to seconds.
-- No speaker tags (attribution off): plain timestamped lines, and the header says
-  "speaker names are off in this tenant".
-- A meeting with no transcript says so and suggests the meeting chat (which
-  `read_chat_thread` already reads).
-
-### Errors → messages the agent can act on
-
-| Graph says | Tool says |
-|---|---|
-| 403 `GraphAccessToTranscriptsDisabled` | Transcript access is turned off by the Teams admin for this organization. |
-| 403 / insufficient scope | Meeting transcripts need the user to sign in to Microsoft again (new permissions). |
-| 403 on a meeting from another tenant | This meeting is hosted by another organization; its transcript isn't readable. |
-| 404 / empty list | No transcript for this meeting. Transcription may not have been started. |
+`meeting:<meetingId>/<transcriptId>`, both parts URL-safe base64. Graph's ids
+contain `/` and `+`. Anything else is refused with a pointer to `list_meetings`.
 
 ### Planner context
 
-- `tables_schema_section.py` (the `teams_messages` block): when the flag is on,
-  add `list_meetings` / `read_meeting_transcript` to the `usage` line and
-  "meeting transcripts" to `holds`. Say explicitly that `search_chat_messages`
-  doesn't search transcripts: find the meeting with `list_meetings`, then read it.
-- `agent_roster.py` / `search_agents.py`: add the two tools to the chat surface's
-  tool list.
-- `observation_context_builder.py` / `message_context_builder.py`: register the
-  tool names wherever the chat tools are listed.
-- `persisted_summary.py`, `agent_lists/verify.py`: check for tool-name lists that
-  need the new names.
-
-### `test_connection`
-
-When the flag is on, also make one `calendarView` call (`$top=1`) and report a
-missing `Calendars.Read`. Don't make a transcript call: one may not exist.
+The Teams block in `tables_schema_section.py` says that chat search does not
+cover transcripts, and to use `list_meetings` / `read_meeting_transcript`
+when the connection offers them.
 
 ## Phase 2 — frontend
 
-- Connection form: the new config field should render from the schema. Verify
-  the toggle appears on the Teams integration form and that its description
-  names the permissions.
-- `ConnectionToolsPanel.vue` / `ToolsSelector.vue`: the two tools appear in the
-  Teams tool list when the flag is on.
-- Tool cards in the report and shared-chat views (`pages/reports/[id]/index.vue`,
-  `pages/c/[token]/index.vue`, `composables/useBlockGrouping.ts`,
-  `composables/useToolConnectionIcon.ts`): reuse the list / read file cards, as
-  the chat tools do.
-- Strings in `locales/en.json`, `es.json`, `he.json`, same keys in all three;
-  check the Hebrew layout (RTL). Follow `docs/design/i18n.md`.
-- Before/after screenshots per the `ui-evidence` skill.
+None needed. The actions render as rows in the existing Tools tab
+(`ConnectionToolsPanel.vue`), under "Read", with their descriptions, toggles,
+policies and missing-permission badges.
 
 ## Testing
 
-Follow `backend/tests/AGENTS.md`.
-
-- **Unit** (`tests/unit/test_graph_teams_client.py`): extend `FakeTeams` with
-  `calendarView`, `onlineMeetings?$filter=JoinWebUrl`, `/transcripts` and
-  `/content`. Cover:
-  - discovery from the calendar and from meeting chats, with duplicates removed
-  - a recurring meeting mapped to the right occurrence's transcript
-  - the VTT cleaning cases: speakers, no speakers, merging, tags, `NOTE`
-  - every error row above
-  - capabilities present only when the flag is on
-  - id round-trip, including an encoded meeting id
-- **Scopes**: the sign-in scope string adds exactly the three permissions when
-  the flag is on, and is unchanged when it's off.
-- **Planner context** (`tests/unit/test_teams_schema_context.py`): the usage
-  text appears only with the flag on.
-- **E2E** (`tests/e2e/test_teams_messages_connector.py`): turn the flag on
-  through the API, then list and read against the fake.
-- **Live loop**: follow the `sandbox-feedback-loop` skill, adding a section to
-  `docs/feedback-loops/` (or a new dated file next to
-  `2026-11-07-teams-knowledge-source.md`) with the Phase 0 findings and a real
-  tenant run.
+See the feedback loop. In short:
+- `tests/unit/test_teams_meetings.py` covers the client contract.
+- `tests/e2e/rbac/test_connector_actions.py` covers opt-in, scopes,
+  permissions, and a scripted agent run that reads a transcript and leaves no
+  report file.
+- `tests/mocks/fake_teams_meetings.py` fakes Graph's documented meeting
+  behaviour.
 
 ## Rollout
 
-1. Phase 0 spike → findings doc → go/no-go.
-2. Backend behind the per-connection flag (default off), with tests.
-3. Frontend toggle, tool cards, strings, screenshots.
-4. Docs site: the Teams connector page gets a "Meeting transcripts" section with
-   the three permissions and the tenant settings (`docs-update` skill).
-5. `CHANGELOG.md` entry (`release-notes` skill).
+1. Phase 0 against a real tenant (organizer vs attendee access). Record the
+   result in the feedback loop.
+2. Docs site: the Teams connector page gets a "Meeting transcripts" section
+   with the three permissions and the tenant settings (`docs-update` skill).
+3. `CHANGELOG.md` entry (`release-notes` skill).
 
 ## Open questions
 
 - Attendee vs organizer access (Phase 0). This decides how useful the feature is.
 - Default window for `list_meetings`: 14 days is a guess. Recurring syncs may
   want longer.
-- Should `list_meetings` include meetings with no transcript? Proposed: yes,
-  marked as having none, so the agent can say "no transcript" and fall back to
+- Decided: `list_meetings` includes meetings with no transcript, marked as
+  such with a `status`, so the agent can say "no transcript" and fall back to
   the meeting chat.
 - Should a meeting's chat be offered beside its transcript (one call returning
   both)? Proposed: no for now. The agent can call `read_chat_thread` on the

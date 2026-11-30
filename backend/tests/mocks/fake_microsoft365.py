@@ -89,6 +89,8 @@ class FakeM365:
                                    "members": [ME["id"], "u-lee"], "names": [ME["displayName"], "Lee Ops"]}}
         self.chat_msgs: Dict[str, List[Dict[str, Any]]] = {"chat-lee": []}
         self.channel_posts["chan-alerts"].append(self._chat_msg("Morning: 3 new high-severity detections overnight.", "u-lee", "Lee Ops"))
+        from tests.mocks.fake_teams_meetings import FakeMeetings
+        self.meetings = FakeMeetings(self._need)
 
     # ------------------------------------------------------------ helpers
 
@@ -200,6 +202,8 @@ class FakeM365:
     # ----------------------------------------------------------- graph
 
     def _graph(self, request, method, path, q, body) -> httpx.Response:  # noqa: C901 - a router
+        if self.meetings.handles(path):
+            return self.meetings(request)
         if path == "/me":
             return self._json(200, ME)
         # ---- mail folders

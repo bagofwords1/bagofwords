@@ -3602,7 +3602,7 @@ class ConnectionService:
         switched off and marked stale rather than deleted (agents' settings
         and history keep pointing at it). No network. Returns True on change.
         """
-        from app.data_sources.clients.connector_actions import EFFECT_DEFAULTS, actions_for_type
+        from app.data_sources.clients.connector_actions import actions_for_type
 
         actions = actions_for_type(connection.type)
         if not actions:
@@ -3616,7 +3616,7 @@ class ConnectionService:
             spec = action.to_tool()
             row = existing.pop(action.name, None)
             if row is None:
-                enabled, policy = EFFECT_DEFAULTS[action.effect]
+                enabled, policy = action.defaults()
                 insert = _dialect_insert(db)
                 await db.execute(insert(ConnectionTool).values(
                     id=str(uuid.uuid4()), connection_id=str(connection.id), name=action.name,
