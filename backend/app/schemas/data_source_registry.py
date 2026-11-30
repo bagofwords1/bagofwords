@@ -809,6 +809,7 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
             "userpass": AuthVariant(title="User profile / Password", schema=IbmiCredentials, scopes=["system", "user"])
         }),
         client_path="app.data_sources.clients.ibmi_client.IbmiClient",
+        requires_license="enterprise",
     ),
     "sap_hana": DataSourceRegistryEntry(
         type="sap_hana",
