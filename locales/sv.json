@@ -5202,7 +5202,10 @@
       "hint": "Mejlar administratörerna när den här anslutningen går ner. Aviseringar i appen är alltid på.",
       "orgOffNote": "Organisationens varnings-e-post är av (Inställningar → SMTP). Slå på den för att styra detta per anslutning.",
       "saveFailed": "Det gick inte att spara inställningen."
-    }
+    },
+    "stopFailed": "Det gick inte att stoppa indexeringen",
+    "indexingProgressKept": "{n} redan lästa objekt sparas – nästa omindexering fortsätter därifrån.",
+    "indexingUnitsReused": "{n} återanvända från föregående försök"
   },
   "share": {
     "shareDashboard": "Dela instrumentpanel",

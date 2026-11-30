@@ -2443,12 +2443,19 @@ class ConnectionService:
 
     async def refresh_schema(self, db: AsyncSession, connection: Connection, current_user: User = None,
                              progress_callback=None, introspection: str = "full",
-                             keep_fresh_tables: bool = True, diagnostics_hook=None, defer_file_conversion=False) -> List[ConnectionTable]:
+                             keep_fresh_tables: bool = True, diagnostics_hook=None, defer_file_conversion=False,
+                             unit_sink=None, before_publish=None) -> List[ConnectionTable]:
         """Publish a complete connection catalog and all linked agents atomically.
 
         Discovery does no catalog writes. Reconciliation and agent sync only
         flush; this method owns the single commit. Failure/cancellation rolls
         back even when the caller catches the exception and later commits.
+
+        `unit_sink` (services/indexing_units.py) is handed to clients that read
+        in units, so a tracked run's progress survives an interruption.
+        `before_publish`, if given, is awaited right before the commit and may
+        raise to abandon the publish — the indexing runner uses it to re-check
+        that the run was not stopped from another worker.
         """
         self.last_synced_domains = 0
         self._catalog_discovery_complete = False
@@ -2470,6 +2477,7 @@ class ConnectionService:
                 tables = await self._refresh_schema(
                     db, connection, current_user, progress_callback, introspection,
                     keep_fresh_tables, diagnostics_hook, **({"defer_file_conversion": True} if defer_file_conversion else {}),
+                    **({"unit_sink": unit_sink} if unit_sink is not None else {}),
                 )
             if self._catalog_discovery_complete:
                 from app.models.data_source import DataSource
@@ -2495,6 +2503,8 @@ class ConnectionService:
                     self.last_synced_domains += 1
                 if progress_callback:
                     progress_callback("saving", None, None, None)
+                if before_publish is not None:
+                    await before_publish()
                 await db.commit()
                 published = True
         except BaseException:
@@ -2529,6 +2539,7 @@ class ConnectionService:
         keep_fresh_tables: bool = True,
         diagnostics_hook=None,
         defer_file_conversion=False,
+        unit_sink=None,
     ) -> List[ConnectionTable]:
         """Refresh schema and update ConnectionTable records.
 
@@ -2706,6 +2717,8 @@ class ConnectionService:
             section_sink = await self._open_fulltext_sink(db, client, connection_id_str)
             if section_sink is not None:
                 _extra["section_sink"] = section_sink
+            if unit_sink is not None and _accepts_kwarg(client.aget_schemas, "unit_sink"):
+                _extra["unit_sink"] = unit_sink
             # This session already read the catalog, so on Postgres it sits
             # idle inside a transaction for as long as discovery takes. The
             # server drops such a session after its idle-in-transaction limit

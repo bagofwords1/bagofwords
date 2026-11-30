@@ -114,7 +114,13 @@
 
                     <!-- Indexing progress -->
                     <div v-if="conn.indexing" class="mt-2 ms-10">
-                        <ConnectionIndexingProgress :indexing="conn.indexing" :show-logs="true" />
+                        <ConnectionIndexingProgress
+                            :indexing="conn.indexing"
+                            :show-logs="true"
+                            :allow-cancel="conn.indexing.scope === 'user' || canManageConnection(conn)"
+                            :cancelling="!!stoppingIndexing[conn.id]"
+                            @cancel="stopIndexing(conn)"
+                        />
                         <div v-if="conn.indexing.status === 'failed' && canManageConnection(conn)" class="mt-2">
                             <UButton size="xs" color="amber" variant="soft" @click="reindexConnection(conn.id)">
                                 {{ $t('data.retry') }}
@@ -219,6 +225,7 @@ import {
     statusDotClass,
     statusLabelKey,
     needsConnectionSignIn,
+    stopConnectionIndexing,
 } from '~/composables/useConnectionStatus'
 import type { Ref } from 'vue'
 
@@ -427,6 +434,20 @@ async function testConnection(connectionId: string) {
         await refresh()
     } finally {
         testingConnectionId.value = null
+    }
+}
+
+const stoppingIndexing = ref<Record<string, boolean>>({})
+async function stopIndexing(conn: any) {
+    if (stoppingIndexing.value[conn.id]) return
+    stoppingIndexing.value = { ...stoppingIndexing.value, [conn.id]: true }
+    try {
+        await stopConnectionIndexing(String(conn.id), conn.indexing?.scope === 'user' ? 'user' : 'org')
+        await refresh()
+    } catch (e: any) {
+        toast.add({ title: t('data.stopFailed'), description: e?.data?.detail || String(e), color: 'red' })
+    } finally {
+        stoppingIndexing.value = { ...stoppingIndexing.value, [conn.id]: false }
     }
 }
 

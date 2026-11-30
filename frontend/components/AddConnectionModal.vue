@@ -243,7 +243,7 @@
               <p v-if="createdConnection && indexingState?.status === 'failed'" class="text-sm text-ink-muted mb-3">{{ $t('data.setupSavedDiscoveryFailed') }}</p>
               <div v-if="formState.warning" role="status" class="text-sm text-amber-700 dark:text-amber-400 break-words whitespace-pre-wrap mb-4">{{ formState.warning }}</div>
               <p v-if="retestResult" role="status" class="text-sm whitespace-pre-wrap break-words mb-4" :class="retestResult.success ? 'text-green-600' : 'text-red-600'">{{ retestResult.message }}</p>
-              <ConnectionIndexingProgress v-if="createdConnection" :indexing="indexingState" :show-logs="true" />
+              <ConnectionIndexingProgress v-if="createdConnection" :indexing="indexingState" :show-logs="true" allow-cancel :cancelling="stoppingIndexing" @cancel="stopIndexing" />
               <ConnectionScheduleSettings v-if="createdConnection" :connection="createdConnection" />
             </aside>
           </div>
@@ -294,7 +294,7 @@ import CustomAPIConnectionForm from '~/components/CustomAPIConnectionForm.vue'
 import IntegrationConnectionForm from '~/components/IntegrationConnectionForm.vue'
 import BrowserConnectionForm from '~/components/BrowserConnectionForm.vue'
 import { useEnterprise } from '~/ee/composables/useEnterprise'
-import { isIndexingActive, type ConnectionIndexing } from '~/composables/useConnectionStatus'
+import { isIndexingActive, stopConnectionIndexing, type ConnectionIndexing } from '~/composables/useConnectionStatus'
 import { searchAliases } from '~/composables/useDataSourcePicker'
 
 const props = defineProps<{
@@ -356,6 +356,21 @@ function notifyCreated() {
   }
 }
 const indexingState = ref<ConnectionIndexing | null>(null)
+// The creator of a connection manages it, so they may stop its first index.
+const stoppingIndexing = ref(false)
+async function stopIndexing() {
+  const id = createdConnection.value?.id
+  if (!id || stoppingIndexing.value) return
+  stoppingIndexing.value = true
+  try {
+    const row = await stopConnectionIndexing(String(id), 'org')
+    if (row) indexingState.value = row
+  } catch (e: any) {
+    toast.add({ title: t('data.stopFailed'), description: e?.data?.detail || String(e), color: 'red' })
+  } finally {
+    stoppingIndexing.value = false
+  }
+}
 const retrying = ref(false)
 const retesting = ref(false)
 const retestResult = ref<{ success: boolean; message: string } | null>(null)

@@ -5202,7 +5202,10 @@
       "hint": "Benachrichtigt die Administratoren per E-Mail, wenn diese Verbindung ausfällt. In-App-Benachrichtigungen sind immer aktiv.",
       "orgOffNote": "Organisationsweite Warnungs-E-Mails sind aus (Einstellungen → SMTP). Aktivieren Sie sie, um dies pro Verbindung zu steuern.",
       "saveFailed": "Einstellung konnte nicht gespeichert werden."
-    }
+    },
+    "stopFailed": "Indexierung konnte nicht gestoppt werden",
+    "indexingProgressKept": "{n} bereits gelesene Element(e) bleiben erhalten – die nächste Neuindexierung setzt dort fort.",
+    "indexingUnitsReused": "{n} aus dem vorherigen Versuch übernommen"
   },
   "share": {
     "shareDashboard": "Dashboard teilen",

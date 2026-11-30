@@ -5750,10 +5750,14 @@ class DataSourceService:
         return tables
 
     async def refresh_user_connection_catalog(self, db, connection, user,
-                                              progress_callback=None, force_refresh=True):
+                                              progress_callback=None, force_refresh=True,
+                                              unit_sink=None, before_publish=None):
         """Discover once, then publish this user's connection overlays atomically.
 
         Other connections on the same agents are outside this refresh's scope.
+        `unit_sink` / `before_publish`: see `ConnectionService.refresh_schema`.
+        The sink belongs to THIS user's run, so staged units never reach
+        another user's (or the org's) catalog.
         """
         from app.models.domain_connection import domain_connection
         connection_id = str(connection.id)
@@ -5774,7 +5778,7 @@ class DataSourceService:
                 result = await self._sync_user_overlay_for_connection(
                     db, agent, user, connection, prefetched_tables=tables,
                     progress_callback=progress_callback, force_refresh=force_refresh,
-                    commit=False,
+                    commit=False, unit_sink=unit_sink,
                 )
                 if tables is None:
                     # Reuse the first discovery for the other agents, keeping
@@ -5784,6 +5788,8 @@ class DataSourceService:
                 count += 1
             if progress_callback:
                 progress_callback("saving", None, None, None)
+            if before_publish is not None:
+                await before_publish()
             await db.commit()
         except BaseException:
             await db.rollback()
@@ -5792,7 +5798,7 @@ class DataSourceService:
 
     async def _sync_user_overlay_for_connection(
         self, db, data_source, user, connection, prefetched_tables=None,
-        progress_callback=None, force_refresh=False, commit=True,
+        progress_callback=None, force_refresh=False, commit=True, unit_sink=None,
     ):
         # Discovery failures have no catalog writes to revert. Avoid rolling
         # back/expiring unrelated caller state in that read-only phase.
@@ -5801,6 +5807,7 @@ class DataSourceService:
             return await self._write_user_overlay_for_connection(
                 db, data_source, user, connection, prefetched_tables,
                 progress_callback, force_refresh, commit, write_state,
+                unit_sink=unit_sink,
             )
         except BaseException:
             if commit and write_state:
@@ -5818,6 +5825,7 @@ class DataSourceService:
         force_refresh: bool = False,
         commit: bool = True,
         write_state: list | None = None,
+        unit_sink=None,
     ):
         """Fetch live schema with user creds, persist overlay rows, and return a user-scoped Table list.
 
@@ -5930,6 +5938,8 @@ class DataSourceService:
                 client.aget_schemas, "progress_callback"
             ):
                 kwargs["progress_callback"] = progress_callback
+            if unit_sink is not None and _accepts_kwarg(client.aget_schemas, "unit_sink"):
+                kwargs["unit_sink"] = unit_sink
             fresh = await client.aget_schemas(**kwargs)
             # Record diagnostics first: an incomplete discovery raises below.
             self.last_discovery_diagnostics.extend(

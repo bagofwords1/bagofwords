@@ -67,6 +67,7 @@ PARENT_SCOPED: Dict[str, Tuple[str, ...]] = {
     "ToolExecution": ("AgentExecution",),
     # connections and data sources
     "ConnectionIndexing": ("Connection",),
+    "ConnectionIndexingUnit": ("ConnectionIndexing",),
     "ConnectionRateLimitCounter": ("Connection",),
     "ConnectionTable": ("Connection",),
     "ConnectionTool": ("Connection",),

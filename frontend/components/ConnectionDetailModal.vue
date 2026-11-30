@@ -56,7 +56,7 @@
           </div>
         </fieldset>
         <p v-if="personalRefreshError" role="alert" class="access-meta mt-3 text-red-600">{{ personalRefreshError }}</p>
-        <ConnectionIndexingProgress v-if="personalAccess && indexingState && indexingState.status !== 'completed'" class="mt-3" :indexing="indexingState" compact />
+        <ConnectionIndexingProgress v-if="personalAccess && indexingState && indexingState.status !== 'completed'" class="mt-3" :indexing="indexingState" compact allow-cancel :cancelling="stoppingMySync" @cancel="stopMySync" />
         <p v-for="(problem, i) in personalWarnings" :key="i" class="access-meta mt-3 text-amber-700 whitespace-pre-wrap break-words" role="status">{{ problem.message }}</p>
       </section>
 
@@ -153,7 +153,7 @@ import AddCustomAPIModal from '~/components/AddCustomAPIModal.vue'
 import IntegrationConnectionForm from '~/components/IntegrationConnectionForm.vue'
 import ConnectionToolsPanel from '~/components/datasources/ConnectionToolsPanel.vue'
 import { useCan } from '~/composables/usePermissions'
-import { getEffectiveStatus, statusDotClass, statusLabelKey, isIndexingActive, type ConnectionIndexing } from '~/composables/useConnectionStatus'
+import { getEffectiveStatus, statusDotClass, statusLabelKey, isIndexingActive, stopConnectionIndexing, type ConnectionIndexing } from '~/composables/useConnectionStatus'
 import { useEnterprise } from '~/ee/composables/useEnterprise'
 
 const props = defineProps<{
@@ -412,6 +412,23 @@ const myLastRefreshedDisplay = computed(() => {
   if (seconds < 86400) return t('data.hoursAgo', { n: Math.floor(seconds / 3600) })
   return t('data.daysAgo', { n: Math.floor(seconds / 86400) })
 })
+
+// The user's own catalog sync is always theirs to stop.
+const stoppingMySync = ref(false)
+async function stopMySync() {
+  const id = props.connection?.id
+  if (!id || stoppingMySync.value) return
+  stoppingMySync.value = true
+  try {
+    const row = await stopConnectionIndexing(String(id), 'user')
+    if (row) indexingState.value = row
+    else await fetchIndexing()
+  } catch (e: any) {
+    toast.add({ title: t('data.stopFailed'), description: e?.data?.detail || String(e), color: 'red' })
+  } finally {
+    stoppingMySync.value = false
+  }
+}
 
 async function fetchIndexing() {
   const generation = pollGeneration
