@@ -236,8 +236,10 @@ class SqliteClient(ProtectedSql, DataSourceClient):
         for rule in rules:
             schema = schemas[rule.table]
             require_policy_columns(rule.table, schema, [rule.company_column, *(rule.columns or {})])
+            if rule.company_column is None:
+                continue
             key_type = key_affinity(schema[rule.company_column])
-            if not rule.row_attribute:
+            if rule.uses_grant_table:
                 grants = schemas[policy.grants_table]
                 require_policy_columns(policy.grants_table, grants, [policy.employee_column, policy.source_column, policy.company_column])
                 if key_type != key_affinity(grants[policy.company_column]):

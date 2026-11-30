@@ -591,17 +591,19 @@ async def has_company_policy(db, data_source_ids) -> bool:
 
 
 async def org_has_company_policy(db, organization_id) -> bool:
+    """Whether the workspace withholds its saved reports and results.
+
+    Only the legacy ``Organization.withhold_unverified_company_content`` flag,
+    which nothing sets any more (holdoff01 cleared it). Publishing access rules
+    applies them to new runs; content saved before is left as it was.
+    """
     if not organization_id:
         return False
     from app.models.organization import Organization
 
-    active_connection = select(Connection.id).where(
-        Connection.organization_id == Organization.id,
-        Connection.active_company_policy.is_not(None),
-    ).exists()
     return bool(await db.scalar(select(Organization.id).where(
         Organization.id == str(organization_id),
-        Organization.withhold_unverified_company_content.is_(True) | active_connection,
+        Organization.withhold_unverified_company_content.is_(True),
     )))
 
 

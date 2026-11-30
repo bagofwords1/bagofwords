@@ -276,7 +276,7 @@ class MsFabricClient(DataSourceClient):
                     cursor.close()
             for rule in policy.tables:
                 require_policy_columns(rule.table, catalog[rule.table], [rule.company_column, *(rule.columns or {})])
-            if not any(not r.row_attribute for r in policy.tables):
+            if not any(r.uses_grant_table for r in policy.tables):
                 return catalog
             grants = catalog[policy.grants_table]
             require_policy_columns(policy.grants_table, grants, [policy.employee_column, policy.source_column, policy.company_column])
@@ -286,7 +286,7 @@ class MsFabricClient(DataSourceClient):
                     or (policy.source_column and grants.get(policy.source_column) not in text_types)
                     or grants.get(policy.company_column) not in (identifier_types | text_types)
                     or any(catalog[r.table].get(r.company_column) != grants[policy.company_column]
-                           for r in policy.tables if not r.row_attribute)):
+                           for r in policy.tables if r.uses_grant_table)):
                 raise ValueError("Incompatible grant schema")
             return catalog
         except PolicyMappingError:

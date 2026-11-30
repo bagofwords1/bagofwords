@@ -101,7 +101,7 @@ class ProtectedSql:
             for rule in policy.tables:
                 fields = schemas[rule.table]
                 require_policy_columns(rule.table, fields, [rule.company_column, *(rule.columns or {})])
-                if not rule.row_attribute:
+                if rule.uses_grant_table:
                     grants = schemas[policy.grants_table]
                     require_policy_columns(policy.grants_table, grants, [policy.employee_column, policy.source_column, policy.company_column])
                     if str(grants[policy.company_column]) != str(fields[rule.company_column]):
