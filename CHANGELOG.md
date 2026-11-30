@@ -1,5 +1,13 @@
 # Release Notes
 
+## Version 0.0.644 (November 30, 2026)
+- Added LiteLLM as an LLM provider: pick from the models your proxy serves, each with its context window, price and reasoning effort (#1979)
+- Added automatic sync for LiteLLM providers (#1979) — "Sync automatically" on the provider, with optional adding of new models and removing of models that left the proxy
+- Added Teams meeting transcripts: the agent finds your meetings and reads their transcripts with your own access (#1984) — off until an admin turns it on in the Teams connection's Tools tab
+- Added a Stop button for schema indexing; it works from any server and for each user's own catalog sync (#1987)
+- Changed schema indexing to keep what an interrupted or stopped run already read, so the next reindex continues from there (#1987)
+- Fixed the effort picker offering levels on a Custom (OpenAI-compatible) provider for models that never received them (#1979)
+
 ## Version 0.0.643 (November 30, 2026)
 - Added OpenAPI / Swagger import to the Custom API connector: paste, upload or link a spec and pick the operations to add as tools (#1988)
 - Changed the IBM Db2 and IBM i connectors to Enterprise-only (#1985)
