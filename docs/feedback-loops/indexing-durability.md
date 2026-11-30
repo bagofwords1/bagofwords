@@ -239,3 +239,14 @@ same as for every source.
 **App database on Postgres:** `--db=external` against a throwaway Postgres
 16: indexing e2e (durability, indexing, user scope) and the dashboard corpus
 tests that failed in CI — 65 passed after the settle fix.
+
+**Two existing tests made robust (CI on the previous head):**
+- `tests/e2e/sandbox/test_schema_agentsbx01.py` compared the schema at
+  `agentsbx01`'s parent with the schema at *head*, so any later revision that
+  adds a column (here `idxunits01`) failed it. It now applies `agentsbx01` alone
+  on the same base and compares those two shapes.
+- `tests/e2e/test_connection_query_limits.py` edited a connection while its
+  first index was still running; the index's publish writes the connection
+  (`last_synced_at`), and an edit racing that write is refused with 409 by the
+  connection's optimistic-concurrency guard. The fixture now lets the first
+  index settle (failed 5/5 → passes 3/3 runs).
