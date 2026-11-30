@@ -62,7 +62,7 @@ import BrowseConnectorsModal from '~/components/connectors/BrowseConnectorsModal
 // inline: render as an expandable row (the composer's compact "more" menu)
 // instead of a toolbar button + popover. `done` asks that menu to close.
 const props = withDefaults(defineProps<{ inline?: boolean, expanded?: boolean }>(), { inline: false, expanded: false })
-const emit = defineEmits<{ (e: 'update:expanded', v: boolean): void, (e: 'done'): void }>()
+const emit = defineEmits<{ (e: 'update:expanded', v: boolean): void, (e: 'done'): void, (e: 'update:count', n: number): void }>()
 const { connectors, load, connectorStatus } = useConnectors()
 const { asCredentialsModalSource } = useDataSourceConnect()
 
@@ -75,6 +75,7 @@ const showCredsModal = ref(false)
 const credsDs = ref<any>(null)
 
 const statusOf = (ds: any) => connectorStatus(ds)
+watch(() => connectors.value.length, (n) => emit('update:count', n), { immediate: true })
 const connectedCount = computed(() => connectors.value.filter((ds) => ['connected', 'shared', 'service_account'].includes(statusOf(ds))).length)
 const needsSignInCount = computed(() => connectors.value.filter((ds) => ['sign_in', 'offline'].includes(statusOf(ds))).length)
 

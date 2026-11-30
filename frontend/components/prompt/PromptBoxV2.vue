@@ -391,11 +391,11 @@
                     <!-- Connectors: the user's own accounts/tools (mail, Teams,
                          Drive, MCP apps). Not agents — never pinned or picked
                          by Auto; used whenever the user is connected. -->
-                    <ConnectorsMenu v-if="!isCompactPrompt" />
+                    <ConnectorsMenu v-if="!foldRare" />
 
                     <!-- Mode selector. Chat is the only mode left once training
                          is unavailable, so the picker would be a one-item menu. -->
-                    <UPopover v-if="canUseTrainingMode && !isCompactPrompt" :key="'mode-' + (props.popoverOffset || 0)" :popper="popperLegacy">
+                    <UPopover v-if="canUseTrainingMode && !foldRare" :key="'mode-' + (props.popoverOffset || 0)" :popper="popperLegacy">
                         <UTooltip :text="isCompactPrompt ? modeLabel : ''" :popper="{ strategy: 'fixed', placement: 'bottom-start' }">
                             <button
                                 class="rounded-md px-2 py-1 text-xs flex items-center"
@@ -425,13 +425,18 @@
                         </template>
                     </UPopover>
 
-                    <!-- Compact (phone / narrow panel): one "+" button holds every
-                         secondary control so the toolbar keeps only agent, model,
-                         mic and send. A bottom sheet on phones, a dropup otherwise.
+                    <!-- Toolbar tiers by the box's own width (see toolbarWidth):
+                         medium (< 700px, e.g. chat beside the right pane) folds the
+                         rarely used controls (connectors, project, mode, schedule,
+                         context) into "+"; narrow (< 520px, phones) also folds
+                         files and permissions, leaving agent, model, mic and send.
+                         A bottom sheet on phones, a dropup otherwise.
                          v-show, not v-if: modals the rows open (connector sign-in,
                          browse) live inside them and must outlive the menu. -->
-                    <template v-if="isCompactPrompt">
+                    <template v-if="foldRare">
+                        <!-- v-show: the menu must stay mounted to report its connectors. -->
                         <button
+                            v-show="moreHasItems"
                             ref="moreButtonRef"
                             type="button"
                             data-testid="composer-more-button"
@@ -460,7 +465,7 @@
                                     <div v-if="isMobile" class="mx-auto mb-2 h-1 w-9 rounded-full bg-gray-200 dark:bg-gray-700" />
 
                                     <!-- Files -->
-                                    <button type="button" data-testid="more-attach" class="w-full flex items-center gap-3 px-3 py-2.5 sm:py-2 rounded-lg text-sm sm:text-xs text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800/70" @click="closeMore(); fileUploadRef?.openUpload?.()">
+                                    <button v-if="foldAll" type="button" data-testid="more-attach" class="w-full flex items-center gap-3 px-3 py-2.5 sm:py-2 rounded-lg text-sm sm:text-xs text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800/70" @click="closeMore(); fileUploadRef?.openUpload?.()">
                                         <UIcon name="i-heroicons-paper-clip" class="w-4 h-4 text-gray-500 dark:text-gray-400" />
                                         <span class="flex-1 text-start">{{ $t('prompt.more.attach') }}</span>
                                         <span v-if="uploadedFiles.length" class="text-ink-muted tabular-nums">{{ uploadedFiles.length }}</span>
@@ -469,6 +474,7 @@
                                     <!-- Connectors (expands in place) -->
                                     <ConnectorsMenu
                                         inline
+                                        @update:count="(n: number) => connectorCount = n"
                                         :expanded="moreSection === 'connectors'"
                                         @update:expanded="(v: boolean) => toggleMoreSection('connectors', v)"
                                         @done="closeMore"
@@ -522,7 +528,7 @@
 
                                     <!-- Tool permissions (expands in place) -->
                                     <PermissionModePicker
-                                        v-if="props.persistSelection && showPermissionChip"
+                                        v-if="foldAll && props.persistSelection && showPermissionChip"
                                         inline
                                         :expanded="moreSection === 'permission'"
                                         :model-value="permissionMode"
@@ -573,7 +579,7 @@
                 </div>
 
                 <div class="flex items-center space-x-0.5">
-                    <div v-if="props.showContextIndicator && !isCompactPrompt" class="flex items-center">
+                    <div v-if="props.showContextIndicator && !foldRare" class="flex items-center">
                         <UPopover
                             v-model:open="isUsagePopoverOpen"
                             mode="hover"
@@ -694,7 +700,7 @@
                          In standalone mode (no report — e.g. a trigger being
                          configured) it picks a project for whatever the caller
                          is about to create, read back via getProject(). -->
-                    <UPopover v-if="(props.report_id || props.projectSelectable) && !isCompactPrompt" :key="'project-' + (props.popoverOffset || 0)" :popper="popperLegacy">
+                    <UPopover v-if="(props.report_id || props.projectSelectable) && !foldRare" :key="'project-' + (props.popoverOffset || 0)" :popper="popperLegacy">
                         <UTooltip :text="currentProject ? currentProject.name : $t('projects.moveToProject')" :popper="{ strategy: 'fixed', placement: 'top' }">
                             <button
                                 type="button"
@@ -749,10 +755,10 @@
                     <!-- File attach (open files modal) -->
                     <!-- Kept mounted when compact: drag/drop, paste and the
                          "more" menu's Files row all go through it. -->
-                    <FileUploadComponent v-show="!isCompactPrompt" ref="fileUploadRef" :report_id="report_id" :project="currentProject" @update:uploadedFiles="onFilesUploaded" />
+                    <FileUploadComponent v-show="!foldAll" ref="fileUploadRef" :report_id="report_id" :project="currentProject" @update:uploadedFiles="onFilesUploaded" />
 
                     <!-- Schedule a prompt -->
-                    <UTooltip v-if="!props.hideScheduleButton && !isCompactPrompt" :text="$t('prompt.schedulePrompt')" :popper="{ strategy: 'fixed', placement: 'top' }">
+                    <UTooltip v-if="!props.hideScheduleButton && !foldRare" :text="$t('prompt.schedulePrompt')" :popper="{ strategy: 'fixed', placement: 'top' }">
                         <button
                             class="text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-50 dark:hover:bg-gray-800/50 rounded-md px-2 py-1 text-xs flex items-center"
                             @click="openScheduleModal"
@@ -767,7 +773,7 @@
                          session has no tool that can change anything: with
                          only read-only tools there is nothing for it to decide. -->
                     <PermissionModePicker
-                        v-if="props.persistSelection && showPermissionChip && !isCompactPrompt"
+                        v-if="props.persistSelection && showPermissionChip && !foldAll"
                         :key="'perm-' + (props.popoverOffset || 0)"
                         :model-value="permissionMode"
                         :org-default="orgPermissionDefault"
@@ -1062,7 +1068,16 @@ watch(selectedDataSources, (val) => {
 }, { deep: true })
 const isHydratingDataSources = ref(!!props.report_id && selectedDataSources.value.length === 0)
 const uploadedFiles = ref<any[]>([])
-const isCompactPrompt = ref(false)
+// Toolbar tiers, from the prompt box's own width (it sits beside the right
+// pane on reports, so the window size says little): < 700px shows icons only
+// and folds the rarely used controls into "+"; < 520px folds everything but
+// agent, model, mic and send.
+const toolbarWidth = ref(0)
+const isCompactPrompt = computed(() => toolbarWidth.value > 0 && toolbarWidth.value < 700)
+const foldRare = isCompactPrompt
+const foldAll = computed(() => toolbarWidth.value > 0 && toolbarWidth.value < 520)
+// Connectors render inside the menu, which reports how many there are.
+const connectorCount = ref(0)
 // Compact "more" menu (see the template): open state + which row is expanded.
 const { isMobile } = useMobile()
 const moreOpen = ref(false)
@@ -1094,7 +1109,14 @@ watch(moreOpen, (open) => {
         document.removeEventListener('keydown', onMoreKey)
     }
 })
-watch(isCompactPrompt, (c) => { if (!c) closeMore() })
+watch(foldRare, (c) => { if (!c) closeMore() })
+// Hide "+" when it would open an empty menu (medium tier with nothing to fold).
+const moreHasItems = computed(() => foldAll.value
+    || connectorCount.value > 0
+    || !!(props.report_id || props.projectSelectable)
+    || canUseTrainingMode.value
+    || !props.hideScheduleButton
+    || !!props.showContextIndicator)
 const rootRef = ref<HTMLElement | null>(null)
 let compactRO: ResizeObserver | null = null
 const inlineMentions = ref<any[]>([])
@@ -2534,7 +2556,7 @@ onMounted(async () => {
     if (root) {
         compactRO = new ResizeObserver(() => {
             const w = root.clientWidth || 0
-            isCompactPrompt.value = w > 0 && w < 520
+            toolbarWidth.value = w
         })
         compactRO.observe(root)
     }
