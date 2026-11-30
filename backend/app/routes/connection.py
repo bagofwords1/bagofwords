@@ -775,6 +775,38 @@ async def test_connection_params(
     return result
 
 
+class OpenAPIImportRequest(BaseModel):
+    """Exactly one of ``spec`` (JSON or YAML text) or ``url``."""
+    spec: Optional[str] = None
+    url: Optional[str] = None
+
+
+@router.post("/custom-api/openapi-import")
+@requires_permission(['manage_connections', 'create_connections', 'manage_connection'], resource_scoped=True)
+async def import_custom_api_openapi(
+    data: OpenAPIImportRequest,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """Parse an OpenAPI 3.x / Swagger 2.0 spec into candidate Custom API tools.
+
+    Read-only: returns the operations converted to endpoint definitions plus a
+    suggested base URL and auth type; the connect form lets the admin pick
+    which ones become tools and saves them through the normal create/update.
+    Open to anyone who can create a connection or manage one (the edit form
+    imports too). A URL is fetched server-side under the admin egress policy."""
+    from app.services.openapi_import import OpenAPIImportError, import_openapi
+    try:
+        return await import_openapi(spec=data.spec, url=data.url)
+    except OpenAPIImportError as e:
+        code = {
+            "fetch_failed": ErrorCode.OPENAPI_IMPORT_FETCH_FAILED,
+            "too_large": ErrorCode.OPENAPI_IMPORT_TOO_LARGE,
+        }.get(e.reason, ErrorCode.OPENAPI_IMPORT_INVALID)
+        raise AppError.bad_request(code, e.detail, detail=e.detail)
+
+
 @router.post("/test-tool", response_model=ConnectionToolTestResult)
 @requires_permission(['manage_connections', 'create_connections', 'manage_connection'], resource_scoped=True)
 async def test_connection_tool(
