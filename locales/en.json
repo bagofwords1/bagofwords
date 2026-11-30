@@ -10375,7 +10375,11 @@
         "hint": "Deletes or locks things. Always asks first."
       }
     },
-    "builtinBadge": "Built-in"
+    "builtinBadge": "Built-in",
+    "optInRead": {
+      "title": "Read, off until turned on",
+      "hint": "Changes nothing, but needs extra permissions: turning one on adds them to the next sign-in."
+    }
   },
   "cachedColumns": {
     "title": "Columns",

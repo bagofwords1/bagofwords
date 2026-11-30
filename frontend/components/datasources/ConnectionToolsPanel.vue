@@ -37,8 +37,8 @@
     <section v-for="group in groups" :key="group.effect" class="space-y-1" :data-testid="`connection-tools-group-${group.effect}`">
       <div class="flex items-start gap-3 border-b border-gray-100 dark:border-gray-800 pb-1.5">
         <div class="min-w-0">
-          <h5 class="text-sm font-medium text-ink">{{ t(`connectionTools.effect.${group.effect}.title`) }}</h5>
-          <p class="text-xs text-ink-muted">{{ t(`connectionTools.effect.${group.effect}.hint`) }}</p>
+          <h5 class="text-sm font-medium text-ink">{{ groupText(group.effect, 'title') }}</h5>
+          <p class="text-xs text-ink-muted">{{ groupText(group.effect, 'hint') }}</p>
         </div>
         <UToggle
           v-if="canManage && group.effect !== 'read'"
@@ -151,6 +151,13 @@ const signingIn = ref(false)
 
 const builtinReads = computed(() => BUILTIN_READS[props.connectionType || ''] || [])
 
+// A built-in connector already lists its always-on reads above, so a second
+// "Read" heading would look like the same thing twice: its read actions are
+// the opt-in ones (they need extra sign-in permissions).
+function groupText(effect: string, part: 'title' | 'hint') {
+  if (effect === 'read' && builtinReads.value.length) return t(`connectionTools.optInRead.${part}`)
+  return t(`connectionTools.effect.${effect}.${part}`)
+}
 function allowedPolicies(effect?: string | null) {
   return ALLOWED[effect || 'read'] || ALLOWED.read
 }

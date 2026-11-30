@@ -10346,7 +10346,11 @@
         "hint": "Elimina o bloquea cosas. Siempre pregunta antes."
       }
     },
-    "builtinBadge": "Integrada"
+    "builtinBadge": "Integrada",
+    "optInRead": {
+      "title": "Lectura que se activa",
+      "hint": "No cambia nada, pero necesita permisos adicionales: al activarla, se piden en el próximo inicio de sesión."
+    }
   },
   "cachedColumns": {
     "title": "Columnas",

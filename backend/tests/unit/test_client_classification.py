@@ -409,13 +409,17 @@ _INHERITS_EXEMPTION: dict[tuple[str, str], tuple[str, frozenset[str], str]] = {
                    "search_messages", "test_connection",
                    # Write actions (ConnectorActionsMixin): connection tools run through call_tool.
                    "_post_allowed", "acall_tool", "action_by_name", "action_post_message",
-                   "action_send_chat_message", "action_tools", "actions", "call_tool", "granted_scopes"}),
+                   "action_send_chat_message", "action_tools", "actions", "call_tool", "granted_scopes",
+                   # Meeting transcripts (TeamsMeetingsMixin): read actions run through call_tool.
+                   "_calendar_meetings", "_meeting_transcripts", "_meetings_state", "_online_meeting_id",
+                   "list_meetings", "read_meeting_transcript"}),
         "__init__ presets the mode, the channels a post may target and empty caches "
-        "(graph_teams_client.py:209), "
+        "(graph_teams_client.py:265), "
         "read_file reads one thread or chat window by GET "
-        "(graph_teams_client.py:863, graph_teams_client.py:779), get_schemas "
-        "returns no tables (graph_teams_client.py:889); the write actions "
-        "(graph_teams_client.py:937, graph_teams_client.py:961) are connection tools run through "
+        "(graph_teams_client.py:919, graph_teams_client.py:835), get_schemas "
+        "returns no tables (graph_teams_client.py:945); the write actions "
+        "(graph_teams_client.py:993, graph_teams_client.py:1017) and the meeting-transcript "
+        "read actions (TeamsMeetingsMixin: Graph GETs only) are connection tools run through "
         "call_tool, never through execute_query"),
     (f"{_C}.mcp_client", "McpClient"): (
         "ToolProviderClient",

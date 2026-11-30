@@ -918,6 +918,9 @@ class TablesSchemaContext(ContextSection):
                     "read the WHOLE thread before answering · list_chat_messages to "
                     "browse one conversation or a time window (list_conversations=true "
                     "lists the channels and chats). Cite the Link: URL of the thread you used."
+                    + (" Meeting transcripts are NOT in chat search: when this connection "
+                       "offers list_meetings / read_meeting_transcript, find the meeting with "
+                       "list_meetings and read its transcript." if fs.type == "teams_messages" else "")
                 ))
                 attrs = {"name": fs.name, "type": fs.type, "kind": "messages"}
                 if fs.connection_id:
