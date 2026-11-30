@@ -7,7 +7,7 @@ later run of the same crawl (same connection, scope and fingerprint) continues
 from them. The live catalog is still published only by the run's final commit.
 
 Revision ID: idxunits01
-Revises: mrgheads16
+Revises: holdoff01
 Create Date: 2026-11-30
 """
 import sqlalchemy as sa
@@ -15,7 +15,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "idxunits01"
-down_revision = "mrgheads16"
+down_revision = "holdoff01"
 branch_labels = None
 depends_on = None
 
