@@ -25,6 +25,8 @@ from app.ai.llm.reasoning import (
     model_efforts,
     native_efforts,
     reasoning_info,
+    reasoning_mode,
+    reasoning_params,
 )
 from app.ai.llm.types import Message, ToolSpec
 from app.models.llm_model import LLM_MODEL_DETAILS
@@ -419,3 +421,56 @@ def test_reasoning_settings_accept_off_without_relaxing_raw_field_safety():
     assert settings.params["off"]["thinking"]["type"] == "disabled"
     with pytest.raises(ValidationError):
         ModelReasoningUpdate(params={"off": {"model": "another-model"}})
+
+
+# ── The picker and the OpenAI-compatible client agree ────────────────────
+
+WIRE_CASES = [
+    # provider_type, model_id, config, picker_shows_levels
+    ("custom", "claude-sonnet-5-5", {}, False),
+    ("custom", "bedrock/us.anthropic.claude-sonnet-5-5-v1:0", {}, False),
+    ("custom", "my-alias", {"reasoning_mode": "like", "reasoning_model_id": "claude-opus-4-8"}, False),
+    ("custom", "gemini-3-pro", {}, False),
+    ("custom", "gpt-5.5", {}, True),
+    ("custom", "openai/gpt-5.5", {}, True),
+    ("custom", "my-alias", {"reasoning_mode": "like", "reasoning_model_id": "gpt-5.5"}, True),
+    ("custom", "my-alias", {"reasoning_mode": "generic"}, True),
+    ("custom", "my-alias", {"reasoning_mode": "custom", "reasoning_params": {"high": {"x": {"y": 1}}}}, True),
+    ("openai", "gpt-5.5", {}, True),
+    ("anthropic", "claude-sonnet-5-5", {}, True),
+    ("bedrock", "us.anthropic.claude-sonnet-5-5-v1:0", {}, True),
+    ("vertex", "claude-sonnet-5-5@20260801", {}, True),
+    ("google", "gemini-3-pro", {}, True),
+    (None, "claude-sonnet-5-5", {}, True),
+]
+
+
+@pytest.mark.parametrize("provider_type,model_id,config,shows", WIRE_CASES)
+def test_picker_reports_levels_only_where_the_provider_sends_them(provider_type, model_id, config, shows):
+    info = reasoning_info(model_id, config, provider_type)
+    assert info["supported"] is shows
+    assert bool(info["efforts"]) is shows and bool(info["levels"]) is shows
+
+
+@pytest.mark.parametrize("provider_type,model_id,config,shows", [c for c in WIRE_CASES if c[0] == "custom"])
+def test_openai_compatible_request_carries_effort_exactly_when_the_picker_shows_levels(provider_type, model_id, config, shows):
+    client = OpenAi(api_key="k", base_url="https://gateway.example/v1")
+    client.reasoning_mode = reasoning_mode(config)
+    client.reasoning_model_id = config.get("reasoning_model_id")
+    client.reasoning_params = reasoning_params(config)
+    create = AsyncMock(side_effect=lambda **kw: _empty_stream())
+    client.async_client.chat.completions.create = create
+    _drain(client.inference_stream_v2(
+        model_id, [Message(role="user", content="hi")], tools=[TOOL],
+        thinking={"type": "adaptive", "effort": "high"},
+    ))
+    sent = create.call_args.kwargs
+    carries = "reasoning_effort" in sent or bool(sent.get("extra_body"))
+    assert carries is shows
+
+
+def test_wire_limited_flag_marks_only_models_that_lost_levels():
+    assert reasoning_info("claude-sonnet-5-5", {}, "custom")["wire_limited"] is True
+    assert reasoning_info("gpt-4o", {}, "custom")["wire_limited"] is False
+    assert reasoning_info("gpt-5.5", {}, "custom")["wire_limited"] is False
+    assert reasoning_info("claude-sonnet-5-5", {}, "anthropic")["wire_limited"] is False

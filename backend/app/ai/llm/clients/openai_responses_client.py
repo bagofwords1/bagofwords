@@ -3,8 +3,8 @@ import json
 
 from app.ai.llm.pricing import is_gpt62_chat
 from app.ai.llm.reasoning import (
-    capability_model, clamp_effort, client_mode, client_reasons, efforts_for_client, lightest_effort,
-    merge_raw_params, raw_params_for, selected_effort, supports_openai_summary,
+    capability_model, clamp_effort, client_mode, client_reasons, efforts_for_client,
+    merge_raw_params, off_effort_for_client, raw_params_for, selected_effort, supports_openai_summary,
 )
 from app.ai.llm.clients.openai_client import OpenAi
 from app.ai.llm.clients.chat_effort import apply_chat_reasoning
@@ -426,7 +426,7 @@ class OpenAIResponsesClient(LLMClient):
             if requested == "off" and client_mode(self) in ("auto", "like"):
                 # Explicit off asks for none, or the least the model allows.
                 # An unset configuration retains the provider default.
-                effort = lightest_effort(efforts)
+                effort = off_effort_for_client(self, model_id, efforts)
             if effort != "none" and supports_openai_summary(capability_model(self, model_id)):
                 reasoning["summary"] = "auto"
             if effort and client_mode(self) != "custom":

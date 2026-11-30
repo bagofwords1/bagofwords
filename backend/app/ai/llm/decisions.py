@@ -28,6 +28,8 @@ from typing import Any, Optional
 
 import httpx
 
+from app.utils.llm_provider_types import OPENAI_COMPATIBLE_PROVIDER_TYPES, is_openai_compatible
+
 DECISION_FORMATS = ("openai", "systemone")
 QUESTION_TYPES = ("predicate", "choice", "score", "box")
 _TO_SYSTEMONE_TYPE = {"predicate": "noul", "choice": "choice", "score": "score", "box": "box"}
@@ -344,7 +346,7 @@ def base_url_for(provider: Any) -> Optional[str]:
     ptype = getattr(provider, "provider_type", None)
     if ptype == "openai":
         return cfg.get("base_url") or "https://api.openai.com/v1"
-    if ptype == "custom":
+    if is_openai_compatible(ptype):
         return cfg.get("base_url")
     if ptype == "typesafe":
         return TYPESAFE_BASE_URL
@@ -366,7 +368,7 @@ TYPESAFE_BASE_URL = "https://api.typesafe.ai/v1"
 # Provider types a decision model may be configured on. Bedrock has no
 # decision API (AWS ships Strands Decider as weights / a SageMaker endpoint);
 # Anthropic, Google and Vertex have none either.
-DECISION_PROVIDER_TYPES = ("openai", "azure", "custom", "typesafe")
+DECISION_PROVIDER_TYPES = ("openai", "azure", *OPENAI_COMPATIBLE_PROVIDER_TYPES, "typesafe")
 
 # Providers that serve decision models only (no chat API).
 DECISION_ONLY_PROVIDER_TYPES = ("typesafe",)

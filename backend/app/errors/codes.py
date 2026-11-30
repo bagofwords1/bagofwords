@@ -252,6 +252,12 @@ class ErrorCode(str, Enum):
     LLM_PROVIDER_MANAGER_NOT_MEMBER = "llm.provider_manager_not_member"
     LLM_PROVIDER_KEY_REQUIRED_FOR_NEW_DESTINATION = "llm.provider_key_required_for_new_destination"
     LLM_PROVIDER_HOST_IDENTITY_ADMIN_ONLY = "llm.provider_host_identity_admin_only"
+    LLM_LITELLM_UNAUTHORIZED = "llm.litellm_unauthorized"
+    LLM_LITELLM_UNREACHABLE = "llm.litellm_unreachable"
+    LLM_LITELLM_BAD_RESPONSE = "llm.litellm_bad_response"
+    LLM_LITELLM_MODEL_STILL_ON_PROXY = "llm.litellm_model_still_on_proxy"
+    LLM_LITELLM_NOT_A_LITELLM_PROVIDER = "llm.litellm_not_a_litellm_provider"
+    LLM_LITELLM_SYNC_FAILED = "llm.litellm_sync_failed"
 
     # Member attributes
     MEMBER_ATTRIBUTES_INVALID = "member_attributes.invalid"
