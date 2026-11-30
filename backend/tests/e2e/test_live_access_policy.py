@@ -221,3 +221,34 @@ def test_publish_bulk_rules_atomically(test_client, access_connection, actors, m
                                    (actors.admin.email, "costs", []), (actors.member.email, "costs", [["101", 4]])):
         result = test_client.get(root + "/draft/preview", headers=headers, params={"table": table, "member_email": email})
         assert result.status_code == 200 and result.json()["data"] == expected
+
+
+
+@pytest.mark.parametrize("access_connection", ["sqlite"], indirect=True)
+def test_published_rules_leave_saved_reports_open(test_client, access_connection, actors, create_report, monkeypatch):
+    """Publishing access rules applies them to new runs only: reports saved
+    before or after stay open, for admins and members alike."""
+    from app.services import custom_query_service
+
+    monkeypatch.setattr(custom_query_service, "has_feature", lambda key: True)
+    root, headers = access_connection
+    admin = actors.admin
+    before = create_report(title="Saved before publishing", user_token=admin.token, org_id=actors.org)
+    engine = app_test_engine()
+    with engine.begin() as db:
+        db.execute(update(User).where(User.id == admin.user_id).values(is_verified=True))
+    engine.dispose()
+    policy = {"reader_source": "verified_email", "tables": [
+        {"table": "sales", "company_column": "company", "row_attribute": "custom.regions"}]}
+    assert test_client.put(root + "/draft", headers=headers, json=policy).status_code == 200
+    revision = test_client.get(root, headers=headers).json()["revision"]
+    published = test_client.put(root, headers=headers, params={"revision": revision}, json=policy)
+    assert published.status_code == 200, published.text
+    after = create_report(title="Saved after publishing", user_token=admin.token, org_id=actors.org)
+
+    for report in (before, after):
+        opened = test_client.get(f"/api/reports/{report['id']}", headers=headers)
+        assert opened.status_code == 200, opened.text
+        assert test_client.get(f"/api/reports/{report['id']}/completions", headers=headers).status_code == 200
+    assert test_client.get("/api/reports", headers=headers).status_code == 200
+    assert test_client.get("/api/reports", headers=actors.headers(actors.member)).status_code == 200

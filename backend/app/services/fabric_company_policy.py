@@ -163,7 +163,7 @@ async def activate_company_policy(db, organization, connection_id, expected, act
     ).values(company_policy=payload, active_company_policy=payload))
     if activated.rowcount != 1:
         raise HTTPException(409, "The connection changed during validation")
-    organization.withhold_unverified_company_content = True
+    # Rules apply to new runs only: publishing never withholds saved reports.
     await audit_service.log(db, organization_id=str(organization.id), user_id=str(actor.id),
                             action="connection.company_policy.activated", resource_type="connection",
                             resource_id=str(connection.id), details={"table_count": len(expected.tables)}, commit=False)
