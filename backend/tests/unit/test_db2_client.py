@@ -310,6 +310,15 @@ def test_registry_wiring(type_, cls_path, config, creds):
     assert fields <= params
 
 
+@pytest.mark.parametrize("type_", ["db2", "ibmi"])
+def test_db2_connectors_require_enterprise_license(type_):
+    from app.ee.license import enterprise_datasources
+    from app.schemas import data_source_registry as reg
+
+    assert reg.get_entry(type_).requires_license == "enterprise"
+    assert type_ in enterprise_datasources()
+
+
 @pytest.mark.parametrize("installed", [True, False])
 def test_db2_listed_only_where_the_driver_exists(monkeypatch, installed):
     import importlib.util

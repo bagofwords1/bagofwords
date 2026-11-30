@@ -828,8 +828,9 @@ const saveVisibility = async (visibility: string, userIds?: string[], groupIds?:
             title: visibility === 'none' ? t('share.sharingDisabled') : t('share.sharingUpdated'),
             color: 'green',
         })
-    } catch {
-        toast.add({ title: t('share.sharingFailed'), color: 'red' })
+    } catch (e) {
+        // A refusal carries its reason (e.g. a conversation over access-rule data can't be shared).
+        toast.add({ title: t('share.sharingFailed'), description: getErrorMessage(e), color: 'red' })
     } finally {
         isSaving.value = false
     }

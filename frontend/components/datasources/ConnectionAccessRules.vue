@@ -185,9 +185,23 @@
                           <USelect :model-value="matchOf(column).source" :options="propertyOptions(matchOf(column).source)" size="sm"
                             :aria-label="t('accessRules.editor.matchProperty')"
                             @update:model-value="setColumn(column, 'match', { ...matchOf(column), source: $event })" />
-                          <UInput :model-value="matchOf(column).values.join(', ')" size="sm" :placeholder="t('accessRules.editor.matchValuesHint')"
+                          <!-- Groups and roles are picked from the workspace, so a typo or a
+                               different case can't silently hide the column from them. -->
+                          <USelectMenu v-if="principalNames(matchOf(column).source)" :model-value="matchOf(column).values"
+                            :options="principalNames(matchOf(column).source)" multiple searchable size="sm"
+                            :placeholder="t('accessRules.editor.choosePrincipals')" :aria-label="t('accessRules.editor.matchValues')"
+                            :data-testid="`access-rules-column-${column}-values`"
+                            @update:model-value="setColumn(column, 'match', { ...matchOf(column), values: $event })">
+                            <template #label>
+                              <span class="truncate">{{ matchOf(column).values.join(', ') || t('accessRules.editor.choosePrincipals') }}</span>
+                            </template>
+                          </USelectMenu>
+                          <UInput v-else :model-value="matchOf(column).values.join(', ')" size="sm" :placeholder="t('accessRules.editor.matchValuesHint')"
                             :aria-label="t('accessRules.editor.matchValues')"
                             @update:model-value="setColumn(column, 'match', { ...matchOf(column), values: splitValues($event) })" />
+                          <p v-if="unknownValues(matchOf(column)).length" class="text-xs text-amber-700 dark:text-amber-300 sm:col-span-2">
+                            {{ t('accessRules.editor.unknownValues', { values: unknownValues(matchOf(column)).join(', ') }) }}
+                          </p>
                           <p v-if="problemFor('column:' + column)" class="text-xs text-red-600 dark:text-red-400 sm:col-span-2">{{ problemFor('column:' + column) }}</p>
                         </div>
                       </div>
@@ -211,7 +225,9 @@
                 <p v-else-if="previewError" class="text-xs text-amber-800 dark:text-amber-300" data-testid="access-rules-preview-error">{{ previewError }}</p>
                 <template v-else-if="sample">
                   <div class="rounded-lg border border-line bg-surface px-3 py-2" :class="{ 'opacity-60': previewing }">
-                    <div class="font-medium" data-testid="access-rules-preview-summary">{{ t('accessRules.preview.summary', { name: readerName, rows: sample.data.length, visible: sample.visible_column_count, total: tableColumns.length || sample.visible_column_count }) }}</div>
+                    <div class="font-medium" data-testid="access-rules-preview-summary">{{ sample.row_count != null
+                      ? t('accessRules.preview.summaryCount', { name: readerName, rows: sample.row_count.toLocaleString(), visible: sample.visible_column_count, total: tableColumns.length || sample.visible_column_count })
+                      : t('accessRules.preview.summary', { name: readerName, rows: sample.data.length, visible: sample.visible_column_count, total: tableColumns.length || sample.visible_column_count }) }}</div>
                     <div v-if="sampleNote" class="mt-0.5 text-xs text-ink-2">{{ sampleNote }}</div>
                   </div>
                   <div v-if="sample.data.length" class="mt-2 overflow-x-auto rounded-lg border border-line bg-surface">
@@ -322,7 +338,7 @@ type Coverage = {
   counts: Record<string, number>, properties: string[], active: boolean, activation_enabled: boolean,
   tables: { table: string }[]
 }
-type Sample = { columns: string[], data: unknown[][], access_status: string, visible_column_count: number }
+type Sample = { columns: string[], data: unknown[][], access_status: string, visible_column_count: number, row_count?: number | null }
 
 const loading = ref(true)
 const loadFailed = ref(false)
@@ -647,10 +663,30 @@ async function loadMembers() {
   const { data } = await useMyFetch('/organizations/' + organization.value.id + '/members')
   members.value = memberOptions(data.value)
 }
+
+// The workspace's group and role names, for column limits by group or role.
+const groupNames = ref<string[] | null>(null)
+const roleNames = ref<string[] | null>(null)
+async function loadPrincipals() {
+  if (!organization.value?.id) return
+  const base = '/organizations/' + organization.value.id
+  const [groups, roles] = await Promise.all([useMyFetch(base + '/groups'), useMyFetch(base + '/roles')])
+  const names = (rows: unknown) => Array.isArray(rows) ? [...new Set(rows.map((r: any) => String(r?.name || '')).filter(Boolean))].sort() : null
+  groupNames.value = groups.error.value ? null : names(groups.data.value)
+  roleNames.value = roles.error.value ? null : names(roles.data.value)
+}
+function principalNames(source: string) {
+  return source === 'groups' ? groupNames.value : source === 'roles' ? roleNames.value : null
+}
+function unknownValues(match: ColumnMatch) {
+  const known = principalNames(match.source)
+  return known ? match.values.filter(v => !known.includes(v)) : []
+}
 watch(licensed, enabled => {
   if (!enabled) { loading.value = false; return }
   load()
   loadMembers()
+  loadPrincipals()
 }, { immediate: true })
 
 </script>
