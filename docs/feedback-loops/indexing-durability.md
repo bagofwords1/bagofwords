@@ -5,7 +5,7 @@ lost all of its work whenever it was interrupted — a failure, an idle/stage
 timeout, a worker restart or OOM, or a stop — and the next run re-read the
 whole source. Stop existed in the API but not in the UI, and it did not
 reliably stop anything. This loop reproduces both, fixes them, and verifies
-the fix against a 100,000-table SQLite file, the live `bow14` Power BI tenant
+the fix against a 100,000-table SQLite file, a live Power BI test tenant
 (service principal + `demo1` / `demo2` delegated), and the UI via Playwright.
 
 ## Root cause (validated)
