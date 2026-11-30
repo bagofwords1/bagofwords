@@ -1,9 +1,9 @@
 # Release Notes
 
 ## Version 0.0.642 (November 30, 2026)
-- Added LiteLLM as an LLM provider: pick from the models your proxy serves, each with its context window, price and reasoning effort
-- Added automatic sync for LiteLLM providers — "Sync automatically" on the provider, with optional adding of new models and removing of models that left the proxy
-- Fixed the effort picker offering levels on a Custom (OpenAI-compatible) provider for models that never received them
+- Added LiteLLM as an LLM provider: pick from the models your proxy serves, each with its context window, price and reasoning effort (#1979)
+- Added automatic sync for LiteLLM providers (#1979) — "Sync automatically" on the provider, with optional adding of new models and removing of models that left the proxy
+- Fixed the effort picker offering levels on a Custom (OpenAI-compatible) provider for models that never received them (#1979)
 
 ## Version 0.0.641 (November 29, 2026)
 - Added agent sandboxes: containers on your own Linux servers where a report's agent runs code and saves the files it writes to the report (#1968) — off until an admin turns it on in Settings → Sandbox
