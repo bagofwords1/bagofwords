@@ -70,6 +70,10 @@ from app.schemas.data_sources.configs import (
     JiraDcConfig,
     JiraDcTokenCredentials,
     JiraDcUserPassCredentials,
+    TeamcenterConfig,
+    TeamcenterUserPassCredentials,
+    TeamcenterKerberosCredentials,
+    TeamcenterKerberosDelegatedCredentials,
     SharePointOnpremKerberosCredentials,
     ExchangeOnpremConfig,
     ExchangeOnpremNtlmCredentials,
@@ -292,6 +296,9 @@ from app.schemas.data_sources.configs import (
     PrestoCredentials,
     TrinoCredentials,
     TrinoTokenCredentials,
+    TrinoKerberosPasswordCredentials,
+    TrinoKerberosCredentials,
+    TrinoKerberosDelegatedCredentials,
     GoogleAnalyticsCredentials,
     GCPCredentials,
     AWSCostCredentials,
@@ -336,6 +343,7 @@ from app.schemas.data_sources.configs import (
 )
 
 from app.settings.config import settings
+from app.settings.environments import DEVELOPMENT_ENVIRONMENTS
 
 
 class AuthVariant(BaseModel):
@@ -407,15 +415,18 @@ class SetupStep(BaseModel):
 
 
 SETUP_GUIDE_REDIRECT_URI = "{oauth_redirect_uri}"
+SETUP_GUIDE_TEAMCENTER_SSO_CALLBACK = "{teamcenter_sso_callback}"
 
 
 def resolve_setup_guide(steps: list[SetupStep] | None) -> list[dict] | None:
     if not steps:
         return None
-    from app.core.base_url import connection_oauth_redirect_uri
+    from app.core.base_url import connection_oauth_redirect_uri, teamcenter_sso_callback_uri
     redirect_uri = connection_oauth_redirect_uri()
+    tcss_callback = teamcenter_sso_callback_uri()
     return [
-        {**s.model_dump(), "code": s.code.replace(SETUP_GUIDE_REDIRECT_URI, redirect_uri) if s.code else s.code}
+        {**s.model_dump(), "code": s.code.replace(SETUP_GUIDE_REDIRECT_URI, redirect_uri)
+         .replace(SETUP_GUIDE_TEAMCENTER_SSO_CALLBACK, tcss_callback) if s.code else s.code}
         for s in steps
     ]
 
@@ -574,9 +585,6 @@ class McpPreset(BaseModel):
     setup_guide: list[SetupStep] | None = None
 
 
-_DEV_ENVIRONMENTS = {"development", "dev", "test", "testing"}
-
-
 def _is_dev_environment() -> bool:
     try:
         if getattr(settings, "TESTING", False):
@@ -584,7 +592,7 @@ def _is_dev_environment() -> bool:
         env = (settings.ENVIRONMENT or "").lower()
     except Exception:
         return False
-    return env in _DEV_ENVIRONMENTS
+    return env in DEVELOPMENT_ENVIRONMENTS
 
 
 def _entry_visible(entry: DataSourceRegistryEntry) -> bool:
@@ -695,6 +703,41 @@ EOF
 
 
 # Central registry for data sources
+
+def _trino_auth_options() -> AuthOptions:
+    """Sign-in methods shared by the ``trino`` and ``starburst`` entries.
+
+    The methods are exclusive: a login, a token and a Kerberos identity cannot
+    all be meant at once, so switching method drops the fields of the one left
+    behind (a saved password must not ride along with a Kerberos sign-in).
+    """
+    return AuthOptions(default="userpass", exclusive_methods=True, by_auth={
+        "userpass": AuthVariant(title="Username / Password", schema=TrinoCredentials, scopes=["system", "user"]),
+        "token": AuthVariant(title="Access token (JWT)", schema=TrinoTokenCredentials, scopes=["system", "user"]),
+        # Kerberos with a typed principal and password: a shared account for
+        # the connection, or each person's own login under "Require user
+        # authentication". Needs only krb5.conf on the server.
+        "kerberos_password": AuthVariant(
+            title="Kerberos (principal and password)",
+            schema=TrinoKerberosPasswordCredentials,
+            scopes=["system", "user"],
+            description="Signs in to the Kerberos realm with this principal and password and presents the ticket to the coordinator. The BOW server needs a krb5.conf for the realm.",
+        ),
+        # BOW's own Kerberos identity (keytab / default cache); system scope only.
+        "kerberos": AuthVariant(
+            title="Kerberos (service keytab)",
+            schema=TrinoKerberosCredentials,
+            scopes=["system"],
+            description="Signs in as the BOW server's own Kerberos identity. The BOW server needs a krb5.conf and a mounted keytab (KRB5_CLIENT_KTNAME).",
+        ),
+        # Per-user Kerberos SSO via constrained delegation, as for SQL Server.
+        "kerberos_delegated": AuthVariant(
+            title="Kerberos SSO (per-user delegation)",
+            schema=TrinoKerberosDelegatedCredentials,
+            scopes=["user"],
+        ),
+    })
+
 REGISTRY: Dict[str, DataSourceRegistryEntry] = {
     "postgresql": DataSourceRegistryEntry(
         type="postgresql",
@@ -998,6 +1041,56 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
         client_path="app.data_sources.clients.jira_dc_client.JiraDcClient",
         requires_license="enterprise",
         version="beta",
+    ),
+    "teamcenter": DataSourceRegistryEntry(
+        type="teamcenter",
+        category="services",
+        title="Siemens Teamcenter",
+        description=(
+            "Query Teamcenter PLM as tables — parts and other business objects with your custom properties, BOMs "
+            "under a revision rule, where-used and engineering-change links — and read the documents attached to "
+            "items (read-only, live). Teamcenter access rules apply; per-user sign-in with Teamcenter SSO "
+            "(Entra ID or Active Directory through Security Services), Kerberos or a Teamcenter login."
+        ),
+        setup_guide=[
+            SetupStep(
+                title="Find the Teamcenter web tier address",
+                body="Use the address Teamcenter clients connect to, with its context path (usually /tc). This should answer with a Teamcenter error page, which confirms the JSON services are on.",
+                code="https://plm.example.com/tc/JsonRestServices/",
+                language="text",
+            ),
+            SetupStep(
+                title="For SSO: register Bag of Words with Teamcenter Security Services",
+                body="In the TcSS Identity Service configuration, add an application ID for Bag of Words with this application root URL, then enter the TcSS login URL (ending in /weblogin/login_redirect) and that application ID below. Users then sign in through your identity provider (Entra ID or Active Directory).",
+                code="{teamcenter_sso_callback}",
+                language="text",
+            ),
+            SetupStep(
+                title="Choose the object types",
+                body="List the business object types to offer as tables by internal name: your part and document revision types (for example A2_PartRevision) and the change types. Test connection reports which exist on the server.",
+            ),
+        ],
+        config_schema=TeamcenterConfig,
+        credentials_auth=AuthOptions(
+            default="userpass",
+            by_auth={
+                "userpass": AuthVariant(title="Teamcenter user ID and password", schema=TeamcenterUserPassCredentials,
+                                        scopes=["system", "user"]),
+                # TcSS with Windows integrated sign-in: BOW's own keytab answers the login service.
+                "kerberos": AuthVariant(title="Kerberos service account (TcSS Windows sign-in)",
+                                        schema=TeamcenterKerberosCredentials, scopes=["system"]),
+                # Each member's own AD identity through constrained delegation to the TcSS login service.
+                "kerberos_delegated": AuthVariant(title="Kerberos SSO (per-user delegation)",
+                                                  schema=TeamcenterKerberosDelegatedCredentials, scopes=["user"]),
+                # Browser sign-in through Teamcenter Security Services (Entra ID / AD behind TcSS). Shares the
+                # connection sign-in machinery under the "oauth" mode: the TcSS token is stored as the
+                # member's access token and redeemed with Session/loginSSO.
+                "oauth": AuthVariant(title="Sign in with Teamcenter SSO", schema=OAuthDelegatedCredentials,
+                                     scopes=["user"]),
+            },
+        ),
+        client_path="app.data_sources.clients.teamcenter_client.TeamcenterClient",
+        requires_license="enterprise",
     ),
     "monday": DataSourceRegistryEntry(
         type="monday",
@@ -1384,10 +1477,7 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
         title="Trino",
         description="Trino is a distributed SQL query engine for big data analytics. Federates many catalogs behind one SQL endpoint.",
         config_schema=TrinoConfig,
-        credentials_auth=AuthOptions(default="userpass", by_auth={
-            "userpass": AuthVariant(title="Username / Password", schema=TrinoCredentials, scopes=["system", "user"]),
-            "token": AuthVariant(title="Access token (JWT)", schema=TrinoTokenCredentials, scopes=["system", "user"]),
-        }),
+        credentials_auth=_trino_auth_options(),
         client_path="app.data_sources.clients.trino_client.TrinoClient",
     ),
     # Starburst Galaxy and Starburst Enterprise are Trino with a managed /
@@ -1399,10 +1489,7 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
         title="Starburst",
         description="Starburst Galaxy and Starburst Enterprise: the Trino-based query engine that federates lakehouse, warehouse and operational databases under one SQL endpoint.",
         config_schema=StarburstConfig,
-        credentials_auth=AuthOptions(default="userpass", by_auth={
-            "userpass": AuthVariant(title="Username / Password", schema=TrinoCredentials, scopes=["system", "user"]),
-            "token": AuthVariant(title="Access token (JWT)", schema=TrinoTokenCredentials, scopes=["system", "user"]),
-        }),
+        credentials_auth=_trino_auth_options(),
         setup_guide=[
             SetupStep(
                 title="Starburst Galaxy: create a role for BOW",
@@ -1419,6 +1506,10 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
             SetupStep(
                 title="Starburst Enterprise: use the TLS coordinator",
                 body="Use the coordinator hostname with its TLS port (8443 by default, or 443 behind a load balancer) and keep Protocol on https. Log in with an LDAP or password-file user, or switch the authentication method to Access token for a JWT. If the certificate comes from an internal CA, paste the CA's PEM certificate into CA certificate.",
+            ),
+            SetupStep(
+                title="Starburst Enterprise: Kerberos",
+                body="If the coordinator authenticates with Kerberos, choose one of the Kerberos methods. Host must be the name the coordinator's principal (HTTP/<host>) is registered for; when you connect through an alias or a load balancer, enter that name under Kerberos hostname override. With a principal and password BOW signs in to the realm itself, for a shared account or for each person's own login. The BOW server needs a krb5.conf for the realm in every case.",
             ),
             SetupStep(
                 title="Pick catalog, schema and role, then test",

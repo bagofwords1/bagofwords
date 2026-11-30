@@ -235,15 +235,13 @@ hardcoded; phase 5 lets an org author its own as skills-catalog entries
 
 | Profile | Tools | Model (`sub_agent_model=auto`) |
 |---|---|---|
-| `investigate` | describe_tables, inspect_data, read_query, run_query, load_step, read_resources, read_file, grep_files, search_files, read_mcp_resource, list_mcp_resources, execute_mcp, search_instructions, read_instruction, web_fetch, web_search, the five `browser_*` tools (when the report has a browser connection; each child gets its own browser session), create_note, edit_note, finish_subtask; plus create_data, write_csv and the parent's `submit_<list>` tools when `sub_agent_allow_create_data` | parent's model |
-| `validate` | the same, with create_data and the `submit_<list>` tools always on | parent's model |
+| `investigate` | describe_tables, inspect_data, read_query, run_query, load_step, read_resources, read_file, grep_files, search_files, read_mcp_resource, list_mcp_resources, execute_mcp, search_instructions, read_instruction, web_fetch, web_search, the five `browser_*` tools (when the report has a browser connection; each child gets its own browser session), create_note, edit_note, finish_subtask; plus create_data, write_csv and the parent's `submit_<list>` tools | parent's model |
+| `validate` | the same tools; the child is asked to return tracked evidence | parent's model |
 
 Agent Lists are the one write a child may make outside its own record: the
 parent's `submit_<slug>` tools (the `submit_list` gateway) are the typed sink a
 per-document fan-out exists for (structured-extraction §7, "fan-out for
-batches"). They ride the `create_data` switch because both are the child
-persisting its own output. The child's catalog only carries them when its
-profile does, so it never sees a call the loop would refuse. Defining or
+batches"). Both profiles can submit rows to eligible lists. Defining or
 reshaping a list (`create_list` / `edit_list`) stays with the parent and its
 review card; the rows a child writes carry the child's completion as provenance
 and surface in the report's Lists pane like the parent's own.
@@ -400,7 +398,6 @@ one line per child (id, title, outcome, confidence, status).
 | `sub_agent_max_per_wave` | 5 | 1–10 | yes |
 | `sub_agent_model` | `auto` | `auto` / `small` / `default` / a model id | no |
 | `sub_agent_allow_model_override` | on | bool | yes |
-| `sub_agent_allow_create_data` | off | bool | yes |
 
 `sub_agent_concurrency` is a semaphore over running children per report;
 children beyond it queue inside the wave, so a wave of five with

@@ -460,6 +460,9 @@ defineExpose({
   removeFile,
   clearImages,
   open: () => { isOpen.value = true; },
+  // Straight to the drag/drop modal — for callers whose trigger is hidden
+  // (the composer's compact "more" menu), where the popover has no anchor.
+  openUpload: triggerUpload,
 });
 </script>
 

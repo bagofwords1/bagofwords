@@ -325,6 +325,7 @@ class JiraDcClient(AtlassianDcHttp, DataSourceClient):
 
     def __init__(self, base_url: str, projects: str | None = None, tables: str | None = None,
                  max_rows: int = DEFAULT_MAX_ROWS, include_issue_documents: bool = True, allow_http: bool = False,
+                 verify_ssl: bool = True,
                  username: str | None = None, password: str | None = None,
                  personal_access_token: str | None = None, auth_type: str | None = None, **kwargs):
         self.host, self.context_path, self._base = parse_base_url(
@@ -340,6 +341,7 @@ class JiraDcClient(AtlassianDcHttp, DataSourceClient):
         self.include_issue_documents = _flag(include_issue_documents) if include_issue_documents is not None else True
         if not self.include_issue_documents:
             self.capabilities = {Capability.QUERY}
+        self.verify_ssl = _flag(verify_ssl) if verify_ssl is not None else True
         self.auth_method, self._auth_header, self._username = resolve_auth(
             username, password, personal_access_token, auth_type, error_class=JiraError,
             no_credential=_NO_CREDENTIAL, token_format_message=JIRA_TOKEN_FORMAT_MESSAGE)

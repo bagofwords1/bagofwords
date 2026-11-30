@@ -402,8 +402,14 @@ async def construct_agent_clients(svc, db, ds: Any, user: Any, *, where: str,
 async def prepare_run_agents(db, organization: Any, user: Any, report: Any,
                              data_source_service: Any = None,
                              agent_ids: Optional[List[str]] = None,
-                             exclude_personal_connectors: bool = False, folder_ids=None) -> Tuple[List[Any], Dict[str, Any]]:
+                             exclude_personal_connectors: bool = False, folder_ids=None,
+                             restrict_agent_ids: Optional[List[str]] = None) -> Tuple[List[Any], Dict[str, Any]]:
     """``(agents, clients)`` for a run — the working set and its query clients.
+
+    ``restrict_agent_ids``: a hard ceiling applied after the run's own scope is
+    resolved (a delegated sub-agent's agents). Agents outside it get no client,
+    no schema and no roster line; the person's own connectors are not an agent
+    choice and stay. It can only narrow: an id the scope lacks is not added.
 
     An agent the user cannot reach 403s inside ``construct_clients``; it is
     skipped rather than failing the run, and AgentV2 then drops it from the
@@ -431,6 +437,10 @@ async def prepare_run_agents(db, organization: Any, user: Any, report: Any,
     svc = data_source_service or DataSourceService()
     agents = await resolve_run_agents(db, organization, user, report, agent_ids=agent_ids,
                                       exclude_personal_connectors=exclude_personal_connectors)
+    if restrict_agent_ids is not None:
+        from app.services.data_source_kind import is_connector
+        ceiling = {str(i) for i in restrict_agent_ids}
+        agents = [a for a in agents if str(a.id) in ceiling or is_connector(a)]
     eval_targets = getattr(report, "eval_target_ids", None)
     if getattr(report, "report_type", None) == "test" and eval_targets is not None:
         from app.core.permissions_decorator import require_org_permission, check_resource_permissions
@@ -479,7 +489,8 @@ async def prepare_run_agents(db, organization: Any, user: Any, report: Any,
                 set_committed_value(report, "additional_folders", [])
         elif not eval_targets:
             await require_org_permission(db, user.id, organization.id, "manage_evals")
-    if report is not None and (agent_ids is not None or getattr(report, "agent_folder_id", None)):
+    if report is not None and (agent_ids is not None or restrict_agent_ids is not None
+                               or getattr(report, "agent_folder_id", None)):
         scope_report_to_run_agents(report, agents)
     elif report is not None and report.data_sources:
         # AgentV2 also reads the report roster directly. Keep its manual pins
@@ -534,7 +545,18 @@ async def resolve_candidate_agents(
     ``attached_ids`` is the raw manual selection (empty under Auto). In manual
     mode the selection is the whole candidate pool — agents outside it are out
     of scope entirely.
+
+    A delegated sub-agent (``mode == "subagent"``) searches only its own run's
+    agents: ``prepare_run_agents`` scoped ``report.data_sources`` to them in
+    memory, and re-resolving the report's folder or Auto scope here would hand
+    a child narrowed by ``delegate(agent_ids/folders)`` the agents it was
+    narrowed away from. An un-narrowed child on an Auto report has no
+    attachments and falls through to Auto — the parent's own scope.
     """
+    if mode == "subagent" and getattr(report, "data_sources", None):
+        own = {str(ds.id) for ds in report.data_sources}
+        visible = [a for a in await accessible_agents(db, organization, user) if str(a.id) in own]
+        return visible, "attached", {str(a.id) for a in visible}
     if getattr(report, "agent_folder_id", None):
         agents = await resolve_run_agents(db, organization, user, report)
         if getattr(report, "report_type", None) == "test" and report.eval_target_ids is not None:

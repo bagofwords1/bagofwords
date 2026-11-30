@@ -14,6 +14,7 @@ _logger = logging.getLogger(__name__)
 from app.ai.tools.mcp.context import build_rich_context
 from app.ai.agents.coder.coder import Coder
 from app.ai.code_execution.code_execution import StreamingCodeExecutor
+from app.ai.tools.implementations.inspect_data import InspectDataTool
 from app.ai.schemas.codegen import CodeGenRequest
 from app.ai.prompt_formatters import build_codegen_context
 from app.models.user import User
@@ -223,6 +224,7 @@ class InspectDataMCPTool(MCPTool):
             excel_files=[],
             code_generator_fn=_inspection_generator_fn,
             sigkill_event=sigkill_event,
+            printed_output_is_result=True,
         ):
             if e["type"] == "stdout":
                 payload = e["payload"]
@@ -258,9 +260,13 @@ class InspectDataMCPTool(MCPTool):
                 if e["payload"].get("errors"):
                     success = False
                     execution_error = str(e["payload"]["errors"])
-                full_log = e["payload"].get("execution_log")
-                if full_log and len(full_log) > len(output_log):
-                    output_log = full_log
+                final_attempt_log = e["payload"].get("execution_log") or ""
+                if success:
+                    # The successful run's own output, not the retry
+                    # feedback streamed before it (see InspectDataTool).
+                    output_log = final_attempt_log or InspectDataTool._frame_preview(e["payload"].get("df"))
+                elif final_attempt_log and final_attempt_log not in output_log:
+                    output_log += final_attempt_log
 
         # Persist buffered data-plane metering (queries/bytes are enqueued by
         # the execute_query wrapper, not written synchronously).

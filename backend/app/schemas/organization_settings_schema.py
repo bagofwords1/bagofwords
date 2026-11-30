@@ -372,6 +372,13 @@ class OrganizationSettingsConfig(BaseModel):
     # full_admin_access / manage settings.
     agent_automation_defaults: Dict[str, Any] = {}
 
+    # Settings → Sandbox (agent sandboxes): the organization switch, default
+    # environment, timeouts and the package-registry list. A plain dict parsed
+    # by app/services/sandbox/settings.py, so the generic settings pages do
+    # not list it. Written only through /api/sandbox/settings
+    # (manage_sandboxes); the generic settings writer refuses the key.
+    agent_sandboxes: Dict[str, Any] = {}
+
     # Update defaults to use 'value' instead of 'enabled'
     allow_llm_see_data: FeatureConfig = FeatureConfig(value=True, name="Allow LLM to see data", description="Enable LLM to see data as part of the analysis and user queries", is_lab=False, editable=True)
     enable_artifact_resources: FeatureConfig = FeatureConfig(value=False, name="Artifact resources", description="Allow artifacts to use persistent records, private files and approved AI operations. Existing sharing and resource permissions still apply.", is_lab=False, editable=True)
@@ -412,7 +419,6 @@ class OrganizationSettingsConfig(BaseModel):
     sub_agent_max_per_wave: FeatureConfig = FeatureConfig(value=5, name="Max sub-agents per wave", description="How many delegate calls the agent may launch from one planning step. Extra calls are refused with a note so the agent can plan a second wave. Clamped to 1-10.", is_lab=True, editable=True)
     sub_agent_model: FeatureConfig = FeatureConfig(value="auto", name="Sub-agent model", description="Model sub-agents plan on. 'auto' = the same model as the main conversation (the report's model when one is set); 'small' forces the small default model; or a model id from the LLM page. A per-call override from the agent is still validated against the user's model access.", is_lab=False, editable=True)
     sub_agent_allow_model_override: FeatureConfig = FeatureConfig(value=True, name="Allow sub-agent model override", description="Let the agent pick a different model for one sub-agent when the user asked for it or an instruction names one. The pick is validated against the models the asking user may use.", is_lab=True, editable=True)
-    sub_agent_allow_create_data: FeatureConfig = FeatureConfig(value=False, name="Sub-agents may create queries", description="Let sub-agents create tracked queries (create_data) whose ids come back as evidence the agent can chart and cite. Off = research-only sub-agents (describe, inspect, read, notes).", is_lab=True, editable=True)
     agent_max_steps: FeatureConfig = FeatureConfig(value=100, name="Max agent steps", description="Maximum number of planner steps (decisions/tool calls) the agent may take in a single request before it stops. Applies to both regular and training mode. Clamped to 1-500.", is_lab=False, editable=True)
     agent_loop_retries: FeatureConfig = FeatureConfig(value=2, name="Agent loop retries", description="How many times the agent may recover from an unexpected error during a run and retry from its latest context, instead of failing the whole run. When retries are exhausted and LLM fallback is enabled, the run switches to the next model in the fallback order before giving up. Clamped to 0-10.", is_lab=False, editable=True)
     limit_code_retries: FeatureConfig = FeatureConfig(value=2, name="Limit code retries", description="How many attempts the LLM gets to generate working code for a data request (initial attempt plus retries on failure). Clamped to 1-10.", is_lab=False, editable=True)
@@ -432,6 +438,12 @@ class OrganizationSettingsConfig(BaseModel):
     # requests already sent stay answerable. Enforced in
     # app/services/access_requests_policy.py.
     allow_access_requests: FeatureConfig = FeatureConfig(value=True, name="Allow access requests", description="Let members ask a dashboard's editors for view access from the no-access page. When off, the page just names the owner to ask, and no new requests can be sent; requests already sent stay answerable.", is_lab=False, editable=True)
+    # On by default. When off, members cannot create personal API keys and
+    # the ones they already have stop authenticating (REST API and MCP); they
+    # work again once it is turned back on. Service-account keys and MCP
+    # sign-in with OAuth are not affected. Enforced in
+    # app/services/api_keys_policy.py.
+    allow_user_api_keys: FeatureConfig = FeatureConfig(value=True, name="Allow personal API keys", description="Let members create personal API keys for the REST API and MCP clients. When off, no new keys can be created and existing personal keys stop working until it is turned back on. Service-account keys and MCP sign-in with OAuth are not affected.", is_lab=False, editable=True)
     allow_forks: FeatureConfig = FeatureConfig(value=True, name="Allow Forks", description="Allow users to fork published reports into their own workspace", is_lab=False, editable=True)
     mcp_enabled: FeatureConfig = FeatureConfig(value=True, name="MCP", description="Enable Model Context Protocol (MCP) endpoint for integration with AI assistants like Cursor, Claude, or others", is_lab=False, editable=True)
     enable_mcp_tools: FeatureConfig = FeatureConfig(value=True, name="MCP & Custom API Tools", description="Allow connecting external MCP servers and custom API endpoints to data sources as tool providers", is_lab=True, editable=True)
@@ -486,7 +498,12 @@ class OrganizationSettingsConfig(BaseModel):
     # Days to keep files before the nightly job deletes them; 0 keeps them
     # forever. Dashboard files, agent/project library files and uploads that
     # feed a scheduled report never expire. See app/services/file_retention_service.py.
-    file_retention_days: FeatureConfig = FeatureConfig(value=0, name="File retention (days)", description="Delete files older than this many days, every night. Files used by a dashboard, files in an agent or project library, and uploads that feed a scheduled report are kept. 0 keeps files forever.", is_lab=False, editable=True)
+    file_retention_days: FeatureConfig = FeatureConfig(value=0, name="File retention (days)", description="Delete files older than this many days, for good, every night. Files used by a dashboard, files in an agent or project library, and uploads that feed a scheduled report are kept. Empty keeps files forever.", is_lab=False, editable=True)
+    # Report and artifact retention: days without activity before the nightly
+    # job deletes them for good, with everything they own. 0 (default, shown
+    # as an empty field) keeps them forever. See app/services/retention/.
+    report_retention_days: FeatureConfig = FeatureConfig(value=0, name="Report retention (days)", description="Enterprise. Delete reports nobody has used for this many days, for good, every night: every message, agent run, tool call, query and result, and files nothing else uses. Scheduled, shared and published reports, and reports with a live dashboard, are kept. Empty keeps reports forever.", is_lab=False, editable=True)
+    artifact_retention_days: FeatureConfig = FeatureConfig(value=0, name="Dashboard retention (days)", description="Enterprise. Delete dashboards and pages nobody has edited or run for this many days, for good, every night, with their versions, data and files. Published, shared, scheduled and embedded dashboards are kept. Empty keeps them forever.", is_lab=False, editable=True)
     enable_excel_addin: FeatureConfig = FeatureConfig(value=True, name="Excel Add-in", description="Enable the built-in Excel Add-in so users can sideload the manifest directly from this instance", is_lab=False, editable=True)
     model_routing: FeatureConfig = FeatureConfig(value=False, name="Auto model router", description="Enterprise. When a user doesn't pick a specific model, start each request on the small model and let the agent escalate to a stronger one only when the task needs it. Add per-model routing guidance on the LLM page to steer the choice. Off by default; requires an enterprise license to enable.", is_lab=True, editable=True)
     # How the Auto router picks a run's starting model. "small_model" (default,

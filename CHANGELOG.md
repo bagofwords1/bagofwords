@@ -1,9 +1,45 @@
 # Release Notes
 
-## Version 0.0.639 (November 28, 2026)
+## Version 0.0.642 (November 30, 2026)
 - Added LiteLLM as an LLM provider: pick from the models your proxy serves, each with its context window, price and reasoning effort
 - Added automatic sync for LiteLLM providers — "Sync automatically" on the provider, with optional adding of new models and removing of models that left the proxy
 - Fixed the effort picker offering levels on a Custom (OpenAI-compatible) provider for models that never received them
+
+## Version 0.0.641 (November 29, 2026)
+- Added agent sandboxes: containers on your own Linux servers where a report's agent runs code and saves the files it writes to the report (#1968) — off until an admin turns it on in Settings → Sandbox
+- Added a Siemens Teamcenter connector for parts, BOMs, where-used, engineering changes and attached documents, with Teamcenter SSO sign-in (#1933) — Enterprise
+- Added an "Allow personal API keys" organization setting; off blocks members from creating keys and stops their existing ones on the API and MCP (#1964) — Settings → AI settings → Workspace, on by default
+- Added folder scope for sub-agents: a delegated sub-agent can be limited to a folder's agents and its folder knowledge (#1973)
+- Changed saved queries to one Run button; only agent managers and admins update the result everyone sees, other runs are your own (#1966)
+- Changed a running saved query to show a spinner on Run and dim the previous result under a "Running…" badge (#1967)
+- Changed sub-agent cards in chat to always show their status line, stay open while running and collapse to a summary when done (#1969)
+- Changed sub-agents so both Investigate and Validate runs can save tracked queries, write CSVs and submit list rows; the separate setting is removed (#1971)
+- Fixed sub-agents limited to specific agents still seeing and querying every other agent in the chat; on Auto reports they got every agent you can access (#1973)
+- Fixed the agent stopping with "No query results were returned" when its data inspection printed rows without returning a table (#1974)
+- Fixed the chat composer offering "Service account" on connections where every user must sign in, such as OneDrive or a mailbox (#1970)
+- Fixed readers getting a permission error when running a saved query with its parameter fields empty (#1966)
+- Fixed chats on an agent folder having no Agent List tools, so the agent could not save rows to those agents' lists (#1972)
+- Fixed date range query parameters showing `[object Object]`; they now have from and to date inputs (#1963)
+
+## Version 0.0.640 (November 29, 2026)
+- Added Kerberos sign-in for Starburst and Trino connections: typed login, keytab, or per-user delegation (#1956)
+- Fixed tool approval prompts stuck without Allow/Deny buttons when the approval event was missed (#1955)
+
+## Version 0.0.639 (November 28, 2026)
+- Added report and dashboard retention: reports and dashboards nobody used for N days are deleted for good every night, with their runs, queries and files (#1943) — Enterprise; Settings → AI settings → Data retention, off by default
+- Added a preview of the reader chat bubble on a draft dashboard when "Allow chat" is on (#1935)
+- Added Enterprise row and column access rules on live Fabric, PostgreSQL, SQL Server, Oracle and SQLite connections and on accelerated custom queries, with a per-member preview (#1948) — activation is off until the `features.fabric_company_rls_activation` setting is on
+- Added Claude Fable 5.2, GPT Image 2.6, Gemini 4 Neon, Carbon and Hydrogen, and Gemini 3.8 Flash models (#1946)
+- Changed `/apps` to "Shared with you", listing every dashboard and doc shared with you, with All / Apps / Dashboards / Docs filters (#1937)
+- Changed a dashboard's back arrow to return to where you opened it from, the launcher or the dashboards list (#1937)
+- Changed Fix Error on a dashboard to send the fix request at once and show it in chat as a card (#1936)
+- Fixed charts that can't draw passing the agent's render check; they are now render errors the agent repairs (#1938)
+- Fixed Confluence and Jira Data Center connections ignoring the deployment's outbound proxy (#1952) — and added a Verify SSL switch to both; ServiceNow's switch now takes effect where `REQUESTS_CA_BUNDLE` is set
+- Fixed members who can create agents on only some connections being refused when creating an agent with no connection, in the app and through the assistant (#1951)
+- Fixed deleting a file agent (OneDrive, SharePoint, Drive, S3) taking minutes (#1940)
+- Fixed in-app dashboards holding extra copies of their rows and reloading the frame on refresh (#1942)
+- Fixed Sonnet 5, Haiku 5.5 and Gemini 3.1 Pro pricing, including the long-prompt tiers (#1946)
+- Fixed deleted files' bytes staying in storage when removing them failed once; they are now retried every night (#1943)
 
 ## Version 0.0.638 (November 25, 2026)
 - Added a Microsoft Learn connector for searching and reading Microsoft and Azure documentation, with no sign-in needed (#1929)

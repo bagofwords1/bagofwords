@@ -57,6 +57,10 @@ PERMISSION_CATEGORIES = {
     "Code": [
         "view_code",
         "run_custom_code",
+        # This user's agent is offered the agent-sandbox tools (create_sandbox /
+        # run_in_sandbox / ...). Deliberately NOT in DEFAULT_ON_PERMISSIONS: an
+        # admin adds it to the roles that should have it.
+        "use_agent_sandbox",
     ],
     "Members": [
         "manage_members",
@@ -65,6 +69,10 @@ PERMISSION_CATEGORIES = {
     "Settings": [
         "manage_settings",
         "manage_llm",
+        # Sandbox computes, environments, settings and the fleet view
+        # (Settings → Sandbox). Separate from `manage_settings` on purpose:
+        # whoever holds it is effectively root on the sandbox hosts.
+        "manage_sandboxes",
     ],
     "Enterprise": [
         "view_audit_logs",
@@ -155,6 +163,11 @@ RESOURCE_PERMISSIONS = {
         "view",
         "manage",
     ],
+    # `use` on a sandbox environment: create and run agent sandboxes from it.
+    # An environment that carries secrets or internet access is limited to the
+    # roles, groups or users granted it. Written only by
+    # PUT /sandbox/environments/{id}/access.
+    "sandbox_environment": ["use"],
 }
 
 # ── Merged categories for the role editor UI ─────────────────────────────

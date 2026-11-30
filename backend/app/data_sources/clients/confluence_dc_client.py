@@ -168,6 +168,7 @@ class ConfluenceDcClient(AtlassianDcHttp, DataSourceClient):
 
     def __init__(self, base_url: str, spaces: str | None = None, include_blogposts: bool = True,
                  max_results: int = _DEFAULT_MAX_RESULTS, allow_http: bool = False, index_mode: str = "none",
+                 verify_ssl: bool = True,
                  username: str | None = None, password: str | None = None,
                  personal_access_token: str | None = None, auth_type: str | None = None, **kwargs):
         self.host, self.context_path, self._base = parse_base_url(
@@ -180,6 +181,7 @@ class ConfluenceDcClient(AtlassianDcHttp, DataSourceClient):
         except (TypeError, ValueError):
             self.max_results = _DEFAULT_MAX_RESULTS
         self.index_mode = "none"
+        self.verify_ssl = _flag(verify_ssl) if verify_ssl is not None else True
 
         self.auth_method, self._auth_header, self._username = resolve_auth(
             username, password, personal_access_token, auth_type, error_class=ConfluenceError,

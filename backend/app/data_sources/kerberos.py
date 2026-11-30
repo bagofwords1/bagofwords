@@ -25,6 +25,17 @@ established connections keep their authenticated session afterwards.
 python-gssapi is imported lazily: Phase-A service auth via the default cache
 needs no Python Kerberos bindings at all (the ODBC driver talks to libgssapi
 directly), so the app must keep working without the ``gssapi`` package.
+
+HTTP clients (Trino / Starburst) take a third shape and a different handoff:
+
+* **Typed principal + password** — the ticket is acquired from a password a
+  person (or the admin, for a shared connection) saved. It lives in an
+  in-memory credential owned by this process, never in a file cache.
+
+An HTTP client authenticates on every request, not once at connect, so it
+cannot borrow ``KRB5CCNAME`` for the length of a handshake. It asks for a
+credential object instead (``initiator_credentials``) and hands that to its
+session explicitly; the process environment is never touched.
 """
 
 from __future__ import annotations
@@ -56,6 +67,8 @@ _DEFAULT_LIFETIME_SECONDS = 600
 
 CCACHE_DIR_ENV = "BOW_KRB5_CCACHE_DIR"
 CLIENT_KEYTAB_ENV = "KRB5_CLIENT_KTNAME"
+# The mechanism HTTP Negotiate (requests-gssapi, Trino/Starburst) speaks.
+SPNEGO_OID = "1.3.6.1.5.5.2"
 
 
 class KerberosConfigurationError(RuntimeError):
@@ -64,6 +77,48 @@ class KerberosConfigurationError(RuntimeError):
 
 class KerberosDelegationError(RuntimeError):
     """Obtaining a (delegated) Kerberos credential failed."""
+
+
+class KerberosCredentialRejected(RuntimeError):
+    """The KDC refused a typed principal / password.
+
+    Raised again, without contacting the KDC, for as long as the refusal is
+    remembered: every further attempt with a wrong password counts toward the
+    directory's lockout threshold, and a scheduled report retrying a rotated
+    password would lock the person's account.
+    """
+
+
+# krb5 minor status codes (krb5 error table, base -1765328384) that mean the
+# principal or its password was refused, and how long each refusal is
+# remembered. python-gssapi reports them as signed or unsigned 32-bit values.
+_KRB5_ERR_BASE = -1765328384
+_PASSWORD_REFUSALS = {
+    # code offset: (seconds remembered, reason shown to the person)
+    24: (3600, "the password is incorrect"),                   # KDC_ERR_PREAUTH_FAILED
+    31: (3600, "the password is incorrect"),                   # KRB_AP_ERR_BAD_INTEGRITY
+    23: (3600, "the password has expired"),                    # KDC_ERR_KEY_EXP
+    18: (300, "the account is locked or disabled"),            # KDC_ERR_CLIENT_REVOKED
+    1: (300, "the account has expired"),                       # KDC_ERR_NAME_EXP
+    6: (60, "the principal is not known to the realm"),        # KDC_ERR_C_PRINCIPAL_UNKNOWN
+}
+
+
+def _password_refusal(error: BaseException) -> tuple[int, str] | None:
+    """(seconds to remember, reason) when ``error`` is the KDC refusing the
+    principal or password, else None (unreachable KDC, clock skew, config)."""
+    code = getattr(error, "min_code", None)
+    if isinstance(code, int):
+        signed = code - (1 << 32) if code >= (1 << 31) else code
+        found = _PASSWORD_REFUSALS.get(signed - _KRB5_ERR_BASE)
+        if found:
+            return found
+    text = str(error).lower()
+    if "password incorrect" in text or "preauthentication failed" in text:
+        return _PASSWORD_REFUSALS[24]
+    if "credentials have been revoked" in text:
+        return _PASSWORD_REFUSALS[18]
+    return None
 
 
 def _import_gssapi():
@@ -96,6 +151,13 @@ class KerberosTicketManager:
         self._cache_namespace = f"{os.getpid()}-{secrets.token_hex(6)}"
         self._lock = threading.Lock()
         self._cache: dict[str, _CachedCredential] = {}
+        # Typed-password credentials: in memory only, keyed by a digest of
+        # (principal, password) salted per process, so a changed password is a
+        # different entry and the old one is simply never asked for again.
+        self._password_salt = secrets.token_bytes(16)
+        self._password_creds: dict[str, tuple[object, float]] = {}
+        self._password_rejected: dict[str, tuple[float, str]] = {}
+        self._password_locks: dict[str, threading.Lock] = {}
 
     # ── public API ──────────────────────────────────────────────────────────
 
@@ -153,8 +215,90 @@ class KerberosTicketManager:
         with self._lock:
             if user_principal is None:
                 self._cache.clear()
+                self._password_creds.clear()
+                self._password_rejected.clear()
             else:
                 self._cache.pop(f"user:{user_principal.strip()}", None)
+
+    def password_key(self, principal: str, password: str) -> str:
+        """Stable, non-reversible name for one (principal, password) pair in
+        this process: the cache key here, and what a client puts in its pool
+        key so a changed password never reuses a session opened with the old
+        one. Salted per process, so it says nothing outside it."""
+        digest = hashlib.sha256(
+            self._password_salt + (principal or "").strip().encode("utf-8") + b"\0" + (password or "").encode("utf-8")
+        ).digest()
+        return base64.urlsafe_b64encode(digest[:12]).decode("ascii").rstrip("=")
+
+    def password_credentials(self, principal: str, password: str):
+        """Initiate-usage credentials for ``principal``, acquired with its password.
+
+        Held in memory and reused until close to expiry. A refusal by the KDC
+        is remembered (see ``KerberosCredentialRejected``), so one wrong or
+        rotated password costs the account one failed logon, not one per query.
+        """
+        principal = (principal or "").strip()
+        if not principal or "@" not in principal:
+            raise KerberosConfigurationError(
+                "A full Kerberos principal (user@REALM) is required to sign in with a password."
+            )
+        if not password:
+            raise KerberosConfigurationError("A password is required to sign in to Kerberos as a typed principal.")
+        key = self.password_key(principal, password)
+        with self._lock:
+            flight = self._password_locks.setdefault(key, threading.Lock())
+        # One acquisition per pair at a time: concurrent queries by the same
+        # person must not each send their own (possibly wrong) logon.
+        with flight:
+            now = time.monotonic()
+            with self._lock:
+                rejected = self._password_rejected.get(key)
+                if rejected is not None:
+                    if rejected[0] > now:
+                        raise KerberosCredentialRejected(rejected[1])
+                    self._password_rejected.pop(key, None)
+                cached = self._password_creds.get(key)
+                if cached is not None and cached[1] - now > _REFRESH_MARGIN_SECONDS:
+                    return cached[0]
+            creds, lifetime = self._acquire_with_password(principal, password, key)
+            lifetime = lifetime or _DEFAULT_LIFETIME_SECONDS
+            with self._lock:
+                self._password_creds[key] = (creds, time.monotonic() + lifetime)
+                # Entries for a principal's earlier passwords are dead weight.
+                if len(self._password_creds) > 4096:
+                    cutoff = time.monotonic()
+                    for stale in [k for k, v in self._password_creds.items() if v[1] <= cutoff]:
+                        self._password_creds.pop(stale, None)
+            return creds
+
+    def initiator_credentials(self, *, principal: str | None = None,
+                              impersonate: str | None = None, password: str | None = None):
+        """A credential object for a client that authenticates per request.
+
+        * ``password`` — ``principal`` signs in with it (in-memory credential).
+        * ``impersonate`` — the service account acts for that user (S4U); the
+          credential is read from the same cache the SQL Server path uses.
+        * neither — the app's own identity: ``principal`` from the client
+          keytab, or the process default when it is blank.
+
+        The credential is handed to the caller's session explicitly; nothing
+        here selects a cache through the process environment.
+        """
+        if password:
+            return self.password_credentials(principal or "", password)
+        gssapi = _import_gssapi()
+        ccache = self.delegated_ccache(impersonate) if impersonate else self.service_ccache(principal)
+        if ccache is None:
+            return self._service_credentials(gssapi)
+        store = {"ccache": f"FILE:{ccache}"}
+        if self._client_keytab:
+            # Lets krb5 renew the service ticket-granting ticket the delegated
+            # credential depends on, as KRB5_CLIENT_KTNAME does for ODBC.
+            store["client_keytab"] = self._client_keytab
+        try:
+            return gssapi.Credentials(usage="initiate", store=store)
+        except Exception as e:
+            raise KerberosDelegationError(f"Failed to load the Kerberos credential cache: {e}") from e
 
     # ── internals ───────────────────────────────────────────────────────────
 
@@ -206,6 +350,50 @@ class KerberosTicketManager:
                 f"{f' for {principal}' if principal else ''}: {e}. "
                 f"Check the keytab ({self._client_keytab or 'default ccache'}) and krb5.conf."
             ) from e
+
+    def _acquire_with_password(self, principal: str, password: str, key: str):
+        gssapi = _import_gssapi()
+        acquire = getattr(gssapi.raw, "acquire_cred_with_password", None)
+        if acquire is None:
+            raise KerberosConfigurationError(
+                "This build of python-gssapi cannot sign in with a password "
+                "(gss_acquire_cred_with_password is missing from the krb5 library)."
+            )
+        try:
+            name = gssapi.Name(principal, gssapi.NameType.kerberos_principal)
+            # Name the mechanisms. With none, MIT krb5 acquires for its first
+            # mechanism only (krb5), and an HTTP client negotiating SPNEGO with
+            # that credential fails with "SPNEGO cannot find mechanisms to
+            # negotiate" even though the password was accepted.
+            result = acquire(
+                name,
+                password.encode("utf-8"),
+                mechs=[gssapi.OID.from_int_seq(SPNEGO_OID), gssapi.MechType.kerberos],
+                usage="initiate",
+            )
+        except Exception as e:
+            refusal = _password_refusal(e)
+            if refusal is not None:
+                seconds, reason = refusal
+                message = (
+                    f"Kerberos refused the sign-in for {principal}: {reason}. "
+                    "Enter the current password in this connection's credentials. "
+                    "No further sign-in is attempted with the saved password for a while, "
+                    "so the account is not locked out."
+                )
+                with self._lock:
+                    self._password_rejected[key] = (time.monotonic() + seconds, message)
+                    self._password_creds.pop(key, None)
+                # The KDC's own text can echo the principal but never the password.
+                logger.warning("Kerberos password sign-in refused for %s: %s", principal, reason)
+                raise KerberosCredentialRejected(message) from e
+            raise KerberosDelegationError(
+                f"Could not get a Kerberos ticket for {principal}: {e}. "
+                "Check krb5.conf (realm, KDC), that the KDC is reachable from this server, "
+                "and that the clocks agree."
+            ) from e
+        creds = gssapi.Credentials(base=result.creds)
+        return creds, getattr(result, "lifetime", None)
 
     def _acquire_service(self, principal: str) -> tuple[str, int | None]:
         gssapi = _import_gssapi()

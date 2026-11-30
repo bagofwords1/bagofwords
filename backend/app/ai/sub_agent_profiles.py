@@ -8,7 +8,7 @@ profiles via the skills catalog are a later phase (docs/design/sub-agents.md A6)
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Dict, FrozenSet, Optional
 
 # Tools every child loses, whatever the profile: anything that asks the user,
@@ -33,7 +33,8 @@ BLOCKED_IN_SUB_AGENTS: FrozenSet[str] = frozenset({
     "create_list", "edit_list", "delete_list_rows",
 })
 
-_RESEARCH = (
+_SHARED_TOOLS = frozenset({
+    "create_data", "write_csv", "submit_list",
     "describe_tables", "inspect_data", "read_query", "run_query", "describe_entity",
     "read_resources", "read_file", "grep_files", "search_files", "list_files",
     "read_excel_as_csv", "read_excel_range",
@@ -45,7 +46,7 @@ _RESEARCH = (
     "browser_navigate", "browser_snapshot", "browser_act", "browser_extract", "browser_vision",
     "create_note", "edit_note",
     "finish_subtask", "message_sub_agent",
-)
+})
 
 
 @dataclass(frozen=True)
@@ -58,15 +59,13 @@ class SubAgentProfile:
     # model when one is pinned).
     model_pref: str
     addendum: str
-    # Tools added when the org allows sub-agents to create tracked queries.
-    with_create_data: FrozenSet[str] = field(default_factory=frozenset)
 
 
 PROFILES: Dict[str, SubAgentProfile] = {
     "investigate": SubAgentProfile(
         key="investigate",
         title="Investigate",
-        tools=frozenset(_RESEARCH),
+        tools=_SHARED_TOOLS,
         model_pref="default",
         addendum=(
             "PROFILE: investigate. You test one hypothesis or answer one bounded question. "
@@ -74,14 +73,11 @@ PROFILES: Dict[str, SubAgentProfile] = {
             "targeted queries over one big one. Keep ONE note: create it once with create_note, then "
             "edit_note as you learn more; never create a second note with the same title. Decide, then finish."
         ),
-        # Writing rows into the parent's lists rides the same org switch as
-        # create_data: both are the child persisting its own output.
-        with_create_data=frozenset({"create_data", "write_csv", "submit_list"}),
     ),
     "validate": SubAgentProfile(
         key="validate",
         title="Validate",
-        tools=frozenset(_RESEARCH) | frozenset({"create_data", "write_csv", "submit_list"}),
+        tools=_SHARED_TOOLS,
         model_pref="default",
         addendum=(
             "PROFILE: validate. You produce tracked evidence: build the query or table that settles the "
@@ -98,8 +94,5 @@ def get_profile(key: Optional[str]) -> SubAgentProfile:
     return PROFILES.get((key or "investigate").strip().lower(), PROFILES["investigate"])
 
 
-def allowed_tools(profile: SubAgentProfile, *, allow_create_data: bool) -> FrozenSet[str]:
-    tools = set(profile.tools)
-    if allow_create_data:
-        tools |= set(profile.with_create_data)
-    return frozenset(t for t in tools if t not in BLOCKED_IN_SUB_AGENTS)
+def allowed_tools(profile: SubAgentProfile) -> FrozenSet[str]:
+    return profile.tools - BLOCKED_IN_SUB_AGENTS

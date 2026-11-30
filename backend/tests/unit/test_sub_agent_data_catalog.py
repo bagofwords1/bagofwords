@@ -7,10 +7,9 @@ from app.ai.sub_agent_profiles import PROFILES, allowed_tools
 
 
 @pytest.mark.parametrize("profile", PROFILES.values(), ids=PROFILES.keys())
-@pytest.mark.parametrize("allow_create_data", [False, True])
-def test_subagent_catalog_preserves_profile_data_access(profile, allow_create_data):
+def test_subagent_catalog_preserves_profile_data_access(profile):
     registry = ToolRegistry()
-    granted = allowed_tools(profile, allow_create_data=allow_create_data)
+    granted = allowed_tools(profile)
     catalog = {
         tool["name"]
         for plan_type in ("action", "research")
@@ -18,6 +17,6 @@ def test_subagent_catalog_preserves_profile_data_access(profile, allow_create_da
     }
     effective = catalog & granted
 
-    assert ("create_data" in effective) == ("create_data" in granted)
+    assert {"create_data", "write_csv"} <= effective
     assert "create_artifact" not in effective
     assert "delegate" not in effective

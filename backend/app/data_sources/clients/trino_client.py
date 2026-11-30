@@ -20,6 +20,11 @@ differences is a constructor argument here:
 * **Federation.** A Starburst cluster fronts many catalogs; discovery can
   index more than one (``additional_catalogs``) and the agent joins across
   them with three-part names.
+* **Kerberos.** Enterprise coordinators in a Windows domain authenticate with
+  SPNEGO. Three ways to hold the ticket, one way to present it (see
+  ``_trino_kerberos.py``): a typed principal and password (shared or per
+  person), the app's own keytab identity, or — as for SQL Server — the service
+  account acting for the signed-in user through constrained delegation.
 """
 
 from app.data_sources.clients.progress import (
@@ -30,6 +35,7 @@ from app.data_sources.clients.progress import (
 )
 from app.data_sources.clients.base import DataSourceClient
 import pandas as pd
+import requests
 import sqlalchemy
 
 from app.data_sources.engine_pool import get_engine
@@ -72,6 +78,46 @@ def _split_list(value) -> List[str]:
     return out
 
 
+class _TrustPinnedSession(requests.Session):
+    """An HTTP session whose TLS trust is the connection's own setting.
+
+    ``requests`` lets ``REQUESTS_CA_BUNDLE`` / ``CURL_CA_BUNDLE`` override a
+    session's ``verify``: on a deployment that sets either (a corporate proxy
+    CA, typically) a CA pasted on the connection was never consulted and
+    "Verify SSL" off still verified — against the wrong bundle. An explicit
+    choice on the connection is passed per request instead, where the
+    environment is not consulted.
+
+    One per client: the driver sets the sign-in on the session it is given, so
+    a session must never be shared between identities. (The engine pool keys
+    on the identity, and on this object only by its trust setting.)
+    """
+
+    def __init__(self, verify):
+        super().__init__()
+        self.verify = verify
+
+    def merge_environment_settings(self, url, proxies, stream, verify, cert):
+        if verify is None:
+            verify = self.verify
+        return super().merge_environment_settings(url, proxies, stream, verify, cert)
+
+    def __repr__(self) -> str:
+        return f"TrinoSession(verify={self.verify!r})"
+
+
+def _principal_forms(principal: str) -> set:
+    """The session users a coordinator can derive from a Kerberos principal:
+    the full name, the name without its realm, and the first component of a
+    service-style name (svc/host@REALM) — case-insensitively, since user
+    mapping may fold case."""
+    full = (principal or "").strip().casefold()
+    if not full:
+        return set()
+    short = full.rsplit("@", 1)[0] if "@" in full else full
+    return {full, short, short.split("/", 1)[0]}
+
+
 def _quote_ident(name: str) -> str:
     """Double-quote a Trino identifier (catalog / schema names come from the
     connection form, so they are quoted rather than trusted)."""
@@ -111,6 +157,13 @@ class TrinoClient(DataSourceClient):
         additional_catalogs: Optional[str] = None,
         timezone: Optional[str] = None,
         access_token: Optional[str] = None,
+        use_kerberos: bool = False,
+        kerberos_principal: Optional[str] = None,
+        kerberos_password: Optional[str] = None,
+        kerberos_impersonate: Optional[str] = None,
+        kerberos_expected_sid: Optional[str] = None,
+        kerberos_service_name: Optional[str] = None,
+        kerberos_hostname_override: Optional[str] = None,
     ):
         self.host = host
         self.port = int(port) if port else (443 if str(protocol).lower() == "https" else 8080)
@@ -133,8 +186,34 @@ class TrinoClient(DataSourceClient):
         ]
         self.timezone = (timezone or "").strip() or None
         self.access_token = (access_token or "").strip() or None
+        # Kerberos (SPNEGO). Which ticket is presented:
+        #   - kerberos_password: kerberos_principal signs in with it (a shared
+        #     account, or a person's own saved login).
+        #   - kerberos_impersonate: per-user constrained delegation (S4U) — set
+        #     only by the server, from a verified directory identity.
+        #   - neither: the app's own identity (kerberos_principal from the
+        #     client keytab, or the default credential cache).
+        self.kerberos_principal = (kerberos_principal or "").strip() or None
+        self.kerberos_password = kerberos_password or None
+        self.kerberos_impersonate = (kerberos_impersonate or "").strip() or None
+        self.kerberos_expected_sid = kerberos_expected_sid
+        self.kerberos_service_name = (kerberos_service_name or "").strip() or "HTTP"
+        self.kerberos_hostname_override = (kerberos_hostname_override or "").strip() or None
+        self.use_kerberos = bool(use_kerberos or self.kerberos_password or self.kerberos_impersonate)
         if not self.catalog:
             raise ValueError("Catalog is required")
+        if self.use_kerberos:
+            if self.protocol != "https":
+                raise ValueError("Kerberos authentication requires HTTPS")
+            if self.kerberos_impersonate and self.kerberos_password:
+                raise ValueError("Kerberos delegation does not take a password")
+            if self.kerberos_password and not (self.kerberos_principal and "@" in self.kerberos_principal):
+                raise ValueError("Kerberos principal must be a full name, for example alice@CORP.EXAMPLE.COM")
+            # One sign-in method per client. A login or token left behind in
+            # the saved credentials by an earlier method is not sent, and no
+            # session user is named: the coordinator derives it from the
+            # Kerberos principal, so it cannot disagree with its user mapping.
+            self.user = self.password = self.access_token = None
         if self.access_token and self.protocol != "https":
             raise ValueError("Token authentication requires HTTPS")
 
@@ -195,6 +274,91 @@ class TrinoClient(DataSourceClient):
                 fh.write(self.ca_certificate.rstrip() + "\n")
         return path
 
+    # ------------------------------------------------------------------
+    # Kerberos
+    # ------------------------------------------------------------------
+
+    @property
+    def kerberos_mode(self) -> Optional[str]:
+        """"password", "delegated", "service", or None without Kerberos."""
+        if not self.use_kerberos:
+            return None
+        if self.kerberos_impersonate:
+            return "delegated"
+        return "password" if self.kerberos_password else "service"
+
+    def _kerberos_credentials(self):
+        """The credential this client presents, from the shared ticket manager
+        (the same one, and for delegation the same cache, SQL Server uses)."""
+        from app.data_sources.kerberos import get_ticket_manager
+
+        manager = get_ticket_manager()
+        if self.kerberos_impersonate:
+            if not self.kerberos_expected_sid:
+                raise RuntimeError("Delegation requires a verified directory SID")
+            return manager.initiator_credentials(impersonate=self.kerberos_impersonate)
+        return manager.initiator_credentials(
+            principal=self.kerberos_principal, password=self.kerberos_password)
+
+    @cached_property
+    def _kerberos_identity(self) -> str:
+        """Names the identity, with no secret in it. The URL is the same for
+        every Kerberos user of a coordinator (no user, no password in it), so
+        this is what keeps one person's pooled sessions from another's: it is
+        the auth object's repr (which the engine pool keys on) and the pool's
+        explicit key. A changed password is a different identity."""
+        mode = self.kerberos_mode
+        who = self.kerberos_impersonate or self.kerberos_principal or "default"
+        parts = [mode, who, self.kerberos_service_name, self.kerberos_hostname_override or ""]
+        if mode == "password":
+            from app.data_sources.kerberos import get_ticket_manager
+
+            parts.append(get_ticket_manager().password_key(self.kerberos_principal, self.kerberos_password))
+        return "|".join(parts)
+
+    @cached_property
+    def _kerberos_auth(self):
+        from app.data_sources.clients._trino_kerberos import TrinoKerberosAuthentication
+
+        return TrinoKerberosAuthentication(
+            self._kerberos_credentials,
+            identity=self._kerberos_identity,
+            service_name=self.kerberos_service_name,
+            hostname_override=self.kerberos_hostname_override,
+        )
+
+    def _kerberos_preflight(self) -> None:
+        """Get the credential and a ticket for the coordinator before any
+        request is sent, so a refused password, a missing keytab or an unknown
+        service principal is reported as itself, not as a failed query."""
+        self._kerberos_auth.token_header(self.host)
+
+    def verify_kerberos_identity(self, conn) -> None:
+        """Delegation only: the coordinator must report the user the delegated
+        ticket is for. Checked once per pooled session (SQL Server's check
+        compares the login SID; Trino has no SID, so this compares the session
+        user with the ticket's own client principal, in either of the forms a
+        coordinator's user mapping produces)."""
+        if not self.kerberos_impersonate or conn.info.get("bow_kerberos_user"):
+            return
+        try:
+            principal = self._kerberos_auth.principal() or ""
+            reported = str(conn.execute(text("SELECT current_user")).scalar() or "")
+            if not reported or reported.casefold() not in _principal_forms(principal):
+                raise RuntimeError("Starburst authenticated identity mismatch")
+        except IndexingCancelled:
+            raise
+        except Exception:
+            conn.invalidate()
+            raise
+        conn.info["bow_kerberos_user"] = reported
+
+    @cached_property
+    def _http_session(self):
+        """Only when the connection states its own TLS trust (a pasted CA, or
+        verification off); otherwise the driver's default session is used."""
+        return _TrustPinnedSession(False if not self.verify_ssl else self._ca_bundle_path())
+
     def _connect_args(self) -> Dict[str, Any]:
         """DBAPI kwargs the SQLAlchemy URL cannot carry (`http_scheme` and
         `timezone` are not URL parameters) or that are clearer here."""
@@ -202,6 +366,8 @@ class TrinoClient(DataSourceClient):
             "http_scheme": self.protocol,
             "source": QUERY_SOURCE,
         }
+        if self.use_kerberos:
+            args["auth"] = self._kerberos_auth
         if self.protocol == "https":
             if not self.verify_ssl:
                 args["verify"] = False
@@ -209,6 +375,8 @@ class TrinoClient(DataSourceClient):
                 ca = self._ca_bundle_path()
                 if ca:
                     args["verify"] = ca
+            if "verify" in args:
+                args["http_session"] = self._http_session
         if self.role:
             args["roles"] = {"system": self.role}
         if self.timezone:
@@ -219,8 +387,15 @@ class TrinoClient(DataSourceClient):
     def connect(self) -> Generator[sqlalchemy.engine.base.Connection, None, None]:
         conn = None
         try:
-            engine = get_engine(self._sa_url, connect_args=self._connect_args())
+            if self.use_kerberos:
+                self._kerberos_preflight()
+                engine = get_engine(self._sa_url, connect_args=self._connect_args(),
+                                    key_extra=self._kerberos_identity)
+            else:
+                engine = get_engine(self._sa_url, connect_args=self._connect_args())
             conn = engine.connect()
+            if self.kerberos_impersonate:
+                self.verify_kerberos_identity(conn)
         except IndexingCancelled:
             raise
         except Exception as e:

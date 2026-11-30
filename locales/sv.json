@@ -1,4 +1,123 @@
 {
+  "samplePreview": {
+    "filterHelp": "Välj den kolumn som avgör vilka rader en medlem kan se.",
+    "mappingHelp": "Matcha en medlemsegenskap mot en behörighetsrad. Radens tilldelade värde avgör åtkomsten.",
+    "previewHelp": "Visa ett urval av de rader och kolumner medlemmen får läsa med det sparade utkastet.",
+    "summary": "{member} · Exempelrader: {rows} · Synliga kolumner: {columns}",
+    "checkColumn": "Kontrollera en kolumn",
+    "check": "Kontrollera synlighet",
+    "visible": "{column} är synlig för {member}.",
+    "hidden": "{column} är inte synlig för {member}.",
+    "noColumns": "Inga kolumner är synliga för medlemmen."
+  },
+  "grantMapping": {
+    "previewError": "Förhandsvisningen misslyckades. Kontrollera regeln och anslutningen.",
+    "importTyped": "En tabell per rad. Ange tabell, filterkolumn och resurstyp för en regel.",
+    "importSimple": "En tabell per rad. Ange tabell och filterkolumn med komma emellan för en regel.",
+    "target": "Kolumn att filtrera",
+    "principal": "Medlemsegenskap",
+    "principalColumn": "Matchande behörighetskolumn",
+    "valueColumn": "Kolumn med tillåtet värde",
+    "useType": "Skilj behörigheter åt med resurstyp",
+    "typeColumn": "Kolumn för resurstyp",
+    "resourceTypeValue": "Värde för resurstyp",
+    "chooseColumn": "Välj kolumn"
+  },
+  "accessEditor": {
+    "tables": "Tabellåtkomst",
+    "chooseTable": "Välj en tabell för att redigera regler och granska åtkomsten.",
+    "connectionSetup": "Anslutningsmappning",
+    "status": "Status",
+    "import": "Importera",
+    "noTables": "Inga matchande tabeller.",
+    "rows": "Radåtkomst",
+    "columns": "Kolumnåtkomst",
+    "grantVia": "Ge åtkomst via",
+    "property": "Medlemsegenskap",
+    "allColumns": "Alla kolumner i tillåtna rader är synliga.",
+    "selectedColumns": "Välj synliga kolumner. Övriga och nya kolumner förblir dolda.",
+    "audience": "Kolumnåtkomst för",
+    "everyReader": "Alla med radåtkomst",
+    "match": "Medlemmar med matchande egenskap",
+    "values": "Tillåtna värden (kommaseparerade)",
+    "columnName": "Kolumnnamn",
+    "add": "Lägg till",
+    "removeRule": "Ta bort regel",
+    "previewAs": "Förhandsvisa som",
+    "previewHint": "Testa det sparade utkastet för en medlem.",
+    "saveFirst": "Spara utkastet för att testa ändringarna.",
+    "runPreview": "Visa resultat",
+    "hideCompare": "Dölj jämförelse",
+    "compare": "Jämför en annan medlem",
+    "applySetup": "Tillbaka till reglerna",
+    "myself": "Mitt konto"
+  },
+  "ruleSave": {
+    "live": "Åtkomstreglerna är aktiva.",
+    "unsaved": "Osparade ändringar",
+    "bulk": "Tillämpa på valda tabeller ({count})",
+    "selectPage": "Välj tabeller på sidan",
+    "preview": "Förhandsvisa reglerna för medlemmen innan du sparar.",
+    "mapping": "Välj behörighetstabell, medlemskolumn och kolumn för tillåtet värde i anslutningens mappning.",
+    "grantConflict": "Behörighetstabellen kan inte samtidigt vara den filtrerade tabellen.",
+    "failed": "Kunde inte läsa in eller spara åtkomstreglerna."
+  },
+  "liveAccess": {
+    "title": "Access rules",
+    "coverage": "Table coverage",
+    "all": "All tables",
+    "protected": "Protected",
+    "missing": "Missing mapping",
+    "pending": "Pending changes",
+    "search": "Search the connection catalog",
+    "inventory": "Only tables from the imported inventory",
+    "active": "Active policy",
+    "identity": "Reader identity",
+    "email": "Verified member email",
+    "bulk": "Import table mappings",
+    "bulkHint": "One table per line. To map a table, enter table, company column, grant source.",
+    "apply": "Apply to draft",
+    "rowAttribute": "Match row key to identity property",
+    "columns": "Visible columns, one per line. To restrict a column, add its property and allowed values.",
+    "review": "Review activation",
+    "impact": "Activation withholds unverified historical reports, exports and scheduled attachments across this workspace.",
+    "activate": "Activate saved policy",
+    "compare": "Compare access",
+    "member": "Member email",
+    "previewMember": "Preview member",
+    "rows": "Visible rows",
+    "empty": "Inga matchande rader",
+    "denied": "No grant",
+    "multi": "Multiple values (one per line)",
+    "custom": "Admin property",
+    "submitted": "Submitted SQL",
+    "sent": "SQL sent to the database",
+    "blocked": "Blocked before execution",
+    "restrict": "Limit visible columns",
+    "freshness": "Data and company grants are read from the source on each protected query.",
+    "cachedFreshness": "Data comes from the last refresh. Row access is evaluated for the reader.",
+    "previous": "Previous",
+    "next": "Next"
+  },
+  "fabricCompany": {
+    "preview": "Förhandsvisa mina rader",
+    "previewFailed": "Logga in med den konfigurerade Entra-identiteten och kontrollera mappningen.",
+    "tab": "RLS per företag",
+    "mapping": "Åtkomst per företag",
+    "scope": "Spara ett utkast för att testa mappningen. Det gäller endast förhandsvisningar av policyn.",
+    "tenant_id": "Entra-klient-ID",
+    "grants_table": "Behörighetstabell",
+    "employee_column": "Anställdkolumn",
+    "company_column": "Företagskolumn",
+    "source_column": "Källkolumn",
+    "tables": "Skyddade tabeller",
+    "table": "Källtabell",
+    "source": "Behörighetens källvärde",
+    "add": "Lägg till tabell",
+    "save": "Spara utkast",
+    "saved": "Utkast sparat",
+    "failed": "Kunde inte läsa in eller spara utkastet."
+  },
   "world": {
     "tree": "Träd",
     "usage": "Användning",
@@ -972,6 +1091,13 @@
       },
       "loadFailed": "Det gick inte att läsa in behörighetsinställningarna",
       "retry": "Försök igen"
+    },
+    "more": {
+      "button": "Fler alternativ",
+      "attach": "Lägg till filer",
+      "project": "Projekt",
+      "none": "Inget",
+      "mode": "Läge"
     }
   },
   "reports": {
@@ -2388,7 +2514,8 @@
     "saveFailed": "Det gick inte att spara entiteten",
     "stepRequired": "Ett steg krävs för att spara",
     "publishedToast": "Frågan publicerades i katalogen",
-    "suggestedToast": "Förslaget skickades för granskning"
+    "suggestedToast": "Förslaget skickades för granskning",
+    "savedRunFailed": "Sparad, men frågan kunde inte köras"
   },
   "mentionInput": {
     "placeholder": "Skriv {'@'} för att nämna...",
@@ -3570,7 +3697,11 @@
         },
         "workspace": {
           "title": "Arbetsyta",
-          "description": "Webhooks, förgreningar och datalagring"
+          "description": "Offentliga länkar, åtkomstbegäranden, webhooks och förgreningar"
+        },
+        "retention": {
+          "title": "Datalagring",
+          "description": "Radera gamla rapporter, instrumentpaneler och filer permanent"
         },
         "other": {
           "title": "Övrigt",
@@ -3783,7 +3914,15 @@
         },
         "file_retention_days": {
           "name": "Lagring av filer (dagar)",
-          "description": "Tar varje natt bort filer som är äldre än så här många dagar. Filer som används av en instrumentpanel, filer i ett agent- eller projektbibliotek och uppladdningar till en schemalagd rapport behålls. 0 behåller filer för alltid."
+          "description": "Raderar permanent, varje natt, filer som är äldre än så många dagar. Filer som en instrumentpanel använder, filer i en agents eller ett projekts bibliotek och uppladdningar som matar en schemalagd rapport behålls. Tomt behåller filer för alltid."
+        },
+        "report_retention_days": {
+          "name": "Lagring av rapporter (dagar)",
+          "description": "Enterprise. Raderar permanent, varje natt, rapporter som ingen har använt på så många dagar: varje meddelande, agentkörning, verktygsanrop, fråga och resultat, och filer som inget annat använder. Schemalagda, delade och publicerade rapporter, och rapporter med en aktiv instrumentpanel, behålls. Tomt behåller rapporter för alltid."
+        },
+        "artifact_retention_days": {
+          "name": "Lagring av instrumentpaneler (dagar)",
+          "description": "Enterprise. Raderar permanent, varje natt, instrumentpaneler och sidor som ingen har redigerat eller kört på så många dagar, med deras versioner, data och filer. Publicerade, delade, schemalagda och inbäddade instrumentpaneler behålls. Tomt behåller dem för alltid."
         },
         "enable_excel_addin": {
           "name": "Excel-tillägg",
@@ -3829,6 +3968,13 @@
           "name": "Top K kolumner per tabell",
           "description": "Hur många kolumner i en bred tabell agenten ser i sin helhet i kontexten, rankade efter kolumnanvändning, referenser i instruktioner och nycklar/tidsstämplar. Resten sammanfattas per prefix och går att söka med describe_tables. 0 = ingen gräns."
         }
+      },
+      "retention": {
+        "keepForever": "Behåll för alltid",
+        "warning": "Lagringsregler raderar permanent. Raderade rapporter, instrumentpaneler och filer kan inte återställas.",
+        "preview": "Nattens körning skulle radera {reports} rapporter, {artifacts} instrumentpaneler och {files} filer.",
+        "previewNone": "Nattens körning skulle inte radera något.",
+        "enterpriseRequired": "Lagring av rapporter och instrumentpaneler kräver en enterpriselicens. Fillagring finns i alla utgåvor."
       },
       "permissionMode": {
         "title": "Behörighetsläge för verktyg",
@@ -5163,6 +5309,7 @@
     "locale.invalid": "Språket är inte aktiverat",
     "report.not_found": "Rapporten hittades inte",
     "entity.not_found": "Entiteten hittades inte",
+    "entity.run_failed": "Den sparade frågan kunde inte köras. Be dess ägare att kontrollera den.",
     "user.not_found": "Användaren hittades inte",
     "membership.not_found": "Medlemskapet hittades inte",
     "role.not_found": "Rollen hittades inte",
@@ -5181,7 +5328,8 @@
     "resource.duplicate": "Duplicerad resurs",
     "setting.update_failed": "Det gick inte att uppdatera inställningen",
     "query": {
-      "failed_silently": "En fråga misslyckades men den genererade koden returnerade ett tomt resultat i stället för att rapportera det"
+      "failed_silently": "En fråga misslyckades men den genererade koden returnerade ett tomt resultat i stället för att rapportera det: {query_errors}",
+      "timeout": "Frågan tog längre tid än {timeout_seconds} sekunder och stoppades. Begränsa den med filter, en radgräns eller aggregering, eller dela upp den i mindre frågor."
     },
     "llm": {
       "model_id_required": "Modell-ID:t får inte vara tomt",
@@ -5261,6 +5409,7 @@
     "connection.confluence_login_captcha": "Confluence kräver en CAPTCHA för det här kontot efter misslyckade inloggningar, så den sparades inte. Logga in i Confluence en gång i en webbläsare för att häva det, eller använd en personlig åtkomsttoken.",
     "connection.jira_login_rejected": "Jira godkände inte den här personliga åtkomsttoken eller inloggningen, så den sparades inte. Kontrollera den, eller skapa en ny token i Jira under Profil > Personliga åtkomsttoken.",
     "connection.jira_login_captcha": "Jira kräver en CAPTCHA för det här kontot efter misslyckade inloggningar, så den sparades inte. Logga in i Jira en gång i en webbläsare för att häva det, eller använd en personlig åtkomsttoken.",
+    "connection.teamcenter_login_rejected": "Teamcenter godkände inte det här användar-ID:t och lösenordet, så de sparades inte. Kontrollera dem, även grupp eller roll om er webbplats kräver det.",
     "access_request.disabled": "Åtkomstbegäranden är avstängda för den här organisationen.",
     "access_request.not_allowed": "Den här instrumentpanelen behöver ingen åtkomstbegäran.",
     "access_request.already_has_access": "Du har redan åtkomst till den här instrumentpanelen.",
@@ -5352,9 +5501,11 @@
       "approveAction": "Godkänn",
       "rejectingInProgress": "Avvisar…",
       "rejectAction": "Avvisa",
-      "refreshingInProgress": "Uppdaterar…",
-      "refreshAction": "Uppdatera data",
       "rowsLabel": "{n} rader",
+      "paramsRun": "Kör",
+      "paramsRunning": "Kör…",
+      "runScopeShared": "Uppdaterat för alla",
+      "runScopePersonal": "Bara du ser det här resultatet",
       "columnsLabel": "{n} kolumner",
       "refreshedLabel": "Uppdaterad {when}",
       "tabVisual": "Visuell",
@@ -5621,9 +5772,12 @@
   },
   "toolbar": {
     "polishDashboard": "Putsa instrumentpanel",
-    "polishRequestLabel": "Putsa"
+    "polishRequestLabel": "Putsa",
+    "fixErrorRequestLabel": "Åtgärda visningsfel"
   },
   "artifactFrame": {
+    "renderFailedTitle": "Det gick inte att visa instrumentpanelen",
+    "fixError": "Åtgärda fel",
     "dataAddQuery": "Lägg till fråga",
     "dataNoQueriesToAdd": "Inga frågor att lägga till",
     "dataAddFailed": "Det gick inte att lägga till frågan på instrumentpanelen",
@@ -7764,7 +7918,8 @@
       "deniedTitle": "Åtkomst nekad",
       "deniedBody": "Du har inte åtkomst till den här sidan. Be ägaren att dela den med dig.",
       "goHome": "Till startsidan",
-      "backToApp": "Tillbaka till appen"
+      "backToDashboards": "Tillbaka till instrumentpanelerna",
+      "backToHome": "Tillbaka till startsidan"
     },
     "accessRequest": {
       "noAccessTitle": "Du har inte åtkomst",
@@ -8460,30 +8615,47 @@
     }
   },
   "apps": {
-    "title": "Dina appar",
-    "subtitle": "Öppna en app för att komma igång.",
+    "title": "Delat med dig",
+    "subtitle": "Appar, instrumentpaneler och dokument som du kan öppna.",
     "openWorkspace": "Öppna arbetsytan",
-    "search": "Sök appar",
-    "untitled": "Namnlös app",
+    "search": "Sök",
+    "untitled": "Namnlös",
     "inApplication": "I {name}",
-    "allApps": "Alla appar",
+    "backToLauncher": "Tillbaka till Delat med dig",
     "language": "Språk",
     "account": "Konto",
     "signOut": "Logga ut",
-    "loadFailed": "Det gick inte att läsa in dina appar.",
+    "loadFailed": "Det gick inte att läsa in listan.",
     "retry": "Försök igen",
-    "noMatches": "Inga appar matchar ”{query}”.",
+    "noMatches": "Inget matchar ”{query}”.",
     "empty": {
-      "title": "Inga appar ännu",
-      "body": "När någon delar en app med dig visas den här."
+      "title": "Inget har delats med dig än",
+      "body": "När någon delar en app, en instrumentpanel eller ett dokument med dig visas det här."
     },
     "requestAccess": {
-      "prompt": "Behöver du mer än de här apparna?",
+      "prompt": "Behöver du mer än det som delats med dig?",
       "button": "Begär full åtkomst",
       "sent": "Begäran skickad. En administratör granskar den.",
       "failed": "Det gick inte att skicka begäran. Försök igen."
     },
-    "showMore": "Visa fler"
+    "showMore": "Visa fler",
+    "filter": {
+      "label": "Filtrera efter typ",
+      "all": "Alla",
+      "apps": "Appar",
+      "dashboards": "Instrumentpaneler",
+      "docs": "Dokument"
+    },
+    "kind": {
+      "app": "App",
+      "dashboard": "Instrumentpanel",
+      "doc": "Dokument"
+    },
+    "emptyKind": {
+      "app": "Inga appar har delats med dig än.",
+      "dashboard": "Inga instrumentpaneler har delats med dig än.",
+      "doc": "Inga dokument har delats med dig än."
+    }
   },
   "hostApps": {
     "newUserRole": "Nya personer går med som",

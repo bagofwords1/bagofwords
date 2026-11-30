@@ -39,6 +39,7 @@ class Entity(BaseSchema):
     parameters = Column(JSON, nullable=True, default=list)
     # The resolved values the shared snapshot was produced with.
     applied_params = Column(EncryptedJSON(none_as_null=True), nullable=True, default=None)
+    protected_read = Column(JSON, nullable=True)  # Server-owned connection and definition fingerprint.
     original_data_model = Column(JSON, nullable=True, default=dict)
     view = Column(JSON, nullable=True, default=dict)
 

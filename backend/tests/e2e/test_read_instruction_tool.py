@@ -288,7 +288,7 @@ def _catalogue(n_events: int, *, hebrew_every: int = 4) -> str:
             lines.append(f"    description: אירוע {kw} מספר {i} נשלח כשהמשתמש משלים את השלב")
         else:
             lines.append(f"    description: Fired when the user completes {kw} step {i} in the app")
-        lines.append("    table: GL_APP_EVENTS_V")
+        lines.append("    table: APP_EVENTS_V")
     return "\n".join(lines)
 
 
