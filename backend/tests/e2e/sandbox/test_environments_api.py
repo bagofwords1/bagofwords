@@ -68,13 +68,15 @@ def test_only_manage_sandboxes_opens_the_environments_api(world, test_client, in
 # ── the built-in environment ─────────────────────────────────────────────
 
 
-def test_the_built_in_default_environment_appears_once_with_no_internet(world, test_client, admin):
+def test_the_built_in_default_environment_appears_once_with_no_internet(world, test_client, admin, monkeypatch):
+    monkeypatch.delenv("BOW_SANDBOX_IMAGE", raising=False)
     first = test_client.get(BASE, headers=admin).json()
     assert [e["name"] for e in first] == ["Default"]
     default = first[0]
     assert default["network_policy"] == "none" and default["is_default"] is True and default["enabled"] is True
     assert default["secret_names"] == [] and default["access"] == []
-    assert default["image"].startswith("bagofwords/sandbox:")
+    # Not tied to the BoW version: the saved name stays right across upgrades.
+    assert default["image"] == "bagofwords/sandbox:latest"
     assert [e["name"] for e in test_client.get(BASE, headers=admin).json()] == ["Default"], "not seeded twice"
 
     # An admin who deletes it does not get it back.
