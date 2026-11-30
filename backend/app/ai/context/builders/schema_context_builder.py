@@ -1029,7 +1029,34 @@ class SchemaContextBuilder:
             except Exception as exc:
                 logger.warning("agent list tables skipped: %s", exc)
 
-        return TablesSchemaContext(data_sources=ds_sections)
+        return await self._apply_reader_view(TablesSchemaContext(data_sources=ds_sections))
+
+    async def _apply_reader_view(self, context):
+        """Connections with live access rules show the reader only the tables that
+        have a rule and the columns it lets them see (app/services/access_rule_views)."""
+        from app.services.access_rule_views import reader_view
+
+        org_id = getattr(self.organization, "id", None)
+        if org_id is None:
+            return context
+        view = await reader_view(self.db, org_id, self.user)
+        if not view.active:
+            return context
+        for section in context.data_sources or []:
+            kept = []
+            for table in section.tables or []:
+                cid = getattr(table, "connection_id", None)
+                if cid is None or not view.is_protected(cid):
+                    kept.append(table)
+                    continue
+                section.access_rules = True
+                columns = view.keep(cid, getattr(table, "name", ""), list(getattr(table, "columns", None) or []))
+                if columns is None:
+                    continue
+                table.columns = columns
+                kept.append(table)
+            section.tables = kept
+        return context
 
     async def _company_schema(self, source_ids, connection_ids, names, patterns, top_k):
         """Only selected physical names and column types can enter protected schema context."""

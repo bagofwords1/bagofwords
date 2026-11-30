@@ -2510,12 +2510,25 @@ async def _preview_access_rules(db, connection, organization, current_user, poli
                     state = "empty" if grant else "denied"
     except ValueError:
         raise HTTPException(status_code=400, detail="Company-filtered preview unavailable") from None
+    # How many rows this reader can reach, not just the sample size.
+    row_count = None
+    if state == "rows":
+        try:
+            count_sql = exp.select(exp.Count(this=exp.Star()).as_("n")).from_(exp.to_table(table)).sql(
+                dialect=getattr(client, "policy_dialect", "fabric"), identify=True)
+            counted = await asyncio.to_thread(client.execute_company_query, count_sql, policy, employee, identity)
+            row_count = int(counted.iloc[0, 0])
+        except Exception:
+            row_count = None
+    elif state in ("empty", "denied"):
+        row_count = 0
     await audit_service.log(db, organization_id=str(organization.id), user_id=str(current_user.id),
                             action="connection.company_policy.previewed", resource_type="connection",
                             resource_id=str(connection.id), details={"table": table})
     from fastapi.responses import JSONResponse
     checked_visible = checked_column in columns if checked_column else None
     return JSONResponse(content={**result, "access_status": state, "visible_column_count": visible_count,
+                                 "row_count": row_count,
                                  "checked_visible": checked_visible},
                         headers={"Cache-Control": "no-store"})
 

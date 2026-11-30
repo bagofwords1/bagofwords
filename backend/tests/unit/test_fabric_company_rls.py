@@ -112,9 +112,16 @@ def test_protected_projection_scopes_star_predicates_and_new_columns(policy):
         for viewer, expected in (("member@example.com", (1,)), ("finance@example.com", (1,10))):
             statement, params = protect_query("SELECT * FROM demo.sales", scoped, viewer)
             assert db.execute(statement, params).fetchone() == expected
-        statement, params = protect_query("SELECT company FROM demo.sales WHERE amount > 0", scoped, "member@example.com")
-        with pytest.raises(sqlite3.OperationalError):
-            db.execute(statement, params)
+        # A hidden column is refused before anything runs, by name, and the same
+        # wording covers a column that doesn't exist.
+        from app.data_sources.fabric_company_rls import PolicyRefusal
+        for sql in ("SELECT company FROM demo.sales WHERE amount > 0", "SELECT sum(s.amount) FROM demo.sales s",
+                    "SELECT company FROM demo.sales ORDER BY amount", "SELECT no_such_column FROM demo.sales"):
+            with pytest.raises(PolicyRefusal, match="isn't available to you"):
+                protect_query(sql, scoped, "member@example.com")
+        # The finance reader may use it anywhere.
+        statement, params = protect_query("SELECT sum(amount) FROM demo.sales WHERE amount > 0", scoped, "finance@example.com")
+        assert db.execute(statement, params).fetchone() == (10,)
 
 
 @pytest.mark.parametrize("teams, expected", [(["east", "west"], [7, 9]), (["west"], [9]), ([], [])])

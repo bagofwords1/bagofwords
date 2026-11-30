@@ -60,14 +60,21 @@ class ProtectedSql:
         from app.data_sources.policy_history import record_policy
 
         record_policy(policy)
+        from app.data_sources.fabric_company_rls import PolicyRefusal, explain_no_access, explains_no_access
         try:
             text, bindings = protect_query(sql, policy, employee, identity=identity, dialect=self.policy_dialect, preview_columns=preview_columns, query_values=getattr(self, "_protected_query_values", None))
+            if preview_columns is None and explains_no_access():
+                explain_no_access(sql, policy, identity, self.policy_dialect, self.has_company_grant)
             with self._read_session() as conn:
                 record_policy(policy, text)
                 result = self._execute_protected(conn, text, bindings)
                 columns = [field[0] for field in result.cursor.description]
                 return pd.DataFrame.from_records(result.fetchall(), columns=columns)
+        except PolicyRefusal:
+            # Decided from the reader's own SQL and the published rule: safe to show.
+            raise
         except Exception:
+            # Database errors can echo row values the reader may not see.
             raise ValueError("Protected query unavailable") from None
 
     def validate_company_policy(self, policy):
