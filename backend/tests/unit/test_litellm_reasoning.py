@@ -115,6 +115,16 @@ def test_the_underlying_model_is_the_capability_identity():
     assert pricing.rates_for("litellm", capability_model_id("sonnet-alias", SONNET)) == pricing.rates_for("custom", "claude-sonnet-5-5")
 
 
+def test_an_alias_pays_the_long_prompt_output_tier_of_its_underlying_model():
+    from app.services.llm_usage_recorder import LLMUsageRecorderService
+    haiku = {"litellm": {"underlying_model": "anthropic/claude-haiku-5-5"}}
+    alias = SimpleNamespace(model_id="fast-alias", config=haiku, get_output_cost_rate=lambda: 0.50)
+    plain = SimpleNamespace(model_id="fast-alias", config={}, get_output_cost_rate=lambda: 0.50)
+    assert LLMUsageRecorderService._calc_output_cost(alias, 1_000_000, 50_000) == pytest.approx(0.50)
+    assert LLMUsageRecorderService._calc_output_cost(alias, 1_000_000, 50_000, cache_read_tokens=60_000) == pytest.approx(2.50)
+    assert LLMUsageRecorderService._calc_output_cost(plain, 1_000_000, 50_000, cache_read_tokens=60_000) == pytest.approx(0.50)
+
+
 def test_a_claude_alias_gets_prompt_cache_markers_and_a_gpt_alias_does_not():
     assert _llm("alias", SONNET).client.prompt_cache_markers is True
     assert _llm("alias", GPT).client.prompt_cache_markers is False
