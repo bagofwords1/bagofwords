@@ -7,7 +7,7 @@ import pandas as pd
 import sqlalchemy
 
 from app.data_sources.engine_pool import get_engine
-from app.data_sources.fk_reflection import attach_foreign_keys
+from app.data_sources.fk_reflection import attach_foreign_key_rows, attach_foreign_keys
 from app.data_sources.query_cancellation import capture_identity, track
 from sqlalchemy import text
 from app.data_sources.clients._exact_sql import read_sql_exact
@@ -619,12 +619,38 @@ class MSSQLClient(ProtectedSql, DataSourceClient):
         for `Table.name` — the two must agree or downstream resolution, which is
         an exact string match, drops every edge without complaining.
         """
-        attach_foreign_keys(
-            conn,
-            tables,
-            self._schemas or None,
-            lambda schema, table: f"{schema}.{table}",
-        )
+        name_fn = lambda schema, table: f"{schema}.{table}"  # noqa: E731
+        try:
+            # One catalog query for every edge. SQLAlchemy's MSSQL dialect has
+            # no batched FK reflection: it made one round trip per table, so a
+            # 20,000-table database spent over ten minutes here, with no
+            # progress reported and no way to stop the run.
+            params, filters = {}, ""
+            if self._schemas:
+                names = []
+                for idx, sch in enumerate(self._schemas):
+                    params[f"fk{idx}"] = sch
+                    names.append(f":fk{idx}")
+                filters = f"WHERE sp.name IN ({', '.join(names)})"
+            rows = conn.execute(text(f"""
+                SELECT sp.name, tp.name, cp.name, sr.name, tr.name, cr.name
+                FROM sys.foreign_key_columns fkc
+                JOIN sys.tables tp ON tp.object_id = fkc.parent_object_id
+                JOIN sys.schemas sp ON sp.schema_id = tp.schema_id
+                JOIN sys.columns cp ON cp.object_id = fkc.parent_object_id AND cp.column_id = fkc.parent_column_id
+                JOIN sys.tables tr ON tr.object_id = fkc.referenced_object_id
+                JOIN sys.schemas sr ON sr.schema_id = tr.schema_id
+                JOIN sys.columns cr ON cr.object_id = fkc.referenced_object_id AND cr.column_id = fkc.referenced_column_id
+                {filters}
+                ORDER BY sp.name, tp.name, fkc.constraint_object_id, fkc.constraint_column_id
+            """), params).fetchall()
+        except IndexingCancelled:
+            raise
+        except Exception:
+            logger.debug("MSSQL batched FK read failed; reflecting per table", exc_info=True)
+            attach_foreign_keys(conn, tables, self._schemas or None, name_fn)
+            return
+        attach_foreign_key_rows(tables, rows, name_fn)
 
     def get_schema(self, table_id: str) -> Table:
         """This method is now obsolete. Please use get_tables() instead."""

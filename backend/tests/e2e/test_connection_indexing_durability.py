@@ -164,6 +164,26 @@ def _set_status_directly(indexing_id: str, status: str):
     asyncio.new_event_loop().run_until_complete(_write())
 
 
+def _staged_unit_count(connection_id: str) -> int:
+    """Rows in the staging table for a connection — no API exposes them."""
+    from sqlalchemy import func, select
+
+    from app.models.connection_indexing import ConnectionIndexingUnit
+
+    async def _count():
+        engine = create_async_database_engine()
+        try:
+            async with AsyncSession(engine) as db:
+                return (await db.execute(
+                    select(func.count(ConnectionIndexingUnit.id)).where(
+                        ConnectionIndexingUnit.connection_id == str(connection_id))
+                )).scalar()
+        finally:
+            await engine.dispose()
+
+    return asyncio.new_event_loop().run_until_complete(_count())
+
+
 def _create_sqlite_connection(test_client, admin, db_path, name=None):
     r = test_client.post(
         "/api/connections",
@@ -299,6 +319,9 @@ def test_interrupted_org_run_continues_from_what_it_finished(
     assert stats.get("units_reused", 0) >= cut - 1, stats
     assert stats.get("resumed_from") == first["id"], stats
     assert len(_table_names(test_client, conn_id, admin["headers"])) == total
+
+    # A published run keeps no staged units (not even its last partial batch).
+    assert _staged_unit_count(conn_id) == 0
 
     # A completed run leaves nothing behind to "resume".
     r = test_client.post(f"/api/connections/{conn_id}/reindex", headers=admin["headers"])

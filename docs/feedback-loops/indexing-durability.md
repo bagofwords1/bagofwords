@@ -181,3 +181,61 @@ only writer, still one commit.
 - `tests/e2e/test_connection_oauth_flow.py::TestUserOverlaySync` needs
   `libodbc.so.2` (`apt-get install unixodbc`); it fails identically without
   this change when the library is missing, and passes with it.
+
+## Round 2 — review findings, and Postgres / SQL Server / Oracle
+
+A code review of the PR found ten issues; all were checked against the code
+and fixed (one — duplicate alembic heads — was already fixed by re-chaining
+`idxunits01` after `main`'s newer revisions).
+
+| # | Finding | Fix | Regression test |
+|---|---|---|---|
+| 1 | A resumed SQLite run could publish an empty catalog: `model_dump(exclude_none=True)` dropped a required `None` (`references_column.dtype` of an FK to a missing table), the staged unit failed to validate, `get_tables` returned `[]` | Full `model_dump(mode="json")`; a unit that fails to validate is a cache miss (`unit_sink.invalidate`) and the table is read again | `test_sqlite_foreign_keys.py::test_a_continued_crawl_returns_the_same_catalog_even_for_untyped_columns`, `…unreadable_staged_unit…` |
+| 2 | Two alembic heads | `idxunits01` revises `main`'s latest head | `test_alembic_single_head.py` |
+| 3 | Every completed run left its last partial batch of units behind (`_settle_units` flushed after the publish deleted them) | Settle reads the status first; a published run discards its queue | durability e2e: `_staged_unit_count(conn) == 0` after completion (fails with 26 rows on the old code) |
+| 4 | Stale data on resume (source schema changed between attempts) | Units carry a version; SQLite uses a hash of the table's DDL from `sqlite_master`, so an altered table is read again. Power BI's dataset listing has no modified marker, so its units stay bounded by the resume window | `…a_table_changed_since_it_was_staged_is_read_again` |
+| 5 | A stopped run's worker still flushing after a new run took its units over wrote rows that were never adopted | The sink drops a batch once a newer run has `resumed_from_id` = its run | `test_connection_indexing_units.py::test_late_writes_from_a_run_already_continued_are_dropped` |
+| 6 | The row watch opened a new DB connection every second, also while queued | One autocommit connection per watch; 2 s while running (`BOW_INDEXING_CANCEL_POLL_S`), 10 s while queued (`BOW_INDEXING_PENDING_POLL_S`) | liveness suite (cadence is counted in sleeps) |
+| 7 | A failed resume lookup deleted the scope's saved units | Lookup in a savepoint; on failure nothing is dropped | `…a_failed_resume_lookup_keeps_the_saved_work` |
+| 8 | Staged payloads held twice in memory | Dedup keeps keys only; an adopted payload is handed to the client once and released | — (memory) |
+| 9 | A failed `count_units` aborted the reaper's transaction on Postgres | Count in a savepoint | ran on Postgres (below) |
+| 10 | Duplicate table-count SQL | One `_COUNT_TABLES_SQL` for the test and `count_tables`; the `_accepts_kwarg(self.get_tables, …)` check stays (tests replace `get_tables` with signatures that predate `unit_sink`) | — |
+
+**Found while testing on Postgres (app DB):** Stop → immediate Reindex could
+miss the stopped run's last batch — the row is `cancelled` at once, the worker
+saves its queue a moment later. `start()` now waits up to
+`BOW_INDEXING_SETTLE_WAIT_S` (10 s) for a run that ended moments ago to record
+`units_saved` before looking for one to continue; every interrupted run records
+it (0 included), so nothing else waits. The durability e2e caught it on
+Postgres (it passed on SQLite only by timing); it now passes 3/3 there.
+
+### Sources: Postgres 16, SQL Server 2022, Oracle 23ai Free
+
+Local containers / server, seeded with `t_root` plus N tables `t_00000…`
+each holding an FK to `t_root`; loop: `tools/agent/e2e_indexing_db_loop.py`.
+
+| source | tables | stop mid-crawl | published after stop | reindex | 2nd reindex |
+|---|---|---|---|---|---|
+| Postgres 16 | 20,001 | during `saving` → `cancelled` | 0 | completed, 9.8 s | 9.3 s |
+| SQL Server 2022 | 20,001 | during `columns` → `cancelled` | 0 | completed, 9.2 s | 7.2 s |
+| Oracle 23ai Free | 5,001 | during `relationship_schemas` → `cancelled` | 0 | completed, 3.7 s | 2.2 s |
+
+**SQL Server bug found and fixed.** SQLAlchemy's MSSQL dialect has no batched
+FK reflection; `get_multi_foreign_keys` fell back to one round trip per table.
+On 20,000 tables discovery ran for more than ten minutes with no progress
+reported, so a Stop had to wait it out (and a dev-server reload hung on it).
+`MSSQLClient._attach_foreign_keys` now reads `sys.foreign_key_columns` in one
+query (`fk_reflection.attach_foreign_key_rows`, iterated through
+`discovery_items` so a stop lands there), falling back to reflection if that
+query fails: **20,001 tables / 20,000 edges in 2.9 s**. Edges are identical to
+SQLAlchemy's reflection on a database with composite and cross-schema FKs.
+
+**Resume on these three.** Their clients read a schema's catalog in one bulk
+query plus one FK query, so a crawl has no finished-unit boundaries to resume
+from; they don't stage units, an interrupted run reads again (seconds at 20k
+tables). Stop, publish-guard, sweep hold-off and the per-user stop work the
+same as for every source.
+
+**App database on Postgres:** `--db=external` against a throwaway Postgres
+16: indexing e2e (durability, indexing, user scope) and the dashboard corpus
+tests that failed in CI — 65 passed after the settle fix.

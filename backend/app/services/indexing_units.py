@@ -13,8 +13,14 @@ org-shared catalog run or one user's run.
 
 Client contract (all called from the worker thread running discovery):
 
-    payload = unit_sink.staged(unit_key)   # dict from an earlier attempt, or None
-    unit_sink.put(unit_key, payload)       # JSON-serializable dict
+    payload = unit_sink.staged(unit_key, version)   # earlier attempt's dict, or None
+    unit_sink.put(unit_key, payload, version)       # JSON-serializable dict
+
+`version` is whatever cheaply tells the client a unit changed upstream (a
+table's DDL hash, a model's modified time). A staged unit is reused only when
+the client passes the same version it was staged with; a client that has no
+such marker passes None, and its units are then bounded only by the resume
+window (`RESUME_TTL_SECONDS`).
 
 `put` is cheap (queued); a batch is committed every `BATCH_UNITS` units.
 """
@@ -132,13 +138,16 @@ async def adopt_units(db: AsyncSession, from_indexing_id: str, to_indexing_id: s
     return int(result.rowcount or 0)
 
 
-async def load_units(db: AsyncSession, indexing_id: str) -> Dict[str, dict]:
+async def load_units(db: AsyncSession, indexing_id: str) -> Dict[str, tuple]:
+    """{unit_key: (unit_version, payload)} for the units a run holds."""
     rows = (await db.execute(
-        select(ConnectionIndexingUnit.unit_key, ConnectionIndexingUnit.payload).where(
-            ConnectionIndexingUnit.indexing_id == str(indexing_id)
-        )
+        select(
+            ConnectionIndexingUnit.unit_key,
+            ConnectionIndexingUnit.unit_version,
+            ConnectionIndexingUnit.payload,
+        ).where(ConnectionIndexingUnit.indexing_id == str(indexing_id))
     )).all()
-    return {key: payload for key, payload in rows if payload is not None}
+    return {key: (version, payload) for key, version, payload in rows if payload is not None}
 
 
 async def delete_units(db: AsyncSession, indexing_id: str) -> int:
@@ -198,41 +207,66 @@ class IndexingUnitSink:
         indexing_id: str,
         connection_id: str,
         user_id: Optional[str],
-        staged: Optional[Dict[str, dict]] = None,
+        staged: Optional[Dict[str, tuple]] = None,
     ):
         self._loop = loop
         self._session_factory = session_factory
         self.indexing_id = str(indexing_id)
         self.connection_id = str(connection_id)
         self.user_id = str(user_id) if user_id else None
-        self._staged: Dict[str, dict] = dict(staged or {})
+        # {key: (version, payload)} adopted from the run this one continues.
+        # A payload is handed out once and then dropped, so the run never
+        # holds a unit twice (here and in the client's result).
+        self._staged: Dict[str, tuple] = dict(staged or {})
+        self.resumable_units = len(self._staged)
+        # Keys this run already holds in the table (adopted or written):
+        # dedup needs the key only, never the payload.
+        self._held: set = set(self._staged)
         self._pending: list[tuple] = []
         self._lock = threading.Lock()
         self.reused = 0
         self.written = 0
-
-    @property
-    def resumable_units(self) -> int:
-        return len(self._staged)
+        self.dropped = 0
+        self._replace: set = set()
 
     # Called from the worker thread ------------------------------------------
 
-    def staged(self, unit_key: str) -> Optional[dict]:
-        payload = self._staged.get(unit_key)
-        if payload is not None:
-            with self._lock:
-                self.reused += 1
-        return payload
+    def staged(self, unit_key: str, version: Optional[str] = None) -> Optional[dict]:
+        with self._lock:
+            entry = self._staged.pop(unit_key, None)
+            if entry is None:
+                return None
+            staged_version, payload = entry
+            if version is not None and staged_version != version:
+                # Changed upstream since it was staged: read it again. The
+                # stale row is replaced by the fresh one (`put`).
+                self._held.discard(unit_key)
+                self._replace.add(unit_key)
+                return None
+            self.reused += 1
+            return payload
 
     def put(self, unit_key: str, payload: dict, version: Optional[str] = None) -> None:
-        if unit_key in self._staged:
-            return  # already held from an earlier attempt
         with self._lock:
-            self._staged[unit_key] = payload
+            if unit_key in self._held:
+                return  # already held from an earlier attempt
+            self._held.add(unit_key)
             self._pending.append((unit_key, version, payload))
             full = len(self._pending) >= self.BATCH_UNITS
         if full:
             self.flush()
+
+    def invalidate(self, unit_key: str) -> None:
+        """The client could not use a staged unit: read it again and replace
+        the stored one with what `put` writes next."""
+        with self._lock:
+            self._held.discard(unit_key)
+            self._replace.add(unit_key)
+
+    def discard(self) -> None:
+        """Forget queued units without writing them (the run published)."""
+        with self._lock:
+            self._pending = []
 
     def flush(self) -> None:
         """Commit queued units. From the worker thread: blocks until done."""
@@ -251,22 +285,41 @@ class IndexingUnitSink:
 
     async def _commit(self, batch) -> None:
         now = datetime.utcnow()
-        rows = [
-            {
-                "id": str(uuid.uuid4()),
-                "indexing_id": self.indexing_id,
-                "connection_id": self.connection_id,
-                "user_id": self.user_id,
-                "unit_key": key[:1024],
-                "unit_version": (str(version)[:255] if version is not None else None),
-                "payload": payload,
-                "created_at": now,
-                "updated_at": now,
-            }
-            for key, version, payload in batch
-        ]
         async with self._session_factory() as db:
-            await db.execute(insert(ConnectionIndexingUnit), rows)
+            # A run that a newer run already continued no longer owns its
+            # units: they were moved to that run. Rows written now (a worker
+            # still finishing after a stop on another worker) would sit under
+            # this run, never be adopted, and be read again — drop them.
+            taken_over = (await db.execute(
+                select(ConnectionIndexing.id)
+                .where(ConnectionIndexing.resumed_from_id == self.indexing_id)
+                .limit(1)
+            )).first()
+            if taken_over is not None:
+                self.dropped += len(batch)
+                return
+            replace = [key for key, _v, _p in batch if key in self._replace]
+            if replace:
+                await db.execute(
+                    delete(ConnectionIndexingUnit).where(
+                        ConnectionIndexingUnit.indexing_id == self.indexing_id,
+                        ConnectionIndexingUnit.unit_key.in_(replace),
+                    )
+                )
+            await db.execute(insert(ConnectionIndexingUnit), [
+                {
+                    "id": str(uuid.uuid4()),
+                    "indexing_id": self.indexing_id,
+                    "connection_id": self.connection_id,
+                    "user_id": self.user_id,
+                    "unit_key": key[:1024],
+                    "unit_version": (str(version)[:255] if version is not None else None),
+                    "payload": payload,
+                    "created_at": now,
+                    "updated_at": now,
+                }
+                for key, version, payload in batch
+            ])
             await db.commit()
         self.written += len(batch)
 
