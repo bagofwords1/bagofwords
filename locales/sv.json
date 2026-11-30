@@ -5371,6 +5371,7 @@
     "access_request.already_decided": "Den här begäran har redan besvarats.",
     "frame_ancestors.invalid": "De här webbplatsadresserna är inte giltiga: {origins}. Använd en https-adress utan sökväg, till exempel https://portal.example.com.",
     "frame_ancestors.too_many": "Du kan lägga till högst {max} webbplatser.",
+    "connection.protected_test_saved_settings": "Den här anslutningen har aktiva åtkomstregler, så anslutningstestet använder de sparade inställningarna. Spara ändringarna och testa igen.",
     "connection.query_not_found": "Frågan finns inte på den här anslutningen.",
     "connection.query_finished": "Frågan är redan avslutad ({status}).",
     "connection.query_not_killable": "Frågan kan inte stoppas från BOW: klienten har en egen tidsgräns.",

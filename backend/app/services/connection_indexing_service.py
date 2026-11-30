@@ -1115,7 +1115,7 @@ class ConnectionIndexingService:
                                 _WARM_TIMEOUT_SECONDS, "File table conversion",
                             )
                         else:
-                            client = await svc.construct_client(db, connection)
+                            client = await svc.construct_client(db, connection, catalog_only=True)
                             await _with_stage_timeout(
                                 client.awarm_all(
                                     progress_callback=progress_cb,

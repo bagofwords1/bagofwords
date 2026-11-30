@@ -79,11 +79,8 @@ async def policy_identity(db, organization_id, user, policy):
     return employee, identity
 
 
-async def bind_company_reader(db, connection, client, viewer):
-    """Called after credentials are resolved. A credential owner is never a default viewer."""
-    policy_data = getattr(connection, "active_company_policy", None)
-    if policy_data is None:
-        return client
+def _require_saved_protected_client(connection, client):
+    """The client must be a policy-capable reader built on the saved destination and system auth."""
     from app.data_sources.clients.ms_fabric_client import MsFabricClient
     from app.data_sources.clients._protected_sql import ProtectedSql
     if not isinstance(client, (MsFabricClient, ProtectedSql)):
@@ -95,11 +92,34 @@ async def bind_company_reader(db, connection, client, viewer):
     if connection.auth_policy != "system_only" or any(
         str(getattr(client, k)) != str(config.get(k)) for k in keys):
         raise ValueError("Protected connection destination or authentication changed")
+
+
+async def bind_company_reader(db, connection, client, viewer):
+    """Called after credentials are resolved. A credential owner is never a default viewer."""
+    policy_data = getattr(connection, "active_company_policy", None)
+    if policy_data is None:
+        return client
+    _require_saved_protected_client(connection, client)
     policy = ConnectionCompanyPolicy.model_validate(policy_data)
     employee, identity = await policy_identity(db, connection.organization_id, viewer, policy)
     client._policy_audit_scope = (str(connection.id), str(connection.organization_id), str(viewer.id))
     client.bind_company_reader(policy, employee, identity)
     return client
+
+
+def bind_catalog_reader(connection, client):
+    """Server-only: connectivity and catalog with the saved organization credentials, no viewer.
+
+    For connection tests, shared schema refreshes and the status sweep. The
+    shared catalog is unfiltered by design (columns are filtered per viewer when
+    read); the reader refuses every data query, so no rows leave this path.
+    """
+    if getattr(connection, "active_company_policy", None) is None:
+        return client
+    _require_saved_protected_client(connection, client)
+    client.bind_catalog_reader()
+    return client
+
 
 async def reader_columns(db, connection, user):
     policy = ConnectionCompanyPolicy.model_validate(connection.active_company_policy)

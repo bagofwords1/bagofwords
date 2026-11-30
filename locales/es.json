@@ -6785,6 +6785,7 @@
     "access_request.already_decided": "Esta solicitud ya fue respondida.",
     "frame_ancestors.invalid": "Estas direcciones de sitio no son válidas: {origins}. Usa una dirección https sin ruta, por ejemplo https://portal.example.com.",
     "frame_ancestors.too_many": "Puedes añadir como máximo {max} sitios.",
+    "connection.protected_test_saved_settings": "Esta conexión tiene reglas de acceso en vivo, así que Probar conexión usa la configuración guardada. Guarda los cambios y vuelve a probar.",
     "connection.query_not_found": "La consulta no existe en esta conexión.",
     "connection.query_finished": "Esta consulta ya terminó ({status}).",
     "connection.query_not_killable": "Esta consulta no se puede detener desde BOW: su cliente aplica su propio límite de tiempo.",

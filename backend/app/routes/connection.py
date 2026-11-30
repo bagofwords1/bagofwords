@@ -834,6 +834,15 @@ async def test_connection(
     """Test management credentials independently of the caller's query identity."""
     from app.services.connection_identity import management_requires_user_auth
     connection = await connection_service.get_connection(db, connection_id, organization)
+    if connection.active_company_policy is not None and overrides and (overrides.config or overrides.credentials):
+        # Live access rules pin the destination and credentials to what is
+        # saved (construct_client refuses overrides too); say so plainly
+        # instead of reporting it as a connection failure.
+        raise AppError.bad_request(
+            ErrorCode.CONNECTION_PROTECTED_TEST_SAVED_SETTINGS,
+            "Live access rules are on for this connection, so Test connection uses the saved settings. "
+            "Save your changes, then test again.",
+        )
     result = await connection_service.test_connection(
         db=db,
         connection_id=connection_id,

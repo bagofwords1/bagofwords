@@ -6860,6 +6860,7 @@
     "access_request.already_decided": "This request was already answered.",
     "frame_ancestors.invalid": "These aren't valid site addresses: {origins}. Use an https address without a path, for example https://portal.example.com.",
     "frame_ancestors.too_many": "You can list at most {max} sites.",
+    "connection.protected_test_saved_settings": "Live access rules are on for this connection, so Test connection uses the saved settings. Save your changes, then test again.",
     "connection.query_not_found": "Query not found on this connection.",
     "connection.query_finished": "This query has already finished ({status}).",
     "connection.query_not_killable": "This query can't be stopped from BOW: its client enforces its own time limit.",

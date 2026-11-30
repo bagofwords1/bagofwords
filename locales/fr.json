@@ -5371,6 +5371,7 @@
     "access_request.already_decided": "Cette demande a déjà été traitée.",
     "frame_ancestors.invalid": "Ces adresses de site ne sont pas valides : {origins}. Utilisez une adresse https sans chemin, par exemple https://portal.example.com.",
     "frame_ancestors.too_many": "Vous pouvez ajouter au maximum {max} sites.",
+    "connection.protected_test_saved_settings": "Des règles d'accès en direct sont actives sur cette connexion : le test utilise donc les paramètres enregistrés. Enregistrez vos modifications, puis testez à nouveau.",
     "connection.query_not_found": "Requête introuvable sur cette connexion.",
     "connection.query_finished": "Cette requête est déjà terminée ({status}).",
     "connection.query_not_killable": "Cette requête ne peut pas être arrêtée depuis BOW : son client applique sa propre limite de temps.",

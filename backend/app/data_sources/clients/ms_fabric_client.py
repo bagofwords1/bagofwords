@@ -1,5 +1,6 @@
 from app.data_sources.clients.progress import discovery_progress, discovery_items, discovery_phase, IndexingCancelled
 from app.data_sources.clients.base import DataSourceClient
+from app.data_sources.clients._protected_sql import CatalogReaderGuard
 
 import logging
 import hashlib
@@ -41,7 +42,7 @@ _CONNECT_RETRY_BACKOFF_SECONDS = 3
 _TRANSIENT_SQLSTATES = {"HYT00", "HYT01", "08001", "08S01"}
 
 
-class MsFabricClient(DataSourceClient):
+class MsFabricClient(CatalogReaderGuard, DataSourceClient):
     """Client for Microsoft Fabric Warehouse/Lakehouse SQL endpoints."""
 
     # Fabric T-SQL: '' only (sqlglot fabric).
@@ -163,6 +164,7 @@ class MsFabricClient(DataSourceClient):
     @contextmanager
     def extraction_connect(self):
         """Yield a SQLAlchemy Connection for extraction (see extraction_engine)."""
+        self.refuse_catalog_reader()
         with self.extraction_engine.connect() as conn:
             yield conn
 
@@ -243,7 +245,7 @@ class MsFabricClient(DataSourceClient):
         return getattr(self, "_company_reader", None) is not None
 
     def bind_company_reader(self, policy, employee, identity=None):
-        if self.company_filtered:
+        if self.company_filtered or self._catalog_only:
             raise ValueError("Company reader already bound")
         self._company_reader = (policy, employee, identity)
 
@@ -295,6 +297,7 @@ class MsFabricClient(DataSourceClient):
             raise ValueError("The configured base tables and grant columns could not be verified") from None
 
     def has_company_grant(self, rule):
+        self.refuse_catalog_reader()
         from app.data_sources.fabric_company_rls import protect_query
         policy, employee, identity = self._company_reader
         statement, bindings = protect_query(f"SELECT * FROM {rule.table}", policy, employee,
@@ -309,6 +312,7 @@ class MsFabricClient(DataSourceClient):
     @record_protected_execution
     def execute_company_query(self, sql, policy, employee, identity=None, *, preview_columns=None):
         """Host-side execution. The authenticated caller supplies the binding."""
+        self.refuse_catalog_reader()
         from app.data_sources.fabric_company_rls import protect_query
 
         from app.data_sources.policy_history import record_policy
@@ -332,6 +336,7 @@ class MsFabricClient(DataSourceClient):
 
     def execute_query(self, sql: str) -> pd.DataFrame:
         """Execute SQL statement and return the result as a DataFrame."""
+        self.refuse_catalog_reader()
         if self.company_filtered:
             return self.execute_company_query(sql, *self._company_reader)
         try:

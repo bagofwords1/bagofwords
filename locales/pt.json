@@ -5371,6 +5371,7 @@
     "access_request.already_decided": "Esta solicitação já foi respondida.",
     "frame_ancestors.invalid": "Estes endereços de site não são válidos: {origins}. Use um endereço https sem caminho, por exemplo https://portal.example.com.",
     "frame_ancestors.too_many": "Você pode adicionar no máximo {max} sites.",
+    "connection.protected_test_saved_settings": "Esta conexão tem regras de acesso ativas, por isso o teste usa as configurações salvas. Salve suas alterações e teste novamente.",
     "connection.query_not_found": "Consulta não encontrada nesta conexão.",
     "connection.query_finished": "Esta consulta já terminou ({status}).",
     "connection.query_not_killable": "Esta consulta não pode ser parada pelo BOW: o cliente dela impõe o próprio limite de tempo.",

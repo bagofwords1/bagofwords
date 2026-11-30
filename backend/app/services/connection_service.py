@@ -1735,10 +1735,14 @@ class ConnectionService:
 
         t0 = _time.perf_counter()
         try:
+            # A probe needs the connection, never rows: on a protected
+            # connection this tests the saved destination and credentials
+            # (overrides are still refused in construct_client).
             client = await self.construct_client(
                 db, connection, current_user,
                 config_overrides=config_overrides,
                 credential_overrides=credential_overrides,
+                catalog_only=True,
             )
             from app.data_sources.query_tag import query_tag_defaults
             with query_tag_defaults(source="connection_test", connection_id=connection.id,
@@ -1997,7 +2001,7 @@ class ConnectionService:
 
         from app.services.connection_identity import supports_user_kerberos_sso, record_kerberos_verification
         try:
-            client = await self.construct_client(db, connection, current_user)
+            client = await self.construct_client(db, connection, current_user, catalog_only=True)
             connection_status = await client.atest_connection()
             connection_status = self._safe_status(connection_status, self._error_secrets(connection))
             success = bool(connection_status.get("success")) if isinstance(connection_status, dict) else bool(connection_status)
@@ -2650,7 +2654,10 @@ class ConnectionService:
                     )
                     index_user = None
 
-            client = await self.construct_client(db, connection, index_user)
+            # Schema discovery reads the catalog only. A protected connection's
+            # shared catalog is read with the organization's credentials and no
+            # viewer; per-viewer column rules apply when the catalog is read.
+            client = await self.construct_client(db, connection, index_user, catalog_only=True)
             if defer_file_conversion:
                 client.defer_file_conversion = True
 
@@ -3123,9 +3130,15 @@ class ConnectionService:
         current_user: User = None,
         config_overrides: dict = None,
         credential_overrides: dict = None,
-        *, policy_preview=None,
+        *, policy_preview=None, catalog_only: bool = False,
     ):
-        """Construct a database client for this connection."""
+        """Construct a database client for this connection.
+
+        ``catalog_only`` is for server paths that need connectivity and the
+        catalog, never rows (connection tests, schema refresh, cache warm). On a
+        connection with live access rules it binds a catalog reader on the saved
+        organization credentials instead of a viewer; elsewhere it is a no-op.
+        """
         logger.info(f"construct_client: Building client for connection {connection.id} (type={connection.type})")
         ClientClass = resolve_client_class(connection.type)
         logger.info(f"construct_client: Resolved ClientClass={ClientClass.__name__}")
@@ -3185,8 +3198,10 @@ class ConnectionService:
         await acheck_connection_params(connection.type, params)
         from app.data_sources.clients._duckdb_lockdown import bind_organization
         client = bind_organization(ClientClass(**allowed), getattr(connection, "organization_id", None))
-        from app.services.fabric_company_policy import bind_company_reader
-        if policy_preview is None:
+        from app.services.fabric_company_policy import bind_catalog_reader, bind_company_reader
+        if catalog_only and policy_preview is None:
+            bind_catalog_reader(connection, client)
+        elif policy_preview is None:
             await bind_company_reader(db, connection, client, current_user)
         else:
             # Only the privileged draft-preview service supplies this server-resolved tuple.
