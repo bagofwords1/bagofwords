@@ -798,6 +798,7 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
         # IBM publishes no ibm_db build for Linux ARM64; hide the connector
         # where the driver is missing instead of failing at connect.
         requires_module="ibm_db",
+        requires_license="enterprise",
     ),
     "ibmi": DataSourceRegistryEntry(
         type="ibmi",
