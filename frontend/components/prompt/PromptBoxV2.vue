@@ -428,8 +428,9 @@
                     <!-- Toolbar tiers by the box's own width (see toolbarWidth):
                          medium (< 700px, e.g. chat beside the right pane) folds the
                          rarely used controls (connectors, project, mode, schedule,
-                         context) into "+"; narrow (< 520px, phones) also folds
-                         files and permissions, leaving agent, model, mic and send.
+                         context) into "+"; narrow (< 520px) also folds permissions,
+                         and on phones files too (foldFiles), leaving agent, model,
+                         mic and send.
                          A bottom sheet on phones, a dropup otherwise.
                          v-show, not v-if: modals the rows open (connector sign-in,
                          browse) live inside them and must outlive the menu. -->
@@ -465,7 +466,7 @@
                                     <div v-if="isMobile" class="mx-auto mb-2 h-1 w-9 rounded-full bg-gray-200 dark:bg-gray-700" />
 
                                     <!-- Files -->
-                                    <button v-if="foldAll" type="button" data-testid="more-attach" class="w-full flex items-center gap-3 px-3 py-2.5 sm:py-2 rounded-lg text-sm sm:text-xs text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800/70" @click="closeMore(); fileUploadRef?.openUpload?.()">
+                                    <button v-if="foldFiles" type="button" data-testid="more-attach" class="w-full flex items-center gap-3 px-3 py-2.5 sm:py-2 rounded-lg text-sm sm:text-xs text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800/70" @click="closeMore(); fileUploadRef?.openPicker?.()">
                                         <UIcon name="i-heroicons-paper-clip" class="w-4 h-4 text-gray-500 dark:text-gray-400" />
                                         <span class="flex-1 text-start">{{ $t('prompt.more.attach') }}</span>
                                         <span v-if="uploadedFiles.length" class="text-ink-muted tabular-nums">{{ uploadedFiles.length }}</span>
@@ -755,7 +756,7 @@
                     <!-- File attach (open files modal) -->
                     <!-- Kept mounted when compact: drag/drop, paste and the
                          "more" menu's Files row all go through it. -->
-                    <FileUploadComponent v-show="!foldAll" ref="fileUploadRef" :report_id="report_id" :project="currentProject" @update:uploadedFiles="onFilesUploaded" />
+                    <FileUploadComponent v-show="!foldFiles" ref="fileUploadRef" :report_id="report_id" :project="currentProject" @update:uploadedFiles="onFilesUploaded" />
 
                     <!-- Schedule a prompt -->
                     <UTooltip v-if="!props.hideScheduleButton && !foldRare" :text="$t('prompt.schedulePrompt')" :popper="{ strategy: 'fixed', placement: 'top' }">
@@ -1076,6 +1077,10 @@ const toolbarWidth = ref(0)
 const isCompactPrompt = computed(() => toolbarWidth.value > 0 && toolbarWidth.value < 700)
 const foldRare = isCompactPrompt
 const foldAll = computed(() => toolbarWidth.value > 0 && toolbarWidth.value < 520)
+// The paperclip folds only on phones: a narrow box on desktop (chat beside the
+// right pane on a laptop) keeps it, since attaching is an every-message action
+// and there is room once the rarer controls are folded.
+const foldFiles = computed(() => foldAll.value && isMobile.value)
 // Connectors render inside the menu, which reports how many there are.
 const connectorCount = ref(0)
 // Compact "more" menu (see the template): open state + which row is expanded.

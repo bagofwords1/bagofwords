@@ -50,117 +50,33 @@
       </button>
 
       <template #panel>
-        <div class="w-72 p-1.5 text-sm">
-          <!-- Search over every section at once -->
-          <div class="relative mb-1">
-            <Icon name="heroicons-magnifying-glass" class="w-4 h-4 text-ink-muted absolute start-2.5 top-1/2 -translate-y-1/2" />
-            <input
-              v-model="searchQuery"
-              type="text"
-              :placeholder="$t('filePicker.searchPlaceholder')"
-              class="w-full ps-8 pe-3 py-1.5 text-sm rounded-md border border-gray-200 dark:border-gray-700 bg-transparent focus:outline-none focus:border-blue-400" />
-          </div>
-
-          <!-- "Files" drill-in: the user's own uploads -->
-          <div v-if="view === 'files'">
-            <button @click="goRoot" class="row font-medium text-ink-muted">
-              <Icon name="heroicons-chevron-left" class="w-4 h-4 rtl-flip flex-shrink-0" />
-              <span class="truncate">{{ $t('filePicker.files') }}</span>
-            </button>
-            <div class="max-h-60 overflow-y-auto">
-              <button v-for="f in recentUploads" :key="f.id" @click="pickExisting(f)" class="row">
-                <Icon name="heroicons-document" class="row-ic" />
-                <span class="truncate flex-1 text-start">{{ f.filename }}</span>
-                <Spinner v-if="picking[f.id]" class="w-3 h-3 text-blue-500 flex-shrink-0" />
-              </button>
-              <div v-if="recentUploads.length === 0" class="px-2 py-3 text-xs text-ink-muted">
-                {{ searchTerm ? $t('filePicker.noResults') : $t('filePicker.noFilesYet') }}
-              </div>
-            </div>
-          </div>
-
-          <!-- Drive drill-in: a per-user Google Drive / OneDrive / SharePoint -->
-          <div v-else-if="view === 'drive' && activeDrive">
-            <button @click="goRoot" class="row font-medium text-ink-muted">
-              <Icon name="heroicons-chevron-left" class="w-4 h-4 rtl-flip flex-shrink-0" />
-              <DataSourceIcon :type="activeDrive.type" class="row-ic" />
-              <span class="truncate">{{ activeDrive.name }}</span>
-            </button>
-            <div v-if="!activeDrive.connected" class="px-2 py-3">
-              <button @click="connectDrive(activeDrive)"
-                class="text-xs px-2.5 py-1 rounded-md border border-blue-300 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950">
-                {{ $t('filePicker.connect') }}
-              </button>
-            </div>
-            <div v-else>
-              <div v-if="activeDrive.loading" class="px-2 py-3 flex items-center gap-1.5 text-xs text-ink-muted">
-                <Spinner class="w-3 h-3 text-blue-500" /> {{ $t('filePicker.searching') }}
-              </div>
-              <div v-else class="max-h-60 overflow-y-auto">
-                <button v-for="f in activeDrive.files" :key="f.id" @click="pickDrive(activeDrive, f)" class="row">
-                  <Icon name="heroicons-document" class="row-ic" />
-                  <span class="truncate flex-1 text-start">{{ f.name }}</span>
-                  <Spinner v-if="picking[activeDrive.connection_id + ':' + f.id]" class="w-3 h-3 text-blue-500 flex-shrink-0" />
-                </button>
-                <div v-if="activeDrive.files.length === 0" class="px-2 py-3 text-xs text-ink-muted">
-                  {{ $t('filePicker.noResults') }}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Flat search results across every source -->
-          <div v-else-if="searchTerm">
-            <div v-if="flatResults.length === 0" class="px-2 py-3 text-xs text-ink-muted">{{ $t('filePicker.noResults') }}</div>
-            <div class="max-h-72 overflow-y-auto">
-              <button v-for="r in flatResults" :key="r.key" @click="pickResult(r)" class="row">
-                <DataSourceIcon v-if="r.kind === 'drive'" :type="r.conn.type" class="row-ic" />
-                <Icon v-else name="heroicons-document" class="row-ic" />
-                <span class="truncate flex-1 text-start">{{ r.name }}</span>
-                <Spinner v-if="r.loading" class="w-3 h-3 text-blue-500 flex-shrink-0" />
-              </button>
-            </div>
-          </div>
-
-          <!-- Root menu -->
-          <div v-else>
-            <button @click="triggerUpload" class="row">
-              <Icon name="heroicons-arrow-up-tray" class="row-ic" />
-              <span class="flex-1 text-start">{{ $t('filePicker.uploadFile') }}</span>
-            </button>
-            <button @click="openFiles" class="row">
-              <Icon name="heroicons-document-duplicate" class="row-ic" />
-              <span class="flex-1 text-start">{{ $t('filePicker.files') }}</span>
-              <Icon name="heroicons-chevron-right" class="w-4 h-4 text-ink-muted rtl-flip flex-shrink-0" />
-            </button>
-            <button v-for="conn in fileConnections" :key="conn.connection_id" @click="openDrive(conn)" class="row">
-              <DataSourceIcon :type="conn.type" class="row-ic" />
-              <span class="flex-1 text-start truncate">{{ conn.name }}</span>
-              <Icon name="heroicons-chevron-right" class="w-4 h-4 text-ink-muted rtl-flip flex-shrink-0" />
-            </button>
-
-            <div v-if="projectFiles.length > 0" class="mt-1 pt-1 border-t border-gray-100 dark:border-gray-800">
-              <div class="px-2 py-1 text-2xs font-semibold text-ink-muted uppercase tracking-wider">
-                {{ $t('projects.overview.fromProject', { name: projectName }) }}
-              </div>
-              <div v-for="f in projectFiles" :key="f.id" class="row opacity-70 cursor-default">
-                <Icon name="heroicons-folder" class="row-ic" />
-                <span class="truncate">{{ f.filename }}</span>
-              </div>
-            </div>
-          </div>
-        </div>
+        <FilePickerPanel :ctx="picker" />
       </template>
     </UPopover>
+
+    <!-- Phone: the same picker as a bottom sheet, opened by the composer's
+         "+" menu (its paperclip is folded away there, so no popover anchor). -->
+    <Teleport to="body">
+      <div v-if="isSheetOpen" class="fixed inset-0 z-[96]" data-testid="file-picker-sheet">
+        <div class="absolute inset-0 bg-black/30" @click="isSheetOpen = false" />
+        <div class="absolute inset-x-0 bottom-0 max-h-[75vh] overflow-y-auto rounded-t-2xl bg-white dark:bg-gray-900 shadow-2xl px-2 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div class="mx-auto mb-2 h-1 w-9 rounded-full bg-gray-200 dark:bg-gray-700" />
+          <FilePickerPanel :ctx="picker" sheet />
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, watch } from 'vue';
 import Spinner from './Spinner.vue';
-import DataSourceIcon from './DataSourceIcon.vue';
+import FilePickerPanel from './FilePickerPanel.vue';
 
 const isOpen = ref(false);
+// Phone bottom sheet with the same picker (see openPicker).
+const isSheetOpen = ref(false);
+const isPickerOpen = computed(() => isOpen.value || isSheetOpen.value);
 const allFiles = ref<any[]>([]);
 
 // Menu navigation: 'root' | 'files' | 'drive'
@@ -224,7 +140,7 @@ const fileInput = ref<HTMLInputElement | null>(null);
 const isUploadModalOpen = ref(false);
 const isDragging = ref(false);
 // "Upload file" opens the familiar drag/drop modal instead of the OS picker.
-function triggerUpload() { isOpen.value = false; isUploadModalOpen.value = true; }
+function triggerUpload() { isOpen.value = false; isSheetOpen.value = false; isUploadModalOpen.value = true; }
 
 function handleDrop(e: any) {
   isDragging.value = false;
@@ -376,7 +292,7 @@ watch(searchQuery, (q) => {
   }, 300);
 });
 
-watch(isOpen, async (open) => {
+watch(isPickerOpen, async (open) => {
   if (!open) { view.value = 'root'; activeDrive.value = null; searchQuery.value = ''; return; }
   // Just list the drives as rows — do NOT walk them. A drive's recent files are
   // fetched only when the user drills into it (openDrive), because the browse
@@ -454,6 +370,14 @@ onMounted(async () => {
   emit('update:uploadedFiles', [...allFiles.value]);
 });
 
+// Everything FilePickerPanel reads or calls. reactive() unwraps the refs, so
+// the panel's v-model on ctx.searchQuery writes straight back to the ref.
+const picker = reactive({
+  searchQuery, view, searchTerm, activeDrive, recentUploads, fileConnections,
+  picking, flatResults, projectFiles, projectName,
+  goRoot, openFiles, openDrive, pickExisting, pickDrive, pickResult, connectDrive, triggerUpload,
+});
+
 defineExpose({
   refresh: async () => { await getReportFiles(); emit('update:uploadedFiles', [...allFiles.value]); },
   uploadFiles: uploadFilesFromParent,
@@ -463,29 +387,12 @@ defineExpose({
   // Straight to the drag/drop modal — for callers whose trigger is hidden
   // (the composer's compact "more" menu), where the popover has no anchor.
   openUpload: triggerUpload,
+  // The full picker (upload, your files, drives) as a phone bottom sheet.
+  openPicker: () => { isSheetOpen.value = true; },
 });
 </script>
 
 <style scoped>
-.row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  width: 100%;
-  padding: 0.4rem 0.5rem;
-  border-radius: 0.375rem;
-  cursor: pointer;
-  text-align: start;
-}
-.row:hover { background-color: rgba(0, 0, 0, 0.04); }
-/* `.dark .row`, never `:global(.dark) .row`: Vue drops what follows :global()
-   and the rule becomes a bare `.dark {…}` (tests/unit/darkSelectorsScoped.mjs). */
-.dark .row:hover { background-color: rgba(255, 255, 255, 0.06); }
-.row-ic {
-  width: 1.05rem;
-  height: 1.05rem;
-  flex-shrink: 0;
-}
 .drop-zone {
   border: 1px dashed #e5e7eb;
   border-radius: 12px;
