@@ -6532,7 +6532,10 @@
       "hint": "Email the admins when this connection goes down. In-app notifications are always on.",
       "orgOffNote": "Org-wide alert emails are off (Settings → SMTP). Turn them on to control this per connection.",
       "saveFailed": "Couldn't save the alert setting."
-    }
+    },
+    "stopFailed": "Couldn't stop indexing",
+    "indexingProgressKept": "{n} item(s) already read are kept — the next reindex continues from there.",
+    "indexingUnitsReused": "{n} reused from the previous attempt"
   },
   "share": {
     "shareDashboard": "Share Dashboard",

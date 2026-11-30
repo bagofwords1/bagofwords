@@ -46,6 +46,7 @@
                 {{ $t('data.discoveredCount', { n: itemCount, noun: itemCount === 1 ? itemNoun : itemNounPlural }) }}
                 <span v-if="indexing?.stats?.elapsed_s != null"> · {{ formatDuration(indexing.stats.elapsed_s) }}</span>
                 <span v-if="indexing?.stats?.source_bytes" class="text-green-600/70"> · {{ formatBytes(indexing.stats.source_bytes) }}</span>
+                <span v-if="indexing?.stats?.units_reused" data-testid="indexing-units-reused"> · {{ $t('data.indexingUnitsReused', { n: indexing.stats.units_reused.toLocaleString() }) }}</span>
             </span>
         </div>
 
@@ -68,6 +69,10 @@
             </div>
         </div>
 
+        <!-- An interrupted run keeps what it read; the next reindex continues. -->
+        <p v-if="!isActive && ['cancelled', 'failed'].includes(indexing?.status || '') && indexing?.stats?.units_saved" class="text-xs text-ink-muted" data-testid="indexing-progress-kept">
+            {{ $t('data.indexingProgressKept', { n: indexing.stats.units_saved.toLocaleString() }) }}
+        </p>
         <p v-if="elapsed !== null && isActive" class="text-xs text-ink-muted">
             {{ $t('data.setupElapsed', { time: formatDuration(elapsed) }) }}<template v-if="sinceActivity !== null && !looksStuck"> · {{ $t('data.setupLastActivity', { time: formatDuration(sinceActivity) }) }}</template>
         </p>

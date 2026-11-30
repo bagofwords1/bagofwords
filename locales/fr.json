@@ -5067,7 +5067,10 @@
       "hint": "Envoie un e-mail aux administrateurs quand cette connexion tombe en panne. Les notifications dans l'application sont toujours actives.",
       "orgOffNote": "Les e-mails d'alerte de l'organisation sont désactivés (Paramètres → SMTP). Activez-les pour le gérer par connexion.",
       "saveFailed": "Impossible d'enregistrer le réglage."
-    }
+    },
+    "stopFailed": "Impossible d'arrêter l'indexation",
+    "indexingProgressKept": "{n} élément(s) déjà lus sont conservés — la prochaine réindexation reprend à partir de là.",
+    "indexingUnitsReused": "{n} réutilisés de la tentative précédente"
   },
   "share": {
     "shareDashboard": "Partager le tableau de bord",

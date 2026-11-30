@@ -1226,14 +1226,19 @@ async def reindex_connection(
         # the caller was never asked for.
 
     if force:
-        existing = await indexing_service.get_active(db, connection_id, user_id=index_as_user)
-        if existing is not None:
-            existing.status = "cancelled"
-            existing.finished_at = datetime.utcnow()
-            existing.error = "Cancelled by user reindex request"
-            await db.commit()
+        # Stop the run being replaced — not just relabel it. Left running, it
+        # kept crawling next to its replacement and the slower of the two
+        # published last, over the newer catalog.
+        await indexing_service.request_cancel(
+            db, connection_id, user_id=index_as_user,
+            reason="Cancelled by user reindex request",
+        )
 
-    row = await indexing_service.start(db=db, connection=connection, user_id=index_as_user)
+    # A forced reindex starts from scratch; a plain one continues an
+    # interrupted run of the same crawl, if there is one to continue.
+    row = await indexing_service.start(
+        db=db, connection=connection, user_id=index_as_user, resume=not force,
+    )
     progress = _indexing_to_progress(row)
     return {
         "message": "Schema indexing started." if row.status == "pending" else "Schema indexing in progress.",
@@ -1337,10 +1342,33 @@ async def get_connection_indexing(
     return progress
 
 
+@router.post("/{connection_id}/my-schema/indexing/cancel")
+async def cancel_my_connection_indexing(
+    connection_id: str,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """Stop the caller's OWN catalog sync for this connection (the run started
+    by sign-in or `my-schema/refresh`). Any user who can read the connection
+    may stop their own run; nobody else's. 404 when it is not running."""
+    connection = await connection_service.get_connection(db, connection_id, organization)
+    await _ensure_can_read_connection(db, organization, current_user, connection)
+    row = await indexing_service.request_cancel(db, connection_id, user_id=str(current_user.id))
+    if row is None:
+        raise HTTPException(status_code=404, detail="No active catalog sync to cancel")
+    progress = _indexing_to_progress(row)
+    return {
+        "message": "Catalog sync cancellation requested.",
+        "indexing": progress.model_dump() if progress else None,
+    }
+
+
 @router.post("/{connection_id}/indexing/cancel")
 @requires_resource_permission('connection', 'manage_connection')
 async def cancel_connection_indexing(
     connection_id: str,
+    user_id: Optional[str] = None,
     current_user: User = Depends(current_user),
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization),
@@ -1348,11 +1376,16 @@ async def cancel_connection_indexing(
     """Stop the in-flight indexing run for this connection.
 
     Signals the background runner to abort cooperatively — killing a long
-    QVD→Parquet convert mid-stream — and marks the run `cancelled`. Idempotent:
-    404 only when there is no active run to stop.
+    QVD→Parquet convert mid-stream — and marks the run `cancelled`. Works
+    whichever worker serves it (the run watches its row). Idempotent: 404 only
+    when there is no active run to stop.
+
+    Without `user_id` this stops the org-shared run; with it, that user's own
+    catalog sync (connection managers only). What the run finished is kept and
+    the next reindex continues from it.
     """
     connection = await connection_service.get_connection(db, connection_id, organization)
-    row = await indexing_service.request_cancel(db, connection_id)
+    row = await indexing_service.request_cancel(db, connection_id, user_id=user_id)
     if row is None:
         raise HTTPException(status_code=404, detail="No active indexing to cancel")
     progress = _indexing_to_progress(row)

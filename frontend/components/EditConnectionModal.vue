@@ -53,7 +53,7 @@
           </div>
           <section class="space-y-2">
             <p class="status-meta text-ink-muted">{{ $t(personalManagement ? 'data.myAccount' : 'data.sharedSchema') }}</p>
-            <ConnectionIndexingProgress v-if="indexing" :indexing="indexing" :show-logs="true" compact />
+            <ConnectionIndexingProgress v-if="indexing" :indexing="indexing" :show-logs="true" compact :allow-cancel="canStop" :cancelling="stopping" @cancel="stopIndexing" />
             <p v-if="operationError" role="alert" class="status-body text-red-600 whitespace-pre-wrap break-words">{{ operationError }}</p>
           </section>
           <div class="flex flex-wrap items-center gap-2 my-4" data-testid="connection-actions">
@@ -77,7 +77,7 @@ import ConnectForm from '~/components/datasources/ConnectForm.vue'
 import ConnectionQueriesPanel from '~/components/datasources/ConnectionQueriesPanel.vue'
 import ConnectionToolsPanel from '~/components/datasources/ConnectionToolsPanel.vue'
 import { useCan } from '~/composables/usePermissions'
-import type { ConnectionIndexing } from '~/composables/useConnectionStatus'
+import { stopConnectionIndexing, type ConnectionIndexing } from '~/composables/useConnectionStatus'
 import { connectionSignInError } from '~/composables/useConnectionSignIn'
 import { isSafeHttpUrl } from '~/utils/safeUrl'
 const props = defineProps<{ modelValue: boolean; connection: any; initialValues: any; loading?: boolean; lastTest?: { success: boolean; message: string } | null }>()
@@ -155,6 +155,24 @@ const lastResult = computed(() => {
   return { success, message: t(success ? 'data.connectionSuccessful' : 'data.connectionFailed') }
 })
 const active = computed(() => ['pending', 'running'].includes(indexing.value?.status || ''))
+// Your own catalog sync is always yours to stop; the shared one needs
+// manage_connection (the same gate as the reindex it undoes).
+const canStop = computed(() => personalManagement.value || canSeeQueries.value)
+const stopping = ref(false)
+async function stopIndexing() {
+  if (stopping.value || !props.connection?.id) return
+  stopping.value = true
+  operationError.value = ''
+  try {
+    const row = await stopConnectionIndexing(String(props.connection.id), personalManagement.value ? 'user' : 'org')
+    if (row) indexing.value = row
+    else poll()
+  } catch (e: any) {
+    operationError.value = e?.data?.detail || t('data.stopFailed')
+  } finally {
+    stopping.value = false
+  }
+}
 const refreshing = ref(false)
 const operationError = ref('')
 let session = 0

@@ -35,6 +35,7 @@ from app.models.connection_indexing import (
     TERMINAL_INDEXING_STATUSES,
 )
 from app.services.connection_identity import catalog_requires_user_sign_in
+from app.services import indexing_units
 
 
 logger = logging.getLogger(__name__)
@@ -91,6 +92,15 @@ def _get_cancel_event(indexing_id: str) -> threading.Event:
             ev = threading.Event()
             _cancel_events[indexing_id] = ev
         return ev
+
+
+def _signal_stop(indexing_id: str) -> None:
+    """Stop a run living in THIS process, if it is here. Never creates an
+    event: a run that already finished must not leave one behind."""
+    with _cancel_lock:
+        ev = _cancel_events.get(str(indexing_id))
+    if ev is not None:
+        ev.set()
 
 
 def _clear_cancel_event(indexing_id: str) -> None:
@@ -219,6 +229,12 @@ def _env_seconds(name: str, default: float) -> float:
 # rather than "everything active at boot", so one pod restarting never fails a
 # run that is alive on another pod.
 _HEARTBEAT_SECONDS = 30.0
+# How often a run re-reads its own row. A stop request lands on whichever
+# worker serves it, and the in-process cancel event only exists in the worker
+# running the crawl; the row is the one signal every worker shares. So each run
+# watches its row and stops itself once it is no longer pending/running —
+# stopped by a user, replaced by a forced reindex, or reaped.
+_CANCEL_POLL_SECONDS = _env_seconds("BOW_INDEXING_CANCEL_POLL_S", 1.0)
 _STALE_AFTER_SECONDS = _env_seconds("BOW_INDEXING_STALE_AFTER_S", 600)
 
 # Stage timeouts. Discovery runs blocking client calls in a worker thread with
@@ -416,11 +432,20 @@ class ConnectionIndexingService:
         # `updated_at` is touched by every write the runner makes (heartbeat,
         # progress, events), so this is silence from the whole runner, not
         # missing progress.
+        try:
+            saved = await indexing_units.count_units(db, str(row.id))
+        except Exception:
+            saved = 0
         row.error = (
             f"Indexing stopped reporting for {round(silent_s / 60)} minute(s) — "
             "the server running it most likely restarted or ran out of memory. "
-            "Reindex to start it again."
+            + (
+                f"Reindex to continue from the {saved:,} item(s) it already read."
+                if saved else "Reindex to start it again."
+            )
         )
+        if saved:
+            row.stats_json = {**(row.stats_json or {}), "units_saved": saved}
         await db.commit()
         # Should a slow-but-alive runner exist in this process after all, stop
         # it at its next checkpoint rather than let it race a fresh run.
@@ -433,10 +458,7 @@ class ConnectionIndexingService:
         # replacement run admitted by `start()` can overlap it inside one
         # worker and commit a stale catalog over the newer one. Deferred until
         # a two-run test establishes what that overlap actually does.
-        with _cancel_lock:
-            ev = _cancel_events.get(str(row.id))
-        if ev is not None:
-            ev.set()
+        _signal_stop(str(row.id))
         logger.warning(
             "indexing.reaped_stale",
             extra={
@@ -452,6 +474,7 @@ class ConnectionIndexingService:
         db: AsyncSession,
         connection_id: str,
         user_id: Optional[str] = None,
+        reason: str = "Cancelled by user",
     ) -> Optional[ConnectionIndexing]:
         """Request cancellation of the active indexing run for a connection scope.
 
@@ -460,14 +483,25 @@ class ConnectionIndexingService:
         `cancelled` so polling reflects it immediately. The runner re-checks the
         cancel event before finalizing and will not flip a cancelled row back to
         completed. Returns the row, or None if nothing was active.
+
+        Works from any worker: the in-process event stops a run living here at
+        once; a run living in another worker sees its row turn `cancelled` on
+        its next status poll (`_heartbeat`) and stops there.
         """
         row = await self.get_active(db, connection_id, user_id=user_id)
         if row is None:
             return None
-        _get_cancel_event(str(row.id)).set()
+        _signal_stop(str(row.id))
         row.status = ConnectionIndexingStatus.CANCELLED.value
         row.finished_at = datetime.utcnow()
-        row.error = "Cancelled by user"
+        row.error = reason
+        if user_id is None:
+            # A stop must stick: without this the scheduled sweep saw the
+            # (never-synced) connection as due again and restarted it on its
+            # next tick, a minute or less after the user pressed Stop. Hold it
+            # off until the connection's next scheduled time instead; a manual
+            # reindex still starts at once (and continues from the kept work).
+            await self._hold_off_scheduled_reindex(db, str(connection_id))
         await db.commit()
         await db.refresh(row)
         logger.info(
@@ -475,6 +509,18 @@ class ConnectionIndexingService:
             extra={"connection_id": str(connection_id), "indexing_id": str(row.id)},
         )
         return row
+
+    async def _hold_off_scheduled_reindex(self, db: AsyncSession, connection_id: str) -> None:
+        try:
+            from app.services.reindex_schedule import get_org_timezone, next_run_after
+
+            conn = await db.get(Connection, connection_id)
+            if conn is None:
+                return
+            tz = await get_org_timezone(db, str(conn.organization_id))
+            conn.next_retry_at = next_run_after(conn, datetime.utcnow(), tz)
+        except Exception:
+            logger.debug("indexing.cancel.hold_off_failed", exc_info=True)
 
     async def wait_for_active(
         self,
@@ -512,6 +558,7 @@ class ConnectionIndexingService:
         user_id: Optional[str] = None,
         kick_off: bool = True,
         force_refresh: bool = False,
+        resume: bool = True,
     ) -> ConnectionIndexing:
         """Create a pending indexing row and (unless already in-flight) kick off
         the background runner. Idempotent — returns the active row if one
@@ -523,10 +570,28 @@ class ConnectionIndexingService:
         never blocks — or is blocked by — the shared run. `force_refresh` is
         set for an explicit personal refresh; routine OAuth sign-in can reuse
         known model definitions. The option is persisted for the worker.
+
+        Durable progress: when the scope's most recent run of the same crawl
+        (`indexing_units.crawl_fingerprint`) was interrupted recently and kept
+        finished units, the new run takes them over and its client skips them.
+        `resume=False` (a forced reindex) always starts from scratch.
         """
         existing = await self.get_active(db, str(connection.id), user_id=user_id)
         if existing is not None:
             return existing
+
+        fingerprint = indexing_units.crawl_fingerprint(connection, user_id)
+        previous = None
+        try:
+            await indexing_units.purge_stale_units(db, str(connection.id))
+            if resume:
+                previous = await indexing_units.find_resumable(
+                    db, str(connection.id), user_id, fingerprint
+                )
+        except Exception:
+            # Resume is an optimization; never let it block a run.
+            logger.warning("indexing.resume_lookup_failed", exc_info=True)
+            previous = None
 
         row = ConnectionIndexing(
             connection_id=str(connection.id),
@@ -536,8 +601,18 @@ class ConnectionIndexingService:
             progress_done=0,
             progress_total=0,
             stats_json={"force_schema_refresh": True} if force_refresh else None,
+            fingerprint=fingerprint,
+            resumed_from_id=str(previous.id) if previous is not None else None,
+            attempt=((previous.attempt or 1) + 1) if previous is not None else 1,
         )
         db.add(row)
+        await db.flush()
+        if previous is not None:
+            await indexing_units.adopt_units(db, str(previous.id), str(row.id))
+        else:
+            # Nothing in this scope can be continued any more: whatever an
+            # earlier interrupted run staged is unreachable from here on.
+            await self._drop_scope_units(db, str(connection.id), user_id)
         await db.commit()
         await db.refresh(row)
 
@@ -546,6 +621,23 @@ class ConnectionIndexingService:
             asyncio.run_coroutine_threadsafe(self._run(row.id), loop)
 
         return row
+
+    async def _drop_scope_units(self, db: AsyncSession, connection_id: str, user_id: Optional[str]) -> None:
+        from sqlalchemy import delete as _delete
+        from app.models.connection_indexing import ConnectionIndexingUnit
+
+        run_ids = select(ConnectionIndexing.id).where(
+            ConnectionIndexing.connection_id == str(connection_id),
+            self._scope_clause(user_id),
+            ConnectionIndexing.status.in_([
+                ConnectionIndexingStatus.FAILED.value,
+                ConnectionIndexingStatus.CANCELLED.value,
+                ConnectionIndexingStatus.COMPLETED.value,
+            ]),
+        )
+        await db.execute(
+            _delete(ConnectionIndexingUnit).where(ConnectionIndexingUnit.indexing_id.in_(run_ids))
+        )
 
     async def _run(self, indexing_id: str) -> None:
         """Gate wrapper around `_run_inner`.
@@ -566,32 +658,54 @@ class ConnectionIndexingService:
                 pass
 
     async def _heartbeat(self, indexing_id: str) -> None:
-        """Touch the row's `updated_at` while the run is queued or running, so
+        """Keep the run's row alive, and stop the run when its row says so.
+
+        Every `_CANCEL_POLL_SECONDS` it reads the row's status: once the row is
+        no longer pending/running (stopped from another worker, replaced by a
+        forced reindex, reaped) the run in this process is told to stop at its
+        next checkpoint. Every `_HEARTBEAT_SECONDS` it touches `updated_at`, so
         `_reap_if_stale` can tell a live run from one whose process died. Runs
         on the loop, not the worker thread, so a blocking client call cannot
-        starve it. Stops on its own once the row turns terminal."""
+        starve it."""
         from app.settings.database import create_async_database_engine_for_indexing
 
         engine = create_async_database_engine_for_indexing()
         failing = False
+        # Beat every Nth status poll: counted in ticks, not read off a clock,
+        # so the cadence is exactly the configured one.
+        tick_s = min(_CANCEL_POLL_SECONDS, _HEARTBEAT_SECONDS)
+        beat_every = max(1, round(_HEARTBEAT_SECONDS / tick_s))
+        ticks = 0
+        active = (
+            ConnectionIndexingStatus.PENDING.value,
+            ConnectionIndexingStatus.RUNNING.value,
+        )
         try:
             while True:
-                await asyncio.sleep(_HEARTBEAT_SECONDS)
+                await asyncio.sleep(tick_s)
+                ticks += 1
                 try:
                     async with AsyncSession(engine) as hb_db:
+                        status = (await hb_db.execute(
+                            select(ConnectionIndexing.status).where(ConnectionIndexing.id == indexing_id)
+                        )).scalar()
+                        if status not in active:
+                            if status != ConnectionIndexingStatus.COMPLETED.value:
+                                _signal_stop(indexing_id)
+                            return
+                        if ticks % beat_every:
+                            continue
                         result = await hb_db.execute(
                             update(ConnectionIndexing)
                             .where(
                                 ConnectionIndexing.id == indexing_id,
-                                ConnectionIndexing.status.in_([
-                                    ConnectionIndexingStatus.PENDING.value,
-                                    ConnectionIndexingStatus.RUNNING.value,
-                                ]),
+                                ConnectionIndexing.status.in_(active),
                             )
                             .values(updated_at=datetime.utcnow())
                         )
                         await hb_db.commit()
                     if result.rowcount == 0:
+                        _signal_stop(indexing_id)
                         return
                     if failing:
                         failing = False
@@ -611,6 +725,7 @@ class ConnectionIndexingService:
                         )
         finally:
             await engine.dispose()
+
 
     async def _run_inner(self, indexing_id: str) -> None:
         """Runner that opens a fresh session and executes `refresh_schema` (SQL connections)
@@ -681,6 +796,7 @@ class ConnectionIndexingService:
         # Set once the connection loads; empty until then, so the last-ditch
         # handler below can always build a message.
         run_secrets: list = []
+        run_state: dict = {"sink": None, "resumed_from": None, "attempt": 1}
         try:
             async with _new_session() as db:
                 row = await db.get(ConnectionIndexing, indexing_id)
@@ -717,6 +833,44 @@ class ConnectionIndexingService:
                     await db.commit()
                     return
                 run_secrets = _connection_secrets(connection)
+
+                # Durable progress: the units this run took over from the
+                # interrupted run it continues (if any), plus a sink the
+                # client stages every newly finished unit in.
+                staged_units = await indexing_units.load_units(db, indexing_id)
+                unit_sink = indexing_units.IndexingUnitSink(
+                    runner_loop, session_factory,
+                    indexing_id=indexing_id,
+                    connection_id=run_connection_id,
+                    user_id=row.user_id,
+                    staged=staged_units,
+                )
+                run_state["sink"] = unit_sink
+                run_state["resumed_from"] = row.resumed_from_id
+                run_state["attempt"] = row.attempt or 1
+                if staged_units:
+                    await _append_event(
+                        "info", None,
+                        f"Continuing the previous attempt (#{(row.attempt or 2) - 1}): "
+                        f"{len(staged_units):,} item(s) it already read are reused",
+                    )
+
+                async def _confirm_still_wanted() -> None:
+                    """Last check before the catalog is published: the run may
+                    have been stopped from another worker since the watcher's
+                    last poll. Raising abandons the publish (rolled back)."""
+                    if cancel_event.is_set():
+                        raise IndexingCancelled()
+                    async with _new_session() as chk:
+                        status = (await chk.execute(
+                            select(ConnectionIndexing.status).where(ConnectionIndexing.id == indexing_id)
+                        )).scalar()
+                    if status not in (
+                        ConnectionIndexingStatus.PENDING.value,
+                        ConnectionIndexingStatus.RUNNING.value,
+                    ):
+                        cancel_event.set()
+                        raise IndexingCancelled()
 
                 # Progress state shared across the runner loop and worker
                 # thread (where the client's `get_schemas` runs). Reads/writes
@@ -916,6 +1070,9 @@ class ConnectionIndexingService:
                                 nouns=(noun_sing, noun_plural),
                                 force_refresh=bool((row.stats_json or {}).get("force_schema_refresh")),
                                 secrets=run_secrets,
+                                unit_sink=unit_sink,
+                                before_publish=_confirm_still_wanted,
+                                run_state=run_state,
                             ),
                             _DISCOVERY_TIMEOUT_SECONDS,
                             "Catalog sync",
@@ -1038,6 +1195,8 @@ class ConnectionIndexingService:
                             # it alive until finalize only raises peak memory.
                             keep_fresh_tables=False,
                             diagnostics_hook=_diagnostics,
+                            unit_sink=unit_sink,
+                            before_publish=_confirm_still_wanted,
                             **({"defer_file_conversion": True} if connection.type == "network_dir" else {}),
                         )
                     items = await _with_stage_timeout(
@@ -1051,6 +1210,13 @@ class ConnectionIndexingService:
                     await self._finalize_cancelled(_new_session, indexing_id, _append_event, _state_snapshot)
                     return
                 except Exception as exc:  # pragma: no cover — surface via row
+                    if cancel_event.is_set() and not isinstance(exc, IndexingStageTimeout):
+                        # Stopped: whatever the client raised on the way out
+                        # (a wrapped cancel, a closed connection) is the stop,
+                        # not a failure of the crawl.
+                        await _flush(force=True)
+                        await self._finalize_cancelled(_new_session, indexing_id, _append_event, _state_snapshot)
+                        return
                     if isinstance(exc, IndexingStageTimeout):
                         # The worker thread cannot be killed; this makes its
                         # next progress checkpoint raise so it stops working.
@@ -1211,6 +1377,7 @@ class ConnectionIndexingService:
                 if unreadable:
                     stats_json["unreadable_datasets"] = unreadable
                     stats_json["unreadable_dataset_count"] = len(unreadable)
+                stats_json.update(self._resume_stats(run_state))
                 # Full-text index tier: what the index now holds (files by
                 # status, sections) and what this run wrote / reused / pruned.
                 fulltext_stats = getattr(svc, "last_fulltext_stats", None)
@@ -1220,6 +1387,8 @@ class ConnectionIndexingService:
                 # Ensure progress_done == progress_total so the UI settles at 100%.
                 if fresh.progress_total and fresh.progress_done < fresh.progress_total:
                     fresh.progress_done = fresh.progress_total
+                # Published: the staged units have served their purpose.
+                await indexing_units.delete_units(db, indexing_id)
                 await db.commit()
 
                 item_label = noun_sing if item_count == 1 else noun_plural
@@ -1289,6 +1458,7 @@ class ConnectionIndexingService:
             except Exception:
                 pass
         finally:
+            await self._settle_units(_new_session, indexing_id, run_state)
             _clear_cancel_event(indexing_id)
             # Telemetry: schema/catalog sync finished, covers every completion
             # branch above via this single finally. Runs before engine.dispose()
@@ -1337,6 +1507,9 @@ class ConnectionIndexingService:
         nouns: tuple,
         force_refresh: bool = False,
         secrets: list | None = None,
+        unit_sink=None,
+        before_publish=None,
+        run_state: dict | None = None,
     ) -> None:
         """Build ONE user's catalog for this connection, in the background.
 
@@ -1385,6 +1558,8 @@ class ConnectionIndexingService:
                 tables, synced = await ds_service.refresh_user_connection_catalog(
                     per_db, conn, user, progress_callback=progress_cb,
                     force_refresh=force_refresh,
+                    unit_sink=unit_sink,
+                    before_publish=before_publish,
                 )
                 unreadable = ds_service.last_discovery_diagnostics
                 item_count = len(tables)
@@ -1392,6 +1567,12 @@ class ConnectionIndexingService:
             await self._finalize_cancelled(new_session, indexing_id, append_event, state_snapshot)
             return
         except Exception as exc:
+            with _cancel_lock:
+                stop_event = _cancel_events.get(str(indexing_id))
+            if stop_event is not None and stop_event.is_set():
+                # Stopped: the error is how the client unwound, not a failure.
+                await self._finalize_cancelled(new_session, indexing_id, append_event, state_snapshot)
+                return
             logger.exception(
                 "indexing.user_catalog.failed",
                 extra={"indexing_id": indexing_id, "user_id": user_id},
@@ -1430,8 +1611,10 @@ class ConnectionIndexingService:
             if unreadable:
                 fresh.stats_json["unreadable_datasets"] = unreadable
                 fresh.stats_json["unreadable_dataset_count"] = len(unreadable)
+            fresh.stats_json.update(self._resume_stats(run_state or {}))
             if fresh.progress_total and fresh.progress_done < fresh.progress_total:
                 fresh.progress_done = fresh.progress_total
+            await indexing_units.delete_units(fin_db, indexing_id)
             await fin_db.commit()
 
         if unreadable:
@@ -1457,6 +1640,47 @@ class ConnectionIndexingService:
             },
         )
 
+    @staticmethod
+    def _resume_stats(run_state: dict) -> dict:
+        sink = run_state.get("sink")
+        out: dict = {}
+        if run_state.get("resumed_from"):
+            out["resumed_from"] = run_state["resumed_from"]
+            out["attempt"] = run_state.get("attempt") or 2
+        if sink is not None and sink.reused:
+            out["units_reused"] = sink.reused
+        return out
+
+    async def _settle_units(self, new_session, indexing_id: str, run_state: dict) -> None:
+        """On any exit: commit units the worker queued, and on an interrupted
+        run record how many are kept, so the UI can say the next run continues
+        from there. Best-effort: never changes the run's outcome."""
+        sink = run_state.get("sink")
+        if sink is None:
+            return
+        try:
+            await sink.aflush()
+            async with new_session() as db:
+                fresh = await db.get(ConnectionIndexing, indexing_id)
+                if fresh is None or fresh.status not in (
+                    ConnectionIndexingStatus.FAILED.value,
+                    ConnectionIndexingStatus.CANCELLED.value,
+                ):
+                    return
+                saved = await indexing_units.count_units(db, indexing_id)
+                stats = dict(fresh.stats_json or {})
+                stats["units_saved"] = saved
+                stats.update(self._resume_stats(run_state))
+                fresh.stats_json = stats
+                await db.commit()
+            if saved:
+                logger.info(
+                    "indexing.units.kept",
+                    extra={"indexing_id": indexing_id, "units": saved},
+                )
+        except Exception:
+            logger.debug("indexing.units.settle_failed", exc_info=True)
+
     async def _finalize_cancelled(
         self,
         new_session,
@@ -1473,7 +1697,13 @@ class ConnectionIndexingService:
                 fresh = await db.get(ConnectionIndexing, indexing_id)
                 if fresh is None:
                     return
-                already_cancelled = fresh.status == ConnectionIndexingStatus.CANCELLED.value
+                if fresh.status in (
+                    ConnectionIndexingStatus.FAILED.value,
+                    ConnectionIndexingStatus.COMPLETED.value,
+                ):
+                    # Reaped (failed) or already finished elsewhere: the stop
+                    # this run saw came from that, not from a user.
+                    return
                 fresh.status = ConnectionIndexingStatus.CANCELLED.value
                 if fresh.finished_at is None:
                     fresh.finished_at = datetime.utcnow()
