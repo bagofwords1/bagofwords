@@ -124,9 +124,11 @@ when the connection offers them.
 
 ## Phase 2 — frontend
 
-None needed. The actions render as rows in the existing Tools tab
-(`ConnectionToolsPanel.vue`), under "Read", with their descriptions, toggles,
-policies and missing-permission badges.
+The actions render as rows in the existing Tools tab (`ConnectionToolsPanel.vue`)
+with their descriptions, toggles, policies and missing-permission badges. One
+change: on a built-in connector, the opt-in read group is headed "Read, off
+until turned on", so it isn't confused with the always-on reads listed above
+it.
 
 ## Testing
 

@@ -18,12 +18,23 @@ and copies or indexes nothing. Design: `docs/design/teams-meeting-transcripts.md
 | An action can start off whatever its effect (`default_enabled`), and can ask not to be kept as a report file (`keep_copy`) | `backend/app/data_sources/clients/connector_actions.py`, `ConnectionService.sync_native_actions` |
 | `keep_copy=False` results reach the agent but are not saved with the report | `backend/app/ai/tools/implementations/execute_mcp.py` |
 | Planner: transcripts are not in chat search | `backend/app/ai/context/sections/tables_schema_section.py` |
+| Tools tab: the opt-in read group gets its own heading | `frontend/components/datasources/ConnectionToolsPanel.vue`, `locales/{en,es,he}.json` |
 
-No frontend change. The two actions appear as rows in the connection's
-**Tools** tab under "Read". When an admin turns one on, the three permissions
-are added to the next Microsoft sign-in (`config.action_scopes`). The tab's
-existing missing-permissions warning and **Grant access** button then cover
-users whose token predates the change.
+The two actions appear as rows in the connection's **Tools** tab. When an
+admin turns one on, the three permissions are added to the next Microsoft
+sign-in (`config.action_scopes`). The tab's existing missing-permissions
+warning and **Grant access** button then cover users whose token predates the
+change.
+
+The one frontend change: these are the first opt-in *read* actions, so the
+Tools tab showed two sections both titled "Read" (the always-on chat reads,
+then these). On a built-in connector the opt-in group is now titled
+"Read, off until turned on" and says it needs extra permissions
+(`ConnectionToolsPanel.vue`, `connectionTools.optInRead` in en/es/he).
+Screenshots are in `media/pr/claude-quirky-dijkstra-dx8536/`:
+- `tools-tab-before.png`
+- `tools-tab-after.png`
+- `tools-tab-after-he.png` (Hebrew, right to left)
 
 Permissions (delegated, admin consent): `Calendars.Read`,
 `OnlineMeetings.Read`, `OnlineMeetingTranscript.Read.All`.
@@ -110,6 +121,20 @@ FAILED tests/unit/test_teams_meetings.py::test_a_transcript_reads_as_clean_speak
 ```
 
 Restored: `34 passed`.
+
+## Loop A' — running stack (fake tenant)
+
+`tools/agent/boot_stack.sh --dev`, `seed_org.py`, then a Teams connection made
+through `POST /api/connections`. `GET /api/connections/{id}/tools` lists:
+
+```
+[('list_meetings', 'read', False, 'allow'), ('post_message', 'external', False, 'ask'),
+ ('read_meeting_transcript', 'read', False, 'allow'), ('send_chat_message', 'external', False, 'ask')]
+```
+
+The Tools tab renders both transcript actions, off, with their descriptions
+(screenshots above). There's no LLM key in this sandbox, so no live-model run;
+the scripted-planner e2e test covers the agent path.
 
 ## Loop B — live tenant (NOT run: no Microsoft tenant in the sandbox)
 
