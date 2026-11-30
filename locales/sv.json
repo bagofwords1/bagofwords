@@ -2784,6 +2784,11 @@
     "toastFailed": "Det gick inte att spara"
   },
   "settings": {
+    "storedReportHold": {
+      "title": "Åtkomstregler",
+      "label": "Dölj sparade rapporter",
+      "description": "Döljer alla sparade rapporter, ögonblicksbilder av instrumentpaneler och frågeresultat i den här arbetsytan för alla, även administratörer. Live-frågor följer alltid åtkomstreglerna; aktivera bara om sparade resultat aldrig får visas."
+    },
     "title": "Inställningar",
     "subtitle": "Hantera arbetsytans identitet och inställningar",
     "general": "Allmänt",

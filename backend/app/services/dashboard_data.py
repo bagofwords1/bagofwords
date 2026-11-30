@@ -127,8 +127,13 @@ async def release_creator_result_holds_owner_slice(db, row, release: ArtifactRel
 
 
 async def release_has_company_policy(db, release):
-    from app.services.viewer_data_policy import org_has_company_policy
-    return await org_has_company_policy(db, release.organization_id)
+    """A published copy is withheld when the workspace hides saved content, or
+    when the release reads a connection with live access rules: its stored rows
+    were taken under the publisher's access, not the reader's."""
+    from app.services.viewer_data_policy import has_company_policy, org_has_company_policy
+    if await org_has_company_policy(db, release.organization_id):
+        return True
+    return await has_company_policy(db, await release_data_source_ids(db, release.id))
 
 
 async def resolve_release_step(db, step: Step, artifact: Artifact, release: ArtifactRelease,
