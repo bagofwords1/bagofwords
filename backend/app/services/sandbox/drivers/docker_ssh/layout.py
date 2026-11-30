@@ -81,21 +81,26 @@ def workspace_mount(sandbox_id: str) -> str:
     return f"{WORKSPACES}/{sandbox_id}"
 
 
-def _version() -> str:
-    from app.settings.config import settings
+# The images BoW runs on a sandbox host. They are not tied to the BoW version:
+# a server keeps one name across upgrades, and Bootstrap or Test (which pull)
+# is what brings a newer build to it. Each BOW_SANDBOX_*_IMAGE variable replaces
+# the whole reference, for a mirror, a private registry or a pinned build.
+IMAGE_TAG = "latest"
 
-    return str(getattr(settings, "PROJECT_VERSION", "") or "latest").lstrip("v")
+
+def _image(variable: str, name: str) -> str:
+    return os.getenv(variable, "").strip() or f"bagofwords/{name}:{IMAGE_TAG}"
 
 
 def caddy_image() -> str:
-    """The BoW Caddy image (router and egress proxy). Published with each release."""
-    return os.getenv("BOW_SANDBOX_CADDY_IMAGE", "").strip() or f"bagofwords/sandbox-caddy:{_version()}"
+    """The BoW Caddy image (router and egress proxy)."""
+    return _image("BOW_SANDBOX_CADDY_IMAGE", "sandbox-caddy")
 
 
 def firewall_image() -> str:
-    return os.getenv("BOW_SANDBOX_FIREWALL_IMAGE", "").strip() or f"bagofwords/sandbox-firewall:{_version()}"
+    return _image("BOW_SANDBOX_FIREWALL_IMAGE", "sandbox-firewall")
 
 
 def tools_image() -> str:
     """Carries the sandboxd binary at the pinned upstream commit."""
-    return os.getenv("BOW_SANDBOX_TOOLS_IMAGE", "").strip() or f"bagofwords/sandbox-tools:{_version()}"
+    return _image("BOW_SANDBOX_TOOLS_IMAGE", "sandbox-tools")
