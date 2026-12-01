@@ -48,6 +48,9 @@ class DiscoveredModel:
     supports_vision: Optional[bool] = None
     supports_reasoning: Optional[bool] = None
     supported_reasoning_efforts: Optional[tuple[str, ...]] = None
+    # ``/model/info`` listed this model's deployments, so a None
+    # ``underlying_model`` means they disagree, not that nobody said.
+    underlying_known: bool = False
 
 
 @dataclass(frozen=True)
@@ -191,7 +194,8 @@ def parse_models_list(payload: object) -> list[DiscoveredModel]:
 
 
 def with_underlying(models: list[DiscoveredModel], underlying: dict[str, Optional[str]]) -> list[DiscoveredModel]:
-    return [replace(m, underlying_model=underlying.get(m.model_id)) for m in models]
+    return [replace(m, underlying_model=underlying.get(m.model_id), underlying_known=m.model_id in underlying)
+            for m in models]
 
 
 def proxy_root(base_url: str) -> str:

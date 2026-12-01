@@ -4228,6 +4228,7 @@
         "empty": "Il proxy non elenca modelli di chat per questa chiave.",
         "defaultKept": "Questo è un modello predefinito. Scegli un altro predefinito prima di rimuoverlo.",
         "keptDefaults": "Non rimossi perché sono modelli predefiniti: {models}",
+        "syncFailedAfterSave": "Provider salvato, ma i suoi modelli non sono stati sincronizzati con il proxy",
         "loading": "Caricamento dei modelli…",
         "baseUrlHint": "L'indirizzo del tuo proxy LiteLLM. I suoi modelli vengono letti dal proxy.",
         "autoSync": {

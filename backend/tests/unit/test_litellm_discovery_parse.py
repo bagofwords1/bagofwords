@@ -121,6 +121,15 @@ def test_nothing_but_the_model_name_leaves_litellm_params():
     assert {m.model_id: m.underlying_model for m in merged}["sonnet-5-5"] == "bedrock/us.anthropic.claude-sonnet-5-5-v1:0"
 
 
+def test_disagreeing_deployments_are_known_and_an_unlisted_model_is_not():
+    merged = {m.model_id: m for m in with_underlying(
+        parse_model_group_info({"data": [{"model_group": g, "mode": "chat"} for g in ("mixed", "solo", "unlisted")]}),
+        parse_underlying_models(MODEL_INFO))}
+    assert (merged["mixed"].underlying_model, merged["mixed"].underlying_known) == (None, True)
+    assert (merged["solo"].underlying_model, merged["solo"].underlying_known) == ("openai/gpt-5.5", True)
+    assert (merged["unlisted"].underlying_model, merged["unlisted"].underlying_known) == (None, False)
+
+
 def test_models_list_gives_ids_only():
     rows = parse_models_list({"object": "list", "data": [{"id": "b", "object": "model"}, {"id": "a"}, {"object": "model"}]})
     assert [m.model_id for m in rows] == ["a", "b"]

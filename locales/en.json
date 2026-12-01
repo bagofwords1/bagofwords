@@ -4948,6 +4948,7 @@
         "empty": "The proxy lists no chat models for this key.",
         "defaultKept": "This is a default model. Choose another default before removing it.",
         "keptDefaults": "Not removed because they are default models: {models}",
+        "syncFailedAfterSave": "Provider saved, but its models were not synced with the proxy",
         "loading": "Loading models…",
         "baseUrlHint": "The address of your LiteLLM proxy. Its models are read from the proxy.",
         "autoSync": {

@@ -133,6 +133,8 @@ const props = defineProps<{
 const emit = defineEmits<{
     'update:selection': [selection: { add: string[]; remove: string[] }]
     loaded: [result: { source: string; count: number }]
+    // The list is gone (a failed load, another provider): nothing to sync.
+    unloaded: []
 }>()
 
 const { t } = useI18n()
@@ -234,6 +236,7 @@ function reset() {
     search.value = ''
     ticked.value = new Set()
     removed.value = new Set()
+    emit('unloaded')
 }
 
 async function load() {
