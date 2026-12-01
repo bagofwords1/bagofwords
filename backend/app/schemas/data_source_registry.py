@@ -798,6 +798,7 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
         # IBM publishes no ibm_db build for Linux ARM64; hide the connector
         # where the driver is missing instead of failing at connect.
         requires_module="ibm_db",
+        requires_license="enterprise",
     ),
     "ibmi": DataSourceRegistryEntry(
         type="ibmi",
@@ -808,6 +809,7 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
             "userpass": AuthVariant(title="User profile / Password", schema=IbmiCredentials, scopes=["system", "user"])
         }),
         client_path="app.data_sources.clients.ibmi_client.IbmiClient",
+        requires_license="enterprise",
     ),
     "sap_hana": DataSourceRegistryEntry(
         type="sap_hana",

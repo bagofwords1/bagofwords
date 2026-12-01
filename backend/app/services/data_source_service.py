@@ -4078,6 +4078,50 @@ class DataSourceService:
             raise HTTPException(status_code=500, detail=f"Error getting data source schema: {redact_error(e)}")
     
     async def get_data_source_schema(self, db: AsyncSession, data_source_id: str, include_inactive: bool = False, organization: Organization = None, current_user: User = None, with_stats: bool = False):
+        tables = await self._get_data_source_schema_unfiltered(
+            db, data_source_id, include_inactive=include_inactive, organization=organization,
+            current_user=current_user, with_stats=with_stats)
+        return await self._reader_catalog(db, organization, current_user, tables)
+
+    async def _reader_catalog(self, db, organization, current_user, tables, *, for_ui: bool = True):
+        """Narrow a catalog to the reader's view on connections with live access
+        rules, and keep server file paths out of what members see. Connection
+        managers get the full catalog: they configure agents and rules from it."""
+        from app.services.access_rule_views import can_manage_catalog, reader_view
+
+        if organization is None or tables is None:
+            return tables
+        if for_ui and await can_manage_catalog(db, organization.id, current_user):
+            return tables
+        view = await reader_view(db, organization.id, current_user)
+
+        def get(t, key):
+            return t.get(key) if isinstance(t, dict) else getattr(t, key, None)
+
+        def put(t, key, value):
+            if isinstance(t, dict):
+                t[key] = value
+            else:
+                try:
+                    setattr(t, key, value)
+                except Exception:
+                    pass
+
+        out = []
+        for t in tables:
+            meta = get(t, "metadata_json")
+            if isinstance(meta, dict) and "database" in meta:
+                put(t, "metadata_json", {k: v for k, v in meta.items() if k != "database"})
+            cid = get(t, "connection_id")
+            if view.active and cid is not None and view.is_protected(cid):
+                columns = view.keep(cid, get(t, "name") or "", list(get(t, "columns") or []))
+                if columns is None:
+                    continue
+                put(t, "columns", columns)
+            out.append(t)
+        return out
+
+    async def _get_data_source_schema_unfiltered(self, db: AsyncSession, data_source_id: str, include_inactive: bool = False, organization: Organization = None, current_user: User = None, with_stats: bool = False):
         result = await db.execute(
             select(DataSource)
             .options(selectinload(DataSource.connections))
@@ -4581,7 +4625,15 @@ class DataSourceService:
         predicate = or_(*branches) if branches else sa_false()
         return lambda q: q.where(predicate)
 
-    async def get_data_source_schema_paginated(
+    async def get_data_source_schema_paginated(self, db: AsyncSession, data_source_id: str, organization: Organization,
+                                               *args, **kwargs):
+        response = await self._get_data_source_schema_paginated_unfiltered(db, data_source_id, organization, *args, **kwargs)
+        tables = getattr(response, "tables", None)
+        if tables:
+            response.tables = await self._reader_catalog(db, organization, kwargs.get("current_user"), list(tables))
+        return response
+
+    async def _get_data_source_schema_paginated_unfiltered(
         self,
         db: AsyncSession,
         data_source_id: str,
@@ -7158,9 +7210,16 @@ class DataSourceService:
         """
         from app.ai.prompt_formatters import TableFormatter
 
-        if getattr(organization, "withhold_unverified_company_content", False) is True:
-            tables = await self.get_data_source_schema(db, str(data_source.id), organization=organization,
-                                                      current_user=current_user)
+        from app.services.access_rule_views import reader_view
+        protected = False
+        if organization is not None:
+            view = await reader_view(db, organization.id, current_user)
+            protected = any(view.is_protected(c.id) for c in (getattr(data_source, "connections", None) or []))
+        if protected or getattr(organization, "withhold_unverified_company_content", False) is True:
+            # The agent always works as the reader, managers included.
+            tables = await self._get_data_source_schema_unfiltered(db, str(data_source.id), organization=organization,
+                                                                   current_user=current_user)
+            tables = await self._reader_catalog(db, organization, current_user, tables, for_ui=False)
             return TableFormatter(tables).table_str
 
         delegated = [

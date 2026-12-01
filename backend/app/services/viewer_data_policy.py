@@ -865,3 +865,28 @@ async def report_snapshot_withheld(
     return await snapshot_withheld_for_viewers(
         db, report_id, row[0], fallback_org_id=row[1], code=code
     )
+
+
+async def report_reads_access_rules(db, report_id) -> bool:
+    """Whether a report's agents read a connection with live access rules.
+
+    Such a conversation's answers and result rows were computed for its author.
+    Another person opening it would see rows the rules may hide from them, so
+    sharing it is refused and only the author can open it (see report_service).
+    """
+    from app.models.domain_connection import domain_connection
+    from app.models.report_data_source_association import report_data_source_association
+
+    if not report_id:
+        return False
+    stmt = (
+        select(Connection.id)
+        .join(domain_connection, domain_connection.c.connection_id == Connection.id)
+        .join(report_data_source_association,
+              report_data_source_association.c.data_source_id == domain_connection.c.data_source_id)
+        .where(report_data_source_association.c.report_id == str(report_id),
+               Connection.active_company_policy.is_not(None),
+               Connection.deleted_at.is_(None))
+        .limit(1)
+    )
+    return (await db.scalar(stmt)) is not None

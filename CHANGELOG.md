@@ -4,6 +4,13 @@
 - Added LiteLLM as an LLM provider: pick from the models your proxy serves, each with its context window, price and reasoning effort (#1979)
 - Added automatic sync for LiteLLM providers (#1979) — "Sync automatically" on the provider, with optional adding of new models and removing of models that left the proxy
 - Fixed the effort picker offering levels on a Custom (OpenAI-compatible) provider for models that never received them (#1979)
+- Added OpenAPI / Swagger import to the Custom API connector: paste, upload or link a spec and pick the operations to add as tools (#1988)
+- Changed the IBM Db2 and IBM i connectors to Enterprise-only (#1985)
+- Changed agent sandboxes to always use the `latest` sandbox images, so a BoW upgrade no longer needs new image tags (#1983)
+- Fixed access rules refusing ordinary analytics SQL such as ROUND, CASE, LIKE, date grouping and window functions, with an exact reason for every refusal (#1986)
+- Fixed access rules returning no rows for members whose email has capital letters (#1986)
+- Fixed members seeing tables and columns hidden by access rules in the catalog (#1986)
+- Fixed sharing of conversations over access-ruled data exposing the author's rows; such shares are now refused (#1986)
 
 ## Version 0.0.642 (November 30, 2026)
 - Fixed every saved report returning "Stored report unavailable" after access rules were published on any connection; access rules now apply to new runs, and affected workspaces open again on update (#1980)
