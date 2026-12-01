@@ -76,6 +76,7 @@ from typing import Optional, Union
 
 import regex
 
+from app.ai.code_execution import text_rules
 from app.ai.code_execution.client_profiles import _CLIENT_TABLE, guard_profile
 
 logger = logging.getLogger(__name__)
@@ -601,28 +602,30 @@ def _check_nonparsing(sql: str, engine: Optional[str]) -> None:
     if _NUL in sql:
         raise ReadOnlyViolation("The query holds a NUL character, after which the source would not read it. Remove it.")
     if _OTHER_LINE_BREAK.search(sql):
-        raise ReadOnlyViolation(
+        text_rules.apply(text_rules.OTHER_LINE_BREAK, ReadOnlyViolation(
             "The query has a line break other than a newline (a lone carriage return, a vertical tab, a form feed "
             "or a Unicode line separator), which this source may end a comment at. Use plain newlines."
-        )
+        ))
     for kind, start, end in _standard_spans(sql):
         if kind == "comment" and sql.startswith("/*", start) and "/*" in sql[start + 2:end]:
-            raise _comment_inside_comment()
+            text_rules.apply(text_rules.COMMENT_INSIDE_COMMENT, _comment_inside_comment())
+            break
     # `//` is looked for outside strings with comments kept as written: the
     # engine's comment rules, not these readings', decide where it opens one.
     if engine in _NONPARSING_SLASH_COMMENTS and any(
             "//" in text for _reading, text in _nonparsing_readings(sql, engine, keep_comments=True)):
-        raise ReadOnlyViolation(
+        text_rules.apply(text_rules.DOUBLE_SLASH_COMMENT, ReadOnlyViolation(
             "The query has '//' outside a string, which this source reads as the start of a comment. "
             "Remove it, or write the division with a space between the slashes."
-        )
+        ))
     readings = _nonparsing_readings(sql, engine)
     for _reading, code_only in readings:
         if engine in _NONPARSING_DOLLAR_QUOTES and _opens_dollar_quote(code_only):
-            raise ReadOnlyViolation(
+            text_rules.apply(text_rules.DOLLAR_QUOTE, ReadOnlyViolation(
                 "The query has a dollar-quoted string ($$...$$), which the query checks do not read. "
                 "Write a standard string, doubling each quote inside it ('it''s')."
-            )
+            ))
+            break
     for reading, code_only in readings:
         try:
             check_unparsed(code_only, read_verbs=_NONPARSING_READ_VERBS,
@@ -651,7 +654,15 @@ def ensure_read_only(client, query) -> Union[str, dict]:
     is checked at the one place every search is dispatched (`_run_search`).
     Any other non-`str` statement to a guarded client is refused.
     A client the guard does not know gets its input back unchanged.
+
+    The per-engine text rules refuse or only log as `text_rules` says for
+    `client`; everything else here always refuses.
     """
+    with text_rules.text_rules_for(client):
+        return _ensure_read_only(client, query)
+
+
+def _ensure_read_only(client, query) -> str | dict:
     profile = guard_profile(client)
     if profile is None:
         return query
@@ -1762,14 +1773,14 @@ def check_engine_reading(sql: str, dialect: str, *, unknown_lexer: bool = False)
             "query. Remove it."
         )
     if unknown_lexer and "\\" in sql:
-        raise ReadOnlyViolation(
+        text_rules.apply(text_rules.UNKNOWN_LEXER_BACKSLASH, ReadOnlyViolation(
             "The query holds a backslash, which this source may read as an escape where the query checks do not, "
             "or the other way round. Remove it, or match the character with a wildcard."
-        )
+        ))
     if dialect == "athena":
-        _refuse_athena_backslash(sql)
+        text_rules.check(text_rules.ATHENA_BACKSLASH, _refuse_athena_backslash, sql)
     elif dialect == "oracle":
-        _refuse_alternative_quotes(sql)
+        text_rules.check(text_rules.ORACLE_ALTERNATIVE_QUOTES, _refuse_alternative_quotes, sql)
     from sqlglot.dialects.dialect import Dialect
 
     try:
@@ -1785,84 +1796,89 @@ def check_engine_reading(sql: str, dialect: str, *, unknown_lexer: bool = False)
     code = [t for t in tokens if t.start not in literal_starts]
     masked = _masked(sql, literal)
     if "{#" in masked:
-        raise ReadOnlyViolation("The query has '{#', which some readers take as the start of a comment. Remove it.")
+        text_rules.apply(text_rules.BRACE_HASH_COMMENT, ReadOnlyViolation(
+            "The query has '{#', which some readers take as the start of a comment. Remove it."))
     if _OTHER_LINE_BREAK.search(masked):
-        raise ReadOnlyViolation(
+        text_rules.apply(text_rules.OTHER_LINE_BREAK, ReadOnlyViolation(
             "The query has a line break other than a newline (a lone carriage return, a vertical tab, a form feed "
             "or a Unicode line separator) outside a string, which readers end comments at differently. "
             "Use plain newlines."
-        )
+        ))
     if dialect == "clickhouse" and _CLICKHOUSE_CURLY_QUOTES.search(masked):
-        raise ReadOnlyViolation(
+        text_rules.apply(text_rules.CLICKHOUSE_CURLY_QUOTES, ReadOnlyViolation(
             "The query has a curly quote outside a string or a quoted name, which ClickHouse reads as a quote "
             "where the query checks read part of a name. Use straight quotes: '...' for a string, \"...\" for a name."
-        )
+        ))
     spaces = _ENGINE_SPACES.get(dialect, frozenset())
     for space in _NON_ASCII_SPACE.finditer(masked):
         if space.group() not in spaces:
-            raise ReadOnlyViolation(
+            text_rules.apply(text_rules.NON_ASCII_SPACE, ReadOnlyViolation(
                 f"The query has a space outside ASCII (U+{ord(space.group()):04X}) outside a string or a quoted "
                 "name, which this source may read as part of a name. Use a plain space."
-            )
+            ))
+            break
     # Spaces the engine reads that sqlglot reads as name characters (the
     # zero-width ones DuckDB reads as whitespace).
     for space in sorted(spaces - _NON_ASCII_SPACES):
         if space in masked:
-            raise ReadOnlyViolation(
+            text_rules.apply(text_rules.INVISIBLE_SPACE, ReadOnlyViolation(
                 f"The query has an invisible space (U+{ord(space):04X}) outside a string or a quoted name, which "
                 "this source reads as a space where the query checks read part of a name. Remove it."
-            )
-    _check_names_outside_ascii(masked, code, spaces)
+            ))
+            break
+    text_rules.check(text_rules.NAMES_OUTSIDE_ASCII, _check_names_outside_ascii, masked, code, spaces)
     comments = _gap_comments(sql, tokens, reader.tokenizer_class)
     if dialect == "mysql":
-        _check_mysql_comments(sql, tokens, comments)
-        _check_mysql_escaped_quotes(sql, tokens)
-        _check_mysql_brackets(masked, comments)
+        text_rules.check(text_rules.MYSQL_COMMENTS, _check_mysql_comments, sql, tokens, comments)
+        text_rules.check(text_rules.MYSQL_ESCAPED_QUOTES, _check_mysql_escaped_quotes, sql, tokens)
+        text_rules.check(text_rules.MYSQL_BRACKETS, _check_mysql_brackets, masked, comments)
     if dialect in _UNNESTED_COMMENT_DIALECTS:
         if any(mark == "/*" and "/*" in sql[start + 2:end] for mark, start, end in comments):
-            raise _comment_inside_comment()
+            text_rules.apply(text_rules.COMMENT_INSIDE_COMMENT, _comment_inside_comment())
     code_starts = [t.start for t in code]
     # Calcite's lexer (Druid, Dremio) reads `//` as a line comment. sqlglot's
     # Druid reads it as code; for Dremio, whose lexer is not pinned, it is
     # refused anywhere outside a string or a quoted name.
     if (dialect == "druid" and any(_in_token(code, code_starts, m.start()) for m in re.finditer("//", masked))
             or dialect == "dremio" and "//" in masked):
-        raise ReadOnlyViolation(
+        text_rules.apply(text_rules.DOUBLE_SLASH_COMMENT, ReadOnlyViolation(
             f"The query has '//' outside a string, which {'Druid' if dialect == 'druid' else 'Dremio'} reads as "
             "the start of a comment. Remove it, or write the division with a space between the slashes."
-        )
+        ))
     # Hive releases differ on block comments; Impala and Spark read them.
     if dialect == "hive" and re.search(r"/\*|\*/", masked):
-        raise ReadOnlyViolation(
+        text_rules.apply(text_rules.HIVE_BLOCK_COMMENT, ReadOnlyViolation(
             "The query has a /* */ comment, which some Hive releases do not read as a comment. Remove it, "
             "or use a -- comment."
-        )
+        ))
     if dialect == "bigquery":
         if any(t.token_type.name == "IDENTIFIER" and sql[t.start] == "`" and "\\" in sql[t.start:t.end + 1]
                for t in tokens):
-            raise ReadOnlyViolation(
+            text_rules.apply(text_rules.BIGQUERY_BACKTICK_BACKSLASH, ReadOnlyViolation(
                 "A backtick-quoted name holds a backslash, which BigQuery reads as an escape. Remove it."
-            )
+            ))
     if dialect == "clickhouse":
         if any(t.token_type.name == "IDENTIFIER" and sql[t.start] in ("`", "\"") and "\\" in sql[t.start:t.end + 1]
                for t in tokens):
-            raise ReadOnlyViolation(
+            text_rules.apply(text_rules.CLICKHOUSE_QUOTED_NAME_BACKSLASH, ReadOnlyViolation(
                 "A quoted name holds a backslash, which ClickHouse reads as an escape (so the name it reads is "
                 "not the one written). Remove it."
-            )
+            ))
     if dialect in ("spark", "databricks"):
         if any(mark == "--" and end < len(sql) and sql[end - 1] == "\\" for mark, start, end in comments):
-            raise ReadOnlyViolation(
+            text_rules.apply(text_rules.SPARK_COMMENT_BACKSLASH, ReadOnlyViolation(
                 "A -- comment ends in a backslash, which Spark reads as continuing the comment on the next line. "
                 "Remove the backslash."
-            )
+            ))
     if dialect in ("tsql", "fabric"):
-        _check_glued_constants(sql, code)
-        _check_currency_signs(sql, masked, code, code_starts)
-    if dialect == "mysql" or unknown_lexer:
-        _check_digit_led_names(sql, tokens, every=unknown_lexer)
+        text_rules.check(text_rules.TSQL_GLUED_CONSTANTS, _check_glued_constants, sql, code)
+        text_rules.check(text_rules.TSQL_CURRENCY_SIGNS, _check_currency_signs, sql, masked, code, code_starts)
+    if dialect == "mysql" and not unknown_lexer:
+        text_rules.check(text_rules.MYSQL_DIGIT_LED_NAMES, _check_digit_led_names, sql, tokens, every=False)
+    elif unknown_lexer:
+        text_rules.check(text_rules.UNKNOWN_LEXER_DIGIT_LED_NAMES, _check_digit_led_names, sql, tokens, every=True)
     elif dialect == "clickhouse":
-        _check_numbers_after_a_lone_dot(sql, tokens)
+        text_rules.check(text_rules.CLICKHOUSE_NUMBER_AFTER_A_LONE_DOT, _check_numbers_after_a_lone_dot, sql, tokens)
     if dialect == "duckdb":
         _check_dollar_tags(sql, masked, tokens)
         _check_e_strings(sql, tokens)

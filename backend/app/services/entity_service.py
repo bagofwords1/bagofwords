@@ -83,6 +83,11 @@ class CallerTransactionLost(AppError):
 
     # Regenerating or re-running the code cannot bring the writes back.
     terminal_execution_error = True
+    # Nor can any other tool call of this run: the tool runner ends the run
+    # on this error alone. (`terminal_execution_error` by itself only ends
+    # one code attempt; the planner carries on after a refused table or a
+    # busy connection.)
+    ends_agent_run = True
 
     def __init__(self) -> None:
         super().__init__(ErrorCode.INTERNAL, "The run's result could not be saved.", status_code=500)

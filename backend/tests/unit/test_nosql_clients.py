@@ -273,10 +273,75 @@ def test_a_type_whose_client_cannot_be_resolved_is_not_offered_custom_tables(mon
         assert not service.is_accelerable_type("postgresql")
     logged = [r.getMessage() for r in caplog.records if r.name == service.__name__]
     assert logged and all("RuntimeError" in m and "detail-not-for-logs" not in m for m in logged), logged
-    # Remembered for the life of the process: the type stays refused (fails
-    # closed) even once the client resolves, until a restart.
+    # Remembered for a while: the type stays refused (fails closed) even
+    # once the client resolves, until the lookup is tried again.
     monkeypatch.setattr(data_source_registry, "resolve_client_class", real)
     assert not service.is_accelerable_type("postgresql")
+
+
+def _clickhouse_driver_missing(patch):
+    """The ClickHouse driver cannot be imported, as on a host where its
+    package is broken or absent, and the client that imports it has not
+    been loaded yet. Undone with `patch`."""
+    import sys
+
+    patch.setitem(sys.modules, "clickhouse_connect", None)  # `import clickhouse_connect` raises ImportError
+    patch.delitem(sys.modules, "app.data_sources.clients.clickhouse_client", raising=False)
+
+
+def _custom_tables_service(monkeypatch, now):
+    """The service with nothing remembered about any connection type, on a
+    clock the test moves (`now[0]`, the service's monotonic clock)."""
+    from app.services import custom_query_service as service
+
+    # The answers are kept for the life of the process and there is no call
+    # that forgets them, so each test starts from an empty store.
+    monkeypatch.setattr(service, "_UNCHECKED", {})
+    monkeypatch.setattr(service, "_monotonic", lambda: now[0], raising=False)
+    return service
+
+
+def test_a_client_that_could_not_be_loaded_is_tried_again_after_a_while_and_a_good_answer_is_kept(monkeypatch):
+    """One failed load of a client (its driver's import failing once) must
+    not turn custom tables off for the connection type until a restart."""
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+
+    now = [1000.0]
+    service = _custom_tables_service(monkeypatch, now)
+    connection = SimpleNamespace(type="clickhouse", auth_policy="system_only")
+
+    with monkeypatch.context() as broken:
+        _clickhouse_driver_missing(broken)
+        assert not service.is_accelerable_type("clickhouse")
+        with pytest.raises(HTTPException) as refused:
+            service.CustomQueryService.ensure_accelerable(connection)
+        assert "could not be loaded" in str(refused.value.detail)
+    # The driver imports again, but the failed answer is still fresh: refused.
+    now[0] += 59
+    assert not service.is_accelerable_type("clickhouse")
+    with pytest.raises(HTTPException):
+        service.CustomQueryService.ensure_accelerable(connection)
+    # Past the wait the client is loaded again, and custom tables are back.
+    now[0] += 2
+    assert service.is_accelerable_type("clickhouse")
+    service.CustomQueryService.ensure_accelerable(connection)
+    # The good answer is kept: a driver that breaks later does not take it back.
+    with monkeypatch.context() as broken:
+        _clickhouse_driver_missing(broken)
+        now[0] += 100_000
+        assert service.is_accelerable_type("clickhouse")
+        service.CustomQueryService.ensure_accelerable(connection)
+
+
+def test_a_client_that_still_cannot_be_loaded_stays_refused_after_each_retry(monkeypatch):
+    now = [50.0]
+    service = _custom_tables_service(monkeypatch, now)
+    _clickhouse_driver_missing(monkeypatch)
+    for _ in range(3):
+        assert not service.is_accelerable_type("clickhouse")
+        now[0] += 61
 
 
 def _unresolvable(monkeypatch):
@@ -326,7 +391,7 @@ def test_a_client_that_cannot_be_loaded_is_logged_once_and_asked_once_per_type(m
             assert not service.is_accelerable_type("mysql")
     logged = [r.getMessage() for r in caplog.records if r.name == service.__name__]
     assert len(logged) == 2, logged
-    # The verdict is cached for the process: each type is asked once.
+    # The verdict is kept for a while: each type is asked once.
     assert len(calls) == 2
 
 

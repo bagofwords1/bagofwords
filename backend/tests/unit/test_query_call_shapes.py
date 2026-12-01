@@ -315,6 +315,27 @@ def test_bigquery_cost_options_within_the_connection_cap_are_sent(mode, cap, ext
     assert client.sent[0][0] == "SELECT 1 AS a"
 
 
+# None is each option's own default in BigqueryClient.execute_query: the
+# connection's setting applies, exactly as when the keyword is left out.
+@pytest.mark.parametrize("cap", [1000, None])
+@pytest.mark.parametrize("extra", [
+    "maximum_bytes_billed=None",
+    "use_query_cache=None",
+    "maximum_bytes_billed=None, use_query_cache=None",
+    "maximum_bytes_billed=None, use_query_cache=True",
+])
+def test_a_bigquery_cost_option_passed_as_its_default_none_is_sent_as_not_given(mode, cap, extra):
+    client = _bigquery(cap)
+    _run({"bq": client}, f"return ds_clients['bq'].execute_query('SELECT 1 AS a', {extra})")
+    assert len(client.sent) == 1
+    sql, sent_cap, sent_cache = client.sent[0]
+    assert sql == "SELECT 1 AS a"
+    # The cap is never lifted: None reaches the client, which then applies
+    # the connection's own.
+    assert sent_cap is None
+    assert sent_cache is (True if "use_query_cache=True" in extra else None)
+
+
 @pytest.mark.parametrize("cap,extra", [
     (1000, "maximum_bytes_billed=5000"),
     (1000, "maximum_bytes_billed=0"),
@@ -322,7 +343,12 @@ def test_bigquery_cost_options_within_the_connection_cap_are_sent(mode, cap, ext
     (1000, "maximum_bytes_billed=True"),
     (1000, "maximum_bytes_billed='500'"),
     (None, "maximum_bytes_billed=1.5"),
+    (None, "maximum_bytes_billed=0"),
+    (None, "maximum_bytes_billed=False"),
+    (1000, "maximum_bytes_billed=None, use_query_cache='yes'"),
+    (1000, "maximum_bytes_billed=5000, use_query_cache=None"),
     (None, "use_query_cache='yes'"),
+    (None, "use_query_cache=0"),
 ])
 def test_bigquery_cost_options_outside_the_rules_are_refused(mode, cap, extra):
     client = _bigquery(cap)

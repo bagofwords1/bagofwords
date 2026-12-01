@@ -42,6 +42,17 @@ from app.ai.code_execution.table_scope import (
     tables_read,
 )
 
+
+@pytest.fixture(autouse=True)
+def _every_text_rule_refuses(monkeypatch):
+    """These tests pin what each text rule refuses: every rule enforced, as
+    `features.sql_text_rules_enforced` does. Which rules only log, and where,
+    is pinned in test_text_rules_policy.py."""
+    from app.settings.config import settings
+
+    monkeypatch.setattr(settings.bow_config.features, "sql_text_rules_enforced", True)
+
+
 BS = chr(92)
 NL = chr(10)
 CR = chr(13)

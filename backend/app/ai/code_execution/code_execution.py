@@ -1039,9 +1039,13 @@ def _the_agent_wrote_what_was_refused(exc: BaseException) -> bool:
 
 
 def _check_bigquery_options(client, kwargs: dict) -> None:
-    """Caller-supplied BigQuery cost options may only tighten the connection's."""
-    if "maximum_bytes_billed" in kwargs:
-        value = kwargs["maximum_bytes_billed"]
+    """Caller-supplied BigQuery cost options may only tighten the connection's.
+
+    None is each option's own default in `BigqueryClient.execute_query`: the
+    connection's setting applies, as when the keyword is left out. (0 is not
+    that: to the client it means no cap.)"""
+    value = kwargs.get("maximum_bytes_billed")
+    if value is not None:
         cap = getattr(client, "maximum_bytes_billed", None)
         has_cap = type(cap) is int and cap > 0
         if type(value) is not int or value <= 0 or (has_cap and value > cap):
@@ -1049,7 +1053,8 @@ def _check_bigquery_options(client, kwargs: dict) -> None:
                 "maximum_bytes_billed must be a positive whole number"
                 + (f" no larger than the connection's limit ({cap})." if has_cap else ".")
             )
-    if "use_query_cache" in kwargs and type(kwargs["use_query_cache"]) is not bool:
+    cache = kwargs.get("use_query_cache")
+    if cache is not None and type(cache) is not bool:
         raise _refuse_call("use_query_cache must be True or False.")
 
 
@@ -1468,7 +1473,14 @@ class QueryCapturingClientWrapper:
                 # Record the query and take an app-wide slot on its connection
                 # (query_executions). Waits its turn when the connection is at
                 # its limit; raises ConnectionBusyError / QueryKilledError.
-                handle = self._begin_tracking(capture, idx)
+                try:
+                    handle = self._begin_tracking(capture, idx)
+                except BaseException:
+                    # No slot was claimed (the connection stayed busy, the
+                    # run was stopped or the query cancelled while it
+                    # waited): nothing was sent, so the query is not charged.
+                    self._refund_query_quota(usage_event)
+                    raise
                 # The handle holds the connection's slot until it is finished:
                 # every exit below finishes it exactly once.
                 tracking_open = True

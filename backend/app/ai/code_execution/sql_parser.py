@@ -33,3 +33,11 @@ def parse_guard_sql(sql: str, dialect: str) -> list[exp.Expression | None]:
     if dialect == "sqlite":
         return _SQLiteGuardDialect().parse(sql)
     return sqlglot.parse(sql, read=dialect)
+
+
+def tokenize_guard_sql(sql: str, dialect: str) -> list:
+    """The tokens `parse_guard_sql` parses `sql` from: a node's `start` in
+    its meta is the `start` of one of them."""
+    if dialect == "sqlite":
+        return _SQLiteGuardDialect().tokenize(sql)
+    return sqlglot.Dialect.get_or_raise(dialect or None).tokenize(sql)

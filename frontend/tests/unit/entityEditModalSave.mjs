@@ -7,10 +7,14 @@ import { createI18n } from 'vue-i18n'
 
 // Run: node --experimental-strip-types tests/unit/entityEditModalSave.mjs
 // The saved-query editor runs the query after Save (to fill its snapshot).
-// useMyFetch never throws, so a refused or failed run used to vanish behind
-// the success path: the editor closed with no word that the run failed. Save
-// stays successful, and the run's reason is shown as a warning. Any failure
-// the editor shows reads as text, never as a validation array printed as JSON.
+// useMyFetch answers a refused or failed run as { error }, so it used to vanish
+// behind the success path: the editor closed with no word that the run failed.
+// Save stays successful, and the run's reason is shown as a warning. The same
+// holds when the run call throws instead (no organization, an aborted
+// request): the entity is already saved, so the editor never reports the save
+// as failed and never stays open for a second Save that would duplicate it.
+// Any failure the editor shows reads as text, never as a validation array
+// printed as JSON.
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
 const scriptOf = (sfc) => sfc.match(/<script[^>]*\bsetup\b[^>]*>([\s\S]*?)<\/script>/)[1]
@@ -41,7 +45,7 @@ const validation = { statusCode: 422, data: { detail: [
   { loc: ['body', 'title'], msg: 'Field required', type: 'missing', input: 'typed title' },
 ] } }
 
-async function save({ create, saveFailure = null, runFailure = null }) {
+async function save({ create, saveFailure = null, runFailure = null, runThrows = null }) {
   const calls = []
   const toasts = []
   const emitted = []
@@ -53,15 +57,17 @@ async function save({ create, saveFailure = null, runFailure = null }) {
     paramSpecs: ref([]), cleanParamSpecs: () => [], selectedIds: ref(['ds-1']),
     props: { entityId: create ? null : 'e-1' },
     emit: (name, value) => emitted.push(name), t, toast: { add: (n) => toasts.push(n) }, getErrorMessage,
-    // useMyFetch never throws: a failed request comes back as { error }.
+    // A failed request comes back as { error }; a call that cannot be made
+    // at all (runThrows) rejects.
     useMyFetch: async (url, opts) => {
       calls.push([url, opts.method])
+      if (runThrows && url.endsWith('/run')) throw runThrows
       const failure = url.endsWith('/run') ? runFailure : saveFailure
       return { data: ref(failure ? null : { id: 'e-1', status: 'published', global_status: 'approved' }), error: ref(failure) }
     },
   }
   assert.ok(fns.has('onSave'), 'the editor saves with onSave')
-  const helpers = fns.has('warnIfRunFailed') ? [fns.get('warnIfRunFailed')] : []
+  const helpers = ['warnIfRunFailed', 'runAfterSave'].filter((name) => fns.has(name)).map((name) => fns.get(name))
   const onSave = new Function(...Object.keys(scope), `${js([...helpers, fns.get('onSave')])}\nreturn onSave`)(...Object.values(scope))
   await onSave()
   return { calls, toasts, emitted, errorMsg: scope.errorMsg.value, open: scope.open.value }
@@ -78,6 +84,27 @@ for (const create of [true, false]) {
   assert.equal(warnings[0].title, en.entityCreate.savedRunFailed, `${kind}: the warning says the run failed`)
   assert.equal(warnings[0].description, refusal.data.detail, `${kind}: the warning gives the run's reason`)
   assert.ok(!r.toasts.some((n) => n.color === 'red'), `${kind}: no error toast, the save worked`)
+
+  // What is thrown: an error of the client's own (shown as the plain "run
+  // failed" line, never as raw error text), or a fetch error carrying the
+  // server's reason.
+  for (const [thrown, shown] of [
+    [new Error('No organization selected'), en.queries.runFailed],
+    [{ name: 'AbortError', message: 'The request was aborted' }, en.queries.runFailed],
+    [Object.assign(new Error('403 Forbidden'), refusal), refusal.data.detail],
+  ]) {
+    r = await save({ create, runThrows: thrown })
+    assert.equal(r.calls.filter(([url]) => url.endsWith('/run')).length, 1, `${kind}: the run was tried once`)
+    assert.deepEqual(r.emitted, ['saved'], `${kind}: Save still succeeds when its run throws`)
+    assert.equal(r.open, false, `${kind}: the editor closes, so Save cannot be pressed again`)
+    assert.equal(r.errorMsg, '', `${kind}: no save error`)
+    assert.ok(!r.toasts.some((n) => n.color === 'red'), `${kind}: no "save failed" toast, the save worked`)
+    const thrownWarnings = r.toasts.filter((n) => n.color === 'amber')
+    assert.equal(thrownWarnings.length, 1, `${kind}: one warning for the run that threw`)
+    assert.equal(thrownWarnings[0].title, en.entityCreate.savedRunFailed)
+    assert.equal(thrownWarnings[0].description, shown, `${kind}: the warning gives the reason when there is one`)
+    if (create) assert.equal(r.toasts.filter((n) => n.color === 'green').length, 1, 'a new query is still announced')
+  }
 
   r = await save({ create })
   assert.ok(!r.toasts.some((n) => n.color === 'amber'), `${kind}: a good run warns of nothing`)
