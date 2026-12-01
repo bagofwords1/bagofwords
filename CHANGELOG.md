@@ -11,6 +11,7 @@
 - Fixed one refused table ending the whole agent run; the agent now gets an error it can explain (#1991)
 - Fixed queries that were never sent to a busy connection counting toward your query quota (#1991)
 - Fixed SQLite queries refused for how their text is spelled, such as a stray carriage return; SQLite already refuses every write (#1991)
+- Fixed tables in chat answers showing empty cells until scrolled, with rows hundreds of pixels tall (#1993)
 
 ## Version 0.0.643 (November 30, 2026)
 - Added OpenAPI / Swagger import to the Custom API connector: paste, upload or link a spec and pick the operations to add as tools (#1988)
