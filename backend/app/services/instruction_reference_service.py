@@ -63,10 +63,17 @@ class InstructionReferenceService:
         references: List[InstructionReferenceCreate],
         organization: Organization,
         data_source_ids: Optional[List[str]] = None,
+        carry_into_scope: bool = False,
     ) -> List[InstructionReferenceSchema]:
-        references = await self._carry_stored_tables_into_scope(
-            db, instruction_id, references or [], organization, data_source_ids
-        )
+        # Only a save that moves the instruction to new agents may re-point its
+        # stored table references. Other callers pass a narrower scope than the
+        # instruction's own (e.g. one agent's reliability repair on an
+        # instruction shared with other agents), and re-pointing there would
+        # move or drop the references those other agents rely on.
+        if carry_into_scope:
+            references = await self._carry_stored_tables_into_scope(
+                db, instruction_id, references or [], organization, data_source_ids
+            )
 
         # Delete existing references
         await db.execute(

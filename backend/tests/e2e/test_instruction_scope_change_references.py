@@ -219,3 +219,46 @@ def test_a_stored_reference_that_cannot_be_matched_is_still_rejected(test_client
     kept = test_client.get(f"/api/instructions/{instruction['id']}", headers=env["headers"]).json()
     assert [ds["id"] for ds in kept["data_sources"]] == [env["wide"]]
     assert _table_reference_ids(kept) == [table_id]
+
+
+@pytest.mark.e2e
+def test_a_narrower_scope_than_the_instructions_own_does_not_move_its_references(test_client, agents):
+    """Callers other than a scope change (the reliability repair re-validates an
+    agent's instructions with that one agent as the scope) must not re-point or
+    drop references that the instruction's other agents rely on."""
+    from fastapi import HTTPException
+
+    from app.models.organization import Organization
+    from app.schemas.instruction_reference_schema import InstructionReferenceCreate
+    from app.services.instruction_reference_service import InstructionReferenceService
+
+    env = agents
+    shared_key = _pick(env["wide_tables"], env["shared"], 0)
+    private_key = _pick(env["wide_tables"], env["private"], 0)
+    table_ids = [env["wide_tables"][shared_key], env["wide_tables"][private_key]]
+    r = test_client.post("/api/instructions", headers=env["headers"], json={
+        "text": "join rule", "status": "published", "category": "general",
+        "data_source_ids": [env["wide"], env["narrow"]],
+        "references": [{"object_type": "datasource_table", "object_id": t} for t in table_ids],
+    })
+    assert r.status_code == 200, r.json()
+    instruction_id = r.json()["id"]
+    stored = _stored_references(test_client, env, instruction_id)
+
+    async def _revalidate_for_narrow():
+        async with async_session_maker() as db:
+            org = await db.get(Organization, env["headers"]["X-Organization-Id"])
+            try:
+                await InstructionReferenceService().replace_for_instruction(
+                    db, instruction_id, [InstructionReferenceCreate(**s) for s in stored], org,
+                    data_source_ids=[env["narrow"]],
+                )
+            except HTTPException as exc:
+                await db.rollback()
+                return exc.status_code
+            await db.commit()
+            return None
+    assert asyncio.run(_revalidate_for_narrow()) == 400
+
+    kept = test_client.get(f"/api/instructions/{instruction_id}", headers=env["headers"]).json()
+    assert _table_reference_ids(kept) == sorted(table_ids)

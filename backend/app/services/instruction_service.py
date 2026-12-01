@@ -1252,7 +1252,10 @@ class InstructionService:
                 current_ds_ids = [ds.id for ds in instruction.data_sources] if instruction.data_sources else None
             else:
                 current_ds_ids = ds_ids if ds_ids else None
-            await self.reference_service.replace_for_instruction(db, instruction.id, instruction_data.references or [], organization, current_ds_ids)
+            await self.reference_service.replace_for_instruction(
+                db, instruction.id, instruction_data.references or [], organization, current_ds_ids,
+                carry_into_scope=ds_ids is not None,
+            )
 
         # Handle data source associations
         if instruction_data.data_source_ids is not None:
