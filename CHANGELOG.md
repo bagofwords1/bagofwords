@@ -16,6 +16,7 @@
 - Fixed tables in chat answers showing empty cells until scrolled, with rows hundreds of pixels tall (#1993)
 - Fixed Test connection, schema refresh and the background status check failing on connections with published access rules, which marked them inactive (#1997)
 - Fixed report pages scrolling the whole window when a top banner is shown, pushing the composer partly out of view (#1999)
+- Fixed changing which agents an instruction applies to failing on the tables it already references, and a rejected save still changing the instruction (#2000)
 
 ## Version 0.0.643 (November 30, 2026)
 - Added OpenAPI / Swagger import to the Custom API connector: paste, upload or link a spec and pick the operations to add as tools (#1988)
