@@ -19,6 +19,16 @@ TableName = Annotated[str, Field(pattern=rf"^(?:{_IDENT}\.)?{_IDENT}$")]
 AttributeSource = Annotated[str, Field(pattern=r"^(?:user\.email|groups|roles|(?:profile|custom)\.[A-Za-z][A-Za-z0-9_.-]{0,63})$")]
 
 
+# Engines whose relations are named without a schema: the policy and the agent
+# use the indexed name (`sales`), optionally qualified with the engine's own
+# `main` schema, and identifiers compare case-insensitively.
+FLAT_DIALECTS = frozenset({"sqlite", "duckdb"})
+
+
+def _rule_key(name: str, dialect: str) -> str:
+    return name.lower() if dialect in FLAT_DIALECTS else name
+
+
 class PolicyMappingError(ValueError):
     """Safe to show the administrator. Contains only identifiers from their mapping."""
 
@@ -309,9 +319,9 @@ def explain_no_access(sql, policy, identity, dialect, has_grant):
         tree = sqlglot.parse_one(sql, read=dialect)
     except Exception:
         return
-    rules = {(r.table.lower() if dialect == "sqlite" else r.table): r for r in policy.tables}
+    rules = {_rule_key(r.table, dialect): r for r in policy.tables}
     for table in tree.find_all(exp.Table):
-        key = table.name.lower() if dialect == "sqlite" else f"{table.db}.{table.name}"
+        key = table.name.lower() if dialect in FLAT_DIALECTS else f"{table.db}.{table.name}"
         rule = rules.get(key)
         if rule is None or rule.company_column is None:
             continue
@@ -354,7 +364,7 @@ def _refuse_hidden_columns(tree, filters, employee, identity):
 
 
 def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, identity: Identity | None = None, dialect: str = "fabric", grant_probe: bool = False, query_values: dict | None = None, preview_columns: tuple[str, ...] | None = None):
-    if dialect not in {"fabric", "tsql", "oracle", "postgres", "sqlite"}:
+    if dialect not in {"fabric", "tsql", "oracle", "postgres", "sqlite", "duckdb"}:
         raise ValueError("Unsupported policy dialect")
     if not employee or not employee.strip():
         raise ValueError("A verified employee identity is required")
@@ -378,7 +388,7 @@ def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, iden
     if {marker.name for marker in placeholders} != set(supplied):
         raise ValueError("Protected query parameter mismatch")
     _validate(tree, supplied)
-    rules = {(item.table.lower() if dialect == "sqlite" else item.table): item for item in policy.tables}
+    rules = {_rule_key(item.table, dialect): item for item in policy.tables}
     classified = set()
     filters = []
     for scope in traverse_scope(tree):
@@ -388,7 +398,7 @@ def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, iden
                 if isinstance(source, Scope) and not ref.db and not ref.catalog:
                     continue
                 key = f"{ref.db}.{ref.name}"
-                if dialect == "sqlite":
+                if dialect in FLAT_DIALECTS:
                     if ref.catalog or ref.db.lower() not in ("", "main"):
                         raise PolicyRefusal("Only tables in this connection's database can be queried.")
                     key = ref.name.lower()
@@ -431,6 +441,10 @@ def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, iden
         if dialect == "sqlite":
             # Byte comparison is independent of the file's column affinity and collation.
             return exp.cast(value, "BLOB", dialect="sqlite")
+        if dialect == "duckdb":
+            # The UTF-8 bytes of the text form: no column collation (NOCASE,
+            # NOACCENT) or session default_collation applies to a BLOB.
+            return exp.Anonymous(this="ENCODE", expressions=[exp.cast(value, "VARCHAR", dialect="duckdb")])
         if dialect == "postgres":
             return exp.Collate(this=exp.cast(value, "TEXT"), expression=exp.to_identifier("C", quoted=True))
         # Binary comparison is independent of Oracle session NLS settings.
@@ -458,7 +472,7 @@ def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, iden
     def physical_table(name):
         # Qualifying policy-owned names also prevents a CTE with the same name
         # from shadowing either the entitlement table or the protected base table.
-        return exp.table_(name, db="main") if dialect == "sqlite" else exp.to_table(name)
+        return exp.table_(name, db="main") if dialect in FLAT_DIALECTS else exp.to_table(name)
 
     for ref, rule in filters:
         key = exp.column(rule.company_column, table="r", quoted=True) if rule.company_column else None

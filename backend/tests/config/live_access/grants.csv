@@ -1,0 +1,4 @@
+employee,company,resource
+alice@example.com,ACME,sales
+bob@example.com,GLOBEX,sales
+bob@example.com,INITECH,targets
