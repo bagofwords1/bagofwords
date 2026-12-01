@@ -57,6 +57,16 @@ MIN_USABLE_DOC_CHARS = 16
 _EXACT_TEXT_EXTS = {"docx", "pptx", "eml", "msg"}
 
 
+# A page mark a read puts before each page of a multi-page PDF
+# (``extract_document_text(..., page_marks=True)``), so the agent can say which
+# page a finding is on and cite it. Never part of what the checks below judge.
+PAGE_MARK_RE = re.compile(r"(?m)^\[page \d+\]\n?")
+
+
+def page_mark(number: int) -> str:
+    return f"[page {number}]"
+
+
 def doc_text_is_usable(text, ext: Optional[str] = None) -> bool:
     """True when extracted document text is substantive enough to use as-is.
 
@@ -72,6 +82,8 @@ def doc_text_is_usable(text, ext: Optional[str] = None) -> bool:
     Pass ``ext`` (the source file's extension) to get the format-aware rule;
     omitting it keeps the conservative PDF-style floor.
     """
+    if text:
+        text = PAGE_MARK_RE.sub("", str(text))
     if not text or not str(text).strip():
         return False
     if ext and str(ext).lstrip(".").lower() in _EXACT_TEXT_EXTS:
@@ -109,7 +121,7 @@ def doc_text_looks_garbled(text) -> bool:
     readable file."""
     if not text:
         return False
-    s = str(text)[:_GARBLE_SAMPLE_CHARS]
+    s = PAGE_MARK_RE.sub("", str(text))[:_GARBLE_SAMPLE_CHARS]
     non_ws = [c for c in s if not c.isspace()]
     n = len(non_ws)
     if n < _GARBLE_MIN_CHARS:
@@ -155,14 +167,16 @@ def sanitize_extracted_text(text: str) -> str:
 
 
 def extract_document_text(path: str, name: Optional[str] = None,
-                          max_chars: int = DEFAULT_MAX_CHARS) -> str:
+                          max_chars: int = DEFAULT_MAX_CHARS,
+                          page_marks: bool = False) -> str:
     """Return extracted text for a pdf/docx/pptx/eml/msg file, or "" if
     unsupported / unreadable. `name` overrides the extension source (defaults
-    to `path`)."""
+    to `path`). `page_marks` puts ``[page N]`` before each page of a
+    multi-page PDF — for an agent read, not for indexing or search."""
     ext = _ext(name or path)
     try:
         if ext == "pdf":
-            return sanitize_extracted_text(_pdf(path, max_chars))
+            return sanitize_extracted_text(_pdf(path, max_chars, page_marks=page_marks))
         if ext == "docx":
             return sanitize_extracted_text(_docx(path, max_chars))
         if ext == "pptx":
@@ -178,7 +192,8 @@ def extract_document_text(path: str, name: Optional[str] = None,
 
 
 def extract_document_text_from_bytes(data: bytes, name: str,
-                                     max_chars: int = DEFAULT_MAX_CHARS) -> str:
+                                     max_chars: int = DEFAULT_MAX_CHARS,
+                                     page_marks: bool = False) -> str:
     """Adapt the path-based document extractor to in-memory bytes (S3 objects,
     Graph/Drive downloads) by writing to a NamedTemporaryFile with the right
     extension (the extractors dispatch on filename). Returns "" on any failure."""
@@ -192,7 +207,7 @@ def extract_document_text_from_bytes(data: bytes, name: str,
         with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as fh:
             fh.write(data)
             tmp = fh.name
-        return extract_document_text(tmp, leaf, max_chars=max_chars) or ""
+        return extract_document_text(tmp, leaf, max_chars=max_chars, page_marks=page_marks) or ""
     except Exception:
         return ""
     finally:
@@ -311,7 +326,7 @@ def extract_pdf_page_texts(path: str, max_pages: int = 5000,
             pdf.close()
 
 
-def _pdf(path: str, max_chars: int) -> str:
+def _pdf(path: str, max_chars: int, page_marks: bool = False) -> str:
     # Search-oriented: a genuinely locked or corrupt file yields "" and is
     # skipped, unlike extract_pdf_pages_text where the caller wants the error.
     with PDFIUM_LOCK:
@@ -322,11 +337,16 @@ def _pdf(path: str, max_chars: int) -> str:
         try:
             parts: list[str] = []
             total = 0
+            # Marks only for a multi-page document, and only before a page
+            # that has text: a scanned PDF must still come back empty.
+            marked = page_marks and len(pdf) > 1
             for i in range(min(len(pdf), _PDF_MAX_PAGES)):
                 try:
                     t = _pdf_page_text(pdf, i)
                 except Exception:
                     continue
+                if marked and t.strip():
+                    t = f"{page_mark(i + 1)}\n{t}"
                 parts.append(t)
                 total += len(t)
                 if total >= max_chars:

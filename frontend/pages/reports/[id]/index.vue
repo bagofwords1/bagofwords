@@ -588,7 +588,7 @@
 												:items="runSources(m)"
 												:translate="responseT"
 												:dir="responseDir"
-												@open="(item, el) => isMobile ? citationChips.pin(item.source, item.number, el) : openSourceInPane(item.source)"
+												@open="(item, el) => isMobile || !canOpenSource(item.source) ? citationChips.pin(item.source, item.number, el) : openSourceInPane(item.source)"
 												@preview="(item, el) => citationChips.preview(item.source, item.number, el)"
 												@leave="citationChips.hideSoon()"
 											/>
@@ -1255,8 +1255,10 @@
 		:source="citationChips.active.value?.source || null"
 		:anchor="citationChips.active.value?.anchor || null"
 		:number="citationChips.active.value?.number"
+		:page="citationChips.active.value?.page ?? null"
 		:translate="t"
-		:can-open="!isMobile"
+		:can-open="!isMobile && canOpenSource(citationChips.active.value?.source)"
+		can-view-files
 		@enter="citationChips.keep()"
 		@leave="citationChips.hideSoon()"
 		@open="openActiveCitation"
@@ -1275,7 +1277,7 @@ import { placeSteers, isSteerApplied, groupSteersByParent } from '~/composables/
 import { describeDataOutput, isDataResultCall, isPendingWait, type RunActivity } from '~/composables/useRunActivity'
 import { createRunActivityMemo, useRunFold } from '~/composables/useRunFold'
 import { isRunWorking } from '~/composables/runWorkingDot'
-import { citeText, collectSources, stripCitations, FIGURE_TAGS, type CitationSource } from '~/composables/useCitations'
+import { citeText, isFileReadCall, mergeFileSources, sourceOfBlock, stripCitations, FIGURE_TAGS, type CitationSource } from '~/composables/useCitations'
 import { FIGURE_CONTEXT } from '~/composables/figureModel'
 import { useCitationChips } from '~/composables/useCitationChips'
 import type { SourceItem } from '~/components/RunSourcesRow.vue'
@@ -1858,7 +1860,8 @@ function runFoldDuration(m: ChatMessage): string {
 // Citations: `{{cite:<id>}}` markers in an answer become numbered chips that
 // preview and open the cited result (grammar in useCitations). A source is
 // any data result (isDataResultCall) loaded in this conversation, so a follow-up can cite
-// an earlier turn's table.
+// an earlier turn's table — and any file the agent read (read_file), cited
+// with the page a finding is on and opened in the file panel at that page.
 // ---------------------------------------------------------------------------
 // Memoized per block and per message: a streamed token re-runs the rewrite
 // for the one message it lands in, and no result is re-described.
@@ -1869,18 +1872,20 @@ const citationSources = computed<CitationSource[]>(() => {
 		if (m.role !== 'system') continue
 		for (const b of visibleBlocks(m)) {
 			const te = b.tool_execution
-			if (!isDataResultCall(te)) continue
+			if (!isDataResultCall(te) && !isFileReadCall(te)) continue
 			const key = `${te.id}:${te.status}:${te.created_step_id ?? ''}:${te.result_json ? 1 : 0}`
 			let hit = _sourceCache.get(String(b.id))
 			if (!hit || hit.key !== key) {
-				hit = { key, source: collectSources([b], describeDataOutput)[0] || null }
+				hit = { key, source: sourceOfBlock(b, describeDataOutput) }
 				_sourceCache.set(String(b.id), hit)
 			}
 			if (hit.source) out.push(hit.source)
 		}
 	}
-	return out
+	// One source per file, however many times it was read.
+	return mergeFileSources(out)
 })
+const citationPageLabel = (page: number) => t('reportView.citations.page', { page })
 const blockText = (b: any): string => b.content || b.plan_decision?.final_answer || b.plan_decision?.assistant || ''
 type MessageCitations = { text: Map<string, string>; cited: CitationSource[] }
 const _citationCache = new Map<string, { key: string; value: MessageCitations | null }>()
@@ -1902,7 +1907,7 @@ const messageCitations = computed(() => {
 		for (const b of blocks) {
 			const raw = blockText(b)
 			if (!raw.includes('{')) continue
-			text.set(String(b.id), citeText(raw, sources, cited, { streaming: !isBlockFinalized(b) && streamingRun, figures: true }).markdown)
+			text.set(String(b.id), citeText(raw, sources, cited, { streaming: !isBlockFinalized(b) && streamingRun, figures: true, pageLabel: citationPageLabel }).markdown)
 		}
 		const value = text.size ? { text, cited } : null
 		_citationCache.set(String(m.id), { key, value })
@@ -1924,32 +1929,52 @@ function runSources(m: ChatMessage): SourceItem[] {
 	if (!runFold(m)) return items
 	const own = new Set(visibleBlocks(m).map((b: any) => String(b.id)))
 	for (const source of citationSources.value) {
-		if (source.output.kind !== 'number' && own.has(source.key) && !cited.includes(source)) {
+		// A file the run read but did not cite is activity, not a source.
+		if (source.output.kind !== 'number' && source.output.kind !== 'file' && own.has(source.key) && !cited.includes(source)) {
 			items.push({ number: null, source })
 		}
 	}
 	return items
 }
-function openCitationSource(source: CitationSource) {
+// A file opens in the file panel, the same one its read_file card opens —
+// only a document or a picture has something to open there.
+function canOpenSource(source: CitationSource | null | undefined): boolean {
+	if (!source?.file) return true
+	return (source.file.kind === 'pdf' || source.file.kind === 'image') && !!source.file.fileId
+}
+function openCitationSource(source: CitationSource, page?: number | null) {
+	if (source.file) {
+		if (!canOpenSource(source)) return
+		openFilePreview({
+			fileId: source.file.fileId,
+			kind: source.file.kind,
+			targetPage: page || source.file.targetPage || 1,
+			pagesTotal: source.file.pagesTotal,
+			imageFileIds: source.file.imageFileIds,
+			name: source.file.name,
+		})
+		return
+	}
 	openDataPanel({ toolExecution: source.toolExecution, title: source.output.title, visual: source.output.kind === 'chart' })
 }
 // A click on a footnote opens it in the side pane; the hover preview it was
 // showing would only sit on top of what the reader just asked to see.
-function openSourceInPane(source: CitationSource) {
+function openSourceInPane(source: CitationSource, page?: number | null) {
 	citationChips.hide()
-	openCitationSource(source)
+	openCitationSource(source, page)
 }
 function openActiveCitation() {
-	const source = citationChips.active.value?.source
+	const active = citationChips.active.value
 	citationChips.hide()
-	if (source) openCitationSource(source)
+	if (active?.source) openCitationSource(active.source, active.page)
 }
 // Figures (`{{show:…}}`, ChatFigure.vue) resolve their source here and open
 // it in the side panel like a citation does.
 provide(FIGURE_CONTEXT, {
 	resolve: (key: string) => citationSources.value.find(s => s.key === key) || null,
-	open: (source: CitationSource) => openSourceInPane(source),
+	open: (source: CitationSource, page?: number | null) => openSourceInPane(source, page),
 	canHydrate: true,
+	canViewFiles: true,
 	reportId: report_id,
 	canEdit: true,
 })
@@ -1962,7 +1987,8 @@ const citationChips = useCitationChips<ChatMessage>({
 	},
 	open: openCitationSource,
 	// A phone layout has no side panel: a tap pins the preview there instead.
-	canOpen: () => !isMobile.value,
+	// So does a file with nothing to open (a text or table read).
+	canOpen: (source) => !isMobile.value && canOpenSource(source),
 })
 
 function effortLabel(effort: string): string {

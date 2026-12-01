@@ -79,7 +79,7 @@ export function isDataResultCall(te: any): boolean {
 // create_data output classification
 // ---------------------------------------------------------------------------
 
-export type DataOutputKind = 'table' | 'chart' | 'number' | 'none'
+export type DataOutputKind = 'table' | 'chart' | 'number' | 'none' | 'file'
 
 export interface DataOutput {
   kind: DataOutputKind

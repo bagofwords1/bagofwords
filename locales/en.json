@@ -1923,7 +1923,11 @@
         "chart": "Chart",
         "data": "Data",
         "code": "Code"
-      }
+      },
+      "page": "p. {page}",
+      "pageOf": "Page {page} of {total}",
+      "fileNoPreview": "Open the file to see this page",
+      "fileSource": "File"
     },
     "piiBlocked": "PII protection blocked this request to {model} (rule: {rules}).",
     "piiBlockedNoModel": "PII protection blocked this request (rule: {rules}).",
@@ -10337,7 +10341,9 @@
     "copyData": "Copy data",
     "copied": "Copied",
     "copyFailed": "Couldn't copy",
-    "viewCode": "View code"
+    "viewCode": "View code",
+    "page": "page {page}",
+    "openFile": "Open document"
   },
   "connectionTools": {
     "tab": "Tools",

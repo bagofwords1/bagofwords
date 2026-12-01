@@ -115,3 +115,52 @@ def test_whole_document_extraction_is_silent_on_an_unreadable_pdf(tmp_path):
     p = tmp_path / "broken.pdf"
     p.write_bytes(b"not a pdf at all")
     assert extract_document_text(str(p), "broken.pdf") == ""
+
+
+def _two_page_pdf(first: str, second: str) -> bytes:
+    pages = [first, second]
+    objs = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+    ]
+    for i in range(2):
+        objs.append(
+            f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+            f"/Resources << /Font << /F1 5 0 R >> >> /Contents {6 + i} 0 R >>".encode()
+        )
+    objs.append(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+    for text in pages:
+        body = f"BT /F1 14 Tf 72 700 Td ({text}) Tj ET".encode("ascii")
+        objs.append(f"<< /Length {len(body)} >>\nstream\n".encode() + body + b"\nendstream")
+    out = io.BytesIO()
+    out.write(b"%PDF-1.4\n")
+    offsets = []
+    for n, payload in enumerate(objs, start=1):
+        offsets.append(out.tell())
+        out.write(f"{n} 0 obj\n".encode() + payload + b"\nendobj\n")
+    xref = out.tell()
+    out.write(f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode())
+    for off in offsets:
+        out.write(f"{off:010d} 00000 n \n".encode())
+    out.write(f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode())
+    return out.getvalue()
+
+
+def test_an_agent_read_marks_each_page_so_a_finding_can_cite_it(tmp_path):
+    from app.data_sources.clients._document_text import doc_text_is_usable
+
+    path = tmp_path / "two.pdf"
+    path.write_bytes(_two_page_pdf("Revenue summary for the year", "Churn was four percent"))
+    marked = extract_document_text(str(path), page_marks=True)
+    assert marked.index("[page 1]") < marked.index("Revenue") < marked.index("[page 2]") < marked.index("Churn")
+    # Search and indexing read the same file without marks.
+    plain = extract_document_text(str(path))
+    assert "[page" not in plain and "Churn" in plain
+    assert doc_text_is_usable(marked, "pdf") == doc_text_is_usable(plain, "pdf")
+
+
+def test_page_marks_alone_are_not_usable_text():
+    """A scanned PDF must still fall back to images: marks are not content."""
+    from app.data_sources.clients._document_text import doc_text_is_usable
+
+    assert not doc_text_is_usable("[page 1]\n\n[page 2]\n", "pdf")

@@ -19,6 +19,10 @@ where the answer is shown:
 A marker that names nothing in the report is dropped, never shown: a made-up
 citation must not read as a source.
 
+A file the agent read (``read_file``) is a source too: ``{{cite:<file id>}}``,
+optionally with the page the finding is on, ``{{cite:<file id> page="23"}}``.
+A chat footnote names the file and the cited pages (``[2] report.pdf, p. 23``).
+
 ``{{show:<visualization id>}}`` is the sibling marker for a figure: on a line
 of its own, it places the result itself (its chart or table) in the answer on
 the web report (``frontend/components/markdown/ChatFigure.vue``). Every other
@@ -37,13 +41,16 @@ MIN_ID_CHARS = 8
 
 # The marker, with the horizontal whitespace before it: removing a marker must
 # not leave "revenue grew ." behind.
-CITATION_RE = re.compile(r"[ \t]*\{\{\s*cite\s*:\s*([0-9A-Za-z-]{1,64})\s*\}\}")
+# Optional attributes (``page="23"``) are part of the marker.
+_ATTRS = r"((?:\s+[a-z]+\s*=\s*(?:\"[^\"{}]*\"|[0-9A-Za-z-]+))*)"
+CITATION_RE = re.compile(r"[ \t]*\{\{\s*cite\s*:\s*([0-9A-Za-z-]{1,64})" + _ATTRS + r"\s*\}\}")
+_PAGE_ATTR_RE = re.compile(r"\bpage\s*=\s*\"?\s*(\d{1,5})\s*\"?")
 _CODE_FENCE_RE = re.compile(r"(```.*?```)", re.DOTALL)
 # A figure marker and the blank line it leaves when removed.
 # Also absorbs the wrapping a model sometimes adds: `{{show:…}}`, ({{show:…}}).
 # Optional attributes (``highlight="USA"``) are part of the marker.
 FIGURE_RE = re.compile(
-    r"[ \t]*(?:\(\s*)?`?\{\{\s*show\s*:\s*([0-9A-Za-z-]{1,64})(?:\s+[a-z]+\s*=\s*\"[^\"{}]*\")*\s*\}\}`?(?:\s*\))?[ \t]*"
+    r"[ \t]*(?:\(\s*)?`?\{\{\s*show\s*:\s*([0-9A-Za-z-]{1,64})(?:\s+[a-z]+\s*=\s*(?:\"[^\"{}]*\"|[0-9A-Za-z-]+))*\s*\}\}`?(?:\s*\))?[ \t]*"
 )
 # Citations and figures in one pass, so they share one numbering in reading order.
 _ANY_MARKER_RE = re.compile(f"{CITATION_RE.pattern}|{FIGURE_RE.pattern}")
@@ -80,7 +87,7 @@ def cited_ids(text: Optional[str]) -> List[str]:
         if part_index % 2:
             continue
         for match in _ANY_MARKER_RE.finditer(part):
-            seen.setdefault(match.group(1) or match.group(2), None)
+            seen.setdefault(match.group(1) or match.group(3), None)
     return list(seen)
 
 
@@ -113,15 +120,38 @@ def fallback_source_label(text: Optional[str], org_locale: Optional[str] = None)
     return _FALLBACK_LABELS.get(status_locale(strip_citations(text), org_locale)) or _FALLBACK_LABELS["en"]
 
 
+# Page abbreviation in a footnote, per locale (``report.pdf, p. 23``).
+_PAGE_LABELS = {"en": "p.", "es": "p.", "he": "עמ'"}
+
+
+def cited_page(attrs: Optional[str]) -> Optional[int]:
+    """The page a marker's attributes name (``page="23"``), or None."""
+    match = _PAGE_ATTR_RE.search(attrs or "")
+    if not match:
+        return None
+    page = int(match.group(1))
+    return page if page >= 1 else None
+
+
 def footnote_citations(
-    text: Optional[str], sources: Dict[str, str], fallback_label: str = "Result"
+    text: Optional[str],
+    sources: Dict[str, str],
+    fallback_label: str = "Result",
+    file_ids: Optional[Iterable[str]] = None,
+    page_label: str = "p.",
+    aliases: Optional[Dict[str, str]] = None,
 ) -> Optional[str]:
     """Rewrite markers for a surface that renders plain text.
 
-    ``sources`` maps a visualization id to its title. Each cited source gets a
-    number in order of first mention; its markers become ``[n]`` and one
-    ``[n] Title`` line per source is appended. Markers that match no source
-    are removed. Without any valid citation the text is returned bare.
+    ``sources`` maps a visualization id (or a file id) to its title. Each cited
+    source gets a number in order of first mention; its markers become ``[n]``
+    and one ``[n] Title`` line per source is appended. Markers that match no
+    source are removed. Without any valid citation the text is returned bare.
+
+    A source in ``file_ids`` is a file the agent read: its footnote also names
+    the pages its citations point at (``[2] report.pdf, p. 3, 23``).
+    ``aliases`` maps another id of a source to the id it is listed under (a
+    file read is reachable by several ids, and is still one footnote).
 
     A figure (``{{show:…}}``) has nothing to draw here, so it becomes a
     citation of the paragraph it belongs to — the one it was named in, or the
@@ -131,16 +161,33 @@ def footnote_citations(
     if not text or "{{" not in text:
         return text
     numbers: Dict[str, int] = {}
+    files = {str(f) for f in (file_ids or ())}
+    alias_of = {str(k): str(v) for k, v in (aliases or {}).items() if str(k) != str(v)}
+    pages: Dict[str, List[int]] = {}
 
-    def number_for(raw: str) -> Optional[int]:
-        source_id = match_citation(raw, sources.keys())
-        return numbers.setdefault(source_id, len(numbers) + 1) if source_id else None
+    def number_for(raw: str, attrs: Optional[str] = None) -> Optional[int]:
+        key = _key(raw)
+        if len(key) < MIN_ID_CHARS:
+            return None
+        # Several ids of one file still name one source.
+        hits = {
+            alias_of.get(c, c)
+            for c in list(sources.keys()) + list(alias_of.keys())
+            if _key(c).startswith(key)
+        }
+        source_id = hits.pop() if len(hits) == 1 else None
+        if not source_id or source_id not in sources:
+            return None
+        page = cited_page(attrs) if source_id in files else None
+        if page and page not in pages.setdefault(source_id, []):
+            pages[source_id].append(page)
+        return numbers.setdefault(source_id, len(numbers) + 1)
 
     def replace(match: "re.Match[str]") -> str:
         if match.group(1) is not None:
-            n = number_for(match.group(1))
+            n = number_for(match.group(1), match.group(2))
             return f" [{n}]" if n else ""
-        n = number_for(match.group(2))
+        n = number_for(match.group(3))
         return f"\x00{n}\x00" if n else "\x00\x00"
 
     def convert(prose: str) -> str:
@@ -165,10 +212,13 @@ def footnote_citations(
     body = _outside_code(text, convert)
     if not numbers:
         return body
-    lines = [
-        f"[{number}] {(sources.get(source_id) or '').strip() or fallback_label}"
-        for source_id, number in numbers.items()
-    ]
+
+    def label(source_id: str) -> str:
+        title = (sources.get(source_id) or "").strip() or fallback_label
+        cited = sorted(pages.get(source_id) or [])
+        return f"{title}, {page_label} {', '.join(str(p) for p in cited)}" if cited else title
+
+    lines = [f"[{number}] {label(source_id)}" for source_id, number in numbers.items()]
     return body.rstrip() + "\n\n" + "\n".join(lines)
 
 
@@ -184,6 +234,60 @@ async def report_citation_sources(db, report_id: Optional[str], text: Optional[s
         select(Visualization.id, Visualization.title).where(Visualization.report_id == str(report_id))
     )).all()
     return {str(row[0]): (row[1] or "") for row in rows}
+
+
+# Agent tools whose result is a file the answer can cite (frontend mirror:
+# isFileReadCall in useCitations.ts).
+FILE_READ_TOOLS = ("read_file",)
+_ID_RE = re.compile(r"^[0-9A-Za-z-]{8,64}$")
+
+
+def file_read_ids(arguments: Optional[dict], result: Optional[dict]) -> List[str]:
+    """The ids a citation of one ``read_file`` call may use: the id the agent
+    read, the session copy it was given, and the file the viewer opens."""
+    arguments = arguments if isinstance(arguments, dict) else {}
+    result = result if isinstance(result, dict) else {}
+    preview = result.get("preview") if isinstance(result.get("preview"), dict) else {}
+    out: List[str] = []
+    for value in (arguments.get("file_id"), result.get("session_file_id"), preview.get("file_id")):
+        value = str(value or "")
+        if _ID_RE.match(value) and value not in out:
+            out.append(value)
+    return out
+
+
+async def report_file_sources(db, report_id: Optional[str]) -> Dict[str, Dict[str, str]]:
+    """``{"aliases": {id: canonical id}, "names": {canonical id: file name}}``
+    for every file the agent read in this report:
+    each read is reachable by any id a citation may use (see file_read_ids),
+    and all of them lead to one id per file, so one file is one footnote."""
+    if not report_id:
+        return {}
+    from app.models.agent_execution import AgentExecution
+    from app.models.tool_execution import ToolExecution
+
+    rows = (await db.execute(
+        select(ToolExecution.arguments_json, ToolExecution.result_json)
+        .join(AgentExecution, AgentExecution.id == ToolExecution.agent_execution_id)
+        .where(
+            AgentExecution.report_id == str(report_id),
+            ToolExecution.tool_name.in_(FILE_READ_TOOLS),
+            ToolExecution.status == "success",
+        )
+    )).all()
+    aliases: Dict[str, str] = {}
+    names: Dict[str, str] = {}
+    for arguments, result in rows:
+        ids = file_read_ids(arguments, result)
+        if not ids:
+            continue
+        canonical = next((aliases[i] for i in ids if i in aliases), ids[0])
+        for file_id in ids:
+            aliases.setdefault(file_id, canonical)
+        name = str(result.get("file_name") or "") if isinstance(result, dict) else ""
+        if name and not names.get(canonical):
+            names[canonical] = name
+    return {"aliases": aliases, "names": names}
 
 
 async def _report_org_locale(db, report_id: Optional[str]) -> Optional[str]:
@@ -212,6 +316,7 @@ async def channel_text(db, report_id: Optional[str], text: Optional[str]) -> Opt
     if not text or "{{" not in text or not cited_ids(text):
         return strip_citations(text)
     sources: Dict[str, str] = {}
+    files: Dict[str, Dict[str, str]] = {}
     org_locale: Optional[str] = None
     try:
         from app.dependencies import async_session_maker
@@ -219,9 +324,26 @@ async def channel_text(db, report_id: Optional[str], text: Optional[str]) -> Opt
         async with async_session_maker() as own_db:
             sources = await report_citation_sources(own_db, report_id, text)
             try:
+                files = await report_file_sources(own_db, report_id)
+            except Exception:
+                files = {}
+            try:
                 org_locale = await _report_org_locale(own_db, report_id)
             except Exception:
                 org_locale = None
     except Exception:
         sources = {}
-    return footnote_citations(text, sources, fallback_label=fallback_source_label(text, org_locale))
+    names = (files or {}).get("names") or {}
+    merged = dict(sources)
+    for file_id, name in names.items():
+        merged.setdefault(file_id, name)
+    from app.services.teams_status_strings import status_locale
+
+    locale = status_locale(strip_citations(text), org_locale)
+    return footnote_citations(
+        text, merged,
+        fallback_label=fallback_source_label(text, org_locale),
+        file_ids=names.keys(),
+        page_label=_PAGE_LABELS.get(locale) or _PAGE_LABELS["en"],
+        aliases=(files or {}).get("aliases") or {},
+    )
