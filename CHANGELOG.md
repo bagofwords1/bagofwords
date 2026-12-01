@@ -1,12 +1,16 @@
 # Release Notes
 
-## Version 0.0.644 (November 30, 2026)
+## Version 0.0.644 (December 1, 2026)
 - Added LiteLLM as an LLM provider: pick from the models your proxy serves, each with its context window, price and reasoning effort (#1979)
 - Added automatic sync for LiteLLM providers (#1979) — "Sync automatically" on the provider, with optional adding of new models and removing of models that left the proxy
 - Added Teams meeting transcripts: the agent finds your meetings and reads their transcripts with your own access (#1984) — off until an admin turns it on in the Teams connection's Tools tab
 - Added a Stop button for schema indexing; it works from any server and for each user's own catalog sync (#1987)
 - Changed schema indexing to keep what an interrupted or stopped run already read, so the next reindex continues from there (#1987)
 - Fixed the effort picker offering levels on a Custom (OpenAI-compatible) provider for models that never received them (#1979)
+- Fixed Vertica queries that match no rows being retried until the agent gave up; they return an empty table with its columns (#1991)
+- Fixed one refused table ending the whole agent run; the agent now gets an error it can explain (#1991)
+- Fixed queries that were never sent to a busy connection counting toward your query quota (#1991)
+- Fixed SQLite queries refused for how their text is spelled, such as a stray carriage return; SQLite already refuses every write (#1991)
 
 ## Version 0.0.643 (November 30, 2026)
 - Added OpenAPI / Swagger import to the Custom API connector: paste, upload or link a spec and pick the operations to add as tools (#1988)
