@@ -247,47 +247,67 @@ class MsFabricClient(DataSourceClient):
             raise ValueError("Company reader already bound")
         self._company_reader = (policy, employee, identity)
 
-    def validate_company_policy(self, policy):
-        self._validated_policy_catalog(policy)
+    def validate_company_policy(self, policy, problems=None):
+        self._validated_policy_catalog(policy, problems)
 
-    def _validated_policy_catalog(self, policy):
-        """Check the exact catalog objects and comparable key types before publishing a mapping."""
+    def _validated_policy_catalog(self, policy, problems=None):
+        """Check the exact catalog objects and comparable key types before publishing a mapping.
+
+        With `problems` (a dict), a problem with one protected table is recorded
+        under its name and the rest are still checked; a problem with the grant
+        table always raises. Columns are read with one query per schema.
+        """
         from app.data_sources.fabric_company_rls import PolicyMappingError, require_policy_columns
 
-        expected = [rule.table for rule in policy.tables]
-        if policy.grants_table:
-            expected.append(policy.grants_table)
+        def fail(table, message):
+            if problems is None or table == policy.grants_table:
+                raise PolicyMappingError(message)
+            problems.setdefault(table, message)
+
+        expected = list(dict.fromkeys([rule.table for rule in policy.tables]
+                                      + ([policy.grants_table] if policy.grants_table else [])))
+        by_schema = {}
+        for full_name in expected:
+            schema, name = full_name.split(".")
+            by_schema.setdefault(schema, set()).add(name)
         catalog = {}
         try:
             with self._session() as conn:
                 cursor = conn.cursor()
                 try:
-                    for full_name in expected:
-                        schema, name = full_name.split(".")
+                    for schema, names in by_schema.items():
                         cursor.execute("""
                             SELECT c.TABLE_SCHEMA, c.TABLE_NAME, c.COLUMN_NAME, c.DATA_TYPE
                             FROM INFORMATION_SCHEMA.COLUMNS c JOIN INFORMATION_SCHEMA.TABLES t
                               ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME
-                            WHERE t.TABLE_TYPE = 'BASE TABLE' AND c.TABLE_SCHEMA = ? AND c.TABLE_NAME = ? ORDER BY c.ORDINAL_POSITION
-                        """, schema, name)
-                        catalog[full_name] = {column: dtype.lower() for s, n, column, dtype in cursor.fetchall()
-                                              if s == schema and n == name}
+                            WHERE t.TABLE_TYPE = 'BASE TABLE' AND c.TABLE_SCHEMA = ? ORDER BY c.TABLE_NAME, c.ORDINAL_POSITION
+                        """, schema)
+                        for s_, n, column, dtype in cursor.fetchall():
+                            if s_ == schema and n in names:
+                                catalog.setdefault(f"{schema}.{n}", {})[column] = dtype.lower()
                 finally:
                     cursor.close()
-            for rule in policy.tables:
-                require_policy_columns(rule.table, catalog[rule.table], [rule.company_column, *(rule.columns or {})])
-            if not any(r.uses_grant_table for r in policy.tables):
-                return catalog
-            grants = catalog[policy.grants_table]
-            require_policy_columns(policy.grants_table, grants, [policy.employee_column, policy.source_column, policy.company_column])
+            for name in expected:
+                catalog.setdefault(name, {})
+            uses_grants = any(r.uses_grant_table for r in policy.tables)
+            grants = catalog.get(policy.grants_table) if policy.grants_table else None
             identifier_types = {"tinyint", "smallint", "int", "bigint", "uniqueidentifier"}
             text_types = {"nvarchar", "varchar"}
-            if (grants.get(policy.employee_column) not in (text_types | identifier_types)
-                    or (policy.source_column and grants.get(policy.source_column) not in text_types)
-                    or grants.get(policy.company_column) not in (identifier_types | text_types)
-                    or any(catalog[r.table].get(r.company_column) != grants[policy.company_column]
-                           for r in policy.tables if r.uses_grant_table)):
-                raise ValueError("Incompatible grant schema")
+            if uses_grants:
+                require_policy_columns(policy.grants_table, grants, [policy.employee_column, policy.source_column, policy.company_column])
+                if (grants.get(policy.employee_column) not in (text_types | identifier_types)
+                        or (policy.source_column and grants.get(policy.source_column) not in text_types)
+                        or grants.get(policy.company_column) not in (identifier_types | text_types)):
+                    raise ValueError("Incompatible grant schema")
+            for rule in policy.tables:
+                try:
+                    require_policy_columns(rule.table, catalog[rule.table], [rule.company_column, *(rule.columns or {})])
+                    if rule.uses_grant_table and catalog[rule.table].get(rule.company_column) != grants[policy.company_column]:
+                        if problems is None:
+                            raise ValueError("Incompatible grant schema")
+                        raise PolicyMappingError(f"The filter column on {rule.table} must match the type of {policy.grants_table}.{policy.company_column}.")
+                except PolicyMappingError as exc:
+                    fail(rule.table, str(exc))
             return catalog
         except PolicyMappingError:
             raise

@@ -1,0 +1,264 @@
+"""A default access rule covers every table that has its filter column.
+
+The contract: `expand_policy` turns the default rule into ordinary per-table
+rules from the indexed catalog, explicit rules always win, and anything the
+default can't describe safely stays hidden (fail closed).
+"""
+import sqlite3
+
+import pytest
+from pydantic import ValidationError
+
+from app.data_sources.clients.sqlite_client import SqliteClient
+from app.data_sources.fabric_company_rls import (
+    CompanyPolicy, PolicyMappingError, expand_policy, protect_query,
+)
+from app.data_sources.fast.rls import Identity
+
+GRANTS = dict(grants_table="grants", employee_column="employee", company_column="company")
+
+
+def policy(**default):
+    rule = {"filter_columns": ["company_id"], **default}
+    return CompanyPolicy(**GRANTS, default_rule=rule)
+
+
+CATALOG = {
+    "grants": ("employee", "company"),
+    "sales": ("id", "company_id", "amount"),
+    "costs": ("Company_ID", "amount"),          # case differs from the rule
+    "countries": ("code", "name"),             # no filter column
+    "invoices": ("customer", "total"),         # matched only through an alias
+}
+
+
+def test_default_rule_filters_every_table_with_the_column_and_hides_the_rest():
+    expansion = expand_policy(policy(), CATALOG, fold=True, qualified=False)
+    assert expansion.status == {"grants": "lookup", "sales": "default", "costs": "default",
+                                "countries": "hidden", "invoices": "hidden"}
+    rules = {r.table: r for r in expansion.policy.tables}
+    assert set(rules) == {"sales", "costs"}
+    # The rule uses the column as the catalog spells it: quoted identifiers are exact.
+    assert rules["costs"].company_column == "Company_ID"
+    assert all(r.uses_grant_table and r.source is None for r in rules.values())
+    assert expansion.filter_column == {"sales": "company_id", "costs": "Company_ID"}
+
+
+def test_tables_without_the_column_can_show_every_row_and_aliases_are_tried_in_order():
+    expansion = expand_policy(policy(filter_columns=["company_id", "customer"], without_column="all_rows"),
+                              CATALOG, fold=True, qualified=False)
+    rules = {r.table: r for r in expansion.policy.tables}
+    assert expansion.status["invoices"] == "default" and rules["invoices"].company_column == "customer"
+    assert expansion.status["countries"] == "all_rows" and rules["countries"].company_column is None
+    # The grant table itself is never readable, even when "all rows" is on.
+    assert "grants" not in rules and expansion.status["grants"] == "lookup"
+
+
+def test_explicit_rules_and_hidden_tables_override_the_default():
+    base = policy(without_column="all_rows", hidden=["countries"])
+    custom = CompanyPolicy(**GRANTS, default_rule=base.default_rule,
+                           tables=[{"table": "sales", "company_column": "amount", "row_attribute": "custom.amounts"}])
+    expansion = expand_policy(custom, CATALOG, fold=True, qualified=False)
+    rules = {r.table: r for r in expansion.policy.tables}
+    assert expansion.status["sales"] == "rule" and rules["sales"].row_attribute == "custom.amounts"
+    assert expansion.status["countries"] == "excluded" and "countries" not in rules
+    assert expansion.status["costs"] == "default"
+    with pytest.raises(ValidationError):
+        CompanyPolicy(**GRANTS, default_rule={"filter_columns": ["company_id"], "hidden": ["sales"]},
+                      tables=[{"table": "sales"}])
+
+
+def test_sqlite_matches_explicit_and_hidden_names_without_case():
+    custom = CompanyPolicy(**GRANTS, default_rule={"filter_columns": ["company_id"], "hidden": ["COSTS"]},
+                           tables=[{"table": "Sales"}])
+    expansion = expand_policy(custom, CATALOG, fold=True, qualified=False)
+    assert expansion.status["sales"] == "rule" and expansion.status["costs"] == "excluded"
+    assert [r.table for r in expansion.policy.tables] == ["Sales"]
+
+
+def test_grant_type_values_come_from_short_names_and_clashes_fail_closed():
+    catalog = {"dbo.grants": ("employee", "company", "resource"), "dbo.sales": ("company_id",),
+               "hr.sales": ("company_id",), "dbo.costs": ("company_id",), "dbo.orders": ("company_id",)}
+    rule = {"filter_columns": ["company_id"]}
+    explicit = [{"table": "dbo.targets", "company_column": "company_id", "source": "orders"}]
+    typed = CompanyPolicy(grants_table="dbo.grants", employee_column="employee", company_column="company",
+                          source_column="resource", default_rule=rule, tables=explicit)
+    expansion = expand_policy(typed, catalog)
+    rules = {r.table: r for r in expansion.policy.tables}
+    assert rules["dbo.costs"].source == "costs"
+    # Two schemas share "sales", and an explicit rule already uses "orders": a
+    # shared grant value would let one table's grants open the other, so
+    # neither gets a derived rule.
+    assert expansion.status["dbo.sales"] == expansion.status["hr.sales"] == "conflict"
+    assert expansion.status["dbo.orders"] == "conflict"
+    assert {"dbo.sales", "hr.sales", "dbo.orders"}.isdisjoint(rules)
+
+
+def test_names_the_compiler_cant_address_stay_hidden():
+    catalog = {"grants": ("employee", "company"), "dbo.sales": ("company_id",), "bad name": ("company_id",)}
+    expansion = expand_policy(policy(), catalog, qualified=True)
+    assert expansion.status["dbo.sales"] == "default"
+    assert expansion.status["bad name"] == "conflict"
+    # SQLite has no schemas: a dotted name can't be one of its tables.
+    assert expand_policy(policy(), {"main.sales": ("company_id",)}, fold=True, qualified=False).status == {
+        "main.sales": "conflict"}
+
+
+def test_policy_needs_a_rule_and_a_complete_grant_table_for_the_default():
+    with pytest.raises(ValidationError):
+        CompanyPolicy(**GRANTS)
+    with pytest.raises(ValidationError):
+        CompanyPolicy(default_rule={"filter_columns": ["company_id"]})
+    with pytest.raises(ValidationError):
+        CompanyPolicy(**GRANTS, default_rule={"filter_columns": ["company_id", "COMPANY_ID"]})
+    with pytest.raises(ValidationError):
+        CompanyPolicy(**GRANTS, default_rule={"filter_columns": []})
+    # Without a default rule, policies are exactly as before.
+    plain = CompanyPolicy(**GRANTS, tables=[{"table": "sales", "company_column": "company_id"}])
+    assert expand_policy(plain, CATALOG, fold=True).policy is plain
+
+
+def test_a_new_table_with_the_column_is_protected_as_soon_as_it_is_indexed():
+    expansion = expand_policy(policy(), {**CATALOG, "refunds": ("company_id", "amount")}, fold=True, qualified=False)
+    assert expansion.status["refunds"] == "default"
+
+
+@pytest.fixture
+def warehouse(tmp_path):
+    path = tmp_path / "warehouse.sqlite"
+    with sqlite3.connect(path) as db:
+        db.executescript("""
+            CREATE TABLE grants(employee TEXT, company INTEGER);
+            CREATE TABLE sales(id INTEGER, company_id INTEGER, amount INTEGER);
+            CREATE TABLE costs(company_id INTEGER, amount INTEGER);
+            CREATE TABLE payroll(company_id REAL, salary INTEGER);
+            CREATE TABLE countries(code TEXT);
+            INSERT INTO grants VALUES ('ana@example.com', 1), ('ben@example.com', 2);
+            INSERT INTO sales VALUES (1, 1, 10), (2, 2, 20), (3, 1, 30);
+            INSERT INTO costs VALUES (1, 5), (2, 7);
+            INSERT INTO payroll VALUES (1.0, 100);
+            INSERT INTO countries VALUES ('IL'), ('US');
+        """)
+    catalog = {}
+    with sqlite3.connect(path) as db:
+        for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type='table'"):
+            catalog[name] = tuple(row[1] for row in db.execute(f"PRAGMA table_info({name})"))
+    return str(path), catalog
+
+
+def test_derived_rules_filter_rows_like_explicit_ones(warehouse):
+    path, catalog = warehouse
+    expanded = expand_policy(policy(without_column="all_rows", hidden=["payroll"]), catalog,
+                             fold=True, qualified=False).policy
+    reader = SqliteClient(path)
+    reader.bind_company_reader(expanded, "ana@example.com", Identity(user_id="ana"))
+    assert sorted(reader.execute_query("SELECT amount FROM sales")["amount"]) == [10, 30]
+    assert reader.execute_query("SELECT SUM(amount) AS s FROM costs")["s"].tolist() == [5]
+    assert sorted(reader.execute_query("SELECT code FROM countries")["code"]) == ["IL", "US"]
+    for hidden in ("SELECT * FROM payroll", "SELECT * FROM grants"):
+        with pytest.raises(ValueError):
+            reader.execute_query(hidden)
+    # The compiled statement is the ordinary grant-table rewrite.
+    statement, _ = protect_query("SELECT * FROM costs", expanded, "ana@example.com",
+                                 identity=Identity(user_id="ana"), dialect="sqlite")
+    assert '"main"."grants"' in statement and '"company_id"' in statement
+
+
+def test_publish_validation_reports_every_table_and_keeps_checking(warehouse):
+    path, catalog = warehouse
+    expanded = expand_policy(policy(), catalog, fold=True, qualified=False).policy
+    problems = {}
+    SqliteClient(path).validate_company_policy(expanded, problems)
+    # payroll's REAL key can't match the grant table's INTEGER key; the others are fine.
+    assert set(problems) == {"payroll"}
+    assert "payroll" in problems["payroll"]
+    # Without a problems dict the first problem still raises, as before.
+    with pytest.raises(PolicyMappingError):
+        SqliteClient(path).validate_company_policy(expanded)
+    # A broken grant table always raises: no derived rule could work without it.
+    broken = expanded.model_copy(update={"employee_column": "nobody"})
+    with pytest.raises(PolicyMappingError):
+        SqliteClient(path).validate_company_policy(broken, {})
+
+
+def test_sql_validator_reads_each_schema_once_and_reports_every_table(tmp_path, monkeypatch):
+    """The SQLAlchemy validator (PostgreSQL, SQL Server, Oracle) on a reflected
+    catalog: one column read per schema, a problem per protected table."""
+    from contextlib import contextmanager
+    from sqlalchemy import create_engine, event
+    from sqlalchemy.engine.reflection import Inspector
+    from app.data_sources.clients._protected_sql import ProtectedSql
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'sql.sqlite'}")
+    with engine.begin() as db:
+        for ddl in ("CREATE TABLE grants(employee TEXT, company INTEGER)",
+                    "CREATE TABLE sales(company_id INTEGER, amount INTEGER)",
+                    "CREATE TABLE costs(company_id TEXT, amount INTEGER)",
+                    "CREATE VIEW totals AS SELECT company_id FROM sales"):
+            db.exec_driver_sql(ddl)
+
+    class Reader(ProtectedSql):
+        policy_dialect = "postgres"
+
+        @contextmanager
+        def _read_session(self):
+            with engine.connect() as conn:
+                yield conn
+
+    reads = []
+    original = Inspector.get_multi_columns
+    monkeypatch.setattr(Inspector, "get_multi_columns",
+                        lambda self, *a, **kw: reads.append(kw.get("schema")) or original(self, *a, **kw))
+    catalog = {"main.grants": ("employee", "company"), "main.sales": ("company_id",),
+               "main.costs": ("company_id",), "main.totals": ("company_id",), "main.gone": ("company_id",)}
+    rule = {"filter_columns": ["company_id"]}
+    expanded = expand_policy(CompanyPolicy(grants_table="main.grants", employee_column="employee",
+                                           company_column="company", default_rule=rule), catalog).policy
+    problems = {}
+    schemas = Reader()._validated_policy_catalog(expanded, problems)
+    assert reads == ["main"]
+    assert set(problems) == {"main.costs", "main.totals", "main.gone"}
+    assert "main.grants" in problems["main.costs"]           # key type differs from the grant table
+    assert "existing base table" in problems["main.totals"]   # a view is not a base table
+    assert "main.sales" in schemas
+    with pytest.raises(PolicyMappingError):
+        Reader()._validated_policy_catalog(expanded)
+
+
+def test_fabric_validator_reads_each_schema_once_and_reports_every_table():
+    from contextlib import contextmanager
+    from app.data_sources.clients.ms_fabric_client import MsFabricClient
+
+    columns = [("dbo", "grants", "employee", "nvarchar"), ("dbo", "grants", "company", "int"),
+               ("dbo", "sales", "company_id", "int"), ("dbo", "costs", "company_id", "nvarchar"),
+               ("dbo", "other", "x", "int")]
+    queries = []
+
+    class Cursor:
+        def execute(self, sql, *params):
+            queries.append(params)
+            self.rows = [row for row in columns if row[0] == params[0]]
+
+        def fetchall(self):
+            return self.rows
+
+        def close(self):
+            pass
+
+    class Conn:
+        def cursor(self):
+            return Cursor()
+
+    client = MsFabricClient.__new__(MsFabricClient)
+    client._session = contextmanager(lambda: (yield Conn()))
+    catalog = {"dbo.grants": ("employee", "company"), "dbo.sales": ("company_id",),
+               "dbo.costs": ("company_id",), "dbo.missing": ("company_id",)}
+    expanded = expand_policy(CompanyPolicy(grants_table="dbo.grants", employee_column="employee",
+                                           company_column="company", default_rule={"filter_columns": ["company_id"]}),
+                             catalog).policy
+    problems = {}
+    client.validate_company_policy(expanded, problems)
+    assert queries == [("dbo",)]
+    assert set(problems) == {"dbo.costs", "dbo.missing"}
+    with pytest.raises(ValueError):
+        client.validate_company_policy(expanded)

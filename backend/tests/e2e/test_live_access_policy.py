@@ -356,3 +356,118 @@ def test_reader_view_preview_count_email_case_and_sharing(test_client, actors, c
     assert test_client.delete(root, headers=admin_h, params={"revision": revision}).status_code == 204
     assert test_client.put(f"/api/reports/{report['id']}/visibility/conversation", headers=admin_h,
                            json={"visibility": "internal"}).status_code == 200
+
+
+def _wait_for_indexing(test_client, conn_root, headers, timeout_s=20.0):
+    import time
+    deadline, last = time.perf_counter() + timeout_s, None
+    while time.perf_counter() < deadline:
+        response = test_client.get(conn_root + "/indexing", headers=headers)
+        if response.status_code == 200:
+            last = response.json()
+            if last["status"] in ("completed", "failed", "cancelled"):
+                return last
+        time.sleep(0.1)
+    pytest.fail(f"Indexing did not finish: {last!r}")
+
+
+@pytest.mark.parametrize("access_connection", ["sqlite"], indirect=True)
+def test_default_rule_protects_every_matching_table_through_the_grant_table(
+        test_client, access_connection, actors, monkeypatch):
+    """One default rule filters every table that has the filter column through
+    the grant table, shows the rest in full, reports the tables it can't protect
+    before publishing, and covers a table indexed after publishing."""
+    import sqlite3
+    from app.services import custom_query_service
+
+    monkeypatch.setattr(custom_query_service, "has_feature", lambda key: True)
+    root, headers = access_connection
+    conn_root = root.removesuffix("/company-policy")
+    admin, member = actors.admin, actors.member
+    warehouse = json.loads(os.environ["BOW_ACCESS_SQLITE"])["database"]
+    with sqlite3.connect(warehouse) as db:
+        db.executescript(
+            "CREATE TABLE grants(employee TEXT, company TEXT);"
+            "CREATE TABLE costs(company TEXT, amount INTEGER); INSERT INTO costs VALUES ('101',1),('202',2);"
+            "CREATE TABLE payroll(company INTEGER, salary INTEGER); INSERT INTO payroll VALUES (101, 5000);"
+            "CREATE TABLE countries(code TEXT); INSERT INTO countries VALUES ('IL'),('US');")
+        db.executemany("INSERT INTO grants VALUES (?,?)", [(admin.email, "101"), (member.email, "202")])
+    _wait_for_indexing(test_client, conn_root, headers)
+    assert test_client.post(conn_root + "/reindex", headers=headers).status_code == 200
+    assert _wait_for_indexing(test_client, conn_root, headers)["status"] == "completed"
+    engine = app_test_engine()
+    with engine.begin() as db:
+        db.execute(update(User).where(User.id.in_([admin.user_id, member.user_id])).values(is_verified=True))
+    engine.dispose()
+    table_ids = {t["name"]: t["id"] for t in test_client.get(conn_root + "/tables", headers=headers).json()}
+    assert {"sales", "costs", "payroll", "countries", "grants"} <= set(table_ids)
+
+    policy = {"reader_source": "verified_email", "grants_table": "grants", "employee_column": "employee",
+              "company_column": "company", "tables": [],
+              "default_rule": {"filter_columns": ["company"], "without_column": "all_rows"}}
+
+    # Coverage of the unpublished draft: where each table's access would come from.
+    coverage = test_client.post(root + "/coverage", headers=headers, json={"policy": policy}).json()
+    status = {row["table"]: row["status"] for row in coverage["tables"]}
+    assert status == {"costs": "default", "countries": "all_rows", "grants": "lookup",
+                      "payroll": "default", "sales": "default"}
+    assert coverage["counts"]["default"] == 3 and coverage["counts"]["all_rows"] == 1
+    assert coverage["active"] is False
+    only_default = test_client.post(root + "/coverage", headers=headers, params={"status": "default"},
+                                    json={"policy": policy}).json()
+    assert [row["table"] for row in only_default["tables"]] == ["costs", "payroll", "sales"]
+
+    # payroll's INTEGER key can't match the grant table's TEXT key: reported, per table.
+    checked = test_client.post(root + "/check", headers=headers, json=policy)
+    assert checked.status_code == 200, checked.text
+    assert [p["table"] for p in checked.json()["problems"]] == ["payroll"]
+    revision = test_client.get(root, headers=headers).json()["revision"]
+    refused = test_client.put(root, headers=headers, params={"revision": revision}, json=policy)
+    assert refused.status_code == 400
+    assert [p["table"] for p in refused.json()["problems"]] == ["payroll"]
+    assert "payroll" in refused.json()["detail"]
+    assert test_client.get(root, headers=headers).json()["live"] is None
+
+    policy["default_rule"]["hidden"] = ["payroll"]
+    assert test_client.post(root + "/check", headers=headers, json=policy).json()["problems"] == []
+    published = test_client.put(root, headers=headers, params={"revision": revision}, json=policy)
+    assert published.status_code == 200, published.text
+
+    # Live: the signed-in admin's own reads go through the published policy.
+    def rows(table):
+        response = test_client.get(f"{conn_root}/tables/{table_ids[table]}/preview", headers=headers)
+        assert response.status_code == 200, response.text
+        return sorted(tuple(row) for row in response.json()["rows"])
+    assert rows("sales") == [("101", 10)]
+    assert rows("costs") == [("101", 1)]
+    assert rows("countries") == [("IL",), ("US",)]
+    for hidden in ("payroll", "grants"):
+        assert test_client.get(f"{conn_root}/tables/{table_ids[hidden]}/preview", headers=headers).status_code == 404
+    listed = {t["name"] for t in test_client.get(conn_root + "/tables", headers=headers).json()}
+    assert {"sales", "costs", "countries"} <= listed and not {"payroll", "grants"} & listed
+
+    # Previewing as the member shows the member's rows.
+    preview = test_client.post(root + "/preview", headers=headers, json=policy,
+                               params={"table": "sales", "member_email": member.email})
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["data"] == [["202", 90]]
+
+    # A table indexed after publishing is protected by the default rule at once.
+    # The catalog row is written as indexing writes it: a shared reindex can't
+    # run while rules are live until the catalog-reader fix (#1997) is merged.
+    from app.models.connection_table import ConnectionTable
+    with sqlite3.connect(warehouse) as db:
+        db.executescript("CREATE TABLE refunds(company TEXT, amount INTEGER);"
+                         "INSERT INTO refunds VALUES ('101',3),('202',4);")
+    refunds_id = str(uuid4())
+    engine = app_test_engine()
+    with engine.begin() as db:
+        db.execute(ConnectionTable.__table__.insert().values(
+            id=refunds_id, name="refunds", connection_id=conn_root.rsplit("/", 1)[-1], kind="table",
+            columns=[{"name": "company", "dtype": "TEXT"}, {"name": "amount", "dtype": "INTEGER"}], pks=[], fks=[]))
+    engine.dispose()
+    table_ids["refunds"] = refunds_id
+    assert rows("refunds") == [("101", 3)]
+    live = test_client.post(root + "/coverage", headers=headers, json={"policy": policy}).json()
+    assert {row["table"]: row["status"] for row in live["tables"]}["refunds"] == "default"
+    assert live["counts"]["protected"] == 4 and live["counts"]["excluded"] == 1

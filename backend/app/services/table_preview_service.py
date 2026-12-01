@@ -297,7 +297,7 @@ class TablePreviewService:
             )
         ).scalar_one_or_none()
         from app.services.fabric_company_policy import visible_company_tables
-        visible = visible_company_tables(connection)
+        visible = await visible_company_tables(db, connection)
         if row is None or (visible is not None and row.name not in visible):
             raise AppError.not_found(ErrorCode.CONNECTION_TABLE_NOT_FOUND, "Table not found")
         return row
@@ -445,7 +445,7 @@ class TablePreviewService:
             )
         ).scalars().all()
         from app.services.fabric_company_policy import visible_company_tables
-        visible = visible_company_tables(connection)
+        visible = await visible_company_tables(db, connection)
         if visible is not None:
             rows = [row for row in rows if row.name in visible]
         catalog = completion_catalog(connection.type, rows)

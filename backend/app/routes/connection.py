@@ -1526,7 +1526,7 @@ async def get_connection_tables(
                 selected_ids = {str(r) for (r,) in rows.all()}
 
     result = []
-    visible = visible_company_tables(connection)
+    visible = await visible_company_tables(db, connection)
     from app.services.fabric_company_policy import reader_columns
     allowed_columns = await reader_columns(db, connection, current_user) if visible is not None else {}
     for table in (connection.connection_tables or []):
@@ -2402,13 +2402,17 @@ async def turn_off_access_rules(connection_id: str, revision: str,
 async def save_access_rules(connection_id: str, payload: ConnectionCompanyPolicy, revision: str,
                             current_user: User = Depends(current_user), db: AsyncSession = Depends(get_async_db),
                             organization: Organization = Depends(get_current_organization)):
-    from app.services.fabric_company_policy import activate_company_policy, policy_revision
+    from app.services.fabric_company_policy import PolicyProblems, activate_company_policy, policy_revision
     from app.settings.config import settings
     custom_query_service.ensure_rls_licensed()
     await require_org_permission(db, str(current_user.id), str(organization.id), "manage_connections")
     if not settings.bow_config.features.fabric_company_rls_activation:
         raise HTTPException(404, "Publishing access rules is disabled")
-    await activate_company_policy(db, organization, connection_id, payload, current_user, revision=revision)
+    try:
+        await activate_company_policy(db, organization, connection_id, payload, current_user, revision=revision)
+    except PolicyProblems as exc:
+        from fastapi.responses import JSONResponse
+        return JSONResponse(status_code=400, content=exc.content())
     data = payload.model_dump(mode="json")
     return {"policy": data, "revision": policy_revision(data, data)}
 
@@ -2451,14 +2455,42 @@ async def activate_saved_company_policy(
     connection_id: str, payload: ConnectionCompanyPolicy, current_user: User = Depends(current_user),
     db: AsyncSession = Depends(get_async_db), organization: Organization = Depends(get_current_organization),
 ):
-    from app.services.fabric_company_policy import activate_company_policy
+    from app.services.fabric_company_policy import PolicyProblems, activate_company_policy
     from app.settings.config import settings
 
     if not settings.bow_config.features.fabric_company_rls_activation:
         raise HTTPException(404, "Activation unavailable")
     await require_org_permission(db, str(current_user.id), str(organization.id), "manage_connections")
     custom_query_service.ensure_rls_licensed()
-    await activate_company_policy(db, organization, connection_id, payload, current_user)
+    try:
+        await activate_company_policy(db, organization, connection_id, payload, current_user)
+    except PolicyProblems as exc:
+        from fastapi.responses import JSONResponse
+        return JSONResponse(status_code=400, content=exc.content())
+
+
+@router.post("/{connection_id}/company-policy/check")
+@requires_resource_permission("connection", "manage_connection")
+async def check_access_rules(
+    connection_id: str, payload: ConnectionCompanyPolicy, current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db), organization: Organization = Depends(get_current_organization),
+):
+    """What publishing `payload` would do, checked on the live warehouse without publishing:
+    how many tables each kind of rule covers and the tables that need attention."""
+    from app.data_sources.fabric_company_rls import PolicyMappingError
+    from app.services.fabric_company_policy import coverage_counts, policy_problems
+    custom_query_service.ensure_rls_licensed()
+    await require_org_permission(db, str(current_user.id), str(organization.id), "manage_connections")
+    connection = await _fabric_policy_connection(db, connection_id, organization)
+    if connection.auth_policy != "system_only":
+        raise HTTPException(409, "A system-credential connection is required")
+    try:
+        expansion, problems = await policy_problems(db, connection, payload, current_user)
+    except PolicyMappingError as exc:
+        raise HTTPException(400, str(exc)) from None
+    except ValueError:
+        raise HTTPException(400, "Verify the mapped tables and columns, their key types, and the configured member identity.") from None
+    return {"counts": coverage_counts(expansion), "problems": problems}
 
 
 @router.get("/{connection_id}/company-policy/draft/preview")
@@ -2488,10 +2520,14 @@ async def preview_access_rules(connection_id: str, payload: ConnectionCompanyPol
 
 
 async def _preview_access_rules(db, connection, organization, current_user, policy, table, member_email, checked_column):
+    from app.services.fabric_company_policy import effective_rules
+    # A table covered by the default rule previews with the rule derived for it.
+    requested = policy
+    policy = await effective_rules(db, connection, policy)
     rule = next((r for r in policy.tables if r.table == table), None)
     if rule is None:
         raise HTTPException(status_code=404, detail="Table unavailable")
-    if connection.active_company_policy and policy != ConnectionCompanyPolicy.model_validate(connection.active_company_policy):
+    if connection.active_company_policy and requested != ConnectionCompanyPolicy.model_validate(connection.active_company_policy):
         await require_org_permission(db, str(current_user.id), str(organization.id), "full_admin_access")
     reader = current_user
     if member_email and member_email.casefold() != current_user.email.casefold():
@@ -2581,6 +2617,15 @@ async def company_policy_columns(connection_id: str, table: str, current_user: U
     return [column["name"] for column in columns or [] if isinstance(column, dict) and column.get("name")]
 
 
+_COVERAGE_FILTERS = {"all", "protected", "missing", "pending",
+                     "rule", "default", "all_rows", "hidden", "excluded", "conflict", "none"}
+
+
+class CoverageRequest(BaseModel):
+    # The editor's unpublished draft; the saved draft is used when omitted.
+    policy: ConnectionCompanyPolicy | None = None
+
+
 @router.get("/{connection_id}/company-policy/coverage")
 @requires_resource_permission("connection", "manage_connection")
 async def access_policy_coverage(connection_id: str, search: str = "", status: str = "all",
@@ -2588,50 +2633,93 @@ async def access_policy_coverage(connection_id: str, search: str = "", status: s
                                  current_user: User = Depends(current_user), db: AsyncSession = Depends(get_async_db),
                                  organization: Organization = Depends(get_current_organization)):
     """Count and page the indexed connection catalog independently of agent selection."""
+    return await _access_policy_coverage(db, organization, connection_id, None, search, status,
+                                         inventory_only, offset, limit)
+
+
+@router.post("/{connection_id}/company-policy/coverage")
+@requires_resource_permission("connection", "manage_connection")
+async def access_policy_draft_coverage(connection_id: str, body: CoverageRequest, search: str = "", status: str = "all",
+                                       inventory_only: bool = False, offset: int = 0, limit: int = 50,
+                                       current_user: User = Depends(current_user), db: AsyncSession = Depends(get_async_db),
+                                       organization: Organization = Depends(get_current_organization)):
+    """Coverage of the editor's unpublished draft: where each table's access would come from."""
+    return await _access_policy_coverage(db, organization, connection_id, body.policy, search, status,
+                                         inventory_only, offset, limit)
+
+
+async def _access_policy_coverage(db, organization, connection_id, draft_policy, search, status,
+                                  inventory_only, offset, limit):
+    """Each indexed table with the source of its access under the draft (`status`:
+    rule, default, all_rows, hidden, excluded, conflict, lookup or none) and
+    whether the live policy protects it. Default rules resolve against the whole
+    catalog, so counting and paging happen here rather than in SQL."""
     from app.settings.config import settings
+    from app.services.fabric_company_policy import connection_catalog, effective_policy
     custom_query_service.ensure_rls_licensed()
-    conn = await _fabric_policy_connection(db, connection_id, organization)
-    def table_rules(policy):
-        return {r.table: r for r in ConnectionCompanyPolicy.model_validate(policy).tables} if policy else {}
-    live, draft = table_rules(conn.active_company_policy), table_rules(conn.company_policy)
-    pending = {n for n in live.keys() | draft.keys() if live.get(n) != draft.get(n)}
-    def shared_settings(policy):
-        return ConnectionCompanyPolicy.model_validate(policy).model_dump(exclude={"tables", "inventory"}) if policy else {}
-    if shared_settings(conn.active_company_policy) != shared_settings(conn.company_policy):
-        pending.update(live.keys() | draft.keys())
-    base = select(ConnectionTable.name).where(ConnectionTable.connection_id == connection_id,
-        ConnectionTable.deleted_at.is_(None), ConnectionTable.kind == KIND_TABLE)
-    inventory = (conn.company_policy or {}).get("inventory") or []
-    unresolved = set(inventory)
-    for start in range(0, len(inventory), 500):
-        indexed = await db.scalars(base.where(ConnectionTable.name.in_(inventory[start:start + 500])))
-        unresolved.difference_update(indexed)
-    if inventory_only:
-        base = base.where(ConnectionTable.name.in_(inventory))
-    if search:
-        base = base.where(ConnectionTable.name.icontains(search[:256], autoescape=True))
-    grant_table = (conn.company_policy or {}).get("grants_table")
-    mapped = set(live) | ({grant_table} if grant_table else set())
-    filters = {"protected": ConnectionTable.name.in_(live), "missing": ConnectionTable.name.not_in(mapped),
-               "pending": ConnectionTable.name.in_(pending)}
-    if status not in {*filters, "all"}:
+    if status not in _COVERAGE_FILTERS:
         raise HTTPException(400, "Unknown coverage filter")
-    async def count(stmt):
-        return await db.scalar(select(func.count()).select_from(stmt.subquery()))
-    counts = {"all": await count(base)}
-    for key, expr in filters.items():
-        counts[key] = await count(base.where(expr))
-    if status in filters:
-        base = base.where(filters[status])
-    page = await db.scalars(base.order_by(ConnectionTable.name).offset(max(0, offset)).limit(min(max(limit, 1), 100)))
+    conn = await _fabric_policy_connection(db, connection_id, organization)
+    catalog = await connection_catalog(db, conn.id)
+    live_data = conn.active_company_policy
+    draft_data = draft_policy if draft_policy is not None else (conn.company_policy or live_data)
+    live = await effective_policy(db, conn.id, conn.type, live_data)
+    draft = await effective_policy(db, conn.id, conn.type, draft_data)
+    live_rules = {r.table: r for r in live.policy.tables} if live else {}
+    draft_rules = {r.table: r for r in draft.policy.tables} if draft else {}
+    draft_status = draft.status if draft and draft.status else {}
+
+    def shared_settings(policy):
+        return policy.model_dump(exclude={"tables", "inventory", "default_rule"}) if policy else {}
+    pending = {n for n in live_rules.keys() | draft_rules.keys() if live_rules.get(n) != draft_rules.get(n)}
+    if live and draft and shared_settings(live.policy) != shared_settings(draft.policy):
+        pending.update(live_rules.keys() | draft_rules.keys())
+
+    inventory = list((draft.policy.inventory if draft else ()) or ())
+    unresolved = set(inventory) - set(catalog)
+    names = sorted(catalog)
+    if inventory_only:
+        wanted = set(inventory)
+        names = [n for n in names if n in wanted]
+    if search:
+        needle = search[:256].casefold()
+        names = [n for n in names if needle in n.casefold()]
+    grant_table = draft.policy.grants_table if draft else None
+    mapped = set(live_rules) | ({grant_table} if grant_table else set())
+
+    def effective(name):
+        if name in draft_status:
+            return draft_status[name]
+        if grant_table and name == grant_table:
+            return "lookup"
+        return "rule" if name in draft_rules else "none"
+    tests = {
+        "protected": lambda n: n in live_rules,
+        "missing": lambda n: n not in mapped,
+        "pending": lambda n: n in pending,
+    }
+    counts = {"all": len(names)}
+    for key, test in tests.items():
+        counts[key] = sum(1 for n in names if test(n))
+    effective_of = {n: effective(n) for n in names}
+    for key in ("rule", "default", "all_rows", "hidden", "excluded", "conflict", "none", "lookup"):
+        counts[key] = sum(1 for n in names if effective_of[n] == key)
+    if status in tests:
+        names = [n for n in names if tests[status](n)]
+    elif status != "all":
+        names = [n for n in names if effective_of[n] == status]
+    start = max(0, offset)
+    page = names[start:start + min(max(limit, 1), 100)]
     from app.services.rls_identity_service import available_attribute_keys
     properties = ["user.email", "groups", "roles"]
     for custom in (False, True):
         keys = await available_attribute_keys(db, str(organization.id), custom=custom)
         properties.extend(("custom." if custom else "profile.") + key for key in keys)
+    filter_columns = draft.filter_column if draft else {}
     return {"counts": counts, "pending_total": len(pending), "pending_tables": sorted(pending)[:12],
             "unresolved_total": len(unresolved), "unresolved": sorted(unresolved)[:50], "properties": properties, "activation_enabled": settings.bow_config.features.fabric_company_rls_activation,
-            "active": bool(conn.active_company_policy), "tables": [
-                {"table": name, "protected": name in live, "pending": name in pending,
-                 "projected_columns": len(live[name].columns) if name in live and live[name].columns is not None else None}
+            "active": bool(live_data), "tables": [
+                {"table": name, "protected": name in live_rules, "pending": name in pending,
+                 "status": effective_of[name], "filter_column": filter_columns.get(name),
+                 "projected_columns": len(live_rules[name].columns) if name in live_rules and live_rules[name].columns is not None else None}
                 for name in page]}
