@@ -1,5 +1,5 @@
 <template>
-  <div :style="{ '--sidebar-w': sidebarWidth + 'px' }">
+  <div :style="{ '--sidebar-w': sidebarWidth + 'px', '--top-banner': showTopBanner ? bannerHeight : '0px' }">
     <!-- Fixed global onboarding banner shown above everything.
          Desktop-only: on mobile it clutters the top and steals height from
          full-height views (the report chat prompt box gets clipped). -->
@@ -1024,7 +1024,8 @@
   const canModifySettings = computed(() => useCan('manage_settings'))
   // Banner visibility is shared via useTopBanner so full-height views (Agents)
   // can subtract the banner height from their own 100vh box.
-  const { showGlobalOnboardingBanner, showLicenseBanner, showTopBanner } = useTopBanner()
+  // bannerHeight is exposed to full-height views as --top-banner (assets/css/layout.css).
+  const { showGlobalOnboardingBanner, showLicenseBanner, showTopBanner, bannerHeight } = useTopBanner()
 
   const showGlobalOnboardingBannerText = computed(() => {
     const ob = onboarding.value as any
