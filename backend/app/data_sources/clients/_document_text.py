@@ -268,6 +268,9 @@ def extract_pdf_pages_text(path: str, first: int, last: int,
     caller can surface a real error — unlike the search-oriented
     extract_document_text, a targeted page read failing silently would strand
     the model in a retry loop.
+
+    Each page with text starts with a ``[page N]`` mark: every caller is an
+    agent read, and the agent cites the page a finding is on.
     """
     with PDFIUM_LOCK:
         pdf = _open_pdf(path)
@@ -282,6 +285,8 @@ def extract_pdf_pages_text(path: str, first: int, last: int,
                     t = _pdf_page_text(pdf, i)
                 except Exception:
                     t = ""
+                if t.strip():
+                    t = f"{page_mark(i + 1)}\n{t}"
                 parts.append(t)
                 total += len(t)
                 if total >= max_chars:

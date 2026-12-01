@@ -1277,7 +1277,7 @@ import { placeSteers, isSteerApplied, groupSteersByParent } from '~/composables/
 import { describeDataOutput, isDataResultCall, isPendingWait, type RunActivity } from '~/composables/useRunActivity'
 import { createRunActivityMemo, useRunFold } from '~/composables/useRunFold'
 import { isRunWorking } from '~/composables/runWorkingDot'
-import { citeText, isFileReadCall, mergeFileSources, sourceOfBlock, stripCitations, FIGURE_TAGS, type CitationSource } from '~/composables/useCitations'
+import { citeText, isFileReadCall, mergeFileSources, sourcesOfBlock, stripCitations, FIGURE_TAGS, type CitationSource } from '~/composables/useCitations'
 import { FIGURE_CONTEXT } from '~/composables/figureModel'
 import { useCitationChips } from '~/composables/useCitationChips'
 import type { SourceItem } from '~/components/RunSourcesRow.vue'
@@ -1861,11 +1861,12 @@ function runFoldDuration(m: ChatMessage): string {
 // preview and open the cited result (grammar in useCitations). A source is
 // any data result (isDataResultCall) loaded in this conversation, so a follow-up can cite
 // an earlier turn's table — and any file the agent read (read_file), cited
-// with the page a finding is on and opened in the file panel at that page.
+// with the page a finding is on and opened in the file panel at that page,
+// and each file a sandbox run saved (run_in_sandbox).
 // ---------------------------------------------------------------------------
 // Memoized per block and per message: a streamed token re-runs the rewrite
 // for the one message it lands in, and no result is re-described.
-const _sourceCache = new Map<string, { key: string; source: CitationSource | null }>()
+const _sourceCache = new Map<string, { key: string; sources: CitationSource[] }>()
 const citationSources = computed<CitationSource[]>(() => {
 	const out: CitationSource[] = []
 	for (const m of messages.value) {
@@ -1876,10 +1877,10 @@ const citationSources = computed<CitationSource[]>(() => {
 			const key = `${te.id}:${te.status}:${te.created_step_id ?? ''}:${te.result_json ? 1 : 0}`
 			let hit = _sourceCache.get(String(b.id))
 			if (!hit || hit.key !== key) {
-				hit = { key, source: sourceOfBlock(b, describeDataOutput) }
+				hit = { key, sources: sourcesOfBlock(b, describeDataOutput) }
 				_sourceCache.set(String(b.id), hit)
 			}
-			if (hit.source) out.push(hit.source)
+			out.push(...hit.sources)
 		}
 	}
 	// One source per file, however many times it was read.

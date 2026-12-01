@@ -164,3 +164,22 @@ def test_page_marks_alone_are_not_usable_text():
     from app.data_sources.clients._document_text import doc_text_is_usable
 
     assert not doc_text_is_usable("[page 1]\n\n[page 2]\n", "pdf")
+
+
+def test_a_page_range_read_marks_each_page_it_returns(tmp_path):
+    path = tmp_path / "two.pdf"
+    path.write_bytes(_two_page_pdf("Revenue summary for the year", "Churn was four percent"))
+    text, total = extract_pdf_pages_text(str(path), 2, 2)
+    assert total == 2 and text.startswith("[page 2]\n") and "Churn" in text and "[page 1]" not in text
+    both, _ = extract_pdf_pages_text(str(path), 1, 2)
+    assert both.index("[page 1]") < both.index("Revenue") < both.index("[page 2]") < both.index("Churn")
+
+
+def test_the_read_tells_the_agent_how_to_cite_the_file_and_its_pages():
+    from app.ai.tools.implementations.read_file import ReadFileTool
+
+    fid = "40194aee-5902-49b6-a935-38ae134fa762"
+    hint = ReadFileTool()._cite_hint(fid, None, {"text": "[page 3]\nChurn", "preview": {"kind": "pdf"}})
+    assert '{{cite:40194aee page="N"}}' in hint and '{{show:40194aee page="N"}}' in hint
+    # A connector path cannot be carried by a marker: no hint rather than a broken one.
+    assert ReadFileTool()._cite_hint("/share/a b.pdf", None, {"text": "x"}) == ""

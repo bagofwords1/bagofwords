@@ -18,6 +18,7 @@
       :pages-total="source.file.pagesTotal"
       :name="source.file.name"
       :can-expand="false"
+      whole-page
     />
     <div v-else class="pf-file-stub" data-testid="chat-file-figure-stub">
       <Icon name="heroicons:document-text" class="h-5 w-5 shrink-0 text-ink-muted" />

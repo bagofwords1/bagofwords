@@ -1926,8 +1926,7 @@
       },
       "page": "p. {page}",
       "pageOf": "Page {page} of {total}",
-      "fileNoPreview": "Open the file to see this page",
-      "fileSource": "File"
+      "fileNoPreview": "Open the file to see this page"
     },
     "piiBlocked": "PII protection blocked this request to {model} (rule: {rules}).",
     "piiBlockedNoModel": "PII protection blocked this request (rule: {rules}).",

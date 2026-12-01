@@ -297,3 +297,39 @@ console.log('useCitations: all assertions passed')
   assert.equal(citeText(`Churn. {{cite:${fileId.slice(0, 8)} page="1`, fs, [], { streaming: true }).markdown, 'Churn.')
   console.log('useCitations (files): all assertions passed')
 }
+
+// --- files a sandbox run saved --------------------------------------------------
+{
+  const pdf = uuid(1).replace(/^1+/, 'abcdef12')
+  const png = uuid(2).replace(/^2+/, 'fedcba98')
+  const run = {
+    id: 'run1',
+    tool_execution: {
+      tool_name: 'run_in_sandbox', status: 'success', arguments_json: {},
+      result_json: { artifacts: [
+        { file_id: pdf, name: 'outputs/summary.pdf', size: 10, type: 'application/pdf' },
+        { file_id: png, name: 'chart.png', size: 10, type: 'image/png' },
+        { file_id: null, name: 'skipped.bin', size: 10 },
+      ] },
+    },
+  }
+  const ss = collectSources([run], describeDataOutput)
+  // One source per saved file, each named by its file id.
+  assert.deepEqual(ss.map((s) => [s.file.name, s.file.kind]), [['summary.pdf', 'pdf'], ['chart.png', 'image']])
+  assert.equal(new Set(ss.map((s) => s.key)).size, 2)
+  assert.equal(matchSource(pdf.slice(0, 8), ss), ss[0])
+  // Never read, so a page cited on it is not trusted; the citation stays.
+  const md = citeText(`The summary is ready. {{cite:${pdf.slice(0, 8)} page="2"}}`, ss).markdown
+  assert.match(md, new RegExp(`\\[1\\]\\(#cite-${ss[0].key} "summary.pdf"\\)`))
+  // It can be shown, and the figure key survives the tag's character filter.
+  const fig = citeText(`{{show:${png.slice(0, 8)}}}`, ss, [], { figures: true }).markdown
+  assert.match(fig, new RegExp(`<bow-file-figure source="${ss[1].key}" number="1"></bow-file-figure>`))
+  // Once the agent reads it, it is one source and its pages count.
+  const read = { id: 'rd', tool_execution: { tool_name: 'read_file', status: 'success', arguments_json: { file_id: pdf }, result_json: { file_name: 'summary.pdf', preview: { kind: 'pdf', file_id: pdf, target_page: 1, pages_total: 4 } } } }
+  const both = collectSources([run, read], describeDataOutput)
+  assert.equal(both.length, 2)
+  assert.match(citeText(`A. {{cite:${pdf.slice(0, 8)} page="2"}}`, both).markdown, /~p2 "summary.pdf, p. 2"/)
+  // A failed run saves nothing citable.
+  assert.equal(collectSources([{ ...run, tool_execution: { ...run.tool_execution, status: 'error' } }], describeDataOutput).length, 0)
+  console.log('useCitations (sandbox files): all assertions passed')
+}

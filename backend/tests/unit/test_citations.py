@@ -392,3 +392,51 @@ def test_the_planner_is_told_how_to_cite_a_file_and_its_page():
     assert example in built.system
     assert "7b2e91d0" in cited_ids(example)
     assert strip_citations(example) == "Churn was 4.1% in Q3."
+
+
+def test_sandbox_artifacts_are_the_saved_files_a_citation_may_name():
+    from app.ai.citations import sandbox_artifacts
+
+    pdf = str(uuid.uuid4())
+    out = sandbox_artifacts({"artifacts": [
+        {"file_id": pdf, "name": "outputs/summary.pdf", "size": 3, "type": "application/pdf"},
+        {"file_id": None, "name": "too-big.bin", "size": 9},
+    ]})
+    assert out == [(pdf, "summary.pdf")]
+    assert sandbox_artifacts(None) == [] and sandbox_artifacts({"artifacts": "x"}) == []
+
+
+def test_a_page_on_a_file_nothing_read_is_not_footnoted():
+    """A sandbox output was never read: the file is the source, the page is not trusted."""
+    made, read = str(uuid.uuid4()), str(uuid.uuid4())
+    text = f'Summary saved. {{{{cite:{made[:8]} page="2"}}}} Churn 4%. {{{{cite:{read[:8]} page="3"}}}}'
+    out = footnote_citations(text, {made: "summary.pdf", read: "deck.pdf"}, file_ids=[read])
+    assert out.endswith("[1] summary.pdf\n[2] deck.pdf, p. 3")
+
+
+def test_pages_of_one_file_cited_in_a_row_read_as_one_reference():
+    fid = str(uuid.uuid4())
+    text = f'Sources. {{{{cite:{fid[:8]} page="2"}}}} {{{{cite:{fid[:8]} page="6"}}}}'
+    out = footnote_citations(text, {fid: "deck.pdf"}, file_ids=[fid])
+    assert out == "Sources. [1]\n\n[1] deck.pdf, p. 2, 6"
+
+
+def test_a_doc_keeps_its_own_embeds_and_loses_chat_markers():
+    """create_doc / edit_doc strip chat markers before saving: a doc embeds
+    with {{viz:…}} / {{file:…}} and would show {{cite:…}} as raw text."""
+    fid, vid = str(uuid.uuid4()), str(uuid.uuid4())
+    md = (
+        f"June was best. {{{{cite:{fid[:8]} page=\"2\"}}}}\n\n"
+        f"{{{{show:{fid[:8]}}}}}\n\n{{{{viz:{vid}}}}}\n\n{{{{file:{fid}|Chart}}}}"
+    )
+    out = strip_citations(md)
+    assert "{{cite" not in out and "{{show" not in out
+    assert f"{{{{viz:{vid}}}}}" in out and f"{{{{file:{fid}|Chart}}}}" in out
+
+
+def test_the_doc_tools_strip_chat_markers_before_saving():
+    import inspect
+    from app.ai.tools.implementations import create_doc, edit_doc
+
+    assert "strip_citations(data.markdown" in inspect.getsource(create_doc)
+    assert "strip_citations(new_markdown)" in inspect.getsource(edit_doc)

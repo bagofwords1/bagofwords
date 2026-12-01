@@ -35,6 +35,10 @@
  * `<bow-file-figure>` (components/markdown/ChatFileFigure.vue). A page beyond
  * the document, or on a source that is not a file, is ignored; the citation
  * stays. One file read several times is one source.
+ *
+ * A file a sandbox run saved (`run_in_sandbox`, its `artifacts`) is a source
+ * too, one per file, named by its file id. The agent never read it, so a page
+ * cited on it is not trusted until a `read_file` of the same file joins it.
  */
 import type { DataOutput } from './useRunActivity'
 
@@ -80,10 +84,12 @@ function isDataResultCall(te: any): boolean {
     || !!(te?.created_step_id || te?.created_step || te?.created_widget)
 }
 
-/** A tool call whose result is a file the answer can cite (server mirror:
-    FILE_READ_TOOLS in app/ai/citations.py). */
+/** A tool call whose result is a file the answer can cite: a file the agent
+    read, or the files a sandbox run saved (server mirror: FILE_READ_TOOLS and
+    SANDBOX_RUN_TOOLS in app/ai/citations.py). */
 export function isFileReadCall(te: any): boolean {
-  return String(te?.tool_name || '') === 'read_file'
+  const name = String(te?.tool_name || '')
+  return name === 'read_file' || name === 'run_in_sandbox'
 }
 
 /** What a cited file is and how the viewer opens it (read_file's `preview`). */
@@ -97,6 +103,9 @@ export interface FileSource {
   /** The page the read opened at. */
   targetPage: number | null
   pagesTotal: number | null
+  /** The agent read the file, so a page it cites is checked; false for a file
+      a sandbox run saved and nothing read. */
+  pagesKnown: boolean
 }
 
 export interface CitationSource {
@@ -144,9 +153,45 @@ function positiveInt(v: any): number | null {
   return Number.isInteger(n) && n > 0 ? n : null
 }
 
+function sandboxKind(file: any): FileSource['kind'] {
+  const type = String(file?.type || '').toLowerCase()
+  const name = String(file?.name || '').toLowerCase()
+  if (type === 'application/pdf' || name.endsWith('.pdf')) return 'pdf'
+  // SVG is markup, not a picture the image viewer should run.
+  if ((type.startsWith('image/') && type !== 'image/svg+xml') || /\.(png|jpe?g|gif|webp)$/.test(name)) return 'image'
+  return 'none'
+}
+
+/** One source per file a sandbox run saved. */
+function sandboxSourcesOf(block: any): CitationSource[] {
+  const te = block?.tool_execution
+  if (te?.status !== 'success') return []
+  const artifacts = Array.isArray(te?.result_json?.artifacts) ? te.result_json.artifacts : []
+  const out: CitationSource[] = []
+  for (const a of artifacts) {
+    const fileId = String(a?.file_id || '')
+    if (!CITABLE_ID_RE.test(fileId)) continue
+    const name = String(a?.name || '').split('/').pop() || ''
+    const kind = sandboxKind(a)
+    out.push({
+      // Unique per file, and made of characters a figure tag keeps as is.
+      key: `${block.id}_${fileId}`,
+      ids: [fileId],
+      output: { kind: 'file', title: name, rowCount: null, value: '' },
+      toolExecution: te,
+      file: {
+        name, kind, fileId,
+        imageFileIds: kind === 'image' ? [fileId] : null,
+        targetPage: null, pagesTotal: null, pagesKnown: false,
+      },
+    })
+  }
+  return out
+}
+
 function fileSourceOf(block: any): CitationSource | null {
   const te = block?.tool_execution
-  if (!isFileReadCall(te) || te.status !== 'success') return null
+  if (String(te?.tool_name || '') !== 'read_file' || te.status !== 'success') return null
   const ids = fileReadIds(te)
   if (!ids.length) return null
   const rj = te.result_json || {}
@@ -165,6 +210,7 @@ function fileSourceOf(block: any): CitationSource | null {
       imageFileIds: Array.isArray(preview.image_file_ids) ? preview.image_file_ids.map(String) : null,
       targetPage: positiveInt(preview.target_page),
       pagesTotal: positiveInt(preview.pages_total ?? rj.pages_total),
+      pagesKnown: true,
     },
   }
 }
@@ -182,20 +228,27 @@ export function mergeFileSources(sources: CitationSource[]): CitationSource[] {
       Object.assign(first.file, { kind: 'pdf', fileId: s.file.fileId, imageFileIds: null, targetPage: s.file.targetPage })
     }
     first.file.pagesTotal = first.file.pagesTotal || s.file.pagesTotal
+    // A read of a file a sandbox run saved: its pages can now be cited.
+    if (s.file.pagesKnown && !first.file.pagesKnown) {
+      first.file.pagesKnown = true
+      first.file.targetPage = first.file.targetPage || s.file.targetPage
+    }
   }
   return out
 }
 
-/** A source of one block, or null (`describe` as for collectSources). */
-export function sourceOfBlock(block: any, describe: (te: any) => DataOutput): CitationSource | null {
+/** The sources of one block (`describe` as for collectSources): a data
+    result or a file read is one, a sandbox run one per file it saved. */
+export function sourcesOfBlock(block: any, describe: (te: any) => DataOutput): CitationSource[] {
   const te = block?.tool_execution
-  if (isFileReadCall(te)) return fileSourceOf(block)
-  if (!isDataResultCall(te) || te.status !== 'success') return null
+  if (String(te?.tool_name || '') === 'run_in_sandbox') return sandboxSourcesOf(block)
+  if (isFileReadCall(te)) { const f = fileSourceOf(block); return f ? [f] : [] }
+  if (!isDataResultCall(te) || te.status !== 'success') return []
   const ids = vizIds(te)
-  if (!ids.length) return null
+  if (!ids.length) return []
   const output = describe(te)
-  if (output.kind === 'none') return null
-  return { key: String(block.id), ids, output, toolExecution: te }
+  if (output.kind === 'none') return []
+  return [{ key: String(block.id), ids, output, toolExecution: te }]
 }
 
 /**
@@ -207,16 +260,13 @@ export function sourceOfBlock(block: any, describe: (te: any) => DataOutput): Ci
  */
 export function collectSources(blocks: any[], describe: (te: any) => DataOutput): CitationSource[] {
   const out: CitationSource[] = []
-  for (const b of blocks || []) {
-    const source = sourceOfBlock(b, describe)
-    if (source) out.push(source)
-  }
+  for (const b of blocks || []) out.push(...sourcesOfBlock(b, describe))
   return mergeFileSources(out)
 }
 
 /** The page a marker's attributes cite, when `source` is a file that has it. */
 export function citedPage(source: CitationSource | null, attrs: string | undefined): number | null {
-  if (!source?.file) return null
+  if (!source?.file?.pagesKnown) return null
   const page = positiveInt(PAGE_ATTR_RE.exec(attrs || '')?.[1])
   if (!page) return null
   const total = source.file.pagesTotal

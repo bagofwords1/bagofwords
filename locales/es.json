@@ -1885,8 +1885,7 @@
       },
       "page": "p. {page}",
       "pageOf": "Página {page} de {total}",
-      "fileNoPreview": "Abre el archivo para ver esta página",
-      "fileSource": "Archivo"
+      "fileNoPreview": "Abre el archivo para ver esta página"
     },
     "piiBlocked": "La protección de datos personales bloqueó esta solicitud a {model} (regla: {rules}).",
     "piiBlockedNoModel": "La protección de datos personales bloqueó esta solicitud (regla: {rules}).",

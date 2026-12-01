@@ -1885,8 +1885,7 @@
       },
       "page": "עמ' {page}",
       "pageOf": "עמוד {page} מתוך {total}",
-      "fileNoPreview": "פתחו את הקובץ כדי לראות את העמוד",
-      "fileSource": "קובץ"
+      "fileNoPreview": "פתחו את הקובץ כדי לראות את העמוד"
     },
     "piiBlocked": "הגנת המידע האישי חסמה את הבקשה הזו אל {model} (כלל: {rules}).",
     "piiBlockedNoModel": "הגנת המידע האישי חסמה את הבקשה הזו (כלל: {rules}).",

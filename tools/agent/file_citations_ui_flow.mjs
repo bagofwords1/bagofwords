@@ -27,6 +27,7 @@ mkdirSync(OUT, { recursive: true });
 const log = (...a) => console.log('[file-citations]', ...a);
 
 // One fact per page, so a citation's page can be checked against the source.
+// No printed page numbers: the agent must learn the page from the read itself.
 const PAGES = [
   ['Northwind Analytics — Q3 2026 Board Report', ['Prepared for the board meeting of October 14, 2026.', 'Contents: revenue, customers, people, risks, outlook.']],
   ['1. Revenue', ['Q3 2026 revenue was $48.2M, up 14% year over year.', 'Subscription revenue made up 81% of the total; services the remaining 19%.']],
@@ -45,7 +46,7 @@ async function buildPdf(browser, path) {
     section:last-child { page-break-after: auto; }
     h1 { font-size: 28px; margin: 0 0 24px; } p { font-size: 17px; line-height: 1.6; }
     footer { position: absolute; bottom: 40px; font-size: 12px; color: #888; }
-  </style></head><body>${PAGES.map(([h, ps], i) => `<section><h1>${h}</h1>${ps.map((p) => `<p>${p}</p>`).join('')}<p style="color:#888;font-size:12px">Page ${i + 1} of ${PAGES.length}</p></section>`).join('')}</body></html>`;
+  </style></head><body>${PAGES.map(([h, ps]) => `<section><h1>${h}</h1>${ps.map((p) => `<p>${p}</p>`).join('')}</section>`).join('')}</body></html>`;
   await page.setContent(html);
   await page.pdf({ path, format: 'Letter' });
   await page.close();
@@ -103,6 +104,8 @@ async function openReport(browser, reportId, { dark = false, locale = null, widt
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  // Name the URL behind a "Failed to load resource" console line.
+  page.on('response', (r) => { if (r.status() >= 400) errors.push(`HTTP ${r.status()} ${new URL(r.url()).pathname}`); });
   await page.goto(`${BASE}/users/sign-in`, { waitUntil: 'domcontentloaded', timeout: 180000 });
   await page.evaluate(({ l, d }) => {
     if (l) localStorage.setItem('bow.locale', l);
@@ -130,7 +133,9 @@ async function audit(page) {
       frame: f.querySelector('iframe')?.getAttribute('src')?.replace(/^.*#/, '#') || null,
     }));
     const sources = [...document.querySelectorAll('[data-testid="run-source"]')].map((b) => b.innerText.trim());
-    return { chips, figures, sources, rawMarkers: (text.match(/\{\{\s*(cite|show)[^}]*\}\}/g) || []), text: text.slice(0, 2000) };
+    // Anywhere on the page — the answer, and a doc or app the run opened.
+    const everything = document.body.innerText;
+    return { chips, figures, sources, rawMarkers: (everything.match(/\{\{\s*(cite|show)[^}]*\}\}/g) || []), text: text.slice(0, 2000) };
   });
 }
 
@@ -149,10 +154,15 @@ log(JSON.stringify(result, null, 1));
 const answer = page.locator('.assistant-content').last();
 await answer.scrollIntoViewIfNeeded();
 await page.screenshot({ path: join(OUT, '01-answer.png'), fullPage: false });
-await answer.screenshot({ path: join(OUT, '01b-answer-element.png') }).catch(() => {});
+// No element screenshot of the whole answer: Playwright grows the viewport to
+// capture an element taller than it, and the embedded PDF viewer re-lays out
+// at its first page — a capture artefact, not what a reader sees.
 
 // Hover a chip that carries a page: the preview opens that page.
-const pagedChip = page.locator('a.citation-chip[href*="~p"]').first();
+// A chip that carries a page, else any chip (a sandbox file has no page).
+const pagedChip = (await page.locator('a.citation-chip[href*="~p"]').count())
+  ? page.locator('a.citation-chip[href*="~p"]').first()
+  : page.locator('a.citation-chip').first();
 let previewPage = null;
 let panelFrame = null;
 if (await pagedChip.count()) {
@@ -171,14 +181,15 @@ if (await pagedChip.count()) {
 }
 
 // The page shown inline in the answer.
-const figure = page.locator('[data-testid="chat-file-figure"]').first();
-if (await figure.count()) {
+const figures = page.locator('[data-testid="chat-file-figure"]');
+for (let i = 0; i < await figures.count(); i++) {
+  const figure = figures.nth(i);
   await page.keyboard.press('Escape');
   await figure.scrollIntoViewIfNeeded();
   await page.waitForTimeout(3000);
   await figure.hover();
   await page.waitForTimeout(400);
-  await figure.screenshot({ path: join(OUT, '04-inline-page-figure.png') });
+  await figure.screenshot({ path: join(OUT, `04-inline-figure-${i + 1}.png`) });
 }
 
 // The sources row under the answer.

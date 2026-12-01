@@ -425,7 +425,9 @@ class PromptBuilderV3:
                 "you know the page it is on, add it — e.g. `Churn was 4.1% in Q3. {{cite:7b2e91d0 page=\"12\"}}`. "
                 "Give a page only when the read showed it to you (a page_range read, or text marked "
                 "`[page N]`); never guess one. The chip already shows the page, so don't also write \"(page N)\" "
-                "in the sentence.\n"
+                "in the sentence. Each marker goes after the sentence it backs, never gathered into a closing "
+                "\"Sources\" line. A file a sandbox run saved (its file_id in the run's result) is cited and shown "
+                "the same way, without a page unless you read it.\n"
             )
             citation_id_exception = " other than inside a `{{cite:…}}` marker"
             if PromptBuilderV3._figures_enabled(planner_input):

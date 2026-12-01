@@ -211,8 +211,13 @@ const fileViewable = computed(() => {
 const fileExcerpt = computed(() => {
 	const text = String(te.value?.result_json?.text || te.value?.result_json?.csv || '')
 	if (!text) return ''
-	const mark = filePage.value ? text.indexOf(`[page ${filePage.value}]`) : -1
-	return text.slice(mark >= 0 ? mark : 0, (mark >= 0 ? mark : 0) + 900)
+	const markText = `[page ${filePage.value}]`
+	const mark = filePage.value ? text.indexOf(markText) : -1
+	if (mark < 0) return text.slice(0, 900)
+	// Just the cited page: from its mark to the next one.
+	const start = mark + markText.length
+	const next = text.indexOf('[page ', start)
+	return text.slice(start, next > 0 ? next : undefined).trim().slice(0, 900)
 })
 const data = computed<any>(() => te.value?.created_step?.data || te.value?.result_json?.data || te.value?.result_json?.data_preview || null)
 const rows = computed<any[]>(() => (Array.isArray(data.value?.rows) ? data.value.rows : []))

@@ -212,6 +212,8 @@ def footnote_citations(
     body = _outside_code(text, convert)
     if not numbers:
         return body
+    # Several pages of one file cited in a row read as one reference.
+    body = re.sub(r"( \[(\d+)\])(?: \[\2\])+", r"\1", body)
 
     def label(source_id: str) -> str:
         title = (sources.get(source_id) or "").strip() or fallback_label
@@ -237,8 +239,11 @@ async def report_citation_sources(db, report_id: Optional[str], text: Optional[s
 
 
 # Agent tools whose result is a file the answer can cite (frontend mirror:
-# isFileReadCall in useCitations.ts).
+# isFileReadCall in useCitations.ts): a file the agent read, whose cited pages
+# count, and the files a sandbox run saved, which nothing read — a page cited
+# on one of those is not trusted until a read of the same file joins it.
 FILE_READ_TOOLS = ("read_file",)
+SANDBOX_RUN_TOOLS = ("run_in_sandbox",)
 _ID_RE = re.compile(r"^[0-9A-Za-z-]{8,64}$")
 
 
@@ -256,9 +261,21 @@ def file_read_ids(arguments: Optional[dict], result: Optional[dict]) -> List[str
     return out
 
 
+def sandbox_artifacts(result: Optional[dict]) -> List[Tuple[str, str]]:
+    """``(file id, name)`` of each file a sandbox run saved."""
+    artifacts = result.get("artifacts") if isinstance(result, dict) else None
+    out: List[Tuple[str, str]] = []
+    for a in artifacts if isinstance(artifacts, list) else []:
+        file_id = str((a or {}).get("file_id") or "") if isinstance(a, dict) else ""
+        if _ID_RE.match(file_id):
+            out.append((file_id, str(a.get("name") or "").rsplit("/", 1)[-1]))
+    return out
+
+
 async def report_file_sources(db, report_id: Optional[str]) -> Dict[str, Dict[str, str]]:
-    """``{"aliases": {id: canonical id}, "names": {canonical id: file name}}``
-    for every file the agent read in this report:
+    """``{"aliases": {id: canonical id}, "names": {canonical id: file name},
+    "read": {canonical id: canonical id}}`` for every file the agent read or a
+    sandbox run saved in this report (``read`` holds the ones that were read):
     each read is reachable by any id a citation may use (see file_read_ids),
     and all of them lead to one id per file, so one file is one footnote."""
     if not report_id:
@@ -267,27 +284,36 @@ async def report_file_sources(db, report_id: Optional[str]) -> Dict[str, Dict[st
     from app.models.tool_execution import ToolExecution
 
     rows = (await db.execute(
-        select(ToolExecution.arguments_json, ToolExecution.result_json)
+        select(ToolExecution.tool_name, ToolExecution.arguments_json, ToolExecution.result_json)
         .join(AgentExecution, AgentExecution.id == ToolExecution.agent_execution_id)
         .where(
             AgentExecution.report_id == str(report_id),
-            ToolExecution.tool_name.in_(FILE_READ_TOOLS),
+            ToolExecution.tool_name.in_(FILE_READ_TOOLS + SANDBOX_RUN_TOOLS),
             ToolExecution.status == "success",
         )
     )).all()
     aliases: Dict[str, str] = {}
     names: Dict[str, str] = {}
-    for arguments, result in rows:
+    read: set = set()
+    for tool_name, arguments, result in rows:
+        if tool_name in SANDBOX_RUN_TOOLS:
+            for file_id, name in sandbox_artifacts(result):
+                canonical = aliases.setdefault(file_id, file_id)
+                if name and not names.get(canonical):
+                    names[canonical] = name
+            continue
         ids = file_read_ids(arguments, result)
         if not ids:
             continue
         canonical = next((aliases[i] for i in ids if i in aliases), ids[0])
         for file_id in ids:
             aliases.setdefault(file_id, canonical)
+        read.add(canonical)
         name = str(result.get("file_name") or "") if isinstance(result, dict) else ""
         if name and not names.get(canonical):
             names[canonical] = name
-    return {"aliases": aliases, "names": names}
+    # Only a file something read has pages a citation can name.
+    return {"aliases": aliases, "names": names, "read": {k: k for k in read}}
 
 
 async def _report_org_locale(db, report_id: Optional[str]) -> Optional[str]:
@@ -343,7 +369,7 @@ async def channel_text(db, report_id: Optional[str], text: Optional[str]) -> Opt
     return footnote_citations(
         text, merged,
         fallback_label=fallback_source_label(text, org_locale),
-        file_ids=names.keys(),
+        file_ids=((files or {}).get("read") or {}).keys(),
         page_label=_PAGE_LABELS.get(locale) or _PAGE_LABELS["en"],
         aliases=(files or {}).get("aliases") or {},
     )
