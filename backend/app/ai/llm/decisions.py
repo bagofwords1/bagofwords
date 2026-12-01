@@ -25,8 +25,11 @@ import re
 import time
 from dataclasses import dataclass, field
 from typing import Any, Optional
+from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
 import httpx
+
+from app.utils.llm_provider_types import OPENAI_COMPATIBLE_PROVIDER_TYPES, is_openai_compatible
 
 DECISION_FORMATS = ("openai", "systemone")
 QUESTION_TYPES = ("predicate", "choice", "score", "box")
@@ -278,7 +281,11 @@ class DecisionClient:
 
     def __init__(self, *, base_url: str, api_key: Optional[str], settings: dict,
                  headers: Optional[dict] = None, verify_ssl: bool = True, pin_egress: bool = False):
-        self.base_url = base_url.rstrip("/")
+        # A query on the admin's base_url (a gateway's ?api-version=) rides on
+        # the request as params; appended as text it would precede the path.
+        parts = urlsplit(base_url)
+        self.query = parse_qsl(parts.query, keep_blank_values=True)
+        self.base_url = urlunsplit((parts.scheme, parts.netloc, parts.path, "", "")).rstrip("/")
         self.api_key = api_key
         self.settings = settings
         self.headers = dict(headers or {})
@@ -309,7 +316,7 @@ class DecisionClient:
         started = time.monotonic()
         try:
             async with self._client(timeout) as http:
-                resp = await http.post(url, json=body, headers=headers)
+                resp = await http.post(url, json=body, headers=headers, params=self.query or None)
         except httpx.TimeoutException as exc:
             raise DecisionError(f"Decision request timed out after {s['timeout_ms']} ms") from exc
         except httpx.HTTPError as exc:
@@ -344,7 +351,7 @@ def base_url_for(provider: Any) -> Optional[str]:
     ptype = getattr(provider, "provider_type", None)
     if ptype == "openai":
         return cfg.get("base_url") or "https://api.openai.com/v1"
-    if ptype == "custom":
+    if is_openai_compatible(ptype):
         return cfg.get("base_url")
     if ptype == "typesafe":
         return TYPESAFE_BASE_URL
@@ -355,7 +362,14 @@ def base_url_for(provider: Any) -> Optional[str]:
         endpoint = cfg.get("endpoint_url") or ""
         if not endpoint.strip():
             return None
-        from app.ai.llm.llm import _azure_resource_root
+        from app.ai.llm.llm import _azure_gateway, _azure_resource_root
+        if _azure_gateway(endpoint) is not None:
+            # A gateway republishing the dated OpenAI API serves no decision
+            # route, and none can be derived from its path.
+            raise DecisionError(
+                "Decision models can't be reached through an API gateway URL (…/deployments/…): "
+                "use the Azure resource endpoint."
+            )
         return _azure_resource_root(endpoint) or None
     return None
 
@@ -366,7 +380,7 @@ TYPESAFE_BASE_URL = "https://api.typesafe.ai/v1"
 # Provider types a decision model may be configured on. Bedrock has no
 # decision API (AWS ships Strands Decider as weights / a SageMaker endpoint);
 # Anthropic, Google and Vertex have none either.
-DECISION_PROVIDER_TYPES = ("openai", "azure", "custom", "typesafe")
+DECISION_PROVIDER_TYPES = ("openai", "azure", *OPENAI_COMPATIBLE_PROVIDER_TYPES, "typesafe")
 
 # Providers that serve decision models only (no chat API).
 DECISION_ONLY_PROVIDER_TYPES = ("typesafe",)

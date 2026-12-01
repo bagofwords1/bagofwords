@@ -122,8 +122,10 @@ class HiveClient(DataSourceClient):
     def execute_query(self, sql: str) -> pd.DataFrame:
         """Run one read-only statement → DataFrame (capped at max_rows)."""
         from app.ai.code_execution.sql_guard import check_sql
+        from app.ai.code_execution.text_rules import text_rules_for
 
-        check_sql(sql, _DIALECT[self.engine])
+        with text_rules_for(self):
+            check_sql(sql, _DIALECT[self.engine])
         cols, rows, truncated = self._fetch(sql.strip().rstrip(";"))
         df = pd.DataFrame(rows, columns=cols)
         df.attrs["truncated"] = truncated

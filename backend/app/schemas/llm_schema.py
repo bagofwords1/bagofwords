@@ -28,6 +28,22 @@ class LLMProviderSchema(LLMProviderBase):
                     and not (isinstance(m, dict) and m.get("deleted_at"))]
         return value
 
+    @field_validator("additional_config", mode="after")
+    @classmethod
+    def _without_server_bookkeeping(cls, value):
+        from app.utils.llm_provider_types import LITELLM_INTERNAL_CONFIG_KEYS
+        if isinstance(value, dict) and any(k in value for k in LITELLM_INTERNAL_CONFIG_KEYS):
+            return {k: v for k, v in value.items() if k not in LITELLM_INTERNAL_CONFIG_KEYS}
+        return value
+
+    @model_validator(mode="after")
+    def _reasoning_for_this_provider(self):
+        from app.ai.llm.reasoning import reasoning_info
+        for m in self.models:
+            if m.model_kind != "decision" and m.model_id:
+                m.reasoning = reasoning_info(m.model_id, m.config, self.provider_type)
+        return self
+
     @validator('config', pre=True)
     def parse_config(cls, value):
         if isinstance(value, str):
@@ -55,6 +71,7 @@ class LLMProviderCreate(LLMProviderBase):
             'google': GoogleCredentials,
             'azure': AzureCredentials,
             'custom': CustomCredentials,
+            'litellm': LiteLLMCredentials,
             'bedrock': BedrockCredentials,
             'vertex': VertexCredentials,
             'typesafe': TypeSafeCredentials,
@@ -84,6 +101,7 @@ class LLMProviderTestConnection(LLMProviderBase):
             'google': GoogleCredentials,
             'azure': AzureCredentials,
             'custom': CustomCredentials,
+            'litellm': LiteLLMCredentials,
             'bedrock': BedrockCredentials,
             'vertex': VertexCredentials,
             'typesafe': TypeSafeCredentials,
@@ -107,6 +125,73 @@ class LLMProviderUpdate(BaseModel):
     credentials: Optional[dict] = None
     additional_config: Optional[Dict[str, Any]] = None
     models: list[LLMModelSchema] = []
+
+
+# LiteLLM model discovery
+
+class LiteLLMDiscoverRequest(BaseModel):
+    """Where to look: a saved provider (its stored key), unsaved connection
+    settings, or a saved provider with edits on top."""
+    provider_id: Optional[str] = None
+    name: Optional[str] = None
+    credentials: Optional[dict] = None
+
+    @model_validator(mode="after")
+    def _somewhere_to_look(self):
+        if not self.provider_id and not (self.credentials or {}).get("base_url"):
+            raise ValueError("A provider or a base URL is required")
+        return self
+
+
+class LiteLLMDiscoveredModel(BaseModel):
+    model_id: str
+    providers: List[str] = []
+    underlying_model: Optional[str] = None
+    context_window_tokens: Optional[int] = None
+    max_output_tokens: Optional[int] = None
+    input_cost_per_million_tokens_usd: Optional[float] = None
+    output_cost_per_million_tokens_usd: Optional[float] = None
+    supports_vision: Optional[bool] = None
+    reasoning: Dict[str, Any]
+    # new: never listed before · available: listed before, not added ·
+    # added: a model of this provider · missing: added, no longer on the proxy
+    status: str
+    llm_model_id: Optional[str] = None
+    is_enabled: Optional[bool] = None
+    is_default: bool = False
+
+
+class LiteLLMDiscoverResponse(BaseModel):
+    source: str
+    models: List[LiteLLMDiscoveredModel]
+    # What a model gets when the proxy reports no context window.
+    default_context_window_tokens: int
+
+
+class LiteLLMSyncRequest(BaseModel):
+    add_model_ids: List[str] = Field(default_factory=list, max_length=2000)
+    remove_model_ids: List[str] = Field(default_factory=list, max_length=2000)
+
+
+class LiteLLMAutoSyncSettings(BaseModel):
+    """Adding and removing models by itself only makes sense while the sync runs."""
+    auto_sync: bool
+    auto_add: bool = False
+    auto_prune: bool = False
+
+    @model_validator(mode="after")
+    def _add_and_prune_need_sync(self):
+        if not self.auto_sync and (self.auto_add or self.auto_prune):
+            raise ValueError("auto_add and auto_prune need auto_sync")
+        return self
+
+
+class LiteLLMSyncResponse(BaseModel):
+    source: str
+    added: List[str]
+    removed: List[str]
+    kept_defaults: List[str]
+    refreshed: int
 
 # Provider-specific Credentials
 
@@ -168,7 +253,9 @@ class AzureCredentials(ProviderHeadersMixin):
     # Azure OpenAI resource root or Azure AI Foundry resource root. Which client
     # serves it is derived, not configured: an Anthropic deployment goes to the
     # Messages API on any Azure hostname, and the OpenAI-shaped routes are
-    # chosen from the hostname (see app.ai.llm.llm).
+    # chosen from the hostname (see app.ai.llm.llm). Behind an API gateway that
+    # republishes the resource under its own path (Azure API Management), the
+    # gateway's deployment URL with its ?api-version= (see _azure_gateway).
     endpoint_url: str
     # Authentication mode. 'api_key' (default) uses a static Azure OpenAI key.
     # 'entra_client_secret' authenticates as a Microsoft Entra ID service
@@ -233,6 +320,14 @@ class TypeSafeCredentials(ProviderHeadersMixin):
     api_key: str
 
 class CustomConfig(BaseModel):
+    max_tokens: Optional[int] = 4096
+    temperature: Optional[float] = 0.7
+
+class LiteLLMCredentials(CustomCredentials):
+    """A LiteLLM proxy. Same fields as Custom: the proxy speaks the OpenAI API,
+    and its model list is read from the proxy instead of typed in."""
+
+class LiteLLMConfig(BaseModel):
     max_tokens: Optional[int] = 4096
     temperature: Optional[float] = 0.7
 
@@ -368,14 +463,24 @@ class LLMModelSchema(LLMModelBase):
             return self
         if self.reasoning is None and self.model_id:
             from app.ai.llm.reasoning import reasoning_info
-            self.reasoning = reasoning_info(self.model_id, self.config)
+            provider_type = getattr(getattr(self, "provider", None), "provider_type", None)
+            self.reasoning = reasoning_info(self.model_id, self.config, provider_type)
         return self
 
     class Config:
         from_attributes = True
 
+class LLMModelProviderSchema(LLMProviderSchema):
+    """The provider nested in a model row: its settings, not its model list.
+    Every row of a provider would otherwise repeat all of that provider's models."""
+
+    @validator('models', pre=True)
+    def live_models_only(cls, value):
+        return []
+
+
 class LLMModelSchemaWithProvider(LLMModelSchema):
-    provider: LLMProviderSchema
+    provider: LLMModelProviderSchema
 
 class LLMModelCreate(LLMModelBase):
     provider_id: str

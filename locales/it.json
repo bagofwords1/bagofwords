@@ -4115,7 +4115,7 @@
       "displayNameError": "Impossibile aggiornare il nome visualizzato",
       "modelIdError": "Impossibile aggiornare l’ID del modello",
       "azureEndpointPlaceholder": "es. https://[risorsa].openai.azure.com o https://[risorsa].services.ai.azure.com",
-      "azureFoundryHint": "Sono supportati sia Azure OpenAI sia Azure AI Foundry. L'ID del modello è il nome del tuo deployment.",
+      "azureFoundryHint": "Sono supportati sia Azure OpenAI sia Azure AI Foundry. L'ID del modello è il nome del tuo deployment. Dietro un gateway API (ad es. Azure API Management), incolla l'URL di deployment del gateway, incluso ?api-version=.",
       "responsesApiHint": "Usa l'API Responses invece di Chat Completions. Necessaria per la ricerca web e disponibile solo nelle regioni che supportano l'API Responses.",
       "responsesApiFoundryHint": "Su Foundry si applica solo ai deployment OpenAI.",
       "responsesApiCustomHint": "Use the Responses API instead of Chat Completions. Turn on if your server returns tool calls on /v1/responses but drops them on Chat Completions (e.g. gpt-oss on vLLM or NVIDIA NIM).",
@@ -4190,6 +4190,7 @@
         "likePlaceholder": "es. gpt-6-luna",
         "defaultLevel": "Livello predefinito",
         "unsupported": "L'impegno non si applica a questo modello",
+        "wireLimited": "Questo provider usa l'API OpenAI, quindi invia l'impegno solo per i modelli di ragionamento OpenAI. Per un altro modello dietro un gateway, scegli «Generico (reasoning_effort)» o «Solo campi di richiesta personalizzati».",
         "savedSettings": "impostazioni salvate",
         "rawTitle": "Campi di richiesta grezzi per livello (avanzato)",
         "rawHelp": "JSON unito alla richiesta al provider quando si usa quel livello. Le chiavi esistenti vengono unite; le altre sono inoltrate così come sono.",
@@ -4204,6 +4205,49 @@
         "likeRequired": "Indica il modello a cui somiglia",
         "customRequired": "La modalità personalizzata richiede campi per almeno un livello",
         "saveFailed": "Impossibile salvare le impostazioni di ragionamento"
+      },
+      "litellm": {
+        "loadModels": "Carica modelli",
+        "refreshModels": "Aggiorna modelli",
+        "found": "{count} modelli trovati",
+        "search": "Cerca modelli…",
+        "selectAll": "Seleziona tutto ({count})",
+        "add": "Aggiungi {count}",
+        "badgeNew": "Nuovo",
+        "notOnProxy": "Non su LiteLLM",
+        "remove": "Rimuovi",
+        "keep": "Mantieni",
+        "removeAllMissing": "Rimuovi tutti i {count} mancanti",
+        "noPrice": "nessun prezzo",
+        "defaultContext": "{tokens} ctx (predefinito)",
+        "context": "{tokens} ctx",
+        "pricePerMillion": "${input} / ${output} per 1M",
+        "vision": "visione",
+        "effort": "impegno",
+        "idsOnly": "Questo proxy non ha restituito i dettagli dei modelli. I modelli vengono aggiunti senza prezzo né finestra di contesto.",
+        "empty": "Il proxy non elenca modelli di chat per questa chiave.",
+        "defaultKept": "Questo è un modello predefinito. Scegli un altro predefinito prima di rimuoverlo.",
+        "keptDefaults": "Non rimossi perché sono modelli predefiniti: {models}",
+        "syncFailedAfterSave": "Provider salvato, ma i suoi modelli non sono stati sincronizzati con il proxy",
+        "loading": "Caricamento dei modelli…",
+        "baseUrlHint": "L'indirizzo del tuo proxy LiteLLM. I suoi modelli vengono letti dal proxy.",
+        "autoSync": {
+          "sync": "Sincronizza automaticamente (ogni ora)",
+          "add": "Aggiungi automaticamente i nuovi modelli",
+          "prune": "Rimuovi i modelli non più presenti sul proxy",
+          "lastSynced": "Ultima sincronizzazione {when} · {count} modelli sul proxy",
+          "added": "{count} aggiunti",
+          "removed": "{count} rimossi",
+          "lastFailed": "Ultima sincronizzazione non riuscita {when}: {reason}",
+          "defaultMissing": "Il modello predefinito «{model}» non è più sul proxy. Scegli un altro predefinito.",
+          "neverSynced": "Non ancora sincronizzato",
+          "reasons": {
+            "unauthorized": "il proxy ha rifiutato la chiave",
+            "unreachable": "impossibile raggiungere il proxy",
+            "bad_response": "il proxy ha restituito una risposta inattesa",
+            "sync_failed": "si è verificato un errore imprevisto"
+          }
+        }
       },
       "groupDefaults": {
         "title": "Modelli predefiniti dei gruppi",
@@ -5202,7 +5246,10 @@
       "hint": "Invia un'e-mail agli amministratori quando questa connessione si interrompe. Le notifiche in-app sono sempre attive.",
       "orgOffNote": "Le e-mail di avviso a livello di organizzazione sono disattivate (Impostazioni → SMTP). Attivale per gestirlo per connessione.",
       "saveFailed": "Impossibile salvare l'impostazione."
-    }
+    },
+    "stopFailed": "Impossibile interrompere l'indicizzazione",
+    "indexingProgressKept": "{n} elementi già letti vengono conservati: la prossima reindicizzazione riparte da lì.",
+    "indexingUnitsReused": "{n} riutilizzati dal tentativo precedente"
   },
   "share": {
     "shareDashboard": "Condividi dashboard",
@@ -5438,7 +5485,13 @@
       "provider_manager_admin_only": "Solo un amministratore può farlo su questo provider.",
       "provider_manager_not_member": "Solo un membro di questa organizzazione può gestire un provider.",
       "provider_key_required_for_new_destination": "Inserisci di nuovo la chiave API quando cambi la destinazione a cui si collega questo provider.",
-      "provider_host_identity_admin_only": "Questo provider accede con l'identità cloud del server stesso. Solo un amministratore può cambiare la destinazione o passare a questo tipo di accesso."
+      "provider_host_identity_admin_only": "Questo provider accede con l'identità cloud del server stesso. Solo un amministratore può cambiare la destinazione o passare a questo tipo di accesso.",
+      "litellm_unauthorized": "Il proxy LiteLLM ha rifiutato la chiave API.",
+      "litellm_unreachable": "Impossibile raggiungere il proxy LiteLLM. Controlla l'URL di base.",
+      "litellm_bad_response": "Questo indirizzo non ha risposto come un proxy LiteLLM.",
+      "litellm_model_still_on_proxy": "Qui si possono rimuovere solo i modelli che non sono più sul proxy.",
+      "litellm_not_a_litellm_provider": "Questo non è un provider LiteLLM.",
+      "litellm_sync_failed": "La sincronizzazione automatica non è riuscita in modo imprevisto."
     },
     "data_source.in_use": "L'agente \"{agent}\" è ancora in uso ({reference}), quindi non può essere eliminato. Non è stato eliminato nulla.",
     "memory.disabled": "La memoria utente è disattivata in questa organizzazione.",
@@ -5509,6 +5562,7 @@
     "access_request.already_decided": "Questa richiesta è già stata gestita.",
     "frame_ancestors.invalid": "Questi indirizzi di sito non sono validi: {origins}. Usa un indirizzo https senza percorso, ad esempio https://portal.example.com.",
     "frame_ancestors.too_many": "Puoi indicare al massimo {max} siti.",
+    "connection.protected_test_saved_settings": "Questa connessione ha regole di accesso attive, quindi il test usa le impostazioni salvate. Salva le modifiche, poi prova di nuovo.",
     "connection.query_not_found": "Query non trovata su questa connessione.",
     "connection.query_finished": "Questa query è già terminata ({status}).",
     "connection.query_not_killable": "Questa query non può essere fermata da BOW: il suo client applica un proprio limite di tempo.",

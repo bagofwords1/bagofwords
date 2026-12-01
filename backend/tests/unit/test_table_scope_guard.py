@@ -8,9 +8,9 @@ string-to-table functions, text the parser cannot read) is refused too. Active
 tables keep working in every supported dialect, and clients without a scope or
 without a SQL dialect are not checked.
 
-Born from a report where an agent queried LAKEHOUSE.GOLD.GL_KNO2_* views that
-were turned off for it: the selection only hid them from the schema, and the
-connection's credentials could read them.
+Born from a report where an agent queried views that were turned off for it:
+the selection only hid them from the schema, and the connection's credentials
+could read them.
 """
 
 import sqlite3
@@ -982,3 +982,711 @@ def test_duckdb_unified_scope_refuses_escape_hatches(sql):
 @pytest.mark.parametrize("sql", UNIFIED_ALLOWED)
 def test_duckdb_unified_scope_allows_unified_views(sql):
     check_table_scope(sql, "duckdb", UNIFIED_SCOPE, ("memory",))
+
+
+# ---------------------------------------------------------------------------
+# Recursive WITH entries on engines that write no RECURSIVE keyword
+# ---------------------------------------------------------------------------
+
+# SQL Server and Oracle have no RECURSIVE keyword, Snowflake and SQLite make
+# it optional: there an entry that names itself as a source of a later UNION
+# ALL branch of its own body is recursive, and the name is the entry.
+# Everywhere else in the body the name is still checked as a table.
+KEYWORDLESS = ["tsql", "oracle", "snowflake", "sqlite"]
+# Fabric's warehouse runs no recursive query at all, so there, as where the
+# keyword is required, the entry's own name stays a table.
+KEYWORD_REQUIRED = ["postgres", "redshift", "mysql", "bigquery", "duckdb", "trino", "presto", "athena",
+                    "databricks", "spark", "clickhouse", "teradata", "druid", "fabric"]
+
+RECURSIVE_WITHOUT_KEYWORD = [
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM r WHERE n < 10) SELECT * FROM r",
+    "WITH r(n) AS (SELECT id FROM sales.orders UNION ALL SELECT n + 1 FROM r WHERE n < 10) SELECT n FROM r",
+    # A hierarchy: the entry joined to an enabled table.
+    "WITH tree AS (SELECT id, parent_id FROM sales.orders WHERE parent_id IS NULL UNION ALL "
+    "SELECT o.id, o.parent_id FROM sales.orders o JOIN tree t ON o.parent_id = t.id) SELECT * FROM tree",
+    "WITH tree AS (SELECT id FROM sales.orders UNION ALL "
+    "SELECT o.id FROM tree JOIN sales.orders o ON o.parent_id = tree.id) SELECT * FROM tree",
+    "WITH tree AS (SELECT id FROM sales.orders UNION ALL "
+    "SELECT o.id FROM sales.orders o, tree WHERE o.parent_id = tree.id) SELECT * FROM tree",
+    # Several anchors and several recursive branches.
+    "WITH g AS (SELECT id FROM sales.orders UNION ALL SELECT id FROM sales.customers UNION ALL "
+    "SELECT o.id FROM g JOIN sales.orders o ON o.id = g.id UNION ALL "
+    "SELECT c.id FROM g JOIN sales.customers c ON c.id = g.id) SELECT * FROM g",
+    # Anchors joined by UNION, then the recursive branch by UNION ALL.
+    "WITH g AS (SELECT id FROM sales.orders UNION SELECT id FROM sales.customers UNION ALL "
+    "SELECT g.id + 1 FROM g WHERE g.id < 5) SELECT * FROM g",
+    # After an earlier entry, and used by a later one.
+    "WITH base AS (SELECT id FROM sales.orders), r AS (SELECT id FROM base UNION ALL "
+    "SELECT id + 1 FROM r WHERE id < 5), last_one AS (SELECT * FROM r) SELECT * FROM last_one",
+]
+
+
+@pytest.mark.parametrize("dialect", KEYWORDLESS)
+@pytest.mark.parametrize("sql", RECURSIVE_WITHOUT_KEYWORD)
+def test_an_entry_that_names_itself_in_a_later_union_all_branch_is_recursive_without_the_keyword(dialect, sql):
+    check_table_scope(sql, dialect, SCOPE)
+
+
+@pytest.mark.parametrize("dialect", KEYWORD_REQUIRED)
+@pytest.mark.parametrize("sql", RECURSIVE_WITHOUT_KEYWORD[:3])
+def test_where_the_keyword_is_required_an_entry_without_it_never_names_itself(dialect, sql):
+    # Without RECURSIVE these engines read the name inside the body as the
+    # table of that name.
+    with pytest.raises(TableScopeViolation, match="(R|TREE) (is|are) not enabled|WITH entries that refer"):
+        check_table_scope(sql, dialect, SCOPE)
+
+
+# The entry's own name anywhere but as a source of a later UNION ALL branch
+# of its own body: checked as the table of that name (here not enabled).
+OWN_NAME_ELSEWHERE = [
+    # In the first branch, or with no UNION at all.
+    "WITH r AS (SELECT n FROM r UNION ALL SELECT n + 1 FROM r WHERE n < 10) SELECT * FROM r",
+    "WITH r AS (SELECT n FROM r) SELECT * FROM r",
+    "WITH r AS (SELECT n FROM r UNION ALL SELECT 1) SELECT * FROM r",
+    # Under a subquery of the later branch, in FROM or in an expression.
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM (SELECT n FROM r) x WHERE n < 10) SELECT * FROM r",
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT 2 WHERE 2 < (SELECT MAX(n) FROM r)) SELECT * FROM r",
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM sales.orders WHERE EXISTS (SELECT 1 FROM r)) "
+    "SELECT * FROM r",
+    # The UNION is not the body itself.
+    "WITH r AS (SELECT * FROM (SELECT 1 AS n UNION ALL SELECT n + 1 FROM r WHERE n < 10) x) SELECT * FROM r",
+    "WITH r AS ((SELECT 1 AS n UNION ALL SELECT n + 1 FROM r WHERE n < 10) UNION ALL SELECT 5) SELECT * FROM r",
+    # Another set operator.
+    "WITH r AS (SELECT 1 AS n INTERSECT SELECT n FROM r) SELECT * FROM r",
+    "WITH r AS (SELECT 1 AS n EXCEPT SELECT n FROM r) SELECT * FROM r",
+    # Written in another case: engines differ in whether that is the entry.
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM R WHERE n < 10) SELECT * FROM r",
+    # With its schema it is the table, never the entry.
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM dbo.r WHERE n < 10) SELECT * FROM r",
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM db.dbo.r WHERE n < 10) SELECT * FROM r",
+    # Another entry's name is not the entry's own: a later entry, each other.
+    "WITH a AS (SELECT 1 AS n UNION ALL SELECT n FROM r), r AS (SELECT 7 AS n) SELECT * FROM a",
+    "WITH a AS (SELECT 1 AS n UNION ALL SELECT n FROM b), b AS (SELECT 1 AS n UNION ALL SELECT n FROM a) "
+    "SELECT * FROM a",
+    # The name in the query after the WITH of another, nested query.
+    "SELECT * FROM r WHERE EXISTS (WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM r WHERE n < 3) "
+    "SELECT * FROM r)",
+]
+
+
+@pytest.mark.parametrize("dialect", KEYWORDLESS)
+@pytest.mark.parametrize("sql", OWN_NAME_ELSEWHERE)
+def test_an_entry_s_own_name_anywhere_else_is_still_checked_as_a_table(dialect, sql):
+    with pytest.raises(TableScopeViolation):
+        check_table_scope(sql, dialect, SCOPE)
+
+
+# The entry's own name written directly after a dot, in the one place a bare
+# own name is the entry. sqlglot drops leading dots and hands back the bare
+# name, but to the engine a name after a dot is a qualified one (the default
+# schema's or database's table), never the entry.
+OWN_NAME_AFTER_A_DOT = [
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM {dots}r WHERE n < 10) SELECT * FROM r",
+    "WITH r AS (SELECT id AS n FROM sales.orders UNION ALL "
+    "SELECT o.id FROM sales.orders o JOIN {dots}r x ON o.id = x.n) SELECT * FROM r",
+    "WITH r AS (SELECT id AS n FROM sales.orders UNION ALL "
+    "SELECT o.id FROM sales.orders o, {dots}r x WHERE o.id = x.n) SELECT * FROM r",
+]
+# One, two and three dots; a space or a comment between the dot and the name.
+LEADING_DOTS = ["." * 1, "." * 2, "." * 3, ". ", "./* c */", "." * 2 + " "]
+
+
+@pytest.mark.parametrize("dialect", KEYWORDLESS)
+@pytest.mark.parametrize("dots", LEADING_DOTS, ids=lambda d: f"dots-{len(d)}-{d.count('.')}")
+@pytest.mark.parametrize("sql", OWN_NAME_AFTER_A_DOT)
+def test_an_entry_s_own_name_written_after_a_dot_is_checked_as_a_table(dialect, dots, sql):
+    check_table_scope(sql.format(dots=""), dialect, SCOPE)  # the bare name is the entry
+    with pytest.raises(TableScopeViolation, match="R is not enabled"):
+        check_table_scope(sql.format(dots=dots), dialect, SCOPE)
+
+
+@pytest.mark.parametrize("dialect", KEYWORDLESS)
+def test_a_quoted_own_name_written_after_a_dot_is_checked_as_a_table(dialect):
+    sql = 'WITH "r" AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM {dots}"r" WHERE n < 10) SELECT * FROM "r"'
+    check_table_scope(sql.format(dots=""), dialect, SCOPE)
+    with pytest.raises(TableScopeViolation, match="R is not enabled"):
+        check_table_scope(sql.format(dots="."), dialect, SCOPE)
+
+
+@pytest.mark.parametrize("dialect", KEYWORDLESS)
+def test_an_own_name_whose_place_in_the_text_is_unknown_is_checked_as_a_table(dialect):
+    # A statement that did not come from the scope check's own parse carries
+    # no text to look the name up in: no engine reading is taken for it.
+    from app.ai.code_execution.sql_parser import parse_guard_sql
+    from app.ai.code_execution.table_scope import tables_read
+
+    stmt = parse_guard_sql(RECURSIVE_WITHOUT_KEYWORD[0], dialect)[0]
+    assert tables_read(stmt, dialect, engine=dialect) == [("r",)]
+
+
+# SQL Server's temporary-table marks before the own name, alone or after
+# dots, a space after the mark included: sqlglot hands back the bare name
+# with a flag on it, and SQL Server reads a temporary table.
+TEMPORARY_MARKS = ["#", "##", ".#", "..##", "# ", "tempdb..#", "tempdb..##"]
+
+
+@pytest.mark.parametrize("mark", TEMPORARY_MARKS)
+@pytest.mark.parametrize("sql", OWN_NAME_AFTER_A_DOT)
+def test_an_entry_s_own_name_written_after_a_temporary_table_mark_is_checked_as_a_table(mark, sql):
+    check_table_scope(sql.format(dots=""), "tsql", SCOPE)  # the bare name is the entry
+    with pytest.raises(TableScopeViolation, match="R is not enabled"):
+        check_table_scope(sql.format(dots=mark), "tsql", SCOPE)
+
+
+# Something written after the own name that is no plain alias: an `@` and a
+# word, which sqlglot reads as an alias and Oracle as a database link (the
+# table of another database).
+OWN_NAME_THEN_A_LINK = [
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM r{link} WHERE n < 10) SELECT * FROM r",
+    "WITH r AS (SELECT id AS n FROM sales.orders UNION ALL "
+    "SELECT o.id FROM sales.orders o JOIN r{link} ON o.id = 1) SELECT * FROM r",
+    "WITH r AS (SELECT id AS n FROM sales.orders UNION ALL "
+    "SELECT o.id FROM sales.orders o, r{link} WHERE o.id = 1) SELECT * FROM r",
+]
+SPACED_LINKS = [" @lnk", " @ lnk", "\t@lnk", " /* c */ @lnk"]
+
+
+@pytest.mark.parametrize("dialect", KEYWORDLESS)
+@pytest.mark.parametrize("link", SPACED_LINKS)
+@pytest.mark.parametrize("sql", OWN_NAME_THEN_A_LINK)
+def test_an_entry_s_own_name_followed_by_what_is_no_plain_alias_is_checked_as_a_table(dialect, link, sql):
+    check_table_scope(sql.format(link=""), dialect, SCOPE)  # the bare name is the entry
+    check_table_scope(sql.format(link=" x"), dialect, SCOPE)  # and so it is under a plain alias
+    with pytest.raises(TableScopeViolation):
+        check_table_scope(sql.format(link=link), dialect, SCOPE)
+
+
+@pytest.mark.parametrize("dialect", KEYWORDLESS)
+@pytest.mark.parametrize("sql", [
+    # In brackets the name is no longer written straight after FROM, JOIN or
+    # a comma: not shown to be bare, so checked as a table.
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM (r) WHERE n < 10) SELECT * FROM r",
+    "WITH r AS (SELECT id AS n FROM sales.orders UNION ALL "
+    "SELECT o.id FROM sales.orders o JOIN (r) ON o.id = 1) SELECT * FROM r",
+])
+def test_an_entry_s_own_name_not_written_straight_after_from_join_or_a_comma_is_checked_as_a_table(dialect, sql):
+    with pytest.raises(TableScopeViolation, match="R is not enabled"):
+        check_table_scope(sql, dialect, SCOPE)
+
+
+# The same mark on the other side: the entry's own name written with it in
+# the WITH list, over a bare name in the later branch. sqlglot hands back the
+# entry under the bare name with a flag on it; to SQL Server the entry has
+# another name, and the bare name in its body is the table.
+ENTRY_UNDER_A_MARK = [
+    "WITH {entry} AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM r WHERE n < 10) SELECT 1",
+    "WITH {entry} AS (SELECT id AS n FROM sales.orders UNION ALL "
+    "SELECT o.id FROM sales.orders o JOIN r x ON o.id = x.n) SELECT 1",
+    "WITH {entry} AS (SELECT id AS n FROM sales.orders UNION ALL "
+    "SELECT o.id FROM sales.orders o, r x WHERE o.id = x.n) SELECT 1",
+    # Not the first entry of its WITH.
+    "WITH base AS (SELECT id FROM sales.orders), {entry} AS (SELECT id AS n FROM base UNION ALL "
+    "SELECT n + 1 FROM r WHERE n < 10) SELECT 1",
+]
+ENTRY_MARKS = ["#", "##", "# ", "## ", "#/* c */"]
+
+
+@pytest.mark.parametrize("columns", ["", "(n)", " (n)"])
+@pytest.mark.parametrize("mark", ENTRY_MARKS)
+@pytest.mark.parametrize("sql", ENTRY_UNDER_A_MARK)
+def test_a_bare_name_under_an_entry_named_with_a_temporary_table_mark_is_checked_as_a_table(sql, mark, columns):
+    check_table_scope(sql.format(entry="r" + columns), "tsql", SCOPE)  # under its bare name it is the entry
+    with pytest.raises(TableScopeViolation, match="R is not enabled"):
+        check_table_scope(sql.format(entry=mark + "r" + columns), "tsql", SCOPE)
+
+
+@pytest.mark.parametrize("dialect", [d for d in KEYWORDLESS if d != "tsql"])
+@pytest.mark.parametrize("mark", ENTRY_MARKS)
+@pytest.mark.parametrize("sql", ENTRY_UNDER_A_MARK)
+def test_a_query_whose_entry_is_named_with_such_a_mark_cannot_be_read_where_no_engine_has_the_mark(dialect, mark, sql):
+    # Nothing of the entry is looked at here: the mark is not part of these
+    # dialects, so the text is not read at all and is refused as a whole.
+    check_table_scope(sql.format(entry="r"), dialect, SCOPE)  # under its bare name it is the entry
+    with pytest.raises(TableScopeViolation, match="Could not verify which tables this query reads"):
+        check_table_scope(sql.format(entry=mark + "r"), dialect, SCOPE)
+
+
+# Something written after the bare own name that is neither nothing nor a
+# plain alias: a hint, a sample, a partition, a point in time, a pivot, a
+# row pattern, a column list after the alias. Each makes the reference more
+# than a bare name, so it is checked as a table (or the text is refused as a
+# whole where the dialect does not read the clause).
+CLAUSES_AFTER_A_NAME = [
+    # Hints.
+    " WITH (NOLOCK)", " WITH (INDEX(i))", " x WITH (NOLOCK)", " x USE INDEX (i)",
+    # A sample.
+    " TABLESAMPLE (10 PERCENT)", " TABLESAMPLE (10)", " TABLESAMPLE BERNOULLI (10)", " SAMPLE (10)",
+    " x TABLESAMPLE (10 ROWS)",
+    # A partition.
+    " PARTITION (p)", " SUBPARTITION (p)",
+    # A point in time, a version, a change stream.
+    " FOR SYSTEM_TIME AS OF '2020-01-01'", " FOR SYSTEM_TIME ALL", " FOR VERSION AS OF 1",
+    " FOR TIMESTAMP AS OF '2020-01-01'", " AT (OFFSET => -1)", " AT (OFFSET => -1) x",
+    " BEFORE (STATEMENT => 'x')", " CHANGES (INFORMATION => DEFAULT) AT (OFFSET => -1)",
+    # A pivot, a row pattern.
+    " PIVOT (SUM(n) FOR n IN (1, 2))", " PIVOT (SUM(n) FOR n IN (1, 2)) p", " x PIVOT (SUM(n) FOR n IN (1, 2)) p",
+    " UNPIVOT (v FOR k IN (n))", " UNPIVOT (v FOR k IN (n)) u",
+    " MATCH_RECOGNIZE (ORDER BY n PATTERN (a) DEFINE a AS n > 0)",
+    " MATCH_RECOGNIZE (ORDER BY n PATTERN (a) DEFINE a AS n > 0) m",
+    # An alias with a column list.
+    " x(a)", " AS x(a)", " x (a, b)",
+    " WITH ORDINALITY",
+]
+
+
+@pytest.mark.parametrize("dialect", KEYWORDLESS)
+@pytest.mark.parametrize("clause", CLAUSES_AFTER_A_NAME)
+@pytest.mark.parametrize("sql", OWN_NAME_THEN_A_LINK)
+def test_an_entry_s_own_name_followed_by_a_clause_is_checked_as_a_table(dialect, clause, sql):
+    check_table_scope(sql.format(link=""), dialect, SCOPE)  # the bare name is the entry
+    check_table_scope(sql.format(link=" AS x"), dialect, SCOPE)  # and so it is under a plain alias
+    with pytest.raises(TableScopeViolation):
+        check_table_scope(sql.format(link=clause), dialect, SCOPE)
+
+
+# Clauses sqlglot does not keep on the reference: it hangs a row pattern and
+# a sample written after an alias on the query, and skips a lone `*`. The
+# text still shows that something follows the name.
+CLAUSES_SQLGLOT_KEEPS_OFF_THE_REFERENCE = [
+    " MATCH_RECOGNIZE (ORDER BY n PATTERN (a) DEFINE a AS n > 0)",
+    " MATCH_RECOGNIZE (ORDER BY n PATTERN (a) DEFINE a AS n > 0) m",
+    " x TABLESAMPLE (10 ROWS)",
+    " *",
+    " LATERAL VIEW EXPLODE(n) t",
+    " FOR UPDATE",
+]
+
+
+@pytest.mark.parametrize("dialect", KEYWORDLESS)
+@pytest.mark.parametrize("clause", CLAUSES_SQLGLOT_KEEPS_OFF_THE_REFERENCE)
+@pytest.mark.parametrize("sql", OWN_NAME_THEN_A_LINK)
+def test_an_entry_s_own_name_followed_by_a_clause_sqlglot_keeps_elsewhere_is_checked_as_a_table(dialect, clause, sql):
+    with pytest.raises(TableScopeViolation):
+        check_table_scope(sql.format(link=clause), dialect, SCOPE)
+
+
+# What may follow the bare own name (or its plain alias): the end of the
+# branch, its next source, a join's condition, its next clause, the next
+# branch. The name stays the entry.
+OWN_NAME_THEN_THE_REST_OF_THE_BRANCH = [
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM r) SELECT * FROM r",
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM r AS x) SELECT * FROM r",
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT r.n + 1 FROM r INNER JOIN sales.orders o ON o.id = r.n) SELECT * FROM r",
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT x.n + 1 FROM r x LEFT JOIN sales.orders o ON o.id = x.n) "
+    "SELECT * FROM r",
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT r.n + 1 FROM r RIGHT JOIN sales.orders o ON o.id = r.n) SELECT * FROM r",
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT r.n + 1 FROM r FULL JOIN sales.orders o ON o.id = r.n) SELECT * FROM r",
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT r.n + 1 FROM r CROSS JOIN sales.orders o) SELECT * FROM r",
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM r NATURAL JOIN sales.orders) SELECT * FROM r",
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM sales.orders o JOIN r USING (n)) SELECT * FROM r",
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM r, sales.orders o) SELECT * FROM r",
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM r GROUP BY n) SELECT * FROM r",
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM r x GROUP BY n HAVING n < 5) SELECT * FROM r",
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM r UNION ALL SELECT n + 2 FROM r x WHERE n < 5) "
+    "SELECT * FROM r",
+]
+
+
+@pytest.mark.parametrize("dialect", KEYWORDLESS)
+@pytest.mark.parametrize("sql", OWN_NAME_THEN_THE_REST_OF_THE_BRANCH)
+def test_an_entry_s_bare_own_name_stays_the_entry_whatever_part_of_its_branch_follows(dialect, sql):
+    check_table_scope(sql, dialect, SCOPE)
+
+
+# A word written between FROM, JOIN or the comma and the own name. None of
+# these dialects reads the word as a mark on the name, so the own name is
+# never reached as a bare one: the word is read as the table (the own name as
+# its alias), a LATERAL source is refused as one, or the text is not read at
+# all. Each is refused for that reason, whatever the entry is.
+WORDS_BEFORE_A_NAME = {
+    "ONLY ": "ONLY is not enabled|Could not verify which tables this query reads",
+    "TABLE ": "TABLE is not enabled|Could not verify which tables this query reads",
+    "LATERAL ": r"'LATERAL r( AS x)?' is not allowed as a query source",
+}
+
+
+@pytest.mark.parametrize("dialect", KEYWORDLESS)
+@pytest.mark.parametrize("word", WORDS_BEFORE_A_NAME)
+@pytest.mark.parametrize("sql", OWN_NAME_AFTER_A_DOT)
+def test_a_word_between_from_and_an_entry_s_own_name_is_refused_as_what_the_word_makes_of_it(dialect, word, sql):
+    check_table_scope(sql.format(dots=""), dialect, SCOPE)  # the bare name is the entry
+    with pytest.raises(TableScopeViolation, match=WORDS_BEFORE_A_NAME[word]):
+        check_table_scope(sql.format(dots=word), dialect, SCOPE)
+
+
+@pytest.mark.parametrize("dialect", ["tsql", "oracle", "snowflake"])
+def test_a_plain_union_makes_no_recursive_entry_where_the_engine_asks_for_union_all(dialect):
+    with pytest.raises(TableScopeViolation, match="R is not enabled"):
+        check_table_scope("WITH r AS (SELECT 1 AS n UNION SELECT n + 1 FROM r WHERE n < 10) SELECT * FROM r",
+                          dialect, SCOPE)
+
+
+@pytest.mark.parametrize("dialect", KEYWORDLESS)
+@pytest.mark.parametrize("sql", [
+    # The entry takes a disabled table's name: refused whatever its shape.
+    "WITH payroll AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM payroll WHERE n < 10) SELECT * FROM payroll",
+    "WITH salaries(n) AS (SELECT id FROM sales.orders UNION ALL SELECT n + 1 FROM salaries WHERE n < 10) "
+    "SELECT * FROM salaries",
+])
+def test_a_recursive_entry_named_after_a_disabled_table_is_refused(dialect, sql):
+    with pytest.raises(TableScopeViolation, match="a WITH entry may not take its name"):
+        check_table_scope(sql, dialect, SCOPE)
+
+
+@pytest.mark.parametrize("dialect", KEYWORDLESS)
+@pytest.mark.parametrize("sql, shown", [
+    # A disabled table read beside the entry, in either branch.
+    ("WITH r AS (SELECT id FROM sales.payroll UNION ALL SELECT id + 1 FROM r WHERE id < 10) SELECT * FROM r",
+     "SALES.PAYROLL"),
+    ("WITH r AS (SELECT 1 AS id UNION ALL SELECT p.id FROM r JOIN sales.payroll p ON p.id = r.id) SELECT * FROM r",
+     "SALES.PAYROLL"),
+    ("WITH r AS (SELECT 1 AS id UNION ALL SELECT p.id FROM r, hr.salaries p WHERE p.id = r.id) SELECT * FROM r",
+     "HR.SALARIES"),
+    # A table that is in no catalog, read beside the entry.
+    ("WITH r AS (SELECT 1 AS id UNION ALL SELECT u.id FROM r JOIN unlisted u ON u.id = r.id) SELECT * FROM r",
+     "UNLISTED"),
+])
+def test_tables_read_beside_a_recursive_entry_are_still_checked(dialect, sql, shown):
+    with pytest.raises(TableScopeViolation, match=shown):
+        check_table_scope(sql, dialect, SCOPE)
+
+
+@pytest.mark.parametrize("module, name", [("sybase_client", "SybaseClient"), ("sap_hana_client", "SapHanaClient"),
+                                          ("vertica_client", "VerticaClient")])
+def test_engines_only_parsed_with_another_engine_s_dialect_keep_refusing_the_keywordless_form(module, name):
+    # SQL Anywhere's and HANA's text is parsed with the T-SQL dialect, but
+    # they are not SQL Server: its rule for an entry's own name is not theirs.
+    client, sent = _nonparsing_client(module, name, TableScope.from_names(active=["orders"], inactive=["payroll"]))
+    with pytest.raises(TableScopeViolation):
+        enforce_table_scope(
+            client, "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM r WHERE n < 10) SELECT * FROM r")
+    assert sent == []
+
+
+def test_table_refs_for_other_callers_still_list_an_own_name_without_the_keyword():
+    from app.ai.code_execution.table_scope import table_refs
+
+    sql = "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM r WHERE n < 10) SELECT * FROM r"
+    assert table_refs(sql, "tsql") == [("r",)]
+
+
+def test_sqlite_reads_the_entry_not_the_table_of_its_name_and_table_scope_lets_the_query_run(tmp_path):
+    """The engine itself, through the real code-execution path: a table named
+    like the entry exists and holds another value; the recursive query never
+    returns it."""
+    path = tmp_path / "numbers.db"
+    con = sqlite3.connect(path)
+    con.execute("CREATE TABLE visits (id INTEGER)")
+    con.execute("CREATE TABLE r (n INTEGER)")
+    con.execute("INSERT INTO r VALUES (42)")
+    con.commit()
+    con.close()
+    client = SqliteClient(database=str(path))
+    setattr(client, TABLE_SCOPE_ATTR, TableScope.from_names(active=["visits"], inactive=[]))
+
+    def run(sql):
+        code = f"def generate_df(ds_clients, excel_files):\n    return ds_clients['db'].execute_query({sql!r})\n"
+        return StreamingCodeExecutor().execute_code(code=code, ds_clients={"db": client}, excel_files=[])[0]
+
+    for union in ("UNION ALL", "UNION"):
+        df = run(f"WITH r AS (SELECT 1 AS n {union} SELECT n + 1 FROM r WHERE n < 3) SELECT n FROM r")
+        assert sorted(df["n"].tolist()) == [1, 2, 3]  # the query sets no order
+    # The table of that name stays out of reach under every other spelling.
+    for sql in ("SELECT n FROM r", "WITH r AS (SELECT n FROM r) SELECT n FROM r",
+                "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM main.r WHERE n < 44) SELECT n FROM r"):
+        with pytest.raises(TableAccessError):
+            run(sql)
+
+
+# ---------------------------------------------------------------------------
+# MySQL's one-row table, and Oracle's DUAL, which stays a table like any other
+# ---------------------------------------------------------------------------
+
+# The engines whose bare DUAL reads no table of the selection: MySQL and
+# MariaDB, where the bare word can be nothing else. Not Oracle (below).
+BARE_DUAL_READS_NO_TABLE = ["mysql"]
+
+
+@pytest.mark.parametrize("dialect", BARE_DUAL_READS_NO_TABLE)
+@pytest.mark.parametrize("sql", [
+    "SELECT 1 FROM dual",
+    "SELECT 1 FROM DUAL",
+    "SELECT COUNT(*) FROM sales.orders WHERE id IN (SELECT 1 FROM dual)",
+    "SELECT o.id, d.dummy FROM sales.orders o CROSS JOIN dual d",
+])
+def test_the_one_row_table_dual_reads_no_table_of_the_selection(dialect, sql):
+    check_table_scope(sql, dialect, SCOPE)
+
+
+@pytest.mark.parametrize("dialect", ["oracle", "mysql"])
+@pytest.mark.parametrize("sql", [
+    # With a schema or a database it names a table like any other.
+    "SELECT 1 FROM sys.dual",
+    "SELECT 1 FROM hr.dual",
+    "SELECT 1 FROM db.sys.dual",
+    # A quoted name can be a table of the schema.
+    'SELECT 1 FROM "dual"',
+    'SELECT 1 FROM "DUAL"',
+    # DUAL beside a disabled table changes nothing for that table.
+    "SELECT 1 FROM dual, sales.payroll",
+])
+def test_dual_under_any_other_spelling_and_tables_beside_it_are_checked(dialect, sql):
+    with pytest.raises(TableScopeViolation):
+        check_table_scope(sql, dialect, SCOPE)
+
+
+@pytest.mark.parametrize("dialect", BARE_DUAL_READS_NO_TABLE)
+@pytest.mark.parametrize("dots", LEADING_DOTS, ids=lambda d: f"dots-{len(d)}-{d.count('.')}")
+@pytest.mark.parametrize("sql", [
+    "SELECT 1 FROM {dots}dual",
+    "SELECT x FROM {dots}DUAL",
+    "SELECT COUNT(*) FROM sales.orders WHERE id IN (SELECT 1 FROM {dots}dual)",
+    "SELECT o.id, d.dummy FROM sales.orders o CROSS JOIN {dots}dual d",
+    "SELECT o.id FROM sales.orders o, {dots}dual d",
+])
+def test_dual_written_after_a_dot_is_a_table_like_any_other(dialect, dots, sql):
+    # sqlglot drops leading dots; an engine reads a name after a dot as a
+    # qualified one, a real table of that name.
+    check_table_scope(sql.format(dots="").replace("SELECT x", "SELECT 1"), dialect, SCOPE)
+    with pytest.raises(TableScopeViolation, match="DUAL is not enabled"):
+        check_table_scope(sql.format(dots=dots), dialect, SCOPE)
+
+
+@pytest.mark.parametrize("dialect", BARE_DUAL_READS_NO_TABLE)
+def test_dual_whose_place_in_the_text_is_unknown_is_a_table_like_any_other(dialect):
+    from app.ai.code_execution.sql_parser import parse_guard_sql
+    from app.ai.code_execution.table_scope import tables_read
+
+    stmt = parse_guard_sql("SELECT 1 FROM dual", dialect)[0]
+    assert tables_read(stmt, dialect, engine=dialect, one_row_table="dual") == [("dual",)]
+
+
+@pytest.mark.parametrize("dialect", BARE_DUAL_READS_NO_TABLE)
+@pytest.mark.parametrize("link", SPACED_LINKS)
+@pytest.mark.parametrize("sql", [
+    "SELECT 1 FROM dual{link}",
+    "SELECT x FROM DUAL{link}",
+    "SELECT COUNT(*) FROM sales.orders WHERE id IN (SELECT 1 FROM dual{link})",
+    "SELECT o.id FROM sales.orders o CROSS JOIN dual{link}",
+    "SELECT o.id FROM sales.orders o, dual{link}",
+])
+def test_dual_followed_by_what_is_no_plain_alias_is_a_table_like_any_other(dialect, link, sql):
+    # An `@` and a word after the name: sqlglot reads an alias; it is more
+    # than the bare name.
+    plain = sql.replace("SELECT x", "SELECT 1")
+    check_table_scope(plain.format(link=""), dialect, SCOPE)
+    check_table_scope(plain.format(link=" d"), dialect, SCOPE)  # a plain alias changes nothing
+    with pytest.raises(TableScopeViolation, match="DUAL is not enabled"):
+        check_table_scope(sql.format(link=link), dialect, SCOPE)
+
+
+@pytest.mark.parametrize("dialect", BARE_DUAL_READS_NO_TABLE)
+@pytest.mark.parametrize("clause", CLAUSES_AFTER_A_NAME + [" FORCE INDEX (i)", " IGNORE INDEX (i)", " PARTITION (p) d"])
+@pytest.mark.parametrize("sql", [
+    "SELECT 1 FROM dual{clause}",
+    "SELECT COUNT(*) FROM sales.orders WHERE id IN (SELECT 1 FROM dual{clause})",
+    "SELECT o.id FROM sales.orders o CROSS JOIN dual{clause}",
+    "SELECT o.id FROM sales.orders o, dual{clause}",
+])
+def test_dual_followed_by_a_clause_is_a_table_like_any_other(dialect, clause, sql):
+    # A hint, a sample, a partition, a point in time, a pivot, a row pattern
+    # or a column list after the name: more than the bare name.
+    check_table_scope(sql.format(clause=""), dialect, SCOPE)
+    check_table_scope(sql.format(clause=" AS d"), dialect, SCOPE)  # a plain alias changes nothing
+    with pytest.raises(TableScopeViolation):
+        check_table_scope(sql.format(clause=clause), dialect, SCOPE)
+
+
+@pytest.mark.parametrize("dialect", ["oracle", "mysql"])
+@pytest.mark.parametrize("clause", CLAUSES_SQLGLOT_KEEPS_OFF_THE_REFERENCE)
+@pytest.mark.parametrize("sql", [
+    "SELECT 1 FROM dual{clause}",
+    "SELECT COUNT(*) FROM sales.orders WHERE id IN (SELECT 1 FROM dual{clause})",
+    "SELECT o.id FROM sales.orders o CROSS JOIN dual{clause}",
+    "SELECT o.id FROM sales.orders o, dual{clause}",
+])
+def test_dual_followed_by_a_clause_sqlglot_keeps_elsewhere_is_a_table_like_any_other(dialect, clause, sql):
+    with pytest.raises(TableScopeViolation):
+        check_table_scope(sql.format(clause=clause), dialect, SCOPE)
+
+
+# What may follow the bare DUAL (or its plain alias): the end of the query,
+# its next source, its next clause, a set operator.
+DUAL_THEN_THE_REST_OF_THE_QUERY = [
+    ("mysql", "SELECT 1 FROM dual;"),
+    ("mysql", "SELECT 1 FROM dual ORDER BY 1"),
+    ("mysql", "SELECT 1 FROM dual AS d WHERE 1 = 1"),
+    ("mysql", "SELECT COUNT(*) FROM dual GROUP BY 1"),
+    ("mysql", "SELECT 1 FROM dual HAVING 1 = 1"),
+    ("mysql", "SELECT 1 FROM dual LIMIT 1"),
+    ("mysql", "SELECT 1 FROM dual UNION ALL SELECT 2 FROM dual"),
+    ("mysql", "SELECT 1 FROM dual EXCEPT SELECT 2 FROM dual"),
+    ("mysql", "SELECT o.id FROM dual, sales.orders o"),
+    ("mysql", "SELECT o.id FROM dual d INNER JOIN sales.orders o ON 1 = 1"),
+    ("mysql", "SELECT o.id FROM dual LEFT JOIN sales.orders o ON 1 = 1"),
+    ("mysql", "SELECT o.id FROM dual CROSS JOIN sales.orders o"),
+    ("mysql", "SELECT 1 FROM dual NATURAL JOIN sales.orders"),
+    ("mysql", "SELECT o.id FROM sales.orders o JOIN dual USING (id)"),
+]
+
+
+@pytest.mark.parametrize("dialect, sql", DUAL_THEN_THE_REST_OF_THE_QUERY)
+def test_bare_dual_stays_the_one_row_table_whatever_part_of_its_query_follows(dialect, sql):
+    check_table_scope(sql, dialect, SCOPE)
+
+
+@pytest.mark.parametrize("dialect, sql", [
+    # Not written straight after FROM, JOIN or a comma: not shown to be the
+    # bare name, so a table like any other.
+    ("oracle", "SELECT 1 FROM (dual)"),
+    ("mysql", "SELECT 1 FROM (dual)"),
+    ("mysql", "SELECT o.id FROM sales.orders o STRAIGHT_JOIN dual"),
+])
+def test_dual_not_written_straight_after_from_join_or_a_comma_is_a_table_like_any_other(dialect, sql):
+    with pytest.raises(TableScopeViolation, match="DUAL is not enabled"):
+        check_table_scope(sql, dialect, SCOPE)
+
+
+def test_a_backticked_dual_is_a_table_on_mysql():
+    with pytest.raises(TableScopeViolation, match="DUAL"):
+        check_table_scope("SELECT 1 FROM `dual`", "mysql", SCOPE)
+
+
+@pytest.mark.parametrize("dialect", ["oracle", "mysql"])
+@pytest.mark.parametrize("inactive", [["dual"], ["hr.dual"], ["DUAL"], ["db.hr.Dual"]])
+def test_a_selection_that_disables_a_table_named_dual_keeps_dual_refused(dialect, inactive):
+    scope = TableScope.from_names(active=["sales.orders"], inactive=inactive)
+    with pytest.raises(TableScopeViolation):
+        check_table_scope("SELECT 1 FROM dual", dialect, scope)
+
+
+@pytest.mark.parametrize("dialect", [d for d in DIALECTS + ["sqlite", "fabric", "teradata"] if d not in ("oracle", "mysql")])
+def test_dual_is_a_table_like_any_other_on_engines_without_it(dialect):
+    with pytest.raises(TableScopeViolation, match="DUAL"):
+        check_table_scope("SELECT 1 FROM dual", dialect, SCOPE)
+
+
+# Oracle has a DUAL too, but its bare name does not say which object is read.
+ORACLE_BARE_DUAL = [
+    "SELECT 1 FROM dual",
+    "SELECT 1 FROM DUAL",
+    "SELECT * FROM dual",
+    "SELECT COUNT(*) FROM sales.orders WHERE id IN (SELECT 1 FROM dual)",
+    "SELECT o.id, d.dummy FROM sales.orders o CROSS JOIN dual d",
+    "SELECT 1 FROM dual;",
+    "SELECT 1 FROM dual ORDER BY 1",
+    "SELECT 1 FROM dual d ORDER BY 1",
+    "SELECT 1 FROM dual AS d WHERE 1 = 1",
+    "SELECT COUNT(*) FROM dual GROUP BY 1",
+    "SELECT COUNT(*) FROM dual HAVING COUNT(*) > 0",
+    "SELECT 1 FROM dual UNION ALL SELECT 2 FROM dual",
+    "SELECT 1 FROM dual MINUS SELECT 2 FROM dual",
+    "SELECT 1 FROM dual INTERSECT SELECT 1 FROM dual",
+    "SELECT LEVEL FROM dual CONNECT BY LEVEL <= 3",
+    "SELECT LEVEL FROM dual START WITH 1 = 1 CONNECT BY LEVEL <= 3",
+    "SELECT 1 FROM dual FETCH FIRST 1 ROWS ONLY",
+    "SELECT o.id FROM dual, sales.orders o",
+    "SELECT o.id FROM dual JOIN sales.orders o ON 1 = 1",
+    "SELECT o.id FROM dual d INNER JOIN sales.orders o ON 1 = 1",
+    "SELECT o.id FROM dual LEFT JOIN sales.orders o ON 1 = 1",
+    "SELECT o.id FROM dual RIGHT JOIN sales.orders o ON 1 = 1",
+    "SELECT o.id FROM dual FULL JOIN sales.orders o ON 1 = 1",
+    "SELECT o.id FROM dual CROSS JOIN sales.orders o",
+    "SELECT 1 FROM dual NATURAL JOIN sales.orders",
+    "SELECT o.id FROM sales.orders o JOIN dual ON 1 = 1",
+    "SELECT o.id FROM sales.orders o JOIN dual USING (id)",
+]
+
+
+@pytest.mark.parametrize("sql", ORACLE_BARE_DUAL)
+def test_oracle_s_bare_dual_is_checked_as_a_table_like_any_other(sql):
+    """Oracle looks a bare name up in the login's own schema first, private
+    synonyms included, and only then among the public synonyms, where DUAL
+    stands for SYS.DUAL. A private synonym named DUAL can point at any
+    table, a disabled one too, and the catalog the selection is made from
+    lists tables and views, not synonyms: nothing the guard holds says
+    which object the word reads. So the word gets no exemption: the query
+    runs only when the selection enables a table of that name."""
+    with pytest.raises(TableScopeViolation, match="DUAL is not enabled"):
+        check_table_scope(sql, "oracle", SCOPE)
+
+
+def test_oracle_s_dual_runs_when_the_selection_enables_it():
+    scope = TableScope.from_names(active=["sales.orders", "dual"], inactive=["sales.payroll"])
+    check_table_scope("SELECT 1 FROM dual", "oracle", scope)
+    with pytest.raises(TableScopeViolation, match="SALES.PAYROLL is not enabled"):
+        check_table_scope("SELECT 1 FROM dual, sales.payroll", "oracle", scope)
+
+
+@pytest.mark.parametrize("around", [(dots, "") for dots in LEADING_DOTS] + [("", link) for link in SPACED_LINKS],
+                         ids=lambda a: f"dots-{len(a[0])}-link-{len(a[1])}")
+@pytest.mark.parametrize("sql", [
+    "SELECT 1 FROM {dots}dual{link}",
+    "SELECT x FROM {dots}DUAL{link}",
+    "SELECT COUNT(*) FROM sales.orders WHERE id IN (SELECT 1 FROM {dots}dual{link})",
+    "SELECT o.id FROM sales.orders o CROSS JOIN {dots}dual{link}",
+    "SELECT o.id FROM sales.orders o, {dots}dual{link}",
+])
+def test_oracle_s_dual_after_a_dot_or_before_a_database_link_is_checked_as_a_table(around, sql):
+    # After a dot Oracle reads a qualified name, before `@` and a word the
+    # table of that name in another database.
+    dots, link = around
+    with pytest.raises(TableScopeViolation, match="DUAL is not enabled"):
+        check_table_scope(sql.format(dots=dots, link=link), "oracle", SCOPE)
+
+
+@pytest.mark.parametrize("clause", CLAUSES_AFTER_A_NAME)
+def test_oracle_s_dual_followed_by_a_clause_is_refused(clause):
+    with pytest.raises(TableScopeViolation):
+        check_table_scope(f"SELECT 1 FROM dual{clause}", "oracle", SCOPE)
+
+
+# ---------------------------------------------------------------------------
+# A refusal whose subject is too long to show is still that refusal
+# ---------------------------------------------------------------------------
+
+def _long_name() -> str:
+    """A dotted name with more parts than Python's stack has frames: writing
+    it back overflows sqlglot's generator. Built when the test runs, since
+    libraries raise the limit as they load."""
+    import sys
+
+    return "a" + ".a" * sys.getrecursionlimit()
+
+
+TOO_LONG_TO_SHOW = [
+    ("tsql", "SELECT * FROM {name}"),
+    ("postgres", "SELECT * FROM {name}"),
+    ("oracle", "SELECT * FROM {name}"),
+    ("mysql", "SELECT * FROM {name}"),
+    ("snowflake", "SELECT * FROM {name}"),
+    ("bigquery", "SELECT * FROM {name}"),
+    ("clickhouse", "SELECT * FROM {name}"),
+    ("postgres", "SELECT * FROM sales.orders LIMIT {name}"),
+    ("tsql", "SELECT * FROM sales.orders CROSS APPLY {name}"),
+    ("tsql", "SELECT * FROM sales.orders CROSS APPLY {name}(1)"),
+    ("postgres", "SELECT * FROM sales.orders, LATERAL {name}(1)"),
+    ("clickhouse", "SELECT * FROM sales.orders SETTINGS {name} = 1"),
+]
+
+
+@pytest.mark.parametrize("dialect, template", TOO_LONG_TO_SHOW,
+                         ids=[f"{d}-{k}" for k, (d, _) in enumerate(TOO_LONG_TO_SHOW)])
+def test_a_refusal_about_text_too_long_to_show_is_still_a_table_scope_refusal(dialect, template):
+    with pytest.raises(TableScopeViolation) as refused:
+        check_table_scope(template.format(name=_long_name()), dialect, SCOPE)
+    assert len(str(refused.value)) < 600  # a message, not the text
+
+
+def test_generated_code_sees_a_table_refusal_for_a_name_too_long_to_show(clinic_db):
+    code = ("def generate_df(ds_clients, excel_files):\n"
+            f"    return ds_clients['clinic'].execute_query('SELECT * FROM {_long_name()}')\n")
+    with pytest.raises(TableAccessError):
+        StreamingCodeExecutor().execute_code(code=code, ds_clients={"clinic": _scoped_client(clinic_db)},
+                                             excel_files=[])
+
+
+def test_short_refusals_still_show_the_source_they_are_about():
+    with pytest.raises(TableScopeViolation) as refused:
+        check_table_scope("SELECT * FROM sales.orders CROSS APPLY dbo.some_function(1)", "tsql", SCOPE)
+    assert "some_function" in str(refused.value).lower()

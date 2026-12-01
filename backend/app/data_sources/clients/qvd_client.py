@@ -22,6 +22,7 @@ import pandas as pd
 from app.ai.code_execution.duckdb_guard import check_duckdb_file_query
 from app.ai.prompt_formatters import Table, TableColumn, TableFormatter
 from app.data_sources.clients.base import DataSourceClient
+from app.data_sources.clients._protected_duckdb import ProtectedDuckDB
 from app.data_sources.clients import _duckdb_lockdown as lockdown
 from app.data_sources.clients.progress import (
     CancelCheck,
@@ -109,7 +110,7 @@ def _get_warmup_semaphore() -> asyncio.Semaphore:
     return _WARMUP_SEMAPHORE
 
 
-class QVDClient(DataSourceClient):
+class QVDClient(ProtectedDuckDB, DataSourceClient):
     """Read QVD (QlikView Data) files and query them via SQL using DuckDB."""
 
     # DuckDB SQL underneath: '' is the only quote escape (sqlglot duckdb
@@ -586,8 +587,18 @@ class QVDClient(DataSourceClient):
 
     @contextmanager
     def connect(self) -> Generator[duckdb.DuckDBPyConnection, None, None]:
+        if self.company_filtered:
+            raise ValueError("Raw connections are unavailable to protected readers")
         with self._open() as (con, _views, _not_ready):
             yield con
+
+    @contextmanager
+    def _duckdb_policy_session(self):
+        """The session a read opens, and the relations a policy may protect
+        on it: the tables whose Parquet cache is built. A QVD file not warmed
+        yet has no view, so a rule on it withholds rows until it is."""
+        with self._open() as (con, views, _not_ready):
+            yield con, list(views)
 
     @contextmanager
     def _open(self) -> Generator[tuple[duckdb.DuckDBPyConnection, list[str], list[str]], None, None]:
@@ -675,6 +686,9 @@ class QVDClient(DataSourceClient):
             con.close()
 
     def execute_query(self, sql: str) -> pd.DataFrame:
+        self.refuse_catalog_reader()
+        if self.company_filtered:
+            return self.execute_company_query(sql, *self._company_reader)
         t0 = time.perf_counter()
         logger.info("qvd.query.start", extra={"qvd_sql": sql})
         try:

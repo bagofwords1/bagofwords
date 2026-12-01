@@ -323,3 +323,120 @@ def test_figure_ids_count_as_cited_so_the_channel_lookup_runs():
 
 def test_strip_removes_a_figure_with_attributes():
     assert strip_citations('A.\n\n{{show:3f9a1c2e highlight="USA, Canada"}}\n\nB.') == "A.\n\nB."
+
+
+# --- files: {{cite:<file id> page="N"}} ----------------------------------------
+# A file the agent read is a source like a result; the page travels with each
+# marker, and a chat footnote names the file and the pages cited.
+
+def test_strip_removes_a_citation_with_a_page():
+    fid = str(uuid.uuid4())
+    text = f'Churn was 4%. {{{{cite:{fid[:8]} page="12"}}}} Next.{{{{cite:{fid} page=3}}}}'
+    assert strip_citations(text) == "Churn was 4%. Next."
+    assert cited_ids(text) == [fid[:8], fid]
+
+
+def test_a_file_footnote_names_the_file_and_every_page_cited():
+    fid, vid = str(uuid.uuid4()), str(uuid.uuid4())
+    text = (
+        f'Churn was 4%. {{{{cite:{fid[:8]} page="12"}}}} '
+        f"Revenue grew. {{{{cite:{vid[:8]}}}}} "
+        f'Margins held. {{{{cite:{fid[:8]} page="3"}}}}'
+    )
+    out = footnote_citations(text, {fid: "board.pdf", vid: "Revenue"}, file_ids=[fid])
+    assert out.startswith("Churn was 4%. [1] Revenue grew. [2] Margins held. [1]")
+    assert out.endswith("[1] board.pdf, p. 3, 12\n[2] Revenue")
+
+
+def test_a_page_on_a_result_that_is_not_a_file_is_ignored():
+    vid = str(uuid.uuid4())
+    out = footnote_citations(f'Revenue grew. {{{{cite:{vid[:8]} page="4"}}}}', {vid: "Revenue"})
+    assert out.endswith("[1] Revenue")
+
+
+def test_a_file_read_under_several_ids_is_one_footnote():
+    """read_file answers with the id it was given, a session copy and the file
+    the viewer opens; a citation of any of them is the same source."""
+    upload, session_copy = str(uuid.uuid4()), str(uuid.uuid4())
+    text = (
+        f'A. {{{{cite:{upload[:8]} page="1"}}}} '
+        f'B. {{{{cite:{session_copy[:8]} page="2"}}}}'
+    )
+    out = footnote_citations(
+        text, {upload: "deck.pdf"}, file_ids=[upload], aliases={session_copy: upload}
+    )
+    assert out == "A. [1] B. [1]\n\n[1] deck.pdf, p. 1, 2"
+
+
+def test_file_read_ids_are_the_ids_a_citation_may_use():
+    from app.ai.citations import file_read_ids
+
+    upload, pdf = str(uuid.uuid4()), str(uuid.uuid4())
+    ids = file_read_ids(
+        {"file_id": upload},
+        {"session_file_id": upload, "preview": {"file_id": pdf}},
+    )
+    assert ids == [upload, pdf]
+    # A connector path is not something a marker can carry.
+    assert file_read_ids({"file_id": "/share/q3 report.pdf"}, {}) == []
+
+
+def test_the_planner_is_told_how_to_cite_a_file_and_its_page():
+    built = PromptBuilderV3.build(PlannerInput(
+        user_message="what does the attached report say about churn?",
+        organization_name="Acme",
+        organization_ai_analyst_name="Ada",
+    ))
+    assert "read_file" in built.system and 'page=\\"' not in built.system
+    example = 'Churn was 4.1% in Q3. {{cite:7b2e91d0 page="12"}}'
+    assert example in built.system
+    assert "7b2e91d0" in cited_ids(example)
+    assert strip_citations(example) == "Churn was 4.1% in Q3."
+
+
+def test_sandbox_artifacts_are_the_saved_files_a_citation_may_name():
+    from app.ai.citations import sandbox_artifacts
+
+    pdf = str(uuid.uuid4())
+    out = sandbox_artifacts({"artifacts": [
+        {"file_id": pdf, "name": "outputs/summary.pdf", "size": 3, "type": "application/pdf"},
+        {"file_id": None, "name": "too-big.bin", "size": 9},
+    ]})
+    assert out == [(pdf, "summary.pdf")]
+    assert sandbox_artifacts(None) == [] and sandbox_artifacts({"artifacts": "x"}) == []
+
+
+def test_a_page_on_a_file_nothing_read_is_not_footnoted():
+    """A sandbox output was never read: the file is the source, the page is not trusted."""
+    made, read = str(uuid.uuid4()), str(uuid.uuid4())
+    text = f'Summary saved. {{{{cite:{made[:8]} page="2"}}}} Churn 4%. {{{{cite:{read[:8]} page="3"}}}}'
+    out = footnote_citations(text, {made: "summary.pdf", read: "deck.pdf"}, file_ids=[read])
+    assert out.endswith("[1] summary.pdf\n[2] deck.pdf, p. 3")
+
+
+def test_pages_of_one_file_cited_in_a_row_read_as_one_reference():
+    fid = str(uuid.uuid4())
+    text = f'Sources. {{{{cite:{fid[:8]} page="2"}}}} {{{{cite:{fid[:8]} page="6"}}}}'
+    out = footnote_citations(text, {fid: "deck.pdf"}, file_ids=[fid])
+    assert out == "Sources. [1]\n\n[1] deck.pdf, p. 2, 6"
+
+
+def test_a_doc_keeps_its_own_embeds_and_loses_chat_markers():
+    """create_doc / edit_doc strip chat markers before saving: a doc embeds
+    with {{viz:…}} / {{file:…}} and would show {{cite:…}} as raw text."""
+    fid, vid = str(uuid.uuid4()), str(uuid.uuid4())
+    md = (
+        f"June was best. {{{{cite:{fid[:8]} page=\"2\"}}}}\n\n"
+        f"{{{{show:{fid[:8]}}}}}\n\n{{{{viz:{vid}}}}}\n\n{{{{file:{fid}|Chart}}}}"
+    )
+    out = strip_citations(md)
+    assert "{{cite" not in out and "{{show" not in out
+    assert f"{{{{viz:{vid}}}}}" in out and f"{{{{file:{fid}|Chart}}}}" in out
+
+
+def test_the_doc_tools_strip_chat_markers_before_saving():
+    import inspect
+    from app.ai.tools.implementations import create_doc, edit_doc
+
+    assert "strip_citations(data.markdown" in inspect.getsource(create_doc)
+    assert "strip_citations(new_markdown)" in inspect.getsource(edit_doc)

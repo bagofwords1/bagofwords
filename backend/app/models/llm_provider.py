@@ -4,7 +4,8 @@ from app.models.base import BaseSchema
 import json
 from cryptography.fernet import Fernet
 from app.settings.config import settings
-from app.schemas.llm_schema import AnthropicCredentials, OpenAICredentials, GoogleCredentials, BowCredentials, AzureCredentials, CustomCredentials, BedrockCredentials, VertexCredentials, TypeSafeCredentials
+from app.schemas.llm_schema import AnthropicCredentials, OpenAICredentials, GoogleCredentials, BowCredentials, AzureCredentials, CustomCredentials, LiteLLMCredentials, BedrockCredentials, VertexCredentials, TypeSafeCredentials
+from app.utils.llm_provider_types import OPENAI_COMPATIBLE_PROVIDER_TYPES
 
 # LLM Provider Classes
 
@@ -45,6 +46,13 @@ LLM_PROVIDER_DETAILS = [
          "credentials": CustomCredentials.schema()
      },
      {
+         "type": "litellm",
+         "name": "LiteLLM",
+         "description": "Connect a LiteLLM proxy and pick from the models it serves, with their context window, price and reasoning settings.",
+         "config": "LiteLLMConfig",
+         "credentials": LiteLLMCredentials.schema()
+     },
+     {
          "type": "bedrock",
          "name": "AWS Bedrock",
          "description": "AWS Bedrock for accessing Claude and other foundation models. Supports API key, access keys, and IAM authentication.",
@@ -82,7 +90,7 @@ BOW_PROVIDER_DETAILS = {
 # OpenAI-compatible server exposes. Those are routinely typo'd or renamed on
 # the provider side, so a custom model on one of these providers may have its
 # model_id edited in place instead of being deleted and re-added.
-EDITABLE_MODEL_ID_PROVIDER_TYPES = {"azure", "custom", "bedrock", "vertex"}
+EDITABLE_MODEL_ID_PROVIDER_TYPES = {"azure", "bedrock", "vertex", *OPENAI_COMPATIBLE_PROVIDER_TYPES}
 
 
 

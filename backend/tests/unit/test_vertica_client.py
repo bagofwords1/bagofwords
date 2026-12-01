@@ -5,8 +5,8 @@ with that client's own connection details, sends exactly what
 `ensure_read_only` returned, once, on one cursor, and closes the connection,
 on success, on an error (which it re-raises) and after a call the wrapper's
 timeout gave up on. It builds the DataFrame the way it always has (columns
-from the cursor, values as the driver returns them, every row, an empty
-result with no columns). Catalog reads and the connection test use the same
+from the cursor, NUMERIC values as floats, every row, an empty result with
+its columns). Catalog reads and the connection test use the same
 per-call connection. Nothing is kept between calls and no credentials file
 is written, so two clients never share a connection.
 
@@ -23,6 +23,7 @@ import threading
 import time
 from decimal import Decimal
 
+import pandas as pd
 import pytest
 import vertica_python
 
@@ -160,19 +161,24 @@ def test_a_query_past_the_wrapper_timeout_times_out_as_before_and_its_connection
     assert server.connections[0].released.wait(5)
 
 
-def test_rows_and_columns_come_back_as_the_driver_returns_them(server):
+def test_rows_and_columns_come_back_with_numeric_values_as_floats(server):
+    # NUMERIC arrives from the driver as Decimal; generated pandas code and
+    # charts expect a float column, as before.
     server.columns, server.rows = ["id", "name", "amount"], [(1, "a", Decimal("1.5")), (2, None, None)]
     df = _client().execute_query("SELECT id, name, amount FROM orders")
     assert list(df.columns) == ["id", "name", "amount"]
-    assert [str(t) for t in df.dtypes] == ["int64", "object", "object"]
-    assert df.to_dict("records") == [{"id": 1, "name": "a", "amount": Decimal("1.5")},
-                                     {"id": 2, "name": None, "amount": None}]
+    assert [str(t) for t in df.dtypes] == ["int64", "object", "float64"]
+    assert df["id"].tolist() == [1, 2] and df["name"].tolist() == ["a", None]
+    assert df["amount"].iloc[0] == 1.5 and pd.isna(df["amount"].iloc[1])
+    assert (df["amount"] * 2).iloc[0] == 3.0
 
 
-def test_an_empty_result_is_an_empty_frame_with_no_columns_as_before(server):
-    server.columns, server.rows = ["id", "name"], []
-    df = _client().execute_query("SELECT id, name FROM orders WHERE 1 = 0")
-    assert df.shape == (0, 0)
+@pytest.mark.parametrize("columns", [["id", "name"], ["total"], ["a", "a", "b"]])
+def test_an_empty_result_keeps_its_columns(server, columns):
+    server.columns, server.rows = columns, []
+    df = _client().execute_query("SELECT 1 FROM orders WHERE 1 = 0")
+    assert df.shape == (0, len(columns))
+    assert list(df.columns) == columns
 
 
 def test_every_row_comes_back_and_repeated_column_names_are_kept(server):

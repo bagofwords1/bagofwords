@@ -374,8 +374,21 @@ async function run() {
   }
 }
 
-// The run after Save fills the snapshot; when it fails (refused, quota, a
-// code error) the save still stands, and the user is told why.
+// The run after Save fills the snapshot. Its failure is returned, never
+// thrown: useMyFetch answers a refused or failed run as { error }, and
+// rejects when the call cannot be made at all (no organization, an aborted
+// request). The entity is saved by then, so neither is a failed save.
+async function runAfterSave(entityId: string | null | undefined): Promise<unknown> {
+  try {
+    const { error } = await useMyFetch(`/api/entities/${entityId}/run`, { method: 'POST', body: { code: code.value } })
+    return error.value
+  } catch (e) {
+    return e || new Error(t('queries.runFailed'))
+  }
+}
+
+// When that run fails (refused, quota, a code error) the save still stands,
+// and the user is told why.
 function warnIfRunFailed(failure: unknown) {
   if (!failure) return
   toast.add({ title: t('entityCreate.savedRunFailed'), description: getErrorMessage(failure, t('queries.runFailed')), color: 'amber' })
@@ -403,13 +416,13 @@ async function onSave() {
       const saved: any = data.value
       // Fill the snapshot so the row opens with data; a failed run still
       // leaves a saved query the user can fix here.
-      const { error: runFailure } = await useMyFetch(`/api/entities/${saved.id}/run`, { method: 'POST', body: { code: code.value } })
+      const runFailure = await runAfterSave(saved.id)
       toast.add({
         title: saved?.global_status === 'approved' && saved?.status === 'published'
           ? t('entityCreate.publishedToast') : t('entityCreate.suggestedToast'),
         color: 'green',
       })
-      warnIfRunFailed(runFailure.value)
+      warnIfRunFailed(runFailure)
       emit('saved', saved)
     } else {
       const body: any = {
@@ -427,8 +440,7 @@ async function onSave() {
       if (error.value) throw error.value
       if (code.value !== savedCode.value) {
         // Refresh the snapshot with the new code; the save stands either way.
-        const { error: runFailure } = await useMyFetch(`/api/entities/${props.entityId}/run`, { method: 'POST', body: { code: code.value } })
-        warnIfRunFailed(runFailure.value)
+        warnIfRunFailed(await runAfterSave(props.entityId))
       }
       emit('saved', data.value)
     }

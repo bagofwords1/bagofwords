@@ -115,6 +115,7 @@ export default defineNuxtConfig({
     '~/assets/css/transitions.css',
     '~/assets/css/data-table.css',
     '~/assets/css/mobile.css',
+    '~/assets/css/layout.css',
   ],
 
   imports: {

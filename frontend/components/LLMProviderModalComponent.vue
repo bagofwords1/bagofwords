@@ -97,17 +97,18 @@
                                 </div>
                             </template>
                         </div>
-                        <div class="" v-if="selectedProvider?.provider_type === 'custom' || selectedProvider?.type === 'custom'">
+                        <div class="" v-if="isOpenAICompatible(selectedProvider?.provider_type || selectedProvider?.type)">
                             <label class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                                 Base URL <span class="text-red-500">*</span>
                             </label>
                             <input
                                 v-model="selectedProvider.credentials.base_url"
                                 type="text"
-                                placeholder="http://localhost:11434/v1"
+                                :placeholder="isLiteLLM(selectedProvider?.provider_type || selectedProvider?.type) ? LITELLM_BASE_URL_PLACEHOLDER : 'http://localhost:11434/v1'"
                                 class="mt-2 border border-gray-300 dark:border-gray-600 rounded-lg px-4 py-2 w-full h-9 text-sm focus:outline-none focus:border-blue-500"
                             />
-                            <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">OpenAI-compatible endpoint (Ollama, Groq, Together AI, LM Studio, vLLM, etc.)</p>
+                            <p v-if="isLiteLLM(selectedProvider?.provider_type || selectedProvider?.type)" class="text-xs text-gray-500 dark:text-gray-400 mt-1">{{ $t('settings.llms.litellm.baseUrlHint') }}</p>
+                            <p v-else class="text-xs text-gray-500 dark:text-gray-400 mt-1">OpenAI-compatible endpoint (Ollama, Groq, Together AI, LM Studio, vLLM, etc.)</p>
                             <div class="flex items-center gap-2 mt-3">
                                 <UCheckbox v-model="selectedProvider.credentials.verify_ssl" />
                                 <label class="text-sm text-gray-700 dark:text-gray-300">Verify SSL</label>
@@ -317,6 +318,19 @@
                                 </div>
                             </div>
                         </div>
+                        <div v-if="isLiteLLM(selectedProvider?.provider_type || selectedProvider?.type)" class="space-y-3">
+                            <LLMLiteLLMAutoSync :provider="selectedProvider" :can-manage="orgAdmin" @updated="onLiteLLMAutoSyncUpdated" />
+                            <LLMLiteLLMModelsPanel
+                                v-if="orgAdmin"
+                                :provider-id="selectedProvider.id"
+                                :credentials="selectedProvider.credentials || {}"
+                                :provider-name="selectedProvider.name"
+                                :before-load="serializeSelectedHeaders"
+                                @update:selection="litellmSelection = $event"
+                                @loaded="litellmLoaded = true"
+                                @unloaded="litellmLoaded = false"
+                            />
+                        </div>
                         <div class="">
                             <label class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                                 Models
@@ -464,8 +478,15 @@
                                     type="button"
                                     :class="{ '!border-blue-500 border-2': providerForm.provider_type === provider.type }"
                                 >
+                                    <!-- LiteLLM: icon + name inline (no logo asset is shipped) -->
+                                    <template v-if="provider.type === 'litellm'">
+                                        <div class="flex items-center gap-1.5" data-testid="provider-tile-litellm">
+                                            <Icon name="heroicons:arrows-right-left" class="w-6 h-6 text-gray-500 dark:text-gray-400" />
+                                            <span class="text-base text-gray-600 dark:text-gray-400 font-medium">LiteLLM</span>
+                                        </div>
+                                    </template>
                                     <!-- Custom provider: show icon + text inline -->
-                                    <template v-if="provider.type === 'custom'">
+                                    <template v-else-if="provider.type === 'custom'">
                                         <div class="flex items-center gap-1.5">
                                             <Icon name="heroicons-cpu-chip" class="w-6 h-6 text-gray-500 dark:text-gray-400" />
                                             <span class="text-base text-gray-600 dark:text-gray-400 font-medium">Custom</span>
@@ -496,6 +517,9 @@
                                 <input v-model="providerForm.credentials[field.key]" type="text" :required="!!field.required"
                                     :placeholder="getFieldPlaceholder(field)"
                                     class="border border-gray-300 dark:border-gray-600 rounded-lg px-4 py-2 w-full h-9 text-sm focus:outline-none focus:border-blue-500" />
+                                <p v-if="providerForm.provider_type === 'azure' && field.key === 'endpoint_url'" class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                                    {{ $t('settings.llms.azureFoundryHint') }}
+                                </p>
                             </div>
                             <!-- Vertex: auth mode for new provider -->
                             <template v-if="providerForm.provider_type === 'vertex'">
@@ -564,11 +588,11 @@
                                     </div>
                                 </template>
                             </template>
-                            <div v-if="providerForm.provider_type === 'custom'" class="flex items-center gap-2 mt-3">
+                            <div v-if="isOpenAICompatible(providerForm.provider_type)" class="flex items-center gap-2 mt-3">
                                 <UCheckbox v-model="providerForm.credentials.verify_ssl" />
                                 <label class="text-sm text-gray-700 dark:text-gray-300">Verify SSL</label>
                             </div>
-                            <div v-if="providerForm.provider_type === 'custom'" class="mt-3">
+                            <div v-if="isOpenAICompatible(providerForm.provider_type)" class="mt-3">
                                 <div class="flex items-center gap-2">
                                     <UCheckbox v-model="providerForm.credentials.use_responses_api" />
                                     <label class="text-sm text-gray-700 dark:text-gray-300">Use Responses API</label>
@@ -714,6 +738,15 @@
                                 Models
                             </label>
                             <div class="space-y-2">
+                                <LLMLiteLLMModelsPanel
+                                    v-if="isLiteLLM(providerForm.provider_type)"
+                                    :credentials="providerForm.credentials"
+                                    :provider-name="providerForm.name"
+                                    :before-load="serializeNewHeaders"
+                                    @update:selection="litellmSelection = $event"
+                                    @loaded="litellmLoaded = true"
+                                    @unloaded="litellmLoaded = false"
+                                />
                                 <!-- Preset Models (if any) -->
                                 <template v-if="filteredModels.length > 0">
                                     <div v-for="model in filteredModels" :key="model.id" class="flex items-center gap-2 p-2 border border-gray-200 dark:border-gray-700 rounded-lg">
@@ -742,7 +775,7 @@
                                         </UTooltip>
                                     </div>
                                 </template>
-                                <template v-else>
+                                <template v-else-if="!isLiteLLM(providerForm.provider_type)">
                                     <div class="text-xs text-gray-500 dark:text-gray-400 italic">No preset models available for this provider. Add a custom model below.</div>
                                 </template>
 
@@ -838,7 +871,9 @@
                         <UButton label="Cancel" color="gray" variant="soft" @click="providerModalOpen = false" />
                         <UButton
                             type="submit"
-                            :label="selectedProvider?.type === 'new_provider' ? 'Save Provider' : 'Update Provider'"
+                            :label="submitLabel"
+                            :disabled="submitDisabled"
+                            data-testid="provider-submit"
                             class="!bg-blue-600 !text-white"
                             @click="selectedProvider?.type === 'new_provider' ? createProvider() : updateProvider()"
                         />
@@ -852,6 +887,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue';
 import Spinner from './Spinner.vue';
+import { isLiteLLM, isOpenAICompatible } from '~/utils/llmProviderTypes';
 
 const props = withDefaults(defineProps<{
     modelValue: boolean;
@@ -868,6 +904,8 @@ const { hasFeature } = useEnterprise();
 const emit = defineEmits(['update:modelValue']);
 
 const toast = useToast();
+const { t } = useI18n();
+const { getErrorMessage } = useErrorMessage();
 
 const showDangerZone = ref(false);
 
@@ -915,6 +953,54 @@ const selectedProvider = ref<any | null>(null);
 const selectedModel = ref<any | null>(null);
 type CustomModelDraft = { model_id: string; name: string; is_enabled: boolean; supports_vision: boolean; context_window_tokens: number | null };
 const customModels = ref<CustomModelDraft[]>([]);
+
+// LiteLLM: what the admin ticked and removed in the proxy's model list.
+const LITELLM_BASE_URL_PLACEHOLDER = 'https://litellm.example.com';
+const litellmSelection = ref<{ add: string[]; remove: string[] }>({ add: [], remove: [] });
+const litellmLoaded = ref(false);
+
+function resetLiteLLM() {
+    litellmSelection.value = { add: [], remove: [] };
+    litellmLoaded.value = false;
+}
+
+function serializeNewHeaders() {
+    serializeHeaderConfig(providerForm.value.credentials);
+}
+
+function serializeSelectedHeaders() {
+    if (selectedProvider.value?.credentials) serializeHeaderConfig(selectedProvider.value.credentials);
+}
+
+function onLiteLLMAutoSyncUpdated(provider: any) {
+    if (!selectedProvider.value || !provider) return;
+    selectedProvider.value.additional_config = provider.additional_config;
+    const stored = organizationProviders.value.find((p: OrgProvider) => p.id === provider.id);
+    if (stored) stored.additional_config = provider.additional_config;
+}
+
+// After a LiteLLM provider's settings are saved: re-read its proxy, add what
+// was ticked, remove what was marked. Returns the default models that were
+// kept, or null when the sync failed (the error is already shown; the
+// provider's own settings are saved either way).
+async function syncLiteLLMSelection(): Promise<string[] | null> {
+    const provider = selectedProvider.value;
+    if (!provider || !props.orgAdmin || !isLiteLLM(provider.provider_type || provider.type)) return [];
+    if (!litellmLoaded.value) return [];
+    const response = await useMyFetch(`/api/llm/providers/${provider.id}/litellm/sync`, {
+        method: 'POST',
+        body: { add_model_ids: litellmSelection.value.add, remove_model_ids: litellmSelection.value.remove },
+    });
+    if (response.status.value !== 'success') {
+        toast.add({
+            title: t('settings.llms.litellm.syncFailedAfterSave'),
+            description: getErrorMessage((response.error as any)?.value || response.error, t('errors.generic')),
+            color: 'amber',
+        });
+        return null;
+    }
+    return ((response.data.value as any)?.kept_defaults || []) as string[];
+}
 const existingProviderCustomModels = ref<CustomModelDraft[]>([]);
 
 // A model's vision toggle in the modal is an explicit admin override: mirror the
@@ -1093,6 +1179,9 @@ const credentialFieldsForNewProvider = computed<CredentialField[]>(() => {
 
 function getFieldPlaceholder(field: CredentialField): string {
     // Custom placeholders for specific fields
+    if (isLiteLLM(providerForm.value.provider_type) && field.key === 'base_url') {
+        return LITELLM_BASE_URL_PLACEHOLDER;
+    }
     if (providerForm.value.provider_type === 'custom' && field.key === 'base_url') {
         return 'http://localhost:11434/v1';
     }
@@ -1103,6 +1192,7 @@ function getFieldPlaceholder(field: CredentialField): string {
 }
 
   function selectOption(option: any) {
+    resetLiteLLM();
     if (option.type === 'new_provider') {
       selectedProvider.value = { type: 'new_provider', name: 'New Provider' } as any;
       providerForm.value = { name: '', provider_type: '', credentials: {}, models: [] } as any;
@@ -1114,6 +1204,7 @@ function getFieldPlaceholder(field: CredentialField): string {
   }
 
   function goBackToProviderList() {
+    resetLiteLLM();
     selectedProvider.value = null;
     providerForm.value = { name: '', provider_type: '', credentials: {} } as any;
     customModels.value = [];
@@ -1127,6 +1218,19 @@ function getFieldPlaceholder(field: CredentialField): string {
 const isNewProviderSelected = computed(() => {
     return selectedProvider.value?.type === 'new_provider';
 });
+
+// A new LiteLLM provider is saved with the models ticked in the proxy's list
+// (plus any hand-typed ones), so the button says how many and waits for one.
+const newLiteLLMModelCount = computed(() => {
+    const typed = customModels.value.filter(model => model.is_enabled && (model.model_id || '').trim()).map(model => model.model_id);
+    return new Set([...litellmSelection.value.add, ...typed]).size;
+});
+const isNewLiteLLM = computed(() => isNewProviderSelected.value && isLiteLLM(providerForm.value.provider_type));
+const submitLabel = computed(() => {
+    if (isNewLiteLLM.value) return t('settings.llms.litellm.add', { count: newLiteLLMModelCount.value });
+    return isNewProviderSelected.value ? 'Save Provider' : 'Update Provider';
+});
+const submitDisabled = computed(() => isNewLiteLLM.value && newLiteLLMModelCount.value === 0);
 
 const showTestConnection = computed(() => {
     // New provider: show once a provider type has been picked
@@ -1147,6 +1251,7 @@ const filteredModels = computed<AvailableModel[]>(() => {
 });
 
 const resetForm = () => {
+    resetLiteLLM();
     selectedProvider.value = null;
     selectedModel.value = null;
     customModels.value = [];
@@ -1209,7 +1314,7 @@ watch(providerModalOpen, (newValue) => {
                 }
             }
             // Hydrate Custom base_url and verify_ssl for edit
-            if ((selectedProvider.value.provider_type === 'custom' || selectedProvider.value.type === 'custom')) {
+            if (isOpenAICompatible(selectedProvider.value.provider_type || selectedProvider.value.type)) {
                 const existingBaseUrl = selectedProvider.value.additional_config?.base_url;
                 if (existingBaseUrl && (!selectedProvider.value.credentials.base_url || selectedProvider.value.credentials.base_url === '')) {
                     (selectedProvider.value.credentials as any).base_url = existingBaseUrl;
@@ -1281,7 +1386,7 @@ watch(() => props.editProviderId, (newId) => {
                 }
             }
             // Hydrate Custom base_url and verify_ssl for edit
-            if ((selectedProvider.value.provider_type === 'custom' || selectedProvider.value.type === 'custom')) {
+            if (isOpenAICompatible(selectedProvider.value.provider_type || selectedProvider.value.type)) {
                 const existingBaseUrl = selectedProvider.value.additional_config?.base_url;
                 if (existingBaseUrl && (!selectedProvider.value.credentials.base_url || selectedProvider.value.credentials.base_url === '')) {
                     (selectedProvider.value.credentials as any).base_url = existingBaseUrl;
@@ -1324,9 +1429,10 @@ watch(() => providerForm.value.provider_type, (providerType: string) => {
             .filter((m: AvailableModel) => m.provider_type === providerType)
             .forEach((m: AvailableModel) => { m.is_enabled = true; });
         // Default verify_ssl to true for new custom providers
-        if (providerType === 'custom') {
+        if (isOpenAICompatible(providerType)) {
             providerForm.value.credentials.verify_ssl = true;
         }
+        resetLiteLLM();
         // Default Azure auth to API key for new providers
         if (providerType === 'azure' && !providerForm.value.credentials.auth_mode) {
             providerForm.value.credentials.auth_mode = 'api_key';
@@ -1386,8 +1492,16 @@ async function createProvider() {
             context_window_tokens_override: model.context_window_tokens || null
         }));
 
+    // Models ticked in the LiteLLM list: the server reads their facts from the proxy.
+    const typedIds = new Set(selectedCustomModels.map(model => model.model_id));
+    const selectedProxyModels = isLiteLLM(providerForm.value.provider_type)
+        ? litellmSelection.value.add
+            .filter(modelId => !typedIds.has(modelId))
+            .map(modelId => ({ model_id: modelId, name: modelId, is_custom: true, is_enabled: true, is_preset: false }))
+        : [];
+
     // Combine all selected models
-    providerForm.value.models = [...selectedPresetModels, ...selectedCustomModels];
+    providerForm.value.models = [...selectedPresetModels, ...selectedCustomModels, ...selectedProxyModels];
 
     const response = await useMyFetch('/api/llm/providers', {
         method: 'POST',
@@ -1467,6 +1581,12 @@ async function updateProvider() {
         body: updatePayload
     }).then(async response => {
         if (response.status.value === 'success') {
+            // The save above already happened: a failed model sync is reported
+            // on its own and the dialog still closes on the saved provider.
+            const keptDefaults = await syncLiteLLMSelection();
+            if (keptDefaults?.length) {
+                toast.add({ title: t('settings.llms.litellm.keptDefaults', { models: keptDefaults.join(', ') }), color: 'amber' });
+            }
             // Refresh providers list to ensure additional_config updates are reflected
             const orgProvidersRes = await useMyFetch('/api/llm/providers');
             organizationProviders.value = (orgProvidersRes.data.value as unknown as OrgProvider[]) || [];
@@ -1532,11 +1652,11 @@ watch(selectedProvider, (newValue) => {
             (newValue.credentials as any).enable_web_search = !!(newValue as any)?.additional_config?.enable_web_search;
         }
         // Hydrate the Azure / Custom Responses-API opt-in from additional_config
-        if ((newValue.provider_type === 'azure' || newValue.type === 'azure' || newValue.provider_type === 'custom' || newValue.type === 'custom')) {
+        if ((newValue.provider_type === 'azure' || newValue.type === 'azure' || isOpenAICompatible(newValue.provider_type || newValue.type))) {
             (newValue.credentials as any).use_responses_api = !!(newValue as any)?.additional_config?.use_responses_api;
         }
         // Ensure base_url and verify_ssl fields exist for Custom so users can view/update them
-        if ((newValue.provider_type === 'custom' || newValue.type === 'custom')) {
+        if (isOpenAICompatible(newValue.provider_type || newValue.type)) {
             const existingBaseUrl = (newValue as any)?.additional_config?.base_url;
             if (existingBaseUrl && (!newValue.credentials.base_url || newValue.credentials.base_url === '')) {
                 (newValue.credentials as any).base_url = existingBaseUrl;

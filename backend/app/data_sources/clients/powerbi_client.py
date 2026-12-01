@@ -1453,6 +1453,7 @@ UNION(
         force_refresh: bool = False,
         prior_tables: Optional[Dict[str, Dict]] = None,
         progress_callback=None,
+        unit_sink=None,
     ) -> List[Table]:
         """
         Build Table objects representing all internal tables across all datasets.
@@ -1473,6 +1474,12 @@ UNION(
         cost; datasets that vanished from the listing are dropped as usual.
         force_refresh=True re-introspects known models as well; prior_tables
         still supplies candidates for item-shared models absent from listings.
+
+        `unit_sink` (a tracked indexing run): each semantic model's
+        introspection result is a unit. A model an earlier attempt of this
+        crawl already introspected is taken from the sink instead of being
+        introspected again (the rate-limited, slow part); every model read is
+        staged as soon as it is read, so an interrupted crawl keeps it.
 
         Strategy:
         1. Fetch datasets and reports for all workspaces in parallel
@@ -1580,6 +1587,27 @@ UNION(
         introspect_tasks = [
             t for t in all_ds_tasks if str(t[1].get("id")) not in known_dataset_ids
         ]
+
+        # Durable progress: models an interrupted attempt already introspected.
+        ds_table_results: Dict[str, tuple] = {}  # "ws_id:ds_id" -> (tables, relationships)
+        staged_without_rels: List[Tuple[str, str, str]] = []
+        if unit_sink is not None:
+            remaining = []
+            for ws, ds, ws_id in introspect_tasks:
+                staged = unit_sink.staged(f"model:{ds.get('id')}")
+                if staged and staged.get("tables"):
+                    ds_table_results[f"{ws_id}:{ds.get('id')}"] = (
+                        staged["tables"], staged.get("relationships") or [],
+                    )
+                    if not staged.get("relationships"):
+                        staged_without_rels.append((ws_id, ds.get("id"), f"{ws_id}:{ds.get('id')}"))
+                else:
+                    remaining.append((ws, ds, ws_id))
+            introspect_tasks = remaining
+
+        def _stage_model(ds_id, tbls, rels) -> None:
+            if unit_sink is not None and tbls:
+                unit_sink.put(f"model:{ds_id}", {"tables": tbls, "relationships": rels or []})
         if prior_by_dataset:
             logging.info(
                 "PowerBI incremental discovery: %d dataset(s) reused from prior catalog, "
@@ -1606,14 +1634,13 @@ UNION(
         # models). Treating "present in scan" as final would shadow the DAX
         # fallback that often *can* read it — so fall through on an empty scan
         # result, not just a missing one.
-        ds_table_results: Dict[str, tuple] = {}  # "ws_id:ds_id" -> (tables, relationships)
         ds_reasons: Dict[str, str] = {}          # "ws_id:ds_id" -> why no tables
         fallback_tasks = []
 
         # Datasets the scan described but gave no relationships for. The scan is
         # all-or-nothing per tenant setting, so this is common; ask the model
         # directly rather than indexing a join-less schema.
-        rel_only_tasks: List[Tuple[str, str, str]] = []  # (ws_id, ds_id, key)
+        rel_only_tasks: List[Tuple[str, str, str]] = list(staged_without_rels)  # (ws_id, ds_id, key)
 
         for ws, ds, ws_id in discovery_items(introspect_tasks, 'model_metadata', label=lambda task: task[1].get('name')):
             ds_id = ds.get("id")
@@ -1621,6 +1648,7 @@ UNION(
             scan_tables, scan_rels = admin_scan_results.get(ds_id, ([], []))
             if scan_tables:
                 ds_table_results[key] = (scan_tables, scan_rels)
+                _stage_model(ds_id, scan_tables, scan_rels)
                 if not scan_rels:
                     rel_only_tasks.append((ws_id, ds_id, key))
             else:
@@ -1639,6 +1667,7 @@ UNION(
                         try:
                             tbls, rels, reason = fut.result()
                             ds_table_results[key] = (tbls, rels)
+                            _stage_model(key.split(":", 1)[1], tbls, rels)
                             if not tbls and reason:
                                 ds_reasons[key] = reason
                         except IndexingCancelled:

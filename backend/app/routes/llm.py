@@ -22,8 +22,14 @@ from app.schemas.llm_schema import (
     LLMModelSchema,
     LLMModelCreate,
     LLMModelUpdate,
-    LLMModelSchemaWithProvider
+    LLMModelSchemaWithProvider,
+    LiteLLMAutoSyncSettings,
+    LiteLLMDiscoverRequest,
+    LiteLLMDiscoverResponse,
+    LiteLLMSyncRequest,
+    LiteLLMSyncResponse,
 )
+from app.services.litellm_sync_service import litellm_sync_service
 from app.settings.logging_config import get_logger
 
 logger = get_logger(__name__)
@@ -218,6 +224,46 @@ async def update_provider(
     """Update provider settings"""
     as_manager = await _require_provider_manage(db, current_user, organization, provider_id, "llm_provider.updated")
     return await llm_service.update_provider(db, organization, current_user, provider_id, provider, as_manager=as_manager)
+
+@router.post("/llm/litellm/discover", response_model=LiteLLMDiscoverResponse)
+@requires_permission('manage_llm')
+async def discover_litellm_models(
+    body: LiteLLMDiscoverRequest,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization)
+):
+    """List the chat models a LiteLLM proxy serves. Saves nothing. Org LLM admins only."""
+    return await litellm_sync_service.discover(db, organization, current_user, body)
+
+
+@router.post("/llm/providers/{provider_id}/litellm/sync", response_model=LiteLLMSyncResponse)
+@requires_permission('manage_llm')
+async def sync_litellm_models(
+    provider_id: str,
+    body: LiteLLMSyncRequest,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization)
+):
+    """Re-read a LiteLLM provider's proxy: refresh its models' facts, add the
+    named models, remove the named models that left the proxy. Org LLM admins only."""
+    return await litellm_sync_service.sync(db, organization, current_user, provider_id, body)
+
+
+@router.put("/llm/providers/{provider_id}/litellm/auto_sync", response_model=LLMProviderSchema)
+@requires_permission('manage_llm')
+async def set_litellm_auto_sync(
+    provider_id: str,
+    body: LiteLLMAutoSyncSettings,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization)
+):
+    """Switch a LiteLLM provider's automatic sync, and whether it adds new
+    models and removes models that left the proxy. Org LLM admins only."""
+    return await litellm_sync_service.set_auto_sync(db, organization, current_user, provider_id, body)
+
 
 @router.delete("/llm/providers/{provider_id}")
 @requires_permission('manage_llm')

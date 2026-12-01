@@ -220,6 +220,7 @@ import SSHServerVerification from './SSHServerVerification.vue'
 import SetupGuide from './SetupGuide.vue'
 import MemberIdentityBindings from '@/components/datasources/MemberIdentityBindings.vue'
 import { useEnterprise } from '~/ee/composables/useEnterprise'
+import { catalogMessage } from '~/composables/useErrorMessage'
 
 const { isLicensed } = useEnterprise()
 
@@ -367,6 +368,8 @@ const credentialsLocked = ref(false)
 const savedCredentialValues = ref<Record<string, any>>({})
 const savedCredentialAuth = ref<string | undefined>()
 const testedSettings = ref('')
+// The settings as loaded from the server; an unchanged edit form tests these.
+const savedSettings = ref('')
 const settingsSignature = () => JSON.stringify([formData.config, formData.credentials, selectedAuth.value, require_user_auth.value])
 const settingsChanged = computed(() => !!testedSettings.value && testedSettings.value !== settingsSignature())
 
@@ -583,6 +586,7 @@ async function fetchFields() {
         formData.credentials = { ...formData.credentials, ...(iv.credentials_meta || {}), ...(iv.credentials || {}) }
         savedCredentialValues.value = { ...formData.credentials }
         testedSettings.value = settingsSignature()
+        savedSettings.value = testedSettings.value
         connectionTestPassed.value = true
         // Lock credentials if they already exist on the server
         if (iv.has_credentials && !props.unifiedEdit) {
@@ -687,7 +691,10 @@ function fieldLabel(name: string): string {
 }
 
 function describeApiError(err: any): string | null {
-  const detail = err?.data?.detail ?? err?.response?._data?.detail
+  const payload = err?.data ?? err?.response?._data
+  const localized = payload ? catalogMessage(payload, t, te) : null
+  if (localized) return localized
+  const detail = payload?.detail
   if (!detail) return null
   // A server error is deliberately generic ("Internal server error"); its
   // request id is what lets an operator find the real cause in the logs.
@@ -868,14 +875,17 @@ async function testConnection() {
     let res: any
 
     // When editing a connection, send current form values so the backend merges
-    // new credentials with saved ones (blank fields keep existing values)
+    // new credentials with saved ones (blank fields keep existing values).
+    // An unchanged form sends nothing: the test then uses the saved settings,
+    // which is also the only test a connection with live access rules allows.
     if (isConnectionEdit.value && props.connectionId) {
       const overrides: any = {}
-      if (formData.config && Object.keys(formData.config).length > 0) {
+      const unchanged = !!savedSettings.value && savedSettings.value === settingsSignature()
+      if (!unchanged && formData.config && Object.keys(formData.config).length > 0) {
         overrides.config = { ...formData.config, auth_type: selectedAuth.value || undefined }
       }
       // Only send credential overrides if user explicitly unlocked them
-      if (!credentialsLocked.value && showSystemCredentialFields.value && formData.credentials && Object.keys(formData.credentials).length > 0) {
+      if (!unchanged && !credentialsLocked.value && showSystemCredentialFields.value && formData.credentials && Object.keys(formData.credentials).length > 0) {
         overrides.credentials = editedCredentials()
       }
       res = await useMyFetch(`/connections/${props.connectionId}/test`, {

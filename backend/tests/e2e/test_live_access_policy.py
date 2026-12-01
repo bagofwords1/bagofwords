@@ -356,3 +356,150 @@ def test_reader_view_preview_count_email_case_and_sharing(test_client, actors, c
     assert test_client.delete(root, headers=admin_h, params={"revision": revision}).status_code == 204
     assert test_client.put(f"/api/reports/{report['id']}/visibility/conversation", headers=admin_h,
                            json={"visibility": "internal"}).status_code == 200
+
+
+def _wait_for_indexing(test_client, conn_root, headers, timeout_s=15.0):
+    import time
+    deadline, last = time.perf_counter() + timeout_s, None
+    while time.perf_counter() < deadline:
+        response = test_client.get(conn_root + "/indexing", headers=headers)
+        if response.status_code == 200:
+            last = response.json()
+            if last["status"] in ("completed", "failed", "cancelled"):
+                return last
+        time.sleep(0.1)
+    pytest.fail(f"Indexing did not finish: {last!r}")
+
+
+@pytest.mark.parametrize("access_connection", ["sqlite"], indirect=True)
+def test_protected_connection_tests_and_refreshes_with_saved_credentials(test_client, access_connection, actors, monkeypatch):
+    """Live rules leave the organization's own checks working: Test connection,
+    the no-viewer status probe and the shared schema refresh read the saved
+    connection, while overrides stay refused."""
+    from app.services import custom_query_service
+
+    monkeypatch.setattr(custom_query_service, "has_feature", lambda key: True)
+    root, headers = access_connection
+    conn_root = root.removesuffix("/company-policy")
+    _wait_for_indexing(test_client, conn_root, headers)
+    engine = app_test_engine()
+    with engine.begin() as db:
+        db.execute(update(User).where(User.id == actors.admin.user_id).values(is_verified=True))
+    engine.dispose()
+    policy = {"reader_source": "verified_email", "tables": [
+        {"table": "sales", "company_column": "company", "row_attribute": "custom.regions", "columns": {"company": None}}]}
+    assert test_client.put(root + "/draft", headers=headers, json=policy).status_code == 200
+    revision = test_client.get(root, headers=headers).json()["revision"]
+    published = test_client.put(root, headers=headers, params={"revision": revision}, json=policy)
+    assert published.status_code == 200, published.text
+    assert test_client.get(root + "/coverage", headers=headers).json()["active"] is True
+
+    # Test connection on the saved settings. A shared connection is probed with
+    # no viewer, exactly as the background status sweep probes it: repeated
+    # probes must keep it active instead of counting failures.
+    for _ in range(4):
+        tested = test_client.post(conn_root + "/test", headers=headers, json={})
+        assert tested.status_code == 200, tested.text
+        assert tested.json()["success"] is True, tested.json()
+    connection = test_client.get(conn_root, headers=headers).json()
+    assert connection["is_active"] is True
+
+    # Unsaved edits are refused with an explanation, never tested.
+    for overrides in ({"config": {"database": "/tmp/elsewhere.db"}}, {"credentials": {"password": "x"}}):
+        refused = test_client.post(conn_root + "/test", headers=headers, json=overrides)
+        assert refused.status_code == 400, refused.text
+        assert refused.json()["error_code"] == "connection.protected_test_saved_settings"
+
+    # The shared schema refresh runs with no viewer and completes on the saved credentials.
+    started = test_client.post(conn_root + "/reindex", headers=headers)
+    assert started.status_code == 200, started.text
+    finished = _wait_for_indexing(test_client, conn_root, headers)
+    assert finished["status"] == "completed", finished
+    assert finished["id"] == started.json()["indexing"]["id"]
+
+
+_LIVE_ACCESS = os.path.join(os.path.dirname(__file__), "..", "config", "live_access")
+_QVD_BIN = os.path.join(os.path.dirname(__file__), "..", "..", "..", "tools", "qvd2parquet", "target", "release", "qvd2parquet")
+
+
+@pytest.mark.parametrize("kind", ["duckdb", "qvd"])
+def test_duckdb_and_qvd_rules_filter_each_reader(test_client, actors, create_user, login_user, whoami,
+                                                 create_connection, monkeypatch, tmp_path, kind):
+    """Grant-table rows, a per-resource source column and a column rule on a
+    DuckDB (CSV views) and a QVD connection, previewed for three members and
+    then published. The fixtures are tests/config/live_access."""
+    import asyncio
+    import shutil
+    from app.services import custom_query_service
+    from app.settings.config import settings
+
+    monkeypatch.setattr(custom_query_service, "has_feature", lambda key: True)
+    monkeypatch.setattr(settings.bow_config.features, "fabric_company_rls_activation", True)
+    if kind == "qvd":
+        if not os.path.isfile(_QVD_BIN):
+            pytest.skip("qvd2parquet binary not built")
+        import app.data_sources.clients.qvd_client as qvd_client
+        from pathlib import Path
+        monkeypatch.setattr(qvd_client, "_QVD2PARQUET_BIN", _QVD_BIN)
+        monkeypatch.setattr(qvd_client, "_CACHE_DIR", Path(tmp_path) / "qvd_cache")
+        pattern = os.path.abspath(os.path.join(_LIVE_ACCESS, "*.qvd"))
+        asyncio.run(qvd_client.QVDClient(pattern).awarm_all())
+        config = {"file_paths": pattern}
+    else:
+        for name in ("sales", "grants", "targets", "payroll"):
+            shutil.copy(os.path.join(_LIVE_ACCESS, f"{name}.csv"), tmp_path / f"{name}.csv")
+        config = {"uris": "\n".join(str(tmp_path / f"{n}.csv") for n in ("sales", "grants", "targets", "payroll"))}
+
+    admin, org = actors.admin, actors.org
+    emails = ("alice@example.com", "bob@example.com", "carol@example.com")
+    ids = [admin.user_id]
+    for email in emails:
+        added = test_client.post(f"/api/organizations/{org}/members", headers=actors.headers(admin),
+                                 json={"email": email, "organization_id": org, "role": "member"})
+        assert added.status_code == 200, added.text
+        create_user(name=email.split("@")[0], email=email, password="LocalFixture123!")
+        ids.append(whoami(login_user(email, "LocalFixture123!"))["id"])
+    engine = app_test_engine()
+    with engine.begin() as db:
+        db.execute(update(User).where(User.id.in_(ids)).values(is_verified=True))
+    engine.dispose()
+
+    conn = create_connection(name=f"Live {kind}", type=kind, config=config, user_token=admin.token, org_id=org)
+    root, headers = f"/api/connections/{conn['id']}/company-policy", actors.headers(admin)
+    policy = dict(
+        reader_source="verified_email", grants_table="grants", employee_column="employee",
+        company_column="company", source_column="resource",
+        tables=[dict(table="sales", company_column="company", source="sales",
+                     columns={"order_id": None, "company": None, "amount": None, "margin": ["alice@example.com"]}),
+                dict(table="targets", company_column="company", source="targets")])
+    schema_qualified = dict(policy, tables=[dict(policy["tables"][0], table="main.sales")])
+    assert test_client.put(root + "/draft", headers=headers, json=schema_qualified).status_code == 422
+    assert test_client.put(root + "/draft", headers=headers, json=policy).status_code == 200
+
+    def preview(table, email, checked_column=None):
+        params = {"table": table, "member_email": email, **({"checked_column": checked_column} if checked_column else {})}
+        response = test_client.get(root + "/draft/preview", headers=headers, params=params)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    alice = preview("sales", "alice@example.com", "margin")
+    assert alice["checked_visible"] is True and alice["row_count"] == 2
+    assert sorted(row[alice["columns"].index("company")] for row in alice["data"]) == ["ACME", "ACME"]
+    bob = preview("sales", "bob@example.com", "margin")
+    assert bob["checked_visible"] is False and "margin" not in bob["columns"] and bob["row_count"] == 2
+    assert {row[bob["columns"].index("company")] for row in bob["data"]} == {"GLOBEX"}
+    assert preview("targets", "bob@example.com")["data"] == [["INITECH", "EMEA", 3000]]
+    assert preview("targets", "alice@example.com")["access_status"] == "denied"
+    assert preview("sales", "carol@example.com")["access_status"] == "denied"
+
+    broken = dict(policy, tables=[dict(policy["tables"][0], company_column="missing"), policy["tables"][1]])
+    revision = test_client.get(root, headers=headers).json()["revision"]
+    rejected = test_client.put(root, headers=headers, params={"revision": revision}, json=broken)
+    assert rejected.status_code == 400 and "missing" in rejected.json()["detail"]
+    assert test_client.get(root + "/coverage", headers=headers).json()["active"] is False
+    assert test_client.post(root + "/activate", headers=headers, json=policy).status_code == 204
+    assert test_client.get(root + "/coverage", headers=headers).json()["active"] is True
+    # The destination of a protected connection is fixed while its rules are live.
+    moved = test_client.put(f"/api/connections/{conn['id']}", headers=headers,
+                            json={"config": {**config, **({"file_paths": "/tmp/*.qvd"} if kind == "qvd" else {"uris": "/tmp/x.csv"})}})
+    assert moved.status_code == 409, moved.text

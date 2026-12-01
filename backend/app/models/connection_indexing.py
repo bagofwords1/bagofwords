@@ -1,6 +1,6 @@
 from enum import Enum as PyEnum
 
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, JSON, String, Text
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
@@ -77,7 +77,21 @@ class ConnectionIndexing(BaseSchema):
     stats_json = Column(JSON, nullable=True)
     events_json = Column(JSON, nullable=True)  # List[{ts, level, phase, message, done, total}]
 
+    # Durable progress (see ConnectionIndexingUnit). `fingerprint` identifies
+    # the crawl (connection settings + scope); a later run with the same
+    # fingerprint may continue an interrupted one. `resumed_from_id` names the
+    # run whose finished units this one took over; `attempt` counts the chain.
+    fingerprint = Column(String(64), nullable=True)
+    resumed_from_id = Column(String(36), nullable=True)
+    attempt = Column(Integer, nullable=False, default=1, server_default="1")
+
     connection = relationship("Connection", back_populates="indexings")
+
+    def is_active(self) -> bool:
+        return self.status in (
+            ConnectionIndexingStatus.PENDING.value,
+            ConnectionIndexingStatus.RUNNING.value,
+        )
 
     def mark_running(self) -> None:
         self.status = ConnectionIndexingStatus.RUNNING.value
@@ -107,3 +121,37 @@ class ConnectionIndexing(BaseSchema):
             f"<ConnectionIndexing id={self.id} connection_id={self.connection_id}"
             f"{scope} status={self.status} {self.progress_done}/{self.progress_total}>"
         )
+
+
+class ConnectionIndexingUnit(BaseSchema):
+    """One finished piece of an indexing run's crawl: a table, a semantic
+    model, a file — whatever the source client reads as a unit.
+
+    Discovery used to live only in memory until the run's single publish
+    commit, so any failure, timeout, restart or stop threw away everything read
+    so far. Clients now hand each finished unit to a sink that commits them
+    here in small batches. The LIVE catalog is still written only by the
+    publish step (from the units, in one short commit); this table is staging.
+
+    Units belong to exactly one run, and so to one scope: the org-shared run or
+    one user's run. A later run of the same crawl (same connection, same scope,
+    same fingerprint) takes them over and skips re-reading them. They are
+    deleted once their run publishes, and purged when abandoned.
+    """
+
+    __tablename__ = "connection_indexing_units"
+    __table_args__ = (
+        UniqueConstraint("indexing_id", "unit_key", name="uq_connection_indexing_unit_key"),
+    )
+
+    indexing_id = Column(
+        String(36),
+        ForeignKey("connection_indexings.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    connection_id = Column(String(36), nullable=False, index=True)
+    user_id = Column(String(36), nullable=True)
+    unit_key = Column(String(1024), nullable=False)
+    unit_version = Column(String(255), nullable=True)
+    payload = Column(JSON, nullable=True)

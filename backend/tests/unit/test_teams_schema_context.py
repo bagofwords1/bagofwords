@@ -39,3 +39,13 @@ def test_teams_scope_says_what_the_conversations_hold_and_that_empty_is_not_abse
     out = _render("combined")
     assert "decisions" in out and "definitions" in out
     assert "does NOT mean no messages" in out
+
+
+def test_teams_scope_says_transcripts_are_not_in_chat_search():
+    """Without this, a question about a meeting is answered from chat search,
+    which never sees transcripts, and comes back empty."""
+    for mode in ("combined", "full"):
+        out = _render(mode)
+        teams_block = out[out.index('type="teams_messages"'):]
+        teams_block = teams_block[: teams_block.index("</connection>")]
+        assert "list_meetings" in teams_block and "read_meeting_transcript" in teams_block

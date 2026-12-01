@@ -1882,7 +1882,10 @@
         "chart": "Gráfico",
         "data": "Datos",
         "code": "Código"
-      }
+      },
+      "page": "p. {page}",
+      "pageOf": "Página {page} de {total}",
+      "fileNoPreview": "Abre el archivo para ver esta página"
     },
     "piiBlocked": "La protección de datos personales bloqueó esta solicitud a {model} (regla: {rules}).",
     "piiBlockedNoModel": "La protección de datos personales bloqueó esta solicitud (regla: {rules}).",
@@ -4731,7 +4734,7 @@
       "displayNameError": "No se pudo actualizar el nombre visible",
       "modelIdError": "No se pudo actualizar el ID del modelo",
       "azureEndpointPlaceholder": "p. ej. https://[recurso].openai.azure.com o https://[recurso].services.ai.azure.com",
-      "azureFoundryHint": "Se admiten tanto Azure OpenAI como Azure AI Foundry. El ID del modelo es el nombre de tu implementación.",
+      "azureFoundryHint": "Se admiten tanto Azure OpenAI como Azure AI Foundry. El ID del modelo es el nombre de tu implementación. Detrás de una puerta de enlace de API (p. ej. Azure API Management), pega la URL de implementación de la puerta de enlace, incluido ?api-version=.",
       "responsesApiHint": "Usa la API de Responses en lugar de Chat Completions. Necesaria para la búsqueda web y solo disponible en las regiones que admiten la API de Responses.",
       "responsesApiFoundryHint": "En Foundry solo se aplica a las implementaciones de OpenAI.",
       "responsesApiCustomHint": "Usa la API de Responses en lugar de Chat Completions. Actívala si tu servidor devuelve llamadas a herramientas en /v1/responses pero las pierde en Chat Completions (p. ej., gpt-oss en vLLM o NVIDIA NIM).",
@@ -4806,6 +4809,7 @@
         "likePlaceholder": "p. ej. gpt-6-luna",
         "defaultLevel": "Nivel predeterminado",
         "unsupported": "El esfuerzo no se aplica a este modelo",
+        "wireLimited": "Este proveedor usa la API de OpenAI, así que solo envía el esfuerzo para los modelos de razonamiento de OpenAI. Para otro modelo detrás de una pasarela, elige «Genérico (reasoning_effort)» o «Solo campos personalizados».",
         "savedSettings": "configuración guardada",
         "rawTitle": "Campos de solicitud por nivel (avanzado)",
         "rawHelp": "JSON que se combina con la solicitud al proveedor cuando se usa ese nivel. Las claves existentes se combinan; las demás se envían tal cual.",
@@ -4820,6 +4824,49 @@
         "likeRequired": "Indica el modelo al que se parece",
         "customRequired": "El modo personalizado necesita campos para al menos un nivel",
         "saveFailed": "No se pudo guardar la configuración de razonamiento"
+      },
+      "litellm": {
+        "loadModels": "Cargar modelos",
+        "refreshModels": "Actualizar modelos",
+        "found": "{count} modelos encontrados",
+        "search": "Buscar modelos…",
+        "selectAll": "Seleccionar todo ({count})",
+        "add": "Añadir {count}",
+        "badgeNew": "Nuevo",
+        "notOnProxy": "No está en LiteLLM",
+        "remove": "Quitar",
+        "keep": "Conservar",
+        "removeAllMissing": "Quitar los {count} que faltan",
+        "noPrice": "sin precio",
+        "defaultContext": "{tokens} ctx (predeterminado)",
+        "context": "{tokens} ctx",
+        "pricePerMillion": "${input} / ${output} por 1M",
+        "vision": "visión",
+        "effort": "esfuerzo",
+        "idsOnly": "Este proxy no devolvió detalles de los modelos. Los modelos se añaden sin precio ni ventana de contexto.",
+        "empty": "El proxy no ofrece modelos de chat para esta clave.",
+        "defaultKept": "Este es un modelo predeterminado. Elige otro predeterminado antes de quitarlo.",
+        "keptDefaults": "No se quitaron porque son modelos predeterminados: {models}",
+        "syncFailedAfterSave": "Proveedor guardado, pero sus modelos no se sincronizaron con el proxy",
+        "loading": "Cargando modelos…",
+        "baseUrlHint": "La dirección de tu proxy de LiteLLM. Sus modelos se leen del proxy.",
+        "autoSync": {
+          "sync": "Sincronizar automáticamente (cada hora)",
+          "add": "Añadir modelos nuevos automáticamente",
+          "prune": "Quitar los modelos que ya no están en el proxy",
+          "lastSynced": "Última sincronización {when} · {count} modelos en el proxy",
+          "added": "{count} añadidos",
+          "removed": "{count} quitados",
+          "lastFailed": "La última sincronización falló {when}: {reason}",
+          "defaultMissing": "El modelo predeterminado «{model}» ya no está en el proxy. Elige otro predeterminado.",
+          "neverSynced": "Aún sin sincronizar",
+          "reasons": {
+            "unauthorized": "el proxy rechazó la clave",
+            "unreachable": "no se pudo conectar con el proxy",
+            "bad_response": "el proxy devolvió algo inesperado",
+            "sync_failed": "se produjo un error inesperado"
+          }
+        }
       },
       "groupDefaults": {
         "title": "Modelos predeterminados por grupo",
@@ -6590,7 +6637,10 @@
       "hint": "Envía un correo a los administradores cuando esta conexión se cae. Las notificaciones en la app siempre están activas.",
       "orgOffNote": "Los correos de alerta de la organización están desactivados (Configuración → SMTP). Actívalos para controlarlo por conexión.",
       "saveFailed": "No se pudo guardar la configuración."
-    }
+    },
+    "stopFailed": "No se pudo detener la indexación",
+    "indexingProgressKept": "Se conservan {n} elemento(s) ya leídos: la próxima reindexación continúa desde ahí.",
+    "indexingUnitsReused": "{n} reutilizados del intento anterior"
   },
   "share": {
     "shareDashboard": "Compartir panel",
@@ -6834,7 +6884,13 @@
       "provider_manager_admin_only": "Solo un administrador puede hacer eso en este proveedor.",
       "provider_manager_not_member": "Solo un miembro de esta organización puede administrar un proveedor.",
       "provider_key_required_for_new_destination": "Vuelve a introducir la clave de API al cambiar a dónde se conecta este proveedor.",
-      "provider_host_identity_admin_only": "Este proveedor inicia sesión con la identidad en la nube del propio servidor. Solo un administrador puede cambiar a dónde se conecta o activar ese inicio de sesión."
+      "provider_host_identity_admin_only": "Este proveedor inicia sesión con la identidad en la nube del propio servidor. Solo un administrador puede cambiar a dónde se conecta o activar ese inicio de sesión.",
+      "litellm_unauthorized": "El proxy de LiteLLM rechazó la clave de API.",
+      "litellm_unreachable": "No se pudo conectar con el proxy de LiteLLM. Comprueba la URL base.",
+      "litellm_bad_response": "Esta dirección no respondió como un proxy de LiteLLM.",
+      "litellm_model_still_on_proxy": "Aquí solo se pueden quitar los modelos que ya no están en el proxy.",
+      "litellm_not_a_litellm_provider": "Este no es un proveedor de LiteLLM.",
+      "litellm_sync_failed": "La sincronización automática falló de forma inesperada."
     },
     "data_source.in_use": "El agente \"{agent}\" todavía está en uso ({reference}), así que no se puede eliminar. No se eliminó nada.",
     "memory.disabled": "La memoria del usuario está desactivada en esta organización.",
@@ -6923,6 +6979,7 @@
     "access_request.already_decided": "Esta solicitud ya fue respondida.",
     "frame_ancestors.invalid": "Estas direcciones de sitio no son válidas: {origins}. Usa una dirección https sin ruta, por ejemplo https://portal.example.com.",
     "frame_ancestors.too_many": "Puedes añadir como máximo {max} sitios.",
+    "connection.protected_test_saved_settings": "Esta conexión tiene reglas de acceso en vivo, así que Probar conexión usa la configuración guardada. Guarda los cambios y vuelve a probar.",
     "connection.query_not_found": "La consulta no existe en esta conexión.",
     "connection.query_finished": "Esta consulta ya terminó ({status}).",
     "connection.query_not_killable": "Esta consulta no se puede detener desde BOW: su cliente aplica su propio límite de tiempo.",
@@ -10308,7 +10365,9 @@
     "copyData": "Copiar datos",
     "copied": "Copiado",
     "copyFailed": "No se pudo copiar",
-    "viewCode": "Ver código"
+    "viewCode": "Ver código",
+    "page": "página {page}",
+    "openFile": "Abrir documento"
   },
   "connectionTools": {
     "tab": "Herramientas",
@@ -10346,7 +10405,11 @@
         "hint": "Elimina o bloquea cosas. Siempre pregunta antes."
       }
     },
-    "builtinBadge": "Integrada"
+    "builtinBadge": "Integrada",
+    "optInRead": {
+      "title": "Lectura que se activa",
+      "hint": "No cambia nada, pero necesita permisos adicionales: al activarla, se piden en el próximo inicio de sesión."
+    }
   },
   "cachedColumns": {
     "title": "Columnas",

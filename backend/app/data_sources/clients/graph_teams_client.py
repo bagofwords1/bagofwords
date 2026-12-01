@@ -38,6 +38,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from app.data_sources.clients.base import Capability
 from app.data_sources.clients.connector_actions import (
     EFFECT_EXTERNAL,
+    EFFECT_READ,
     ActionError,
     ConnectorAction,
     ConnectorActionsMixin,
@@ -51,6 +52,12 @@ from app.data_sources.clients.mail_common import (
     strip_html,
 )
 from app.data_sources.clients.progress import discovery_progress
+from app.data_sources.clients.teams_meetings import (
+    DEFAULT_WINDOW_DAYS,
+    MAX_WINDOW_DAYS,
+    TRANSCRIPT_SCOPES,
+    TeamsMeetingsMixin,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +75,7 @@ _FANOUT_PAGES = 2
 _FANOUT_WORKERS = 6
 # Pages scanned per channel / chat to give search hits their surrounding context.
 _SEARCH_THREAD_PAGES = 2
-# Neighbouring messages attached to each search hit (Glean-style hit context).
+# Neighbouring messages attached to each search hit (hit context).
 _CONTEXT_BEFORE = 2
 _CONTEXT_AFTER = 3
 _CONTEXT_CHARS = 200
@@ -193,10 +200,59 @@ TEAMS_ACTIONS = (
         handler="action_send_chat_message",
         preview=lambda a: f"Message {a.get('chat')}: {_short(a.get('text'), 70)}",
     ),
+    # Meeting transcripts (see teams_meetings.py). Reads, but off until an
+    # admin turns them on: they need three more permissions with admin
+    # consent, and turning one on is what adds them to the next sign-in.
+    ConnectorAction(
+        name="list_meetings",
+        description=("List the signed-in user's Teams meetings in a time window (from their calendar), "
+                     "newest first, each with subject, time, organizer, attendees and whether a transcript "
+                     f"exists. Default window: the last {DEFAULT_WINDOW_DAYS} days; at most {MAX_WINDOW_DAYS}. "
+                     "`query` keeps meetings whose subject, organizer or attendees contain every word. "
+                     "Read a transcript with read_meeting_transcript, passing an id from transcript_ids. "
+                     "Chat search does not cover transcripts: find the meeting here first."),
+        effect=EFFECT_READ,
+        input_schema={
+            "type": "object",
+            "properties": {
+                "after": {"type": "string", "description": "Window start, ISO-8601 (e.g. 2026-11-01)."},
+                "before": {"type": "string", "description": "Window end, ISO-8601. Default: now."},
+                "query": {"type": "string", "description": "Words to match in subject, organizer or attendee names."},
+                "max_results": {"type": "integer", "description": "Most meetings to return (default 25, max 100)."},
+            },
+        },
+        required_scopes=TRANSCRIPT_SCOPES,
+        handler="list_meetings",
+        default_enabled=False,
+        keep_copy=False,
+        preview=lambda a: f"List Teams meetings{(' matching ' + repr(a.get('query'))) if a.get('query') else ''}",
+    ),
+    ConnectorAction(
+        name="read_meeting_transcript",
+        description=("Read a Teams meeting transcript as timestamped lines ('[00:03:12] Dana Cohen: ...'), "
+                     "with the meeting's subject, time, speakers and a Link: to cite. Pass a transcript id "
+                     "from list_meetings. Long transcripts come in parts: when the result says INCOMPLETE, "
+                     "call again with the offset it gives. Read the whole transcript before summarizing it."),
+        effect=EFFECT_READ,
+        input_schema={
+            "type": "object",
+            "properties": {
+                "transcript_id": {"type": "string", "description": "An id from list_meetings' transcript_ids."},
+                "offset": {"type": "integer", "description": "Character offset to continue from (default 0)."},
+                "max_chars": {"type": "integer", "description": "Characters to return (default 40000, max 100000)."},
+            },
+            "required": ["transcript_id"],
+        },
+        required_scopes=TRANSCRIPT_SCOPES,
+        handler="read_meeting_transcript",
+        default_enabled=False,
+        keep_copy=False,
+        preview=lambda a: "Read a Teams meeting transcript",
+    ),
 )
 
 
-class GraphTeamsClient(ConnectorActionsMixin, GraphDriveClient):
+class GraphTeamsClient(ConnectorActionsMixin, TeamsMeetingsMixin, GraphDriveClient):
     """Teams channels and chats, searched and read live as the signed-in user."""
 
     capabilities = {

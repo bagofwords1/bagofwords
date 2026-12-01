@@ -1882,7 +1882,10 @@
         "chart": "תרשים",
         "data": "נתונים",
         "code": "קוד"
-      }
+      },
+      "page": "עמ' {page}",
+      "pageOf": "עמוד {page} מתוך {total}",
+      "fileNoPreview": "פתחו את הקובץ כדי לראות את העמוד"
     },
     "piiBlocked": "הגנת המידע האישי חסמה את הבקשה הזו אל {model} (כלל: {rules}).",
     "piiBlockedNoModel": "הגנת המידע האישי חסמה את הבקשה הזו (כלל: {rules}).",
@@ -4731,7 +4734,7 @@
       "displayNameError": "לא ניתן היה לעדכן את שם התצוגה",
       "modelIdError": "לא ניתן היה לעדכן את מזהה המודל",
       "azureEndpointPlaceholder": "למשל https://[resource].openai.azure.com או https://[resource].services.ai.azure.com",
-      "azureFoundryHint": "יש תמיכה גם ב-Azure OpenAI וגם ב-Azure AI Foundry. מזהה המודל הוא שם ה-deployment שלך.",
+      "azureFoundryHint": "יש תמיכה גם ב-Azure OpenAI וגם ב-Azure AI Foundry. מזהה המודל הוא שם ה-deployment שלך. מאחורי API gateway (למשל Azure API Management), הדביקו את כתובת ה-deployment של ה-gateway, כולל ⁦?api-version=⁩.",
       "responsesApiHint": "שימוש ב-Responses API במקום ב-Chat Completions. נדרש לחיפוש באינטרנט, וזמין רק באזורים שתומכים ב-Responses API.",
       "responsesApiFoundryHint": "ב-Foundry זה חל על deployments של OpenAI בלבד.",
       "responsesApiCustomHint": "שימוש ב-Responses API במקום Chat Completions. הפעילו אם השרת מחזיר קריאות לכלים ב-/v1/responses אך משמיט אותן ב-Chat Completions (למשל gpt-oss על vLLM או NVIDIA NIM).",
@@ -4806,6 +4809,7 @@
         "likePlaceholder": "למשל gpt-6-luna",
         "defaultLevel": "רמת ברירת מחדל",
         "unsupported": "מאמץ אינו רלוונטי למודל זה",
+        "wireLimited": "ספק זה משתמש ב-API של OpenAI, ולכן הוא שולח מאמץ רק למודלי חשיבה של OpenAI. למודל אחר שמאחורי שער, בחרו ב״כללי (reasoning_effort)״ או ב״שדות בקשה מותאמים בלבד״.",
         "savedSettings": "הגדרות שמורות",
         "rawTitle": "שדות בקשה גולמיים לכל רמה (מתקדם)",
         "rawHelp": "JSON שממוזג לבקשה לספק כשמשתמשים ברמה זו. מפתחות קיימים ממוזגים; השאר נשלחים כמו שהם.",
@@ -4820,6 +4824,49 @@
         "likeRequired": "הזינו את המודל שזה מתנהג כמוהו",
         "customRequired": "מצב מותאם דורש שדות לפחות לרמה אחת",
         "saveFailed": "לא ניתן לשמור את הגדרות החשיבה"
+      },
+      "litellm": {
+        "loadModels": "טעינת מודלים",
+        "refreshModels": "רענון מודלים",
+        "found": "נמצאו {count} מודלים",
+        "search": "חיפוש מודלים…",
+        "selectAll": "בחירת הכול ({count})",
+        "add": "הוספת {count}",
+        "badgeNew": "חדש",
+        "notOnProxy": "לא ב-LiteLLM",
+        "remove": "הסרה",
+        "keep": "השארה",
+        "removeAllMissing": "הסרת כל {count} החסרים",
+        "noPrice": "ללא מחיר",
+        "defaultContext": "{tokens} הקשר (ברירת מחדל)",
+        "context": "{tokens} הקשר",
+        "pricePerMillion": "${input} / ${output} ל-1M",
+        "vision": "ראייה",
+        "effort": "מאמץ",
+        "idsOnly": "הפרוקסי לא החזיר פרטי מודלים. המודלים מתווספים ללא מחיר וללא חלון הקשר.",
+        "empty": "הפרוקסי אינו מציג מודלי צ׳אט עבור המפתח הזה.",
+        "defaultKept": "זהו מודל ברירת מחדל. בחרו ברירת מחדל אחרת לפני ההסרה.",
+        "keptDefaults": "לא הוסרו כי הם מודלי ברירת מחדל: {models}",
+        "syncFailedAfterSave": "הספק נשמר, אבל המודלים שלו לא סונכרנו עם ה-proxy",
+        "loading": "טוען מודלים…",
+        "baseUrlHint": "הכתובת של פרוקסי ה-LiteLLM שלכם. המודלים נקראים מהפרוקסי.",
+        "autoSync": {
+          "sync": "סנכרון אוטומטי (כל שעה)",
+          "add": "הוספה אוטומטית של מודלים חדשים",
+          "prune": "הסרת מודלים שכבר אינם בפרוקסי",
+          "lastSynced": "סונכרן לאחרונה {when} · {count} מודלים בפרוקסי",
+          "added": "{count} נוספו",
+          "removed": "{count} הוסרו",
+          "lastFailed": "הסנכרון האחרון נכשל {when}: {reason}",
+          "defaultMissing": "מודל ברירת המחדל \"{model}\" כבר אינו בפרוקסי. בחרו ברירת מחדל אחרת.",
+          "neverSynced": "טרם סונכרן",
+          "reasons": {
+            "unauthorized": "הפרוקסי דחה את המפתח",
+            "unreachable": "לא ניתן היה להגיע לפרוקסי",
+            "bad_response": "הפרוקסי החזיר תשובה בלתי צפויה",
+            "sync_failed": "אירעה שגיאה בלתי צפויה"
+          }
+        }
       },
       "groupDefaults": {
         "title": "מודלי ברירת מחדל לקבוצות",
@@ -6590,7 +6637,10 @@
       "hint": "שליחת מייל לאדמינים כשהחיבור הזה נופל. התראות באפליקציה תמיד פעילות.",
       "orgOffNote": "מיילי ההתראה ברמת הארגון כבויים (הגדרות → SMTP). הדליקו אותם כדי לשלוט בזה לכל חיבור.",
       "saveFailed": "לא ניתן היה לשמור את ההגדרה."
-    }
+    },
+    "stopFailed": "לא ניתן לעצור את האינדוקס",
+    "indexingProgressKept": "{n} פריטים שכבר נקראו נשמרו — האינדוקס הבא ימשיך מהנקודה הזו.",
+    "indexingUnitsReused": "{n} נלקחו מהניסיון הקודם"
   },
   "share": {
     "shareDashboard": "שיתוף דשבורד",
@@ -6834,7 +6884,13 @@
       "provider_manager_admin_only": "רק מנהל יכול לעשות את זה בספק הזה.",
       "provider_manager_not_member": "רק חבר בארגון הזה יכול לנהל ספק.",
       "provider_key_required_for_new_destination": "יש להזין שוב את מפתח ה-API כשמשנים לאן הספק הזה מתחבר.",
-      "provider_host_identity_admin_only": "הספק הזה מתחבר עם זהות הענן של השרת עצמו. רק מנהל יכול לשנות לאן הוא מתחבר או להעביר אותו לסוג ההתחברות הזה."
+      "provider_host_identity_admin_only": "הספק הזה מתחבר עם זהות הענן של השרת עצמו. רק מנהל יכול לשנות לאן הוא מתחבר או להעביר אותו לסוג ההתחברות הזה.",
+      "litellm_unauthorized": "פרוקסי ה-LiteLLM דחה את מפתח ה-API.",
+      "litellm_unreachable": "לא ניתן להגיע לפרוקסי ה-LiteLLM. בדקו את כתובת הבסיס.",
+      "litellm_bad_response": "הכתובת הזו לא ענתה כמו פרוקסי של LiteLLM.",
+      "litellm_model_still_on_proxy": "כאן אפשר להסיר רק מודלים שכבר אינם בפרוקסי.",
+      "litellm_not_a_litellm_provider": "זה אינו ספק LiteLLM.",
+      "litellm_sync_failed": "הסנכרון האוטומטי נכשל באופן בלתי צפוי."
     },
     "data_source.in_use": "הסוכן \"{agent}\" עדיין בשימוש ({reference}), ולכן אי אפשר למחוק אותו. שום דבר לא נמחק.",
     "memory.disabled": "זיכרון המשתמש כבוי בארגון הזה.",
@@ -6923,6 +6979,7 @@
     "access_request.already_decided": "הבקשה הזו כבר נענתה.",
     "frame_ancestors.invalid": "הכתובות האלה לא תקינות: {origins}. יש להשתמש בכתובת https בלי נתיב, לדוגמה https://portal.example.com.",
     "frame_ancestors.too_many": "אפשר להוסיף עד {max} אתרים.",
+    "connection.protected_test_saved_settings": "לחיבור הזה יש כללי גישה פעילים, ולכן בדיקת החיבור משתמשת בהגדרות השמורות. שמרו את השינויים ובדקו שוב.",
     "connection.query_not_found": "השאילתה לא נמצאה בחיבור הזה.",
     "connection.query_finished": "השאילתה כבר הסתיימה ({status}).",
     "connection.query_not_killable": "לא ניתן לעצור את השאילתה מ-BOW: הלקוח שלה אוכף מגבלת זמן משלו.",
@@ -10328,7 +10385,9 @@
     "copyData": "העתקת הנתונים",
     "copied": "הועתק",
     "copyFailed": "לא ניתן להעתיק",
-    "viewCode": "הצגת הקוד"
+    "viewCode": "הצגת הקוד",
+    "page": "עמוד {page}",
+    "openFile": "פתיחת המסמך"
   },
   "connectionTools": {
     "tab": "כלים",
@@ -10366,7 +10425,11 @@
         "hint": "מוחק או נועל דברים. תמיד שואל קודם."
       }
     },
-    "builtinBadge": "מובנה"
+    "builtinBadge": "מובנה",
+    "optInRead": {
+      "title": "קריאה שמופעלת לפי בחירה",
+      "hint": "לא משנה דבר, אבל דורש הרשאות נוספות: הפעלה מוסיפה אותן לכניסה הבאה."
+    }
   },
   "cachedColumns": {
     "title": "עמודות",

@@ -419,6 +419,16 @@ def _result_summary(tool_name: str, content_type: str, output: Dict[str, Any]) -
             f" ({output['materialization_error']}). Only the truncated preview"
             " above is available; do not assume a file exists."
         )
+    elif output.get("not_saved"):
+        # Private content, deliberately not kept as a file: there is nothing
+        # to re-read, so say where the rest is.
+        summary += " → shown above, not saved as a file."
+        if output.get("preview_truncated"):
+            summary += (
+                " The result was too large to show whole: call"
+                f" '{tool_name}' again for a smaller part (a narrower window or"
+                " the next offset) rather than answering from the cut."
+            )
     elif output.get("row_count"):
         summary += f" → {output['row_count']} rows (inline)"
     else:
@@ -1035,45 +1045,54 @@ Do not use when:
             artifact_kind, artifact_payload = "text", result_data
         else:
             artifact_kind, artifact_payload = "json", result_data
-        yield ToolProgressEvent(
-            type="tool.progress",
-            payload={"stage": f"materializing_{artifact_kind}"},
-        )
-        try:
-            if artifact_kind == "text":
-                file_record = await self._materialize_to_text(
-                    artifact_payload, data.tool_name, runtime_ctx
-                )
-            elif artifact_kind == "json_text":
-                # Already-serialized JSON: write the bytes through untouched
-                # rather than round-tripping 8 MB through json.dump.
-                file_record = await self._materialize_to_text(
-                    artifact_payload, data.tool_name, runtime_ctx, extension="json",
-                    content_type="application/json",
-                )
-            else:
-                file_record = await self._materialize_to_json(
-                    artifact_payload, data.tool_name, runtime_ctx
-                )
-            output["file_id"] = str(file_record.id)
-            output["file_name"] = file_record.filename
-            output["media"] = "json" if artifact_kind == "json_text" else artifact_kind
-        except Exception as e:
-            # Do NOT swallow this. An empty file_id reads exactly like "there
-            # was nothing to save", so the agent moves on believing the data is
-            # somewhere it isn't.
-            logger.warning(f"execute_mcp: {artifact_kind} materialization failed: {e}")
+        # A built-in read of the user's own private content (a meeting
+        # transcript read with their token) declares keep_copy=False: the agent
+        # sees the result, but no file is left with the report for anyone it is
+        # shared with to open.
+        keep_copy = (getattr(tool_record, "metadata_json", None) or {}).get("keep_copy", True) is not False
+        if not keep_copy:
             output["media"] = "none"
-            output["materialization_error"] = str(e)
-            if table_rows is not None and not output.get("preview_is_full_payload"):
-                # The inline copy is now the ONLY copy, so spend the full budget
-                # on it rather than the 10 rows this used to salvage. (A preview
-                # already holding the whole payload is left alone — re-fitting
-                # would swap the complete response for a subset of it.)
-                fitted, rows_truncated = _fit_rows(table_rows, inline_budget or _MAX_INLINE_CHARS)
-                output["preview"] = fitted
-                output["preview_row_count"] = len(fitted)
-                output["preview_truncated"] = rows_truncated
+            output["not_saved"] = True
+        else:
+            yield ToolProgressEvent(
+                type="tool.progress",
+                payload={"stage": f"materializing_{artifact_kind}"},
+            )
+            try:
+                if artifact_kind == "text":
+                    file_record = await self._materialize_to_text(
+                        artifact_payload, data.tool_name, runtime_ctx
+                    )
+                elif artifact_kind == "json_text":
+                    # Already-serialized JSON: write the bytes through untouched
+                    # rather than round-tripping 8 MB through json.dump.
+                    file_record = await self._materialize_to_text(
+                        artifact_payload, data.tool_name, runtime_ctx, extension="json",
+                        content_type="application/json",
+                    )
+                else:
+                    file_record = await self._materialize_to_json(
+                        artifact_payload, data.tool_name, runtime_ctx
+                    )
+                output["file_id"] = str(file_record.id)
+                output["file_name"] = file_record.filename
+                output["media"] = "json" if artifact_kind == "json_text" else artifact_kind
+            except Exception as e:
+                # Do NOT swallow this. An empty file_id reads exactly like "there
+                # was nothing to save", so the agent moves on believing the data is
+                # somewhere it isn't.
+                logger.warning(f"execute_mcp: {artifact_kind} materialization failed: {e}")
+                output["media"] = "none"
+                output["materialization_error"] = str(e)
+                if table_rows is not None and not output.get("preview_is_full_payload"):
+                    # The inline copy is now the ONLY copy, so spend the full budget
+                    # on it rather than the 10 rows this used to salvage. (A preview
+                    # already holding the whole payload is left alone — re-fitting
+                    # would swap the complete response for a subset of it.)
+                    fitted, rows_truncated = _fit_rows(table_rows, inline_budget or _MAX_INLINE_CHARS)
+                    output["preview"] = fitted
+                    output["preview_row_count"] = len(fitted)
+                    output["preview_truncated"] = rows_truncated
 
         # If the tool returned a file blob (e.g. a Drive download), materialize
         # it into a session File so the analysis stack can use it — same path as

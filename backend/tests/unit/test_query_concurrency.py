@@ -881,3 +881,122 @@ def test_existing_organizations_move_from_the_old_default_to_12(tmp_path):
     assert rows["chosen"]["max_concurrent_queries_per_connection"]["value"] == 2
     assert rows["unset"] == {"other": 1}
     assert qcc.DEFAULT_MAX_CONCURRENT_QUERIES == 12
+
+
+# --------------------------------------------------------------------------
+# Metering: a query that never got a slot sent nothing, so it is not charged
+# --------------------------------------------------------------------------
+
+
+class _RecordingSource:
+    def __init__(self, connection_id):
+        self._bow_connection_id = connection_id
+        self.sent = []
+
+    def execute_query(self, query):
+        self.sent.append(query)
+        return pd.DataFrame({"x": [1]})
+
+
+@pytest.fixture
+def metered_tenant(create_user, login_user, whoami, create_connection, tmp_path, monkeypatch):
+    """An organization, its user and one of its connections, each made
+    through the API, on a license that meters usage. `queries_charged()` is
+    the data queries the user's profile shows as used."""
+    import sqlite3
+    from types import SimpleNamespace
+
+    from app.ee import license as ee_license
+
+    # Put back when the test ends, also when the setup below fails.
+    monkeypatch.setattr(ee_license, "_cached_license", ee_license.LicenseInfo(
+        licensed=True, tier="enterprise", org_name="tests", features=["usage_limits"],
+        license_id="test-query-concurrency"))
+    monkeypatch.setattr(ee_license, "_cache_initialized", True)
+
+    user = create_user(email=f"metering_{uuid.uuid4().hex[:8]}@test.com")
+    token = login_user(user["email"], user["password"])
+    profile = whoami(token)
+    org_id = profile["organizations"][0]["id"]
+    database = tmp_path / "warehouse.sqlite"
+    with sqlite3.connect(database) as db:  # a connection is only saved once it shows a table
+        db.execute("CREATE TABLE orders (id INTEGER)")
+    connection = create_connection(name=f"warehouse-{uuid.uuid4().hex[:6]}", type="sqlite",
+                                   config={"database": str(database)}, credentials={},
+                                   user_token=token, org_id=org_id)
+
+    def queries_charged() -> int:
+        org = next(item for item in whoami(token)["organizations"] if item["id"] == org_id)
+        return org["usage_quota"]["queries"]["used"]
+
+    qe.reset_engine()
+    yield SimpleNamespace(org_id=org_id, user_id=profile["id"], connection_id=connection["id"],
+                          queries_charged=queries_charged)
+    qe.reset_engine()
+
+
+def _run_metered(tenant, scenario) -> None:
+    """Run `scenario(usage_context)` as an agent run of the tenant's user
+    does: on a loop, with a usage context that is saved when the run ends."""
+    import asyncio
+
+    from app.dependencies import async_session_maker
+    from app.services.usage_policy_service import UsageLimitContext
+
+    async def run():
+        ctx = UsageLimitContext(organization_id=tenant.org_id, user_id=tenant.user_id, source="agent",
+                                source_ref_id="run-1", session_maker=async_session_maker)
+        ctx.loop = asyncio.get_running_loop()
+        try:
+            await scenario(ctx)
+        finally:
+            await ctx.flush()
+
+    asyncio.run(run())
+
+
+@pytest.mark.db
+def test_a_query_that_finds_the_connection_busy_is_not_charged(metered_tenant):
+    import asyncio
+
+    source = _RecordingSource(metered_tenant.connection_id)
+
+    async def scenario(ctx):
+        wrapper = QueryCapturingClientWrapper(source, [], [], usage_context=ctx, query_timeout_seconds=1,
+                                              max_concurrent_queries=1)
+        # With a free slot the query runs.
+        await asyncio.to_thread(wrapper.execute_query, "SELECT 'ran'")
+        # The only slot is taken by a query of another worker. Written to
+        # the table directly: no API call leaves a query running on another
+        # worker.
+        _foreign_running(metered_tenant.connection_id)
+        with pytest.raises(ConnectionBusyError):
+            await asyncio.to_thread(wrapper.execute_query, "SELECT 'never sent'")
+
+    _run_metered(metered_tenant, scenario)
+    assert source.sent == ["SELECT 'ran'"]
+    assert metered_tenant.queries_charged() == 1  # the one that ran
+
+
+@pytest.mark.db
+def test_a_query_stopped_while_it_waits_for_a_slot_is_not_charged(metered_tenant):
+    import asyncio
+
+    connection_id = metered_tenant.connection_id
+    source = _RecordingSource(connection_id)
+
+    async def scenario(ctx):
+        # Another worker's query holds the only slot (written directly, as
+        # above: the API cannot produce it).
+        _foreign_running(connection_id)
+        wrapper = QueryCapturingClientWrapper(source, [], [], usage_context=ctx, query_timeout_seconds=60,
+                                              max_concurrent_queries=1)
+        waiting = asyncio.create_task(asyncio.to_thread(wrapper.execute_query, "SELECT 'never sent'"))
+        await asyncio.to_thread(_wait_for, lambda: any(r["status"] == "queued" for r in _rows(connection_id)))
+        wrapper.cancel_active_query()  # what the sandbox runner does on Stop
+        with pytest.raises(qe.QueryRunStoppedError):
+            await asyncio.wait_for(waiting, 10)
+
+    _run_metered(metered_tenant, scenario)
+    assert source.sent == []
+    assert metered_tenant.queries_charged() == 0

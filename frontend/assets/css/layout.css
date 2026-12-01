@@ -1,0 +1,23 @@
+/* Full-height app views that sit under the fixed top banner.
+ *
+ * layouts/default.vue pins the onboarding / license-expiry banner to the top
+ * (desktop only) and pushes the content wrapper down by its height. A view
+ * sized to exactly `h-dvh` then ends that many pixels below the window: the
+ * whole page gets a scrollbar and anything pinned to the bottom (the report
+ * composer) is cut off until the user scrolls.
+ *
+ * The layout root exposes the banner height as --top-banner (0px when there is
+ * no banner); views use `.h-app` instead of `h-dvh` to fill exactly what is
+ * left. Mobile never shows the banner, so it keeps the plain viewport height.
+ */
+.h-app {
+  height: 100vh;
+  height: 100dvh;
+}
+
+@media (min-width: 640px) {
+  .h-app {
+    height: calc(100vh - var(--top-banner, 0px));
+    height: calc(100dvh - var(--top-banner, 0px));
+  }
+}

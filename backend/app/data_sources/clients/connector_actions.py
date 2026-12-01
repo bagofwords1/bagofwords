@@ -1,4 +1,4 @@
-"""Write actions for built-in connectors (Outlook, Teams, ...).
+"""Actions for built-in connectors (Outlook, Teams, ...): mostly writes.
 
 A built-in connector that can act — not just read — declares a list of
 :class:`ConnectorAction`. Each action becomes a ``ConnectionTool`` row on the
@@ -92,9 +92,24 @@ class ConnectorAction:
     # Method on the client: (self, **arguments) -> dict (the result payload).
     handler: str = ""
     preview: Callable[[Dict[str, Any]], str] = field(default=lambda args: "")
+    # Whether a new connection starts with this action on. None: the effect's
+    # default (EFFECT_DEFAULTS). A read action that needs permissions beyond
+    # the connector's own sign-in starts off, so turning it on is the admin's
+    # decision to ask for them.
+    default_enabled: Optional[bool] = None
+    # Whether the result is saved with the report as a file, like any tool
+    # result. False for reads of the user's private content (a meeting
+    # transcript read with their own token): the agent sees it, but no copy is
+    # left for anyone the report is shared with to open.
+    keep_copy: bool = True
 
     def scope_names(self) -> List[str]:
         return [alts[0] for alts in self.required_scopes]
+
+    def defaults(self) -> Tuple[bool, str]:
+        """(enabled, policy) for a newly discovered row of this action."""
+        enabled, policy = EFFECT_DEFAULTS[self.effect]
+        return (enabled if self.default_enabled is None else self.default_enabled), policy
 
     def to_tool(self) -> Dict[str, Any]:
         """The ConnectionTool shape (name/description/schemas + metadata)."""
@@ -107,6 +122,7 @@ class ConnectorAction:
                 "native": True,
                 "effect": self.effect,
                 "required_scopes": [list(a) for a in self.required_scopes],
+                **({} if self.keep_copy else {"keep_copy": False}),
                 "annotations": {
                     "readOnlyHint": self.effect == EFFECT_READ,
                     "destructiveHint": self.effect == EFFECT_DESTRUCTIVE,
@@ -185,7 +201,8 @@ class ConnectorActionsMixin:
                     "from the connection's Tools tab."
                 )
             data = getattr(self, action.handler)(**(arguments or {}))
-            return {"success": True, "data": data, "content_type": "json", "error": None}
+            return {"success": True, "data": data,
+                    "content_type": "text" if isinstance(data, str) else "json", "error": None}
         except ActionError as e:
             return {"success": False, "error": str(e), "content_type": "text", "error_code": "refused"}
         except TypeError as e:

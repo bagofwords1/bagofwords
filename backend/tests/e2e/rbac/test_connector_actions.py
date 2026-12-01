@@ -10,7 +10,10 @@ Contracts:
   * in a run, only switched-on actions are offered, a call reaches Microsoft
     exactly once through the agent it goes through, and a switched-off action
     is refused even when called by name;
-  * the permissions endpoint names what the caller's token is missing.
+  * the permissions endpoint names what the caller's token is missing;
+  * Teams meeting transcripts are read actions that still start off (they
+    need three more permissions); switched on, a transcript reaches the agent
+    but no copy of it is saved with the report.
 
 The LLM and Microsoft Graph are faked at the boundary (scripted planner,
 ``FakeM365`` behind httpx.MockTransport), and so is the sign-in's
@@ -145,14 +148,17 @@ def _run(test_client, h, ds_ids, planner, queue):
     planner.queue = list(queue)
     r = test_client.post("/api/reports", headers=h, json={"title": "act", "files": [], "data_sources": ds_ids})
     assert r.status_code == 200, r.text
-    r = test_client.post(f"/api/reports/{r.json()['id']}/completions", headers=h,
+    report_id = r.json()["id"]
+    r = test_client.post(f"/api/reports/{report_id}/completions", headers=h,
                          params={"background": False}, json={"prompt": {"content": "Do it."}})
     assert r.status_code == 200, r.text
+    return report_id
 
 
 @pytest.mark.parametrize("conn_type, expected", [
     ("outlook_mail", {"flag_email": "modify", "move_email": "modify", "create_draft": "modify", "send_email": "external"}),
-    ("teams_messages", {"post_message": "external", "send_chat_message": "external"}),
+    ("teams_messages", {"post_message": "external", "send_chat_message": "external",
+                        "list_meetings": "read", "read_meeting_transcript": "read"}),
 ])
 def test_a_connector_lists_its_actions_switched_off_with_their_effect(test_client, org, conn_type, expected):
     c = _connector(test_client, org["h"], conn_type)
@@ -260,3 +266,68 @@ def test_an_action_past_the_native_budget_is_still_listed_for_search(test_client
     assert '<tool name="flag_email" deferred="true"' in context, context
     # Switched-off actions are not advertised.
     assert '<tool name="send_email"' not in context
+
+
+TRANSCRIPT_SCOPES = {"Calendars.Read", "OnlineMeetings.Read", "OnlineMeetingTranscript.Read.All"}
+
+
+def _sign_in_scopes(test_client, h, c):
+    r = test_client.get(f"/api/connections/{c['conn_id']}/oauth/authorize", headers=h)
+    assert r.status_code == 200, r.text
+    return set(parse_qs(urlparse(r.json()["authorization_url"]).query)["scope"][0].split())
+
+
+@pytest.mark.parametrize("tools", [["list_meetings"], ["read_meeting_transcript"], ["list_meetings", "read_meeting_transcript"]])
+def test_turning_transcripts_on_adds_their_permissions_to_the_teams_sign_in(test_client, org, tools):
+    c = _connector(test_client, org["h"], "teams_messages")
+    before = _sign_in_scopes(test_client, org["h"], c)
+    assert not TRANSCRIPT_SCOPES & before and "Chat.Read" in before
+    for tool in tools:
+        assert _set_tool(test_client, org["h"], c, tool, is_enabled=True).status_code == 200
+    assert _sign_in_scopes(test_client, org["h"], c) == before | TRANSCRIPT_SCOPES
+    for tool in tools:
+        assert _set_tool(test_client, org["h"], c, tool, is_enabled=False).status_code == 200
+    assert _sign_in_scopes(test_client, org["h"], c) == before
+
+
+def test_members_cannot_turn_transcripts_on(test_client, org):
+    c = _connector(test_client, org["h"], "teams_messages")
+    r = _set_tool(test_client, org["mh"], c, "read_meeting_transcript", is_enabled=True)
+    assert r.status_code in (403, 404), r.text
+
+
+def test_the_permissions_endpoint_names_the_missing_transcript_scopes(test_client, org):
+    c = _connector(test_client, org["h"], "teams_messages")
+    with _graph(["Chat.Read", "ChannelMessage.Read.All", "Calendars.Read"]):
+        r = test_client.get(f"/api/connections/{c['conn_id']}/tools/permissions", headers=org["h"])
+    assert r.status_code == 200, r.text
+    missing = r.json()["missing"]
+    for tool in ("list_meetings", "read_meeting_transcript"):
+        assert set(missing[tool]) == TRANSCRIPT_SCOPES - {"Calendars.Read"}
+
+
+def test_a_transcript_reaches_the_agent_and_no_copy_stays_with_the_report(test_client, org, planner, sign_in):
+    import re
+    c = _connector(test_client, org["h"], "teams_messages")
+    for tool in ("list_meetings", "read_meeting_transcript"):
+        assert _set_tool(test_client, org["h"], c, tool, is_enabled=True).status_code == 200
+
+    def read_first_listed(p):
+        ids = re.findall(r"meeting:[A-Za-z0-9_-]+/[A-Za-z0-9_-]+", p.results[-1])
+        assert ids, p.results[-1]
+        return _name(c["name"], "read_meeting_transcript"), {"transcript_id": ids[0]}
+
+    with _graph(["Chat.Read", "ChannelMessage.Read.All", *TRANSCRIPT_SCOPES]) as fake:
+        sign_in(c)
+        report_id = _run(test_client, org["h"], [c["ds_id"]], planner, [
+            (_name(c["name"], "list_meetings"), {"query": "pricing"}),
+            read_first_listed,
+        ])
+    offered = planner.mcp_tools(0)
+    assert {_name(c["name"], "list_meetings"), _name(c["name"], "read_meeting_transcript")} <= set(offered)
+    pricing = next(e for e in fake.meetings.events if e["subject"] == "Pricing review")
+    said = pricing["_transcripts"][0]["_lines"][-1][1]
+    assert said in planner.results[-1], planner.results[-1]
+    files = test_client.get(f"/api/reports/{report_id}/files", headers=org["h"])
+    assert files.status_code == 200, files.text
+    assert files.json() == []

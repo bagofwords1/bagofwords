@@ -360,6 +360,7 @@
             :source="citationChips.active.value?.source || null"
             :anchor="citationChips.active.value?.anchor || null"
             :number="citationChips.active.value?.number"
+            :page="citationChips.active.value?.page ?? null"
             :translate="t"
             @enter="citationChips.keep()"
             @leave="citationChips.hideSoon()"
@@ -808,7 +809,7 @@ function runSources(m: any): SourceItem[] {
     if (!runFold(m)) return items
     const own = new Set(timelineBlocks(m).map((b: any) => String(b.id)))
     for (const source of citationSources.value) {
-        if (source.output.kind !== 'number' && own.has(source.key) && !cited.includes(source)) {
+        if (source.output.kind !== 'number' && source.output.kind !== 'file' && own.has(source.key) && !cited.includes(source)) {
             items.push({ number: null, source })
         }
     }
