@@ -496,6 +496,9 @@
                                 <input v-model="providerForm.credentials[field.key]" type="text" :required="!!field.required"
                                     :placeholder="getFieldPlaceholder(field)"
                                     class="border border-gray-300 dark:border-gray-600 rounded-lg px-4 py-2 w-full h-9 text-sm focus:outline-none focus:border-blue-500" />
+                                <p v-if="providerForm.provider_type === 'azure' && field.key === 'endpoint_url'" class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                                    {{ $t('settings.llms.azureFoundryHint') }}
+                                </p>
                             </div>
                             <!-- Vertex: auth mode for new provider -->
                             <template v-if="providerForm.provider_type === 'vertex'">

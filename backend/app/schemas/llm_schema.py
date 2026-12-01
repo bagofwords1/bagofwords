@@ -168,7 +168,9 @@ class AzureCredentials(ProviderHeadersMixin):
     # Azure OpenAI resource root or Azure AI Foundry resource root. Which client
     # serves it is derived, not configured: an Anthropic deployment goes to the
     # Messages API on any Azure hostname, and the OpenAI-shaped routes are
-    # chosen from the hostname (see app.ai.llm.llm).
+    # chosen from the hostname (see app.ai.llm.llm). Behind an API gateway that
+    # republishes the resource under its own path (Azure API Management), the
+    # gateway's deployment URL with its ?api-version= (see _azure_gateway).
     endpoint_url: str
     # Authentication mode. 'api_key' (default) uses a static Azure OpenAI key.
     # 'entra_client_secret' authenticates as a Microsoft Entra ID service

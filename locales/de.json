@@ -4115,7 +4115,7 @@
       "displayNameError": "Anzeigename konnte nicht aktualisiert werden",
       "modelIdError": "Modell-ID konnte nicht aktualisiert werden",
       "azureEndpointPlaceholder": "z. B. https://[ressource].openai.azure.com oder https://[ressource].services.ai.azure.com",
-      "azureFoundryHint": "Azure OpenAI und Azure AI Foundry werden beide unterstützt. Die Modell-ID ist der Name Ihres Deployments.",
+      "azureFoundryHint": "Azure OpenAI und Azure AI Foundry werden beide unterstützt. Die Modell-ID ist der Name Ihres Deployments. Hinter einem API-Gateway (z. B. Azure API Management) fügen Sie die Deployment-URL des Gateways ein, einschließlich ?api-version=.",
       "responsesApiHint": "Die Responses-API statt Chat Completions verwenden. Für die Websuche erforderlich und nur in Regionen verfügbar, die die Responses-API unterstützen.",
       "responsesApiFoundryHint": "Auf Foundry gilt dies nur für OpenAI-Deployments.",
       "responsesApiCustomHint": "Use the Responses API instead of Chat Completions. Turn on if your server returns tool calls on /v1/responses but drops them on Chat Completions (e.g. gpt-oss on vLLM or NVIDIA NIM).",

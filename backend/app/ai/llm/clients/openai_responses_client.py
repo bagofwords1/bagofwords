@@ -12,7 +12,7 @@ from app.ai.llm.toolcall_args import parse_tool_call_arguments
 import os
 from typing import AsyncGenerator, AsyncIterator, Any, Optional
 
-from openai import AsyncOpenAI, DefaultAsyncHttpxClient, DefaultHttpxClient, OpenAI
+from openai import AsyncAzureOpenAI, AsyncOpenAI, AzureOpenAI, DefaultAsyncHttpxClient, DefaultHttpxClient, OpenAI
 
 from app.ai.llm.header_injection import IdentityHeaders, httpx_identity_hooks
 
@@ -94,9 +94,17 @@ class OpenAIResponsesClient(LLMClient):
         verify_ssl: bool = True,
         pin_egress: bool = False,
         identity_headers: Optional[IdentityHeaders] = None,
+        azure_api_version: Optional[str] = None,
     ):
         super().__init__()
         client_kwargs: dict[str, Any] = {"api_key": api_key}
+        # An Azure API gateway serving the dated surface: the Azure SDK client
+        # (a drop-in subclass) adds ?api-version= to every call, sends the key
+        # as api-key, and routes plain-prompt Chat Completions to
+        # /deployments/{name}, while Responses stays at <base_url>/responses.
+        sdk, async_sdk = (OpenAI, AsyncOpenAI) if azure_api_version is None else (AzureOpenAI, AsyncAzureOpenAI)
+        if azure_api_version is not None:
+            client_kwargs["api_version"] = azure_api_version
         if base_url:
             from app.ai.llm.clients.openai_client import split_base_url_query
 
@@ -121,14 +129,14 @@ class OpenAIResponsesClient(LLMClient):
 
             sync_http, async_http = pinned_openai_http_clients(
                 {} if verify_ssl else {"verify": False}, sync_hooks, async_hooks)
-            self.client = OpenAI(**client_kwargs, http_client=sync_http)
-            self.async_client = AsyncOpenAI(**client_kwargs, http_client=async_http)
+            self.client = sdk(**client_kwargs, http_client=sync_http)
+            self.async_client = async_sdk(**client_kwargs, http_client=async_http)
         elif not verify_ssl:
             import httpx
             http_kwargs: dict[str, Any] = {"verify": False}
-            self.client = OpenAI(**client_kwargs, http_client=httpx.Client(
+            self.client = sdk(**client_kwargs, http_client=httpx.Client(
                 **http_kwargs, **({"event_hooks": sync_hooks} if sync_hooks else {})))
-            self.async_client = AsyncOpenAI(**client_kwargs, http_client=httpx.AsyncClient(
+            self.async_client = async_sdk(**client_kwargs, http_client=httpx.AsyncClient(
                 **http_kwargs, **({"event_hooks": async_hooks} if async_hooks else {})))
         else:
             # Always our own clients, on the process-wide TLS context (app.core.tls).
@@ -136,9 +144,9 @@ class OpenAIResponsesClient(LLMClient):
             from app.core.llm_transport import shared_transports
             tls = shared_ssl_context()
             sync_t, async_t = shared_transports(pinned=False)
-            self.client = OpenAI(**client_kwargs, http_client=DefaultHttpxClient(
+            self.client = sdk(**client_kwargs, http_client=DefaultHttpxClient(
                 transport=sync_t, verify=tls, **({"event_hooks": sync_hooks} if sync_hooks else {})))
-            self.async_client = AsyncOpenAI(**client_kwargs, http_client=DefaultAsyncHttpxClient(
+            self.async_client = async_sdk(**client_kwargs, http_client=DefaultAsyncHttpxClient(
                 transport=async_t, verify=tls, **({"event_hooks": async_hooks} if async_hooks else {})))
         self.enable_web_search = enable_web_search
         # Admin-configured override; None keeps each path's historical default

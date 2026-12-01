@@ -4115,7 +4115,7 @@
       "displayNameError": "Det gick inte att uppdatera visningsnamnet",
       "modelIdError": "Det gick inte att uppdatera modell-ID",
       "azureEndpointPlaceholder": "t.ex. https://[resurs].openai.azure.com eller https://[resurs].services.ai.azure.com",
-      "azureFoundryHint": "Både Azure OpenAI och Azure AI Foundry stöds. Modell-ID:t är namnet på din distribution.",
+      "azureFoundryHint": "Både Azure OpenAI och Azure AI Foundry stöds. Modell-ID:t är namnet på din distribution. Bakom en API-gateway (t.ex. Azure API Management) klistrar du in gatewayens distributions-URL, inklusive ?api-version=.",
       "responsesApiHint": "Använd Responses-API:et i stället för Chat Completions. Krävs för webbsökning och finns bara i regioner som stöder Responses-API:et.",
       "responsesApiFoundryHint": "På Foundry gäller det bara OpenAI-distributioner.",
       "responsesApiCustomHint": "Use the Responses API instead of Chat Completions. Turn on if your server returns tool calls on /v1/responses but drops them on Chat Completions (e.g. gpt-oss on vLLM or NVIDIA NIM).",

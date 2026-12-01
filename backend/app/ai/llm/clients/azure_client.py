@@ -39,10 +39,12 @@ class AzureClient(LLMClient):
     # built via __new__) still resolve the attribute.
     temperature: float | None = None
 
-    def __init__(self, api_key: str | None, endpoint_url: str, temperature: float | None = None,
+    def __init__(self, api_key: str | None, endpoint_url: str | None = None, temperature: float | None = None,
                  default_headers: dict | None = None,
                  azure_ad_token_provider=None,
-                 identity_headers: IdentityHeaders | None = None):
+                 identity_headers: IdentityHeaders | None = None,
+                 base_url: str | None = None,
+                 api_version: str | None = None):
         super().__init__()
         # Admin-configured override; None keeps the per-call historical default
         # (see _default_temperature).
@@ -52,10 +54,23 @@ class AzureClient(LLMClient):
         # deployment-scoped route (/openai/deployments/{name}/...?api-version=)
         # that only that surface serves. Azure AI Foundry endpoints are routed
         # to the OpenAI-compatible client instead (see the azure branch of LLM.__init__).
-        client_kwargs: dict = {
-            "azure_endpoint": endpoint_url,
-            "api_version": _API_VERSION,
-        }
+        #
+        # base_url instead: an API gateway that republishes the resource's
+        # dated API under a path of its own (see app.ai.llm.llm._azure_gateway)
+        # — the SDK appends /deployments/{name}/... to it as it would to
+        # <resource>/openai, and api_version is what the gateway's URL carries.
+        if base_url is not None:
+            from app.ai.llm.clients.openai_client import split_base_url_query
+
+            base_url, default_query = split_base_url_query(base_url)
+            client_kwargs: dict = {"base_url": base_url, "api_version": api_version or _API_VERSION}
+            if default_query:
+                client_kwargs["default_query"] = default_query
+        else:
+            client_kwargs = {
+                "azure_endpoint": endpoint_url,
+                "api_version": _API_VERSION,
+            }
         # Entra ID auth: an azure-identity bearer-token provider replaces the
         # static API key (the SDK requires exactly one of the two).
         if azure_ad_token_provider is not None:
