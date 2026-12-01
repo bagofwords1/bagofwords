@@ -7,6 +7,7 @@
 - Added a Stop button for schema indexing; it works from any server and for each user's own catalog sync (#1987)
 - Added file citations: answers can cite a file the agent read, down to the page a finding is on, with a chip that previews and opens that page (#1992)
 - Added access rules for DuckDB and QVD connections: live per-member row and column rules, as on SQL Server, PostgreSQL, Oracle and SQLite (#1998)
+- Added Azure OpenAI through an API gateway such as Azure API Management, and query strings such as `?api-version=` in a custom provider's base URL (#2001)
 - Changed schema indexing to keep what an interrupted or stopped run already read, so the next reindex continues from there (#1987)
 - Fixed the effort picker offering levels on a Custom (OpenAI-compatible) provider for models that never received them (#1979)
 - Fixed Vertica queries that match no rows being retried until the agent gave up; they return an empty table with its columns (#1991)
