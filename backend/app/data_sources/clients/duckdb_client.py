@@ -429,6 +429,7 @@ class DuckDBClient(ProtectedDuckDB, DataSourceClient):
             (self._normalize_uri(p) for p in self.uri_patterns), lockdown.organization_of(self))
 
     def execute_query(self, sql: str) -> pd.DataFrame:
+        self.refuse_catalog_reader()
         if self.company_filtered:
             return self.execute_company_query(sql, *self._company_reader)
         lockdown.check_user_sql(sql, deferred=True)

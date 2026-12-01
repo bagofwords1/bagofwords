@@ -177,3 +177,21 @@ def test_qvd_rule_on_unwarmed_file_is_refused(tmp_path, monkeypatch):
     # No warm-up: no file has a Parquet cache, so no table is served yet.
     with pytest.raises(PolicyMappingError):
         qvd_client.QVDClient(str(FIXTURES / "*.qvd")).validate_company_policy(POLICY)
+
+
+def test_duckdb_catalog_reader_refuses_every_data_path(duckdb_file):
+    """The no-viewer reader used for tests and shared refreshes: catalog only,
+    as on SQLite (test_sqlite_live_policy)."""
+    reader = DuckDBClient(uris=str(duckdb_file))
+    reader.bind_catalog_reader()
+    assert reader.test_connection()["success"] is True
+    assert "sales" in {t.name for t in reader.get_schemas()}
+    with pytest.raises(ValueError):
+        reader.execute_query("SELECT * FROM sales")
+    with pytest.raises(ValueError):
+        reader.execute_company_query("SELECT * FROM sales", POLICY, "bob@example.com",
+                                     Identity(user_id="bob@example.com", email="bob@example.com"))
+    with pytest.raises(ValueError):
+        reader.has_company_grant(POLICY.tables[0])
+    with pytest.raises(ValueError):
+        reader.bind_company_reader(POLICY, "bob@example.com", Identity(user_id="bob@example.com"))

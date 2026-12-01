@@ -686,6 +686,7 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
             con.close()
 
     def execute_query(self, sql: str) -> pd.DataFrame:
+        self.refuse_catalog_reader()
         if self.company_filtered:
             return self.execute_company_query(sql, *self._company_reader)
         t0 = time.perf_counter()
