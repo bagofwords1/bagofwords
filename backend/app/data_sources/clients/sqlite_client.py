@@ -108,6 +108,7 @@ class SqliteClient(ProtectedSql, DataSourceClient):
         server-side cursor. Both address one file, and SQLite's own locking is
         what keeps them honest.
         """
+        self.refuse_catalog_reader()
         from app.data_sources.engine_pool import get_engine
 
         if self.company_filtered:
@@ -289,6 +290,7 @@ class SqliteClient(ProtectedSql, DataSourceClient):
         return conn.exec_driver_sql(statement, bindings)
 
     def execute_query(self, sql: str) -> pd.DataFrame:
+        self.refuse_catalog_reader()
         if self.company_filtered:
             return self.execute_company_query(sql, *self._company_reader)
         try:

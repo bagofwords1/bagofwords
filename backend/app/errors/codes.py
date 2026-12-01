@@ -166,6 +166,8 @@ class ErrorCode(str, Enum):
     DATA_SOURCE_NOT_FOUND = "data_source.not_found"
     DATA_SOURCE_IN_USE = "data_source.in_use"
     CONNECTION_NOT_FOUND = "connection.not_found"
+    # A connection with live access rules tests only its saved settings
+    CONNECTION_PROTECTED_TEST_SAVED_SETTINGS = "connection.protected_test_saved_settings"
     # KMS Lighthouse member credentials (raised only for type kms_lighthouse)
     CONNECTION_KMS_TOKEN_FORMAT = "connection.kms_token_format"
     CONNECTION_KMS_USE_CONNECTION_CREDENTIALS = "connection.kms_use_connection_credentials"

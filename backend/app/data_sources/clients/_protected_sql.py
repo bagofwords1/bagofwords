@@ -7,7 +7,26 @@ from app.data_sources.policy_history import record_protected_execution
 from app.data_sources.fabric_company_rls import PolicyMappingError, protect_query, require_policy_columns
 
 
-class ProtectedSql:
+class CatalogReaderGuard:
+    """A protected connection's server-side catalog reader.
+
+    Connection tests, shared schema refreshes and the status sweep run with the
+    organization's saved credentials and no viewer. They need the connection and
+    its catalog, never rows: every data entry point refuses on this reader.
+    """
+    _catalog_only = False
+
+    def bind_catalog_reader(self):
+        if getattr(self, "_company_reader", None) is not None or self._catalog_only:
+            raise ValueError("Reader already bound")
+        self._catalog_only = True
+
+    def refuse_catalog_reader(self):
+        if self._catalog_only:
+            raise ValueError("Data queries are unavailable on a protected catalog reader")
+
+
+class ProtectedSql(CatalogReaderGuard):
     _company_reader = None
 
     @property
@@ -15,7 +34,7 @@ class ProtectedSql:
         return self._company_reader is not None
 
     def bind_company_reader(self, policy, employee, identity=None):
-        if self.company_filtered:
+        if self.company_filtered or self._catalog_only:
             raise ValueError("Reader already bound")
         self._company_reader = policy, employee, identity
 
@@ -39,6 +58,7 @@ class ProtectedSql:
             verify_pg_session_after(conn)
 
     def has_company_grant(self, rule):
+        self.refuse_catalog_reader()
         from app.data_sources.fabric_company_rls import protect_query
 
         policy, employee, identity = self._company_reader
@@ -55,6 +75,7 @@ class ProtectedSql:
 
     @record_protected_execution
     def execute_company_query(self, sql, policy, employee, identity=None, *, preview_columns=None):
+        self.refuse_catalog_reader()
         if self.company_filtered and self._company_reader != (policy, employee, identity):
             raise ValueError("Reader mismatch")
         from app.data_sources.policy_history import record_policy

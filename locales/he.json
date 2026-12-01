@@ -6978,6 +6978,7 @@
     "access_request.already_decided": "הבקשה הזו כבר נענתה.",
     "frame_ancestors.invalid": "הכתובות האלה לא תקינות: {origins}. יש להשתמש בכתובת https בלי נתיב, לדוגמה https://portal.example.com.",
     "frame_ancestors.too_many": "אפשר להוסיף עד {max} אתרים.",
+    "connection.protected_test_saved_settings": "לחיבור הזה יש כללי גישה פעילים, ולכן בדיקת החיבור משתמשת בהגדרות השמורות. שמרו את השינויים ובדקו שוב.",
     "connection.query_not_found": "השאילתה לא נמצאה בחיבור הזה.",
     "connection.query_finished": "השאילתה כבר הסתיימה ({status}).",
     "connection.query_not_killable": "לא ניתן לעצור את השאילתה מ-BOW: הלקוח שלה אוכף מגבלת זמן משלו.",

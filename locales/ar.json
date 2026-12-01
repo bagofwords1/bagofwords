@@ -5561,6 +5561,7 @@
     "access_request.already_decided": "تمت الإجابة على هذا الطلب بالفعل.",
     "frame_ancestors.invalid": "عناوين المواقع هذه غير صالحة: {origins}. استخدم عنوان https بدون مسار، مثل https://portal.example.com.",
     "frame_ancestors.too_many": "يمكنك إضافة {max} موقعًا كحد أقصى.",
+    "connection.protected_test_saved_settings": "هذا الاتصال يخضع لقواعد وصول مباشرة، لذا يستخدم اختبار الاتصال الإعدادات المحفوظة. احفظ تغييراتك ثم أعد الاختبار.",
     "connection.query_not_found": "الاستعلام غير موجود على هذا الاتصال.",
     "connection.query_finished": "انتهى هذا الاستعلام بالفعل ({status}).",
     "connection.query_not_killable": "لا يمكن إيقاف هذا الاستعلام من BOW: يفرض عميله مهلة خاصة به.",

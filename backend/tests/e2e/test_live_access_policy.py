@@ -356,3 +356,63 @@ def test_reader_view_preview_count_email_case_and_sharing(test_client, actors, c
     assert test_client.delete(root, headers=admin_h, params={"revision": revision}).status_code == 204
     assert test_client.put(f"/api/reports/{report['id']}/visibility/conversation", headers=admin_h,
                            json={"visibility": "internal"}).status_code == 200
+
+
+def _wait_for_indexing(test_client, conn_root, headers, timeout_s=15.0):
+    import time
+    deadline, last = time.perf_counter() + timeout_s, None
+    while time.perf_counter() < deadline:
+        response = test_client.get(conn_root + "/indexing", headers=headers)
+        if response.status_code == 200:
+            last = response.json()
+            if last["status"] in ("completed", "failed", "cancelled"):
+                return last
+        time.sleep(0.1)
+    pytest.fail(f"Indexing did not finish: {last!r}")
+
+
+@pytest.mark.parametrize("access_connection", ["sqlite"], indirect=True)
+def test_protected_connection_tests_and_refreshes_with_saved_credentials(test_client, access_connection, actors, monkeypatch):
+    """Live rules leave the organization's own checks working: Test connection,
+    the no-viewer status probe and the shared schema refresh read the saved
+    connection, while overrides stay refused."""
+    from app.services import custom_query_service
+
+    monkeypatch.setattr(custom_query_service, "has_feature", lambda key: True)
+    root, headers = access_connection
+    conn_root = root.removesuffix("/company-policy")
+    _wait_for_indexing(test_client, conn_root, headers)
+    engine = app_test_engine()
+    with engine.begin() as db:
+        db.execute(update(User).where(User.id == actors.admin.user_id).values(is_verified=True))
+    engine.dispose()
+    policy = {"reader_source": "verified_email", "tables": [
+        {"table": "sales", "company_column": "company", "row_attribute": "custom.regions", "columns": {"company": None}}]}
+    assert test_client.put(root + "/draft", headers=headers, json=policy).status_code == 200
+    revision = test_client.get(root, headers=headers).json()["revision"]
+    published = test_client.put(root, headers=headers, params={"revision": revision}, json=policy)
+    assert published.status_code == 200, published.text
+    assert test_client.get(root + "/coverage", headers=headers).json()["active"] is True
+
+    # Test connection on the saved settings. A shared connection is probed with
+    # no viewer, exactly as the background status sweep probes it: repeated
+    # probes must keep it active instead of counting failures.
+    for _ in range(4):
+        tested = test_client.post(conn_root + "/test", headers=headers, json={})
+        assert tested.status_code == 200, tested.text
+        assert tested.json()["success"] is True, tested.json()
+    connection = test_client.get(conn_root, headers=headers).json()
+    assert connection["is_active"] is True
+
+    # Unsaved edits are refused with an explanation, never tested.
+    for overrides in ({"config": {"database": "/tmp/elsewhere.db"}}, {"credentials": {"password": "x"}}):
+        refused = test_client.post(conn_root + "/test", headers=headers, json=overrides)
+        assert refused.status_code == 400, refused.text
+        assert refused.json()["error_code"] == "connection.protected_test_saved_settings"
+
+    # The shared schema refresh runs with no viewer and completes on the saved credentials.
+    started = test_client.post(conn_root + "/reindex", headers=headers)
+    assert started.status_code == 200, started.text
+    finished = _wait_for_indexing(test_client, conn_root, headers)
+    assert finished["status"] == "completed", finished
+    assert finished["id"] == started.json()["indexing"]["id"]

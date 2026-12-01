@@ -192,6 +192,7 @@ class OracledbClient(ProtectedSql, DataSourceClient):
 
     def execute_query(self, sql: str) -> pd.DataFrame:
         """Execute SQL statement and return the result as a DataFrame."""
+        self.refuse_catalog_reader()
         if self.company_filtered:
             return self.execute_company_query(sql, *self._company_reader)
         try:

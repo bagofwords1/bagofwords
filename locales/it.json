@@ -5561,6 +5561,7 @@
     "access_request.already_decided": "Questa richiesta è già stata gestita.",
     "frame_ancestors.invalid": "Questi indirizzi di sito non sono validi: {origins}. Usa un indirizzo https senza percorso, ad esempio https://portal.example.com.",
     "frame_ancestors.too_many": "Puoi indicare al massimo {max} siti.",
+    "connection.protected_test_saved_settings": "Questa connessione ha regole di accesso attive, quindi il test usa le impostazioni salvate. Salva le modifiche, poi prova di nuovo.",
     "connection.query_not_found": "Query non trovata su questa connessione.",
     "connection.query_finished": "Questa query è già terminata ({status}).",
     "connection.query_not_killable": "Questa query non può essere fermata da BOW: il suo client applica un proprio limite di tempo.",

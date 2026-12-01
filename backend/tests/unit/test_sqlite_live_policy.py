@@ -60,3 +60,31 @@ def test_sqlite_requires_physical_tables_and_comparable_keys(tmp_path):
         ]})
         with pytest.raises(ValueError):
             client.validate_company_policy(policy)
+
+
+def test_catalog_reader_lists_tables_and_refuses_every_data_path(tmp_path):
+    """The no-viewer reader used for tests and shared refreshes: catalog only."""
+    path = tmp_path / "catalog.sqlite"
+    with sqlite3.connect(path) as db:
+        db.executescript("CREATE TABLE sales(company TEXT, amount INTEGER); INSERT INTO sales VALUES ('aa', 10);")
+    policy = CompanyPolicy.model_validate({"tables": [
+        {"table": "sales", "company_column": "company", "row_attribute": "custom.companies"}]})
+    reader = SqliteClient(str(path))
+    reader.bind_catalog_reader()
+    assert reader.test_connection()["success"] is True
+    assert [t.name for t in reader.get_schemas()] == ["sales"]
+    with pytest.raises(ValueError):
+        reader.execute_query("SELECT * FROM sales")
+    with pytest.raises(ValueError):
+        reader.execute_company_query("SELECT * FROM sales", policy, "one", Identity(user_id="one"))
+    with pytest.raises(ValueError):
+        reader.has_company_grant(policy.tables[0])
+    with pytest.raises(ValueError), reader.extraction_connect():
+        pass
+    # A catalog reader never becomes a member reader, and vice versa.
+    with pytest.raises(ValueError):
+        reader.bind_company_reader(policy, "one", Identity(user_id="one"))
+    member = SqliteClient(str(path))
+    member.bind_company_reader(policy, "one", Identity(user_id="one"))
+    with pytest.raises(ValueError):
+        member.bind_catalog_reader()
