@@ -107,6 +107,14 @@ onBeforeUnmount(() => observer?.disconnect())
 .chat-table td.is-scalar .chat-table-cell { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .chat-table-view :deep(.markstream-vue) { font-size: inherit; line-height: inherit; text-align: inherit; }
 .chat-table-view :deep(.paragraph-node) { margin: 0; }
+/* Every cell is its own MarkdownRender, and markstream gives each renderer
+   content-visibility:auto with an 800x600 placeholder. A cell that is laid out
+   before it is ever painted (e.g. the answer streamed into a background tab)
+   then holds that placeholder: the table blows up to thousands of px, the cells
+   stay blank, and they only appeared once a horizontal scroll made Chrome
+   re-check them. markstream's own table node opts nested renderers out the
+   same way. */
+.chat-table-view :deep(.markdown-renderer) { content-visibility: visible; contain: none; contain-intrinsic-size: none; }
 .chat-table-fade { position: absolute; top: 0; bottom: 0.75rem; width: 1.5rem; pointer-events: none; }
 .fade-left { left: 0; background: linear-gradient(to right, rgb(var(--bow-bg-rgb)), transparent); }
 .fade-right { right: 0; background: linear-gradient(to left, rgb(var(--bow-bg-rgb)), transparent); }
