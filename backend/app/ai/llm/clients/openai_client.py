@@ -48,7 +48,17 @@ def split_base_url_query(base_url: str) -> tuple[str, Optional[dict[str, str]]]:
     parts = urlsplit(base_url)
     if not parts.query:
         return base_url, None
-    query = dict(parse_qsl(parts.query, keep_blank_values=True))
+    pairs = parse_qsl(parts.query, keep_blank_values=True)
+    query = dict(pairs)
+    if len(query) < len(pairs):
+        # The SDK serializes a list-valued parameter as key[]=a&key[]=b, so a
+        # repeated key can't be sent back as it was written; dropping all but
+        # one value would change the request silently.
+        repeated = sorted({key for key, _ in pairs if sum(k == key for k, _ in pairs) > 1})
+        raise ValueError(
+            f"The base URL repeats the query parameter {', '.join(repeated)}; "
+            "each parameter can appear only once."
+        )
     return urlunsplit((parts.scheme, parts.netloc, parts.path, "", "")), query or None
 
 

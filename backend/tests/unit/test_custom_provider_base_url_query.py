@@ -98,3 +98,8 @@ async def test_async_client_gets_the_query_too():
 
     assert seen[0].url.path == urlsplit(GATEWAY).path + "/chat/completions"
     assert parse_qs(seen[0].url.query.decode()) == {"api-version": ["2025-02-01-preview"]}
+
+
+def test_a_repeated_query_parameter_is_refused_not_collapsed():
+    with pytest.raises(ValueError, match="scope"):
+        _custom_llm(f"{GATEWAY}?api-version=2025-02-01-preview&scope=a&scope=b")

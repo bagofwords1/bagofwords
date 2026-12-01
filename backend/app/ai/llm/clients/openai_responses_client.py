@@ -61,6 +61,10 @@ def _filtered_categories(content_filters: Any) -> list[str]:
     return found
 
 
+# Oldest dated api-version whose deployment-scoped surface serves /responses.
+_RESPONSES_MIN_API_VERSION = "2025-03-01-preview"
+
+
 class OpenAIResponsesClient(LLMClient):
     """
     OpenAI Responses API client.
@@ -95,6 +99,7 @@ class OpenAIResponsesClient(LLMClient):
         pin_egress: bool = False,
         identity_headers: Optional[IdentityHeaders] = None,
         azure_api_version: Optional[str] = None,
+        azure_responses_api_version: Optional[str] = None,
     ):
         super().__init__()
         client_kwargs: dict[str, Any] = {"api_key": api_key}
@@ -102,6 +107,12 @@ class OpenAIResponsesClient(LLMClient):
         # (a drop-in subclass) adds ?api-version= to every call, sends the key
         # as api-key, and routes plain-prompt Chat Completions to
         # /deployments/{name}, while Responses stays at <base_url>/responses.
+        # azure_api_version is the gateway's own version (every call but
+        # Responses); azure_responses_api_version overrides it on Responses
+        # calls, and None there means the gateway's version predates Responses.
+        self._azure_mode = azure_api_version is not None
+        self._azure_responses_api_version = azure_responses_api_version
+        self._azure_api_version = azure_api_version
         sdk, async_sdk = (OpenAI, AsyncOpenAI) if azure_api_version is None else (AzureOpenAI, AsyncAzureOpenAI)
         if azure_api_version is not None:
             client_kwargs["api_version"] = azure_api_version
@@ -458,6 +469,14 @@ class OpenAIResponsesClient(LLMClient):
         raw_stop_reason: Optional[str] = None
         filter_categories: list[str] = []
 
+        if self._azure_mode:
+            if self._azure_responses_api_version is None:
+                raise ValueError(
+                    f"This gateway's api-version ({self._azure_api_version}) predates the Responses API, "
+                    f"which needs {_RESPONSES_MIN_API_VERSION} or later. Tool calls on this model go through "
+                    f"Responses: use the gateway's URL for a newer API version as the endpoint."
+                )
+            request_kwargs["extra_query"] = {"api-version": self._azure_responses_api_version}
         stream = await self.async_client.responses.create(**request_kwargs)
         async for event in stream:
             etype = getattr(event, "type", None)

@@ -32,6 +32,8 @@ from app.ai.llm.types import (
 # api-version at all, and this default has served the deployment route unchanged
 # since 2024. Bump it here when a newer GA adds something the client needs.
 _API_VERSION = "2024-10-21"
+# Public name for callers outside this module (the gateway route's fallback).
+DEFAULT_API_VERSION = _API_VERSION
 
 
 class AzureClient(LLMClient):
