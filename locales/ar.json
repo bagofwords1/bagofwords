@@ -4170,7 +4170,7 @@
       "displayNameError": "تعذّر تحديث الاسم المعروض",
       "modelIdError": "تعذّر تحديث معرّف النموذج",
       "azureEndpointPlaceholder": "مثال: https://[resource].openai.azure.com أو https://[resource].services.ai.azure.com",
-      "azureFoundryHint": "كلٌّ من Azure OpenAI وAzure AI Foundry مدعوم. معرّف النموذج هو اسم النشر الخاص بك.",
+      "azureFoundryHint": "كلٌّ من Azure OpenAI وAzure AI Foundry مدعوم. معرّف النموذج هو اسم النشر الخاص بك. خلف بوابة API (مثل Azure API Management)، الصق عنوان URL الخاص بالنشر من البوابة، بما في ذلك ⁦?api-version=⁩.",
       "responsesApiHint": "استخدام واجهة Responses بدلاً من Chat Completions. مطلوبة للبحث على الويب، ومتاحة فقط في المناطق التي تدعم واجهة Responses.",
       "responsesApiFoundryHint": "في Foundry ينطبق ذلك على عمليات نشر OpenAI فقط.",
       "responsesApiCustomHint": "Use the Responses API instead of Chat Completions. Turn on if your server returns tool calls on /v1/responses but drops them on Chat Completions (e.g. gpt-oss on vLLM or NVIDIA NIM).",
@@ -4245,6 +4245,7 @@
         "likePlaceholder": "مثل gpt-6-luna",
         "defaultLevel": "المستوى الافتراضي",
         "unsupported": "الجهد لا ينطبق على هذا النموذج",
+        "wireLimited": "هذا المزوّد يستخدم واجهة OpenAI، لذلك يرسل الجهد لنماذج الاستدلال من OpenAI فقط. لنموذج آخر خلف بوابة، اختر «عام (reasoning_effort)» أو «حقول طلب مخصصة فقط».",
         "savedSettings": "الإعدادات المحفوظة",
         "rawTitle": "حقول الطلب الخام لكل مستوى (متقدم)",
         "rawHelp": "JSON يُدمج في الطلب إلى المزوّد عند استخدام هذا المستوى. تُدمج المفاتيح الموجودة، وتُمرَّر البقية كما هي.",
@@ -4259,6 +4260,49 @@
         "likeRequired": "أدخل النموذج الذي يشبهه",
         "customRequired": "يتطلب الوضع المخصص حقولاً لمستوى واحد على الأقل",
         "saveFailed": "تعذّر حفظ إعدادات الاستدلال"
+      },
+      "litellm": {
+        "loadModels": "تحميل النماذج",
+        "refreshModels": "تحديث النماذج",
+        "found": "تم العثور على {count} نموذجًا",
+        "search": "ابحث في النماذج…",
+        "selectAll": "تحديد الكل ({count})",
+        "add": "إضافة {count}",
+        "badgeNew": "جديد",
+        "notOnProxy": "غير موجود في LiteLLM",
+        "remove": "إزالة",
+        "keep": "إبقاء",
+        "removeAllMissing": "إزالة كل المفقودة ({count})",
+        "noPrice": "بلا سعر",
+        "defaultContext": "{tokens} سياق (افتراضي)",
+        "context": "{tokens} سياق",
+        "pricePerMillion": "${input} / ${output} لكل 1M",
+        "vision": "رؤية",
+        "effort": "جهد",
+        "idsOnly": "لم يُرجع هذا الوكيل تفاصيل النماذج. تُضاف النماذج بلا سعر ولا نافذة سياق.",
+        "empty": "لا يعرض الوكيل نماذج محادثة لهذا المفتاح.",
+        "defaultKept": "هذا نموذج افتراضي. اختر نموذجًا افتراضيًا آخر قبل إزالته.",
+        "keptDefaults": "لم تُزَل لأنها نماذج افتراضية: {models}",
+        "syncFailedAfterSave": "تم حفظ المزوّد، لكن لم تتم مزامنة نماذجه مع الوكيل",
+        "loading": "جارٍ تحميل النماذج…",
+        "baseUrlHint": "عنوان وكيل LiteLLM الخاص بك. تُقرأ نماذجه من الوكيل.",
+        "autoSync": {
+          "sync": "المزامنة تلقائيًا (كل ساعة)",
+          "add": "إضافة النماذج الجديدة تلقائيًا",
+          "prune": "إزالة النماذج التي لم تعد على الوكيل",
+          "lastSynced": "آخر مزامنة {when} · {count} نموذجًا على الوكيل",
+          "added": "أُضيف {count}",
+          "removed": "أُزيل {count}",
+          "lastFailed": "فشلت آخر مزامنة {when}: {reason}",
+          "defaultMissing": "النموذج الافتراضي \"{model}\" لم يعد على الوكيل. اختر نموذجًا افتراضيًا آخر.",
+          "neverSynced": "لم تتم المزامنة بعد",
+          "reasons": {
+            "unauthorized": "رفض الوكيل المفتاح",
+            "unreachable": "تعذّر الوصول إلى الوكيل",
+            "bad_response": "أرجع الوكيل ردًّا غير متوقع",
+            "sync_failed": "حدث خطأ غير متوقع"
+          }
+        }
       },
       "groupDefaults": {
         "title": "النماذج الافتراضية للمجموعات",
@@ -5257,7 +5301,10 @@
       "hint": "يُرسل بريدًا إلى المسؤولين عند تعطل هذا الاتصال. تظل إشعارات التطبيق مفعّلة دائمًا.",
       "orgOffNote": "رسائل التنبيه على مستوى المؤسسة متوقفة (الإعدادات → SMTP). فعّلها للتحكم في ذلك لكل اتصال.",
       "saveFailed": "تعذّر حفظ الإعداد."
-    }
+    },
+    "stopFailed": "تعذّر إيقاف الفهرسة",
+    "indexingProgressKept": "تم الاحتفاظ بـ {n} عنصر تمت قراءته — ستستأنف إعادة الفهرسة التالية من هناك.",
+    "indexingUnitsReused": "{n} أُعيد استخدامها من المحاولة السابقة"
   },
   "share": {
     "shareDashboard": "مشاركة لوحة التحكم",
@@ -5493,7 +5540,13 @@
       "provider_manager_admin_only": "يمكن للمسؤول فقط فعل ذلك في هذا المزوّد.",
       "provider_manager_not_member": "يمكن لعضو في هذه المؤسسة فقط إدارة مزوّد.",
       "provider_key_required_for_new_destination": "أدخل مفتاح API مرة أخرى عند تغيير الوجهة التي يتصل بها هذا المزوّد.",
-      "provider_host_identity_admin_only": "يسجّل هذا المزوّد الدخول بهوية الخادم السحابية نفسها. يمكن للمسؤول فقط تغيير وجهة اتصاله أو التبديل إلى طريقة تسجيل الدخول هذه."
+      "provider_host_identity_admin_only": "يسجّل هذا المزوّد الدخول بهوية الخادم السحابية نفسها. يمكن للمسؤول فقط تغيير وجهة اتصاله أو التبديل إلى طريقة تسجيل الدخول هذه.",
+      "litellm_unauthorized": "رفض وكيل LiteLLM مفتاح API.",
+      "litellm_unreachable": "تعذّر الوصول إلى وكيل LiteLLM. تحقّق من عنوان URL الأساسي.",
+      "litellm_bad_response": "لم يُجب هذا العنوان كما يجيب وكيل LiteLLM.",
+      "litellm_model_still_on_proxy": "يمكن هنا إزالة النماذج التي لم تعد موجودة على الوكيل فقط.",
+      "litellm_not_a_litellm_provider": "هذا ليس مزوّد LiteLLM.",
+      "litellm_sync_failed": "فشلت المزامنة التلقائية بشكل غير متوقع."
     },
     "data_source.in_use": "الوكيل \"{agent}\" لا يزال قيد الاستخدام ({reference})، لذا لا يمكن حذفه. لم يُحذف أي شيء.",
     "memory.disabled": "ذاكرة المستخدم متوقفة في هذه المؤسسة.",
@@ -5564,6 +5617,7 @@
     "access_request.already_decided": "تمت الإجابة على هذا الطلب بالفعل.",
     "frame_ancestors.invalid": "عناوين المواقع هذه غير صالحة: {origins}. استخدم عنوان https بدون مسار، مثل https://portal.example.com.",
     "frame_ancestors.too_many": "يمكنك إضافة {max} موقعًا كحد أقصى.",
+    "connection.protected_test_saved_settings": "هذا الاتصال يخضع لقواعد وصول مباشرة، لذا يستخدم اختبار الاتصال الإعدادات المحفوظة. احفظ تغييراتك ثم أعد الاختبار.",
     "connection.query_not_found": "الاستعلام غير موجود على هذا الاتصال.",
     "connection.query_finished": "انتهى هذا الاستعلام بالفعل ({status}).",
     "connection.query_not_killable": "لا يمكن إيقاف هذا الاستعلام من BOW: يفرض عميله مهلة خاصة به.",

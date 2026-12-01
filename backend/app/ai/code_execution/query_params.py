@@ -20,6 +20,7 @@ import hashlib
 import heapq
 import json
 import re
+import sys
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -1011,25 +1012,56 @@ def _misplaced_placeholders(sql: str, matches: List["re.Match[str]"], renderer: 
 _INT_TOO_LONG = "an integer parameter is too long to write into a query"
 
 
-def _rendered_value(value: Any, renderer: LiteralRenderer) -> Tuple[str, List[Tuple[int, int]]]:
+# How deep a list parameter may nest (a list of rows is two levels). Deeper
+# has no reading as a value in a query, and writing it must not run out of
+# stack.
+_MAX_LIST_DEPTH = 16
+
+
+def _plain_number(value: Any) -> Optional[int | float]:
+    """`value` as the plain int or float it holds, or None when it is not a
+    number (a bool is not one here). A numpy integer or float is its Python
+    value. Any other subclass of int or float (an IntEnum member, a class
+    with a text of its own) is refused: what would be written is the
+    object's own description of itself, which need not be a number."""
+    kind = type(value)
+    if kind is int or kind is float:
+        return value
+    numpy = sys.modules.get("numpy")  # a numpy value exists only once numpy is loaded
+    if numpy is not None and isinstance(value, numpy.integer):
+        return int(value)
+    if numpy is not None and isinstance(value, numpy.floating):
+        return float(value)
+    if isinstance(value, (int, float)):
+        raise ParamError(
+            "a number parameter must be a plain number (int or float), not an object of another "
+            "number class; pass int(value) or float(value)"
+        )
+    return None
+
+
+def _rendered_value(value: Any, renderer: LiteralRenderer, depth: int = 0) -> Tuple[str, List[Tuple[int, int]]]:
     """The text written for `value`, and where its string literals are in it
     (start, end exclusive)."""
     if value is None:
         return "NULL", []
     if isinstance(value, bool):
         return ("TRUE" if value else "FALSE"), []
-    if isinstance(value, (int, float)):
+    number = _plain_number(value)
+    if number is not None:
         # Guard inf/nan from reaching SQL text.
-        if isinstance(value, float) and (value != value or value in (float("inf"), float("-inf"))):
+        if isinstance(number, float) and (number != number or number in (float("inf"), float("-inf"))):
             raise ParamError("non-finite number cannot be rendered into SQL")
         try:
-            return repr(value), []
+            return repr(number), []
         except ValueError:
             # Past Python's integer-to-text digit limit.
             raise ParamError(_INT_TOO_LONG) from None
     if isinstance(value, (date, datetime)):
         value = value.isoformat()
     if isinstance(value, (list, tuple, set)):
+        if depth >= _MAX_LIST_DEPTH:
+            raise ParamError("a list parameter is nested too deeply to write into a query")
         items = list(value)
         if not items:
             # Empty IN () is invalid SQL nearly everywhere; render a
@@ -1037,7 +1069,7 @@ def _rendered_value(value: Any, renderer: LiteralRenderer) -> Tuple[str, List[Tu
             return "(NULL)", []
         parts, spans, at = [], [], 1
         for item in items:
-            text, inner = _rendered_value(item, renderer)
+            text, inner = _rendered_value(item, renderer, depth + 1)
             spans.extend((at + s, at + e) for s, e in inner)
             parts.append(text)
             at += len(text) + 2

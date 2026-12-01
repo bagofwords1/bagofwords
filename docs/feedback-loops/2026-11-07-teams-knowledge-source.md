@@ -4,8 +4,8 @@ Goal: members can ask the agent about what their team said in Microsoft Teams
 (channel threads and chats) the same way they ask about their Outlook mail. The
 agent searches and reads **live, as the signed-in user**. It can only see the
 channels and chats that user belongs to, and nothing is copied or indexed. This
-is the email model (`outlook_mail`), and it is how Glean reads Slack. Glean
-indexes Teams instead; we chose not to.
+is the email model (`outlook_mail`). Indexing Teams was considered and
+rejected.
 
 ## What was built
 
@@ -77,7 +77,7 @@ against `tools/agent/boot_stack.sh`:
 |---|---|---|
 | "Test credentials" said *Connected but no tables found* | The pre-save validation only skipped the table check for file and mail capabilities (`connection_service._acount_files_for_validation`) | Count via the inventory path for `LIST_CHAT_MESSAGES` too |
 | The agent searched "Q3 revenue EMEA growth", got 0 hits, and gave up | Microsoft Search ANDs every word | If a plain multi-word query finds nothing, retry with an `OR` of its meaningful words, and tell the agent (`broadened_query`) |
-| The answer missed the cause, or the final "Agreed", next to a hit | A hit is one line; the answer to "And gross margin?" doesn't contain "margin" | Each hit carries the surrounding messages (Glean-style): the post it answers, 2 messages before and 3 after, and *"… N more after — read_chat_thread"* |
+| The answer missed the cause, or the final "Agreed", next to a hit | A hit is one line; the answer to "And gross margin?" doesn't contain "margin" | Each hit carries the surrounding messages: the post it answers, 2 messages before and 3 after, and *"… N more after — read_chat_thread"* |
 | The dashboard question never searched Teams | The planner context described Teams like a file share | A `<holds>` note (decisions, numbers, definitions, data-quality warnings): search before concluding the data is unavailable |
 | The read card was titled with a raw message id | The read path treats ids containing `/` as file paths | `read_chat_thread` names the read after its conversation |
 | The Files tab offered a broken preview | The inherited `GraphDriveClient.read_raw_bytes` (Outlook had the same bug) | Hide it on the Teams and Outlook clients |
@@ -95,7 +95,7 @@ against `tools/agent/boot_stack.sh`:
 
 ## Not in scope / follow-ups
 
-- Admin channel allow and deny lists, as in Glean. Needs config fields in the
+- Admin channel allow and deny lists. Needs config fields in the
   integration form, which today renders only credentials.
 - Slack, the same tool family on a second client: the Real-time Search API, or
   the Slack MCP preset.

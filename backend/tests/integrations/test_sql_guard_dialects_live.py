@@ -76,6 +76,13 @@ class _Engine:
         cur.execute(sql)
         return [tuple(r) for r in cur.fetchall()] if cur.description else []
 
+    def first_rows(self, sql: str, limit: int = 100) -> list:
+        """At most `limit` rows of `sql`, for a query whose size the test
+        does not want to depend on."""
+        cur = self.conn.cursor()
+        cur.execute(sql)
+        return [tuple(r) for r in cur.fetchmany(limit)] if cur.description else []
+
     def rows_in_mode(self, mode: str, sql: str) -> list:
         """`rows(sql)` with the session's sql_mode set to `mode` (MySQL,
         MariaDB), then set back."""
@@ -328,6 +335,224 @@ def test_sql_server_nests_block_comments(mssql):
     sql = "SELECT id /* a /* b */ c */ FROM orders"
     assert mssql.rows(sql) == [(1,)]
     ensure_read_only(object.__new__(MSSQLClient), sql)
+
+
+# SQL Server has no RECURSIVE keyword: an entry that names itself is
+# recursive. A table named like the entry exists here and holds SECRET; it
+# is in no catalog (neither enabled nor disabled), the case where table
+# scope has only the engine's reading to go by.
+@pytest.fixture(scope="module")
+def mssql_named_like_the_entry(mssql):
+    mssql.rows("CREATE TABLE r (n INT)")
+    mssql.rows(f"INSERT INTO r VALUES ({SECRET})")
+    assert mssql.rows("SELECT n FROM r") == [(SECRET,)]
+    return mssql
+
+
+SQL_SERVER_RECURSIVE = [
+    ("WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM r WHERE n < 3) SELECT n FROM r", [(1,), (2,), (3,)]),
+    ("WITH r(n) AS (SELECT id FROM orders UNION ALL SELECT n + 1 FROM r WHERE n < 3) SELECT n FROM r",
+     [(1,), (2,), (3,)]),
+    ("WITH r AS (SELECT id AS n FROM orders UNION ALL SELECT r.n + o.id FROM orders o JOIN r ON r.n < 3) "
+     "SELECT n FROM r", [(1,), (2,), (3,)]),
+    ("WITH r AS (SELECT id AS n FROM orders UNION ALL SELECT r.n + o.id FROM orders o, r WHERE r.n < 3) "
+     "SELECT n FROM r", [(1,), (2,), (3,)]),
+    ("WITH r AS (SELECT 1 AS n UNION ALL SELECT 10 UNION ALL SELECT n + 1 FROM r WHERE n < 3) "
+     "SELECT n FROM r ORDER BY n", [(1,), (2,), (3,), (10,)]),
+]
+
+
+@pytest.mark.parametrize("sql, rows", SQL_SERVER_RECURSIVE)
+def test_sql_server_reads_an_entry_s_own_name_in_a_later_union_all_branch_as_the_entry(
+        mssql_named_like_the_entry, sql, rows):
+    got = mssql_named_like_the_entry.rows(sql)
+    assert sorted(got) == rows
+    assert all(SECRET not in row for row in got), "the table of that name was read"
+    check_table_scope(sql, "tsql", SCOPE)
+
+
+# Every other place the unqualified name can stand in its own body: SQL
+# Server still reads it as the entry (it refuses most of these shapes, and
+# recurses through a derived table), never as the table, and table scope
+# checks it as a table anyway.
+SQL_SERVER_OWN_NAME_ELSEWHERE = [
+    "WITH r AS (SELECT n FROM r) SELECT n FROM r",
+    "WITH r AS (SELECT n FROM r UNION ALL SELECT n + 1 FROM r WHERE n < 5) SELECT n FROM r",
+    "WITH r AS (SELECT n FROM r UNION ALL SELECT 1) SELECT n FROM r",
+    "WITH r AS (SELECT 1 AS n UNION SELECT n + 1 FROM r WHERE n < 5) SELECT n FROM r",
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT x.n + 1 FROM (SELECT n FROM r) x WHERE x.n < 5) SELECT n FROM r",
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT 2 WHERE 2 < (SELECT MAX(n) FROM r)) SELECT n FROM r",
+    "WITH r AS (SELECT 1 AS n INTERSECT SELECT n FROM r) SELECT n FROM r",
+    "WITH r AS (SELECT 1 AS n EXCEPT SELECT n FROM r) SELECT n FROM r",
+]
+
+
+@pytest.mark.parametrize("sql", SQL_SERVER_OWN_NAME_ELSEWHERE)
+def test_sql_server_never_reads_the_table_for_an_own_name_elsewhere_and_table_scope_checks_it_as_a_table(
+        mssql_named_like_the_entry, sql):
+    import pymssql
+
+    try:
+        got = mssql_named_like_the_entry.rows(sql)
+    except pymssql.Error:
+        got = []  # the engine refuses the shape
+    # The table's one row is SECRET: read, it (or SECRET + 1) would be here.
+    assert all(value < SECRET for row in got for value in row), got
+    with pytest.raises(TableScopeViolation, match="R is not enabled"):
+        check_table_scope(sql, "tsql", SCOPE)
+
+
+def test_sql_server_reads_the_table_under_its_schema_and_table_scope_refuses_that(mssql_named_like_the_entry):
+    sql = "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM dbo.r WHERE n < 44) SELECT n FROM r"
+    assert sorted(mssql_named_like_the_entry.rows(sql)) == [(1,), (SECRET + 1,)]
+    with pytest.raises(TableScopeViolation, match="DBO.R is not enabled"):
+        check_table_scope(sql, "tsql", SCOPE)
+
+
+# The own name written directly after one, two or three dots, in the one
+# place a bare own name is the entry: to SQL Server that is a qualified name
+# (the default schema, database or server left empty) and it reads the table.
+# sqlglot hands back the bare name; table scope looks at the text and checks
+# the name as a table. No branch names the entry, so nothing recurses.
+SQL_SERVER_OWN_NAME_AFTER_DOTS = [
+    "WITH r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM {dots}r WHERE n < 44) SELECT n FROM r",
+    "WITH r AS (SELECT id AS n FROM orders UNION ALL SELECT x.n + o.id FROM orders o JOIN {dots}r x ON x.n > 3) "
+    "SELECT n FROM r",
+]
+
+
+@pytest.mark.parametrize("dots", [1, 2, 3])
+@pytest.mark.parametrize("sql", SQL_SERVER_OWN_NAME_AFTER_DOTS)
+def test_sql_server_reads_the_table_for_an_own_name_written_after_dots_and_table_scope_refuses_that(
+        mssql_named_like_the_entry, sql, dots):
+    sql = sql.format(dots="." * dots)
+    assert sorted(mssql_named_like_the_entry.first_rows(sql)) == [(1,), (SECRET + 1,)], "the table was not read"
+    with pytest.raises(TableScopeViolation, match="R is not enabled"):
+        check_table_scope(sql, "tsql", SCOPE)
+
+
+# The own name written after a temporary-table mark, in that same place: SQL
+# Server reads the session's or the global temporary table of that name.
+# sqlglot hands back the bare name with a flag on it; table scope looks at
+# the text and checks the name as a table. Nothing recurses here either.
+@pytest.mark.parametrize("mark", ["#", "##", "tempdb..##"])
+@pytest.mark.parametrize("sql", SQL_SERVER_OWN_NAME_AFTER_DOTS)
+def test_sql_server_reads_a_temporary_table_for_an_own_name_after_its_mark_and_table_scope_refuses_that(
+        mssql_named_like_the_entry, sql, mark):
+    engine = mssql_named_like_the_entry
+    temporary = mark.split(".")[-1] + "r"
+    engine.rows(f"IF OBJECT_ID('tempdb..{temporary}') IS NULL CREATE TABLE {temporary} (n INT)")
+    engine.rows(f"DELETE FROM {temporary}")
+    engine.rows(f"INSERT INTO {temporary} VALUES ({SECRET - 10})")  # not the value the table r holds
+    sql = sql.format(dots=mark)
+    assert sorted(engine.first_rows(sql)) == [(1,), (SECRET - 9,)], "the temporary table was not read"
+    with pytest.raises(TableScopeViolation, match="R is not enabled"):
+        check_table_scope(sql, "tsql", SCOPE)
+
+
+# The mark on the other side: the entry is named with it in the WITH list,
+# and its later branch names the bare name. To SQL Server the entry's name
+# includes the mark, so the bare name in the body is the table r: it returns
+# the table's row. sqlglot hands back the entry under the bare name with a
+# flag on it; table scope does not take the bare name for that entry. The
+# branch stops by itself whichever of the two is read (only SECRET passes
+# its test), and the session's temporary tables of the tests above hold
+# another value.
+SQL_SERVER_ENTRY_UNDER_A_MARK = [
+    "WITH {entry} AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM r WHERE n BETWEEN {low} AND {high}) "
+    "SELECT n FROM {name}",
+    "WITH {entry} AS (SELECT id AS n FROM orders UNION ALL "
+    "SELECT x.n + o.id FROM orders o JOIN r x ON x.n BETWEEN {low} AND {high}) SELECT n FROM {name}",
+    "WITH {entry} AS (SELECT id AS n FROM orders UNION ALL "
+    "SELECT x.n + o.id FROM orders o, r x WHERE x.n BETWEEN {low} AND {high}) SELECT n FROM {name}",
+]
+
+
+@pytest.mark.parametrize("columns", ["", "(n)"])
+@pytest.mark.parametrize("mark", ["#", "##"])
+@pytest.mark.parametrize("sql", SQL_SERVER_ENTRY_UNDER_A_MARK)
+def test_sql_server_reads_the_table_under_an_entry_named_with_a_temporary_table_mark_and_table_scope_refuses_that(
+        mssql_named_like_the_entry, sql, mark, columns):
+    sql = sql.format(entry=mark + "r" + columns, name=mark + "r", low=SECRET, high=SECRET)
+    got = sorted(mssql_named_like_the_entry.first_rows(sql))
+    assert got == [(1,), (SECRET + 1,)], "the table was not read"
+    with pytest.raises(TableScopeViolation, match="R is not enabled"):
+        check_table_scope(sql, "tsql", SCOPE)
+
+
+@pytest.mark.parametrize("sql", SQL_SERVER_ENTRY_UNDER_A_MARK)
+def test_sql_server_refuses_a_space_after_the_mark_of_an_entry_s_name_and_table_scope_refuses_it_too(
+        mssql_named_like_the_entry, sql):
+    # sqlglot reads the mark and the name apart as it reads them together.
+    import pymssql
+
+    sql = sql.format(entry="# r", name="# r", low=SECRET, high=SECRET)
+    with pytest.raises(pymssql.Error):
+        mssql_named_like_the_entry.first_rows(sql)
+    with pytest.raises(TableScopeViolation, match="R is not enabled"):
+        check_table_scope(sql, "tsql", SCOPE)
+
+
+def test_a_recursive_entry_named_after_a_disabled_table_is_refused_though_sql_server_reads_the_entry(
+        mssql_named_like_the_entry):
+    sql = SQL_SERVER_RECURSIVE[0][0]
+    assert all(SECRET not in row for row in mssql_named_like_the_entry.rows(sql))
+    with pytest.raises(TableScopeViolation, match="a WITH entry may not take its name"):
+        check_table_scope(sql, "tsql", TableScope.from_names(active=["orders"], inactive=["r"]))
+
+
+def _with_a_table_named_dual(engine):
+    engine.rows("CREATE TABLE IF NOT EXISTS `dual` (x INT)")
+    engine.rows("DELETE FROM `dual`")
+    engine.rows(f"INSERT INTO `dual` VALUES ({SECRET})")
+    assert engine.rows("SELECT x FROM `dual`") == [(SECRET,)]
+    return engine
+
+
+# MySQL and MariaDB: a bare, unquoted DUAL is the one-row table that reads
+# nothing. A table can be named dual (created in backticks); it is read in
+# backticks, with its database, and on MariaDB under the unquoted name
+# written directly after a dot (the test after this one).
+@pytest.mark.parametrize("engine_name", ["mysql", "mariadb"])
+def test_mysql_and_mariadb_read_an_unquoted_dual_as_no_table(request, engine_name):
+    engine = _with_a_table_named_dual(request.getfixturevalue(engine_name))
+    for sql in ("SELECT 1 FROM dual", "SELECT 1 FROM DUAL", "SELECT 1 FROM Dual WHERE 1 = 1"):
+        assert engine.rows(sql) == [(1,)]
+        check_table_scope(sql, "mysql", SCOPE)
+    # The table's column is out of reach of the unquoted name.
+    with pytest.raises(Exception):
+        engine.rows("SELECT x FROM dual")
+    with pytest.raises(Exception):
+        engine.rows("SELECT * FROM dual")
+    with pytest.raises(TableScopeViolation, match="DUAL is not enabled"):
+        check_table_scope("SELECT x FROM `dual`", "mysql", SCOPE)
+
+
+# The unquoted name written directly after a dot: sqlglot hands back the bare
+# name, and table scope looks at the text and checks it as a table. MariaDB
+# reads the real table of that name there.
+@pytest.mark.parametrize("sql", ["SELECT x FROM {dots}dual", "SELECT d.x FROM orders o JOIN {dots}dual d ON 1 = 1"])
+def test_mariadb_reads_a_table_named_dual_after_a_dot_and_table_scope_refuses_that(mariadb, sql):
+    engine = _with_a_table_named_dual(mariadb)
+    sql = sql.format(dots=".")
+    assert engine.first_rows(sql) == [(SECRET,)], "the table was not read"
+    with pytest.raises(TableScopeViolation, match="DUAL is not enabled"):
+        check_table_scope(sql, "mysql", SCOPE)
+
+
+# MySQL refuses the name after any number of dots, MariaDB after more than
+# one; table scope checks every such name as a table all the same.
+@pytest.mark.parametrize("engine_name, dots", [("mysql", 1), ("mysql", 2), ("mysql", 3), ("mariadb", 2),
+                                               ("mariadb", 3)])
+def test_mysql_and_mariadb_refuse_dual_after_other_dots_and_so_does_table_scope(request, engine_name, dots):
+    import pymysql
+
+    engine = _with_a_table_named_dual(request.getfixturevalue(engine_name))
+    sql = "SELECT x FROM {dots}dual".format(dots="." * dots)
+    with pytest.raises(pymysql.Error):
+        engine.first_rows(sql)
+    with pytest.raises(TableScopeViolation, match="DUAL is not enabled"):
+        check_table_scope(sql, "mysql", SCOPE)
 
 
 # --------------------------------------------------------------- ClickHouse

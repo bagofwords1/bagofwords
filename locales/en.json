@@ -1978,7 +1978,10 @@
         "chart": "Chart",
         "data": "Data",
         "code": "Code"
-      }
+      },
+      "page": "p. {page}",
+      "pageOf": "Page {page} of {total}",
+      "fileNoPreview": "Open the file to see this page"
     },
     "piiBlocked": "PII protection blocked this request to {model} (rule: {rules}).",
     "piiBlockedNoModel": "PII protection blocked this request (rule: {rules}).",
@@ -4889,7 +4892,7 @@
       "displayNameError": "Could not update the display name",
       "modelIdError": "Could not update the model ID",
       "azureEndpointPlaceholder": "e.g. https://[resource].openai.azure.com or https://[resource].services.ai.azure.com",
-      "azureFoundryHint": "Azure OpenAI and Azure AI Foundry are both supported. Model ID is your deployment name.",
+      "azureFoundryHint": "Azure OpenAI and Azure AI Foundry are both supported. Model ID is your deployment name. Behind an API gateway (e.g. Azure API Management), paste the gateway's deployment URL, including ?api-version=.",
       "responsesApiHint": "Use the Responses API instead of Chat Completions. Required for web search, and only available in regions that support the Responses API.",
       "responsesApiFoundryHint": "On Foundry it applies to OpenAI deployments only.",
       "responsesApiCustomHint": "Use the Responses API instead of Chat Completions. Turn on if your server returns tool calls on /v1/responses but drops them on Chat Completions (e.g. gpt-oss on vLLM or NVIDIA NIM).",
@@ -4962,6 +4965,7 @@
         "likePlaceholder": "e.g. gpt-6-luna",
         "defaultLevel": "Default level",
         "unsupported": "Effort does not apply to this model",
+        "wireLimited": "This provider speaks the OpenAI API, so it only sends effort for OpenAI reasoning models. For another model behind a gateway, choose Generic or Custom request fields.",
         "savedSettings": "saved settings",
         "rawTitle": "Raw request fields per level (advanced)",
         "rawHelp": "JSON merged into the provider request when that level is used. Keys already in the request are merged; others are passed through as-is.",
@@ -4976,6 +4980,49 @@
         "likeRequired": "Enter the model this one behaves like",
         "customRequired": "Custom mode needs raw fields for at least one level",
         "saveFailed": "Could not save reasoning settings"
+      },
+      "litellm": {
+        "loadModels": "Load models",
+        "refreshModels": "Refresh models",
+        "found": "{count} models found",
+        "search": "Search models…",
+        "selectAll": "Select all ({count})",
+        "add": "Add {count}",
+        "badgeNew": "New",
+        "notOnProxy": "Not on LiteLLM",
+        "remove": "Remove",
+        "keep": "Keep",
+        "removeAllMissing": "Remove all {count} missing",
+        "noPrice": "no price",
+        "defaultContext": "{tokens} ctx (default)",
+        "context": "{tokens} ctx",
+        "pricePerMillion": "${input} / ${output} per 1M",
+        "vision": "vision",
+        "effort": "effort",
+        "idsOnly": "This proxy did not return model details. Models are added without price or context window.",
+        "empty": "The proxy lists no chat models for this key.",
+        "defaultKept": "This is a default model. Choose another default before removing it.",
+        "keptDefaults": "Not removed because they are default models: {models}",
+        "syncFailedAfterSave": "Provider saved, but its models were not synced with the proxy",
+        "loading": "Loading models…",
+        "baseUrlHint": "The address of your LiteLLM proxy. Its models are read from the proxy.",
+        "autoSync": {
+          "sync": "Sync automatically (every hour)",
+          "add": "Add new models automatically",
+          "prune": "Remove models that left the proxy",
+          "lastSynced": "Last synced {when} · {count} models on the proxy",
+          "added": "{count} added",
+          "removed": "{count} removed",
+          "lastFailed": "Last sync failed {when}: {reason}",
+          "defaultMissing": "Default model \"{model}\" is no longer on the proxy. Choose another default.",
+          "neverSynced": "Not synced yet",
+          "reasons": {
+            "unauthorized": "the proxy refused the key",
+            "unreachable": "the proxy could not be reached",
+            "bad_response": "the proxy returned something unexpected",
+            "sync_failed": "an unexpected error occurred"
+          }
+        }
       },
       "groupDefaults": {
         "title": "Group default models",
@@ -6722,7 +6769,10 @@
       "hint": "Email the admins when this connection goes down. In-app notifications are always on.",
       "orgOffNote": "Org-wide alert emails are off (Settings → SMTP). Turn them on to control this per connection.",
       "saveFailed": "Couldn't save the alert setting."
-    }
+    },
+    "stopFailed": "Couldn't stop indexing",
+    "indexingProgressKept": "{n} item(s) already read are kept — the next reindex continues from there.",
+    "indexingUnitsReused": "{n} reused from the previous attempt"
   },
   "share": {
     "shareDashboard": "Share Dashboard",
@@ -6964,7 +7014,13 @@
       "provider_manager_admin_only": "Only an admin can do that on this provider.",
       "provider_manager_not_member": "Only a member of this organization can manage a provider.",
       "provider_key_required_for_new_destination": "Enter the API key again when changing where this provider connects.",
-      "provider_host_identity_admin_only": "This provider signs in with the server's own cloud identity. Only an admin can change where it connects or switch it to that sign-in."
+      "provider_host_identity_admin_only": "This provider signs in with the server's own cloud identity. Only an admin can change where it connects or switch it to that sign-in.",
+      "litellm_unauthorized": "The LiteLLM proxy refused the API key.",
+      "litellm_unreachable": "The LiteLLM proxy could not be reached. Check the base URL.",
+      "litellm_bad_response": "This address did not answer like a LiteLLM proxy.",
+      "litellm_model_still_on_proxy": "Only models that are no longer on the proxy can be removed here.",
+      "litellm_not_a_litellm_provider": "This is not a LiteLLM provider.",
+      "litellm_sync_failed": "The automatic sync failed unexpectedly."
     },
     "data_source.in_use": "Agent \"{agent}\" is still in use ({reference}), so it cannot be deleted. Nothing was deleted.",
     "memory.disabled": "User memory is turned off for this organization.",
@@ -7053,6 +7109,7 @@
     "access_request.already_decided": "This request was already answered.",
     "frame_ancestors.invalid": "These aren't valid site addresses: {origins}. Use an https address without a path, for example https://portal.example.com.",
     "frame_ancestors.too_many": "You can list at most {max} sites.",
+    "connection.protected_test_saved_settings": "Live access rules are on for this connection, so Test connection uses the saved settings. Save your changes, then test again.",
     "connection.query_not_found": "Query not found on this connection.",
     "connection.query_finished": "This query has already finished ({status}).",
     "connection.query_not_killable": "This query can't be stopped from BOW: its client enforces its own time limit.",
@@ -10392,7 +10449,9 @@
     "copyData": "Copy data",
     "copied": "Copied",
     "copyFailed": "Couldn't copy",
-    "viewCode": "View code"
+    "viewCode": "View code",
+    "page": "page {page}",
+    "openFile": "Open document"
   },
   "connectionTools": {
     "tab": "Tools",
@@ -10430,7 +10489,11 @@
         "hint": "Deletes or locks things. Always asks first."
       }
     },
-    "builtinBadge": "Built-in"
+    "builtinBadge": "Built-in",
+    "optInRead": {
+      "title": "Read, off until turned on",
+      "hint": "Changes nothing, but needs extra permissions: turning one on adds them to the next sign-in."
+    }
   },
   "cachedColumns": {
     "title": "Columns",

@@ -4170,7 +4170,7 @@
       "displayNameError": "Det gick inte att uppdatera visningsnamnet",
       "modelIdError": "Det gick inte att uppdatera modell-ID",
       "azureEndpointPlaceholder": "t.ex. https://[resurs].openai.azure.com eller https://[resurs].services.ai.azure.com",
-      "azureFoundryHint": "Både Azure OpenAI och Azure AI Foundry stöds. Modell-ID:t är namnet på din distribution.",
+      "azureFoundryHint": "Både Azure OpenAI och Azure AI Foundry stöds. Modell-ID:t är namnet på din distribution. Bakom en API-gateway (t.ex. Azure API Management) klistrar du in gatewayens distributions-URL, inklusive ?api-version=.",
       "responsesApiHint": "Använd Responses-API:et i stället för Chat Completions. Krävs för webbsökning och finns bara i regioner som stöder Responses-API:et.",
       "responsesApiFoundryHint": "På Foundry gäller det bara OpenAI-distributioner.",
       "responsesApiCustomHint": "Use the Responses API instead of Chat Completions. Turn on if your server returns tool calls on /v1/responses but drops them on Chat Completions (e.g. gpt-oss on vLLM or NVIDIA NIM).",
@@ -4245,6 +4245,7 @@
         "likePlaceholder": "t.ex. gpt-6-luna",
         "defaultLevel": "Standardnivå",
         "unsupported": "Ansträngning gäller inte den här modellen",
+        "wireLimited": "Den här leverantören använder OpenAI:s API och skickar därför bara ansträngning för OpenAI:s resonemangsmodeller. För en annan modell bakom en gateway väljer du ”Generisk (reasoning_effort)” eller ”Endast egna begärandefält”.",
         "savedSettings": "sparade inställningar",
         "rawTitle": "Råa begärandefält per nivå (avancerat)",
         "rawHelp": "JSON som slås ihop med begäran till leverantören när nivån används. Befintliga nycklar slås ihop; övriga skickas som de är.",
@@ -4259,6 +4260,49 @@
         "likeRequired": "Ange modellen den beter sig som",
         "customRequired": "Anpassat läge kräver fält för minst en nivå",
         "saveFailed": "Det gick inte att spara resonemangsinställningarna"
+      },
+      "litellm": {
+        "loadModels": "Läs in modeller",
+        "refreshModels": "Uppdatera modeller",
+        "found": "{count} modeller hittades",
+        "search": "Sök modeller…",
+        "selectAll": "Markera alla ({count})",
+        "add": "Lägg till {count}",
+        "badgeNew": "Ny",
+        "notOnProxy": "Finns inte i LiteLLM",
+        "remove": "Ta bort",
+        "keep": "Behåll",
+        "removeAllMissing": "Ta bort alla {count} som saknas",
+        "noPrice": "inget pris",
+        "defaultContext": "{tokens} kontext (standard)",
+        "context": "{tokens} kontext",
+        "pricePerMillion": "${input} / ${output} per 1M",
+        "vision": "vision",
+        "effort": "ansträngning",
+        "idsOnly": "Proxyn returnerade inga modelluppgifter. Modeller läggs till utan pris och kontextfönster.",
+        "empty": "Proxyn listar inga chattmodeller för den här nyckeln.",
+        "defaultKept": "Det här är en standardmodell. Välj en annan standardmodell innan du tar bort den.",
+        "keptDefaults": "Togs inte bort eftersom de är standardmodeller: {models}",
+        "syncFailedAfterSave": "Leverantören sparades, men dess modeller synkroniserades inte med proxyn",
+        "loading": "Läser in modeller…",
+        "baseUrlHint": "Adressen till din LiteLLM-proxy. Modellerna läses från proxyn.",
+        "autoSync": {
+          "sync": "Synkronisera automatiskt (varje timme)",
+          "add": "Lägg till nya modeller automatiskt",
+          "prune": "Ta bort modeller som har lämnat proxyn",
+          "lastSynced": "Senast synkroniserad {when} · {count} modeller på proxyn",
+          "added": "{count} tillagda",
+          "removed": "{count} borttagna",
+          "lastFailed": "Senaste synkroniseringen misslyckades {when}: {reason}",
+          "defaultMissing": "Standardmodellen \"{model}\" finns inte längre på proxyn. Välj en annan standardmodell.",
+          "neverSynced": "Inte synkroniserad ännu",
+          "reasons": {
+            "unauthorized": "proxyn avvisade nyckeln",
+            "unreachable": "proxyn kunde inte nås",
+            "bad_response": "proxyn returnerade något oväntat",
+            "sync_failed": "ett oväntat fel inträffade"
+          }
+        }
       },
       "groupDefaults": {
         "title": "Standardmodeller för grupper",
@@ -5257,7 +5301,10 @@
       "hint": "Mejlar administratörerna när den här anslutningen går ner. Aviseringar i appen är alltid på.",
       "orgOffNote": "Organisationens varnings-e-post är av (Inställningar → SMTP). Slå på den för att styra detta per anslutning.",
       "saveFailed": "Det gick inte att spara inställningen."
-    }
+    },
+    "stopFailed": "Det gick inte att stoppa indexeringen",
+    "indexingProgressKept": "{n} redan lästa objekt sparas – nästa omindexering fortsätter därifrån.",
+    "indexingUnitsReused": "{n} återanvända från föregående försök"
   },
   "share": {
     "shareDashboard": "Dela instrumentpanel",
@@ -5493,7 +5540,13 @@
       "provider_manager_admin_only": "Bara en administratör kan göra det hos den här leverantören.",
       "provider_manager_not_member": "Bara en medlem i den här organisationen kan ansvara för en leverantör.",
       "provider_key_required_for_new_destination": "Ange API-nyckeln igen när du ändrar vart den här leverantören ansluter.",
-      "provider_host_identity_admin_only": "Den här leverantören loggar in med serverns egen molnidentitet. Bara en administratör kan ändra vart den ansluter eller byta till den inloggningen."
+      "provider_host_identity_admin_only": "Den här leverantören loggar in med serverns egen molnidentitet. Bara en administratör kan ändra vart den ansluter eller byta till den inloggningen.",
+      "litellm_unauthorized": "LiteLLM-proxyn avvisade API-nyckeln.",
+      "litellm_unreachable": "Det gick inte att nå LiteLLM-proxyn. Kontrollera bas-URL:en.",
+      "litellm_bad_response": "Den här adressen svarade inte som en LiteLLM-proxy.",
+      "litellm_model_still_on_proxy": "Här kan bara modeller som inte längre finns på proxyn tas bort.",
+      "litellm_not_a_litellm_provider": "Det här är inte en LiteLLM-leverantör.",
+      "litellm_sync_failed": "Den automatiska synkroniseringen misslyckades oväntat."
     },
     "data_source.in_use": "Agenten \"{agent}\" används fortfarande ({reference}) och kan därför inte tas bort. Inget har tagits bort.",
     "memory.disabled": "Användarminnet är avstängt i den här organisationen.",
@@ -5564,6 +5617,7 @@
     "access_request.already_decided": "Den här begäran har redan besvarats.",
     "frame_ancestors.invalid": "De här webbplatsadresserna är inte giltiga: {origins}. Använd en https-adress utan sökväg, till exempel https://portal.example.com.",
     "frame_ancestors.too_many": "Du kan lägga till högst {max} webbplatser.",
+    "connection.protected_test_saved_settings": "Den här anslutningen har aktiva åtkomstregler, så anslutningstestet använder de sparade inställningarna. Spara ändringarna och testa igen.",
     "connection.query_not_found": "Frågan finns inte på den här anslutningen.",
     "connection.query_finished": "Frågan är redan avslutad ({status}).",
     "connection.query_not_killable": "Frågan kan inte stoppas från BOW: klienten har en egen tidsgräns.",

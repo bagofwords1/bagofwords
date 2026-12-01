@@ -1,6 +1,7 @@
 from app.data_sources.clients.progress import discovery_progress, discovery_items, discovery_phase, IndexingCancelled
 from app.data_sources.clients.base import DataSourceClient
 
+import decimal
 import logging
 
 import pandas as pd
@@ -75,18 +76,17 @@ class VerticaClient(DataSourceClient):
 
     def _frame(self, sql: str) -> pd.DataFrame:
         """Run `sql` once on a connection of this client's own and return
-        the result as vDataFrame.to_pandas built it: the driver's rows, the
-        cursor's column names, every row, and an empty result as an empty
-        frame."""
+        the result as it always came back: every row under the cursor's
+        column names, NUMERIC values as floats (the driver hands them over
+        as Decimal, which pandas arithmetic and charts do not take), and a
+        result with no rows as a frame that still has its columns."""
         with self.connect() as conn:
             cursor = conn.cursor()
             cursor.execute(sql)
             rows = cursor.fetchall()
             columns = [column[0] for column in (cursor.description or [])]
-        df = pd.DataFrame(rows)
-        if not df.empty:
-            df.columns = columns
-        return df
+        data = [[float(v) if isinstance(v, decimal.Decimal) else v for v in row] for row in rows]
+        return pd.DataFrame(data, columns=columns)
 
     def execute_query(self, sql: str) -> pd.DataFrame:
         """Execute SQL statement and return the result as a DataFrame.

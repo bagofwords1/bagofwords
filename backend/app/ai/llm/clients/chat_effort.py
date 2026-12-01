@@ -16,13 +16,12 @@ import logging
 from typing import Any, Optional, Sequence
 
 from app.ai.llm.reasoning import (
-    chat_completions_efforts,
+    chat_efforts_for_client,
     clamp_effort,
     client_mode,
     client_reasons,
-    efforts_for_client,
-    lightest_effort,
     merge_raw_params,
+    off_effort_for_client,
     raw_params_for,
     selected_effort,
 )
@@ -39,12 +38,12 @@ def apply_chat_reasoning(client, model_id: str, request_kwargs: dict[str, Any], 
     """
     if not client_reasons(client, model_id):
         return None
-    efforts = chat_completions_efforts(efforts_for_client(client, model_id))
+    efforts = chat_efforts_for_client(client, model_id)
     requested = selected_effort(thinking)
     effort = clamp_effort(requested, efforts)
     if requested == "off" and client_mode(client) in ("auto", "like"):
         # Explicit off uses the lightest supported effort; unset inherits.
-        effort = lightest_effort(efforts)
+        effort = off_effort_for_client(client, model_id, efforts)
     if effort and client_mode(client) != "custom":
         request_kwargs["reasoning_effort"] = effort
     request_kwargs.pop("temperature", None)

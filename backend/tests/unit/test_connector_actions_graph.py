@@ -138,8 +138,11 @@ def test_teams_post_without_scope_is_refused(fake):
 def test_every_action_declares_an_effect_and_a_scope(cls):
     assert cls.actions
     for a in cls.actions:
-        assert a.effect in EFFECTS and a.effect != "read"
+        assert a.effect in EFFECTS
         assert a.required_scopes, a.name
+        # Every built-in action needs a permission beyond the connector's own
+        # sign-in, so none starts on: turning it on is what asks for it.
+        assert a.defaults()[0] is False, a.name
         assert a.input_schema.get("type") == "object"
         assert isinstance(a.preview({}), str)
 

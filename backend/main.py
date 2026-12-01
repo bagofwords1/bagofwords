@@ -698,6 +698,13 @@ async def startup_event():
             logger.info("Scheduled job: purge_expired_files (file retention) @ 03:45 daily")
         except Exception as e:
             logger.error(f"Failed to schedule file retention job: {e}")
+        # LiteLLM providers with automatic sync on (off by default).
+        try:
+            from app.services.litellm_sync_service import register_auto_sync_job
+            register_auto_sync_job(scheduler)
+            logger.info("Scheduled job: litellm_auto_sync (LiteLLM providers) hourly")
+        except Exception as e:
+            logger.error(f"Failed to schedule LiteLLM automatic sync: {e}")
         # Report and artifact retention (off by default), then the retry of
         # file bytes a delete could not remove yet.
         try:

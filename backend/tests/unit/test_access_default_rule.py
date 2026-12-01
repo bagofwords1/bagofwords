@@ -268,3 +268,26 @@ def test_fabric_validator_reads_each_schema_once_and_reports_every_table():
     assert set(problems) == {"dbo.costs", "dbo.missing"}
     with pytest.raises(ValueError):
         client.validate_company_policy(expanded)
+
+
+def test_duckdb_validator_reports_every_table_for_flat_connectors():
+    """DuckDB and QVD connections name tables without a schema, like SQLite."""
+    import duckdb
+
+    from app.data_sources.clients._protected_duckdb import ProtectedDuckDB
+
+    con = duckdb.connect()
+    con.execute("CREATE TABLE grants(employee VARCHAR, company INTEGER)")
+    con.execute("CREATE TABLE sales(company_id INTEGER, amount INTEGER)")
+    con.execute("CREATE TABLE costs(company_id DOUBLE, amount INTEGER)")
+    con.execute("CREATE TABLE countries(code VARCHAR)")
+    relations = ["grants", "sales", "costs", "countries"]
+    catalog = {"grants": ("employee", "company"), "sales": ("company_id", "amount"),
+               "costs": ("company_id", "amount"), "countries": ("code",), "gone": ("company_id",)}
+    expanded = expand_policy(policy(without_column="all_rows"), catalog, fold=True, qualified=False).policy
+    problems = {}
+    schemas = ProtectedDuckDB._policy_catalog(con, relations, expanded, problems=problems)
+    assert set(problems) == {"costs", "gone"}
+    assert {"sales", "countries", "grants"} <= set(schemas)
+    with pytest.raises(PolicyMappingError):
+        ProtectedDuckDB._policy_catalog(con, relations, expanded)

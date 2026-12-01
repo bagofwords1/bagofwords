@@ -2,6 +2,7 @@
 import logging
 from typing import Optional, Sequence, Tuple
 
+from app.utils.llm_provider_types import LITELLM_PROVIDER_TYPE, OPENAI_COMPATIBLE_PROVIDER_TYPES
 from app.utils.reasoning_effort import EFFORT_ORDER, USER_EFFORTS, normalize_effort  # noqa: F401 (re-exported)
 
 logger = logging.getLogger(__name__)
@@ -201,14 +202,46 @@ def reasoning_params(config: Optional[dict]) -> dict:
     return {k: v for k, v in params.items() if k in (*USER_EFFORTS, "off") and isinstance(v, dict) and v}
 
 
-def _efforts(model_id: Optional[str], mode: str, like_id: Optional[str], params: dict) -> Optional[Tuple[str, ...]]:
+def litellm_meta(config: Optional[dict]) -> dict:
+    """What a LiteLLM proxy reported about a model (``LLMModel.config["litellm"]``)."""
+    meta = config.get("litellm") if isinstance(config, dict) else None
+    return meta if isinstance(meta, dict) else {}
+
+
+def _underlying_model(meta: Optional[dict]) -> Optional[str]:
+    underlying = (meta or {}).get("underlying_model")
+    return underlying if isinstance(underlying, str) and underlying.strip() else None
+
+
+def capability_model_id(model_id: Optional[str], config: Optional[dict]) -> Optional[str]:
+    """The model whose capabilities apply: the admin's "behaves like" model,
+    else the model a LiteLLM alias fronts, else the model id itself."""
+    cfg = config if isinstance(config, dict) else {}
+    like_id = cfg.get("reasoning_model_id")
+    if reasoning_mode(cfg) == "like" and isinstance(like_id, str) and like_id:
+        return like_id
+    return _underlying_model(litellm_meta(cfg)) or model_id
+
+
+def _reported_efforts(meta: dict) -> Optional[Tuple[str, ...]]:
+    listed = meta.get("supported_reasoning_efforts")
+    listed = tuple(e for e in EFFORT_ORDER if e in listed) if isinstance(listed, (list, tuple)) else ()
+    if listed:
+        return listed
+    return _GENERIC if meta.get("supports_reasoning") is True else None
+
+
+def _efforts(model_id: Optional[str], mode: str, like_id: Optional[str], params: dict,
+             meta: Optional[dict] = None) -> Optional[Tuple[str, ...]]:
     if mode == "off":
         return ()
     if mode == "custom":
         return tuple(e for e in EFFORT_ORDER if e in params)
     if mode == "generic":
         return _GENERIC
-    native = native_efforts((like_id if mode == "like" else None) or model_id)
+    native = native_efforts((like_id if mode == "like" else None) or _underlying_model(meta) or model_id)
+    if native is None and mode == "auto" and meta:
+        native = _reported_efforts(meta)
     if native is None and params:
         # Unknown model, but the admin wrote raw fields: those levels exist.
         return tuple(e for e in EFFORT_ORDER if e in params)
@@ -218,7 +251,7 @@ def _efforts(model_id: Optional[str], mode: str, like_id: Optional[str], params:
 def model_efforts(model_id: Optional[str], config: Optional[dict] = None) -> Tuple[str, ...]:
     """Efforts to offer for a configured model (``config`` = ``LLMModel.config``)."""
     cfg = config if isinstance(config, dict) else {}
-    return _efforts(model_id, reasoning_mode(cfg), cfg.get("reasoning_model_id"), reasoning_params(cfg)) or ()
+    return _efforts(model_id, reasoning_mode(cfg), cfg.get("reasoning_model_id"), reasoning_params(cfg), litellm_meta(cfg)) or ()
 
 
 def clamp_effort(effort: Optional[str], efforts: Optional[Sequence[str]]) -> Optional[str]:
@@ -278,10 +311,35 @@ def uses_thinking_budget(model_id: Optional[str]) -> bool:
     return key.startswith(_BUDGET_PREFIXES)
 
 
-def reasoning_info(model_id: Optional[str], config: Optional[dict] = None) -> dict:
+OPENAI_WIRE_PROVIDER_TYPES = ("openai", *OPENAI_COMPATIBLE_PROVIDER_TYPES)
+
+
+def _openai_wire_reasons(mode: str, like_id: Optional[str], model_id: Optional[str]) -> bool:
+    if mode == "off":
+        return False
+    if mode in ("generic", "custom"):
+        return True
+    return is_openai_reasoning_model((like_id if mode == "like" else None) or model_id)
+
+
+def wire_sends_effort(provider_type: Optional[str], model_id: Optional[str], config: Optional[dict]) -> bool:
+    """Whether the provider's client puts reasoning parameters on the request for this model."""
+    ptype = (provider_type or "").strip().lower()
+    if ptype not in OPENAI_WIRE_PROVIDER_TYPES:
+        return True
+    cfg = config if isinstance(config, dict) else {}
+    if ptype == LITELLM_PROVIDER_TYPE:
+        return reasoning_mode(cfg) != "off"
+    return _openai_wire_reasons(reasoning_mode(cfg), cfg.get("reasoning_model_id"), model_id)
+
+
+def reasoning_info(model_id: Optional[str], config: Optional[dict] = None, provider_type: Optional[str] = None) -> dict:
     """What the model picker and admin card need about a model's reasoning."""
     cfg = config if isinstance(config, dict) else {}
     efforts = model_efforts(model_id, cfg)
+    wire_limited = bool(efforts) and not wire_sends_effort(provider_type, model_id, cfg)
+    if wire_limited:
+        efforts = ()
     try:
         default = normalize_effort(cfg.get("reasoning_effort"))
     except ValueError:
@@ -294,6 +352,7 @@ def reasoning_info(model_id: Optional[str], config: Optional[dict] = None) -> di
         "levels": {lvl: clamp_effort(lvl, efforts) for lvl in USER_EFFORTS} if efforts else {},
         "default": default,
         "params": reasoning_params(cfg),
+        "wire_limited": wire_limited,
     }
 
 
@@ -314,10 +373,19 @@ def _client_cfg(client) -> Tuple[str, Optional[str], dict]:
     return mode, like_id, params
 
 
+def is_litellm_client(client) -> bool:
+    return getattr(client, "wire", None) == LITELLM_PROVIDER_TYPE
+
+
+def _client_meta(client) -> dict:
+    meta = getattr(client, "litellm_meta", None) if is_litellm_client(client) else None
+    return meta if isinstance(meta, dict) else {}
+
+
 def efforts_for_client(client, model_id: Optional[str]) -> Optional[Tuple[str, ...]]:
     """Accepted efforts for a client's model; None when unknown (pass through)."""
     mode, like_id, params = _client_cfg(client)
-    return _efforts(model_id, mode, like_id, params)
+    return _efforts(model_id, mode, like_id, params, _client_meta(client))
 
 
 def client_mode(client) -> str:
@@ -326,17 +394,16 @@ def client_mode(client) -> str:
 
 def capability_model(client, model_id: Optional[str]) -> Optional[str]:
     mode, like_id, _ = _client_cfg(client)
-    return (like_id if mode == "like" else None) or model_id
+    return (like_id if mode == "like" else None) or _underlying_model(_client_meta(client)) or model_id
 
 
 def client_reasons(client, model_id: Optional[str]) -> bool:
     """Whether an OpenAI-shaped client should send reasoning params for this model."""
-    mode, like_id, params = _client_cfg(client)
-    if mode == "off":
-        return False
-    if mode in ("generic", "custom"):
-        return True
-    return is_openai_reasoning_model((like_id if mode == "like" else None) or model_id)
+    mode, like_id, _ = _client_cfg(client)
+    if is_litellm_client(client):
+        # LiteLLM translates reasoning_effort for every family it fronts.
+        return mode != "off" and (mode in ("generic", "custom") or bool(efforts_for_client(client, model_id)))
+    return _openai_wire_reasons(mode, like_id, model_id)
 
 
 def raw_params_for(client, requested: Optional[str], sent: Optional[str]) -> dict:
@@ -416,3 +483,39 @@ def claude_off_params(model_id: Optional[str]) -> dict:
         # Disabled is accepted only at high or below; override any higher default.
         fields["output_config"] = {"effort": "low"}
     return fields
+
+
+def _is_claude_family(model_id: Optional[str]) -> bool:
+    return "claude-" in _capability_key(model_id)
+
+
+def litellm_off_effort(capability_id: Optional[str], efforts: Sequence[str]) -> Optional[str]:
+    """What reasoning "off" sends through a LiteLLM proxy.
+
+    LiteLLM turns "none" into no thinking setting at all, which leaves a Claude
+    model that cannot stop thinking at its default effort, so those get their
+    lightest level. An unknown family gets "none" only when the proxy lists it.
+    """
+    efforts = efforts or ()
+    known = native_efforts(capability_id)
+    if known and _is_claude_family(capability_id):
+        if (claude_off_params(capability_id).get("thinking") or {}).get("type") == "disabled":
+            return "none"
+        return next((e for e in EFFORT_ORDER if e in efforts and e != "none"), None)
+    if "none" in efforts:
+        return "none"
+    return lightest_effort(efforts) if known else None
+
+
+def off_effort_for_client(client, model_id: Optional[str], efforts: Optional[Sequence[str]]) -> Optional[str]:
+    if is_litellm_client(client):
+        return litellm_off_effort(capability_model(client, model_id), efforts or ())
+    return lightest_effort(efforts)
+
+
+def chat_efforts_for_client(client, model_id: Optional[str]) -> Optional[Tuple[str, ...]]:
+    """Efforts a Chat Completions request may carry. LiteLLM maps "max" itself for Claude."""
+    efforts = efforts_for_client(client, model_id)
+    if is_litellm_client(client) and _is_claude_family(capability_model(client, model_id)):
+        return efforts
+    return chat_completions_efforts(efforts)

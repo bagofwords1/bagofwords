@@ -7,6 +7,8 @@ import os
 import uuid
 from typing import AsyncGenerator, AsyncIterator, Any, Optional
 
+from urllib.parse import parse_qsl, urlsplit, urlunsplit
+
 import httpx
 from openai import AsyncOpenAI, DefaultAsyncHttpxClient, DefaultHttpxClient, OpenAI
 
@@ -32,6 +34,32 @@ from app.ai.llm.types import (
     UsageEvent,
 )
 
+
+
+def split_base_url_query(base_url: str) -> tuple[str, Optional[dict[str, str]]]:
+    """Split a query string off an admin-entered base_url, for ``default_query``.
+
+    The SDK joins the route onto base_url as plain text, so a base_url that
+    carries a query (an Azure API Management gateway in front of Azure OpenAI
+    needs ``?api-version=``) came out as ``...?api-version=X/chat/completions``
+    and the gateway answered 404. Sending the parameters as the SDK's
+    ``default_query`` puts them on every request, after the route.
+    """
+    parts = urlsplit(base_url)
+    if not parts.query:
+        return base_url, None
+    pairs = parse_qsl(parts.query, keep_blank_values=True)
+    query = dict(pairs)
+    if len(query) < len(pairs):
+        # The SDK serializes a list-valued parameter as key[]=a&key[]=b, so a
+        # repeated key can't be sent back as it was written; dropping all but
+        # one value would change the request silently.
+        repeated = sorted({key for key, _ in pairs if sum(k == key for k, _ in pairs) > 1})
+        raise ValueError(
+            f"The base URL repeats the query parameter {', '.join(repeated)}; "
+            "each parameter can appear only once."
+        )
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, "", "")), query or None
 
 
 def pinned_openai_http_clients(http_kwargs: dict[str, Any], sync_hooks=None, async_hooks=None):
@@ -119,12 +147,13 @@ class OpenAi(LLMClient):
         sync_hooks = httpx_identity_hooks(identity_headers, is_async=False)
         async_hooks = httpx_identity_hooks(identity_headers, is_async=True)
 
+        base_url, default_query = split_base_url_query(base_url)
         kwargs: dict[str, Any] = {"api_key": api_key, "base_url": base_url}
         if default_headers:
             kwargs["default_headers"] = default_headers
-        async_kwargs: dict[str, Any] = {"api_key": api_key, "base_url": base_url}
-        if default_headers:
-            async_kwargs["default_headers"] = default_headers
+        if default_query:
+            kwargs["default_query"] = default_query
+        async_kwargs = dict(kwargs)
         if pin_egress:
             # Admin-configured base_url: every request is validated and pinned
             # to the checked address (app.core.egress) — closes DNS rebinding.

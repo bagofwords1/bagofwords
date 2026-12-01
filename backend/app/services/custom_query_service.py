@@ -185,6 +185,19 @@ def is_accelerable_type(conn_type) -> bool:
 
 
 _UNCHECKED: dict = {}
+# How long a failed client lookup is remembered before it is tried again.
+_UNRESOLVED_RETRY_SECONDS = 60.0
+_monotonic = time.monotonic
+_NOT_ASKED = object()
+
+
+class _UnresolvedUntil:
+    """A failed client lookup in `_UNCHECKED`, and when to try it again."""
+
+    __slots__ = ("retry_at",)
+
+    def __init__(self, retry_at: float):
+        self.retry_at = retry_at
 
 
 def _is_unchecked(kind: str) -> bool:
@@ -196,22 +209,31 @@ def _is_unchecked(kind: str) -> bool:
 
 def _unchecked_reason(kind: str) -> Optional[str]:
     """"unknown" when the query checks do not know a connection type's
-    client, "unresolved" when that client cannot be resolved (kept for the
-    life of the process, so it stays refused; logged once per type), else
-    None."""
-    if kind not in _UNCHECKED:
+    client, "unresolved" when that client cannot be resolved, else None.
+
+    An answer is kept for the life of the process. A failed lookup is kept
+    only for `_UNRESOLVED_RETRY_SECONDS`: the type stays refused meanwhile
+    (and is logged once per try), then the lookup runs again, so a passing
+    failure does not turn custom tables off until the next restart."""
+    cached = _UNCHECKED.get(kind, _NOT_ASKED)
+    if isinstance(cached, _UnresolvedUntil):
+        if _monotonic() < cached.retry_at:
+            return "unresolved"
+        cached = _NOT_ASKED
+    if cached is _NOT_ASKED:
         try:
             from app.ai.code_execution.client_profiles import classify_type
             from app.schemas.data_source_registry import REGISTRY, resolve_client_class
 
             key = next((k for k in REGISTRY if k.lower() == kind), None)
             cls = resolve_client_class(key) if key else None
-            _UNCHECKED[kind] = "unknown" if cls is not None and classify_type(cls) == "unknown" else None
+            cached = "unknown" if cls is not None and classify_type(cls) == "unknown" else None
         except Exception as e:
-            # Kept in _UNCHECKED, so this runs (and logs) once per type.
-            _UNCHECKED[kind] = "unresolved"
+            _UNCHECKED[kind] = _UnresolvedUntil(_monotonic() + _UNRESOLVED_RETRY_SECONDS)
             logger.warning("custom_query.client_not_resolved error=%s", type(e).__name__)
-    return _UNCHECKED[kind]
+            return "unresolved"
+        _UNCHECKED[kind] = cached
+    return cached
 
 _NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,62}$")
 

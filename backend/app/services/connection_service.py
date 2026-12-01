@@ -1735,10 +1735,14 @@ class ConnectionService:
 
         t0 = _time.perf_counter()
         try:
+            # A probe needs the connection, never rows: on a protected
+            # connection this tests the saved destination and credentials
+            # (overrides are still refused in construct_client).
             client = await self.construct_client(
                 db, connection, current_user,
                 config_overrides=config_overrides,
                 credential_overrides=credential_overrides,
+                catalog_only=True,
             )
             from app.data_sources.query_tag import query_tag_defaults
             with query_tag_defaults(source="connection_test", connection_id=connection.id,
@@ -1997,7 +2001,7 @@ class ConnectionService:
 
         from app.services.connection_identity import supports_user_kerberos_sso, record_kerberos_verification
         try:
-            client = await self.construct_client(db, connection, current_user)
+            client = await self.construct_client(db, connection, current_user, catalog_only=True)
             connection_status = await client.atest_connection()
             connection_status = self._safe_status(connection_status, self._error_secrets(connection))
             success = bool(connection_status.get("success")) if isinstance(connection_status, dict) else bool(connection_status)
@@ -2443,12 +2447,19 @@ class ConnectionService:
 
     async def refresh_schema(self, db: AsyncSession, connection: Connection, current_user: User = None,
                              progress_callback=None, introspection: str = "full",
-                             keep_fresh_tables: bool = True, diagnostics_hook=None, defer_file_conversion=False) -> List[ConnectionTable]:
+                             keep_fresh_tables: bool = True, diagnostics_hook=None, defer_file_conversion=False,
+                             unit_sink=None, before_publish=None) -> List[ConnectionTable]:
         """Publish a complete connection catalog and all linked agents atomically.
 
         Discovery does no catalog writes. Reconciliation and agent sync only
         flush; this method owns the single commit. Failure/cancellation rolls
         back even when the caller catches the exception and later commits.
+
+        `unit_sink` (services/indexing_units.py) is handed to clients that read
+        in units, so a tracked run's progress survives an interruption.
+        `before_publish`, if given, is awaited right before the commit and may
+        raise to abandon the publish — the indexing runner uses it to re-check
+        that the run was not stopped from another worker.
         """
         self.last_synced_domains = 0
         self._catalog_discovery_complete = False
@@ -2470,6 +2481,7 @@ class ConnectionService:
                 tables = await self._refresh_schema(
                     db, connection, current_user, progress_callback, introspection,
                     keep_fresh_tables, diagnostics_hook, **({"defer_file_conversion": True} if defer_file_conversion else {}),
+                    **({"unit_sink": unit_sink} if unit_sink is not None else {}),
                 )
             if self._catalog_discovery_complete:
                 from app.models.data_source import DataSource
@@ -2495,6 +2507,8 @@ class ConnectionService:
                     self.last_synced_domains += 1
                 if progress_callback:
                     progress_callback("saving", None, None, None)
+                if before_publish is not None:
+                    await before_publish()
                 await db.commit()
                 published = True
         except BaseException:
@@ -2529,6 +2543,7 @@ class ConnectionService:
         keep_fresh_tables: bool = True,
         diagnostics_hook=None,
         defer_file_conversion=False,
+        unit_sink=None,
     ) -> List[ConnectionTable]:
         """Refresh schema and update ConnectionTable records.
 
@@ -2650,7 +2665,10 @@ class ConnectionService:
                     )
                     index_user = None
 
-            client = await self.construct_client(db, connection, index_user)
+            # Schema discovery reads the catalog only. A protected connection's
+            # shared catalog is read with the organization's credentials and no
+            # viewer; per-viewer column rules apply when the catalog is read.
+            client = await self.construct_client(db, connection, index_user, catalog_only=True)
             if defer_file_conversion:
                 client.defer_file_conversion = True
 
@@ -2706,6 +2724,8 @@ class ConnectionService:
             section_sink = await self._open_fulltext_sink(db, client, connection_id_str)
             if section_sink is not None:
                 _extra["section_sink"] = section_sink
+            if unit_sink is not None and _accepts_kwarg(client.aget_schemas, "unit_sink"):
+                _extra["unit_sink"] = unit_sink
             # This session already read the catalog, so on Postgres it sits
             # idle inside a transaction for as long as discovery takes. The
             # server drops such a session after its idle-in-transaction limit
@@ -3123,9 +3143,15 @@ class ConnectionService:
         current_user: User = None,
         config_overrides: dict = None,
         credential_overrides: dict = None,
-        *, policy_preview=None,
+        *, policy_preview=None, catalog_only: bool = False,
     ):
-        """Construct a database client for this connection."""
+        """Construct a database client for this connection.
+
+        ``catalog_only`` is for server paths that need connectivity and the
+        catalog, never rows (connection tests, schema refresh, cache warm). On a
+        connection with live access rules it binds a catalog reader on the saved
+        organization credentials instead of a viewer; elsewhere it is a no-op.
+        """
         logger.info(f"construct_client: Building client for connection {connection.id} (type={connection.type})")
         ClientClass = resolve_client_class(connection.type)
         logger.info(f"construct_client: Resolved ClientClass={ClientClass.__name__}")
@@ -3185,8 +3211,10 @@ class ConnectionService:
         await acheck_connection_params(connection.type, params)
         from app.data_sources.clients._duckdb_lockdown import bind_organization
         client = bind_organization(ClientClass(**allowed), getattr(connection, "organization_id", None))
-        from app.services.fabric_company_policy import bind_company_reader
-        if policy_preview is None:
+        from app.services.fabric_company_policy import bind_catalog_reader, bind_company_reader
+        if catalog_only and policy_preview is None:
+            bind_catalog_reader(connection, client)
+        elif policy_preview is None:
             await bind_company_reader(db, connection, client, current_user)
         else:
             # Only the privileged draft-preview service supplies this server-resolved tuple.
@@ -3602,7 +3630,7 @@ class ConnectionService:
         switched off and marked stale rather than deleted (agents' settings
         and history keep pointing at it). No network. Returns True on change.
         """
-        from app.data_sources.clients.connector_actions import EFFECT_DEFAULTS, actions_for_type
+        from app.data_sources.clients.connector_actions import actions_for_type
 
         actions = actions_for_type(connection.type)
         if not actions:
@@ -3616,7 +3644,7 @@ class ConnectionService:
             spec = action.to_tool()
             row = existing.pop(action.name, None)
             if row is None:
-                enabled, policy = EFFECT_DEFAULTS[action.effect]
+                enabled, policy = action.defaults()
                 insert = _dialect_insert(db)
                 await db.execute(insert(ConnectionTool).values(
                     id=str(uuid.uuid4()), connection_id=str(connection.id), name=action.name,

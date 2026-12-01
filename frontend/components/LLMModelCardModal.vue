@@ -234,6 +234,7 @@
 </template>
 
 <script setup lang="ts">
+import { OPENAI_COMPATIBLE_PROVIDER_TYPES } from '~/utils/llmProviderTypes'
 // Minimal per-model settings card. Every control is a local draft — Save
 // applies all changes (each field maps to its own endpoint), Cancel/X
 // discards them.
@@ -278,7 +279,7 @@ const isDecision = computed(() => props.model?.model_kind === 'decision');
 const deleteBlocked = computed(() => !!props.model && (props.model.is_default || props.model.is_small_default));
 
 // Mirrors EDITABLE_MODEL_ID_PROVIDER_TYPES in backend/app/models/llm_provider.py.
-const EDITABLE_MODEL_ID_PROVIDER_TYPES = ['azure', 'custom', 'bedrock', 'vertex'];
+const EDITABLE_MODEL_ID_PROVIDER_TYPES = ['azure', 'bedrock', 'vertex', ...OPENAI_COMPATIBLE_PROVIDER_TYPES];
 const canEditModelId = computed(() =>
     !!props.model?.is_custom
     && EDITABLE_MODEL_ID_PROVIDER_TYPES.includes(props.model?.provider?.provider_type)

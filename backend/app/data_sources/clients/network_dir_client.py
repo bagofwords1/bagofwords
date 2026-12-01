@@ -607,7 +607,7 @@ class NetworkDirClient(DataSourceClient):
                     f"File {file_id} is {path.stat().st_size / 1024 / 1024:.1f} MB, "
                     f"exceeds the {self.max_file_bytes / 1024 / 1024:.0f} MB limit."
                 )
-            text = extract_document_text(str(path), path.name)
+            text = extract_document_text(str(path), path.name, page_marks=True)  # [page N]: citable pages
             # Fall back to raw bytes when extraction yielded nothing OR only a
             # stray glyph (scanned / image-based / CID-font PDF) so the caller
             # can render it to images for a vision model instead of a junk read.

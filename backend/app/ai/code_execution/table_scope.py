@@ -22,7 +22,11 @@ DuckDB names, quoted or not, with their ASCII letters lowered on both
 sides, as DuckDB compares them; other dialects' names case-insensitively. A table reference is set aside
 as a CTE only when a WITH entry holding a query has exactly the name as
 written (for Postgres, as Postgres folds it); any other spelling is
-checked as a table. No WITH entry may take the name of a disabled table:
+checked as a table. Inside its own body an entry's name is the table of
+that name, except in the recursive part of a WITH RECURSIVE entry and,
+on the engines that write no RECURSIVE (`_OWN_NAME_IS_RECURSIVE`), as a
+source of a later UNION ALL branch. No WITH entry may take the name of a
+disabled table:
 wherever an engine reads such a name as the table rather than the entry,
 the table would be read under it. Where an engine resolves an entry's body
 where the entry is used (ClickHouse, MySQL) or the dialect is not known,
@@ -104,6 +108,72 @@ _WITH_RESOLVED_WHERE_DEFINED = frozenset({
     "postgres", "redshift", "tsql", "fabric", "snowflake", "bigquery", "duckdb", "sqlite", "oracle",
     "trino", "presto", "athena", "spark", "databricks", "teradata", "druid",
 })
+
+# Engines that have no RECURSIVE keyword, or make it optional, and read a
+# WITH entry's own name inside its body as the entry itself (a recursive
+# reference), never as the table of that name:
+#   * SQL Server (T-SQL has no such keyword): "Any reference to
+#     expression_name in the query uses the common table expression and not
+#     the base object", and a query definition that references the entry is
+#     a recursive member, joined with UNION ALL (T-SQL reference, WITH
+#     common_table_expression). Measured on SQL Server 2019
+#     (tests/integrations/test_sql_guard_dialects_live.py): with a table of
+#     the same name in place, the name in a later UNION ALL branch reads the
+#     entry, and anywhere else in the body it is still the entry or the
+#     statement is an error, never a read of the table. Not Fabric: its
+#     warehouse lists recursive queries as not supported (T-SQL surface
+#     area, Limitations), so the form keeps being checked as a table there.
+#   * Oracle (no keyword): an entry that "refers to its own query_name in
+#     the subquery that defines it" is recursive; the anchor comes first and
+#     the recursive member is joined to it with UNION ALL (SQL Language
+#     Reference, subquery_factoring_clause). From the reference, not
+#     measured.
+#   * Snowflake (keyword optional): "CTEs can be recursive whether or not
+#     RECURSIVE was specified", and only the recursive clause, after UNION
+#     ALL, can reference the entry (SQL reference, WITH). From the
+#     reference, not measured.
+#   * SQLite (keyword optional): measured on the engine
+#     (tests/unit/test_table_scope_guard.py), after UNION as after UNION ALL.
+# The value: whether the recursive branch must be joined with UNION ALL
+# (False: a plain UNION joins one too).
+#
+# Table scope takes that reading in one place only, the narrowest these
+# engines share (`_names_itself_recursively`): the bare name standing as a
+# source, in FROM or JOIN, of a branch after the first of the UNION that is
+# the entry's whole body. Everywhere else in the body the name is still
+# checked as a table, though these engines read the entry or refuse the
+# statement there. So is a name the text does not show to be bare
+# (`_written_bare`): after a dot it is a qualified name and after SQL
+# Server's temporary-table mark a temporary table, both measured to be read
+# as a table by SQL Server, and sqlglot hands back the bare name for both.
+# An engine not listed needs RECURSIVE written (Postgres, MySQL, BigQuery,
+# DuckDB and the rest): without it, it reads the table.
+#
+# Keyed by engine, never by the dialect a text happens to be parsed with:
+# SQL Anywhere's and HANA's text is parsed as T-SQL
+# (`_NONPARSING_PARSE_DIALECTS`) and gets none of this.
+_OWN_NAME_IS_RECURSIVE = {"tsql": True, "oracle": True, "snowflake": True, "sqlite": False}
+
+# The one-row table of an engine sqlglot has a dialect for (the others:
+# `_NONPARSING_ONE_ROW_TABLES`): read under its bare, unquoted name it reads
+# no table of the selection. On MySQL and MariaDB that bare word is the
+# dummy table, not the table a schema may hold under that name (created in
+# backticks), measured on both. With a schema, quoted, or not shown by the
+# text to be bare (`_written_bare`: after a dot MariaDB was measured to read
+# the schema's table, and sqlglot drops the dot), the name is a table like
+# any other.
+#
+# Oracle is not listed, and its DUAL is a table like any other: a query on
+# it runs only when the selection enables a table of that name. Oracle
+# looks a bare name up in the login's own schema first, private synonyms
+# included, and only then among the public synonyms, where DUAL stands for
+# SYS.DUAL. A private synonym named DUAL can point at any table, and the
+# catalog the selection is made from lists tables and views, not synonyms,
+# so the spelling does not say which object is read. Known limit: the
+# common `SELECT ... FROM dual` is refused on Oracle, as it was before
+# this table existed; lifting that needs the object the name resolves to,
+# asked of the database.
+_ONE_ROW_TABLES = {"mysql": "dual"}
 
 
 def _qualify(name: Name, default_database: str | None) -> Name:
@@ -314,7 +384,7 @@ def _table_ref(table, dialect: str | None) -> Name:
     return tuple(parts)
 
 
-def _resolves_to_cte(table, dialect: str | None = None) -> bool:
+def _resolves_to_cte(table, dialect: str | None = None, engine: str | None = None) -> bool:
     """True when an unqualified table reference names a CTE where it
     stands: at least one WITH entry visible there has the name as written
     (`_same_name`), and every such entry holds a query. Anything else is
@@ -325,13 +395,15 @@ def _resolves_to_cte(table, dialect: str | None = None) -> bool:
 
     Which entries are visible where the reference stands is
     `_visible_with_entries` (inside an entry's own body, the entries
-    defined before it).
+    defined before it; with `engine`, also the entry itself where that
+    engine reads its name as a recursive reference).
     """
-    entries = _visible_with_entries(table, lambda ident: _same_name(ident, table.this, dialect), later=False)
+    entries = _visible_with_entries(table, lambda ident: _same_name(ident, table.this, dialect), later=False,
+                                    engine=engine)
     return bool(entries) and all(_holds_query(entry) for entry in entries)
 
 
-def _visible_with_entries(node, named, *, later: bool) -> list:
+def _visible_with_entries(node, named, *, later: bool, engine: str | None = None) -> list:
     """The WITH entries visible where `node` stands whose name (an
     Identifier) `named` accepts. Both readings of a name as a WITH entry
     use it: a table reference (`_resolves_to_cte`) and the set of a
@@ -343,7 +415,10 @@ def _visible_with_entries(node, named, *, later: bool) -> list:
         reads its name there as the table of that name (ClickHouse even in
         a WITH RECURSIVE entry). The one exception is the recursive part of
         a WITH RECURSIVE entry whose body is a UNION: inside the UNION's
-        operands after the first, the name is the entry.
+        operands after the first, the name is the entry. With `engine` (the
+        engine the statement is for, when it is one of
+        `_OWN_NAME_IS_RECURSIVE`), so it is without the keyword where
+        `_names_itself_recursively` says so.
       * Inside an entry's own body, the entries of that WITH defined before
         it are visible, and with `later` the ones after it too (ClickHouse
         reads them as the set of an IN).
@@ -366,6 +441,8 @@ def _visible_with_entries(node, named, *, later: bool) -> list:
                 visible = entries[:i] + (entries[i + 1:] if later else [])
                 if w.args.get("recursive") and _in_recursive_part(inside, path):
                     visible.append(inside)
+                elif engine in _OWN_NAME_IS_RECURSIVE and _names_itself_recursively(inside, node, engine):
+                    visible.append(inside)
             else:
                 visible = entries
             found += [c for c in visible if (ident := _cte_ident(c)) is not None and named(ident)]
@@ -385,6 +462,198 @@ def _in_recursive_part(entry, path: set[int]) -> bool:
             return True
         body = body.this
     return False
+
+
+def _names_itself_recursively(entry, node, engine: str) -> bool:
+    """Whether `node`, a table reference inside the body of the WITH entry
+    `entry`, stands where `engine` (one of `_OWN_NAME_IS_RECURSIVE`) reads
+    the entry's own name as the entry with no RECURSIVE keyword: the body
+    is a UNION, and the reference is a source (in FROM or JOIN) of the
+    SELECT that is one of its branches after the first, joined by UNION ALL
+    (by UNION too where the engine takes one). Not under a subquery of that
+    branch, not in an expression, not in a UNION nested in the body.
+
+    Both names must be shown bare by the text: the reference
+    (`_written_bare`) and the entry's own name in the WITH list
+    (`_entry_named_bare`). `_same_name` compares the two words only, and an
+    engine reads an entry named under another spelling as an entry of
+    another name, so the bare name in its body as the table."""
+    from sqlglot import exp
+
+    holder = node.parent
+    if not isinstance(holder, (exp.From, exp.Join)) or holder.this is not node:
+        return False
+    if not _entry_named_bare(entry):
+        return False
+    all_only = _OWN_NAME_IS_RECURSIVE[engine]
+    body = entry.this
+    while isinstance(body, exp.Union):
+        branch = body.expression
+        while isinstance(branch, (exp.Subquery, exp.Paren)) and not branch.alias:
+            branch = branch.this
+        if isinstance(branch, exp.Select) and holder.parent is branch:
+            return (body.args.get("distinct") is False or not all_only) and _written_bare(node)
+        body = body.this
+    return False
+
+
+# Where a parsed statement keeps the text it was parsed from (its meta).
+_SOURCE_TEXT = "table_scope_source_text"
+
+
+class _SourceText:
+    """The text statements were parsed from, to tell what stands around a
+    name in it. Tokenized on the first question only."""
+
+    def __init__(self, sql: str, dialect: str):
+        self._sql, self._dialect = sql, dialect
+        self._types: list[str] | None = None  # every token's type, by its name
+        self._starts: list[int] = []  # and where it starts
+        self._index: dict[int, int] = {}  # the token that starts at a place
+
+    def around(self, start: int) -> tuple[str | None, list[tuple[str, int]]] | None:
+        """What is written around the token that starts at `start`: the type
+        (by its name) of the token directly before it (None when it is the
+        first), and the type and start of each of the next three tokens
+        (fewer at the end of the text). None when no token starts there."""
+        if self._types is None:
+            from app.ai.code_execution.sql_parser import tokenize_guard_sql
+
+            tokens = list(tokenize_guard_sql(self._sql, self._dialect))
+            self._starts = [token.start for token in tokens]
+            self._index = {token.start: i for i, token in enumerate(tokens)}
+            self._types = [token.token_type.name for token in tokens]
+        i = self._index.get(start)
+        if i is None:
+            return None
+        after = list(zip(self._types[i + 1:i + 4], self._starts[i + 1:i + 4]))
+        return (self._types[i - 1] if i else None), after
+
+
+# The tokens a bare table name is written straight after: the ones measured
+# before every name the tests take for an entry's own name or a one-row
+# table (a join's other keywords stand before its JOIN). Anything else
+# before the name (a dot, a temporary-table mark, a bracket, another word)
+# is not listed, so the name is not taken for bare.
+_BEFORE_A_BARE_NAME = frozenset({"FROM", "JOIN", "COMMA"})
+# The same for a WITH entry's own name in the WITH list, measured before
+# every entry the tests take for recursive without the keyword: WITH for
+# the first entry, a comma for a later one.
+_BEFORE_AN_ENTRY_NAME = frozenset({"WITH", "COMMA"})
+# The tokens written straight after a bare reference (its name, or its plain
+# alias when it has one), besides the end of the text: the end of the
+# query's source list or of the query (a bracket, a semicolon), the next
+# source (a comma, a join by any of its first words), the join's condition,
+# and the query's own next clause or set operator. Anything else after it (a
+# hint, a sample, a partition, a point in time, a pivot, a row pattern, a
+# column list, a word sqlglot skips or reads as part of the query) is not
+# listed, so the name is not taken for bare.
+_AFTER_A_BARE_REFERENCE = frozenset({
+    "R_PAREN", "SEMICOLON",
+    "COMMA", "JOIN", "INNER", "LEFT", "RIGHT", "FULL", "CROSS", "NATURAL", "ON", "USING",
+    "WHERE", "GROUP_BY", "HAVING", "ORDER_BY", "LIMIT", "FETCH", "CONNECT_BY", "START_WITH",
+    "UNION", "EXCEPT", "INTERSECT",
+})
+
+# What sqlglot may have set on a bare name and on the nodes around it;
+# anything else set there (a temporary-table flag on the name, a hint, a
+# sample, a partition, a point in time, a pivot or joins on the reference, a
+# column list on its alias, whatever a later sqlglot adds) and the name is
+# not taken for bare.
+_BARE_NAME_ARGS = frozenset({"this", "quoted"})
+_BARE_REFERENCE_ARGS = frozenset({"this", "alias"})
+_PLAIN_ALIAS_ARGS = frozenset({"this"})
+
+
+def _only_sets(node, allowed: frozenset) -> bool:
+    """Whether every argument set on `node` (holding anything but None,
+    False or nothing) is one of `allowed`."""
+    return all(key in allowed for key, value in node.args.items() if value)
+
+
+def _plain_name(ident) -> bool:
+    """Whether `ident` is a name with nothing on it but the word and whether
+    it is quoted (`_BARE_NAME_ARGS`): no temporary-table flag."""
+    from sqlglot import exp
+
+    return isinstance(ident, exp.Identifier) and _only_sets(ident, _BARE_NAME_ARGS)
+
+
+def _written_around(ident) -> tuple[str | None, list[tuple[str, int]]] | None:
+    """What the text shows around the name `ident`, spaces and comments
+    aside (`_SourceText.around`), read from the tokens of the text (`_parsed`
+    leaves it on each statement). None when it cannot be told (no text on
+    the statement, no position on the name, no token there, text that does
+    not tokenize)."""
+    start = ident.meta.get("start")
+    source = ident.root().meta.get(_SOURCE_TEXT)
+    if not isinstance(start, int) or not isinstance(source, _SourceText):
+        return None
+    try:
+        return source.around(start)
+    except Exception:  # the tokenizer's failure: not told
+        return None
+
+
+def _written_bare(table) -> bool:
+    """Whether the text shows the name of the table reference `table` to be
+    bare: one word standing alone as a source, with nothing around it that
+    makes an engine read another object than the WITH entry or the one-row
+    table of that name. That is:
+
+    * it is written straight after FROM, JOIN or a comma
+      (`_BEFORE_A_BARE_NAME`), spaces and comments aside. sqlglot drops
+      leading dots and SQL Server's temporary-table marks and hands back
+      the same name as for the bare one, so this is read from the tokens of
+      the text (`_written_around`);
+    * sqlglot did not flag the name as a temporary table's (`_plain_name`);
+    * nothing follows it, or a plain alias. In what sqlglot read: the
+      reference carries its name and at most an alias
+      (`_BARE_REFERENCE_ARGS`), the alias one name and no column list
+      (`_PLAIN_ALIAS_ARGS`); sqlglot also reads as an alias what an engine
+      reads as part of the name (Oracle: a database link written after a
+      space), and then the alias is not a name. And in the text, since
+      sqlglot hangs some clauses written after a name on the query and
+      skips others: after the name, or after the alias written straight
+      after it (an AS between them or not), the text ends or goes on with
+      one of `_AFTER_A_BARE_REFERENCE`.
+
+    False too when it cannot be told: a name is taken for bare only when the
+    text shows it."""
+    from sqlglot import exp
+
+    name, alias = table.this, table.args.get("alias")
+    if not _plain_name(name) or not _only_sets(table, _BARE_REFERENCE_ARGS):
+        return False
+    if alias is not None and not (isinstance(alias, exp.TableAlias) and isinstance(alias.this, exp.Identifier)
+                                  and _only_sets(alias, _PLAIN_ALIAS_ARGS)):
+        return False
+    around = _written_around(name)
+    if around is None or around[0] not in _BEFORE_A_BARE_NAME:
+        return False
+    after = around[1]
+    if alias is not None:
+        if after and after[0][0] == "ALIAS":
+            after = after[1:]
+        if not after or after[0][1] != alias.this.meta.get("start"):
+            return False
+        after = after[1:]
+    return not after or after[0][0] in _AFTER_A_BARE_REFERENCE
+
+
+def _entry_named_bare(entry) -> bool:
+    """Whether the text shows the WITH entry `entry` to be named by one bare
+    word: sqlglot set nothing on the name (`_plain_name`), and it is written
+    straight after WITH or the comma between entries
+    (`_BEFORE_AN_ENTRY_NAME`). sqlglot consumes SQL Server's temporary-table
+    marks before an entry's name as before a table's and hands back the bare
+    name with a flag; to SQL Server that entry has another name. False too
+    when it cannot be told."""
+    ident = _cte_ident(entry)
+    if ident is None or not _plain_name(ident):
+        return False
+    around = _written_around(ident)
+    return around is not None and around[0] in _BEFORE_AN_ENTRY_NAME
 
 
 def _cte_ident(cte):
@@ -416,11 +685,18 @@ def _holds_query(cte) -> bool:
     return not cte.args.get("scalar") and isinstance(cte.this, (exp.Query, exp.Values))
 
 
-def tables_read(statement, dialect: str | None = None) -> list[Name]:
+def tables_read(statement, dialect: str | None = None, *, engine: str | None = None,
+                one_row_table: str | None = None) -> list[Name]:
     """The tables `statement` reads by name, each once: every
     table reference that is an identifier (not a table function), except a
     one-part name that refers to a CTE visible where it stands, and on
     ClickHouse every table read as the set of an IN (`_in_set_tables`).
+    With `engine` (the engine the statement is for, not merely the dialect
+    it was parsed with), a WITH entry's own name is the entry where that
+    engine reads it so without RECURSIVE (`_OWN_NAME_IS_RECURSIVE`). With
+    `one_row_table`, that bare unquoted name is no table (`_one_row_table`).
+    Both hold only for a name the statement's text shows to be bare
+    (`_written_bare`), so only for statements from `_parsed`.
     Name parts lowered, or for Postgres and DuckDB (`dialect`) folded as
     their engine folds them. Raises TableScopeViolation for WITH entries that refer to
     each other (`_check_with_loops`, over the whole statement `statement`
@@ -433,7 +709,10 @@ def tables_read(statement, dialect: str | None = None) -> list[Name]:
         if not isinstance(t.this, exp.Identifier):
             continue
         ref = _table_ref(t, dialect)
-        if ref in out or (len(ref) == 1 and _resolves_to_cte(t, dialect)):
+        if ref in out or (len(ref) == 1 and _resolves_to_cte(t, dialect, engine)):
+            continue
+        if (one_row_table and len(ref) == 1 and not t.this.quoted and ref[0].lower() == one_row_table
+                and _written_bare(t)):
             continue
         out[ref] = None
     if dialect == "clickhouse":
@@ -757,7 +1036,7 @@ def _check_clickhouse_settings(statement) -> None:
             known = (isinstance(name, exp.Column) and isinstance(name.this, exp.Identifier) and not name.table
                      and name.name in _CLICKHOUSE_QUERY_SETTINGS and _is_value(setting.expression))
             if not known:
-                shown = name.name if isinstance(name, exp.Column) else str(setting.sql(dialect="clickhouse"))[:60]
+                shown = name.name if isinstance(name, exp.Column) else _shown(setting, "clickhouse", 60)
                 raise TableScopeViolation(
                     f"The query setting {shown} is not allowed in agent queries, because table scope cannot "
                     f"check what it reads. Allowed settings: {', '.join(sorted(_CLICKHOUSE_QUERY_SETTINGS))}."
@@ -766,6 +1045,30 @@ def _check_clickhouse_settings(statement) -> None:
 
 def _display(ref: Name) -> str:
     return ".".join(p.upper() for p in ref)
+
+
+def _one_row_table(engine: str | None, scope: TableScope) -> str | None:
+    """The name of `engine`'s one-row table (`_ONE_ROW_TABLES`), or None when
+    it has none or the selection disables a table of that name, in any
+    schema and any spelling: then the name is checked like any other."""
+    name = _ONE_ROW_TABLES.get(engine)
+    if name is None:
+        return None
+    for compared in (scope, scope.exact, scope.ascii_folded, scope.legacy):
+        if compared is not None and any(ref and ref[-1].casefold() == name for ref in compared.inactive):
+            return None
+    return name
+
+
+def _shown(node, dialect: str | None, limit: int = 80) -> str:
+    """The start of `node` written as SQL, to name it in a refusal. sqlglot
+    writes an expression by recursion, so a long dotted name or a deep
+    expression can run out of stack (or fail otherwise) here; the refusal is
+    raised all the same, about text it then does not quote."""
+    try:
+        return str(node.sql(dialect=dialect))[:limit]
+    except Exception:  # RecursionError included: only the wording depends on it
+        return "this expression"
 
 
 _UNVERIFIED = "Could not verify which tables this query reads, so it was not run."
@@ -882,29 +1185,41 @@ def check_table_scope(
             _refuse_denied(denied)
             return
         sql = select
-    _check_statements(_parsed(sql, dialect), dialect, scope, exact_catalogs, denied)
+    # The dialect here is the engine's own (`dialect_for_client`), so its
+    # reading of an entry's own name and its one-row table apply.
+    _check_statements(_parsed(sql, dialect), dialect, scope, exact_catalogs, denied, engine=dialect)
 
 
 def _parsed(sql: str, dialect: str) -> list:
     """The statements of `sql` as sqlglot's `dialect` parses them ("" is
-    its generic dialect); a parse failure is refused."""
+    its generic dialect); a parse failure is refused. Each carries the text
+    it was parsed from (`_SOURCE_TEXT`), for `_written_bare`."""
     from app.ai.code_execution.sql_parser import parse_guard_sql
     from sqlglot import exp
 
     try:
-        return [s for s in parse_guard_sql(sql, dialect)
-                if s is not None and not isinstance(s, exp.Semicolon)]
+        statements = [s for s in parse_guard_sql(sql, dialect)
+                      if s is not None and not isinstance(s, exp.Semicolon)]
     except Exception as e:  # any parser failure: the tables cannot be verified
         logger.info("table_scope: %s parser could not read query: %s", dialect, str(e)[:200])
         raise TableScopeViolation(
             f"{_UNVERIFIED} Rewrite it as a plain SELECT over the agent's enabled tables."
         ) from e
+    source = _SourceText(sql, dialect)
+    for statement in statements:
+        statement.meta[_SOURCE_TEXT] = source
+    return statements
 
 
 def _check_statements(statements: list, dialect: str, scope: TableScope,
-                      exact_catalogs: tuple[str, ...] | None, denied: list[str]) -> None:
+                      exact_catalogs: tuple[str, ...] | None, denied: list[str],
+                      *, engine: str | None = None) -> None:
     """The table scope checks on parsed `statements` (`check_table_scope`);
-    `denied` holds the tables already found not enabled."""
+    `denied` holds the tables already found not enabled. `engine` is set
+    only when `dialect` is the dialect of the engine itself: text of
+    another engine parsed with it (`check_nonparsing_table_scope`) gets
+    neither that engine's reading of a WITH entry's own name nor its
+    one-row table."""
     from sqlglot import exp
 
     for stmt in statements:
@@ -941,7 +1256,9 @@ def _check_statements(statements: list, dialect: str, scope: TableScope,
                     "because the table it reads cannot be checked."
                 )
 
-        _collect_denied(tables_read(stmt, dialect), scope, dialect, denied, exact_catalogs)
+        _collect_denied(
+            tables_read(stmt, dialect, engine=engine, one_row_table=_one_row_table(engine, scope)),
+            scope, dialect, denied, exact_catalogs)
 
         for t in stmt.find_all(exp.Table):
             target = t.this
@@ -955,7 +1272,7 @@ def _check_statements(statements: list, dialect: str, scope: TableScope,
             if name in safe_functions:
                 continue
             raise TableScopeViolation(
-                f"'{t.sql(dialect=dialect)[:80]}' is not allowed as a query source, because "
+                f"'{_shown(t, dialect)}' is not allowed as a query source, because "
                 "the table it reads cannot be checked."
             )
 
@@ -986,7 +1303,7 @@ def _check_statements(statements: list, dialect: str, scope: TableScope,
                     and _func_name(target).lower() in _DUCKDB_LATERAL_FUNCTIONS):
                 continue
             raise TableScopeViolation(
-                f"'{lateral.sql(dialect=dialect)[:80]}' is not allowed as a query source, because "
+                f"'{_shown(lateral, dialect)}' is not allowed as a query source, because "
                 "the table it reads cannot be checked. Apply a subquery over the enabled tables instead."
             )
 
@@ -1047,7 +1364,7 @@ def _check_row_limits(statement) -> None:
             if not plain:
                 raise TableScopeViolation(
                     f"{_UNVERIFIED} A row limit (LIMIT, OFFSET, FETCH, TOP) must be a plain number here: "
-                    f"'{count.sql(dialect='')[:60]}' is not. Write the number of rows."
+                    f"'{_shown(count, '', 60)}' is not. Write the number of rows."
                 )
 
 
@@ -1074,7 +1391,7 @@ def _check_named_windows(statement, dialect: str | None) -> None:
             if not plain:
                 raise TableScopeViolation(
                     f"{_UNVERIFIED} A WINDOW clause must give each window a name and a specification, as in "
-                    f"WINDOW w AS (PARTITION BY a ORDER BY b): '{entry.sql(dialect='')[:60]}' is not that. "
+                    f"WINDOW w AS (PARTITION BY a ORDER BY b): '{_shown(entry, '', 60)}' is not that. "
                     "Write the specification inside OVER (...) instead."
                 )
 
@@ -1779,6 +2096,13 @@ def enforce_table_scope(client, query) -> None:
     scope: TableScope | None = getattr(client, TABLE_SCOPE_ATTR, None)
     if not isinstance(scope, TableScope) or not isinstance(query, str) or not query.strip():
         return
+    from app.ai.code_execution import text_rules
+
+    with text_rules.text_rules_for(client):
+        _enforce_table_scope(client, query, scope)
+
+
+def _enforce_table_scope(client, query: str, scope: TableScope) -> None:
     dialect = dialect_for_client(client)
     if not dialect:
         profile = guard_profile(client)

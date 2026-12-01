@@ -203,6 +203,7 @@
 </template>
 
 <script setup lang="ts">
+import { OPENAI_COMPATIBLE_PROVIDER_TYPES } from '~/utils/llmProviderTypes'
 // Add a model to an existing provider. Same minimal card layout as the model
 // settings modal: provider (icon select), model id, vision/image-gen toggles,
 // context window and cost. Creates via POST /llm/models.
@@ -245,7 +246,7 @@ const kind = ref<'chat' | 'decision'>('chat');
 const decisionFormat = ref<'openai' | 'systemone' | 'foundry_decision_1'>('systemone');
 const FOUNDRY_DECISION_PATH = '/providers/microsoft/v1/systemone';
 // Providers with a decision API (Bedrock, Anthropic, Google and Vertex have none).
-const DECISION_PROVIDER_TYPES = ['openai', 'azure', 'custom', 'typesafe'];
+const DECISION_PROVIDER_TYPES = ['openai', 'azure', ...OPENAI_COMPATIBLE_PROVIDER_TYPES, 'typesafe'];
 // Providers that serve decision models only — never offered for a chat model.
 const DECISION_ONLY_PROVIDER_TYPES = ['typesafe'];
 const visibleProviders = computed(() =>

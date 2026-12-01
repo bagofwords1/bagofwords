@@ -182,6 +182,7 @@ class PostgresqlClient(ProtectedSql, DataSourceClient):
         `sql` is sent exactly as given (the read-only guard returned it), in
         a read-only transaction on a session that reads literals as the
         guard did."""
+        self.refuse_catalog_reader()
         if self.company_filtered:
             return self.execute_company_query(sql, *self._company_reader)
         try:

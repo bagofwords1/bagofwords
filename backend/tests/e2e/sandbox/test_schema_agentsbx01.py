@@ -112,8 +112,14 @@ def test_migration_adds_the_eight_tables_and_changes_nothing_else():
     try:
         without = _shape(url)
         assert not (TABLES & set(without)), "downgrade leaves no sandbox table behind"
+        # Apply this revision alone on top of the same base: later revisions
+        # that build on it (and may change other tables) stay out of the
+        # comparison, so it pins exactly what this revision adds.
+        _alembic(url, "upgrade", REVISION)
+        with_revision = _shape(url)
+        assert TABLES <= set(with_revision)
         # Every pre-existing table is exactly as it is with the feature's tables present.
-        assert without == {t: s for t, s in with_tables.items() if t not in TABLES}
+        assert without == {t: s for t, s in with_revision.items() if t not in TABLES}
     finally:
         _alembic(url, "upgrade", "head")
     assert _shape(url) == with_tables

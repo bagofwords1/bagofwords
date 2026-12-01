@@ -4170,7 +4170,7 @@
       "displayNameError": "Impossible de mettre à jour le nom d’affichage",
       "modelIdError": "Impossible de mettre à jour l’ID du modèle",
       "azureEndpointPlaceholder": "ex. https://[ressource].openai.azure.com ou https://[ressource].services.ai.azure.com",
-      "azureFoundryHint": "Azure OpenAI et Azure AI Foundry sont tous deux pris en charge. L'ID du modèle est le nom de votre déploiement.",
+      "azureFoundryHint": "Azure OpenAI et Azure AI Foundry sont tous deux pris en charge. L'ID du modèle est le nom de votre déploiement. Derrière une passerelle d'API (p. ex. Azure API Management), collez l'URL de déploiement de la passerelle, ?api-version= compris.",
       "responsesApiHint": "Utiliser l'API Responses au lieu de Chat Completions. Requise pour la recherche web et disponible uniquement dans les régions qui prennent en charge l'API Responses.",
       "responsesApiFoundryHint": "Sur Foundry, cela ne s'applique qu'aux déploiements OpenAI.",
       "responsesApiCustomHint": "Use the Responses API instead of Chat Completions. Turn on if your server returns tool calls on /v1/responses but drops them on Chat Completions (e.g. gpt-oss on vLLM or NVIDIA NIM).",
@@ -4245,6 +4245,7 @@
         "likePlaceholder": "ex. gpt-6-luna",
         "defaultLevel": "Niveau par défaut",
         "unsupported": "L'effort ne s'applique pas à ce modèle",
+        "wireLimited": "Ce fournisseur utilise l'API OpenAI et n'envoie donc l'effort que pour les modèles de raisonnement OpenAI. Pour un autre modèle derrière une passerelle, choisissez « Générique (reasoning_effort) » ou « Champs de requête personnalisés uniquement ».",
         "savedSettings": "paramètres enregistrés",
         "rawTitle": "Champs de requête bruts par niveau (avancé)",
         "rawHelp": "JSON fusionné dans la requête au fournisseur quand ce niveau est utilisé. Les clés existantes sont fusionnées ; les autres sont transmises telles quelles.",
@@ -4259,6 +4260,49 @@
         "likeRequired": "Indiquez le modèle auquel il ressemble",
         "customRequired": "Le mode personnalisé nécessite des champs pour au moins un niveau",
         "saveFailed": "Impossible d'enregistrer les paramètres de raisonnement"
+      },
+      "litellm": {
+        "loadModels": "Charger les modèles",
+        "refreshModels": "Actualiser les modèles",
+        "found": "{count} modèles trouvés",
+        "search": "Rechercher des modèles…",
+        "selectAll": "Tout sélectionner ({count})",
+        "add": "Ajouter {count}",
+        "badgeNew": "Nouveau",
+        "notOnProxy": "Absent de LiteLLM",
+        "remove": "Retirer",
+        "keep": "Conserver",
+        "removeAllMissing": "Retirer les {count} absents",
+        "noPrice": "sans prix",
+        "defaultContext": "{tokens} ctx (par défaut)",
+        "context": "{tokens} ctx",
+        "pricePerMillion": "${input} / ${output} par 1M",
+        "vision": "vision",
+        "effort": "effort",
+        "idsOnly": "Ce proxy n'a pas renvoyé les détails des modèles. Les modèles sont ajoutés sans prix ni fenêtre de contexte.",
+        "empty": "Le proxy ne propose aucun modèle de chat pour cette clé.",
+        "defaultKept": "C'est un modèle par défaut. Choisissez un autre modèle par défaut avant de le retirer.",
+        "keptDefaults": "Non retirés car ce sont des modèles par défaut : {models}",
+        "syncFailedAfterSave": "Fournisseur enregistré, mais ses modèles n'ont pas été synchronisés avec le proxy",
+        "loading": "Chargement des modèles…",
+        "baseUrlHint": "L'adresse de votre proxy LiteLLM. Ses modèles sont lus depuis le proxy.",
+        "autoSync": {
+          "sync": "Synchroniser automatiquement (toutes les heures)",
+          "add": "Ajouter automatiquement les nouveaux modèles",
+          "prune": "Retirer les modèles qui ont quitté le proxy",
+          "lastSynced": "Dernière synchronisation {when} · {count} modèles sur le proxy",
+          "added": "{count} ajoutés",
+          "removed": "{count} retirés",
+          "lastFailed": "La dernière synchronisation a échoué {when} : {reason}",
+          "defaultMissing": "Le modèle par défaut « {model} » n'est plus sur le proxy. Choisissez un autre modèle par défaut.",
+          "neverSynced": "Pas encore synchronisé",
+          "reasons": {
+            "unauthorized": "le proxy a refusé la clé",
+            "unreachable": "le proxy est injoignable",
+            "bad_response": "le proxy a renvoyé une réponse inattendue",
+            "sync_failed": "une erreur inattendue s'est produite"
+          }
+        }
       },
       "groupDefaults": {
         "title": "Modèles par défaut des groupes",
@@ -5257,7 +5301,10 @@
       "hint": "Envoie un e-mail aux administrateurs quand cette connexion tombe en panne. Les notifications dans l'application sont toujours actives.",
       "orgOffNote": "Les e-mails d'alerte de l'organisation sont désactivés (Paramètres → SMTP). Activez-les pour le gérer par connexion.",
       "saveFailed": "Impossible d'enregistrer le réglage."
-    }
+    },
+    "stopFailed": "Impossible d'arrêter l'indexation",
+    "indexingProgressKept": "{n} élément(s) déjà lus sont conservés — la prochaine réindexation reprend à partir de là.",
+    "indexingUnitsReused": "{n} réutilisés de la tentative précédente"
   },
   "share": {
     "shareDashboard": "Partager le tableau de bord",
@@ -5493,7 +5540,13 @@
       "provider_manager_admin_only": "Seul un administrateur peut faire cela sur ce fournisseur.",
       "provider_manager_not_member": "Seul un membre de cette organisation peut gérer un fournisseur.",
       "provider_key_required_for_new_destination": "Saisissez à nouveau la clé d'API lorsque vous changez la destination de connexion de ce fournisseur.",
-      "provider_host_identity_admin_only": "Ce fournisseur se connecte avec l'identité cloud du serveur lui-même. Seul un administrateur peut changer sa destination ou passer à ce mode de connexion."
+      "provider_host_identity_admin_only": "Ce fournisseur se connecte avec l'identité cloud du serveur lui-même. Seul un administrateur peut changer sa destination ou passer à ce mode de connexion.",
+      "litellm_unauthorized": "Le proxy LiteLLM a refusé la clé d'API.",
+      "litellm_unreachable": "Impossible de joindre le proxy LiteLLM. Vérifiez l'URL de base.",
+      "litellm_bad_response": "Cette adresse n'a pas répondu comme un proxy LiteLLM.",
+      "litellm_model_still_on_proxy": "Seuls les modèles qui ne sont plus sur le proxy peuvent être retirés ici.",
+      "litellm_not_a_litellm_provider": "Ce n'est pas un fournisseur LiteLLM.",
+      "litellm_sync_failed": "La synchronisation automatique a échoué de façon inattendue."
     },
     "data_source.in_use": "L'agent « {agent} » est encore utilisé ({reference}) ; il ne peut donc pas être supprimé. Rien n'a été supprimé.",
     "memory.disabled": "La mémoire utilisateur est désactivée dans cette organisation.",
@@ -5564,6 +5617,7 @@
     "access_request.already_decided": "Cette demande a déjà été traitée.",
     "frame_ancestors.invalid": "Ces adresses de site ne sont pas valides : {origins}. Utilisez une adresse https sans chemin, par exemple https://portal.example.com.",
     "frame_ancestors.too_many": "Vous pouvez ajouter au maximum {max} sites.",
+    "connection.protected_test_saved_settings": "Des règles d'accès en direct sont actives sur cette connexion : le test utilise donc les paramètres enregistrés. Enregistrez vos modifications, puis testez à nouveau.",
     "connection.query_not_found": "Requête introuvable sur cette connexion.",
     "connection.query_finished": "Cette requête est déjà terminée ({status}).",
     "connection.query_not_killable": "Cette requête ne peut pas être arrêtée depuis BOW : son client applique sa propre limite de temps.",

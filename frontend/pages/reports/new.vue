@@ -5,7 +5,7 @@
 	     has always used. The body is the report view's own empty state and the
 	     composer sits in the same place, so the hand-off changes nothing on
 	     screen except the conversation appearing. -->
-	<div class="flex flex-col h-dvh overflow-y-hidden bg-white dark:bg-gray-900 relative">
+	<div class="flex flex-col h-app overflow-y-hidden bg-white dark:bg-gray-900 relative">
 		<ReportHeader :report="null" :is-split-screen="false" :is-streaming="false" />
 
 		<!-- Where the conversation will go. Same scroll container and column as

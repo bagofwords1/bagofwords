@@ -226,3 +226,110 @@ for (const partial of ['{{s', '{{sho', '{{show:', '{{show:1111', '{{show:1111111
 }
 
 console.log('useCitations: all assertions passed')
+
+// --- files: {{cite:<file id> page="N"}} -------------------------------------
+{
+  const { citationPageFromHref } = await import('../../composables/useCitations.ts')
+  const fileId = uuid(7)
+  const pdfId = uuid(8)
+  const read = (id, extra = {}) => ({
+    id: `r${id}-${Math.random().toString(36).slice(2, 6)}`,
+    tool_execution: {
+      tool_name: 'read_file',
+      status: 'success',
+      arguments_json: { file_id: fileId, ...(extra.args || {}) },
+      result_json: {
+        file_name: 'board-deck.pdf',
+        session_file_id: fileId,
+        preview: { kind: 'pdf', file_id: pdfId, target_page: 1, pages_total: 20 },
+        ...(extra.result || {}),
+      },
+    },
+  })
+  const data = result(uuid(6), rows)
+  const fileBlocks = [data, read(1), read(2, { args: { page_range: '12' }, result: { preview: { kind: 'pdf', file_id: pdfId, target_page: 12, pages_total: 20 } } })]
+  const fs = collectSources(fileBlocks, describeDataOutput)
+  // A file read is a source, and one file read twice is ONE source.
+  assert.equal(fs.length, 2)
+  const file = fs[1]
+  assert.equal(file.output.kind, 'file')
+  assert.equal(file.file.name, 'board-deck.pdf')
+  assert.equal(file.file.kind, 'pdf')
+  assert.equal(file.file.fileId, pdfId)
+  // Named by the id the agent read, or by the viewer file the read returned.
+  assert.equal(matchSource(fileId.slice(0, 8), fs), file)
+  assert.equal(matchSource(pdfId.slice(0, 8), fs), file)
+
+  // A chip carries the page and names it; the source keeps one number.
+  const text = `Churn was 4%. {{cite:${fileId.slice(0, 8)} page="12"}} Revenue grew. {{cite:${uuid(6).slice(0, 8)}}} Margins held. {{cite:${fileId.slice(0, 8)} page=3}}`
+  const out = citeText(text, fs, [], { pageLabel: (p) => `page ${p}` })
+  assert.deepEqual(out.cited, [file, fs[0]])
+  assert.match(out.markdown, new RegExp(`\\[1 · page 12\\]\\(#cite-${file.key}~p12 "board-deck.pdf, page 12"\\)`))
+  assert.match(out.markdown, new RegExp(`\\[1 · page 3\\]\\(#cite-${file.key}~p3 "board-deck.pdf, page 3"\\)`))
+  assert.match(out.markdown, new RegExp(`\\[2\\]\\(#cite-${fs[0].key} "Result \\d+"\\)`))
+  // The href resolves back to the source and its page.
+  assert.equal(citationKeyFromHref(`#cite-${file.key}~p12`), file.key)
+  assert.equal(citationPageFromHref(`#cite-${file.key}~p12`), 12)
+  assert.equal(citationPageFromHref(`#cite-${file.key}`), null)
+
+  // A page beyond the document, or on a result that is not a file, is ignored —
+  // the citation stays.
+  const beyond = citeText(`A. {{cite:${fileId.slice(0, 8)} page="99"}}`, fs).markdown
+  assert.match(beyond, new RegExp(`\\(#cite-${file.key} "board-deck.pdf"\\)`))
+  const notAFile = citeText(`A. {{cite:${uuid(6).slice(0, 8)} page="2"}}`, fs).markdown
+  assert.ok(!notAFile.includes('~p'))
+
+  // Showing a file places the page itself, numbered like its citation.
+  const shown = citeText(`Q3 is on page 12. {{cite:${fileId.slice(0, 8)} page="12"}}\n\n{{show:${fileId.slice(0, 8)} page="12"}}`, fs, [], { figures: true }).markdown
+  assert.match(shown, new RegExp(`<bow-file-figure source="${file.key}" number="1" page="12"></bow-file-figure>`))
+  assert.equal(stripCitations(`A. {{cite:${fileId.slice(0, 8)} page="12"}}\n\n{{show:${fileId.slice(0, 8)} page=12}}`).trim(), 'A.')
+
+  // A file with nothing to look at (plain text) is cited but never shown.
+  const txt = collectSources([{ id: 't1', tool_execution: { tool_name: 'read_file', status: 'success', arguments_json: { file_id: uuid(9) }, result_json: { file_name: 'notes.txt', preview: { kind: 'text' } } } }], describeDataOutput)
+  assert.equal(citeText(`{{show:${uuid(9).slice(0, 8)}}}`, txt, [], { figures: true }).markdown.trim(), '')
+  assert.match(citeText(`A. {{cite:${uuid(9).slice(0, 8)}}}`, txt).markdown, /\[1\]\(#cite-t1 "notes.txt"\)/)
+
+  // A connector path cannot be carried by a marker, and a failed read is no source.
+  assert.equal(collectSources([{ id: 'x', tool_execution: { tool_name: 'read_file', status: 'success', arguments_json: { file_id: '/share/a b.pdf' }, result_json: {} } }], describeDataOutput).length, 0)
+  assert.equal(collectSources([{ id: 'y', tool_execution: { tool_name: 'read_file', status: 'error', arguments_json: { file_id: uuid(5) } } }], describeDataOutput).length, 0)
+
+  // A half-streamed page attribute never flashes.
+  assert.equal(citeText(`Churn. {{cite:${fileId.slice(0, 8)} page="1`, fs, [], { streaming: true }).markdown, 'Churn.')
+  console.log('useCitations (files): all assertions passed')
+}
+
+// --- files a sandbox run saved --------------------------------------------------
+{
+  const pdf = uuid(1).replace(/^1+/, 'abcdef12')
+  const png = uuid(2).replace(/^2+/, 'fedcba98')
+  const run = {
+    id: 'run1',
+    tool_execution: {
+      tool_name: 'run_in_sandbox', status: 'success', arguments_json: {},
+      result_json: { artifacts: [
+        { file_id: pdf, name: 'outputs/summary.pdf', size: 10, type: 'application/pdf' },
+        { file_id: png, name: 'chart.png', size: 10, type: 'image/png' },
+        { file_id: null, name: 'skipped.bin', size: 10 },
+      ] },
+    },
+  }
+  const ss = collectSources([run], describeDataOutput)
+  // One source per saved file, each named by its file id.
+  assert.deepEqual(ss.map((s) => [s.file.name, s.file.kind]), [['summary.pdf', 'pdf'], ['chart.png', 'image']])
+  assert.equal(new Set(ss.map((s) => s.key)).size, 2)
+  assert.equal(matchSource(pdf.slice(0, 8), ss), ss[0])
+  // Never read, so a page cited on it is not trusted; the citation stays.
+  const md = citeText(`The summary is ready. {{cite:${pdf.slice(0, 8)} page="2"}}`, ss).markdown
+  assert.match(md, new RegExp(`\\[1\\]\\(#cite-${ss[0].key} "summary.pdf"\\)`))
+  // It can be shown, and the figure key survives the tag's character filter.
+  const fig = citeText(`{{show:${png.slice(0, 8)}}}`, ss, [], { figures: true }).markdown
+  assert.match(fig, new RegExp(`<bow-file-figure source="${ss[1].key}" number="1"></bow-file-figure>`))
+  // Once the agent reads it, it is one source and its pages count.
+  const read = { id: 'rd', tool_execution: { tool_name: 'read_file', status: 'success', arguments_json: { file_id: pdf }, result_json: { file_name: 'summary.pdf', preview: { kind: 'pdf', file_id: pdf, target_page: 1, pages_total: 4 } } } }
+  const both = collectSources([run, read], describeDataOutput)
+  assert.equal(both.length, 2)
+  assert.match(citeText(`A. {{cite:${pdf.slice(0, 8)} page="2"}}`, both).markdown, /~p2 "summary.pdf, p. 2"/)
+  // A failed run saves nothing citable.
+  assert.equal(collectSources([{ ...run, tool_execution: { ...run.tool_execution, status: 'error' } }], describeDataOutput).length, 0)
+  console.log('useCitations (sandbox files): all assertions passed')
+}

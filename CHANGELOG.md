@@ -1,5 +1,24 @@
 # Release Notes
 
+## Version 0.0.644 (December 1, 2026)
+- Added LiteLLM as an LLM provider: pick from the models your proxy serves, each with its context window, price and reasoning effort (#1979)
+- Added automatic sync for LiteLLM providers (#1979) — "Sync automatically" on the provider, with optional adding of new models and removing of models that left the proxy
+- Added Teams meeting transcripts: the agent finds your meetings and reads their transcripts with your own access (#1984) — off until an admin turns it on in the Teams connection's Tools tab
+- Added a Stop button for schema indexing; it works from any server and for each user's own catalog sync (#1987)
+- Added file citations: answers can cite a file the agent read, down to the page a finding is on, with a chip that previews and opens that page (#1992)
+- Added access rules for DuckDB and QVD connections: live per-member row and column rules, as on SQL Server, PostgreSQL, Oracle and SQLite (#1998)
+- Added Azure OpenAI through an API gateway such as Azure API Management, and query strings such as `?api-version=` in a custom provider's base URL (#2001)
+- Changed schema indexing to keep what an interrupted or stopped run already read, so the next reindex continues from there (#1987)
+- Fixed the effort picker offering levels on a Custom (OpenAI-compatible) provider for models that never received them (#1979)
+- Fixed Vertica queries that match no rows being retried until the agent gave up; they return an empty table with its columns (#1991)
+- Fixed one refused table ending the whole agent run; the agent now gets an error it can explain (#1991)
+- Fixed queries that were never sent to a busy connection counting toward your query quota (#1991)
+- Fixed SQLite queries refused for how their text is spelled, such as a stray carriage return; SQLite already refuses every write (#1991)
+- Fixed tables in chat answers showing empty cells until scrolled, with rows hundreds of pixels tall (#1993)
+- Fixed Test connection, schema refresh and the background status check failing on connections with published access rules, which marked them inactive (#1997)
+- Fixed report pages scrolling the whole window when a top banner is shown, pushing the composer partly out of view (#1999)
+- Fixed changing which agents an instruction applies to failing on the tables it already references, and a rejected save still changing the instruction (#2000)
+
 ## Version 0.0.643 (November 30, 2026)
 - Added OpenAPI / Swagger import to the Custom API connector: paste, upload or link a spec and pick the operations to add as tools (#1988)
 - Changed the IBM Db2 and IBM i connectors to Enterprise-only (#1985)

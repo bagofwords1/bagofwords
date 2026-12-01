@@ -22,6 +22,8 @@ from app.schemas.console_schema import (
 from typing import Optional, Dict, Any, List
 from datetime import datetime, timedelta, timezone
 from app.settings.logging_config import get_logger
+from app.ai.llm.reasoning import OPENAI_WIRE_PROVIDER_TYPES
+from app.utils.llm_provider_types import OPENAI_COMPATIBLE_PROVIDER_TYPES
 from collections import Counter, defaultdict
 import json
 import re
@@ -181,7 +183,7 @@ def _row_total_tokens_expr():
     model = func.lower(func.coalesce(LLMUsageRecord.model_id, ""))
     non_openai_model = or_(*(model.like(f"%{tag}%") for tag in ("claude", "anthropic", "gemini", "bison", "gecko")))
     cache_inside = or_(
-        LLMUsageRecord.provider_type.in_(("openai", "custom")),
+        LLMUsageRecord.provider_type.in_(OPENAI_WIRE_PROVIDER_TYPES),
         and_(LLMUsageRecord.provider_type == "azure", not_(non_openai_model)),
     )
     return (
@@ -1161,7 +1163,7 @@ class ConsoleService:
     # custom/self-hosted, Azure (customer-negotiated), Bedrock, and Vertex
     # (per-publisher billing, and third-party MaaS models carry no list price
     # in our catalog at all).
-    _ESTIMATED_PROVIDERS = ("custom", "azure", "bedrock", "vertex")
+    _ESTIMATED_PROVIDERS = (*OPENAI_COMPATIBLE_PROVIDER_TYPES, "azure", "bedrock", "vertex")
 
     def _is_estimated_provider(self, provider_type: Optional[str]) -> bool:
         pt = (provider_type or "").lower()

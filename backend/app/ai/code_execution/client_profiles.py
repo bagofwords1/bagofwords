@@ -215,7 +215,7 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("sap_bw_xmla_client", "SapBwXmlaClient", f"{_MDX}, inherited from xmla_base.py:467"),
     _refused("infor_olap_client", "InforOlapClient", f"{_MDX}, inherited from xmla_base.py:467"),
     _refused("analysis_services_client", "AnalysisServicesClient", f"{_MDX}, analysis_services_client.py:696"),
-    _refused("powerbi_client", "PowerBIClient", f"{_MDX}, powerbi_client.py:2153"),
+    _refused("powerbi_client", "PowerBIClient", f"{_MDX}, powerbi_client.py:2182"),
     _refused("infor_epm_client", "InforEpmClient", f"{_MDX}, infor_epm_client.py:466"),
     _refused("prometheus_client", "PrometheusClient", "PromQL with no declared renderer, prometheus_client.py:431"),
     _refused("aws_cloudwatch_client", "AwsCloudWatchClient",
@@ -285,7 +285,7 @@ _DUCKDB_FILES = ("one DuckDB SELECT over the connection's own views, on a locked
 EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
     # DuckDB file connections (P2) and accelerated custom tables.
     _exempt("csv_client", "CSVClient", f"{_DISPATCH}: {_DUCKDB_FILES}, csv_client.py:176"),
-    _exempt("qvd_client", "QVDClient", f"{_DISPATCH}: {_DUCKDB_FILES}, qvd_client.py:682"),
+    _exempt("qvd_client", "QVDClient", f"{_DISPATCH}: {_DUCKDB_FILES}, qvd_client.py:696"),
     _exempt("pbix_client", "PBIXClient", f"{_DISPATCH}: {_DUCKDB_FILES}, pbix_client.py:378"),
     _exempt("powerbi_report_server_client", "PowerBIReportServerClient",
             f"{_DISPATCH}: {_DUCKDB_FILES} (report ids and export format checked before any URL), "
@@ -306,7 +306,7 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
     _exempt("analysis_services_client", "AnalysisServicesClient",
             f"{_DISPATCH}: read verbs only, configured catalog only, analysis_services_client.py:716"),
     _exempt("powerbi_client", "PowerBIClient",
-            f"{_DISPATCH}: DAX only to the executeQueries read API, its ids GUIDs before any URL, powerbi_client.py:2238"),
+            f"{_DISPATCH}: DAX only to the executeQueries read API, its ids GUIDs before any URL, powerbi_client.py:2267"),
     # Read-only rules at the dispatch point (P5d).
     _exempt("infor_epm_client", "InforEpmClient",
             f"{_DISPATCH}: the XMLA read rules plus LF or CR LF line ends, on the configured OLAP database, "

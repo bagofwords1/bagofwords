@@ -16,7 +16,27 @@ from app.models.oauth_account import OAuthAccount
 from app.models.user import User
 
 
-POLICY_CONNECTORS = {"ms_fabric", "postgresql", "mssql", "oracledb", "sqlite"}
+POLICY_CONNECTORS = {"ms_fabric", "postgresql", "mssql", "oracledb", "sqlite", "duckdb", "qvd"}
+# Connectors whose tables are named without a schema (their indexed name).
+FLAT_CONNECTORS = {"sqlite", "duckdb", "qvd"}
+
+# What a bound reader's client must still point at: (client attribute, config
+# key). A protected connection's destination is fixed while its rules are live.
+_DESTINATION = {
+    "sqlite": (("database", "database"),),
+    "ms_fabric": (("server_hostname", "server_hostname"), ("database", "database")),
+    "oracledb": (("host", "host"), ("port", "port"), ("service_name", "service_name")),
+    "duckdb": (("uris_raw", "uris"),),
+    "qvd": (("file_paths_raw", "file_paths"),),
+}
+_DEFAULT_DESTINATION = (("host", "host"), ("port", "port"), ("database", "database"))
+
+
+def destination_changed(connection, client, config) -> bool:
+    keys = _DESTINATION.get(connection.type.lower(), _DEFAULT_DESTINATION)
+    def text(value):
+        return "" if value is None else str(value)
+    return any(text(getattr(client, attr, None)) != text(config.get(key)) for attr, key in keys)
 
 
 class ConnectionCompanyPolicy(CompanyPolicy):
@@ -72,7 +92,8 @@ async def effective_policy(db, connection_id, connection_type, data) -> Expansio
     if policy.default_rule is None:
         return Expansion(policy)
     fingerprint, catalog = await _catalog_entry(db, connection_id)
-    fold = str(connection_type).lower() == "sqlite"
+    # SQLite, DuckDB and QVD name tables without a schema and compare them without case.
+    fold = str(connection_type).lower() in FLAT_CONNECTORS
     cache_key = (str(connection_id), fingerprint, policy_revision(policy.model_dump(mode="json"), None))
     hit = _EXPANSIONS.get(cache_key)
     if hit is not None:
@@ -98,9 +119,9 @@ def check_policy_names(policy, connector):
         names += list(policy.default_rule.hidden)
     if policy.grants_table:
         names.append(policy.grants_table)
-    if connector.lower() == "sqlite":
+    if connector.lower() in FLAT_CONNECTORS:
         if any("." in name for name in names):
-            raise ValueError("Use the indexed SQLite table name without a schema")
+            raise ValueError("Use the indexed table name without a schema")
     elif any("." not in name for name in names):
         raise ValueError("Use schema-qualified table names for this connection")
 
@@ -142,27 +163,46 @@ async def policy_identity(db, organization_id, user, policy):
     return employee, identity
 
 
+def _require_saved_protected_client(connection, client):
+    """The client must be a policy-capable reader built on the saved destination and system auth."""
+    from app.data_sources.clients._protected_sql import ProtectedSql
+    if not isinstance(client, ProtectedSql):
+        # Imported only when needed: it loads the ODBC driver manager, which a
+        # host serving only SQLite, DuckDB or QVD readers need not have.
+        from app.data_sources.clients.ms_fabric_client import MsFabricClient
+        if not isinstance(client, MsFabricClient):
+            raise ValueError("Company-filtered connection unavailable")
+    config = json.loads(connection.config) if isinstance(connection.config, str) else connection.config
+    if connection.auth_policy != "system_only" or destination_changed(connection, client, config or {}):
+        raise ValueError("Protected connection destination or authentication changed")
+
+
 async def bind_company_reader(db, connection, client, viewer):
     """Called after credentials are resolved. A credential owner is never a default viewer."""
     policy_data = getattr(connection, "active_company_policy", None)
     if policy_data is None:
         return client
-    from app.data_sources.clients.ms_fabric_client import MsFabricClient
-    from app.data_sources.clients._protected_sql import ProtectedSql
-    if not isinstance(client, (MsFabricClient, ProtectedSql)):
-        raise ValueError("Company-filtered connection unavailable")
-    config = json.loads(connection.config) if isinstance(connection.config, str) else connection.config
-    keys = (("database",) if connection.type.lower() == "sqlite" else
-            ("server_hostname", "database") if connection.type == "ms_fabric" else
-            ("host", "port", "service_name" if connection.type.lower() == "oracledb" else "database"))
-    if connection.auth_policy != "system_only" or any(
-        str(getattr(client, k)) != str(config.get(k)) for k in keys):
-        raise ValueError("Protected connection destination or authentication changed")
+    _require_saved_protected_client(connection, client)
     policy = await effective_rules(db, connection, policy_data)
     employee, identity = await policy_identity(db, connection.organization_id, viewer, policy)
     client._policy_audit_scope = (str(connection.id), str(connection.organization_id), str(viewer.id))
     client.bind_company_reader(policy, employee, identity)
     return client
+
+
+def bind_catalog_reader(connection, client):
+    """Server-only: connectivity and catalog with the saved organization credentials, no viewer.
+
+    For connection tests, shared schema refreshes and the status sweep. The
+    shared catalog is unfiltered by design (columns are filtered per viewer when
+    read); the reader refuses every data query, so no rows leave this path.
+    """
+    if getattr(connection, "active_company_policy", None) is None:
+        return client
+    _require_saved_protected_client(connection, client)
+    client.bind_catalog_reader()
+    return client
+
 
 async def reader_columns(db, connection, user):
     policy = await effective_rules(db, connection)

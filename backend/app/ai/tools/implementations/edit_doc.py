@@ -23,6 +23,7 @@ from app.ai.tools.schemas.events import (
 from app.models.artifact import ArtifactVersion
 from app.services.artifact_service import new_version
 
+from app.ai.citations import strip_citations
 from ._doc_markdown import (
     MAX_DOC_CHARS,
     DocEditError,
@@ -132,6 +133,8 @@ class EditDocTool(Tool):
                 return
         else:
             new_markdown = data.markdown or ""
+        # Chat citation markers render only in the chat answer (see create_doc).
+        new_markdown = strip_citations(new_markdown) or ""
 
         if not new_markdown.strip():
             yield self._fail(data.doc_id, "The edit would leave the document empty.")
