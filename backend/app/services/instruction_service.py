@@ -1236,18 +1236,13 @@ class InstructionService:
                 ])
             instruction.scope_mode = "targeted" if requested or instruction.data_sources else "global"
 
-        # Handle data source associations
-        if instruction_data.data_source_ids is not None:
-            if instruction_data.data_source_ids:
-                await self._validate_data_sources(db, instruction_data.data_source_ids, organization)
-            await self._update_data_source_associations(db, instruction, instruction_data.data_source_ids)
+        # Validate everything before the first write: the association helpers
+        # below commit, so a save rejected after them would be half applied.
+        if instruction_data.data_source_ids:
+            await self._validate_data_sources(db, instruction_data.data_source_ids, organization)
+        if getattr(instruction_data, "label_ids", None):
+            await self._validate_labels(db, instruction_data.label_ids, organization)
 
-        # Handle label associations
-        if getattr(instruction_data, "label_ids", None) is not None:
-            if instruction_data.label_ids:
-                await self._validate_labels(db, instruction_data.label_ids, organization)
-            await self._update_label_associations(db, instruction, instruction_data.label_ids)
-        
         # Handle references if provided
         if getattr(instruction_data, "references", None) is not None:
             # Get current data source IDs for the instruction if not provided in update
@@ -1258,6 +1253,14 @@ class InstructionService:
             else:
                 current_ds_ids = ds_ids if ds_ids else None
             await self.reference_service.replace_for_instruction(db, instruction.id, instruction_data.references or [], organization, current_ds_ids)
+
+        # Handle data source associations
+        if instruction_data.data_source_ids is not None:
+            await self._update_data_source_associations(db, instruction, instruction_data.data_source_ids)
+
+        # Handle label associations
+        if getattr(instruction_data, "label_ids", None) is not None:
+            await self._update_label_associations(db, instruction, instruction_data.label_ids)
 
         await db.commit()
         

@@ -64,6 +64,10 @@ class InstructionReferenceService:
         organization: Organization,
         data_source_ids: Optional[List[str]] = None,
     ) -> List[InstructionReferenceSchema]:
+        references = await self._carry_stored_tables_into_scope(
+            db, instruction_id, references or [], organization, data_source_ids
+        )
+
         # Delete existing references
         await db.execute(
             delete(InstructionReference).where(
@@ -107,6 +111,76 @@ class InstructionReferenceService:
         if loaded is not None:
             await db.refresh(loaded, ["references"])
         return [InstructionReferenceSchema.from_orm(m) for m in created]
+
+    async def _carry_stored_tables_into_scope(
+        self,
+        db: AsyncSession,
+        instruction_id: str,
+        references: List[InstructionReferenceCreate],
+        organization: Organization,
+        data_source_ids: Optional[List[str]],
+    ) -> List[InstructionReferenceCreate]:
+        """Re-point the table references the instruction already holds at the
+        agents it is being saved for.
+
+        Each agent has its own row for a table of a shared connection, so a
+        stored reference names one agent's row. When the scope moves to other
+        agents, that reference follows the same connection table into the new
+        scope, and is left out when no agent there has the table. A stored row
+        with no connection table cannot be matched, and a reference the
+        instruction does not hold yet is not this method's business: both are
+        returned untouched, so validation still rejects them outside the scope.
+        """
+        if not data_source_ids or not references:
+            return references
+
+        stored_table_ids = set((await db.execute(
+            select(InstructionReference.object_id).where(
+                InstructionReference.instruction_id == instruction_id,
+                InstructionReference.object_type == "datasource_table",
+            )
+        )).scalars().all())
+        candidate_ids = [r.object_id for r in references
+                         if r.object_type == "datasource_table" and r.object_id in stored_table_ids]
+        if not candidate_ids:
+            return references
+
+        outside = {
+            table.id: table for table in (await db.execute(
+                _org_datasource_tables(organization.id).where(
+                    DataSourceTable.id.in_(candidate_ids),
+                    DataSourceTable.datasource_id.notin_(data_source_ids),
+                    DataSourceTable.connection_table_id.isnot(None),
+                )
+            )).scalars().all()
+        }
+        if not outside:
+            return references
+
+        in_scope_by_connection_table = {}
+        for table in (await db.execute(
+            _org_datasource_tables(organization.id).where(
+                DataSourceTable.datasource_id.in_(data_source_ids),
+                DataSourceTable.connection_table_id.in_({t.connection_table_id for t in outside.values()}),
+            ).order_by(DataSourceTable.is_active.desc(), DataSourceTable.datasource_id, DataSourceTable.id)
+        )).scalars().all():
+            in_scope_by_connection_table.setdefault(table.connection_table_id, table)
+
+        carried: List[InstructionReferenceCreate] = []
+        seen = set()
+        for ref in references:
+            table = outside.get(ref.object_id) if ref.object_type == "datasource_table" else None
+            if table is not None:
+                twin = in_scope_by_connection_table.get(table.connection_table_id)
+                if twin is None:
+                    continue
+                ref = ref.model_copy(update={"object_id": twin.id})
+            key = (ref.object_type, ref.object_id, ref.column_name)
+            if key in seen:
+                continue
+            seen.add(key)
+            carried.append(ref)
+        return carried
 
     async def _validate_reference(
         self,
