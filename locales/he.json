@@ -4734,7 +4734,7 @@
       "displayNameError": "לא ניתן היה לעדכן את שם התצוגה",
       "modelIdError": "לא ניתן היה לעדכן את מזהה המודל",
       "azureEndpointPlaceholder": "למשל https://[resource].openai.azure.com או https://[resource].services.ai.azure.com",
-      "azureFoundryHint": "יש תמיכה גם ב-Azure OpenAI וגם ב-Azure AI Foundry. מזהה המודל הוא שם ה-deployment שלך.",
+      "azureFoundryHint": "יש תמיכה גם ב-Azure OpenAI וגם ב-Azure AI Foundry. מזהה המודל הוא שם ה-deployment שלך. מאחורי API gateway (למשל Azure API Management), הדביקו את כתובת ה-deployment של ה-gateway, כולל ⁦?api-version=⁩.",
       "responsesApiHint": "שימוש ב-Responses API במקום ב-Chat Completions. נדרש לחיפוש באינטרנט, וזמין רק באזורים שתומכים ב-Responses API.",
       "responsesApiFoundryHint": "ב-Foundry זה חל על deployments של OpenAI בלבד.",
       "responsesApiCustomHint": "שימוש ב-Responses API במקום Chat Completions. הפעילו אם השרת מחזיר קריאות לכלים ב-/v1/responses אך משמיט אותן ב-Chat Completions (למשל gpt-oss על vLLM או NVIDIA NIM).",

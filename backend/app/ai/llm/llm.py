@@ -6,12 +6,13 @@ import re
 import time
 import types
 from typing import Any, AsyncGenerator, Optional, Callable
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from .clients.openai_client import OpenAi
 from .clients.openai_responses_client import OpenAIResponsesClient
 from .clients.google_client import Google
 from .clients.anthropic_client import Anthropic
-from .clients.azure_client import AzureClient
+from .clients.azure_client import AzureClient, DEFAULT_API_VERSION as AZURE_DEFAULT_API_VERSION
 from .clients.bedrock_client import BedrockClient
 from .clients import vertex_auth
 from .types import (
@@ -312,6 +313,8 @@ def _is_anthropic_model_id(model_id: Optional[str]) -> bool:
 #   /models, /models/chat/completions           Azure AI Inference
 #   /openai, /openai/v1[/...]                   OpenAI-compatible v1 surface
 #   /openai/deployments/<name>/<verb>           Azure OpenAI Target URI
+#   /openai/responses, /openai/chat/completions Target URI of a Responses-first
+#                                               deployment (e.g. GPT-6)
 #   /anthropic[/v1[/messages]]                  Foundry Anthropic Target URI
 #
 # A path prefix that matches none of these is left alone: an APIM or reverse
@@ -321,7 +324,7 @@ _AZURE_PORTAL_PATH_TAIL = re.compile(
     r"/(?:"
     r"api/projects/[^/]+"
     r"|models(?:/.*)?"
-    r"|openai(?:/v1(?:/.*)?|/deployments/.+)?"
+    r"|openai(?:/v1(?:/.*)?|/deployments/.+|/responses|/chat/completions)?"
     r"|anthropic(?:/v1(?:/messages)?)?"
     r")$"
 )
@@ -377,6 +380,90 @@ def _is_azure_foundry_endpoint(endpoint_url: str) -> bool:
     return host.endswith(_AZURE_FOUNDRY_HOST_SUFFIX) or "/openai/v1" in base
 
 
+# Hosts an Azure resource itself answers on, in the public cloud and the
+# sovereign ones (Azure Government, Azure operated by 21Vianet). A pasted URL on
+# any other host is a gateway or proxy in front of one.
+_AZURE_RESOURCE_HOST_SUFFIXES = (
+    ".openai.azure.com",
+    _AZURE_FOUNDRY_HOST_SUFFIX,
+    ".cognitiveservices.azure.com",
+    ".openai.azure.us",
+    ".services.ai.azure.us",
+    ".cognitiveservices.azure.us",
+    ".openai.azure.cn",
+    ".services.ai.azure.cn",
+    ".cognitiveservices.azure.cn",
+)
+# Azure added the Responses API to the dated (deployment-scoped) surface in
+# 2025-03-01-preview; an older api-version there answers /responses with 404.
+_RESPONSES_MIN_API_DATE = "2025-03-01"
+_GATEWAY_RESPONSES_API_VERSION = "2025-04-01-preview"
+_DATED_API_VERSION = re.compile(r"\d{4}-\d{2}-\d{2}(?:-preview)?")
+
+
+@dataclasses.dataclass(frozen=True)
+class AzureGateway:
+    """An API gateway (e.g. Azure API Management) that republishes an Azure
+    OpenAI resource's dated API under a path of its own.
+
+    Such a gateway serves ``<base_url>/deployments/<name>/chat/completions`` and
+    ``<base_url>/responses`` — ``base_url`` stands in for the resource's
+    ``/openai`` — and requires ``?api-version=`` on every call.
+
+    ``chat_api_version`` is the gateway's own version, sent as is: a gateway
+    with query-string versioning answers any other with 404. None when the URL
+    names none (the client's pinned default applies). ``responses_api_version``
+    is that same version when it serves Responses, the default when the URL
+    names none, and None when the gateway's version predates Responses — the
+    Responses route is then unreachable through this gateway, which is
+    reported, not papered over by sending a version the gateway never named.
+    """
+    base_url: str
+    chat_api_version: Optional[str]
+    responses_api_version: Optional[str]
+
+
+def _azure_gateway(endpoint_url: str) -> Optional[AzureGateway]:
+    """The gateway an Azure endpoint points at, or None for an Azure resource.
+
+    Recognized from what an admin pastes from the gateway's docs: a non-Azure
+    host and a deployment-scoped path (``/<prefix>/deployments/<name>/...``)
+    whose prefix replaces ``/openai``, so the routes the SDK derives from a
+    resource root — ``/openai/deployments``, ``/openai/v1`` — exist nowhere on
+    it. Not a gateway, and handled as before:
+    - an Azure resource host, sovereign clouds included;
+    - a proxy that keeps Azure's own ``/openai/deployments/...`` below its
+      prefix (the prefix ends in ``/openai``);
+    - a bare prefix with no ``/deployments``, which can't be told apart from
+      such a proxy.
+    """
+    parts = urlsplit((endpoint_url or "").strip())
+    host = (parts.hostname or "").lower()
+    if not host or host.endswith(_AZURE_RESOURCE_HOST_SUFFIXES):
+        return None
+    match = re.search(r"/deployments(?:/|$)", parts.path)
+    if match is None:
+        return None
+    prefix = parts.path[:match.start()].rstrip("/")
+    if prefix.lower().endswith("/openai"):
+        return None
+    pairs = parse_qsl(parts.query, keep_blank_values=True)
+    versions = [value for key, value in pairs if key == "api-version" and value]
+    api_version = versions[-1] if versions else None
+    query = urlencode([(key, value) for key, value in pairs if key != "api-version"])
+    if api_version is None:
+        responses_api_version: Optional[str] = _GATEWAY_RESPONSES_API_VERSION
+    elif _DATED_API_VERSION.fullmatch(api_version) and api_version[:10] < _RESPONSES_MIN_API_DATE:
+        responses_api_version = None
+    else:
+        responses_api_version = api_version
+    return AzureGateway(
+        base_url=urlunsplit((parts.scheme, parts.netloc, prefix, query, "")),
+        chat_api_version=api_version,
+        responses_api_version=responses_api_version,
+    )
+
+
 def _retry_delay(attempt: int) -> float:
     """Jittered exponential backoff: 0.5s, 1s, 2s… capped at 4s."""
     return min(0.5 * (2 ** attempt), 4.0) + random.uniform(0, 0.25)
@@ -390,7 +477,34 @@ def _provider_error_message(exc: BaseException) -> str:
     m = re.search(r"""['"]message['"]:\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')""", text)
     if m:
         return (m.group(1) or m.group(2) or text).strip()
-    return text
+    return text + _connection_cause(exc)
+
+
+def _connection_cause(exc: BaseException) -> str:
+    """`` (Cause: detail)`` for an SDK connection error in ``exc``'s chain, else "".
+
+    The OpenAI and Anthropic SDKs report every transport failure — DNS, refused
+    connection, TLS, an egress-policy refusal — as a bare "Connection error.",
+    so an admin testing a provider cannot tell an unreachable private endpoint
+    from a typo. The cause the SDK chained holds the reason. It can name an
+    internal host and why egress refused it, so it is for the admin's
+    connection test only, never for errors that reach chat users.
+    """
+    link: Optional[BaseException] = exc
+    seen: set[int] = set()
+    while link is not None and id(link) not in seen:
+        seen.add(id(link))
+        if any(c.__name__ == "APIConnectionError" for c in type(link).__mro__):
+            text = str(link)
+            cause = link.__cause__ or link.__context__
+            while cause is not None:
+                detail = str(cause).strip()
+                if detail and detail not in text:
+                    return f" ({type(cause).__name__}: {detail})"
+                cause = cause.__cause__ or cause.__context__
+            return ""
+        link = link.__cause__ or link.__context__
+    return ""
 
 
 class LLM:
@@ -510,6 +624,14 @@ class LLM:
             azure_ad_token_provider = None
             if auth_mode in ("entra_client_secret", "entra_default"):
                 azure_ad_token_provider = self._build_entra_token_provider(auth_mode, additional_config)
+            if _is_anthropic_model_id(self.model_id) and _azure_gateway(endpoint_url) is not None:
+                # Such a gateway republishes the OpenAI-shaped dated API; it
+                # has no route for the Messages API a Claude deployment
+                # speaks, and none can be derived from its path.
+                raise ValueError(
+                    "Claude deployments can't be reached through an API gateway URL "
+                    "(…/deployments/…): use the Azure resource endpoint for Claude models."
+                )
             if _is_anthropic_model_id(self.model_id):
                 # Model family first, endpoint second. An Anthropic deployment
                 # answers only on /anthropic/v1 (the native Messages API), and
@@ -557,7 +679,34 @@ class LLM:
                         "(Responses API is only supported with api_key auth)."
                     )
                     use_responses_api = False
-                if use_responses_api:
+                gateway = _azure_gateway(endpoint_url)
+                if gateway is not None and use_responses_api:
+                    # The gateway republishes the dated surface only: Responses
+                    # at <prefix>/responses?api-version=, plain prompts at
+                    # <prefix>/deployments/<name>/chat/completions — both built
+                    # by the Azure SDK from the prefix as its base_url. Plain
+                    # prompts carry the gateway's own api-version; Responses one
+                    # that serves it, or a clear refusal (see AzureGateway).
+                    self.client = OpenAIResponsesClient(
+                        api_key=self.api_key,
+                        base_url=gateway.base_url,
+                        azure_api_version=gateway.chat_api_version or AZURE_DEFAULT_API_VERSION,
+                        azure_responses_api_version=gateway.responses_api_version,
+                        enable_web_search=enable_web_search,
+                        temperature=configured_temperature,
+                        default_headers=custom_headers, identity_headers=identity_headers,
+                        pin_egress=True,
+                    )
+                elif gateway is not None:
+                    self.client = AzureClient(
+                        api_key=self.api_key,
+                        base_url=gateway.base_url,
+                        api_version=gateway.chat_api_version,
+                        temperature=configured_temperature,
+                        default_headers=custom_headers, identity_headers=identity_headers,
+                        azure_ad_token_provider=azure_ad_token_provider,
+                    )
+                elif use_responses_api:
                     self.client = OpenAIResponsesClient(
                         api_key=self.api_key,
                         base_url=self._azure_v1_base_url(endpoint_url),
@@ -1821,7 +1970,8 @@ class LLM:
             logger.error("LLM test connection failed: provider=%s, model=%s, error=%s", self.provider, self.model_id, e, exc_info=True)
             return {
                 "success": False,
-                "message": str(e),
+                # The admin testing the provider gets the network cause too.
+                "message": str(e) + _connection_cause(e),
             }
 
         logger.info("LLM test connection successful: provider=%s, model=%s", self.provider, self.model_id)

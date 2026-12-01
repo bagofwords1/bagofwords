@@ -4115,7 +4115,7 @@
       "displayNameError": "تعذّر تحديث الاسم المعروض",
       "modelIdError": "تعذّر تحديث معرّف النموذج",
       "azureEndpointPlaceholder": "مثال: https://[resource].openai.azure.com أو https://[resource].services.ai.azure.com",
-      "azureFoundryHint": "كلٌّ من Azure OpenAI وAzure AI Foundry مدعوم. معرّف النموذج هو اسم النشر الخاص بك.",
+      "azureFoundryHint": "كلٌّ من Azure OpenAI وAzure AI Foundry مدعوم. معرّف النموذج هو اسم النشر الخاص بك. خلف بوابة API (مثل Azure API Management)، الصق عنوان URL الخاص بالنشر من البوابة، بما في ذلك ⁦?api-version=⁩.",
       "responsesApiHint": "استخدام واجهة Responses بدلاً من Chat Completions. مطلوبة للبحث على الويب، ومتاحة فقط في المناطق التي تدعم واجهة Responses.",
       "responsesApiFoundryHint": "في Foundry ينطبق ذلك على عمليات نشر OpenAI فقط.",
       "responsesApiCustomHint": "Use the Responses API instead of Chat Completions. Turn on if your server returns tool calls on /v1/responses but drops them on Chat Completions (e.g. gpt-oss on vLLM or NVIDIA NIM).",
