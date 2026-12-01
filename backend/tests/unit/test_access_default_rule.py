@@ -11,11 +11,14 @@ from pydantic import ValidationError
 
 from app.data_sources.clients.sqlite_client import SqliteClient
 from app.data_sources.fabric_company_rls import (
-    CompanyPolicy, PolicyMappingError, expand_policy, protect_query,
+    CompanyPolicy,
+    PolicyMappingError,
+    expand_policy,
+    protect_query,
 )
 from app.data_sources.fast.rls import Identity
 
-GRANTS = dict(grants_table="grants", employee_column="employee", company_column="company")
+GRANTS = {"grants_table": "grants", "employee_column": "employee", "company_column": "company"}
 
 
 def policy(**default):
@@ -185,8 +188,10 @@ def test_sql_validator_reads_each_schema_once_and_reports_every_table(tmp_path, 
     """The SQLAlchemy validator (PostgreSQL, SQL Server, Oracle) on a reflected
     catalog: one column read per schema, a problem per protected table."""
     from contextlib import contextmanager
-    from sqlalchemy import create_engine, event
+
+    from sqlalchemy import create_engine
     from sqlalchemy.engine.reflection import Inspector
+
     from app.data_sources.clients._protected_sql import ProtectedSql
 
     engine = create_engine(f"sqlite:///{tmp_path / 'sql.sqlite'}")
@@ -227,6 +232,7 @@ def test_sql_validator_reads_each_schema_once_and_reports_every_table(tmp_path, 
 
 def test_fabric_validator_reads_each_schema_once_and_reports_every_table():
     from contextlib import contextmanager
+
     from app.data_sources.clients.ms_fabric_client import MsFabricClient
 
     columns = [("dbo", "grants", "employee", "nvarchar"), ("dbo", "grants", "company", "int"),

@@ -20,7 +20,14 @@
       "label": "Afficher",
       "all": "Toutes les tables",
       "protected": "Avec une règle publiée",
-      "missing": "Sans règle"
+      "missing": "Sans règle",
+      "default": "Règle par défaut",
+      "all_rows": "Toutes les lignes",
+      "hidden": "Masquées",
+      "excluded": "Masquées par vous",
+      "rule": "Règle propre",
+      "conflict": "À vérifier",
+      "pending": "Non publiées"
     },
     "list": {
       "table": "Table",
@@ -36,7 +43,12 @@
       "unpublished": "Non publiée",
       "hidden": "Masquée",
       "open": "Ouverte",
-      "lookup": "Table des droits"
+      "lookup": "Table des droits",
+      "own": "Règle propre",
+      "default": "Règle par défaut",
+      "allRows": "Toutes les lignes",
+      "excluded": "Masquée",
+      "attention": "À vérifier"
     },
     "summary": {
       "none": "Aucune règle",
@@ -47,7 +59,12 @@
       "grant": "Lignes où {column} est accordé à la personne",
       "columns": "{count} colonne limitée | {count} colonnes limitées",
       "removed": "Règle supprimée, pas encore publiée",
-      "incomplete": "Règle incomplète"
+      "incomplete": "Règle incomplète",
+      "default": "Lignes où {column} est accordé à la personne",
+      "defaultAll": "Toutes les lignes : pas de colonne {columns}",
+      "defaultHidden": "Masquée : pas de colonne {columns}",
+      "excluded": "Masquée : exclue de la règle par défaut",
+      "conflict": "La règle par défaut ne peut pas protéger cette table"
     },
     "matching": {
       "title": "Comment les personnes sont identifiées",
@@ -107,7 +124,17 @@
       "noRuleOff": "Tant que les règles sont désactivées, tout le monde la voit en entier. Ajoutez une règle pour limiter ses lignes ou colonnes.",
       "noRuleOn": "Masquée pour tous tant que les règles sont actives. Ajoutez une règle pour la rendre disponible.",
       "addRule": "Ajouter une règle",
-      "lookupTable": "C'est la table des droits. Elle indique ce que chacun peut voir et n'est jamais montrée aux lecteurs."
+      "lookupTable": "C'est la table des droits. Elle indique ce que chacun peut voir et n'est jamais montrée aux lecteurs.",
+      "followsDefault": "Suit la règle par défaut",
+      "notCovered": "Non couverte par la règle par défaut",
+      "followsDefaultGrant": "Affiche les lignes où {column} fait partie des valeurs accordées à la personne.",
+      "followsDefaultAll": "Affiche toutes les lignes : cette table n'a pas de colonne {columns}.",
+      "excludedBody": "Masquée pour tous : vous l'avez exclue de la règle par défaut.",
+      "conflictBody": "La règle par défaut ne peut pas protéger cette table en toute sécurité. Donnez-lui sa propre règle ou masquez-la.",
+      "hiddenNoColumn": "Masquée pour tous : cette table n'a pas de colonne {columns}.",
+      "ownRule": "Lui donner sa propre règle",
+      "hideTable": "Masquer cette table",
+      "useDefault": "Utiliser la règle par défaut"
     },
     "preview": {
       "title": "Aperçu en tant que",
@@ -124,7 +151,8 @@
       "loading": "Chargement de l'aperçu…",
       "failed": "Aperçu indisponible : {reason}",
       "failedGeneric": "Aperçu indisponible. Vérifiez la règle et la connexion.",
-      "adminOnly": "L'aperçu des changements non publiés ou d'autres personnes nécessite un accès administrateur complet."
+      "adminOnly": "L'aperçu des changements non publiés ou d'autres personnes nécessite un accès administrateur complet.",
+      "hiddenTable": "Personne ne peut lire cette table : il n'y a rien à prévisualiser."
     },
     "problems": {
       "tenant": "Saisissez l'ID de locataire Entra (un GUID).",
@@ -140,7 +168,10 @@
       "typeValueTaken": "Une autre table utilise déjà ce nom.",
       "columnMatch": "Choisissez une propriété et au moins une valeur.",
       "noColumns": "Gardez au moins une colonne visible.",
-      "count": "Corrigez {count} problème avant de publier | Corrigez {count} problèmes avant de publier"
+      "count": "Corrigez {count} problème avant de publier | Corrigez {count} problèmes avant de publier",
+      "defaultColumn": "Saisissez la colonne qui filtre les lignes.",
+      "defaultColumnName": "Utilisez des noms de colonne composés uniquement de lettres, de chiffres et de traits de soulignement.",
+      "defaultColumnTwice": "Indiquez chaque colonne une seule fois."
     },
     "footer": {
       "changes": "{count} modification non publiée | {count} modifications non publiées",
@@ -164,7 +195,15 @@
       "cancel": "Annuler",
       "later": "Vous pourrez désactiver les règles plus tard depuis cet onglet.",
       "done": "Les règles d'accès sont actives.",
-      "failed": "Publication impossible : {reason}"
+      "failed": "Publication impossible : {reason}",
+      "defaultChanged": "Règle par défaut modifiée",
+      "defaultRemoved": "Règle par défaut supprimée",
+      "checking": "Vérification de chaque table dans l'entrepôt…",
+      "coverage": "{filtered} tables seront filtrées, {all} entièrement visibles par tous et {hidden} masquées.",
+      "problemsTitle": "{count} table ne peut pas être protégée telle que configurée | {count} tables ne peuvent pas être protégées telles que configurées",
+      "hideProblems": "Masquer ces tables",
+      "checkFailed": "Impossible de vérifier les tables : {reason}",
+      "defaultAdded": "Règle par défaut ajoutée"
     },
     "turnOff": {
       "title": "Désactiver les règles d'accès ?",
@@ -190,7 +229,23 @@
       "roles": "Rôles",
       "custom": "{key} (propriété du membre)",
       "profile": "{key} (profil)"
-    }
+    },
+    "defaultRule": {
+      "title": "Règle par défaut",
+      "offHelp": "Protégez avec une seule règle toutes les tables qui ont une colonne de filtre. Les tables indexées plus tard sont couvertes automatiquement.",
+      "onHelp": "S'applique à toutes les tables sans règle propre, y compris celles indexées plus tard.",
+      "filterBy": "Dans chaque table, afficher les lignes où",
+      "filterPlaceholder": "company_id",
+      "filterHelp": "Séparez les noms de colonne possibles par des virgules. Le premier présent dans la table est utilisé.",
+      "without": "Tables sans cette colonne",
+      "withoutHidden": "Masquées",
+      "withoutHiddenHelp": "Personne ne peut les lire tant qu'elles n'ont pas leur propre règle.",
+      "withoutAll": "Toutes les lignes",
+      "withoutAllHelp": "Tout le monde peut lire toutes les lignes, pour les données de référence partagées.",
+      "counts": "{filtered} filtrées · {all} entièrement visibles · {hidden} masquées · {own} avec leur propre règle",
+      "attention": "{count} à vérifier | {count} à vérifier"
+    },
+    "introOnDefault": "Les règles sont actives. Chaque table suit sa propre règle ou la règle par défaut ; les tables couvertes par aucune sont masquées."
   },
   "world": {
     "tree": "Arborescence",

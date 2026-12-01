@@ -1,7 +1,9 @@
 """Compile a deliberately bounded subset of Fabric SELECTs against live company grants."""
 import re
-from dataclasses import dataclass, field
-from typing import Annotated, Iterable, Literal, Mapping
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from dataclasses import field as dataclass_field
+from typing import Annotated, Literal
 
 import sqlglot
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -176,8 +178,8 @@ class Expansion:
     none      no default rule and no explicit rule
     """
     policy: "CompanyPolicy"
-    status: dict = field(default_factory=dict)
-    filter_column: dict = field(default_factory=dict)
+    status: dict = dataclass_field(default_factory=dict)
+    filter_column: dict = dataclass_field(default_factory=dict)
 
 
 def short_table_name(name: str) -> str:

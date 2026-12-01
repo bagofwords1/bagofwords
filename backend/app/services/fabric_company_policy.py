@@ -46,7 +46,7 @@ async def connection_catalog(db, connection_id) -> dict[str, tuple[str, ...]]:
 
 
 async def _catalog_entry(db, connection_id):
-    from app.models.connection_table import ConnectionTable, KIND_TABLE
+    from app.models.connection_table import KIND_TABLE, ConnectionTable
 
     scope = (ConnectionTable.connection_id == str(connection_id), ConnectionTable.kind == KIND_TABLE,
              ConnectionTable.deleted_at.is_(None))
@@ -215,6 +215,7 @@ async def policy_problems(db, connection, policy, actor) -> tuple[Expansion, lis
     live warehouse. Problems with the grant table, the reader identity or the
     connection raise; problems with protected tables are returned, one per table."""
     import asyncio
+
     from app.services.connection_service import ConnectionService
 
     check_policy_names(policy, connection.type)

@@ -378,6 +378,7 @@ def test_default_rule_protects_every_matching_table_through_the_grant_table(
     the grant table, shows the rest in full, reports the tables it can't protect
     before publishing, and covers a table indexed after publishing."""
     import sqlite3
+
     from app.services import custom_query_service
 
     monkeypatch.setattr(custom_query_service, "has_feature", lambda key: True)

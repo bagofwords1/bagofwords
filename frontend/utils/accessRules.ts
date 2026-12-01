@@ -9,7 +9,17 @@
 //                                     null = everyone, {source, values} = matching
 //                                     members, string[] = those emails (legacy).
 //
-// While rules are live, a table without a rule is hidden from everyone.
+// While rules are live, a table without a rule is hidden from everyone, unless
+// the default rule covers it:
+//
+//   default_rule.filter_columns  a table with one of these columns (first match)
+//                                shows the rows granted in the grant table
+//   default_rule.without_column  'hidden' or 'all_rows' for tables with none
+//   default_rule.hidden          tables kept hidden whatever the default says
+//
+// An explicit rule in `tables` always wins. The backend resolves the default
+// against the indexed catalog (expand_policy), so only it knows each table's
+// effective status; the coverage endpoint returns it per row.
 
 export type ColumnMatch = { source: string, values: string[] }
 export type ColumnAccess = null | string[] | ColumnMatch
@@ -19,6 +29,11 @@ export type AccessRule = {
   source: string | null
   row_attribute: string | null
   columns: Record<string, ColumnAccess> | null
+}
+export type DefaultRule = {
+  filter_columns: string[]
+  without_column: 'hidden' | 'all_rows'
+  hidden: string[]
 }
 export type AccessPolicy = {
   reader_source: 'entra' | 'verified_email'
@@ -30,18 +45,49 @@ export type AccessPolicy = {
   source_column: string | null
   inventory: string[]
   tables: AccessRule[]
+  default_rule: DefaultRule | null
 }
 
 export type RowMode = 'all' | 'property' | 'grant'
 export type ColumnMode = 'everyone' | 'hidden' | 'match'
 export type TableStatus = 'protected' | 'unpublished' | 'hidden' | 'open' | 'lookup'
+  | 'own' | 'default' | 'allRows' | 'excluded' | 'attention'
+// Where the backend says a table's access comes from under the draft.
+export type CoverageStatus = 'rule' | 'default' | 'all_rows' | 'hidden' | 'excluded' | 'conflict' | 'lookup' | 'none'
 export type Problem = { field: string, key: string }
 
 export function emptyPolicy(): AccessPolicy {
   return {
     reader_source: 'verified_email', tenant_id: null, grants_table: null, grant_principal: 'user.email',
     employee_column: null, company_column: null, source_column: null, inventory: [], tables: [],
+    default_rule: null,
   }
+}
+
+export function normalizeDefaultRule(value: Partial<DefaultRule> | null | undefined): DefaultRule | null {
+  if (!value) return null
+  return {
+    filter_columns: [...(value.filter_columns || [])],
+    without_column: value.without_column === 'all_rows' ? 'all_rows' : 'hidden',
+    hidden: [...(value.hidden || [])].sort(),
+  }
+}
+
+// Turning the default rule on starts from the grant table's value column, the
+// name most warehouses share between the grant table and the data.
+export function withDefaultRule(policy: AccessPolicy, on: boolean): AccessPolicy {
+  if (!on) return { ...policy, default_rule: null }
+  if (policy.default_rule) return policy
+  return {
+    ...policy,
+    default_rule: { filter_columns: policy.company_column ? [policy.company_column] : [], without_column: 'hidden', hidden: [] },
+  }
+}
+
+export function setTableHidden(policy: AccessPolicy, table: string, hidden: boolean): AccessPolicy {
+  if (!policy.default_rule) return policy
+  const rest = policy.default_rule.hidden.filter(name => name !== table)
+  return { ...policy, default_rule: { ...policy.default_rule, hidden: hidden ? [...rest, table].sort() : rest } }
 }
 
 export function normalizePolicy(value: Partial<AccessPolicy> | null | undefined): AccessPolicy {
@@ -58,6 +104,7 @@ export function normalizePolicy(value: Partial<AccessPolicy> | null | undefined)
       row_attribute: rule.row_attribute ?? null,
       columns: rule.columns == null ? null : { ...rule.columns },
     })),
+    default_rule: normalizeDefaultRule(value.default_rule),
   }
 }
 
@@ -138,8 +185,26 @@ export function ruleFor(policy: AccessPolicy | null | undefined, table: string):
 
 function sharedSettings(policy: AccessPolicy | null | undefined) {
   if (!policy) return null
-  const { tables: _tables, inventory: _inventory, ...rest } = policy
+  const { tables: _tables, inventory: _inventory, default_rule: _default, ...rest } = policy
   return rest
+}
+
+// A list row's status. Without a default rule only the draft and the live
+// policy matter; with one, the backend's per-table status (and whether the
+// table's effective rule changes on publish) decides.
+export function rowStatus(table: string, draft: AccessPolicy, live: AccessPolicy | null,
+  coverage?: { status?: CoverageStatus | null, pending?: boolean }): TableStatus {
+  if (!draft.default_rule) return tableStatus(table, draft, live)
+  if (coverage?.status === 'lookup' || (draft.grants_table && table === draft.grants_table && !ruleFor(draft, table))) return 'lookup'
+  if (coverage?.status === 'conflict') return 'attention'
+  if (coverage?.pending) return 'unpublished'
+  if (ruleFor(draft, table)) return 'own'
+  switch (coverage?.status) {
+    case 'default': return 'default'
+    case 'all_rows': return 'allRows'
+    case 'excluded': return 'excluded'
+    default: return 'hidden'
+  }
 }
 
 export function tableStatus(table: string, draft: AccessPolicy, live: AccessPolicy | null): TableStatus {
@@ -166,12 +231,18 @@ export function pendingChanges(draft: AccessPolicy, live: AccessPolicy | null): 
   // Shared settings only matter once there is something to publish or already live.
   const settings = (draft.tables.length > 0 || !!live) &&
     stable(sharedSettings(draft)) !== stable(sharedSettings(live ?? emptyPolicy()))
-  return { tables, settings: settings && !!live }
+  const defaultRule = stable(draft.default_rule ?? null) !== stable(live?.default_rule ?? null)
+  return { tables, settings: settings && !!live, defaultRule }
 }
 
 export function isDirty(draft: AccessPolicy, live: AccessPolicy | null): boolean {
-  const { tables, settings } = pendingChanges(draft, live)
-  return tables.length > 0 || settings
+  const { tables, settings, defaultRule } = pendingChanges(draft, live)
+  return tables.length > 0 || settings || defaultRule
+}
+
+// Nothing left to publish: no rule and no default rule.
+export function isEmptyPolicy(policy: AccessPolicy): boolean {
+  return policy.tables.length === 0 && !policy.default_rule
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -183,7 +254,7 @@ export function lookupProblems(policy: AccessPolicy): Problem[] {
   if (policy.reader_source === 'entra' && !UUID.test(policy.tenant_id || '')) {
     problems.push({ field: 'tenant_id', key: 'accessRules.problems.tenant' })
   }
-  if (!policy.tables.some(rule => rowMode(rule) === 'grant')) return problems
+  if (!policy.default_rule && !policy.tables.some(rule => rowMode(rule) === 'grant')) return problems
   if (!policy.grants_table) problems.push({ field: 'grants_table', key: 'accessRules.problems.grantTable' })
   if (!policy.employee_column) problems.push({ field: 'employee_column', key: 'accessRules.problems.personColumn' })
   if (!policy.company_column) problems.push({ field: 'company_column', key: 'accessRules.problems.valueColumn' })
@@ -219,8 +290,22 @@ export function ruleProblems(rule: AccessRule, policy: AccessPolicy, allColumns:
   return problems
 }
 
+export function defaultRuleProblems(policy: AccessPolicy): Problem[] {
+  const rule = policy.default_rule
+  if (!rule) return []
+  const problems: Problem[] = []
+  const valid = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/
+  if (!rule.filter_columns.length) problems.push({ field: 'default_columns', key: 'accessRules.problems.defaultColumn' })
+  else if (!rule.filter_columns.every(name => valid.test(name))) problems.push({ field: 'default_columns', key: 'accessRules.problems.defaultColumnName' })
+  else if (new Set(rule.filter_columns.map(c => c.toLowerCase())).size !== rule.filter_columns.length) {
+    problems.push({ field: 'default_columns', key: 'accessRules.problems.defaultColumnTwice' })
+  }
+  return problems
+}
+
 export function policyProblems(policy: AccessPolicy): { table: string | null, problem: Problem }[] {
   const out: { table: string | null, problem: Problem }[] = lookupProblems(policy).map(problem => ({ table: null, problem }))
+  for (const problem of defaultRuleProblems(policy)) out.push({ table: null, problem })
   for (const rule of policy.tables) {
     for (const problem of ruleProblems(rule, policy)) out.push({ table: rule.table, problem })
   }

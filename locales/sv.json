@@ -20,7 +20,14 @@
       "label": "Visa",
       "all": "Alla tabeller",
       "protected": "Med en publicerad regel",
-      "missing": "Utan regel"
+      "missing": "Utan regel",
+      "default": "Standardregel",
+      "all_rows": "Alla rader",
+      "hidden": "Dolda",
+      "excluded": "Dolda av dig",
+      "rule": "Egen regel",
+      "conflict": "Kräver åtgärd",
+      "pending": "Ej publicerade"
     },
     "list": {
       "table": "Tabell",
@@ -36,7 +43,12 @@
       "unpublished": "Ej publicerad",
       "hidden": "Dold",
       "open": "Öppen",
-      "lookup": "Behörighetstabell"
+      "lookup": "Behörighetstabell",
+      "own": "Egen regel",
+      "default": "Standardregel",
+      "allRows": "Alla rader",
+      "excluded": "Dold",
+      "attention": "Kräver åtgärd"
     },
     "summary": {
       "none": "Ingen regel",
@@ -47,7 +59,12 @@
       "grant": "Rader där {column} är tillåtet för personen",
       "columns": "{count} kolumn begränsad | {count} kolumner begränsade",
       "removed": "Regeln borttagen, inte publicerad än",
-      "incomplete": "Regeln är inte klar"
+      "incomplete": "Regeln är inte klar",
+      "default": "Rader där {column} är beviljad personen",
+      "defaultAll": "Alla rader: ingen kolumn {columns}",
+      "defaultHidden": "Dold: ingen kolumn {columns}",
+      "excluded": "Dold: undantagen från standardregeln",
+      "conflict": "Standardregeln kan inte skydda den här tabellen"
     },
     "matching": {
       "title": "Hur personer matchas",
@@ -107,7 +124,17 @@
       "noRuleOff": "Medan reglerna är avstängda ser alla hela tabellen. Lägg till en regel för att begränsa rader eller kolumner.",
       "noRuleOn": "Dold för alla medan reglerna är aktiva. Lägg till en regel för att göra den tillgänglig.",
       "addRule": "Lägg till en regel",
-      "lookupTable": "Det här är behörighetstabellen. Den anger vad varje person får se och visas aldrig för läsare."
+      "lookupTable": "Det här är behörighetstabellen. Den anger vad varje person får se och visas aldrig för läsare.",
+      "followsDefault": "Följer standardregeln",
+      "notCovered": "Omfattas inte av standardregeln",
+      "followsDefaultGrant": "Visar de rader där {column} är ett av värdena som beviljats personen.",
+      "followsDefaultAll": "Visar alla rader: tabellen har ingen kolumn {columns}.",
+      "excludedBody": "Dold för alla: du har undantagit den från standardregeln.",
+      "conflictBody": "Standardregeln kan inte skydda den här tabellen på ett säkert sätt. Ge den en egen regel eller dölj den.",
+      "hiddenNoColumn": "Dold för alla: tabellen har ingen kolumn {columns}.",
+      "ownRule": "Ge den en egen regel",
+      "hideTable": "Dölj tabellen",
+      "useDefault": "Använd standardregeln"
     },
     "preview": {
       "title": "Förhandsgranska som",
@@ -124,7 +151,8 @@
       "loading": "Läser in förhandsgranskning…",
       "failed": "Förhandsgranskning inte tillgänglig: {reason}",
       "failedGeneric": "Förhandsgranskning inte tillgänglig. Kontrollera regeln och anslutningen.",
-      "adminOnly": "Att förhandsgranska opublicerade ändringar eller andra personer kräver full administratörsåtkomst."
+      "adminOnly": "Att förhandsgranska opublicerade ändringar eller andra personer kräver full administratörsåtkomst.",
+      "hiddenTable": "Ingen kan läsa den här tabellen, så det finns inget att förhandsgranska."
     },
     "problems": {
       "tenant": "Ange Entra-klient-ID (ett GUID).",
@@ -140,7 +168,10 @@
       "typeValueTaken": "En annan tabell använder redan det här namnet.",
       "columnMatch": "Välj en egenskap och minst ett värde.",
       "noColumns": "Låt minst en kolumn vara synlig.",
-      "count": "Åtgärda {count} problem innan du publicerar | Åtgärda {count} problem innan du publicerar"
+      "count": "Åtgärda {count} problem innan du publicerar | Åtgärda {count} problem innan du publicerar",
+      "defaultColumn": "Ange kolumnen som filtrerar rader.",
+      "defaultColumnName": "Använd kolumnnamn med endast bokstäver, siffror och understreck.",
+      "defaultColumnTwice": "Ange varje kolumn bara en gång."
     },
     "footer": {
       "changes": "{count} opublicerad ändring | {count} opublicerade ändringar",
@@ -164,7 +195,15 @@
       "cancel": "Avbryt",
       "later": "Du kan stänga av reglerna senare på den här fliken.",
       "done": "Åtkomstreglerna är aktiva.",
-      "failed": "Kunde inte publicera: {reason}"
+      "failed": "Kunde inte publicera: {reason}",
+      "defaultChanged": "Standardregeln har ändrats",
+      "defaultRemoved": "Standardregeln har tagits bort",
+      "checking": "Kontrollerar varje tabell i datalagret…",
+      "coverage": "{filtered} tabeller filtreras, {all} visas i sin helhet för alla och {hidden} döljs.",
+      "problemsTitle": "{count} tabell kan inte skyddas som den är inställd | {count} tabeller kan inte skyddas som de är inställda",
+      "hideProblems": "Dölj de här tabellerna",
+      "checkFailed": "Det gick inte att kontrollera tabellerna: {reason}",
+      "defaultAdded": "Standardregel tillagd"
     },
     "turnOff": {
       "title": "Stänga av åtkomstreglerna?",
@@ -190,7 +229,23 @@
       "roles": "Roller",
       "custom": "{key} (medlemsegenskap)",
       "profile": "{key} (profil)"
-    }
+    },
+    "defaultRule": {
+      "title": "Standardregel",
+      "offHelp": "Skydda alla tabeller som har en filterkolumn med en enda regel. Tabeller som indexeras senare omfattas automatiskt.",
+      "onHelp": "Gäller alla tabeller utan egen regel, även tabeller som indexeras senare.",
+      "filterBy": "Visa i varje tabell de rader där",
+      "filterPlaceholder": "company_id",
+      "filterHelp": "Skilj alternativa kolumnnamn åt med kommatecken. Det första som finns i tabellen används.",
+      "without": "Tabeller utan den kolumnen",
+      "withoutHidden": "Dolda",
+      "withoutHiddenHelp": "Ingen kan läsa dem förrän de får en egen regel.",
+      "withoutAll": "Alla rader",
+      "withoutAllHelp": "Alla kan läsa varje rad, för delade referensdata.",
+      "counts": "{filtered} filtrerade · {all} med alla rader · {hidden} dolda · {own} med egen regel",
+      "attention": "{count} kräver åtgärd | {count} kräver åtgärd"
+    },
+    "introOnDefault": "Reglerna är aktiva. Varje tabell följer sin egen regel eller standardregeln; tabeller som ingen av dem omfattar är dolda."
   },
   "world": {
     "tree": "Träd",

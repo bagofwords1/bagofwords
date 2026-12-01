@@ -20,7 +20,14 @@
       "label": "Mostrar",
       "all": "Todas las tablas",
       "protected": "Con una regla publicada",
-      "missing": "Sin regla"
+      "missing": "Sin regla",
+      "default": "Regla predeterminada",
+      "all_rows": "Todas las filas",
+      "hidden": "Ocultas",
+      "excluded": "Ocultadas por ti",
+      "rule": "Regla propia",
+      "conflict": "Requieren atención",
+      "pending": "Sin publicar"
     },
     "list": {
       "table": "Tabla",
@@ -36,7 +43,12 @@
       "unpublished": "Sin publicar",
       "hidden": "Oculta",
       "open": "Abierta",
-      "lookup": "Tabla de permisos"
+      "lookup": "Tabla de permisos",
+      "own": "Regla propia",
+      "default": "Regla predeterminada",
+      "allRows": "Todas las filas",
+      "excluded": "Oculta",
+      "attention": "Requiere atención"
     },
     "summary": {
       "none": "Sin regla",
@@ -47,7 +59,12 @@
       "grant": "Filas donde {column} está permitido a la persona",
       "columns": "{count} columna limitada | {count} columnas limitadas",
       "removed": "Regla eliminada, sin publicar",
-      "incomplete": "Regla sin terminar"
+      "incomplete": "Regla sin terminar",
+      "default": "Filas en las que {column} está concedido a la persona",
+      "defaultAll": "Todas las filas: sin columna {columns}",
+      "defaultHidden": "Oculta: sin columna {columns}",
+      "excluded": "Oculta: excluida de la regla predeterminada",
+      "conflict": "La regla predeterminada no puede proteger esta tabla"
     },
     "matching": {
       "title": "Cómo se identifica a las personas",
@@ -107,7 +124,17 @@
       "noRuleOff": "Mientras las reglas estén desactivadas, todos la ven completa. Añade una regla para limitar sus filas o columnas.",
       "noRuleOn": "Oculta para todos mientras las reglas estén activas. Añade una regla para que esté disponible.",
       "addRule": "Añadir una regla",
-      "lookupTable": "Esta es la tabla de permisos. Indica qué puede ver cada persona y nunca se muestra a los lectores."
+      "lookupTable": "Esta es la tabla de permisos. Indica qué puede ver cada persona y nunca se muestra a los lectores.",
+      "followsDefault": "Sigue la regla predeterminada",
+      "notCovered": "No la cubre la regla predeterminada",
+      "followsDefaultGrant": "Muestra las filas en las que {column} es uno de los valores concedidos a la persona.",
+      "followsDefaultAll": "Muestra todas las filas: esta tabla no tiene columna {columns}.",
+      "excludedBody": "Oculta para todos: la excluiste de la regla predeterminada.",
+      "conflictBody": "La regla predeterminada no puede proteger esta tabla de forma segura. Dale su propia regla u ocúltala.",
+      "hiddenNoColumn": "Oculta para todos: esta tabla no tiene columna {columns}.",
+      "ownRule": "Darle su propia regla",
+      "hideTable": "Ocultar esta tabla",
+      "useDefault": "Usar la regla predeterminada"
     },
     "preview": {
       "title": "Vista previa como",
@@ -124,7 +151,8 @@
       "loading": "Cargando vista previa…",
       "failed": "Vista previa no disponible: {reason}",
       "failedGeneric": "Vista previa no disponible. Revisa la regla y la conexión.",
-      "adminOnly": "Para ver cambios sin publicar o a otras personas se necesita acceso de administrador completo."
+      "adminOnly": "Para ver cambios sin publicar o a otras personas se necesita acceso de administrador completo.",
+      "hiddenTable": "Nadie puede leer esta tabla, así que no hay nada que previsualizar."
     },
     "problems": {
       "tenant": "Introduce el ID de inquilino de Entra (un GUID).",
@@ -140,7 +168,10 @@
       "typeValueTaken": "Otra tabla ya usa este nombre.",
       "columnMatch": "Elige una propiedad y al menos un valor.",
       "noColumns": "Deja al menos una columna visible.",
-      "count": "Corrige {count} problema antes de publicar | Corrige {count} problemas antes de publicar"
+      "count": "Corrige {count} problema antes de publicar | Corrige {count} problemas antes de publicar",
+      "defaultColumn": "Escribe la columna que filtra las filas.",
+      "defaultColumnName": "Usa nombres de columna solo con letras, dígitos y guiones bajos.",
+      "defaultColumnTwice": "Indica cada columna una sola vez."
     },
     "footer": {
       "changes": "{count} cambio sin publicar | {count} cambios sin publicar",
@@ -164,7 +195,15 @@
       "cancel": "Cancelar",
       "later": "Puedes desactivar las reglas más tarde desde esta pestaña.",
       "done": "Las reglas de acceso están activas.",
-      "failed": "No se pudo publicar: {reason}"
+      "failed": "No se pudo publicar: {reason}",
+      "defaultChanged": "Regla predeterminada modificada",
+      "defaultRemoved": "Regla predeterminada eliminada",
+      "checking": "Comprobando todas las tablas en el almacén…",
+      "coverage": "Se filtrarán {filtered} tablas, {all} serán visibles completas para todos y {hidden} quedarán ocultas.",
+      "problemsTitle": "{count} tabla no se puede proteger tal como está configurada | {count} tablas no se pueden proteger tal como están configuradas",
+      "hideProblems": "Ocultar estas tablas",
+      "checkFailed": "No se pudieron comprobar las tablas: {reason}",
+      "defaultAdded": "Regla predeterminada añadida"
     },
     "turnOff": {
       "title": "¿Desactivar las reglas de acceso?",
@@ -190,7 +229,23 @@
       "roles": "Roles",
       "custom": "{key} (propiedad del miembro)",
       "profile": "{key} (perfil)"
-    }
+    },
+    "defaultRule": {
+      "title": "Regla predeterminada",
+      "offHelp": "Protege con una sola regla todas las tablas que tengan una columna de filtro. Las tablas que se indexen más adelante quedan cubiertas automáticamente.",
+      "onHelp": "Se aplica a todas las tablas sin regla propia, incluidas las que se indexen más adelante.",
+      "filterBy": "En cada tabla, mostrar las filas en las que",
+      "filterPlaceholder": "company_id",
+      "filterHelp": "Separa con comas los nombres de columna alternativos. Se usa el primero que tenga la tabla.",
+      "without": "Tablas sin esa columna",
+      "withoutHidden": "Ocultas",
+      "withoutHiddenHelp": "Nadie puede leerlas hasta que tengan su propia regla.",
+      "withoutAll": "Todas las filas",
+      "withoutAllHelp": "Todos pueden leer todas las filas, para datos de referencia compartidos.",
+      "counts": "{filtered} filtradas · {all} con todas las filas · {hidden} ocultas · {own} con regla propia",
+      "attention": "{count} requiere atención | {count} requieren atención"
+    },
+    "introOnDefault": "Las reglas están activas. Cada tabla sigue su propia regla o la regla predeterminada; las tablas que ninguna cubre quedan ocultas."
   },
   "world": {
     "tree": "Árbol",

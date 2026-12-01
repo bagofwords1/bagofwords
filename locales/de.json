@@ -20,7 +20,14 @@
       "label": "Anzeigen",
       "all": "Alle Tabellen",
       "protected": "Mit veröffentlichter Regel",
-      "missing": "Ohne Regel"
+      "missing": "Ohne Regel",
+      "default": "Standardregel",
+      "all_rows": "Alle Zeilen",
+      "hidden": "Ausgeblendet",
+      "excluded": "Von Ihnen ausgeblendet",
+      "rule": "Eigene Regel",
+      "conflict": "Prüfung nötig",
+      "pending": "Nicht veröffentlicht"
     },
     "list": {
       "table": "Tabelle",
@@ -36,7 +43,12 @@
       "unpublished": "Nicht veröffentlicht",
       "hidden": "Ausgeblendet",
       "open": "Offen",
-      "lookup": "Berechtigungstabelle"
+      "lookup": "Berechtigungstabelle",
+      "own": "Eigene Regel",
+      "default": "Standardregel",
+      "allRows": "Alle Zeilen",
+      "excluded": "Ausgeblendet",
+      "attention": "Prüfung nötig"
     },
     "summary": {
       "none": "Keine Regel",
@@ -47,7 +59,12 @@
       "grant": "Zeilen, in denen {column} für die Person freigegeben ist",
       "columns": "{count} Spalte eingeschränkt | {count} Spalten eingeschränkt",
       "removed": "Regel entfernt, noch nicht veröffentlicht",
-      "incomplete": "Regel unvollständig"
+      "incomplete": "Regel unvollständig",
+      "default": "Zeilen, in denen {column} der Person freigegeben ist",
+      "defaultAll": "Alle Zeilen: keine Spalte {columns}",
+      "defaultHidden": "Ausgeblendet: keine Spalte {columns}",
+      "excluded": "Ausgeblendet: von der Standardregel ausgenommen",
+      "conflict": "Die Standardregel kann diese Tabelle nicht schützen"
     },
     "matching": {
       "title": "Wie Personen zugeordnet werden",
@@ -107,7 +124,17 @@
       "noRuleOff": "Solange die Regeln aus sind, sehen alle die ganze Tabelle. Fügen Sie eine Regel hinzu, um Zeilen oder Spalten einzuschränken.",
       "noRuleOn": "Für alle ausgeblendet, solange Regeln aktiv sind. Fügen Sie eine Regel hinzu, um sie verfügbar zu machen.",
       "addRule": "Regel hinzufügen",
-      "lookupTable": "Dies ist die Berechtigungstabelle. Sie legt fest, was jede Person sehen darf, und wird Lesenden nie angezeigt."
+      "lookupTable": "Dies ist die Berechtigungstabelle. Sie legt fest, was jede Person sehen darf, und wird Lesenden nie angezeigt.",
+      "followsDefault": "Folgt der Standardregel",
+      "notCovered": "Nicht von der Standardregel abgedeckt",
+      "followsDefaultGrant": "Zeigt die Zeilen, in denen {column} einer der Werte ist, die der Person freigegeben sind.",
+      "followsDefaultAll": "Zeigt alle Zeilen: Diese Tabelle hat keine Spalte {columns}.",
+      "excludedBody": "Für alle ausgeblendet: Sie haben sie von der Standardregel ausgenommen.",
+      "conflictBody": "Die Standardregel kann diese Tabelle nicht sicher schützen. Geben Sie ihr eine eigene Regel oder blenden Sie sie aus.",
+      "hiddenNoColumn": "Für alle ausgeblendet: Diese Tabelle hat keine Spalte {columns}.",
+      "ownRule": "Eigene Regel festlegen",
+      "hideTable": "Tabelle ausblenden",
+      "useDefault": "Standardregel verwenden"
     },
     "preview": {
       "title": "Vorschau als",
@@ -124,7 +151,8 @@
       "loading": "Vorschau wird geladen…",
       "failed": "Vorschau nicht verfügbar: {reason}",
       "failedGeneric": "Vorschau nicht verfügbar. Prüfen Sie die Regel und die Verbindung.",
-      "adminOnly": "Für die Vorschau unveröffentlichter Änderungen oder anderer Personen ist voller Administratorzugriff nötig."
+      "adminOnly": "Für die Vorschau unveröffentlichter Änderungen oder anderer Personen ist voller Administratorzugriff nötig.",
+      "hiddenTable": "Niemand kann diese Tabelle lesen, daher gibt es keine Vorschau."
     },
     "problems": {
       "tenant": "Geben Sie die Entra-Mandanten-ID ein (eine GUID).",
@@ -140,7 +168,10 @@
       "typeValueTaken": "Eine andere Tabelle verwendet diesen Namen bereits.",
       "columnMatch": "Wählen Sie eine Eigenschaft und mindestens einen Wert.",
       "noColumns": "Lassen Sie mindestens eine Spalte sichtbar.",
-      "count": "{count} Problem vor dem Veröffentlichen beheben | {count} Probleme vor dem Veröffentlichen beheben"
+      "count": "{count} Problem vor dem Veröffentlichen beheben | {count} Probleme vor dem Veröffentlichen beheben",
+      "defaultColumn": "Geben Sie die Spalte ein, nach der Zeilen gefiltert werden.",
+      "defaultColumnName": "Verwenden Sie Spaltennamen nur mit Buchstaben, Ziffern und Unterstrichen.",
+      "defaultColumnTwice": "Nennen Sie jede Spalte nur einmal."
     },
     "footer": {
       "changes": "{count} unveröffentlichte Änderung | {count} unveröffentlichte Änderungen",
@@ -164,7 +195,15 @@
       "cancel": "Abbrechen",
       "later": "Sie können die Regeln später in diesem Tab ausschalten.",
       "done": "Die Zugriffsregeln sind aktiv.",
-      "failed": "Veröffentlichen fehlgeschlagen: {reason}"
+      "failed": "Veröffentlichen fehlgeschlagen: {reason}",
+      "defaultChanged": "Standardregel geändert",
+      "defaultRemoved": "Standardregel entfernt",
+      "checking": "Jede Tabelle im Warehouse wird geprüft…",
+      "coverage": "{filtered} Tabellen werden gefiltert, {all} sind für alle vollständig sichtbar und {hidden} ausgeblendet.",
+      "problemsTitle": "{count} Tabelle kann so nicht geschützt werden | {count} Tabellen können so nicht geschützt werden",
+      "hideProblems": "Diese Tabellen ausblenden",
+      "checkFailed": "Die Tabellen konnten nicht geprüft werden: {reason}",
+      "defaultAdded": "Standardregel hinzugefügt"
     },
     "turnOff": {
       "title": "Zugriffsregeln ausschalten?",
@@ -190,7 +229,23 @@
       "roles": "Rollen",
       "custom": "{key} (Mitgliedseigenschaft)",
       "profile": "{key} (Profil)"
-    }
+    },
+    "defaultRule": {
+      "title": "Standardregel",
+      "offHelp": "Schützen Sie alle Tabellen mit einer Filterspalte mit einer einzigen Regel. Später indexierte Tabellen werden automatisch abgedeckt.",
+      "onHelp": "Gilt für jede Tabelle ohne eigene Regel, auch für später indexierte Tabellen.",
+      "filterBy": "In jeder Tabelle die Zeilen anzeigen, in denen",
+      "filterPlaceholder": "company_id",
+      "filterHelp": "Trennen Sie alternative Spaltennamen durch Kommas. Der erste, den eine Tabelle hat, wird verwendet.",
+      "without": "Tabellen ohne diese Spalte",
+      "withoutHidden": "Ausgeblendet",
+      "withoutHiddenHelp": "Niemand kann sie lesen, bis sie eine eigene Regel haben.",
+      "withoutAll": "Alle Zeilen",
+      "withoutAllHelp": "Alle können jede Zeile lesen, für gemeinsame Referenzdaten.",
+      "counts": "{filtered} gefiltert · {all} mit allen Zeilen · {hidden} ausgeblendet · {own} mit eigener Regel",
+      "attention": "{count} muss geprüft werden | {count} müssen geprüft werden"
+    },
+    "introOnDefault": "Regeln sind aktiv. Jede Tabelle folgt ihrer eigenen Regel oder der Standardregel; Tabellen, die keine abdeckt, sind ausgeblendet."
   },
   "world": {
     "tree": "Baum",

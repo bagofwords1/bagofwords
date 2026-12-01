@@ -2654,8 +2654,8 @@ async def _access_policy_coverage(db, organization, connection_id, draft_policy,
     rule, default, all_rows, hidden, excluded, conflict, lookup or none) and
     whether the live policy protects it. Default rules resolve against the whole
     catalog, so counting and paging happen here rather than in SQL."""
-    from app.settings.config import settings
     from app.services.fabric_company_policy import connection_catalog, effective_policy
+    from app.settings.config import settings
     custom_query_service.ensure_rls_licensed()
     if status not in _COVERAGE_FILTERS:
         raise HTTPException(400, "Unknown coverage filter")

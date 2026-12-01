@@ -20,7 +20,14 @@
       "label": "Mostrar",
       "all": "Todas as tabelas",
       "protected": "Com uma regra publicada",
-      "missing": "Sem regra"
+      "missing": "Sem regra",
+      "default": "Regra padrão",
+      "all_rows": "Todas as linhas",
+      "hidden": "Ocultas",
+      "excluded": "Ocultadas por você",
+      "rule": "Regra própria",
+      "conflict": "Precisam de atenção",
+      "pending": "Não publicadas"
     },
     "list": {
       "table": "Tabela",
@@ -36,7 +43,12 @@
       "unpublished": "Não publicada",
       "hidden": "Oculta",
       "open": "Aberta",
-      "lookup": "Tabela de permissões"
+      "lookup": "Tabela de permissões",
+      "own": "Regra própria",
+      "default": "Regra padrão",
+      "allRows": "Todas as linhas",
+      "excluded": "Oculta",
+      "attention": "Precisa de atenção"
     },
     "summary": {
       "none": "Sem regra",
@@ -47,7 +59,12 @@
       "grant": "Linhas em que {column} é permitido à pessoa",
       "columns": "{count} coluna limitada | {count} colunas limitadas",
       "removed": "Regra removida, ainda não publicada",
-      "incomplete": "Regra incompleta"
+      "incomplete": "Regra incompleta",
+      "default": "Linhas em que {column} está concedido à pessoa",
+      "defaultAll": "Todas as linhas: sem coluna {columns}",
+      "defaultHidden": "Oculta: sem coluna {columns}",
+      "excluded": "Oculta: fora da regra padrão",
+      "conflict": "A regra padrão não consegue proteger esta tabela"
     },
     "matching": {
       "title": "Como as pessoas são identificadas",
@@ -107,7 +124,17 @@
       "noRuleOff": "Enquanto as regras estiverem desativadas, todos a veem inteira. Adicione uma regra para limitar linhas ou colunas.",
       "noRuleOn": "Oculta para todos enquanto as regras estiverem ativas. Adicione uma regra para disponibilizá-la.",
       "addRule": "Adicionar uma regra",
-      "lookupTable": "Esta é a tabela de permissões. Ela indica o que cada pessoa pode ver e nunca é mostrada aos leitores."
+      "lookupTable": "Esta é a tabela de permissões. Ela indica o que cada pessoa pode ver e nunca é mostrada aos leitores.",
+      "followsDefault": "Segue a regra padrão",
+      "notCovered": "Não coberta pela regra padrão",
+      "followsDefaultGrant": "Mostra as linhas em que {column} é um dos valores concedidos à pessoa.",
+      "followsDefaultAll": "Mostra todas as linhas: esta tabela não tem a coluna {columns}.",
+      "excludedBody": "Oculta para todos: você a deixou fora da regra padrão.",
+      "conflictBody": "A regra padrão não consegue proteger esta tabela com segurança. Dê a ela uma regra própria ou oculte-a.",
+      "hiddenNoColumn": "Oculta para todos: esta tabela não tem a coluna {columns}.",
+      "ownRule": "Dar uma regra própria",
+      "hideTable": "Ocultar esta tabela",
+      "useDefault": "Usar a regra padrão"
     },
     "preview": {
       "title": "Visualizar como",
@@ -124,7 +151,8 @@
       "loading": "Carregando visualização…",
       "failed": "Visualização indisponível: {reason}",
       "failedGeneric": "Visualização indisponível. Verifique a regra e a conexão.",
-      "adminOnly": "Visualizar alterações não publicadas ou outras pessoas exige acesso de administrador completo."
+      "adminOnly": "Visualizar alterações não publicadas ou outras pessoas exige acesso de administrador completo.",
+      "hiddenTable": "Ninguém pode ler esta tabela, então não há nada para pré-visualizar."
     },
     "problems": {
       "tenant": "Informe o ID do locatário do Entra (um GUID).",
@@ -140,7 +168,10 @@
       "typeValueTaken": "Outra tabela já usa este nome.",
       "columnMatch": "Escolha uma propriedade e pelo menos um valor.",
       "noColumns": "Mantenha pelo menos uma coluna visível.",
-      "count": "Corrija {count} problema antes de publicar | Corrija {count} problemas antes de publicar"
+      "count": "Corrija {count} problema antes de publicar | Corrija {count} problemas antes de publicar",
+      "defaultColumn": "Informe a coluna que filtra as linhas.",
+      "defaultColumnName": "Use nomes de coluna apenas com letras, dígitos e sublinhados.",
+      "defaultColumnTwice": "Informe cada coluna uma única vez."
     },
     "footer": {
       "changes": "{count} alteração não publicada | {count} alterações não publicadas",
@@ -164,7 +195,15 @@
       "cancel": "Cancelar",
       "later": "Você pode desativar as regras depois nesta aba.",
       "done": "As regras de acesso estão ativas.",
-      "failed": "Não foi possível publicar: {reason}"
+      "failed": "Não foi possível publicar: {reason}",
+      "defaultChanged": "Regra padrão alterada",
+      "defaultRemoved": "Regra padrão removida",
+      "checking": "Verificando cada tabela no data warehouse…",
+      "coverage": "{filtered} tabelas serão filtradas, {all} ficarão visíveis por completo para todos e {hidden} ocultas.",
+      "problemsTitle": "{count} tabela não pode ser protegida como está configurada | {count} tabelas não podem ser protegidas como estão configuradas",
+      "hideProblems": "Ocultar estas tabelas",
+      "checkFailed": "Não foi possível verificar as tabelas: {reason}",
+      "defaultAdded": "Regra padrão adicionada"
     },
     "turnOff": {
       "title": "Desativar as regras de acesso?",
@@ -190,7 +229,23 @@
       "roles": "Funções",
       "custom": "{key} (propriedade do membro)",
       "profile": "{key} (perfil)"
-    }
+    },
+    "defaultRule": {
+      "title": "Regra padrão",
+      "offHelp": "Proteja com uma única regra todas as tabelas que têm uma coluna de filtro. Tabelas indexadas depois são cobertas automaticamente.",
+      "onHelp": "Vale para todas as tabelas sem regra própria, inclusive as indexadas depois.",
+      "filterBy": "Em cada tabela, mostrar as linhas em que",
+      "filterPlaceholder": "company_id",
+      "filterHelp": "Separe nomes de coluna alternativos por vírgulas. É usado o primeiro que a tabela tiver.",
+      "without": "Tabelas sem essa coluna",
+      "withoutHidden": "Ocultas",
+      "withoutHiddenHelp": "Ninguém pode lê-las até que tenham uma regra própria.",
+      "withoutAll": "Todas as linhas",
+      "withoutAllHelp": "Todos podem ler todas as linhas, para dados de referência compartilhados.",
+      "counts": "{filtered} filtradas · {all} com todas as linhas · {hidden} ocultas · {own} com regra própria",
+      "attention": "{count} precisa de atenção | {count} precisam de atenção"
+    },
+    "introOnDefault": "As regras estão ativas. Cada tabela segue sua própria regra ou a regra padrão; tabelas que nenhuma cobre ficam ocultas."
   },
   "world": {
     "tree": "Árvore",
