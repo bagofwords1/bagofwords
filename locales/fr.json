@@ -4228,6 +4228,7 @@
         "empty": "Le proxy ne propose aucun modèle de chat pour cette clé.",
         "defaultKept": "C'est un modèle par défaut. Choisissez un autre modèle par défaut avant de le retirer.",
         "keptDefaults": "Non retirés car ce sont des modèles par défaut : {models}",
+        "syncFailedAfterSave": "Fournisseur enregistré, mais ses modèles n'ont pas été synchronisés avec le proxy",
         "loading": "Chargement des modèles…",
         "baseUrlHint": "L'adresse de votre proxy LiteLLM. Ses modèles sont lus depuis le proxy.",
         "autoSync": {

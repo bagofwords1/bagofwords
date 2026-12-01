@@ -4228,6 +4228,7 @@
         "empty": "Proxyn listar inga chattmodeller för den här nyckeln.",
         "defaultKept": "Det här är en standardmodell. Välj en annan standardmodell innan du tar bort den.",
         "keptDefaults": "Togs inte bort eftersom de är standardmodeller: {models}",
+        "syncFailedAfterSave": "Leverantören sparades, men dess modeller synkroniserades inte med proxyn",
         "loading": "Läser in modeller…",
         "baseUrlHint": "Adressen till din LiteLLM-proxy. Modellerna läses från proxyn.",
         "autoSync": {

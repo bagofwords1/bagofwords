@@ -41,7 +41,7 @@ def test_litellm_is_offered_and_refuses_an_unsafe_base_url(test_client, bootstra
 
 
 @pytest.mark.e2e
-def test_a_litellm_provider_needs_no_api_key(test_client, bootstrap_admin):
+def test_a_litellm_provider_needs_no_api_key(test_client, bootstrap_admin, litellm_proxy):
     admin = bootstrap_admin("lite")
     h = _h(admin["token"], admin["org_id"])
     r = test_client.post("/api/llm/providers", json={

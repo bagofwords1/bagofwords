@@ -328,6 +328,7 @@
                                 :before-load="serializeSelectedHeaders"
                                 @update:selection="litellmSelection = $event"
                                 @loaded="litellmLoaded = true"
+                                @unloaded="litellmLoaded = false"
                             />
                         </div>
                         <div class="">
@@ -741,6 +742,7 @@
                                     :before-load="serializeNewHeaders"
                                     @update:selection="litellmSelection = $event"
                                     @loaded="litellmLoaded = true"
+                                    @unloaded="litellmLoaded = false"
                                 />
                                 <!-- Preset Models (if any) -->
                                 <template v-if="filteredModels.length > 0">
@@ -976,7 +978,8 @@ function onLiteLLMAutoSyncUpdated(provider: any) {
 
 // After a LiteLLM provider's settings are saved: re-read its proxy, add what
 // was ticked, remove what was marked. Returns the default models that were
-// kept, or null when the sync failed (the error is already shown).
+// kept, or null when the sync failed (the error is already shown; the
+// provider's own settings are saved either way).
 async function syncLiteLLMSelection(): Promise<string[] | null> {
     const provider = selectedProvider.value;
     if (!provider || !props.orgAdmin || !isLiteLLM(provider.provider_type || provider.type)) return [];
@@ -986,7 +989,11 @@ async function syncLiteLLMSelection(): Promise<string[] | null> {
         body: { add_model_ids: litellmSelection.value.add, remove_model_ids: litellmSelection.value.remove },
     });
     if (response.status.value !== 'success') {
-        toast.add({ title: 'Error', description: getErrorMessage((response.error as any)?.value || response.error, t('errors.generic')), color: 'red' });
+        toast.add({
+            title: t('settings.llms.litellm.syncFailedAfterSave'),
+            description: getErrorMessage((response.error as any)?.value || response.error, t('errors.generic')),
+            color: 'amber',
+        });
         return null;
     }
     return ((response.data.value as any)?.kept_defaults || []) as string[];
@@ -1571,9 +1578,10 @@ async function updateProvider() {
         body: updatePayload
     }).then(async response => {
         if (response.status.value === 'success') {
+            // The save above already happened: a failed model sync is reported
+            // on its own and the dialog still closes on the saved provider.
             const keptDefaults = await syncLiteLLMSelection();
-            if (keptDefaults === null) return;
-            if (keptDefaults.length) {
+            if (keptDefaults?.length) {
                 toast.add({ title: t('settings.llms.litellm.keptDefaults', { models: keptDefaults.join(', ') }), color: 'amber' });
             }
             // Refresh providers list to ensure additional_config updates are reflected

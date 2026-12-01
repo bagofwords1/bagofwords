@@ -4844,6 +4844,7 @@
         "empty": "El proxy no ofrece modelos de chat para esta clave.",
         "defaultKept": "Este es un modelo predeterminado. Elige otro predeterminado antes de quitarlo.",
         "keptDefaults": "No se quitaron porque son modelos predeterminados: {models}",
+        "syncFailedAfterSave": "Proveedor guardado, pero sus modelos no se sincronizaron con el proxy",
         "loading": "Cargando modelos…",
         "baseUrlHint": "La dirección de tu proxy de LiteLLM. Sus modelos se leen del proxy.",
         "autoSync": {

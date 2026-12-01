@@ -213,8 +213,10 @@ class LLMService:
 
         provider.organization_id = organization.id
 
-        if provider.provider_type == LITELLM_PROVIDER_TYPE and models:
-            # Read the proxy before anything is saved: a refused key creates nothing.
+        if provider.provider_type == LITELLM_PROVIDER_TYPE:
+            # Read the proxy before anything is saved: a refused key creates
+            # nothing. Also with no models: what it lists now is "seen", so a
+            # later automatic sync adds only models that arrive after this.
             from app.services.litellm_sync_service import litellm_sync_service
             models = await litellm_sync_service.prepare_new_provider(provider, models)
 

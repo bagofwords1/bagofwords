@@ -364,8 +364,14 @@ class LiteLLMSyncService:
         if d.supports_vision is not None and model.supports_vision_override is None:
             model.supports_vision = d.supports_vision
         meta = {**litellm_meta(model.config), **_meta(d)}
+        if d.underlying_known and d.underlying_model is None:
+            # Its deployments now disagree (or name no model): the model it
+            # used to front no longer decides its reasoning, caching or price.
+            meta.pop("underlying_model", None)
+        config = {k: v for k, v in (model.config or {}).items() if k != "litellm"}
         if meta:
-            model.config = {**(model.config or {}), "litellm": meta}
+            config["litellm"] = meta
+        model.config = config or None
         db.add(model)
 
     async def apply(self, db: AsyncSession, organization: Organization, provider: LLMProvider,

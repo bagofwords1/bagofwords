@@ -246,6 +246,41 @@ def test_less_information_never_erases_more(test_client, h, litellm_proxy):
     assert "missing" not in _statuses(test_client, h, pid).values()
 
 
+@pytest.mark.e2e
+def test_an_alias_whose_deployments_now_disagree_stops_acting_as_the_old_model(test_client, h, litellm_proxy):
+    _serve(litellm_proxy, group("smart"), deployments=[deployment("smart", SONNET)])
+    pid = _created(test_client, h, ["smart"])
+    assert _rows(test_client, h, pid)["smart"]["reasoning"]["supported"] is True
+
+    # The proxy no longer says which model it is: the stored answer stands.
+    _serve(litellm_proxy, group("smart"))
+    assert _sync(test_client, h, pid).status_code == 200
+    assert _rows(test_client, h, pid)["smart"]["reasoning"]["supported"] is True
+
+    # The proxy says it is two different models now: Claude no longer decides.
+    _serve(litellm_proxy, group("smart"), deployments=[deployment("smart", SONNET), deployment("smart", "openai/gpt-4o")])
+    assert _sync(test_client, h, pid).status_code == 200
+    row = _rows(test_client, h, pid)["smart"]
+    assert row["reasoning"]["supported"] is False
+    discovered = {m["model_id"]: m for m in _discover(test_client, h, pid).json()["models"]}
+    assert discovered["smart"]["underlying_model"] is None
+
+
+@pytest.mark.e2e
+def test_a_provider_created_without_models_still_checks_the_key_and_remembers_the_list(test_client, h, litellm_proxy):
+    _serve(litellm_proxy, group("a"), group("b"))
+    litellm_proxy.status = 401
+    r = test_client.post("/api/llm/providers", json={
+        "name": f"lite-{uuid.uuid4().hex[:6]}", "provider_type": "litellm",
+        "credentials": {"base_url": BASE, "api_key": KEY}, "models": [],
+    }, headers=h)
+    assert r.status_code == 400 and r.json()["error_code"] == "llm.litellm_unauthorized"
+
+    litellm_proxy.status = 200
+    pid = _created(test_client, h, [])
+    assert _statuses(test_client, h, pid) == {"a": "available", "b": "available"}
+
+
 # ── models that left the proxy ─────────────────────────────────────────────
 
 @pytest.mark.e2e
