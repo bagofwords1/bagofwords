@@ -144,6 +144,11 @@ def policy_revision(draft, live):
     return hashlib.sha256(encoded.encode()).hexdigest()
 
 
+def _guarded_state(connection):
+    return json.dumps([connection.company_policy, connection.active_company_policy,
+                       connection.config, connection.auth_policy, connection.type], sort_keys=True, default=str)
+
+
 async def activate_company_policy(db, organization, connection_id, expected, actor, *, revision=None):
     """Validate and commit the draft and the workspace hold in one transaction."""
     import asyncio
@@ -160,6 +165,8 @@ async def activate_company_policy(db, organization, connection_id, expected, act
     if connection is None or connection.type.lower() not in POLICY_CONNECTORS:
         raise HTTPException(404, "Fabric connection unavailable")
     payload = expected.model_dump(mode="json")
+    # What validation is checked against; compared again before the write.
+    validated_state = _guarded_state(connection)
     if revision is not None:
         if revision != policy_revision(connection.company_policy, connection.active_company_policy):
             raise HTTPException(409, "The access rules changed. Reopen the editor before saving.")
@@ -177,14 +184,50 @@ async def activate_company_policy(db, organization, connection_id, expected, act
     except ValueError:
         raise HTTPException(400, "Verify the mapped tables and columns, their key types, and the configured member identity.") from None
 
+    # Validation talks to the warehouse, so recheck the guarded fields instead of
+    # a timestamp: comparing updated_at proved unreliable (SQLite rejected the
+    # first publish on every unchanged connection).
+    fresh = await db.scalar(select(Connection).where(
+        Connection.id == connection_id, Connection.deleted_at.is_(None),
+    ).execution_options(populate_existing=True))
+    if fresh is None or _guarded_state(fresh) != validated_state:
+        raise HTTPException(409, "The connection changed during validation")
     activated = await db.execute(update(Connection).where(
-        Connection.id == connection_id, Connection.updated_at == connection.updated_at,
-        Connection.deleted_at.is_(None),
+        Connection.id == connection_id, Connection.deleted_at.is_(None),
     ).values(company_policy=payload, active_company_policy=payload))
     if activated.rowcount != 1:
         raise HTTPException(409, "The connection changed during validation")
-    organization.withhold_unverified_company_content = True
+    # Rules apply to new runs only: publishing never withholds saved reports.
     await audit_service.log(db, organization_id=str(organization.id), user_id=str(actor.id),
                             action="connection.company_policy.activated", resource_type="connection",
                             resource_id=str(connection.id), details={"table_count": len(expected.tables)}, commit=False)
+    await db.commit()
+
+
+async def deactivate_company_policy(db, organization, connection_id, actor, *, revision):
+    """Stop enforcing the live rules and keep them as the draft so they can be republished."""
+    from fastapi import HTTPException
+    from app.ee.audit.service import audit_service
+    from app.models.connection import Connection
+
+    connection = await db.scalar(select(Connection).where(
+        Connection.id == connection_id, Connection.organization_id == organization.id,
+        Connection.deleted_at.is_(None),
+    ).with_for_update().execution_options(populate_existing=True))
+    if connection is None or connection.type.lower() not in POLICY_CONNECTORS:
+        raise HTTPException(404, "Connection unavailable")
+    if revision != policy_revision(connection.company_policy, connection.active_company_policy):
+        raise HTTPException(409, "The access rules changed. Reopen the editor before saving.")
+    live = connection.active_company_policy
+    if live is None:
+        return
+    updated = await db.execute(update(Connection).where(
+        Connection.id == connection_id, Connection.deleted_at.is_(None),
+    ).values(company_policy=connection.company_policy or live, active_company_policy=None))
+    if updated.rowcount != 1:
+        raise HTTPException(409, "The connection changed while turning rules off")
+    await audit_service.log(db, organization_id=str(organization.id), user_id=str(actor.id),
+                            action="connection.company_policy.deactivated", resource_type="connection",
+                            resource_id=str(connection.id), details={"table_count": len(live.get("tables") or [])},
+                            commit=False)
     await db.commit()

@@ -223,6 +223,141 @@ def test_publish_bulk_rules_atomically(test_client, access_connection, actors, m
         assert result.status_code == 200 and result.json()["data"] == expected
 
 
+
+@pytest.mark.parametrize("access_connection", ["sqlite"], indirect=True)
+def test_published_rules_leave_saved_reports_open(test_client, access_connection, actors, create_report, monkeypatch):
+    """Publishing access rules applies them to new runs only: reports saved
+    before or after stay open, for admins and members alike."""
+    from app.services import custom_query_service
+
+    monkeypatch.setattr(custom_query_service, "has_feature", lambda key: True)
+    root, headers = access_connection
+    admin = actors.admin
+    before = create_report(title="Saved before publishing", user_token=admin.token, org_id=actors.org)
+    engine = app_test_engine()
+    with engine.begin() as db:
+        db.execute(update(User).where(User.id == admin.user_id).values(is_verified=True))
+    engine.dispose()
+    policy = {"reader_source": "verified_email", "tables": [
+        {"table": "sales", "company_column": "company", "row_attribute": "custom.regions"}]}
+    assert test_client.put(root + "/draft", headers=headers, json=policy).status_code == 200
+    revision = test_client.get(root, headers=headers).json()["revision"]
+    published = test_client.put(root, headers=headers, params={"revision": revision}, json=policy)
+    assert published.status_code == 200, published.text
+    after = create_report(title="Saved after publishing", user_token=admin.token, org_id=actors.org)
+
+    for report in (before, after):
+        opened = test_client.get(f"/api/reports/{report['id']}", headers=headers)
+        assert opened.status_code == 200, opened.text
+        assert test_client.get(f"/api/reports/{report['id']}/completions", headers=headers).status_code == 200
+    assert test_client.get("/api/reports", headers=headers).status_code == 200
+    assert test_client.get("/api/reports", headers=actors.headers(actors.member)).status_code == 200
+
+
+@pytest.mark.parametrize("access_connection", ["sqlite"], indirect=True)
+def test_rules_can_allow_whole_tables_and_be_turned_off(test_client, access_connection, actors, monkeypatch):
+    from app.services import custom_query_service
+
+    monkeypatch.setattr(custom_query_service, "has_feature", lambda key: True)
+    root, headers = access_connection
+    engine = app_test_engine()
+    with engine.begin() as db:
+        db.execute(update(User).where(User.id.in_([actors.admin.user_id, actors.member.user_id])).values(is_verified=True))
+    engine.dispose()
+    # No row filter: every reader sees every row; the amount column stays limited.
+    policy = dict(reader_source="verified_email",
+                  tables=[dict(table="sales", columns={"company": None, "amount": [actors.admin.email]})])
+    state = test_client.get(root, headers=headers).json()
+    assert state["live"] is None
+    # Publishing straight away, with no saved draft or preview first, must work.
+    published = test_client.put(root, headers=headers, params={"revision": state["revision"]}, json=policy)
+    assert published.status_code == 200, published.text
+    state = test_client.get(root, headers=headers).json()
+    assert state["live"] == state["policy"] and not state["unpublished"]
+    assert test_client.get(root + "/coverage", headers=headers).json()["active"] is True
+    for email, width in ((actors.member.email, 1), (actors.admin.email, 2)):
+        sample = test_client.get(root + "/draft/preview", headers=headers, params={"table": "sales", "member_email": email})
+        assert sample.status_code == 200, sample.text
+        body = sample.json()
+        assert body["access_status"] == "rows" and len(body["data"]) == 2 and body["visible_column_count"] == width
+
+    # Only connection managers turn rules off, and only from the state they saw.
+    member_headers = actors.headers(actors.member)
+    assert test_client.delete(root, headers=member_headers, params={"revision": state["revision"]}).status_code in (403, 404)
+    assert test_client.delete(root, headers=headers, params={"revision": "stale"}).status_code == 409
+    # A lapsed license never traps the organization behind its own rules.
+    monkeypatch.setattr(custom_query_service, "has_feature", lambda key: False)
+    assert test_client.delete(root, headers=headers, params={"revision": state["revision"]}).status_code == 204
+    monkeypatch.setattr(custom_query_service, "has_feature", lambda key: True)
+    after = test_client.get(root, headers=headers).json()
+    assert after["live"] is None and after["policy"] == state["policy"] and after["unpublished"]
+    assert test_client.get(root + "/coverage", headers=headers).json()["active"] is False
+    # Turning off twice is harmless.
+    assert test_client.delete(root, headers=headers, params={"revision": after["revision"]}).status_code == 204
+
+
+def test_reader_view_preview_count_email_case_and_sharing(test_client, actors, create_report, tmp_path, monkeypatch):
+    """An agent over a SQLite connection with live rules:
+    - email-in-row rules match whatever case the address is stored in;
+    - the preview reports how many rows the reader can reach;
+    - members' catalog shows only tables with a rule and the columns they may see;
+    - a conversation over that agent can't be shared (its answers were computed for its author)."""
+    import sqlite3
+    from app.services import custom_query_service
+
+    monkeypatch.setattr(custom_query_service, "has_feature", lambda key: True)
+    file = tmp_path / "warehouse.db"
+    with sqlite3.connect(file) as wh:
+        wh.executescript("CREATE TABLE sales(owner TEXT, amount INTEGER, secret TEXT);"
+                         "CREATE TABLE payroll(owner TEXT, salary INTEGER);")
+        member_cased = actors.member.email.upper()          # stored as an HR export would
+        wh.executemany("INSERT INTO sales VALUES (?,?,?)",
+                       [(member_cased, 10, "x"), (member_cased, 20, "y"), (actors.admin.email, 5, "z"), ("x@y.z", 1, "w")])
+    engine = app_test_engine()
+    with engine.begin() as db:
+        db.execute(update(User).where(User.id.in_([actors.admin.user_id, actors.member.user_id])).values(is_verified=True))
+    engine.dispose()
+    admin_h, member_h = actors.headers(actors.admin), actors.headers(actors.member)
+    ds = test_client.post("/api/data_sources", headers=admin_h, json={
+        "name": "Rules agent", "type": "sqlite", "config": {"database": str(file)}, "credentials": {},
+        "auth_policy": "system_only", "is_public": True, "generate_summary": False,
+        "generate_conversation_starters": False, "generate_ai_rules": False})
+    assert ds.status_code == 200, ds.text
+    ds_id = ds.json()["id"]
+    conn_id = test_client.get(f"/api/data_sources/{ds_id}", headers=admin_h).json()["connections"][0]["id"]
+    root = f"/api/connections/{conn_id}/company-policy"
+    policy = {"reader_source": "verified_email", "tables": [{
+        "table": "sales", "company_column": "owner", "row_attribute": "user.email",
+        "columns": {"owner": None, "amount": None}}]}
+    revision = test_client.get(root, headers=admin_h).json()["revision"]
+    published = test_client.put(root, headers=admin_h, params={"revision": revision}, json=policy)
+    assert published.status_code == 200, published.text
+
+    preview = test_client.post(root + "/preview", headers=admin_h, json=policy,
+                               params={"table": "sales", "member_email": actors.member.email})
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["access_status"] == "rows" and preview.json()["row_count"] == 2
+
+    schema = test_client.get(f"/api/data_sources/{ds_id}/schema", headers=member_h)
+    if schema.status_code == 200 and schema.json():           # indexing may still be running
+        tables = {t["name"]: [c["name"] for c in t["columns"]] for t in schema.json()}
+        assert "payroll" not in tables
+        assert set(tables.get("sales", [])) <= {"owner", "amount"}
+        assert all("database" not in (t.get("metadata_json") or {}) for t in schema.json())
+
+    report = create_report(title="Protected answers", user_token=actors.admin.token, org_id=actors.org,
+                           data_sources=[ds_id])
+    shared = test_client.put(f"/api/reports/{report['id']}/visibility/conversation", headers=admin_h,
+                             json={"visibility": "internal"})
+    assert shared.status_code == 409 and "access rules" in shared.json()["detail"]
+    assert test_client.post(f"/api/reports/{report['id']}/conversation-share", headers=admin_h).status_code == 409
+    # With the rules off, the same conversation can be shared again.
+    revision = test_client.get(root, headers=admin_h).json()["revision"]
+    assert test_client.delete(root, headers=admin_h, params={"revision": revision}).status_code == 204
+    assert test_client.put(f"/api/reports/{report['id']}/visibility/conversation", headers=admin_h,
+                           json={"visibility": "internal"}).status_code == 200
+
+
 def _wait_for_indexing(test_client, conn_root, headers, timeout_s=15.0):
     import time
     deadline, last = time.perf_counter() + timeout_s, None

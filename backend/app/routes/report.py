@@ -313,7 +313,15 @@ async def unstar_report(report_id: str, current_user: User = Depends(current_use
 @requires_permission('publish_reports', model=Report, owner_only=True)
 async def toggle_conversation_share(report_id: str, current_user: User = Depends(current_user), db: AsyncSession = Depends(get_async_db), organization: Organization = Depends(get_current_organization)):
     """Toggle conversation sharing for a report. Returns enabled status and share token."""
+    await _refuse_sharing_protected_conversation(db, report_id)
     return await report_service.toggle_conversation_share(db, report_id, current_user, organization)
+
+
+async def _refuse_sharing_protected_conversation(db, report_id):
+    from app.services.report_service import ACCESS_RULES_SHARE_DETAIL
+    from app.services.viewer_data_policy import report_reads_access_rules
+    if await report_reads_access_rules(db, report_id):
+        raise HTTPException(status_code=409, detail=ACCESS_RULES_SHARE_DETAIL)
 
 @router.put("/reports/{report_id}/visibility/{share_type}")
 @requires_permission('publish_reports', model=Report, owner_only=True)
@@ -332,6 +340,8 @@ async def set_report_visibility(
     """
     if share_type not in ('artifact', 'conversation'):
         raise HTTPException(status_code=400, detail="share_type must be 'artifact' or 'conversation'")
+    if share_type == 'conversation' and payload.visibility != 'none':
+        await _refuse_sharing_protected_conversation(db, report_id)
     return await report_service.set_visibility(
         db, report_id, share_type, payload.visibility,
         payload.shared_user_ids, current_user, organization,

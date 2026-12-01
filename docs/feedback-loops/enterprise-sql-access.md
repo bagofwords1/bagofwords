@@ -14,7 +14,7 @@ An Enterprise administrator can give two authenticated readers access to the sam
    python -m pytest -q tests/unit/test_custom_query_cls.py tests/unit/test_custom_query_rls.py
    ```
 
-5. Open **Connection → Access rules**. Check indexed connections at the catalog level, import the source table names, enter the entitlement table or member attribute, and save the draft. Open a table and select **Column access**. Enable column restrictions, select the visible columns, and choose the audience for each. A column omitted from this list remains hidden if it is later added to the source. Compare the two members before activation. Open connection query history as a full administrator and inspect the submitted statement, parameterized outbound statement and policy fingerprint.
+5. Open **Connection → Access rules**. Under **How people are matched**, set the reader identity and, for grant lookups, the grant table and its columns. Open a table, add a rule and choose how rows are filtered. Under **Columns**, set each limited column to **Hidden from everyone** or **Only people matching…**. Once any column is limited, a column later added to the source stays hidden until allowed. Use **Preview as** for both members before **Review & publish**. Open connection query history as a full administrator and inspect the submitted statement, parameterized outbound statement and policy fingerprint.
 6. For the Fabric signed-in chat, table and code previews, shared report and active-session revocation, follow [the Fabric scenario](fabric-company-rls.md). On the sales mapping explicitly list company_id for both readers and amount for the first reader. Running SELECT * through each bound Fabric client returned the corresponding company's rows and the two different projections. Remove a grant, read the same report and run a fresh query in the existing conversation, then restore the grant.
 
 ## Evidence and limits
@@ -33,11 +33,11 @@ The initial regression failed at policy validation because a table rule could no
 
 Seed a disposable PostgreSQL connection with an indexed sales table and grant table. Give two verified workspace members different companies. For the sales rule, grant the amount column only to the first member. Sign in as the administrator and open **Manage connection → Access rules** from the Agents page.
 
-1. Search for the sales table. Open **Connection mapping**, select verified member email, and confirm the Entra tenant field disappears. Return to the catalog.
-2. Open the sales table. On **Row access**, change the source value, save, restore the original and save again. Member previews must wait for the saved draft.
-3. On **Column access**, inspect the amount column’s audience. In **Preview as**, select the first member and run the preview. Select the second member in the same picker. The previous result must clear immediately. Run the preview again. Each member should see their own company and only the first member should see the amount column.
-4. Open **Review activation** and inspect the pending tables and historical-content warning. Opening review alone must leave the active policy unchanged.
-5. Switch to Hebrew and repeat navigation in a 390-pixel viewport. The editor should stack its panes and scroll vertically.
+1. Search for the sales table. Expand **How people are matched**, select **Verified sign-in email**, and confirm the Entra tenant field disappears.
+2. Open the sales table and add a rule with **Look up in a grant table**. Choose the filter column. The preview updates from the unpublished rule; nothing is saved yet, and the footer counts one unpublished change.
+3. Under **Columns**, set amount to **Only people matching…** for the first member. In **Preview as**, pick the first member, then the second. Each sees their own company and only the first sees amount.
+4. Switch to the Settings tab and back: the change is still there. Close the modal: it asks before discarding. Choose **Keep editing**, then **Review & publish** and inspect the summary before publishing.
+5. Switch to Hebrew and repeat navigation in a 390-pixel viewport. The rule and preview stack and the table list puts each rule under its table name.
 
 The prior editor put connection settings, table rules and member comparisons in one scrolling form. It required a delimited string for conditional column visibility. The signed-in browser run confirmed these controls are now independently accessible. It also caught a blank current-user selector, corrected before capture.
 
@@ -45,9 +45,9 @@ The prior editor put connection settings, table rules and member comparisons in 
 
 Use a trusted member property such as `custom.teams`. Set it to `planning` for one member and `delivery` for another. Populate `security.team_grants(team_id, project_id)` with (planning, P-17) and (delivery, P-24). Index a target table containing records for both projects.
 
-In **Connection mapping**, select the member property, matching grant column `team_id`, and granted value column `project_id`. Leave resource type off for this two-column table. On the target table choose **Row access → Column to filter → project_id**. Existing grants that use email and a resource-type column retain that interpretation.
+In **How people are matched**, choose the grant table, match by the member property, and set the person column to `team_id` and the allowed-value column to `project_id`. Leave **The grant table covers several tables** off for this two-column table. On the target table choose **Look up in a grant table** and filter on `project_id`. Existing grants that use email and a resource-type column retain that interpretation.
 
-Run a preview for each member using the same picker. The first read returned P-17 and the second returned P-24. Removing the second member’s trusted property produced **No grant** on the next read in the same session. Restoring the property restored P-24. Missing properties grant no rows. Without a resource type, each matching grant applies to every target table configured to use this lookup.
+Run a preview for each member using the same picker. The first read returned P-17 and the second returned P-24. Removing the second member’s trusted property produced a no-rows result on the next read in the same session. Restoring the property restored P-24. Missing properties grant no rows. Without a resource type, each matching grant applies to every target table configured to use this lookup.
 
 The first automated regression failed because the policy schema required an email-to-resource mapping with a resource type. The updated compiler and schema passed the legacy email tests, multi-value and missing-property tests, and read/probe bind checks for the four SQL dialects. This follow-up ran live PostgreSQL queries. The other three dialects were checked at compilation in this pass.
 
@@ -57,10 +57,10 @@ The first automated regression failed because the policy schema required an emai
 
 Use a PostgreSQL table with 1,000 columns, a project-level row grant, and 14 matching rows. Give the operations member access to 999 columns, including the row key `project_id` and a late column `review_notes`. Restrict `salary` to finance.
 
-1. Open the table in **Access rules**, select the operations member, and run the preview. The summary reports 10 sampled rows and 999 visible columns. The grid starts with the row key and three other permitted columns.
-2. Check `salary`. The result says the column is hidden. Neither the API response nor the protected statement in connection query history contains salary values. Check `review_notes`. The grid and the warehouse projection now contain just the row key and the requested column.
+1. Open the table in **Access rules** and select the operations member in **Preview as**. The summary reports 10 sample rows and 999 visible columns. The grid starts with the row key and three other permitted columns.
+2. Through the preview API (`checked_column=salary`), the result says the column is hidden. Neither the API response nor the protected statement in connection query history contains salary values. Check `review_notes`. The grid and the warehouse projection now contain just the row key and the requested column.
 3. Point the member’s grant at a project with no activity. The preview reports no matching rows. Remove the grant and run again. The preview reports no grant. Both responses have zero rows.
-4. Switch members and verify the previous result clears. Under **Column access**, search for a late column and check that the list displays at most 12 choices at once.
+4. Switch members and verify the preview refreshes. Under **Columns**, search for a late column.
 
 The regression starts with `cd backend && python -m pytest -q tests/unit/test_fabric_company_rls.py -k wide_preview`. The PostgreSQL browser and API checks above passed. The SQL protection and access-policy regression run passed 1,524 tests and skipped two optional native connector cases. The Hebrew preview also passed at 390 pixels wide.
 

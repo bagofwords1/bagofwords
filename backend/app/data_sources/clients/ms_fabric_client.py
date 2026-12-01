@@ -278,7 +278,7 @@ class MsFabricClient(CatalogReaderGuard, DataSourceClient):
                     cursor.close()
             for rule in policy.tables:
                 require_policy_columns(rule.table, catalog[rule.table], [rule.company_column, *(rule.columns or {})])
-            if not any(not r.row_attribute for r in policy.tables):
+            if not any(r.uses_grant_table for r in policy.tables):
                 return catalog
             grants = catalog[policy.grants_table]
             require_policy_columns(policy.grants_table, grants, [policy.employee_column, policy.source_column, policy.company_column])
@@ -288,7 +288,7 @@ class MsFabricClient(CatalogReaderGuard, DataSourceClient):
                     or (policy.source_column and grants.get(policy.source_column) not in text_types)
                     or grants.get(policy.company_column) not in (identifier_types | text_types)
                     or any(catalog[r.table].get(r.company_column) != grants[policy.company_column]
-                           for r in policy.tables if not r.row_attribute)):
+                           for r in policy.tables if r.uses_grant_table)):
                 raise ValueError("Incompatible grant schema")
             return catalog
         except PolicyMappingError:
@@ -313,7 +313,7 @@ class MsFabricClient(CatalogReaderGuard, DataSourceClient):
     def execute_company_query(self, sql, policy, employee, identity=None, *, preview_columns=None):
         """Host-side execution. The authenticated caller supplies the binding."""
         self.refuse_catalog_reader()
-        from app.data_sources.fabric_company_rls import protect_query
+        from app.data_sources.fabric_company_rls import PolicyRefusal, explain_no_access, explains_no_access, protect_query
 
         from app.data_sources.policy_history import record_policy
         record_policy(policy)
@@ -321,6 +321,8 @@ class MsFabricClient(CatalogReaderGuard, DataSourceClient):
             if self.company_filtered and (policy, employee, identity) != self._company_reader:
                 raise ValueError("Company reader mismatch")
             statement, bindings = protect_query(sql, policy, employee, identity=identity, preview_columns=preview_columns, query_values=getattr(self, "_protected_query_values", None))
+            if preview_columns is None and explains_no_access():
+                explain_no_access(sql, policy, identity, "fabric", self.has_company_grant)
             with self._session() as conn:
                 cursor = conn.cursor()
                 try:
@@ -330,6 +332,8 @@ class MsFabricClient(CatalogReaderGuard, DataSourceClient):
                     return pd.DataFrame.from_records(cursor.fetchall(), columns=columns)
                 finally:
                     cursor.close()
+        except PolicyRefusal:
+            raise
         except Exception:
             # Driver and parser diagnostics may contain source values.
             raise ValueError("Company-filtered query unavailable") from None

@@ -81,14 +81,21 @@ class ProtectedSql(CatalogReaderGuard):
         from app.data_sources.policy_history import record_policy
 
         record_policy(policy)
+        from app.data_sources.fabric_company_rls import PolicyRefusal, explain_no_access, explains_no_access
         try:
             text, bindings = protect_query(sql, policy, employee, identity=identity, dialect=self.policy_dialect, preview_columns=preview_columns, query_values=getattr(self, "_protected_query_values", None))
+            if preview_columns is None and explains_no_access():
+                explain_no_access(sql, policy, identity, self.policy_dialect, self.has_company_grant)
             with self._read_session() as conn:
                 record_policy(policy, text)
                 result = self._execute_protected(conn, text, bindings)
                 columns = [field[0] for field in result.cursor.description]
                 return pd.DataFrame.from_records(result.fetchall(), columns=columns)
+        except PolicyRefusal:
+            # Decided from the reader's own SQL and the published rule: safe to show.
+            raise
         except Exception:
+            # Database errors can echo row values the reader may not see.
             raise ValueError("Protected query unavailable") from None
 
     def validate_company_policy(self, policy):
@@ -122,7 +129,7 @@ class ProtectedSql(CatalogReaderGuard):
             for rule in policy.tables:
                 fields = schemas[rule.table]
                 require_policy_columns(rule.table, fields, [rule.company_column, *(rule.columns or {})])
-                if not rule.row_attribute:
+                if rule.uses_grant_table:
                     grants = schemas[policy.grants_table]
                     require_policy_columns(policy.grants_table, grants, [policy.employee_column, policy.source_column, policy.company_column])
                     if str(grants[policy.company_column]) != str(fields[rule.company_column]):

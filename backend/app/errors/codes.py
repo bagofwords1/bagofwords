@@ -286,6 +286,10 @@ class ErrorCode(str, Enum):
 
     # Connections
     CONNECTION_CONFIG_INVALID = "connection.config_invalid"
+    # Custom API: import tools from an OpenAPI / Swagger spec
+    OPENAPI_IMPORT_INVALID = "connection.openapi_invalid"
+    OPENAPI_IMPORT_FETCH_FAILED = "connection.openapi_fetch_failed"
+    OPENAPI_IMPORT_TOO_LARGE = "connection.openapi_too_large"
     CONNECTION_ATHENA_MODE_SWITCH = "connection.athena_mode_switch"
     SLACK_CHANNELS_NOT_SLACK = "connection.slack_channels_not_slack"
     SLACK_CHANNELS_TOO_MANY = "connection.slack_channels_too_many"

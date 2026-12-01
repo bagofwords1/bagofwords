@@ -77,6 +77,14 @@ def _tz_key(tz) -> str:
     return getattr(tz, "key", None) or str(tz)
 
 
+
+# A conversation over a connection with live access rules holds answers and rows
+# computed for its author; another person could see rows the rules hide from them.
+ACCESS_RULES_SHARE_DETAIL = (
+    "This conversation uses data protected by access rules. Its answers were computed for its author, "
+    "so it can't be shared or opened by others. Ask the same question yourself to get your own answer."
+)
+
 class ReportService:
 
     def __init__(self):
@@ -4298,9 +4306,11 @@ class ReportService:
 
         # Check conversation visibility
         await self._check_visibility(db, report, 'conversation_visibility', user)
-        from app.services.viewer_data_policy import report_has_company_policy
+        from app.services.viewer_data_policy import report_has_company_policy, report_reads_access_rules
         if await report_has_company_policy(db, report.id, report.organization_id):
             raise HTTPException(status_code=404, detail="Stored report unavailable")
+        if (user is None or str(user.id) != str(report.user_id)) and await report_reads_access_rules(db, report.id):
+            raise HTTPException(status_code=403, detail=ACCESS_RULES_SHARE_DETAIL)
 
         # PII display redaction: the same org redactor + helpers the owner's
         # timeline (CompletionService.get_completions_v2 → completion_v2

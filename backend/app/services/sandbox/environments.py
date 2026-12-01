@@ -31,17 +31,17 @@ BUILTIN_ENVIRONMENT_DESCRIPTION = (
 )
 
 
+BUILTIN_IMAGE = "bagofwords/sandbox:latest"
+
+
 def builtin_image() -> str:
-    """The BoW sandbox image published with each release (see deploy/sandbox/)."""
+    """The image of the built-in environment (see deploy/sandbox/).
+
+    Not tied to the BoW version, so the saved name stays right across upgrades.
+    ``BOW_SANDBOX_IMAGE`` replaces the whole reference."""
     import os
 
-    override = os.getenv("BOW_SANDBOX_IMAGE", "").strip()
-    if override:
-        return override
-    from app.settings.config import settings
-
-    version = str(getattr(settings, "PROJECT_VERSION", "") or "latest").lstrip("v")
-    return f"bagofwords/sandbox:{version}"
+    return os.getenv("BOW_SANDBOX_IMAGE", "").strip() or BUILTIN_IMAGE
 
 
 # After this many creations in a row that failed in a hook, an environment

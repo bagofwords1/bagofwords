@@ -775,6 +775,38 @@ async def test_connection_params(
     return result
 
 
+class OpenAPIImportRequest(BaseModel):
+    """Exactly one of ``spec`` (JSON or YAML text) or ``url``."""
+    spec: Optional[str] = None
+    url: Optional[str] = None
+
+
+@router.post("/custom-api/openapi-import")
+@requires_permission(['manage_connections', 'create_connections', 'manage_connection'], resource_scoped=True)
+async def import_custom_api_openapi(
+    data: OpenAPIImportRequest,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """Parse an OpenAPI 3.x / Swagger 2.0 spec into candidate Custom API tools.
+
+    Read-only: returns the operations converted to endpoint definitions plus a
+    suggested base URL and auth type; the connect form lets the admin pick
+    which ones become tools and saves them through the normal create/update.
+    Open to anyone who can create a connection or manage one (the edit form
+    imports too). A URL is fetched server-side under the admin egress policy."""
+    from app.services.openapi_import import OpenAPIImportError, import_openapi
+    try:
+        return await import_openapi(spec=data.spec, url=data.url)
+    except OpenAPIImportError as e:
+        code = {
+            "fetch_failed": ErrorCode.OPENAPI_IMPORT_FETCH_FAILED,
+            "too_large": ErrorCode.OPENAPI_IMPORT_TOO_LARGE,
+        }.get(e.reason, ErrorCode.OPENAPI_IMPORT_INVALID)
+        raise AppError.bad_request(code, e.detail, detail=e.detail)
+
+
 @router.post("/test-tool", response_model=ConnectionToolTestResult)
 @requires_permission(['manage_connections', 'create_connections', 'manage_connection'], resource_scoped=True)
 async def test_connection_tool(
@@ -2354,8 +2386,24 @@ async def get_access_rules(connection_id: str, current_user: User = Depends(curr
     custom_query_service.ensure_rls_licensed()
     conn = await _fabric_policy_connection(db, connection_id, organization)
     draft, live = conn.company_policy, conn.active_company_policy
-    return {"policy": draft or live, "unpublished": draft is not None and draft != live,
+    return {"policy": draft or live, "live": live, "unpublished": draft is not None and draft != live,
             "revision": policy_revision(draft, live)}
+
+
+@router.delete("/{connection_id}/company-policy", status_code=204)
+@requires_resource_permission("connection", "manage_connection")
+async def turn_off_access_rules(connection_id: str, revision: str,
+                                current_user: User = Depends(current_user), db: AsyncSession = Depends(get_async_db),
+                                organization: Organization = Depends(get_current_organization)):
+    """Stop enforcing a connection's access rules. The rules stay as the draft.
+
+    Needs no license: a lapsed license must never trap an organization behind
+    its own filter (see docs/design/custom-query-rls.md).
+    """
+    from app.services.fabric_company_policy import deactivate_company_policy
+    await require_org_permission(db, str(current_user.id), str(organization.id), "manage_connections")
+    await _fabric_policy_connection(db, connection_id, organization)
+    await deactivate_company_policy(db, organization, connection_id, current_user, revision=revision)
 
 
 @router.put("/{connection_id}/company-policy")
@@ -2491,7 +2539,9 @@ async def _preview_access_rules(db, connection, organization, current_user, poli
             result = json.loads(frame.to_json(orient="split", index=False, date_format="iso"))
             state = "rows"
             if frame.empty:
-                if rule.row_attribute:
+                if rule.company_column is None:
+                    state = "empty"
+                elif rule.row_attribute:
                     from app.data_sources.fast.rls import resolve_source
                     # An identity value can match zero rows. Only a missing value proves denial.
                     has_values = identity is not None and bool(resolve_source(rule.row_attribute, identity))
@@ -2501,12 +2551,25 @@ async def _preview_access_rules(db, connection, organization, current_user, poli
                     state = "empty" if grant else "denied"
     except ValueError:
         raise HTTPException(status_code=400, detail="Company-filtered preview unavailable") from None
+    # How many rows this reader can reach, not just the sample size.
+    row_count = None
+    if state == "rows":
+        try:
+            count_sql = exp.select(exp.Count(this=exp.Star()).as_("n")).from_(exp.to_table(table)).sql(
+                dialect=getattr(client, "policy_dialect", "fabric"), identify=True)
+            counted = await asyncio.to_thread(client.execute_company_query, count_sql, policy, employee, identity)
+            row_count = int(counted.iloc[0, 0])
+        except Exception:
+            row_count = None
+    elif state in ("empty", "denied"):
+        row_count = 0
     await audit_service.log(db, organization_id=str(organization.id), user_id=str(current_user.id),
                             action="connection.company_policy.previewed", resource_type="connection",
                             resource_id=str(connection.id), details={"table": table})
     from fastapi.responses import JSONResponse
     checked_visible = checked_column in columns if checked_column else None
     return JSONResponse(content={**result, "access_status": state, "visible_column_count": visible_count,
+                                 "row_count": row_count,
                                  "checked_visible": checked_visible},
                         headers={"Cache-Control": "no-store"})
 

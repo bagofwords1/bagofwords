@@ -1,5 +1,21 @@
 # Release Notes
 
+## Version 0.0.643 (November 30, 2026)
+- Added OpenAPI / Swagger import to the Custom API connector: paste, upload or link a spec and pick the operations to add as tools (#1988)
+- Changed the IBM Db2 and IBM i connectors to Enterprise-only (#1985)
+- Changed agent sandboxes to always use the `latest` sandbox images, so a BoW upgrade no longer needs new image tags (#1983)
+- Fixed access rules refusing ordinary analytics SQL such as ROUND, CASE, LIKE, date grouping and window functions, with an exact reason for every refusal (#1986)
+- Fixed access rules returning no rows for members whose email has capital letters (#1986)
+- Fixed members seeing tables and columns hidden by access rules in the catalog (#1986)
+- Fixed sharing of conversations over access-ruled data exposing the author's rows; such shares are now refused (#1986)
+
+## Version 0.0.642 (November 30, 2026)
+- Fixed every saved report returning "Stored report unavailable" after access rules were published on any connection; access rules now apply to new runs, and affected workspaces open again on update (#1980)
+- Changed the connection Access rules tab so rules publish only after a review, can be turned off or removed, and preview per member (#1982)
+- Changed the chat composer on phones and beside the right pane to fold its rarely used controls into a "+" menu (#1975)
+- Changed "Add files" on phones to open the full attach picker, with your files, connected drives and project files (#1977)
+- Updated asyncssh to 2.24.2 for the sandbox SSH driver, fixing four high-severity vulnerabilities (#1976)
+
 ## Version 0.0.641 (November 29, 2026)
 - Added agent sandboxes: containers on your own Linux servers where a report's agent runs code and saves the files it writes to the report (#1968) — off until an admin turns it on in Settings → Sandbox
 - Added a Siemens Teamcenter connector for parts, BOMs, where-used, engineering changes and attached documents, with Teamcenter SSO sign-in (#1933) — Enterprise

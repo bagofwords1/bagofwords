@@ -546,6 +546,18 @@ class TablesSchemaContext(ContextSection):
         # of being dropped for having no tables.
         no_connections: bool = False
 
+        # Set when some of this agent's tables come from a connection with live
+        # access rules: results are the reader's rows, and a refusal is final.
+        access_rules: bool = False
+        _ACCESS_RULES_NOTE: ClassVar[str] = (
+            "Some tables here are governed by access rules for the person you are working for. "
+            "Every result is limited to the rows and columns they may see, so describe numbers as "
+            "their accessible data (e.g. 'the orders you can see'), never as company-wide totals, "
+            "and never say no filters were applied. A query refused by access rules is final: do not "
+            "retry it or call it transient. Explain the reason it gives and, where possible, answer "
+            "with a query that uses only the tables and columns listed here."
+        )
+
         # MCP tools are registered natively, each carrying its schema in the
         # request's tools array. False only when the run could not build its
         # MCP catalog and falls back to execute_mcp (set by the context hub):
@@ -589,10 +601,13 @@ class TablesSchemaContext(ContextSection):
             lower-friction clarify posture (see the clarify protocol).
             """
             publish = (getattr(self.info, 'publish_status', None) or '').strip().lower()
+            parts = []
+            if self.access_rules:
+                parts.append(xml_tag("access_rules", xml_escape(self._ACCESS_RULES_NOTE)))
             if not publish:
-                return ""
+                return xml_tag("status", "\n".join(parts)) if parts else ""
             desc = self._PUBLISH_STATUS_DESCRIPTIONS.get(publish, "")
-            parts = [xml_tag("publishing", xml_escape(desc), {"value": publish})]
+            parts.append(xml_tag("publishing", xml_escape(desc), {"value": publish}))
             reliability = (getattr(self.info, 'reliability_status', None) or '').strip().lower()
             rel_desc = self._RELIABILITY_STATUS_DESCRIPTIONS.get(reliability)
             if rel_desc:
