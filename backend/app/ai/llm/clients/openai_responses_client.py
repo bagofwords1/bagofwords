@@ -98,7 +98,12 @@ class OpenAIResponsesClient(LLMClient):
         super().__init__()
         client_kwargs: dict[str, Any] = {"api_key": api_key}
         if base_url:
+            from app.ai.llm.clients.openai_client import split_base_url_query
+
+            base_url, default_query = split_base_url_query(base_url)
             client_kwargs["base_url"] = base_url
+            if default_query:
+                client_kwargs["default_query"] = default_query
         if default_headers:
             client_kwargs["default_headers"] = default_headers
         # SSL verification stays on by default. It is only relaxed when an admin
