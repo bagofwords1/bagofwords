@@ -99,34 +99,30 @@ def _sibling_revisions() -> list[str]:
             if REVISION not in {a.revision for a in sd.iterate_revisions(r, PREVIOUS)}]
 
 
-def _shape_at(url, target: str) -> dict:
-    """The schema at `target` plus the sibling branches merged after PREVIOUS.
-
-    Downgrading also undoes sibling branches; re-applying them keeps the two
-    shapes compared below apart by this revision alone. Measuring at REVISION
-    instead of at head keeps later migrations that build on it (and change
-    other tables) out of the comparison."""
-    _alembic(url, "downgrade", target)
-    for sibling in _sibling_revisions():
-        _alembic(url, "upgrade", sibling)
-    return _shape(url)
-
-
 def test_migration_adds_the_eight_tables_and_changes_nothing_else():
     url = sync_test_url()
-    at_head = _shape(url)
-    assert TABLES <= set(at_head)
+    with_tables = _shape(url)
+    assert TABLES <= set(with_tables)
 
+    # Downgrading to PREVIOUS also undoes sibling branches merged after it;
+    # re-apply those so the comparison isolates this revision.
+    _alembic(url, "downgrade", PREVIOUS)
+    for sibling in _sibling_revisions():
+        _alembic(url, "upgrade", sibling)
     try:
-        with_tables = _shape_at(url, REVISION)
-        assert TABLES <= set(with_tables)
-        without = _shape_at(url, PREVIOUS)
+        without = _shape(url)
         assert not (TABLES & set(without)), "downgrade leaves no sandbox table behind"
+        # Apply this revision alone on top of the same base: later revisions
+        # that build on it (and may change other tables) stay out of the
+        # comparison, so it pins exactly what this revision adds.
+        _alembic(url, "upgrade", REVISION)
+        with_revision = _shape(url)
+        assert TABLES <= set(with_revision)
         # Every pre-existing table is exactly as it is with the feature's tables present.
-        assert without == {t: s for t, s in with_tables.items() if t not in TABLES}
+        assert without == {t: s for t, s in with_revision.items() if t not in TABLES}
     finally:
         _alembic(url, "upgrade", "head")
-    assert _shape(url) == at_head
+    assert _shape(url) == with_tables
     assert REVISION in {r.revision for r in script_directory().iterate_revisions("head", PREVIOUS)}
     assert current_revisions(url) == (script_directory().get_current_head(),)
 

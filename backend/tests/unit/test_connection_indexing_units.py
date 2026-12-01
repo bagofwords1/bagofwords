@@ -136,3 +136,46 @@ async def test_no_resume_when_the_crawl_is_not_the_same_or_too_old(env, why):
         assert await _units(db, run.id) == 0
         # Nothing can continue the old run any more: its units are gone.
         assert await _units(db, old.id) == 0
+
+
+@pytest.mark.asyncio
+async def test_a_failed_resume_lookup_keeps_the_saved_work(env, monkeypatch):
+    maker, connection = env
+    svc = ConnectionIndexingService()
+
+    async def broken(*_a, **_k):
+        raise RuntimeError("database hiccup")
+
+    async with maker() as db:
+        old = await _interrupted_run(db, connection)
+        monkeypatch.setattr(indexing_units, "find_resumable", broken)
+        run = await svc.start(db=db, connection=connection, kick_off=False)
+        assert run.resumed_from_id is None
+        assert await _units(db, old.id) == 3  # not deleted on a failed lookup
+
+
+@pytest.mark.asyncio
+async def test_late_writes_from_a_run_already_continued_are_dropped(env):
+    """A stopped run's worker can still be flushing (another worker served the
+    stop) after a new run took its units over. Those rows would never be
+    adopted; they must not be written."""
+    import asyncio
+
+    maker, connection = env
+    svc = ConnectionIndexingService()
+    async with maker() as db:
+        old = await _interrupted_run(db, connection, status="cancelled")
+        new = await svc.start(db=db, connection=connection, kick_off=False)
+        assert new.resumed_from_id == str(old.id)
+
+    sink = indexing_units.IndexingUnitSink(
+        asyncio.get_running_loop(), maker,
+        indexing_id=str(old.id), connection_id=str(connection.id), user_id=None,
+    )
+    sink.put("table:late", {"name": "late"})
+    await sink.aflush()
+    async with maker() as db:
+        assert await _units(db, old.id) == 0
+        assert await _units(db, new.id) == 3
+    assert sink.dropped == 1
+

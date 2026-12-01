@@ -3,12 +3,15 @@ from app.data_sources.clients.progress import discovery_progress
 
 import logging
 import os
+import hashlib
 import sqlite3
 import urllib.parse
 from contextlib import contextmanager
 from typing import Generator, List, Optional
 
 import pandas as pd
+
+from pydantic import ValidationError
 
 from app.ai.prompt_formatters import Table, TableColumn, TableFormatter
 from app.data_sources.clients.progress import IndexingCancelled
@@ -18,6 +21,10 @@ from app.data_sources.fabric_company_rls import PolicyMappingError, require_poli
 from app.data_sources.clients.progress import ProgressCallback, make_reporter
 
 logger = logging.getLogger(__name__)
+
+# One table count for the connection test and `count_tables`, so the two can
+# never disagree about what counts as a table.
+_COUNT_TABLES_SQL = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
 
 
 # PRAGMAs that take an argument and only report (the argument names an object).
@@ -302,9 +309,16 @@ class SqliteClient(ProtectedSql, DataSourceClient):
             with self.connect() as conn:
                 cursor = conn.cursor()
                 cursor.execute(
-                    "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+                    "SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
                 )
-                names = [row[0] for row in cursor.fetchall()]
+                listed = cursor.fetchall()
+                names = [row[0] for row in listed]
+                # A table's DDL is its unit version: a unit staged by an earlier
+                # attempt is reused only while the table is still defined the
+                # same way (ALTER TABLE rewrites this text).
+                ddl_version = {
+                    row[0]: hashlib.sha1((row[1] or "").encode()).hexdigest() for row in listed
+                }
                 reporter.phase("tables", total=len(names))
                 tables: List[Table] = []
                 column_types: dict[str, dict[str, str]] = {}
@@ -324,10 +338,16 @@ class SqliteClient(ProtectedSql, DataSourceClient):
                 for table_name in names:
                     reporter.item(table_name)
                     unit_key = f"table:{table_name}"
-                    staged = unit_sink.staged(unit_key) if unit_sink is not None else None
+                    version = ddl_version.get(table_name)
+                    staged = unit_sink.staged(unit_key, version) if unit_sink is not None else None
                     if staged is not None:
-                        tables.append(Table.model_validate(staged))
-                        continue
+                        try:
+                            tables.append(Table.model_validate(staged))
+                            continue
+                        except ValidationError:
+                            # An unreadable staged unit is a cache miss, never
+                            # a failed crawl: read the table again below.
+                            unit_sink.invalidate(unit_key)
                     # The table-valued form takes the name as a bound
                     # parameter, so any name sqlite_master holds (spaces,
                     # hyphens, quotes, non-ASCII) is read as data, never SQL.
@@ -347,7 +367,10 @@ class SqliteClient(ProtectedSql, DataSourceClient):
                     )
                     tables.append(table)
                     if unit_sink is not None:
-                        unit_sink.put(unit_key, table.model_dump(mode="json", exclude_none=True))
+                        # Full dump: `exclude_none` dropped required-but-None
+                        # fields (a column's dtype) and the unit then failed to
+                        # validate on resume.
+                        unit_sink.put(unit_key, table.model_dump(mode="json"), version)
                 reporter.done()
                 return tables
         except IndexingCancelled:
@@ -362,9 +385,7 @@ class SqliteClient(ProtectedSql, DataSourceClient):
         Without it the test ran the full crawl inside the HTTP request (minutes
         on a 100k-table file); real indexing still runs get_schemas()."""
         with self.connect() as conn:
-            return int(conn.execute(
-                "SELECT count(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
-            ).fetchone()[0])
+            return int(conn.execute(_COUNT_TABLES_SQL).fetchone()[0])
 
     @staticmethod
     def _table_foreign_keys(conn, table_name, columns, types_of, primary_key_of) -> list:
@@ -412,6 +433,8 @@ class SqliteClient(ProtectedSql, DataSourceClient):
 
     @discovery_progress
     def get_schemas(self, progress_callback: Optional[ProgressCallback] = None, unit_sink=None):
+        # `self.get_tables` is checked, not assumed: tests (and subclasses)
+        # replace it with versions that predate `unit_sink`.
         from app.data_sources.clients.base import _accepts_kwarg
         if unit_sink is None or not _accepts_kwarg(self.get_tables, "unit_sink"):
             return self.get_tables(progress_callback=progress_callback)
@@ -433,7 +456,7 @@ class SqliteClient(ProtectedSql, DataSourceClient):
                 conn.execute("SELECT 1")
                 sqlite_ver = conn.execute("SELECT sqlite_version()").fetchone()[0]
                 table_count = conn.execute(
-                    "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+                    _COUNT_TABLES_SQL
                 ).fetchone()[0]
             details = {
                 "server_version": f"sqlite {sqlite_ver}",
