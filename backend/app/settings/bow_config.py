@@ -64,6 +64,9 @@ class FeatureFlags(BaseModel):
     allow_multiple_organizations: bool = False
     fabric_company_rls_activation: bool = True
     verify_emails: bool = False
+    # Every per-engine SQL text rule refuses, on every connection, instead of
+    # only where `app/ai/code_execution/text_rules.py` says so.
+    sql_text_rules_enforced: bool = False
 
 class OTELConfig(BaseModel):
     model_config = ConfigDict(

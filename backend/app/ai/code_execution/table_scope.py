@@ -2096,6 +2096,13 @@ def enforce_table_scope(client, query) -> None:
     scope: TableScope | None = getattr(client, TABLE_SCOPE_ATTR, None)
     if not isinstance(scope, TableScope) or not isinstance(query, str) or not query.strip():
         return
+    from app.ai.code_execution import text_rules
+
+    with text_rules.text_rules_for(client):
+        _enforce_table_scope(client, query, scope)
+
+
+def _enforce_table_scope(client, query: str, scope: TableScope) -> None:
     dialect = dialect_for_client(client)
     if not dialect:
         profile = guard_profile(client)
