@@ -1,0 +1,7 @@
+order_id,company,region,amount,margin
+1,ACME,EMEA,100,30
+2,ACME,AMER,200,50
+3,acme,EMEA,999,99
+4,GLOBEX,AMER,300,60
+5,GLOBEX,APAC,400,80
+6,INITECH,EMEA,500,90

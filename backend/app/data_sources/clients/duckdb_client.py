@@ -1,5 +1,6 @@
 from app.data_sources.clients.progress import discovery_progress, discovery_items, IndexingCancelled
 from app.data_sources.clients.base import DataSourceClient
+from app.data_sources.clients._protected_duckdb import ProtectedDuckDB
 from app.data_sources.clients import _duckdb_lockdown as lockdown
 from app.data_sources.clients._duckdb_lockdown import _list_literal
 from app.ai.code_execution.sql_guard import ReadOnlyViolation
@@ -70,7 +71,7 @@ def _resolved_directory(con: duckdb.DuckDBPyConnection, directory: str, cwd: str
     return resolved
 
 
-class DuckDBClient(DataSourceClient):
+class DuckDBClient(ProtectedDuckDB, DataSourceClient):
 
     # '' is the only quote escape (sqlglot duckdb).
     sql_literal_style = "standard"
@@ -322,6 +323,35 @@ class DuckDBClient(DataSourceClient):
 
     @contextmanager
     def connect(self) -> Generator[duckdb.DuckDBPyConnection, None, None]:
+        if self.company_filtered:
+            raise ValueError("Raw connections are unavailable to protected readers")
+        with self._session() as con:
+            yield con
+
+    @contextmanager
+    def _duckdb_policy_session(self):
+        """The session a read opens, and the relations a policy may protect
+        on it: the views this connection registers over its URIs, or the base
+        tables in the `main` schema of a `.duckdb` file (a view stored in the
+        file can read anything its folder holds, so it is not one)."""
+        with self._session() as con:
+            if self._is_direct_db_connection():
+                rows = con.execute(
+                    "SELECT table_name FROM duckdb_tables() WHERE database_name = current_database() "
+                    "AND schema_name = 'main' AND NOT temporary"
+                ).fetchall()
+                relations = [name for (name,) in rows]
+            else:
+                registered = {name.lower() for name in self.view_names()}
+                rows = con.execute(
+                    "SELECT view_name FROM duckdb_views() WHERE database_name = current_database() "
+                    "AND schema_name = 'main' AND NOT temporary AND NOT internal"
+                ).fetchall()
+                relations = [name for (name,) in rows if name.lower() in registered]
+            yield con, relations
+
+    @contextmanager
+    def _session(self) -> Generator[duckdb.DuckDBPyConnection, None, None]:
         con: duckdb.DuckDBPyConnection | None = None
         try:
             local_db = self._find_local_duckdb_file()
@@ -399,6 +429,8 @@ class DuckDBClient(DataSourceClient):
             (self._normalize_uri(p) for p in self.uri_patterns), lockdown.organization_of(self))
 
     def execute_query(self, sql: str) -> pd.DataFrame:
+        if self.company_filtered:
+            return self.execute_company_query(sql, *self._company_reader)
         lockdown.check_user_sql(sql, deferred=True)
         try:
             with self.connect() as con:
