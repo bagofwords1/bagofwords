@@ -98,40 +98,66 @@ class ProtectedSql(CatalogReaderGuard):
             # Database errors can echo row values the reader may not see.
             raise ValueError("Protected query unavailable") from None
 
-    def validate_company_policy(self, policy):
-        self._validated_policy_catalog(policy)
+    def validate_company_policy(self, policy, problems=None):
+        self._validated_policy_catalog(policy, problems)
 
-    def _validated_policy_catalog(self, policy):
+    def _validated_policy_catalog(self, policy, problems=None):
+        """Check the mapped tables, their columns and key types against the live catalog.
+
+        With `problems` (a dict), a problem with one protected table is recorded
+        under its name and the rest are still checked; a problem with the grant
+        table always raises. Columns are read once per schema, not per table.
+        """
         from sqlalchemy import inspect
 
+        def fail(table, message):
+            if problems is None or table == policy.grants_table:
+                raise PolicyMappingError(message)
+            problems.setdefault(table, message)
+
+        names = list(dict.fromkeys([r.table for r in policy.tables] + ([policy.grants_table] if policy.grants_table else [])))
+        by_schema = {}
+        for name in names:
+            schema, table = name.split(".")
+            by_schema.setdefault(schema, []).append(table)
         with self._read_session() as conn:
             catalog = inspect(conn)
             schemas = {}
-            base_tables = {}
-            for name in [r.table for r in policy.tables] + ([policy.grants_table] if policy.grants_table else []):
-                schema, table = name.split(".")
+            for schema, tables in by_schema.items():
+                found = {}
                 if self.policy_dialect == "oracle":
                     rows = conn.exec_driver_sql(
-                        "SELECT c.column_name, c.data_type FROM all_tab_columns c "
+                        "SELECT c.table_name, c.column_name, c.data_type FROM all_tab_columns c "
                         "JOIN all_tables t ON t.owner=c.owner AND t.table_name=c.table_name "
-                        "WHERE c.owner=:owner AND c.table_name=:name ORDER BY c.column_id",
-                        {"owner": schema, "name": table},
+                        "WHERE c.owner=:owner ORDER BY c.table_name, c.column_id",
+                        {"owner": schema},
                     )
-                    schemas[name] = dict(rows.fetchall())
-                    if not schemas[name]:
-                        raise PolicyMappingError(f"Choose an existing base table for {name}.")
-                    continue
-                if schema not in base_tables:
-                    base_tables[schema] = set(catalog.get_table_names(schema=schema))
-                if table not in base_tables[schema]:
-                    raise PolicyMappingError(f"Choose an existing base table for {name}.")
-                schemas[name] = {c["name"]: c["type"] for c in catalog.get_columns(table, schema=schema)}
+                    for table, column, dtype in rows.fetchall():
+                        found.setdefault(table, {})[column] = dtype
+                else:
+                    # Base tables only (no views), as get_table_names; missing names are skipped.
+                    multi = catalog.get_multi_columns(schema=schema, filter_names=sorted(set(tables)))
+                    for (_, table), columns in multi.items():
+                        found[table] = {c["name"]: c["type"] for c in columns}
+                for table in tables:
+                    name = f"{schema}.{table}"
+                    if found.get(table):
+                        schemas[name] = found[table]
+                    else:
+                        fail(name, f"Choose an existing base table for {name}.")
+            if policy.grants_table and any(r.uses_grant_table for r in policy.tables):
+                require_policy_columns(policy.grants_table, schemas.get(policy.grants_table),
+                                       [policy.employee_column, policy.source_column, policy.company_column])
             for rule in policy.tables:
-                fields = schemas[rule.table]
-                require_policy_columns(rule.table, fields, [rule.company_column, *(rule.columns or {})])
-                if rule.uses_grant_table:
-                    grants = schemas[policy.grants_table]
-                    require_policy_columns(policy.grants_table, grants, [policy.employee_column, policy.source_column, policy.company_column])
-                    if str(grants[policy.company_column]) != str(fields[rule.company_column]):
-                        raise PolicyMappingError(f"The filter column on {rule.table} must match the type of {policy.grants_table}.{policy.company_column}.")
+                fields = schemas.get(rule.table)
+                if fields is None:
+                    continue
+                try:
+                    require_policy_columns(rule.table, fields, [rule.company_column, *(rule.columns or {})])
+                    if rule.uses_grant_table:
+                        grants = schemas[policy.grants_table]
+                        if str(grants[policy.company_column]) != str(fields[rule.company_column]):
+                            raise PolicyMappingError(f"The filter column on {rule.table} must match the type of {policy.grants_table}.{policy.company_column}.")
+                except PolicyMappingError as exc:
+                    fail(rule.table, str(exc))
             return schemas

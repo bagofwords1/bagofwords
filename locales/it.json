@@ -20,7 +20,14 @@
       "label": "Mostra",
       "all": "Tutte le tabelle",
       "protected": "Con una regola pubblicata",
-      "missing": "Senza regola"
+      "missing": "Senza regola",
+      "default": "Regola predefinita",
+      "all_rows": "Tutte le righe",
+      "hidden": "Nascoste",
+      "excluded": "Nascoste da te",
+      "rule": "Regola propria",
+      "conflict": "Da verificare",
+      "pending": "Non pubblicate"
     },
     "list": {
       "table": "Tabella",
@@ -36,7 +43,12 @@
       "unpublished": "Non pubblicata",
       "hidden": "Nascosta",
       "open": "Aperta",
-      "lookup": "Tabella dei permessi"
+      "lookup": "Tabella dei permessi",
+      "own": "Regola propria",
+      "default": "Regola predefinita",
+      "allRows": "Tutte le righe",
+      "excluded": "Nascosta",
+      "attention": "Da verificare"
     },
     "summary": {
       "none": "Nessuna regola",
@@ -47,7 +59,12 @@
       "grant": "Righe in cui {column} è concesso alla persona",
       "columns": "{count} colonna limitata | {count} colonne limitate",
       "removed": "Regola rimossa, non ancora pubblicata",
-      "incomplete": "Regola incompleta"
+      "incomplete": "Regola incompleta",
+      "default": "Righe in cui {column} è concesso alla persona",
+      "defaultAll": "Tutte le righe: nessuna colonna {columns}",
+      "defaultHidden": "Nascosta: nessuna colonna {columns}",
+      "excluded": "Nascosta: esclusa dalla regola predefinita",
+      "conflict": "La regola predefinita non può proteggere questa tabella"
     },
     "matching": {
       "title": "Come vengono identificate le persone",
@@ -107,7 +124,17 @@
       "noRuleOff": "Finché le regole sono disattivate, tutti la vedono per intero. Aggiungi una regola per limitarne righe o colonne.",
       "noRuleOn": "Nascosta a tutti finché le regole sono attive. Aggiungi una regola per renderla disponibile.",
       "addRule": "Aggiungi una regola",
-      "lookupTable": "Questa è la tabella dei permessi. Indica cosa può vedere ciascuno e non viene mai mostrata ai lettori."
+      "lookupTable": "Questa è la tabella dei permessi. Indica cosa può vedere ciascuno e non viene mai mostrata ai lettori.",
+      "followsDefault": "Segue la regola predefinita",
+      "notCovered": "Non coperta dalla regola predefinita",
+      "followsDefaultGrant": "Mostra le righe in cui {column} è uno dei valori concessi alla persona.",
+      "followsDefaultAll": "Mostra tutte le righe: questa tabella non ha la colonna {columns}.",
+      "excludedBody": "Nascosta a tutti: l'hai esclusa dalla regola predefinita.",
+      "conflictBody": "La regola predefinita non può proteggere questa tabella in sicurezza. Assegnale una regola propria o nascondila.",
+      "hiddenNoColumn": "Nascosta a tutti: questa tabella non ha la colonna {columns}.",
+      "ownRule": "Assegna una regola propria",
+      "hideTable": "Nascondi questa tabella",
+      "useDefault": "Usa la regola predefinita"
     },
     "preview": {
       "title": "Anteprima come",
@@ -124,7 +151,8 @@
       "loading": "Caricamento anteprima…",
       "failed": "Anteprima non disponibile: {reason}",
       "failedGeneric": "Anteprima non disponibile. Controlla la regola e la connessione.",
-      "adminOnly": "L'anteprima di modifiche non pubblicate o di altre persone richiede l'accesso di amministratore completo."
+      "adminOnly": "L'anteprima di modifiche non pubblicate o di altre persone richiede l'accesso di amministratore completo.",
+      "hiddenTable": "Nessuno può leggere questa tabella, quindi non c'è nulla da mostrare in anteprima."
     },
     "problems": {
       "tenant": "Inserisci l'ID tenant di Entra (un GUID).",
@@ -140,7 +168,10 @@
       "typeValueTaken": "Un'altra tabella usa già questo nome.",
       "columnMatch": "Scegli una proprietà e almeno un valore.",
       "noColumns": "Lascia visibile almeno una colonna.",
-      "count": "Correggi {count} problema prima di pubblicare | Correggi {count} problemi prima di pubblicare"
+      "count": "Correggi {count} problema prima di pubblicare | Correggi {count} problemi prima di pubblicare",
+      "defaultColumn": "Inserisci la colonna che filtra le righe.",
+      "defaultColumnName": "Usa nomi di colonna con sole lettere, cifre e trattini bassi.",
+      "defaultColumnTwice": "Indica ogni colonna una sola volta."
     },
     "footer": {
       "changes": "{count} modifica non pubblicata | {count} modifiche non pubblicate",
@@ -164,7 +195,15 @@
       "cancel": "Annulla",
       "later": "Potrai disattivare le regole più tardi da questa scheda.",
       "done": "Le regole di accesso sono attive.",
-      "failed": "Impossibile pubblicare: {reason}"
+      "failed": "Impossibile pubblicare: {reason}",
+      "defaultChanged": "Regola predefinita modificata",
+      "defaultRemoved": "Regola predefinita rimossa",
+      "checking": "Verifica di ogni tabella nel data warehouse…",
+      "coverage": "{filtered} tabelle saranno filtrate, {all} visibili per intero a tutti e {hidden} nascoste.",
+      "problemsTitle": "{count} tabella non può essere protetta così com'è configurata | {count} tabelle non possono essere protette così come sono configurate",
+      "hideProblems": "Nascondi queste tabelle",
+      "checkFailed": "Impossibile verificare le tabelle: {reason}",
+      "defaultAdded": "Regola predefinita aggiunta"
     },
     "turnOff": {
       "title": "Disattivare le regole di accesso?",
@@ -190,7 +229,23 @@
       "roles": "Ruoli",
       "custom": "{key} (proprietà del membro)",
       "profile": "{key} (profilo)"
-    }
+    },
+    "defaultRule": {
+      "title": "Regola predefinita",
+      "offHelp": "Proteggi con una sola regola tutte le tabelle che hanno una colonna di filtro. Le tabelle indicizzate in seguito sono coperte automaticamente.",
+      "onHelp": "Si applica a tutte le tabelle senza una regola propria, comprese quelle indicizzate in seguito.",
+      "filterBy": "In ogni tabella, mostra le righe in cui",
+      "filterPlaceholder": "company_id",
+      "filterHelp": "Separa con virgole i nomi di colonna alternativi. Viene usato il primo presente nella tabella.",
+      "without": "Tabelle senza quella colonna",
+      "withoutHidden": "Nascoste",
+      "withoutHiddenHelp": "Nessuno può leggerle finché non hanno una regola propria.",
+      "withoutAll": "Tutte le righe",
+      "withoutAllHelp": "Tutti possono leggere ogni riga, per dati di riferimento condivisi.",
+      "counts": "{filtered} filtrate · {all} con tutte le righe · {hidden} nascoste · {own} con regola propria",
+      "attention": "{count} da verificare | {count} da verificare"
+    },
+    "introOnDefault": "Le regole sono attive. Ogni tabella segue la propria regola o la regola predefinita; le tabelle non coperte da nessuna sono nascoste."
   },
   "world": {
     "tree": "Albero",

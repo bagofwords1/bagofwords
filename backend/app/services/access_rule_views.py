@@ -38,9 +38,10 @@ class ReaderView:
     """
 
     def __init__(self, policies: dict, readers: dict, sqlite_ids: set):
-        self._policies = policies      # connection id -> ConnectionCompanyPolicy
+        self._policies = policies      # connection id -> ConnectionCompanyPolicy (default rule resolved)
         self._readers = readers        # connection id -> (employee, identity) | None
         self._sqlite = sqlite_ids
+        self._rules = {}               # connection id -> {table key: rule}, built on first use
 
     @property
     def active(self) -> bool:
@@ -56,10 +57,13 @@ class ReaderView:
         reader = self._readers.get(cid)
         if reader is None:
             return None
-        policy = self._policies[cid]
         fold = cid in self._sqlite
-        rule = next((r for r in policy.tables
-                     if (r.table.casefold() == str(table_name).casefold() if fold else r.table == table_name)), None)
+        rules = self._rules.get(cid)
+        if rules is None:
+            # A default rule can resolve to thousands of tables: index them once.
+            rules = {(r.table.casefold() if fold else r.table): r for r in self._policies[cid].tables}
+            self._rules[cid] = rules
+        rule = rules.get(str(table_name).casefold() if fold else table_name)
         if rule is None:
             return None
         visible = rule.visible_columns(*reader)
@@ -74,7 +78,7 @@ async def reader_view(db, organization_id, user, *, connection_ids=None) -> Read
     """Build the view for `user`. With no user (system contexts) every table of a
     protected connection is dropped: there is no reader to evaluate rules for."""
     from app.models.connection import Connection
-    from app.services.fabric_company_policy import ConnectionCompanyPolicy, policy_identity
+    from app.services.fabric_company_policy import effective_policy, policy_identity
 
     stmt = select(Connection.id, Connection.type, Connection.active_company_policy).where(
         Connection.organization_id == str(organization_id),
@@ -86,7 +90,7 @@ async def reader_view(db, organization_id, user, *, connection_ids=None) -> Read
     policies, readers, sqlite_ids = {}, {}, set()
     for cid, ctype, data in (await db.execute(stmt)).all():
         try:
-            policy = ConnectionCompanyPolicy.model_validate(data)
+            policy = (await effective_policy(db, cid, ctype, data)).policy
         except Exception:
             logger.warning("access_rule_views.invalid_policy", extra={"connection_id": str(cid)})
             policy = None

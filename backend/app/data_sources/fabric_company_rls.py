@@ -1,6 +1,9 @@
 """Compile a deliberately bounded subset of Fabric SELECTs against live company grants."""
 import re
-from typing import Annotated
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from dataclasses import field as dataclass_field
+from typing import Annotated, Literal
 
 import sqlglot
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -106,6 +109,31 @@ class TableGrant(BaseModel):
                 or (isinstance(readers, AttributeMatch) and identity and _matches(readers, identity))]
 
 
+class DefaultRule(BaseModel):
+    """One rule for every table of the connection that has a filter column.
+
+    A table with one of `filter_columns` (the first that matches, ignoring case)
+    shows the rows whose value in it is granted to the reader in the grant
+    table. A table with none of them is hidden, or shows every row when
+    `without_column` is "all_rows". Explicit per-table rules (`tables`) and
+    `hidden` override it. It is resolved against the indexed catalog each time
+    a reader is bound (`expand_policy`), so tables indexed later are covered.
+    """
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    filter_columns: Annotated[tuple[Identifier, ...], Field(min_length=1, max_length=8)]
+    without_column: Literal["hidden", "all_rows"] = "hidden"
+    # Tables the admin keeps hidden whatever the default would do.
+    hidden: Annotated[tuple[TableName, ...], Field(max_length=50000)] = ()
+
+    @model_validator(mode="after")
+    def distinct_names(self):
+        if len({c.casefold() for c in self.filter_columns}) != len(self.filter_columns):
+            raise ValueError("Filter column names must be unique")
+        if len({t.casefold() for t in self.hidden}) != len(self.hidden):
+            raise ValueError("Each hidden table must be listed once")
+        return self
+
+
 class CompanyPolicy(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     grants_table: TableName | None = None
@@ -113,15 +141,20 @@ class CompanyPolicy(BaseModel):
     employee_column: Identifier | None = None
     company_column: Identifier | None = None
     source_column: Identifier | None = None
-    tables: Annotated[tuple[TableGrant, ...], Field(min_length=1)]
+    tables: tuple[TableGrant, ...] = ()
+    default_rule: DefaultRule | None = None
 
     @model_validator(mode="after")
     def distinct_tables(self):
+        if not self.tables and self.default_rule is None:
+            raise ValueError("Add a rule for at least one table, or a default rule")
         names = [item.table.casefold() for item in self.tables]
         if len(set(names)) != len(names) or (self.grants_table or "").casefold() in names:
             raise ValueError("Each protected table must be distinct from the grant table")
+        if self.default_rule is not None and {t.casefold() for t in self.default_rule.hidden} & set(names):
+            raise ValueError("A table with its own rule can't also be hidden")
         lookups = [item for item in self.tables if item.uses_grant_table]
-        if lookups:
+        if lookups or self.default_rule is not None:
             if not all((self.grants_table, self.employee_column, self.company_column)):
                 raise ValueError("Entitlement rules need a complete grant table mapping")
             columns = [name.casefold() for name in (self.employee_column, self.company_column, self.source_column) if name]
@@ -132,6 +165,103 @@ class CompanyPolicy(BaseModel):
             if self.source_column and len({item.source for item in lookups}) != len(lookups):
                 raise ValueError("Each protected table requires its own source value")
         return self
+
+
+TableStatus = Literal["rule", "default", "all_rows", "hidden", "excluded", "conflict", "lookup", "none"]
+
+
+@dataclass(frozen=True)
+class Expansion:
+    """A policy with its default rule resolved against one catalog.
+
+    `policy.tables` holds the explicit rules followed by the derived ones, so
+    the query compiler, column limits and catalog filters work unchanged.
+    `status` says where each catalog table's access comes from:
+
+    rule      an explicit per-table rule
+    default   filtered by the default rule (its column in `filter_column`)
+    all_rows  no filter column, and the default shows such tables in full
+    hidden    no filter column, and the default hides such tables
+    excluded  the admin hid it from the default rule
+    conflict  the default can't apply safely (needs an explicit rule)
+    lookup    the grant table itself (never readable)
+    none      no default rule and no explicit rule
+    """
+    policy: "CompanyPolicy"
+    status: dict = dataclass_field(default_factory=dict)
+    filter_column: dict = dataclass_field(default_factory=dict)
+
+
+def short_table_name(name: str) -> str:
+    return name.rsplit(".", 1)[-1]
+
+
+_TABLE = re.compile(rf"^(?:{_IDENT}\.)?{_IDENT}$")
+
+
+def expand_policy(policy: CompanyPolicy, catalog: Mapping[str, Iterable[str]], *, fold: bool = False,
+                  qualified: bool = True) -> Expansion:
+    """Resolve `policy.default_rule` against `catalog` (table name -> column names).
+
+    `fold`: table names compare without case (SQLite). `qualified`: rules need
+    schema-qualified names (every connector but SQLite). Fails closed: a table
+    the default can't describe safely gets no derived rule, so it stays hidden.
+    """
+    key = (lambda n: n.casefold()) if fold else (lambda n: n)
+    explicit = {key(r.table) for r in policy.tables}
+    grants = key(policy.grants_table) if policy.grants_table else None
+    status: dict[str, str] = {}
+    chosen: dict[str, str] = {}
+    rule = policy.default_rule
+    if rule is None:
+        for name in catalog:
+            status[name] = "lookup" if key(name) == grants else "rule" if key(name) in explicit else "none"
+        return Expansion(policy, status, chosen)
+
+    hidden = {key(n) for n in rule.hidden}
+    wanted = [c.casefold() for c in rule.filter_columns]
+    # Grant-table rows are matched on the table's source value: an explicit
+    # rule's value and a derived one (the table's short name) must not collide,
+    # or one table's grants would open another.
+    taken = {r.source for r in policy.tables if r.uses_grant_table and r.source}
+    by_source: dict[str | None, list[tuple[str, str]]] = {}
+    derived: list[TableGrant] = []
+    for name in sorted(catalog):
+        k = key(name)
+        if k == grants:
+            status[name] = "lookup"
+        elif k in explicit:
+            status[name] = "rule"
+        elif k in hidden:
+            status[name] = "excluded"
+        elif not _TABLE.fullmatch(name) or (qualified and "." not in name) or (not qualified and "." in name):
+            status[name] = "conflict"
+        else:
+            present = {str(c).casefold(): str(c) for c in catalog[name] or () if c}
+            column = next((present[w] for w in wanted if w in present), None)
+            if column is None:
+                if rule.without_column == "all_rows":
+                    derived.append(TableGrant(table=name))
+                    status[name] = "all_rows"
+                else:
+                    status[name] = "hidden"
+                continue
+            if not re.fullmatch(_IDENT, column):
+                status[name] = "conflict"
+                continue
+            chosen[name] = column
+            source = short_table_name(name) if policy.source_column else None
+            by_source.setdefault(source, []).append((name, column))
+    for source, entries in by_source.items():
+        clash = source is not None and (len(entries) > 1 or source in taken)
+        for name, column in entries:
+            if clash:
+                status[name] = "conflict"
+                continue
+            derived.append(TableGrant(table=name, company_column=column, source=source))
+            status[name] = "default"
+    expanded = policy.model_copy(update={"tables": tuple(policy.tables) + tuple(derived)})
+    return Expansion(expanded, status, chosen)
 
 
 # Validate populated argument slots too. Some SQL modifiers are scalar strings

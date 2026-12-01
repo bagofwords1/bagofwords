@@ -27,13 +27,64 @@
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="min-w-0 max-w-xl">
               <h3 class="text-base font-semibold">{{ t('accessRules.title') }}</h3>
-              <p class="mt-1 leading-relaxed text-ink-muted">{{ live ? t('accessRules.introOn') : t('accessRules.introOff') }}</p>
+              <p class="mt-1 leading-relaxed text-ink-muted">{{ live?.default_rule ? t('accessRules.introOnDefault') : live ? t('accessRules.introOn') : t('accessRules.introOff') }}</p>
             </div>
             <div class="flex items-center gap-2.5 rounded-full border border-line px-3 py-1.5" data-testid="access-rules-status">
               <span class="h-2 w-2 rounded-full" :class="live ? 'bg-green-500' : 'bg-gray-400'" aria-hidden="true" />
-              <span class="font-medium">{{ live ? t('accessRules.statusLive', { count: live.tables.length }, live.tables.length) : t('accessRules.statusOff') }}</span>
+              <span class="font-medium">{{ live ? t('accessRules.statusLive', { count: liveProtectedCount }, liveProtectedCount) : t('accessRules.statusOff') }}</span>
               <UButton v-if="live && canPublish" variant="link" color="primary" :padded="false" size="sm" data-testid="access-rules-turn-off" @click="openTurnOff">{{ t('accessRules.turnOffAction') }}</UButton>
             </div>
+          </div>
+
+          <!-- Default rule: one rule for every table that has the filter column -->
+          <div class="mt-5 rounded-lg border border-line" data-testid="access-rules-default">
+            <div class="flex items-start gap-3 px-4 py-3">
+              <UIcon name="i-heroicons-squares-2x2" class="mt-0.5 h-5 w-5 shrink-0 text-ink-muted" />
+              <div class="min-w-0 flex-1">
+                <div class="font-medium">{{ t('accessRules.defaultRule.title') }}</div>
+                <p class="mt-0.5 text-xs leading-relaxed text-ink-muted">{{ draft.default_rule ? t('accessRules.defaultRule.onHelp') : t('accessRules.defaultRule.offHelp') }}</p>
+              </div>
+              <UToggle :model-value="!!draft.default_rule" :disabled="!canPublish" :aria-label="t('accessRules.defaultRule.title')"
+                data-testid="access-rules-default-toggle" @update:model-value="toggleDefaultRule" />
+            </div>
+            <fieldset v-if="draft.default_rule" :disabled="!canPublish" class="m-0 min-w-0 space-y-4 border-0 border-t border-line px-4 py-4">
+              <div>
+                <label class="flex flex-wrap items-center gap-2 text-ink-2" for="access-rules-default-columns">
+                  <span>{{ t('accessRules.defaultRule.filterBy') }}</span>
+                  <UInput id="access-rules-default-columns" v-model="defaultColumnsInput" class="w-64" dir="ltr"
+                    :placeholder="t('accessRules.defaultRule.filterPlaceholder')" data-testid="access-rules-default-columns" />
+                  <span>{{ t('accessRules.editor.isGranted') }}</span>
+                </label>
+                <p class="mt-1.5 text-xs text-ink-muted">{{ t('accessRules.defaultRule.filterHelp') }}</p>
+                <p v-if="defaultIssues.length" class="mt-1.5 text-xs text-red-600 dark:text-red-400">{{ t(defaultIssues[0].key) }}</p>
+                <div class="mt-2 flex items-center gap-2 text-xs text-ink-muted">
+                  <span class="min-w-0 flex-1">{{ lookupSummary }}</span>
+                  <UButton variant="link" color="primary" :padded="false" size="xs" data-testid="access-rules-default-lookup" @click="matchingOpen = true">{{ t('accessRules.matching.edit') }}</UButton>
+                </div>
+                <p v-if="lookupIssues.length" class="mt-1 text-xs text-red-600 dark:text-red-400">{{ t(lookupIssues[0].key) }}</p>
+              </div>
+              <div>
+                <div class="text-ink-2">{{ t('accessRules.defaultRule.without') }}</div>
+                <div class="mt-2 grid gap-2 sm:grid-cols-2" role="radiogroup" :aria-label="t('accessRules.defaultRule.without')">
+                  <button
+                    v-for="option in withoutOptions" :key="option.value" type="button" role="radio"
+                    :aria-checked="draft.default_rule.without_column === option.value"
+                    :data-testid="`access-rules-default-without-${option.value}`"
+                    class="rounded-lg border p-3 text-start transition-colors"
+                    :class="draft.default_rule.without_column === option.value ? 'border-primary-500 bg-primary-50 ring-1 ring-primary-500 dark:bg-primary-950/40' : 'border-line hover:bg-surface-subtle'"
+                    @click="setWithoutColumn(option.value)">
+                    <span class="block font-medium">{{ option.label }}</span>
+                    <span class="mt-0.5 block text-xs leading-snug text-ink-muted">{{ option.help }}</span>
+                  </button>
+                </div>
+              </div>
+              <p v-if="coverage && coverageWithDefault && !defaultIssues.length && !lookupIssues.length" class="text-xs text-ink-2" data-testid="access-rules-default-counts">
+                {{ t('accessRules.defaultRule.counts', defaultCounts) }}
+                <button v-if="defaultCounts.attention" type="button" class="ms-1 font-medium text-red-600 underline dark:text-red-400" @click="filter = 'conflict'">
+                  {{ t('accessRules.defaultRule.attention', { count: defaultCounts.attention }, defaultCounts.attention) }}
+                </button>
+              </p>
+            </fieldset>
           </div>
 
           <div class="mt-5 flex flex-wrap gap-2">
@@ -91,7 +142,10 @@
               <span class="truncate font-medium text-ink" dir="ltr">{{ selected }}</span>
               <span :class="badgeClass(selectedStatus)" class="ms-1">{{ t('accessRules.status.' + selectedStatus) }}</span>
             </nav>
-            <UButton v-if="rule && canPublish" color="red" variant="ghost" size="sm" icon="i-heroicons-trash" data-testid="access-rules-remove" @click="removeRule">{{ t('accessRules.editor.removeRule') }}</UButton>
+            <UButton v-if="rule && canPublish" :color="draft.default_rule ? 'gray' : 'red'" variant="ghost" size="sm"
+              :icon="draft.default_rule ? 'i-heroicons-arrow-uturn-left' : 'i-heroicons-trash'" data-testid="access-rules-remove" @click="removeRule">
+              {{ draft.default_rule ? t('accessRules.editor.useDefault') : t('accessRules.editor.removeRule') }}
+            </UButton>
           </div>
 
           <div class="mt-4 grid gap-6 md:grid-cols-[minmax(0,1fr)_19rem] md:items-start">
@@ -100,6 +154,27 @@
               <div v-if="isLookupTable" class="rounded-lg bg-surface-subtle p-4 text-ink-2">
                 {{ t('accessRules.editor.lookupTable') }}
                 <AccessMatchingFields v-bind="matchingProps" v-model="draft" class="mt-4" />
+              </div>
+
+              <!-- Covered by the default rule (no rule of its own) -->
+              <div v-else-if="!rule && draft.default_rule" class="rounded-lg border border-line p-5" data-testid="access-rules-default-table">
+                <div class="flex items-center gap-2 font-medium">
+                  <span>{{ selectedStatus === 'default' || selectedStatus === 'allRows' ? t('accessRules.editor.followsDefault') : t('accessRules.editor.notCovered') }}</span>
+                </div>
+                <p class="mt-1 text-ink-2">{{
+                  selectedStatus === 'default' ? t('accessRules.editor.followsDefaultGrant', { column: selectedInfo?.filter_column || '' })
+                  : selectedStatus === 'allRows' ? t('accessRules.editor.followsDefaultAll', { columns: defaultColumnsText })
+                  : selectedStatus === 'excluded' ? t('accessRules.editor.excludedBody')
+                  : selectedStatus === 'attention' ? t('accessRules.editor.conflictBody')
+                  : t('accessRules.editor.hiddenNoColumn', { columns: defaultColumnsText }) }}</p>
+                <p v-if="selectedStatus === 'attention' && checkProblems.find(p => p.table === selected)" class="mt-1 text-xs text-red-600 dark:text-red-400">
+                  {{ checkProblems.find(p => p.table === selected)?.message }}
+                </p>
+                <div v-if="canPublish" class="mt-4 flex flex-wrap gap-2">
+                  <UButton icon="i-heroicons-plus" data-testid="access-rules-add" @click="addRule">{{ t('accessRules.editor.ownRule') }}</UButton>
+                  <UButton v-if="selectedHidden" color="white" icon="i-heroicons-arrow-uturn-left" data-testid="access-rules-unhide" @click="hideSelected(false)">{{ t('accessRules.editor.useDefault') }}</UButton>
+                  <UButton v-else-if="selectedStatus !== 'hidden'" color="white" icon="i-heroicons-eye-slash" data-testid="access-rules-hide" @click="hideSelected(true)">{{ t('accessRules.editor.hideTable') }}</UButton>
+                </div>
               </div>
 
               <!-- No rule yet -->
@@ -220,7 +295,7 @@
               <USelectMenu v-if="canChooseMember" v-model="reader" class="mt-3" searchable :options="readerOptions"
                 value-attribute="value" option-attribute="label" :aria-label="t('accessRules.preview.title')" data-testid="access-rules-reader" />
               <div class="mt-3" aria-live="polite">
-                <p v-if="!rule" class="text-xs text-ink-muted">{{ t('accessRules.preview.needsRule') }}</p>
+                <p v-if="!effectiveRule" class="text-xs text-ink-muted">{{ draft.default_rule ? t('accessRules.preview.hiddenTable') : t('accessRules.preview.needsRule') }}</p>
                 <p v-else-if="previewBlocked" class="text-xs text-ink-muted">{{ t('accessRules.preview.fixFirst') }}</p>
                 <p v-else-if="previewError" class="text-xs text-amber-800 dark:text-amber-300" data-testid="access-rules-preview-error">{{ previewError }}</p>
                 <template v-else-if="sample">
@@ -280,15 +355,34 @@
             <div v-if="change.kind !== 'removed'" class="text-ink-2">{{ summarize(ruleFor(draft, change.table), columnsCache[change.table] || []) }}</div>
           </li>
           <li v-if="changes.settings" class="px-3.5 py-2.5 text-ink-2">{{ t('accessRules.publish.settings') }}</li>
+          <li v-if="changes.defaultRule" class="px-3.5 py-2.5" data-testid="access-rules-publish-default">
+            <div class="font-medium">{{ !draft.default_rule ? t('accessRules.publish.defaultRemoved') : live?.default_rule ? t('accessRules.publish.defaultChanged') : t('accessRules.publish.defaultAdded') }}</div>
+            <div v-if="draft.default_rule" class="text-ink-2" dir="auto">{{ t('accessRules.summary.default', { column: defaultColumnsText }) }}</div>
+          </li>
         </ul>
-        <p v-if="!live && !turningOffByRemoval" class="mt-3 text-sm text-ink-2">{{ t('accessRules.publish.hiddenNote') }}</p>
+        <div v-if="draft.default_rule && !turningOffByRemoval" class="mt-3 text-sm" aria-live="polite" data-testid="access-rules-publish-check">
+          <p v-if="checking" class="text-ink-muted"><Spinner class="me-1.5 inline h-3 w-3" />{{ t('accessRules.publish.checking') }}</p>
+          <p v-else-if="checkResult && !checkProblems.length" class="text-ink-2" data-testid="access-rules-publish-coverage">
+            {{ t('accessRules.publish.coverage', { filtered: (checkResult.counts.default ?? 0) + (checkResult.counts.rule ?? 0), all: checkResult.counts.all_rows ?? 0, hidden: (checkResult.counts.hidden ?? 0) + (checkResult.counts.excluded ?? 0) }) }}
+          </p>
+          <div v-if="checkProblems.length" class="rounded-lg border border-red-200 bg-red-50/60 p-3 dark:border-red-900/60 dark:bg-red-950/30" data-testid="access-rules-publish-problems">
+            <div class="font-medium text-red-700 dark:text-red-300">{{ t('accessRules.publish.problemsTitle', { count: checkProblems.length }, checkProblems.length) }}</div>
+            <ul class="mt-1.5 max-h-40 space-y-1 overflow-y-auto text-xs text-ink-2">
+              <li v-for="problem in checkProblems.slice(0, 50)" :key="problem.table"><span class="font-medium" dir="ltr">{{ problem.table }}</span> · {{ problem.message }}</li>
+            </ul>
+            <UButton v-if="checkProblems.some(p => !ruleFor(draft, p.table))" class="mt-2" size="xs" color="white" data-testid="access-rules-hide-problems" @click="hideProblemTables">
+              {{ t('accessRules.publish.hideProblems') }}
+            </UButton>
+          </div>
+        </div>
+        <p v-if="!live && !turningOffByRemoval && !draft.default_rule" class="mt-3 text-sm text-ink-2">{{ t('accessRules.publish.hiddenNote') }}</p>
         <p v-if="turningOffByRemoval" class="mt-3 text-sm text-ink-2">{{ t('accessRules.turnOff.body', { connection: connectionName }) }}</p>
         <p v-else class="mt-3 text-sm text-ink-muted">{{ t('accessRules.publish.newRuns') }}</p>
         <p v-if="!turningOffByRemoval" class="mt-2 text-sm text-ink-muted">{{ t('accessRules.publish.later') }}</p>
         <p v-if="actionError" role="alert" class="mt-3 text-sm text-red-600 dark:text-red-400">{{ actionError }}</p>
         <div class="mt-6 flex justify-end gap-2">
           <UButton color="white" @click="publishOpen = false">{{ t('accessRules.publish.cancel') }}</UButton>
-          <UButton :color="turningOffByRemoval ? 'red' : 'primary'" :loading="busy" data-testid="access-rules-confirm" @click="publish">
+          <UButton :color="turningOffByRemoval ? 'red' : 'primary'" :loading="busy" :disabled="!canConfirm" data-testid="access-rules-confirm" @click="publish">
             {{ turningOffByRemoval ? t('accessRules.turnOff.confirm') : t('accessRules.publish.confirm') }}
           </UButton>
         </div>
@@ -315,15 +409,15 @@ import AccessMatchingFields from '~/components/datasources/AccessMatchingFields.
 import { useEnterprise } from '~/ee/composables/useEnterprise'
 import { useCan } from '~/composables/usePermissions'
 import {
-  columnMatch, columnMode, emptyPolicy, isDirty, limitedColumns, lookupProblems, memberOptions, newRule,
-  normalizePolicy, pendingChanges, policyProblems, rowMode, ruleFor, ruleProblems, splitValues,
-  stable, tableStatus, withColumnAccess, withRowMode,
-  type AccessPolicy, type AccessRule, type ColumnMatch, type ColumnMode, type RowMode, type TableStatus,
+  columnMatch, columnMode, defaultRuleProblems, emptyPolicy, isDirty, isEmptyPolicy, limitedColumns, lookupProblems,
+  memberOptions, newRule, normalizePolicy, pendingChanges, policyProblems, rowMode, rowStatus, ruleFor, ruleProblems,
+  setTableHidden, splitValues, stable, withColumnAccess, withDefaultRule, withRowMode,
+  type AccessPolicy, type AccessRule, type ColumnMatch, type ColumnMode, type CoverageStatus, type RowMode, type TableStatus,
 } from '~/utils/accessRules'
 
 const props = defineProps<{ connectionId: string, connectionName?: string }>()
 const emit = defineEmits<{ (e: 'dirty', value: boolean): void, (e: 'close'): void }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { hasFeature } = useEnterprise()
 const { organization } = useOrganization()
 const { data: signedInUser } = useAuth()
@@ -334,10 +428,12 @@ const canPublish = computed(() => useCan('manage_connections'))
 const canChooseMember = computed(() => useCan('full_admin_access'))
 const connectionName = computed(() => props.connectionName || '')
 
+type CoverageRow = { table: string, status?: CoverageStatus | null, filter_column?: string | null, pending?: boolean }
 type Coverage = {
   counts: Record<string, number>, properties: string[], active: boolean, activation_enabled: boolean,
-  tables: { table: string }[]
+  tables: CoverageRow[]
 }
+type CheckProblem = { table: string, message: string, origin?: string }
 type Sample = { columns: string[], data: unknown[][], access_status: string, visible_column_count: number, row_count?: number | null }
 
 const loading = ref(true)
@@ -352,16 +448,26 @@ const actionError = ref('')
 
 // ---------- list ----------
 const search = ref('')
-const filter = ref<'all' | 'protected' | 'missing'>('all')
+const filter = ref('all')
 const offset = ref(0)
 const pageSize = 12
-const filterOptions = computed(() => (['all', 'protected', 'missing'] as const).map(value => ({
+// With a default rule the list filters by where each table's access comes
+// from (the backend's coverage statuses); without one, as before.
+const filterValues = computed(() => draft.value.default_rule
+  ? ['all', 'default', 'all_rows', 'hidden', 'excluded', 'rule', 'conflict', 'pending']
+  : ['all', 'protected', 'missing'])
+const filterOptions = computed(() => filterValues.value.map(value => ({
   value, label: t('accessRules.filter.' + value) + (coverage.value ? ` (${coverage.value.counts[value] ?? 0})` : ''),
 })))
+watch(filterValues, values => { if (!values.includes(filter.value)) filter.value = 'all' })
 const total = computed(() => coverage.value?.counts[filter.value] ?? 0)
 const activationEnabled = computed(() => coverage.value?.activation_enabled !== false)
 const matchingOpen = ref(false)
 
+function errorProblems(error: any): CheckProblem[] {
+  const problems = error?.data?.problems ?? error?.response?._data?.problems
+  return Array.isArray(problems) ? problems : []
+}
 function errorText(error: any) {
   const detail = error?.data?.detail ?? error?.response?._data?.detail
   if (typeof detail === 'string') return detail
@@ -370,19 +476,45 @@ function errorText(error: any) {
 }
 
 let generation = 0
+let coverageDraft: unknown = null
 async function loadCoverage() {
   const id = ++generation
+  // POST the in-browser draft: only the backend can resolve a default rule
+  // against the whole catalog. A draft that isn't complete yet (the editor
+  // shows what's missing) keeps the last complete one.
+  if (!policyProblems(draft.value).length) coverageDraft = isEmptyPolicy(draft.value) ? null : serialize(draft.value)
+  const withDefault = !!(coverageDraft as AccessPolicy | null)?.default_rule
   const { data, error } = await useMyFetch(root + '/coverage', {
+    method: 'POST', body: { policy: coverageDraft },
     query: { search: search.value, status: filter.value, offset: offset.value, limit: pageSize },
   })
   if (id !== generation) return
-  if (error.value) { coverage.value = null; loadFailed.value = true; return }
+  if (error.value) {
+    // Once the list has loaded, a refused refresh keeps the last result.
+    if (!coverage.value) loadFailed.value = true
+    return
+  }
   coverage.value = data.value as Coverage
+  coverageWithDefault.value = withDefault
+  for (const row of coverage.value.tables) tableInfo[row.table] = row
 }
+// Where each seen table's access comes from under the draft (from coverage).
+const tableInfo = reactive<Record<string, CoverageRow>>({})
+// Whether the coverage shown was computed with a default rule. While a new
+// default rule is incomplete the list keeps showing the last complete state.
+const coverageWithDefault = ref(false)
+const listDraft = computed(() => draft.value.default_rule && !coverageWithDefault.value
+  ? { ...draft.value, default_rule: null } : draft.value)
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 watch(search, () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { offset.value = 0; loadCoverage() }, 250) })
 watch(filter, () => { offset.value = 0; loadCoverage() })
 watch(offset, loadCoverage)
+let draftTimer: ReturnType<typeof setTimeout> | undefined
+watch(() => stable(draft.value), (now, before) => {
+  if (loading.value || now === before) return
+  clearTimeout(draftTimer)
+  draftTimer = setTimeout(loadCoverage, 400)
+})
 
 function summarize(rule: AccessRule | undefined, columns: string[] = []) {
   if (!rule) return t('accessRules.summary.none')
@@ -396,11 +528,27 @@ function summarize(rule: AccessRule | undefined, columns: string[] = []) {
   return text
 }
 
-const rows = computed(() => (coverage.value?.tables || []).map(({ table }) => {
-  const status = tableStatus(table, draft.value, live.value)
+// "company_id or org_id", in the reader's language.
+const defaultColumnsText = computed(() => {
+  const columns = draft.value.default_rule?.filter_columns || []
+  try { return new Intl.ListFormat(locale.value, { type: 'disjunction' }).format(columns) } catch { return columns.join(', ') }
+})
+function defaultSummary(info: CoverageRow | undefined) {
+  switch (info?.status) {
+    case 'default': return t('accessRules.summary.default', { column: info.filter_column || '' })
+    case 'all_rows': return t('accessRules.summary.defaultAll', { columns: defaultColumnsText.value })
+    case 'excluded': return t('accessRules.summary.excluded')
+    case 'conflict': return t('accessRules.summary.conflict')
+    default: return t('accessRules.summary.defaultHidden', { columns: defaultColumnsText.value })
+  }
+}
+const rows = computed(() => (coverage.value?.tables || []).map((row) => {
+  const table = row.table
+  const status = rowStatus(table, listDraft.value, live.value, row)
   const rule = ruleFor(draft.value, table)
   const summary = status === 'lookup' ? t('accessRules.summary.lookup')
     : rule ? summarize(rule, columnsCache[table] || [])
+    : listDraft.value.default_rule ? defaultSummary(row)
     : ruleFor(live.value, table) ? t('accessRules.summary.removed')
     : live.value ? t('accessRules.summary.noneHidden') : t('accessRules.summary.none')
   return { table, status, summary }
@@ -413,6 +561,11 @@ function badgeClass(status: TableStatus) {
     hidden: 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300',
     open: 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300',
     lookup: 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300',
+    own: 'bg-green-50 text-green-700 dark:bg-green-950/40 dark:text-green-300',
+    default: 'bg-green-50 text-green-700 dark:bg-green-950/40 dark:text-green-300',
+    allRows: 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300',
+    excluded: 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300',
+    attention: 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300',
   }
   return 'inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ' + tone[status]
 }
@@ -450,6 +603,39 @@ async function searchTables(term: string) {
   return error.value ? [] : ((data.value as Coverage).tables || []).map(row => row.table)
 }
 
+// ---------- default rule ----------
+const defaultIssues = computed(() => defaultRuleProblems(draft.value))
+const liveProtectedCount = computed(() => coverage.value?.counts.protected ?? live.value?.tables.length ?? 0)
+function toggleDefaultRule(on: boolean) {
+  draft.value = withDefaultRule(draft.value, on)
+  if (on && lookupIssues.value.length) matchingOpen.value = true
+}
+function setDefaultColumns(text: string) {
+  if (!draft.value.default_rule) return
+  draft.value = { ...draft.value, default_rule: { ...draft.value.default_rule, filter_columns: splitValues(text) } }
+}
+function setWithoutColumn(value: 'hidden' | 'all_rows') {
+  if (!draft.value.default_rule) return
+  draft.value = { ...draft.value, default_rule: { ...draft.value.default_rule, without_column: value } }
+}
+const defaultCounts = computed(() => {
+  const counts = coverage.value?.counts || {}
+  return {
+    filtered: counts.default ?? 0, all: counts.all_rows ?? 0,
+    hidden: (counts.hidden ?? 0) + (counts.excluded ?? 0), own: counts.rule ?? 0, attention: counts.conflict ?? 0,
+  }
+})
+const withoutOptions = computed(() => [
+  { value: 'hidden' as const, label: t('accessRules.defaultRule.withoutHidden'), help: t('accessRules.defaultRule.withoutHiddenHelp') },
+  { value: 'all_rows' as const, label: t('accessRules.defaultRule.withoutAll'), help: t('accessRules.defaultRule.withoutAllHelp') },
+])
+const defaultColumnsInput = ref('')
+watch(() => draft.value.default_rule?.filter_columns, columns => {
+  // Keep what the admin is typing (a trailing comma, spaces) unless it changed elsewhere.
+  if (stable(splitValues(defaultColumnsInput.value)) !== stable(columns || [])) defaultColumnsInput.value = (columns || []).join(', ')
+}, { immediate: true })
+watch(defaultColumnsInput, setDefaultColumns)
+
 // ---------- columns ----------
 const columnsCache = reactive<Record<string, string[]>>({})
 async function loadColumns(table: string): Promise<string[]> {
@@ -464,7 +650,26 @@ async function loadColumns(table: string): Promise<string[]> {
 // ---------- one table ----------
 const selected = ref('')
 const rule = computed(() => ruleFor(draft.value, selected.value))
-const selectedStatus = computed(() => tableStatus(selected.value, draft.value, live.value))
+const selectedInfo = computed(() => tableInfo[selected.value])
+const selectedStatus = computed(() => rowStatus(selected.value, listDraft.value, live.value, selectedInfo.value))
+// The rule that applies to the selected table: its own, or the one the default
+// rule derives for it (used for the preview and the summary).
+const effectiveRule = computed<AccessRule | undefined>(() => {
+  if (rule.value) return rule.value
+  if (!draft.value.default_rule) return undefined
+  const info = selectedInfo.value
+  if (info?.status === 'default') {
+    return { table: selected.value, company_column: info.filter_column || null, row_attribute: null, columns: null,
+      source: draft.value.source_column != null ? selected.value.split('.').pop() || null : null }
+  }
+  if (info?.status === 'all_rows') return { table: selected.value, company_column: null, row_attribute: null, columns: null, source: null }
+  return undefined
+})
+const selectedHidden = computed(() => !!draft.value.default_rule?.hidden.includes(selected.value))
+function hideSelected(hidden: boolean) {
+  if (hidden && rule.value) replaceRule(null)
+  draft.value = setTableHidden(draft.value, selected.value, hidden)
+}
 const isLookupTable = computed(() => selectedStatus.value === 'lookup')
 const mode = computed<RowMode>(() => rule.value ? rowMode(rule.value) : 'all')
 const lookupOpen = ref(false)
@@ -503,8 +708,10 @@ function patchRule(patch: Partial<AccessRule>) {
   if (rule.value) replaceRule({ ...rule.value, ...patch })
 }
 function addRule() {
+  if (selectedHidden.value) draft.value = setTableHidden(draft.value, selected.value, false)
   const fresh = newRule(selected.value, draft.value)
-  const guess = (columnsCache[selected.value] || []).find(name => name.toLowerCase() === (draft.value.company_column || '').toLowerCase())
+  const wanted = [selectedInfo.value?.filter_column, draft.value.company_column].filter(Boolean).map(v => v!.toLowerCase())
+  const guess = (columnsCache[selected.value] || []).find(name => wanted.includes(name.toLowerCase()))
   replaceRule(guess ? { ...fresh, company_column: guess } : fresh)
   lookupOpen.value = rowMode(fresh) === 'grant' && !draft.value.grants_table
 }
@@ -543,7 +750,8 @@ const readerName = computed(() => {
 const sample = ref<Sample | null>(null)
 const previewing = ref(false)
 const previewError = ref('')
-const previewBlocked = computed(() => !!rule.value && (ruleIssues.value.length > 0 || (mode.value === 'grant' && lookupIssues.value.length > 0)
+const previewBlocked = computed(() => !!effectiveRule.value && (ruleIssues.value.length > 0 || defaultIssues.value.length > 0
+  || (rowMode(effectiveRule.value) === 'grant' && lookupIssues.value.length > 0)
   || (draft.value.reader_source === 'entra' && lookupIssues.value.some(p => p.field === 'tenant_id'))))
 const sampleNote = computed(() => {
   if (!sample.value) return ''
@@ -557,7 +765,7 @@ let previewTimer: ReturnType<typeof setTimeout> | undefined
 let previewRun = 0
 async function runPreview() {
   const table = selected.value
-  if (!rule.value || previewBlocked.value || isLookupTable.value) { sample.value = null; previewError.value = ''; return }
+  if (!effectiveRule.value || previewBlocked.value || isLookupTable.value) { sample.value = null; previewError.value = ''; return }
   const run = ++previewRun
   previewing.value = true
   previewError.value = ''
@@ -577,7 +785,7 @@ async function runPreview() {
   }
   sample.value = data.value as Sample
 }
-watch([selected, () => stable(draft.value), reader], () => {
+watch([selected, () => stable(draft.value), reader, () => selectedInfo.value?.status], () => {
   clearTimeout(previewTimer)
   if (!selected.value) { sample.value = null; return }
   previewTimer = setTimeout(runPreview, 350)
@@ -587,9 +795,9 @@ watch([selected, () => stable(draft.value), reader], () => {
 const dirty = computed(() => isDirty(draft.value, live.value))
 watch(dirty, value => emit('dirty', value), { immediate: true })
 const changes = computed(() => pendingChanges(draft.value, live.value))
-const changeCount = computed(() => changes.value.tables.length + (changes.value.settings ? 1 : 0))
+const changeCount = computed(() => changes.value.tables.length + (changes.value.settings ? 1 : 0) + (changes.value.defaultRule ? 1 : 0))
 const problems = computed(() => policyProblems(draft.value))
-const turningOffByRemoval = computed(() => !!live.value && draft.value.tables.length === 0)
+const turningOffByRemoval = computed(() => !!live.value && isEmptyPolicy(draft.value))
 const canSubmit = computed(() => dirty.value && canPublish.value && !problems.value.length && (activationEnabled.value || turningOffByRemoval.value))
 
 function serialize(policy: AccessPolicy) {
@@ -597,22 +805,53 @@ function serialize(policy: AccessPolicy) {
 }
 
 function discard() {
-  draft.value = live.value ? normalizePolicy(live.value) : { ...normalizePolicy(draft.value), tables: [] }
+  draft.value = live.value ? normalizePolicy(live.value) : { ...normalizePolicy(draft.value), tables: [], default_rule: null }
   notice.value = ''
 }
 
 const publishOpen = ref(false)
+// Publishing a default rule checks every table it covers on the warehouse
+// first, so the dialog can say what it will do and what needs attention.
+const checking = ref(false)
+const checkResult = ref<{ counts: Record<string, number>, problems: CheckProblem[] } | null>(null)
+const checkProblems = computed(() => checkResult.value?.problems || [])
+async function runCheck() {
+  checking.value = true
+  actionError.value = ''
+  checkResult.value = null
+  try {
+    const { data, error } = await useMyFetch(root + '/check', { method: 'POST', body: serialize(draft.value) })
+    if (error.value) { actionError.value = t('accessRules.publish.checkFailed', { reason: errorText(error.value) || t('accessRules.preview.failedGeneric') }); return }
+    checkResult.value = data.value as { counts: Record<string, number>, problems: CheckProblem[] }
+  } finally { checking.value = false }
+}
 function openPublish() {
   actionError.value = ''
+  checkResult.value = null
   publishOpen.value = true
+  if (draft.value.default_rule && !turningOffByRemoval.value) runCheck()
 }
+function hideProblemTables() {
+  for (const problem of checkProblems.value) {
+    if (ruleFor(draft.value, problem.table)) continue
+    draft.value = setTableHidden(draft.value, problem.table, true)
+  }
+  runCheck()
+}
+const canConfirm = computed(() => !busy.value && !checking.value && !checkProblems.value.length
+  && (!draft.value.default_rule || turningOffByRemoval.value || !!checkResult.value))
 async function publish() {
   if (turningOffByRemoval.value) return turnOff()
   busy.value = true
   actionError.value = ''
   try {
     const { data, error } = await useMyFetch(root, { method: 'PUT', query: { revision: revision.value }, body: serialize(draft.value) })
-    if (error.value) { actionError.value = t('accessRules.publish.failed', { reason: errorText(error.value) || t('accessRules.preview.failedGeneric') }); return }
+    if (error.value) {
+      const problems = errorProblems(error.value)
+      if (problems.length) { checkResult.value = { counts: checkResult.value?.counts || {}, problems }; return }
+      actionError.value = t('accessRules.publish.failed', { reason: errorText(error.value) || t('accessRules.preview.failedGeneric') })
+      return
+    }
     const result = data.value as { policy: AccessPolicy, revision: string }
     live.value = normalizePolicy(result.policy)
     draft.value = normalizePolicy(result.policy)

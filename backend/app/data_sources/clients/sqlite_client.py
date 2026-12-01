@@ -220,7 +220,15 @@ class SqliteClient(ProtectedSql, DataSourceClient):
             engine.dispose()
 
     @staticmethod
-    def _policy_catalog(conn, policy, table_names=None):
+    def _policy_catalog(conn, policy, table_names=None, problems=None):
+        """`table_names`: re-check only the tables one statement reads (every
+        query). `problems`: record a problem per protected table and check the
+        rest; a problem with the grant table always raises."""
+        def fail(table, message, error=PolicyMappingError):
+            if problems is None or table == policy.grants_table:
+                raise error(message)
+            problems.setdefault(table, message)
+
         rules = [r for r in policy.tables if table_names is None or r.table in table_names]
         tables = {r.table for r in rules}
         if policy.grants_table and (table_names is None or policy.grants_table in table_names):
@@ -229,13 +237,14 @@ class SqliteClient(ProtectedSql, DataSourceClient):
             raise ValueError("Unmapped SQLite relation")
         physical = {name for schema, name, kind, *_ in conn.exec_driver_sql("PRAGMA main.table_list")
                     if schema == "main" and kind == "table" and not name.lower().startswith("sqlite_")}
-        if not tables.issubset(physical):
-            raise PolicyMappingError(f"Choose an ordinary table in the main SQLite database for {min(tables - physical)}.")
+        for name in sorted(tables - physical):
+            fail(name, f"Choose an ordinary table in the main SQLite database for {name}.")
         schemas = {}
-        for name in tables:
+        for name in tables & physical:
             rows = conn.exec_driver_sql("SELECT name, type, hidden FROM pragma_table_xinfo(?, 'main')", (name,)).all()
             if any(hidden for _, _, hidden in rows):
-                raise ValueError("Generated and hidden SQLite columns are unsupported")
+                fail(name, "Generated and hidden SQLite columns are unsupported", ValueError)
+                continue
             schemas[name] = {column: dtype.upper() for column, dtype, _ in rows}
         def key_affinity(dtype):
             if "INT" in dtype:
@@ -244,33 +253,43 @@ class SqliteClient(ProtectedSql, DataSourceClient):
                 return "text"
             raise ValueError("SQLite rule keys must have INTEGER or TEXT affinity")
 
-        for rule in rules:
-            schema = schemas[rule.table]
-            require_policy_columns(rule.table, schema, [rule.company_column, *(rule.columns or {})])
-            if rule.company_column is None:
-                continue
-            key_type = key_affinity(schema[rule.company_column])
-            if rule.uses_grant_table:
-                grants = schemas[policy.grants_table]
+        grants = schemas.get(policy.grants_table) if policy.grants_table else None
+        if grants is not None:
+            if any(r.uses_grant_table for r in rules):
                 require_policy_columns(policy.grants_table, grants, [policy.employee_column, policy.source_column, policy.company_column])
-                if key_type != key_affinity(grants[policy.company_column]):
-                    raise ValueError("Incompatible grant columns")
-        if policy.grants_table in schemas:
-            grants = schemas[policy.grants_table]
             key_affinity(grants[policy.employee_column])
             key_affinity(grants[policy.company_column])
             if policy.source_column:
                 key_affinity(grants[policy.source_column])
+        for rule in rules:
+            schema = schemas.get(rule.table)
+            if schema is None:
+                continue
+            try:
+                require_policy_columns(rule.table, schema, [rule.company_column, *(rule.columns or {})])
+                if rule.company_column is None:
+                    continue
+                try:
+                    key_type = key_affinity(schema[rule.company_column])
+                except ValueError:
+                    raise PolicyMappingError(f"The filter column on {rule.table} must hold integers or text.") from None
+                if rule.uses_grant_table and key_type != key_affinity(grants[policy.company_column]):
+                    raise PolicyMappingError(f"The filter column on {rule.table} must match the type of {policy.grants_table}.{policy.company_column}.")
+            except PolicyMappingError as exc:
+                fail(rule.table, str(exc))
         return schemas
 
-    def _validated_policy_catalog(self, policy):
+    def _validated_policy_catalog(self, policy, problems=None):
         try:
             with self._protected_session() as conn:
-                return self._policy_catalog(conn, policy)
+                return self._policy_catalog(conn, policy, problems=problems)
         except PolicyMappingError:
             raise
         except Exception:
             raise ValueError("The SQLite policy catalog could not be verified") from None
+
+    def validate_company_policy(self, policy, problems=None):
+        self._validated_policy_catalog(policy, problems)
 
     @contextmanager
     def _read_session(self):

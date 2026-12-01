@@ -20,7 +20,14 @@
       "label": "Show",
       "all": "All tables",
       "protected": "With a published rule",
-      "missing": "Without a rule"
+      "missing": "Without a rule",
+      "default": "Default rule",
+      "all_rows": "All rows",
+      "hidden": "Hidden",
+      "excluded": "Hidden by you",
+      "rule": "Own rule",
+      "conflict": "Needs attention",
+      "pending": "Unpublished"
     },
     "list": {
       "table": "Table",
@@ -36,7 +43,12 @@
       "unpublished": "Unpublished",
       "hidden": "Hidden",
       "open": "Open",
-      "lookup": "Grant table"
+      "lookup": "Grant table",
+      "own": "Own rule",
+      "default": "Default rule",
+      "allRows": "All rows",
+      "excluded": "Hidden",
+      "attention": "Needs attention"
     },
     "summary": {
       "none": "No rule",
@@ -47,7 +59,12 @@
       "grant": "Rows where {column} is granted to the person",
       "columns": "{count} column limited | {count} columns limited",
       "removed": "Rule removed, not published yet",
-      "incomplete": "Rule not finished"
+      "incomplete": "Rule not finished",
+      "default": "Rows where {column} is granted to the person",
+      "defaultAll": "All rows: no {columns} column",
+      "defaultHidden": "Hidden: no {columns} column",
+      "excluded": "Hidden: kept out of the default rule",
+      "conflict": "The default rule can't protect this table"
     },
     "matching": {
       "title": "How people are matched",
@@ -107,7 +124,17 @@
       "noRuleOff": "While rules are off, everyone sees all of it. Add a rule to limit its rows or columns.",
       "noRuleOn": "Hidden from everyone while rules are on. Add a rule to make it available.",
       "addRule": "Add a rule",
-      "lookupTable": "This is the grant table. It holds what each person may see and is never shown to readers."
+      "lookupTable": "This is the grant table. It holds what each person may see and is never shown to readers.",
+      "followsDefault": "Follows the default rule",
+      "notCovered": "Not covered by the default rule",
+      "followsDefaultGrant": "Shows the rows where {column} is one of the values granted to the person.",
+      "followsDefaultAll": "Shows every row: this table has no {columns} column.",
+      "excludedBody": "Hidden from everyone: you kept it out of the default rule.",
+      "conflictBody": "The default rule can't protect this table safely. Give it its own rule or hide it.",
+      "hiddenNoColumn": "Hidden from everyone: this table has no {columns} column.",
+      "ownRule": "Give it its own rule",
+      "hideTable": "Hide this table",
+      "useDefault": "Use the default rule"
     },
     "preview": {
       "title": "Preview as",
@@ -124,7 +151,8 @@
       "loading": "Loading preview…",
       "failed": "Preview unavailable: {reason}",
       "failedGeneric": "Preview unavailable. Check the rule and the connection.",
-      "adminOnly": "Previewing unpublished changes or other people needs full admin access."
+      "adminOnly": "Previewing unpublished changes or other people needs full admin access.",
+      "hiddenTable": "Nobody can read this table, so there is nothing to preview."
     },
     "problems": {
       "tenant": "Enter the Entra tenant ID (a GUID).",
@@ -140,7 +168,10 @@
       "typeValueTaken": "Another table already uses this name.",
       "columnMatch": "Choose a property and at least one value.",
       "noColumns": "Keep at least one column visible.",
-      "count": "Fix {count} problem before publishing | Fix {count} problems before publishing"
+      "count": "Fix {count} problem before publishing | Fix {count} problems before publishing",
+      "defaultColumn": "Enter the column that filters rows.",
+      "defaultColumnName": "Use column names with letters, digits and underscores only.",
+      "defaultColumnTwice": "List each column once."
     },
     "footer": {
       "changes": "{count} unpublished change | {count} unpublished changes",
@@ -164,7 +195,15 @@
       "cancel": "Cancel",
       "later": "You can turn rules off later from this tab.",
       "done": "Access rules are live.",
-      "failed": "Could not publish: {reason}"
+      "failed": "Could not publish: {reason}",
+      "defaultChanged": "Default rule changed",
+      "defaultRemoved": "Default rule removed",
+      "checking": "Checking every table on the warehouse…",
+      "coverage": "{filtered} tables will be filtered, {all} visible in full to everyone, and {hidden} hidden.",
+      "problemsTitle": "{count} table can't be protected as set up | {count} tables can't be protected as set up",
+      "hideProblems": "Hide these tables",
+      "checkFailed": "Could not check the tables: {reason}",
+      "defaultAdded": "Default rule added"
     },
     "turnOff": {
       "title": "Turn off access rules?",
@@ -190,7 +229,23 @@
       "roles": "Roles",
       "custom": "{key} (member property)",
       "profile": "{key} (profile)"
-    }
+    },
+    "defaultRule": {
+      "title": "Default rule",
+      "offHelp": "Protect every table that has a filter column with one rule. Tables indexed later are covered automatically.",
+      "onHelp": "Applies to every table without its own rule, including tables indexed later.",
+      "filterBy": "In every table, show rows where",
+      "filterPlaceholder": "company_id",
+      "filterHelp": "Separate alternative column names with commas. The first one a table has is used.",
+      "without": "Tables without that column",
+      "withoutHidden": "Hidden",
+      "withoutHiddenHelp": "Nobody can read them until they get their own rule.",
+      "withoutAll": "All rows",
+      "withoutAllHelp": "Everyone can read every row, for shared reference data.",
+      "counts": "{filtered} filtered · {all} all rows · {hidden} hidden · {own} with their own rule",
+      "attention": "{count} needs attention | {count} need attention"
+    },
+    "introOnDefault": "Rules are on. Each table follows its own rule or the default rule; tables neither covers are hidden."
   },
   "world": {
     "tree": "Tree",

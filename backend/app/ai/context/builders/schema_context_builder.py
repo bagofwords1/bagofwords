@@ -1061,7 +1061,7 @@ class SchemaContextBuilder:
     async def _company_schema(self, source_ids, connection_ids, names, patterns, top_k):
         """Only selected physical names and column types can enter protected schema context."""
         from app.models.connection import Connection
-        from app.services.fabric_company_policy import ConnectionCompanyPolicy, policy_identity
+        from app.services.fabric_company_policy import effective_policy, policy_identity
 
         sections = []
         for source in self.data_sources:
@@ -1084,9 +1084,13 @@ class SchemaContextBuilder:
             tables = []
             regexes = compile_bounded_all(patterns or [])
             employees = {}
+            mappings = {}
             for cid, connection, connection_type, policy, name, columns, excluded in (await self.db.execute(stmt)).all():
-                mapping = ConnectionCompanyPolicy.model_validate(policy)
-                rule = next((r for r in mapping.tables if r.table == name), None)
+                if cid not in mappings:
+                    resolved = (await effective_policy(self.db, cid, connection_type, policy)).policy
+                    mappings[cid] = (resolved, {r.table: r for r in resolved.tables})
+                mapping, rules = mappings[cid]
+                rule = rules.get(name)
                 if rule is None:
                     continue
                 if patterns and not any(pattern.search(name) for pattern in regexes):

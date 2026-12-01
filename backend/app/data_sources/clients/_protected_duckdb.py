@@ -113,10 +113,17 @@ class ProtectedDuckDB(ProtectedSql):
         return _Result(con)
 
     @staticmethod
-    def _policy_catalog(con, relations, policy, table_names=None):
+    def _policy_catalog(con, relations, policy, table_names=None, problems=None):
         """{policy table name: {column: type}} for the policy's relations, read
         from `con`. `table_names` (from a compiled statement) narrows the check
-        to exactly the policy relations that statement reads."""
+        to exactly the policy relations that statement reads. `problems`: record
+        a problem per protected table and check the rest; a problem with the
+        grant table always raises."""
+        def fail(table, message):
+            if problems is None or table == policy.grants_table:
+                raise PolicyMappingError(message)
+            problems.setdefault(table, message)
+
         served = {name.lower(): name for name in relations}
         rules = [r for r in policy.tables
                  if table_names is None or r.table.lower() in {t.lower() for t in table_names}]
@@ -131,7 +138,8 @@ class ProtectedDuckDB(ProtectedSql):
         for name in names:
             actual = served.get(name.lower())
             if actual is None:
-                raise PolicyMappingError(f"Choose a table this connection serves for {name}.")
+                fail(name, f"Choose a table this connection serves for {name}.")
+                continue
             rows = con.execute(f"DESCRIBE main.{_quoted(actual)}").fetchall()
             schemas[name] = {row[0]: str(row[1]) for row in rows}
 
@@ -141,28 +149,36 @@ class ProtectedDuckDB(ProtectedSql):
                 raise PolicyMappingError(f"The filter column {column} on {table} must be text, an integer or a UUID.")
             return kind
 
+        if policy.grants_table in schemas and any(r.uses_grant_table for r in rules):
+            require_policy_columns(policy.grants_table, schemas[policy.grants_table],
+                                   [policy.employee_column, policy.source_column, policy.company_column])
+            family(policy.grants_table, policy.company_column)
         for rule in rules:
-            require_policy_columns(rule.table, schemas[rule.table], [rule.company_column, *(rule.columns or {})])
-            if rule.company_column is None:
+            if rule.table not in schemas:
                 continue
-            key = family(rule.table, rule.company_column)
-            if rule.uses_grant_table:
-                grants = schemas[policy.grants_table]
-                require_policy_columns(policy.grants_table, grants,
-                                       [policy.employee_column, policy.source_column, policy.company_column])
-                if key != family(policy.grants_table, policy.company_column):
+            try:
+                require_policy_columns(rule.table, schemas[rule.table], [rule.company_column, *(rule.columns or {})])
+                if rule.company_column is None:
+                    continue
+                key = family(rule.table, rule.company_column)
+                if rule.uses_grant_table and key != family(policy.grants_table, policy.company_column):
                     raise PolicyMappingError(f"The filter column on {rule.table} must match the type of "
                                              f"{policy.grants_table}.{policy.company_column}.")
+            except PolicyMappingError as exc:
+                fail(rule.table, str(exc))
         if policy.grants_table in schemas:
             family(policy.grants_table, policy.employee_column)
             if policy.source_column:
                 family(policy.grants_table, policy.source_column)
         return schemas
 
-    def _validated_policy_catalog(self, policy):
+    def validate_company_policy(self, policy, problems=None):
+        self._validated_policy_catalog(policy, problems)
+
+    def _validated_policy_catalog(self, policy, problems=None):
         try:
             with self._protected_session() as (con, relations):
-                return self._policy_catalog(con, relations, policy)
+                return self._policy_catalog(con, relations, policy, problems=problems)
         except PolicyMappingError:
             raise
         except Exception:
