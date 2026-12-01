@@ -1882,7 +1882,10 @@
         "chart": "תרשים",
         "data": "נתונים",
         "code": "קוד"
-      }
+      },
+      "page": "עמ' {page}",
+      "pageOf": "עמוד {page} מתוך {total}",
+      "fileNoPreview": "פתחו את הקובץ כדי לראות את העמוד"
     },
     "piiBlocked": "הגנת המידע האישי חסמה את הבקשה הזו אל {model} (כלל: {rules}).",
     "piiBlockedNoModel": "הגנת המידע האישי חסמה את הבקשה הזו (כלל: {rules}).",
@@ -10380,7 +10383,9 @@
     "copyData": "העתקת הנתונים",
     "copied": "הועתק",
     "copyFailed": "לא ניתן להעתיק",
-    "viewCode": "הצגת הקוד"
+    "viewCode": "הצגת הקוד",
+    "page": "עמוד {page}",
+    "openFile": "פתיחת המסמך"
   },
   "connectionTools": {
     "tab": "כלים",

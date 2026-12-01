@@ -420,6 +420,14 @@ class PromptBuilderV3:
                 "only results that exist in this conversation, and never cite inspect_data. The marker is "
                 "shown as a numbered source the reader can open and is removed where it can't be; the "
                 "sentence must read correctly without it.\n"
+                "- Cite files the same way: a finding taken from a file you read with `read_file` ends with "
+                "`{{cite:<file_id>}}` (the first 8 characters of the file_id you passed to read_file), and when "
+                "you know the page it is on, add it — e.g. `Churn was 4.1% in Q3. {{cite:7b2e91d0 page=\"12\"}}`. "
+                "Give a page only when the read showed it to you (a page_range read, or text marked "
+                "`[page N]`); never guess one. The chip already shows the page, so don't also write \"(page N)\" "
+                "in the sentence. Each marker goes after the sentence it backs, never gathered into a closing "
+                "\"Sources\" line. A file a sandbox run saved (its file_id in the run's result) is cited and shown "
+                "the same way, without a page unless you read it.\n"
             )
             citation_id_exception = " other than inside a `{{cite:…}}` marker"
             if PromptBuilderV3._figures_enabled(planner_input):
@@ -433,6 +441,10 @@ class PromptBuilderV3:
                     "there, numbered like its citations. Never put it inside a sentence, backticks or parentheses, "
                     "and don't refer to it (\"the chart above\"). At most 3 per answer, each result once, never for "
                     "a single number (state the value in the sentence and cite it), never for inspect_data.\n"
+                    "- A PDF or picture you read can be shown the same way: a line with only "
+                    "`{{show:<file_id> page=\"12\"}}` puts the real page in front of the reader — even when you "
+                    "read the PDF as text. Use it when the user asks to see a page, or when the page itself is the "
+                    "evidence; never say you can't show it.\n"
                 )
                 citation_id_exception = " other than inside a `{{cite:…}}` or `{{show:…}}` marker"
         platform_directives = PromptBuilderV3._platform_system_directives(planner_input)

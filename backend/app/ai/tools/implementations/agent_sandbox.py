@@ -374,6 +374,16 @@ A non-zero exit_code is a normal result: read stderr and fix the code.
             restored_files=outcome.restored_files,
         )
         produced = ", ".join(f"{a.name} (file_id={a.file_id})" for a in output.artifacts) or "none"
+        # The saved files are sources of the answer (app/ai/citations.py): say
+        # so where the model reads its result, or it tells the reader it can't
+        # show them. Surfaces that render no marker strip it.
+        if any(a.file_id for a in output.artifacts):
+            notes = list(notes) + [
+                "The reader can open these files from your final chat answer (never put these markers in a doc "
+                "or app): cite one with {{cite:<first 8 characters of "
+                "its file_id>}} after the sentence about it, and show a PDF or picture with a line holding only "
+                "{{show:<first 8 characters of its file_id>}}."
+            ]
         yield ToolEndEvent(type="tool.end", payload={
             "output": output.model_dump(),
             "observation": {

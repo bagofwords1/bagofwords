@@ -1882,7 +1882,10 @@
         "chart": "Gráfico",
         "data": "Datos",
         "code": "Código"
-      }
+      },
+      "page": "p. {page}",
+      "pageOf": "Página {page} de {total}",
+      "fileNoPreview": "Abre el archivo para ver esta página"
     },
     "piiBlocked": "La protección de datos personales bloqueó esta solicitud a {model} (regla: {rules}).",
     "piiBlockedNoModel": "La protección de datos personales bloqueó esta solicitud (regla: {rules}).",
@@ -10360,7 +10363,9 @@
     "copyData": "Copiar datos",
     "copied": "Copiado",
     "copyFailed": "No se pudo copiar",
-    "viewCode": "Ver código"
+    "viewCode": "Ver código",
+    "page": "página {page}",
+    "openFile": "Abrir documento"
   },
   "connectionTools": {
     "tab": "Herramientas",

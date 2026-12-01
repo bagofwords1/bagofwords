@@ -1089,6 +1089,28 @@ class ReadFileTool(Tool):
 
         yield ToolEndEvent(type="tool.end", payload={"output": output, "observation": observation})
 
+    def _cite_hint(self, file_id: str, session_file_id: Optional[str], output: Dict[str, Any]) -> str:
+        """How the answer cites this file (app/ai/citations.py), told where the
+        model reads the result — the planner rule alone was not enough for it
+        to cite pages or show one. Surfaces that render no marker strip it."""
+        if self._operation_name != "read_file":
+            return ""
+        from app.ai.citations import file_read_ids
+
+        ids = file_read_ids({"file_id": file_id}, {"session_file_id": session_file_id})
+        if not ids:
+            return ""
+        short = ids[0][:8]
+        from app.data_sources.clients._document_text import PAGE_MARK_RE
+
+        paged = bool(PAGE_MARK_RE.search(str(output.get("text") or "")))
+        hint = f"cite a finding from it with {{{{cite:{short}}}}}"
+        if paged:
+            hint = f"cite a finding from it with {{{{cite:{short} page=\"N\"}}}}, N from the [page N] mark above it"
+        if (output.get("preview") or {}).get("kind") in ("pdf", "image"):
+            hint += f"; show a page to the reader with a line holding only {{{{show:{short}" + (' page=\"N\"' if paged else "") + "}}"
+        return f"in your final chat answer (never in a doc or app), {hint}"
+
     def _implicit_connection(self, runtime_ctx: Dict[str, Any], file_id: str):
         """The connection to read `file_id` from when the model named none, or
         None when the id must be reported as unresolved.
@@ -1262,6 +1284,9 @@ class ReadFileTool(Tool):
             bits.append("cached")
         if session_file_id:
             bits.append(f"session_file_id={session_file_id} (use this ID for inspect_data/create_data, not the source path)")
+        cite_hint = self._cite_hint(data.file_id, session_file_id, output)
+        if cite_hint:
+            bits.append(cite_hint)
         observation = {"summary": " — ".join(bits), "success": True}
         if session_file_id:
             observation["session_file_id"] = session_file_id
