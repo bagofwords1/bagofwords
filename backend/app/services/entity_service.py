@@ -517,7 +517,7 @@ class EntityService:
                     isinstance(e, AppError) and not isinstance(e, SwallowedQueryError)):
                 raise
             if reads_bow and _monitoring_refusal(e):
-                raise AppError.forbidden(ErrorCode.ACCESS_DENIED, _monitoring_refusal(e)) from None
+                raise AppError.forbidden(ErrorCode.ENTITY_MONITORING_RUN_REFUSED, _monitoring_refusal(e)) from None
             if isinstance(e, SandboxExecutionError) and e.exc_type == "ParamError":
                 raise ParamError(e.message) from None
             logger.warning("Entity %s: its saved code failed in a run with parameter values (%s): %s",
@@ -1394,7 +1394,7 @@ class EntityService:
             except Exception as e:
                 refused = _monitoring_refusal(e)
                 if refused:
-                    raise AppError.forbidden(ErrorCode.ACCESS_DENIED, refused) from None
+                    raise AppError.forbidden(ErrorCode.ENTITY_MONITORING_RUN_REFUSED, refused) from None
                 if persist_data:
                     # Persist last_refreshed_at but do not overwrite existing data
                     # on failure. Best effort: a failing save must not replace the

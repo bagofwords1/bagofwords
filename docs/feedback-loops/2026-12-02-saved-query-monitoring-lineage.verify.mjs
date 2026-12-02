@@ -41,7 +41,9 @@ async function check(name, page, ok) {
   console.log(`${pass ? 'PASS' : 'FAIL'} ${name}${detail ? ' — ' + detail : ''}`);
 }
 
-const visible = (page, text) => page.getByText(text, { exact: false }).first().isVisible({ timeout: 15000 });
+// Waits up to 15s for the text (isVisible() alone does not wait).
+const visible = (page, text) => page.getByText(text, { exact: false }).first()
+  .waitFor({ state: 'visible', timeout: 15000 }).then(() => true, () => false);
 // The sidebar lists this exact conversation (by id: titles can repeat).
 const listed = (page, reportId) => page.locator(`a[href*="/reports/${reportId}"]`).first()
   .waitFor({ state: 'visible', timeout: 15000 }).then(() => true, () => false);
@@ -70,6 +72,10 @@ await as('alpha_analyst', async (page) => {
   await page.waitForTimeout(4000);
   await check('alpha-reader-sees-monitoring-query-without-rows', page, async () =>
     (await visible(page, 'Run status counts')) && !(await page.getByText('success', { exact: true }).first().isVisible().catch(() => false)));
+  // Running it checks the RUNNER's own monitoring access: a "can query" reader
+  // is told why, instead of getting a bare error.
+  await page.getByRole('button', { name: /^Run$/ }).first().click().catch(() => {});
+  await check('alpha-reader-running-monitoring-query-is-told-why', page, () => visible(page, 'reads monitoring data'));
 });
 
 // The analyst keeps their own folder conversation after losing the folder.

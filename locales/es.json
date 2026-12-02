@@ -6914,6 +6914,7 @@
     "rewind.run_in_progress": "Espera a que termine la respuesta actual y luego retrocede",
     "entity.not_found": "Entidad no encontrada",
     "entity.run_failed": "La consulta guardada no se pudo ejecutar. Pide a su propietario que la revise.",
+    "entity.monitoring_run_refused": "Esta consulta guardada lee datos de monitoreo (historial de ejecuciones). Para ejecutarla necesitas permiso de gestión en al menos un agente, o acceso a la consola de la organización.",
     "user.not_found": "Usuario no encontrado",
     "membership.not_found": "Membresía no encontrada",
     "role.not_found": "Rol no encontrado",

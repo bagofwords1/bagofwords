@@ -191,7 +191,7 @@ def test_saved_query_executes_bow_and_reloads_as_an_ordinary_table(world, test_c
         assert not (mine.json().get("data") or {}).get("rows")
         rerun = test_client.post(f"/api/entities/{entity.json()['id']}/run", json={}, headers=headers)
         assert rerun.status_code == 403, rerun.text
-        assert "monitoring data" in rerun.text
+        assert rerun.json()["error_code"] == "entity.monitoring_run_refused", rerun.text
 
 
 def test_bow_execution_completes_with_an_active_agent_write_transaction(world, test_client):

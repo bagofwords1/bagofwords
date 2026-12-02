@@ -5515,6 +5515,7 @@
     "report.not_found": "Relatório não encontrado",
     "entity.not_found": "Entidade não encontrada",
     "entity.run_failed": "Não foi possível executar a consulta salva. Peça ao proprietário dela que a verifique.",
+    "entity.monitoring_run_refused": "Esta consulta salva lê dados de monitoramento (histórico de execuções). Para executá-la, é preciso acesso de gerenciamento a pelo menos um agente, ou acesso ao console da organização.",
     "user.not_found": "Usuário não encontrado",
     "membership.not_found": "Associação não encontrada",
     "role.not_found": "Função não encontrada",

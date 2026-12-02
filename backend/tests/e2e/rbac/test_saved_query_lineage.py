@@ -367,7 +367,7 @@ def test_monitoring_query_shares_no_rows_and_checks_each_runner(org):
     # A reader who sees the query but may not read monitoring data is refused when it runs.
     refused = w["call"](w["analyst"], "POST", f"entities/{entity['id']}/run", {})
     assert refused.status_code == 403, refused.text
-    assert "monitoring data" in refused.text
+    assert refused.json()["error_code"] == "entity.monitoring_run_refused", refused.text
     # Their earlier refusal left nothing cached, and running never marked anything.
     assert not _rows(w["ok"](w["analyst"], "GET", f"entities/{entity['id']}"))
 
