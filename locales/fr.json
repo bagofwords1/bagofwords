@@ -948,7 +948,9 @@
         "stepRetype": "#. Ajuster la requête pour que le résultat soit comme avant, par exemple en reconvertissant la colonne dans son type précédent.",
         "stepColumns": "#. Garder les mêmes colonnes en sortie, pour que les graphiques continuent de fonctionner.",
         "stepAsk": "#. S'il n'y a pas de correction claire, ne pas deviner : m'expliquer ce qui manque et me demander comment continuer.",
-        "stepDraft": "#. Préparer un brouillon. Ne pas publier."
+        "stepDraft": "#. Préparer un brouillon. Ne pas publier.",
+        "renamedTo": "  Probablement renommé en {name}. Vérifie avant de l'utiliser.",
+        "renamedInactive": "  {name} n'est pas encore activée pour cet agent : les requêtes dessus sont refusées. Une personne qui gère l'agent doit d'abord l'activer."
       },
       "resultChanged": "Résultat modifié",
       "issueLine": "{query} : {issue}",
@@ -962,7 +964,9 @@
       "usedColumns": "Colonnes lues : {columns}",
       "addedTables": "Ajouté par le même changement : tables {tables}",
       "addedColumns": "Ajouté par le même changement : colonnes {columns} dans {table}",
-      "nothingAdded": "Rien n'a été ajouté par le même changement"
+      "nothingAdded": "Rien n'a été ajouté par le même changement",
+      "renamedTo": "Probablement renommé en {name}",
+      "renamedToInactive": "Probablement renommé en {name} (pas encore activé pour l'agent)"
     }
   },
   "reviewFeed": {

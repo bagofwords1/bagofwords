@@ -104,6 +104,30 @@ def test_a_removed_table_names_the_dashboard(corpus, corpus_rows, test_client, s
 
 
 @pytest.mark.e2e
+def test_a_likely_rename_is_named_beside_what_broke(corpus, corpus_rows, test_client, spawned):
+    aid, dsid, table, cols = _dashboard_reading(corpus_rows, corpus, '"{a}", "{b}"')
+    _publish(test_client, corpus, spawned, aid)
+    diff = _diff(removed_cols={table["name"]: [cols[0]]}, added_cols={table["name"]: [cols[0] + "_v2"]})
+    diff["changed"][0]["renamed_cols"] = [{"from": cols[0], "to": cols[0] + "_v2"}]
+
+    (dash,), _ = _schema_change(corpus, dsid, diff)
+
+    assert [p["renamed_to"] for p in dash["problems"]] == [cols[0] + "_v2"]
+
+    other = _diff(removed_tables=[table["name"]], added_tables=["sales_v2"])
+    other["renamed_tables"] = [{"from": table["name"], "to": "sales_v2"}]
+    (dash,), _ = _schema_change(corpus, dsid, other)
+    assert [(p["kind"], p["renamed_to"]) for p in dash["problems"]] == [("table_removed", "sales_v2")]
+    assert "renamed_to_inactive" not in dash["problems"][0]
+
+    # Back under a new name but turned off for the agent: said so.
+    off = _diff(removed_tables=[table["name"]], new_inactive_tables=["sales_v2"])
+    off["renamed_tables"] = [{"from": table["name"], "to": "sales_v2"}]
+    (dash,), _ = _schema_change(corpus, dsid, off)
+    assert dash["problems"][0]["renamed_to_inactive"] is True
+
+
+@pytest.mark.e2e
 def test_a_change_no_dashboard_reads_names_none(corpus, corpus_rows, test_client, spawned):
     aid, dsid, table, cols = _dashboard_reading(corpus_rows, corpus, '"{a}"')
     _publish(test_client, corpus, spawned, aid)

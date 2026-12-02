@@ -948,7 +948,9 @@
         "stepRetype": "#. Justera frågan så att resultatet blir som förut, till exempel genom att konvertera kolumnen tillbaka till sin tidigare typ.",
         "stepColumns": "#. Behåll samma kolumner i resultatet, så att diagrammen fortsätter fungera.",
         "stepAsk": "#. Om det inte finns någon tydlig lösning, gissa inte: förklara vad som saknas och fråga mig hur jag vill gå vidare.",
-        "stepDraft": "#. Förbered ett utkast. Publicera inte."
+        "stepDraft": "#. Förbered ett utkast. Publicera inte.",
+        "renamedTo": "  Troligen omdöpt till {name}. Kontrollera innan du använder det.",
+        "renamedInactive": "  {name} är inte aktiverad för den här agenten än, så frågor mot den nekas. Den som hanterar agenten måste aktivera den först."
       },
       "resultChanged": "Resultatet ändrades",
       "issueLine": "{query}: {issue}",
@@ -962,7 +964,9 @@
       "usedColumns": "Kolumner den läste: {columns}",
       "addedTables": "Tillagt i samma ändring: tabellerna {tables}",
       "addedColumns": "Tillagt i samma ändring: kolumnerna {columns} i {table}",
-      "nothingAdded": "Inget lades till i samma ändring"
+      "nothingAdded": "Inget lades till i samma ändring",
+      "renamedTo": "Troligen omdöpt till {name}",
+      "renamedToInactive": "Troligen omdöpt till {name} (inte aktiverad för agenten än)"
     }
   },
   "reviewFeed": {

@@ -948,7 +948,9 @@
         "stepRetype": "#. Modifica la query perché il risultato sia come prima, ad esempio riconvertendo la colonna al tipo precedente.",
         "stepColumns": "#. Mantieni le stesse colonne nel risultato, così i grafici continuano a funzionare.",
         "stepAsk": "#. Se non c'è una correzione chiara, non tirare a indovinare: spiegami cosa manca e chiedimi come procedere.",
-        "stepDraft": "#. Prepara una bozza. Non pubblicare."
+        "stepDraft": "#. Prepara una bozza. Non pubblicare.",
+        "renamedTo": "  Probabilmente rinominato in {name}. Verifica prima di usarlo.",
+        "renamedInactive": "  {name} non è ancora attiva per questo agente, quindi le query su di essa vengono rifiutate. Chi gestisce l'agente deve prima attivarla."
       },
       "resultChanged": "Risultato cambiato",
       "issueLine": "{query}: {issue}",
@@ -962,7 +964,9 @@
       "usedColumns": "Colonne lette: {columns}",
       "addedTables": "Aggiunto nella stessa modifica: tabelle {tables}",
       "addedColumns": "Aggiunto nella stessa modifica: colonne {columns} in {table}",
-      "nothingAdded": "Nella stessa modifica non è stato aggiunto nulla"
+      "nothingAdded": "Nella stessa modifica non è stato aggiunto nulla",
+      "renamedTo": "Probabilmente rinominato in {name}",
+      "renamedToInactive": "Probabilmente rinominato in {name} (non ancora attivo per l'agente)"
     }
   },
   "reviewFeed": {

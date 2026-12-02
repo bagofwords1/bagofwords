@@ -118,6 +118,20 @@ def added_tables(diff: dict | None) -> list[str]:
     return list(dict.fromkeys(names))
 
 
+def renames(diff: dict | None) -> tuple[dict[str, str], dict[str, dict[str, str]]]:
+    """({old table: new table}, {table: {old column: new column}}) the diff
+    thinks were renamed, keys lower-cased: a hint shown beside the break."""
+    diff = diff or {}
+    tables = {str(r["from"]).lower(): str(r["to"]) for r in diff.get("renamed_tables") or []
+              if isinstance(r, dict) and r.get("from") and r.get("to")}
+    columns: dict[str, dict[str, str]] = {}
+    for change in diff.get("changed") or []:
+        for r in change.get("renamed_cols") or []:
+            if isinstance(r, dict) and r.get("from") and r.get("to"):
+                columns.setdefault(str(change.get("table") or "").lower(), {})[str(r["from"]).lower()] = str(r["to"])
+    return tables, columns
+
+
 def removals(diff: dict | None) -> tuple[set[str], dict[str, set[str]], dict[str, list[str]]]:
     """(removed tables, {table: removed columns}, {table: added columns}) of a
     schema diff, table names lower-cased (usage rows store them so)."""
@@ -143,11 +157,13 @@ async def affected_dashboards(db, organization_id: str, data_source_id: str, dif
     removed, each with what broke in which query:
 
     ``{"id", "title", "owner_id", "published_by", "link",
-       "problems": [{"query", "table", "column", "kind", "columns"}],
+       "problems": [{"query", "table", "column", "kind", "columns", "renamed_to"?}],
        "added": {table: [col]}, "added_tables": [table]}``
 
     ``columns`` are the columns of that table the query read at Publish: what
-    a replacement must still provide.
+    a replacement must still provide. ``renamed_to`` is the table or column
+    that most likely replaced the removed one (``schema_diff``), if any;
+    ``renamed_to_inactive`` when that table is not enabled for the agent yet.
     """
     tables, columns, added = removals(diff)
     names = tables | set(columns)
@@ -156,6 +172,8 @@ async def affected_dashboards(db, organization_id: str, data_source_id: str, dif
     rows = await _dependent_rows(db, organization_id, data_source_id, names)
 
     new_tables = added_tables(diff)
+    renamed_tables, renamed_cols = renames(diff)
+    inactive = {str(t).lower() for t in (diff or {}).get("new_inactive_tables") or [] if t}
     found: dict[str, dict] = {}
     for aid, title, owner_id, published_by, _step_id, query_title, table_fqn, used in rows:
         table = (table_fqn or "").lower()
@@ -168,6 +186,15 @@ async def affected_dashboards(db, organization_id: str, data_source_id: str, dif
             for col in (c for c in used_cols if c.lower() in columns.get(table, set())):
                 problems.append({"query": query_title, "table": table_fqn, "column": col, "kind": COLUMN_REMOVED,
                                  "columns": used_cols})
+        for p in problems:
+            to = (renamed_tables.get(table) if p["kind"] == TABLE_REMOVED
+                  else renamed_cols.get(table, {}).get(str(p["column"]).lower()))
+            if to:
+                p["renamed_to"] = to
+                if p["kind"] == TABLE_REMOVED and to.lower() in inactive:
+                    # Came back turned off for the agent: queries on it are
+                    # refused until someone who manages the agent enables it.
+                    p["renamed_to_inactive"] = True
         if not problems:
             continue
         dash = found.setdefault(str(aid), {**_base(aid, title, owner_id, published_by),

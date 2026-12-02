@@ -8004,16 +8004,20 @@ class DataSourceService:
                         # activated for this agent: listed for context only
                         # (they don't trigger anything on their own).
                         all_post_rows = (await db.execute(
-                            select(DataSourceTable.name, DataSourceTable.is_active).where(
+                            select(DataSourceTable.name, DataSourceTable.is_active,
+                                   DataSourceTable.columns).where(
                                 DataSourceTable.datasource_id == data_source.id,
                             )
                         )).all()
-                        new_inactive = [n for n, active in all_post_rows
-                                        if not active and n not in pre_all_names]
+                        new_inactive = {n: list(cols or []) for n, active, cols in all_post_rows
+                                        if not active and n not in pre_all_names}
                         diff = compute_schema_diff(
                             pre_schema_cols,
                             {t.name: list(t.columns or []) for t in post_rows},
-                            new_inactive_tables=new_inactive,
+                            new_inactive_tables=list(new_inactive),
+                            # A renamed table comes back inactive: its columns
+                            # let the diff say "probably renamed to".
+                            new_inactive_columns=new_inactive,
                         )
                         hint = summary_line(diff)
                         AgentReliabilityService().schedule(

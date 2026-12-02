@@ -68,7 +68,7 @@ interface Issue { kind: string; column?: string; from?: string; to?: string; rea
 interface Retyped { table: string; column: string; from?: string; to?: string }
 interface Problem {
   query?: string | null; table?: string; column?: string | null; kind: string
-  columns?: string[]; issues?: Issue[]; retyped?: Retyped[]
+  columns?: string[]; renamed_to?: string | null; renamed_to_inactive?: boolean; issues?: Issue[]; retyped?: Retyped[]
 }
 interface Dashboard {
   id: string; title: string; link: string; can_fix: boolean; status?: string
@@ -114,6 +114,11 @@ function problemLines(d: Dashboard): string[] {
       out.push(t('notifications.dashboards.columnRemoved', { query, table: iso(p.table), column: iso(p.column) }))
     } else {
       out.push(t('notifications.dashboards.tableRemoved', { query, table: iso(p.table) }))
+    }
+    // The schema diff's guess at what replaced it (same columns, same type).
+    if (p.kind !== 'result_changed' && p.renamed_to) {
+      out.push(t(p.renamed_to_inactive ? 'notifications.dashboards.renamedToInactive' : 'notifications.dashboards.renamedTo',
+        { name: iso(p.renamed_to) }))
     }
     // What the query read from that table: what a replacement must provide.
     if (p.kind !== 'result_changed' && p.columns?.length) {
@@ -162,6 +167,8 @@ function fixPrompt(d: Dashboard): string {
       } else {
         lines.push(t(P + (cols ? 'tableRemovedCols' : 'tableRemoved'), { query: p.query || '', table: p.table || '', columns: cols }))
       }
+      if (p.renamed_to) lines.push(t(P + 'renamedTo', { name: p.renamed_to }))
+      if (p.renamed_to && p.renamed_to_inactive) lines.push(t(P + 'renamedInactive', { name: p.renamed_to }))
     }
     lines.push('')
     const addedCols = Object.entries(d.added || {}).filter(([, cols]) => cols?.length)

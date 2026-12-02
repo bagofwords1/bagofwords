@@ -948,7 +948,9 @@
         "stepRetype": "#. Passe die Abfrage so an, dass das Ergebnis wie vorher ist, zum Beispiel durch Umwandeln der Spalte in ihren vorherigen Typ.",
         "stepColumns": "#. Behalte dieselben Ergebnisspalten bei, damit die Diagramme weiter funktionieren.",
         "stepAsk": "#. Wenn es keine klare Lösung gibt, rate nicht: erkläre, was fehlt, und frag mich, wie es weitergehen soll.",
-        "stepDraft": "#. Erstelle einen Entwurf. Nicht veröffentlichen."
+        "stepDraft": "#. Erstelle einen Entwurf. Nicht veröffentlichen.",
+        "renamedTo": "  Wahrscheinlich umbenannt in {name}. Prüfe das, bevor du es verwendest.",
+        "renamedInactive": "  {name} ist für diesen Agenten noch nicht aktiviert, Abfragen darauf werden abgelehnt. Wer den Agenten verwaltet, muss sie zuerst aktivieren."
       },
       "resultChanged": "Ergebnis geändert",
       "issueLine": "{query}: {issue}",
@@ -962,7 +964,9 @@
       "usedColumns": "Gelesene Spalten: {columns}",
       "addedTables": "In derselben Änderung hinzugefügt: Tabellen {tables}",
       "addedColumns": "In derselben Änderung hinzugefügt: Spalten {columns} in {table}",
-      "nothingAdded": "In derselben Änderung wurde nichts hinzugefügt"
+      "nothingAdded": "In derselben Änderung wurde nichts hinzugefügt",
+      "renamedTo": "Wahrscheinlich umbenannt in {name}",
+      "renamedToInactive": "Wahrscheinlich umbenannt in {name} (für den Agenten noch nicht aktiviert)"
     }
   },
   "reviewFeed": {
