@@ -4686,6 +4686,11 @@
       "publicNote": "Questi indirizzi sono visibili a chiunque: i browser li ricevono con ogni pagina.",
       "confirmRemoveTitle": "Rimuovere questo sito?",
       "confirmRemoveBody": "{site} non potrà più mostrare BOW. Le pagine di quel sito che mostrano BOW smetteranno subito di funzionare."
+    },
+    "dashboardSchemaAlerts": {
+      "label": "Email sulle modifiche dello schema delle dashboard",
+      "description": "Invia un'email ai proprietari delle dashboard e ai gestori degli agenti quando una modifica dello schema rompe o cambia una dashboard pubblicata. Le notifiche nell'app sono sempre attive.",
+      "saveError": "Impossibile salvare l'impostazione degli avvisi delle dashboard."
     }
   },
   "data": {

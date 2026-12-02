@@ -48,6 +48,24 @@ STATUS_CHANGED = "changed"
 ACCESS_EDIT = "edit"
 ACCESS_VIEW = "view"
 
+# Org setting (OrganizationSettings.config): also email the people notified.
+# Off by default: an admin opts in from Settings → Email.
+EMAIL_ENABLED_KEY = "dashboard_schema_alerts_email"
+
+
+async def org_email_enabled(db, organization_id: str) -> bool:
+    """Whether the org emails dashboard schema alerts (default False; a
+    missing row or key, or a read error, all mean no)."""
+    from app.models.organization_settings import OrganizationSettings
+
+    try:
+        row = (await db.execute(select(OrganizationSettings).where(
+            OrganizationSettings.organization_id == str(organization_id)))).scalar_one_or_none()
+        return bool(row.get_config(EMAIL_ENABLED_KEY, False)) if row is not None else False
+    except Exception:
+        logger.warning("dashboard alerts: reading the org email setting failed", exc_info=True)
+        return False
+
 
 def retyped(diff: dict | None) -> dict[str, list[dict]]:
     """{table (lower-cased): [{"column", "from", "to"}]} of a schema diff."""
@@ -273,6 +291,7 @@ async def deliver(db, organization_id: str, data_source_id: str, dashboards: lis
         )
     )).scalars().all()
     managers: set[str] = set()
+    told: dict[str, list[dict]] = {}  # who was notified, with what they may see: the email
     for row in manager_rows:
         person = await user(str(row.user_id))
         managers.add(str(row.user_id))
@@ -281,6 +300,8 @@ async def deliver(db, organization_id: str, data_source_id: str, dashboards: lis
         shown, hidden = await visible_to(db, dashboards, artifacts, person)
         subject = row.subject_json or {}
         known = {d.get("id") for d in subject.get("dashboards") or [] if isinstance(d, dict)}
+        if shown:
+            told[str(row.user_id)] = shown
         row.subject_json = {**subject, "dashboards": _merge(subject.get("dashboards"), shown),
                             "dashboards_hidden": int(subject.get("dashboards_hidden") or 0)
                             + (hidden if not known else 0)}
@@ -306,6 +327,7 @@ async def deliver(db, organization_id: str, data_source_id: str, dashboards: lis
                 Notification.dismissed_at.is_(None), Notification.resolved_at.is_(None),
             ).order_by(Notification.created_at.desc()).limit(1))).scalar_one_or_none() or {}
             entries = _merge(previous.get("dashboards"), [_entry(dash, level)])
+            told[uid] = _merge(told.get(uid), [_entry(dash, level)])
             # Only a changed result (no removal, nothing failing): its own wording.
             changed_only = all(e.get("status") == STATUS_CHANGED for e in entries)
             variant = {"title_variant": "changed", "variant": "changed"} if changed_only else {}
@@ -327,3 +349,31 @@ async def deliver(db, organization_id: str, data_source_id: str, dashboards: lis
                 },
                 group_key=f"dashboard_schema:{dash['id']}",
             )
+
+    if told and await org_email_enabled(db, organization_id):
+        await _email(db, organization_id, told, agent_name)
+
+
+async def _email(db, organization_id: str, told: dict[str, list[dict]], agent_name: str | None) -> None:
+    """One email per person notified, listing only the dashboards they may
+    see. Best-effort: a failed send is logged by the sender."""
+    from app.dependencies import _locale_from_org
+    from app.models.organization import Organization
+    from app.services.notification_service import notification_service
+    from app.settings.config import settings
+
+    try:
+        emails = {str(uid): e for uid, e in (await db.execute(
+            select(User.id, User.email).where(User.id.in_(list(told))))).all() if e}
+        organization = await db.get(Organization, str(organization_id))
+        locale = _locale_from_org(organization) if organization is not None else None
+        base_url = getattr(settings.bow_config, "base_url", None) or "http://localhost:3000"
+    except Exception:
+        logger.warning("dashboard alerts: preparing the email failed", exc_info=True)
+        return
+    for uid, dashboards in told.items():
+        if uid not in emails:
+            continue
+        await notification_service.send_dashboard_schema_change(
+            [emails[uid]], agent_name=agent_name or "", dashboards=dashboards, base_url=base_url,
+            organization_id=str(organization_id), locale=locale)

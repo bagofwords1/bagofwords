@@ -5458,6 +5458,11 @@
       "publicNote": "Cualquiera puede ver estas direcciones: los navegadores las reciben con cada página.",
       "confirmRemoveTitle": "¿Quitar este sitio?",
       "confirmRemoveBody": "{site} ya no podrá mostrar BOW. Las páginas de ese sitio que muestran BOW dejarán de funcionar de inmediato."
+    },
+    "dashboardSchemaAlerts": {
+      "label": "Correos de cambios de esquema en paneles",
+      "description": "Envía un correo a los propietarios de paneles y a los administradores de agentes cuando un cambio de esquema rompe o cambia un panel publicado. Las notificaciones en la app están siempre activas.",
+      "saveError": "No se pudo guardar la configuración de alertas de paneles."
     }
   },
   "sandbox": {

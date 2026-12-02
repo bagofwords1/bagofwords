@@ -4686,6 +4686,11 @@
       "publicNote": "Ces adresses sont visibles par tous : les navigateurs les reçoivent avec chaque page.",
       "confirmRemoveTitle": "Retirer ce site ?",
       "confirmRemoveBody": "{site} ne pourra plus afficher BOW. Les pages de ce site qui affichent BOW cesseront de fonctionner immédiatement."
+    },
+    "dashboardSchemaAlerts": {
+      "label": "E-mails de changement de schéma des tableaux de bord",
+      "description": "Envoyer un e-mail aux propriétaires de tableaux de bord et aux gestionnaires d'agents quand un changement de schéma casse ou modifie un tableau de bord publié. Les notifications dans l'application sont toujours actives.",
+      "saveError": "Impossible d'enregistrer le réglage des alertes de tableaux de bord."
     }
   },
   "data": {

@@ -36,6 +36,11 @@ AUTOMATION_FAILED = "automation_failed"
 CONNECTION_DOWN = "connection_down"
 CONNECTION_RESTORED = "connection_restored"
 
+# A schema change removed or retyped something published dashboards read.
+# Goes to the agent's managers and the dashboards' owners, only when the org
+# turned these emails on (dashboard_dependencies, off by default).
+DASHBOARD_SCHEMA = "dashboard_schema"
+
 
 STRINGS: dict[str, dict[Any, dict[str, str]]] = {
     "en": {
@@ -95,6 +100,18 @@ STRINGS: dict[str, dict[Any, dict[str, str]]] = {
             "greeting": "Hi,",
             "intro": "The shared connection “{name}” reconnected and is active again.",
             "cta_text": "Open the connection",
+            "footer": "— BOW",
+        },
+        DASHBOARD_SCHEMA: {
+            "subject": "Schema change in {agent}: dashboards affected",
+            "greeting": "Hi,",
+            "intro": "A schema change in {agent} affects these published dashboards:",
+            "will_fail": "Its next refresh will fail",
+            "changed": "Its result changed",
+            "table_removed": "{table} was removed",
+            "column_removed": "Column {column} in {table} was removed",
+            "result_changed": "Column {column} in {table} changed type ({from} to {to}) and the result changed",
+            "cta_text": "Open in BOW",
             "footer": "— BOW",
         },
     },
@@ -157,6 +174,18 @@ STRINGS: dict[str, dict[Any, dict[str, str]]] = {
             "cta_text": "Abrir la conexión",
             "footer": "— BOW",
         },
+        DASHBOARD_SCHEMA: {
+            "subject": "Cambio de esquema en {agent}: paneles afectados",
+            "greeting": "Hola,",
+            "intro": "Un cambio de esquema en {agent} afecta a estos paneles publicados:",
+            "will_fail": "Su próxima actualización fallará",
+            "changed": "Su resultado cambió",
+            "table_removed": "Se eliminó {table}",
+            "column_removed": "Se eliminó la columna {column} de {table}",
+            "result_changed": "La columna {column} de {table} cambió de tipo ({from} a {to}) y el resultado cambió",
+            "cta_text": "Abrir en BOW",
+            "footer": "— BOW",
+        },
     },
     "he": {
         NotificationType.SHARE_DASHBOARD: {
@@ -215,6 +244,18 @@ STRINGS: dict[str, dict[Any, dict[str, str]]] = {
             "greeting": "שלום,",
             "intro": "החיבור המשותף „{name}” התחבר מחדש והוא פעיל שוב.",
             "cta_text": "פתיחת החיבור",
+            "footer": "— BOW",
+        },
+        DASHBOARD_SCHEMA: {
+            "subject": "שינוי סכימה ב-{agent}: דשבורדים מושפעים",
+            "greeting": "שלום,",
+            "intro": "שינוי סכימה ב-{agent} משפיע על הדשבורדים המפורסמים האלה:",
+            "will_fail": "הרענון הבא שלו ייכשל",
+            "changed": "התוצאה שלו השתנתה",
+            "table_removed": "{table} הוסרה",
+            "column_removed": "העמודה {column} בטבלה {table} הוסרה",
+            "result_changed": "העמודה {column} בטבלה {table} שינתה טיפוס ({from} ל-{to}) והתוצאה השתנתה",
+            "cta_text": "פתיחה ב-BOW",
             "footer": "— BOW",
         },
     },
@@ -277,6 +318,18 @@ STRINGS: dict[str, dict[Any, dict[str, str]]] = {
             "cta_text": "Ouvrir la connexion",
             "footer": "— BOW",
         },
+        DASHBOARD_SCHEMA: {
+            "subject": "Changement de schéma dans {agent} : tableaux de bord concernés",
+            "greeting": "Bonjour,",
+            "intro": "Un changement de schéma dans {agent} concerne ces tableaux de bord publiés :",
+            "will_fail": "Sa prochaine actualisation échouera",
+            "changed": "Son résultat a changé",
+            "table_removed": "{table} a été supprimée",
+            "column_removed": "La colonne {column} de {table} a été supprimée",
+            "result_changed": "La colonne {column} de {table} a changé de type ({from} à {to}) et le résultat a changé",
+            "cta_text": "Ouvrir dans BOW",
+            "footer": "— BOW",
+        },
     },
     "sv": {
         NotificationType.SHARE_DASHBOARD: {
@@ -335,6 +388,18 @@ STRINGS: dict[str, dict[Any, dict[str, str]]] = {
             "greeting": "Hej,",
             "intro": "Den delade anslutningen ”{name}” återanslöts och är aktiv igen.",
             "cta_text": "Öppna anslutningen",
+            "footer": "— BOW",
+        },
+        DASHBOARD_SCHEMA: {
+            "subject": "Schemaändring i {agent}: påverkade instrumentpaneler",
+            "greeting": "Hej,",
+            "intro": "En schemaändring i {agent} påverkar de här publicerade instrumentpanelerna:",
+            "will_fail": "Nästa uppdatering kommer att misslyckas",
+            "changed": "Resultatet ändrades",
+            "table_removed": "{table} har tagits bort",
+            "column_removed": "Kolumnen {column} i {table} har tagits bort",
+            "result_changed": "Kolumnen {column} i {table} bytte typ ({from} till {to}) och resultatet ändrades",
+            "cta_text": "Öppna i BOW",
             "footer": "— BOW",
         },
     },
@@ -397,6 +462,18 @@ STRINGS: dict[str, dict[Any, dict[str, str]]] = {
             "cta_text": "فتح الاتصال",
             "footer": "— BOW",
         },
+        DASHBOARD_SCHEMA: {
+            "subject": "تغيير في المخطط في {agent}: لوحات تحكم متأثرة",
+            "greeting": "مرحبًا،",
+            "intro": "يؤثر تغيير في المخطط في {agent} على لوحات التحكم المنشورة التالية:",
+            "will_fail": "سيفشل تحديثها التالي",
+            "changed": "تغيّرت نتيجتها",
+            "table_removed": "تمت إزالة {table}",
+            "column_removed": "تمت إزالة العمود {column} من {table}",
+            "result_changed": "تغيّر نوع العمود {column} في {table} ({from} إلى {to}) وتغيّرت النتيجة",
+            "cta_text": "فتح في BOW",
+            "footer": "— BOW",
+        },
     },
     "ru": {
         NotificationType.SHARE_DASHBOARD: {
@@ -455,6 +532,18 @@ STRINGS: dict[str, dict[Any, dict[str, str]]] = {
             "greeting": "Здравствуйте,",
             "intro": "Общее подключение «{name}» восстановило связь и снова активно.",
             "cta_text": "Открыть подключение",
+            "footer": "— BOW",
+        },
+        DASHBOARD_SCHEMA: {
+            "subject": "Изменение схемы в {agent}: затронутые дашборды",
+            "greeting": "Здравствуйте,",
+            "intro": "Изменение схемы в {agent} затрагивает эти опубликованные дашборды:",
+            "will_fail": "Следующее обновление завершится ошибкой",
+            "changed": "Его результат изменился",
+            "table_removed": "{table} удалена",
+            "column_removed": "Столбец {column} в {table} удалён",
+            "result_changed": "Столбец {column} в {table} изменил тип ({from} на {to}), и результат изменился",
+            "cta_text": "Открыть в BOW",
             "footer": "— BOW",
         },
     },
@@ -517,6 +606,18 @@ STRINGS: dict[str, dict[Any, dict[str, str]]] = {
             "cta_text": "Verbindung öffnen",
             "footer": "— BOW",
         },
+        DASHBOARD_SCHEMA: {
+            "subject": "Schemaänderung in {agent}: betroffene Dashboards",
+            "greeting": "Hallo,",
+            "intro": "Eine Schemaänderung in {agent} betrifft diese veröffentlichten Dashboards:",
+            "will_fail": "Die nächste Aktualisierung schlägt fehl",
+            "changed": "Das Ergebnis hat sich geändert",
+            "table_removed": "{table} wurde entfernt",
+            "column_removed": "Spalte {column} in {table} wurde entfernt",
+            "result_changed": "Spalte {column} in {table} hat den Typ geändert ({from} zu {to}), und das Ergebnis hat sich geändert",
+            "cta_text": "In BOW öffnen",
+            "footer": "— BOW",
+        },
     },
     "pt": {
         NotificationType.SHARE_DASHBOARD: {
@@ -577,6 +678,18 @@ STRINGS: dict[str, dict[Any, dict[str, str]]] = {
             "cta_text": "Abrir a conexão",
             "footer": "— BOW",
         },
+        DASHBOARD_SCHEMA: {
+            "subject": "Alteração de esquema em {agent}: painéis afetados",
+            "greeting": "Olá,",
+            "intro": "Uma alteração de esquema em {agent} afeta estes painéis publicados:",
+            "will_fail": "A próxima atualização vai falhar",
+            "changed": "O resultado mudou",
+            "table_removed": "{table} foi removida",
+            "column_removed": "A coluna {column} de {table} foi removida",
+            "result_changed": "A coluna {column} de {table} mudou de tipo ({from} para {to}) e o resultado mudou",
+            "cta_text": "Abrir no BOW",
+            "footer": "— BOW",
+        },
     },
     "it": {
         NotificationType.SHARE_DASHBOARD: {
@@ -635,6 +748,18 @@ STRINGS: dict[str, dict[Any, dict[str, str]]] = {
             "greeting": "Ciao,",
             "intro": "La connessione condivisa «{name}» si è riconnessa ed è di nuovo attiva.",
             "cta_text": "Apri la connessione",
+            "footer": "— BOW",
+        },
+        DASHBOARD_SCHEMA: {
+            "subject": "Modifica dello schema in {agent}: dashboard interessate",
+            "greeting": "Ciao,",
+            "intro": "Una modifica dello schema in {agent} interessa queste dashboard pubblicate:",
+            "will_fail": "Il prossimo aggiornamento non riuscirà",
+            "changed": "Il risultato è cambiato",
+            "table_removed": "{table} è stata rimossa",
+            "column_removed": "La colonna {column} di {table} è stata rimossa",
+            "result_changed": "La colonna {column} di {table} ha cambiato tipo ({from} a {to}) e il risultato è cambiato",
+            "cta_text": "Apri in BOW",
             "footer": "— BOW",
         },
     },

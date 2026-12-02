@@ -5535,6 +5535,11 @@
       "publicNote": "Anyone can see these addresses: browsers receive them with every page.",
       "confirmRemoveTitle": "Remove this site?",
       "confirmRemoveBody": "{site} will no longer be able to show BOW. Pages there that show BOW stop working right away."
+    },
+    "dashboardSchemaAlerts": {
+      "label": "Dashboard schema-change emails",
+      "description": "Email dashboard owners and agent managers when a schema change breaks or changes a published dashboard. In-app notifications are always on.",
+      "saveError": "Couldn't save the dashboard alert setting."
     }
   },
   "sandbox": {

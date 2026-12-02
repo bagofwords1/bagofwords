@@ -4686,6 +4686,11 @@
       "publicNote": "Qualquer pessoa pode ver estes endereços: os navegadores os recebem com cada página.",
       "confirmRemoveTitle": "Remover este site?",
       "confirmRemoveBody": "{site} não poderá mais exibir o BOW. As páginas desse site que exibem o BOW param de funcionar imediatamente."
+    },
+    "dashboardSchemaAlerts": {
+      "label": "E-mails de alteração de esquema em painéis",
+      "description": "Enviar e-mail aos proprietários de painéis e aos gestores de agentes quando uma alteração de esquema quebra ou altera um painel publicado. As notificações no app estão sempre ativas.",
+      "saveError": "Não foi possível salvar a configuração de alertas de painéis."
     }
   },
   "data": {

@@ -4686,6 +4686,11 @@
       "publicNote": "Vem som helst kan se de här adresserna: webbläsare får dem med varje sida.",
       "confirmRemoveTitle": "Ta bort den här webbplatsen?",
       "confirmRemoveBody": "{site} kan inte längre visa BOW. Sidor där som visar BOW slutar fungera direkt."
+    },
+    "dashboardSchemaAlerts": {
+      "label": "E-post om schemaändringar i instrumentpaneler",
+      "description": "Skicka e-post till ägare av instrumentpaneler och agentansvariga när en schemaändring bryter eller ändrar en publicerad instrumentpanel. Aviseringar i appen är alltid på.",
+      "saveError": "Det gick inte att spara inställningen för aviseringar om instrumentpaneler."
     }
   },
   "data": {

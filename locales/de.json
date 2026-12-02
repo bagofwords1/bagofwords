@@ -4686,6 +4686,11 @@
       "publicNote": "Diese Adressen sind für alle sichtbar: Browser erhalten sie mit jeder Seite.",
       "confirmRemoveTitle": "Diese Website entfernen?",
       "confirmRemoveBody": "{site} kann BOW dann nicht mehr anzeigen. Seiten dort, die BOW anzeigen, funktionieren sofort nicht mehr."
+    },
+    "dashboardSchemaAlerts": {
+      "label": "E-Mails zu Schemaänderungen bei Dashboards",
+      "description": "Dashboard-Eigentümer und Agent-Manager per E-Mail benachrichtigen, wenn eine Schemaänderung ein veröffentlichtes Dashboard beschädigt oder verändert. Benachrichtigungen in der App sind immer aktiv.",
+      "saveError": "Die Einstellung für Dashboard-Benachrichtigungen konnte nicht gespeichert werden."
     }
   },
   "data": {
