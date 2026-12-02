@@ -8037,8 +8037,17 @@ class DataSourceService:
                         # their owners and the managers hear which.
                         try:
                             from app.services.dashboard_dependencies import notify_affected_dashboards
+                            # Matched against the whole diff: the stored one
+                            # is capped for display.
+                            full_diff = compute_schema_diff(
+                                pre_schema_cols,
+                                {t.name: list(t.columns or []) for t in post_rows},
+                                new_inactive_tables=list(new_inactive),
+                                new_inactive_columns=new_inactive,
+                                capped=False,
+                            )
                             await notify_affected_dashboards(
-                                db, str(data_source.organization_id), str(data_source.id), diff,
+                                db, str(data_source.organization_id), str(data_source.id), full_diff,
                                 agent_name=getattr(data_source, "name", None),
                                 connection_name=getattr(connection, "name", None),
                                 connection_id=str(connection.id) if getattr(connection, "id", None) else None,

@@ -124,3 +124,17 @@ def test_one_column_gone_and_one_new_of_the_same_type_is_a_likely_rename():
 def test_no_column_rename_guess_unless_clear_cut(post):
     (change,) = compute_schema_diff({"orders": cols(("id", "int"), ("amount", "real"))}, {"orders": post})["changed"]
     assert "renamed_cols" not in change
+
+
+def test_an_uncapped_diff_keeps_every_removed_column_and_table():
+    """What is matched against the dashboards: a dashboard reading the 31st
+    removed column, or the 51st removed table, must still be found."""
+    pre = {"wide": cols(*[(f"c{i}", "int") for i in range(MAX_COLUMNS + 5)]),
+           **{f"t{i}": cols(("id", "int")) for i in range(MAX_TABLES + 5)}}
+    post = {"wide": cols(("c0", "int"))}
+    full = compute_schema_diff(pre, post, capped=False)
+    assert len(full["changed"][0]["removed_cols"]) == MAX_COLUMNS + 4
+    assert len(full["removed_tables"]) == MAX_TABLES + 5
+    assert full["truncated"] is False
+    shown = compute_schema_diff(pre, post)
+    assert len(shown["changed"][0]["removed_cols"]) == MAX_COLUMNS and shown["truncated"] is True

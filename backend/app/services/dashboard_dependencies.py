@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import logging
 from collections import defaultdict
+import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import and_, func, select
@@ -256,18 +257,20 @@ def _entry(dash: dict, level: str) -> dict:
     return {"id": dash["id"], "title": dash["title"], "link": dash["link"], "can_fix": level == ACCESS_EDIT,
             "status": dash.get("status", STATUS_WILL_FAIL), "problems": dash["problems"], "added": dash["added"],
             "added_tables": dash.get("added_tables") or [], "agent": dash.get("agent"),
-            "detected_at": dash.get("detected_at")}
+            "detected_at": dash.get("detected_at"), "change_id": dash.get("change_id")}
 
 
 def _merge(existing: list[dict] | None, new: list[dict]) -> list[dict]:
-    """Entries already on a notification plus new ones, one per dashboard
-    (a removal and a type check of the same sync both report)."""
+    """Entries already on a notification plus new ones, one per dashboard.
+    Two reports of the same schema change (its removals, then the background
+    type check) are merged; a later change replaces what an earlier one said
+    about that dashboard, so a problem already fixed is not repeated."""
     out = {d["id"]: dict(d) for d in existing or [] if isinstance(d, dict) and d.get("id")}
     for d in new:
-        if d["id"] not in out:
+        cur = out.get(d["id"])
+        if cur is None or not d.get("change_id") or cur.get("change_id") != d.get("change_id"):
             out[d["id"]] = d
             continue
-        cur = out[d["id"]]
         problems = list(cur.get("problems") or [])
         cur["problems"] = problems + [p for p in d["problems"] if p not in problems]
         if d.get("status") == STATUS_WILL_FAIL:
@@ -299,10 +302,17 @@ async def notify_affected_dashboards(db, organization_id: str, data_source_id: s
     read a retyped column. Runs after ``emit_schema_changed`` (whose rows it
     completes). Returns the dashboards the removals break."""
     names = {"agent_name": agent_name, "connection_name": connection_name, "connection_id": connection_id}
+    # One id for this schema change: its two deliveries (removals now, the
+    # type check later) merge on a notification; a later change replaces them.
+    change_id = uuid.uuid4().hex
     dashboards = await affected_dashboards(db, organization_id, data_source_id, diff)
+    for dash in dashboards:
+        dash["change_id"] = change_id
     if dashboards:
         await deliver(db, organization_id, data_source_id, dashboards, **names)
     candidates = await type_change_candidates(db, organization_id, data_source_id, diff)
+    for dash in candidates:
+        dash["change_id"] = change_id
     if candidates:
         from app.core.fire_and_forget import spawn
         from app.services.dashboard_type_check import check_type_changes

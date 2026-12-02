@@ -93,6 +93,7 @@ def compute_schema_diff(
     *,
     new_inactive_tables: Optional[Iterable[str]] = None,
     new_inactive_columns: Optional[Mapping[str, Any]] = None,
+    capped: bool = True,
 ) -> Dict[str, Any]:
     """Diff two ``{table_name: columns}`` snapshots of the tables an agent uses.
 
@@ -100,6 +101,10 @@ def compute_schema_diff(
     not activated for the agent. They are listed for context only and are not
     counted in ``total``: the agent can't query them, so nothing it answers
     has changed.
+
+    ``capped=False`` keeps every list whole: what is matched against the
+    dashboards that read the agent's tables (a dashboard reading the 31st
+    removed column must still be found). The notification stores the capped one.
 
     ``renamed_tables`` pairs a removed table with the new one (active, or
     inactive with its columns in ``new_inactive_columns``) that most likely
@@ -127,7 +132,7 @@ def compute_schema_diff(
 
     def cap(items: list, limit: int) -> list:
         nonlocal truncated
-        if len(items) > limit:
+        if capped and len(items) > limit:
             truncated = True
             return items[:limit]
         return items
