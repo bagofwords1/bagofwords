@@ -332,12 +332,21 @@ class LiteLLMConfig(BaseModel):
     temperature: Optional[float] = 0.7
 
 class BedrockCredentials(ProviderHeadersMixin):
-    """Credentials for AWS Bedrock. Supports API key auth, access key auth, or IAM auth (from environment)."""
+    """Credentials for AWS Bedrock. Supports API key auth, access key auth, or
+    IAM auth (from environment); the last two can assume an IAM role."""
     region: str = Field(..., description="AWS region (e.g. us-east-1, eu-west-1)")
     auth_mode: str = Field("iam", description="Authentication mode: 'api_key', 'access_keys', or 'iam'")
     api_key: Optional[str] = Field(None, description="Bedrock API key (only for api_key auth mode)")
     aws_access_key_id: Optional[str] = Field(None, description="AWS access key ID (only for access_keys auth mode)")
     aws_secret_access_key: Optional[str] = Field(None, description="AWS secret access key (only for access_keys auth mode)")
+    # Temporary (ASIA...) keys from SSO, `aws sts get-session-token` or a role
+    # assumed elsewhere. Stored encrypted. Such keys expire within hours.
+    aws_session_token: Optional[str] = Field(None, description="AWS session token for temporary access keys (optional, access_keys auth mode)")
+    # Assume this role on top of the base credentials (iam or access_keys) and
+    # call Bedrock as the role. Non-secret → additional_config.
+    role_arn: Optional[str] = Field(None, description="IAM role ARN to assume before calling Bedrock (optional, iam or access_keys auth mode)")
+    external_id: Optional[str] = Field(None, description="External ID the role's trust policy requires (optional)")
+    role_session_name: Optional[str] = Field(None, description="Session name for the assumed role (optional, default bow-llm)")
 
 class BedrockConfig(BaseModel):
     max_tokens: Optional[int] = 4096

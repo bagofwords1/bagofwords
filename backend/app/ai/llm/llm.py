@@ -777,6 +777,16 @@ class LLM:
                     raise ValueError("Bedrock provider with auth_mode 'access_keys' requires both access key and secret key")
                 bedrock_kwargs["aws_access_key_id"] = access_key
                 bedrock_kwargs["aws_secret_access_key"] = secret_key
+                decrypt_extra = getattr(self.model.provider, "decrypt_extra_secrets", None)
+                try:
+                    extra_secrets = decrypt_extra() if decrypt_extra else {}
+                except Exception:
+                    raise ValueError("Bedrock provider's stored AWS session token could not be decrypted")
+                bedrock_kwargs["aws_session_token"] = extra_secrets.get("aws_session_token")
+            if auth_mode != "api_key" and additional_config.get("role_arn"):
+                bedrock_kwargs["role_arn"] = additional_config["role_arn"]
+                bedrock_kwargs["external_id"] = additional_config.get("external_id")
+                bedrock_kwargs["role_session_name"] = additional_config.get("role_session_name")
             self.client = BedrockClient(**bedrock_kwargs)
         elif self.provider == "vertex":
             self.client = self._build_vertex_client(additional_config, configured_temperature, custom_headers, identity_headers)
@@ -1971,7 +1981,7 @@ class LLM:
             return {
                 "success": False,
                 # The admin testing the provider gets the network cause too.
-                "message": str(e) + _connection_cause(e),
+                "message": str(e) + _connection_cause(e) + self._bedrock_access_hint(e),
             }
 
         logger.info("LLM test connection successful: provider=%s, model=%s", self.provider, self.model_id)
@@ -1979,6 +1989,23 @@ class LLM:
             "success": True,
             "message": "Successfully connected to LLM",
         }
+
+    def _bedrock_access_hint(self, exc: BaseException) -> str:
+        """For a Bedrock AccessDenied signed as an IAM user with no role set:
+        the most common cause is a setup where that user may only assume a
+        role that has the Bedrock permissions."""
+        if self.provider != "bedrock":
+            return ""
+        cfg = getattr(self.model.provider, "additional_config", None) or {}
+        if cfg.get("role_arn") or (cfg.get("auth_mode") or "iam") == "api_key":
+            return ""
+        text = str(exc)
+        if "AccessDenied" not in text or ":user/" not in text:
+            return ""
+        return (
+            " Hint: requests are signed as this IAM user directly. If your setup "
+            "requires assuming a role for Bedrock, set Role ARN in the provider settings."
+        )
 
     _API_NAMES = {
         "OpenAi": "Chat Completions",
