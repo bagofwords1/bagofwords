@@ -242,3 +242,42 @@ def test_no_role_hint_once_a_role_is_set_or_for_other_errors():
     assert with_role._bedrock_access_hint(RuntimeError(_DENIED_AS_USER)) == ""
     no_role = _llm(_provider({"auth_mode": "access_keys"}, {"aws_access_key_id": "AKIA", "aws_secret_access_key": "s"}))
     assert no_role._bedrock_access_hint(RuntimeError("ThrottlingException: slow down")) == ""
+
+
+def _token_provider():
+    return _provider(
+        {"auth_mode": "access_keys"},
+        {"aws_access_key_id": "ASIAOLD", "aws_secret_access_key": "s", "aws_session_token": "old-token"},
+    )
+
+
+def test_a_new_secret_without_a_token_drops_the_old_token():
+    provider = _token_provider()
+    LLMService()._set_provider_credentials(provider, {"aws_secret_access_key": "s2"})
+    assert _stored_token(provider) is None
+
+
+@pytest.mark.parametrize("mode", ["iam", "api_key"])
+def test_leaving_access_keys_auth_drops_the_token(mode):
+    provider = _token_provider()
+    LLMService()._set_provider_credentials(provider, {"auth_mode": mode, "api_key": "k"})
+    assert _stored_token(provider) is None
+
+
+def test_resubmitting_the_same_token_is_not_a_credential_change():
+    provider = _token_provider()
+    before = provider.extra_secrets
+    LLMService()._set_provider_credentials(provider, {"aws_session_token": "old-token"})
+    assert provider.extra_secrets == before
+
+
+def test_role_details_go_with_the_role():
+    provider = _provider({"auth_mode": "iam", "role_arn": _ROLE, "external_id": "ext-123", "role_session_name": "acme"}, {})
+    LLMService()._set_provider_credentials(provider, {"role_arn": ""})
+    assert not {"external_id", "role_session_name"} & set(provider.additional_config or {})
+
+
+def test_api_key_auth_drops_the_role():
+    provider = _provider({"auth_mode": "iam", "role_arn": _ROLE, "external_id": "ext-123"}, {})
+    LLMService()._set_provider_credentials(provider, {"auth_mode": "api_key", "api_key": "k", "role_arn": _ROLE})
+    assert not {"role_arn", "external_id", "role_session_name"} & set(provider.additional_config or {})

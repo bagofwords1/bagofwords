@@ -1492,6 +1492,22 @@ watch(() => props.editProviderId, (newId) => {
     }
 });
 
+// Bedrock: External ID and session name belong to the role, and API key auth
+// never assumes one. Blank what the form hides so it isn't submitted (the
+// backend drops it too).
+function clearHiddenBedrockRoleFields(creds: Record<string, any> | undefined) {
+    if (!creds) return;
+    if (creds.auth_mode === 'api_key') creds.role_arn = '';
+    if (!creds.role_arn) {
+        creds.external_id = '';
+        creds.role_session_name = '';
+    }
+}
+watch(() => [selectedProvider.value?.credentials?.auth_mode, selectedProvider.value?.credentials?.role_arn],
+    () => clearHiddenBedrockRoleFields(selectedProvider.value?.credentials));
+watch(() => [providerForm.value.credentials?.auth_mode, providerForm.value.credentials?.role_arn],
+    () => clearHiddenBedrockRoleFields(providerForm.value.credentials));
+
 // When creating a new provider and choosing a type, default-enable all preset models for that provider.
 watch(() => providerForm.value.provider_type, (providerType: string) => {
     if (isNewProviderSelected.value && providerType) {

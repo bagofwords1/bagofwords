@@ -31,6 +31,17 @@ logger = get_logger(__name__)
 # not reuse stored secrets. Value is the default when the key is absent.
 _DESTINATION_CONFIG_KEYS = {"base_url": None, "endpoint_url": None, "verify_ssl": True}
 
+# additional_config keys that decide which identity a provider's stored secrets
+# act as, per provider type. The secrets still go to the same host, so an
+# admin may change these freely; a provider manager who does must enter the
+# secrets again, or the org's keys would act as a role the manager chose.
+_MANAGER_REBIND_CONFIG_KEYS = {"bedrock": {"role_arn": None, "external_id": None}}
+
+
+def _config_moved(before_cfg: dict, after_cfg: dict, keys: dict) -> bool:
+    before_cfg, after_cfg = before_cfg or {}, after_cfg or {}
+    return any(before_cfg.get(k, d) != after_cfg.get(k, d) for k, d in keys.items())
+
 # Auth modes that authenticate with the server's own cloud identity (no stored
 # secret): (modes, default mode, settings that decide where/what that identity
 # is used for). A provider manager may not move these or switch into them —
@@ -329,11 +340,11 @@ class LLMService:
                 ErrorCode.LLM_PROVIDER_HOST_IDENTITY_ADMIN_ONLY,
                 "This provider signs in with the server's own cloud identity. Only an admin can change where it connects or switch it to that sign-in.",
             )
-        moved = any(
-            before_config.get(k, default) != after_config.get(k, default)
-            for k, default in _DESTINATION_CONFIG_KEYS.items()
+        moved = _config_moved(before_config, after_config, _DESTINATION_CONFIG_KEYS)
+        rebound = as_manager and _config_moved(
+            before_config, after_config, _MANAGER_REBIND_CONFIG_KEYS.get(provider.provider_type, {})
         )
-        if as_manager and moved and any(before_secret):
+        if as_manager and (moved or rebound) and any(before_secret):
             # Like test_connection: no stored secret survives the move. Both
             # slots are cleared and rebuilt from this submission alone (the
             # credential merge would otherwise keep whichever one was omitted),
@@ -2851,11 +2862,28 @@ class LLMService:
             if credentials.get("aws_secret_access_key"):
                 api_secret = credentials["aws_secret_access_key"]
             # A session token belongs to one temporary key pair: a new token
-            # replaces the stored one, and a new key without a token clears it.
-            session_token = credentials.get("aws_session_token")
-            if session_token or credentials.get("aws_access_key_id"):
+            # replaces the stored one, and a new key ID or secret without a
+            # token clears it. It means nothing outside access_keys auth, so
+            # leaving that mode clears it too.
+            session_token = (credentials.get("aws_session_token") or "").strip() or None
+            new_keys = bool(credentials.get("aws_access_key_id") or credentials.get("aws_secret_access_key"))
+            left_access_keys = existing_additional_config.get("auth_mode", "iam") != "access_keys"
+            if session_token or new_keys or left_access_keys:
                 extra = provider.decrypt_extra_secrets() if provider.extra_secrets else {}
-                provider.encrypt_extra_secrets({**extra, "aws_session_token": (session_token or "").strip() or None})
+                token = None if left_access_keys else session_token
+                if extra.get("aws_session_token") != token:
+                    # Unchanged → leave the ciphertext alone, so re-saving the
+                    # form doesn't read as a credential change in the audit log.
+                    provider.encrypt_extra_secrets({**extra, "aws_session_token": token})
+
+            # The role's settings only mean something with a role, and api_key
+            # auth never assumes one: drop what's left over.
+            if existing_additional_config.get("auth_mode") == "api_key":
+                for field in ("role_arn", "external_id", "role_session_name"):
+                    existing_additional_config.pop(field, None)
+            elif not existing_additional_config.get("role_arn"):
+                existing_additional_config.pop("external_id", None)
+                existing_additional_config.pop("role_session_name", None)
 
         # Vertex: project_id + location + auth_mode are non-secret →
         # additional_config; the service account key JSON is a secret and rides
@@ -3944,12 +3972,15 @@ class LLMService:
         # for: if the payload moved the destination (endpoint, base URL,
         # TLS verification), drop the stored secrets so
         # only credentials typed into this request are used.
+        # A provider manager is also held to the identity the secrets act as
+        # (e.g. a Bedrock role), as on save.
         if stored_provider is not None:
             stored_config = stored_provider.additional_config or {}
             new_config = provider_obj.additional_config or {}
-            if any(
-                stored_config.get(k, default) != new_config.get(k, default)
-                for k, default in _DESTINATION_CONFIG_KEYS.items()
+            if _config_moved(stored_config, new_config, _DESTINATION_CONFIG_KEYS) or (
+                as_manager and _config_moved(
+                    stored_config, new_config, _MANAGER_REBIND_CONFIG_KEYS.get(provider_type, {})
+                )
             ):
                 provider_obj.api_key = None
                 provider_obj.api_secret = None

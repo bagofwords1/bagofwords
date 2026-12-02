@@ -622,3 +622,52 @@ def test_manager_cannot_move_other_host_identity_providers(cast, ptype, creds, c
     assert r.status_code == 403 and r.json().get("error_code") == HOST_IDENTITY, r.text
     # Saving without moving it (e.g. the dialog's echo) is fine.
     assert c.call(c.alice, "PUT", f"llm/providers/{pid}", json={"credentials": creds}).status_code == 200
+
+
+@pytest.mark.e2e
+def test_manager_cannot_point_stored_bedrock_keys_at_another_role(cast):
+    """Under access_keys the org's keys assume the configured role. A manager
+    who changes the role must bring keys of their own, on save and on test."""
+    c = cast
+    approved, other = "arn:aws:iam::123456789012:role/approved", "arn:aws:iam::123456789012:role/other"
+    pid = _managed_provider(c, "bedrock", {
+        "region": "us-east-1", "auth_mode": "access_keys", "role_arn": approved,
+        "aws_access_key_id": "AKIAORGKEY", "aws_secret_access_key": "org-secret",
+    })
+    for change in ({"role_arn": other}, {"external_id": "chosen-by-manager"}):
+        r = c.call(c.alice, "PUT", f"llm/providers/{pid}", json={"credentials": change})
+        assert r.status_code == 400 and r.json().get("error_code") == "llm.provider_key_required_for_new_destination", r.text
+        key, secret, cfg = _stored(pid)
+        assert (key, secret, cfg["role_arn"]) == ("AKIAORGKEY", "org-secret", approved), "a refused change changes nothing"
+        assert "external_id" not in cfg
+    # The connection test doesn't lend her the stored keys either.
+    from unittest.mock import patch
+    used = []
+
+    class _RecordingLLM:
+        def __init__(self, model, **kw):
+            used.append(model.provider)
+
+        async def test_connection(self):
+            return {"success": False, "message": "stub"}
+
+    with patch("app.services.llm_service.LLM", _RecordingLLM):
+        c.call(c.alice, "POST", "llm/test_connection", json={
+            "provider_id": pid, "provider_type": "bedrock", "name": "x", "credentials": {"role_arn": other},
+            "models": [{"model_id": "anthropic.claude", "name": "c", "is_custom": True, "is_enabled": True}],
+        })
+    assert used, "the connection test never built a client"
+    try:
+        stored_key = used[0].decrypt_credentials()[0]
+    except Exception:
+        stored_key = None
+    assert stored_key != "AKIAORGKEY"
+    # With keys of her own, the change is hers to make.
+    r = c.call(c.alice, "PUT", f"llm/providers/{pid}", json={"credentials": {
+        "role_arn": other, "aws_access_key_id": "AKIAHERKEY", "aws_secret_access_key": "her-secret"}})
+    assert r.status_code == 200, r.text
+    key, secret, cfg = _stored(pid)
+    assert (key, secret, cfg["role_arn"]) == ("AKIAHERKEY", "her-secret", other)
+    # An org LLM admin may change the role on stored keys.
+    assert c.call(c.admin, "PUT", f"llm/providers/{pid}", json={"credentials": {"role_arn": approved}}).status_code == 200
+    assert _stored(pid)[0] == "AKIAHERKEY"
