@@ -82,8 +82,13 @@ class RoutineVariant:
     description: Optional[str] = None
     definition: Optional[str] = None
     definition_available: bool = True
+    # A subprogram inside a container entry (an Oracle package member): the
+    # entry is the package, the signature names the member.
+    member: Optional[str] = None
 
     def signature(self, qualified_name: str) -> str:
+        if self.member:
+            qualified_name = f"{qualified_name}.{self.member}"
         if self.arguments is not None:
             inside = self.arguments.strip()
         else:
@@ -427,4 +432,157 @@ def mysql_variants(conn, database: str) -> List[RoutineVariant]:
             rest = variant.signature(name).split(" ", 1)[1].replace(" returns ", " RETURNS ")
             variant.definition = f"CREATE {variant.kind.upper()} {rest}\n{body}"
         out.append(variant)
+    return out
+
+
+# ALL_SOURCE returns a routine one line per row. A package body can run to tens
+# of thousands of lines; MAX_DEFINITION_CHARS keeps only the head anyway, so
+# reading further is wasted transfer.
+ORACLE_MAX_SOURCE_LINES = 1500
+
+
+def _oracle_dtype(data_type: Optional[str], type_owner: Optional[str], type_name: Optional[str],
+                  type_subname: Optional[str]) -> Optional[str]:
+    """Readable type of an ALL_ARGUMENTS row: the declared user type
+    (OWNER.PKG.T_REC, OWNER.T_ROW) when there is one, else the base type."""
+    if type_name:
+        parts = [p for p in (type_owner, type_name, type_subname) if p]
+        return ".".join(parts)
+    return data_type or None
+
+
+def oracle_variants(conn, owner_where: str, params: dict) -> List[RoutineVariant]:
+    """Standalone procedures / functions and packages from the ALL_* views.
+
+    `owner_where` is the client's owner filter (``owner IN (:o0, ...)`` or
+    ``owner = :owner``) with its bind `params`, the same scope the tables use.
+
+    A PACKAGE is one entry: its public subprograms become variants (one
+    signature each, overloads included) and its source is the spec followed
+    by the body. Oracle stores no comment on a routine, so none is read.
+
+    Each dictionary view is read in its own owner-filtered statement and
+    merged here, never joined: on 10g/11g the optimizer cannot push the owner
+    filter through a join of ALL_* views (see OracledbClient._get_tables_enriched).
+
+    Source visibility follows Oracle's rules: an account that only holds
+    EXECUTE sees a standalone routine's source and a package's spec, not the
+    package body; wrapped (obfuscated) source is unreadable to everyone. An
+    unreadable routine is flagged definition_available=False, not dropped.
+    """
+    from sqlalchemy import text
+
+    objects = conn.execute(text(f"""
+        SELECT owner, object_name, object_type
+        FROM all_objects
+        WHERE {owner_where} AND object_type IN ('PROCEDURE', 'FUNCTION', 'PACKAGE')
+        ORDER BY owner, object_name
+    """), params).fetchall()
+    if not objects:
+        return []
+
+    # Public subprograms of each package (ALL_PROCEDURES lists the spec only).
+    members: dict = {}
+    for owner, pkg, proc in conn.execute(text(f"""
+        SELECT owner, object_name, procedure_name
+        FROM all_procedures
+        WHERE {owner_where} AND procedure_name IS NOT NULL
+    """), params).fetchall():
+        members.setdefault((owner, pkg), set()).add(proc)
+
+    # Arguments, keyed by (owner, package or None, subprogram, overload).
+    args: dict = {}
+    returns: dict = {}
+    for (owner, pkg, obj, overload, arg_name, position, data_type, in_out,
+         type_owner, type_name, type_subname) in conn.execute(text(f"""
+        SELECT owner, package_name, object_name, overload, argument_name, position,
+               data_type, in_out, type_owner, type_name, type_subname
+        FROM all_arguments
+        WHERE {owner_where} AND data_level = 0
+        ORDER BY owner, package_name, object_name, overload, position
+    """), params).fetchall():
+        key = (owner, pkg, obj, overload)
+        args.setdefault(key, [])  # a subprogram that exists, even with no arguments
+        dtype = _oracle_dtype(data_type, type_owner, type_name, type_subname)
+        if int(position or 0) == 0:
+            returns[key] = dtype  # a function's return value
+            continue
+        if not arg_name:
+            continue  # the placeholder row some versions emit for a no-argument subprogram
+        mode = (in_out or "IN").upper().replace("/", " ")  # 'IN/OUT' -> 'IN OUT'
+        args[key].append({"name": arg_name, "dtype": dtype, "mode": mode})
+
+    source: dict = {}
+    for owner, name, stype, line in conn.execute(text(f"""
+        SELECT owner, name, type, text
+        FROM all_source
+        WHERE {owner_where} AND type IN ('PROCEDURE', 'FUNCTION', 'PACKAGE', 'PACKAGE BODY')
+          AND line <= {ORACLE_MAX_SOURCE_LINES}
+        ORDER BY owner, name, type, line
+    """), params).fetchall():
+        source.setdefault((owner, name, stype), []).append(line or "")
+
+    def _source(owner, name, stype) -> Optional[str]:
+        lines = source.get((owner, name, stype))
+        if not lines:
+            return None
+        body = "".join(lines).strip()
+        if not body:
+            return None
+        # A wrapped unit's first line reads "PACKAGE BODY x wrapped"; the rest is ciphertext.
+        if " wrapped" in body.split("\n", 1)[0].lower():
+            return None
+        return f"CREATE OR REPLACE {body}"
+
+    # Subprogram keys per (owner, package or None), so each object looks up
+    # its own arguments instead of scanning them all.
+    keys_by_unit: dict = {}
+    for k in args:
+        keys_by_unit.setdefault((k[0], k[1]), []).append(k)
+
+    out: List[RoutineVariant] = []
+    for owner, name, otype in objects:
+        otype = (otype or "").upper()
+        if otype in ("PROCEDURE", "FUNCTION"):
+            definition = _source(owner, name, otype)
+            # Standalone routines have no overloads: OVERLOAD is NULL.
+            key = (owner, None, name, None)
+            is_func = otype == "FUNCTION"
+            out.append(RoutineVariant(
+                schema=owner, name=name,
+                kind=FUNCTION if is_func else PROCEDURE,
+                params=args.get(key, []),
+                returns=returns.get(key) if is_func else None,
+                language="PL/SQL",
+                definition=definition,
+                definition_available=definition is not None,
+            ))
+            continue
+
+        # PACKAGE: spec + body as one source, one variant per public subprogram.
+        spec = _source(owner, name, "PACKAGE")
+        body = _source(owner, name, "PACKAGE BODY")
+        definition = None
+        if spec:
+            definition = spec
+            definition += f"\n\n{body}" if body else "\n\n-- Package body not readable by this account (or wrapped)."
+        keys = sorted(keys_by_unit.get((owner, name), ()), key=lambda k: (k[2], k[3] or ""))
+        named = {k[2] for k in keys}
+        # A no-argument subprogram may have no ALL_ARGUMENTS row at all.
+        keys += [(owner, name, proc, None) for proc in sorted(members.get((owner, name), set()) - named)]
+        if not keys:
+            keys = [(owner, name, None, None)]  # a spec with no subprograms (constants/types only)
+        for i, key in enumerate(keys):
+            is_func = key in returns
+            out.append(RoutineVariant(
+                schema=owner, name=name,
+                kind=FUNCTION if is_func else PROCEDURE,
+                params=args.get(key, []),
+                returns=returns.get(key) if is_func else None,
+                language="PL/SQL",
+                # Carried once; build_routine_tables joins the readable ones.
+                definition=definition if i == 0 else None,
+                definition_available=definition is not None,
+                member=key[2],
+            ))
     return out

@@ -42,6 +42,12 @@ class OracleConfig(BaseModel):
         description="Verify the server TLS certificate when using TCPS. Disable for certificates signed by an internal CA the backend host does not trust.",
         json_schema_extra={"ui:type": "boolean"},
     )
+    index_routines: bool = Field(
+        False,
+        title="Index stored procedures & functions",
+        description="Also index procedures, functions and packages with their source. The agent reads their logic and may call functions inside queries; use a read-only database account.",
+        json_schema_extra={"ui:type": "boolean"},
+    )
 
 
 class SapHanaCredentials(BaseModel):
