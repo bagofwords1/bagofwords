@@ -865,6 +865,10 @@
       "query_error": {
         "title": "Fehler bei Datenabfragen",
         "body": "Datenabfragen dieses Agenten sind fehlgeschlagen. Verbessern Sie ihn im Trainingsmodus, um die Lücke zu schließen."
+      },
+      "dashboard_schema_broken": {
+        "title": "„{dashboard}“ verwendet etwas, das entfernt wurde",
+        "body": "Eine Schemaänderung in {agent} hat eine Tabelle oder Spalte entfernt, die dieses Dashboard liest. Die nächste Aktualisierung schlägt fehl."
       }
     },
     "checkin": {
@@ -911,6 +915,23 @@
       "eval_passed": "Die von {name} gestartete Evaluierung war erfolgreich",
       "condition_cleared": "Das Problem ist verschwunden",
       "someone": "Jemand"
+    },
+    "dashboards": {
+      "heading": "Betroffene Dashboards ({n})",
+      "fix": "Mit dem Agenten beheben",
+      "onlyEditors": "Nur der Eigentümer oder ein Bearbeiter kann es beheben",
+      "hidden": "Und {n} weitere, auf die Sie keinen Zugriff haben",
+      "willFail": "Schlägt fehl",
+      "tableRemoved": "{query}: Tabelle {table} wurde entfernt",
+      "columnRemoved": "{query}: Spalte {column} in {table} wurde entfernt",
+      "fixError": "Das Dashboard konnte nicht zur Bearbeitung geöffnet werden",
+      "prompt": {
+        "intro": "Eine Schemaänderung hat Tabellen oder Spalten entfernt, die dieses Dashboard liest:",
+        "tableRemoved": "- Tabelle {table} (Abfrage „{query}“)",
+        "columnRemoved": "- Spalte {column} in Tabelle {table} (Abfrage „{query}“)",
+        "added": "Zu {table} hinzugefügte Spalten: {columns}",
+        "ask": "Behebe das Dashboard."
+      }
     }
   },
   "reviewFeed": {

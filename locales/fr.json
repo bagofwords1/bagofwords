@@ -865,6 +865,10 @@
       "query_error": {
         "title": "Erreurs de requêtes de données",
         "body": "Des requêtes de données de cet agent ont échoué. Améliorez-le en mode entraînement pour combler l'écart."
+      },
+      "dashboard_schema_broken": {
+        "title": "« {dashboard} » utilise un élément supprimé",
+        "body": "Un changement de schéma dans {agent} a supprimé une table ou une colonne lue par ce tableau de bord. Sa prochaine actualisation échouera."
       }
     },
     "checkin": {
@@ -911,6 +915,23 @@
       "eval_passed": "L'évaluation lancée par {name} a réussi",
       "condition_cleared": "Le problème a disparu",
       "someone": "Quelqu'un"
+    },
+    "dashboards": {
+      "heading": "Tableaux de bord concernés ({n})",
+      "fix": "Corriger avec l'agent",
+      "onlyEditors": "Seul son propriétaire ou un éditeur peut le corriger",
+      "hidden": "Et {n} autres auxquels vous n'avez pas accès",
+      "willFail": "Échouera",
+      "tableRemoved": "{query} : la table {table} a été supprimée",
+      "columnRemoved": "{query} : la colonne {column} de {table} a été supprimée",
+      "fixError": "Impossible d'ouvrir le tableau de bord en modification",
+      "prompt": {
+        "intro": "Un changement de schéma a supprimé des tables ou des colonnes lues par ce tableau de bord :",
+        "tableRemoved": "- Table {table} (requête « {query} »)",
+        "columnRemoved": "- Colonne {column} de la table {table} (requête « {query} »)",
+        "added": "Colonnes ajoutées à {table} : {columns}",
+        "ask": "Corrige le tableau de bord."
+      }
     }
   },
   "reviewFeed": {

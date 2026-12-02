@@ -865,6 +865,10 @@
       "query_error": {
         "title": "Fel i datafrågor",
         "body": "Datafrågor för den här agenten misslyckades. Förbättra den i träningsläge för att täppa till luckan."
+      },
+      "dashboard_schema_broken": {
+        "title": "\"{dashboard}\" använder något som har tagits bort",
+        "body": "En schemaändring i {agent} tog bort en tabell eller kolumn som den här instrumentpanelen läser. Nästa uppdatering kommer att misslyckas."
       }
     },
     "checkin": {
@@ -911,6 +915,23 @@
       "eval_passed": "Utvärderingen som {name} körde gick igenom",
       "condition_cleared": "Problemet försvann",
       "someone": "Någon"
+    },
+    "dashboards": {
+      "heading": "Påverkade instrumentpaneler ({n})",
+      "fix": "Åtgärda med agenten",
+      "onlyEditors": "Endast ägaren eller en redigerare kan åtgärda den",
+      "hidden": "Och {n} till som du inte har åtkomst till",
+      "willFail": "Kommer att misslyckas",
+      "tableRemoved": "{query}: tabellen {table} har tagits bort",
+      "columnRemoved": "{query}: kolumnen {column} i {table} har tagits bort",
+      "fixError": "Det gick inte att öppna instrumentpanelen för redigering",
+      "prompt": {
+        "intro": "En schemaändring tog bort tabeller eller kolumner som den här instrumentpanelen läser:",
+        "tableRemoved": "- Tabellen {table} (fråga \"{query}\")",
+        "columnRemoved": "- Kolumnen {column} i tabellen {table} (fråga \"{query}\")",
+        "added": "Kolumner som lagts till i {table}: {columns}",
+        "ask": "Åtgärda instrumentpanelen."
+      }
     }
   },
   "reviewFeed": {

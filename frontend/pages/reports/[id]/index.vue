@@ -7302,6 +7302,19 @@ function sendInitialMessageFromQuery() {
 	onSubmitCompletion({ text, mentions, mode, model_id: model_id || undefined, reasoning_effort: reasoning_effort || null, files })
 }
 
+// `?prefill=`: see onMounted. Also watched, for a navigation that reuses this
+// page (from one conversation to another).
+async function applyPrefillFromQuery() {
+	const text = route.query.prefill
+	if (typeof text !== 'string' || !text) return
+	prefillText.value = ''
+	await nextTick()
+	prefillText.value = text
+	const { prefill: _p, ...rest } = route.query
+	router.replace({ query: rest })
+}
+watch(() => route.query.prefill, (v) => { if (v) applyPrefillFromQuery() })
+
 onMounted(async () => {
 	// First prompt of a report just created from a draft (PromptBoxV2's
 	// createReport). Send it before any load: the report is new, so nothing
@@ -7367,6 +7380,10 @@ onMounted(async () => {
 		// Pre-fill the prompt box without submitting (e.g. a training session draft).
 		prefillText.value = route.query.prompt as string
 	}
+	// `prefill` fills the box in a conversation that already has messages too
+	// (a dashboard's edit conversation, opened from "Fix with the agent"),
+	// never sends, and leaves the URL so a reload does not fill it again.
+	applyPrefillFromQuery()
 
 	// If a system message is still in progress (after refresh), re-attach to
 	// its live SSE stream (watch endpoint); polling remains only as fallback.

@@ -8029,6 +8029,19 @@ class DataSourceService:
                             connection_name=getattr(connection, "name", None),
                             connection_id=str(connection.id) if getattr(connection, "id", None) else None,
                         )
+                        # The published dashboards that read what was removed:
+                        # their owners and the managers hear which.
+                        try:
+                            from app.services.dashboard_dependencies import notify_affected_dashboards
+                            await notify_affected_dashboards(
+                                db, str(data_source.organization_id), str(data_source.id), diff,
+                                agent_name=getattr(data_source, "name", None),
+                                connection_name=getattr(connection, "name", None),
+                                connection_id=str(connection.id) if getattr(connection, "id", None) else None,
+                            )
+                        except Exception:
+                            logger.warning("sync_domain_tables: affected dashboards not notified", exc_info=True)
+                            await db.rollback()
             except Exception:
                 logger.debug("sync_domain_tables: reliability trigger skipped", exc_info=True)
 

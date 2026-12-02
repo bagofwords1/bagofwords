@@ -930,6 +930,10 @@
       "query_error": {
         "title": "שגיאות בשאילתות נתונים",
         "body": "שאילתות נתונים בסוכן זה נכשלו. שפרו אותו במצב אימון כדי לסגור את הפער."
+      },
+      "dashboard_schema_broken": {
+        "title": "\"{dashboard}\" משתמש במשהו שהוסר",
+        "body": "שינוי בסכימה ב-{agent} הסיר טבלה או עמודה שהדשבורד הזה קורא. הרענון הבא שלו ייכשל."
       }
     },
     "checkin": {
@@ -976,6 +980,23 @@
       "eval_passed": "בדיקת האיכות שהופעלה ע״י {name} עברה",
       "condition_cleared": "הבעיה נעלמה",
       "someone": "מישהו"
+    },
+    "dashboards": {
+      "heading": "דשבורדים מושפעים ({n})",
+      "fix": "תקן עם הסוכן",
+      "onlyEditors": "רק הבעלים או עורך יכולים לתקן",
+      "hidden": "ועוד {n} שאין לך גישה אליהם",
+      "willFail": "ייכשל",
+      "tableRemoved": "{query}: הטבלה {table} הוסרה",
+      "columnRemoved": "{query}: העמודה {column} בטבלה {table} הוסרה",
+      "fixError": "לא ניתן לפתוח את הדשבורד לעריכה",
+      "prompt": {
+        "intro": "שינוי בסכימה הסיר טבלאות או עמודות שהדשבורד הזה קורא:",
+        "tableRemoved": "- הטבלה {table} (שאילתה \"{query}\")",
+        "columnRemoved": "- העמודה {column} בטבלה {table} (שאילתה \"{query}\")",
+        "added": "עמודות שנוספו ל-{table}: {columns}",
+        "ask": "תקן את הדשבורד."
+      }
     }
   },
   "reviewFeed": {

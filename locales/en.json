@@ -962,6 +962,10 @@
       "query_error": {
         "title": "Data query errors",
         "body": "Data queries on this agent failed. Improve it in training mode to close the gap."
+      },
+      "dashboard_schema_broken": {
+        "title": "\"{dashboard}\" uses something that was removed",
+        "body": "A schema change in {agent} removed a table or column this dashboard reads. Its next refresh will fail."
       }
     },
     "checkin": {
@@ -1008,6 +1012,23 @@
       "eval_passed": "The eval {name} ran passed",
       "condition_cleared": "The issue cleared",
       "someone": "Someone"
+    },
+    "dashboards": {
+      "heading": "Affected dashboards ({n})",
+      "fix": "Fix with the agent",
+      "onlyEditors": "Only its owner or an editor can fix it",
+      "hidden": "And {n} more you don't have access to",
+      "willFail": "Will fail",
+      "tableRemoved": "{query}: table {table} was removed",
+      "columnRemoved": "{query}: column {column} in {table} was removed",
+      "fixError": "Couldn't open the dashboard for editing",
+      "prompt": {
+        "intro": "A schema change removed tables or columns this dashboard reads:",
+        "tableRemoved": "- Table {table} (query \"{query}\")",
+        "columnRemoved": "- Column {column} in table {table} (query \"{query}\")",
+        "added": "Columns added to {table}: {columns}",
+        "ask": "Fix the dashboard."
+      }
     }
   },
   "reviewFeed": {

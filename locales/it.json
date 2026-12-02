@@ -865,6 +865,10 @@
       "query_error": {
         "title": "Errori nelle query sui dati",
         "body": "Alcune query sui dati di questo agente non sono riuscite. Miglioralo in modalità addestramento per colmare la lacuna."
+      },
+      "dashboard_schema_broken": {
+        "title": "\"{dashboard}\" usa qualcosa che è stato rimosso",
+        "body": "Una modifica dello schema in {agent} ha rimosso una tabella o una colonna letta da questa dashboard. Il prossimo aggiornamento non riuscirà."
       }
     },
     "checkin": {
@@ -911,6 +915,23 @@
       "eval_passed": "La valutazione avviata da {name} è riuscita",
       "condition_cleared": "Il problema è scomparso",
       "someone": "Qualcuno"
+    },
+    "dashboards": {
+      "heading": "Dashboard interessate ({n})",
+      "fix": "Correggi con l'agente",
+      "onlyEditors": "Solo il proprietario o un editor può correggerla",
+      "hidden": "E altre {n} a cui non hai accesso",
+      "willFail": "Non riuscirà",
+      "tableRemoved": "{query}: la tabella {table} è stata rimossa",
+      "columnRemoved": "{query}: la colonna {column} di {table} è stata rimossa",
+      "fixError": "Impossibile aprire la dashboard per la modifica",
+      "prompt": {
+        "intro": "Una modifica dello schema ha rimosso tabelle o colonne lette da questa dashboard:",
+        "tableRemoved": "- Tabella {table} (query \"{query}\")",
+        "columnRemoved": "- Colonna {column} della tabella {table} (query \"{query}\")",
+        "added": "Colonne aggiunte a {table}: {columns}",
+        "ask": "Correggi la dashboard."
+      }
     }
   },
   "reviewFeed": {

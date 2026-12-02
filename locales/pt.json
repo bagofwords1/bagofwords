@@ -865,6 +865,10 @@
       "query_error": {
         "title": "Erros em consultas de dados",
         "body": "Consultas de dados deste agente falharam. Melhore-o no modo de treinamento para fechar a lacuna."
+      },
+      "dashboard_schema_broken": {
+        "title": "\"{dashboard}\" usa algo que foi removido",
+        "body": "Uma alteração de esquema em {agent} removeu uma tabela ou coluna que este painel lê. A próxima atualização vai falhar."
       }
     },
     "checkin": {
@@ -911,6 +915,23 @@
       "eval_passed": "A avaliação que {name} executou passou",
       "condition_cleared": "O problema desapareceu",
       "someone": "Alguém"
+    },
+    "dashboards": {
+      "heading": "Painéis afetados ({n})",
+      "fix": "Corrigir com o agente",
+      "onlyEditors": "Apenas o proprietário ou um editor pode corrigi-lo",
+      "hidden": "E mais {n} aos quais você não tem acesso",
+      "willFail": "Vai falhar",
+      "tableRemoved": "{query}: a tabela {table} foi removida",
+      "columnRemoved": "{query}: a coluna {column} de {table} foi removida",
+      "fixError": "Não foi possível abrir o painel para edição",
+      "prompt": {
+        "intro": "Uma alteração de esquema removeu tabelas ou colunas que este painel lê:",
+        "tableRemoved": "- Tabela {table} (consulta \"{query}\")",
+        "columnRemoved": "- Coluna {column} da tabela {table} (consulta \"{query}\")",
+        "added": "Colunas adicionadas a {table}: {columns}",
+        "ask": "Corrija o painel."
+      }
     }
   },
   "reviewFeed": {

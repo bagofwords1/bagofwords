@@ -1,0 +1,160 @@
+"""A schema change names the published dashboards it breaks.
+
+After a connection's schema refresh, the tables and columns the diff removed
+are matched against what each live release recorded at Publish. The agent's
+managers see the affected dashboards on their schema-change notification, as
+each of them may see them (a Fix button only where they may edit, a count for
+those they may not open); the dashboard's owner gets a notification of its
+own. A change to something no dashboard reads names none.
+"""
+import asyncio
+
+import pytest
+from sqlalchemy import select
+
+from tests.e2e.dashboards.dashboard_setup import as_
+from tests.e2e.dashboards.test_dashboard_usage import _dashboard_reading, _publish, spawned  # noqa: F401
+
+
+def _diff(*, removed_tables=(), removed_cols=None, added_cols=None):
+    changed = [{"table": table, "removed_cols": list(cols), "type_changes": [],
+                "added_cols": [{"name": c, "type": "INTEGER"} for c in (added_cols or {}).get(table, [])]}
+               for table, cols in (removed_cols or {}).items()]
+    return {"added_tables": [], "removed_tables": list(removed_tables), "changed": changed,
+            "new_inactive_tables": [], "total": len(removed_tables) + len(changed),
+            "counts": {"added": 0, "removed": len(removed_tables), "modified": len(changed)}, "truncated": False}
+
+
+def _schema_change(corpus, dsid, diff):
+    """What notify_schema_change does after a refresh: the managers' review
+    notification, then the dashboards. Returns (affected, notifications)."""
+    from app.dependencies import async_session_maker
+    from app.models.notification import Notification
+    from app.services.dashboard_dependencies import notify_affected_dashboards
+    from app.services.review_producers import emit_schema_changed
+
+    async def run():
+        async with async_session_maker() as db:
+            await emit_schema_changed(db, corpus.cast.org_id, dsid, summary="changed", diff=diff,
+                                      agent_name="חנות מוזיקה", connection_name="sqlite-1")
+            affected = await notify_affected_dashboards(db, corpus.cast.org_id, dsid, diff,
+                                                        agent_name="חנות מוזיקה", connection_name="sqlite-1")
+            rows = (await db.execute(select(Notification).where(
+                Notification.organization_id == corpus.cast.org_id,
+                Notification.type.in_(["schema_changed", "dashboard_schema_broken"]),
+            ))).scalars().all()
+            return affected, [(str(r.user_id), r.type, r.source, r.link, r.subject_json or {}) for r in rows]
+
+    return asyncio.run(run())
+
+
+def _dashboards_for(notes, user_id, type_):
+    return [d for uid, t, _, _, subject in notes if uid == user_id and t == type_
+            for d in subject.get("dashboards") or []]
+
+
+@pytest.mark.e2e
+def test_a_removed_column_names_the_dashboard_and_its_query(corpus, corpus_rows, test_client, spawned):
+    aid, dsid, table, cols = _dashboard_reading(corpus_rows, corpus, '"{a}", "{b}"')
+    _publish(test_client, corpus, spawned, aid)
+
+    affected, notes = _schema_change(corpus, dsid, _diff(removed_cols={table["name"]: [cols[0]]},
+                                                         added_cols={table["name"]: [cols[0] + "_v2"]}))
+
+    (dash,) = affected
+    assert dash["id"] == aid
+    assert dash["problems"] == [{"query": dash["problems"][0]["query"], "table": table["name"].lower(),
+                                 "column": cols[0], "kind": "column_removed"}]
+    assert dash["added"] == {table["name"].lower(): [cols[0] + "_v2"]}
+
+    owner = corpus.cast.id("owner")
+    # The owner hears about it once, with the Fix button: on the managers'
+    # row if they are a manager, else on a notification of their own.
+    owner_entries = (_dashboards_for(notes, owner, "schema_changed")
+                     + _dashboards_for(notes, owner, "dashboard_schema_broken"))
+    assert [(d["id"], d["can_fix"]) for d in owner_entries] == [(aid, True)]
+    own_note = [n for n in notes if n[0] == owner and n[1] == "dashboard_schema_broken"]
+    for _, _, source, link, subject in own_note:
+        assert source == "dashboard" and link == f"/d/{aid}"
+        assert subject["i18n"]["dashboard"]
+
+    # An org admin who manages the agent sees it (they may read it) but is
+    # no editor of it: no Fix button.
+    admin = corpus.cast.id("admin")
+    assert [(d["id"], d["can_fix"]) for d in _dashboards_for(notes, admin, "schema_changed")] == [(aid, False)]
+    assert not _dashboards_for(notes, admin, "dashboard_schema_broken")
+
+
+@pytest.mark.e2e
+def test_a_removed_table_names_the_dashboard(corpus, corpus_rows, test_client, spawned):
+    aid, dsid, table, _ = _dashboard_reading(corpus_rows, corpus, "COUNT(*) AS n")
+    _publish(test_client, corpus, spawned, aid)
+
+    affected, _ = _schema_change(corpus, dsid, _diff(removed_tables=[table["name"]]))
+
+    assert [(d["id"], [p["kind"] for p in d["problems"]]) for d in affected] == [(aid, ["table_removed"])]
+
+
+@pytest.mark.e2e
+def test_a_change_no_dashboard_reads_names_none(corpus, corpus_rows, test_client, spawned):
+    aid, dsid, table, cols = _dashboard_reading(corpus_rows, corpus, '"{a}"')
+    _publish(test_client, corpus, spawned, aid)
+
+    affected, notes = _schema_change(corpus, dsid, _diff(removed_cols={table["name"]: [cols[1]]},
+                                                         removed_tables=["not_read_by_any_dashboard"]))
+
+    assert affected == []
+    assert not [n for n in notes if n[1] == "dashboard_schema_broken"]
+    assert not [n for n in notes if n[4].get("dashboards")]
+
+
+@pytest.mark.e2e
+def test_only_the_live_release_counts(corpus, corpus_rows, test_client, spawned):
+    """An unpublished dashboard is no longer read by anyone: nothing to fix."""
+    aid, dsid, table, cols = _dashboard_reading(corpus_rows, corpus, '"{a}"')
+    _publish(test_client, corpus, spawned, aid)
+    corpus_rows.update("artifacts", aid, published_release_id=None)
+
+    affected, _ = _schema_change(corpus, dsid, _diff(removed_cols={table["name"]: [cols[0]]}))
+
+    assert affected == []
+
+
+@pytest.mark.e2e
+def test_a_reader_who_may_not_open_the_dashboard_gets_a_count(corpus, corpus_rows, test_client, spawned):
+    """A dashboard's name can be confidential: who may not open it is told
+    only how many such dashboards there are."""
+    from app.dependencies import async_session_maker
+    from app.models.artifact import Artifact
+    from app.models.user import User
+    from app.services.dashboard_dependencies import affected_dashboards, visible_to
+
+    aid, dsid, table, cols = _dashboard_reading(corpus_rows, corpus, '"{a}"')
+    _publish(test_client, corpus, spawned, aid)
+    corpus_rows.update("artifacts", aid, visibility="none")
+    diff = _diff(removed_cols={table["name"]: [cols[0]]})
+
+    async def run():
+        async with async_session_maker() as db:
+            dashboards = await affected_dashboards(db, corpus.cast.org_id, dsid, diff)
+            artifacts = {aid: await db.get(Artifact, aid)}
+            member = await db.get(User, corpus.cast.id("member"))
+            owner = await db.get(User, corpus.cast.id("owner"))
+            return (await visible_to(db, dashboards, artifacts, member),
+                    await visible_to(db, dashboards, artifacts, owner))
+
+    (member_shown, member_hidden), (owner_shown, owner_hidden) = asyncio.run(run())
+    assert (member_shown, member_hidden) == ([], 1)
+    assert [(d["id"], d["can_fix"]) for d in owner_shown] == [(aid, True)] and owner_hidden == 0
+
+
+@pytest.mark.e2e
+def test_the_inbox_serves_the_dashboards_to_the_reader(corpus, corpus_rows, test_client, spawned):
+    aid, dsid, table, cols = _dashboard_reading(corpus_rows, corpus, '"{a}"')
+    _publish(test_client, corpus, spawned, aid)
+    _schema_change(corpus, dsid, _diff(removed_cols={table["name"]: [cols[0]]}))
+
+    items = test_client.get("/api/notifications", headers=as_(corpus, "owner")).json()
+    items = items.get("items", items) if isinstance(items, dict) else items
+    listed = [d for n in items for d in (n.get("subject") or {}).get("dashboards") or []]
+    assert [(d["id"], d["can_fix"]) for d in listed] == [(aid, True)]
