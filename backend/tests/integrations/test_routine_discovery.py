@@ -312,6 +312,15 @@ ORACLE_SEED = [
          DBMS_DDL.CREATE_WRAPPED('CREATE OR REPLACE PROCEDURE sales.opaque AS BEGIN NULL; END;');
        END;""",
     "CREATE OR REPLACE PROCEDURE hidden.secret AS BEGIN NULL; END;",
+    # Readable although "wrapped" is in its name, a parameter and a trailing comment.
+    "CREATE OR REPLACE PROCEDURE sales.wrapped_orders(wrapped NUMBER) AS -- wrapped\n"
+    "BEGIN NULL; END;",
+    # Declares a constant only: no body, nothing to call.
+    "CREATE OR REPLACE PACKAGE sales.consts AS c_vat CONSTANT NUMBER := 0.17; END consts;",
+    # Eleven overloads: OVERLOAD is VARCHAR2 ('1'..'11') and must sort numerically.
+    "CREATE OR REPLACE PACKAGE sales.many AS\n"
+    + "".join(f"  FUNCTION fn(p_{n} NUMBER) RETURN NUMBER;\n" for n in range(1, 12))
+    + "END many;",
     # A read account: it sees the tables (no tables means no routines; see
     # with_routines) and may run two routines, without owning any.
     "GRANT SELECT ON sales.orders TO limited",
@@ -384,7 +393,19 @@ class TestOracleRoutines:
     def test_wrapped_source_is_flagged_not_shown(self, oracle_container):
         opaque = routine_meta(_routines(_oracle_client(oracle_container).get_schemas())["SALES.OPAQUE"])
         assert opaque["definition_available"] is False
+        assert opaque["unavailable_reason"] == "wrapped"
         assert "definition" not in opaque
+
+    def test_declarations_only_package_and_numeric_overload_order(self, oracle_container):
+        routines = _routines(_oracle_client(oracle_container).get_schemas())
+        consts = routines["SALES.CONSTS"]
+        assert routine_kind(consts) == "package"
+        assert routine_meta(consts)["signatures"] == []
+        # Owned by the login and has no body: no note about one.
+        assert "body" not in routine_meta(consts)["definition"].lower()
+        sigs = routine_meta(routines["SALES.MANY"])["signatures"]
+        assert sigs == [f"function SALES.MANY.FN(P_{n} NUMBER) returns NUMBER" for n in range(1, 12)]
+        assert "unavailable_reason" not in routine_meta(routines["SALES.WRAPPED_ORDERS"])
 
     def test_execute_grantee_sees_spec_not_body(self, oracle_container):
         client = _oracle_client(oracle_container, "limited", "Limited_Pass1", schema="sales")
@@ -392,7 +413,8 @@ class TestOracleRoutines:
         pkg = routine_meta(routines["SALES.BILLING"])
         assert "PROCEDURE refresh_all" in pkg["definition"]
         assert "VAT 17%" not in pkg["definition"]
-        assert "body not readable" in pkg["definition"]
+        # Oracle does not list the body to this account, so it reads as "if any".
+        assert "not visible to this account" in pkg["definition"] or "not readable" in pkg["definition"]
         assert "RETURN p_amount * 0.83" in routine_meta(routines["SALES.NET_AMOUNT"])["definition"]
         # Never granted: invisible to this account, not listed.
         assert "SALES.CLOSE_MONTH" not in routines

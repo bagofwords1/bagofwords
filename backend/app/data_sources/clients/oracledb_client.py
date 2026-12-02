@@ -389,7 +389,7 @@ class OracledbClient(ProtectedSql, DataSourceClient):
         tables (OWNER.NAME) and scoped to the same owners."""
         where_sql, params = self._owner_filter()
         with self.connect() as conn:
-            variants = oracle_variants(conn, where_sql, params)
+            variants = oracle_variants(conn, where_sql, params, login_user=(self.user or "").upper())
         return build_routine_tables(variants, table_names, lambda schema, name: f"{schema}.{name}")
 
     def prompt_schema(self):

@@ -26,6 +26,7 @@ from contextlib import contextmanager
 import pytest
 
 import app.data_sources.clients.oracledb_client as oc
+import app.data_sources.routines as oc_routines
 from app.data_sources.routines import is_routine, routine_kind, routine_meta
 
 # ---------------------------------------------------------------------------
@@ -42,9 +43,20 @@ OBJECTS = [
     ("SALES", "CLOSE_MONTH", "PROCEDURE"),
     ("SALES", "NET_AMOUNT", "FUNCTION"),
     ("SALES", "BILLING", "PACKAGE"),
+    ("SALES", "BILLING", "PACKAGE BODY"),
     ("SALES", "SECRET_PKG", "PACKAGE"),
+    ("SALES", "SECRET_PKG", "PACKAGE BODY"),
     ("SALES", "OPAQUE", "PROCEDURE"),
+    # Readable, though "wrapped" is in its name, a parameter and a comment.
+    ("SALES", "WRAPPED_ORDERS", "PROCEDURE"),
+    # Declares a constant only: no body, nothing to call.
+    ("SALES", "CONSTS", "PACKAGE"),
+    # Eleven overloads of one member.
+    ("SALES", "MANY", "PACKAGE"),
+    ("SALES", "MANY", "PACKAGE BODY"),
     ("OTHER", "HIDDEN_PROC", "PROCEDURE"),
+    # No body listed, owned by another account than the login.
+    ("OTHER", "SPEC_ONLY", "PACKAGE"),
 ]
 
 # (owner, package, procedure_name) — ALL_PROCEDURES rows for package members
@@ -53,6 +65,8 @@ PACKAGE_MEMBERS = [
     ("SALES", "BILLING", "REFRESH_ALL"),
     ("SALES", "BILLING", "TOTAL"),
     ("SALES", "SECRET_PKG", "RUN"),
+    ("SALES", "MANY", "FN"),
+    ("OTHER", "SPEC_ONLY", "PING"),
 ]
 
 # (owner, package, object, overload, arg, position, data_type, in_out, type_owner, type_name, type_subname)
@@ -71,6 +85,9 @@ ARGUMENTS = [
     ("SALES", "BILLING", "REFRESH_ALL", None, None, 1, None, "IN", None, None, None),
     ("SALES", "SECRET_PKG", "RUN", None, None, 1, None, "IN", None, None, None),
     ("OTHER", None, "HIDDEN_PROC", None, "P", 1, "NUMBER", "IN", None, None, None),
+    ("SALES", None, "WRAPPED_ORDERS", None, "WRAPPED", 1, "NUMBER", "IN", None, None, None),
+    *[("SALES", "MANY", "FN", str(n), f"P_{n}", 1, "NUMBER", "IN", None, None, None) for n in range(1, 12)],
+    ("OTHER", "SPEC_ONLY", "PING", None, None, 1, None, "IN", None, None, None),
 ]
 
 # (owner, name, type) -> lines
@@ -100,6 +117,14 @@ SOURCE = {
     # OPAQUE: wrapped standalone procedure.
     ("SALES", "OPAQUE", "PROCEDURE"): ["PROCEDURE opaque wrapped \n", "a000000\n"],
     ("OTHER", "HIDDEN_PROC", "PROCEDURE"): ["PROCEDURE hidden_proc(p NUMBER) AS BEGIN NULL; END;\n"],
+    ("SALES", "WRAPPED_ORDERS", "PROCEDURE"): [
+        "PROCEDURE wrapped_orders(wrapped NUMBER) AS -- wrapped\n",
+        "BEGIN NULL; END;\n",
+    ],
+    ("SALES", "CONSTS", "PACKAGE"): ["PACKAGE consts AS\n", "  c_vat CONSTANT NUMBER := 0.17;\n", "END;\n"],
+    ("SALES", "MANY", "PACKAGE"): ["PACKAGE many AS\n", "  -- eleven overloads of fn\n", "END;\n"],
+    ("SALES", "MANY", "PACKAGE BODY"): ["PACKAGE BODY many AS\n", "END;\n"],
+    ("OTHER", "SPEC_ONLY", "PACKAGE"): ["PACKAGE spec_only AS\n", "  PROCEDURE ping;\n", "END;\n"],
 }
 
 
@@ -141,7 +166,9 @@ class FakeOracle:
             return _Result([(o, t, c, dt) for o in sorted(owners) for t, cols in TABLES.get(o, {}).items()
                             for c, dt in cols])
         if view == "all_objects":
-            return _Result([r for r in OBJECTS if r[0] in owners])
+            # Oracle lists a PACKAGE BODY only to an account allowed to read it.
+            return _Result([r for r in OBJECTS if r[0] in owners
+                            and not (self.hide_bodies and r[2] == "PACKAGE BODY")])
         if view == "all_procedures":
             return _Result([r for r in PACKAGE_MEMBERS if r[0] in owners])
         if view == "all_arguments":
@@ -199,6 +226,7 @@ def test_routines_are_added_next_to_unchanged_tables(fake):
     assert {t.name for t in entries if not is_routine(t)} == {"SALES.ORDERS"}
     assert set(_routines(entries)) == {
         "SALES.CLOSE_MONTH", "SALES.NET_AMOUNT", "SALES.BILLING", "SALES.SECRET_PKG", "SALES.OPAQUE",
+        "SALES.WRAPPED_ORDERS", "SALES.CONSTS", "SALES.MANY",
     }
 
 
@@ -236,6 +264,10 @@ def test_package_is_one_entry_with_a_signature_per_subprogram(fake):
         "function SALES.BILLING.TOTAL(P_YEAR NUMBER) returns SALES.BILLING.T_TOTAL",
     ])
     assert meta["overloads"] == 4
+    # Members are different subprograms: no entry-level return type, and
+    # parameters keyed by member so unrelated ones never merge.
+    assert "returns" not in meta
+    assert [c.name for c in pkg.columns] == ["INVOICE.P_ORDER_ID", "INVOICE.P_CUSTOMER", "TOTAL.P_YEAR"]
     # Spec, then body, each once.
     definition = meta["definition"]
     assert definition.index("CREATE OR REPLACE PACKAGE billing") < definition.index(
@@ -245,22 +277,90 @@ def test_package_is_one_entry_with_a_signature_per_subprogram(fake):
 
 def test_hidden_package_body_keeps_the_spec_and_says_so(monkeypatch):
     _install(monkeypatch, FakeOracle(hide_bodies=True))
-    pkg = _routines(_client().get_schemas())["SALES.BILLING"]
+    # Only another account than the owner can be refused the body.
+    pkg = _routines(_client(user="limited", schema="sales").get_schemas())["SALES.BILLING"]
     meta = routine_meta(pkg)
     assert meta["definition_available"] is True
     assert "PROCEDURE invoice(p_order_id NUMBER);" in meta["definition"]
     assert "VAT 17%" not in meta["definition"]
-    assert "body not readable" in meta["definition"]
+    # The body object is not listed either, so it cannot be told from "no body".
+    assert "body, if any, is not visible" in meta["definition"]
+
+
+def test_listed_but_unreadable_body_says_so(monkeypatch):
+    conn = FakeOracle()
+    _install(monkeypatch, conn)
+    del SOURCE[("SALES", "BILLING", "PACKAGE BODY")]
+    try:
+        meta = routine_meta(_routines(_client().get_schemas())["SALES.BILLING"])
+    finally:
+        SOURCE[("SALES", "BILLING", "PACKAGE BODY")] = [
+            "PACKAGE BODY billing AS\n",
+            "  PROCEDURE invoice(p_order_id NUMBER) IS BEGIN NULL; END; -- VAT 17%\n",
+            "END billing;\n",
+        ]
+    assert meta["definition"].endswith("-- Package body not readable by this account.")
 
 
 def test_wrapped_source_is_flagged_not_shown(fake):
     routines = _routines(_client().get_schemas())
     opaque = routine_meta(routines["SALES.OPAQUE"])
     assert opaque["definition_available"] is False
+    assert opaque["unavailable_reason"] == "wrapped"
     assert "definition" not in opaque
     secret = routine_meta(routines["SALES.SECRET_PKG"])
     assert "a000000" not in secret["definition"]
-    assert "body not readable" in secret["definition"]
+    assert "body is wrapped" in secret["definition"]
+
+
+def test_wrapped_in_a_name_parameter_or_comment_is_still_readable(fake):
+    meta = routine_meta(_routines(_client().get_schemas())["SALES.WRAPPED_ORDERS"])
+    assert meta["definition_available"] is True
+    assert "unavailable_reason" not in meta
+    assert meta["definition"].startswith("CREATE OR REPLACE PROCEDURE wrapped_orders(wrapped NUMBER)")
+
+
+def test_declarations_only_package_offers_nothing_to_call(fake):
+    consts = _routines(_client().get_schemas())["SALES.CONSTS"]
+    meta = routine_meta(consts)
+    assert routine_kind(consts) == "package"
+    assert meta["signatures"] == []
+    assert "c_vat CONSTANT NUMBER" in meta["definition"]
+    # Owned by the login and no body listed: a spec-only package, no note.
+    assert "body" not in meta["definition"].lower()
+
+
+def test_unlisted_body_of_another_owner_is_not_claimed_absent(fake):
+    meta = routine_meta(_routines(_client(schema="sales,other").get_schemas())["OTHER.SPEC_ONLY"])
+    assert meta["definition"].endswith("-- Package body, if any, is not visible to this account.")
+
+
+def test_overloads_sort_numerically(fake):
+    sigs = routine_meta(_routines(_client().get_schemas())["SALES.MANY"])["signatures"]
+    assert sigs == [f"procedure SALES.MANY.FN(P_{n} NUMBER)" for n in range(1, 12)]
+
+
+def test_line_cap_marks_the_source_truncated(fake, monkeypatch):
+    import app.data_sources.routines as routines_mod
+
+    monkeypatch.setattr(routines_mod, "ORACLE_MAX_SOURCE_LINES", 2)
+    routines = _routines(_client().get_schemas())
+    proc = routine_meta(routines["SALES.CLOSE_MONTH"])  # 4 source lines
+    assert proc["definition_truncated"] is True
+    assert "status = 'COMPLETE'" not in proc["definition"]
+    fn = routine_meta(routines["SALES.NET_AMOUNT"])  # exactly 2 lines: complete
+    assert "definition_truncated" not in fn
+
+
+def test_wrapped_source_gets_an_oracle_fitting_message():
+    from app.ai.context.sections.tables_schema_section import _render_routine_xml
+
+    entry = next(t for t in oc.build_routine_tables(
+        [oc_routines.RoutineVariant(schema="SALES", name="OPAQUE", kind="procedure",
+                                    definition_available=False, unavailable_reason="wrapped")],
+        (), lambda s, n: f"{s}.{n}"))
+    xml = _render_routine_xml(entry, include_definition=True)
+    assert "wrapped" in xml and "VIEW DEFINITION" not in xml
 
 
 def test_configured_schemas_scope_routines_like_tables(fake):

@@ -29,6 +29,7 @@ two never merge.
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable, List, Optional
 
@@ -44,6 +45,12 @@ MAX_DEFINITION_CHARS = 20_000
 
 PROCEDURE = "procedure"
 FUNCTION = "function"
+# An Oracle package that declares only types / constants: nothing to call.
+PACKAGE = "package"
+
+# Why a routine's source is missing (routine block "unavailable_reason").
+NOT_VISIBLE = "not_visible"   # the account lacks the privilege to read it
+WRAPPED = "wrapped"           # obfuscated by the database; no grant reveals it
 
 
 def is_routine(obj: Any) -> bool:
@@ -62,7 +69,7 @@ def routine_meta(obj: Any) -> dict:
 
 
 def routine_kind(obj: Any) -> Optional[str]:
-    """'procedure' | 'function' for a routine entry, else None."""
+    """'procedure' | 'function' | 'package' for a routine entry, else None."""
     if not is_routine(obj):
         return None
     return routine_meta(obj).get("kind") or PROCEDURE
@@ -74,7 +81,7 @@ class RoutineVariant:
 
     schema: Optional[str]
     name: str
-    kind: str                                   # 'procedure' | 'function'
+    kind: str                                   # 'procedure' | 'function' | 'package'
     params: List[dict] = field(default_factory=list)   # [{name, dtype, mode}]
     arguments: Optional[str] = None             # engine-printed arg list, if any
     returns: Optional[str] = None
@@ -85,6 +92,10 @@ class RoutineVariant:
     # A subprogram inside a container entry (an Oracle package member): the
     # entry is the package, the signature names the member.
     member: Optional[str] = None
+    # The source was cut before MAX_DEFINITION_CHARS (e.g. a line cap).
+    definition_truncated: bool = False
+    # Set with definition_available=False: NOT_VISIBLE or WRAPPED.
+    unavailable_reason: Optional[str] = None
 
     def signature(self, qualified_name: str) -> str:
         if self.member:
@@ -125,22 +136,34 @@ def build_routine_tables(variants: Iterable[RoutineVariant], table_names: Iterab
         first = group[0]
         name = qualified if qualified not in taken else f"{qualified}()"
         kinds = {v.kind for v in group}
-        kind = FUNCTION if kinds == {FUNCTION} else PROCEDURE
+        if kinds == {FUNCTION}:
+            kind = FUNCTION
+        elif kinds == {PACKAGE}:
+            kind = PACKAGE
+        else:
+            kind = PROCEDURE
+        # Package members are different subprograms, not overloads of one:
+        # their parameters are keyed by member and no entry-level return type
+        # is picked from whichever member sorts first.
+        container = any(v.member for v in group)
 
         readable = [v for v in group if v.definition_available and v.definition]
         definition = "\n\n".join(v.definition.strip() for v in readable) or None
-        truncated = False
+        truncated = any(v.definition_truncated for v in readable)
         if definition and len(definition) > MAX_DEFINITION_CHARS:
             definition = definition[:MAX_DEFINITION_CHARS]
             truncated = True
 
         # Parameters as columns: shown in the UI's column view and the schema
-        # context. With overloads, the union (first variant's order wins).
+        # context. With overloads, the union (first variant's order wins);
+        # in a package, MEMBER.PARAM so unrelated members never merge.
         columns: List[TableColumn] = []
         seen = set()
         for v in group:
             for p in v.params:
                 pname = p.get("name")
+                if pname and v.member:
+                    pname = f"{v.member}.{pname}"
                 if not pname or pname in seen:
                     continue
                 seen.add(pname)
@@ -152,13 +175,20 @@ def build_routine_tables(variants: Iterable[RoutineVariant], table_names: Iterab
         block = {
             "kind": kind,
             # The engine's own name, even when the entry was renamed `name()`.
-            "signatures": [v.signature(qualified) for v in group],
+            # A declarations-only package has nothing to call, so no signature.
+            "signatures": [v.signature(qualified) for v in group if v.kind != PACKAGE],
             "definition_available": any(v.definition_available for v in group),
         }
         for key in ("language", "returns"):
+            if key == "returns" and container:
+                continue
             val = getattr(first, key)
             if val:
                 block[key] = val
+        if not block["definition_available"]:
+            reason = next((v.unavailable_reason for v in group if v.unavailable_reason), None)
+            if reason:
+                block["unavailable_reason"] = reason
         if definition:
             block["definition"] = definition
         if truncated:
@@ -437,8 +467,23 @@ def mysql_variants(conn, database: str) -> List[RoutineVariant]:
 
 # ALL_SOURCE returns a routine one line per row. A package body can run to tens
 # of thousands of lines; MAX_DEFINITION_CHARS keeps only the head anyway, so
-# reading further is wasted transfer.
-ORACLE_MAX_SOURCE_LINES = 1500
+# reading further is wasted transfer. Applied to spec and body separately.
+ORACLE_MAX_SOURCE_LINES = 500
+
+# The whole first line of a wrapped unit: "<type> <name> wrapped", e.g.
+# "PACKAGE BODY billing wrapped". Matching the full shape keeps a readable
+# unit whose name, parameter or trailing comment holds the word ("PROCEDURE
+# wrapped_orders(wrapped NUMBER) AS -- wrapped") from reading as wrapped.
+_ORACLE_WRAPPED = re.compile(
+    r'^\s*(?:PROCEDURE|FUNCTION|PACKAGE(?:\s+BODY)?|TYPE(?:\s+BODY)?)\s+'
+    r'(?:"[^"]+"|[\w$#]+)(?:\s*\.\s*(?:"[^"]+"|[\w$#]+))?\s+wrapped\s*$',
+    re.I,
+)
+
+
+def _overload_order(overload: Optional[str]) -> int:
+    """ALL_ARGUMENTS.OVERLOAD is VARCHAR2 ('1', '2', ... '10')."""
+    return int(overload) if overload and str(overload).isdigit() else 0
 
 
 def _oracle_dtype(data_type: Optional[str], type_owner: Optional[str], type_name: Optional[str],
@@ -451,11 +496,15 @@ def _oracle_dtype(data_type: Optional[str], type_owner: Optional[str], type_name
     return data_type or None
 
 
-def oracle_variants(conn, owner_where: str, params: dict) -> List[RoutineVariant]:
+def oracle_variants(conn, owner_where: str, params: dict,
+                    login_user: Optional[str] = None) -> List[RoutineVariant]:
     """Standalone procedures / functions and packages from the ALL_* views.
 
     `owner_where` is the client's owner filter (``owner IN (:o0, ...)`` or
     ``owner = :owner``) with its bind `params`, the same scope the tables use.
+    `login_user` (upper case) tells a package that has no body apart from one
+    whose body this account cannot see: ALL_OBJECTS lists a PACKAGE BODY only
+    to an account allowed to read it.
 
     A PACKAGE is one entry: its public subprograms become variants (one
     signature each, overloads included) and its source is the spec followed
@@ -475,9 +524,11 @@ def oracle_variants(conn, owner_where: str, params: dict) -> List[RoutineVariant
     objects = conn.execute(text(f"""
         SELECT owner, object_name, object_type
         FROM all_objects
-        WHERE {owner_where} AND object_type IN ('PROCEDURE', 'FUNCTION', 'PACKAGE')
+        WHERE {owner_where} AND object_type IN ('PROCEDURE', 'FUNCTION', 'PACKAGE', 'PACKAGE BODY')
         ORDER BY owner, object_name
     """), params).fetchall()
+    bodies = {(o, n) for o, n, t in objects if (t or "").upper() == "PACKAGE BODY"}
+    objects = [r for r in objects if (r[2] or "").upper() != "PACKAGE BODY"]
     if not objects:
         return []
 
@@ -517,22 +568,24 @@ def oracle_variants(conn, owner_where: str, params: dict) -> List[RoutineVariant
         SELECT owner, name, type, text
         FROM all_source
         WHERE {owner_where} AND type IN ('PROCEDURE', 'FUNCTION', 'PACKAGE', 'PACKAGE BODY')
-          AND line <= {ORACLE_MAX_SOURCE_LINES}
+          AND line <= {ORACLE_MAX_SOURCE_LINES + 1}
         ORDER BY owner, name, type, line
     """), params).fetchall():
         source.setdefault((owner, name, stype), []).append(line or "")
 
-    def _source(owner, name, stype) -> Optional[str]:
+    def _source(owner, name, stype):
+        """(text, truncated, reason): text None with reason NOT_VISIBLE or WRAPPED."""
         lines = source.get((owner, name, stype))
         if not lines:
-            return None
-        body = "".join(lines).strip()
+            return None, False, NOT_VISIBLE
+        truncated = len(lines) > ORACLE_MAX_SOURCE_LINES
+        body = "".join(lines[:ORACLE_MAX_SOURCE_LINES]).strip()
         if not body:
-            return None
-        # A wrapped unit's first line reads "PACKAGE BODY x wrapped"; the rest is ciphertext.
-        if " wrapped" in body.split("\n", 1)[0].lower():
-            return None
-        return f"CREATE OR REPLACE {body}"
+            return None, False, NOT_VISIBLE
+        # A wrapped unit's first line is its wrap header; the rest is ciphertext.
+        if _ORACLE_WRAPPED.search(body.split("\n", 1)[0]):
+            return None, False, WRAPPED
+        return f"CREATE OR REPLACE {body}", truncated, None
 
     # Subprogram keys per (owner, package or None), so each object looks up
     # its own arguments instead of scanning them all.
@@ -544,7 +597,7 @@ def oracle_variants(conn, owner_where: str, params: dict) -> List[RoutineVariant
     for owner, name, otype in objects:
         otype = (otype or "").upper()
         if otype in ("PROCEDURE", "FUNCTION"):
-            definition = _source(owner, name, otype)
+            definition, truncated, reason = _source(owner, name, otype)
             # Standalone routines have no overloads: OVERLOAD is NULL.
             key = (owner, None, name, None)
             is_func = otype == "FUNCTION"
@@ -556,33 +609,48 @@ def oracle_variants(conn, owner_where: str, params: dict) -> List[RoutineVariant
                 language="PL/SQL",
                 definition=definition,
                 definition_available=definition is not None,
+                definition_truncated=truncated,
+                unavailable_reason=reason,
             ))
             continue
 
         # PACKAGE: spec + body as one source, one variant per public subprogram.
-        spec = _source(owner, name, "PACKAGE")
-        body = _source(owner, name, "PACKAGE BODY")
-        definition = None
+        spec, spec_truncated, spec_reason = _source(owner, name, "PACKAGE")
+        definition = spec
+        truncated = spec_truncated
         if spec:
-            definition = spec
-            definition += f"\n\n{body}" if body else "\n\n-- Package body not readable by this account (or wrapped)."
-        keys = sorted(keys_by_unit.get((owner, name), ()), key=lambda k: (k[2], k[3] or ""))
+            if (owner, name) in bodies:
+                body, body_truncated, body_reason = _source(owner, name, "PACKAGE BODY")
+                truncated = truncated or body_truncated
+                if body:
+                    definition += f"\n\n{body}"
+                elif body_reason == WRAPPED:
+                    definition += "\n\n-- Package body is wrapped (obfuscated): Oracle shows its source to no account."
+                else:
+                    definition += "\n\n-- Package body not readable by this account."
+            elif login_user and owner != login_user:
+                # Not listed: either there is no body, or this account may not see it.
+                definition += "\n\n-- Package body, if any, is not visible to this account."
+            # else: this account owns the package, so it has no body (spec only).
+        keys = sorted(keys_by_unit.get((owner, name), ()), key=lambda k: (k[2], _overload_order(k[3])))
         named = {k[2] for k in keys}
         # A no-argument subprogram may have no ALL_ARGUMENTS row at all.
         keys += [(owner, name, proc, None) for proc in sorted(members.get((owner, name), set()) - named)]
         if not keys:
-            keys = [(owner, name, None, None)]  # a spec with no subprograms (constants/types only)
+            keys = [(owner, name, None, None)]  # declares types / constants only: nothing to call
         for i, key in enumerate(keys):
             is_func = key in returns
             out.append(RoutineVariant(
                 schema=owner, name=name,
-                kind=FUNCTION if is_func else PROCEDURE,
+                kind=PACKAGE if key[2] is None else (FUNCTION if is_func else PROCEDURE),
                 params=args.get(key, []),
                 returns=returns.get(key) if is_func else None,
                 language="PL/SQL",
                 # Carried once; build_routine_tables joins the readable ones.
                 definition=definition if i == 0 else None,
                 definition_available=definition is not None,
+                definition_truncated=truncated if i == 0 else False,
+                unavailable_reason=None if definition is not None else spec_reason,
                 member=key[2],
             ))
     return out

@@ -488,6 +488,15 @@ def _render_routine_xml(t: PromptTable, include_definition: bool = False) -> str
         if definition:
             attrs = {"truncated": "true"} if block.get("definition_truncated") else None
             parts.append(xml_tag("definition", xml_escape(definition), attrs))
+        elif block.get("unavailable_reason") == "wrapped":
+            parts.append(xml_tag(
+                "definition",
+                "Source is wrapped (obfuscated) by the database: no account and no "
+                "grant can read it. Do not suggest asking an admin for access. A "
+                "function can still be called inside a SELECT on sample inputs to "
+                "observe what it returns.",
+                {"available": "false"},
+            ))
         else:
             parts.append(xml_tag(
                 "definition",
