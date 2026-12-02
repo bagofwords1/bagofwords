@@ -113,7 +113,7 @@ def requires_permission(permission, model=None, owner_only=False, allow_public=F
 
             from app.services.bow_source_access import guard_route
             try:
-                await guard_route(db, user, kwargs, organization)
+                await guard_route(db, user, kwargs, organization, permission)
             except HTTPException as exc:
                 if exc.status_code == 404:
                     await _audit_access_denied(db, user, organization, permission, func.__name__, "source_access",

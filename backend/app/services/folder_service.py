@@ -172,7 +172,11 @@ async def load_report_folders(db, report):
     return report_folder_ids(report)
 
 
-async def can_read_folder_output(db, report, user):
+async def can_read_folder_output(db, report, user, *, author_reads=False):
+    """Whether `user` may use `report`'s folder output. `author_reads`: the
+    caller only shows the conversation (opening or listing it); its author
+    may then always read it. Continuing it (a new turn, a fork, a run) keeps
+    the full check, so losing a folder stops the agent working there."""
     from app.core.derived_access import visible_data_source_ids
     from app.models.organization import Organization
     from app.models.report import folder_report_sources as sources
@@ -185,10 +189,10 @@ async def can_read_folder_output(db, report, user):
             return True
     if not user:
         return False
-    if report.user_id and str(report.user_id) == str(user.id):
+    if author_reads and report.user_id and str(report.user_id) == str(user.id):
         # The author saw every turn of their own conversation when it ran; a
         # later change to folder or agent access (a broken inheritance, an
-        # agent moved or deleted) never takes it away from them.
+        # agent moved or deleted) never takes READING it away from them.
         return True
     org = await db.get(Organization, report.organization_id)
     from app.core.permission_resolver import resolve_permissions

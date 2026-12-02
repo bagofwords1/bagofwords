@@ -12,9 +12,11 @@ from app.models.report_data_source_association import report_data_source_associa
 async def can_read(db, access, user, *, check_revision=True, owner_id=None):
     """Whether `user` may read content that holds monitoring data from `access`.
 
-    - A full admin of the organization always may: they can open every run the
-      data came from (company-content withholding and folder knowledge gates
-      on the SOURCE conversations do not apply to them here).
+    - The organization's own gates apply to everyone, admins included
+      (company-content withholding, email verification: resolve_console_scope).
+    - Past those, a full admin always may: they can open every run the data
+      came from, so the source conversations' later state (folder knowledge,
+      revisions) is not re-checked for them.
     - Anyone else needs a console scope that covers every agent in the
       snapshot (`scope_ids`) - re-checked live, so a revoked grant revokes it.
     - The person who read these rows when they ran (the marker's
@@ -31,16 +33,18 @@ async def can_read(db, access, user, *, check_revision=True, owner_id=None):
     org = await db.get(Organization, access.get("organization_id"))
     if org is None:
         return False
+    try:
+        # The organization's gates first, for everyone: company-content
+        # withholding, email verification, membership.
+        scope = await resolve_console_scope(db, org, user)
+    except Exception:
+        return False
     from app.core.permission_resolver import resolve_permissions
     rights = await resolve_permissions(db, str(user.id), str(org.id))
     if rights.has_org_permission("full_admin_access"):
         return True
     if str(user.id) in {str(owner_id or ""), str(access.get("principal_id") or "")}:
         check_revision = False
-    try:
-        scope = await resolve_console_scope(db, org, user)
-    except Exception:
-        return False
     required = access.get("scope_ids")
     if not scope.is_org_wide and (required is None or not set(required).issubset(scope.data_source_ids)):
         return False
@@ -131,7 +135,7 @@ async def step_access(db, step):
     return await report_access(db, await step_report_id(db, step))
 
 
-async def guard_route(db, user, kwargs, organization=None):
+async def guard_route(db, user, kwargs, organization=None, permission=None):
     """Resolve route IDs without loading artifacts; run before ordinary role shortcuts.
 
     Every route here is a conversation route: a query, step or visualization
@@ -184,7 +188,8 @@ async def guard_route(db, user, kwargs, organization=None):
         # route's own db.get(Report, ...) still loads it the usual way.
         loaded_here = db.sync_session.identity_key(Report, rid) not in db.identity_map
         report = await db.get(Report, rid, options=[lazyload("*")])
-        readable = report is None or await can_read_folder_output(db, report, user)
+        readable = report is None or await can_read_folder_output(
+            db, report, user, author_reads=(permission == "view_reports"))
         owner_id = getattr(report, "user_id", None) if report is not None else None
         if report is not None and loaded_here:
             db.expunge(report)
