@@ -517,3 +517,65 @@ def test_planner_offers_exactly_the_catalog_the_list_shows(org):
     assert row["id"] in _entities_on(w, w["analyst"], "alpha")
     assert row["id"] in planner_sees(w["analyst"])
     assert described_over_mcp(w["analyst"])
+
+
+# ── Backward compatibility: rows written before the fix ──
+
+def _run_data_migration(revision):
+    """Run one data migration's upgrade() on the test database, as alembic
+    would, over rows the old code wrote after the schema was already at head."""
+    import glob
+    import importlib.util
+
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    from sqlalchemy import create_engine
+
+    versions = os.path.join(os.path.dirname(__file__), "..", "..", "..", "alembic", "versions")
+    [path] = glob.glob(os.path.join(versions, f"{revision}_*.py"))
+    spec = importlib.util.spec_from_file_location(f"migration_{revision}", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    engine = create_engine(os.environ["TEST_DATABASE_URL"])
+    try:
+        with engine.begin() as conn, Operations.context(MigrationContext.configure(conn)):
+            module.upgrade()
+    finally:
+        engine.dispose()
+
+
+def test_older_rows_are_repaired_by_the_migrations(org):
+    """#11 and #12 for rows saved before the fix: a query linked to every agent
+    of its conversation, and a suggestion published by status alone."""
+    w = org
+    alpha, beta = w["agents"]["alpha"]["id"], w["agents"]["beta"]["id"]
+    report = w["ok"](w["lead"], "POST", "reports", {"title": "Two agents", "data_sources": [alpha, beta]})["id"]
+    step = _step(w, w["lead"], report, _agent_code(w["keys"]["alpha"]))
+    # The old save linked every agent of the conversation.
+    both = w["ok"](w["lead"], "POST", f"entities/from_step/{step}",
+                   {"title": "Linked to both", "publish": True, "data_source_ids": [alpha, beta]})["id"]
+
+    mine = w["ok"](w["analyst"], "POST", "reports", {"title": "Mine", "data_sources": [alpha]})["id"]
+    suggestion = w["ok"](w["analyst"], "POST", f"entities/from_step/{_step(w, w['analyst'], mine, _agent_code(w['keys']['alpha']))}",
+                         {"title": "Old suggestion"})["id"]
+
+    async def published_by_status_alone(db):
+        # The old editor's write; no API produces it any more.
+        from app.models.entity import Entity
+        entity = await db.get(Entity, suggestion)
+        entity.status, entity.reviewed_by_user_id = "published", w["admin"]["user_id"]
+        await db.commit()
+    _in_db(published_by_status_alone)
+
+    seen = _entities_on(w, w["alpha_analyst"], "alpha")
+    assert both not in seen and suggestion not in seen
+
+    _run_data_migration("entpub01")
+    _run_data_migration("entlink01")
+
+    seen = _entities_on(w, w["alpha_analyst"], "alpha")
+    assert both in seen and suggestion in seen
+    # Nothing was linked that the code does not query.
+    assert both not in _entities_on(w, w["admin"], "beta")
+    # Someone without Agent Alpha still does not see either.
+    assert not {both, suggestion} & set(_entities_on(w, w["squad_analyst"], "alpha"))

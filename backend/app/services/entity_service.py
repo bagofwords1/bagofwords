@@ -584,9 +584,12 @@ class EntityService:
         from app.services.client_keys import client_reach
         reach = client_reach(step.code)
         if reach.keys and not reach.other:
-            from app.services.viewer_data_policy import org_sources_keyed_in_code
-            queried = await org_sources_keyed_in_code(db, str(organization.id), [step.code])
-            if queried:
+            from app.services.client_keys import sources_for_client_keys
+            from app.services.viewer_data_policy import _org_data_sources
+            queried, unmatched = sources_for_client_keys(
+                await _org_data_sources(db, str(organization.id)), reach.keys)
+            # Every key must name a source; otherwise the report's agents.
+            if queried and not unmatched:
                 return sorted(set(queried))
         ds_ids = list({str(ds.id) for ds in (report.data_sources or [])})
         if ds_ids:
