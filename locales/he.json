@@ -1015,7 +1015,10 @@
         "stepAsk": "#. אם אין תיקון ברור, אל תנחש: הסבר לי מה חסר ושאל איך להמשיך.",
         "stepDraft": "#. הכן טיוטה. אל תפרסם.",
         "renamedTo": "  כנראה שונה השם ל-{name}. בדוק לפני שאתה משתמש בזה.",
-        "renamedInactive": "  הטבלה {name} עדיין לא פעילה לסוכן, ולכן שאילתות עליה ייחסמו. מי שמנהל את הסוכן צריך להפעיל אותה קודם."
+        "renamedInactive": "  הטבלה {name} עדיין לא פעילה לסוכן, ולכן שאילתות עליה ייחסמו. מי שמנהל את הסוכן צריך להפעיל אותה קודם.",
+        "columnRemovedMany": "- העמודה {column} בטבלה {table} (שאילתות {queries}).",
+        "tableRemovedMany": "- הטבלה {table} (שאילתות {queries}).",
+        "tableRemovedColsMany": "- הטבלה {table}. השאילתות {queries} השתמשו בעמודות {columns}."
       },
       "resultChanged": "התוצאה השתנתה",
       "issueLine": "{query}: {issue}",
@@ -1031,7 +1034,8 @@
       "addedColumns": "נוספו באותו שינוי: העמודות {columns} בטבלה {table}",
       "nothingAdded": "באותו שינוי לא נוסף דבר",
       "renamedTo": "כנראה שונה השם ל-{name}",
-      "renamedToInactive": "כנראה שונה השם ל-{name} (עדיין לא פעילה לסוכן)"
+      "renamedToInactive": "כנראה שונה השם ל-{name} (עדיין לא פעילה לסוכן)",
+      "usedColumnsMany": "עמודות שהשתמשו בהן: {columns}"
     }
   },
   "reviewFeed": {

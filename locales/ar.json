@@ -950,7 +950,10 @@
         "stepAsk": "#. إن لم يكن هناك إصلاح واضح فلا تخمّن: اشرح ما الناقص واسألني كيف أتابع.",
         "stepDraft": "#. جهّز مسودة. لا تنشر.",
         "renamedTo": "  على الأرجح أُعيدت تسميته إلى {name}. تحقّق قبل استخدامه.",
-        "renamedInactive": "  الجدول {name} غير مفعّل لهذا الوكيل بعد، لذا تُرفض الاستعلامات عليه. على من يدير الوكيل تفعيله أولاً."
+        "renamedInactive": "  الجدول {name} غير مفعّل لهذا الوكيل بعد، لذا تُرفض الاستعلامات عليه. على من يدير الوكيل تفعيله أولاً.",
+        "columnRemovedMany": "- العمود {column} في الجدول {table} (الاستعلامات {queries}).",
+        "tableRemovedMany": "- الجدول {table} (الاستعلامات {queries}).",
+        "tableRemovedColsMany": "- الجدول {table}. استخدمت الاستعلامات {queries} أعمدته {columns}."
       },
       "resultChanged": "تغيّرت النتيجة",
       "issueLine": "{query}: {issue}",
@@ -966,7 +969,8 @@
       "addedColumns": "أُضيف في التغيير نفسه: الأعمدة {columns} في {table}",
       "nothingAdded": "لم يُضف شيء في التغيير نفسه",
       "renamedTo": "على الأرجح أُعيدت تسميته إلى {name}",
-      "renamedToInactive": "على الأرجح أُعيدت تسميته إلى {name} (غير مفعّل للوكيل بعد)"
+      "renamedToInactive": "على الأرجح أُعيدت تسميته إلى {name} (غير مفعّل للوكيل بعد)",
+      "usedColumnsMany": "الأعمدة التي قرأتها: {columns}"
     }
   },
   "reviewFeed": {

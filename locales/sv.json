@@ -950,7 +950,10 @@
         "stepAsk": "#. Om det inte finns någon tydlig lösning, gissa inte: förklara vad som saknas och fråga mig hur jag vill gå vidare.",
         "stepDraft": "#. Förbered ett utkast. Publicera inte.",
         "renamedTo": "  Troligen omdöpt till {name}. Kontrollera innan du använder det.",
-        "renamedInactive": "  {name} är inte aktiverad för den här agenten än, så frågor mot den nekas. Den som hanterar agenten måste aktivera den först."
+        "renamedInactive": "  {name} är inte aktiverad för den här agenten än, så frågor mot den nekas. Den som hanterar agenten måste aktivera den först.",
+        "columnRemovedMany": "- Kolumnen {column} i tabellen {table} (frågorna {queries}).",
+        "tableRemovedMany": "- Tabellen {table} (frågorna {queries}).",
+        "tableRemovedColsMany": "- Tabellen {table}. Frågorna {queries} använde dess kolumner {columns}."
       },
       "resultChanged": "Resultatet ändrades",
       "issueLine": "{query}: {issue}",
@@ -966,7 +969,8 @@
       "addedColumns": "Tillagt i samma ändring: kolumnerna {columns} i {table}",
       "nothingAdded": "Inget lades till i samma ändring",
       "renamedTo": "Troligen omdöpt till {name}",
-      "renamedToInactive": "Troligen omdöpt till {name} (inte aktiverad för agenten än)"
+      "renamedToInactive": "Troligen omdöpt till {name} (inte aktiverad för agenten än)",
+      "usedColumnsMany": "Kolumner de läste: {columns}"
     }
   },
   "reviewFeed": {

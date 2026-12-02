@@ -104,25 +104,51 @@ function issueText(i: Issue, wrap: (s?: string | null) => string): string {
   return t(key, { column: wrap(i.column), from: wrap(i.from), to: wrap(i.to), reason: (i.reason || '').slice(0, 160) })
 }
 
+// One removed table or column that several queries read is one entry: the
+// queries listed together, the rename hint once, the columns they read merged.
+interface Removal {
+  kind: string; table: string; column: string | null; queries: string[]; columns: string[]
+  renamed_to?: string | null; renamed_to_inactive?: boolean
+}
+
+function removals(d: Dashboard): Removal[] {
+  const groups = new Map<string, Removal>()
+  for (const p of d.problems) {
+    if (p.kind === 'result_changed') continue
+    const key = `${p.kind}|${(p.table || '').toLowerCase()}|${(p.column || '').toLowerCase()}`
+    let g = groups.get(key)
+    if (!g) {
+      g = { kind: p.kind, table: p.table || '', column: p.column || null, queries: [], columns: [],
+            renamed_to: p.renamed_to, renamed_to_inactive: p.renamed_to_inactive }
+      groups.set(key, g)
+    }
+    if (p.query && !g.queries.includes(p.query)) g.queries.push(p.query)
+    for (const c of p.columns || []) if (!g.columns.includes(c)) g.columns.push(c)
+  }
+  for (const g of groups.values()) g.columns.sort()
+  return [...groups.values()]
+}
+
 function problemLines(d: Dashboard): string[] {
   const out: string[] = []
   for (const p of d.problems) {
-    const query = iso(p.query)
-    if (p.kind === 'result_changed') {
-      for (const i of p.issues || []) out.push(t('notifications.dashboards.issueLine', { query, issue: issueText(i, iso) }))
-    } else if (p.kind === 'column_removed') {
-      out.push(t('notifications.dashboards.columnRemoved', { query, table: iso(p.table), column: iso(p.column) }))
-    } else {
-      out.push(t('notifications.dashboards.tableRemoved', { query, table: iso(p.table) }))
-    }
+    if (p.kind !== 'result_changed') continue
+    for (const i of p.issues || []) out.push(t('notifications.dashboards.issueLine', { query: iso(p.query), issue: issueText(i, iso) }))
+  }
+  for (const g of removals(d)) {
+    const query = g.queries.map(q => iso(q)).join(', ')
+    out.push(g.kind === 'column_removed'
+      ? t('notifications.dashboards.columnRemoved', { query, table: iso(g.table), column: iso(g.column) })
+      : t('notifications.dashboards.tableRemoved', { query, table: iso(g.table) }))
     // The schema diff's guess at what replaced it (same columns, same type).
-    if (p.kind !== 'result_changed' && p.renamed_to) {
-      out.push(t(p.renamed_to_inactive ? 'notifications.dashboards.renamedToInactive' : 'notifications.dashboards.renamedTo',
-        { name: iso(p.renamed_to) }))
+    if (g.renamed_to) {
+      out.push(t(g.renamed_to_inactive ? 'notifications.dashboards.renamedToInactive' : 'notifications.dashboards.renamedTo',
+        { name: iso(g.renamed_to) }))
     }
-    // What the query read from that table: what a replacement must provide.
-    if (p.kind !== 'result_changed' && p.columns?.length) {
-      out.push(t('notifications.dashboards.usedColumns', { columns: iso(p.columns.join(', ')) }))
+    // What the queries read from that table: what a replacement must provide.
+    if (g.columns.length) {
+      out.push(t(g.queries.length > 1 ? 'notifications.dashboards.usedColumnsMany' : 'notifications.dashboards.usedColumns',
+        { columns: iso(g.columns.join(', ')) }))
     }
   }
   return out
@@ -160,15 +186,18 @@ function fixPrompt(d: Dashboard): string {
     lines.push(t(P + (queryNames.size === 1 ? 'introOne' : 'introMany'),
       { dashboard: d.title, n: queryNames.size, where: where ? ' ' + where : '' }), '')
     lines.push(t(P + 'removedHeading'))
-    for (const p of removed) {
-      const cols = (p.columns || []).join(', ')
-      if (p.kind === 'column_removed') {
-        lines.push(t(P + 'columnRemoved', { query: p.query || '', table: p.table || '', column: p.column || '' }))
+    for (const g of removals(d)) {
+      const cols = g.columns.join(', ')
+      const many = g.queries.length > 1
+      const args = { query: g.queries[0] || '', queries: g.queries.map(q => `"${q}"`).join(', '),
+                     table: g.table, column: g.column || '', columns: cols }
+      if (g.kind === 'column_removed') {
+        lines.push(t(P + (many ? 'columnRemovedMany' : 'columnRemoved'), args))
       } else {
-        lines.push(t(P + (cols ? 'tableRemovedCols' : 'tableRemoved'), { query: p.query || '', table: p.table || '', columns: cols }))
+        lines.push(t(P + (cols ? (many ? 'tableRemovedColsMany' : 'tableRemovedCols') : (many ? 'tableRemovedMany' : 'tableRemoved')), args))
       }
-      if (p.renamed_to) lines.push(t(P + 'renamedTo', { name: p.renamed_to }))
-      if (p.renamed_to && p.renamed_to_inactive) lines.push(t(P + 'renamedInactive', { name: p.renamed_to }))
+      if (g.renamed_to) lines.push(t(P + 'renamedTo', { name: g.renamed_to }))
+      if (g.renamed_to && g.renamed_to_inactive) lines.push(t(P + 'renamedInactive', { name: g.renamed_to }))
     }
     lines.push('')
     const addedCols = Object.entries(d.added || {}).filter(([, cols]) => cols?.length)

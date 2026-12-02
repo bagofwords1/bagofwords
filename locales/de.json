@@ -950,7 +950,10 @@
         "stepAsk": "#. Wenn es keine klare Lösung gibt, rate nicht: erkläre, was fehlt, und frag mich, wie es weitergehen soll.",
         "stepDraft": "#. Erstelle einen Entwurf. Nicht veröffentlichen.",
         "renamedTo": "  Wahrscheinlich umbenannt in {name}. Prüfe das, bevor du es verwendest.",
-        "renamedInactive": "  {name} ist für diesen Agenten noch nicht aktiviert, Abfragen darauf werden abgelehnt. Wer den Agenten verwaltet, muss sie zuerst aktivieren."
+        "renamedInactive": "  {name} ist für diesen Agenten noch nicht aktiviert, Abfragen darauf werden abgelehnt. Wer den Agenten verwaltet, muss sie zuerst aktivieren.",
+        "columnRemovedMany": "- Spalte {column} in Tabelle {table} (Abfragen {queries}).",
+        "tableRemovedMany": "- Tabelle {table} (Abfragen {queries}).",
+        "tableRemovedColsMany": "- Tabelle {table}. Die Abfragen {queries} nutzten ihre Spalten {columns}."
       },
       "resultChanged": "Ergebnis geändert",
       "issueLine": "{query}: {issue}",
@@ -966,7 +969,8 @@
       "addedColumns": "In derselben Änderung hinzugefügt: Spalten {columns} in {table}",
       "nothingAdded": "In derselben Änderung wurde nichts hinzugefügt",
       "renamedTo": "Wahrscheinlich umbenannt in {name}",
-      "renamedToInactive": "Wahrscheinlich umbenannt in {name} (für den Agenten noch nicht aktiviert)"
+      "renamedToInactive": "Wahrscheinlich umbenannt in {name} (für den Agenten noch nicht aktiviert)",
+      "usedColumnsMany": "Gelesene Spalten: {columns}"
     }
   },
   "reviewFeed": {

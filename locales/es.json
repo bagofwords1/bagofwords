@@ -1015,7 +1015,10 @@
         "stepAsk": "#. Si no hay un arreglo claro, no adivines: explícame qué falta y pregúntame cómo seguir.",
         "stepDraft": "#. Prepara un borrador. No lo publiques.",
         "renamedTo": "  Probablemente se renombró a {name}. Compruébalo antes de usarlo.",
-        "renamedInactive": "  {name} aún no está activada para este agente, así que las consultas sobre ella se rechazan. Quien gestiona el agente debe activarla primero."
+        "renamedInactive": "  {name} aún no está activada para este agente, así que las consultas sobre ella se rechazan. Quien gestiona el agente debe activarla primero.",
+        "columnRemovedMany": "- Columna {column} de la tabla {table} (consultas {queries}).",
+        "tableRemovedMany": "- Tabla {table} (consultas {queries}).",
+        "tableRemovedColsMany": "- Tabla {table}. Las consultas {queries} usaban sus columnas {columns}."
       },
       "resultChanged": "Resultado cambiado",
       "issueLine": "{query}: {issue}",
@@ -1031,7 +1034,8 @@
       "addedColumns": "Añadido en el mismo cambio: columnas {columns} en {table}",
       "nothingAdded": "No se añadió nada en el mismo cambio",
       "renamedTo": "Probablemente renombrado a {name}",
-      "renamedToInactive": "Probablemente renombrado a {name} (aún no activado para el agente)"
+      "renamedToInactive": "Probablemente renombrado a {name} (aún no activado para el agente)",
+      "usedColumnsMany": "Columnas que leían: {columns}"
     }
   },
   "reviewFeed": {

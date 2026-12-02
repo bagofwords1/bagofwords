@@ -1047,7 +1047,10 @@
         "stepAsk": "#. If there is no clear fix, don't guess: explain what is missing and ask me how to continue.",
         "stepDraft": "#. Prepare a draft. Don't publish.",
         "renamedTo": "  It was probably renamed to {name}. Check before using it.",
-        "renamedInactive": "  {name} is not yet enabled for this agent, so queries on it are refused. Someone who manages the agent must enable it first."
+        "renamedInactive": "  {name} is not yet enabled for this agent, so queries on it are refused. Someone who manages the agent must enable it first.",
+        "columnRemovedMany": "- Column {column} in table {table} (queries {queries}).",
+        "tableRemovedMany": "- Table {table} (queries {queries}).",
+        "tableRemovedColsMany": "- Table {table}. Queries {queries} used its columns {columns}."
       },
       "resultChanged": "Result changed",
       "issueLine": "{query}: {issue}",
@@ -1063,7 +1066,8 @@
       "addedColumns": "Added in the same change: columns {columns} in {table}",
       "nothingAdded": "Nothing was added in the same change",
       "renamedTo": "Probably renamed to {name}",
-      "renamedToInactive": "Probably renamed to {name} (not yet enabled for the agent)"
+      "renamedToInactive": "Probably renamed to {name} (not yet enabled for the agent)",
+      "usedColumnsMany": "Columns they read: {columns}"
     }
   },
   "reviewFeed": {

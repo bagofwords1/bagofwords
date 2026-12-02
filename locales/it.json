@@ -950,7 +950,10 @@
         "stepAsk": "#. Se non c'è una correzione chiara, non tirare a indovinare: spiegami cosa manca e chiedimi come procedere.",
         "stepDraft": "#. Prepara una bozza. Non pubblicare.",
         "renamedTo": "  Probabilmente rinominato in {name}. Verifica prima di usarlo.",
-        "renamedInactive": "  {name} non è ancora attiva per questo agente, quindi le query su di essa vengono rifiutate. Chi gestisce l'agente deve prima attivarla."
+        "renamedInactive": "  {name} non è ancora attiva per questo agente, quindi le query su di essa vengono rifiutate. Chi gestisce l'agente deve prima attivarla.",
+        "columnRemovedMany": "- Colonna {column} nella tabella {table} (query {queries}).",
+        "tableRemovedMany": "- Tabella {table} (query {queries}).",
+        "tableRemovedColsMany": "- Tabella {table}. Le query {queries} usavano le sue colonne {columns}."
       },
       "resultChanged": "Risultato cambiato",
       "issueLine": "{query}: {issue}",
@@ -966,7 +969,8 @@
       "addedColumns": "Aggiunto nella stessa modifica: colonne {columns} in {table}",
       "nothingAdded": "Nella stessa modifica non è stato aggiunto nulla",
       "renamedTo": "Probabilmente rinominato in {name}",
-      "renamedToInactive": "Probabilmente rinominato in {name} (non ancora attivo per l'agente)"
+      "renamedToInactive": "Probabilmente rinominato in {name} (non ancora attivo per l'agente)",
+      "usedColumnsMany": "Colonne lette: {columns}"
     }
   },
   "reviewFeed": {
