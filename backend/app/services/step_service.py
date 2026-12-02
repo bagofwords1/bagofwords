@@ -328,8 +328,12 @@ class StepService:
         params: Optional[dict] = None,
         param_specs: Optional[list] = None,
         return_raw_df: bool = False,
+        captured_queries: Optional[list] = None,
     ) -> dict:
         """Execute a step's saved code and return the formatted result frame.
+
+        `captured_queries`, when given, receives every statement the run
+        executed (a Publish records the tables its steps read from them).
 
         Everything the run needs beyond the step comes from `ctx` (see
         app/services/exec_context.py), never from a Report: a published
@@ -409,7 +413,8 @@ class StepService:
         identity_specs = [
             s for s in (param_specs or []) if getattr(s, "source", None) == "identity"
         ]
-        captured_queries: Optional[list] = [] if identity_specs else None
+        if captured_queries is None and identity_specs:
+            captured_queries = []
         # Query tag (app/data_sources/query_tag.py): the step is always this
         # one; the kind of run is whatever the caller already said (a
         # scheduled refresh, the agent's read_query), else a plain step run.

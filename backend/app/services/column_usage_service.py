@@ -96,12 +96,16 @@ class ColumnUsageService:
         data_source_ids: Sequence[str],
         queries: Iterable,
         lineage: Optional[Dict[str, Iterable[str]]] = None,
+        *,
+        every_table: bool = False,
     ) -> Dict[str, TableColumnUsage]:
         """Columns a step used, keyed by DataSourceTable id, validated against
         the catalog. ``queries`` are the step's executed queries (SQL text or
         JSON envelopes); ``lineage`` is {table id: columns} from the step's
         data model (regex over output-column sources, kept as a fallback for
-        sources whose queries cannot be parsed)."""
+        sources whose queries cannot be parsed). ``every_table`` also returns
+        a table the queries read with no column resolved (``COUNT(*)``):
+        a dashboard depends on it all the same."""
         ds_ids = [str(d) for d in dict.fromkeys(data_source_ids or []) if d and not str(d).startswith("builtin:")]
         queries = [q for q in (queries or []) if isinstance(q, (str, dict)) and q]
         lineage = {str(k): set(v or []) for k, v in (lineage or {}).items() if k}
@@ -170,9 +174,12 @@ class ColumnUsageService:
             valid = {t.column(c) for c in cols} - {None}
             if valid:
                 found.setdefault(key, set()).update(valid)
+        if every_table:
+            for key in wanted:
+                found.setdefault(key, set())
         return {
             key: TableColumnUsage(ds_of.get(key, ""), key, by_key[key].name, cols)
-            for key, cols in found.items() if key in by_key and cols
+            for key, cols in found.items() if key in by_key and (cols or every_table)
         }
 
     # -------------------------------------------------------------- write
