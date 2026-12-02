@@ -1379,6 +1379,7 @@ import ContinuedFromCard from '~/components/dashboard/conversation/ContinuedFrom
 import ForkedQueriesPanel from '~/components/ForkedQueriesPanel.vue'
 import ArtifactFrame from '~/components/dashboard/ArtifactFrame.vue'
 import { artifactPageLibs } from '~/utils/artifactIframe'
+import { takeComposerPrefill } from '~/utils/composerPrefill'
 import { ensureArtifactLibs } from '~/utils/artifactLibs'
 import ForkPreparing from '~/components/ForkPreparing.vue'
 import CompletionItemFeedback from '~/components/CompletionItemFeedback.vue'
@@ -7302,16 +7303,20 @@ function sendInitialMessageFromQuery() {
 	onSubmitCompletion({ text, mentions, mode, model_id: model_id || undefined, reasoning_effort: reasoning_effort || null, files })
 }
 
-// `?prefill=`: see onMounted. Also watched, for a navigation that reuses this
-// page (from one conversation to another).
+// `?prefill=1`: see onMounted. The text itself waits in sessionStorage under
+// `bow.prefill:<report id>` (utils/composerPrefill.ts), never in the URL: it
+// names tables and columns, and a URL is sent to the server on a reload and
+// kept in the browser history. Read once, then removed. Also watched, for a
+// navigation that reuses this page (from one conversation to another).
 async function applyPrefillFromQuery() {
-	const text = route.query.prefill
-	if (typeof text !== 'string' || !text) return
+	if (!route.query.prefill) return
+	const text = takeComposerPrefill(String(route.params.id || ''))
+	const { prefill: _p, ...rest } = route.query
+	router.replace({ query: rest })
+	if (!text) return
 	prefillText.value = ''
 	await nextTick()
 	prefillText.value = text
-	const { prefill: _p, ...rest } = route.query
-	router.replace({ query: rest })
 }
 watch(() => route.query.prefill, (v) => { if (v) applyPrefillFromQuery() })
 
@@ -7382,7 +7387,7 @@ onMounted(async () => {
 	}
 	// `prefill` fills the box in a conversation that already has messages too
 	// (a dashboard's edit conversation, opened from "Fix with the agent"),
-	// never sends, and leaves the URL so a reload does not fill it again.
+	// never sends, and is read once so a reload does not fill it again.
 	applyPrefillFromQuery()
 
 	// If a system message is still in progress (after refresh), re-attach to

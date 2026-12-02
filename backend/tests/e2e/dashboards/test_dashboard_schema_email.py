@@ -95,5 +95,10 @@ def test_the_email_lists_each_dashboard_and_what_broke():
     assert "changed type (REAL to TEXT)" in html
     assert "Its next refresh will fail" in html and "Its result changed" in html
 
+    # A column several queries read is one line, not one per query.
+    twice = [{**dashboards[0], "problems": [dict(dashboards[0]["problems"][0], query=q) for q in ("q1", "q2", "q3")]}]
+    _, grouped = render_dashboard_schema_email("en", agent_name="A", dashboards=twice, base_url="https://x")
+    assert grouped.count("Column amount in orders was removed") == 1
+
     _, rtl = render_dashboard_schema_email("he", agent_name="סוכן", dashboards=dashboards[:1], base_url="https://x")
     assert 'dir="rtl"' in rtl and "העמודה amount בטבלה orders הוסרה" in rtl

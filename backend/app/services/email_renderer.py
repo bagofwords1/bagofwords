@@ -232,11 +232,16 @@ def render_dashboard_schema_email(
     for d in dashboards:
         lines = []
         for p in d.get("problems") or []:
+            # One line per removed table or column, however many queries read it.
             if p.get("kind") == "table_removed":
-                lines.append(_format(t.get("table_removed", ""), table=p.get("table") or ""))
+                line = _format(t.get("table_removed", ""), table=p.get("table") or "")
+                if line not in lines:
+                    lines.append(line)
             elif p.get("kind") == "column_removed":
-                lines.append(_format(t.get("column_removed", ""), table=p.get("table") or "",
-                                     column=p.get("column") or ""))
+                line = _format(t.get("column_removed", ""), table=p.get("table") or "",
+                               column=p.get("column") or "")
+                if line not in lines:
+                    lines.append(line)
             else:
                 for r in p.get("retyped") or []:
                     line = _format(t.get("result_changed", ""), table=r.get("table") or "",

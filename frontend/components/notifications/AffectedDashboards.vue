@@ -56,6 +56,8 @@
 </template>
 
 <script setup lang="ts">
+import { setComposerPrefill } from '~/utils/composerPrefill'
+
 // The published dashboards a schema change breaks (backend
 // app/services/dashboard_dependencies.py), as this reader may see them:
 // names only for dashboards they can open, a count for the rest. "Fix with
@@ -174,7 +176,9 @@ function fixPrompt(d: Dashboard): string {
   const P = 'notifications.dashboards.prompt.'
   const removed = d.problems.filter(p => p.kind !== 'result_changed')
   const changed = d.problems.filter(p => p.kind === 'result_changed')
-  const queryNames = new Set(d.problems.map(p => p.query || ''))
+  // The queries that stop working: those a removal breaks (a changed result
+  // is said separately), each counted once, nameless ones not at all.
+  const queryNames = new Set(removed.map(p => p.query).filter(Boolean))
   const when = d.detected_at
     ? new Date(d.detected_at).toLocaleString(locale.value, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
     : ''
@@ -243,7 +247,8 @@ async function fix(d: Dashboard) {
       return
     }
     emit('navigate')
-    await navigateTo({ path: `/reports/${reportId}`, query: { dashboard: d.id, prefill: fixPrompt(d) } })
+    setComposerPrefill(String(reportId), fixPrompt(d))
+    await navigateTo({ path: `/reports/${reportId}`, query: { dashboard: d.id, prefill: '1' } })
   } finally {
     opening.value = null
   }

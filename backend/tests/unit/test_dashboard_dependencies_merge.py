@@ -41,3 +41,20 @@ def test_other_dashboards_on_the_notification_are_kept():
     other = {**_entry("c1", AMOUNT), "id": "d2", "title": "Other"}
     merged = _merge([other], [_entry("c2", CUSTOMERS)])
     assert [d["id"] for d in merged] == ["d2", "d1"]
+
+
+def test_an_older_change_reported_late_does_not_replace_a_newer_one():
+    """The type check of an older change can finish after a newer change was
+    delivered: it is dropped, the newer report stays."""
+    newer = {**_entry("c2", CUSTOMERS), "detected_at": "2026-12-03T10:05:00+00:00"}
+    late_older = {**_entry("c1", RETYPED, status="changed"), "detected_at": "2026-12-03T10:00:00+00:00"}
+    (merged,) = _merge([newer], [late_older])
+    assert merged["problems"] == [CUSTOMERS] and merged["change_id"] == "c2"
+
+
+def test_both_reports_of_one_change_carry_its_detection_time():
+    first = {**_entry("c1", AMOUNT), "detected_at": "2026-12-03T10:00:00+00:00"}
+    second = {**_entry("c1", RETYPED, status="changed"), "detected_at": "2026-12-03T10:00:00+00:00"}
+    (merged,) = _merge([first], [second])
+    assert merged["detected_at"] == "2026-12-03T10:00:00+00:00"
+    assert merged["problems"] == [AMOUNT, RETYPED]

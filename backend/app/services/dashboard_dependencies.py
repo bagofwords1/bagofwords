@@ -264,12 +264,19 @@ def _merge(existing: list[dict] | None, new: list[dict]) -> list[dict]:
     """Entries already on a notification plus new ones, one per dashboard.
     Two reports of the same schema change (its removals, then the background
     type check) are merged; a later change replaces what an earlier one said
-    about that dashboard, so a problem already fixed is not repeated."""
+    about that dashboard, so a problem already fixed is not repeated. "Later"
+    is the change's detection time, not the order reports arrive in: the type
+    check of an older change can finish after a newer change was delivered,
+    and is then dropped rather than wiping the newer report."""
     out = {d["id"]: dict(d) for d in existing or [] if isinstance(d, dict) and d.get("id")}
     for d in new:
         cur = out.get(d["id"])
-        if cur is None or not d.get("change_id") or cur.get("change_id") != d.get("change_id"):
+        if cur is None or not d.get("change_id") or not cur.get("change_id"):
             out[d["id"]] = d
+            continue
+        if cur.get("change_id") != d.get("change_id"):
+            if (d.get("detected_at") or "") >= (cur.get("detected_at") or ""):
+                out[d["id"]] = d
             continue
         problems = list(cur.get("problems") or [])
         cur["problems"] = problems + [p for p in d["problems"] if p not in problems]
@@ -302,17 +309,19 @@ async def notify_affected_dashboards(db, organization_id: str, data_source_id: s
     read a retyped column. Runs after ``emit_schema_changed`` (whose rows it
     completes). Returns the dashboards the removals break."""
     names = {"agent_name": agent_name, "connection_name": connection_name, "connection_id": connection_id}
-    # One id for this schema change: its two deliveries (removals now, the
-    # type check later) merge on a notification; a later change replaces them.
-    change_id = uuid.uuid4().hex
+    # One id and one detection time for this schema change: its two
+    # deliveries (removals now, the type check later) merge on a
+    # notification and both say when the change was seen; a later change
+    # replaces them.
+    change = {"change_id": uuid.uuid4().hex, "detected_at": datetime.now(timezone.utc).isoformat()}
     dashboards = await affected_dashboards(db, organization_id, data_source_id, diff)
     for dash in dashboards:
-        dash["change_id"] = change_id
+        dash.update(change)
     if dashboards:
         await deliver(db, organization_id, data_source_id, dashboards, **names)
     candidates = await type_change_candidates(db, organization_id, data_source_id, diff)
     for dash in candidates:
-        dash["change_id"] = change_id
+        dash.update(change)
     if candidates:
         from app.core.fire_and_forget import spawn
         from app.services.dashboard_type_check import check_type_changes
