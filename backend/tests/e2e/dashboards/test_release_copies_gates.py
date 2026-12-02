@@ -242,6 +242,7 @@ def test_a_saved_query_run_from_a_copy_marks_nothing(world):
     release, so no copy, release or conversation takes on its access."""
     from app.models.organization import Organization
     from app.services.bow_source_access import install_entity_client
+    from tests.e2e.dashboards.release_copies import copy_rows
 
     code = ("def generate_df(ds_clients, excel_files):\n"
             "    return ds_clients['bow'].execute_query({'dataset': 'runs'})\n")

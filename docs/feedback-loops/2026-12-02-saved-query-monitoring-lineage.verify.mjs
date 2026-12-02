@@ -6,7 +6,7 @@
 //
 // Prints one PASS/FAIL line per check and saves a screenshot per check.
 import { createRequire } from 'node:module';
-import { readFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, mkdirSync, existsSync } from 'node:fs';
 const require = createRequire(new URL('../../frontend/package.json', import.meta.url));
 const { chromium } = require('@playwright/test');
 
@@ -16,11 +16,13 @@ const PASSWORD = process.env.BOW_PASSWORD || 'Password123!';
 const BASE = process.env.BOW_UI || 'http://localhost:3000';
 mkdirSync(outDir, { recursive: true });
 
-const browser = await chromium.launch();
+// A project-pinned Playwright may expect another browser build: use the
+// sandbox's pre-installed Chromium when there is one.
+const browser = await chromium.launch(existsSync('/opt/pw-browsers/chromium') ? { executablePath: '/opt/pw-browsers/chromium' } : {});
 const results = [];
 
 async function as(person, fn) {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   const page = await ctx.newPage();
   await page.goto(`${BASE}/users/sign-in`);
   await page.fill('#email', seed.people[person] || person);
@@ -40,14 +42,17 @@ async function check(name, page, ok) {
 }
 
 const visible = (page, text) => page.getByText(text, { exact: false }).first().isVisible({ timeout: 15000 });
+// The sidebar lists this exact conversation (by id: titles can repeat).
+const listed = (page, reportId) => page.locator(`a[href*="/reports/${reportId}"]`).first()
+  .waitFor({ state: 'visible', timeout: 15000 }).then(() => true, () => false);
 
 // The author's own conversation stays in their sidebar and opens.
 await as('lead', async (page) => {
-  await check('lead-sidebar-shows-own-conversation', page, () => visible(page.locator('aside, nav').first(), 'Weekly review'));
+  await check('lead-sidebar-shows-own-conversation', page, () => listed(page, seed.review));
   await page.goto(`${BASE}/reports/${seed.review}`);
   await page.waitForTimeout(4000);
   await check('lead-opens-own-conversation', page, async () =>
-    !(await page.getByText(/not found|access denied/i).first().isVisible().catch(() => false))
+    !(await page.getByText(/not found|access denied|don't have access/i).first().isVisible().catch(() => false))
     && (await visible(page, 'Weekly review')));
 });
 
@@ -69,11 +74,11 @@ await as('alpha_analyst', async (page) => {
 
 // The analyst keeps their own folder conversation after losing the folder.
 await as('analyst', async (page) => {
-  await check('analyst-sidebar-keeps-own-folder-conversation', page, () => visible(page.locator('aside, nav').first(), 'Team 1 questions'));
+  await check('analyst-sidebar-keeps-own-folder-conversation', page, () => listed(page, seed.folder_chat));
   await page.goto(`${BASE}/reports/${seed.folder_chat}`);
   await page.waitForTimeout(4000);
   await check('analyst-opens-own-folder-conversation', page, async () =>
-    !(await page.getByText(/not found|access denied/i).first().isVisible().catch(() => false)));
+    !(await page.getByText(/not found|access denied|don't have access/i).first().isVisible().catch(() => false)));
 });
 
 // Nobody else sees them.

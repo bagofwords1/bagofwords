@@ -26,7 +26,7 @@ sys.path.insert(0, str(BACKEND))
 BASE = os.environ.get("BOW_BASE_URL", "http://localhost:8000")
 PASSWORD = os.environ.get("BOW_PASSWORD", "Password123!")
 PEOPLE = ("lead", "team_manager", "analyst", "alpha_analyst", "squad_analyst", "outsider")
-CHINOOK = str(BACKEND / "config" / "chinook.sqlite")
+CHINOOK = str(BACKEND / "demo-datasources" / "chinook.sqlite")
 
 BOW_CODE = '''def generate_df(ds_clients, excel_files):
     return ds_clients["bow"].execute_query({"dataset": "runs", "group_by": ["status"],
@@ -39,6 +39,12 @@ def agent_code(key):
     return ds_clients["{key}"].execute_query("select count(*) as albums from Album")
 '''
 
+
+# The run-history fixtures write to the stack's database directly; every
+# model must be mapped first (importing the app does that).
+os.environ.setdefault("TEST_DATABASE_URL", "sqlite:///" + str(BACKEND / "db" / "agent.db"))
+import main  # noqa: E402,F401
+from tests.fixtures import console_metrics as cm  # noqa: E402
 
 client = httpx.Client(base_url=BASE, timeout=60)
 
@@ -64,6 +70,11 @@ def ok(who, method, path, body=None, params=None):
 
 
 def folder(name, parent=None):
+    """The folder `name` under `parent`, reused when an earlier run made it."""
+    listed = ok("admin", "GET", "folders")
+    for f in (listed.get("folders", []) if isinstance(listed, dict) else listed):
+        if f["name"] == name and f.get("parent_id") == parent:
+            return f["id"]
     return ok("admin", "POST", "folders", {"name": name, **({"parent_id": parent} if parent else {})})["id"]
 
 
@@ -75,14 +86,17 @@ team_2 = folder("Team 2", region_b)
 squad_x = folder("Squad X", team_2)
 
 agents, keys = {}, {}
+existing = {d["name"]: d for d in ok("admin", "GET", "data_sources")}
 for name, parent in (("alpha", team_1), ("beta", team_1), ("gamma", squad_x), ("outside", None)):
-    ds = ok("admin", "POST", "data_sources", {"name": f"Agent {name.title()}", "type": "sqlite",
+    ds = existing.get(f"Agent {name.title()}") or ok("admin", "POST", "data_sources", {"name": f"Agent {name.title()}", "type": "sqlite",
                                              "config": {"database": CHINOOK}, "credentials": {},
                                              "generate_summary": False, "generate_conversation_starters": False,
                                              "generate_ai_rules": False})
     ok("admin", "PUT", f"data_sources/{ds['id']}", {"is_public": False})
     if parent:
         ok("admin", "PUT", f"folders/items/agent/{ds['id']}/placement", {"parent_id": parent})
+    # New agents start with no table enabled; the queries below read Album.
+    ok("admin", "PUT", f"data_sources/{ds['id']}/update_tables_status", {"activate": ["Album"]})
     agents[name] = ds["id"]
     full = ok("admin", "GET", f"data_sources/{ds['id']}")
     keys[name] = f"{full['name']}:{full['connections'][0]['name']}"
@@ -95,8 +109,13 @@ def share(fid, kind, pid, role):
 def group(name, *who):
     """A group of `who`, or None where groups are unavailable (they need an
     enterprise license): the shares then go to the people directly."""
-    r = client.post(f"/api/organizations/{org_id}/groups", json={"name": name},
-                    headers={"Authorization": f"Bearer {tokens['admin']}", "X-Organization-Id": org_id})
+    headers = {"Authorization": f"Bearer {tokens['admin']}", "X-Organization-Id": org_id}
+    listed = client.get(f"/api/organizations/{org_id}/groups", headers=headers)
+    if listed.status_code == 200:
+        for g in (listed.json() if isinstance(listed.json(), list) else listed.json().get("groups", [])):
+            if g.get("name") == name:
+                return g["id"]
+    r = client.post(f"/api/organizations/{org_id}/groups", json={"name": name}, headers=headers)
     if r.status_code != 200:
         return None
     gid = r.json()["id"]
@@ -117,14 +136,13 @@ share_group(team_1, group("Team 1 managers", "team_manager"), "team_manager", "M
 analysts = group("Analysts", "analyst")
 share_group(team_1, analysts, "analyst", "Viewer")
 share(squad_x, "user", me["squad_analyst"], "Viewer")
-ok("admin", "POST", f"organizations/{org_id}/resource-grants", {
+client.post(f"/api/organizations/{org_id}/resource-grants", headers={
+    "Authorization": f"Bearer {tokens['admin']}", "X-Organization-Id": org_id}, json={  # 409 on a rerun
     "resource_type": "data_source", "resource_id": agents["alpha"], "principal_type": "user",
     "principal_id": me["alpha_analyst"], "permissions": ["query"]})
 
 # Monitoring history on Agent Alpha (admin conversation).
 source = ok("admin", "POST", "reports", {"title": "Alpha history", "data_sources": [agents["alpha"]]})["id"]
-os.environ.setdefault("TEST_DATABASE_URL", "sqlite:///" + str(BACKEND / "db" / "agent.db"))
-from tests.fixtures import console_metrics as cm  # noqa: E402
 
 
 def unwrap(fixture):
