@@ -55,6 +55,76 @@ async def _welcome_organization_id(db, user_id: str, organization_id: Optional[s
     return rows[0] if rows else None
 
 
+WELCOME_EMAIL_KEY = "welcome_email"
+
+
+def read_welcome_settings(config: Optional[dict]) -> dict:
+    """An organization's welcome-email settings from ``OrganizationSettings.config``.
+
+    ``custom`` says whether the organization's own wording is in use. When it
+    is off, BOW's default email is sent and the saved wording is only kept so
+    an admin can switch back to it. Missing or malformed values mean "not
+    customized" -- an organization that never touched the setting sends
+    exactly what it always did.
+    """
+    raw = (config or {}).get(WELCOME_EMAIL_KEY)
+    raw = raw if isinstance(raw, dict) else {}
+
+    def _text(value):
+        return value if isinstance(value, str) and value.strip() else None
+
+    subject, body = _text(raw.get("subject")), _text(raw.get("body"))
+    custom = raw.get("custom")
+    return {
+        "custom": bool(subject or body) if custom is None else bool(custom),
+        "subject": subject,
+        "body": body,
+    }
+
+
+async def _organization_welcome_settings(db, org_id: str) -> dict:
+    from sqlalchemy import select
+    from app.models.organization_settings import OrganizationSettings
+
+    config = (await db.execute(
+        select(OrganizationSettings.config).where(OrganizationSettings.organization_id == str(org_id))
+    )).scalar_one_or_none()
+    return read_welcome_settings(config)
+
+
+async def build_welcome_email(db, user, org_id: Optional[str], custom: Optional[dict] = None):
+    """(subject, body) of the welcome email ``user`` gets for ``org_id``.
+
+    ``custom`` is ``{"subject", "body"}`` wording to use instead of what the
+    organization has saved (the settings page previews unsaved drafts).
+    """
+    from app.settings.config import settings
+    from app.models.organization import Organization
+    from app.services.email_copy import welcome_email
+
+    agent_names = await _accessible_agent_names(db, str(user.id), org_id) if org_id else []
+    org_name = None
+    if org_id:
+        org = await db.get(Organization, org_id)
+        org_name = getattr(org, "name", None)
+        if custom is None:
+            saved = await _organization_welcome_settings(db, org_id)
+            custom = saved if saved["custom"] else None
+    custom = custom or {}
+
+    base_url = (settings.bow_config.base_url or "http://localhost:3000").rstrip("/")
+    email = getattr(user, "email", None) or ""
+    return welcome_email(
+        getattr(user, "name", None),
+        agent_names,
+        base_url,
+        organization_name=org_name,
+        fallback_name=email.split("@", 1)[0] or None,
+        custom_subject=custom.get("subject"),
+        custom_body=custom.get("body"),
+    )
+
+
 async def send_welcome_email(user_id: str, organization_id: Optional[str] = None) -> None:
     """Send the welcome email. Safe to call fire-and-forget; swallows errors.
 
@@ -63,13 +133,10 @@ async def send_welcome_email(user_id: str, organization_id: Optional[str] = None
     ``_welcome_organization_id``.
     """
     try:
-        from app.settings.config import settings
-
         from app.dependencies import async_session_maker
         from app.models.user import User
         from app.services.notification_service import notification_service
         from app.services.email_client_resolver import is_outbound_available
-        from app.services.email_copy import welcome_email as build_welcome_email
 
         async with async_session_maker() as db:
             user = await db.get(User, user_id)
@@ -78,12 +145,8 @@ async def send_welcome_email(user_id: str, organization_id: Optional[str] = None
 
             org_id = await _welcome_organization_id(db, user_id, organization_id)
 
-            agent_names = await _accessible_agent_names(db, user_id, org_id) if org_id else []
             recipient = user.email
-            name = getattr(user, "name", None)
-
-            base_url = (settings.bow_config.base_url or "http://localhost:3000").rstrip("/")
-            subject, body = build_welcome_email(name, agent_names, base_url)
+            subject, body = await build_welcome_email(db, user, org_id)
 
             # The org context is what lets this reach the organization's own SMTP
             # server; without it the welcome mail always leaves via the global
