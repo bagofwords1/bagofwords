@@ -584,7 +584,8 @@ async def _run_copies(db, release_id: str, *, failures: list | None = None, done
 
 async def run_release_copies(db, release: ArtifactRelease, run_user: User, organization, *,
                              after_step, before_step=None, failures: list | None = None,
-                             done: set | None = None, keep_failed: bool = False, record_usage=None):
+                             done: set | None = None, keep_failed: bool = False, record_usage=None,
+                             only_steps: set | None = None):
     """Run every copied default step of `release` with `run_user`'s
     credentials, what a step loads first: Publish's run, and a refresh's
     (phase 6). `after_step(step, data, params)` is handed each result --
@@ -602,7 +603,10 @@ async def run_release_copies(db, release: ArtifactRelease, run_user: User, organ
 
     `record_usage(step, queries, data_source_ids)`, when given (Publish),
     is handed the statements each executed step ran, before `after_step`
-    writes it, so the tables it read are recorded in the same commit."""
+    writes it, so the tables it read are recorded in the same commit.
+
+    `only_steps`, when given, runs just those steps (still in dependency
+    order); a step they load that is not among them is read as stored."""
     from app.ai.code_execution.query_params import missing_required_inputs
     from app.ai.tools.implementations.agent_focus_common import accessible_agents
     from app.services.dashboard_runs import (in_dependency_order, loaded_input_wait, needs_input_frame,
@@ -654,6 +658,8 @@ async def run_release_copies(db, release: ArtifactRelease, run_user: User, organ
     service = StepService()
     for step_id, code in order:
         if done is not None and step_id in done:
+            continue
+        if only_steps is not None and step_id not in only_steps:
             continue
         if before_step is not None and not await before_step():
             return _ABANDONED

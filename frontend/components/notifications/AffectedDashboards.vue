@@ -13,12 +13,18 @@
         <NuxtLink :to="d.link" class="font-medium text-gray-800 dark:text-gray-200 hover:underline" dir="auto" @click="$emit('navigate')">
           {{ d.title }}
         </NuxtLink>
-        <span v-for="(p, i) in d.problems" :key="i" class="text-2xs text-gray-500 dark:text-gray-400">
-          {{ problemText(p) }}
+        <span v-for="(line, i) in problemLines(d)" :key="i" class="text-2xs text-gray-500 dark:text-gray-400">
+          {{ line }}
         </span>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
-        <span class="text-2xs font-semibold px-1.5 py-px rounded-full bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300">
+        <span
+          v-if="d.status === 'changed'"
+          class="text-2xs font-semibold px-1.5 py-px rounded-full bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300"
+        >
+          {{ $t('notifications.dashboards.resultChanged') }}
+        </span>
+        <span v-else class="text-2xs font-semibold px-1.5 py-px rounded-full bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300">
           {{ $t('notifications.dashboards.willFail') }}
         </span>
         <UButton
@@ -48,8 +54,15 @@
 // the agent" opens the dashboard's edit conversation with a prepared request
 // typed into the box, not sent: the reader adds what only they know (a column
 // renamed rather than dropped) and sends it.
-interface Problem { query?: string | null; table: string; column?: string | null; kind: string }
-interface Dashboard { id: string; title: string; link: string; can_fix: boolean; problems: Problem[]; added?: Record<string, string[]> }
+// A result_changed problem (dashboard_type_check) lists what changed in the
+// result's shape and which retyped columns the query reads.
+interface Issue { kind: string; column?: string; from?: string; to?: string; reason?: string }
+interface Retyped { table: string; column: string; from?: string; to?: string }
+interface Problem { query?: string | null; table?: string; column?: string | null; kind: string; issues?: Issue[]; retyped?: Retyped[] }
+interface Dashboard {
+  id: string; title: string; link: string; can_fix: boolean; status?: string
+  problems: Problem[]; added?: Record<string, string[]>
+}
 
 defineProps<{ dashboards: Dashboard[]; hidden: number }>()
 const emit = defineEmits<{ (e: 'navigate'): void }>()
@@ -62,19 +75,57 @@ const opening = ref<string | null>(null)
 // opening a Hebrew sentence), as utils/notifications.ts does for titles.
 const iso = (s?: string | null) => '\u2068' + (s || '') + '\u2069'
 
-function problemText(p: Problem): string {
-  const query = iso(p.query)
-  return p.kind === 'column_removed'
-    ? t('notifications.dashboards.columnRemoved', { query, table: iso(p.table), column: iso(p.column) })
-    : t('notifications.dashboards.tableRemoved', { query, table: iso(p.table) })
+const ISSUE_KEYS: Record<string, string> = {
+  failed: 'notifications.dashboards.issue.failed',
+  column_missing: 'notifications.dashboards.issue.columnMissing',
+  dtype_changed: 'notifications.dashboards.issue.dtypeChanged',
+  nulls_appeared: 'notifications.dashboards.issue.nullsAppeared',
+  sort_broken: 'notifications.dashboards.issue.sortBroken',
+}
+
+function issueText(i: Issue, wrap: (s?: string | null) => string): string {
+  const key = ISSUE_KEYS[i.kind]
+  if (!key) return ''
+  return t(key, { column: wrap(i.column), from: wrap(i.from), to: wrap(i.to), reason: (i.reason || '').slice(0, 160) })
+}
+
+function problemLines(d: Dashboard): string[] {
+  const out: string[] = []
+  for (const p of d.problems) {
+    const query = iso(p.query)
+    if (p.kind === 'result_changed') {
+      for (const i of p.issues || []) out.push(t('notifications.dashboards.issueLine', { query, issue: issueText(i, iso) }))
+    } else if (p.kind === 'column_removed') {
+      out.push(t('notifications.dashboards.columnRemoved', { query, table: iso(p.table), column: iso(p.column) }))
+    } else {
+      out.push(t('notifications.dashboards.tableRemoved', { query, table: iso(p.table) }))
+    }
+  }
+  return out
 }
 
 function fixPrompt(d: Dashboard): string {
-  const lines = [t('notifications.dashboards.prompt.intro')]
-  for (const p of d.problems) {
+  const plain = (s?: string | null) => s || ''
+  const removed = d.problems.filter(p => p.kind !== 'result_changed')
+  const changed = d.problems.filter(p => p.kind === 'result_changed')
+  const lines: string[] = []
+  if (removed.length) lines.push(t('notifications.dashboards.prompt.intro'))
+  for (const p of removed) {
     lines.push(p.kind === 'column_removed'
-      ? t('notifications.dashboards.prompt.columnRemoved', { query: p.query || '', table: p.table, column: p.column || '' })
-      : t('notifications.dashboards.prompt.tableRemoved', { query: p.query || '', table: p.table }))
+      ? t('notifications.dashboards.prompt.columnRemoved', { query: p.query || '', table: p.table || '', column: p.column || '' })
+      : t('notifications.dashboards.prompt.tableRemoved', { query: p.query || '', table: p.table || '' }))
+  }
+  if (changed.length) {
+    if (lines.length) lines.push('')
+    lines.push(t('notifications.dashboards.prompt.introChanged'))
+    const moves = new Map<string, Retyped>()
+    for (const p of changed) for (const r of p.retyped || []) moves.set(`${r.table}.${r.column}`, r)
+    for (const r of moves.values()) {
+      lines.push(t('notifications.dashboards.prompt.retyped', { table: r.table, column: r.column, from: r.from || '?', to: r.to || '?' }))
+    }
+    for (const p of changed) {
+      for (const i of p.issues || []) lines.push(t('notifications.dashboards.prompt.resultLine', { query: p.query || '', issue: issueText(i, plain) }))
+    }
   }
   for (const [table, cols] of Object.entries(d.added || {})) {
     if (cols?.length) lines.push(t('notifications.dashboards.prompt.added', { table, columns: cols.join(', ') }))

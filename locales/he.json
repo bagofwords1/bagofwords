@@ -933,7 +933,9 @@
       },
       "dashboard_schema_broken": {
         "title": "\"{dashboard}\" משתמש במשהו שהוסר",
-        "body": "שינוי בסכימה ב-{agent} הסיר טבלה או עמודה שהדשבורד הזה קורא. הרענון הבא שלו ייכשל."
+        "body": "שינוי בסכימה ב-{agent} הסיר טבלה או עמודה שהדשבורד הזה קורא. הרענון הבא שלו ייכשל.",
+        "title_changed": "\"{dashboard}\" עשוי להציג תוצאות שונות",
+        "body_changed": "עמודה שהדשבורד הזה קורא שינתה טיפוס ב-{agent}, והתוצאה שלו השתנתה."
       }
     },
     "checkin": {
@@ -995,7 +997,19 @@
         "tableRemoved": "- הטבלה {table} (שאילתה \"{query}\")",
         "columnRemoved": "- העמודה {column} בטבלה {table} (שאילתה \"{query}\")",
         "added": "עמודות שנוספו ל-{table}: {columns}",
-        "ask": "תקן את הדשבורד."
+        "ask": "תקן את הדשבורד.",
+        "introChanged": "עמודה שהדשבורד הזה קורא שינתה טיפוס, והתוצאות האלה השתנו:",
+        "retyped": "- העמודה {column} בטבלה {table} שינתה טיפוס מ-{from} ל-{to}",
+        "resultLine": "- שאילתה \"{query}\": {issue}"
+      },
+      "resultChanged": "התוצאה השתנתה",
+      "issueLine": "{query}: {issue}",
+      "issue": {
+        "failed": "השאילתה נכשלה ({reason})",
+        "columnMissing": "העמודה {column} כבר לא מוחזרת",
+        "dtypeChanged": "העמודה {column} השתנתה מ-{from} ל-{to}",
+        "nullsAppeared": "הופיעו ערכים ריקים ב-{column}",
+        "sortBroken": "{column} כבר לא ממוינת"
       }
     }
   },

@@ -933,7 +933,9 @@
       },
       "dashboard_schema_broken": {
         "title": "\"{dashboard}\" usa algo que se eliminó",
-        "body": "Un cambio de esquema en {agent} eliminó una tabla o columna que lee este panel. Su próxima actualización fallará."
+        "body": "Un cambio de esquema en {agent} eliminó una tabla o columna que lee este panel. Su próxima actualización fallará.",
+        "title_changed": "\"{dashboard}\" puede mostrar resultados distintos",
+        "body_changed": "Una columna que lee este panel cambió de tipo en {agent} y su resultado cambió."
       }
     },
     "checkin": {
@@ -995,7 +997,19 @@
         "tableRemoved": "- Tabla {table} (consulta \"{query}\")",
         "columnRemoved": "- Columna {column} de la tabla {table} (consulta \"{query}\")",
         "added": "Columnas añadidas a {table}: {columns}",
-        "ask": "Corrige el panel."
+        "ask": "Corrige el panel.",
+        "introChanged": "Una columna que lee este panel cambió de tipo y estos resultados cambiaron:",
+        "retyped": "- La columna {column} de {table} cambió de tipo de {from} a {to}",
+        "resultLine": "- Consulta \"{query}\": {issue}"
+      },
+      "resultChanged": "Resultado cambiado",
+      "issueLine": "{query}: {issue}",
+      "issue": {
+        "failed": "la consulta falló ({reason})",
+        "columnMissing": "la columna {column} ya no se devuelve",
+        "dtypeChanged": "la columna {column} cambió de {from} a {to}",
+        "nullsAppeared": "aparecieron valores vacíos en {column}",
+        "sortBroken": "{column} ya no está ordenada"
       }
     }
   },

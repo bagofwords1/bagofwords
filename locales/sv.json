@@ -868,7 +868,9 @@
       },
       "dashboard_schema_broken": {
         "title": "\"{dashboard}\" använder något som har tagits bort",
-        "body": "En schemaändring i {agent} tog bort en tabell eller kolumn som den här instrumentpanelen läser. Nästa uppdatering kommer att misslyckas."
+        "body": "En schemaändring i {agent} tog bort en tabell eller kolumn som den här instrumentpanelen läser. Nästa uppdatering kommer att misslyckas.",
+        "title_changed": "\"{dashboard}\" kan visa andra resultat",
+        "body_changed": "En kolumn som den här instrumentpanelen läser bytte typ i {agent}, och resultatet ändrades."
       }
     },
     "checkin": {
@@ -930,7 +932,19 @@
         "tableRemoved": "- Tabellen {table} (fråga \"{query}\")",
         "columnRemoved": "- Kolumnen {column} i tabellen {table} (fråga \"{query}\")",
         "added": "Kolumner som lagts till i {table}: {columns}",
-        "ask": "Åtgärda instrumentpanelen."
+        "ask": "Åtgärda instrumentpanelen.",
+        "introChanged": "En kolumn som den här instrumentpanelen läser bytte typ, och de här resultaten ändrades:",
+        "retyped": "- Kolumnen {column} i {table} bytte typ från {from} till {to}",
+        "resultLine": "- Fråga \"{query}\": {issue}"
+      },
+      "resultChanged": "Resultatet ändrades",
+      "issueLine": "{query}: {issue}",
+      "issue": {
+        "failed": "frågan misslyckades ({reason})",
+        "columnMissing": "kolumnen {column} returneras inte längre",
+        "dtypeChanged": "kolumnen {column} ändrades från {from} till {to}",
+        "nullsAppeared": "tomma värden dök upp i {column}",
+        "sortBroken": "{column} är inte längre sorterad"
       }
     }
   },

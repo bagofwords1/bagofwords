@@ -868,7 +868,9 @@
       },
       "dashboard_schema_broken": {
         "title": "\"{dashboard}\" يستخدم شيئًا تمت إزالته",
-        "body": "أزال تغيير في المخطط في {agent} جدولًا أو عمودًا تقرؤه لوحة التحكم هذه. سيفشل تحديثها التالي."
+        "body": "أزال تغيير في المخطط في {agent} جدولًا أو عمودًا تقرؤه لوحة التحكم هذه. سيفشل تحديثها التالي.",
+        "title_changed": "قد تعرض \"{dashboard}\" نتائج مختلفة",
+        "body_changed": "تغيّر نوع عمود تقرؤه لوحة التحكم هذه في {agent}، وتغيّرت نتيجتها."
       }
     },
     "checkin": {
@@ -930,7 +932,19 @@
         "tableRemoved": "- الجدول {table} (الاستعلام \"{query}\")",
         "columnRemoved": "- العمود {column} في الجدول {table} (الاستعلام \"{query}\")",
         "added": "أعمدة أضيفت إلى {table}: {columns}",
-        "ask": "أصلح لوحة التحكم."
+        "ask": "أصلح لوحة التحكم.",
+        "introChanged": "تغيّر نوع عمود تقرؤه لوحة التحكم هذه، وتغيّرت هذه النتائج:",
+        "retyped": "- تغيّر نوع العمود {column} في {table} من {from} إلى {to}",
+        "resultLine": "- الاستعلام \"{query}\": {issue}"
+      },
+      "resultChanged": "تغيّرت النتيجة",
+      "issueLine": "{query}: {issue}",
+      "issue": {
+        "failed": "فشل الاستعلام ({reason})",
+        "columnMissing": "لم يعد العمود {column} يُعاد",
+        "dtypeChanged": "تغيّر العمود {column} من {from} إلى {to}",
+        "nullsAppeared": "ظهرت قيم فارغة في {column}",
+        "sortBroken": "لم يعد {column} مرتبًا"
       }
     }
   },

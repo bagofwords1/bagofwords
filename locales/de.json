@@ -868,7 +868,9 @@
       },
       "dashboard_schema_broken": {
         "title": "„{dashboard}“ verwendet etwas, das entfernt wurde",
-        "body": "Eine Schemaänderung in {agent} hat eine Tabelle oder Spalte entfernt, die dieses Dashboard liest. Die nächste Aktualisierung schlägt fehl."
+        "body": "Eine Schemaänderung in {agent} hat eine Tabelle oder Spalte entfernt, die dieses Dashboard liest. Die nächste Aktualisierung schlägt fehl.",
+        "title_changed": "„{dashboard}“ zeigt möglicherweise andere Ergebnisse",
+        "body_changed": "Eine Spalte, die dieses Dashboard liest, hat in {agent} den Typ geändert, und das Ergebnis hat sich geändert."
       }
     },
     "checkin": {
@@ -930,7 +932,19 @@
         "tableRemoved": "- Tabelle {table} (Abfrage „{query}“)",
         "columnRemoved": "- Spalte {column} in Tabelle {table} (Abfrage „{query}“)",
         "added": "Zu {table} hinzugefügte Spalten: {columns}",
-        "ask": "Behebe das Dashboard."
+        "ask": "Behebe das Dashboard.",
+        "introChanged": "Eine Spalte, die dieses Dashboard liest, hat den Typ geändert, und diese Ergebnisse haben sich geändert:",
+        "retyped": "- Spalte {column} in {table} hat den Typ von {from} zu {to} geändert",
+        "resultLine": "- Abfrage „{query}“: {issue}"
+      },
+      "resultChanged": "Ergebnis geändert",
+      "issueLine": "{query}: {issue}",
+      "issue": {
+        "failed": "die Abfrage ist fehlgeschlagen ({reason})",
+        "columnMissing": "die Spalte {column} wird nicht mehr zurückgegeben",
+        "dtypeChanged": "die Spalte {column} hat sich von {from} zu {to} geändert",
+        "nullsAppeared": "in {column} sind leere Werte aufgetreten",
+        "sortBroken": "{column} ist nicht mehr sortiert"
       }
     }
   },

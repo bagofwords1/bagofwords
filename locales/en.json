@@ -965,7 +965,9 @@
       },
       "dashboard_schema_broken": {
         "title": "\"{dashboard}\" uses something that was removed",
-        "body": "A schema change in {agent} removed a table or column this dashboard reads. Its next refresh will fail."
+        "body": "A schema change in {agent} removed a table or column this dashboard reads. Its next refresh will fail.",
+        "title_changed": "\"{dashboard}\" may show different results",
+        "body_changed": "A column this dashboard reads changed type in {agent}, and its result changed."
       }
     },
     "checkin": {
@@ -1027,7 +1029,19 @@
         "tableRemoved": "- Table {table} (query \"{query}\")",
         "columnRemoved": "- Column {column} in table {table} (query \"{query}\")",
         "added": "Columns added to {table}: {columns}",
-        "ask": "Fix the dashboard."
+        "ask": "Fix the dashboard.",
+        "introChanged": "A column this dashboard reads changed type, and these results changed:",
+        "retyped": "- Column {column} in {table} changed type from {from} to {to}",
+        "resultLine": "- Query \"{query}\": {issue}"
+      },
+      "resultChanged": "Result changed",
+      "issueLine": "{query}: {issue}",
+      "issue": {
+        "failed": "the query failed ({reason})",
+        "columnMissing": "column {column} is no longer returned",
+        "dtypeChanged": "column {column} changed from {from} to {to}",
+        "nullsAppeared": "empty values appeared in {column}",
+        "sortBroken": "{column} is no longer sorted"
       }
     }
   },

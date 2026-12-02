@@ -868,7 +868,9 @@
       },
       "dashboard_schema_broken": {
         "title": "\"{dashboard}\" usa qualcosa che è stato rimosso",
-        "body": "Una modifica dello schema in {agent} ha rimosso una tabella o una colonna letta da questa dashboard. Il prossimo aggiornamento non riuscirà."
+        "body": "Una modifica dello schema in {agent} ha rimosso una tabella o una colonna letta da questa dashboard. Il prossimo aggiornamento non riuscirà.",
+        "title_changed": "\"{dashboard}\" potrebbe mostrare risultati diversi",
+        "body_changed": "Una colonna letta da questa dashboard ha cambiato tipo in {agent} e il suo risultato è cambiato."
       }
     },
     "checkin": {
@@ -930,7 +932,19 @@
         "tableRemoved": "- Tabella {table} (query \"{query}\")",
         "columnRemoved": "- Colonna {column} della tabella {table} (query \"{query}\")",
         "added": "Colonne aggiunte a {table}: {columns}",
-        "ask": "Correggi la dashboard."
+        "ask": "Correggi la dashboard.",
+        "introChanged": "Una colonna letta da questa dashboard ha cambiato tipo e questi risultati sono cambiati:",
+        "retyped": "- La colonna {column} di {table} è passata dal tipo {from} a {to}",
+        "resultLine": "- Query \"{query}\": {issue}"
+      },
+      "resultChanged": "Risultato cambiato",
+      "issueLine": "{query}: {issue}",
+      "issue": {
+        "failed": "la query non è riuscita ({reason})",
+        "columnMissing": "la colonna {column} non viene più restituita",
+        "dtypeChanged": "la colonna {column} è passata da {from} a {to}",
+        "nullsAppeared": "sono comparsi valori vuoti in {column}",
+        "sortBroken": "{column} non è più ordinata"
       }
     }
   },

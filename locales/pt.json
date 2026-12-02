@@ -868,7 +868,9 @@
       },
       "dashboard_schema_broken": {
         "title": "\"{dashboard}\" usa algo que foi removido",
-        "body": "Uma alteração de esquema em {agent} removeu uma tabela ou coluna que este painel lê. A próxima atualização vai falhar."
+        "body": "Uma alteração de esquema em {agent} removeu uma tabela ou coluna que este painel lê. A próxima atualização vai falhar.",
+        "title_changed": "\"{dashboard}\" pode mostrar resultados diferentes",
+        "body_changed": "Uma coluna que este painel lê mudou de tipo em {agent}, e o resultado mudou."
       }
     },
     "checkin": {
@@ -930,7 +932,19 @@
         "tableRemoved": "- Tabela {table} (consulta \"{query}\")",
         "columnRemoved": "- Coluna {column} da tabela {table} (consulta \"{query}\")",
         "added": "Colunas adicionadas a {table}: {columns}",
-        "ask": "Corrija o painel."
+        "ask": "Corrija o painel.",
+        "introChanged": "Uma coluna que este painel lê mudou de tipo, e estes resultados mudaram:",
+        "retyped": "- A coluna {column} de {table} mudou de tipo de {from} para {to}",
+        "resultLine": "- Consulta \"{query}\": {issue}"
+      },
+      "resultChanged": "Resultado alterado",
+      "issueLine": "{query}: {issue}",
+      "issue": {
+        "failed": "a consulta falhou ({reason})",
+        "columnMissing": "a coluna {column} não é mais retornada",
+        "dtypeChanged": "a coluna {column} mudou de {from} para {to}",
+        "nullsAppeared": "apareceram valores vazios em {column}",
+        "sortBroken": "{column} não está mais ordenada"
       }
     }
   },

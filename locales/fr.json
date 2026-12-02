@@ -868,7 +868,9 @@
       },
       "dashboard_schema_broken": {
         "title": "« {dashboard} » utilise un élément supprimé",
-        "body": "Un changement de schéma dans {agent} a supprimé une table ou une colonne lue par ce tableau de bord. Sa prochaine actualisation échouera."
+        "body": "Un changement de schéma dans {agent} a supprimé une table ou une colonne lue par ce tableau de bord. Sa prochaine actualisation échouera.",
+        "title_changed": "« {dashboard} » peut afficher des résultats différents",
+        "body_changed": "Une colonne lue par ce tableau de bord a changé de type dans {agent}, et son résultat a changé."
       }
     },
     "checkin": {
@@ -930,7 +932,19 @@
         "tableRemoved": "- Table {table} (requête « {query} »)",
         "columnRemoved": "- Colonne {column} de la table {table} (requête « {query} »)",
         "added": "Colonnes ajoutées à {table} : {columns}",
-        "ask": "Corrige le tableau de bord."
+        "ask": "Corrige le tableau de bord.",
+        "introChanged": "Une colonne lue par ce tableau de bord a changé de type, et ces résultats ont changé :",
+        "retyped": "- La colonne {column} de {table} est passée du type {from} à {to}",
+        "resultLine": "- Requête « {query} » : {issue}"
+      },
+      "resultChanged": "Résultat modifié",
+      "issueLine": "{query} : {issue}",
+      "issue": {
+        "failed": "la requête a échoué ({reason})",
+        "columnMissing": "la colonne {column} n'est plus renvoyée",
+        "dtypeChanged": "la colonne {column} est passée de {from} à {to}",
+        "nullsAppeared": "des valeurs vides sont apparues dans {column}",
+        "sortBroken": "{column} n'est plus triée"
       }
     }
   },

@@ -13,6 +13,10 @@ columns the diff removed are matched against the rows of the live releases.
 * Each dashboard's owner and last publisher who is not already such a manager
   gets ``dashboard_schema_broken`` about that dashboard alone.
 
+A column that changed type breaks nothing for sure: the queries that read it
+run again in the background (dashboard_type_check), and only a result whose
+shape changed is reported, the same way.
+
 A table the diff lists as removed may also have been turned off for the agent:
 queries on it are refused all the same ("not enabled for this agent"), so it
 breaks the dashboard and counts. Best-effort: nothing here can fail a sync.
@@ -36,9 +40,55 @@ logger = logging.getLogger(__name__)
 
 TABLE_REMOVED = "table_removed"
 COLUMN_REMOVED = "column_removed"
+RESULT_CHANGED = "result_changed"  # a retyped column changed the result (dashboard_type_check)
+
+STATUS_WILL_FAIL = "will_fail"
+STATUS_CHANGED = "changed"
 
 ACCESS_EDIT = "edit"
 ACCESS_VIEW = "view"
+
+
+def retyped(diff: dict | None) -> dict[str, list[dict]]:
+    """{table (lower-cased): [{"column", "from", "to"}]} of a schema diff."""
+    out: dict[str, list[dict]] = {}
+    for change in (diff or {}).get("changed") or []:
+        name = str(change.get("table") or "").lower()
+        moves = [{"column": str(t.get("col")), "from": t.get("from"), "to": t.get("to")}
+                 for t in change.get("type_changes") or [] if isinstance(t, dict) and t.get("col")]
+        if name and moves:
+            out[name] = moves
+    return out
+
+
+async def _dependent_rows(db, organization_id: str, data_source_id: str, names: set[str]) -> list:
+    """Usage rows of live releases on the agent's tables ``names`` (lower-cased):
+    (artifact id, title, owner, last publisher, step id, query title, table, columns)."""
+    return (await db.execute(
+        select(Artifact.id, Artifact.title, Artifact.owner_id, ArtifactRelease.published_by,
+               Step.id, Query.title, TableUsageEvent.table_fqn, TableUsageEvent.columns)
+        .select_from(TableUsageEvent)
+        .join(Step, Step.id == TableUsageEvent.step_id)
+        .join(Query, Query.id == Step.query_id)
+        .join(ArtifactRelease, ArtifactRelease.id == Query.artifact_release_id)
+        .join(Artifact, and_(Artifact.published_release_id == ArtifactRelease.id,
+                             Artifact.id == ArtifactRelease.artifact_id))
+        .where(
+            TableUsageEvent.org_id == str(organization_id),
+            TableUsageEvent.data_source_id == str(data_source_id),
+            TableUsageEvent.report_id.is_(None),
+            func.lower(TableUsageEvent.table_fqn).in_(sorted(names)),
+            ArtifactRelease.status == "ready",
+            ArtifactRelease.deleted_at.is_(None),
+            Artifact.deleted_at.is_(None),
+        )
+    )).all()
+
+
+def _base(aid, title, owner_id, published_by) -> dict:
+    return {"id": str(aid), "title": title, "owner_id": str(owner_id) if owner_id else None,
+            "published_by": str(published_by) if published_by else None, "link": f"/d/{aid}",
+            "status": STATUS_WILL_FAIL, "problems": [], "added": {}}
 
 
 def removals(diff: dict | None) -> tuple[set[str], dict[str, set[str]], dict[str, list[str]]]:
@@ -72,28 +122,10 @@ async def affected_dashboards(db, organization_id: str, data_source_id: str, dif
     names = tables | set(columns)
     if not names:
         return []
-    rows = (await db.execute(
-        select(Artifact.id, Artifact.title, Artifact.owner_id, ArtifactRelease.published_by,
-               Query.title, TableUsageEvent.table_fqn, TableUsageEvent.columns)
-        .select_from(TableUsageEvent)
-        .join(Step, Step.id == TableUsageEvent.step_id)
-        .join(Query, Query.id == Step.query_id)
-        .join(ArtifactRelease, ArtifactRelease.id == Query.artifact_release_id)
-        .join(Artifact, and_(Artifact.published_release_id == ArtifactRelease.id,
-                             Artifact.id == ArtifactRelease.artifact_id))
-        .where(
-            TableUsageEvent.org_id == str(organization_id),
-            TableUsageEvent.data_source_id == str(data_source_id),
-            TableUsageEvent.report_id.is_(None),
-            func.lower(TableUsageEvent.table_fqn).in_(sorted(names)),
-            ArtifactRelease.status == "ready",
-            ArtifactRelease.deleted_at.is_(None),
-            Artifact.deleted_at.is_(None),
-        )
-    )).all()
+    rows = await _dependent_rows(db, organization_id, data_source_id, names)
 
     found: dict[str, dict] = {}
-    for aid, title, owner_id, published_by, query_title, table_fqn, used in rows:
+    for aid, title, owner_id, published_by, _step_id, query_title, table_fqn, used in rows:
         table = (table_fqn or "").lower()
         problems = []
         if table in tables:
@@ -104,17 +136,39 @@ async def affected_dashboards(db, organization_id: str, data_source_id: str, dif
                 problems.append({"query": query_title, "table": table_fqn, "column": col, "kind": COLUMN_REMOVED})
         if not problems:
             continue
-        dash = found.setdefault(str(aid), {
-            "id": str(aid), "title": title, "owner_id": str(owner_id) if owner_id else None,
-            "published_by": str(published_by) if published_by else None, "link": f"/d/{aid}",
-            "problems": [], "added": {},
-        })
+        dash = found.setdefault(str(aid), _base(aid, title, owner_id, published_by))
         for p in problems:
             if p not in dash["problems"]:
                 dash["problems"].append(p)
             if added.get(table):
                 dash["added"][table_fqn] = added[table]
     return sorted(found.values(), key=lambda d: (d["title"] or "").lower())
+
+
+async def type_change_candidates(db, organization_id: str, data_source_id: str, diff: dict | None) -> list[dict]:
+    """The live dashboards with a step that reads a column the diff retyped:
+    what dashboard_type_check runs. Each: the dashboard's fields plus
+    ``step_ids``, ``queries`` {step id: query title} and ``retyped``."""
+    moves = retyped(diff)
+    if not moves:
+        return []
+    found: dict[str, dict] = {}
+    for aid, title, owner_id, published_by, step_id, query_title, table_fqn, used in await _dependent_rows(
+            db, organization_id, data_source_id, set(moves)):
+        table = (table_fqn or "").lower()
+        used_cols = {str(c).lower() for c in (used or [])}
+        hits = [dict(m, table=table_fqn) for m in moves.get(table, []) if m["column"].lower() in used_cols]
+        if not hits:
+            continue
+        dash = found.setdefault(str(aid), {**_base(aid, title, owner_id, published_by),
+                                           "step_ids": [], "queries": {}, "retyped": []})
+        if str(step_id) not in dash["step_ids"]:
+            dash["step_ids"].append(str(step_id))
+            dash["queries"][str(step_id)] = query_title
+        for h in hits:
+            if h not in dash["retyped"]:
+                dash["retyped"].append(h)
+    return list(found.values())
 
 
 async def access_level(db, artifact: Artifact, user: User) -> str | None:
@@ -138,7 +192,25 @@ async def access_level(db, artifact: Artifact, user: User) -> str | None:
 def _entry(dash: dict, level: str) -> dict:
     """What one reader's notification carries about a dashboard."""
     return {"id": dash["id"], "title": dash["title"], "link": dash["link"], "can_fix": level == ACCESS_EDIT,
-            "problems": dash["problems"], "added": dash["added"]}
+            "status": dash.get("status", STATUS_WILL_FAIL), "problems": dash["problems"], "added": dash["added"]}
+
+
+def _merge(existing: list[dict] | None, new: list[dict]) -> list[dict]:
+    """Entries already on a notification plus new ones, one per dashboard
+    (a removal and a type check of the same sync both report)."""
+    out = {d["id"]: dict(d) for d in existing or [] if isinstance(d, dict) and d.get("id")}
+    for d in new:
+        if d["id"] not in out:
+            out[d["id"]] = d
+            continue
+        cur = out[d["id"]]
+        problems = list(cur.get("problems") or [])
+        cur["problems"] = problems + [p for p in d["problems"] if p not in problems]
+        if d.get("status") == STATUS_WILL_FAIL:
+            cur["status"] = STATUS_WILL_FAIL
+        cur["added"] = {**(cur.get("added") or {}), **(d.get("added") or {})}
+        cur["can_fix"] = d.get("can_fix", cur.get("can_fix"))
+    return sorted(out.values(), key=lambda e: (e.get("title") or "").lower())
 
 
 async def visible_to(db, dashboards: list[dict], artifacts: dict, user: User) -> tuple[list[dict], int]:
@@ -157,11 +229,28 @@ async def notify_affected_dashboards(db, organization_id: str, data_source_id: s
                                      agent_name: str | None = None, connection_name: str | None = None,
                                      connection_id: str | None = None) -> list[dict]:
     """Tell the agent's managers and the dashboards' owners which published
-    dashboards the diff breaks. Runs after ``emit_schema_changed`` (whose rows
-    it completes). Returns the affected dashboards."""
+    dashboards the diff breaks, and start the background check of those that
+    read a retyped column. Runs after ``emit_schema_changed`` (whose rows it
+    completes). Returns the dashboards the removals break."""
+    names = {"agent_name": agent_name, "connection_name": connection_name, "connection_id": connection_id}
     dashboards = await affected_dashboards(db, organization_id, data_source_id, diff)
-    if not dashboards:
-        return []
+    if dashboards:
+        await deliver(db, organization_id, data_source_id, dashboards, **names)
+    candidates = await type_change_candidates(db, organization_id, data_source_id, diff)
+    if candidates:
+        from app.core.fire_and_forget import spawn
+        from app.services.dashboard_type_check import check_type_changes
+
+        spawn(check_type_changes(str(organization_id), str(data_source_id), candidates, **names))
+    return dashboards
+
+
+async def deliver(db, organization_id: str, data_source_id: str, dashboards: list[dict], *,
+                  agent_name: str | None = None, connection_name: str | None = None,
+                  connection_id: str | None = None) -> None:
+    """Put ``dashboards`` on the managers' schema_changed rows (each as that
+    manager may see them, merged with what is there) and send each
+    dashboard's owner and last publisher who is not a manager their own."""
     artifacts = {str(a.id): a for a in (await db.execute(
         select(Artifact).where(Artifact.id.in_([d["id"] for d in dashboards]))
     )).scalars().all()}
@@ -190,7 +279,11 @@ async def notify_affected_dashboards(db, organization_id: str, data_source_id: s
         if person is None:
             continue
         shown, hidden = await visible_to(db, dashboards, artifacts, person)
-        row.subject_json = {**(row.subject_json or {}), "dashboards": shown, "dashboards_hidden": hidden}
+        subject = row.subject_json or {}
+        known = {d.get("id") for d in subject.get("dashboards") or [] if isinstance(d, dict)}
+        row.subject_json = {**subject, "dashboards": _merge(subject.get("dashboards"), shown),
+                            "dashboards_hidden": int(subject.get("dashboards_hidden") or 0)
+                            + (hidden if not known else 0)}
     await db.commit()
 
     # 2. Each dashboard's owner and last publisher, about that dashboard.
@@ -207,19 +300,30 @@ async def notify_affected_dashboards(db, organization_id: str, data_source_id: s
             if level is None:
                 continue
             title = dash["title"] or "Dashboard"
+            previous = (await db.execute(select(Notification.subject_json).where(
+                Notification.organization_id == str(organization_id), Notification.user_id == uid,
+                Notification.group_key == f"dashboard_schema:{dash['id']}", Notification.deleted_at.is_(None),
+                Notification.dismissed_at.is_(None), Notification.resolved_at.is_(None),
+            ).order_by(Notification.created_at.desc()).limit(1))).scalar_one_or_none() or {}
+            entries = _merge(previous.get("dashboards"), [_entry(dash, level)])
+            # Only a changed result (no removal, nothing failing): its own wording.
+            changed_only = all(e.get("status") == STATUS_CHANGED for e in entries)
+            variant = {"title_variant": "changed", "variant": "changed"} if changed_only else {}
             await inbox_service.notify_users(
                 db, organization_id=str(organization_id), user_ids=[uid], source=SOURCE_DASHBOARD,
                 type="dashboard_schema_broken",
-                title=f'"{title}" uses something that was removed',
-                body=(f"A schema change in {agent_name or 'its agent'} removed a table or column this "
+                title=(f'"{title}" may show different results' if changed_only
+                       else f'"{title}" uses something that was removed'),
+                body=(f"A column this dashboard reads changed type in {agent_name or 'its agent'}, and its "
+                      "result changed." if changed_only else
+                      f"A schema change in {agent_name or 'its agent'} removed a table or column this "
                       "dashboard reads. Its next refresh will fail."),
                 severity="warning", link=dash["link"],
                 subject={
                     "kind": "dashboard_schema", "data_source_id": str(data_source_id),
                     "agent_name": agent_name, "connection": {"id": connection_id, "name": connection_name},
-                    "dashboards": [_entry(dash, level)], "dashboards_hidden": 0,
-                    "i18n": {"dashboard": title, "agent": agent_name or ""},
+                    "dashboards": entries, "dashboards_hidden": 0,
+                    "i18n": {"dashboard": title, "agent": agent_name or "", **variant},
                 },
                 group_key=f"dashboard_schema:{dash['id']}",
             )
-    return dashboards
