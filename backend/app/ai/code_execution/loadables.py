@@ -403,6 +403,14 @@ class LoadablesResolver:
                     f"load_entity({key!r}): failed to resolve the caller's slice: {str(e)[:200]}"
                 )
                 continue
+            from app.services.bow_source_access import code_reads_bow, entity_marker
+            if data is None and not entity_marker(entity) and code_reads_bow(entity.code):
+                result["errors"].append(
+                    f"load_entity({key!r}): this saved query reads monitoring data (run "
+                    f"history); its rows are never stored or shared. Run its code "
+                    f"(ds_clients[\"bow\"]) in this conversation instead."
+                )
+                continue
             if data is None:
                 result["errors"].append(
                     f"load_entity({key!r}): its cached data was materialized under "
@@ -413,7 +421,8 @@ class LoadablesResolver:
             result["entities"][key] = grid_to_df(data)
             if getattr(entity, "protected_read", None) and key == str(entity.id):
                 result.setdefault("protected_entities", {})[key] = result["entities"][key]
-            access = getattr(entity, "bow_source_access", None)
+            from app.services.bow_source_access import entity_marker
+            access = entity_marker(entity)
             if access:
                 from app.services.bow_source_access import protect_release, protect_report
                 if self.release is not None:

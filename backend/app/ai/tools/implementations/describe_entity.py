@@ -22,6 +22,7 @@ from app.ai.tools.schemas import (
 )
 from app.ai.tools.schemas.describe_entity import DescribeEntityInput, DescribeEntityOutput
 from app.schemas.view_schema import AxisOptions
+from app.core.entity_scope import offered_clause
 from app.models.entity import Entity
 
 
@@ -82,7 +83,7 @@ class DescribeEntityTool(Tool):
     def output_model(self) -> Type[BaseModel]:
         return DescribeEntityOutput
 
-    async def _find_entity(self, db, organization_id: str, name_or_id: str) -> Optional[Entity]:
+    async def _find_entity(self, db, organization_id: str, name_or_id: str, viewer_id: Optional[str] = None) -> Optional[Entity]:
         """Find entity by ID, title, or slug."""
         from sqlalchemy.orm import selectinload
 
@@ -93,7 +94,7 @@ class DescribeEntityTool(Tool):
             .where(
                 Entity.id == name_or_id,
                 Entity.organization_id == organization_id,
-                Entity.status == "published",
+                offered_clause(Entity, viewer_id),
                 Entity.deleted_at == None,
             )
         )
@@ -108,7 +109,7 @@ class DescribeEntityTool(Tool):
             .where(
                 Entity.slug.ilike(name_or_id),
                 Entity.organization_id == organization_id,
-                Entity.status == "published",
+                offered_clause(Entity, viewer_id),
                 Entity.deleted_at == None,
             )
         )
@@ -123,7 +124,7 @@ class DescribeEntityTool(Tool):
             .where(
                 Entity.title.ilike(name_or_id),
                 Entity.organization_id == organization_id,
-                Entity.status == "published",
+                offered_clause(Entity, viewer_id),
                 Entity.deleted_at == None,
             )
         )
@@ -143,7 +144,7 @@ class DescribeEntityTool(Tool):
                     Entity.description.ilike(like_pattern),
                 ),
                 Entity.organization_id == organization_id,
-                Entity.status == "published",
+                offered_clause(Entity, viewer_id),
                 Entity.deleted_at == None,
             )
             .limit(1)
@@ -251,7 +252,8 @@ class DescribeEntityTool(Tool):
             return
 
         # Find the entity
-        entity = await self._find_entity(db, str(organization.id), data.name_or_id)
+        _viewer = context_hub.user if context_hub else runtime_ctx.get("user")
+        entity = await self._find_entity(db, str(organization.id), data.name_or_id, getattr(_viewer, "id", None))
 
         if not entity:
             yield ToolEndEvent(

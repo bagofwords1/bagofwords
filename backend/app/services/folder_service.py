@@ -185,6 +185,11 @@ async def can_read_folder_output(db, report, user):
             return True
     if not user:
         return False
+    if report.user_id and str(report.user_id) == str(user.id):
+        # The author saw every turn of their own conversation when it ran; a
+        # later change to folder or agent access (a broken inheritance, an
+        # agent moved or deleted) never takes it away from them.
+        return True
     org = await db.get(Organization, report.organization_id)
     from app.core.permission_resolver import resolve_permissions
     rights = await resolve_permissions(db, user.id, org.id)
