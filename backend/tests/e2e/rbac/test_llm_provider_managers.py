@@ -610,6 +610,9 @@ def test_manager_cannot_switch_a_provider_into_host_identity(cast):
 @pytest.mark.e2e
 @pytest.mark.parametrize("ptype,creds,change", [
     ("bedrock", {"region": "us-east-1", "auth_mode": "iam"}, {"region": "eu-west-1"}),
+    # Assuming another role with the host's identity reaches what that role can.
+    ("bedrock", {"region": "us-east-1", "auth_mode": "iam", "role_arn": "arn:aws:iam::123456789012:role/approved"},
+     {"role_arn": "arn:aws:iam::123456789012:role/other"}),
     ("vertex", {"project_id": "approved-proj", "location": "us-central1", "auth_mode": "adc"}, {"project_id": "other-proj"}),
 ])
 def test_manager_cannot_move_other_host_identity_providers(cast, ptype, creds, change):

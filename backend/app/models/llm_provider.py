@@ -104,6 +104,9 @@ class LLMProvider(BaseSchema):
     provider_type = Column(String, nullable=False)  # 'openai', 'anthropic', etc.
     api_key = Column(Text, nullable=True)  # Nullable because it might use default from config
     api_secret = Column(Text, nullable=True)
+    # Encrypted JSON object for secrets beyond the key/secret pair (e.g. an AWS
+    # session token for temporary Bedrock keys). Never serialized to the API.
+    extra_secrets = Column(Text, nullable=True)
     additional_config = Column(JSON, nullable=True)  # For provider-specific settings
     
     organization_id = Column(String, ForeignKey('organizations.id'), nullable=False)
@@ -124,3 +127,19 @@ class LLMProvider(BaseSchema):
     def decrypt_credentials(self) -> dict:
         fernet = Fernet(settings.bow_config.encryption_key)
         return json.loads(fernet.decrypt(self.api_key.encode()).decode()), json.loads(fernet.decrypt(self.api_secret.encode()).decode())
+
+    def encrypt_extra_secrets(self, secrets: dict):
+        """Store ``secrets`` (non-empty values only) encrypted; empty clears."""
+        clean = {k: v for k, v in (secrets or {}).items() if v}
+        if not clean:
+            self.extra_secrets = None
+            return
+        fernet = Fernet(settings.bow_config.encryption_key)
+        self.extra_secrets = fernet.encrypt(json.dumps(clean).encode()).decode()
+
+    def decrypt_extra_secrets(self) -> dict:
+        if not self.extra_secrets:
+            return {}
+        fernet = Fernet(settings.bow_config.encryption_key)
+        value = json.loads(fernet.decrypt(self.extra_secrets.encode()).decode())
+        return value if isinstance(value, dict) else {}

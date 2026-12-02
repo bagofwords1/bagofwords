@@ -212,6 +212,35 @@
                                     <input v-model="selectedProvider.credentials.aws_secret_access_key" type="password" placeholder="Keep blank to use stored key"
                                         class="mt-2 border border-gray-300 dark:border-gray-600 rounded-lg px-4 py-2 w-full h-9 text-sm focus:outline-none focus:border-blue-500" />
                                 </div>
+                                <div>
+                                    <label class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">{{ $t('settings.llms.bedrockSessionTokenLabel') }}</label>
+                                    <input v-model="selectedProvider.credentials.aws_session_token" type="password" autocomplete="off" :placeholder="$t('settings.llms.bedrockSessionTokenPlaceholder')"
+                                        class="mt-2 border border-gray-300 dark:border-gray-600 rounded-lg px-4 py-2 w-full h-9 text-sm focus:outline-none focus:border-blue-500" />
+                                    <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">{{ $t('settings.llms.bedrockSessionTokenHint') }}</p>
+                                </div>
+                            </template>
+                            <template v-if="selectedProvider.credentials.auth_mode !== 'api_key'">
+                                <div class="mt-3">
+                                    <label class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">{{ $t('settings.llms.bedrockAssumeRoleTitle') }}</label>
+                                    <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">{{ $t('settings.llms.bedrockAssumeRoleHint') }}</p>
+                                </div>
+                                <div class="mt-3">
+                                    <label class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">{{ $t('settings.llms.bedrockRoleArnLabel') }}</label>
+                                    <input v-model="selectedProvider.credentials.role_arn" type="text" dir="ltr" placeholder="arn:aws:iam::123456789012:role/bedrock-role"
+                                        class="mt-2 border border-gray-300 dark:border-gray-600 rounded-lg px-4 py-2 w-full h-9 text-sm focus:outline-none focus:border-blue-500" />
+                                </div>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3" v-if="selectedProvider.credentials.role_arn">
+                                    <div>
+                                        <label class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">{{ $t('settings.llms.bedrockExternalIdLabel') }}</label>
+                                        <input v-model="selectedProvider.credentials.external_id" type="text" dir="ltr"
+                                            class="mt-2 border border-gray-300 dark:border-gray-600 rounded-lg px-4 py-2 w-full h-9 text-sm focus:outline-none focus:border-blue-500" />
+                                    </div>
+                                    <div>
+                                        <label class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">{{ $t('settings.llms.bedrockRoleSessionNameLabel') }}</label>
+                                        <input v-model="selectedProvider.credentials.role_session_name" type="text" dir="ltr" placeholder="bow-llm"
+                                            class="mt-2 border border-gray-300 dark:border-gray-600 rounded-lg px-4 py-2 w-full h-9 text-sm focus:outline-none focus:border-blue-500" />
+                                    </div>
+                                </div>
                             </template>
                         </template>
                         <div class="" v-if="selectedProvider?.provider_type === 'openai' || selectedProvider?.type === 'openai'">
@@ -585,6 +614,35 @@
                                         <label class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">AWS Secret Access Key <span class="text-red-500">*</span></label>
                                         <input v-model="providerForm.credentials.aws_secret_access_key" type="password" placeholder="Enter secret access key"
                                             class="border border-gray-300 dark:border-gray-600 rounded-lg px-4 py-2 w-full h-9 text-sm focus:outline-none focus:border-blue-500" />
+                                    </div>
+                                    <div>
+                                        <label class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">{{ $t('settings.llms.bedrockSessionTokenLabel') }}</label>
+                                        <input v-model="providerForm.credentials.aws_session_token" type="password" autocomplete="off" :placeholder="$t('settings.llms.bedrockSessionTokenPlaceholder')"
+                                            class="border border-gray-300 dark:border-gray-600 rounded-lg px-4 py-2 w-full h-9 text-sm focus:outline-none focus:border-blue-500" />
+                                        <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">{{ $t('settings.llms.bedrockSessionTokenHint') }}</p>
+                                    </div>
+                                </template>
+                                <template v-if="providerForm.credentials.auth_mode !== 'api_key'">
+                                    <div class="mt-3">
+                                        <label class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">{{ $t('settings.llms.bedrockAssumeRoleTitle') }}</label>
+                                        <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">{{ $t('settings.llms.bedrockAssumeRoleHint') }}</p>
+                                    </div>
+                                    <div class="mt-3">
+                                        <label class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">{{ $t('settings.llms.bedrockRoleArnLabel') }}</label>
+                                        <input v-model="providerForm.credentials.role_arn" type="text" dir="ltr" placeholder="arn:aws:iam::123456789012:role/bedrock-role"
+                                            class="border border-gray-300 dark:border-gray-600 rounded-lg px-4 py-2 w-full h-9 text-sm focus:outline-none focus:border-blue-500" />
+                                    </div>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3" v-if="providerForm.credentials.role_arn">
+                                        <div>
+                                            <label class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">{{ $t('settings.llms.bedrockExternalIdLabel') }}</label>
+                                            <input v-model="providerForm.credentials.external_id" type="text" dir="ltr"
+                                                class="border border-gray-300 dark:border-gray-600 rounded-lg px-4 py-2 w-full h-9 text-sm focus:outline-none focus:border-blue-500" />
+                                        </div>
+                                        <div>
+                                            <label class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">{{ $t('settings.llms.bedrockRoleSessionNameLabel') }}</label>
+                                            <input v-model="providerForm.credentials.role_session_name" type="text" dir="ltr" placeholder="bow-llm"
+                                                class="border border-gray-300 dark:border-gray-600 rounded-lg px-4 py-2 w-full h-9 text-sm focus:outline-none focus:border-blue-500" />
+                                        </div>
                                     </div>
                                 </template>
                             </template>
@@ -1330,6 +1388,12 @@ watch(providerModalOpen, (newValue) => {
                 const cfg = selectedProvider.value.additional_config || {};
                 if (cfg.region) (selectedProvider.value.credentials as any).region = cfg.region;
                 (selectedProvider.value.credentials as any).auth_mode = cfg.auth_mode || 'iam';
+                // Role settings are configuration and shown as saved; the session
+                // token is a secret, so blank means "keep the stored token".
+                (selectedProvider.value.credentials as any).role_arn = cfg.role_arn || '';
+                (selectedProvider.value.credentials as any).external_id = cfg.external_id || '';
+                (selectedProvider.value.credentials as any).role_session_name = cfg.role_session_name || '';
+                (selectedProvider.value.credentials as any).aws_session_token = null;
                 if (cfg.auth_mode === 'access_keys') {
                     (selectedProvider.value.credentials as any).aws_access_key_id = null;
                     (selectedProvider.value.credentials as any).aws_secret_access_key = null;
@@ -1402,6 +1466,12 @@ watch(() => props.editProviderId, (newId) => {
                 const cfg = selectedProvider.value.additional_config || {};
                 if (cfg.region) (selectedProvider.value.credentials as any).region = cfg.region;
                 (selectedProvider.value.credentials as any).auth_mode = cfg.auth_mode || 'iam';
+                // Role settings are configuration and shown as saved; the session
+                // token is a secret, so blank means "keep the stored token".
+                (selectedProvider.value.credentials as any).role_arn = cfg.role_arn || '';
+                (selectedProvider.value.credentials as any).external_id = cfg.external_id || '';
+                (selectedProvider.value.credentials as any).role_session_name = cfg.role_session_name || '';
+                (selectedProvider.value.credentials as any).aws_session_token = null;
                 if (cfg.auth_mode === 'access_keys') {
                     (selectedProvider.value.credentials as any).aws_access_key_id = null;
                     (selectedProvider.value.credentials as any).aws_secret_access_key = null;
