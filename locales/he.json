@@ -993,14 +993,27 @@
       "columnRemoved": "{query}: העמודה {column} בטבלה {table} הוסרה",
       "fixError": "לא ניתן לפתוח את הדשבורד לעריכה",
       "prompt": {
-        "intro": "שינוי בסכימה הסיר טבלאות או עמודות שהדשבורד הזה קורא:",
-        "tableRemoved": "- הטבלה {table} (שאילתה \"{query}\")",
-        "columnRemoved": "- העמודה {column} בטבלה {table} (שאילתה \"{query}\")",
-        "added": "עמודות שנוספו ל-{table}: {columns}",
-        "ask": "תקן את הדשבורד.",
-        "introChanged": "עמודה שהדשבורד הזה קורא שינתה טיפוס, והתוצאות האלה השתנו:",
+        "introOne": "בדשבורד \"{dashboard}\" שאילתה אחת מפסיקה לעבוד, בגלל שינוי סכימה{where}.",
+        "introMany": "בדשבורד \"{dashboard}\" {n} שאילתות מפסיקות לעבוד, בגלל שינוי סכימה{where}.",
+        "inAgent": "ב-{agent}",
+        "detectedAt": "שזוהה ב-{when}",
+        "removedHeading": "מה הוסר:",
+        "tableRemoved": "- הטבלה {table} (שאילתה \"{query}\").",
+        "tableRemovedCols": "- הטבלה {table}. השאילתה \"{query}\" השתמשה בעמודות {columns}.",
+        "columnRemoved": "- העמודה {column} בטבלה {table} (שאילתה \"{query}\").",
+        "addedHeading": "מה נוסף באותו שינוי:",
+        "addedTables": "- טבלאות חדשות: {tables}",
+        "added": "- עמודות שנוספו ל-{table}: {columns}",
+        "nothingAdded": "מה נוסף באותו שינוי: לא נוספו טבלאות או עמודות.",
+        "introChanged": "בדשבורד \"{dashboard}\" עמודה שהוא קורא שינתה טיפוס{where}, והתוצאות האלה השתנו:",
         "retyped": "- העמודה {column} בטבלה {table} שינתה טיפוס מ-{from} ל-{to}",
-        "resultLine": "- שאילתה \"{query}\": {issue}"
+        "resultLine": "- שאילתה \"{query}\": {issue}",
+        "please": "בבקשה:",
+        "stepReplace": "#. בדוק אם הטבלה או העמודה עברו שם או מקום. אם יש מחליפה מתאימה, השתמש בה.",
+        "stepRetype": "#. התאם את השאילתה כך שהתוצאה תהיה כמו קודם, למשל המר את העמודה בחזרה לטיפוס הקודם.",
+        "stepColumns": "#. שמור על אותן עמודות בתוצאה, כדי שהגרפים ימשיכו לעבוד.",
+        "stepAsk": "#. אם אין תיקון ברור, אל תנחש: הסבר לי מה חסר ושאל איך להמשיך.",
+        "stepDraft": "#. הכן טיוטה. אל תפרסם."
       },
       "resultChanged": "התוצאה השתנתה",
       "issueLine": "{query}: {issue}",
@@ -1010,7 +1023,11 @@
         "dtypeChanged": "העמודה {column} השתנתה מ-{from} ל-{to}",
         "nullsAppeared": "הופיעו ערכים ריקים ב-{column}",
         "sortBroken": "{column} כבר לא ממוינת"
-      }
+      },
+      "usedColumns": "עמודות שהשתמשה בהן: {columns}",
+      "addedTables": "נוספו באותו שינוי: הטבלאות {tables}",
+      "addedColumns": "נוספו באותו שינוי: העמודות {columns} בטבלה {table}",
+      "nothingAdded": "באותו שינוי לא נוסף דבר"
     }
   },
   "reviewFeed": {

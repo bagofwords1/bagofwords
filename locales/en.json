@@ -1025,14 +1025,27 @@
       "columnRemoved": "{query}: column {column} in {table} was removed",
       "fixError": "Couldn't open the dashboard for editing",
       "prompt": {
-        "intro": "A schema change removed tables or columns this dashboard reads:",
-        "tableRemoved": "- Table {table} (query \"{query}\")",
-        "columnRemoved": "- Column {column} in table {table} (query \"{query}\")",
-        "added": "Columns added to {table}: {columns}",
-        "ask": "Fix the dashboard.",
-        "introChanged": "A column this dashboard reads changed type, and these results changed:",
+        "introOne": "In dashboard \"{dashboard}\", one query stops working because of a schema change{where}.",
+        "introMany": "In dashboard \"{dashboard}\", {n} queries stop working because of a schema change{where}.",
+        "inAgent": "in {agent}",
+        "detectedAt": "detected on {when}",
+        "removedHeading": "What was removed:",
+        "tableRemoved": "- Table {table} (query \"{query}\").",
+        "tableRemovedCols": "- Table {table}. Query \"{query}\" used its columns {columns}.",
+        "columnRemoved": "- Column {column} in table {table} (query \"{query}\").",
+        "addedHeading": "Added in the same change:",
+        "addedTables": "- New tables: {tables}",
+        "added": "- Columns added to {table}: {columns}",
+        "nothingAdded": "Added in the same change: no tables or columns.",
+        "introChanged": "In dashboard \"{dashboard}\", a column it reads changed type{where}, and these results changed:",
         "retyped": "- Column {column} in {table} changed type from {from} to {to}",
-        "resultLine": "- Query \"{query}\": {issue}"
+        "resultLine": "- Query \"{query}\": {issue}",
+        "please": "Please:",
+        "stepReplace": "#. Check whether the table or column was renamed or moved. If a matching replacement exists, use it.",
+        "stepRetype": "#. Adjust the query so the result is as before, for example by converting the column back to its previous type.",
+        "stepColumns": "#. Keep the same output columns, so the charts keep working.",
+        "stepAsk": "#. If there is no clear fix, don't guess: explain what is missing and ask me how to continue.",
+        "stepDraft": "#. Prepare a draft. Don't publish."
       },
       "resultChanged": "Result changed",
       "issueLine": "{query}: {issue}",
@@ -1042,7 +1055,11 @@
         "dtypeChanged": "column {column} changed from {from} to {to}",
         "nullsAppeared": "empty values appeared in {column}",
         "sortBroken": "{column} is no longer sorted"
-      }
+      },
+      "usedColumns": "Columns it read: {columns}",
+      "addedTables": "Added in the same change: tables {tables}",
+      "addedColumns": "Added in the same change: columns {columns} in {table}",
+      "nothingAdded": "Nothing was added in the same change"
     }
   },
   "reviewFeed": {

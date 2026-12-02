@@ -928,14 +928,27 @@
       "columnRemoved": "{query} : la colonne {column} de {table} a été supprimée",
       "fixError": "Impossible d'ouvrir le tableau de bord en modification",
       "prompt": {
-        "intro": "Un changement de schéma a supprimé des tables ou des colonnes lues par ce tableau de bord :",
-        "tableRemoved": "- Table {table} (requête « {query} »)",
-        "columnRemoved": "- Colonne {column} de la table {table} (requête « {query} »)",
-        "added": "Colonnes ajoutées à {table} : {columns}",
-        "ask": "Corrige le tableau de bord.",
-        "introChanged": "Une colonne lue par ce tableau de bord a changé de type, et ces résultats ont changé :",
+        "introOne": "Dans le dashboard « {dashboard} », une requête ne fonctionne plus à cause d'un changement de schéma{where}.",
+        "introMany": "Dans le dashboard « {dashboard} », {n} requêtes ne fonctionnent plus à cause d'un changement de schéma{where}.",
+        "inAgent": "dans {agent}",
+        "detectedAt": "détecté le {when}",
+        "removedHeading": "Ce qui a été supprimé :",
+        "tableRemoved": "- Table {table} (requête « {query} »).",
+        "tableRemovedCols": "- Table {table}. La requête « {query} » utilisait ses colonnes {columns}.",
+        "columnRemoved": "- Colonne {column} de la table {table} (requête « {query} »).",
+        "addedHeading": "Ajouté par le même changement :",
+        "addedTables": "- Nouvelles tables : {tables}",
+        "added": "- Colonnes ajoutées à {table} : {columns}",
+        "nothingAdded": "Ajouté par le même changement : aucune table ni colonne.",
+        "introChanged": "Dans le dashboard « {dashboard} », une colonne qu'il lit a changé de type{where}, et ces résultats ont changé :",
         "retyped": "- La colonne {column} de {table} est passée du type {from} à {to}",
-        "resultLine": "- Requête « {query} » : {issue}"
+        "resultLine": "- Requête « {query} » : {issue}",
+        "please": "Merci de :",
+        "stepReplace": "#. Vérifier si la table ou la colonne a été renommée ou déplacée. S'il existe un remplacement adapté, l'utiliser.",
+        "stepRetype": "#. Ajuster la requête pour que le résultat soit comme avant, par exemple en reconvertissant la colonne dans son type précédent.",
+        "stepColumns": "#. Garder les mêmes colonnes en sortie, pour que les graphiques continuent de fonctionner.",
+        "stepAsk": "#. S'il n'y a pas de correction claire, ne pas deviner : m'expliquer ce qui manque et me demander comment continuer.",
+        "stepDraft": "#. Préparer un brouillon. Ne pas publier."
       },
       "resultChanged": "Résultat modifié",
       "issueLine": "{query} : {issue}",
@@ -945,7 +958,11 @@
         "dtypeChanged": "la colonne {column} est passée de {from} à {to}",
         "nullsAppeared": "des valeurs vides sont apparues dans {column}",
         "sortBroken": "{column} n'est plus triée"
-      }
+      },
+      "usedColumns": "Colonnes lues : {columns}",
+      "addedTables": "Ajouté par le même changement : tables {tables}",
+      "addedColumns": "Ajouté par le même changement : colonnes {columns} dans {table}",
+      "nothingAdded": "Rien n'a été ajouté par le même changement"
     }
   },
   "reviewFeed": {

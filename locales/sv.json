@@ -928,14 +928,27 @@
       "columnRemoved": "{query}: kolumnen {column} i {table} har tagits bort",
       "fixError": "Det gick inte att öppna instrumentpanelen för redigering",
       "prompt": {
-        "intro": "En schemaändring tog bort tabeller eller kolumner som den här instrumentpanelen läser:",
-        "tableRemoved": "- Tabellen {table} (fråga \"{query}\")",
-        "columnRemoved": "- Kolumnen {column} i tabellen {table} (fråga \"{query}\")",
-        "added": "Kolumner som lagts till i {table}: {columns}",
-        "ask": "Åtgärda instrumentpanelen.",
-        "introChanged": "En kolumn som den här instrumentpanelen läser bytte typ, och de här resultaten ändrades:",
+        "introOne": "I dashboarden \"{dashboard}\" slutar en fråga att fungera på grund av en schemaändring{where}.",
+        "introMany": "I dashboarden \"{dashboard}\" slutar {n} frågor att fungera på grund av en schemaändring{where}.",
+        "inAgent": "i {agent}",
+        "detectedAt": "upptäckt {when}",
+        "removedHeading": "Vad som togs bort:",
+        "tableRemoved": "- Tabellen {table} (frågan \"{query}\").",
+        "tableRemovedCols": "- Tabellen {table}. Frågan \"{query}\" använde dess kolumner {columns}.",
+        "columnRemoved": "- Kolumnen {column} i tabellen {table} (frågan \"{query}\").",
+        "addedHeading": "Tillagt i samma ändring:",
+        "addedTables": "- Nya tabeller: {tables}",
+        "added": "- Kolumner tillagda i {table}: {columns}",
+        "nothingAdded": "Tillagt i samma ändring: inga tabeller eller kolumner.",
+        "introChanged": "I dashboarden \"{dashboard}\" bytte en kolumn den läser typ{where}, och dessa resultat ändrades:",
         "retyped": "- Kolumnen {column} i {table} bytte typ från {from} till {to}",
-        "resultLine": "- Fråga \"{query}\": {issue}"
+        "resultLine": "- Frågan \"{query}\": {issue}",
+        "please": "Gör så här:",
+        "stepReplace": "#. Kontrollera om tabellen eller kolumnen har bytt namn eller plats. Finns en passande ersättare, använd den.",
+        "stepRetype": "#. Justera frågan så att resultatet blir som förut, till exempel genom att konvertera kolumnen tillbaka till sin tidigare typ.",
+        "stepColumns": "#. Behåll samma kolumner i resultatet, så att diagrammen fortsätter fungera.",
+        "stepAsk": "#. Om det inte finns någon tydlig lösning, gissa inte: förklara vad som saknas och fråga mig hur jag vill gå vidare.",
+        "stepDraft": "#. Förbered ett utkast. Publicera inte."
       },
       "resultChanged": "Resultatet ändrades",
       "issueLine": "{query}: {issue}",
@@ -945,7 +958,11 @@
         "dtypeChanged": "kolumnen {column} ändrades från {from} till {to}",
         "nullsAppeared": "tomma värden dök upp i {column}",
         "sortBroken": "{column} är inte längre sorterad"
-      }
+      },
+      "usedColumns": "Kolumner den läste: {columns}",
+      "addedTables": "Tillagt i samma ändring: tabellerna {tables}",
+      "addedColumns": "Tillagt i samma ändring: kolumnerna {columns} i {table}",
+      "nothingAdded": "Inget lades till i samma ändring"
     }
   },
   "reviewFeed": {

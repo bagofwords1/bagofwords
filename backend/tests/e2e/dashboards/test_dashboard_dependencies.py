@@ -16,12 +16,12 @@ from tests.e2e.dashboards.dashboard_setup import as_
 from tests.e2e.dashboards.test_dashboard_usage import _dashboard_reading, _publish, spawned  # noqa: F401
 
 
-def _diff(*, removed_tables=(), removed_cols=None, added_cols=None):
+def _diff(*, removed_tables=(), removed_cols=None, added_cols=None, added_tables=(), new_inactive_tables=()):
     changed = [{"table": table, "removed_cols": list(cols), "type_changes": [],
                 "added_cols": [{"name": c, "type": "INTEGER"} for c in (added_cols or {}).get(table, [])]}
                for table, cols in (removed_cols or {}).items()]
-    return {"added_tables": [], "removed_tables": list(removed_tables), "changed": changed,
-            "new_inactive_tables": [], "total": len(removed_tables) + len(changed),
+    return {"added_tables": list(added_tables), "removed_tables": list(removed_tables), "changed": changed,
+            "new_inactive_tables": list(new_inactive_tables), "total": len(removed_tables) + len(changed),
             "counts": {"added": 0, "removed": len(removed_tables), "modified": len(changed)}, "truncated": False}
 
 
@@ -64,7 +64,8 @@ def test_a_removed_column_names_the_dashboard_and_its_query(corpus, corpus_rows,
     (dash,) = affected
     assert dash["id"] == aid
     assert dash["problems"] == [{"query": dash["problems"][0]["query"], "table": table["name"].lower(),
-                                 "column": cols[0], "kind": "column_removed"}]
+                                 "column": cols[0], "kind": "column_removed",
+                                 "columns": sorted([cols[0], cols[1]])}]
     assert dash["added"] == {table["name"].lower(): [cols[0] + "_v2"]}
 
     owner = corpus.cast.id("owner")
@@ -90,9 +91,16 @@ def test_a_removed_table_names_the_dashboard(corpus, corpus_rows, test_client, s
     aid, dsid, table, _ = _dashboard_reading(corpus_rows, corpus, "COUNT(*) AS n")
     _publish(test_client, corpus, spawned, aid)
 
-    affected, _ = _schema_change(corpus, dsid, _diff(removed_tables=[table["name"]]))
+    affected, notes = _schema_change(corpus, dsid, _diff(removed_tables=[table["name"]],
+                                                         added_tables=["sales_v2"],
+                                                         new_inactive_tables=[table["name"] + "_renamed"]))
 
     assert [(d["id"], [p["kind"] for p in d["problems"]]) for d in affected] == [(aid, ["table_removed"])]
+    # What the Fix request is built from: the tables the same change added
+    # (a renamed table comes back inactive), the agent, when it was seen.
+    (entry,) = [d for n in notes for d in n[4].get("dashboards") or [] if d["id"] == aid][:1]
+    assert entry["added_tables"] == ["sales_v2", table["name"] + "_renamed"]
+    assert entry["agent"] == "חנות מוזיקה" and entry["detected_at"]
 
 
 @pytest.mark.e2e

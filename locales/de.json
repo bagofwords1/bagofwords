@@ -928,14 +928,27 @@
       "columnRemoved": "{query}: Spalte {column} in {table} wurde entfernt",
       "fixError": "Das Dashboard konnte nicht zur Bearbeitung geöffnet werden",
       "prompt": {
-        "intro": "Eine Schemaänderung hat Tabellen oder Spalten entfernt, die dieses Dashboard liest:",
-        "tableRemoved": "- Tabelle {table} (Abfrage „{query}“)",
-        "columnRemoved": "- Spalte {column} in Tabelle {table} (Abfrage „{query}“)",
-        "added": "Zu {table} hinzugefügte Spalten: {columns}",
-        "ask": "Behebe das Dashboard.",
-        "introChanged": "Eine Spalte, die dieses Dashboard liest, hat den Typ geändert, und diese Ergebnisse haben sich geändert:",
-        "retyped": "- Spalte {column} in {table} hat den Typ von {from} zu {to} geändert",
-        "resultLine": "- Abfrage „{query}“: {issue}"
+        "introOne": "Im Dashboard „{dashboard}\" funktioniert eine Abfrage nicht mehr, wegen einer Schemaänderung{where}.",
+        "introMany": "Im Dashboard „{dashboard}\" funktionieren {n} Abfragen nicht mehr, wegen einer Schemaänderung{where}.",
+        "inAgent": "in {agent}",
+        "detectedAt": "erkannt am {when}",
+        "removedHeading": "Was entfernt wurde:",
+        "tableRemoved": "- Tabelle {table} (Abfrage „{query}\").",
+        "tableRemovedCols": "- Tabelle {table}. Die Abfrage „{query}\" nutzte ihre Spalten {columns}.",
+        "columnRemoved": "- Spalte {column} in Tabelle {table} (Abfrage „{query}\").",
+        "addedHeading": "In derselben Änderung hinzugefügt:",
+        "addedTables": "- Neue Tabellen: {tables}",
+        "added": "- Zu {table} hinzugefügte Spalten: {columns}",
+        "nothingAdded": "In derselben Änderung hinzugefügt: keine Tabellen oder Spalten.",
+        "introChanged": "Im Dashboard „{dashboard}\" hat eine gelesene Spalte ihren Typ geändert{where}, und diese Ergebnisse haben sich geändert:",
+        "retyped": "- Spalte {column} in {table} änderte den Typ von {from} zu {to}",
+        "resultLine": "- Abfrage „{query}\": {issue}",
+        "please": "Bitte:",
+        "stepReplace": "#. Prüfe, ob die Tabelle oder Spalte umbenannt oder verschoben wurde. Gibt es einen passenden Ersatz, verwende ihn.",
+        "stepRetype": "#. Passe die Abfrage so an, dass das Ergebnis wie vorher ist, zum Beispiel durch Umwandeln der Spalte in ihren vorherigen Typ.",
+        "stepColumns": "#. Behalte dieselben Ergebnisspalten bei, damit die Diagramme weiter funktionieren.",
+        "stepAsk": "#. Wenn es keine klare Lösung gibt, rate nicht: erkläre, was fehlt, und frag mich, wie es weitergehen soll.",
+        "stepDraft": "#. Erstelle einen Entwurf. Nicht veröffentlichen."
       },
       "resultChanged": "Ergebnis geändert",
       "issueLine": "{query}: {issue}",
@@ -945,7 +958,11 @@
         "dtypeChanged": "die Spalte {column} hat sich von {from} zu {to} geändert",
         "nullsAppeared": "in {column} sind leere Werte aufgetreten",
         "sortBroken": "{column} ist nicht mehr sortiert"
-      }
+      },
+      "usedColumns": "Gelesene Spalten: {columns}",
+      "addedTables": "In derselben Änderung hinzugefügt: Tabellen {tables}",
+      "addedColumns": "In derselben Änderung hinzugefügt: Spalten {columns} in {table}",
+      "nothingAdded": "In derselben Änderung wurde nichts hinzugefügt"
     }
   },
   "reviewFeed": {

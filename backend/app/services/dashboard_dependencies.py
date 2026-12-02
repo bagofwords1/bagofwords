@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import logging
 from collections import defaultdict
+from datetime import datetime, timezone
 
 from sqlalchemy import and_, func, select
 
@@ -106,7 +107,15 @@ async def _dependent_rows(db, organization_id: str, data_source_id: str, names: 
 def _base(aid, title, owner_id, published_by) -> dict:
     return {"id": str(aid), "title": title, "owner_id": str(owner_id) if owner_id else None,
             "published_by": str(published_by) if published_by else None, "link": f"/d/{aid}",
-            "status": STATUS_WILL_FAIL, "problems": [], "added": {}}
+            "status": STATUS_WILL_FAIL, "problems": [], "added": {}, "added_tables": []}
+
+
+def added_tables(diff: dict | None) -> list[str]:
+    """Tables the same change added, turned on for the agent or not (a renamed
+    table comes back as a new, inactive one): rename hints for the Fix request."""
+    diff = diff or {}
+    names = [str(t) for t in (diff.get("added_tables") or []) + (diff.get("new_inactive_tables") or []) if t]
+    return list(dict.fromkeys(names))
 
 
 def removals(diff: dict | None) -> tuple[set[str], dict[str, set[str]], dict[str, list[str]]]:
@@ -134,7 +143,11 @@ async def affected_dashboards(db, organization_id: str, data_source_id: str, dif
     removed, each with what broke in which query:
 
     ``{"id", "title", "owner_id", "published_by", "link",
-       "problems": [{"query", "table", "column", "kind"}], "added": {table: [col]}}``
+       "problems": [{"query", "table", "column", "kind", "columns"}],
+       "added": {table: [col]}, "added_tables": [table]}``
+
+    ``columns`` are the columns of that table the query read at Publish: what
+    a replacement must still provide.
     """
     tables, columns, added = removals(diff)
     names = tables | set(columns)
@@ -142,19 +155,23 @@ async def affected_dashboards(db, organization_id: str, data_source_id: str, dif
         return []
     rows = await _dependent_rows(db, organization_id, data_source_id, names)
 
+    new_tables = added_tables(diff)
     found: dict[str, dict] = {}
     for aid, title, owner_id, published_by, _step_id, query_title, table_fqn, used in rows:
         table = (table_fqn or "").lower()
+        used_cols = sorted({str(c) for c in (used or [])})
         problems = []
         if table in tables:
-            problems.append({"query": query_title, "table": table_fqn, "column": None, "kind": TABLE_REMOVED})
+            problems.append({"query": query_title, "table": table_fqn, "column": None, "kind": TABLE_REMOVED,
+                             "columns": used_cols})
         else:
-            used_cols = {str(c) for c in (used or [])}
-            for col in sorted(c for c in used_cols if c.lower() in columns.get(table, set())):
-                problems.append({"query": query_title, "table": table_fqn, "column": col, "kind": COLUMN_REMOVED})
+            for col in (c for c in used_cols if c.lower() in columns.get(table, set())):
+                problems.append({"query": query_title, "table": table_fqn, "column": col, "kind": COLUMN_REMOVED,
+                                 "columns": used_cols})
         if not problems:
             continue
-        dash = found.setdefault(str(aid), _base(aid, title, owner_id, published_by))
+        dash = found.setdefault(str(aid), {**_base(aid, title, owner_id, published_by),
+                                           "added_tables": new_tables})
         for p in problems:
             if p not in dash["problems"]:
                 dash["problems"].append(p)
@@ -210,7 +227,9 @@ async def access_level(db, artifact: Artifact, user: User) -> str | None:
 def _entry(dash: dict, level: str) -> dict:
     """What one reader's notification carries about a dashboard."""
     return {"id": dash["id"], "title": dash["title"], "link": dash["link"], "can_fix": level == ACCESS_EDIT,
-            "status": dash.get("status", STATUS_WILL_FAIL), "problems": dash["problems"], "added": dash["added"]}
+            "status": dash.get("status", STATUS_WILL_FAIL), "problems": dash["problems"], "added": dash["added"],
+            "added_tables": dash.get("added_tables") or [], "agent": dash.get("agent"),
+            "detected_at": dash.get("detected_at")}
 
 
 def _merge(existing: list[dict] | None, new: list[dict]) -> list[dict]:
@@ -227,6 +246,8 @@ def _merge(existing: list[dict] | None, new: list[dict]) -> list[dict]:
         if d.get("status") == STATUS_WILL_FAIL:
             cur["status"] = STATUS_WILL_FAIL
         cur["added"] = {**(cur.get("added") or {}), **(d.get("added") or {})}
+        cur["added_tables"] = list(dict.fromkeys((cur.get("added_tables") or []) + (d.get("added_tables") or [])))
+        cur["detected_at"] = d.get("detected_at") or cur.get("detected_at")
         cur["can_fix"] = d.get("can_fix", cur.get("can_fix"))
     return sorted(out.values(), key=lambda e: (e.get("title") or "").lower())
 
@@ -269,6 +290,11 @@ async def deliver(db, organization_id: str, data_source_id: str, dashboards: lis
     """Put ``dashboards`` on the managers' schema_changed rows (each as that
     manager may see them, merged with what is there) and send each
     dashboard's owner and last publisher who is not a manager their own."""
+    # What the Fix request names: the agent, and when the change was seen.
+    now = datetime.now(timezone.utc).isoformat()
+    for dash in dashboards:
+        dash.setdefault("agent", agent_name)
+        dash.setdefault("detected_at", now)
     artifacts = {str(a.id): a for a in (await db.execute(
         select(Artifact).where(Artifact.id.in_([d["id"] for d in dashboards]))
     )).scalars().all()}

@@ -183,6 +183,7 @@
                   v-if="n.subject?.dashboards?.length || n.subject?.dashboards_hidden"
                   :dashboards="n.subject.dashboards || []"
                   :hidden="n.subject.dashboards_hidden || 0"
+                  :show-added="!n.subject?.diff"
                   @navigate="isOpen = false; markRead(n.id, true)"
                 />
                 <p v-if="n.subject?.reliability_check?.started_at" class="text-2xs text-gray-500 dark:text-gray-400 flex items-start gap-1">

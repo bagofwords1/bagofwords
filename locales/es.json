@@ -993,14 +993,27 @@
       "columnRemoved": "{query}: se eliminó la columna {column} de {table}",
       "fixError": "No se pudo abrir el panel para editarlo",
       "prompt": {
-        "intro": "Un cambio de esquema eliminó tablas o columnas que lee este panel:",
-        "tableRemoved": "- Tabla {table} (consulta \"{query}\")",
-        "columnRemoved": "- Columna {column} de la tabla {table} (consulta \"{query}\")",
-        "added": "Columnas añadidas a {table}: {columns}",
-        "ask": "Corrige el panel.",
-        "introChanged": "Una columna que lee este panel cambió de tipo y estos resultados cambiaron:",
+        "introOne": "En el dashboard \"{dashboard}\", una consulta deja de funcionar por un cambio de esquema{where}.",
+        "introMany": "En el dashboard \"{dashboard}\", {n} consultas dejan de funcionar por un cambio de esquema{where}.",
+        "inAgent": "en {agent}",
+        "detectedAt": "detectado el {when}",
+        "removedHeading": "Qué se eliminó:",
+        "tableRemoved": "- Tabla {table} (consulta \"{query}\").",
+        "tableRemovedCols": "- Tabla {table}. La consulta \"{query}\" usaba sus columnas {columns}.",
+        "columnRemoved": "- Columna {column} de la tabla {table} (consulta \"{query}\").",
+        "addedHeading": "Qué se añadió en el mismo cambio:",
+        "addedTables": "- Tablas nuevas: {tables}",
+        "added": "- Columnas añadidas a {table}: {columns}",
+        "nothingAdded": "Qué se añadió en el mismo cambio: ninguna tabla ni columna.",
+        "introChanged": "En el dashboard \"{dashboard}\", una columna que lee cambió de tipo{where}, y estos resultados cambiaron:",
         "retyped": "- La columna {column} de {table} cambió de tipo de {from} a {to}",
-        "resultLine": "- Consulta \"{query}\": {issue}"
+        "resultLine": "- Consulta \"{query}\": {issue}",
+        "please": "Por favor:",
+        "stepReplace": "#. Comprueba si la tabla o la columna cambió de nombre o de lugar. Si hay un reemplazo adecuado, úsalo.",
+        "stepRetype": "#. Ajusta la consulta para que el resultado sea como antes, por ejemplo convirtiendo la columna a su tipo anterior.",
+        "stepColumns": "#. Mantén las mismas columnas en el resultado, para que los gráficos sigan funcionando.",
+        "stepAsk": "#. Si no hay un arreglo claro, no adivines: explícame qué falta y pregúntame cómo seguir.",
+        "stepDraft": "#. Prepara un borrador. No lo publiques."
       },
       "resultChanged": "Resultado cambiado",
       "issueLine": "{query}: {issue}",
@@ -1010,7 +1023,11 @@
         "dtypeChanged": "la columna {column} cambió de {from} a {to}",
         "nullsAppeared": "aparecieron valores vacíos en {column}",
         "sortBroken": "{column} ya no está ordenada"
-      }
+      },
+      "usedColumns": "Columnas que leía: {columns}",
+      "addedTables": "Añadido en el mismo cambio: tablas {tables}",
+      "addedColumns": "Añadido en el mismo cambio: columnas {columns} en {table}",
+      "nothingAdded": "No se añadió nada en el mismo cambio"
     }
   },
   "reviewFeed": {

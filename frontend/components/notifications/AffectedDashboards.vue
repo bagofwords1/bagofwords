@@ -16,6 +16,14 @@
         <span v-for="(line, i) in problemLines(d)" :key="i" class="text-2xs text-gray-500 dark:text-gray-400">
           {{ line }}
         </span>
+        <span
+          v-for="(line, i) in showAdded ? addedLines(d) : []"
+          :key="'a' + i"
+          class="text-2xs text-gray-500 dark:text-gray-400"
+          data-testid="affected-dashboard-added"
+        >
+          {{ line }}
+        </span>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
         <span
@@ -58,16 +66,23 @@
 // result's shape and which retyped columns the query reads.
 interface Issue { kind: string; column?: string; from?: string; to?: string; reason?: string }
 interface Retyped { table: string; column: string; from?: string; to?: string }
-interface Problem { query?: string | null; table?: string; column?: string | null; kind: string; issues?: Issue[]; retyped?: Retyped[] }
+interface Problem {
+  query?: string | null; table?: string; column?: string | null; kind: string
+  columns?: string[]; issues?: Issue[]; retyped?: Retyped[]
+}
 interface Dashboard {
   id: string; title: string; link: string; can_fix: boolean; status?: string
-  problems: Problem[]; added?: Record<string, string[]>
+  problems: Problem[]; added?: Record<string, string[]>; added_tables?: string[]
+  agent?: string | null; detected_at?: string | null
 }
 
-defineProps<{ dashboards: Dashboard[]; hidden: number }>()
+// showAdded: the notification carries no schema diff of its own (a
+// dashboard owner's), so what the same change added is said here: a rename
+// shows up as one thing removed and another added.
+withDefaults(defineProps<{ dashboards: Dashboard[]; hidden: number; showAdded?: boolean }>(), { showAdded: false })
 const emit = defineEmits<{ (e: 'navigate'): void }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const toast = useToast()
 const opening = ref<string | null>(null)
 
@@ -100,38 +115,85 @@ function problemLines(d: Dashboard): string[] {
     } else {
       out.push(t('notifications.dashboards.tableRemoved', { query, table: iso(p.table) }))
     }
+    // What the query read from that table: what a replacement must provide.
+    if (p.kind !== 'result_changed' && p.columns?.length) {
+      out.push(t('notifications.dashboards.usedColumns', { columns: iso(p.columns.join(', ')) }))
+    }
   }
   return out
 }
 
+function addedLines(d: Dashboard): string[] {
+  if (!d.problems.some(p => p.kind !== 'result_changed')) return []
+  const out: string[] = []
+  if (d.added_tables?.length) out.push(t('notifications.dashboards.addedTables', { tables: iso(d.added_tables.join(', ')) }))
+  for (const [table, cols] of Object.entries(d.added || {})) {
+    if (cols?.length) out.push(t('notifications.dashboards.addedColumns', { table: iso(table), columns: iso(cols.join(', ')) }))
+  }
+  if (!out.length) out.push(t('notifications.dashboards.nothingAdded'))
+  return out
+}
+
+// The request typed into the edit conversation: what broke and where, what
+// the same change added (a rename shows up as one removed and one added), and
+// how to fix it: a replacement only if it fits, the same output columns, ask
+// rather than guess, a draft, not a Publish. Older notifications lack the
+// agent, the time or the columns read: those parts are left out.
 function fixPrompt(d: Dashboard): string {
-  const plain = (s?: string | null) => s || ''
+  const P = 'notifications.dashboards.prompt.'
   const removed = d.problems.filter(p => p.kind !== 'result_changed')
   const changed = d.problems.filter(p => p.kind === 'result_changed')
+  const queryNames = new Set(d.problems.map(p => p.query || ''))
+  const when = d.detected_at
+    ? new Date(d.detected_at).toLocaleString(locale.value, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+    : ''
+  const where = [d.agent ? t(P + 'inAgent', { agent: d.agent }) : '', when ? t(P + 'detectedAt', { when }) : '']
+    .filter(Boolean).join(' ')
   const lines: string[] = []
-  if (removed.length) lines.push(t('notifications.dashboards.prompt.intro'))
-  for (const p of removed) {
-    lines.push(p.kind === 'column_removed'
-      ? t('notifications.dashboards.prompt.columnRemoved', { query: p.query || '', table: p.table || '', column: p.column || '' })
-      : t('notifications.dashboards.prompt.tableRemoved', { query: p.query || '', table: p.table || '' }))
+
+  if (removed.length) {
+    lines.push(t(P + (queryNames.size === 1 ? 'introOne' : 'introMany'),
+      { dashboard: d.title, n: queryNames.size, where: where ? ' ' + where : '' }), '')
+    lines.push(t(P + 'removedHeading'))
+    for (const p of removed) {
+      const cols = (p.columns || []).join(', ')
+      if (p.kind === 'column_removed') {
+        lines.push(t(P + 'columnRemoved', { query: p.query || '', table: p.table || '', column: p.column || '' }))
+      } else {
+        lines.push(t(P + (cols ? 'tableRemovedCols' : 'tableRemoved'), { query: p.query || '', table: p.table || '', columns: cols }))
+      }
+    }
+    lines.push('')
+    const addedCols = Object.entries(d.added || {}).filter(([, cols]) => cols?.length)
+    if (d.added_tables?.length || addedCols.length) {
+      lines.push(t(P + 'addedHeading'))
+      if (d.added_tables?.length) lines.push(t(P + 'addedTables', { tables: d.added_tables.join(', ') }))
+      for (const [table, cols] of addedCols) lines.push(t(P + 'added', { table, columns: cols.join(', ') }))
+    } else {
+      lines.push(t(P + 'nothingAdded'))
+    }
   }
+
   if (changed.length) {
     if (lines.length) lines.push('')
-    lines.push(t('notifications.dashboards.prompt.introChanged'))
+    lines.push(t(P + 'introChanged', { dashboard: d.title, where: where ? ' ' + where : '' }))
     const moves = new Map<string, Retyped>()
     for (const p of changed) for (const r of p.retyped || []) moves.set(`${r.table}.${r.column}`, r)
     for (const r of moves.values()) {
-      lines.push(t('notifications.dashboards.prompt.retyped', { table: r.table, column: r.column, from: r.from || '?', to: r.to || '?' }))
+      lines.push(t(P + 'retyped', { table: r.table, column: r.column, from: r.from || '?', to: r.to || '?' }))
     }
     for (const p of changed) {
-      for (const i of p.issues || []) lines.push(t('notifications.dashboards.prompt.resultLine', { query: p.query || '', issue: issueText(i, plain) }))
+      for (const i of p.issues || []) lines.push(t(P + 'resultLine', { query: p.query || '', issue: issueText(i, s => s || '') }))
     }
   }
-  for (const [table, cols] of Object.entries(d.added || {})) {
-    if (cols?.length) lines.push(t('notifications.dashboards.prompt.added', { table, columns: cols.join(', ') }))
-  }
-  lines.push('', t('notifications.dashboards.prompt.ask'))
-  return lines.join('\n')
+
+  lines.push('', t(P + 'please'))
+  if (removed.length) lines.push(t(P + 'stepReplace'))
+  if (changed.length) lines.push(t(P + 'stepRetype'))
+  lines.push(t(P + 'stepColumns'), t(P + 'stepAsk'), t(P + 'stepDraft'))
+  // Number the steps in order, whichever of the first two apply.
+  let n = 0
+  return lines.map(l => (l.startsWith('#. ') ? `${++n}. ${l.slice(3)}` : l)).join('\n')
 }
 
 async function fix(d: Dashboard) {

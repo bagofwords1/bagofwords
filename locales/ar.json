@@ -928,14 +928,27 @@
       "columnRemoved": "{query}: تمت إزالة العمود {column} من {table}",
       "fixError": "تعذّر فتح لوحة التحكم للتحرير",
       "prompt": {
-        "intro": "أزال تغيير في المخطط جداول أو أعمدة تقرؤها لوحة التحكم هذه:",
-        "tableRemoved": "- الجدول {table} (الاستعلام \"{query}\")",
-        "columnRemoved": "- العمود {column} في الجدول {table} (الاستعلام \"{query}\")",
-        "added": "أعمدة أضيفت إلى {table}: {columns}",
-        "ask": "أصلح لوحة التحكم.",
-        "introChanged": "تغيّر نوع عمود تقرؤه لوحة التحكم هذه، وتغيّرت هذه النتائج:",
-        "retyped": "- تغيّر نوع العمود {column} في {table} من {from} إلى {to}",
-        "resultLine": "- الاستعلام \"{query}\": {issue}"
+        "introOne": "في لوحة البيانات \"{dashboard}\" يتوقف استعلام واحد عن العمل بسبب تغيير في المخطط{where}.",
+        "introMany": "في لوحة البيانات \"{dashboard}\" تتوقف {n} استعلامات عن العمل بسبب تغيير في المخطط{where}.",
+        "inAgent": "في {agent}",
+        "detectedAt": "اكتُشف في {when}",
+        "removedHeading": "ما الذي أُزيل:",
+        "tableRemoved": "- الجدول {table} (الاستعلام \"{query}\").",
+        "tableRemovedCols": "- الجدول {table}. استخدم الاستعلام \"{query}\" أعمدته {columns}.",
+        "columnRemoved": "- العمود {column} في الجدول {table} (الاستعلام \"{query}\").",
+        "addedHeading": "ما الذي أُضيف في التغيير نفسه:",
+        "addedTables": "- جداول جديدة: {tables}",
+        "added": "- أعمدة أُضيفت إلى {table}: {columns}",
+        "nothingAdded": "ما الذي أُضيف في التغيير نفسه: لا جداول ولا أعمدة.",
+        "introChanged": "في لوحة البيانات \"{dashboard}\" غيّر عمود تقرؤه نوعه{where}، وتغيّرت هذه النتائج:",
+        "retyped": "- غيّر العمود {column} في {table} نوعه من {from} إلى {to}",
+        "resultLine": "- الاستعلام \"{query}\": {issue}",
+        "please": "من فضلك:",
+        "stepReplace": "#. تحقّق مما إذا كان الجدول أو العمود قد غُيّر اسمه أو مكانه. إن وُجد بديل مناسب فاستخدمه.",
+        "stepRetype": "#. عدّل الاستعلام لتكون النتيجة كما كانت، مثلاً بتحويل العمود إلى نوعه السابق.",
+        "stepColumns": "#. حافظ على أعمدة النتيجة نفسها كي تستمر الرسوم البيانية في العمل.",
+        "stepAsk": "#. إن لم يكن هناك إصلاح واضح فلا تخمّن: اشرح ما الناقص واسألني كيف أتابع.",
+        "stepDraft": "#. جهّز مسودة. لا تنشر."
       },
       "resultChanged": "تغيّرت النتيجة",
       "issueLine": "{query}: {issue}",
@@ -945,7 +958,11 @@
         "dtypeChanged": "تغيّر العمود {column} من {from} إلى {to}",
         "nullsAppeared": "ظهرت قيم فارغة في {column}",
         "sortBroken": "لم يعد {column} مرتبًا"
-      }
+      },
+      "usedColumns": "الأعمدة التي قرأها: {columns}",
+      "addedTables": "أُضيف في التغيير نفسه: الجداول {tables}",
+      "addedColumns": "أُضيف في التغيير نفسه: الأعمدة {columns} في {table}",
+      "nothingAdded": "لم يُضف شيء في التغيير نفسه"
     }
   },
   "reviewFeed": {
