@@ -69,7 +69,7 @@ export BOW_DATABASE_URL="sqlite:///db/app.db" TESTING=true
 uv run pytest tests/e2e/rbac/test_saved_query_lineage.py -m e2e --db=sqlite -p no:cacheprovider -W ignore
 ```
 
-Observed on origin/main (fix stashed) — **14 failed**:
+Observed on origin/main (fix stashed) — **15 failed** (the migration test fails on main because the `entlink01` revision does not exist there):
 
 ```
 FAILED ...::test_saved_query_links_to_the_agent_its_code_queries                       #11  {alpha, beta} == {alpha}
@@ -86,6 +86,7 @@ FAILED ...::test_deleted_queries_can_be_restored                                
 FAILED ...::test_queries_deleted_with_their_agent_come_back_as_their_authors_drafts     #10
 FAILED ...::test_publishing_a_suggestion_puts_it_in_the_catalog                         #12 published + suggested
 FAILED ...::test_planner_offers_exactly_the_catalog_the_list_shows                      #13a
+FAILED ...::test_older_rows_are_repaired_by_the_migrations                              #11 #12 existing rows
 ```
 
 ## Loop B — live confirmation as real users (Playwright)
@@ -101,7 +102,9 @@ uv run python ../tools/agent/seed_org.py --invite lead@example.com --invite team
   --invite analyst@example.com --invite alpha.analyst@example.com --invite squad.analyst@example.com \
   --invite outsider@example.com
 TEST_DATABASE_URL=sqlite:///db/agent.db \
-  uv run python ../docs/feedback-loops/2026-12-02-saved-query-monitoring-lineage.seed.py > /tmp/lineage-seed.json
+  uv run python ../docs/feedback-loops/2026-12-02-saved-query-monitoring-lineage.seed.py > /tmp/lineage-seed.log
+# the JSON summary is the last thing printed (log lines come first)
+python3 -c "import sys;t=open('/tmp/lineage-seed.log').read();print(t[t.rindex('\n{')+1:])" > /tmp/lineage-seed.json
 cd ../frontend
 node ../docs/feedback-loops/2026-12-02-saved-query-monitoring-lineage.verify.mjs /tmp/lineage-seed.json /tmp/lineage-evidence
 ```
@@ -112,7 +115,28 @@ monitoring query too; later an admin conversation that fed the lead's
 monitoring rows reaches Agent Outside; an analyst starts a Team 1 folder
 conversation, then the Analysts group loses Team 1.
 
-LOOP_B_RESULTS
+To reproduce the reported state faithfully, the seed was run against a stack
+on **origin/main** (old code writes the old markers and links), then the
+same database was upgraded to the fix (`alembic upgrade head`, which runs
+`entpub01` and `entlink01`) and re-verified. That second run is also the
+backward-compatibility check: every row was written by the old code.
+
+| Check (as whom) | origin/main | fix + migrations |
+|---|---|---|
+| lead-sidebar-shows-own-conversation (lead) | FAIL | PASS |
+| lead-opens-own-conversation (lead) | FAIL (access denied) | PASS |
+| alpha-reader-sees-saved-query-on-agent ("can query" reader) | FAIL (0 queries) | PASS |
+| alpha-reader-opens-saved-query-with-rows | FAIL | PASS |
+| alpha-reader-sees-monitoring-query-without-rows | FAIL | PASS |
+| alpha-reader-running-monitoring-query-is-told-why | (no such message) | PASS |
+| analyst-sidebar-keeps-own-folder-conversation (analyst, group lost the folder) | FAIL | PASS |
+| analyst-opens-own-folder-conversation | FAIL | PASS |
+| other-person-cannot-open-the-folder-conversation (other branch) | PASS | PASS |
+| other-branch-reader-cannot-open-the-saved-query | PASS | PASS |
+
+**origin/main: 2/9 — fix: 10/10.** The two checks that pass on main are the
+negative controls (nobody gains access). Before/after screenshots are in
+`media/pr/saved-query-monitoring-lineage/`.
 
 ## The fix
 
@@ -128,22 +152,26 @@ A conversation is marked only where it really placed stored monitoring rows.
 | 3 | Listing a query marks nothing; only an *older* query's stored monitoring rows, actually served, mark the conversation | `entity_context_builder.py` |
 | 4, 5 | The stamp's principal (and a report's owner) skips the revision re-check; owners always see their own conversations | `bow_source_access.can_read(owner_id=…)`, `visible_reports_clause` |
 | — | Monitoring queries: the BOW client is installed with `record=False` for saved queries: the runner's console scope decides, rows are returned but never persisted; a runner without monitoring access gets an explicit 403 "This saved query reads monitoring data (run history)…" | `bow_client.py`, `entity_service.run_entity_for_user` / `run_entity_with_update`, `viewer_data_policy.py`, `loadables.py` |
-| 7 | Refusals say why (the explicit monitoring message above) instead of a bare 403/404 | as above |
-| 9 | Scoped managers' monitoring always includes their own conversations and runs (`ScopeIds.owner_id`), and folder conversations stay readable by their author | `folder_monitoring.py`, `console_access.py`, `console_service.py`, `folder_service.can_read_folder_output` |
+| 7 | Refusals say why: a new typed error `entity.monitoring_run_refused`, translated in every shipped locale, instead of a bare 403/404 | `errors/codes.py`, `locales/*.json` |
+| 9 | Scoped managers' monitoring always includes their own conversations and runs (`ScopeIds.owner_id`), and folder conversations stay **readable** by their author (`can_read_folder_output(author_reads=True)`, used only for view routes and listings; continuing the conversation still needs the folder) | `folder_monitoring.py`, `console_access.py`, `console_service.py`, `folder_service.py`, `derived_access.py` |
 | 10 | Soft delete (`deleted_at` + a global ORM filter), `GET /entities/deleted`, `POST /entities/{id}/restore`; a query restored after its agent was deleted comes back as its author's private draft | `models/entity.py`, `entity_service.py`, `routes/entity.py` |
-| 11 | A saved query links to the agents its code addresses (`ds_clients["<agent>:<connection>"]`), falling back to the conversation's agents only when the code names none | `entity_service.step_report_data_source_ids` |
+| 11 | A saved query links to the agents its code addresses (`ds_clients["<agent>:<connection>"]`), falling back to the conversation's agents only when the code names none or names one that no longer exists. Migration `entlink01` removes links an existing query's code never queries (never adds any) | `entity_service.step_report_data_source_ids`, `alembic/versions/entlink01_…` |
 | 12 | Publishing in the editor publishes to the catalog (`private_status=None, global_status=approved`); approving someone's *suggestion* needs an org admin. Migration `entpub01` repairs rows a reviewer already published that way | `entity_service.publish_to_catalog`, `alembic/versions/entpub01_…` |
 | 13a | One rule (`entity_scope.offered_clause`: catalog tier or the caller's own) for the planner, `describe_entity` and the MCP describe tool | `core/entity_scope.py` |
-| 14 | A full admin passes `can_read` and `can_read_knowledge_scope` | `bow_source_access.py`, `folder_knowledge.py` |
+| 14 | A full admin passes `can_read` and `can_read_knowledge_scope`, after the organization-wide gates every user is held to (withheld unverified content, email verification, membership) | `bow_source_access.py`, `folder_knowledge.py` |
 
 **Backward compatibility.** Existing stamps are left in place and still honored
 where they are meaningful: an older saved query whose code really reads BOW (or
 loads a step/entity) keeps its marker semantics; an older marked query whose
 code is plain SQL is now visible and runnable by its agent's readers
-(`test_older_marked_queries_keep_working`). The migration touches only rows a
-reviewer published with a mismatched dual status; downgrade is a no-op.
+(`test_older_marked_queries_keep_working`). `entpub01` touches only rows a
+reviewer published with a mismatched dual status; `entlink01` only removes
+links of live queries whose code names every agent it reads, all of which
+still exist (`test_older_rows_are_repaired_by_the_migrations`). Both
+downgrades are no-ops. Loop B's second run is the same check on a database
+written entirely by the old code.
 
-Re-run of Loop A with the fix: **14 passed**.
+Re-run of Loop A with the fix: **15 passed**.
 
 ## What this proves / regression notes
 
