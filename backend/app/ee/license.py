@@ -93,6 +93,11 @@ class LicenseInfo(BaseModel):
     # enforced on member invites and data source ("agent") creation.
     max_users: int = -1
     max_agents: int = -1
+    # Seat-type quotas (see app.core.seats). A Builder is a member whose
+    # effective permissions go beyond querying; every other member is Regular.
+    # They apply alongside max_users, which stays the overall cap.
+    max_builder_users: int = -1
+    max_regular_users: int = -1
 
 
 # Cached license info (the license key's signature is verified and decoded once).
@@ -253,6 +258,8 @@ def _validate_license_key(key: str) -> LicenseInfo:
             # Quotas only apply to an active license. Missing/negative → unlimited.
             max_users=_coerce_limit(payload.get("max_users")),
             max_agents=_coerce_limit(payload.get("max_agents")),
+            max_builder_users=_coerce_limit(payload.get("max_builder_users")),
+            max_regular_users=_coerce_limit(payload.get("max_regular_users")),
         )
 
     except jwt.InvalidTokenError as e:
@@ -376,6 +383,16 @@ def get_max_users() -> int:
     Returns -1 (unlimited) unless an *active* license sets an explicit cap.
     """
     return get_license_info().max_users
+
+
+def get_max_builder_users() -> int:
+    """Max Builder seats per organization (-1 = unlimited). See app.core.seats."""
+    return get_license_info().max_builder_users
+
+
+def get_max_regular_users() -> int:
+    """Max Regular seats per organization (-1 = unlimited). See app.core.seats."""
+    return get_license_info().max_regular_users
 
 
 def get_max_agents() -> int:
