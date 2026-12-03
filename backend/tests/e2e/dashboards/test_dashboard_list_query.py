@@ -35,7 +35,7 @@ PAGE_DASH = "doc_after_page/dash"
 PAGE_DOC = "doc_after_page/doc"
 MANY = "dash_many_versions/dash"
 SORTS = ("edited", "created", "-created", "title", "published")
-CHIPS = ("all", "direct", "group", "project", "org", "edit")
+CHIPS = ("all", "direct", "group", "folder", "project", "org", "edit")
 
 
 # ── helpers ───────────────────────────────────────────────────────────────
