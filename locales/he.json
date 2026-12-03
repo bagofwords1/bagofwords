@@ -8848,7 +8848,21 @@
       "more": "ועוד {n}"
     },
     "managedByOwner": "מנהל שיתף איתך את המשימה. רק הוא יכול לערוך אותה; את/ה יכול/ה להפעיל או לכבות.",
-    "savedNotShared": "המשימה נשמרה אבל לא שותפה: {reason}"
+    "savedNotShared": "המשימה נשמרה אבל לא שותפה: {reason}",
+    "updatedBadge": "עודכנה {time}",
+    "markSeen": "המנהל שינה אותה. לחצו לסימון כנצפתה",
+    "revisedTitle": "כותרת",
+    "revisedPrompt": "בקשה",
+    "revisedSchedule": "תזמון",
+    "revisedAgents": "סוכנים",
+    "duplicate": "שכפול כשלי",
+    "duplicateTitle": "שכפול כמשימה שלי",
+    "duplicateHelp": "תקבלו משימה רגילה משלכם שאפשר לערוך. היא מתחילה כבויה, משתמשת רק בסוכנים שיש לכם גישה אליהם, ולא משתנה כשהמנהל עורך את המשימה המשותפת.",
+    "duplicateName": "שם",
+    "duplicateStopShared": "לכבות את המשותפת כדי שלא תרוץ פעמיים",
+    "copyTitle": "{title} (העותק שלי)",
+    "duplicated": "שוכפלה. היא כבויה עד שתפעילו אותה",
+    "duplicateFailed": "לא ניתן לשכפל את המשימה"
   },
   "triggers": {
     "description": "Webhooks שמפעילים סשן חדש בכל אירוע — רץ בשמך, עם הסוכנים שלך.",

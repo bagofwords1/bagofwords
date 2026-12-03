@@ -83,6 +83,20 @@ def default_time(cron: str) -> str:
     return f"{int(parts[1]):02d}:{int(parts[0]):02d}"
 
 
+def _runs_as(task: SharedScheduledTask) -> dict:
+    """What a person's copy runs, field by field, for the "Updated" badge. The
+    publisher's model pick is left out: it is never copied to anyone else."""
+    prompt = dict(task.prompt or {})
+    prompt.pop("model_id", None)
+    prompt.pop("reasoning_effort", None)
+    return {
+        "title": task.title,
+        "prompt": prompt,
+        "schedule": task.cron_schedule,
+        "agents": (sorted(task.data_source_ids or []), sorted(task.agent_folder_ids or [])),
+    }
+
+
 # ── access ───────────────────────────────────────────────────────────────
 
 async def is_full_admin(db: AsyncSession, user: User, organization_id: str) -> bool:
@@ -339,6 +353,7 @@ class SharedScheduledTaskService:
         # organization or adding a group never re-notifies anyone.
         reached_before = await self._reached(db, task)
         enrolled = await self._enrolled_user_ids(db, task)
+        before = _runs_as(task)
         if data.title is not None:
             title = data.title.strip()
             if not title:
@@ -368,6 +383,10 @@ class SharedScheduledTaskService:
             )
             await self._set_shares(db, task, user_ids, group_ids)
         notify = await self._reached(db, task) - reached_before - enrolled
+        changed = [f for f, v in _runs_as(task).items() if before[f] != v]
+        if changed:
+            task.revised_at = datetime.utcnow()
+            task.revised_fields = changed
         await db.commit()
         await db.refresh(task)
         await self.sync_enrollments(db, task)
@@ -609,6 +628,8 @@ class SharedScheduledTaskService:
             "data_source_ids": task.data_source_ids,
             "agent_folder_ids": task.agent_folder_ids,
             "visibility": task.visibility,
+            "revised_at": task.revised_at,
+            "revised_fields": task.revised_fields or [],
             "created_at": task.created_at,
             "updated_at": task.updated_at,
             "can_manage": manage,
@@ -628,6 +649,13 @@ class SharedScheduledTaskService:
                 "personal_time": sp.personal_time,
                 "last_run_at": sp.last_run_at,
                 "next_run_at": sps.next_run_at(str(sp.id)) if sp.is_active else None,
+                # Changed since this person last looked. Never for whoever
+                # manages it or published it: they made the change.
+                "updated": bool(
+                    not manage and str(sp.user_id) != str(task.created_by or "")
+                    and task.revised_at is not None
+                    and (sp.template_seen_at is None or task.revised_at > sp.template_seen_at)
+                ),
             }
         return out
 
@@ -683,6 +711,8 @@ class SharedScheduledTaskService:
             sp.personal_time = normalize_time(data.personal_time)
         if data.is_active is not None:
             sp.is_active = bool(data.is_active)
+        if data.seen:
+            sp.template_seen_at = datetime.utcnow()
         self._copy_definition(task, sp)
         await db.commit()
         await db.refresh(sp)
@@ -706,20 +736,10 @@ class SharedScheduledTaskService:
         """The person's own host report and schedule row. Agents and folders
         they cannot use are left out rather than failing: every run spawns a
         report that re-checks their access anyway."""
-        from app.ai.tools.implementations.agent_focus_common import accessible_agents
         from app.schemas.report_schema import ReportCreate
         from app.services.report_service import ReportService
 
-        usable = {str(a.id) for a in await accessible_agents(db, organization, user)}
-        ds_ids = [i for i in (task.data_source_ids or []) if i in usable]
-        folders = []
-        for fid in task.agent_folder_ids or []:
-            try:
-                from app.services.folder_service import visible_branch
-                await visible_branch(db, organization.id, user.id, fid)
-                folders.append(fid)
-            except HTTPException:
-                continue
+        ds_ids, folders = await self._usable_for(db, task, user, organization)
         report = await ReportService().create_report(
             db=db,
             report_data=ReportCreate(title=task.title, files=[], data_sources=ds_ids, agent_folder_ids=folders),
@@ -735,6 +755,8 @@ class SharedScheduledTaskService:
             cron_schedule=task.cron_schedule,
             is_active=False,
             spawn_new_report=True,
+            # Just turned on: they see the task as it is now.
+            template_seen_at=datetime.utcnow(),
         )
         db.add(sp)
         from sqlalchemy.exc import IntegrityError
@@ -750,6 +772,79 @@ class SharedScheduledTaskService:
                 orphan.deleted_at = datetime.utcnow()
                 await db.commit()
             raise
+        return sp
+
+
+    async def _usable_for(self, db, task: SharedScheduledTask, user: User, organization: Organization):
+        """The task's agents and folders this person can use, in order."""
+        from app.ai.tools.implementations.agent_focus_common import accessible_agents
+        from app.services.folder_service import visible_branch
+
+        usable = {str(a.id) for a in await accessible_agents(db, organization, user)}
+        ds_ids = [str(i) for i in (task.data_source_ids or []) if str(i) in usable]
+        folders = []
+        for fid in task.agent_folder_ids or []:
+            try:
+                await visible_branch(db, organization.id, user.id, fid)
+                folders.append(fid)
+            except HTTPException:
+                continue
+        return ds_ids, folders
+
+    async def duplicate(self, db: AsyncSession, task_id: str, data, user: User,
+                        organization: Organization) -> ScheduledPrompt:
+        """An ordinary scheduled task of the caller's own, made from a shared
+        task they can use: theirs to edit, and no longer tied to the shared
+        task (its later edits, unsharing or deletion leave it alone).
+
+        It starts switched off (nobody runs anything they did not turn on),
+        at the caller's own time of day if they set one, with only the agents
+        and folders they can use, and its results go to them alone.
+        ``stop_shared`` also turns their copy of the shared task off, so the
+        two do not both run."""
+        from app.schemas.report_schema import ReportCreate
+        from app.schemas.scheduled_prompt_schema import ScheduledPromptCreate
+        from app.services.report_service import ReportService
+        from app.services.scheduled_prompt_service import scheduled_prompt_service as sps
+
+        task = await self._get(db, task_id, organization)
+        if not await can_use(db, task, user):
+            raise HTTPException(status_code=404, detail="Shared scheduled task not found")
+        copy = (await db.execute(
+            select(ScheduledPrompt).where(
+                ScheduledPrompt.template_id == str(task.id),
+                ScheduledPrompt.user_id == str(user.id),
+                ScheduledPrompt.deleted_at.is_(None),
+            )
+        )).scalar_one_or_none()
+        title = ((data.title or "").strip() or task.title)[:255]
+        prompt = dict(task.prompt or {})
+        if not _is_publisher(task, user):
+            prompt.pop("model_id", None)
+            prompt.pop("reasoning_effort", None)
+        ds_ids, folders = await self._usable_for(db, task, user, organization)
+        report = await ReportService().create_report(
+            db=db,
+            report_data=ReportCreate(title=title, files=[], data_sources=ds_ids, agent_folder_ids=folders),
+            current_user=user,
+            organization=organization,
+        )
+        sp = await sps.create_scheduled_prompt(
+            db, str(report.id),
+            ScheduledPromptCreate(
+                title=title, prompt=prompt,
+                cron_schedule=cron_at_time(task.cron_schedule, copy.personal_time if copy else None),
+                is_active=False, spawn_new_report=True,
+                notification_subscribers=[{"type": "user", "id": str(user.id)}],
+                data_source_ids=ds_ids or None, agent_folder_ids=folders or None,
+            ),
+            user, organization,
+        )
+        if data.stop_shared and copy is not None and copy.is_active:
+            copy.is_active = False
+            await db.commit()
+            sps._remove_job(copy.id)
+        logger.info("Duplicated shared scheduled task %s as %s", task.id, sp.id)
         return sp
 
 

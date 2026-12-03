@@ -101,6 +101,19 @@
                 <span v-if="task.enrollment?.last_run_at" class="text-2xs text-ink-muted">
                   &middot; {{ $t('scheduled.lastRun', { time: formatRelativeTime(task.enrollment.last_run_at) }) }}
                 </span>
+                <!-- The admin changed what runs for me since I last looked -->
+                <UTooltip v-if="task.enrollment?.updated" :text="$t('sharedTasks.markSeen')">
+                  <button
+                    type="button"
+                    class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 text-2xs text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50"
+                    :disabled="togglingId === task.id"
+                    :data-testid="`shared-task-updated-${task.id}`"
+                    @click="markSeen(task)"
+                  >
+                    <UIcon name="heroicons-sparkles" class="w-3 h-3" />
+                    {{ $t('sharedTasks.updatedBadge', { time: formatRelativeTime(task.revised_at) }) }}<template v-if="revisedLabel(task)"> &middot; {{ revisedLabel(task) }}</template>
+                  </button>
+                </UTooltip>
               </div>
               <div class="text-2xs text-ink-muted line-clamp-2 mt-1">{{ task.prompt?.content }}</div>
               <!-- My own time, once it runs for me -->
@@ -130,6 +143,17 @@
               </div>
             </div>
             <div class="shrink-0 flex items-center gap-2">
+              <UTooltip :text="$t('sharedTasks.duplicate')">
+                <UButton
+                  color="gray"
+                  variant="ghost"
+                  size="2xs"
+                  icon="i-heroicons-document-duplicate"
+                  :aria-label="$t('sharedTasks.duplicate')"
+                  :data-testid="`shared-task-duplicate-${task.id}`"
+                  @click="askDuplicate(task)"
+                />
+              </UTooltip>
               <UTooltip :text="task.enrollment?.is_active ? $t('sharedTasks.turnOff') : $t('sharedTasks.turnOn')">
                 <button
                   @click="toggleShared(task)"
@@ -285,6 +309,27 @@
       </template>
 
     <!-- Scheduled Prompt Modal -->
+    <!-- Duplicate a shared task as an ordinary task of my own -->
+    <UModal v-model="duplicateOpen" :ui="{ width: 'sm:max-w-md' }">
+      <div v-if="duplicating" class="p-5 space-y-3" data-testid="duplicate-dialog">
+        <h3 class="text-sm font-medium text-ink">{{ $t('sharedTasks.duplicateTitle') }}</h3>
+        <p class="text-xs text-ink-muted">{{ $t('sharedTasks.duplicateHelp') }}</p>
+        <UInput v-model="duplicateName" size="sm" :aria-label="$t('sharedTasks.duplicateName')" data-testid="duplicate-name" />
+        <UCheckbox
+          v-if="duplicating.enrollment?.is_active"
+          v-model="duplicateStopShared"
+          :label="$t('sharedTasks.duplicateStopShared')"
+          data-testid="duplicate-stop-shared"
+        />
+        <div class="flex justify-end gap-2 pt-1">
+          <UButton color="gray" variant="ghost" size="xs" @click="duplicateOpen = false">{{ $t('common.cancel') }}</UButton>
+          <UButton color="blue" size="xs" :loading="duplicateBusy" data-testid="duplicate-confirm" @click="confirmDuplicate">
+            {{ $t('sharedTasks.duplicate') }}
+          </UButton>
+        </div>
+      </div>
+    </UModal>
+
     <ScheduledPromptModal
       v-if="modalReportId"
       v-model="showModal"
@@ -446,6 +491,57 @@ async function saveEnrollment(task: any, body: Record<string, any>) {
 const toggleShared = (task: any) => {
   if (togglingId.value) return
   saveEnrollment(task, { is_active: !task.enrollment?.is_active }).then(() => fetchTasks(1, searchTerm.value))
+}
+
+// "Updated" badge: which parts the admin changed, and marking it seen.
+const REVISED_KEYS: Record<string, string> = {
+  title: 'sharedTasks.revisedTitle', prompt: 'sharedTasks.revisedPrompt',
+  schedule: 'sharedTasks.revisedSchedule', agents: 'sharedTasks.revisedAgents',
+}
+function revisedLabel(task: any): string {
+  return (task.revised_fields || []).filter((f: string) => REVISED_KEYS[f]).map((f: string) => t(REVISED_KEYS[f])).join(', ')
+}
+function markSeen(task: any) {
+  if (togglingId.value) return
+  saveEnrollment(task, { seen: true })
+}
+
+// Duplicate as mine: an ordinary task of my own, off until I turn it on.
+const duplicateOpen = ref(false)
+const duplicating = ref<any | null>(null)
+const duplicateName = ref('')
+const duplicateStopShared = ref(true)
+const duplicateBusy = ref(false)
+function askDuplicate(task: any) {
+  duplicating.value = task
+  duplicateName.value = t('sharedTasks.copyTitle', { title: task.title })
+  duplicateStopShared.value = true
+  duplicateOpen.value = true
+}
+async function confirmDuplicate() {
+  const task = duplicating.value
+  if (!task || duplicateBusy.value) return
+  duplicateBusy.value = true
+  try {
+    const res = await useMyFetch(`/shared-scheduled-tasks/${task.id}/duplicate`, {
+      method: 'POST',
+      body: { title: duplicateName.value.trim() || task.title, stop_shared: !!task.enrollment?.is_active && duplicateStopShared.value },
+    })
+    if ((res as any).error?.value) throw new Error('Duplicate failed')
+    const sp = res.data.value as any
+    duplicateOpen.value = false
+    toast.add({ title: t('sharedTasks.duplicated'), color: 'green' })
+    await Promise.all([fetchSharedWithMe(), fetchTasks(1, searchTerm.value)])
+    // Straight into my own edit window: it is mine to change and turn on.
+    editingSharedDef.value = null
+    editingTask.value = sp
+    modalReportId.value = sp.report_id
+    showModal.value = true
+  } catch {
+    toast.add({ title: t('common.error'), description: t('sharedTasks.duplicateFailed'), color: 'red' })
+  } finally {
+    duplicateBusy.value = false
+  }
 }
 
 function setSharedTime(task: any, value: string | null) {

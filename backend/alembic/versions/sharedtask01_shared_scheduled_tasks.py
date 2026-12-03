@@ -37,6 +37,10 @@ def upgrade() -> None:
             sa.Column("data_source_ids", sa.JSON(), nullable=True),
             sa.Column("agent_folder_ids", sa.JSON(), nullable=True),
             sa.Column("visibility", sa.String(20), nullable=False, server_default="shared"),
+            # When its title, prompt, schedule or agents last changed, and which:
+            # the "Updated" badge on the copies of the people who have it.
+            sa.Column("revised_at", sa.DateTime(), nullable=True),
+            sa.Column("revised_fields", sa.JSON(), nullable=True),
             sa.Column("created_at", sa.DateTime(), nullable=True),
             sa.Column("updated_at", sa.DateTime(), nullable=True),
             sa.Column("deleted_at", sa.DateTime(), nullable=True),
@@ -93,6 +97,8 @@ def upgrade() -> None:
             batch_op.create_index("ix_scheduled_prompts_template_id", ["template_id"])
         if "personal_time" not in columns:
             batch_op.add_column(sa.Column("personal_time", sa.String(5), nullable=True))
+        if "template_seen_at" not in columns:
+            batch_op.add_column(sa.Column("template_seen_at", sa.DateTime(), nullable=True))
     indexes = {i["name"] for i in sa.inspect(op.get_bind()).get_indexes("scheduled_prompts")}
     if "uq_scheduled_prompts_template_user_live" not in indexes:
         # One live copy of a shared task per person.
@@ -110,6 +116,8 @@ def downgrade() -> None:
         op.drop_index("uq_scheduled_prompts_template_user_live", table_name="scheduled_prompts")
     columns = {c["name"] for c in inspector.get_columns("scheduled_prompts")}
     with op.batch_alter_table("scheduled_prompts") as batch_op:
+        if "template_seen_at" in columns:
+            batch_op.drop_column("template_seen_at")
         if "personal_time" in columns:
             batch_op.drop_column("personal_time")
         if "template_id" in columns:

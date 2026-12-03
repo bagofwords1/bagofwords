@@ -52,6 +52,9 @@ class ScheduledPrompt(BaseSchema):
     # The person's own time of day ("HH:MM", org timezone) replacing the
     # shared definition's; null = the definition's time.
     personal_time = Column(String(5), nullable=True, default=None)
+    # When the person last saw their shared task's definition; an edit after
+    # this shows them an "Updated" badge.
+    template_seen_at = Column(DateTime, nullable=True, default=None)
 
     report = relationship("Report", back_populates="scheduled_prompts", lazy='selectin')
     user = relationship("User", lazy='select')

@@ -8828,7 +8828,21 @@
       "more": "y {n} más"
     },
     "managedByOwner": "Un administrador la compartió contigo. Solo él puede editarla; tú puedes activarla o desactivarla.",
-    "savedNotShared": "La tarea se guardó pero no se compartió: {reason}"
+    "savedNotShared": "La tarea se guardó pero no se compartió: {reason}",
+    "updatedBadge": "Actualizada {time}",
+    "markSeen": "El administrador la cambió. Haz clic para marcarla como vista",
+    "revisedTitle": "título",
+    "revisedPrompt": "instrucción",
+    "revisedSchedule": "horario",
+    "revisedAgents": "agentes",
+    "duplicate": "Duplicar como mía",
+    "duplicateTitle": "Duplicar como tarea propia",
+    "duplicateHelp": "Obtienes una tarea normal propia que puedes editar. Empieza desactivada, usa solo los agentes a los que tienes acceso y no cambia cuando el administrador edita la tarea compartida.",
+    "duplicateName": "Nombre",
+    "duplicateStopShared": "Desactivar la compartida para que no se ejecute dos veces",
+    "copyTitle": "{title} (mi copia)",
+    "duplicated": "Duplicada. Está desactivada hasta que la actives",
+    "duplicateFailed": "No se pudo duplicar la tarea"
   },
   "triggers": {
     "description": "Webhooks que inician una nueva sesión con cada evento — se ejecuta como tú, con tus agentes.",

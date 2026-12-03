@@ -14,6 +14,7 @@ from app.schemas.scheduled_prompt_schema import (
     ScheduledPromptSchema,
     ScheduledPromptUpdate,
     SharedScheduledTaskCreate,
+    SharedScheduledTaskDuplicate,
     SharedScheduledTaskEnrollmentUpdate,
     SharedScheduledTaskUpdate,
 )
@@ -137,3 +138,19 @@ async def set_shared_scheduled_task_enrollment(
     """Turn the task on/off for the caller, or set their own time of day.
     Runs execute as the caller."""
     return await service.set_enrollment(db, task_id, body, current_user, organization)
+
+
+@router.post("/shared-scheduled-tasks/{task_id}/duplicate", response_model=ScheduledPromptSchema)
+async def duplicate_shared_scheduled_task(
+    task_id: str,
+    body: SharedScheduledTaskDuplicate,
+    request: Request,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """Make an ordinary task of my own from a shared task (off until I turn it on)."""
+    sp = await service.duplicate(db, task_id, body, current_user, organization)
+    await _audit(db, organization, current_user, "shared_scheduled_task.duplicated", task_id, request,
+                 {"scheduled_prompt_id": str(sp.id), "stop_shared": body.stop_shared})
+    return sp

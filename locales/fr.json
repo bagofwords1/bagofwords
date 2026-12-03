@@ -7301,7 +7301,21 @@
       "more": "+{n} autres"
     },
     "managedByOwner": "Partagée avec vous par un administrateur. Seul lui peut la modifier ; vous pouvez l'activer ou la désactiver.",
-    "savedNotShared": "La tâche a été enregistrée mais pas partagée : {reason}"
+    "savedNotShared": "La tâche a été enregistrée mais pas partagée : {reason}",
+    "updatedBadge": "Mise à jour {time}",
+    "markSeen": "Modifiée par l'administrateur. Cliquez pour la marquer comme vue",
+    "revisedTitle": "titre",
+    "revisedPrompt": "consigne",
+    "revisedSchedule": "planification",
+    "revisedAgents": "agents",
+    "duplicate": "Dupliquer pour moi",
+    "duplicateTitle": "Dupliquer comme tâche personnelle",
+    "duplicateHelp": "Vous obtenez une tâche ordinaire à vous, que vous pouvez modifier. Elle démarre désactivée, n'utilise que les agents auxquels vous avez accès et ne change pas quand l'administrateur modifie la tâche partagée.",
+    "duplicateName": "Nom",
+    "duplicateStopShared": "Désactiver la tâche partagée pour qu'elle ne s'exécute pas deux fois",
+    "copyTitle": "{title} (ma copie)",
+    "duplicated": "Dupliquée. Elle reste désactivée jusqu'à ce que vous l'activiez",
+    "duplicateFailed": "Impossible de dupliquer la tâche"
   },
   "triggers": {
     "description": "Webhooks qui lancent une nouvelle session à chaque événement — exécutée en votre nom, avec vos agents.",

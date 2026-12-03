@@ -866,3 +866,99 @@ def test_agents_out_of_reach_skip_the_run_and_stay_on_the_copy(
     # Someone who can use the agent runs on it.
     _run(admin_copy)
     assert [c["user_id"] for c in calls] == [ctx["admin_id"]]
+
+
+@pytest.mark.e2e
+def test_updated_badge_until_the_person_looks(test_client, create_user, login_user, whoami):
+    """An edit to what runs (title, prompt, schedule, agents) shows "updated"
+    to the people who have it, until they look; the publisher never sees it,
+    and changing only who it is shared with is not an update."""
+    ctx = _org_with_member(test_client, create_user, login_user, whoami)
+    other_token, other_id = _invite(test_client, create_user, login_user, whoami, ctx)
+    admin = _headers(ctx["admin_token"], ctx["org_id"])
+    task = _publish(test_client, ctx)
+    _enroll(test_client, ctx["admin_token"], ctx["org_id"], task["id"], is_active=True)
+    _enroll(test_client, ctx["member_token"], ctx["org_id"], task["id"], is_active=True)
+
+    def member_view():
+        return _list_view(test_client, ctx["member_token"], ctx["org_id"], "shared_with_me")[task["id"]]
+    assert member_view()["enrollment"]["updated"] is False
+
+    # Only the audience changes: not an update.
+    assert test_client.put(f"/api/shared-scheduled-tasks/{task['id']}",
+                           json={"user_ids": [ctx["member_id"], other_id]}, headers=admin).status_code == 200
+    assert member_view()["enrollment"]["updated"] is False
+
+    assert test_client.put(f"/api/shared-scheduled-tasks/{task['id']}",
+                           json={"prompt": {"content": "Summarize last week's sales"}, "cron_schedule": "30 7 * * 1-5"},
+                           headers=admin).status_code == 200
+    seen = member_view()
+    assert seen["enrollment"]["updated"] is True
+    assert set(seen["revised_fields"]) == {"prompt", "schedule"}
+    assert _list_view(test_client, ctx["admin_token"], ctx["org_id"], "mine")[task["id"]]["enrollment"]["updated"] is False
+
+    resp = _enroll(test_client, ctx["member_token"], ctx["org_id"], task["id"], seen=True)
+    assert resp.status_code == 200 and resp.json()["enrollment"]["updated"] is False
+    assert member_view()["enrollment"]["is_active"] is True   # looking changes nothing else
+
+    test_client.put(f"/api/shared-scheduled-tasks/{task['id']}", json={"title": "Morning sales v2"}, headers=admin)
+    assert member_view()["enrollment"]["updated"] is True
+
+
+@pytest.mark.e2e
+def test_duplicate_as_mine_is_an_ordinary_task_of_my_own(
+        monkeypatch, test_client, create_user, login_user, whoami, create_data_source, dynamic_sqlite_db):
+    """Duplicating gives the person an ordinary, editable task of their own:
+    off until they turn it on, at their own time, with only the agents they
+    can use, and untouched by later changes to the shared task."""
+    ctx = _org_with_member(test_client, create_user, login_user, whoami)
+    member = _headers(ctx["member_token"], ctx["org_id"])
+    admin = _headers(ctx["admin_token"], ctx["org_id"])
+    private = create_data_source(name="Finance", type="sqlite", config={"database": dynamic_sqlite_db},
+                                 credentials={}, user_token=ctx["admin_token"], org_id=ctx["org_id"])
+    task = _publish(test_client, ctx, data_source_ids=[private["id"]],
+                    prompt={"content": "Summarize churn", "model_id": "publisher-model"})
+    shared_copy = _enroll(test_client, ctx["member_token"], ctx["org_id"], task["id"],
+                          is_active=True, personal_time="06:45").json()["enrollment"]["scheduled_prompt_id"]
+
+    resp = test_client.post(f"/api/shared-scheduled-tasks/{task['id']}/duplicate",
+                            json={"title": "My churn"}, headers=member)
+    assert resp.status_code == 200, resp.json()
+    mine = resp.json()
+    assert mine["id"] != shared_copy and mine["template_id"] is None
+    assert mine["is_active"] is False
+    assert mine["cron_schedule"] == "45 6 * * 1-5"
+    assert not mine["data_source_ids"]            # the private agent is not theirs to use
+    assert "model_id" not in mine["prompt"] and mine["prompt"]["content"] == "Summarize churn"
+    assert _report_owner(mine["report_id"]) == ctx["member_id"]
+    # By default the shared one is turned off, so the two never both run.
+    assert _personal_row(shared_copy).is_active is False
+
+    # Theirs to edit, through the ordinary path.
+    edit = test_client.put(f"/api/reports/{mine['report_id']}/scheduled-prompts/{mine['id']}",
+                           json={"prompt": {"content": "Summarize churn by region"}, "is_active": True}, headers=member)
+    assert edit.status_code == 200, edit.json()
+
+    # Later changes to the shared task, even deleting it, leave it alone.
+    test_client.put(f"/api/shared-scheduled-tasks/{task['id']}", json={"prompt": {"content": "changed"}}, headers=admin)
+    assert test_client.delete(f"/api/shared-scheduled-tasks/{task['id']}", headers=admin).status_code == 204
+    row = _personal_row(mine["id"])
+    assert row.deleted_at is None and row.is_active is True
+    assert row.prompt["content"] == "Summarize churn by region"
+
+
+@pytest.mark.e2e
+def test_duplicate_can_keep_the_shared_one_and_needs_access(test_client, create_user, login_user, whoami):
+    ctx = _org_with_member(test_client, create_user, login_user, whoami)
+    outsider_token, _ = _invite(test_client, create_user, login_user, whoami, ctx)
+    task = _publish(test_client, ctx)
+    shared_copy = _enroll(test_client, ctx["member_token"], ctx["org_id"], task["id"],
+                          is_active=True).json()["enrollment"]["scheduled_prompt_id"]
+    resp = test_client.post(f"/api/shared-scheduled-tasks/{task['id']}/duplicate", json={"stop_shared": False},
+                            headers=_headers(ctx["member_token"], ctx["org_id"]))
+    assert resp.status_code == 200, resp.json()
+    assert resp.json()["title"] == task["title"]
+    assert _personal_row(shared_copy).is_active is True
+    # Not shared with them: as good as not there.
+    assert test_client.post(f"/api/shared-scheduled-tasks/{task['id']}/duplicate", json={},
+                            headers=_headers(outsider_token, ctx["org_id"])).status_code == 404

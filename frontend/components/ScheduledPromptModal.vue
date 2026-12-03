@@ -1277,7 +1277,17 @@ function hydrateSharing() {
     shareGroupIds.value = [...(sharedDef.value?.group_ids || [])]
 }
 watch(() => [props.scheduledPrompt, props.sharedTask], () => { hydrateSharing(); resolveSharedDef() })
-watch(isOpen, (open) => { if (open) { hydrateSharing(); resolveSharedDef() } })
+watch(isOpen, (open) => { if (open) { hydrateSharing(); resolveSharedDef(); markSharedSeen() } })
+
+// Opening my copy of a shared task means I have seen it as it is now: clears
+// the "Updated" badge in the Scheduled list. Best effort, nothing to show.
+async function markSharedSeen() {
+    const tid = props.scheduledPrompt?.template_id
+    if (!tid) return
+    try {
+        await useMyFetch(`/shared-scheduled-tasks/${tid}/enrollment`, { method: 'PUT', body: { seen: true } })
+    } catch { /* the badge just stays */ }
+}
 
 async function fetchGroups() {
     if (!isAdmin.value) return

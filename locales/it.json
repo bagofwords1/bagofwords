@@ -7301,7 +7301,21 @@
       "more": "+{n} altre"
     },
     "managedByOwner": "Condivisa con te da un amministratore. Solo lui può modificarla; tu puoi attivarla o disattivarla.",
-    "savedNotShared": "L'attività è stata salvata ma non condivisa: {reason}"
+    "savedNotShared": "L'attività è stata salvata ma non condivisa: {reason}",
+    "updatedBadge": "Aggiornata {time}",
+    "markSeen": "Modificata dall'amministratore. Fai clic per segnarla come vista",
+    "revisedTitle": "titolo",
+    "revisedPrompt": "istruzione",
+    "revisedSchedule": "pianificazione",
+    "revisedAgents": "agenti",
+    "duplicate": "Duplica come mia",
+    "duplicateTitle": "Duplica come attività personale",
+    "duplicateHelp": "Ottieni un'attività normale tutta tua da modificare. Parte disattivata, usa solo gli agenti a cui hai accesso e non cambia quando l'amministratore modifica l'attività condivisa.",
+    "duplicateName": "Nome",
+    "duplicateStopShared": "Disattiva quella condivisa, così non viene eseguita due volte",
+    "copyTitle": "{title} (mia copia)",
+    "duplicated": "Duplicata. Resta disattivata finché non la attivi",
+    "duplicateFailed": "Impossibile duplicare l'attività"
   },
   "triggers": {
     "description": "Webhook che avviano una nuova sessione a ogni evento — eseguita a tuo nome, con i tuoi agenti.",

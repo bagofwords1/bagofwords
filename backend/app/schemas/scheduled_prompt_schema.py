@@ -180,3 +180,12 @@ class SharedScheduledTaskEnrollmentUpdate(BaseModel):
     # "HH:MM" in the organization's timezone; null = the task's own time.
     # Omitted = unchanged.
     personal_time: Optional[str] = None
+    # True = I have seen the task as it is now (clears the "Updated" badge).
+    seen: Optional[bool] = None
+
+
+class SharedScheduledTaskDuplicate(BaseModel):
+    # The copy's title; omitted = the shared task's own.
+    title: Optional[str] = None
+    # Also turn my copy of the shared task off, so it does not run twice.
+    stop_shared: bool = True

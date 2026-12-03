@@ -7301,7 +7301,21 @@
       "more": "و{n} أخرى"
     },
     "managedByOwner": "شاركها معك مسؤول. هو وحده يمكنه تعديلها؛ يمكنك تفعيلها أو إيقافها.",
-    "savedNotShared": "تم حفظ المهمة لكن لم تتم مشاركتها: {reason}"
+    "savedNotShared": "تم حفظ المهمة لكن لم تتم مشاركتها: {reason}",
+    "updatedBadge": "حُدّثت {time}",
+    "markSeen": "غيّرها المسؤول. انقر لتعليمها كمقروءة",
+    "revisedTitle": "العنوان",
+    "revisedPrompt": "الطلب",
+    "revisedSchedule": "الجدول",
+    "revisedAgents": "الوكلاء",
+    "duplicate": "نسخ كمهمتي",
+    "duplicateTitle": "نسخ كمهمة خاصة بي",
+    "duplicateHelp": "ستحصل على مهمة عادية خاصة بك يمكنك تعديلها. تبدأ متوقفة، وتستخدم فقط الوكلاء الذين لديك صلاحية الوصول إليهم، ولا تتغير عندما يعدّل المسؤول المهمة المشتركة.",
+    "duplicateName": "الاسم",
+    "duplicateStopShared": "إيقاف المهمة المشتركة حتى لا تعمل مرتين",
+    "copyTitle": "{title} (نسختي)",
+    "duplicated": "تم النسخ. ستبقى متوقفة حتى تشغّلها",
+    "duplicateFailed": "تعذّر نسخ المهمة"
   },
   "triggers": {
     "description": "Webhooks تبدأ جلسة جديدة عند كل حدث — تعمل باسمك ومع وكلائك.",

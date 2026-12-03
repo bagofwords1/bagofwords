@@ -8902,7 +8902,21 @@
       "more": "+{n} more"
     },
     "managedByOwner": "Shared with you by an admin. Only they can edit it; you can turn it on or off.",
-    "savedNotShared": "The task was saved but not shared: {reason}"
+    "savedNotShared": "The task was saved but not shared: {reason}",
+    "updatedBadge": "Updated {time}",
+    "markSeen": "Changed by the admin. Click to mark as seen",
+    "revisedTitle": "title",
+    "revisedPrompt": "prompt",
+    "revisedSchedule": "schedule",
+    "revisedAgents": "agents",
+    "duplicate": "Duplicate as mine",
+    "duplicateTitle": "Duplicate as my own task",
+    "duplicateHelp": "You get an ordinary task of your own that you can edit. It starts off, uses only the agents you can access, and is not changed when the admin edits the shared task.",
+    "duplicateName": "Name",
+    "duplicateStopShared": "Turn off the shared one, so it doesn't run twice",
+    "copyTitle": "{title} (my copy)",
+    "duplicated": "Duplicated. It's off until you turn it on",
+    "duplicateFailed": "Couldn't duplicate the task"
   },
   "triggers": {
     "description": "Webhooks that spawn a new session on each event — runs as you, with your agents.",

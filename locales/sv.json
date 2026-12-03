@@ -7301,7 +7301,21 @@
       "more": "+{n} till"
     },
     "managedByOwner": "Delad med dig av en administratör. Bara hen kan redigera den; du kan slå på eller av den.",
-    "savedNotShared": "Uppgiften sparades men delades inte: {reason}"
+    "savedNotShared": "Uppgiften sparades men delades inte: {reason}",
+    "updatedBadge": "Uppdaterad {time}",
+    "markSeen": "Ändrad av administratören. Klicka för att markera som sedd",
+    "revisedTitle": "titel",
+    "revisedPrompt": "instruktion",
+    "revisedSchedule": "schema",
+    "revisedAgents": "agenter",
+    "duplicate": "Duplicera som min",
+    "duplicateTitle": "Duplicera som egen uppgift",
+    "duplicateHelp": "Du får en vanlig egen uppgift som du kan redigera. Den startar avstängd, använder bara agenter du har åtkomst till och ändras inte när administratören redigerar den delade uppgiften.",
+    "duplicateName": "Namn",
+    "duplicateStopShared": "Stäng av den delade så att den inte körs två gånger",
+    "copyTitle": "{title} (min kopia)",
+    "duplicated": "Duplicerad. Den är avstängd tills du slår på den",
+    "duplicateFailed": "Det gick inte att duplicera uppgiften"
   },
   "triggers": {
     "description": "Webhooks som startar en ny session vid varje händelse — körs som du, med dina agenter.",

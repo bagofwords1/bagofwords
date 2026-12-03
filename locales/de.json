@@ -7301,7 +7301,21 @@
       "more": "+{n} weitere"
     },
     "managedByOwner": "Von einem Admin mit dir geteilt. Nur er kann sie bearbeiten; du kannst sie ein- oder ausschalten.",
-    "savedNotShared": "Die Aufgabe wurde gespeichert, aber nicht geteilt: {reason}"
+    "savedNotShared": "Die Aufgabe wurde gespeichert, aber nicht geteilt: {reason}",
+    "updatedBadge": "Aktualisiert {time}",
+    "markSeen": "Vom Admin geändert. Klicken, um als gesehen zu markieren",
+    "revisedTitle": "Titel",
+    "revisedPrompt": "Prompt",
+    "revisedSchedule": "Zeitplan",
+    "revisedAgents": "Agenten",
+    "duplicate": "Als meine duplizieren",
+    "duplicateTitle": "Als eigene Aufgabe duplizieren",
+    "duplicateHelp": "Du erhältst eine normale eigene Aufgabe, die du bearbeiten kannst. Sie ist zunächst aus, nutzt nur die Agenten, auf die du Zugriff hast, und ändert sich nicht, wenn der Admin die geteilte Aufgabe bearbeitet.",
+    "duplicateName": "Name",
+    "duplicateStopShared": "Die geteilte ausschalten, damit sie nicht doppelt läuft",
+    "copyTitle": "{title} (meine Kopie)",
+    "duplicated": "Dupliziert. Sie ist aus, bis du sie einschaltest",
+    "duplicateFailed": "Die Aufgabe konnte nicht dupliziert werden"
   },
   "triggers": {
     "description": "Webhooks, die bei jedem Ereignis eine neue Sitzung starten — läuft in Ihrem Namen, mit Ihren Agenten.",

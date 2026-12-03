@@ -1,4 +1,4 @@
-from sqlalchemy import Column, ForeignKey, JSON, String
+from sqlalchemy import Column, DateTime, ForeignKey, JSON, String
 from sqlalchemy.orm import relationship
 
 from app.models.automation_share import AutomationShare  # noqa: F401 (registers the shares relationship target)
@@ -32,6 +32,10 @@ class SharedScheduledTask(BaseSchema):
     # Who may turn it on, as on a dashboard: 'shared' = the people and groups
     # in automation_shares, 'internal' = everyone in the organization.
     visibility = Column(String(20), nullable=False, default="shared", server_default="shared")
+    # Last change to what runs (title, prompt, schedule, agents) and which of
+    # those fields changed: the "Updated" badge people see on their copy.
+    revised_at = Column(DateTime, nullable=True, default=None)
+    revised_fields = Column(JSON, nullable=True, default=None)
 
     # Who it is shared with: automation_shares rows of type 'scheduled_task'.
     # Read-only here; app/services/automation_shares.py writes them.

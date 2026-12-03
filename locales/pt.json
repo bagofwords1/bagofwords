@@ -7301,7 +7301,21 @@
       "more": "+{n} outras"
     },
     "managedByOwner": "Compartilhada com você por um administrador. Só ele pode editá-la; você pode ativá-la ou desativá-la.",
-    "savedNotShared": "A tarefa foi salva, mas não compartilhada: {reason}"
+    "savedNotShared": "A tarefa foi salva, mas não compartilhada: {reason}",
+    "updatedBadge": "Atualizada {time}",
+    "markSeen": "Alterada pelo administrador. Clique para marcar como vista",
+    "revisedTitle": "título",
+    "revisedPrompt": "instrução",
+    "revisedSchedule": "agendamento",
+    "revisedAgents": "agentes",
+    "duplicate": "Duplicar como minha",
+    "duplicateTitle": "Duplicar como tarefa própria",
+    "duplicateHelp": "Você recebe uma tarefa comum sua, que pode editar. Ela começa desativada, usa apenas os agentes aos quais você tem acesso e não muda quando o administrador edita a tarefa compartilhada.",
+    "duplicateName": "Nome",
+    "duplicateStopShared": "Desativar a compartilhada para não executar duas vezes",
+    "copyTitle": "{title} (minha cópia)",
+    "duplicated": "Duplicada. Fica desativada até você ativá-la",
+    "duplicateFailed": "Não foi possível duplicar a tarefa"
   },
   "triggers": {
     "description": "Webhooks que iniciam uma nova sessão a cada evento — executada como você, com seus agentes.",
