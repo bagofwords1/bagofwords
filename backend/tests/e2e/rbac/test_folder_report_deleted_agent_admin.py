@@ -4,6 +4,8 @@ Contract:
 - A folder-scoped report records the agents its scope resolved to. Those
   agent ids outlive the agents, so the report keeps failing closed for a
   member once an agent it used is deleted (they could not prove access to it).
+  The one thing its author keeps is READING their own conversation; changing
+  or continuing it still fails closed.
 - A full admin can open the report and its conversation after the deletion,
   matching the reports list (and /monitoring), which already shows it to them.
   The page and the list must agree.
@@ -70,17 +72,25 @@ def test_full_admin_opens_folder_report_after_its_agents_are_deleted(world, n_ag
         assert _listed(world, world.admin, rid)
 
 
+def _renames(world, actor, rid):
+    """A change to the report: not a read, so the author exemption is off."""
+    return world.api(actor, "PUT", f"reports/{rid}", {"title": "renamed"}, ok=False)
+
+
 @pytest.mark.parametrize("n_agents,n_deleted", [(1, 1), (3, 1)])
 def test_member_still_fails_closed_after_an_agent_is_deleted(world, n_agents, n_deleted):
     rid, agents, member = _scoped_report(world, n_agents)
     assert _status(world, member, f"reports/{rid}") == 200
+    assert _renames(world, member, rid).status_code == 200
     for agent in agents[:n_deleted]:
         world.api(world.admin, "DELETE", f"data_sources/{agent}")
 
-    r = world.api(member, "GET", f"reports/{rid}", ok=False)
+    # The author still reads their own conversation, and nothing more.
+    assert _status(world, member, f"reports/{rid}") == 200
+    assert _status(world, member, f"reports/{rid}/completions") == 200
+    r = _renames(world, member, rid)
     assert r.status_code == 404, r.text
     assert r.json().get("error_code") == "report.not_found"
-    assert _status(world, member, f"reports/{rid}/completions") in (403, 404)
 
 
 def test_nothing_changes_while_every_agent_exists(world):
@@ -88,9 +98,11 @@ def test_nothing_changes_while_every_agent_exists(world):
     assert set(_opens(world, world.admin, rid).values()) == {200}
     assert set(_opens(world, member, rid).values()) == {200}
 
-    # Losing access to an agent that still exists still hides the report from
-    # the member; the exemption is for deleted agents and full admins only.
+    # Losing access to an agent that still exists still closes the report to
+    # the member for everything but reading their own conversation; the
+    # exemption is for deleted agents and full admins only.
     folder = world.folder("Elsewhere")
     world.api(world.admin, "PUT", f"folders/items/agent/{agents[0]}/placement", {"parent_id": folder})
-    assert _status(world, member, f"reports/{rid}") == 404
+    assert _status(world, member, f"reports/{rid}") == 200
+    assert _renames(world, member, rid).status_code == 404
     assert _status(world, world.admin, f"reports/{rid}") == 200
