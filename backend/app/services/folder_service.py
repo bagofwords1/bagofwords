@@ -5,15 +5,17 @@ from app.models.data_source import DataSource
 from app.models.folder import Folder
 
 
-async def expand_folder_permissions(db, org_id, permissions, workspace_member=False):
+async def expand_folder_permissions(db, org_id, permissions, workspace_member=False, has_public=True):
     """Expand folder grants down the tree and onto the agents inside.
 
     ``workspace_member`` says the caller is a member of ``org_id`` with
     workspace access: they then view every public folder as if it were shared
     with them as Viewer (service accounts and app users never do).
+    ``has_public`` False (the resolver already knows the org has no public
+    folder) skips the tree query for callers without folder grants.
     """
     direct = {rid: set(rights) for (kind, rid), rights in permissions.items() if kind == "folder"}
-    if not direct and not workspace_member:
+    if not direct and not (workspace_member and has_public):
         return
     rows = (
         await db.execute(
