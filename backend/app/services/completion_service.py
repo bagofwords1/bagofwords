@@ -1398,10 +1398,100 @@ class CompletionService:
                 next_before=None,
             )
 
-        completion_ids = [c.id for c in all_completions]
-        system_completion_ids = [c.id for c in all_completions if c.role == 'system']
         span.set_attribute("completions.count", len(all_completions))
         span.add_event("completions_fetched")
+
+        v2_completions, total_blocks, total_widgets, total_steps = await self._assemble_v2_page(
+            db, all_completions, organization, current_user,
+        )
+
+        # 8) Global aggregates
+        earliest = min((c.created_at for c in all_completions), default=None)
+        latest = max((c.updated_at for c in all_completions), default=None)
+        span.set_attribute("completions.total_blocks", total_blocks)
+        span.add_event("assembly_done")
+
+        # Rolling-compaction state (single-row lookup) so the transcript can
+        # place the watermark-anchored divider on load.
+        compaction_state = None
+        try:
+            from app.services.context_compaction_service import ContextCompactionService
+            from app.schemas.completion_v2_schema import CompactionStateSchema
+            compaction_state = CompactionStateSchema(
+                **await ContextCompactionService.get_ui_state(db, report_id)
+            )
+        except Exception as e:
+            logger.warning(f"Failed to load compaction state for completions list: {e}")
+
+        return CompletionsV2Response(
+            report_id=report_id,
+            completions=v2_completions,
+            total_completions=len(v2_completions),
+            total_blocks=total_blocks,
+            total_widgets_created=total_widgets,
+            total_steps_created=total_steps,
+            earliest_completion=earliest,
+            latest_completion=latest,
+            has_more=has_more,
+            # Compound cursor: oldest row of this page. '~' is URL-unreserved and
+            # appears in neither ISO timestamps nor UUIDs.
+            next_before=f"{all_completions[0].created_at.isoformat()}~{all_completions[0].id}",
+            compaction=compaction_state,
+        )
+
+    async def get_completion_v2(
+        self,
+        db: AsyncSession,
+        report_id: str,
+        completion_id: str,
+        organization: Organization,
+        current_user: User,
+    ) -> CompletionV2Schema:
+        """One completion of a report, in the exact shape GET /completions lists it.
+
+        Lets an API client that started a run with ``?background=true`` poll
+        that run by id until ``status`` leaves ``in_progress``. Only a
+        completion the timeline shows can be read (same rule as the list:
+        hidden machine triggers and sub-agent children are not found).
+        """
+        from app.ai.llm.pii.display import display_redaction
+        from app.dependencies import async_session_maker
+        from app.errors import AppError, ErrorCode
+        from app.services.report_message_search import visible_in_timeline
+        with tracer.start_as_current_span("completion.get_completion_v2") as span:
+            span.set_attribute("report.id", str(report_id))
+            span.set_attribute("completion.id", str(completion_id))
+            completion = (await db.execute(
+                select(Completion).options(lazyload("*")).where(
+                    Completion.id == completion_id,
+                    Completion.report_id == report_id,
+                    *visible_in_timeline(),
+                )
+            )).scalar_one_or_none()
+            if completion is None:
+                raise AppError.not_found(ErrorCode.COMPLETION_NOT_FOUND, "Completion not found")
+            async with display_redaction(str(organization.id) if organization else None, async_session_maker):
+                v2_list, _, _, _ = await self._assemble_v2_page(
+                    db, [completion], organization, current_user,
+                )
+            return v2_list[0]
+
+    async def _assemble_v2_page(
+        self,
+        db: AsyncSession,
+        all_completions: list,
+        organization: Organization,
+        current_user: User,
+    ) -> tuple[list[CompletionV2Schema], int, int, int]:
+        """Serialize already-fetched completions (chronological) for the UI.
+
+        Shared by the list (GET /completions) and the single-completion read so
+        both return byte-identical completion objects. Returns the completions
+        plus the page totals (blocks, widgets created, steps created). Callers
+        own PII display redaction (``display_redaction``) around this call.
+        """
+        completion_ids = [c.id for c in all_completions]
+        system_completion_ids = [c.id for c in all_completions if c.role == 'system']
 
         # 2) Fetch agent executions for these completions (both roles to map quickly)
         ae_stmt = select(AgentExecution).options(lazyload("*")).where(AgentExecution.completion_id.in_(completion_ids))
@@ -1526,8 +1616,6 @@ class CompletionService:
             vis_res = await db.execute(vis_stmt)
             for v in vis_res.scalars().all():
                 visualization_map[v.id] = v
-
-        span.add_event("batch_queries_done")
 
         # The agents each tool execution references, resolved once for the page.
         # The sync serializer can't query, and without this the completions list
@@ -1845,43 +1933,11 @@ class CompletionService:
             )
             v2_completions.append(v2)
 
-        # 8) Global aggregates
-        earliest = min((c.created_at for c in all_completions), default=None)
-        latest = max((c.updated_at for c in all_completions), default=None)
-        span.set_attribute("completions.total_blocks", total_blocks)
-        span.add_event("assembly_done")
-
-        # Rolling-compaction state (single-row lookup) so the transcript can
-        # place the watermark-anchored divider on load.
-        compaction_state = None
-        try:
-            from app.services.context_compaction_service import ContextCompactionService
-            from app.schemas.completion_v2_schema import CompactionStateSchema
-            compaction_state = CompactionStateSchema(
-                **await ContextCompactionService.get_ui_state(db, report_id)
-            )
-        except Exception as e:
-            logger.warning(f"Failed to load compaction state for completions list: {e}")
-
         # Sources each answer cites (app/services/completion_citations.py).
         from app.services.completion_citations import attach_citations
         await attach_citations(db, v2_completions)
 
-        return CompletionsV2Response(
-            report_id=report_id,
-            completions=v2_completions,
-            total_completions=len(v2_completions),
-            total_blocks=total_blocks,
-            total_widgets_created=total_widgets,
-            total_steps_created=total_steps,
-            earliest_completion=earliest,
-            latest_completion=latest,
-            has_more=has_more,
-            # Compound cursor: oldest row of this page. '~' is URL-unreserved and
-            # appears in neither ISO timestamps nor UUIDs.
-            next_before=f"{all_completions[0].created_at.isoformat()}~{all_completions[0].id}",
-            compaction=compaction_state,
-        )
+        return v2_completions, total_blocks, total_widgets, total_steps
 
     async def _assemble_v2_for_completion_ids(self, db: AsyncSession, completion_ids: list[str]) -> list[CompletionV2Schema]:
         """Build v2 completion objects for specific completion IDs.

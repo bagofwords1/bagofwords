@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from typing import Optional
 from app.dependencies import get_db
 from app.services.completion_service import CompletionService
-from app.schemas.completion_v2_schema import CompletionCreate, CompletionContextEstimateSchema, CompactContextRequest, CompletionSearchHit
+from app.schemas.completion_v2_schema import CompletionCreate, CompletionV2Schema, CompletionContextEstimateSchema, CompactContextRequest, CompletionSearchHit
 from app.schemas.sse_schema import SSEEvent, format_sse_event
 from app.streaming.completion_stream import CompletionEventQueue
 from app.streaming.completion_event_bus import websocket_manager
@@ -373,6 +373,32 @@ async def search_report_completions(
     ``until=<completion_id>`` to GET /completions to load down to it.
     """
     return await completion_service.search_report_completions(db, report_id, organization, q, limit=limit)
+
+
+@router.get(
+    "/api/reports/{report_id}/completions/{completion_id}",
+    dependencies=[Depends(require_stored_company_content)],
+    response_model=CompletionV2Schema,
+)
+@requires_permission('view_reports', model=Report, owner_only=True)
+async def get_completion_v2(
+    report_id: str,
+    completion_id: str,
+    current_user: User = Depends(current_user),
+    organization: Organization = Depends(get_current_organization),
+    db: AsyncSession = Depends(get_async_db)
+):
+    """One completion, in the same shape as an item of GET /completions.
+
+    Poll this after ``POST /completions?background=true`` (use the returned
+    system completion's id) until ``status`` is no longer ``in_progress``.
+    404 ``completion.not_found`` when the id is not a visible completion of
+    this report.
+    """
+    return await completion_service.get_completion_v2(
+        db, report_id, completion_id, organization, current_user
+    )
+
 
 @router.post("/api/completions/{completion_id}/sigkill")
 @requires_permission('create_reports')
