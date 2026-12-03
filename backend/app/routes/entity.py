@@ -571,6 +571,27 @@ async def delete_entity(
     return {"message": "Entity deleted successfully"}
 
 
+@router.get("/from_step/{step_id}/data_sources")
+@requires_permission('create_reports')
+async def suggested_data_sources_for_step(
+    step_id: str,
+    db: AsyncSession = Depends(get_async_db),
+    current_user: User = Depends(current_user),
+    organization: Organization = Depends(get_current_organization),
+):
+    """The agents a query saved from this step links to when the save names
+    none: the agents its code queries, else the conversation's agents, else
+    the agents @-mentioned in it (`step_report_data_source_ids`).
+
+    The Save Query dialog starts from this list, so it shows the agents the
+    save will link. It used to start from the conversation's agents: empty in
+    an Auto conversation (yet the save linked the queried agent), and every
+    attached agent in a conversation with several, which the save then sent
+    back as an explicit choice and linked them all."""
+    await _require_step_report_view(db, step_id, current_user, organization)
+    return {"data_source_ids": await service.step_report_data_source_ids(db, step_id, organization)}
+
+
 @router.post("/from_step/{step_id}", response_model=EntitySchema)
 @requires_permission('create_reports')
 async def create_entity_from_step(

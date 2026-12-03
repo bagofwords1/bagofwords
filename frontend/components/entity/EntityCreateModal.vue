@@ -67,7 +67,7 @@
             <button
               class="text-white text-xs font-medium py-1.5 px-3 rounded-lg disabled:opacity-50"
               :class="canCreateEntities ? 'bg-blue-500 hover:bg-blue-600' : 'bg-amber-500 hover:bg-amber-600'"
-              :disabled="saving || !canSave"
+              :disabled="saving || !canSave || loadingAgents"
               @click="onSave"
             >
               <span v-if="saving">{{ canCreateEntities ? $t('entityCreate.saving') : $t('entityCreate.submitting') }}</span>
@@ -179,8 +179,39 @@ watch(() => props.visible, (isVisible) => {
         form.value.status = 'published'
       }
     }).catch(() => {})
+    prefillAgents()
   }
 })
+
+// The agents the save will link: the backend's rule (the agents the step's
+// code queries, else the conversation's, else the @-mentioned ones), not the
+// conversation's agents alone. Those are empty in an Auto conversation, and
+// in a conversation with several agents the save would send all of them as
+// an explicit choice. Save waits for this so it never sends the stale list.
+const loadingAgents = ref(false)
+function sameIds(a?: string[], b?: string[]) {
+  const x = [...(a || [])].map(String).sort()
+  const y = [...(b || [])].map(String).sort()
+  return x.length === y.length && x.every((v, i) => v === y[i])
+}
+async function prefillAgents() {
+  const stepId = props.stepId
+  if (!stepId) return
+  const openedWith = [...(form.value.data_source_ids || [])]
+  loadingAgents.value = true
+  try {
+    const { data, error } = await useMyFetch(`/api/entities/from_step/${stepId}/data_sources`, { method: 'GET' })
+    const ids = (data.value as any)?.data_source_ids
+    // Keep the user's own pick, and ignore a reply for a dialog since reopened elsewhere.
+    if (error.value || !Array.isArray(ids) || !props.visible || props.stepId !== stepId) return
+    if (!sameIds(form.value.data_source_ids, openedWith)) return
+    form.value = { ...form.value, data_source_ids: ids.map(String) }
+  } catch {
+    // Keep the conversation's agents; the backend still checks what is saved.
+  } finally {
+    loadingAgents.value = false
+  }
+}
 
 // No preview; backend uses the step to get code/data
 
