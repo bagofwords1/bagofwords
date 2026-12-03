@@ -208,8 +208,15 @@ async def can_read_folder_output(db, report, user):
     if not await can_read_knowledge_scope(db, report, org, user, rights, archived=archived):
         return False
     if required:
-        visible = await visible_data_source_ids(db, user, org)
-        return required <= visible
+        missing = required - await visible_data_source_ids(db, user, org)
+        if missing and rights.has_org_permission("full_admin_access"):
+            # A full admin already sees every agent that exists, so what is
+            # left is agents deleted since the run. Like an archived folder
+            # above, a deleted agent no longer withholds the report from a
+            # full admin; for everyone else the recorded id still fails closed.
+            from app.models.data_source import DataSource
+            missing &= set(await db.scalars(select(DataSource.id).where(DataSource.id.in_(missing))))
+        return not missing
     return True
 
 
