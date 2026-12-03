@@ -50,6 +50,9 @@ class DashboardFolder(BaseSchema):
     # False = limited access: people with a role on the folder above do not
     # get one here.
     inherits_access = Column(Boolean, nullable=False, default=True, server_default=true())
+    # General access: 'view' = every member of the organization may view it
+    # (and the folders below that inherit); 'none' = only the people listed.
+    org_access = Column(String(10), nullable=False, default="none", server_default="none")
 
 
 # One name per place: among a folder's live children, or among one person's

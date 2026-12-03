@@ -708,3 +708,75 @@ def test_handing_a_folder_on_asks_before_its_new_owner_sees_a_creators_data(corp
     assert _opens(test_client, corpus, aid, "member") == 404
     assert test_client.put(url, json={**body, "confirm_audience": True}, headers=as_(corpus, "owner")).status_code == 200
     assert _opens(test_client, corpus, aid, "member") == 200
+
+
+# ── general access: the whole organization ────────────────────────────────
+
+def _org_access(client, corpus, folder_id, value, *, by="owner", confirm=False):
+    return client.put(f"/api/dashboard-folders/{folder_id}/org-access",
+                      json={"org_access": value, "confirm_audience": confirm}, headers=as_(corpus, by))
+
+
+@pytest.mark.e2e
+def test_general_access_lets_every_member_view_and_no_one_else(corpus, corpus_rows, test_client):
+    aid, folder = _published_in_folder(test_client, corpus, corpus_rows)
+    child = _create(test_client, corpus, parent=folder["id"])
+    assert _opens(test_client, corpus, aid, "member") == 404
+    r = _org_access(test_client, corpus, folder["id"], "view")
+    assert r.status_code == 200 and r.json()["org_access"] == "view"
+    for person in ("member", "group_share", "direct_share"):
+        assert _opens(test_client, corpus, aid, person) == 200, person
+        caps = _caps(test_client, corpus, aid, person)
+        assert "edit" not in caps and "share" not in caps, person  # view only
+    # It shows at the top of everyone's Shared, and flows down to what inherits.
+    shared = test_client.get("/api/dashboard-folders", params={"scope": "shared"}, headers=as_(corpus, "member")).json()
+    assert {f["id"]: f["role"] for f in shared["folders"]}[folder["id"]] == "view"
+    got = test_client.get(f"/api/dashboard-folders/{child['id']}", headers=as_(corpus, "member"))
+    assert got.status_code == 200 and got.json()["role"] == "view"
+    # Never outside the organization, nor to anyone signed out.
+    assert _opens(test_client, corpus, aid, "other_org") in (403, 404)
+    assert _opens(test_client, corpus, aid, "anonymous") in (401, 404)
+    # The people listed keep their higher role.
+    _share(test_client, corpus, folder["id"], users=[("member", "edit")])
+    assert "edit" in _caps(test_client, corpus, aid, "member")
+    # Back to the people listed only.
+    assert _org_access(test_client, corpus, folder["id"], "none").json()["org_access"] == "none"
+    assert _opens(test_client, corpus, aid, "group_share") == 404
+
+
+@pytest.mark.e2e
+def test_general_access_is_its_managers_and_stops_at_limited_access(corpus, corpus_rows, test_client):
+    folder = _create(test_client, corpus)
+    inner = _create(test_client, corpus, parent=folder["id"])
+    _share(test_client, corpus, folder["id"], users=[("member", "edit")])
+    r = _org_access(test_client, corpus, folder["id"], "view", by="member")
+    assert r.status_code == 403
+    assert _org_access(test_client, corpus, folder["id"], "public").status_code == 422
+    assert _org_access(test_client, corpus, folder["id"], "view").status_code == 200
+    body = test_client.get(f"/api/dashboard-folders/{inner['id']}/shares", headers=as_(corpus, "owner")).json()
+    assert body["org_access"] == "none" and body["org_access_from"]["id"] == folder["id"]
+    test_client.put(f"/api/dashboard-folders/{inner['id']}/inheritance", json={"limited_access": True},
+                    headers=as_(corpus, "owner"))
+    assert test_client.get(f"/api/dashboard-folders/{inner['id']}",
+                           headers=as_(corpus, "group_share")).status_code == 404
+
+
+@pytest.mark.e2e
+def test_general_access_asks_before_everyone_sees_a_creators_data(corpus, corpus_rows, test_client):
+    folder = _create(test_client, corpus)
+    aid = _creator_run_in(test_client, corpus, corpus_rows, folder["id"])
+    r = _org_access(test_client, corpus, folder["id"], "view")
+    assert r.status_code == 409 and r.json()["error_code"] == "dashboard_folder.audience_confirm"
+    assert r.json()["params"]["count"] >= 2
+    assert _opens(test_client, corpus, aid, "member") == 404
+    assert _org_access(test_client, corpus, folder["id"], "view", confirm=True).status_code == 200
+    assert _opens(test_client, corpus, aid, "member") == 200
+
+
+@pytest.mark.e2e
+def test_an_app_user_views_a_folder_open_to_the_organization(corpus, corpus_rows, test_client, app_member):
+    aid, folder = _published_in_folder(test_client, corpus, corpus_rows)
+    assert _org_access(test_client, corpus, folder["id"], "view").status_code == 200
+    listed = test_client.get("/api/dashboard-folders", params={"scope": "shared"}, headers=as_(corpus, app_member))
+    assert folder["id"] in [f["id"] for f in listed.json()["folders"]]
+    assert _opens(test_client, corpus, aid, app_member) == 200

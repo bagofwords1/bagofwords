@@ -10738,7 +10738,11 @@
       "transferred": "{name} הוא עכשיו הבעלים של התיקייה",
       "accessFromAbove": "גישה מהתיקייה שמעל",
       "inheritsTitle": "יורשת גישה",
-      "inheritsHint": "מי שיש לו גישה לתיקייה שמעל יכול לפתוח גם את זו."
+      "inheritsHint": "מי שיש לו גישה לתיקייה שמעל יכול לפתוח גם את זו.",
+      "generalRestrictedDesc": "רק האנשים שברשימה יכולים לפתוח אותה",
+      "generalOrgDesc": "כל מי שבארגון יכול לצפות בה",
+      "generalFromAbove": "כל מי שבארגון יכול לצפות בה, דרך התיקייה {folder}.",
+      "generalFromAboveHidden": "כל מי שבארגון יכול לצפות בה, דרך תיקייה שמעל."
     },
     "page": {
       "openInDashboards": "פתיחה בדשבורדים",

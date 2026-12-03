@@ -9011,7 +9011,11 @@
       "transferred": "{name} agora é o proprietário da pasta",
       "accessFromAbove": "Acesso da pasta acima",
       "inheritsTitle": "Herda o acesso",
-      "inheritsHint": "Quem tem acesso à pasta acima também pode abrir esta."
+      "inheritsHint": "Quem tem acesso à pasta acima também pode abrir esta.",
+      "generalRestrictedDesc": "Só as pessoas listadas podem abri-la",
+      "generalOrgDesc": "Todos na organização podem vê-la",
+      "generalFromAbove": "Todos na organização podem vê-la, pela pasta {folder}.",
+      "generalFromAboveHidden": "Todos na organização podem vê-la, por uma pasta acima."
     },
     "page": {
       "openInDashboards": "Abrir em Painéis",

@@ -145,6 +145,57 @@
                     </div>
                 </section>
 
+                <!-- General access: the people listed, or everyone in the organization (view). -->
+                <section class="mt-5" data-testid="folder-share-general">
+                    <h3 class="text-sm font-medium text-gray-900 dark:text-white mb-2">{{ $t('dashboardCollab.share.generalAccess') }}</h3>
+                    <div class="flex items-start gap-3">
+                        <div class="w-8 h-8 flex-shrink-0 rounded-full flex items-center justify-center"
+                            :class="orgOpen ? 'bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-400' : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300'">
+                            <UIcon :name="orgOpen ? 'i-heroicons-building-office' : 'i-heroicons-lock-closed'" class="w-4 h-4" />
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <USelectMenu
+                                v-if="canManage"
+                                :model-value="sharing.org_access"
+                                :options="generalOptions"
+                                value-attribute="value"
+                                option-attribute="label"
+                                variant="none"
+                                size="sm"
+                                :disabled="saving"
+                                :popper="{ placement: 'bottom-start' }"
+                                :ui="{ base: 'w-auto', padding: { sm: 'ps-1.5 pe-7 py-1' }, rounded: 'rounded-md' }"
+                                :ui-menu="{ width: 'w-72' }"
+                                class="-ms-1.5 inline-flex hover:bg-gray-100 dark:hover:bg-gray-800 rounded-md"
+                                data-testid="folder-share-general-select"
+                                @update:model-value="v => setOrgAccess(v)"
+                            >
+                                <template #label>
+                                    <span class="text-sm font-medium text-gray-900 dark:text-white">{{ generalOption.label }}</span>
+                                </template>
+                                <template #option="{ option }">
+                                    <div class="flex items-start gap-2.5 py-0.5">
+                                        <UIcon :name="option.icon" class="w-4 h-4 flex-shrink-0 mt-0.5 text-ink-muted" />
+                                        <div class="flex flex-col">
+                                            <span class="text-sm">{{ option.label }}</span>
+                                            <span class="text-xs text-ink-muted whitespace-normal">{{ option.description }}</span>
+                                        </div>
+                                    </div>
+                                </template>
+                            </USelectMenu>
+                            <div v-else class="text-sm font-medium text-gray-900 dark:text-white">{{ generalOption.label }}</div>
+                            <p class="text-xs text-ink-muted mt-0.5">{{ generalOption.description }}</p>
+                            <!-- Open to everyone from a folder above (and not limited here). -->
+                            <p v-if="!orgOwn && sharing.org_access_from && !sharing.limited_access" class="text-xs text-ink-muted mt-1 flex items-start gap-1.5"
+                                data-testid="folder-share-general-inherited">
+                                <UIcon name="i-heroicons-building-office" class="w-3.5 h-3.5 flex-shrink-0 mt-px" />
+                                <span v-if="sharing.org_access_from.name">{{ $t('dashboardFolders.share.generalFromAbove', { folder: sharing.org_access_from.name }) }}</span>
+                                <span v-else>{{ $t('dashboardFolders.share.generalFromAboveHidden') }}</span>
+                            </p>
+                        </div>
+                    </div>
+                </section>
+
                 <!-- Limited access (a folder inside another one) -->
                 <section v-if="canLimit" class="mt-5">
                     <h3 class="text-sm font-medium text-gray-900 dark:text-white mb-2">{{ $t('dashboardFolders.share.accessFromAbove') }}</h3>
@@ -269,6 +320,14 @@ const matches = computed(() => {
         .slice(0, 50)
 })
 const people = computed(() => members.value.filter(o => o.id !== sharing.value?.owner.id))
+// General access: this folder's own setting; open to everyone from above counts for the icon.
+const orgOwn = computed(() => sharing.value?.org_access === 'view')
+const orgOpen = computed(() => orgOwn.value || (!!sharing.value?.org_access_from && !sharing.value?.limited_access))
+const generalOptions = computed(() => [
+    { value: 'none', label: t('dashboardCollab.share.restricted'), description: t('dashboardFolders.share.generalRestrictedDesc'), icon: 'i-heroicons-lock-closed' },
+    { value: 'view', label: t('share.visibilityInternal'), description: t('dashboardFolders.share.generalOrgDesc'), icon: 'i-heroicons-building-office' },
+])
+const generalOption = computed(() => generalOptions.value.find(o => o.value === (sharing.value?.org_access || 'none'))!)
 const ownerMenu = computed(() => [[{ label: t('dashboardFolders.share.transfer'), icon: 'i-heroicons-arrow-path-rounded-square', click: () => { transferOpen.value = true } }]])
 
 // Avatars: a stable color per person, the first letter of their name (as ShareModal).
@@ -369,6 +428,25 @@ const setLimited = async (value: boolean, confirm = false) => {
     } catch (e) {
         if (folderErrorCode(e) === 'dashboard_folder.audience_confirm' && !confirm) {
             pendingConfirm.value = { count: Number(folderErrorParams(e).count) || 1, retry: () => setLimited(value, true) }
+        } else {
+            saveError.value = getErrorMessage(e)
+        }
+    } finally {
+        saving.value = false
+    }
+}
+
+const setOrgAccess = async (value: 'none' | 'view', confirm = false) => {
+    if (!props.folder || value === sharing.value?.org_access) return
+    saving.value = true
+    saveError.value = ''
+    try {
+        fromSharing(await api.setOrgAccess(props.folder.id, value, confirm))
+        pendingConfirm.value = null
+        emit('changed')
+    } catch (e) {
+        if (folderErrorCode(e) === 'dashboard_folder.audience_confirm' && !confirm) {
+            pendingConfirm.value = { count: Number(folderErrorParams(e).count) || 1, retry: () => setOrgAccess(value, true) }
         } else {
             saveError.value = getErrorMessage(e)
         }

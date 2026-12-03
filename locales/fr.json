@@ -9011,7 +9011,11 @@
       "transferred": "{name} est maintenant propriétaire du dossier",
       "accessFromAbove": "Accès depuis le dossier parent",
       "inheritsTitle": "Hérite de l'accès",
-      "inheritsHint": "Les personnes ayant accès au dossier parent peuvent aussi ouvrir celui-ci."
+      "inheritsHint": "Les personnes ayant accès au dossier parent peuvent aussi ouvrir celui-ci.",
+      "generalRestrictedDesc": "Seules les personnes listées peuvent l'ouvrir",
+      "generalOrgDesc": "Tout le monde dans l'organisation peut le consulter",
+      "generalFromAbove": "Tout le monde dans l'organisation peut le consulter, via le dossier {folder}.",
+      "generalFromAboveHidden": "Tout le monde dans l'organisation peut le consulter, via un dossier parent."
     },
     "page": {
       "openInDashboards": "Ouvrir dans Tableaux de bord",

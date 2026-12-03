@@ -53,6 +53,11 @@ class FolderInheritance(BaseModel):
     confirm_audience: bool = False
 
 
+class FolderOrgAccess(BaseModel):
+    org_access: Literal["none", "view"]
+    confirm_audience: bool = False
+
+
 class FolderOwner(BaseModel):
     user_id: str = Field(min_length=36, max_length=36)
     confirm_audience: bool = False
@@ -178,6 +183,19 @@ async def set_inheritance(
 ):
     return await folders.set_inheritance(db, user, organization, folder_id, limited=body.limited_access,
                                          confirm_audience=body.confirm_audience)
+
+
+@router.put("/dashboard-folders/{folder_id}/org-access")
+async def set_org_access(
+    folder_id: str,
+    body: FolderOrgAccess,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """General access: everyone in the organization may view it, or only the people listed."""
+    return await folders.set_org_access(db, user, organization, folder_id, body.org_access,
+                                        confirm_audience=body.confirm_audience)
 
 
 @router.put("/dashboard-folders/{folder_id}/owner")

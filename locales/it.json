@@ -9011,7 +9011,11 @@
       "transferred": "{name} ora è il proprietario della cartella",
       "accessFromAbove": "Accesso dalla cartella superiore",
       "inheritsTitle": "Eredita l'accesso",
-      "inheritsHint": "Chi ha accesso alla cartella superiore può aprire anche questa."
+      "inheritsHint": "Chi ha accesso alla cartella superiore può aprire anche questa.",
+      "generalRestrictedDesc": "Solo le persone elencate possono aprirla",
+      "generalOrgDesc": "Tutti nell'organizzazione possono vederla",
+      "generalFromAbove": "Tutti nell'organizzazione possono vederla, tramite la cartella {folder}.",
+      "generalFromAboveHidden": "Tutti nell'organizzazione possono vederla, tramite una cartella superiore."
     },
     "page": {
       "openInDashboards": "Apri in Dashboard",

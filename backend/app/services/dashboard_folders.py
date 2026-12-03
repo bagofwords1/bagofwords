@@ -52,6 +52,7 @@ class Node:
     name: str
     description: str | None
     inherits_access: bool
+    org_access: str
     created_at: datetime | None
     updated_at: datetime | None
 
@@ -73,12 +74,13 @@ async def tree(db, organization_id: str) -> dict[str, Node]:
     if org not in cache:
         rows = (await db.execute(
             select(DashboardFolder.id, DashboardFolder.parent_id, DashboardFolder.owner_id, DashboardFolder.name,
-                   DashboardFolder.description, DashboardFolder.inherits_access, DashboardFolder.created_at,
-                   DashboardFolder.updated_at)
+                   DashboardFolder.description, DashboardFolder.inherits_access, DashboardFolder.org_access,
+                   DashboardFolder.created_at, DashboardFolder.updated_at)
             .where(DashboardFolder.organization_id == org, DashboardFolder.deleted_at.is_(None))
         )).all()
         cache[org] = {str(r.id): Node(str(r.id), str(r.parent_id) if r.parent_id else None, str(r.owner_id), r.name,
-                                      r.description, bool(r.inherits_access), r.created_at, r.updated_at)
+                                      r.description, bool(r.inherits_access), r.org_access or "none",
+                                      r.created_at, r.updated_at)
                       for r in rows}
     return cache[org]
 
@@ -152,6 +154,9 @@ async def roles_for(db, user, organization_id) -> dict[str, str]:
             for node in nodes.values():
                 if node.owner_id == uid:
                     direct[node.id] = "manage"
+                elif node.org_access == "view":
+                    # General access: every member of the organization views it.
+                    direct[node.id] = "view"
             groups = await _group_ids(db, uid, org)
             principal = DashboardFolderShare.user_id == uid
             if groups:
@@ -324,7 +329,7 @@ def _reaches_others(nodes, with_shares: set[str], folder_id: str) -> bool:
     seen = set()
     while node is not None and node.id not in seen:
         seen.add(node.id)
-        if node.id in with_shares:
+        if node.id in with_shares or node.org_access == "view":
             return True
         if not node.inherits_access or not node.parent_id:
             return False
@@ -436,28 +441,34 @@ async def get_folder(db, user, organization, folder_id: str) -> dict:
 
 # ── who it reaches ──────────────────────────────────────────────────────
 
+def chain(nodes: dict[str, Node], folder_id: str) -> list[Node]:
+    """The folder and the folders above it that it inherits from, nearest first."""
+    out, node, seen = [], nodes.get(folder_id), set()
+    while node is not None and node.id not in seen:
+        seen.add(node.id)
+        out.append(node)
+        if not node.inherits_access or not node.parent_id:
+            break
+        node = nodes.get(node.parent_id)
+    return out
+
+
 async def chain_shares(db, organization_id, folder_id: str) -> tuple[list, list]:
     """The folder's own shares, and those it inherits (with the folder each
     comes from), as (DashboardFolderShare, from Node) pairs."""
     nodes = await tree(db, organization_id)
-    chain, node, seen = [], nodes.get(folder_id), set()
-    while node is not None and node.id not in seen:
-        seen.add(node.id)
-        chain.append(node)
-        if not node.inherits_access or not node.parent_id:
-            break
-        node = nodes.get(node.parent_id)
-    if not chain:
+    chain_nodes = chain(nodes, folder_id)
+    if not chain_nodes:
         return [], []
     rows = (await db.execute(
         select(DashboardFolderShare).where(DashboardFolderShare.deleted_at.is_(None),
-                                           DashboardFolderShare.folder_id.in_([n.id for n in chain]))
+                                           DashboardFolderShare.folder_id.in_([n.id for n in chain_nodes]))
     )).scalars().all()
-    by_id = {n.id: n for n in chain}
+    by_id = {n.id: n for n in chain_nodes}
     direct = [(s, by_id[str(s.folder_id)]) for s in rows if str(s.folder_id) == folder_id]
     inherited = [(s, by_id[str(s.folder_id)]) for s in rows if str(s.folder_id) != folder_id]
     # Owners of the folders above that this one inherits from manage it too.
-    owners_above = [n for n in chain[1:] if n.owner_id != nodes[folder_id].owner_id]
+    owners_above = [n for n in chain_nodes[1:] if n.owner_id != nodes[folder_id].owner_id]
     return direct, inherited + [(None, n) for n in owners_above]
 
 
@@ -473,6 +484,11 @@ async def audience_user_ids(db, organization_id, folder_id: str | None) -> set[s
     nodes = await tree(db, organization_id)
     if folder_id not in nodes:
         return set()
+    if any(n.org_access == "view" for n in chain(nodes, folder_id)):
+        # General access, here or above: every live member.
+        return {str(u) for u in (await db.execute(
+            select(Membership.user_id).where(Membership.organization_id == str(organization_id),
+                                             Membership.deleted_at.is_(None)))).scalars().all()}
     direct, inherited = await chain_shares(db, organization_id, folder_id)
     users = {nodes[folder_id].owner_id}
     groups = set()
@@ -546,6 +562,10 @@ async def sharing(db, user, organization, folder_id: str) -> dict:
         ],
         "people_count": len(audience),
         "can_manage": RANK[roles.get(folder_id)] >= RANK["manage"],
+        # General access: this folder's own, and the folder above it gets it from.
+        "org_access": nodes[folder_id].org_access,
+        "org_access_from": next(({"id": n.id, "name": n.name if n.id in roles else None}
+                                 for n in chain(nodes, folder_id)[1:] if n.org_access == "view"), None),
     }
 
 
@@ -925,6 +945,29 @@ async def set_inheritance(db, user, organization, folder_id: str, *, limited: bo
     await _audit(db, org, "dashboard_folder.access_limited" if limited else "dashboard_folder.access_inherited",
                  user, folder_id)
     await db.flush()
+    await _confirm_creator_reach(db, org, before, confirm_audience)
+    await db.commit()
+    invalidate(db)
+    return await sharing(db, user, organization, folder_id)
+
+
+async def set_org_access(db, user, organization, folder_id: str, org_access: str, *,
+                         confirm_audience: bool = False) -> dict:
+    """General access: 'view' opens the folder (and the folders below it that
+    inherit) to every member of the organization; 'none' to the people listed
+    only. Its managers. Opening it to everyone asks first when a creator-run
+    dashboard inside would reach new people."""
+    if org_access not in ("none", "view"):
+        raise AppError.bad_request(ErrorCode.FOLDER_SHARE_INVALID, "General access is none or view")
+    org = str(organization.id)
+    nodes, _ = await _require(db, user, org, folder_id, "manage")
+    folder = await db.get(DashboardFolder, folder_id)
+    if (folder.org_access or "none") == org_access:
+        return await sharing(db, user, organization, folder_id)
+    before = await _creator_reach(db, org, subtree(nodes, folder_id)) if org_access == "view" else {}
+    folder.org_access = org_access
+    await _audit(db, org, "dashboard_folder.org_access", user, folder_id, {"org_access": org_access})
+    await _flush_unique(db, folder.name)
     await _confirm_creator_reach(db, org, before, confirm_audience)
     await db.commit()
     invalidate(db)

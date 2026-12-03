@@ -9011,7 +9011,11 @@
       "transferred": "{name} äger nu mappen",
       "accessFromAbove": "Åtkomst från mappen ovanför",
       "inheritsTitle": "Ärver åtkomst",
-      "inheritsHint": "De som har åtkomst till mappen ovanför kan också öppna den här."
+      "inheritsHint": "De som har åtkomst till mappen ovanför kan också öppna den här.",
+      "generalRestrictedDesc": "Bara personerna i listan kan öppna den",
+      "generalOrgDesc": "Alla i organisationen kan visa den",
+      "generalFromAbove": "Alla i organisationen kan visa den, via mappen {folder}.",
+      "generalFromAboveHidden": "Alla i organisationen kan visa den, via en mapp ovanför."
     },
     "page": {
       "openInDashboards": "Öppna i Dashboards",

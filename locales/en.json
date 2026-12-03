@@ -10747,7 +10747,11 @@
       "transferred": "{name} now owns the folder",
       "accessFromAbove": "Access from the folder above",
       "inheritsTitle": "Inherits access",
-      "inheritsHint": "People with access to the folder above can open this one too."
+      "inheritsHint": "People with access to the folder above can open this one too.",
+      "generalRestrictedDesc": "Only the people listed can open it",
+      "generalOrgDesc": "Everyone in the organization can view it",
+      "generalFromAbove": "Everyone in the organization can view it, from the folder {folder}.",
+      "generalFromAboveHidden": "Everyone in the organization can view it, from a folder above."
     },
     "page": {
       "openInDashboards": "Open in Dashboards",

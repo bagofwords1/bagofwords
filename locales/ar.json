@@ -9011,7 +9011,11 @@
       "transferred": "أصبح {name} مالك المجلد",
       "accessFromAbove": "الوصول من المجلد الأعلى",
       "inheritsTitle": "يرث الوصول",
-      "inheritsHint": "من لديه وصول إلى المجلد الأعلى يمكنه فتح هذا المجلد أيضًا."
+      "inheritsHint": "من لديه وصول إلى المجلد الأعلى يمكنه فتح هذا المجلد أيضًا.",
+      "generalRestrictedDesc": "يمكن فقط للأشخاص المدرجين فتحه",
+      "generalOrgDesc": "يمكن لكل من في المؤسسة عرضه",
+      "generalFromAbove": "يمكن لكل من في المؤسسة عرضه، عبر المجلد {folder}.",
+      "generalFromAboveHidden": "يمكن لكل من في المؤسسة عرضه، عبر مجلد أعلى."
     },
     "page": {
       "openInDashboards": "فتح في لوحات التحكم",

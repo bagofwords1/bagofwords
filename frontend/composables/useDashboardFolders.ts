@@ -40,6 +40,10 @@ export interface FolderSharing {
   inherited: FolderPrincipal[]
   people_count: number
   can_manage: boolean
+  // General access: 'view' = every member of the organization may view it.
+  org_access: 'none' | 'view'
+  // The folder above it that is open to the organization, if any.
+  org_access_from?: { id: string; name?: string | null } | null
 }
 
 export interface FolderTreeEntry {
@@ -105,6 +109,10 @@ export const useDashboardFolders = () => ({
   setLimited: (id: string, limited: boolean, confirmAudience = false) =>
     call<FolderSharing>(`/dashboard-folders/${enc(id)}/inheritance`, {
       method: 'PUT', body: { limited_access: limited, confirm_audience: confirmAudience },
+    }),
+  setOrgAccess: (id: string, orgAccess: 'none' | 'view', confirmAudience = false) =>
+    call<FolderSharing>(`/dashboard-folders/${enc(id)}/org-access`, {
+      method: 'PUT', body: { org_access: orgAccess, confirm_audience: confirmAudience },
     }),
   transfer: (id: string, userId: string, confirmAudience = false) =>
     call<DashboardFolder>(`/dashboard-folders/${enc(id)}/owner`, {

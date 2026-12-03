@@ -9011,7 +9011,11 @@
       "transferred": "{name} ist jetzt Eigentümer des Ordners",
       "accessFromAbove": "Zugriff aus dem übergeordneten Ordner",
       "inheritsTitle": "Erbt den Zugriff",
-      "inheritsHint": "Wer Zugriff auf den übergeordneten Ordner hat, kann auch diesen öffnen."
+      "inheritsHint": "Wer Zugriff auf den übergeordneten Ordner hat, kann auch diesen öffnen.",
+      "generalRestrictedDesc": "Nur die aufgeführten Personen können ihn öffnen",
+      "generalOrgDesc": "Alle in der Organisation können ihn ansehen",
+      "generalFromAbove": "Alle in der Organisation können ihn ansehen, über den Ordner {folder}.",
+      "generalFromAboveHidden": "Alle in der Organisation können ihn ansehen, über einen übergeordneten Ordner."
     },
     "page": {
       "openInDashboards": "In Dashboards öffnen",

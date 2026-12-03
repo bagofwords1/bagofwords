@@ -3,8 +3,9 @@
 Two tables and two columns, no data moved: every existing dashboard starts at
 its owner's root (folder_id NULL).
 
-- dashboard_folders: the tree (owner, parent, name, description, and
-  inherits_access -- off = limited access);
+- dashboard_folders: the tree (owner, parent, name, description,
+  inherits_access -- off = limited access -- and org_access: 'view' opens
+  it to every member of the organization);
 - dashboard_folder_shares: a role (view / edit / manage) on a folder for one
   person or one group;
 - artifacts.folder_id / folder_added_at: the dashboard's folder, and when it
@@ -49,6 +50,7 @@ def upgrade() -> None:
             sa.Column("name", sa.String(160), nullable=False),
             sa.Column("description", sa.Text(), nullable=True),
             sa.Column("inherits_access", sa.Boolean(), nullable=False, server_default=sa.true()),
+            sa.Column("org_access", sa.String(10), nullable=False, server_default="none"),
             sa.Column("created_at", sa.DateTime()),
             sa.Column("updated_at", sa.DateTime()),
             sa.Column("deleted_at", sa.DateTime()),

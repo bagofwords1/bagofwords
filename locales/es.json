@@ -10718,7 +10718,11 @@
       "transferred": "{name} es ahora el propietario de la carpeta",
       "accessFromAbove": "Acceso desde la carpeta superior",
       "inheritsTitle": "Hereda el acceso",
-      "inheritsHint": "Quien tiene acceso a la carpeta superior también puede abrir esta."
+      "inheritsHint": "Quien tiene acceso a la carpeta superior también puede abrir esta.",
+      "generalRestrictedDesc": "Solo las personas de la lista pueden abrirla",
+      "generalOrgDesc": "Todos en la organización pueden verla",
+      "generalFromAbove": "Todos en la organización pueden verla, desde la carpeta {folder}.",
+      "generalFromAboveHidden": "Todos en la organización pueden verla, desde una carpeta superior."
     },
     "page": {
       "openInDashboards": "Abrir en Paneles",
