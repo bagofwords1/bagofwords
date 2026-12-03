@@ -2,63 +2,54 @@
   <!-- Org-wide connection overview. Opened from the Agents page footer
        ("View all"): every connection with the agents built on it, its catalog
        size, last sync and health, plus search, health filters and sorting.
-       Stat tiles double as filters so the numbers are never a dead end. -->
-  <UModal v-model="open" :ui="{ width: 'sm:max-w-5xl' }">
-    <div class="flex flex-col max-h-[85vh]" data-testid="connections-overview">
+       Styled after AddConnectionModal so the two read as one family. -->
+  <UModal v-model="open" :ui="{ width: 'sm:max-w-4xl' }">
+    <div class="p-5" data-testid="connections-overview">
       <!-- Header -->
-      <div class="flex items-start justify-between gap-4 px-6 pt-5">
-        <div class="min-w-0">
-          <div class="text-base font-semibold text-gray-900 dark:text-white">{{ $t('agentsPage.connections') }}</div>
-          <div class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{{ $t('agentsPage.connOverviewSubtitle') }}</div>
-        </div>
-        <div class="flex items-center gap-2 shrink-0">
-          <button v-if="canCreate" type="button" class="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-gray-900 dark:bg-white text-white dark:text-gray-900 text-xs font-medium hover:bg-gray-800 dark:hover:bg-gray-100" data-testid="connections-new" @click="emit('new')">
-            <UIcon name="i-heroicons-plus" class="w-3.5 h-3.5" />{{ $t('agentsPage.newConnection') }}
-          </button>
-          <button type="button" class="inline-flex items-center justify-center w-8 h-8 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-50 dark:hover:bg-gray-800/50" :aria-label="$t('agentsPage.close')" @click="open = false">
-            <UIcon name="i-heroicons-x-mark" class="w-4 h-4" />
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-lg font-semibold text-ink">{{ $t('agentsPage.connections') }}</h3>
+        <div class="flex items-center gap-2">
+          <UButton v-if="canCreate" color="white" size="xs" icon="i-heroicons-plus" data-testid="connections-new" @click="emit('new')">{{ $t('agentsPage.newConnection') }}</UButton>
+          <button :aria-label="$t('common.close')" class="text-ink-muted hover:text-gray-600 dark:hover:text-gray-400" @click="open = false">
+            <UIcon name="heroicons-x-mark" class="w-5 h-5" />
           </button>
         </div>
       </div>
+      <p class="text-sm text-ink-muted mb-4">{{ $t('agentsPage.connOverviewSummary', { connections: rows.length, agents: agentsBuilt }) }}</p>
 
-      <!-- Stat tiles (also the health filter) -->
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 px-6 mt-4">
+      <!-- Search + sort -->
+      <div class="flex items-center gap-2 mb-3">
+        <UInput
+          ref="searchRef" v-model="query" class="flex-1"
+          :placeholder="$t('agentsPage.connSearchPlaceholder')"
+          icon="i-heroicons-magnifying-glass" size="sm"
+          :ui="{ wrapper: 'w-full' }"
+          data-testid="connections-search"
+        />
+        <USelectMenu v-model="sortKey" :options="sortOptions" value-attribute="value" option-attribute="label" size="sm" class="w-48" data-testid="connections-sort" />
+      </div>
+
+      <!-- Health filter chips (same pills as the Add Connection categories) -->
+      <div class="flex flex-wrap gap-1.5 mb-4">
         <button
-          v-for="s in stats" :key="s.key" type="button"
-          class="text-start rounded-xl border px-3.5 py-2.5 transition-colors"
-          :class="filter === s.key ? 'border-gray-900 dark:border-gray-200 bg-gray-50 dark:bg-gray-800/60' : 'border-gray-200 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/40'"
-          :data-testid="`connections-stat-${s.key}`"
-          @click="filter = filter === s.key && s.key !== 'all' ? 'all' : s.key"
+          v-for="chip in chips" :key="chip.key" type="button"
+          :data-testid="`connections-chip-${chip.key}`"
+          :class="[
+            'inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-full border transition-colors',
+            filter === chip.key
+              ? 'bg-blue-50 dark:bg-blue-950 border-blue-300 dark:border-blue-800 text-blue-700 dark:text-blue-300 font-medium'
+              : 'bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 hover:border-gray-300 dark:hover:border-gray-600'
+          ]"
+          @click="filter = chip.key"
         >
-          <div class="flex items-center gap-1.5 text-2xs font-medium uppercase tracking-wide text-ink-muted">
-            <UIcon :name="s.icon" class="w-3.5 h-3.5" :class="s.iconClass" />{{ s.label }}
-          </div>
-          <div class="mt-1 text-xl font-semibold tabular-nums text-gray-900 dark:text-white">{{ s.value }}</div>
-          <div class="text-2xs text-ink-muted truncate">{{ s.hint }}</div>
+          <span v-if="chip.dot" class="w-1.5 h-1.5 rounded-full" :class="chip.dot"></span>
+          {{ chip.label }}
+          <span class="nums text-ink-muted">{{ chip.count }}</span>
         </button>
       </div>
 
-      <!-- Search + sort -->
-      <div class="flex items-center gap-2 px-6 mt-4">
-        <div class="relative flex-1">
-          <UIcon name="i-heroicons-magnifying-glass" class="absolute start-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-          <input
-            ref="searchRef" v-model="query" v-text-dir type="text"
-            :placeholder="$t('agentsPage.connSearchPlaceholder')"
-            class="w-full h-9 ps-8 pe-3 text-sm rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-200 dark:focus:ring-blue-900"
-            data-testid="connections-search"
-          />
-        </div>
-        <select v-model="sortKey" class="h-9 px-2.5 text-xs rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 focus:outline-none" :aria-label="$t('agentsPage.connSortLabel')" data-testid="connections-sort">
-          <option value="name">{{ $t('agentsPage.connSortName') }}</option>
-          <option value="agents">{{ $t('agentsPage.connSortAgents') }}</option>
-          <option value="synced">{{ $t('agentsPage.connSortSynced') }}</option>
-          <option value="type">{{ $t('agentsPage.connSortType') }}</option>
-        </select>
-      </div>
-
       <!-- Column headers -->
-      <div class="hidden md:grid grid-cols-[minmax(0,2.2fr)_minmax(0,2fr)_minmax(0,1.1fr)_minmax(0,0.9fr)_minmax(0,1fr)_1rem] gap-4 px-8 mt-4 pb-2 border-b border-gray-100 dark:border-gray-800 text-2xs font-medium uppercase tracking-wide text-ink-muted">
+      <div class="hidden md:grid grid-cols-[minmax(0,2.2fr)_minmax(0,2fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1fr)_1rem] gap-4 px-3 pb-2 text-xs font-medium text-ink-muted">
         <span>{{ $t('agentsPage.connColConnection') }}</span>
         <span>{{ $t('agentsPage.connColAgents') }}</span>
         <span>{{ $t('agentsPage.connColCatalog') }}</span>
@@ -68,79 +59,77 @@
       </div>
 
       <!-- Rows -->
-      <div class="flex-1 min-h-0 overflow-auto px-4 pb-4 pt-1">
+      <div class="max-h-[420px] overflow-y-auto -mx-1 px-1 space-y-1.5">
         <div
           v-for="r in visibleRows" :key="r.conn.id"
           role="button" tabindex="0"
-          class="group grid grid-cols-[minmax(0,1fr)_1rem] md:grid-cols-[minmax(0,2.2fr)_minmax(0,2fr)_minmax(0,1.1fr)_minmax(0,0.9fr)_minmax(0,1fr)_1rem] items-center gap-x-4 gap-y-1.5 px-4 py-2.5 rounded-lg cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500"
+          class="group grid grid-cols-[minmax(0,1fr)_1rem] md:grid-cols-[minmax(0,2.2fr)_minmax(0,2fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1fr)_1rem] items-center gap-x-4 gap-y-1.5 px-3 py-2.5 rounded-lg border border-gray-100 dark:border-gray-800 bg-white dark:bg-gray-900 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 hover:border-blue-200 transition-colors"
           data-testid="connections-row"
           @click="emit('open', r.conn)"
           @keydown.enter.prevent="emit('open', r.conn)"
         >
           <!-- Connection -->
           <div class="flex items-center gap-3 min-w-0">
-            <span class="relative inline-flex items-center justify-center w-9 h-9 rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shrink-0">
-              <DataSourceIcon :type="r.conn.type" :connector-key="r.conn.connector_key" class="w-5 h-5" />
-              <span class="absolute -bottom-0.5 -end-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-white dark:ring-gray-900" :class="dotClass(r)" aria-hidden="true"></span>
+            <span class="relative inline-flex items-center justify-center w-8 h-8 shrink-0">
+              <DataSourceIcon :type="r.conn.type" :connector-key="r.conn.connector_key" class="h-6" />
+              <span class="absolute -bottom-0.5 -end-0.5 w-2 h-2 rounded-full ring-2 ring-white dark:ring-gray-900" :class="dotClass(r)" aria-hidden="true"></span>
             </span>
             <span class="min-w-0">
-              <span class="block text-sm font-medium text-gray-900 dark:text-gray-100 truncate">{{ r.conn.name }}</span>
+              <span class="block text-sm font-medium text-ink truncate">{{ r.conn.name }}</span>
               <span class="block text-xs text-ink-muted truncate">{{ r.conn.type }}<template v-if="r.conn.auth_policy === 'user_required'"> · {{ $t('agentsPage.connPerUser') }}</template></span>
             </span>
           </div>
-          <UIcon name="i-heroicons-chevron-right" class="md:hidden w-4 h-4 text-gray-300 dark:text-gray-600 rtl:rotate-180" />
+          <UIcon name="i-heroicons-chevron-right" class="md:hidden w-4 h-4 text-ink-subtle rtl:rotate-180" />
 
           <!-- Agents -->
-          <div class="col-span-2 md:col-span-1 min-w-0 flex items-center gap-1 flex-wrap">
+          <div class="col-span-2 md:col-span-1 min-w-0 flex items-center gap-1 flex-nowrap overflow-hidden">
             <template v-if="r.agentCount">
               <button
                 v-for="a in shownAgents(r)" :key="a.id" type="button"
-                class="inline-flex items-center gap-1 h-6 max-w-[12rem] px-2 rounded-md border border-gray-200 dark:border-gray-700 text-xs text-gray-700 dark:text-gray-300 hover:border-gray-300 hover:bg-white dark:hover:bg-gray-900"
+                class="inline-flex items-center gap-1 min-w-0 max-w-[10rem] px-2 py-0.5 text-xs rounded-full border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 hover:border-gray-300 dark:hover:border-gray-600 transition-colors"
                 :title="a.name"
                 @click.stop="emit('open-agent', a.id)"
               >
-                <UIcon name="i-heroicons-cpu-chip" class="w-3 h-3 text-ink-muted shrink-0" /><span class="truncate">{{ a.name }}</span>
+                <span class="truncate">{{ a.name }}</span>
               </button>
-              <UTooltip v-if="r.agentCount > shownAgents(r).length" :text="r.agentNames.slice(shownAgents(r).length).join(', ')">
-                <span class="inline-flex items-center h-6 px-1.5 rounded-md bg-gray-100 dark:bg-gray-800 text-2xs font-medium text-gray-600 dark:text-gray-300">{{ shownAgents(r).length ? `+${r.agentCount - shownAgents(r).length}` : $t('agentsPage.connAgentCount', { n: r.agentCount }) }}</span>
+              <!-- Connections can back dozens of agents: past the first two,
+                   collapse the rest into one "+N" pill so the row never wraps. -->
+              <UTooltip v-if="r.agentCount > shownAgents(r).length" :text="moreAgentsTooltip(r)" class="shrink-0">
+                <span class="nums inline-flex items-center px-2 py-0.5 text-xs rounded-full bg-gray-100 dark:bg-gray-800 text-ink-2" data-testid="connections-agents-more">{{ shownAgents(r).length ? `+${r.agentCount - shownAgents(r).length}` : $t('agentsPage.connAgentCount', { n: r.agentCount }) }}</span>
               </UTooltip>
             </template>
-            <span v-else class="inline-flex items-center gap-1 text-xs text-ink-muted">
-              <UIcon name="i-heroicons-minus-circle" class="w-3.5 h-3.5" />{{ $t('agentsPage.connNotInUse') }}
-            </span>
+            <span v-else class="text-xs text-ink-subtle">{{ $t('agentsPage.connNotInUse') }}</span>
           </div>
 
           <!-- Catalog -->
-          <div class="hidden md:block min-w-0 text-xs text-gray-600 dark:text-gray-300">
+          <div class="hidden md:block min-w-0 text-xs text-ink-2 nums">
             <div class="truncate"><bdi>{{ r.catalog }}</bdi></div>
             <div v-if="r.extraTools" class="truncate text-ink-muted">{{ $t('agentsPage.connToolCount', { n: r.extraTools }) }}</div>
           </div>
 
           <!-- Last synced -->
-          <div class="hidden md:block text-xs text-gray-600 dark:text-gray-300 truncate" :title="r.conn.last_synced_at || ''">
+          <div class="hidden md:block text-xs text-ink-muted truncate" :title="r.conn.last_synced_at || ''">
             {{ r.conn.last_synced_at ? relativeTime(r.conn.last_synced_at) : $t('agentsPage.connNeverSynced') }}
           </div>
 
           <!-- Status -->
-          <div class="hidden md:block min-w-0">
-            <span class="inline-flex items-center gap-1.5 h-6 px-2 rounded-full border text-2xs font-medium max-w-full" :class="badgeClass(r)">
-              <span class="w-1.5 h-1.5 rounded-full shrink-0" :class="dotClass(r)"></span>
-              <span class="truncate">{{ r.conn.is_active === false ? $t('agentsPage.inactive') : $t(statusKey(r)) }}</span>
-            </span>
+          <div class="hidden md:flex items-center gap-1.5 min-w-0 text-xs" :class="statusTextClass(r)">
+            <span class="w-1.5 h-1.5 rounded-full shrink-0" :class="dotClass(r)"></span>
+            <span class="truncate">{{ r.conn.is_active === false ? $t('agentsPage.inactive') : $t(statusKey(r)) }}</span>
           </div>
 
-          <UIcon name="i-heroicons-chevron-right" class="hidden md:block w-4 h-4 text-gray-300 dark:text-gray-600 group-hover:text-gray-500 rtl:rotate-180" />
+          <UIcon name="i-heroicons-chevron-right" class="hidden md:block w-4 h-4 text-ink-subtle group-hover:text-ink-muted rtl:rotate-180" />
         </div>
 
-        <div v-if="!visibleRows.length" class="py-12 text-center text-sm text-ink-muted" data-testid="connections-empty">
+        <div v-if="!visibleRows.length" class="text-center py-8 text-ink-muted text-sm" data-testid="connections-empty">
           {{ rows.length ? $t('agentsPage.connNoMatch') : $t('agentsPage.connectDataHint') }}
         </div>
       </div>
 
       <!-- Footer -->
-      <div class="flex items-center justify-between px-6 py-3 border-t border-gray-100 dark:border-gray-800 text-2xs text-ink-muted">
+      <div class="flex items-center justify-between mt-4 pt-3 border-t border-gray-100 dark:border-gray-800 text-xs text-ink-muted">
         <span>{{ $t('agentsPage.connShowing', { shown: visibleRows.length, total: rows.length }) }}</span>
-        <button v-if="filter !== 'all' || query" type="button" class="hover:text-gray-700 dark:hover:text-gray-300" @click="filter = 'all'; query = ''">{{ $t('agentsPage.connClearFilters') }}</button>
+        <button v-if="filter !== 'all' || query" type="button" class="hover:text-ink" @click="filter = 'all'; query = ''">{{ $t('agentsPage.connClearFilters') }}</button>
       </div>
     </div>
   </UModal>
@@ -173,10 +162,10 @@ const open = computed({ get: () => props.modelValue, set: v => emit('update:mode
 const query = ref('')
 const filter = ref<'all' | 'agents' | 'attention' | 'unused'>('all')
 const sortKey = ref<'name' | 'agents' | 'synced' | 'type'>('name')
-const searchRef = ref<HTMLInputElement | null>(null)
+const searchRef = ref<any>(null)
 
 watch(open, (v) => {
-  if (v) { query.value = ''; filter.value = 'all'; nextTick(() => searchRef.value?.focus()) }
+  if (v) { query.value = ''; filter.value = 'all'; nextTick(() => searchRef.value?.input?.focus?.()) }
 })
 
 const ATTENTION: ConnectionEffectiveStatus[] = ['error', 'indexing_failed', 'sign_in_required']
@@ -222,18 +211,19 @@ const agentsBuilt = computed(() => {
   return ids.size
 })
 
-const stats = computed(() => {
-  const total = rows.value.length
-  const attention = rows.value.filter(r => r.attention).length
-  const unused = rows.value.filter(r => !r.agentCount).length
-  const types = new Set(rows.value.map(r => r.conn.type)).size
-  return [
-    { key: 'all', label: t('agentsPage.connections'), value: total, hint: t('agentsPage.connStatTypes', { n: types }), icon: 'i-heroicons-circle-stack', iconClass: 'text-gray-400' },
-    { key: 'agents', label: t('agentsPage.connStatAgents'), value: agentsBuilt.value, hint: t('agentsPage.connStatAgentsHint', { n: total - unused }), icon: 'i-heroicons-cpu-chip', iconClass: 'text-blue-500' },
-    { key: 'attention', label: t('agentsPage.connStatAttention'), value: attention, hint: t('agentsPage.connStatAttentionHint'), icon: 'i-heroicons-exclamation-triangle', iconClass: attention ? 'text-amber-500' : 'text-gray-400' },
-    { key: 'unused', label: t('agentsPage.connStatUnused'), value: unused, hint: t('agentsPage.connStatUnusedHint'), icon: 'i-heroicons-minus-circle', iconClass: 'text-gray-400' },
-  ] as const
-})
+const sortOptions = computed(() => [
+  { value: 'name', label: t('agentsPage.connSortName') },
+  { value: 'agents', label: t('agentsPage.connSortAgents') },
+  { value: 'synced', label: t('agentsPage.connSortSynced') },
+  { value: 'type', label: t('agentsPage.connSortType') },
+])
+
+const chips = computed(() => [
+  { key: 'all', label: t('data.catAll'), count: rows.value.length, dot: '' },
+  { key: 'agents', label: t('agentsPage.connStatInUse'), count: rows.value.filter(r => r.agentCount).length, dot: '' },
+  { key: 'attention', label: t('agentsPage.connStatAttention'), count: rows.value.filter(r => r.attention).length, dot: 'bg-amber-500' },
+  { key: 'unused', label: t('agentsPage.connStatUnused'), count: rows.value.filter(r => !r.agentCount).length, dot: 'bg-gray-300' },
+] as const)
 
 const visibleRows = computed(() => {
   const q = query.value.trim().toLowerCase()
@@ -256,18 +246,25 @@ const visibleRows = computed(() => {
 })
 
 const shownAgents = (r: any) => r.agents.slice(0, 2)
+// Tooltip for the "+N" pill: name up to 12 of the hidden agents, then a count.
+const moreAgentsTooltip = (r: any) => {
+  const rest = r.agentNames.slice(shownAgents(r).length)
+  const named = rest.slice(0, 12).join(', ')
+  const unnamed = r.agentCount - shownAgents(r).length - Math.min(rest.length, 12)
+  return unnamed > 0 ? `${named}${named ? ', ' : ''}+${unnamed}` : named
+}
 const dotClass = (r: any) => {
   if (r.conn.is_active === false) return 'bg-gray-300'
   return r.status === 'unknown' ? 'bg-green-500' : statusDotClass(r.status)
 }
-const badgeClass = (r: any) => {
-  if (r.conn.is_active === false) return 'border-gray-200 dark:border-gray-700 text-gray-500'
+const statusTextClass = (r: any) => {
+  if (r.conn.is_active === false) return 'text-ink-muted'
   switch (r.status) {
-    case 'error': return 'border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300'
+    case 'error': return 'text-red-600 dark:text-red-400'
     case 'indexing_failed':
-    case 'sign_in_required': return 'border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300'
-    case 'indexing': return 'border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
-    default: return 'border-green-200 dark:border-green-900 bg-green-50 dark:bg-green-950/40 text-green-700 dark:text-green-300'
+    case 'sign_in_required': return 'text-amber-600 dark:text-amber-400'
+    case 'indexing': return 'text-blue-600 dark:text-blue-400'
+    default: return 'text-ink-2'
   }
 }
 // 'unknown' (never tested) renders green everywhere else on the Agents page,
