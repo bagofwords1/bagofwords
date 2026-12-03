@@ -8927,7 +8927,6 @@
     "openFolder": "Öppna mappen {name}",
     "menuFor": "Åtgärder för {name}",
     "breadcrumbs": "Mappsökväg",
-    "sharedLabel": "Delad",
     "loading": "Laddar…",
     "emptyFolderTitle": "Mappen är tom",
     "emptyFolder": "Flytta hit dashboards med mappknappen på ett kort, eller dra dem till mappen.",
@@ -8997,29 +8996,22 @@
       "failed": "Det gick inte att ta bort mappen"
     },
     "share": {
-      "title": "Dela",
       "desc": "Alla du lägger till kan öppna de publicerade dashboards i denna mapp och i mapparna i den.",
-      "addPeople": "Lägg till personer eller grupper",
-      "searchPeople": "Sök efter namn eller e-post",
-      "role": "Roll",
-      "roleFor": "Roll för {name}",
-      "add": "Lägg till",
-      "remove": "Ta bort {name}",
-      "owner": "Ägare",
       "unknown": "Okänd",
-      "noShares": "Inte delad med någon ännu.",
       "inherited": "Från mapparna ovanför",
       "via": "via {folder}",
       "viaHidden": "via en mapp ovanför",
       "limited": "Begränsad åtkomst",
       "limitedHint": "De som har åtkomst till mappen ovanför får inte åtkomst här, bara personerna i listan.",
       "people": "{n} person kan öppna denna mapp | {n} personer kan öppna denna mapp",
-      "saved": "Delningen sparades",
       "transfer": "Överför ägarskap",
       "transferHint": "Den nya ägaren hanterar mappen. Dashboards i den behåller sina ägare. Du fortsätter att hantera den.",
       "transferTo": "Ny ägare",
       "transferConfirm": "Överför",
-      "transferred": "{name} äger nu mappen"
+      "transferred": "{name} äger nu mappen",
+      "accessFromAbove": "Åtkomst från mappen ovanför",
+      "inheritsTitle": "Ärver åtkomst",
+      "inheritsHint": "De som har åtkomst till mappen ovanför kan också öppna den här."
     },
     "page": {
       "openInDashboards": "Öppna i Dashboards",
@@ -9035,6 +9027,11 @@
     "apps": {
       "heading": "Delade mappar"
     },
-    "inFolder": "I mappen {folder}"
+    "inFolder": "I mappen {folder}",
+    "roleHint": {
+      "view": "Öppna de publicerade dashboards i den",
+      "edit": "Även redigera dess dashboards och lägga till",
+      "manage": "Även dela, byta namn, flytta och ta bort den"
+    }
   }
 }

@@ -1,123 +1,170 @@
 <template>
-    <!-- Who has a folder: its owner, the people and groups given a role on
-         it, and what it inherits from the folders above. Its managers change
-         the list; limited access stops what comes from above; the owner (or
-         the organization's admin) hands it to someone else. -->
-    <UModal v-model="isOpen" :ui="{ width: 'sm:max-w-xl' }">
-        <div class="p-5" data-testid="folder-share-modal">
-            <div class="flex items-start justify-between gap-3 mb-1">
-                <h2 class="text-base font-medium text-ink min-w-0">
-                    {{ $t('dashboardFolders.share.title') }} <bdi class="truncate">{{ folder?.name }}</bdi>
+    <!-- Share a folder, laid out as the dashboard share dialog (ShareModal):
+         add people and groups with a role; "People with access" -- the owner,
+         each person or group with a role menu that also removes them, then
+         who has it from the folders above; limited access; Copy link / Done.
+         Changes save at once. Its editors see the list read-only; only its
+         managers change it; the owner (or the org admin) hands it on. -->
+    <UModal v-model="isOpen" :ui="{ width: 'sm:max-w-lg' }">
+        <div class="flex flex-col" data-testid="folder-share-modal">
+            <!-- Header -->
+            <div class="flex items-start justify-between gap-3 px-6 pt-5 pb-1">
+                <h2 class="text-lg font-normal text-gray-900 dark:text-white min-w-0 truncate">
+                    {{ $t('dashboardCollab.share.shareNamed', { name: folder?.name || '' }) }}
                 </h2>
-                <UButton color="gray" variant="ghost" size="xs" square icon="i-heroicons-x-mark"
-                    :aria-label="$t('common.close')" @click="isOpen = false" />
+                <button :aria-label="$t('common.close')" @click="isOpen = false"
+                    class="p-1.5 -me-1.5 -mt-0.5 rounded-full text-ink-muted hover:text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800 dark:hover:text-gray-300 outline-none">
+                    <UIcon name="i-heroicons-x-mark" class="w-5 h-5" />
+                </button>
             </div>
-            <p class="text-xs text-ink-muted mb-4">{{ $t('dashboardFolders.share.desc') }}</p>
+            <p class="px-6 text-xs text-ink-muted mb-3">{{ $t('dashboardFolders.share.desc') }}</p>
 
-            <div v-if="loading" class="py-10 text-center text-xs text-ink-muted">{{ $t('dashboardFolders.loading') }}</div>
-            <p v-else-if="loadError" class="py-6 text-center text-sm text-red-600" role="alert">{{ loadError }}</p>
-            <template v-else-if="sharing">
-                <!-- Add people or groups -->
-                <div v-if="canManage" class="flex items-center gap-2 mb-4">
-                    <USelectMenu
-                        v-model="adding"
-                        :options="candidates"
-                        searchable
-                        :searchable-placeholder="$t('dashboardFolders.share.searchPeople')"
-                        option-attribute="label"
-                        by="key"
-                        class="flex-1 min-w-0"
-                        :placeholder="$t('dashboardFolders.share.addPeople')"
-                        data-testid="folder-share-picker"
-                    >
-                        <template #option="{ option }">
-                            <UIcon :name="option.type === 'group' ? 'i-heroicons-user-group' : 'i-heroicons-user'" class="w-4 h-4 text-ink-muted shrink-0" />
-                            <span class="min-w-0 truncate"><bdi>{{ option.label }}</bdi>
-                                <span v-if="option.sub" class="text-ink-muted"> · <bdi>{{ option.sub }}</bdi></span></span>
-                        </template>
-                    </USelectMenu>
-                    <USelect v-model="addRole" :options="roleOptions" size="sm" class="w-32" :aria-label="$t('dashboardFolders.share.role')" />
-                    <UButton color="gray" size="sm" :disabled="!adding" data-testid="folder-share-add" @click="addRow">
-                        {{ $t('dashboardFolders.share.add') }}
-                    </UButton>
-                </div>
+            <div v-if="loading" class="px-6 py-10 flex justify-center"><UIcon name="i-heroicons-arrow-path" class="w-5 h-5 animate-spin text-ink-muted" /></div>
+            <p v-else-if="loadError" class="px-6 py-6 text-sm text-red-600" role="alert">{{ loadError }}</p>
 
-                <ul class="rounded-lg border border-gray-200 dark:border-gray-700 divide-y divide-gray-100 dark:divide-gray-800 text-sm">
-                    <li class="flex items-center gap-3 px-3 py-2">
-                        <UIcon name="i-heroicons-user" class="w-4 h-4 text-ink-muted shrink-0" aria-hidden="true" />
-                        <span class="min-w-0 flex-1">
-                            <bdi class="block truncate text-ink">{{ sharing.owner.name || sharing.owner.email }}</bdi>
-                            <bdi v-if="sharing.owner.email && sharing.owner.name" class="block truncate text-xs text-ink-muted">{{ sharing.owner.email }}</bdi>
-                        </span>
-                        <span class="text-xs text-ink-muted">{{ $t('dashboardFolders.share.owner') }}</span>
-                    </li>
-                    <li v-for="(row, i) in rows" :key="`${row.type}:${row.id}`" class="flex items-center gap-3 px-3 py-2" data-testid="folder-share-row">
-                        <UIcon :name="row.type === 'group' ? 'i-heroicons-user-group' : 'i-heroicons-user'" class="w-4 h-4 text-ink-muted shrink-0" aria-hidden="true" />
-                        <span class="min-w-0 flex-1">
-                            <bdi class="block truncate text-ink">{{ row.name || row.email || $t('dashboardFolders.share.unknown') }}</bdi>
-                            <bdi v-if="row.email && row.name" class="block truncate text-xs text-ink-muted">{{ row.email }}</bdi>
-                        </span>
-                        <USelect v-if="canManage" v-model="row.role" :options="roleOptions" size="xs" class="w-32"
-                            :aria-label="$t('dashboardFolders.share.roleFor', { name: row.name || '' })" />
-                        <span v-else class="text-xs text-ink-muted">{{ $t(`dashboardFolders.roles.${row.role}`) }}</span>
-                        <UButton v-if="canManage" color="gray" variant="ghost" size="xs" square icon="i-heroicons-x-mark"
-                            :aria-label="$t('dashboardFolders.share.remove', { name: row.name || '' })" @click="rows.splice(i, 1)" />
-                    </li>
-                    <li v-if="!rows.length" class="px-3 py-3 text-xs text-ink-muted">{{ $t('dashboardFolders.share.noShares') }}</li>
-                </ul>
-
-                <!-- What it inherits -->
-                <div v-if="sharing.inherited.length && !limited" class="mt-4">
-                    <h3 class="text-xs font-medium text-ink-muted mb-1.5">{{ $t('dashboardFolders.share.inherited') }}</h3>
-                    <ul class="rounded-lg border border-dashed border-gray-200 dark:border-gray-700 divide-y divide-gray-100 dark:divide-gray-800 text-sm">
-                        <li v-for="p in sharing.inherited" :key="`${p.type}:${p.id}:${p.from_folder?.id}`" class="flex items-center gap-3 px-3 py-1.5">
-                            <UIcon :name="p.type === 'group' ? 'i-heroicons-user-group' : 'i-heroicons-user'" class="w-4 h-4 text-ink-muted shrink-0" aria-hidden="true" />
-                            <bdi class="min-w-0 flex-1 truncate text-ink-2">{{ p.name || p.email || $t('dashboardFolders.share.unknown') }}</bdi>
-                            <span class="text-xs text-ink-muted truncate max-w-[12rem]">
-                                {{ $t(`dashboardFolders.roles.${p.role}`) }} ·
-                                <template v-if="p.from_folder?.name">{{ $t('dashboardFolders.share.via', { folder: p.from_folder.name }) }}</template>
-                                <template v-else>{{ $t('dashboardFolders.share.viaHidden') }}</template>
+            <div v-else-if="sharing" class="px-6 pt-1">
+                <!-- Add people and groups (managers) -->
+                <div v-if="canManage" class="mb-1" data-testid="folder-share-add">
+                    <div class="flex items-start gap-2">
+                        <div class="relative flex-1 min-w-0 flex flex-wrap items-center gap-1.5 border border-gray-300 dark:border-gray-600 rounded-md px-3 py-2 min-h-[44px] focus-within:ring-2 focus-within:ring-blue-600 focus-within:border-transparent bg-white dark:bg-gray-900">
+                            <span v-for="(p, idx) in picked" :key="p.key"
+                                class="inline-flex items-center gap-1.5 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-200 text-xs ps-1 pe-1.5 py-0.5 rounded-full whitespace-nowrap">
+                                <span class="w-5 h-5 rounded-full flex items-center justify-center text-2xs font-medium text-white" :class="avatarColor(p.id)">
+                                    <UIcon v-if="p.type === 'group'" name="i-heroicons-user-group" class="w-3 h-3" />
+                                    <template v-else>{{ initial(p.label) }}</template>
+                                </span>
+                                <bdi>{{ p.label }}</bdi>
+                                <button class="text-ink-muted hover:text-gray-700 dark:hover:text-gray-200 outline-none" :aria-label="$t('dashboardCollab.share.removeAccess')" @click="picked.splice(idx, 1)">
+                                    <UIcon name="i-heroicons-x-mark" class="w-3.5 h-3.5" />
+                                </button>
                             </span>
-                        </li>
-                    </ul>
-                </div>
-
-                <!-- Limited access -->
-                <div v-if="canLimit" class="mt-4 flex items-start gap-3 rounded-lg bg-gray-50 dark:bg-gray-800/50 px-3 py-2.5">
-                    <UToggle v-model="limited" :aria-label="$t('dashboardFolders.share.limited')" data-testid="folder-share-limited" />
-                    <div class="text-xs">
-                        <div class="font-medium text-ink">{{ $t('dashboardFolders.share.limited') }}</div>
-                        <div class="text-ink-muted">{{ $t('dashboardFolders.share.limitedHint') }}</div>
+                            <input v-model="query" type="text" data-testid="folder-share-input"
+                                class="flex-1 min-w-[140px] border-none outline-none text-sm bg-transparent p-0 placeholder:text-ink-muted"
+                                :placeholder="picked.length ? '' : $t('dashboardCollab.share.addPeopleAndGroups')"
+                                @focus="dropdown = true" @blur="dropdown = false"
+                                @keydown.enter.prevent="matches[0] && pick(matches[0])"
+                                @keydown.backspace="!query && picked.pop()" />
+                            <div v-if="dropdown && matches.length"
+                                class="absolute start-0 end-0 top-full mt-1 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg z-50 max-h-56 overflow-y-auto py-1">
+                                <button v-for="o in matches" :key="o.key" type="button" data-testid="folder-share-option"
+                                    class="w-full text-start px-3 py-2 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 flex items-center gap-3"
+                                    @mousedown.prevent="pick(o)">
+                                    <div class="w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium text-white flex-shrink-0" :class="avatarColor(o.id)">
+                                        <UIcon v-if="o.type === 'group'" name="i-heroicons-user-group" class="w-4 h-4" />
+                                        <template v-else>{{ initial(o.label) }}</template>
+                                    </div>
+                                    <div class="flex flex-col min-w-0">
+                                        <bdi class="text-gray-900 dark:text-white truncate">{{ o.label }}</bdi>
+                                        <span v-if="o.sub" class="text-xs text-ink-muted truncate"><bdi>{{ o.sub }}</bdi></span>
+                                    </div>
+                                </button>
+                            </div>
+                        </div>
+                        <FolderRoleSelect v-if="picked.length" v-model="pickedRole" boxed class="mt-1" :disabled="saving" />
                     </div>
                 </div>
 
-                <p class="mt-3 text-xs text-ink-muted" data-testid="folder-share-count">
-                    {{ $t('dashboardFolders.share.people', { n: sharing.people_count }, sharing.people_count) }}
-                </p>
-                <p v-if="saveError" class="mt-2 text-xs text-red-600" role="alert">{{ saveError }}</p>
-                <!-- A creator-run dashboard inside would reach new people: say so before saving. -->
-                <div v-if="creatorConfirm" class="mt-3 flex gap-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 px-3 py-2 text-xs text-amber-800 dark:text-amber-200"
+                <!-- A creator-run dashboard inside would reach new people: confirm. -->
+                <div v-if="pendingConfirm" class="mt-3 flex gap-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 px-3 py-2 text-xs text-amber-800 dark:text-amber-200"
                     role="alert" data-testid="folder-share-creator-confirm">
                     <UIcon name="i-heroicons-exclamation-triangle" class="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-                    <span>{{ $t('dashboardFolders.audience.creatorShare', { n: creatorConfirm }, creatorConfirm) }}</span>
+                    <span class="flex-1">{{ $t('dashboardFolders.audience.creatorShare', { n: pendingConfirm.count }, pendingConfirm.count) }}</span>
+                    <button class="font-medium underline shrink-0" data-testid="folder-share-confirm" @click="confirmPending">{{ $t('dashboardFolders.audience.confirmSave') }}</button>
                 </div>
+                <p v-if="saveError" class="mt-2 text-xs text-red-600" role="alert">{{ saveError }}</p>
 
-                <div class="mt-4 flex items-center justify-between gap-2">
-                    <UButton v-if="canTransfer" color="gray" variant="link" size="xs" :padded="false"
-                        icon="i-heroicons-arrow-path-rounded-square" data-testid="folder-transfer-open" @click="transferOpen = !transferOpen">
-                        {{ $t('dashboardFolders.share.transfer') }}
-                    </UButton>
-                    <span v-else></span>
-                    <div class="flex gap-2">
-                        <UButton color="gray" variant="ghost" @click="isOpen = false">{{ $t('dashboardFolders.form.cancel') }}</UButton>
-                        <UButton v-if="canManage || canLimit" color="primary" :loading="saving" :disabled="!dirty" data-testid="folder-share-save" @click="save">
-                            {{ creatorConfirm ? $t('dashboardFolders.audience.confirmSave') : $t('dashboardFolders.form.save') }}
-                        </UButton>
+                <!-- People with access -->
+                <section class="mt-5" data-testid="folder-share-list">
+                    <h3 class="text-sm font-medium text-gray-900 dark:text-white mb-1">{{ $t('dashboardCollab.share.peopleWithAccess') }}</h3>
+                    <p v-if="!canManage" class="text-xs text-ink-muted mb-1 flex items-start gap-1.5" data-testid="folder-share-read-only">
+                        <UIcon name="i-heroicons-lock-closed" class="w-3.5 h-3.5 flex-shrink-0 mt-px" />
+                        <span>{{ $t('dashboardCollab.share.readOnly') }}</span>
+                    </p>
+                    <div class="-mx-2">
+                        <!-- The owner -->
+                        <div class="flex items-center justify-between gap-3 py-2 px-2 rounded-lg" data-testid="folder-share-owner">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <div class="w-8 h-8 flex-shrink-0 rounded-full flex items-center justify-center text-sm font-medium text-white" :class="avatarColor(sharing.owner.id)">
+                                    {{ initial(sharing.owner.name || sharing.owner.email) }}
+                                </div>
+                                <div class="flex flex-col min-w-0">
+                                    <bdi class="text-sm text-gray-900 dark:text-gray-100 truncate">{{ sharing.owner.name || sharing.owner.email }}</bdi>
+                                    <bdi v-if="sharing.owner.email && sharing.owner.name" class="text-xs text-ink-muted truncate">{{ sharing.owner.email }}</bdi>
+                                </div>
+                            </div>
+                            <UDropdown v-if="canTransfer" :items="ownerMenu" :popper="{ placement: 'bottom-end' }">
+                                <button type="button" class="flex items-center gap-1 text-sm text-ink-muted rounded-md px-2 py-1 hover:bg-gray-100 dark:hover:bg-gray-800" data-testid="folder-share-owner-menu">
+                                    {{ $t('dashboardCollab.share.owner') }}
+                                    <UIcon name="i-heroicons-chevron-down" class="w-3.5 h-3.5" />
+                                </button>
+                            </UDropdown>
+                            <span v-else class="text-sm text-ink-muted flex-shrink-0 pe-2">{{ $t('dashboardCollab.share.owner') }}</span>
+                        </div>
+
+                        <!-- People and groups given a role here -->
+                        <div v-for="row in rows" :key="row.key"
+                            class="flex items-center justify-between gap-3 py-2 px-2 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800/60"
+                            data-testid="folder-share-row">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <div class="w-8 h-8 flex-shrink-0 rounded-full flex items-center justify-center text-sm font-medium text-white" :class="avatarColor(row.id)">
+                                    <UIcon v-if="row.type === 'group'" name="i-heroicons-user-group" class="w-4 h-4" />
+                                    <template v-else>{{ initial(row.name || row.email) }}</template>
+                                </div>
+                                <div class="flex flex-col min-w-0">
+                                    <bdi class="text-sm text-gray-900 dark:text-gray-100 truncate">{{ row.name || row.email || $t('dashboardFolders.share.unknown') }}</bdi>
+                                    <bdi v-if="row.type === 'user' && row.name && row.email" class="text-xs text-ink-muted truncate">{{ row.email }}</bdi>
+                                    <span v-else-if="row.type === 'group'" class="text-xs text-ink-muted truncate">{{ $t('share.groupMembers', groupCount(row.id), groupCount(row.id)) }}</span>
+                                </div>
+                            </div>
+                            <FolderRoleSelect v-if="canManage" :model-value="row.role" removable :disabled="saving"
+                                @update:model-value="role => changeRole(row, role)" @remove="removeRow(row)" />
+                            <span v-else class="text-sm text-ink-muted pe-2">{{ $t(`dashboardFolders.roles.${row.role}`) }}</span>
+                        </div>
+
+                        <!-- From the folders above -->
+                        <template v-if="!sharing.limited_access && sharing.inherited.length">
+                            <div class="px-2 pt-3 pb-1 text-xs font-medium text-ink-muted">{{ $t('dashboardFolders.share.inherited') }}</div>
+                            <div v-for="p in sharing.inherited" :key="`${p.type}:${p.id}:${p.from_folder?.id}`"
+                                class="flex items-center justify-between gap-3 py-2 px-2" data-testid="folder-share-inherited">
+                                <div class="flex items-center gap-3 min-w-0">
+                                    <div class="w-8 h-8 flex-shrink-0 rounded-full flex items-center justify-center text-sm font-medium text-white opacity-70" :class="avatarColor(p.id)">
+                                        <UIcon v-if="p.type === 'group'" name="i-heroicons-user-group" class="w-4 h-4" />
+                                        <template v-else>{{ initial(p.name || p.email) }}</template>
+                                    </div>
+                                    <div class="flex flex-col min-w-0">
+                                        <bdi class="text-sm text-gray-700 dark:text-gray-300 truncate">{{ p.name || p.email || $t('dashboardFolders.share.unknown') }}</bdi>
+                                        <span class="text-xs text-ink-muted truncate">
+                                            <template v-if="p.from_folder?.name">{{ $t('dashboardFolders.share.via', { folder: p.from_folder.name }) }}</template>
+                                            <template v-else>{{ $t('dashboardFolders.share.viaHidden') }}</template>
+                                        </span>
+                                    </div>
+                                </div>
+                                <span class="text-sm text-ink-muted pe-2">{{ $t(`dashboardFolders.roles.${p.role}`) }}</span>
+                            </div>
+                        </template>
                     </div>
-                </div>
+                </section>
+
+                <!-- Limited access (a folder inside another one) -->
+                <section v-if="canLimit" class="mt-5">
+                    <h3 class="text-sm font-medium text-gray-900 dark:text-white mb-2">{{ $t('dashboardFolders.share.accessFromAbove') }}</h3>
+                    <div class="flex items-center gap-3">
+                        <div class="w-8 h-8 flex-shrink-0 rounded-full flex items-center justify-center"
+                            :class="limited ? 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300' : 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-400'">
+                            <UIcon :name="limited ? 'i-heroicons-lock-closed' : 'i-heroicons-arrow-down-right'" class="w-4 h-4" />
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <div class="text-sm text-gray-900 dark:text-gray-100">{{ limited ? $t('dashboardFolders.share.limited') : $t('dashboardFolders.share.inheritsTitle') }}</div>
+                            <div class="text-xs text-ink-muted">{{ limited ? $t('dashboardFolders.share.limitedHint') : $t('dashboardFolders.share.inheritsHint') }}</div>
+                        </div>
+                        <UToggle :model-value="limited" :disabled="saving" :aria-label="$t('dashboardFolders.share.limited')"
+                            data-testid="folder-share-limited" @update:model-value="v => setLimited(v)" />
+                    </div>
+                </section>
 
                 <!-- Hand it on -->
-                <div v-if="transferOpen" class="mt-3 rounded-lg border border-gray-200 dark:border-gray-700 p-3 space-y-2">
+                <section v-if="transferOpen" class="mt-5 rounded-lg border border-gray-200 dark:border-gray-700 p-3 space-y-2" data-testid="folder-transfer">
+                    <h3 class="text-sm font-medium text-gray-900 dark:text-white">{{ $t('dashboardFolders.share.transfer') }}</h3>
                     <p class="text-xs text-ink-muted">{{ $t('dashboardFolders.share.transferHint') }}</p>
                     <p v-if="transferConfirm" class="text-xs text-amber-800 dark:text-amber-200" role="alert">
                         {{ $t('dashboardFolders.audience.creatorShare', { n: transferConfirm }, transferConfirm) }}
@@ -125,23 +172,55 @@
                     <div class="flex items-center gap-2">
                         <USelectMenu v-model="newOwner" :options="people" searchable option-attribute="label" by="key"
                             class="flex-1 min-w-0" :placeholder="$t('dashboardFolders.share.transferTo')" data-testid="folder-transfer-picker" />
-                        <UButton color="primary" size="sm" :disabled="!newOwner" :loading="transferring" data-testid="folder-transfer-submit" @click="transfer">
+                        <UButton color="primary" size="sm" :disabled="!newOwner" :loading="transferring" :ui="{ rounded: 'rounded-full' }"
+                            data-testid="folder-transfer-submit" @click="transfer">
                             {{ transferConfirm ? $t('dashboardFolders.audience.confirmSave') : $t('dashboardFolders.share.transferConfirm') }}
                         </UButton>
                     </div>
-                </div>
-            </template>
+                </section>
+
+                <p class="mt-4 text-xs text-ink-muted" data-testid="folder-share-count">
+                    {{ $t('dashboardFolders.share.people', { n: sharing.people_count }, sharing.people_count) }}
+                </p>
+            </div>
+
+            <!-- Footer: Cancel / Share while people are picked; else Copy link / Done. -->
+            <div class="flex items-center justify-between gap-2 px-6 py-4 mt-2">
+                <template v-if="picked.length">
+                    <span></span>
+                    <div class="flex items-center gap-2">
+                        <button :disabled="saving" class="h-9 px-4 text-sm font-medium rounded-full text-blue-700 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950"
+                            @click="picked = []">{{ $t('common.cancel') }}</button>
+                        <button :disabled="saving" data-testid="folder-share-submit"
+                            class="inline-flex items-center gap-1.5 h-9 px-5 text-sm font-medium rounded-full text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-40"
+                            @click="invite">
+                            <UIcon v-if="saving" name="i-heroicons-arrow-path" class="w-3.5 h-3.5 animate-spin" />
+                            {{ $t('share.share') }}
+                        </button>
+                    </div>
+                </template>
+                <template v-else>
+                    <button data-testid="folder-share-copy-link" @click="copyLink"
+                        class="inline-flex items-center gap-2 h-9 px-4 text-sm font-medium rounded-full border border-gray-300 dark:border-gray-600 text-blue-700 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950">
+                        <UIcon :name="copied ? 'i-heroicons-check' : 'i-heroicons-link'" class="w-4 h-4" />
+                        {{ copied ? $t('share.copied') : $t('share.copyLink') }}
+                    </button>
+                    <button data-testid="folder-share-done" class="h-9 px-6 text-sm font-medium rounded-full text-white bg-blue-600 hover:bg-blue-700"
+                        @click="isOpen = false">{{ $t('dashboardCollab.share.done') }}</button>
+                </template>
+            </div>
         </div>
     </UModal>
 </template>
 
 <script setup lang="ts">
+import FolderRoleSelect from '~/components/dashboards/folders/FolderRoleSelect.vue'
 import { folderErrorCode, folderErrorParams, useDashboardFolders, type DashboardFolder, type FolderRole, type FolderSharing } from '~/composables/useDashboardFolders'
-import { FOLDER_ROLES, sharesPayload } from '~/utils/dashboardFolders'
+import { sharesPayload } from '~/utils/dashboardFolders'
 
 const props = defineProps<{
     folder: DashboardFolder | null
-    // From an access request's link: this person is offered, view, ready to save.
+    // From an access request's link: this person is offered, ready to share.
     inviteUserId?: string | null
 }>()
 const isOpen = defineModel<boolean>({ default: false })
@@ -152,7 +231,7 @@ const toast = useToast()
 const { getErrorMessage } = useErrorMessage()
 const api = useDashboardFolders()
 
-interface Row { type: 'user' | 'group'; id: string; name?: string | null; email?: string | null; role: FolderRole }
+interface Row { key: string; type: 'user' | 'group'; id: string; name?: string | null; email?: string | null; role: FolderRole }
 interface Option { key: string; type: 'user' | 'group'; id: string; label: string; sub?: string; email?: string }
 
 const loading = ref(false)
@@ -162,37 +241,60 @@ const rows = ref<Row[]>([])
 const limited = ref(false)
 const members = ref<Option[]>([])
 const groups = ref<Option[]>([])
-const adding = ref<Option | null>(null)
-const addRole = ref<FolderRole>('view')
+const groupSizes = ref<Record<string, number>>({})
+const picked = ref<Option[]>([])
+const pickedRole = ref<FolderRole>('view')
+const query = ref('')
+const dropdown = ref(false)
 const saving = ref(false)
 const saveError = ref('')
-// Set when the server asked to confirm (creator-run dashboards would reach
-// this many new people); the next Save confirms.
-const creatorConfirm = ref(0)
+// The server asked to confirm (creator-run dashboards reach new people): what to resend.
+const pendingConfirm = ref<{ count: number; retry: () => Promise<void> } | null>(null)
+const copied = ref(false)
 const transferOpen = ref(false)
 const newOwner = ref<Option | null>(null)
 const transferring = ref(false)
 const transferConfirm = ref(0)
 watch(newOwner, () => { transferConfirm.value = 0 })
-let initial = ''
 
-const roleOptions = computed(() => FOLDER_ROLES.map(r => ({ value: r, label: t(`dashboardFolders.roles.${r}`) })))
 const canManage = computed(() => !!sharing.value?.can_manage)
-const canLimit = computed(() => !!props.folder?.capabilities.includes('limit_access') && !!props.folder?.nested)
+const canLimit = computed(() => canManage.value && !!props.folder?.capabilities.includes('limit_access') && !!props.folder?.nested)
 const canTransfer = computed(() => !!props.folder?.capabilities.includes('transfer'))
-const snapshot = () => JSON.stringify([rows.value.map(r => [r.type, r.id, r.role]), limited.value])
-const dirty = computed(() => snapshot() !== initial)
-
-const taken = computed(() => new Set([...rows.value.map(r => `${r.type}:${r.id}`), `user:${sharing.value?.owner.id}`]))
-const candidates = computed(() => [...members.value, ...groups.value].filter(o => !taken.value.has(o.key)))
+const taken = computed(() => new Set([...rows.value.map(r => r.key), ...picked.value.map(p => p.key), `user:${sharing.value?.owner.id}`]))
+const matches = computed(() => {
+    const q = query.value.trim().toLocaleLowerCase()
+    return [...members.value, ...groups.value]
+        .filter(o => !taken.value.has(o.key))
+        .filter(o => !q || o.label.toLocaleLowerCase().includes(q) || (o.email || '').toLocaleLowerCase().includes(q))
+        .slice(0, 50)
+})
 const people = computed(() => members.value.filter(o => o.id !== sharing.value?.owner.id))
+const ownerMenu = computed(() => [[{ label: t('dashboardFolders.share.transfer'), icon: 'i-heroicons-arrow-path-rounded-square', click: () => { transferOpen.value = true } }]])
+
+// Avatars: a stable color per person, the first letter of their name (as ShareModal).
+const AVATAR_COLORS = ['bg-blue-600', 'bg-emerald-600', 'bg-violet-600', 'bg-amber-600', 'bg-rose-600', 'bg-cyan-600', 'bg-indigo-600', 'bg-teal-600']
+const avatarColor = (key: string | null | undefined) => {
+    let h = 0
+    for (const c of key || '') h = (h * 31 + c.charCodeAt(0)) >>> 0
+    return AVATAR_COLORS[h % AVATAR_COLORS.length]
+}
+const initial = (name?: string | null) => (Array.from((name || '?').trim())[0] || '?').toUpperCase()
+const groupCount = (id: string) => groupSizes.value[id] ?? 0
+
+const fromSharing = (share: FolderSharing) => {
+    sharing.value = share
+    rows.value = share.shares.map(s => ({ key: `${s.type}:${s.id}`, type: s.type, id: s.id, name: s.name, email: s.email, role: s.role }))
+    limited.value = share.limited_access
+}
 
 const load = async () => {
     if (!props.folder) return
     loading.value = true
     loadError.value = ''
     saveError.value = ''
-    creatorConfirm.value = 0
+    pendingConfirm.value = null
+    picked.value = []
+    query.value = ''
     transferOpen.value = false
     newOwner.value = null
     try {
@@ -201,20 +303,19 @@ const load = async () => {
             useMyFetch('/organization/members'),
             useMyFetch('/organization/groups'),
         ])
-        sharing.value = share
+        fromSharing(share)
         members.value = ((mem.data.value as any[]) || []).map((u: any) => ({
-            key: `user:${u.id}`, type: 'user', id: u.id, label: u.name || u.email, sub: u.name ? u.email : undefined, email: u.email,
+            key: `user:${u.id}`, type: 'user' as const, id: u.id, label: u.name || u.email, sub: u.name ? u.email : undefined, email: u.email,
         }))
-        groups.value = ((grp.data.value as any[]) || []).map((g: any) => ({
-            key: `group:${g.id}`, type: 'group', id: g.id, label: g.name,
-            sub: t('dashboardSettings.access.members', { n: g.member_count || 0 }, g.member_count || 0),
+        const groupRows = (grp.data.value as any[]) || []
+        groupSizes.value = Object.fromEntries(groupRows.map((g: any) => [g.id, g.member_count || 0]))
+        groups.value = groupRows.map((g: any) => ({
+            key: `group:${g.id}`, type: 'group' as const, id: g.id, label: g.name,
+            sub: t('share.groupMembers', g.member_count || 0, g.member_count || 0),
         }))
-        rows.value = share.shares.map(s => ({ type: s.type, id: s.id, name: s.name, email: s.email, role: s.role }))
-        limited.value = share.limited_access
-        initial = snapshot()
-        if (props.inviteUserId && share.can_manage && !taken.value.has(`user:${props.inviteUserId}`)) {
+        if (props.inviteUserId && share.can_manage) {
             const who = members.value.find(m => m.id === props.inviteUserId)
-            if (who) rows.value.push({ type: 'user', id: who.id, name: who.label, email: who.email, role: 'view' })
+            if (who && !taken.value.has(who.key)) picked.value = [who]
         }
     } catch (e) {
         loadError.value = getErrorMessage(e)
@@ -224,41 +325,66 @@ const load = async () => {
 }
 watch(isOpen, (open) => { if (open) load() })
 
-const addRow = () => {
-    const o = adding.value
-    if (!o) return
-    rows.value.push({ type: o.type, id: o.id, name: o.label, email: o.email, role: addRole.value })
-    adding.value = null
+const pick = (o: Option) => {
+    picked.value.push(o)
+    query.value = ''
 }
 
-const save = async () => {
+// Every change saves the folder's whole list; a creator-run dashboard inside
+// that would reach new people asks first (pendingConfirm).
+const saveRows = async (next: Row[], confirm = false) => {
     if (!props.folder || !sharing.value) return
     saving.value = true
     saveError.value = ''
-    const confirm = creatorConfirm.value > 0
     try {
-        if (canManage.value) {
-            const before = JSON.parse(initial)[0]
-            const now = rows.value.map(r => [r.type, r.id, r.role])
-            if (JSON.stringify(before) !== JSON.stringify(now)) {
-                sharing.value = await api.setShares(props.folder.id, sharesPayload(rows.value, sharing.value.owner.id), confirm)
-                initial = JSON.stringify([now, JSON.parse(initial)[1]])
-            }
-        }
-        if (canLimit.value && limited.value !== sharing.value.limited_access) {
-            sharing.value = await api.setLimited(props.folder.id, limited.value, confirm)
-        }
-        toast.add({ title: t('dashboardFolders.share.saved'), color: 'green' })
+        fromSharing(await api.setShares(props.folder.id, sharesPayload(next, sharing.value.owner.id), confirm))
+        pendingConfirm.value = null
+        picked.value = []
         emit('changed')
-        isOpen.value = false
     } catch (e) {
         if (folderErrorCode(e) === 'dashboard_folder.audience_confirm' && !confirm) {
-            creatorConfirm.value = Number(folderErrorParams(e).count) || 1
+            pendingConfirm.value = { count: Number(folderErrorParams(e).count) || 1, retry: () => saveRows(next, true) }
         } else {
             saveError.value = getErrorMessage(e)
         }
     } finally {
         saving.value = false
+    }
+}
+const invite = () => saveRows([...rows.value, ...picked.value.map(p => ({
+    key: p.key, type: p.type, id: p.id, name: p.label, email: p.email, role: pickedRole.value,
+}))])
+const changeRole = (row: Row, role: FolderRole) => saveRows(rows.value.map(r => r.key === row.key ? { ...r, role } : r))
+const removeRow = (row: Row) => saveRows(rows.value.filter(r => r.key !== row.key))
+const confirmPending = () => pendingConfirm.value?.retry()
+
+const setLimited = async (value: boolean, confirm = false) => {
+    if (!props.folder) return
+    saving.value = true
+    saveError.value = ''
+    try {
+        fromSharing(await api.setLimited(props.folder.id, value, confirm))
+        pendingConfirm.value = null
+        emit('changed')
+    } catch (e) {
+        if (folderErrorCode(e) === 'dashboard_folder.audience_confirm' && !confirm) {
+            pendingConfirm.value = { count: Number(folderErrorParams(e).count) || 1, retry: () => setLimited(value, true) }
+        } else {
+            saveError.value = getErrorMessage(e)
+        }
+    } finally {
+        saving.value = false
+    }
+}
+
+const copyLink = async () => {
+    if (!props.folder) return
+    try {
+        await navigator.clipboard.writeText(`${window.location.origin}/f/${props.folder.id}`)
+        copied.value = true
+        setTimeout(() => { copied.value = false }, 2000)
+    } catch {
+        // clipboard blocked: nothing to copy to
     }
 }
 

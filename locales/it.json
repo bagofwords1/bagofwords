@@ -8927,7 +8927,6 @@
     "openFolder": "Apri la cartella {name}",
     "menuFor": "Azioni per {name}",
     "breadcrumbs": "Percorso della cartella",
-    "sharedLabel": "Condivisa",
     "loading": "Caricamento…",
     "emptyFolderTitle": "Questa cartella è vuota",
     "emptyFolder": "Sposta qui le dashboard con il pulsante cartella su una scheda, oppure trascinale sulla cartella.",
@@ -8937,7 +8936,7 @@
       "dashboards": "{n} dashboard | {n} dashboard"
     },
     "roles": {
-      "view": "Può visualizzare",
+      "view": "Può vedere",
       "edit": "Può modificare",
       "manage": "Può gestire"
     },
@@ -8997,29 +8996,22 @@
       "failed": "Impossibile eliminare la cartella"
     },
     "share": {
-      "title": "Condividi",
       "desc": "Chi aggiungi potrà aprire le dashboard pubblicate in questa cartella e nelle cartelle al suo interno.",
-      "addPeople": "Aggiungi persone o gruppi",
-      "searchPeople": "Cerca per nome o e-mail",
-      "role": "Ruolo",
-      "roleFor": "Ruolo di {name}",
-      "add": "Aggiungi",
-      "remove": "Rimuovi {name}",
-      "owner": "Proprietario",
       "unknown": "Sconosciuto",
-      "noShares": "Non ancora condivisa con nessuno.",
       "inherited": "Dalle cartelle superiori",
       "via": "tramite {folder}",
       "viaHidden": "tramite una cartella superiore",
       "limited": "Accesso limitato",
       "limitedHint": "Chi ha accesso alla cartella superiore non ha accesso qui, solo le persone elencate.",
       "people": "{n} persona può aprire questa cartella | {n} persone possono aprire questa cartella",
-      "saved": "Condivisione salvata",
       "transfer": "Trasferisci la proprietà",
       "transferHint": "Il nuovo proprietario gestisce questa cartella. Le dashboard al suo interno mantengono i loro proprietari. Tu continui a gestirla.",
       "transferTo": "Nuovo proprietario",
       "transferConfirm": "Trasferisci",
-      "transferred": "{name} ora è il proprietario della cartella"
+      "transferred": "{name} ora è il proprietario della cartella",
+      "accessFromAbove": "Accesso dalla cartella superiore",
+      "inheritsTitle": "Eredita l'accesso",
+      "inheritsHint": "Chi ha accesso alla cartella superiore può aprire anche questa."
     },
     "page": {
       "openInDashboards": "Apri in Dashboard",
@@ -9035,6 +9027,11 @@
     "apps": {
       "heading": "Cartelle condivise"
     },
-    "inFolder": "Nella cartella {folder}"
+    "inFolder": "Nella cartella {folder}",
+    "roleHint": {
+      "view": "Aprire le dashboard pubblicate al suo interno",
+      "edit": "Anche modificare le dashboard e aggiungerne",
+      "manage": "Anche condividerla, rinominarla, spostarla ed eliminarla"
+    }
   }
 }

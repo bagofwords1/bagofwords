@@ -185,10 +185,6 @@
                             @drop-dashboard="p => moveDashboardTo(p.dashboardId, p.folderId, p.folderId ? folderName(p.folderId) : null)"
                         />
                         <div v-if="currentFolder" class="flex items-center gap-1.5">
-                            <span v-if="currentFolder.shared" class="text-xs text-ink-muted inline-flex items-center gap-1 me-1">
-                                <UIcon name="i-heroicons-user-group" class="w-3.5 h-3.5" aria-hidden="true" />
-                                {{ $t('dashboardFolders.sharedLabel') }}
-                            </span>
                             <UButton
                                 v-if="currentFolder.capabilities.includes('create_folder')"
                                 color="gray"

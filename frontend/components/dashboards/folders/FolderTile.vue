@@ -16,22 +16,14 @@
             data-testid="folder-tile-open"
             @click="emit('action', 'open')"
         >
-            <span class="relative shrink-0">
-                <UIcon name="i-heroicons-folder-solid" class="w-8 h-8 text-amber-400" aria-hidden="true" />
-                <UIcon
-                    v-if="folder.shared"
-                    name="i-heroicons-user-group-solid"
-                    class="absolute -bottom-0.5 -end-1 w-3.5 h-3.5 text-amber-700 bg-white dark:bg-gray-900 rounded-full"
-                    aria-hidden="true"
-                />
-            </span>
+            <UIcon name="i-heroicons-folder-solid" class="w-8 h-8 shrink-0 text-amber-400" aria-hidden="true" />
             <span class="min-w-0">
                 <span class="flex items-center gap-1 text-sm font-medium text-ink">
                     <bdi class="truncate" data-testid="folder-tile-name">{{ folder.name }}</bdi>
                     <UIcon v-if="folder.limited_access" name="i-heroicons-lock-closed" class="w-3 h-3 shrink-0 text-ink-muted" aria-hidden="true" />
                 </span>
                 <span class="block text-xs text-ink-muted truncate">
-                    {{ countLine }}<template v-if="folder.shared"> · {{ $t('dashboardFolders.sharedLabel') }}</template>
+                    {{ countLine }}
                     <template v-if="showOwner && folder.owner?.name"> · {{ $t('dashboards.card.by', { name: folder.owner.name }) }}</template>
                 </span>
             </span>

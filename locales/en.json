@@ -10663,7 +10663,6 @@
     "openFolder": "Open folder {name}",
     "menuFor": "Actions for {name}",
     "breadcrumbs": "Folder path",
-    "sharedLabel": "Shared",
     "loading": "Loading…",
     "emptyFolderTitle": "This folder is empty",
     "emptyFolder": "Move dashboards here with the folder button on a card, or drag them onto the folder.",
@@ -10733,29 +10732,22 @@
       "failed": "Couldn't delete the folder"
     },
     "share": {
-      "title": "Share",
       "desc": "Everyone you add can open the published dashboards in this folder and in the folders inside it.",
-      "addPeople": "Add people or groups",
-      "searchPeople": "Search by name or email",
-      "role": "Role",
-      "roleFor": "Role for {name}",
-      "add": "Add",
-      "remove": "Remove {name}",
-      "owner": "Owner",
       "unknown": "Unknown",
-      "noShares": "Not shared with anyone yet.",
       "inherited": "From the folders above",
       "via": "via {folder}",
       "viaHidden": "via a folder above",
       "limited": "Limited access",
       "limitedHint": "People with access to the folder above don't get access here, only the people listed.",
       "people": "{n} person can open this folder | {n} people can open this folder",
-      "saved": "Sharing saved",
       "transfer": "Transfer ownership",
       "transferHint": "The new owner manages this folder. The dashboards in it keep their own owners. You keep managing it.",
       "transferTo": "New owner",
       "transferConfirm": "Transfer",
-      "transferred": "{name} now owns the folder"
+      "transferred": "{name} now owns the folder",
+      "accessFromAbove": "Access from the folder above",
+      "inheritsTitle": "Inherits access",
+      "inheritsHint": "People with access to the folder above can open this one too."
     },
     "page": {
       "openInDashboards": "Open in Dashboards",
@@ -10771,6 +10763,11 @@
     "apps": {
       "heading": "Shared folders"
     },
-    "inFolder": "In the folder {folder}"
+    "inFolder": "In the folder {folder}",
+    "roleHint": {
+      "view": "Open the published dashboards in it",
+      "edit": "Also edit its dashboards and add to it",
+      "manage": "Also share, rename, move and delete it"
+    }
   }
 }

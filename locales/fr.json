@@ -8927,7 +8927,6 @@
     "openFolder": "Ouvrir le dossier {name}",
     "menuFor": "Actions pour {name}",
     "breadcrumbs": "Chemin du dossier",
-    "sharedLabel": "Partagé",
     "loading": "Chargement…",
     "emptyFolderTitle": "Ce dossier est vide",
     "emptyFolder": "Déplacez des tableaux de bord ici avec le bouton dossier d'une carte, ou faites-les glisser sur le dossier.",
@@ -8937,9 +8936,9 @@
       "dashboards": "{n} tableau de bord | {n} tableaux de bord"
     },
     "roles": {
-      "view": "Lecture",
-      "edit": "Modification",
-      "manage": "Gestion"
+      "view": "Lecteur",
+      "edit": "Éditeur",
+      "manage": "Gestionnaire"
     },
     "actions": {
       "open": "Ouvrir",
@@ -8997,29 +8996,22 @@
       "failed": "Impossible de supprimer le dossier"
     },
     "share": {
-      "title": "Partager",
       "desc": "Les personnes ajoutées peuvent ouvrir les tableaux de bord publiés de ce dossier et des dossiers qu'il contient.",
-      "addPeople": "Ajouter des personnes ou des groupes",
-      "searchPeople": "Rechercher par nom ou e-mail",
-      "role": "Rôle",
-      "roleFor": "Rôle de {name}",
-      "add": "Ajouter",
-      "remove": "Retirer {name}",
-      "owner": "Propriétaire",
       "unknown": "Inconnu",
-      "noShares": "Partagé avec personne pour l'instant.",
       "inherited": "Depuis les dossiers parents",
       "via": "via {folder}",
       "viaHidden": "via un dossier parent",
       "limited": "Accès limité",
       "limitedHint": "Les personnes ayant accès au dossier parent n'ont pas accès ici, seulement les personnes listées.",
       "people": "{n} personne peut ouvrir ce dossier | {n} personnes peuvent ouvrir ce dossier",
-      "saved": "Partage enregistré",
       "transfer": "Transférer la propriété",
       "transferHint": "Le nouveau propriétaire gère ce dossier. Les tableaux de bord qu'il contient gardent leurs propriétaires. Vous continuez à le gérer.",
       "transferTo": "Nouveau propriétaire",
       "transferConfirm": "Transférer",
-      "transferred": "{name} est maintenant propriétaire du dossier"
+      "transferred": "{name} est maintenant propriétaire du dossier",
+      "accessFromAbove": "Accès depuis le dossier parent",
+      "inheritsTitle": "Hérite de l'accès",
+      "inheritsHint": "Les personnes ayant accès au dossier parent peuvent aussi ouvrir celui-ci."
     },
     "page": {
       "openInDashboards": "Ouvrir dans Tableaux de bord",
@@ -9035,6 +9027,11 @@
     "apps": {
       "heading": "Dossiers partagés"
     },
-    "inFolder": "Dans le dossier {folder}"
+    "inFolder": "Dans le dossier {folder}",
+    "roleHint": {
+      "view": "Ouvrir les tableaux de bord publiés qu'il contient",
+      "edit": "Aussi modifier ses tableaux de bord et en ajouter",
+      "manage": "Aussi le partager, le renommer, le déplacer et le supprimer"
+    }
   }
 }

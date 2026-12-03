@@ -10634,7 +10634,6 @@
     "openFolder": "Abrir la carpeta {name}",
     "menuFor": "Acciones de {name}",
     "breadcrumbs": "Ruta de la carpeta",
-    "sharedLabel": "Compartida",
     "loading": "Cargando…",
     "emptyFolderTitle": "Esta carpeta está vacía",
     "emptyFolder": "Mueve paneles aquí con el botón de carpeta de una tarjeta, o arrástralos a la carpeta.",
@@ -10704,29 +10703,22 @@
       "failed": "No se pudo eliminar la carpeta"
     },
     "share": {
-      "title": "Compartir",
       "desc": "Quien añadas podrá abrir los paneles publicados de esta carpeta y de las carpetas que contiene.",
-      "addPeople": "Añadir personas o grupos",
-      "searchPeople": "Buscar por nombre o correo",
-      "role": "Rol",
-      "roleFor": "Rol de {name}",
-      "add": "Añadir",
-      "remove": "Quitar a {name}",
-      "owner": "Propietario",
       "unknown": "Desconocido",
-      "noShares": "Aún no se ha compartido con nadie.",
       "inherited": "De las carpetas superiores",
       "via": "a través de {folder}",
       "viaHidden": "a través de una carpeta superior",
       "limited": "Acceso limitado",
       "limitedHint": "Quien tiene acceso a la carpeta superior no lo tiene aquí; solo las personas de la lista.",
       "people": "{n} persona puede abrir esta carpeta | {n} personas pueden abrir esta carpeta",
-      "saved": "Uso compartido guardado",
       "transfer": "Transferir la propiedad",
       "transferHint": "El nuevo propietario gestiona esta carpeta. Los paneles que contiene conservan sus propietarios. Tú sigues gestionándola.",
       "transferTo": "Nuevo propietario",
       "transferConfirm": "Transferir",
-      "transferred": "{name} es ahora el propietario de la carpeta"
+      "transferred": "{name} es ahora el propietario de la carpeta",
+      "accessFromAbove": "Acceso desde la carpeta superior",
+      "inheritsTitle": "Hereda el acceso",
+      "inheritsHint": "Quien tiene acceso a la carpeta superior también puede abrir esta."
     },
     "page": {
       "openInDashboards": "Abrir en Paneles",
@@ -10742,6 +10734,11 @@
     "apps": {
       "heading": "Carpetas compartidas"
     },
-    "inFolder": "En la carpeta {folder}"
+    "inFolder": "En la carpeta {folder}",
+    "roleHint": {
+      "view": "Abrir los paneles publicados que contiene",
+      "edit": "También editar sus paneles y añadir otros",
+      "manage": "También compartirla, renombrarla, moverla y eliminarla"
+    }
   }
 }

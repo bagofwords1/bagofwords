@@ -8927,7 +8927,6 @@
     "openFolder": "Ordner {name} öffnen",
     "menuFor": "Aktionen für {name}",
     "breadcrumbs": "Ordnerpfad",
-    "sharedLabel": "Geteilt",
     "loading": "Wird geladen…",
     "emptyFolderTitle": "Dieser Ordner ist leer",
     "emptyFolder": "Verschiebe Dashboards mit der Ordner-Schaltfläche auf einer Karte hierher oder ziehe sie auf den Ordner.",
@@ -8937,9 +8936,9 @@
       "dashboards": "{n} Dashboard | {n} Dashboards"
     },
     "roles": {
-      "view": "Ansehen",
-      "edit": "Bearbeiten",
-      "manage": "Verwalten"
+      "view": "Kann ansehen",
+      "edit": "Kann bearbeiten",
+      "manage": "Kann verwalten"
     },
     "actions": {
       "open": "Öffnen",
@@ -8997,29 +8996,22 @@
       "failed": "Ordner konnte nicht gelöscht werden"
     },
     "share": {
-      "title": "Teilen",
       "desc": "Alle, die du hinzufügst, können die veröffentlichten Dashboards in diesem Ordner und in den Ordnern darin öffnen.",
-      "addPeople": "Personen oder Gruppen hinzufügen",
-      "searchPeople": "Nach Name oder E-Mail suchen",
-      "role": "Rolle",
-      "roleFor": "Rolle für {name}",
-      "add": "Hinzufügen",
-      "remove": "{name} entfernen",
-      "owner": "Eigentümer",
       "unknown": "Unbekannt",
-      "noShares": "Noch mit niemandem geteilt.",
       "inherited": "Aus den übergeordneten Ordnern",
       "via": "über {folder}",
       "viaHidden": "über einen übergeordneten Ordner",
       "limited": "Eingeschränkter Zugriff",
       "limitedHint": "Wer Zugriff auf den übergeordneten Ordner hat, erhält hier keinen, nur die aufgeführten Personen.",
       "people": "{n} Person kann diesen Ordner öffnen | {n} Personen können diesen Ordner öffnen",
-      "saved": "Freigabe gespeichert",
       "transfer": "Eigentum übertragen",
       "transferHint": "Der neue Eigentümer verwaltet diesen Ordner. Die Dashboards darin behalten ihre Eigentümer. Du verwaltest ihn weiterhin.",
       "transferTo": "Neuer Eigentümer",
       "transferConfirm": "Übertragen",
-      "transferred": "{name} ist jetzt Eigentümer des Ordners"
+      "transferred": "{name} ist jetzt Eigentümer des Ordners",
+      "accessFromAbove": "Zugriff aus dem übergeordneten Ordner",
+      "inheritsTitle": "Erbt den Zugriff",
+      "inheritsHint": "Wer Zugriff auf den übergeordneten Ordner hat, kann auch diesen öffnen."
     },
     "page": {
       "openInDashboards": "In Dashboards öffnen",
@@ -9035,6 +9027,11 @@
     "apps": {
       "heading": "Geteilte Ordner"
     },
-    "inFolder": "Im Ordner {folder}"
+    "inFolder": "Im Ordner {folder}",
+    "roleHint": {
+      "view": "Die veröffentlichten Dashboards darin öffnen",
+      "edit": "Auch seine Dashboards bearbeiten und hinzufügen",
+      "manage": "Auch teilen, umbenennen, verschieben und löschen"
+    }
   }
 }
