@@ -829,7 +829,7 @@ class ContextHub:
 
     def apply_mcp_catalog_to(self, sections) -> None:
         """Apply the run's MCP catalog to schema sections built outside the
-        hub (set_report_agents / search_agents render their own), so every
+        hub (the planner's mid-run agent loader renders its own), so every
         listing of MCP tools the model sees agrees with its tool list."""
         available = getattr(self, "_mcp_available", None)
         gateway = getattr(self, "_mcp_gateway", False)

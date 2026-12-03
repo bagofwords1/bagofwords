@@ -1,7 +1,11 @@
-"""set_report_agents — focus the report on a chosen subset of agents.
+"""set_report_agents — load agents: the one way schema enters the planner.
 
-ACTION tool. Sets ``report.focused_data_source_ids`` (the agents whose FULL
-schema is rendered into context). Selection semantics:
+ACTION tool. Sets ``report.focused_data_source_ids`` (the agents whose schema
+is in context). ``mode="add"`` (default) loads next to the current focus,
+``mode="replace"`` keeps only the given agents. The observation is a short
+acknowledgement and carries NO schema: the planner appends each newly loaded
+agent's schema to the conversation once, before the next step
+(AgentV2._append_loaded_agents). Selection semantics:
 
   - **Auto** (no manual agent selection on the report): every accessible agent
     is already in scope — the tool only writes the focus, freely.
@@ -34,25 +38,43 @@ from app.ai.tools.schemas.events import (
 logger = logging.getLogger(__name__)
 
 
+async def _table_counts(db, ds_ids: List[str]) -> Dict[str, int]:
+    """Active table count per agent, for the acknowledgement line."""
+    if not ds_ids:
+        return {}
+    try:
+        from sqlalchemy import func, select
+        from app.models.datasource_table import DataSourceTable
+        rows = (await db.execute(
+            select(DataSourceTable.datasource_id, func.count())
+            .where(DataSourceTable.datasource_id.in_(ds_ids), DataSourceTable.is_active == True)  # noqa: E712
+            .group_by(DataSourceTable.datasource_id)
+        )).all()
+        return {str(d): int(n) for d, n in rows}
+    except Exception:
+        logger.debug("set_report_agents: table count failed", exc_info=True)
+        return {}
+
+
 class SetReportAgentsTool(Tool):
     @property
     def metadata(self) -> ToolMetadata:
         return ToolMetadata(
             name="set_report_agents",
             description=(
-                "ACTION: Focus this report on specific agents (data sources). Their full "
-                "tables/tools schema is loaded into context from the next step on; the "
-                "other agents stay listed in the thin <available_agents> roster. Use after "
-                "search_agents to pin the agent you'll work with. Pass the agent ids to "
-                "focus, or an empty list to clear the focus (revert to automatic "
-                "selection). When the user has manually selected agents on this report, "
+                "ACTION: Load agents (data sources) for this report. Their tables/tools "
+                "schema is added to your context at the next step; the other agents stay "
+                "listed in the thin <available_agents> roster. Use after search_agents to "
+                "load the agent(s) you'll work with — mode=add (default) keeps the agents "
+                "already loaded, mode=replace keeps only these. An empty list clears the "
+                "focus (revert to automatic selection). When the user has manually selected agents on this report, "
                 "that selection is a hard scope: agents outside it are rejected — if "
                 "the task needs another agent, tell the user to add it from the agent "
                 "selector. In training mode this attaches agents you manage without "
                 "asking."
             ),
             category="action",
-            version="1.1.0",
+            version="2.0.0",
             input_schema=SetReportAgentsInput.model_json_schema(),
             output_schema=SetReportAgentsOutput.model_json_schema(),
             max_retries=1,
@@ -87,7 +109,7 @@ class SetReportAgentsTool(Tool):
             return
 
         yield ToolStartEvent(type="tool.start", payload={
-            "agent_ids": data.agent_ids, "reason": data.reason, "title": data.title,
+            "agent_ids": data.agent_ids, "mode": data.mode, "reason": data.reason, "title": data.title,
         })
 
         db = runtime_ctx.get("db")
@@ -240,15 +262,32 @@ class SetReportAgentsTool(Tool):
                 valid_ids.append(str(ds.id))
                 valid_names.append(getattr(ds, "name", "") or str(ds.id))
 
-            report.focused_data_source_ids = valid_ids
+            previous = [str(x) for x in (getattr(report, "focused_data_source_ids", None) or [])]
+            if data.mode == "add":
+                final_ids = list(dict.fromkeys(previous + valid_ids))
+            else:
+                final_ids = list(valid_ids)
+            report.focused_data_source_ids = final_ids
             db.add(report)
             await db.commit()
+            # The run's working set follows a replace: agents dropped here stop
+            # counting as loaded (instruction scope, focus key, next turn).
+            loaded = runtime_ctx.get("loaded_agent_ids")
+            if data.mode == "replace" and isinstance(loaded, set):
+                loaded.intersection_update(final_ids)
 
-            names = ", ".join(valid_names)
-            msg = (
-                f"Focused this report on {len(valid_ids)} agent(s): {names}. "
-                "Their full schema is in context from the next step."
+            sizes = await _table_counts(db, valid_ids)
+            names = ", ".join(
+                f"{n} ({sizes[i]} tables)" if sizes.get(i) else n for i, n in zip(valid_ids, valid_names)
             )
+            new_ids = [i for i in valid_ids if i not in previous]
+            msg = (
+                f"Loaded {len(valid_ids)} agent(s): {names}. "
+                + ("Their schema is added to your context at the next step. " if new_ids else
+                   "Already loaded — their schema is in your context. ")
+                + (f"Dropped {len(set(previous) - set(final_ids))} agent(s) from the focus. "
+                   if data.mode == "replace" and set(previous) - set(final_ids) else "")
+            ).strip()
             if out_of_scope:
                 msg += f" Rejected {len(out_of_scope)} id(s) {_scope_note}."
             elif rejected:
@@ -257,19 +296,7 @@ class SetReportAgentsTool(Tool):
                 success=True, focused_agent_ids=valid_ids, focused_agent_names=valid_names,
                 added_agent_names=added_names, rejected_ids=rejected, message=msg,
             )
-            # Carry the focused agents' full schema in THIS observation so the
-            # very next planner turn can act on it even if the rendered context
-            # lags — the exact failure behind the search/focus retry loop.
-            try:
-                from app.ai.tools.implementations.agent_focus_common import render_agents_full
-                detail = await render_agents_full(
-                    db, organization, report, user, [ds for ds, _ in valid][:5],
-                    context_hub=runtime_ctx.get("context_hub"),
-                )
-            except Exception:
-                logger.exception("set_report_agents: schema render for observation failed")
-                detail = ""
-            summary = f"{msg}\n\n{detail}".strip() if detail else msg
+            summary = msg
             yield ToolEndEvent(type="tool.end", payload={"output": out.model_dump(),
                                 "observation": {"summary": summary, "artifacts": [
                                     {"type": "agent_focus_set", "focused": valid_ids, "names": valid_names}]}})
