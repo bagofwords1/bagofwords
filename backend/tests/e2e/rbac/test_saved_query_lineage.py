@@ -202,6 +202,48 @@ def test_saved_query_links_to_the_agent_its_code_queries(org):
     assert entity["id"] in _entities_on(w, w["alpha_analyst"], "alpha")
 
 
+def _suggested_agents(w, actor, step, status=200):
+    """What the Save Query dialog starts from for `step`."""
+    return w["ok"](actor, "GET", f"entities/from_step/{step}/data_sources", status=status)
+
+
+def test_the_save_dialog_starts_from_the_agents_the_save_will_link(org):
+    """The Save Query dialog used to start from the conversation's agents: all
+    of them in a conversation with several (and the save then linked them all,
+    #11 again), none in an Auto conversation (and the save still linked the
+    queried agent). It now starts from the agents the save links."""
+    w = org
+    alpha, beta = w["agents"]["alpha"]["id"], w["agents"]["beta"]["id"]
+
+    # A conversation with Agent Alpha and Agent Beta attached; the query reads Alpha.
+    both = w["ok"](w["lead"], "POST", "reports", {"title": "Two agents", "data_sources": [alpha, beta]})["id"]
+    step = _step(w, w["lead"], both, _agent_code(w["keys"]["alpha"]))
+    assert _suggested_agents(w, w["lead"], step) == {"data_source_ids": [alpha]}
+    # Saving what the dialog shows links Alpha alone.
+    saved = w["ok"](w["lead"], "POST", f"entities/from_step/{step}",
+                    {"title": "Alpha totals", "publish": True, "data_source_ids": [alpha]})
+    assert {d["id"] for d in saved["data_sources"]} == {alpha}
+
+    # An Auto conversation (no agent attached): the dialog names the queried agent,
+    # the one an empty save links.
+    auto = w["ok"](w["lead"], "POST", "reports", {"title": "Auto", "data_sources": []})["id"]
+    auto_step = _step(w, w["lead"], auto, _agent_code(w["keys"]["alpha"]))
+    assert _suggested_agents(w, w["lead"], auto_step) == {"data_source_ids": [alpha]}
+    empty_save = w["ok"](w["lead"], "POST", f"entities/from_step/{auto_step}",
+                         {"title": "Alpha auto", "publish": True, "data_source_ids": []})
+    assert {d["id"] for d in empty_save["data_sources"]} == {alpha}
+
+    # Code that reaches its clients another way: the conversation's agents, as before.
+    loop = _step(w, w["lead"], both, """def generate_df(ds_clients, excel_files):
+    import pandas as pd
+    return pd.DataFrame([{"agents": len(ds_clients)}])
+""")
+    assert sorted(_suggested_agents(w, w["lead"], loop)["data_source_ids"]) == sorted([alpha, beta])
+
+    # Not widened: someone who cannot open the conversation learns nothing about its step.
+    assert w["call"](w["squad_analyst"], "GET", f"entities/from_step/{step}/data_sources").status_code == 404
+
+
 def test_query_saved_in_a_monitoring_conversation_is_visible_to_every_reader_of_its_agent(org):
     w = org
     _report, entity = _save_alpha_query_from_training_conversation(w)
