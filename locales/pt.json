@@ -3567,7 +3567,12 @@
       "defaultRoleFailed": "Falha ao salvar a função padrão",
       "defaultRoleShort": "Função padrão",
       "appUser": "Usuário de aplicativos",
-      "joinedVia": "Entrou por meio de {app}"
+      "joinedVia": "Entrou por meio de {app}",
+      "colSeat": "Licença",
+      "seatBuilder": "Criador",
+      "seatRegular": "Padrão",
+      "seatBuilderHint": "Pode criar ou administrar: gerenciar agentes, conexões, pastas ou configurações.",
+      "seatRegularHint": "Pode usar o espaço de trabalho e consultar agentes."
     },
     "organizationName": "Nome da organização",
     "organizationNameRequired": "O nome da organização não pode ficar vazio.",
@@ -4430,7 +4435,15 @@
       "sourceDatabase": "Definida aqui",
       "sourceLabel": "Origem",
       "sourceNone": "Não definida",
-      "update": "Atualizar chave"
+      "update": "Atualizar chave",
+      "seatsTitle": "Licenças de usuário",
+      "seatsDesc": "Licenças usadas nesta organização em relação à sua licença. Criadores podem criar ou gerenciar agentes, conexões ou configurações; usuários padrão podem usar o espaço de trabalho e consultar agentes.",
+      "seatBuilders": "Criadores",
+      "seatRegular": "Usuários padrão",
+      "seatTotal": "Todos os membros",
+      "seatUsage": "{used} de {limit}",
+      "seatUnlimited": "{used} · ilimitado",
+      "seatOver": "Acima do limite da licença. Todos mantêm o acesso, mas ninguém pode ser adicionado nem receber acesso de criador até que o uso volte a ficar abaixo do limite."
     },
     "mcpModal": {
       "editTitle": "Editar conexão MCP",
@@ -5673,7 +5686,10 @@
     "organization.signup_domains_instance_admin_required": "Só um administrador da instância pode atribuir domínios de registo a uma organização.",
     "organization.signup_domain_claimed": "O domínio {domain} já está atribuído a outra organização.",
     "organization.member_instance_admin": "Esta conta é de um administrador da instância. Apenas um administrador da instância pode adicioná-la a uma organização.",
-    "workspace.access_required": "Sua conta pode usar os aplicativos compartilhados com você, mas não o espaço de trabalho."
+    "workspace.access_required": "Sua conta pode usar os aplicativos compartilhados com você, mas não o espaço de trabalho.",
+    "license.builder_seat_limit": "Limite de criadores atingido: sua licença permite {limit}. Remova o acesso de criador de alguém ou fale com vendas para adicionar licenças.",
+    "license.regular_seat_limit": "Limite de usuários padrão atingido: sua licença permite {limit}. Remova alguém ou fale com vendas para adicionar licenças.",
+    "license.user_limit": "Limite de usuários da sua licença atingido ({limit}). Fale com vendas para aumentá-lo."
   },
   "email": {
     "dashboardShare": {

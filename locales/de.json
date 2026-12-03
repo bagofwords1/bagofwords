@@ -3567,7 +3567,12 @@
       "defaultRoleFailed": "Standardrolle konnte nicht gespeichert werden",
       "defaultRoleShort": "Standardrolle",
       "appUser": "App-Benutzer",
-      "joinedVia": "Beigetreten über {app}"
+      "joinedVia": "Beigetreten über {app}",
+      "colSeat": "Lizenz",
+      "seatBuilder": "Builder",
+      "seatRegular": "Standard",
+      "seatBuilderHint": "Kann erstellen oder verwalten: Agenten, Verbindungen, Ordner oder Einstellungen.",
+      "seatRegularHint": "Kann den Arbeitsbereich nutzen und Agenten abfragen."
     },
     "organizationName": "Organisationsname",
     "organizationNameRequired": "Der Organisationsname darf nicht leer sein.",
@@ -4430,7 +4435,15 @@
       "sourceDatabase": "Hier gesetzt",
       "sourceLabel": "Quelle",
       "sourceNone": "Nicht gesetzt",
-      "update": "Schlüssel aktualisieren"
+      "update": "Schlüssel aktualisieren",
+      "seatsTitle": "Lizenzplätze",
+      "seatsDesc": "In dieser Organisation genutzte Plätze im Verhältnis zu Ihrer Lizenz. Builder können Agenten, Verbindungen oder Einstellungen erstellen und verwalten; Standardnutzer können den Arbeitsbereich nutzen und Agenten abfragen.",
+      "seatBuilders": "Builder",
+      "seatRegular": "Standardnutzer",
+      "seatTotal": "Alle Mitglieder",
+      "seatUsage": "{used} von {limit}",
+      "seatUnlimited": "{used} · unbegrenzt",
+      "seatOver": "Lizenzlimit überschritten. Alle behalten ihren Zugriff, aber niemand kann hinzugefügt oder zum Builder gemacht werden, bis die Nutzung wieder unter dem Limit liegt."
     },
     "mcpModal": {
       "editTitle": "MCP-Verbindung bearbeiten",
@@ -5673,7 +5686,10 @@
     "organization.signup_domains_instance_admin_required": "Nur ein Instanzadministrator kann einer Organisation Registrierungsdomains zuweisen.",
     "organization.signup_domain_claimed": "Die Domain {domain} ist bereits einer anderen Organisation zugewiesen.",
     "organization.member_instance_admin": "Dieses Konto gehört einem Instanzadministrator. Nur ein Instanzadministrator kann es einer Organisation hinzufügen.",
-    "workspace.access_required": "Ihr Konto kann die mit Ihnen geteilten Apps nutzen, aber nicht den Arbeitsbereich."
+    "workspace.access_required": "Ihr Konto kann die mit Ihnen geteilten Apps nutzen, aber nicht den Arbeitsbereich.",
+    "license.builder_seat_limit": "Builder-Limit erreicht: Ihre Lizenz erlaubt {limit} Builder. Entziehen Sie jemandem den Builder-Zugriff oder wenden Sie sich an den Vertrieb, um Plätze hinzuzufügen.",
+    "license.regular_seat_limit": "Limit für Standardnutzer erreicht: Ihre Lizenz erlaubt {limit}. Entfernen Sie jemanden oder wenden Sie sich an den Vertrieb, um Plätze hinzuzufügen.",
+    "license.user_limit": "Benutzerlimit Ihrer Lizenz erreicht ({limit}). Wenden Sie sich an den Vertrieb, um es zu erhöhen."
   },
   "email": {
     "dashboardShare": {

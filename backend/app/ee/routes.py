@@ -83,6 +83,11 @@ class LicenseUsage(BaseModel):
     current_users: int = 0
     max_agents: int = -1
     current_agents: int = 0
+    # Seat types (see app.core.seats): builder + regular == current_users.
+    max_builder_users: int = -1
+    current_builder_users: int = 0
+    max_regular_users: int = -1
+    current_regular_users: int = 0
 
 
 @router.get("/license/usage", response_model=LicenseUsage)
@@ -109,9 +114,17 @@ async def get_license_usage(
             DataSource.organization_id == organization.id
         )
     )
+    from app.core.seats import org_seat_usage, current_seat_limits
+
+    seats = await org_seat_usage(db, organization.id)
+    limits = current_seat_limits()
     return LicenseUsage(
         max_users=get_max_users(),
         current_users=users_result.scalar() or 0,
+        max_builder_users=limits.builder,
+        current_builder_users=seats.builder,
+        max_regular_users=limits.regular,
+        current_regular_users=seats.regular,
         max_agents=get_max_agents(),
         current_agents=agents_result.scalar() or 0,
     )

@@ -136,6 +136,7 @@
                             </th>
                             <th>{{ $t('settings.members.colUser') }}</th>
                             <th>{{ $t('settings.members.colRole') }}</th>
+                            <th>{{ $t('settings.members.colSeat') }}</th>
                             <th>{{ $t('settings.members.colGroups') }}</th>
                             <th v-if="showQuotaColumn">{{ $t('quotaPolicies.colQuota') }}</th>
                             <th>{{ $t('settings.members.colStatus') }}</th>
@@ -228,6 +229,22 @@
                                             {{ cap(member.role) }}
                                         </UBadge>
                                     </template>
+                                </td>
+                                <td class="whitespace-nowrap">
+                                    <UTooltip
+                                        v-if="member.seat_type"
+                                        :text="member.seat_type === 'builder' ? $t('settings.members.seatBuilderHint') : $t('settings.members.seatRegularHint')"
+                                    >
+                                        <UBadge
+                                            size="xs"
+                                            :color="member.seat_type === 'builder' ? 'purple' : 'gray'"
+                                            variant="subtle"
+                                            :data-testid="`member-seat-${member.seat_type}`"
+                                        >
+                                            {{ member.seat_type === 'builder' ? $t('settings.members.seatBuilder') : $t('settings.members.seatRegular') }}
+                                        </UBadge>
+                                    </UTooltip>
+                                    <span v-else class="text-ink-subtle">—</span>
                                 </td>
                                 <td class="whitespace-nowrap">
                                     <div class="flex gap-1 items-center">
@@ -717,6 +734,8 @@ interface Member {
     role?: string
     roles?: { id: string; name: string; source?: string }[]
     created_via_host_application?: string | null
+    // License seat: 'builder' | 'regular' (backend app/core/seats.py)
+    seat_type?: 'builder' | 'regular' | null
     note?: string | null
     custom_attributes?: Record<string, string> | null
     created_at: string
@@ -803,7 +822,7 @@ const canMemberActions = computed(() => useCan('manage_members') || useCan('remo
 // Attributes are readable only by full admins, who alone may edit them (the API
 // returns them to no one else), so the column is theirs alone.
 const canManageAttributes = computed(() => useCan('full_admin_access'))
-const membersColspan = computed(() => 8 + (canManageAttributes.value ? 1 : 0) + (showQuotaColumn.value ? 1 : 0) + (canMemberActions.value ? 1 : 0) + (canBulkActions.value ? 1 : 0))
+const membersColspan = computed(() => 9 + (canManageAttributes.value ? 1 : 0) + (showQuotaColumn.value ? 1 : 0) + (canMemberActions.value ? 1 : 0) + (canBulkActions.value ? 1 : 0))
 
 // Filters
 const statusFilter = ref<'all' | 'active' | 'pending'>('all')
