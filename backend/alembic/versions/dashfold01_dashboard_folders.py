@@ -11,7 +11,7 @@ its owner's root (folder_id NULL).
   was put there.
 
 Revision ID: dashfold01
-Revises: llmxsec01
+Revises: entlink01
 Create Date: 2026-12-03
 """
 from alembic import op
@@ -19,7 +19,7 @@ import sqlalchemy as sa
 
 
 revision = "dashfold01"
-down_revision = "llmxsec01"
+down_revision = "entlink01"
 branch_labels = None
 depends_on = None
 
