@@ -52,12 +52,17 @@ def idle_ttl() -> float:
     return max(1.0, _env_number("BOW_MCP_POOL_IDLE_S", _DEFAULT_IDLE_S))
 
 
-def session_key(transport: str, url: str, headers: Dict[str, str]) -> Tuple[str, str, str]:
-    """Credentials are part of the key, but only as a digest."""
+def session_key(transport: str, url: str, headers: Dict[str, str], *,
+                verify_ssl: bool = True) -> Tuple[str, str, str, bool]:
+    """Credentials are part of the key, but only as a digest.
+
+    So is the Verify SSL switch: a connection that verifies certificates must
+    never be handed a session opened without verification to the same URL.
+    """
     digest = hashlib.sha256(
         "\n".join(f"{k.lower()}:{v}" for k, v in sorted(headers.items())).encode()
     ).hexdigest()
-    return (transport, url, digest)
+    return (transport, url, digest, bool(verify_ssl))
 
 
 def _is_stateless(session: Any) -> bool:
@@ -118,7 +123,7 @@ class _Entry:
 
 class McpSessionPool:
     def __init__(self):
-        self._entries: Dict[Tuple[int, Tuple[str, str, str]], _Entry] = {}
+        self._entries: Dict[Tuple[int, Tuple[str, str, str, bool]], _Entry] = {}
         self._lock: Optional[asyncio.Lock] = None
         self._lock_loop = None
 
@@ -150,7 +155,7 @@ class McpSessionPool:
             self._entries.pop(k, None)
 
     @contextlib.asynccontextmanager
-    async def session(self, key: Tuple[str, str, str], opener: Callable[[], Any]) -> AsyncIterator[Any]:
+    async def session(self, key: Tuple[str, str, str, bool], opener: Callable[[], Any]) -> AsyncIterator[Any]:
         """Yield a ready ClientSession for ``key``, opening one if needed."""
         loop_key = (id(asyncio.get_running_loop()), key)
         async with self._loop_lock():

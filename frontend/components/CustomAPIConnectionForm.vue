@@ -155,8 +155,8 @@
               </button>
             </div>
 
-            <!-- Advanced: CSRF token flow (SAP Gateway & friends) -->
-            <details class="text-xs" :open="form.csrf_token_flow">
+            <!-- Advanced: CSRF token flow (SAP Gateway & friends), Verify SSL -->
+            <details class="text-xs" :open="form.csrf_token_flow || !form.verify_ssl">
               <summary class="cursor-pointer text-gray-500 dark:text-gray-400">{{ $t('data.advancedSettings') }}</summary>
               <div class="mt-2 space-y-2">
                 <label class="flex items-start gap-2 cursor-pointer">
@@ -170,6 +170,13 @@
                   <label class="block text-2xs font-medium text-gray-600 dark:text-gray-400 mb-1">{{ $t('data.csrfFetchPath') }}</label>
                   <input v-model="form.csrf_fetch_path" type="text" placeholder="/" class="w-full border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:placeholder-gray-500 rounded-md px-2 py-1.5 text-xs font-mono focus:outline-none focus:ring-1 focus:ring-blue-500" />
                 </div>
+                <label class="flex items-start gap-2 cursor-pointer">
+                  <input type="checkbox" v-model="form.verify_ssl" data-test="verify-ssl" class="mt-0.5" />
+                  <span>
+                    <span class="block text-xs font-medium text-gray-700 dark:text-gray-300">{{ $t('data.verifySslLabel') }}</span>
+                    <span class="block text-2xs text-ink-muted">{{ $t('data.verifySslHint') }}</span>
+                  </span>
+                </label>
               </div>
             </details>
 
@@ -421,6 +428,8 @@ const form = reactive({
   icon: '',
   csrf_token_flow: false,
   csrf_fetch_path: '',
+  // Verify SSL: off only for a self-hosted API with an internal-CA certificate.
+  verify_ssl: true,
   // OAuth app fields (auth_type === 'oauth_app')
   client_id: '',
   client_secret: '',
@@ -732,6 +741,7 @@ watch(() => props.editConnection, async (conn) => {
         form.icon = config.icon || ''
         form.csrf_token_flow = !!config.csrf_token_flow
         form.csrf_fetch_path = config.csrf_fetch_path || ''
+        form.verify_ssl = config.verify_ssl !== false
         setEndpoints(Array.isArray(config.endpoints) ? normalizeEndpoints(config.endpoints) : [])
         form.endpoints_json = config.endpoints ? JSON.stringify(config.endpoints, null, 2) : '[]'
         // OAuth app meta (non-secret) round-trips via credentials_meta.
@@ -864,6 +874,8 @@ function buildConfig(): Record<string, any> {
     cfg.csrf_token_flow = true
     if (form.csrf_fetch_path.trim()) cfg.csrf_fetch_path = form.csrf_fetch_path.trim()
   }
+  // Stored only when off: on is the backend default.
+  if (!form.verify_ssl) cfg.verify_ssl = false
   return cfg
 }
 

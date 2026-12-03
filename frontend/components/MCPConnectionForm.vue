@@ -194,6 +194,16 @@
               <div class="border-t border-gray-200 dark:border-gray-700"></div>
             </template>
 
+<!-- Verify SSL: custom server URLs only. A preset is a public SaaS
+                 endpoint, which always verifies. -->
+            <label v-if="!isPreset" class="flex items-start gap-2 cursor-pointer">
+              <input type="checkbox" v-model="form.verify_ssl" data-test="mcp-verify-ssl" class="mt-0.5" />
+              <span>
+                <span class="block text-xs font-medium text-gray-700 dark:text-gray-300">{{ $t('data.verifySslLabel') }}</span>
+                <span class="block text-2xs text-ink-muted">{{ $t('data.verifySslHint') }}</span>
+              </span>
+            </label>
+
             <!-- User context forwarding -->
             <div class="space-y-4" data-test="mcp-forwarding">
               <div>
@@ -364,6 +374,9 @@ const form = reactive({
   // Provider constant (client_secret_basic for X, client_secret_post for
   // Microsoft/Google). Carried through, not shown as an input.
   token_endpoint_auth_method: '',
+  // Verify SSL (custom URLs only): off only for a self-hosted server with an
+  // internal-CA certificate.
+  verify_ssl: true,
 })
 
 // --- User context forwarding (headers + custom_metadata) -----------------
@@ -419,6 +432,12 @@ function fromSource(source: string): { kind: string; key: string } {
   if (source.startsWith('membership.attr:')) return { kind: 'membership.attr', key: source.slice('membership.attr:'.length) }
   if (source.startsWith('static:')) return { kind: 'static', key: source.slice('static:'.length) }
   return { kind: source, key: '' }
+}
+
+// Verify SSL is stored only when off (on is the backend default), and never
+// for a preset: a preset is a public endpoint that always verifies.
+function tlsConfig(): Record<string, any> {
+  return !isPreset.value && !form.verify_ssl ? { verify_ssl: false } : {}
 }
 
 // Serialize the editor rows into the connection config's forwarding blocks.
@@ -506,6 +525,8 @@ watch(() => props.editConnection, async (conn) => {
         detectedScopes.value = meta.discovered_scopes || ''
         scopesSource.value = meta.scopes_source || ''
         hydrateForwarding(config)
+        form.verify_ssl = config.verify_ssl !== false
+        if (!form.verify_ssl) advancedOpen.value = true
         return
       }
     } catch {}
@@ -651,7 +672,7 @@ async function testConnection() {
   testing.value = true
   testResult.value = null
   try {
-    const config = { server_url: form.server_url, transport: form.transport, auth_type: form.auth_type, ...buildForwarding() }
+    const config = { server_url: form.server_url, transport: form.transport, auth_type: form.auth_type, ...buildForwarding(), ...tlsConfig() }
     const response = await useMyFetch('/connections/test-params', {
       method: 'POST',
       body: { name: 'test', type: 'mcp', config, credentials: buildCredentials() || {} },
@@ -692,7 +713,7 @@ async function handleSubmit() {
   submitError.value = null
   const fallback = isEditMode.value ? t('settings.mcpModal.failedUpdate') : t('settings.mcpModal.failedConnect')
   try {
-    const config = { server_url: form.server_url, transport: form.transport, auth_type: form.auth_type, ...buildForwarding() }
+    const config = { server_url: form.server_url, transport: form.transport, auth_type: form.auth_type, ...buildForwarding(), ...tlsConfig() }
     const credentials = buildCredentials()
 
     let response: any

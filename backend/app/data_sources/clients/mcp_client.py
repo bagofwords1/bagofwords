@@ -280,6 +280,9 @@ class McpClient(ToolProviderClient):
         # HTTP Basic (e.g. Atlassian email + API token).
         username: Optional[str] = None,
         password: Optional[str] = None,
+        # Verify SSL switch (MCPConfig.verify_ssl). Off only for a self-hosted
+        # server whose certificate comes from a CA the backend doesn't trust.
+        verify_ssl: Any = True,
         **_ignored,  # OAuth-app fields (authorize_url, token_url, client_id,
                      # client_secret, scopes, audience) live on the connection
                      # creds but are only used by the OAuth service, not the
@@ -296,6 +299,8 @@ class McpClient(ToolProviderClient):
         self.api_key_header = api_key_header or "X-API-Key"
         self.username = username
         self.password = password
+        from app.core.egress import verify_ssl_flag
+        self.verify_ssl = verify_ssl_flag(verify_ssl)
 
     def _build_headers(self) -> Dict[str, str]:
         """Build request headers, merging any auth headers."""
@@ -779,6 +784,9 @@ class McpClient(ToolProviderClient):
     @staticmethod
     def _unwrap_exception(e: BaseException) -> str:
         """Extract the root cause message from ExceptionGroup or nested exceptions."""
+        from app.core.egress import CERTIFICATE_ERROR_HINT, is_certificate_error
+        if isinstance(e, BaseException) and is_certificate_error(e):
+            return CERTIFICATE_ERROR_HINT
         if isinstance(e, BaseExceptionGroup):
             for exc in e.exceptions:
                 return McpClient._unwrap_exception(exc)
@@ -818,13 +826,14 @@ class McpClient(ToolProviderClient):
                 transport = sse_client(
                     url=self.server_url,
                     headers=self._build_headers(),
-                    httpx_client_factory=mcp_client_factory(Policy.ADMIN),
+                    httpx_client_factory=mcp_client_factory(Policy.ADMIN, verify=self.verify_ssl),
                 )
                 async with Client(transport, mode="legacy", **_client_options()) as client:
                     yield client
 
             elif self.transport == "streamable_http":
-                async with mcp_http_client(Policy.ADMIN, headers=self._build_headers()) as http:
+                async with mcp_http_client(Policy.ADMIN, headers=self._build_headers(),
+                                           verify=self.verify_ssl) as http:
                     transport = streamable_http_client(self.server_url, http_client=http)
                     async with Client(transport, mode="auto", **_client_options()) as client:
                         yield client
@@ -848,7 +857,8 @@ class McpClient(ToolProviderClient):
 
         if pool_size() <= 0:
             return self._connect()
-        key = session_key(self.transport, self.server_url, self._build_headers())
+        key = session_key(self.transport, self.server_url, self._build_headers(),
+                          verify_ssl=self.verify_ssl)
         return POOL.session(key, self._connect)
 
     def test_connection(self) -> Dict[str, Any]:

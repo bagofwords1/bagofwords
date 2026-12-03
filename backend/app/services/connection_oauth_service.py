@@ -16,7 +16,7 @@ from urllib.parse import urlencode, urlsplit, urlunsplit
 
 import httpx
 
-from app.core.egress import Policy, pinned_async_client
+from app.core.egress import Policy, pinned_async_client, tls_kwargs
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy import select, update
 
@@ -83,6 +83,16 @@ def _priority_domain(service_root: str) -> Optional[str]:
     idx = path.lower().find("/odata")
     prefix = path[:idx] if idx >= 0 else ""
     return urlunsplit((parts.scheme, parts.netloc, prefix.rstrip("/"), "", ""))
+
+
+def _connection_config(connection: Connection) -> dict:
+    config = getattr(connection, "config", None)
+    if isinstance(config, str):
+        try:
+            config = json.loads(config)
+        except ValueError:
+            return {}
+    return config if isinstance(config, dict) else {}
 
 
 def get_oauth_params(connection: Connection) -> dict:
@@ -246,6 +256,10 @@ def get_oauth_params(connection: Connection) -> dict:
             "audience": creds.get("audience"),
             "token_endpoint_auth_method": token_endpoint_auth_method,
             "provider_name": "mcp",
+            # The connection's Verify SSL switch also covers its token
+            # endpoint: a self-hosted server's identity provider usually has a
+            # certificate from the same internal CA.
+            "verify_ssl": _connection_config(connection).get("verify_ssl", True),
         }
 
     if conn_type == "servicenow":
@@ -652,7 +666,7 @@ async def exchange_code_for_tokens(
     if oauth_params.get("audience"):
         data["resource"] = oauth_params["audience"]
 
-    async with pinned_async_client(Policy.ADMIN) as client:
+    async with pinned_async_client(Policy.ADMIN, **tls_kwargs(oauth_params.get("verify_ssl", True))) as client:
         resp = await client.post(
             oauth_params["token_url"],
             data=data,
@@ -700,7 +714,7 @@ async def refresh_access_token(
     if oauth_params.get("audience"):
         data["resource"] = oauth_params["audience"]
 
-    async with pinned_async_client(Policy.ADMIN) as client:
+    async with pinned_async_client(Policy.ADMIN, **tls_kwargs(oauth_params.get("verify_ssl", True))) as client:
         resp = await client.post(
             oauth_params["token_url"],
             data=data,

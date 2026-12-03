@@ -330,7 +330,7 @@ def _dcr_setup(monkeypatch, discover):
 
 @pytest.mark.asyncio
 async def test_dcr_verify_reports_what_sign_in_will_request(monkeypatch):
-    async def discover(url):
+    async def discover(url, **_):
         return dict(_DISCOVERED)
     svc = _dcr_setup(monkeypatch, discover)
     res = await svc.test_connection_params(
@@ -346,7 +346,7 @@ async def test_dcr_verify_reports_what_sign_in_will_request(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_dcr_verify_shows_admin_override_as_effective(monkeypatch):
-    async def discover(url):
+    async def discover(url, **_):
         return dict(_DISCOVERED)
     svc = _dcr_setup(monkeypatch, discover)
     res = await svc.test_connection_params(
@@ -361,7 +361,7 @@ async def test_dcr_verify_shows_admin_override_as_effective(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_dcr_verify_fails_when_discovery_fails(monkeypatch):
-    async def discover(url):
+    async def discover(url, **_):
         raise ValueError(f"Could not discover OAuth metadata for MCP server {url}")
     svc = _dcr_setup(monkeypatch, discover)
     res = await svc.test_connection_params(
@@ -374,7 +374,7 @@ async def test_dcr_verify_fails_when_discovery_fails(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_dcr_verify_fails_when_server_cannot_register_clients(monkeypatch):
-    async def discover(url):
+    async def discover(url, **_):
         return {**_DISCOVERED, "registration_endpoint": None}
     svc = _dcr_setup(monkeypatch, discover)
     res = await svc.test_connection_params(
@@ -389,7 +389,7 @@ async def test_dcr_verify_fails_when_server_cannot_register_clients(monkeypatch)
 async def test_oauth_app_verify_does_not_run_discovery(monkeypatch):
     # An admin-registered app has its endpoints already; nothing to discover.
     called = []
-    async def discover(url):
+    async def discover(url, **_):
         called.append(url)
         return dict(_DISCOVERED)
     svc = _dcr_setup(monkeypatch, discover)

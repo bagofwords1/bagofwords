@@ -31,7 +31,14 @@ from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
-from app.core.egress import Policy, check_url, pinned_async_client
+from app.core.egress import (
+    CERTIFICATE_ERROR_HINT,
+    Policy,
+    check_url,
+    is_certificate_error,
+    pinned_async_client,
+    tls_kwargs,
+)
 from app.core.url_safety import UnsafeURLError
 
 from app.settings.config import settings
@@ -70,6 +77,8 @@ async def _get_json(client: httpx.AsyncClient, url: str):
         if r.status_code == 200:
             return r.json()
     except Exception as e:
+        if is_certificate_error(e):  # every later URL would fail the same way
+            raise ValueError(CERTIFICATE_ERROR_HINT) from e
         logger.debug("DCR discovery GET %s failed: %s", url, e)
     return None
 
@@ -115,6 +124,8 @@ async def probe_auth_challenge(client: httpx.AsyncClient, server_url: str) -> di
             headers={"Accept": "application/json, text/event-stream"},
         )
     except Exception as e:
+        if is_certificate_error(e):
+            raise ValueError(CERTIFICATE_ERROR_HINT) from e
         logger.debug("DCR discovery probe of %s failed: %s", server_url, e)
         return {}
     if r.status_code != 401:
@@ -149,13 +160,14 @@ def select_scopes(challenge_scopes, resource_scopes, as_scopes) -> tuple:
     return " ".join(chosen), source
 
 
-async def discover_mcp_oauth(server_url: str) -> dict:
+async def discover_mcp_oauth(server_url: str, *, verify_ssl=True) -> dict:
     """Discover OAuth metadata for an MCP server (401 challenge -> RFC 9728 -> RFC 8414).
 
     Returns {issuer, authorize_url, token_url, registration_endpoint, resource,
     scopes, scopes_source, challenge_scopes, resource_scopes,
     authorization_server_scopes}. ``scopes`` is what a sign-in should request.
     Raises ValueError if the authorization server can't be resolved.
+    ``verify_ssl`` is the connection's Verify SSL switch.
     """
     try:
         check_url(server_url, Policy.ADMIN)
@@ -168,7 +180,8 @@ async def discover_mcp_oauth(server_url: str) -> dict:
     # Every discovery URL (the server's challenge target, the well-known
     # documents, and wherever their redirects lead) goes through the pinned
     # admin-tier client: metadata/link-local refused, rebinding closed.
-    async with pinned_async_client(Policy.ADMIN, timeout=20, follow_redirects=True) as client:
+    async with pinned_async_client(Policy.ADMIN, timeout=20, follow_redirects=True,
+                                   **tls_kwargs(verify_ssl)) as client:
         # 0) The 401 challenge: names the resource-metadata URL and the scope
         #    this server requires. Not every server sends one.
         challenge = await probe_auth_challenge(client, server_url)
@@ -241,7 +254,8 @@ async def discover_mcp_oauth(server_url: str) -> dict:
 
 
 async def register_client(
-    registration_endpoint: str, redirect_uri: str, client_name: str = "BOW"
+    registration_endpoint: str, redirect_uri: str, client_name: str = "BOW",
+    *, verify_ssl=True,
 ) -> dict:
     """RFC 7591 Dynamic Client Registration. Returns the registered client doc."""
     body = {
@@ -255,7 +269,7 @@ async def register_client(
         # server-hosted web app redirecting to its own https origin.
         "application_type": "web",
     }
-    async with pinned_async_client(Policy.ADMIN, timeout=20) as client:
+    async with pinned_async_client(Policy.ADMIN, timeout=20, **tls_kwargs(verify_ssl)) as client:
         r = await client.post(
             registration_endpoint, json=body, headers={"Accept": "application/json"}
         )
@@ -324,6 +338,7 @@ async def ensure_mcp_oauth_config(db, connection) -> bool:
     config = connection.config
     config = json.loads(config) if isinstance(config, str) else (config or {})
     server_url = config.get("server_url") or creds.get("server_url")
+    verify_ssl = config.get("verify_ssl", True)
 
     has_client = bool(creds.get("client_id") and creds.get("authorize_url") and creds.get("token_url"))
     if has_client and not creds.get("dcr_registered"):
@@ -333,7 +348,7 @@ async def ensure_mcp_oauth_config(db, connection) -> bool:
         changed = _migrate_legacy_discovered_scopes(creds)
         if server_url:
             try:
-                meta = await discover_mcp_oauth(server_url)
+                meta = await discover_mcp_oauth(server_url, verify_ssl=verify_ssl)
             except Exception as e:
                 meta = None
                 # Keep whatever we have; the sign-in will use it and report
@@ -391,7 +406,7 @@ async def ensure_mcp_oauth_config(db, connection) -> bool:
     # services to integrate is the org admin's call, exactly as it is in every
     # other MCP client. Discovery + registration therefore run against whatever
     # host the connection points at, catalog preset or not.
-    meta = await discover_mcp_oauth(server_url)
+    meta = await discover_mcp_oauth(server_url, verify_ssl=verify_ssl)
     if not meta.get("registration_endpoint"):
         raise ValueError(
             f"MCP server {server_url} does not advertise a registration_endpoint; "
@@ -402,7 +417,10 @@ async def ensure_mcp_oauth_config(db, connection) -> bool:
 
 async def _register(db, connection, creds: dict, meta: dict) -> bool:
     """Register a client with ``meta``'s authorization server and persist it."""
-    reg = await register_client(meta["registration_endpoint"], _redirect_uri())
+    config = connection.config
+    config = json.loads(config) if isinstance(config, str) else (config or {})
+    reg = await register_client(meta["registration_endpoint"], _redirect_uri(),
+                                verify_ssl=config.get("verify_ssl", True))
 
     # A previous server's tokens must not be offered to this one.
     for stale in ("access_token", "refresh_token", "expires_at"):
