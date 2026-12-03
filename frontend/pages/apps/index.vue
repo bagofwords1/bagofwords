@@ -61,6 +61,24 @@
         </button>
       </div>
 
+      <!-- The folders shared with this member (dashfold01): each opens its page. -->
+      <section v-if="state === 'ready' && sharedFolders.length && !searched" class="mt-8" :aria-label="t('dashboardFolders.apps.heading')"
+               data-testid="app-launcher-folders">
+        <h2 class="mb-3 text-xs font-medium uppercase tracking-wide text-ink-muted">{{ t('dashboardFolders.apps.heading') }}</h2>
+        <ul class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <li v-for="folder in sharedFolders" :key="folder.id">
+            <NuxtLink :to="`/f/${folder.id}`" data-testid="app-launcher-folder"
+                      class="flex items-center gap-3 rounded-xl bg-surface px-3 py-2.5 shadow-sm ring-1 ring-black/5 transition hover:shadow-md dark:ring-white/10">
+              <UIcon name="i-heroicons-folder-solid" class="h-7 w-7 shrink-0 text-amber-400" aria-hidden="true" />
+              <span class="min-w-0">
+                <bdi class="block truncate text-sm font-medium text-ink">{{ folder.name }}</bdi>
+                <span class="block truncate text-xs text-ink-muted">{{ t('dashboardFolders.count.dashboards', { n: folder.counts.dashboards }, folder.counts.dashboards) }}</span>
+              </span>
+            </NuxtLink>
+          </li>
+        </ul>
+      </section>
+
       <!-- Loading -->
       <div v-if="state === 'loading'" class="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
         <div v-for="n in 3" :key="n" class="overflow-hidden rounded-xl bg-surface">
@@ -148,6 +166,8 @@
 <script setup lang="ts">
 import DashboardThumbnail from '~/components/dashboards/DashboardThumbnail.vue'
 import { withBack } from '~/utils/dashboardBack'
+
+import { useDashboardFolders, type DashboardFolder } from '~/composables/useDashboardFolders'
 
 definePageMeta({ layout: false })
 
@@ -387,7 +407,19 @@ const accountItems = computed(() => [
   [{ label: t('apps.signOut'), icon: 'i-heroicons-arrow-right-on-rectangle', click: signOff }],
 ])
 
+// The folders shared with this member: a row above the cards. Best-effort --
+// the launcher works the same without it.
+const sharedFolders = ref<DashboardFolder[]>([])
+async function loadFolders() {
+  try {
+    sharedFolders.value = (await useDashboardFolders().list({ scope: 'shared' })).folders
+  } catch {
+    sharedFolders.value = []
+  }
+}
+
 onMounted(async () => {
+  loadFolders()
   await load()
   applyOrganizationLocale()
 })

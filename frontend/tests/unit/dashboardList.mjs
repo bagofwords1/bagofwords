@@ -37,7 +37,7 @@ const uuid = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 assert.deepEqual(SORTS, ['edited', 'created', '-created', 'title', 'published'])
 assert.deepEqual(PRESETS, ['any', '7', '30', '90', 'year', 'older90', 'custom'])
 assert.deepEqual(STATUSES, ['any', 'published', 'changes', 'draft'])
-assert.deepEqual(ACCESS_CHIPS, ['all', 'direct', 'group', 'project', 'org', 'edit'])
+assert.deepEqual(ACCESS_CHIPS, ['all', 'direct', 'group', 'folder', 'project', 'org', 'edit'])
 assert.deepEqual(TYPES, ['all', 'page', 'doc'])
 
 // --- URL: parse and serialize -------------------------------------------------
@@ -65,6 +65,7 @@ const full = {
   attention: true,
   sort: 'published',
   page: 3,
+  folder: '5e4d3c2b-1a09-4f8e-9d7c-6b5a4c3d2e1f',
 }
 const fullQuery = toRouteQuery(full)
 assert.deepEqual(fullQuery, {
@@ -81,6 +82,7 @@ assert.deepEqual(fullQuery, {
   attention: '1',
   sort: 'published',
   page: '3',
+  folder: '5e4d3c2b-1a09-4f8e-9d7c-6b5a4c3d2e1f',
 })
 assert.deepEqual(parseListQuery(fullQuery), full, 'parse(serialize(state)) is the state')
 const mine = { ...DEFAULT_STATE, status: 'changes', edited: 'year', sort: 'title' }
@@ -249,8 +251,9 @@ assert.deepEqual(presetRange('custom', NOW, { from: '2026-01-01', to: '9999-12-3
 
 // --- toApiParams ---------------------------------------------------------------
 
+// Nothing searched or filtered: the tab's top (folders, dashfold01).
 assert.deepEqual(toApiParams(DEFAULT_STATE, NOW, { view: 'grid' }),
-  { filter: 'my', page: 1, limit: 15, sort: 'edited' })
+  { filter: 'my', page: 1, limit: 15, sort: 'edited', folder: 'root' })
 assert.equal(toApiParams(DEFAULT_STATE, NOW, { view: 'list' }).limit, 50)
 {
   const p = toApiParams({ ...full, status: 'draft' }, NOW, { view: 'list', newSince: '2026-11-01T00:00:00Z', timeZone: 'UTC' })
@@ -453,7 +456,7 @@ assert.deepEqual(accessTitleParts(card({ access: { reasons: ['project'], primary
 
 // The URL keys the page owns; any other key (Excel's `excel`) is carried along.
 assert.deepEqual(list.ROUTE_KEYS, ['tab', 'q', 'type', 'access', 'agents', 'owners', 'created', 'created_from',
-  'created_to', 'edited', 'edited_from', 'edited_to', 'status', 'starred', 'attention', 'sort', 'page'])
+  'created_to', 'edited', 'edited_from', 'edited_to', 'status', 'starred', 'attention', 'sort', 'page', 'folder'])
 assert.deepEqual(list.withListQuery({ excel: 'true', q: 'old', sort: 'title', page: '4' },
   { ...DEFAULT_STATE, tab: 'shared', q: 'rev', page: 2 }), { excel: 'true', tab: 'shared', q: 'rev', page: '2' })
 assert.deepEqual(list.withListQuery({}, DEFAULT_STATE), {})

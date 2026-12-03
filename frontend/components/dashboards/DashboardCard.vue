@@ -4,6 +4,7 @@
     <div
         class="group relative bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 hover:shadow-lg hover:border-blue-300 transition"
         data-testid="dashboard-card"
+        @dragstart="onDragStart"
     >
         <!-- One card per dashboard: it opens the dashboard's /d page, whose
              back arrow returns here. -->
@@ -73,6 +74,12 @@
                     </template>
                 </p>
 
+                <!-- Its folder, when the list is not showing a folder (a search, a filter). -->
+                <p v-if="showFolder && dashboard.folder" class="text-xs text-ink-muted mt-0.5 truncate flex items-center gap-1" data-testid="dashboard-card-folder">
+                    <UIcon name="i-heroicons-folder" class="w-3.5 h-3.5 shrink-0 text-amber-500" aria-hidden="true" />
+                    <bdi class="truncate">{{ dashboard.folder.name }}</bdi>
+                </p>
+
                 <p
                     v-if="refresh === 'dataAsOf'"
                     class="text-xs mt-0.5 truncate flex items-center gap-1.5 text-ink-muted"
@@ -124,6 +131,22 @@
                 data-testid="dashboard-card-edit"
                 @click.prevent.stop="emit('edit')"
             />
+            <!-- Move to a folder: whoever may edit it may share it, so may put it
+                 in a folder they may add to (the server checks both). -->
+            <UButton
+                v-if="editable"
+                color="white"
+                variant="ghost"
+                size="xs"
+                square
+                icon="i-heroicons-folder-arrow-down"
+                class="pointer-events-auto absolute top-2 end-10 rounded-full bg-white/90 hover:bg-white dark:hover:bg-white shadow-sm text-gray-600 dark:text-gray-600 transition-opacity"
+                :class="HOVER_REVEAL"
+                :aria-label="$t('dashboardFolders.actions.moveDashboard')"
+                :title="$t('dashboardFolders.actions.moveDashboard')"
+                data-testid="dashboard-card-move"
+                @click.prevent.stop="emit('move')"
+            />
             <!-- Star: with a mouse, on hover (or focus), or always once starred.
                  On a touch screen there is no hover: always shown.
                  It waits while its request is in flight. -->
@@ -157,6 +180,7 @@
 import DashboardAccessLabel from '~/components/dashboards/DashboardAccessLabel.vue'
 import DashboardThumbnail from '~/components/dashboards/DashboardThumbnail.vue'
 import { withBack } from '~/utils/dashboardBack'
+import { DASHBOARD_DRAG_TYPE, OWN_DASHBOARD_DRAG_TYPE } from '~/utils/dashboardFolders'
 import DataSourceIcon from '~/components/DataSourceIcon.vue'
 import ReportStatusDot from '~/components/ReportStatusDot.vue'
 import TruncatedLabel from '~/components/TruncatedLabel.vue'
@@ -171,8 +195,10 @@ const props = defineProps<{
     busy?: boolean
     // This card's star request is in flight.
     starPending?: boolean
+    // Name its folder (the list is not showing one place).
+    showFolder?: boolean
 }>()
-const emit = defineEmits<{ (e: 'edit'): void; (e: 'toggle-star'): void; (e: 'show-refreshes'): void }>()
+const emit = defineEmits<{ (e: 'edit'): void; (e: 'toggle-star'): void; (e: 'show-refreshes'): void; (e: 'move'): void }>()
 
 const { t } = useI18n()
 const { relativeTime } = useRelativeTime()
@@ -203,6 +229,14 @@ const PILL_TONES: Record<string, { cls: string; icon?: string }> = {
     published: { cls: 'bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-200' },
     org: { cls: 'bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-200', icon: 'i-heroicons-building-office' },
     public: { cls: 'bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-200', icon: 'i-heroicons-globe-alt' },
+}
+
+// Dragged onto a folder or a breadcrumb, it moves there (its editors only).
+const onDragStart = (event: DragEvent) => {
+    if (!editable.value || !event.dataTransfer) return
+    event.dataTransfer.setData(DASHBOARD_DRAG_TYPE, props.dashboard.id)
+    if (props.dashboard.role === 'owner') event.dataTransfer.setData(OWN_DASHBOARD_DRAG_TYPE, props.dashboard.id)
+    event.dataTransfer.effectAllowed = 'copyMove'
 }
 
 const imageError = ref(false)

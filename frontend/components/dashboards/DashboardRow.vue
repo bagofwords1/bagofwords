@@ -4,7 +4,9 @@
     <li
         class="group flex items-center gap-3 px-4 py-3 bg-white dark:bg-gray-900 hover:bg-gray-50 dark:hover:bg-gray-800/60 transition-colors cursor-pointer"
         data-testid="dashboard-row"
+        :draggable="editable ? 'true' : undefined"
         @click="navigateTo(link)"
+        @dragstart="onDragStart"
     >
         <UButton
             color="gray"
@@ -80,6 +82,13 @@
                         <span v-text-dir>{{ agents.map(a => a.name).filter(Boolean).join(', ') }}</span>
                     </span>
                 </template>
+                <template v-if="showFolder && dashboard.folder">
+                    <span class="text-ink-subtle" aria-hidden="true">·</span>
+                    <span class="inline-flex items-center gap-1" data-testid="dashboard-card-folder">
+                        <UIcon name="i-heroicons-folder" class="w-3.5 h-3.5 text-amber-500" aria-hidden="true" />
+                        <bdi>{{ dashboard.folder.name }}</bdi>
+                    </span>
+                </template>
                 <template v-if="shared && ownerName">
                     <span class="text-ink-subtle" aria-hidden="true">·</span>
                     <span>{{ t('dashboards.card.by', { name: isolate(ownerName) }) }}</span>
@@ -107,6 +116,19 @@
             <div v-if="dashboard.created_at" :title="formatDateTime(dashboard.created_at)">{{ t('dashboards.list.createdShort', { date: formatDate(dashboard.created_at) }) }}</div>
         </div>
 
+        <UButton
+            v-if="editable"
+            color="gray"
+            variant="ghost"
+            size="xs"
+            square
+            icon="i-heroicons-folder-arrow-down"
+            class="shrink-0 rounded-full text-ink-muted hover:bg-white dark:hover:bg-gray-700 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus:opacity-100"
+            :aria-label="t('dashboardFolders.actions.moveDashboard')"
+            :title="t('dashboardFolders.actions.moveDashboard')"
+            data-testid="dashboard-card-move"
+            @click.stop="emit('move')"
+        />
         <!-- While any dashboard is opening (busy), every pencil waits; the spinner is on the one being opened. -->
         <UButton
             v-if="editable"
@@ -136,6 +158,7 @@ import TruncatedLabel from '~/components/TruncatedLabel.vue'
 import { NuxtLink } from '#components'
 import { isolate, refreshLine, statusPill, type DashboardCardData } from '~/utils/dashboardList'
 import { withBack } from '~/utils/dashboardBack'
+import { DASHBOARD_DRAG_TYPE, OWN_DASHBOARD_DRAG_TYPE } from '~/utils/dashboardFolders'
 
 const props = defineProps<{
     dashboard: DashboardCardData
@@ -146,8 +169,10 @@ const props = defineProps<{
     busy?: boolean
     // This row's star request is in flight.
     starPending?: boolean
+    // Name its folder (the list is not showing one place).
+    showFolder?: boolean
 }>()
-const emit = defineEmits<{ (e: 'edit'): void; (e: 'toggle-star'): void; (e: 'show-refreshes'): void }>()
+const emit = defineEmits<{ (e: 'edit'): void; (e: 'toggle-star'): void; (e: 'show-refreshes'): void; (e: 'move'): void }>()
 
 const { t } = useI18n()
 const { relativeTime } = useRelativeTime()
@@ -165,6 +190,13 @@ const ownerName = computed(() => props.dashboard.owner?.name || '')
 const agents = computed(() => props.dashboard.agents || [])
 const pill = computed(() => statusPill(props.dashboard, props.tab))
 const starLabel = computed(() => t(props.dashboard.is_starred ? 'dashboards.unstar' : 'dashboards.star'))
+
+const onDragStart = (event: DragEvent) => {
+    if (!editable.value || !event.dataTransfer) return
+    event.dataTransfer.setData(DASHBOARD_DRAG_TYPE, props.dashboard.id)
+    if (props.dashboard.role === 'owner') event.dataTransfer.setData(OWN_DASHBOARD_DRAG_TYPE, props.dashboard.id)
+    event.dataTransfer.effectAllowed = 'copyMove'
+}
 
 const MODE_STYLES: Record<string, { label: string; icon: string; cardBg: string; iconColor: string }> = {
     slides: { label: 'dashboards.mode.slides', icon: 'i-heroicons-presentation-chart-bar', cardBg: 'bg-purple-50 dark:bg-purple-950', iconColor: 'text-purple-300' },

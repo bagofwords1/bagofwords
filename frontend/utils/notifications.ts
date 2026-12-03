@@ -28,6 +28,8 @@ export const TYPE_ICONS: Record<string, string> = {
   agent_access: 'i-heroicons-user-plus',
   access_request: 'i-heroicons-lock-open',
   access_granted: 'i-heroicons-check-badge',
+  folder_shared: 'i-heroicons-folder-open',
+  folder_access_request: 'i-heroicons-lock-open',
   scheduled_run: 'i-heroicons-clock',
   scheduled_run_failed: 'i-heroicons-exclamation-triangle',
   trigger_run: 'i-heroicons-bolt',

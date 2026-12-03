@@ -23,6 +23,8 @@ const scratch = mkdtempSync(join(tmpdir(), 'dashboard-page-races-'))
 process.on('exit', () => rmSync(scratch, { recursive: true, force: true }))
 
 const utils = pathToFileURL(join(frontend, 'utils/dashboardList.ts')).href
+const folderUtils = pathToFileURL(join(frontend, 'utils/dashboardFolders.ts')).href
+const folderApi = pathToFileURL(join(frontend, 'composables/useDashboardFolders.ts')).href
 
 // The .vue file's setup(), and its parsed template.
 async function compiled(rel) {
@@ -33,6 +35,8 @@ async function compiled(rel) {
     .replace(/import \{ defineComponent as _defineComponent \} from 'vue'/, 'const _defineComponent = c => c')
     .replace(/import (\w+) from '[^']+\.vue'/g, 'const $1 = null')
     .replace(/from '~\/utils\/dashboardList'/, `from '${utils}'`)
+    .replace(/from '~\/utils\/dashboardFolders'/, `from '${folderUtils}'`)
+    .replace(/from '~\/composables\/useDashboardFolders'/, `from '${folderApi}'`)
   const file = join(scratch, `${rel.replaceAll('/', '_')}.mjs`)
   writeFileSync(file, module)
   return { setup: (await import(pathToFileURL(file).href)).default.setup, template: descriptor.template.ast }

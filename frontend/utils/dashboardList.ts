@@ -10,7 +10,7 @@
 export const SORTS = ['edited', 'created', '-created', 'title', 'published'] as const
 export const PRESETS = ['any', '7', '30', '90', 'year', 'older90', 'custom'] as const
 export const STATUSES = ['any', 'published', 'changes', 'draft'] as const
-export const ACCESS_CHIPS = ['all', 'direct', 'group', 'project', 'org', 'edit'] as const
+export const ACCESS_CHIPS = ['all', 'direct', 'group', 'folder', 'project', 'org', 'edit'] as const
 export const TYPES = ['all', 'page', 'doc'] as const
 
 /**
@@ -52,6 +52,8 @@ export interface DashboardListState {
   attention: boolean
   sort: DashboardSort
   page: number
+  // The folder being browsed (dashfold01): its id, or '' for the tab's top.
+  folder: string
 }
 
 /** One card of GET /api/artifacts (backend DashboardListItem). */
@@ -81,6 +83,8 @@ export interface DashboardCardData {
   last_run_status?: string | null
   last_run_at?: string | null
   agents?: Array<{ id: string; name?: string | null; type?: string | null; icon_token?: string | null }>
+  // Its folder, named only to whoever holds a role on it (dashfold01).
+  folder?: { id: string; name: string } | null
 }
 
 export interface FacetAgent { id: string; name?: string | null; type?: string | null; icon_token?: string | null }
@@ -120,9 +124,11 @@ export const DEFAULT_STATE: DashboardListState = Object.freeze({
   attention: false,
   sort: 'edited',
   page: 1,
+  folder: '',
 }) as DashboardListState
 
 const PAGE_SIZE = { grid: 15, list: 50 } as const
+const FOLDER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const MAX_IDS = 100
 const MAX_SEARCH = 200
 const DAY_MS = 864e5
@@ -212,6 +218,7 @@ export function parseListQuery(query: Record<string, unknown>): DashboardListSta
     attention: flag(query.attention),
     sort,
     page: /^\d{1,6}$/.test(page) && Number(page) >= 1 ? Number(page) : 1,
+    folder: FOLDER_ID.test(first(query.folder) ?? '') ? (first(query.folder) as string).toLowerCase() : '',
   }
 }
 
@@ -241,6 +248,7 @@ export function toRouteQuery(state: DashboardListState): Record<string, string> 
   if (state.attention) out.attention = '1'
   if (state.sort !== DEFAULT_STATE.sort) out.sort = state.sort
   if (state.page !== DEFAULT_STATE.page) out.page = String(state.page)
+  if (state.folder) out.folder = state.folder
   return out
 }
 
@@ -394,7 +402,20 @@ export function toApiParams(
   if (state.starred) out.starred = true
   if (state.attention) out.attention = true
   if (shared && opts.newSince) out.new_since = opts.newSince
+  // Browsing (no search, no filter): the folder's own content, or the tab's
+  // top -- what is in a folder the reader sees shows there. Searching or
+  // filtering looks everywhere, each card naming its folder.
+  if (isBrowsing(state)) out.folder = state.folder || 'root'
   return out
+}
+
+/**
+ * Whether the page shows a place in the folder tree (a folder, or the tab's
+ * top) rather than results from everywhere: no search, no filter chip and,
+ * on Shared, no access chip. The type chips narrow the place shown.
+ */
+export function isBrowsing(state: DashboardListState): boolean {
+  return !state.q.trim() && !activeFilterChips(state).length && (state.tab !== 'shared' || state.access === 'all')
 }
 
 /**
@@ -407,7 +428,8 @@ export function toFacetParams(
   now: Date,
   opts: { newSince?: string | null; timeZone?: string },
 ): Record<string, string | number | boolean> {
-  const { page: _page, limit: _limit, sort: _sort, ...out } = toApiParams(state, now, { view: 'grid', timeZone: opts.timeZone })
+  const { page: _page, limit: _limit, sort: _sort, folder: _folder, ...out } = toApiParams(state, now, { view: 'grid', timeZone: opts.timeZone })
+  // The counts are the tab's, everywhere: a chip's count does not depend on the folder on screen.
   if (opts.newSince) out.new_since = opts.newSince
   return out
 }
@@ -417,7 +439,7 @@ export function toFacetParams(
 /** The route query keys the page owns. Any other key (Excel's `excel`) is left alone. */
 export const ROUTE_KEYS = [
   'tab', 'q', 'type', 'access', 'agents', 'owners', 'created', 'created_from', 'created_to',
-  'edited', 'edited_from', 'edited_to', 'status', 'starred', 'attention', 'sort', 'page',
+  'edited', 'edited_from', 'edited_to', 'status', 'starred', 'attention', 'sort', 'page', 'folder',
 ] as const
 
 /** The route query for `state`: the page's keys rewritten, every other key of `current` kept. */
@@ -471,7 +493,7 @@ export function searchHistoryMethod(burstAt: number | null, now: number): 'push'
  * "Recently published" becomes "Recently edited"; to Shared: the status.
  */
 export function switchTab(state: DashboardListState, tab: DashboardTab): DashboardListState {
-  const next: DashboardListState = { ...state, tab, page: 1 }
+  const next: DashboardListState = { ...state, tab, page: 1, folder: '' }
   if (tab === 'my') {
     next.owners = []
     next.access = 'all'
@@ -485,7 +507,7 @@ export function switchTab(state: DashboardListState, tab: DashboardTab): Dashboa
 
 /** "Clear all": the search, the type, the access chip and every funnel filter. The tab and the sort stay. */
 export function clearAllFilters(state: DashboardListState): DashboardListState {
-  return { ...DEFAULT_STATE, agents: [], owners: [], tab: state.tab, sort: state.sort }
+  return { ...DEFAULT_STATE, agents: [], owners: [], tab: state.tab, sort: state.sort, folder: state.folder }
 }
 
 export type FilterChipKind = 'q' | 'agent' | 'owner' | 'created' | 'edited' | 'status' | 'starred' | 'attention'
@@ -539,6 +561,7 @@ export function emptyDescriptionKey(state: DashboardListState): string {
     || state.type !== 'all'
     || (shared && state.access !== 'all')
   if (filtered) return 'dashboards.emptyFiltered'
+  if (state.folder) return 'dashboardFolders.emptyFolder'
   return shared ? 'dashboards.emptyShared' : 'dashboards.emptyMy'
 }
 
@@ -599,6 +622,7 @@ export function activeFilterCount(state: DashboardListState): number {
 const REASON_ICON: Record<string, string> = {
   direct: 'i-heroicons-user',
   group: 'i-heroicons-user-group',
+  folder: 'i-heroicons-folder-open',
   project: 'i-heroicons-folder',
   org: 'i-heroicons-building-office',
   public: 'i-heroicons-globe-alt',
@@ -632,7 +656,7 @@ export function accessLabel(
   const reason = shownReason(primary, card)
   // A reason this page does not know yet reads "Shared", never a raw key.
   if (!REASON_ICON[reason]) return { key: 'dashboards.reason.other', params: {}, icon: OTHER_ICON }
-  if (reason === 'group' || reason === 'project') {
+  if (reason === 'group' || reason === 'project' || reason === 'folder') {
     const name = viaName(card)
     return name
       ? { key: `dashboards.reason.${reason}`, params: { name }, icon: REASON_ICON[reason] }
@@ -656,7 +680,7 @@ export function accessTitleParts(card: DashboardCardData): Array<{ key: string; 
       const owner = card.owner?.name
       return owner ? { key: 'dashboards.reasonTitle.direct', params: { owner } } : { key: 'dashboards.reason.direct', params: {} }
     }
-    if (reason === 'group' || reason === 'project') {
+    if (reason === 'group' || reason === 'project' || reason === 'folder') {
       return r === primary && viaName(card)
         ? { key: `dashboards.reasonTitle.${reason}`, params: { name: viaName(card) } }
         : { key: `dashboards.reasonTitle.${reason}Other`, params: {} }
