@@ -86,8 +86,7 @@ def test_member_still_fails_closed_after_an_agent_is_deleted(world, n_agents, n_
         world.api(world.admin, "DELETE", f"data_sources/{agent}")
 
     # The author still reads their own conversation, and nothing more.
-    assert _status(world, member, f"reports/{rid}") == 200
-    assert _status(world, member, f"reports/{rid}/completions") == 200
+    assert set(_opens(world, member, rid).values()) == {200}
     r = _renames(world, member, rid)
     assert r.status_code == 404, r.text
     assert r.json().get("error_code") == "report.not_found"
@@ -103,6 +102,6 @@ def test_nothing_changes_while_every_agent_exists(world):
     # exemption is for deleted agents and full admins only.
     folder = world.folder("Elsewhere")
     world.api(world.admin, "PUT", f"folders/items/agent/{agents[0]}/placement", {"parent_id": folder})
-    assert _status(world, member, f"reports/{rid}") == 200
+    assert set(_opens(world, member, rid).values()) == {200}
     assert _renames(world, member, rid).status_code == 404
     assert _status(world, world.admin, f"reports/{rid}") == 200

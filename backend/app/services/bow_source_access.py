@@ -135,7 +135,7 @@ async def step_access(db, step):
     return await report_access(db, await step_report_id(db, step))
 
 
-async def guard_route(db, user, kwargs, organization=None, permission=None):
+async def guard_route(db, user, kwargs, organization=None, permission=None, reads_conversation=False):
     """Resolve route IDs without loading artifacts; run before ordinary role shortcuts.
 
     Every route here is a conversation route: a query, step or visualization
@@ -189,7 +189,7 @@ async def guard_route(db, user, kwargs, organization=None, permission=None):
         loaded_here = db.sync_session.identity_key(Report, rid) not in db.identity_map
         report = await db.get(Report, rid, options=[lazyload("*")])
         readable = report is None or await can_read_folder_output(
-            db, report, user, author_reads=(permission == "view_reports"))
+            db, report, user, author_reads=(reads_conversation or permission == "view_reports"))
         owner_id = getattr(report, "user_id", None) if report is not None else None
         if report is not None and loaded_here:
             db.expunge(report)

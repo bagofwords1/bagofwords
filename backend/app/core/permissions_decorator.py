@@ -55,7 +55,7 @@ def _is_view_only_permission(permission) -> bool:
     return bool(perms) and all(str(p).startswith("view_") for p in perms)
 
 
-def requires_permission(permission, model=None, owner_only=False, allow_public=False, resource_scoped=False, folder_scoped=False):
+def requires_permission(permission, model=None, owner_only=False, allow_public=False, resource_scoped=False, folder_scoped=False, reads_conversation=False):
     """
     Enhanced decorator that checks:
     1. User has sufficient role-based permission
@@ -65,6 +65,9 @@ def requires_permission(permission, model=None, owner_only=False, allow_public=F
     5. If allow_public=True, allows access to published reports even for non-owners
     6. If resource_scoped=True, skips denial when user lacks org-level permission —
        the route body must call check_resource_permissions() to enforce per-resource access
+    7. If reads_conversation=True, the route only shows a conversation (it changes
+       nothing), under a permission that also covers changes. Its author may then
+       always read it, as on a view_reports route
 
     Usage:
     @requires_permission("delete_reports", model=Report, owner_only=True)  # Only owner can delete
@@ -113,7 +116,8 @@ def requires_permission(permission, model=None, owner_only=False, allow_public=F
 
             from app.services.bow_source_access import guard_route
             try:
-                await guard_route(db, user, kwargs, organization, permission)
+                await guard_route(db, user, kwargs, organization, permission,
+                                  reads_conversation=reads_conversation)
             except HTTPException as exc:
                 if exc.status_code == 404:
                     await _audit_access_denied(db, user, organization, permission, func.__name__, "source_access",
