@@ -25,6 +25,7 @@ export const TYPE_ICONS: Record<string, string> = {
   instruction_suggestion: 'i-heroicons-sparkles',
   share_conversation: 'i-heroicons-chat-bubble-left-right',
   share_artifact: 'i-heroicons-chart-bar-square',
+  share_scheduled_task: 'i-heroicons-clock',
   agent_access: 'i-heroicons-user-plus',
   access_request: 'i-heroicons-lock-open',
   access_granted: 'i-heroicons-check-badge',

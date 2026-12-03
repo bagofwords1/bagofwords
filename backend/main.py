@@ -121,6 +121,7 @@ from app.routes import (
     rbac,
     usage_limits,
     scheduled_prompt,
+    shared_scheduled_task,
     prompt as prompt_routes,
     excel,
     agent_yaml,
@@ -332,6 +333,7 @@ from app.routes import dashboard_collab as _dashboard_collab_routes  # noqa: E40
 app.include_router(_dashboard_collab_routes.router, prefix="/api")
 app.include_router(project.router, prefix="/api")
 app.include_router(scheduled_prompt.router, prefix="/api")
+app.include_router(shared_scheduled_task.router, prefix="/api")
 app.include_router(prompt_routes.router, prefix="/api")
 app.include_router(test.router, prefix="/api")
 app.include_router(query.router, prefix="/api")

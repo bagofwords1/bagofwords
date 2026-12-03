@@ -83,6 +83,9 @@ class ScheduledPromptSchema(BaseModel):
     # The task's own agents; None = it runs on the host report's agents.
     data_source_ids: Optional[List[str]] = None
     agent_folder_ids: Optional[List[str]] = None
+    # Set on someone's own copy of a shared scheduled task.
+    template_id: Optional[str] = None
+    personal_time: Optional[str] = None
     created_at: datetime
     updated_at: datetime
 
@@ -129,3 +132,48 @@ class ScheduledPromptRunListResponse(BaseModel):
     total: int = 0
     # False in host-report mode: the runs did not each get their own report.
     spawns_reports: bool = True
+
+
+# ── shared scheduled tasks (migration sharedtask01) ─────────────────────
+
+class SharedScheduledTaskCreate(BaseModel):
+    title: str
+    prompt: dict
+    # Recurring, with a fixed minute and hour ("30 8 * * 1-5").
+    cron_schedule: str
+    data_source_ids: Optional[List[str]] = None
+    agent_folder_ids: Optional[List[str]] = None
+    # 'shared' = the people and groups below, 'internal' = the whole organization.
+    visibility: str = "shared"
+    user_ids: Optional[List[str]] = None
+    group_ids: Optional[List[str]] = None
+
+    @field_validator("prompt", mode="after")
+    @classmethod
+    def _validate_prompt_effort(cls, v):
+        return normalize_prompt_json_effort(v)
+
+
+class SharedScheduledTaskUpdate(BaseModel):
+    title: Optional[str] = None
+    prompt: Optional[dict] = None
+    cron_schedule: Optional[str] = None
+    data_source_ids: Optional[List[str]] = None
+    agent_folder_ids: Optional[List[str]] = None
+    visibility: Optional[str] = None
+    # None = unchanged; [] = nobody.
+    user_ids: Optional[List[str]] = None
+    group_ids: Optional[List[str]] = None
+
+    @field_validator("prompt", mode="after")
+    @classmethod
+    def _validate_prompt_effort(cls, v):
+        return normalize_prompt_json_effort(v) if v is not None else v
+
+
+class SharedScheduledTaskEnrollmentUpdate(BaseModel):
+    # True = run it for me, False = stop. Omitted = unchanged.
+    is_active: Optional[bool] = None
+    # "HH:MM" in the organization's timezone; null = the task's own time.
+    # Omitted = unchanged.
+    personal_time: Optional[str] = None

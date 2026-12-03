@@ -1,4 +1,5 @@
-// Single source of truth for the fixed top banner (onboarding / license expiry)
+// Single source of truth for the fixed top banner (onboarding / license expiry /
+// a scheduled task someone shared with me and I have not answered)
 // shown above the app in layouts/default.vue. Full-height views (e.g. the Agents
 // KnowledgeExplorer) need to know whether the banner is present so they can
 // subtract its height — otherwise a `100vh` view sits 40px below the banner and
@@ -29,8 +30,16 @@ export const useTopBanner = () => {
     return isExpired.value || isExpiringSoon.value
   })
 
-  // Either fixed top banner pushes the sidebar + content down by the same amount.
-  const showTopBanner = computed<boolean>(() => showGlobalOnboardingBanner.value || showLicenseBanner.value)
+  // A scheduled task shared with me, not answered yet. Same slot, lowest
+  // priority: onboarding and license come first and never stack with it.
+  const { invites } = useSharedTaskInvites()
+  const { isExcel } = useExcel()
+  const showInviteBanner = computed<boolean>(() =>
+    !showGlobalOnboardingBanner.value && !showLicenseBanner.value && !isExcel.value && invites.value.length > 0)
 
-  return { showGlobalOnboardingBanner, showLicenseBanner, showTopBanner, bannerHeight: TOP_BANNER_HEIGHT }
+  // Any fixed top banner pushes the sidebar + content down by the same amount.
+  const showTopBanner = computed<boolean>(() =>
+    showGlobalOnboardingBanner.value || showLicenseBanner.value || showInviteBanner.value)
+
+  return { showGlobalOnboardingBanner, showLicenseBanner, showInviteBanner, showTopBanner, bannerHeight: TOP_BANNER_HEIGHT }
 }

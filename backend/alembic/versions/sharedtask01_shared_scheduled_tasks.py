@@ -1,0 +1,116 @@
+"""shared scheduled tasks: an admin publishes, each person turns it on as themselves
+
+shared_scheduled_tasks holds the definition, scheduled_task_shares who it is
+shared with (one user or one group per row, like artifact_shares).
+scheduled_prompts.template_id ties a person's own copy to its definition and
+scheduled_prompts.personal_time holds the person's own time of day.
+
+Revision ID: sharedtask01
+Revises: llmxsec01
+Create Date: 2026-12-03
+"""
+import sqlalchemy as sa
+
+from alembic import op
+
+revision = "sharedtask01"
+down_revision = "llmxsec01"
+branch_labels = None
+depends_on = None
+
+
+def upgrade() -> None:
+    inspector = sa.inspect(op.get_bind())
+    tables = set(inspector.get_table_names())
+
+    if "shared_scheduled_tasks" not in tables:
+        op.create_table(
+            "shared_scheduled_tasks",
+            sa.Column("id", sa.String(36), nullable=False),
+            sa.Column("organization_id", sa.String(36), nullable=False),
+            sa.Column("created_by", sa.String(36), nullable=True),
+            sa.Column("title", sa.String(), nullable=False),
+            sa.Column("prompt", sa.JSON(), nullable=False),
+            sa.Column("cron_schedule", sa.String(), nullable=False),
+            sa.Column("data_source_ids", sa.JSON(), nullable=True),
+            sa.Column("agent_folder_ids", sa.JSON(), nullable=True),
+            sa.Column("visibility", sa.String(20), nullable=False, server_default="shared"),
+            sa.Column("created_at", sa.DateTime(), nullable=True),
+            sa.Column("updated_at", sa.DateTime(), nullable=True),
+            sa.Column("deleted_at", sa.DateTime(), nullable=True),
+            sa.PrimaryKeyConstraint("id", name="pk_shared_scheduled_tasks"),
+            sa.ForeignKeyConstraint(["organization_id"], ["organizations.id"],
+                                    name="fk_shared_scheduled_tasks_organization_id"),
+            sa.ForeignKeyConstraint(["created_by"], ["users.id"],
+                                    name="fk_shared_scheduled_tasks_created_by"),
+        )
+        op.create_index("ix_shared_scheduled_tasks_id", "shared_scheduled_tasks", ["id"], unique=True)
+        op.create_index("ix_shared_scheduled_tasks_organization_id", "shared_scheduled_tasks",
+                        ["organization_id"])
+
+    if "scheduled_task_shares" not in tables:
+        op.create_table(
+            "scheduled_task_shares",
+            sa.Column("id", sa.String(36), nullable=False),
+            sa.Column("task_id", sa.String(36), nullable=False),
+            sa.Column("user_id", sa.String(36), nullable=True),
+            sa.Column("group_id", sa.String(36), nullable=True),
+            sa.Column("created_at", sa.DateTime(), nullable=True),
+            sa.Column("updated_at", sa.DateTime(), nullable=True),
+            sa.Column("deleted_at", sa.DateTime(), nullable=True),
+            sa.PrimaryKeyConstraint("id", name="pk_scheduled_task_shares"),
+            sa.ForeignKeyConstraint(["task_id"], ["shared_scheduled_tasks.id"], ondelete="CASCADE",
+                                    name="fk_scheduled_task_shares_task_id"),
+            sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE",
+                                    name="fk_scheduled_task_shares_user_id"),
+            sa.ForeignKeyConstraint(["group_id"], ["groups.id"], ondelete="CASCADE",
+                                    name="fk_scheduled_task_shares_group_id"),
+            sa.UniqueConstraint("task_id", "user_id", name="uq_scheduled_task_share_user"),
+            sa.UniqueConstraint("task_id", "group_id", name="uq_scheduled_task_share_group"),
+            sa.CheckConstraint(
+                "(user_id IS NOT NULL AND group_id IS NULL) OR (user_id IS NULL AND group_id IS NOT NULL)",
+                name="ck_scheduled_task_shares_one_principal",
+            ),
+        )
+        op.create_index("ix_scheduled_task_shares_id", "scheduled_task_shares", ["id"], unique=True)
+        op.create_index("ix_scheduled_task_shares_task_id", "scheduled_task_shares", ["task_id"])
+        op.create_index("ix_scheduled_task_shares_user_id", "scheduled_task_shares", ["user_id"])
+        op.create_index("ix_scheduled_task_shares_group_id", "scheduled_task_shares", ["group_id"])
+
+    columns = {c["name"] for c in inspector.get_columns("scheduled_prompts")}
+    with op.batch_alter_table("scheduled_prompts") as batch_op:
+        if "template_id" not in columns:
+            batch_op.add_column(sa.Column("template_id", sa.String(36), nullable=True))
+            batch_op.create_foreign_key("fk_scheduled_prompts_template_id", "shared_scheduled_tasks",
+                                        ["template_id"], ["id"])
+            batch_op.create_index("ix_scheduled_prompts_template_id", ["template_id"])
+        if "personal_time" not in columns:
+            batch_op.add_column(sa.Column("personal_time", sa.String(5), nullable=True))
+    indexes = {i["name"] for i in sa.inspect(op.get_bind()).get_indexes("scheduled_prompts")}
+    if "uq_scheduled_prompts_template_user_live" not in indexes:
+        # One live copy of a shared task per person.
+        op.create_index(
+            "uq_scheduled_prompts_template_user_live", "scheduled_prompts", ["template_id", "user_id"],
+            unique=True,
+            sqlite_where=sa.text("template_id IS NOT NULL AND deleted_at IS NULL"),
+            postgresql_where=sa.text("template_id IS NOT NULL AND deleted_at IS NULL"),
+        )
+
+
+def downgrade() -> None:
+    inspector = sa.inspect(op.get_bind())
+    if "uq_scheduled_prompts_template_user_live" in {i["name"] for i in inspector.get_indexes("scheduled_prompts")}:
+        op.drop_index("uq_scheduled_prompts_template_user_live", table_name="scheduled_prompts")
+    columns = {c["name"] for c in inspector.get_columns("scheduled_prompts")}
+    with op.batch_alter_table("scheduled_prompts") as batch_op:
+        if "personal_time" in columns:
+            batch_op.drop_column("personal_time")
+        if "template_id" in columns:
+            batch_op.drop_index("ix_scheduled_prompts_template_id")
+            batch_op.drop_constraint("fk_scheduled_prompts_template_id", type_="foreignkey")
+            batch_op.drop_column("template_id")
+    tables = set(inspector.get_table_names())
+    if "scheduled_task_shares" in tables:
+        op.drop_table("scheduled_task_shares")
+    if "shared_scheduled_tasks" in tables:
+        op.drop_table("shared_scheduled_tasks")

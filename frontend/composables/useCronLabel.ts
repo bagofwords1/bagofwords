@@ -41,7 +41,9 @@ export function useCronLabel() {
           '3': 'scheduled.dayWed', '4': 'scheduled.dayThu', '5': 'scheduled.dayFri',
           '6': 'scheduled.daySat',
         }
-        const days = dow.split(',').map((d: string) => (dayKeys[d] ? t(dayKeys[d]) : d)).join(', ')
+        const day = (d: string) => (dayKeys[d] ? t(dayKeys[d]) : d)
+        // A range ("1-5", what the Weekdays option saves) reads as "Mon–Fri".
+        const days = dow.split(',').map((d: string) => d.split('-').map(day).join('–')).join(', ')
         return t('scheduled.daysAt', { days, time })
       }
       return t('scheduled.monthlyOn', { day: dom, time })
