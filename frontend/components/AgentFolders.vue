@@ -95,7 +95,7 @@
           <template v-else>
             <p v-if="!preview.audience_hidden && !preview.changes.length" class="mt-1">{{ $t('sharedFolders.sameParentAccess') }}</p>
             <ul v-else-if="preview.changes.length" class="mt-1 max-h-40 space-y-1 overflow-y-auto">
-              <li v-for="(change, i) in preview.changes" :key="i" class="break-words">{{ change.principal }} · {{ accessLabel(change.from) }} → {{ accessLabel(change.to) }}</li>
+              <li v-for="(change, i) in preview.changes" :key="i" class="break-words" :class="change.everyone ? 'flex items-center gap-1 font-medium' : ''" :data-testid="change.everyone ? 'move-preview-everyone' : undefined"><UIcon v-if="change.everyone" name="i-heroicons-globe-alt" class="size-3.5 shrink-0" />{{ change.everyone ? $t('agentAccess.everyone') : change.principal }} · {{ accessLabel(change.from) }} → {{ accessLabel(change.to) }}</li>
             </ul>
             <p class="mt-1 text-ink-muted">{{ $t('sharedFolders.directUnchanged') }}</p>
           </template>
@@ -246,7 +246,7 @@ const moving = ref(false)
 const destination = ref<string | null>(null)
 const previewError = ref('')
 const item = ref<{kind: 'agent' | 'folder', id: string, name: string} | null>(null)
-type MovePreview = {audience_hidden: boolean, audience_version: string, changes: {principal: string, from?:string, to?:string}[]}
+type MovePreview = {audience_hidden: boolean, audience_version: string, changes: {principal: string | null, everyone?: boolean, from?:string, to?:string}[]}
 const preview = ref<MovePreview | null>(null)
 const originalDestination = ref('')
 const foldersById = computed(() => new Map(folders.value.map(f => [f.id, f])))

@@ -7,15 +7,24 @@
         <button class="h-7 rounded-lg border border-line px-2.5 text-xs font-medium hover:bg-surface-muted" @click="$emit('share')">{{ $t('agentAccess.addMember') }}</button>
       </div>
       <div class="mb-3 flex items-center gap-3">
-        <UToggle :model-value="isPublic" :disabled="savingPublic" :aria-label="$t('sharedFolders.public')" data-testid="folder-public-toggle" @update:model-value="setPublic" />
-        <span class="text-2xs text-ink-muted">{{ $t('sharedFolders.publicHint') }}</span>
+        <UToggle :model-value="isPublic || !!folder.public_via" :disabled="savingPublic || (!!folder.public_via && !isPublic)" :aria-label="$t('sharedFolders.public')" data-testid="folder-public-toggle" @update:model-value="setPublic" />
+        <span class="text-2xs text-ink-muted" data-testid="folder-public-hint">{{ folder.public_via ? $t('sharedFolders.publicInherited', {name: folder.public_via.name}) : $t('sharedFolders.publicHint') }}</span>
       </div>
       <p v-if="publicError" role="alert" class="mb-2 text-xs text-red-600">{{ publicError }}</p>
+      <div v-if="(isPublic || folder.public_via) && (excluded.folders || excluded.agents)" class="mb-3 flex items-start gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-2xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200" data-testid="folder-public-excluded">
+        <UIcon name="i-heroicons-lock-closed" class="mt-px size-3.5 shrink-0" />
+        <div>
+          <p v-if="excluded.folders">{{ $t('sharedFolders.publicExcludedFolders', {n: excluded.folders}, excluded.folders) }}</p>
+          <p v-if="excluded.agents">{{ $t('sharedFolders.publicExcludedAgents', {n: excluded.agents}, excluded.agents) }}</p>
+        </div>
+      </div>
       <div class="space-y-1">
-        <div v-if="isPublic" class="flex items-center justify-between gap-3 rounded-md border border-line bg-surface-subtle px-3 py-2" data-testid="folder-public-access">
-          <div class="flex min-w-0 items-center gap-1.5">
-            <UIcon name="i-heroicons-globe-alt" class="size-3.5 shrink-0 text-ink-muted" />
-            <span class="text-xs font-medium">{{ $t('agentAccess.everyone') }}</span>
+        <div v-if="isPublic || folder.public_via" class="flex items-center justify-between gap-3 rounded-md border border-line bg-surface-subtle px-3 py-2" data-testid="folder-public-access">
+          <div class="flex min-w-0 items-start gap-1.5">
+            <UIcon name="i-heroicons-globe-alt" class="mt-0.5 size-3.5 shrink-0 text-ink-muted" />
+            <div><div class="text-xs font-medium">{{ $t('agentAccess.everyone') }}</div>
+              <div v-if="folder.public_via" class="text-2xs text-ink-muted">{{ $t('sharedFolders.via', {name: folder.public_via.name}) }}</div>
+            </div>
           </div>
           <span class="text-xs text-ink-muted">{{ label('Viewer') }}</span>
         </div>
@@ -30,7 +39,7 @@
           <span v-else-if="entry.role" class="text-xs text-ink-muted">{{ label(entry.role) }}</span>
         </div>
         <p v-if="loadError" role="alert" class="text-xs text-red-600">{{ $t('common.error') }}</p>
-        <p v-else-if="ready && !members.length && !isPublic" class="rounded-md border border-line p-3 text-center text-2xs text-ink-muted">{{ $t('agentAccess.noMembers') }}</p>
+        <p v-else-if="ready && !members.length && !isPublic && !folder.public_via" class="rounded-md border border-line p-3 text-center text-2xs text-ink-muted">{{ $t('agentAccess.noMembers') }}</p>
       </div>
     </div>
     <details>
@@ -54,7 +63,8 @@
   </section>
 </template>
 <script setup lang="ts">
-type Folder = {id:string, name:string, parent_id?:string | null, can_manage?:boolean, is_public?:boolean}
+type Folder = {id:string, name:string, parent_id?:string | null, can_manage?:boolean, is_public?:boolean,
+  public_via?:{id:string, name:string} | null, public_excluded?:{folders:number, agents:number} | null}
 type Member = {id:string, type:string, name:string, role?:string, inherited?:{source_id:string, source:string, role:string}[]}
 const props = defineProps<{folder:Folder, folders:Folder[], revision:number, hasKnowledge:boolean}>()
 const emit = defineEmits<{share:[name?:string], deleted:[], changed:[]}>()
@@ -71,6 +81,7 @@ watch(() => [props.folder.id, props.revision], async (_, __, cleanup) => {
   loadError.value = !!error.value
   ready.value = true
 }, {immediate:true})
+const excluded = computed(() => props.folder.public_excluded || {folders: 0, agents: 0})
 const isPublic = ref(!!props.folder.is_public), savingPublic = ref(false), publicError = ref('')
 watch(() => [props.folder.id, props.folder.is_public], () => { isPublic.value = !!props.folder.is_public; publicError.value = '' })
 async function setPublic(value:boolean) {
