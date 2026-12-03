@@ -69,7 +69,7 @@ export BOW_DATABASE_URL="sqlite:///db/app.db" TESTING=true
 uv run pytest tests/e2e/rbac/test_saved_query_lineage.py -m e2e --db=sqlite -p no:cacheprovider -W ignore
 ```
 
-Observed on origin/main (fix stashed) — **15 failed** (the migration test fails on main because the `entlink01` revision does not exist there):
+Observed on origin/main (fix stashed) — **16 failed** (the migration test fails on main because the `entlink01` revision does not exist there):
 
 ```
 FAILED ...::test_saved_query_links_to_the_agent_its_code_queries                       #11  {alpha, beta} == {alpha}
@@ -82,6 +82,7 @@ FAILED ...::test_marker_requires_only_the_agents_the_rows_came_from             
 FAILED ...::test_full_admin_opens_marked_conversations_whose_sources_lost_knowledge     #14 403 == 200
 FAILED ...::test_monitoring_query_shares_no_rows_and_checks_each_runner                 lead's rows served to others
 FAILED ...::test_older_marked_queries_keep_working                                      backward compatibility
+FAILED ...::test_can_query_readers_run_an_older_marked_plain_query_with_parameters      describe_entity: "Code execution failed: access.denied"
 FAILED ...::test_deleted_queries_can_be_restored                                        #10 GET entities/deleted: 404
 FAILED ...::test_queries_deleted_with_their_agent_come_back_as_their_authors_drafts     #10
 FAILED ...::test_publishing_a_suggestion_puts_it_in_the_catalog                         #12 published + suggested
@@ -171,13 +172,22 @@ still exist (`test_older_rows_are_repaired_by_the_migrations`). Both
 downgrades are no-ops. Loop B's second run is the same check on a database
 written entirely by the old code.
 
-Re-run of Loop A with the fix: **15 passed**.
+Re-run of Loop A with the fix: **16 passed**.
+
+The describe_entity test was added after a follow-up report: a "can query"
+user's agent answered "access denied" when describing an ordinary
+(non-monitoring) saved query with parameter values, before the query vanished
+from the list. On main the query had inherited its conversation's marker; for a
+reader who manages no agent that marker withholds the snapshot and refuses
+every run, so describe_entity fails with or without values
+(`Code execution failed: access.denied`). With the fix both succeed for the
+Team 1 readers, and a reader of another branch is still refused.
 
 ## What this proves / regression notes
 
-- **Loop A** proves each issue is a real defect on main (15 failing tests, one
+- **Loop A** proves each issue is a real defect on main (16 failing tests, one
   per issue plus backward compatibility and the data migrations) and that the
-  fix resolves it (15 passing).
+  fix resolves it (16 passing).
 - **Loop B** proves it as the people affected see it, in a real browser, on a
   database written by the old code: main 2/9 → fix 10/10. The negative
   controls (another branch's reader opening the folder conversation or the

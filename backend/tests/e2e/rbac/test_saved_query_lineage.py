@@ -407,6 +407,70 @@ def test_older_marked_queries_keep_working(org):
     assert _rows(w["ok"](w["lead"], "GET", f"entities/{monitoring['id']}")) == [{"runs": 7}]
 
 
+def _describe(w, person, entity_id, params):
+    """The planner's describe_entity tool, as `person`, asking for `params`."""
+    async def run(db):
+        from app.ai.tools.implementations.describe_entity import DescribeEntityTool
+        from app.models.organization import Organization
+        from app.models.user import User
+        org = await db.get(Organization, w["org_id"])
+        events = [e async for e in DescribeEntityTool().run_stream(
+            {"name_or_id": entity_id, "params": params},
+            {"db": db, "organization": org, "user": await db.get(User, person["user_id"]),
+             "settings": await org.get_settings(db)},
+        )]
+        return events[-1].payload["output"]
+    return _in_db(run)
+
+
+def test_can_query_readers_run_an_older_marked_plain_query_with_parameters(org):
+    """A parameterized describe_entity of an ordinary (non-monitoring) query
+    saved in a conversation that had read run history. Before the fix the
+    query inherited the conversation's marker, which withheld its snapshot
+    from every "can query" reader and refused their runs, with or without
+    values ("Code execution failed: access.denied"). Covers rows saved before
+    the fix: the marker is put back as the old code left it."""
+    w = org
+    alpha = w["agents"]["alpha"]["id"]
+    report = _training_report(w, w["lead"], data_sources=[alpha])
+    query = w["ok"](w["lead"], "POST", "queries", {"title": "Alpha by n", "report_id": report})
+    code = (
+        "def generate_df(ds_clients, excel_files, params):\n"
+        f"    return ds_clients[\"{w['keys']['alpha']}\"].execute_query("
+        "\"select :n as n, :n * 2 as twice\", params={\"n\": params.get(\"n\")})\n"
+    )
+    spec = {"name": "n", "type": "number", "label": "N", "default": 1, "required": False, "source": "input"}
+    run = w["ok"](w["lead"], "POST", f"queries/{query['id']}/run", {"code": code, "parameters": [spec]})
+    assert not run.get("error"), run
+    step = w["ok"](w["lead"], "GET", f"queries/{query['id']}")["default_step"]["id"]
+    entity = w["ok"](w["lead"], "POST", f"entities/from_step/{step}",
+                     {"title": "Alpha by n", "publish": True, "data_source_ids": [alpha]})
+
+    async def mark_as_before(db):
+        from app.models.entity import Entity
+        from app.models.report import Report
+        marker = (await db.get(Report, report)).bow_source_access
+        assert marker
+        row = await db.get(Entity, entity["id"])
+        row.bow_source_access = marker
+        await db.commit()
+    _in_db(mark_as_before)
+
+    for reader in ("analyst", "alpha_analyst"):
+        # Without values (before the fix the marker withheld the snapshot,
+        # so this ran the code and was refused too) ...
+        assert _describe(w, w[reader], entity["id"], {})["success"], reader
+        # ... and with values the saved code runs for this reader.
+        out = _describe(w, w[reader], entity["id"], {"n": 21})
+        assert out["success"], (reader, out["errors"])
+        assert [{k: int(v) for k, v in r.items()} for r in out["data_preview"]["rows"]] == [{"n": 21, "twice": 42}], (reader, out["data_preview"])
+        assert out["applied_params"]["n"] == 21, reader
+
+    # Not widened: a reader of another branch of the tree is still refused.
+    out = _describe(w, w["squad_analyst"], entity["id"], {"n": 21})
+    assert not out["success"] and not (out.get("data_preview") or {}).get("rows"), out
+
+
 # ── #10: deleting a saved query can be undone ──
 
 def test_deleted_queries_can_be_restored(org):
