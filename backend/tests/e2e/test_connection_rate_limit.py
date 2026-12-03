@@ -1283,21 +1283,31 @@ async def _email_of(user_id):
 
 # A monitoring-sourced entity: its shared snapshot came from the built-in
 # monitoring source, which any member of the organization may read.
+# An older saved query's marker counts only where its stored rows can hold
+# monitoring data: its code reads the monitoring client.
+_MONITORING_CODE = """
+def generate_df(ds_clients, excel_files):
+    return ds_clients["bow"].execute_query({"dataset": "runs", "group_by": ["status"],
+                                            "metrics": [{"op": "count", "name": "runs"}]})
+"""
+
+
 def _monitoring_access(org_id):
     return {"version": 1, "source_id": "builtin:bow", "organization_id": org_id,
             "scope_ids": [], "report_ids": []}
 
 
 async def _monitoring_entity_and_publishing_release(org_id, admin_id, eid):
-    """Marks `eid` as monitoring sourced with a snapshot, and opens a
-    publishing release of a dashboard (not public)."""
+    """Marks `eid` as an older monitoring-sourced query (its code reads the
+    monitoring client) with a snapshot, and opens a publishing release of a
+    dashboard (not public)."""
     from sqlalchemy import update
 
     from app.models.entity import Entity
 
     async with async_session_maker() as db:
         await db.execute(update(Entity).where(Entity.id == eid).values(
-            bow_source_access=_monitoring_access(org_id), parameters=[],
+            bow_source_access=_monitoring_access(org_id), parameters=[], code=_MONITORING_CODE,
             data={"rows": [{"m": 1}], "columns": [{"field": "m", "headerName": "m"}]}))
         await db.commit()
     return await _publishing_release(org_id, admin_id)
@@ -1600,11 +1610,13 @@ async def _reader_refresh_then_commit(org_id, user_id, eid):
 
 
 @pytest.mark.e2e
-def test_a_reader_refresh_whose_slice_is_refused_leaves_no_monitoring_marker_for_the_caller_to_commit(
+def test_a_reader_refresh_of_monitoring_rows_stores_no_slice_and_no_marker_for_the_caller_to_commit(
     api, create_user, create_report, login_user, whoami, tmp_path, monkeypatch,
 ):
-    """The marker a reader's run gives the entity is written only with the
-    slice: when the slice is refused, the caller's later commit stores none."""
+    """A reader's run whose rows are monitoring data stores neither a slice
+    nor a marker on the saved query: the rows are the reader's alone. So a
+    database that would refuse the slice is never asked, and the caller's
+    later commit stores no marker."""
     token, org_id, admin_id = _bootstrap_admin(create_user, login_user, whoami)
     member_id = _invite_member(api, token, org_id, create_user, login_user, whoami)
     ds_id, _ = _run(_seed_sqlite_agent(org_id, admin_id, tmp_path / "wh.db"))
@@ -1613,7 +1625,7 @@ def test_a_reader_refresh_whose_slice_is_refused_leaves_no_monitoring_marker_for
 
     with _database_refusing_slices_of(eid, message):
         error, stored = _run(_reader_refresh_then_commit(org_id, admin_id, eid))
-    assert error == (500, "The run's result could not be saved."), error
+    assert error is None, error
     assert stored is None, stored
     assert not _run(_slice_rows(eid))
 
@@ -1707,9 +1719,11 @@ def test_a_refresh_whose_steps_load_one_monitoring_entity_serves_each_step_witho
         assert result["errors"] == [], result["errors"]
         assert result["entities"][eid].to_dict("records") == [{"viewer": admin_email}], result
         assert result["entities"][eid].attrs["bow_source"] == _monitoring_access(org_id), result
-    assert _run(_stored_access(Entity, eid)) == _monitoring_access(org_id)
+    # The release that stores the rows is protected with the run's access;
+    # the saved query is never marked and keeps no slice of monitoring rows.
     assert _run(_stored_access(ArtifactRelease, release_id)) == _monitoring_access(org_id)
-    assert [r.data["rows"] for r in _run(_slice_rows(eid))] == [[{"viewer": admin_email}]]
+    assert _run(_stored_access(Entity, eid)) is None
+    assert not _run(_slice_rows(eid))
 
 
 async def _viewer_run_while_holding_the_entity(org_id, user_id, eid):
@@ -1734,9 +1748,13 @@ async def _viewer_run_while_holding_the_entity(org_id, user_id, eid):
 
 
 @pytest.mark.e2e
-def test_a_viewer_run_whose_save_waits_on_a_lock_of_its_callers_transaction_fails_fast_with_a_fixed_500(
+def test_a_viewer_run_of_monitoring_rows_never_waits_on_a_lock_of_its_callers_transaction(
     api, create_user, create_report, login_user, whoami, tmp_path, monkeypatch,
 ):
+    """The caller holds the saved query's row. A run whose rows are
+    monitoring data writes nothing (no slice, no marker on the query), so it
+    never waits on that lock: it answers within the bound and the caller's
+    later write is kept."""
     if async_session_maker.kw["bind"].dialect.name != "postgresql":
         pytest.skip("on SQLite the save joins the caller's transaction")
     token, org_id, admin_id = _bootstrap_admin(create_user, login_user, whoami)
@@ -1746,8 +1764,9 @@ def test_a_viewer_run_whose_save_waits_on_a_lock_of_its_callers_transaction_fail
 
     error, written = _run(asyncio.wait_for(_viewer_run_while_holding_the_entity(org_id, admin_id, eid),
                                            _BOUND_SECONDS))
-    assert error == (500, "The run's result could not be saved."), error
-    assert written, "a write on the caller's session after the failed save was lost"
+    assert error is None, error
+    assert written, "a write on the caller's session after the run was lost"
+    assert not _run(_slice_rows(eid))
 
 
 # ── A viewer run answers the reader's own mistakes and a busy source honestly ─
@@ -1796,12 +1815,13 @@ def test_a_read_after_a_forced_rerun_in_the_same_session_returns_the_new_rows(
 
 
 @pytest.mark.e2e
-def test_a_viewer_run_of_monitoring_data_stores_the_monitoring_marker_on_the_entity(
+def test_a_viewer_run_of_monitoring_data_answers_the_runner_and_stores_nothing(
     api, create_user, login_user, whoami, tmp_path, monkeypatch,
 ):
     """The run's data came from the monitoring source (the data-source
-    client reports it, as the built-in monitoring client does): the entity
-    keeps that marker, so its later readers are checked against it."""
+    client reports it, as the built-in monitoring client does): the runner
+    gets the rows, but the saved query is not marked and keeps no slice, so
+    no later reader is ever served this runner's monitoring rows."""
     from app.data_sources.clients.sqlite_client import SqliteClient
     from app.models.entity import Entity
 
@@ -1817,8 +1837,8 @@ def test_a_viewer_run_of_monitoring_data_stores_the_monitoring_marker_on_the_ent
         async with async_session_maker() as db:
             return (await db.execute(select(Entity.bow_source_access).where(Entity.id == eid))).scalar_one()
 
-    assert _run(stored_access()) == _monitoring_access(org_id)
-    assert [r.data["rows"] for r in _run(_slice_rows(eid))] == [[{"n": 3}]]
+    assert _run(stored_access()) is None
+    assert not _run(_slice_rows(eid))
 
 
 @pytest.mark.e2e

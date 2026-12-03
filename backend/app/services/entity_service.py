@@ -348,7 +348,23 @@ class EntityService:
         organization,
         user,
     ) -> Optional[dict]:
-        """The entity rows a given reader may consume (load_entity, previews).
+        """The entity rows a given reader may consume (load_entity, previews):
+        resolve_entity_data_and_access_for_user without the access."""
+        data, _access = await self.resolve_entity_data_and_access_for_user(db, entity, organization, user)
+        return data
+
+    async def resolve_entity_data_and_access_for_user(
+        self,
+        db: AsyncSession,
+        entity,
+        organization,
+        user,
+    ):
+        """The entity rows a given reader may consume (load_entity, previews),
+        and the monitoring access of the run that produced them, if any.
+
+        The saved query is never marked; a caller that stores the rows (a
+        conversation, a dashboard release) protects itself with that access.
 
         - Owner (or a non-identity, non-withheld entity): the shared snapshot.
         - Identity-scoped entity + another signed-in user: their cached slice
@@ -359,18 +375,18 @@ class EntityService:
         from app.services.bow_source_access import can_read, code_reads_bow, entity_marker
         legacy_marker = entity_marker(entity)
         if legacy_marker and not await can_read(db, legacy_marker, user):
-            return None
+            return None, None
         if not legacy_marker and code_reads_bow(entity.code):
             # Monitoring rows are never shared or replayed: the reader runs
             # the query themselves, with their own access.
-            return None
+            return None, None
         from app.services.viewer_data_policy import entity_has_company_policy
         if entity.protected_read or await entity_has_company_policy(db, entity):
             if user is None or not entity.protected_read:
-                return None
+                return None, None
             from app.services.protected_entity_read import read
             resolved = await self._resolve_entity_params(db, entity, user, organization, {})
-            return await read(db, entity, user, resolved)
+            return await read(db, entity, user, resolved), None
         from app.services.identity_taint import entity_identity_scope
         has_identity, _upstream = await entity_identity_scope(db, entity)
         owner_id = str(getattr(entity, "owner_id", "") or "")
@@ -378,12 +394,12 @@ class EntityService:
         if not has_identity or is_owner:
             from app.services.viewer_data_policy import entity_data_withheld
             if await entity_data_withheld(db, entity, user):
-                return None
-            return entity.data or {}
+                return None, None
+            return entity.data or {}, None
         if user is None:
-            return None
+            return None, None
         result = await self.run_entity_for_user(db, entity, organization, user)
-        return result["data"]
+        return result["data"], result.get("bow_source")
 
     async def run_entity_for_user(
         self,
@@ -499,7 +515,12 @@ class EntityService:
                     params=resolved,
                 )
             df = executor.format_df_for_widget(exec_df)
-            reads_bow = reads_bow or bool(exec_df.attrs.get("bow_source"))
+            # Monitoring access of THIS run's rows (the BOW client, or a step
+            # or saved query its code loaded): handed to the caller, which
+            # protects whatever it stores them in. The query itself is never
+            # marked.
+            run_access = exec_df.attrs.get("bow_source") or None
+            reads_bow = reads_bow or bool(run_access)
         except Exception as e:
             # A refusal and a typed error (a query timeout: its params carry
             # only the budget) keep their own answer, and so does the reader's
@@ -528,7 +549,7 @@ class EntityService:
             await flush_usage(usage_context)
         if not reads_bow:
             await self._upsert_entity_user_result(db, entity, ids, resolved, df)
-        return {"data": df, "applied_params": resolved, "cached": False}
+        return {"data": df, "applied_params": resolved, "cached": False, "bow_source": run_access}
 
 
     async def _org_data_sources(
