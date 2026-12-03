@@ -14,7 +14,12 @@ where the answer is shown:
 * a chat channel has no chip to render, so ``footnote_citations`` rewrites the
   markers to ``[1]``, ``[2]`` … and appends one line per source;
 * anywhere else the text leaves the product as plain text, ``strip_citations``
-  removes them.
+  removes them;
+* the completions API returns the text as written, with the sources its
+  markers name listed beside it (``resolve_citations``: the ``citations``
+  field and the ``completion.citations`` stream event), so a caller can
+  render them its own way. A request with ``prompt.citations = false`` gets
+  no markers at all: the planner is not asked to write them.
 
 A marker that names nothing in the report is dropped, never shown: a made-up
 citation must not read as a source.
@@ -314,6 +319,107 @@ async def report_file_sources(db, report_id: Optional[str]) -> Dict[str, Dict[st
             names[canonical] = name
     # Only a file something read has pages a citation can name.
     return {"aliases": aliases, "names": names, "read": {k: k for k in read}}
+
+
+def resolve_citations(
+    texts: Iterable[Optional[str]],
+    sources: Dict[str, str],
+    file_ids: Optional[Iterable[str]] = None,
+    aliases: Optional[Dict[str, str]] = None,
+    read_file_ids: Optional[Iterable[str]] = None,
+) -> List[dict]:
+    """The sources one message's markers name, as structured data for an API
+    caller: one entry per source, numbered in order of first mention across
+    ``texts`` (the message's blocks, in order) — the numbers the web report
+    shows on its chips.
+
+    ``sources`` maps a visualization id or a file id to its title; ``file_ids``
+    are the ones that are files; ``aliases`` maps another id of a file to the
+    id it is listed under; ``read_file_ids`` are the files the agent read,
+    the only ones whose cited pages are kept (see report_file_sources).
+
+    Each entry: ``number``, ``type`` ("visualization" | "file"), ``id`` (the
+    full id), ``title``, ``marker_ids`` (each id as written in a marker that
+    names this source, so a caller can find its markers in the text),
+    ``pages`` (pages cited on a file, ascending) and ``shown`` (a
+    ``{{show:…}}`` figure of it is in the text). A marker that names nothing,
+    or more than one source, is left out, as everywhere else.
+    """
+    files = {str(f) for f in (file_ids or ())}
+    read = {str(f) for f in (read_file_ids or ())}
+    alias_of = {str(k): str(v) for k, v in (aliases or {}).items() if str(k) != str(v)}
+    candidates = list(sources.keys()) + list(alias_of.keys())
+    entries: Dict[str, dict] = {}
+
+    def resolve(raw: str) -> Optional[str]:
+        key = _key(raw)
+        if len(key) < MIN_ID_CHARS:
+            return None
+        hits = {alias_of.get(c, c) for c in candidates if _key(c).startswith(key)}
+        source_id = hits.pop() if len(hits) == 1 else None
+        return source_id if source_id in sources else None
+
+    for text in texts:
+        if not text or "{{" not in text:
+            continue
+        for part_index, part in enumerate(_CODE_FENCE_RE.split(text)):
+            if part_index % 2:
+                continue
+            for match in _ANY_MARKER_RE.finditer(part):
+                is_figure = match.group(1) is None
+                raw = match.group(3) if is_figure else match.group(1)
+                source_id = resolve(raw)
+                if not source_id:
+                    continue
+                entry = entries.get(source_id)
+                if entry is None:
+                    is_file = source_id in files
+                    entry = entries[source_id] = {
+                        "number": len(entries) + 1,
+                        "type": "file" if is_file else "visualization",
+                        "id": source_id,
+                        "title": (sources.get(source_id) or "").strip() or None,
+                        "marker_ids": [],
+                        "pages": [],
+                        "shown": False,
+                    }
+                if raw not in entry["marker_ids"]:
+                    entry["marker_ids"].append(raw)
+                if is_figure:
+                    entry["shown"] = True
+                if source_id in read:
+                    page = cited_page(match.group(0))
+                    if page and page not in entry["pages"]:
+                        entry["pages"].append(page)
+    for entry in entries.values():
+        entry["pages"].sort()
+    return list(entries.values())
+
+
+async def report_citation_index(db, report_id: Optional[str]) -> Dict[str, object]:
+    """Everything resolve_citations needs for one report, in two queries:
+    ``{"sources", "file_ids", "aliases", "read_file_ids"}``. Visualizations
+    and files of this report only, so a citation never reaches another."""
+    if not report_id:
+        return {"sources": {}, "file_ids": [], "aliases": {}, "read_file_ids": []}
+    from app.models.visualization import Visualization
+
+    rows = (await db.execute(
+        select(Visualization.id, Visualization.title).where(Visualization.report_id == str(report_id))
+    )).all()
+    sources: Dict[str, str] = {str(row[0]): (row[1] or "") for row in rows}
+    files = await report_file_sources(db, report_id)
+    names = (files or {}).get("names") or {}
+    # A file is listed under its canonical id, which every alias leads to.
+    file_ids = set((files or {}).get("aliases", {}).values()) | set(names)
+    for file_id in file_ids:
+        sources.setdefault(file_id, names.get(file_id) or "")
+    return {
+        "sources": sources,
+        "file_ids": sorted(file_ids),
+        "aliases": (files or {}).get("aliases") or {},
+        "read_file_ids": sorted(((files or {}).get("read") or {}).keys()),
+    }
 
 
 async def _report_org_locale(db, report_id: Optional[str]) -> Optional[str]:

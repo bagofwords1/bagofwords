@@ -89,6 +89,10 @@ def historic_folder_reports():
 
 
 async def can_open(db, report, user, org, managed):
+    if user is not None and report.user_id and str(report.user_id) == str(user.id):
+        # A conversation's author saw every turn of it when it ran: their own
+        # report stays theirs whatever folder or agent access changed since.
+        return True
     from app.core.permission_resolver import resolve_permissions
     from app.services.folder_knowledge import can_read_knowledge_scope
     from app.models.report_data_source_association import report_data_source_association as pins
@@ -150,6 +154,29 @@ def agent_links(include_exposure=False):
 # neither and stays hidden, exactly as before.
 # ---------------------------------------------------------------------------
 
+class ScopeIds(list):
+    """A scoped manager's agent ids that also names the manager.
+
+    A list everywhere it is used as one; ``owner_id`` is the user the scope
+    was resolved for, so the scope rules below can let people always see
+    their own conversations (a conversation's author saw every turn of it
+    when it ran, whatever agents it reached)."""
+
+    def __init__(self, ids=(), owner_id=None):
+        super().__init__(ids)
+        self.owner_id = str(owner_id) if owner_id else None
+
+
+def scope_owner(scope_ids):
+    return getattr(scope_ids, "owner_id", None)
+
+
+def _owned_reports(owner_id):
+    from sqlalchemy.orm import aliased
+    own = aliased(Report)
+    return select(own.id).where(own.user_id == str(owner_id)).correlate(None)
+
+
 def out_of_scope_runs(scope_ids):
     """Runs that, on their own, reach an agent outside ``scope_ids`` or are
     attributable to no agent at all.
@@ -189,7 +216,7 @@ def visible_runs(scope_ids):
     out-of-scope run at or before them in the same report. None = org-wide."""
     if scope_ids is None:
         return None
-    from sqlalchemy import exists
+    from sqlalchemy import exists, or_
     from sqlalchemy.orm import aliased
 
     run, earlier = aliased(AE), aliased(AE)
@@ -198,7 +225,9 @@ def visible_runs(scope_ids):
         earlier.created_at <= run.created_at,
         earlier.id.in_(out_of_scope_runs(scope_ids)),
     ).correlate(run)
-    return select(run.id).where(run.report_id.is_not(None), ~tainted).correlate(None)
+    owner = scope_owner(scope_ids)
+    admitted = or_(~tainted, run.report_id.in_(_owned_reports(owner))) if owner else ~tainted
+    return select(run.id).where(run.report_id.is_not(None), admitted).correlate(None)
 
 
 def reports_in_scope(scope_ids):
@@ -221,11 +250,15 @@ def reports_in_scope(scope_ids):
     tainted = select(run.report_id).where(
         run.report_id.is_not(None), run.id.in_(out_of_scope_runs(scope_ids))).correlate(None)
     outside_pin = select(pins.c.report_id).where(pins.c.data_source_id.not_in(scope_ids)).correlate(None)
-    return select(report.id).where(
+    from sqlalchemy import and_, or_
+    in_scope = and_(
         report.id.in_(attributed),
         report.id.not_in(tainted),
         report.id.not_in(outside_pin),
-    ).correlate(None)
+    )
+    owner = scope_owner(scope_ids)
+    # The author's own conversations are always theirs to see.
+    return select(report.id).where(or_(in_scope, report.user_id == owner) if owner else in_scope).correlate(None)
 
 
 def execution_links():
@@ -252,14 +285,16 @@ def detail_condition(report_id, readable):
 async def readable_reports(db, org, user, managed):
     candidates = select(Report).where(Report.organization_id == org.id, Report.id.in_(historic_folder_reports()))
     if managed is not None:
+        from sqlalchemy import or_
         links = agent_links()
-        candidates = candidates.where(
+        candidates = candidates.where(or_(
             Report.id.in_(
                 select(links.c.report_id)
                 .where(links.c.data_source_id.in_(managed))
                 .union(select(roster.c.report_id).where(roster.c.agent_id.in_(managed)))
-            )
-        )
+            ),
+            Report.user_id == str(user.id),
+        ))
     from sqlalchemy.orm import lazyload
 
     reports = (await db.scalars(candidates.options(lazyload("*")))).all()

@@ -4203,6 +4203,32 @@ class AgentV2:
             data={"locale": self.response_locale},
         ))
 
+    async def _emit_citations(self):
+        """Emit ``completion.citations``: the sources the answer's markers
+        name, numbered (app.services.completion_citations), so a streaming API
+        caller gets what the JSON response lists in ``citations``. Sent before
+        ``completion.finished``, once the answer is saved; skipped when the
+        answer cites nothing or the request turned citations off. Best-effort:
+        never raises."""
+        if not self.event_queue or not self.system_completion or self._request_disables("citations"):
+            return
+        try:
+            from app.services.completion_citations import completion_citations
+            citations = await completion_citations(self.db, str(self.system_completion_id))
+        except Exception as e:
+            logger.warning(f"[agent] citations lookup failed: {e!r}")
+            return
+        if not citations:
+            return
+        try:
+            await self.event_queue.put(SSEEvent(
+                event="completion.citations",
+                completion_id=str(self.system_completion_id),
+                data={"citations": citations},
+            ))
+        except Exception as e:
+            logger.warning(f"[agent] failed to emit citations event: {e!r}")
+
     async def _generate_and_emit_follow_ups(self):
         """Generate follow-up questions on the small model, persist them on the
         system completion, and emit a `completion.follow_ups` SSE event so the UI
@@ -7014,6 +7040,7 @@ class AgentV2:
                             forced_tools=self._forced_tools_next,
                             mode=self.mode,
                             platform_context=self.platform_context,
+                            citations_enabled=not self._request_disables("citations"),
                             images=all_images if all_images else None,
                             active_artifact=active_artifact,
                             limit_row_count=int(self.organization_settings.get_config("limit_row_count").value) if self.organization_settings.get_config("limit_row_count") and self.organization_settings.get_config("limit_row_count").value else None,
@@ -7962,6 +7989,7 @@ class AgentV2:
                                         self.system_completion,
                                         'success'
                                     )
+                                    await self._emit_citations()
                                     if self.event_queue:
                                         await self.event_queue.put(SSEEvent(
                                             event="completion.finished",
@@ -9133,6 +9161,8 @@ class AgentV2:
                                             self.system_completion,
                                             'error' if completion_errored else 'success'
                                         )
+                                        if not completion_errored:
+                                            await self._emit_citations()
                                         if self.event_queue:
                                             await self.event_queue.put(SSEEvent(
                                                 event="completion.finished",
@@ -9608,6 +9638,10 @@ class AgentV2:
                     completion_status
                 )
 
+                # The sources the answer cites, before it is reported done.
+                if completion_status != 'error':
+                    await self._emit_citations()
+
                 # Emit completion finished event
                 if self.event_queue:
                     finished_event = SSEEvent(
@@ -10053,6 +10087,7 @@ class AgentV2:
             external_platform=self.platform,
             tool_catalog=self.planner.tool_catalog,
             mode=self.mode,
+            citations_enabled=not self._request_disables("citations"),
             active_artifact=active_artifact,
             limit_row_count=int(self.organization_settings.get_config("limit_row_count").value) if self.organization_settings.get_config("limit_row_count") and self.organization_settings.get_config("limit_row_count").value else None,
             allow_llm_see_data=bool(getattr(self.organization_settings.get_config("allow_llm_see_data"), "value", True)),

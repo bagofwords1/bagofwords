@@ -1863,6 +1863,10 @@ class CompletionService:
         except Exception as e:
             logger.warning(f"Failed to load compaction state for completions list: {e}")
 
+        # Sources each answer cites (app/services/completion_citations.py).
+        from app.services.completion_citations import attach_citations
+        await attach_citations(db, v2_completions)
+
         return CompletionsV2Response(
             report_id=report_id,
             completions=v2_completions,
@@ -2279,6 +2283,9 @@ class CompletionService:
             )
             v2_list.append(v2)
 
+        # Sources each answer cites (app/services/completion_citations.py).
+        from app.services.completion_citations import attach_citations
+        await attach_citations(db, v2_list)
         return v2_list
     
     async def _create_error_completion(self, db: AsyncSession, completion: Completion, error: str):
@@ -3098,6 +3105,7 @@ class CompletionService:
                 return _effective_status(comp), serialized
 
         async def watch_stream_generator():
+            citations_sent = False
             try:
                 status, blocks = await _read_state()
 
@@ -3132,6 +3140,8 @@ class CompletionService:
                                 continue
                             if item is STREAM_DONE:
                                 break
+                            if getattr(item, "event", None) == "completion.citations":
+                                citations_sent = True
                             yield format_sse_event(item)
                         # Converge on persisted state: re-emit the final block
                         # snapshot (idempotent) in case any late event was
@@ -3170,6 +3180,21 @@ class CompletionService:
                                 yield ": ping\n\n"
                                 last_emit = time.monotonic()
 
+                # The sources the answer cites, as the run's own stream sends
+                # them before it finishes (unless the live attach forwarded it).
+                if not citations_sent and status != "error":
+                    try:
+                        from app.services.completion_citations import completion_citations
+                        async with session_factory() as session:
+                            citations = await completion_citations(session, cid)
+                        if citations:
+                            yield format_sse_event(SSEEvent(
+                                event="completion.citations",
+                                completion_id=cid,
+                                data={"citations": citations},
+                            ))
+                    except Exception as e:
+                        logger.warning(f"[watch:{cid}] citations lookup failed: {e!r}")
                 yield format_sse_event(SSEEvent(
                     event="completion.finished",
                     completion_id=cid,

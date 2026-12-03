@@ -131,6 +131,11 @@ async def record_knowledge_scope(db, report, org, user):
 
 
 async def can_read_knowledge_scope(db, report, org, user, rights, *, archived=frozenset()):
+    if rights.has_org_permission("full_admin_access"):
+        # A full admin reads every folder, file and rule; a knowledge item
+        # deleted since (a missing file or revision) is not a reason to lock
+        # them out of a conversation that used it.
+        return True
     from app.models.report import folder_report_knowledge as history
 
     rows = (

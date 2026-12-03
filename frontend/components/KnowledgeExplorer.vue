@@ -1115,31 +1115,16 @@
     <!-- Agent trace for a suggestion (opened from the inline review hover card) -->
     <TraceModal v-if="canViewConsole" v-model="showTraceModal" :report-id="traceReportId" :completion-id="traceCompletionId" />
 
-    <!-- All connections (clean list) -->
-    <UModal v-model="showConnectionsModal" :ui="{ width: 'sm:max-w-lg' }">
-      <div class="p-5">
-        <div class="flex items-center justify-between mb-3">
-          <div>
-            <div class="text-sm font-semibold text-gray-900 dark:text-white">{{ $t('agentsPage.connections') }}</div>
-            <div class="text-xs text-gray-500 dark:text-gray-400">{{ connections.length === 1 ? $t('agentsPage.connectedSourceOne', { n: connections.length }) : $t('agentsPage.connectedSourceMany', { n: connections.length }) }}</div>
-          </div>
-          <button v-if="canCreateConnection" type="button" class="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300 text-xs font-medium hover:bg-gray-50 dark:hover:bg-gray-800/50" @click="showConnectionsModal = false; connTargetAgentId = null; showAddConnection = true"><UIcon name="i-heroicons-plus" class="w-3.5 h-3.5" />{{ $t('agentsPage.new') }}</button>
-        </div>
-        <div class="max-h-[60vh] overflow-auto -mx-1 px-1 space-y-0.5">
-          <button v-for="c in connections" :key="c.id" type="button" class="w-full flex items-center gap-3 px-2.5 py-2 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800/50 text-start transition-colors" @click="showConnectionsModal = false; openConnectionDetail(c)">
-            <span class="relative inline-flex items-center justify-center w-8 h-8 rounded-md border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shrink-0">
-              <DataSourceIcon :type="c.type" :connector-key="c.connector_key" class="w-4 h-4" />
-              <span class="absolute -bottom-0.5 -end-0.5 w-2 h-2 rounded-full ring-2 ring-white dark:ring-gray-900" :class="connDotClass(c)" :title="$t(statusLabelKey(getEffectiveStatus(c)))"></span>
-            </span>
-            <span class="min-w-0 flex-1">
-              <span class="block text-sm font-medium text-gray-800 dark:text-gray-200 truncate">{{ c.name }}</span>
-              <span class="block text-xs text-ink-muted truncate">{{ c.type }}</span>
-            </span>
-            <UIcon name="i-heroicons-chevron-right" class="w-4 h-4 text-gray-300 dark:text-gray-600 shrink-0 rtl:rotate-180" />
-          </button>
-        </div>
-      </div>
-    </UModal>
+    <!-- All connections: org-wide overview with agents, catalog, health, search -->
+    <ConnectionsOverviewModal
+      v-model="showConnectionsModal"
+      :connections="connectionsOverview"
+      :agents="agents"
+      :can-create="canCreateConnection"
+      @open="(c: any) => { showConnectionsModal = false; openConnectionDetail(c) }"
+      @open-agent="(id: string) => { showConnectionsModal = false; const a = agents.find(x => x.id === id); if (a) onAgentClick(a) }"
+      @new="showConnectionsModal = false; connTargetAgentId = null; showAddConnection = true"
+    />
 
     <AgentCardModal v-if="agentCardAgent" v-model="showAgentCard" :agent="agentCardAgent" :connections="agentCardAgent.connections || []" :instruction-count="agentCount(agentCardAgent.id)" :instructions-loading="countsLoading" @changed="onAgentCardChanged" />
 
@@ -1267,6 +1252,7 @@ import GitRepoModalComponent from '~/components/GitRepoModalComponent.vue'
 import { isRoutine, ROUTINE_ICON } from '~/utils/routines'
 const BuildExplorerModal = defineAsyncComponent(() => import('~/components/instructions/BuildExplorerModal.vue'))
 import ConnectionDetailModal from '~/components/ConnectionDetailModal.vue'
+import ConnectionsOverviewModal from '~/components/ConnectionsOverviewModal.vue'
 import AgentConnectionsModal from '~/components/AgentConnectionsModal.vue'
 import AddConnectionModal from '~/components/AddConnectionModal.vue'
 import NewAgentWizardModal from '~/components/NewAgentWizardModal.vue'
@@ -3605,6 +3591,12 @@ const connections = computed(() => {
   for (const a of agents.value) for (const c of (a.connections || [])) if (!m.has(c.id)) m.set(c.id, c)
   for (const c of orgConnections.value) if (!m.has(c.id)) m.set(c.id, c)
   return Array.from(m.values())
+})
+// The overview modal needs the org list's counts (agent_count, table_count,
+// last_synced_at); agent-attached copies don't always carry them.
+const connectionsOverview = computed(() => {
+  const org = new Map(orgConnections.value.map((c: any) => [c.id, c]))
+  return connections.value.map((c: any) => ({ ...c, ...(org.get(c.id) || {}) }))
 })
 
 // requires sign-in (ported from /agents/index.vue)

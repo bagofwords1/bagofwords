@@ -1,5 +1,15 @@
 # Release Notes
 
+## Version 0.0.645 (December 3, 2026)
+- Added restoring deleted saved queries; deleting a query or its agent no longer removes it for good (#2010) — API only: `GET /entities/deleted`, `POST /entities/{id}/restore`
+- Added cited sources to the completions API: assistant completions list what their answer cites (#2013) — `citations` field and `completion.citations` stream event; send `prompt.citations: false` for plain prose
+- Added a connections overview on the Agents page: "View all" shows each connection's agents, catalog size, last sync and health, with search, filters and sorting (#2014)
+- Fixed an agent's published saved queries being hidden from the people who can query that agent (#2010)
+- Fixed your own conversations disappearing from the sidebar and Monitoring after someone else's later activity or after you lost the folder; they stay readable (#2010)
+- Fixed a saved query set to Published in the editor staying invisible to others (#2010)
+- Fixed running a saved query that reads run history failing with a bare error; it now says why it was refused (#2010)
+- Fixed full admins getting "Report not found" on a folder conversation after one of its agents was deleted (#2007)
+
 ## Version 0.0.644 (December 1, 2026)
 - Added LiteLLM as an LLM provider: pick from the models your proxy serves, each with its context window, price and reasoning effort (#1979)
 - Added automatic sync for LiteLLM providers (#1979) — "Sync automatically" on the provider, with optional adding of new models and removing of models that left the proxy

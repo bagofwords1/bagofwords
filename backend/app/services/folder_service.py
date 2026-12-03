@@ -172,7 +172,11 @@ async def load_report_folders(db, report):
     return report_folder_ids(report)
 
 
-async def can_read_folder_output(db, report, user):
+async def can_read_folder_output(db, report, user, *, author_reads=False):
+    """Whether `user` may use `report`'s folder output. `author_reads`: the
+    caller only shows the conversation (opening or listing it); its author
+    may then always read it. Continuing it (a new turn, a fork, a run) keeps
+    the full check, so losing a folder stops the agent working there."""
     from app.core.derived_access import visible_data_source_ids
     from app.models.organization import Organization
     from app.models.report import folder_report_sources as sources
@@ -185,6 +189,11 @@ async def can_read_folder_output(db, report, user):
             return True
     if not user:
         return False
+    if author_reads and report.user_id and str(report.user_id) == str(user.id):
+        # The author saw every turn of their own conversation when it ran; a
+        # later change to folder or agent access (a broken inheritance, an
+        # agent moved or deleted) never takes READING it away from them.
+        return True
     org = await db.get(Organization, report.organization_id)
     from app.core.permission_resolver import resolve_permissions
     rights = await resolve_permissions(db, user.id, org.id)
@@ -208,8 +217,15 @@ async def can_read_folder_output(db, report, user):
     if not await can_read_knowledge_scope(db, report, org, user, rights, archived=archived):
         return False
     if required:
-        visible = await visible_data_source_ids(db, user, org)
-        return required <= visible
+        missing = required - await visible_data_source_ids(db, user, org)
+        if missing and rights.has_org_permission("full_admin_access"):
+            # A full admin already sees every agent that exists, so what is
+            # left is agents deleted since the run. Like an archived folder
+            # above, a deleted agent no longer withholds the report from a
+            # full admin; for everyone else the recorded id still fails closed.
+            from app.models.data_source import DataSource
+            missing &= set(await db.scalars(select(DataSource.id).where(DataSource.id.in_(missing))))
+        return not missing
     return True
 
 

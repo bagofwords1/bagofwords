@@ -536,7 +536,8 @@ class WorldService:
             or not await user_can_view_report(self.db, self.user, self.org, report)
         ):
             raise AppError.not_found(ErrorCode.ENTITY_NOT_FOUND)
-        await assert_read(self.db, getattr(report, "bow_source_access", None), self.user)
+        await assert_read(self.db, getattr(report, "bow_source_access", None), self.user,
+                          owner_id=getattr(report, "user_id", None))
         source = await self.report_node(report)
         if not source or not self.nodes[source]["expandable"]:
             raise AppError.not_found(ErrorCode.ENTITY_NOT_FOUND)

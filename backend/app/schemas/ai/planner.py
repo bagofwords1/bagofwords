@@ -290,6 +290,10 @@ class PlannerInput(BaseModel):
     # Platform-specific context (e.g. Excel selection data) — injected into prompt, not part of user message
     platform_context: Optional[Dict[str, Any]] = None
 
+    # False when the request turned source markers off (prompt.citations =
+    # false): the planner is not told about {{cite:…}} / {{show:…}}.
+    citations_enabled: bool = True
+
 
 class PlannerInputV3(BaseModel):
     """Structured planner input for planner_v3 (native tool_use path).

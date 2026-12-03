@@ -210,6 +210,15 @@ class ConsoleService:
             return []
         return [ds_id.strip() for ds_id in data_source_ids.split(',') if ds_id.strip()]
 
+    def _scope_ids(self, params: MetricsQueryParams):
+        """The caller's security scope from `params` (None = org-wide), naming
+        the caller so their own conversations stay visible to them."""
+        if params.scope_data_source_ids is None:
+            return None
+        from app.services.folder_monitoring import ScopeIds
+        return ScopeIds(self._parse_data_source_ids(params.scope_data_source_ids),
+                        owner_id=getattr(params, "_owner_id", None))
+
     def _parse_user_ids(self, user_ids: Optional[str]) -> List[str]:
         """Parse comma-separated user IDs string into a list."""
         if not user_ids:
@@ -263,8 +272,7 @@ class ConsoleService:
         """
         selected = self._reports_of_data_sources(
             self._parse_data_source_ids(params.data_source_ids),
-            self._parse_data_source_ids(params.scope_data_source_ids)
-            if params.scope_data_source_ids is not None else None,
+            self._scope_ids(params),
             enforce_scope=not run_level,
         )
         readable = getattr(params, "_folder_report_ids", [])
@@ -278,7 +286,7 @@ class ConsoleService:
         folder_monitoring.visible_runs."""
         if params.scope_data_source_ids is None:
             return None
-        return visible_runs(self._parse_data_source_ids(params.scope_data_source_ids))
+        return visible_runs(self._scope_ids(params))
 
 
     def _to_utc_naive(self, dt: Optional[datetime]) -> Optional[datetime]:
@@ -2756,7 +2764,7 @@ class ConsoleService:
         # in-process callers such as the training agent's list tool.
         scope_ids = security_data_source_ids
         if scope_ids is None and params.scope_data_source_ids is not None:
-            scope_ids = self._parse_data_source_ids(params.scope_data_source_ids)
+            scope_ids = self._scope_ids(params)
         if scope_ids is not None:
             base_query = base_query.where(AgentExecution.id.in_(visible_runs(scope_ids)))
 

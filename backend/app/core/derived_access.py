@@ -75,10 +75,11 @@ async def can_view_report(
     org member — they're usually text-only or still being built.
     """
     from app.services.folder_service import can_read_folder_output
-    if not await can_read_folder_output(db, report, user):
+    if not await can_read_folder_output(db, report, user, author_reads=True):
         return False
     from app.services.bow_source_access import can_read
-    if not await can_read(db, getattr(report, "bow_source_access", None), user):
+    if not await can_read(db, getattr(report, "bow_source_access", None), user,
+                          owner_id=getattr(report, "user_id", None)):
         return False
     resolved = await resolve_permissions(db, str(user.id), str(organization.id))
     if FULL_ADMIN in resolved.org_permissions:
@@ -134,7 +135,10 @@ async def filter_visible_reports(
     """Convenience: filter a collection of reports through can_view_report."""
     from app.services.bow_source_access import can_read
     from app.services.folder_service import can_read_folder_output
-    reports = [r for r in reports if await can_read_folder_output(db, r, user) and await can_read(db, getattr(r, "bow_source_access", None), user)]
+    reports = [r for r in reports
+               if await can_read_folder_output(db, r, user, author_reads=True)
+               and await can_read(db, getattr(r, "bow_source_access", None), user,
+                                  owner_id=getattr(r, "user_id", None))]
     resolved = await resolve_permissions(db, str(user.id), str(organization.id))
     if FULL_ADMIN in resolved.org_permissions:
         return list(reports)

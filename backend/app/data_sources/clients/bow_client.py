@@ -51,7 +51,7 @@ The current conversation (current_report_id) is excluded unless query names it a
         return f"{cls.description}\ncurrent_report_id: {report_id}" if report_id else cls.description
 
     def __init__(self, session_factory, loop, organization_id, user_id, report_id, writer_db, writer_lock=None,
-                 allow_history=True, release_id=None):
+                 allow_history=True, release_id=None, record=True):
         self._factory, self._loop = session_factory, loop
         self._organization_id, self._user_id, self._report_id = organization_id, user_id, report_id
         self.description = self.description_for(report_id)
@@ -69,6 +69,9 @@ The current conversation (current_report_id) is excluded unless query names it a
         # runs / tool_calls require training or MCP context (plus saved BOW reports);
         # Agent List datasets are available wherever the client is installed.
         self._allow_history = allow_history
+        # record=False: a saved query's run. Its rows go to the runner alone,
+        # so no conversation or release is marked with their access.
+        self._record = record
 
     def execute_query(self, request):
         parsed = BowQuery.model_validate(request)
@@ -110,13 +113,20 @@ The current conversation (current_report_id) is excluded unless query names it a
                         from app.services.agent_lists.bow_lists import query_list
                         return await query_list(db, org, user, request)
                     if not self._allow_history:
-                        raise PermissionError("BOW run history (runs/tool_calls) requires an authorized training or MCP context")
+                        raise PermissionError(
+                            "BOW run history (runs/tool_calls) requires an authorized training or MCP context"
+                            if self._record else
+                            "This saved query reads monitoring data (run history). Running it needs manage "
+                            "access on at least one agent, or organization console access.")
                     saved = (await db.scalar(select(ArtifactRelease.bow_source_access)
                                              .where(ArtifactRelease.id == self._release_id))
                              if self._release_id else await report_access(db, self._report_id))
                     await assert_read(db, saved, user)
                     df = await BowSourceService().query(db, org, user, request, exclude_report_id=self._report_id)
                     access = dict(df.attrs["bow_source"])
+                if not self._record:
+                    self._bow_access = merge_access(self._bow_access, access)
+                    return df
                 # Persist before returning rows (including generated-code stdout).
                 # The same lock/session used by agent tool events is the only writer.
                 async with _writer_guard(self._writer_lock):
@@ -136,10 +146,13 @@ The current conversation (current_report_id) is excluded unless query names it a
 
 
 async def install_bow_client(db, organization, user, report, clients, *, mode=None, allow_saved=True, writer_lock=None,
-                             release=None, include_bow_history=False):
+                             release=None, include_bow_history=False, record=True):
     """Used by initial execution and every saved-query runner; no cached grants.
     `release`: a published dashboard's run, scoped to its release instead of a
-    conversation."""
+    conversation. `record=False` with no report: a saved query run by `user`,
+    whose access is resolved now and marks nothing; a runner without console
+    access still gets the client (Agent Lists), and asking it for run history
+    answers why it is refused."""
     from app.core.console_access import resolve_console_scope
     from app.services.bow_source_access import report_access
     from sqlalchemy.ext.asyncio import async_sessionmaker
@@ -149,12 +162,22 @@ async def install_bow_client(db, organization, user, report, clients, *, mode=No
         await db.refresh(organization, ["withhold_unverified_company_content"])
     if getattr(organization, "withhold_unverified_company_content", False) is True:
         return
+    if user is None or organization is None:
+        return
+    if not record and report is None and release is None:
+        try:
+            await resolve_console_scope(db, organization, user)
+            history = True
+        except Exception:
+            history = False
+        clients["bow"] = BowClient(async_sessionmaker(db.bind, expire_on_commit=False), asyncio.get_running_loop(),
+                                   str(organization.id), str(user.id), None, db, writer_lock,
+                                   allow_history=history, record=False)
+        return
     if release is not None:
         saved = release.bow_source_access
     else:
         saved = await report_access(db, getattr(report, "id", None))
-    if user is None or organization is None:
-        return
     history = (mode or getattr(report, "mode", None)) == "training" or include_bow_history or bool(saved and allow_saved)
     if history:
         try:

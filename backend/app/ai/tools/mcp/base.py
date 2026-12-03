@@ -216,7 +216,7 @@ class MCPTool(ABC):
         if not report:
             raise HTTPException(status_code=404, detail="Report not found")
         from app.services.bow_source_access import assert_read
-        await assert_read(db, report.bow_source_access, user)
+        await assert_read(db, report.bow_source_access, user, owner_id=report.user_id)
         from app.services.folder_service import can_read_folder_output
         if not await can_read_folder_output(db, report, user):
             raise HTTPException(404, "Report not found")

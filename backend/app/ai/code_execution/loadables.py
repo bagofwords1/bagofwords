@@ -391,7 +391,7 @@ class LoadablesResolver:
             # shared snapshot unless the credential policy withholds it.
             from app.services.entity_service import CallerTransactionLost, EntityService
             try:
-                data = await EntityService().resolve_entity_data_for_user(
+                data, run_access = await EntityService().resolve_entity_data_and_access_for_user(
                     self.db, entity, self.organization, self.current_user
                 )
             except CallerTransactionLost:
@@ -401,6 +401,14 @@ class LoadablesResolver:
             except Exception as e:
                 result["errors"].append(
                     f"load_entity({key!r}): failed to resolve the caller's slice: {str(e)[:200]}"
+                )
+                continue
+            from app.services.bow_source_access import code_reads_bow, entity_marker
+            if data is None and not entity_marker(entity) and code_reads_bow(entity.code):
+                result["errors"].append(
+                    f"load_entity({key!r}): this saved query reads monitoring data (run "
+                    f"history); its rows are never stored or shared. Run its code "
+                    f"(ds_clients[\"bow\"]) in this conversation instead."
                 )
                 continue
             if data is None:
@@ -413,7 +421,13 @@ class LoadablesResolver:
             result["entities"][key] = grid_to_df(data)
             if getattr(entity, "protected_read", None) and key == str(entity.id):
                 result.setdefault("protected_entities", {})[key] = result["entities"][key]
-            access = getattr(entity, "bow_source_access", None)
+            # An older query's marker, or the monitoring access of the run
+            # that produced these rows (the query itself is never marked):
+            # whatever stores them is protected with it.
+            from app.services.bow_source_access import entity_marker, merge_access
+            access = entity_marker(entity)
+            if run_access:
+                access = merge_access(access, run_access) if access else dict(run_access)
             if access:
                 from app.services.bow_source_access import protect_release, protect_report
                 if self.release is not None:

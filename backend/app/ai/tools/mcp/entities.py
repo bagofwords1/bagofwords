@@ -28,6 +28,7 @@ from sqlalchemy.orm import selectinload
 
 from app.ai.context.builders.entity_context_builder import EntityContextBuilder
 from app.ai.tools.mcp.base import MCPTool
+from app.core.entity_scope import offered_clause
 from app.models.entity import Entity
 from app.models.organization import Organization
 from app.models.user import User
@@ -140,7 +141,7 @@ class ListEntitiesMCPTool(MCPTool):
             EntityContextBuilder._extract_keywords_from_context(data.search, None)
             if data.search else []
         )
-        # The planner's own loader: published + bow_source_access-visible +
+        # The planner's own loader: the published catalog tier +
         # scoped to these agents, with the same keyword ranking.
         entities = await builder.load_entities(
             keywords=keywords,
@@ -195,7 +196,7 @@ class DescribeEntityMCPTool(MCPTool):
     def input_schema(self) -> Dict[str, Any]:
         return MCPDescribeEntityInput.model_json_schema()
 
-    async def _find(self, db: AsyncSession, organization: Organization, name_or_id: str) -> Optional[Entity]:
+    async def _find(self, db: AsyncSession, organization: Organization, name_or_id: str, user: Optional[User] = None) -> Optional[Entity]:
         """Resolve by id, slug, exact title, then a partial match on any of
         those — the same ladder the in-app describe_entity walks."""
         base = (
@@ -203,7 +204,7 @@ class DescribeEntityMCPTool(MCPTool):
             .options(selectinload(Entity.data_sources))
             .where(
                 Entity.organization_id == str(organization.id),
-                Entity.status == "published",
+                offered_clause(Entity, getattr(user, "id", None)),
                 Entity.deleted_at.is_(None),
             )
         )
@@ -231,15 +232,12 @@ class DescribeEntityMCPTool(MCPTool):
         def fail(msg: str) -> Dict[str, Any]:
             return MCPDescribeEntityOutput(success=False, error_message=msg).model_dump()
 
-        entity = await self._find(db, organization, data.name_or_id)
+        entity = await self._find(db, organization, data.name_or_id, user)
         if entity is None:
             return fail(NOT_FOUND)
 
-        # Protected sources: one answer for "not there" and "not yours".
-        from app.services.bow_source_access import can_read
-        if entity.bow_source_access and not await can_read(db, entity.bow_source_access, user):
-            return fail(NOT_FOUND)
-
+        # A monitoring marker does not hide a saved query (its stored rows are
+        # withheld below, entity_data_withheld); its agents decide.
         # Every agent the saved query reads must be one this caller can access.
         from app.core.permission_resolver import user_can_access_data_source
         for ds in (entity.data_sources or []):
