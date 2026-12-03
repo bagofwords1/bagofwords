@@ -2,6 +2,7 @@ from sqlalchemy import Boolean, Column, DateTime, String, ForeignKey, Index, Int
 from sqlalchemy.orm import column_property, relationship
 from app.ee.encryption import EncryptedJSON
 from app.models.base import BaseSchema
+from app.models.dashboard_folder import DashboardFolder  # noqa: F401  (artifacts.folder_id's table)
 
 
 class Artifact(BaseSchema):
@@ -64,6 +65,14 @@ class Artifact(BaseSchema):
     owner_id = Column(String(36), ForeignKey('users.id', name='fk_artifacts_owner_id'), nullable=True, index=True)
     project_id = Column(String(36), ForeignKey('projects.id', name='fk_artifacts_project_id'),
                         nullable=True, index=True)
+    # The dashboard's folder (dashfold01): at most one. It never changes who
+    # owns the dashboard -- the folder only adds who may open or edit it
+    # (services/dashboard_folders.py). NULL = at its owner's root.
+    folder_id = Column(String(36), ForeignKey('dashboard_folders.id', name='fk_artifacts_folder_id',
+                                              ondelete='SET NULL'), nullable=True, index=True)
+    # When it was put in that folder: what "New" is measured by for whoever
+    # has it through the folder.
+    folder_added_at = Column(DateTime, nullable=True)
     visibility = Column(String(20), nullable=False, default='none', server_default='none')
     slug = Column(String(255), nullable=True)
     shared_run_identity = Column(String(20), nullable=False, default='viewer', server_default='viewer')

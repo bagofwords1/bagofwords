@@ -90,6 +90,14 @@ class ListQuery:
     # The Shared tab's watermark the page measures New from (the previous
     # visit); else the stored one. It only flags cards, it filters nothing.
     new_since: datetime | None = None
+    # Folders (dashfold01): a folder's id lists what is directly in it, on
+    # either tab (the tab only says where the breadcrumbs start); "root"
+    # lists the tab's dashboards that are in no folder the reader can see
+    # (those show in their folder). None: every dashboard of the tab, flat
+    # -- searching and filtering look everywhere.
+    folder: str | None = None
+    # Published dashboards only (the folder's page, a reader's view).
+    published_only: bool = False
 
 
 def _live_report(report_id):
@@ -140,7 +148,8 @@ class ReaderScope:
 
     def __init__(self, user_id: str, organization_id: str, groups, project_ids: tuple[str, ...],
                  seen_at: datetime | None = None, visible_agents: frozenset[str] = frozenset(),
-                 *, is_admin: bool = False):
+                 *, is_admin: bool = False, folder_roles: dict[str, str] | None = None,
+                 folder_names: dict[str, str] | None = None):
         self.user_id = user_id
         self.is_admin = is_admin  # the organization's FULL_ADMIN: "needs attention" is theirs
         self.now = datetime.utcnow()  # naive UTC, once per request: what "stale" is measured from
@@ -152,6 +161,12 @@ class ReaderScope:
         # the agents page lists for me (_listed_agents): the only ones a card
         # names or the agent filter matches (default 1).
         self.visible_agents = visible_agents
+        # The folders I hold a role on, with it (dashboard_folders.roles_for),
+        # and their names (for the cards' folder chip).
+        self.folder_roles = dict(folder_roles or {})
+        self.folder_names = dict(folder_names or {})
+        self.folder_ids = tuple(sorted(self.folder_roles))
+        self.folder_edit_ids = tuple(sorted(f for f, r in self.folder_roles.items() if r in ("edit", "manage")))
 
     def _share(self, *where):
         return exists(select(ArtifactShare.id).where(ArtifactShare.artifact_id == Artifact.id, *where))
@@ -172,15 +187,30 @@ class ReaderScope:
         return Artifact.project_id.in_(self.project_ids)
 
     @cached_property
+    def folder(self):
+        """In a folder I hold a role on (dashfold01)."""
+        if not self.folder_ids:
+            return false()
+        return Artifact.folder_id.in_(self.folder_ids)
+
+    @cached_property
+    def folder_edit(self):
+        """In a folder I may edit in: its editors (dashboard_access.can_edit)."""
+        if not self.folder_edit_ids:
+            return false()
+        return Artifact.folder_id.in_(self.folder_edit_ids)
+
+    @cached_property
     def org(self):
         return and_(Artifact.published_release_id.isnot(None), Artifact.visibility.in_(("internal", "public")))
 
     @cached_property
     def edit(self):
-        """Whoever can_edit lets in besides the owner: an edit grant, or the project."""
+        """Whoever can_edit lets in besides the owner: an edit grant, the
+        project, or the folder."""
         granted = self._share(ArtifactShare.role == "edit",
                               or_(ArtifactShare.user_id == self.user_id, ArtifactShare.group_id.in_(self.groups)))
-        return or_(granted, self.project)
+        return or_(granted, self.project, self.folder_edit)
 
     @cached_property
     def shared_with(self):
@@ -196,13 +226,16 @@ class ReaderScope:
                  and_(published, Artifact.visibility == "shared", granted), edit_granted]
         if self.project_ids:
             terms.append(Artifact.project_id.in_(self.project_ids))
+        if self.folder_ids:
+            # Any role on its folder opens it published; edit opens it as it is.
+            terms += [and_(published, self.folder), self.folder_edit]
         return or_(*terms)
 
     @cached_property
     def rank(self):
         """Shared, every reason: shares to me first, then my groups' and my
         projects', then the organization's."""
-        return case((self.direct, 0), (or_(self.group, self.project), 1), else_=2)
+        return case((self.direct, 0), (or_(self.group, self.folder, self.project), 1), else_=2)
 
     @cached_property
     def starred(self):
@@ -283,12 +316,18 @@ class ReaderScope:
         seen = self.seen_at
         not_project = (or_(Artifact.project_id.is_(None), Artifact.project_id.notin_(self.project_ids))
                        if self.project_ids else true())
-        return and_(
+        shared = and_(
             not_project,
             or_(self.share_reach.isnot(None), self.org),
             or_(self.share_reach.is_(None), self.share_reach > seen),
             or_(~self.org, self.published_at > seen),
         )
+        if not self.folder_ids:
+            return shared
+        # Through a folder only: new when it was put there after the watermark.
+        by_folder = and_(self.folder, self.share_reach.is_(None), ~self.org, not_project,
+                         Artifact.folder_added_at.isnot(None), Artifact.folder_added_at > seen)
+        return or_(shared, by_folder)
 
     @cached_property
     def title(self):
@@ -385,8 +424,13 @@ async def reader_scope(db, user, organization, *, new_since: datetime | None = N
         )).scalar_one_or_none()
     agents = await _listed_agents(db, user, organization, await visible_data_source_ids(db, user, organization))
     is_admin = FULL_ADMIN in (await resolve_permissions(db, str(user.id), str(organization.id))).org_permissions
+    from app.services import dashboard_folders
+
+    folder_roles = await dashboard_folders.roles_for(db, user, str(organization.id))
+    nodes = await dashboard_folders.tree(db, str(organization.id)) if folder_roles else {}
     return ReaderScope(str(user.id), str(organization.id), groups, tuple(str(p) for p in projects), seen_at,
-                       agents, is_admin=is_admin)
+                       agents, is_admin=is_admin, folder_roles=folder_roles,
+                       folder_names={f: nodes[f].name for f in folder_roles if f in nodes})
 
 
 def _admit_attention(scope: ReaderScope, query: ListQuery) -> None:
@@ -394,6 +438,13 @@ def _admit_attention(scope: ReaderScope, query: ListQuery) -> None:
     asking for it is refused, on the list and on the facets alike."""
     if query.attention and not scope.is_admin:
         raise AppError.forbidden(ErrorCode.ACCESS_DENIED, "Needs attention is for the organization's admins")
+
+
+def _admit_folder(scope: ReaderScope, query: ListQuery) -> None:
+    """A folder's list is for whoever holds a role on it; to anyone else the
+    folder does not exist."""
+    if query.folder and query.folder != "root" and query.folder not in scope.folder_roles:
+        raise AppError.not_found(ErrorCode.FOLDER_NOT_FOUND)
 
 
 async def _listed_agents(db, user, organization, visible: set[str]) -> frozenset[str]:
@@ -442,10 +493,20 @@ def conditions(scope: ReaderScope, query: ListQuery, *, ignore: str | None = Non
 
     where = [Artifact.organization_id == scope.organization_id, Artifact.deleted_at.is_(None),
              Artifact.owner_id.isnot(None), not_an_older_legacy_version(), not_only_failed()]
-    if query.filter == "my":
+    if query.folder and query.folder != "root":
+        # What is in the folder, whoever owns it (the routes checked the
+        # reader holds a role on it): mine, or what its sharing lets me open.
+        where += [Artifact.folder_id == query.folder,
+                  or_(Artifact.owner_id == scope.user_id, scope.shared_with)]
+    elif query.filter == "my":
         where.append(Artifact.owner_id == scope.user_id)
     else:
         where += [Artifact.owner_id != scope.user_id, scope.shared_with]
+    if query.published_only:
+        where.append(Artifact.published_release_id.isnot(None))
+    if query.folder == "root" and scope.folder_ids:
+        # In a folder I can see: it shows there, not here.
+        where.append(or_(Artifact.folder_id.is_(None), Artifact.folder_id.notin_(scope.folder_ids)))
     named = {}
     if query.search and query.search.strip():
         typed = query.search.strip()
@@ -463,8 +524,8 @@ def conditions(scope: ReaderScope, query: ListQuery, *, ignore: str | None = Non
     if query.mode in ("page", "slides", "doc"):
         named["mode"] = Artifact.mode == query.mode
     if query.filter == "shared" and query.access != "all":
-        named["access"] = {"direct": scope.direct, "group": scope.group, "project": scope.project,
-                           "org": scope.org, "edit": scope.edit}[query.access]
+        named["access"] = {"direct": scope.direct, "group": scope.group, "folder": scope.folder,
+                           "project": scope.project, "org": scope.org, "edit": scope.edit}[query.access]
     if query.owner_ids:
         named["owners"] = Artifact.owner_id.in_(query.owner_ids)
     if query.agent_ids:
@@ -528,7 +589,7 @@ def _thumbnail_url(path: str | None, *, artifact_id: str, version_id: str | None
     return f"/thumbnails/{path.split('/')[-1]}"
 
 
-REASONS = ("direct", "group", "project", "org")  # a card's reasons, in this order; the first is primary
+REASONS = ("direct", "group", "folder", "project", "org")  # a card's reasons, in this order; the first is primary
 EDITOR_ROLES = ("owner", "edit")
 
 
@@ -550,7 +611,10 @@ async def _page_extras(db, scope: ReaderScope, rows, *, shared: bool) -> dict:
     ids = [str(a.id) for a in artifacts]
     extras = {"user_id": scope.user_id, "shared": shared, "columns": {str(row.Artifact.id): row for row in rows},
               "releases": {}, "owners": {}, "drafts": {}, "legacy_titles": {}, "shares": {}, "projects": {},
-              "starred": set(), "agents": {}, "public_links": True}
+              "starred": set(), "agents": {}, "public_links": True,
+              # The folders the reader sees, by id: a card names its folder
+              # only to whoever holds a role on it.
+              "folders": scope.folder_names}
     if not artifacts:
         return extras
 
@@ -720,9 +784,11 @@ def _access(artifact: Artifact, extras: dict) -> dict:
     alphabetically first of mine it is shared with) or the project."""
     share = extras["shares"].get(str(artifact.id), {"direct": False, "groups": []})
     project_name = extras["projects"].get(str(artifact.project_id)) if artifact.project_id else None
+    folder = extras["folders"].get(str(artifact.folder_id)) if artifact.folder_id else None
     has = {
         "direct": share["direct"],
         "group": bool(share["groups"]),
+        "folder": folder is not None and str(artifact.owner_id) != extras["user_id"],
         "project": project_name is not None,
         "org": artifact.published_release_id is not None and artifact.visibility in ("internal", "public"),
     }
@@ -731,6 +797,8 @@ def _access(artifact: Artifact, extras: dict) -> dict:
     via_name = None
     if primary == "group":
         via_name = sorted(share["groups"])[0]
+    elif primary == "folder":
+        via_name = folder
     elif primary == "project":
         via_name = project_name
     return {"reasons": reasons, "primary": primary, "via_name": via_name}
@@ -779,6 +847,8 @@ def _card(artifact: Artifact, extras: dict, editor: bool, report_id: str | None)
         "last_run_at": artifact.last_run_at,
         "last_run_status": artifact.last_run_status if for_editors else None,
         "agents": extras["agents"].get(aid, []),
+        "folder": ({"id": str(artifact.folder_id), "name": extras["folders"][str(artifact.folder_id)]}
+                   if artifact.folder_id and str(artifact.folder_id) in extras["folders"] else None),
     }
 
 
@@ -850,6 +920,7 @@ async def list_dashboards(db, user, organization, query: ListQuery) -> dict:
     await _without_jit(db)
     scope = await reader_scope(db, user, organization, new_since=query.new_since)
     _admit_attention(scope, query)
+    _admit_folder(scope, query)
     where = conditions(scope, query)
     page, limit = query.page, query.limit
     # The SQL narrows to what admit_reader can let in, counts and pages; the
@@ -891,7 +962,7 @@ async def list_dashboards(db, user, organization, query: ListQuery) -> dict:
 
 # ── facets (findability P7) ─────────────────────────────────────────────
 
-ACCESS_CHIPS = ("direct", "group", "project", "org", "edit")
+ACCESS_CHIPS = ("direct", "group", "folder", "project", "org", "edit")
 STATUSES = ("published", "changes", "draft")
 
 
@@ -985,6 +1056,7 @@ async def list_facets(db, user, organization, query: ListQuery) -> dict:
     await _without_jit(db)
     scope = await reader_scope(db, user, organization, new_since=query.new_since)
     _admit_attention(scope, query)
+    _admit_folder(scope, query)
     queries = facet_queries(scope, query)
 
     async def one(name):
