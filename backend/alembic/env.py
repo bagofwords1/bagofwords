@@ -17,6 +17,8 @@ from app.models.report import Report
 from app.models.artifact_release import ArtifactRelease, ArtifactShare
 from app.models.shared_scheduled_task import SharedScheduledTask
 from app.models.automation_share import AutomationShare
+from app.models.trigger_enrollment import TriggerEnrollment
+from app.models.automation_transfer import AutomationTransfer
 from app.models.artifact_resource import ArtifactResource, ArtifactRecord, ArtifactRecordIndex, ArtifactMutation, ArtifactView, ArtifactFileBinding, ArtifactRateBucket
 from app.models.artifact import Artifact, ArtifactVersion
 from app.models.widget import Widget

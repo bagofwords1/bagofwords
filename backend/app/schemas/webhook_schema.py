@@ -135,6 +135,8 @@ class WebhookSchema(BaseModel):
     reasoning_effort: Optional[str] = None
     project_id: Optional[str] = None
     project_name: Optional[str] = None
+    # 'private' | 'shared' | 'internal' (see TriggerSharingUpdate).
+    visibility: Optional[str] = "private"
     # Owner — every delivery runs as this user, with their access and quota.
     user_id: Optional[str] = None
     user_name: Optional[str] = None
@@ -163,3 +165,26 @@ class TriggerRunSchema(BaseModel):
 class TriggerRunListResponse(BaseModel):
     runs: List[TriggerRunSchema]
     total: int
+
+
+class TriggerSharingUpdate(BaseModel):
+    """Who a trigger is open to. 'shared': these people and groups; 'internal':
+    everyone in the organization; 'private': the owner alone."""
+    visibility: Literal["private", "shared", "internal"] = "private"
+    user_ids: List[str] = Field(default_factory=list)
+    group_ids: List[str] = Field(default_factory=list)
+
+
+class TriggerEnrollmentUpdate(BaseModel):
+    """A person's own switch for a trigger shared with them."""
+    is_active: Optional[bool] = None
+    # True: they looked, so the "Updated" badge clears.
+    seen: Optional[bool] = None
+
+
+class AutomationTransferCreate(BaseModel):
+    automation_type: Literal["trigger", "scheduled_task"]
+    automation_id: str
+    to_user_id: str
+    # Triggers: issue a new secret (and a new URL for secret-URL triggers) on accept.
+    rotate_secret: bool = False

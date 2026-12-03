@@ -1,7 +1,7 @@
 <template>
   <div>
     <!-- Empty state -->
-    <div v-if="!isLoading && triggers.length === 0" class="flex flex-col items-center justify-center text-center py-20 px-4">
+    <div v-if="!isLoading && triggers.length === 0 && sharedTriggers.length === 0" class="flex flex-col items-center justify-center text-center py-20 px-4">
       <UIcon name="heroicons-bolt" class="w-10 h-10 text-amber-400" />
       <h3 class="mt-3 text-sm font-medium text-gray-900 dark:text-white">{{ $t('triggers.empty') }}</h3>
       <p class="mt-1 max-w-sm text-xs leading-relaxed text-gray-500 dark:text-gray-400">{{ $t('triggers.emptyDescription') }}</p>
@@ -33,6 +33,23 @@
           <input v-model="searchTerm" type="text" :placeholder="$t('triggers.searchPlaceholder')" class="w-full text-sm border rounded px-3 py-2 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100 dark:placeholder-gray-500" />
         </div>
 
+        <!-- Source: All | Mine | Shared with me (like the Scheduled tab) -->
+        <div class="mt-3 flex flex-wrap items-center gap-1" data-testid="trigger-source-filter">
+          <button
+            v-for="f in sourceFilters"
+            :key="f.value"
+            type="button"
+            class="inline-flex items-center px-2.5 py-1 text-xs rounded-full border transition-colors"
+            :class="sourceFilter === f.value ? CHIP_ON : CHIP_OFF"
+            :aria-pressed="sourceFilter === f.value ? 'true' : 'false'"
+            :data-testid="`trigger-source-${f.value}`"
+            @click="setSource(f.value)"
+          >
+            {{ f.label }}
+            <span class="ms-1.5 text-2xs text-ink-muted nums">{{ sourceCounts[f.value] }}</span>
+          </button>
+        </div>
+
         <!-- Status filter: All | Active | Paused -->
         <div class="mt-3 flex gap-0.5 p-0.5 bg-gray-100 dark:bg-gray-800 rounded w-fit">
           <button
@@ -53,7 +70,7 @@
       </div>
 
       <!-- No matches for the current search/filter (page chrome stays visible) -->
-      <div v-else-if="visibleTriggers.length === 0" class="py-12 text-center text-xs text-gray-500 dark:text-gray-400">
+      <div v-else-if="visibleTriggers.length === 0 && visibleShared.length === 0" class="py-12 text-center text-xs text-gray-500 dark:text-gray-400">
         {{ $t('triggers.empty') }}
       </div>
 
@@ -70,6 +87,10 @@
               <div class="flex items-center gap-2 mb-1" :class="{ 'opacity-50': !trig.is_active }">
                 <UIcon name="heroicons-bolt-solid" class="w-3.5 h-3.5 text-amber-500" />
                 <span class="text-sm font-medium text-gray-900 dark:text-white">{{ trig.name || trig.task_template || $t('triggers.noTask') }}</span>
+                <span v-if="trig.visibility && trig.visibility !== 'private'" class="inline-flex items-center gap-1 text-2xs px-1.5 py-0.5 rounded bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300" :data-testid="`trigger-shared-badge-${trig.id}`">
+                  <UIcon name="heroicons-user-group" class="w-3 h-3" />
+                  {{ trig.visibility === 'internal' ? $t('share.visibilityInternal') : $t('sharedTriggers.sharedBadge') }}
+                </span>
                 <span v-if="trig.classify_enabled" class="text-2xs px-1.5 py-0.5 rounded border text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800 bg-purple-50 dark:bg-purple-950">AI {{ $t('triggers.filter') }}</span>
               </div>
               <div class="text-xs text-gray-500 dark:text-gray-400 line-clamp-1 mb-1.5">{{ trig.task_template || $t('triggers.noTask') }}</div>
@@ -128,8 +149,117 @@
           </div>
 
         </div>
+
+        <!-- Triggers shared with me: what they do and my own switch. Never the
+             URL, secret or captured events: those stay the owner's. -->
+        <div
+          v-for="st in visibleShared"
+          :key="`shared-${st.id}`"
+          class="border border-gray-100 dark:border-gray-800 bg-white dark:bg-gray-900 rounded-lg p-4 hover:shadow-md hover:border-gray-200 dark:hover:border-gray-700 transition-all"
+          :data-testid="`shared-trigger-card-${st.id}`"
+        >
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0 flex-1 cursor-pointer" @click="openShared(st)">
+              <div class="flex items-center gap-2 mb-1 flex-wrap" :class="{ 'opacity-50': !st.enrollment?.is_active }">
+                <UIcon name="heroicons-bolt-solid" class="w-3.5 h-3.5 text-amber-500" />
+                <span class="text-sm font-medium text-gray-900 dark:text-white">{{ st.name || st.task_template || $t('triggers.noTask') }}</span>
+                <span class="inline-flex items-center gap-1 text-2xs px-1.5 py-0.5 rounded bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300">
+                  <UIcon name="heroicons-user-group" class="w-3 h-3" />
+                  {{ $t('sharedTriggers.sharedBy', { name: st.shared_by || '' }) }}
+                </span>
+                <UTooltip v-if="st.enrollment?.updated" :text="$t('sharedTasks.markSeen')">
+                  <button
+                    type="button"
+                    class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 text-2xs text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50"
+                    :data-testid="`shared-trigger-updated-${st.id}`"
+                    @click.stop="saveEnrollment(st, { seen: true })"
+                  >
+                    <UIcon name="heroicons-sparkles" class="w-3 h-3" />
+                    {{ $t('sharedTasks.updatedBadge', { time: formatRelativeTime(st.revised_at) }) }}<template v-if="revisedLabel(st)"> &middot; {{ revisedLabel(st) }}</template>
+                  </button>
+                </UTooltip>
+              </div>
+              <div v-text-dir class="text-xs text-gray-500 dark:text-gray-400 line-clamp-1 mb-1.5">{{ st.task_template || $t('triggers.noTask') }}</div>
+              <div class="flex items-center gap-3 text-2xs text-ink-muted flex-wrap">
+                <span class="inline-flex items-center gap-1">
+                  <UIcon name="heroicons-cube" class="w-3 h-3" />
+                  {{ st.data_sources.length ? st.data_sources.map((d: any) => d.name).join(', ') : $t('triggers.noAgents') }}
+                </span>
+                <span v-if="!st.owner_active" class="inline-flex items-center gap-1 text-amber-600" :data-testid="`shared-trigger-owner-paused-${st.id}`">
+                  <UIcon name="heroicons-pause-circle" class="w-3 h-3" />
+                  {{ $t('sharedTriggers.ownerPaused') }}
+                </span>
+                <span v-if="st.enrollment?.is_active" class="inline-flex items-center gap-1" :class="st.last_run_status === 'error' ? 'text-red-500' : ''">
+                  <UIcon :name="st.last_run_status === 'error' ? 'heroicons-exclamation-triangle' : 'heroicons-clock'" class="w-3 h-3" />
+                  {{ st.last_run_status === 'error' ? $t('triggers.runsLastFailed', { n: st.run_count }) : $t('sharedTriggers.yourRuns', { n: st.run_count }) }}
+                </span>
+              </div>
+            </div>
+            <UTooltip :text="st.enrollment?.is_active ? $t('sharedTriggers.turnOff') : $t('sharedTasks.turnOn')">
+              <button
+                @click.stop="saveEnrollment(st, { is_active: !st.enrollment?.is_active })"
+                :disabled="togglingId === st.id"
+                class="shrink-0 relative inline-flex h-4 w-7 items-center rounded-full transition-colors disabled:opacity-50"
+                :class="st.enrollment?.is_active ? 'bg-blue-500' : 'bg-gray-300 dark:bg-gray-700'"
+                :aria-pressed="!!st.enrollment?.is_active"
+                :data-testid="`shared-trigger-toggle-${st.id}`"
+              >
+                <span class="inline-block h-3 w-3 rounded-full bg-surface transition-transform" :class="st.enrollment?.is_active ? 'translate-x-3.5 rtl:-translate-x-3.5' : 'translate-x-0.5 rtl:-translate-x-0.5'" />
+              </button>
+            </UTooltip>
+          </div>
+        </div>
       </div>
     </template>
+
+    <!-- A trigger shared with me: what it does, and my own runs. -->
+    <UModal v-model="showShared" :ui="{ width: 'sm:max-w-2xl' }">
+      <UCard v-if="sharedOpen" :ui="{ body: { padding: 'px-5 py-4 sm:p-5' }, header: { padding: 'px-5 py-3 sm:px-5 sm:py-3' } }" data-testid="shared-trigger-view">
+        <template #header>
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <h3 class="text-sm font-semibold text-gray-900 dark:text-white">{{ sharedOpen.name }}</h3>
+              <p class="text-xs text-ink-muted mt-0.5">{{ $t('sharedTriggers.viewSubtitle', { name: sharedOpen.shared_by || '' }) }}</p>
+            </div>
+            <UButton color="gray" variant="ghost" icon="i-heroicons-x-mark-20-solid" size="xs" @click="showShared = false" />
+          </div>
+        </template>
+        <div class="grid grid-cols-1 md:grid-cols-5 gap-5">
+          <div class="md:col-span-3 min-w-0">
+            <h4 class="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-2">{{ $t('triggers.taskSection') }}</h4>
+            <div class="rounded-lg border border-gray-100 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-900/40 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 whitespace-pre-wrap" dir="auto">{{ sharedOpen.task_template || $t('triggers.noTask') }}</div>
+            <dl class="mt-4 space-y-2.5">
+              <div class="flex items-start gap-2">
+                <dt class="w-24 shrink-0 text-xs text-ink-muted">{{ $t('scheduledPrompt.agents') }}</dt>
+                <dd class="text-xs text-gray-700 dark:text-gray-300">{{ sharedOpen.data_sources.length ? sharedOpen.data_sources.map((d: any) => d.name).join(', ') : $t('triggers.noAgents') }}</dd>
+              </div>
+              <div class="flex items-start gap-2">
+                <dt class="w-24 shrink-0 text-xs text-ink-muted">{{ $t('triggers.filterSection2') }}</dt>
+                <dd class="text-xs text-gray-700 dark:text-gray-300">{{ sharedOpen.classify_enabled ? $t('triggers.filterOn') : $t('triggers.filterOff') }}</dd>
+              </div>
+              <div class="flex items-start gap-2">
+                <dt class="w-24 shrink-0 text-xs text-ink-muted">{{ $t('scheduledPrompt.model') }}</dt>
+                <dd class="text-xs text-gray-700 dark:text-gray-300">{{ $t('sharedTriggers.yourModel') }}</dd>
+              </div>
+            </dl>
+            <p class="mt-4 text-2xs text-ink-muted leading-relaxed">{{ $t('sharedTriggers.howItRuns') }}</p>
+          </div>
+          <aside class="md:col-span-2 min-w-0 md:border-s md:ps-5 border-gray-100 dark:border-gray-800">
+            <h4 class="text-2xs font-semibold uppercase tracking-wider text-ink-muted">{{ $t('sharedTriggers.yourRunsTitle') }}</h4>
+            <ul v-if="sharedRuns.length" class="mt-1.5 -mx-2">
+              <li v-for="run in sharedRuns" :key="run.report_id">
+                <NuxtLink :to="`/reports/${run.report_id}`" class="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-gray-50 dark:hover:bg-gray-800/60" @click="showShared = false">
+                  <AutomationsRunStatusDot :report-id="run.report_id" :status="run.status" />
+                  <span v-text-dir class="flex-1 min-w-0 truncate text-xs text-gray-700 dark:text-gray-300">{{ run.event_summary || run.title }}</span>
+                  <span class="shrink-0 text-2xs text-ink-muted">{{ formatRunDate(run.created_at) }}</span>
+                </NuxtLink>
+              </li>
+            </ul>
+            <p v-else class="mt-2 text-2xs text-ink-muted">{{ $t('scheduledPrompt.noRuns') }}</p>
+          </aside>
+        </div>
+      </UCard>
+    </UModal>
 
     <!-- Trigger setup modal.
          There is no create-vs-edit mode: opening "New trigger" provisions an
@@ -315,6 +445,14 @@
           </dl>
         </section>
 
+        <!-- ── Who else gets it, and handing it over (view only) ──────────── -->
+        <AutomationsTriggerOwnership
+          v-if="viewMode && current?.id"
+          :trigger="current"
+          class="mt-5 pt-4 border-t border-gray-100 dark:border-gray-800"
+          @sharing="(v: string) => onSharingChanged(v)"
+        />
+
         <!-- ── 2. What the agent should do ───────────────────────────────── -->
         <section v-if="!viewMode" class="mt-5 pt-4 border-t border-gray-100 dark:border-gray-800" data-testid="trigger-task-box">
           <h4 class="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-2">{{ $t('triggers.taskSection') }}</h4>
@@ -469,7 +607,93 @@ const statusFilters = computed(() => [
   { value: 'paused' as const, label: t('triggers.filterPaused') },
 ])
 
+// Source: my own triggers, or triggers shared with me.
+type SourceFilter = 'all' | 'mine' | 'shared'
+const route = useRoute()
+const router = useRouter()
+const sourceFilter = ref<SourceFilter>(route.query.filter === 'shared' ? 'shared' : 'all')
+const sourceFilters = computed(() => [
+  { value: 'all' as const, label: t('triggers.filterAll') },
+  { value: 'mine' as const, label: t('scheduled.sourceMine') },
+  { value: 'shared' as const, label: t('scheduled.sourceShared') },
+])
+const CHIP_ON = 'border-blue-200 bg-blue-50 text-blue-700 dark:bg-blue-950 dark:border-blue-900 dark:text-blue-300'
+const CHIP_OFF = 'border-gray-200 dark:border-gray-700 text-ink-muted hover:bg-gray-50 dark:hover:bg-gray-800'
+const sourceCounts = computed(() => ({
+  all: triggers.value.length + sharedTriggers.value.length,
+  mine: triggers.value.length,
+  shared: sharedTriggers.value.length,
+}))
+function setSource(value: SourceFilter) {
+  sourceFilter.value = value
+  const query: Record<string, any> = { ...route.query }
+  if (value === 'shared') query.filter = 'shared'
+  else delete query.filter
+  router.replace({ query })
+}
+
+const sharedTriggers = ref<any[]>([])
+const visibleShared = computed(() => {
+  if (sourceFilter.value === 'mine') return []
+  const q = searchTerm.value.trim().toLowerCase()
+  return sharedTriggers.value.filter((st: any) => {
+    const on = !!st.enrollment?.is_active
+    if (statusFilter.value === 'active' && !on) return false
+    if (statusFilter.value === 'paused' && on) return false
+    if (q && !`${st.name || ''} ${st.task_template || ''}`.toLowerCase().includes(q)) return false
+    return true
+  })
+})
+async function fetchShared() {
+  try {
+    const { data } = await useMyFetch('/shared-triggers')
+    sharedTriggers.value = ((data.value as any)?.triggers) || []
+  } catch { sharedTriggers.value = [] }
+}
+// Turning it on, off, or marking it seen: the server answers with the card.
+async function saveEnrollment(st: any, body: { is_active?: boolean; seen?: boolean }) {
+  togglingId.value = st.id
+  try {
+    const res = await useMyFetch(`/shared-triggers/${st.id}/enrollment`, { method: 'PUT', body })
+    if ((res as any).error?.value) throw (res as any).error.value
+    Object.assign(st, res.data.value)
+  } catch (e: any) {
+    toast.add({ title: t('common.error'), description: e?.data?.detail || t('triggers.saveFailed'), color: 'red' })
+  } finally { togglingId.value = null }
+}
+const REVISED_KEYS: Record<string, string> = {
+  name: 'sharedTasks.revisedTitle',
+  task_template: 'sharedTasks.revisedPrompt',
+  classifier_prompt: 'sharedTriggers.revisedFilter',
+  classify_enabled: 'sharedTriggers.revisedFilter',
+  agents: 'sharedTasks.revisedAgents',
+}
+function revisedLabel(st: any) {
+  const labels = (st.revised_fields || []).map((f: string) => REVISED_KEYS[f]).filter(Boolean).map((k: string) => t(k))
+  return [...new Set(labels)].join(', ')
+}
+const showShared = ref(false)
+const sharedOpen = ref<any | null>(null)
+const sharedRuns = ref<any[]>([])
+async function openShared(st: any) {
+  sharedOpen.value = st
+  sharedRuns.value = []
+  showShared.value = true
+  if (st.enrollment?.updated) saveEnrollment(st, { seen: true })
+  try {
+    const { data } = await useMyFetch(`/shared-triggers/${st.id}/runs`)
+    sharedRuns.value = ((data.value as any)?.runs) || []
+  } catch { sharedRuns.value = [] }
+}
+function onSharingChanged(visibility: string) {
+  if (!current.value) return
+  current.value.visibility = visibility
+  const row = triggers.value.find((x: any) => x.id === current.value.id)
+  if (row) row.visibility = visibility
+}
+
 const visibleTriggers = computed(() => {
+  if (sourceFilter.value === 'shared') return []
   const q = searchTerm.value.trim().toLowerCase()
   return triggers.value.filter((trig: any) => {
     if (statusFilter.value === 'active' && !trig.is_active) return false
@@ -842,7 +1066,7 @@ function copy(text: string, what: string = 'url') {
 
 onMounted(async () => {
   loadAgentFolderOptions().then(rows => { folderOptions.value = rows }).catch(() => {})
-  await Promise.all([fetchTriggers(), fetchModels()])
+  await Promise.all([fetchTriggers(), fetchModels(), fetchShared()])
 })
 </script>
 
