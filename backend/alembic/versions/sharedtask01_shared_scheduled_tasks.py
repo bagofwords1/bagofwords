@@ -1,7 +1,9 @@
 """shared scheduled tasks: an admin publishes, each person turns it on as themselves
 
-shared_scheduled_tasks holds the definition, scheduled_task_shares who it is
-shared with (one user or one group per row, like artifact_shares).
+shared_scheduled_tasks holds the definition, automation_shares who it is
+shared with (one user or one group per row, like artifact_shares). The share
+table is generic (automation_type + automation_id) so shared triggers can use
+it too.
 scheduled_prompts.template_id ties a person's own copy to its definition and
 scheduled_prompts.personal_time holds the person's own time of day.
 
@@ -48,34 +50,39 @@ def upgrade() -> None:
         op.create_index("ix_shared_scheduled_tasks_organization_id", "shared_scheduled_tasks",
                         ["organization_id"])
 
-    if "scheduled_task_shares" not in tables:
+    if "automation_shares" not in tables:
+        # Generic on purpose: shared triggers will use the same table.
         op.create_table(
-            "scheduled_task_shares",
+            "automation_shares",
             sa.Column("id", sa.String(36), nullable=False),
-            sa.Column("task_id", sa.String(36), nullable=False),
+            sa.Column("organization_id", sa.String(36), nullable=False),
+            sa.Column("automation_type", sa.String(32), nullable=False),
+            sa.Column("automation_id", sa.String(36), nullable=False),
             sa.Column("user_id", sa.String(36), nullable=True),
             sa.Column("group_id", sa.String(36), nullable=True),
             sa.Column("created_at", sa.DateTime(), nullable=True),
             sa.Column("updated_at", sa.DateTime(), nullable=True),
             sa.Column("deleted_at", sa.DateTime(), nullable=True),
-            sa.PrimaryKeyConstraint("id", name="pk_scheduled_task_shares"),
-            sa.ForeignKeyConstraint(["task_id"], ["shared_scheduled_tasks.id"], ondelete="CASCADE",
-                                    name="fk_scheduled_task_shares_task_id"),
+            sa.PrimaryKeyConstraint("id", name="pk_automation_shares"),
+            sa.ForeignKeyConstraint(["organization_id"], ["organizations.id"],
+                                    name="fk_automation_shares_organization_id"),
             sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE",
-                                    name="fk_scheduled_task_shares_user_id"),
+                                    name="fk_automation_shares_user_id"),
             sa.ForeignKeyConstraint(["group_id"], ["groups.id"], ondelete="CASCADE",
-                                    name="fk_scheduled_task_shares_group_id"),
-            sa.UniqueConstraint("task_id", "user_id", name="uq_scheduled_task_share_user"),
-            sa.UniqueConstraint("task_id", "group_id", name="uq_scheduled_task_share_group"),
+                                    name="fk_automation_shares_group_id"),
+            sa.UniqueConstraint("automation_type", "automation_id", "user_id", name="uq_automation_share_user"),
+            sa.UniqueConstraint("automation_type", "automation_id", "group_id", name="uq_automation_share_group"),
             sa.CheckConstraint(
                 "(user_id IS NOT NULL AND group_id IS NULL) OR (user_id IS NULL AND group_id IS NOT NULL)",
-                name="ck_scheduled_task_shares_one_principal",
+                name="ck_automation_shares_one_principal",
             ),
         )
-        op.create_index("ix_scheduled_task_shares_id", "scheduled_task_shares", ["id"], unique=True)
-        op.create_index("ix_scheduled_task_shares_task_id", "scheduled_task_shares", ["task_id"])
-        op.create_index("ix_scheduled_task_shares_user_id", "scheduled_task_shares", ["user_id"])
-        op.create_index("ix_scheduled_task_shares_group_id", "scheduled_task_shares", ["group_id"])
+        op.create_index("ix_automation_shares_id", "automation_shares", ["id"], unique=True)
+        op.create_index("ix_automation_shares_organization_id", "automation_shares", ["organization_id"])
+        op.create_index("ix_automation_shares_automation", "automation_shares",
+                        ["automation_type", "automation_id"])
+        op.create_index("ix_automation_shares_user_id", "automation_shares", ["user_id"])
+        op.create_index("ix_automation_shares_group_id", "automation_shares", ["group_id"])
 
     columns = {c["name"] for c in inspector.get_columns("scheduled_prompts")}
     with op.batch_alter_table("scheduled_prompts") as batch_op:
@@ -110,7 +117,7 @@ def downgrade() -> None:
             batch_op.drop_constraint("fk_scheduled_prompts_template_id", type_="foreignkey")
             batch_op.drop_column("template_id")
     tables = set(inspector.get_table_names())
-    if "scheduled_task_shares" in tables:
-        op.drop_table("scheduled_task_shares")
+    if "automation_shares" in tables:
+        op.drop_table("automation_shares")
     if "shared_scheduled_tasks" in tables:
         op.drop_table("shared_scheduled_tasks")

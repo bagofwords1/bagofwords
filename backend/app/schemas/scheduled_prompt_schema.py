@@ -67,6 +67,9 @@ class ScheduledPromptUpdate(BaseModel):
 class ScheduledPromptSchema(BaseModel):
     id: str
     report_id: str
+    # Whose task it is (it runs as them); the edit window offers sharing only
+    # on the caller's own tasks.
+    user_id: Optional[str] = None
     title: Optional[str] = None
     prompt: dict
     cron_schedule: str

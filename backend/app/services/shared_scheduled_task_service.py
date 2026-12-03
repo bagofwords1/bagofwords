@@ -18,15 +18,16 @@ from datetime import datetime
 from typing import Iterable, List, Optional
 
 from fastapi import HTTPException
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.group import Group
-from app.models.membership import Membership
 from app.models.organization import Organization
 from app.models.scheduled_prompt import ScheduledPrompt
-from app.models.shared_scheduled_task import ScheduledTaskShare, SharedScheduledTask
+from app.models.automation_share import AUTOMATION_SCHEDULED_TASK as SHARE_TYPE
+from app.models.shared_scheduled_task import SharedScheduledTask
 from app.models.user import User
+from app.services import automation_shares as shares
 
 logger = logging.getLogger(__name__)
 
@@ -94,9 +95,9 @@ async def is_full_admin(db: AsyncSession, user: User, organization_id: str) -> b
 
 
 async def _require_owner(db: AsyncSession, task: SharedScheduledTask, user: User) -> None:
-    """Edit, stop sharing, delete: the task's owner only — its publisher, or
-    the organization's admins once the publisher is gone. Another admin
-    turning it on must not be able to take it away from its publisher."""
+    """Edit, stop sharing, delete: the task's owner only (see is_owner).
+    Another admin turning it on must not be able to take it away from a
+    publisher who still manages it."""
     if not await is_owner(db, task, user):
         raise HTTPException(status_code=403, detail="Only the person who shared this task can change it")
 
@@ -106,69 +107,46 @@ async def _require_admin(db: AsyncSession, user: User, organization: Organizatio
         raise HTTPException(status_code=403, detail="Only an admin can manage shared scheduled tasks")
 
 
-def _user_groups(user_id, organization_id):
-    from app.services.report_service import ReportService
-    return ReportService._user_group_ids_subquery(user_id, organization_id)
+async def _publisher_manages(db: AsyncSession, task: SharedScheduledTask) -> bool:
+    """Does the task's publisher still manage it: a live member of its
+    organization with full admin there. Sharing is an admin's act, so a
+    publisher who left or lost that role hands the task to the admins."""
+    if not task.created_by:
+        return False
+    publisher = await db.get(User, str(task.created_by))
+    return publisher is not None and await is_full_admin(db, publisher, str(task.organization_id))
 
 
-def _shared_with_clause(user: User, organization_id: str):
-    """Rows of shared_scheduled_tasks this user may turn on (membership is
-    checked separately)."""
-    granted = select(ScheduledTaskShare.task_id).where(
-        ScheduledTaskShare.deleted_at.is_(None),
-        or_(ScheduledTaskShare.user_id == str(user.id),
-            ScheduledTaskShare.group_id.in_(_user_groups(user.id, organization_id))),
-    )
-    return or_(SharedScheduledTask.visibility == "internal", SharedScheduledTask.id.in_(granted))
-
-
-def _live_member_ids(organization_id: str):
-    from app.models.membership import Membership
-    return select(Membership.user_id).where(
-        Membership.organization_id == str(organization_id),
-        Membership.user_id.isnot(None),
-        Membership.deleted_at.is_(None),
-    )
-
-
-def _owned_clause(user: User, organization_id: str, admin: bool):
-    """Tasks that are `user`'s own, the way a dashboard is its owner's: the
-    ones they published. A task whose publisher left the organization belongs
-    to its admins, so it never ends up owned by nobody."""
-    mine = SharedScheduledTask.created_by == str(user.id)
-    if not admin:
-        return mine
-    orphaned = or_(SharedScheduledTask.created_by.is_(None),
-                   SharedScheduledTask.created_by.notin_(_live_member_ids(organization_id)))
-    return or_(mine, orphaned)
+def _is_publisher(task: SharedScheduledTask, user: User) -> bool:
+    return bool(task.created_by) and str(task.created_by) == str(user.id)
 
 
 async def is_owner(db: AsyncSession, task: SharedScheduledTask, user: User) -> bool:
+    """Who manages the task (edit, stop sharing, delete), the way a dashboard
+    is its owner's: its publisher while they are a full admin; once they are
+    not (they left, or were moved to another role), every full admin, so the
+    task never ends up managed by nobody."""
     if task is None or user is None:
         return False
-    if task.created_by and str(task.created_by) == str(user.id):
-        return True
     if not await is_full_admin(db, user, str(task.organization_id)):
         return False
-    found = (await db.execute(
-        select(SharedScheduledTask.id).where(
-            SharedScheduledTask.id == task.id,
-            _owned_clause(user, str(task.organization_id), admin=True),
-        )
-    )).scalar_one_or_none()
-    return found is not None
+    if _is_publisher(task, user):
+        return True
+    return not await _publisher_manages(db, task)
 
 
 async def can_use(db: AsyncSession, task: SharedScheduledTask, user: User) -> bool:
     """May `user` run this task as themselves right now: a live member of its
-    organization, and its owner or someone it is shared with (or everyone)."""
+    organization, and its publisher, its owner, or someone it is shared with
+    (or everyone). A publisher who is no longer an admin keeps running their
+    own task; they just no longer manage it."""
     from app.core.permission_resolver import principal_can_act_in_org
 
     if task is None or task.deleted_at is not None or user is None:
         return False
     if not await principal_can_act_in_org(db, user, str(task.organization_id)):
         return False
-    if await is_owner(db, task, user):
+    if _is_publisher(task, user) or await is_owner(db, task, user):
         return True
     if task.visibility == "internal":
         return True
@@ -176,7 +154,8 @@ async def can_use(db: AsyncSession, task: SharedScheduledTask, user: User) -> bo
         return False  # a value this code does not know opens to no one
     found = (await db.execute(
         select(SharedScheduledTask.id).where(
-            SharedScheduledTask.id == task.id, _shared_with_clause(user, str(task.organization_id)),
+            SharedScheduledTask.id == task.id,
+            SharedScheduledTask.id.in_(shares.granted_ids(SHARE_TYPE, user.id, str(task.organization_id))),
         ).limit(1)
     )).scalar_one_or_none()
     return found is not None
@@ -234,37 +213,20 @@ class SharedScheduledTaskService:
                 raise HTTPException(status_code=400, detail="Unknown groups")
         return user_ids, group_ids
 
-    async def _set_shares(self, db, task: SharedScheduledTask, user_ids, group_ids) -> set:
-        """Replace the task's shares; return the user ids of new principals
-        (groups expanded) so they can be told about it."""
-        from app.models.group_membership import GroupMembership
+    async def _set_shares(self, db, task: SharedScheduledTask, user_ids, group_ids) -> None:
+        await shares.replace(db, SHARE_TYPE, str(task.id), str(task.organization_id), user_ids, group_ids)
 
-        existing = list((await db.execute(
-            select(ScheduledTaskShare).where(ScheduledTaskShare.task_id == task.id)
-        )).scalars().all())
-        old_users = {str(s.user_id) for s in existing if s.user_id}
-        old_groups = {str(s.group_id) for s in existing if s.group_id}
-        for s in existing:
-            await db.delete(s)
-        await db.flush()
-        for uid in user_ids:
-            db.add(ScheduledTaskShare(task_id=task.id, user_id=uid))
-        for gid in group_ids:
-            db.add(ScheduledTaskShare(task_id=task.id, group_id=gid))
+    async def _reached(self, db, task: SharedScheduledTask) -> set:
+        """Live members the task is open to as it stands (visibility and shares)."""
+        return await shares.reached_user_ids(db, SHARE_TYPE, str(task.id), str(task.organization_id),
+                                             task.visibility)
 
-        notify = set(user_ids) - old_users
-        new_groups = set(group_ids) - old_groups
-        if new_groups:
-            notify.update(str(u) for u in (await db.execute(
-                select(GroupMembership.user_id).where(
-                    GroupMembership.group_id.in_(new_groups), GroupMembership.user_id.isnot(None),
-                    GroupMembership.deleted_at.is_(None),
-                )
-            )).scalars().all())
-        return notify
-
-    async def _org_member_ids(self, db, organization_id: str) -> set:
-        return {str(u) for u in (await db.execute(_live_member_ids(organization_id))).scalars().all()}
+    async def _enrolled_user_ids(self, db, task: SharedScheduledTask) -> set:
+        return {str(u) for u in (await db.execute(
+            select(ScheduledPrompt.user_id).where(
+                ScheduledPrompt.template_id == str(task.id), ScheduledPrompt.deleted_at.is_(None),
+            )
+        )).scalars().all()}
 
     async def _notify_shared(self, db, task: SharedScheduledTask, actor: User, user_ids: Iterable[str]) -> None:
         user_ids = [u for u in set(user_ids) if u and u != str(actor.id)]
@@ -309,9 +271,8 @@ class SharedScheduledTaskService:
         db.add(task)
         await db.flush()
         user_ids, group_ids = await self._validate_principals(db, organization, data.user_ids, data.group_ids)
-        notify = await self._set_shares(db, task, user_ids, group_ids)
-        if task.visibility == "internal":
-            notify = await self._org_member_ids(db, str(organization.id))
+        await self._set_shares(db, task, user_ids, group_ids)
+        notify = await self._reached(db, task)
         await db.commit()
         await db.refresh(task)
         await self._notify_shared(db, task, user, notify)
@@ -373,7 +334,11 @@ class SharedScheduledTaskService:
         await _require_admin(db, user, organization)
         task = await self._get(db, task_id, organization)
         await _require_owner(db, task, user)
-        was_internal = task.visibility == "internal"
+        # Who it reached before this edit (and who already has a copy): only
+        # the people it newly reaches are told, so widening it to the whole
+        # organization or adding a group never re-notifies anyone.
+        reached_before = await self._reached(db, task)
+        enrolled = await self._enrolled_user_ids(db, task)
         if data.title is not None:
             title = data.title.strip()
             if not title:
@@ -393,7 +358,6 @@ class SharedScheduledTaskService:
             if data.visibility not in VISIBILITIES:
                 raise HTTPException(status_code=400, detail="visibility must be 'shared' or 'internal'")
             task.visibility = data.visibility
-        notify: set = set()
         if data.user_ids is not None or data.group_ids is not None:
             current_users = [str(s.user_id) for s in task.shares if s.user_id]
             current_groups = [str(s.group_id) for s in task.shares if s.group_id]
@@ -402,10 +366,8 @@ class SharedScheduledTaskService:
                 data.user_ids if data.user_ids is not None else current_users,
                 data.group_ids if data.group_ids is not None else current_groups,
             )
-            notify = await self._set_shares(db, task, user_ids, group_ids)
-        if task.visibility == "internal" and not was_internal:
-            # Now open to the whole organization: tell everyone it newly reaches.
-            notify = await self._org_member_ids(db, str(organization.id))
+            await self._set_shares(db, task, user_ids, group_ids)
+        notify = await self._reached(db, task) - reached_before - enrolled
         await db.commit()
         await db.refresh(task)
         await self.sync_enrollments(db, task)
@@ -490,7 +452,7 @@ class SharedScheduledTaskService:
         # Who may keep a copy, in one query (members it is shared with, or
         # everyone for 'internal'). Anyone outside it gets the full check,
         # which also covers the task's owner and admins of an orphaned task.
-        allowed = await self._allowed_user_ids(db, task) if task.deleted_at is None and rows else set()
+        allowed = await self._reached(db, task) if task.deleted_at is None and rows else set()
 
         async def may_keep(sp) -> bool:
             if task.deleted_at is not None:
@@ -512,33 +474,6 @@ class SharedScheduledTaskService:
             sps._remove_job(sp.id)
             if sp.is_active:
                 sps._register_job(sp)
-
-    async def _allowed_user_ids(self, db: AsyncSession, task: SharedScheduledTask) -> set:
-        """Live members of the task's organization it is shared with."""
-        from app.models.group_membership import GroupMembership
-
-        members = select(Membership.user_id).where(
-            Membership.organization_id == str(task.organization_id),
-            Membership.user_id.isnot(None), Membership.deleted_at.is_(None),
-        )
-        if task.visibility == "internal":
-            return {str(u) for u in (await db.execute(members)).scalars().all()}
-        if task.visibility != "shared":
-            return set()
-        direct = select(ScheduledTaskShare.user_id).where(
-            ScheduledTaskShare.task_id == task.id, ScheduledTaskShare.deleted_at.is_(None),
-            ScheduledTaskShare.user_id.isnot(None),
-        )
-        via_groups = select(GroupMembership.user_id).join(Group, Group.id == GroupMembership.group_id).where(
-            GroupMembership.group_id.in_(select(ScheduledTaskShare.group_id).where(
-                ScheduledTaskShare.task_id == task.id, ScheduledTaskShare.deleted_at.is_(None),
-                ScheduledTaskShare.group_id.isnot(None))),
-            GroupMembership.user_id.isnot(None), GroupMembership.deleted_at.is_(None),
-            Group.deleted_at.is_(None), Group.organization_id == str(task.organization_id),
-        )
-        shared = {str(u) for u in (await db.execute(direct.union(via_groups))).scalars().all()}
-        live = {str(u) for u in (await db.execute(members.where(Membership.user_id.in_(shared)))).scalars().all()} if shared else set()
-        return live
 
     @staticmethod
     def _copy_definition(task: SharedScheduledTask, sp: ScheduledPrompt) -> None:
@@ -564,31 +499,49 @@ class SharedScheduledTaskService:
                             view: str = "shared_with_me") -> List[dict]:
         """Shared tasks split the way dashboards are.
 
-        ``mine``: the tasks this person published (an admin also gets those
-        whose publisher left), managed by them and listed with their own
-        scheduled tasks. ``shared_with_me``: tasks someone else shared with
-        them, to turn on for themselves. Each comes with the caller's own
-        on/off state and time.
+        ``mine``: the tasks this person manages (is_owner): the ones they
+        published, and for an admin also those whose publisher left or is no
+        longer an admin. Listed with their own scheduled tasks. ``shared_with_me``:
+        tasks shared with them that they do not manage, to turn on for
+        themselves (a publisher who lost the admin role finds their own task
+        here). Each comes with the caller's own on/off state and time.
         """
         from app.core.permission_resolver import principal_can_act_in_org
 
         if not await principal_can_act_in_org(db, user, str(organization.id)):
             return []
+        uid = str(user.id)
+        all_tasks = list((await db.execute(
+            select(SharedScheduledTask).where(
+                SharedScheduledTask.organization_id == str(organization.id),
+                SharedScheduledTask.deleted_at.is_(None),
+            ).order_by(SharedScheduledTask.created_at.desc())
+        )).scalars().all())
+        if not all_tasks:
+            return []
         admin = await is_full_admin(db, user, str(organization.id))
-        owned = _owned_clause(user, str(organization.id), admin)
-        query = select(SharedScheduledTask).where(
-            SharedScheduledTask.organization_id == str(organization.id),
-            SharedScheduledTask.deleted_at.is_(None),
-        )
+        # Whether each publisher still manages their tasks, once per publisher.
+        manages: dict = {}
+        owned = set()
+        if admin:
+            for t in all_tasks:
+                if t.created_by and str(t.created_by) == uid:
+                    owned.add(t.id)
+                    continue
+                key = str(t.created_by or "")
+                if key not in manages:
+                    manages[key] = await _publisher_manages(db, t)
+                if not manages[key]:
+                    owned.add(t.id)
         if view == "mine":
-            query = query.where(owned)
+            tasks = [t for t in all_tasks if t.id in owned]
         else:
-            # Not mine. Spelled out for non-admins so a task whose publisher
-            # row is gone (created_by NULL) still shows (NOT NULL is NULL).
-            not_mine = ~owned if admin else or_(SharedScheduledTask.created_by.is_(None),
-                                                SharedScheduledTask.created_by != str(user.id))
-            query = query.where(_shared_with_clause(user, str(organization.id)), not_mine)
-        tasks = list((await db.execute(query.order_by(SharedScheduledTask.created_at.desc()))).scalars().all())
+            granted = set((await db.execute(
+                shares.granted_ids(SHARE_TYPE, uid, str(organization.id)))).scalars().all())
+            tasks = [t for t in all_tasks if t.id not in owned and (
+                t.visibility == "internal"
+                or (t.visibility == "shared" and str(t.id) in {str(g) for g in granted})
+                or (t.created_by and str(t.created_by) == uid))]
         if not tasks:
             return []
         ids = [t.id for t in tasks]

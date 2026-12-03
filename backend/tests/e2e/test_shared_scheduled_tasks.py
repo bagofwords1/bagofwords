@@ -762,3 +762,107 @@ def test_losing_the_copy_race_leaves_no_orphan_report(test_client, create_user, 
     assert after == before
     again = _enroll(test_client, ctx["member_token"], ctx["org_id"], task["id"], is_active=True).json()["enrollment"]
     assert again["scheduled_prompt_id"] == first["scheduled_prompt_id"]
+
+
+def _share_notes(test_client, token, org_id):
+    items = test_client.get("/api/notifications", params={"source": "share"},
+                            headers=_headers(token, org_id)).json()["items"]
+    return [n for n in items if n["type"] == "share_scheduled_task"]
+
+
+@pytest.mark.e2e
+def test_widening_tells_only_the_people_it_newly_reaches(test_client, create_user, login_user, whoami):
+    """Opening a task to the whole organization notifies the people it did not
+    reach yet, not those it was already shared with."""
+    ctx = _org_with_member(test_client, create_user, login_user, whoami)
+    other_token, _ = _invite(test_client, create_user, login_user, whoami, ctx)
+    task = _publish(test_client, ctx)   # shared with the member only
+    assert len(_share_notes(test_client, ctx["member_token"], ctx["org_id"])) == 1
+    assert _share_notes(test_client, other_token, ctx["org_id"]) == []
+
+    resp = test_client.put(f"/api/shared-scheduled-tasks/{task['id']}", json={"visibility": "internal"},
+                           headers=_headers(ctx["admin_token"], ctx["org_id"]))
+    assert resp.status_code == 200, resp.json()
+    assert len(_share_notes(test_client, ctx["member_token"], ctx["org_id"])) == 1
+    assert len(_share_notes(test_client, other_token, ctx["org_id"])) == 1
+
+
+def _membership_id(test_client, ctx, user_id):
+    members = test_client.get(f"/api/organizations/{ctx['org_id']}/members",
+                              headers=_headers(ctx["admin_token"], ctx["org_id"])).json()
+    return next(m["id"] for m in members if str(m.get("user_id")) == str(user_id))
+
+
+@pytest.mark.e2e
+def test_publisher_who_is_no_longer_an_admin_hands_the_task_to_the_admins(
+        monkeypatch, test_client, create_user, login_user, whoami):
+    """Sharing is an admin's act: once its publisher loses the admin role the
+    task is managed by the organization's admins (it never ends up managed by
+    nobody), while the publisher keeps running their own copy."""
+    ctx = _org_with_member(test_client, create_user, login_user, whoami)
+    pub_token, pub_id = _invite_admin(test_client, create_user, login_user, whoami, ctx)
+    pub = _headers(pub_token, ctx["org_id"])
+    admin = _headers(ctx["admin_token"], ctx["org_id"])
+    resp = test_client.post("/api/shared-scheduled-tasks", headers=pub, json={
+        "title": "Weekly churn", "prompt": {"content": "Summarize churn"},
+        "cron_schedule": "0 9 * * 1", "visibility": "shared", "user_ids": [ctx["member_id"]],
+    })
+    assert resp.status_code == 200, resp.json()
+    task = resp.json()
+    pub_copy = _enroll(test_client, pub_token, ctx["org_id"], task["id"],
+                       is_active=True).json()["enrollment"]["scheduled_prompt_id"]
+    # While the publisher is an admin the task is theirs alone.
+    assert test_client.put(f"/api/shared-scheduled-tasks/{task['id']}", json={"title": "x"},
+                           headers=admin).status_code == 403
+
+    demoted = test_client.put(f"/api/organizations/{ctx['org_id']}/members/{_membership_id(test_client, ctx, pub_id)}",
+                              json={"role": "member"}, headers=admin)
+    assert demoted.status_code == 200, demoted.json()
+
+    # The admins manage it now: listed as theirs, and they can edit and delete it.
+    assert _list_view(test_client, ctx["admin_token"], ctx["org_id"], "mine")[task["id"]]["can_manage"] is True
+    assert test_client.put(f"/api/shared-scheduled-tasks/{task['id']}", json={"title": "Weekly churn v2"},
+                           headers=admin).status_code == 200
+    # The former publisher no longer manages it, still sees it, and keeps running it.
+    assert test_client.put(f"/api/shared-scheduled-tasks/{task['id']}", json={"title": "y"},
+                           headers=pub).status_code == 403
+    seen = _list_view(test_client, pub_token, ctx["org_id"], "shared_with_me")[task["id"]]
+    assert seen["can_manage"] is False and seen["enrollment"]["is_active"] is True
+    calls = []
+    _stub_agent_run(monkeypatch, calls)
+    _run(pub_copy)
+    assert [c["user_id"] for c in calls] == [pub_id]
+    assert _personal_row(pub_copy).deleted_at is None
+
+    assert test_client.delete(f"/api/shared-scheduled-tasks/{task['id']}", headers=admin).status_code == 204
+    assert _personal_row(pub_copy).deleted_at is not None
+
+
+@pytest.mark.e2e
+def test_agents_out_of_reach_skip_the_run_and_stay_on_the_copy(
+        monkeypatch, test_client, create_user, login_user, whoami, create_data_source, dynamic_sqlite_db):
+    """A shared task's agents the person cannot use are left out of their run;
+    with none left the run is skipped and they are told, rather than running
+    on no agents. The copy keeps the agents for when access comes back."""
+    ctx = _org_with_member(test_client, create_user, login_user, whoami)
+    # Not public: the admin can use it, the member cannot.
+    ds = create_data_source(name="Finance", type="sqlite", config={"database": dynamic_sqlite_db},
+                            credentials={}, user_token=ctx["admin_token"], org_id=ctx["org_id"])
+    task = _publish(test_client, ctx, data_source_ids=[ds["id"]])
+    member_copy = _enroll(test_client, ctx["member_token"], ctx["org_id"], task["id"],
+                          is_active=True).json()["enrollment"]["scheduled_prompt_id"]
+    admin_copy = _enroll(test_client, ctx["admin_token"], ctx["org_id"], task["id"],
+                         is_active=True).json()["enrollment"]["scheduled_prompt_id"]
+    calls = []
+    _stub_agent_run(monkeypatch, calls)
+
+    _run(member_copy)
+    assert calls == []
+    assert _personal_row(member_copy).data_source_ids == [ds["id"]]
+    notes = test_client.get("/api/notifications",
+                            headers=_headers(ctx["member_token"], ctx["org_id"])).json()["items"]
+    assert any(n["type"] == "automation_failed" for n in notes)
+
+    # Someone who can use the agent runs on it.
+    _run(admin_copy)
+    assert [c["user_id"] for c in calls] == [ctx["admin_id"]]

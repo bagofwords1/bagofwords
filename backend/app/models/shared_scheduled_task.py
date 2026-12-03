@@ -1,6 +1,7 @@
-from sqlalchemy import CheckConstraint, Column, ForeignKey, JSON, String, UniqueConstraint
+from sqlalchemy import Column, ForeignKey, JSON, String
 from sqlalchemy.orm import relationship
 
+from app.models.automation_share import AutomationShare  # noqa: F401 (registers the shares relationship target)
 from app.models.base import BaseSchema
 
 
@@ -17,8 +18,8 @@ class SharedScheduledTask(BaseSchema):
     __tablename__ = "shared_scheduled_tasks"
 
     organization_id = Column(String(36), ForeignKey("organizations.id"), nullable=False, index=True)
-    # Who published it. Informational only: the definition outlives its
-    # author, and any full admin of the organization may manage it.
+    # Who published it. They manage it while they are a full admin of the
+    # organization; once they leave or lose that role, its admins do.
     created_by = Column(String(36), ForeignKey("users.id"), nullable=True)
     title = Column(String, nullable=False)
     prompt = Column(JSON, nullable=False)  # PromptSchema-compatible JSON
@@ -29,27 +30,14 @@ class SharedScheduledTask(BaseSchema):
     data_source_ids = Column(JSON, nullable=True, default=None)
     agent_folder_ids = Column(JSON, nullable=True, default=None)
     # Who may turn it on, as on a dashboard: 'shared' = the people and groups
-    # in scheduled_task_shares, 'internal' = everyone in the organization.
+    # in automation_shares, 'internal' = everyone in the organization.
     visibility = Column(String(20), nullable=False, default="shared", server_default="shared")
 
-    shares = relationship("ScheduledTaskShare", lazy="selectin", cascade="all, delete-orphan",
-                          primaryjoin="and_(ScheduledTaskShare.task_id == SharedScheduledTask.id, "
-                                      "ScheduledTaskShare.deleted_at.is_(None))")
-
-
-class ScheduledTaskShare(BaseSchema):
-    """One person or one group a shared scheduled task is shared with."""
-    __tablename__ = "scheduled_task_shares"
-    __table_args__ = (
-        UniqueConstraint("task_id", "user_id", name="uq_scheduled_task_share_user"),
-        UniqueConstraint("task_id", "group_id", name="uq_scheduled_task_share_group"),
-        CheckConstraint(
-            "(user_id IS NOT NULL AND group_id IS NULL) OR (user_id IS NULL AND group_id IS NOT NULL)",
-            name="ck_scheduled_task_shares_one_principal",
-        ),
+    # Who it is shared with: automation_shares rows of type 'scheduled_task'.
+    # Read-only here; app/services/automation_shares.py writes them.
+    shares = relationship(
+        "AutomationShare", lazy="selectin", viewonly=True,
+        primaryjoin="and_(foreign(AutomationShare.automation_id) == SharedScheduledTask.id, "
+                    "AutomationShare.automation_type == 'scheduled_task', "
+                    "AutomationShare.deleted_at.is_(None))",
     )
-
-    task_id = Column(String(36), ForeignKey("shared_scheduled_tasks.id", ondelete="CASCADE"),
-                     nullable=False, index=True)
-    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
-    group_id = Column(String(36), ForeignKey("groups.id", ondelete="CASCADE"), nullable=True, index=True)

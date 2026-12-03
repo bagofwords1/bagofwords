@@ -211,14 +211,6 @@
               </div>
               <div class="flex items-center gap-2">
                 <span class="text-2xs text-ink-muted">{{ getCronLabel(task.cron_schedule, task.run_once_at) }}</span>
-                <span
-                    v-if="task.template_id"
-                    class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/40 text-2xs text-blue-600 dark:text-blue-300"
-                    :data-testid="`task-shared-badge-${task.id}`"
-                >
-                    <UIcon name="heroicons-user-group" class="w-3 h-3" />
-                    {{ $t('sharedTasks.badge') }}
-                </span>
                 <!-- A schedule whose last run died reads as healthy here unless
                      the row says otherwise — the same blind spot the failure
                      alert closes for the inbox. -->
@@ -464,10 +456,9 @@ function setSharedTime(task: any, value: string | null) {
 }
 
 const published = computed(() => sourceFilter.value === 'shared' ? [] : publishedAll.value.filter(matchesFilters))
-// My copy of a shared task is shown through the task's own card above.
-const templateIds = computed(() => new Set([...publishedAll.value, ...sharedWithMeAll.value].map((task: any) => task.id)))
-const visibleTasks = computed(() => sourceFilter.value === 'shared' ? []
-  : tasks.value.filter((task: any) => !task.template_id || !templateIds.value.has(task.template_id)))
+// Copies of shared tasks never reach this list (fetchTasks asks the server to
+// leave them out): each is shown through its shared task's own card above.
+const visibleTasks = computed(() => sourceFilter.value === 'shared' ? [] : tasks.value)
 // Chip styling shared with the dashboards list.
 const CHIP_ON = 'border-blue-200 bg-blue-50 text-blue-700 dark:bg-blue-950 dark:border-blue-900 dark:text-blue-300'
 const CHIP_OFF = 'border-gray-200 dark:border-gray-700 text-ink-muted hover:bg-gray-50 dark:hover:bg-gray-800'
@@ -543,12 +534,6 @@ async function deletePublished(task: any) {
 }
 
 const openTask = (task: any) => {
-  // A copy of a shared task whose card is gone (no longer shared with me):
-  // its prompt and schedule are the admin's, so open its runs instead.
-  if (task.template_id) {
-    router.push(`/reports/${task.report_id}`)
-    return
-  }
   editingSharedDef.value = null
   editingTask.value = task
   modalReportId.value = task.report_id

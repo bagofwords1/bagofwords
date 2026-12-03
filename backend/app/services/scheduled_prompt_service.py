@@ -246,7 +246,7 @@ class ScheduledPromptService:
             if set(data.model_fields_set) - {"is_active"}:
                 raise HTTPException(
                     status_code=400,
-                    detail="This task is shared by an admin. You can turn it on or off, or change its time, from Shared tasks.",
+                    detail="This task is shared by an admin. You can turn it on or off here, or set your own time under Automations → Scheduled → Shared with me.",
                 )
             if data.is_active:
                 from app.models.shared_scheduled_task import SharedScheduledTask
@@ -611,15 +611,16 @@ class ScheduledPromptService:
 
             # Someone's own copy of a shared task runs only while the task
             # still exists and is still shared with them.
-            run_folders = None
+            run_folders = run_agents = None
             if sp.template_id is not None:
-                may_run, run_folders = await self._shared_copy_may_run(db, sp, user, organization)
+                may_run, run_folders, run_agents = await self._shared_copy_may_run(db, sp, user, organization)
                 if not may_run:
                     return
-                if sp.agent_folder_ids and not run_folders and not sp.data_source_ids:
-                    # The task's agents are all in folders this person cannot
-                    # see right now. Running anyway would mean "every agent I
-                    # can reach" — more than was shared — so skip and say so.
+                if (sp.agent_folder_ids or sp.data_source_ids) and not run_folders and not run_agents:
+                    # The task's agents and folders are all out of this
+                    # person's reach right now. Running anyway would mean
+                    # either no agents at all or "every agent I can reach" —
+                    # neither is what was shared — so skip and say so.
                     from app.services.automation_alerts import RunOutcome, notify_owner_of_failure
                     await notify_owner_of_failure(
                         db, kind="task", automation_id=str(sp.id),
@@ -642,7 +643,8 @@ class ScheduledPromptService:
             if sp.spawn_new_report:
                 try:
                     target_report = await self._spawn_run_report(db, sp, report, user, organization,
-                                                                 folders_override=run_folders)
+                                                                 folders_override=run_folders,
+                                                                 agents_override=run_agents)
                 except Exception as e:
                     logger.error(f"Scheduled prompt {sp.id}: spawning run report failed: {e}")
                     return
@@ -750,9 +752,10 @@ class ScheduledPromptService:
         """For a personal copy of a shared task: remove it (and say no) when
         the task was deleted or is no longer shared with its person.
 
-        Returns (may_run, folders): the copy's folders this person can see right
-        now, for this run only. The copy itself keeps the full list, so a folder
-        that is hidden for a moment comes back on the next run."""
+        Returns (may_run, folders, agents): the copy's folders and agents this
+        person can use right now, for this run only, or (True, None, None)
+        when the task names neither. The copy itself keeps the full lists, so
+        an agent or folder out of reach for a moment comes back on the next run."""
         from app.models.shared_scheduled_task import SharedScheduledTask
         from app.services.shared_scheduled_task_service import can_use
 
@@ -766,21 +769,28 @@ class ScheduledPromptService:
             sp.deleted_at = datetime.utcnow()
             await db.commit()
             self._remove_job(sp.id)
-            return False, None
-        if not sp.agent_folder_ids:
-            return True, None
-        from app.services.folder_service import visible_branch
-        kept = []
-        for fid in sp.agent_folder_ids:
-            try:
-                await visible_branch(db, organization.id, user.id, fid)
-                kept.append(fid)
-            except HTTPException:
-                continue
-        return True, kept
+            return False, None, None
+        if not sp.agent_folder_ids and not sp.data_source_ids:
+            return True, None, None
+        folders = []
+        if sp.agent_folder_ids:
+            from app.services.folder_service import visible_branch
+            for fid in sp.agent_folder_ids:
+                try:
+                    await visible_branch(db, organization.id, user.id, fid)
+                    folders.append(fid)
+                except HTTPException:
+                    continue
+        agents = []
+        if sp.data_source_ids:
+            from app.ai.tools.implementations.agent_focus_common import accessible_agents
+            usable = {str(a.id) for a in await accessible_agents(db, organization, user)}
+            agents = [str(i) for i in sp.data_source_ids if str(i) in usable]
+        return True, folders, agents
 
     async def _spawn_run_report(self, db: AsyncSession, sp: ScheduledPrompt, host_report: Report, user: User,
-                                organization: Organization, folders_override: Optional[list] = None) -> Report:
+                                organization: Organization, folders_override: Optional[list] = None,
+                                agents_override: Optional[list] = None) -> Report:
         """Report-per-run routing: create a fresh, dated report for this run.
 
         Copies the host report's data source attachments (create_report
@@ -790,14 +800,13 @@ class ScheduledPromptService:
         from app.services.report_service import ReportService
         from app.schemas.report_schema import ReportCreate
 
-        if folders_override is not None:
-            # A shared task's copy: the folders its person can see for this
-            # run, as they are (never the host report's, which may hold the
-            # ones now hidden). The run is skipped before this when the task
-            # would be left with nothing.
-            folders = list(folders_override)
-            ds_ids = ([str(i) for i in (sp.data_source_ids or [])] if sp.data_source_ids or sp.agent_folder_ids
-                      else [str(ds.id) for ds in (host_report.data_sources or [])])
+        if folders_override is not None or agents_override is not None:
+            # A shared task's copy: the folders and agents its person can use
+            # for this run, as they are (never the host report's, which may
+            # hold the ones now out of reach). The run is skipped before this
+            # when the task would be left with nothing.
+            folders = list(folders_override or [])
+            ds_ids = [str(i) for i in (agents_override or [])]
         else:
             ds_ids = (
                 [str(i) for i in (sp.data_source_ids or [])] if sp.data_source_ids or sp.agent_folder_ids

@@ -278,7 +278,7 @@
             </div>
 
             <!-- Sharing (admins): who else can turn this task on for themselves -->
-            <div v-if="isAdmin" class="border-t border-gray-100 dark:border-gray-800 pt-3 mt-3" data-testid="task-sharing">
+            <div v-if="isAdmin && ownsTask" class="border-t border-gray-100 dark:border-gray-800 pt-3 mt-3" data-testid="task-sharing">
                 <div class="text-xs text-gray-500 dark:text-gray-400 mb-1.5">{{ $t('sharedTasks.fieldAudience') }}</div>
                 <div class="flex gap-0.5 p-0.5 bg-gray-100 dark:bg-gray-800 rounded w-fit">
                     <button
@@ -1137,9 +1137,13 @@ const isForeignCopy = computed(() => isCopy.value && !sharedDef.value)
 const shareMode = ref<ShareMode>(shareModeFor(props.sharedTask))
 const shareUserIds = ref<string[]>([...(props.sharedTask?.user_ids || [])])
 const shareGroupIds = ref<string[]>([...(props.sharedTask?.group_ids || [])])
-const isShared = computed(() => isAdmin.value && !isForeignCopy.value && shareMode.value !== 'private')
 // Saved as shared already (this task is my copy of a shared task I manage).
 const wasShared = computed(() => !!sharedDef.value && isCopy.value)
+// Only my own task can be shared: an admin editing someone else's task (from
+// that person's report) gets no sharing section, as the server refuses it.
+const ownsTask = computed(() => !isEditing.value || wasShared.value
+    || String(props.scheduledPrompt?.user_id || '') === String((currentUser.value as any)?.id || ''))
+const isShared = computed(() => isAdmin.value && ownsTask.value && !isForeignCopy.value && shareMode.value !== 'private')
 
 async function resolveSharedDef() {
     fetchedShared.value = null
