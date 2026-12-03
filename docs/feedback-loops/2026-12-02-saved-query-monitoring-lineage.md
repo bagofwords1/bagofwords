@@ -175,4 +175,30 @@ Re-run of Loop A with the fix: **15 passed**.
 
 ## What this proves / regression notes
 
-LOOP_REGRESSION
+- **Loop A** proves each issue is a real defect on main (15 failing tests, one
+  per issue plus backward compatibility and the data migrations) and that the
+  fix resolves it (15 passing).
+- **Loop B** proves it as the people affected see it, in a real browser, on a
+  database written by the old code: main 2/9 → fix 10/10. The negative
+  controls (another branch's reader opening the folder conversation or the
+  saved query) pass on both: nothing became visible to someone who could not
+  already reach it.
+- **Targeted e2e** (14 files exercising entities, the BOW source, dashboard
+  publish/release/copies, the visibility golden files, agent folders, MCP and
+  describe entity, list facets): 168 passed, 1 skipped, 0 failed.
+- **Wide e2e** (first run on the fix): 5 failures caused by the first cut were
+  found and fixed — an author could *continue* a folder conversation after
+  losing the folder (the exemption is now read-only), a full admin skipped the
+  organization's withhold/verification gates (they now run first for
+  everyone), and three dashboard tests relied on a stamp-on-save behavior that
+  this fix removes by design (rewritten to the same invariant with a query
+  that really reads monitoring data). One browser-publish failure and 28
+  fixture errors (`llm_providers.extra_secrets` missing in the test database)
+  are identical on main.
+- **Unit**: no test fails on the fix that passes on main (641 vs 642 failures,
+  13 vs 13 errors, all environmental in this sandbox: no ODBC driver, no JSX
+  validator).
+
+Not proven here: a live LLM agent turn (steps are run through the query API,
+run history comes from the suite's seed fixture), PostgreSQL, and a restore
+UI for deleted queries (API only).
