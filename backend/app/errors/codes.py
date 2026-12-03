@@ -70,6 +70,11 @@ class ErrorCode(str, Enum):
     CONVERSATION_LIMIT = "conversation.limit"
     CONVERSATION_NO_AGENTS = "conversation.no_agents"
 
+    # License seat caps (app/core/seats.py), HTTP 402.
+    LICENSE_BUILDER_SEAT_LIMIT = "license.builder_seat_limit"
+    LICENSE_REGULAR_SEAT_LIMIT = "license.regular_seat_limit"
+    LICENSE_USER_LIMIT = "license.user_limit"
+
     # Agent bundle import (the zip produced by "Export agent")
     AGENT_IMPORT_INVALID_BUNDLE = "agent_import.invalid_bundle"
     AGENT_IMPORT_NAME_TAKEN = "agent_import.name_taken"

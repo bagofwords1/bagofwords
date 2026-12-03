@@ -461,6 +461,8 @@ class ScimUserService:
             # Add membership to existing user, with the org's default member role.
             from app.services.organization_settings_service import resolve_default_member_role
             role = await resolve_default_member_role(db, str(organization_id))
+            from app.core.seats import enforce_seat_limit_for_role
+            await enforce_seat_limit_for_role(db, organization_id, role)
             membership = Membership(
                 user_id=existing_user.id,
                 organization_id=organization_id,
@@ -529,6 +531,8 @@ class ScimUserService:
 
         from app.services.organization_settings_service import resolve_default_member_role
         role = await resolve_default_member_role(db, str(organization_id))
+        from app.core.seats import enforce_seat_limit_for_role
+        await enforce_seat_limit_for_role(db, organization_id, role)
         membership = Membership(
             user_id=user.id,
             organization_id=organization_id,
@@ -585,6 +589,8 @@ class ScimUserService:
         # that role (custom roles included, via ensure_system_role_assignment).
         from app.services.organization_settings_service import resolve_default_member_role
         invite_role = await resolve_default_member_role(db, str(organization_id))
+        from app.core.seats import enforce_seat_limit_for_role
+        await enforce_seat_limit_for_role(db, organization_id, invite_role)
         membership = Membership(
             organization_id=organization_id,
             email=email,

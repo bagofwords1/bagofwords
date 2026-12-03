@@ -84,6 +84,10 @@ class LDAPGroupSyncService:
         existing_by_dn: Dict[str, Group] = {g.external_id: g for g in existing_groups if g.external_id}
 
         seen_dns: Set[str] = set()
+        # Group-membership additions are applied after every removal (below), so
+        # a member moving between groups frees a seat before taking one and the
+        # seat caps see the sync's net effect.
+        pending_adds: list = []
 
         for ldap_group in ldap_groups:
             group_dn = ldap_group["dn"]
@@ -97,7 +101,7 @@ class LDAPGroupSyncService:
             users_in_any_ldap_group.update(target_user_ids)
 
             # Ensure all target users have an org Membership
-            await self._ensure_org_memberships(db, organization_id, target_user_ids)
+            await self._ensure_org_memberships(db, organization_id, target_user_ids, result)
 
             if group_dn in existing_by_dn:
                 # Update existing group
@@ -106,7 +110,7 @@ class LDAPGroupSyncService:
                     group.name = group_name
                     result.groups_updated += 1
 
-                await self._sync_memberships(db, group, target_user_ids, result)
+                await self._sync_memberships(db, group, target_user_ids, result, pending_adds)
             else:
                 # Create new group
                 group = Group(
@@ -119,13 +123,28 @@ class LDAPGroupSyncService:
                 await db.flush()
                 result.groups_created += 1
 
-                await self._sync_memberships(db, group, target_user_ids, result)
+                await self._sync_memberships(db, group, target_user_ids, result, pending_adds)
 
         # Remove groups no longer in LDAP
         for dn, group in existing_by_dn.items():
             if dn not in seen_dns:
                 group.deleted_at = datetime.utcnow()
                 result.groups_removed += 1
+
+        # Now the additions. One that would make a member a Builder past the
+        # license's Builder cap is skipped (the member keeps everything else).
+        from app.core.seats import add_group_member_within_seats
+        for group, user_id in pending_adds:
+            if await add_group_member_within_seats(
+                db, organization_id, GroupMembership(group_id=group.id, user_id=user_id),
+            ):
+                result.memberships_added += 1
+            else:
+                result.seat_limit_skipped += 1
+                logger.warning(
+                    "LDAP sync: not adding user %s to group %s in org %s — it would exceed "
+                    "the license seat limit", user_id, group.id, organization_id,
+                )
 
         directory = {email_to_user_id.get(u["email"]): u.get("policy_attributes", {}) for u in ldap_users}
         for membership in (await db.scalars(select(Membership).where(
@@ -240,16 +259,17 @@ class LDAPGroupSyncService:
         group: Group,
         target_user_ids: Set[str],
         result: SyncResult,
+        pending_adds: list,
     ) -> None:
-        """Add/remove GroupMembership rows to match target set."""
+        """Remove GroupMembership rows not in the target set now; queue the
+        additions on ``pending_adds`` (applied after every removal)."""
         current_ids = await self._get_current_member_ids(db, str(group.id))
 
         to_add = target_user_ids - current_ids
         to_remove = current_ids - target_user_ids
 
-        for user_id in to_add:
-            db.add(GroupMembership(group_id=group.id, user_id=user_id))
-            result.memberships_added += 1
+        for user_id in sorted(to_add):
+            pending_adds.append((group, user_id))
 
         if to_remove:
             stmt = select(GroupMembership).where(
@@ -288,6 +308,7 @@ class LDAPGroupSyncService:
         db: AsyncSession,
         organization_id: str,
         user_ids: Set[str],
+        result: Optional[SyncResult] = None,
     ) -> None:
         """Create Membership rows for users who are in LDAP groups but not yet in the org."""
         if not user_ids:
@@ -307,7 +328,8 @@ class LDAPGroupSyncService:
         if not candidates:
             return
 
-        from app.core.seats import seats_remaining
+        from contextlib import nullcontext
+        from app.core.seats import SeatLimitError, seat_checkpoint, seat_type_caps_set, seats_remaining
         from app.core.permission_resolver import (
             ensure_system_role_assignment, claim_pending_invite, insert_membership_if_absent,
         )
@@ -363,12 +385,23 @@ class LDAPGroupSyncService:
             if default_role is None:
                 from app.services.organization_settings_service import resolve_default_member_role
                 default_role = await resolve_default_member_role(db, str(organization_id))
-            _, was_created = await insert_membership_if_absent(db, Membership(
-                user_id=user_id,
-                organization_id=organization_id,
-                role=default_role,
-                directory_provider=self.connection.provider_id,
-            ))
+            # The new member's seat type follows the default role and any
+            # groups they already belong to: keep the membership only if it
+            # fits the Builder/Regular caps (skip + count it otherwise).
+            try:
+                async with (seat_checkpoint(db, organization_id) if seat_type_caps_set() else nullcontext()):
+                    _, was_created = await insert_membership_if_absent(db, Membership(
+                        user_id=user_id,
+                        organization_id=organization_id,
+                        role=default_role,
+                        directory_provider=self.connection.provider_id,
+                    ))
+                    if was_created:
+                        # Give the user a real RBAC assignment (not just the legacy string).
+                        await ensure_system_role_assignment(db, organization_id, str(user_id), default_role)
+            except SeatLimitError:
+                skipped += 1
+                continue
             if not was_created:
                 logger.info(f"LDAP sync: membership already exists (race) for user {user_id} in org {organization_id}")
                 continue
@@ -376,10 +409,10 @@ class LDAPGroupSyncService:
             # Regaining a membership restores a login closed by
             # app/core/user_lifecycle when the user's last one was removed.
             await reactivate_user_for_membership(db, str(user_id), organization_id)
-            # Give the user a real RBAC assignment (not just the legacy string).
-            await ensure_system_role_assignment(db, organization_id, str(user_id), default_role)
             logger.info(f"LDAP sync: auto-created org membership for user {user_id} in org {organization_id}")
 
+        if skipped and result is not None:
+            result.seat_limit_skipped += skipped
         if skipped:
             logger.warning(
                 "LDAP sync: %d new user(s) exceeded the license seat cap for org %s "

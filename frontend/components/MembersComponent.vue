@@ -1075,6 +1075,7 @@ async function bulkAddRole(roleId: string) {
     bulkBusy.value = true
     try {
         let ok = 0
+        let firstError: unknown = null
         for (const m of selectedMembers()) {
             const userId = m.user_id || m.user?.id
             const principalType = userId ? 'user' : 'membership'
@@ -1087,9 +1088,11 @@ async function bulkAddRole(roleId: string) {
             })
             // 409 (already assigned) is fine; surface other errors once.
             if (!error.value || (error.value as any)?.statusCode === 409) ok++
+            else firstError = firstError || error.value
         }
         await refreshAfterBulk()
-        toast.add({ title: t('settings.members.rolesUpdated'), description: `${ok}/${selectedIds.value.length}`, color: 'green' })
+        toast.add({ title: t('settings.members.rolesUpdated'), description: `${ok}/${selectedIds.value.length}`, color: firstError ? 'amber' : 'green' })
+        if (firstError) toast.add({ title: getErrorMessage(firstError, t('settings.members.failedToUpdateRoles')), color: 'red' })
         clearSelection()
     } catch (e: any) {
         toast.add({ title: e?.data?.detail || t('settings.members.failedToUpdateRoles'), color: 'red' })
@@ -1102,6 +1105,7 @@ async function bulkAddGroup(groupId: string) {
     bulkBusy.value = true
     try {
         let ok = 0
+        let firstError: unknown = null
         for (const m of selectedMembers()) {
             const userId = m.user_id || m.user?.id
             const body = userId ? { user_id: userId } : { membership_id: m.id }
@@ -1110,9 +1114,11 @@ async function bulkAddGroup(groupId: string) {
                 body,
             })
             if (!error.value || (error.value as any)?.statusCode === 409) ok++
+            else firstError = firstError || error.value
         }
         await refreshAfterBulk()
-        toast.add({ title: t('groupsManager.toastMemberAdded'), description: `${ok}/${selectedIds.value.length}`, color: 'green' })
+        toast.add({ title: t('groupsManager.toastMemberAdded'), description: `${ok}/${selectedIds.value.length}`, color: firstError ? 'amber' : 'green' })
+        if (firstError) toast.add({ title: getErrorMessage(firstError, t('groupsManager.failedToAddMember')), color: 'red' })
         clearSelection()
     } catch (e: any) {
         toast.add({ title: e?.data?.detail || t('groupsManager.failedToAddMember'), color: 'red' })
@@ -1222,10 +1228,12 @@ async function updateMemberRoles(member: any, selectedRoleIds: string[]) {
         const removed = currentRoleIds.filter((id: string) => !selectedRoleIds.includes(id))
 
         for (const roleId of added) {
-            await useMyFetch(`/organizations/${organizationId}/role-assignments`, {
+            const res = await useMyFetch(`/organizations/${organizationId}/role-assignments`, {
                 method: 'POST',
                 body: { role_id: roleId, principal_type: principalType, principal_id: principalId },
             })
+            // A refused assignment (e.g. no Builder seat left) must not read as saved.
+            if (res.error.value && (res.error.value as any)?.statusCode !== 409) throw res.error.value
         }
 
         if (removed.length) {
@@ -1258,7 +1266,7 @@ async function updateMemberRoles(member: any, selectedRoleIds: string[]) {
 
         toast.add({ title: t('settings.members.rolesUpdated'), color: 'green' })
     } catch (error: any) {
-        const detail = error?.data?.detail || error?.message || t('settings.members.failedToUpdateRoles')
+        const detail = getErrorMessage(error, error?.message || t('settings.members.failedToUpdateRoles'))
         toast.add({ title: detail, color: 'red' })
     }
 }
@@ -1613,7 +1621,8 @@ const removeMember = async (member: Member) => {
         })
 
         if (response.error.value) {
-            const errorDetail = response.error.value.data?.detail
+            // Typed errors (e.g. a license seat limit, HTTP 402) localize via error_code.
+            const errorDetail = getErrorMessage(response.error.value, t('settings.members.failedToRemove'))
             toast.add({
                 title: t('common.error'),
                 description: errorDetail || t('settings.members.failedToRemove'),
@@ -1661,7 +1670,8 @@ const inviteMember = async () => {
         })
 
         if (response.error.value) {
-            const errorDetail = response.error.value.data?.detail
+            // Typed errors (e.g. a license seat limit, HTTP 402) localize via error_code.
+            const errorDetail = getErrorMessage(response.error.value, t('settings.members.failedToInvite'))
             toast.add({
                 title: t('common.error'),
                 description: errorDetail || t('settings.members.failedToInvite'),

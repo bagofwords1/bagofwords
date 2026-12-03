@@ -100,14 +100,8 @@ async def enforce_seat_limit(db: AsyncSession, organization_id, adding: int = 1)
 
     from app.ee.license import get_max_users
 
-    max_users = get_max_users()
-    raise HTTPException(
-        status_code=402,
-        detail=(
-            f"User limit reached for your license ({max_users}). "
-            "Contact sales to increase your seat count."
-        ),
-    )
+    current = await count_org_memberships(db, organization_id)
+    raise SeatLimitError("total", get_max_users(), current + adding)
 
 
 # ── Seat types ─────────────────────────────────────────────────────────────
@@ -361,3 +355,330 @@ def _org_seat_usage_sync(session, organization_id) -> SeatUsage:
 async def org_seat_usage(db: AsyncSession, organization_id) -> SeatUsage:
     """Builder / Regular / total seats an org uses right now."""
     return _usage_from(await classify_org_seats(db, organization_id))
+
+
+# ── Enforcement ──────────────────────────────────────────────────────────────
+#
+# Rule: a change is refused when, for some cap, usage after the change is over
+# the cap AND higher than it was before the change. So a change that keeps
+# usage the same or lowers it always passes — an org pushed over its limits by
+# a license change keeps everyone's access and can still demote and remove,
+# while any addition or promotion that would exceed a cap is refused.
+#
+# Rather than per-path arithmetic, the change is applied and the org recounted
+# (bulk and net effects come for free):
+#
+# * ``install_seat_guard`` registers ORM session hooks. The first flush that
+#   touches a seat-relevant row for an org (membership, role assignment, role
+#   definition, group membership/group, resource grant, agent ownership)
+#   snapshots that org's usage; at commit the org is recounted and the commit
+#   is refused with ``SeatLimitError`` (HTTP 402) if a cap is newly exceeded.
+#   This covers every write path, including ones added later.
+# * ``seat_checkpoint`` is the same check, immediately, inside a SAVEPOINT —
+#   for provisioning paths that must *skip* one change (one user, one group
+#   membership) and carry on with the rest of a batch instead of failing it.
+#
+# Concurrency: on PostgreSQL the recount runs after ``SELECT ... FOR NO KEY
+# UPDATE`` on the organization row, so two transactions changing the same org's seats
+# serialize and the second recounts with the first's rows visible (READ
+# COMMITTED). SQLite has a single writer: a seat change has already written
+# (and so holds the database write lock) before it recounts, so a concurrent
+# writer waits and cannot slip in between count and commit.
+
+from contextlib import asynccontextmanager
+
+from app.errors import AppError
+from app.errors.codes import ErrorCode
+
+_SEAT_ERROR_CODES = {
+    "builder": ErrorCode.LICENSE_BUILDER_SEAT_LIMIT,
+    "regular": ErrorCode.LICENSE_REGULAR_SEAT_LIMIT,
+    "total": ErrorCode.LICENSE_USER_LIMIT,
+}
+_SEAT_MESSAGES = {
+    "builder": "Builder seat limit reached for your license ({limit}). "
+               "Remove Builder access from someone, or contact sales to add seats.",
+    "regular": "Regular seat limit reached for your license ({limit}). "
+               "Remove someone, or contact sales to add seats.",
+    "total": "User limit reached for your license ({limit}). "
+             "Contact sales to increase your seat count.",
+}
+
+
+class SeatLimitError(AppError, HTTPException):
+    """A license seat cap would be newly exceeded (HTTP 402).
+
+    An ``AppError`` (typed body: ``error_code`` + ``params`` with ``limit_type``,
+    ``limit``, ``current``) that is also an ``HTTPException``, so callers that
+    already handle the overall cap's 402 keep working.
+    """
+
+    def __init__(self, limit_type: str, limit: int, current: int):
+        message = _SEAT_MESSAGES[limit_type].format(limit=limit)
+        params = {"limit_type": limit_type, "limit": limit, "current": current}
+        # Both bases chain to Exception.__init__ through super(), so the
+        # AppError fields are set here and only HTTPException's init runs.
+        HTTPException.__init__(self, status_code=402, detail=message)
+        self.error_code = _SEAT_ERROR_CODES[limit_type].value
+        self.message = message
+        self.params = params
+        self.headers = None
+        self.limit_type = limit_type
+        self.limit = limit
+        self.current = current
+
+
+def seat_violation(limits: SeatLimits, before: Optional[SeatUsage], after: SeatUsage) -> Optional[SeatLimitError]:
+    """The first cap newly exceeded by going from ``before`` to ``after``."""
+    before = before or SeatUsage()
+    for kind, cap, was, now in (
+        ("builder", limits.builder, before.builder, after.builder),
+        ("regular", limits.regular, before.regular, after.regular),
+        ("total", limits.total, before.total, after.total),
+    ):
+        if cap >= 0 and now > cap and now > was:
+            return SeatLimitError(kind, cap, now)
+    return None
+
+
+def _lock_org_sync(session, organization_id) -> None:
+    if session.get_bind().dialect.name != "postgresql":
+        return
+    from app.models.organization import Organization
+
+    # FOR NO KEY UPDATE, not FOR UPDATE: every seat write inserts rows whose
+    # foreign key already holds FOR KEY SHARE on this org row, which FOR UPDATE
+    # would wait on in both transactions at once (a deadlock). NO KEY UPDATE
+    # still serializes the recounts against each other.
+    session.execute(
+        select(Organization.id).where(Organization.id == str(organization_id)).with_for_update(key_share=True)
+    )
+
+
+@asynccontextmanager
+async def seat_checkpoint(db: AsyncSession, organization_id):
+    """Apply the body's changes in a SAVEPOINT and keep them only if no seat cap
+    is newly exceeded; otherwise roll them back and raise ``SeatLimitError``.
+
+    For paths that skip one change and continue (IdP sync, auto-provisioning):
+    catch ``SeatLimitError`` around this block. A no-op when no cap is set.
+    """
+    limits = current_seat_limits()
+    if not limits.any:
+        yield
+        return
+    org_id = str(organization_id)
+    before = await org_seat_usage(db, org_id)
+    async with db.begin_nested():
+        yield
+        await db.flush()
+        await db.run_sync(lambda s: _lock_org_sync(s, org_id))
+        after = await org_seat_usage(db, org_id)
+        violation = seat_violation(limits, before, after)
+        if violation is not None:
+            raise violation
+
+
+# Session hooks ---------------------------------------------------------------
+
+_GUARD_KEY = "seat_guard_before"
+_DIRTY_ATTRS = {
+    "Membership": ("role", "user_id", "deleted_at", "organization_id"),
+    "RoleAssignment": ("role_id", "principal_type", "principal_id", "deleted_at", "organization_id"),
+    "ResourceGrant": ("permissions", "resource_type", "principal_type", "principal_id", "deleted_at"),
+    "Role": ("permissions", "deleted_at"),
+    "GroupMembership": ("user_id", "membership_id", "group_id", "deleted_at"),
+    "Group": ("deleted_at", "external_provider"),
+    "DataSource": ("owner_user_id", "deleted_at", "organization_id"),
+}
+
+
+def _changed(obj, attrs) -> bool:
+    from sqlalchemy import inspect as sa_inspect
+
+    state = sa_inspect(obj)
+    return any(state.attrs[a].history.has_changes() for a in attrs if a in state.attrs)
+
+
+def _orgs_touched(session) -> set:
+    """Org ids whose seat usage the pending flush may change."""
+    from app.models.group import Group
+
+    orgs: set = set()
+
+    def org_of(obj):
+        name = type(obj).__name__
+        if name == "GroupMembership":
+            group = session.get(Group, obj.group_id) if obj.group_id else None
+            return getattr(group, "organization_id", None)
+        if name == "Role" and getattr(obj, "is_system", False) and obj.organization_id is None:
+            return None  # shipped system roles are not edited per org
+        return getattr(obj, "organization_id", None)
+
+    for obj in list(session.new) + list(session.deleted):
+        name = type(obj).__name__
+        if name in _DIRTY_ATTRS and not (name == "Role" and obj in session.new):
+            if name == "DataSource" and obj in session.new and not obj.owner_user_id:
+                continue
+            orgs.add(org_of(obj))
+    for obj in session.dirty:
+        name = type(obj).__name__
+        if name in _DIRTY_ATTRS and _changed(obj, _DIRTY_ATTRS[name]):
+            orgs.add(org_of(obj))
+    orgs.discard(None)
+    return {str(o) for o in orgs}
+
+
+def _before_flush(session, flush_context, instances) -> None:
+    if not current_seat_limits().any:
+        return
+    with session.no_autoflush:
+        touched = _orgs_touched(session)
+        if not touched:
+            return
+        snapshots = session.info.setdefault(_GUARD_KEY, {})
+        for org_id in touched - set(snapshots):
+            snapshots[org_id] = _org_seat_usage_sync(session, org_id)
+
+
+def _before_commit(session) -> None:
+    # Savepoint releases are checked by seat_checkpoint where a path wants a
+    # per-change outcome; the transaction as a whole is checked here, once.
+    if session.in_nested_transaction():
+        return
+    limits = current_seat_limits()
+    if not limits.any:
+        session.info.pop(_GUARD_KEY, None)
+        return
+    # before_commit runs ahead of commit's own final flush: flush now so the
+    # pending changes are snapshotted (before_flush) and counted below.
+    session.flush()
+    snapshots = session.info.get(_GUARD_KEY)
+    if not snapshots:
+        return
+    for org_id, before in sorted(snapshots.items()):
+        _lock_org_sync(session, org_id)
+        after = _org_seat_usage_sync(session, org_id)
+        violation = seat_violation(limits, before, after)
+        if violation is not None:
+            raise violation
+
+
+def _after_transaction_end(session, transaction) -> None:
+    if transaction.parent is None:  # the outermost transaction ended
+        session.info.pop(_GUARD_KEY, None)
+
+
+_installed = False
+
+
+def install_seat_guard() -> None:
+    """Register the seat-limit session hooks (idempotent; called at import)."""
+    global _installed
+    if _installed:
+        return
+    from sqlalchemy import event
+    from sqlalchemy.orm import Session
+
+    event.listen(Session, "before_flush", _before_flush)
+    event.listen(Session, "before_commit", _before_commit)
+    event.listen(Session, "after_transaction_end", _after_transaction_end)
+    _installed = True
+
+
+async def _new_member_violation(db: AsyncSession, organization_id, role_name: Optional[str]) -> Optional["SeatLimitError"]:
+    limits = current_seat_limits()
+    if not limits.any:
+        return None
+    from app.core.permission_resolver import FULL_ADMIN, resolve_assignable_role
+
+    name = role_name or "member"
+    role = await resolve_assignable_role(db, str(organization_id), name)
+    if role is not None:
+        perms = role.permissions if isinstance(role.permissions, list) else []
+    else:
+        perms = [FULL_ADMIN] if name == "admin" else []
+    kind = SEAT_REGULAR if _is_regular(perms, ()) else SEAT_BUILDER
+    before = await org_seat_usage(db, organization_id)
+    after = SeatUsage(
+        builder=before.builder + (kind == SEAT_BUILDER),
+        regular=before.regular + (kind == SEAT_REGULAR),
+    )
+    return seat_violation(limits, before, after)
+
+
+async def has_seat_for_role(db: AsyncSession, organization_id, role_name: Optional[str]) -> bool:
+    """Whether one *new* member holding only ``role_name`` fits every seat cap.
+
+    A pre-check for provisioning paths that must decide before creating any
+    row (so a refusal leaves nothing behind). The commit-time guard still
+    re-checks the actual change.
+    """
+    return await _new_member_violation(db, organization_id, role_name) is None
+
+
+async def enforce_seat_limit_for_role(db: AsyncSession, organization_id, role_name: Optional[str]) -> None:
+    """``has_seat_for_role``, raising ``SeatLimitError`` (402) on refusal."""
+    violation = await _new_member_violation(db, organization_id, role_name)
+    if violation is not None:
+        raise violation
+
+
+def seat_type_caps_set() -> bool:
+    """Whether a Builder or Regular cap is configured (the total cap alone is
+    enforced by the cheaper ``has_seat_for`` / ``seats_remaining``)."""
+    limits = current_seat_limits()
+    return limits.builder >= 0 or limits.regular >= 0
+
+
+async def group_confers_builder(db: AsyncSession, organization_id, group_id) -> bool:
+    """Whether membership of ``group_id`` makes a member a Builder by itself:
+    a role assigned to the group, or a resource grant held by the group or by
+    one of those roles, beyond the Regular allowlist."""
+    from app.models.resource_grant import ResourceGrant
+    from app.models.role import Role
+    from app.models.role_assignment import RoleAssignment
+
+    org_id, gid = str(organization_id), str(group_id)
+    role_rows = (await db.execute(
+        select(Role.id, Role.permissions).join(RoleAssignment, RoleAssignment.role_id == Role.id).where(
+            RoleAssignment.organization_id == org_id,
+            RoleAssignment.principal_type == "group",
+            RoleAssignment.principal_id == gid,
+            RoleAssignment.deleted_at.is_(None),
+            Role.deleted_at.is_(None),
+        )
+    )).all()
+    org_perms: set = set()
+    for _rid, perms in role_rows:
+        org_perms.update(perms if isinstance(perms, list) else [])
+    principals = [("group", gid)] + [("role", str(rid)) for rid, _ in role_rows]
+    grant_rows = (await db.execute(
+        select(ResourceGrant.resource_type, ResourceGrant.permissions, ResourceGrant.principal_type,
+               ResourceGrant.principal_id).where(
+            ResourceGrant.organization_id == org_id,
+            ResourceGrant.deleted_at.is_(None),
+            ResourceGrant.resource_type != "group",
+        )
+    )).all()
+    grants = [(rt, p if isinstance(p, list) else []) for rt, p, pt, pid in grant_rows
+              if (pt, str(pid)) in principals]
+    return not _is_regular(org_perms, grants)
+
+
+async def add_group_member_within_seats(db: AsyncSession, organization_id, group_membership) -> bool:
+    """Add ``group_membership`` unless it would newly exceed a seat cap.
+
+    Returns False (and adds nothing) when the group would promote the member
+    past a cap — the identity-provider sync paths skip that one membership and
+    carry on. Groups that cannot promote anyone are added without a recount.
+    """
+    if seat_type_caps_set() and await group_confers_builder(db, organization_id, group_membership.group_id):
+        try:
+            async with seat_checkpoint(db, organization_id):
+                db.add(group_membership)
+        except SeatLimitError:
+            return False
+        return True
+    db.add(group_membership)
+    return True
