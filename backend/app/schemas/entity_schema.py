@@ -141,6 +141,8 @@ class EntityListSchema(BaseModel):
     private_status: Optional[str] = None
     global_status: Optional[str] = None
     reviewed_by_user_id: Optional[str] = None
+    # Set only on the deleted list (GET /entities/deleted).
+    deleted_at: Optional[UTCDatetime] = None
 
     class Config:
         from_attributes = True

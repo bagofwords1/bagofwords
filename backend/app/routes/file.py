@@ -133,7 +133,7 @@ async def remove_file_from_data_source(
     return await file_service.remove_file_from_data_source(db, file_id, data_source_id, organization, current_user)
 
 @router.get("/reports/{report_id}/files", response_model=list[FileSchemaWithCompletionId])
-@requires_permission('manage_files', model=Report)
+@requires_permission('manage_files', model=Report, reads_conversation=True)
 async def get_files_by_report(report_id: str, current_user: User = Depends(current_user), db: AsyncSession = Depends(get_async_db), organization: Organization = Depends(get_current_organization)):
     return await file_service.get_files_by_report(db, report_id, organization, current_user)
 
