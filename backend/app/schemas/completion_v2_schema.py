@@ -103,6 +103,11 @@ class PromptSchema(BaseModel):
     # leaves the org setting in charge (never turns on what the org disabled).
     follow_ups: Optional[bool] = None  # suggested next questions (completion.follow_ups)
     suggest_instructions: Optional[bool] = None  # knowledge harness (draft instruction suggestions)
+    # Source markers in the answer ({{cite:…}} / {{show:…}}, app/ai/citations.py).
+    # False: the answer is plain prose, with no markers and no citations
+    # (for a caller that shows the text as is). None/True: the default for
+    # the surface (the web report and the API cite).
+    citations: Optional[bool] = None
 
     @field_validator("reasoning_effort", mode="before")
     @classmethod
@@ -199,6 +204,25 @@ class CompletionBlockV2Schema(BaseModel):
         from_attributes = True
 
 
+class CitationSchema(BaseModel):
+    """A source the answer's markers name (app.ai.citations.resolve_citations).
+
+    The answer text keeps its markers as written: ``{{cite:<id>}}`` after the
+    sentence a source backs (optionally ``page="N"``), and ``{{show:<id>}}`` on
+    a line of its own where the result itself belongs. To render them, replace
+    each marker whose id is in some entry's ``marker_ids`` (with ``[number]``,
+    a link, a chart …) and remove every other marker: one that names nothing
+    is never shown.
+    """
+    number: int  # 1, 2, … in order of first mention in this completion
+    type: Literal["visualization", "file"]
+    id: str  # full visualization id, or file id
+    title: Optional[str] = None  # visualization title, or file name
+    marker_ids: List[str] = []  # the ids as written in the markers naming it
+    pages: List[int] = []  # pages cited on a file the agent read
+    shown: bool = False  # a {{show:…}} figure of it is in the text
+
+
 class CompletionV2Schema(BaseModel):
     id: str
     role: str
@@ -241,6 +265,11 @@ class CompletionV2Schema(BaseModel):
     # Suggested follow-up questions (web sessions only). Persisted on the
     # completion; also delivered live via the `completion.follow_ups` SSE event.
     follow_ups: Optional[List[str]] = None
+
+    # Sources the answer cites, numbered (assistant completions; [] when it
+    # cites nothing; None on user rows). Also sent live as the
+    # `completion.citations` SSE event, before `completion.finished`.
+    citations: Optional[List[CitationSchema]] = None
 
     # Instructions loaded into context during this completion (for UI indicator)
     loaded_instructions: Optional[List[Dict[str, Any]]] = None

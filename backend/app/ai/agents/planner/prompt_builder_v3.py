@@ -663,6 +663,9 @@ EXAMPLES (sources are published by default → most asks proceed with a stated a
 
     @staticmethod
     def _citations_enabled(planner_input: PlannerInput) -> bool:
+        # The caller turned them off for this request (prompt.citations=false).
+        if getattr(planner_input, "citations_enabled", True) is False:
+            return False
         platform = (planner_input.external_platform or "").lower()
         if platform not in PromptBuilderV3._CITATION_PLATFORMS:
             return False
