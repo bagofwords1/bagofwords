@@ -6,7 +6,7 @@ scheduled_prompts.template_id ties a person's own copy to its definition and
 scheduled_prompts.personal_time holds the person's own time of day.
 
 Revision ID: sharedtask01
-Revises: llmxsec01
+Revises: entlink01
 Create Date: 2026-12-03
 """
 import sqlalchemy as sa
@@ -14,7 +14,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "sharedtask01"
-down_revision = "llmxsec01"
+down_revision = "entlink01"
 branch_labels = None
 depends_on = None
 
