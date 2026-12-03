@@ -5515,6 +5515,7 @@
     "report.not_found": "Report non trovato",
     "entity.not_found": "Entità non trovata",
     "entity.run_failed": "Non è stato possibile eseguire la query salvata. Chiedi al suo proprietario di controllarla.",
+    "entity.monitoring_run_refused": "Questa query salvata legge dati di monitoraggio (cronologia delle esecuzioni). Per eseguirla serve l'accesso di gestione ad almeno un agente, oppure l'accesso alla console dell'organizzazione.",
     "user.not_found": "Utente non trovato",
     "membership.not_found": "Appartenenza non trovata",
     "role.not_found": "Ruolo non trovato",

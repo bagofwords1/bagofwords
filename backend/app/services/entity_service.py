@@ -49,6 +49,42 @@ def is_run_refusal(exc: Optional[BaseException]) -> bool:
         "RateLimitExceeded", "UsageLimitExceeded", "ConnectionBusyError")
 
 
+def publish_to_catalog(entity, explicit=None) -> None:
+    """Make "published" mean what every reader sees: the catalog tier.
+
+    Setting only `status` left a suggestion's dual status in place (private
+    work, suggested), so the editor showed Published while the /agents list,
+    the planner and every other reader still treated it as someone's pending
+    suggestion. Publishing by someone allowed to set the status (an admin or
+    the agents' manager) is an approval; dual-status fields sent explicitly
+    in the same request are kept as sent."""
+    explicit = explicit or {}
+    if "private_status" not in explicit:
+        entity.private_status = None
+    if "global_status" not in explicit:
+        entity.global_status = "approved"
+    if not getattr(entity, "published_at", None):
+        entity.published_at = datetime.utcnow()
+
+
+MONITORING_RUN_REFUSED = "This saved query reads monitoring data (run history)"
+
+
+def _monitoring_refusal(exc: Optional[BaseException]) -> Optional[str]:
+    """The BOW client's refusal of a saved query's run (the runner has no
+    console access), raised in-process or reported by the sandbox child, as
+    the text to answer with; None for any other failure. The text is fixed
+    (bow_client), never the query's own."""
+    seen = 0
+    while exc is not None and seen < 5:
+        text = str(getattr(exc, "message", None) or exc)
+        if MONITORING_RUN_REFUSED in text:
+            return text[text.index(MONITORING_RUN_REFUSED):].splitlines()[0]
+        exc = exc.__cause__ or exc.__context__
+        seen += 1
+    return None
+
+
 def _result_not_saved(entity_id, err: BaseException) -> AppError:
     """The answer to a run whose result the app database did not store.
 
@@ -252,8 +288,7 @@ class EntityService:
 
     @staticmethod
     async def _upsert_entity_user_result(
-        db: AsyncSession, entity, ids: dict, resolved_params: dict, df: dict, *,
-        entity_access: Optional[dict] = None,
+        db: AsyncSession, entity, ids: dict, resolved_params: dict, df: dict,
     ) -> None:
         """Cache a viewer's slice per (entity, user, values fingerprint), on a
         session of its own.
@@ -263,15 +298,12 @@ class EntityService:
         failed one never rolls it back, so what it holds stays loaded and
         what it has not committed stays its own. One upsert on the slice's
         key: two requests saving the same slice both succeed, the later one's
-        rows kept. `entity_access`: the monitoring marker the run gave
-        `entity`, stored with the slice and set on `entity` as stored, never
-        left for the caller to write (the caller's transaction would then
-        hold the entity's row, which the next save of a slice of it waits
-        for). A failure is the fixed 500; CallerTransactionLost when it cost
-        the caller its transaction. `ids` holds the entity, user and
+        rows kept. A run never marks the entity with monitoring access: a
+        saved query that reads it shares no rows and is checked as it runs.
+        A failure is the fixed 500; CallerTransactionLost when it cost the
+        caller its transaction. `ids` holds the entity, user and
         organization ids."""
-        from sqlalchemy import text, update
-        from sqlalchemy.orm.attributes import set_committed_value
+        from sqlalchemy import text
 
         from app.ai.code_execution.query_params import params_fingerprint
         from app.models.entity_user_result import EntityUserResult
@@ -287,9 +319,6 @@ class EntityService:
         async def write(session: AsyncSession) -> None:
             await upsert_viewer_row(session, EntityUserResult, key, values,
                                     organization_id=ids["organization_id"])
-            if entity_access is not None:
-                await session.execute(update(Entity).where(Entity.id == entity_id)
-                                      .values(bow_source_access=entity_access))
 
         try:
             held = await _sqlite_write_lock_connection(db)
@@ -311,8 +340,6 @@ class EntityService:
             raise
         except Exception as err:
             raise _result_not_saved(entity_id, err) from None
-        if entity_access is not None:
-            set_committed_value(entity, "bow_source_access", entity_access)
 
     async def resolve_entity_data_for_user(
         self,
@@ -321,7 +348,23 @@ class EntityService:
         organization,
         user,
     ) -> Optional[dict]:
-        """The entity rows a given reader may consume (load_entity, previews).
+        """The entity rows a given reader may consume (load_entity, previews):
+        resolve_entity_data_and_access_for_user without the access."""
+        data, _access = await self.resolve_entity_data_and_access_for_user(db, entity, organization, user)
+        return data
+
+    async def resolve_entity_data_and_access_for_user(
+        self,
+        db: AsyncSession,
+        entity,
+        organization,
+        user,
+    ):
+        """The entity rows a given reader may consume (load_entity, previews),
+        and the monitoring access of the run that produced them, if any.
+
+        The saved query is never marked; a caller that stores the rows (a
+        conversation, a dashboard release) protects itself with that access.
 
         - Owner (or a non-identity, non-withheld entity): the shared snapshot.
         - Identity-scoped entity + another signed-in user: their cached slice
@@ -329,15 +372,21 @@ class EntityService:
           with THEIR identity binding and cache it.
         - Anonymous readers of identity-scoped entities: None (withheld).
         """
-        from app.services.bow_source_access import assert_read
-        await assert_read(db, getattr(entity, "bow_source_access", None), user)
+        from app.services.bow_source_access import can_read, code_reads_bow, entity_marker
+        legacy_marker = entity_marker(entity)
+        if legacy_marker and not await can_read(db, legacy_marker, user):
+            return None, None
+        if not legacy_marker and code_reads_bow(entity.code):
+            # Monitoring rows are never shared or replayed: the reader runs
+            # the query themselves, with their own access.
+            return None, None
         from app.services.viewer_data_policy import entity_has_company_policy
         if entity.protected_read or await entity_has_company_policy(db, entity):
             if user is None or not entity.protected_read:
-                return None
+                return None, None
             from app.services.protected_entity_read import read
             resolved = await self._resolve_entity_params(db, entity, user, organization, {})
-            return await read(db, entity, user, resolved)
+            return await read(db, entity, user, resolved), None
         from app.services.identity_taint import entity_identity_scope
         has_identity, _upstream = await entity_identity_scope(db, entity)
         owner_id = str(getattr(entity, "owner_id", "") or "")
@@ -345,12 +394,12 @@ class EntityService:
         if not has_identity or is_owner:
             from app.services.viewer_data_policy import entity_data_withheld
             if await entity_data_withheld(db, entity, user):
-                return None
-            return entity.data or {}
+                return None, None
+            return entity.data or {}, None
         if user is None:
-            return None
+            return None, None
         result = await self.run_entity_for_user(db, entity, organization, user)
-        return result["data"]
+        return result["data"], result.get("bow_source")
 
     async def run_entity_for_user(
         self,
@@ -383,8 +432,11 @@ class EntityService:
         """
         from app.ai.code_execution.query_params import ParamError, params_fingerprint
         from app.models.entity_user_result import EntityUserResult
-        from app.services.bow_source_access import assert_read
-        await assert_read(db, getattr(entity, "bow_source_access", None), user)
+        from app.services.bow_source_access import entity_reads_bow
+        # A query that reads monitoring data is checked as it runs (the BOW
+        # client resolves THIS runner's access) and its rows are never cached:
+        # a cached slice would outlive a revoked grant.
+        reads_bow = entity_reads_bow(entity)
         from app.services.identity_taint import entity_identity_scope
 
         if user is None:
@@ -416,7 +468,7 @@ class EntityService:
         ):
             refreshed_at = upstream_refresh
         if (
-            not force_refresh and not entity.bow_source_access
+            not force_refresh and not reads_bow
             and row is not None and row.status == "success"
             and (refreshed_at is None or row.last_run_at is None or row.last_run_at >= refreshed_at)
         ):
@@ -428,7 +480,7 @@ class EntityService:
         from app.services.data_source_service import DataSourceService
         ds_service = DataSourceService()
         ds_list = list(entity.data_sources or [])
-        if not ds_list and not entity.bow_source_access:
+        if not ds_list and not reads_bow:
             # DS-less entities (promoted from chat-created reports whose data
             # sources were agent-level, not report-associated): construct the
             # org's data sources — generated code addresses clients by
@@ -455,7 +507,6 @@ class EntityService:
         usage_context = self._usage_context(organization, user, source=source, entity_id=entity.id)
         executor = StreamingCodeExecutor(organization_settings=org_settings, usage_context=usage_context)
         from app.data_sources.query_tag import query_tag_defaults
-        entity_access = None
         try:
             with query_tag_defaults(source=source, entity_id=entity.id,
                                     org_id=getattr(organization, "id", None), user_id=getattr(user, "id", None)):
@@ -464,9 +515,12 @@ class EntityService:
                     params=resolved,
                 )
             df = executor.format_df_for_widget(exec_df)
-            if exec_df.attrs.get("bow_source"):
-                from app.services.bow_source_access import merge_access
-                entity_access = merge_access(entity.bow_source_access, exec_df.attrs["bow_source"])
+            # Monitoring access of THIS run's rows (the BOW client, or a step
+            # or saved query its code loaded): handed to the caller, which
+            # protects whatever it stores them in. The query itself is never
+            # marked.
+            run_access = exec_df.attrs.get("bow_source") or None
+            reads_bow = reads_bow or bool(run_access)
         except Exception as e:
             # A refusal and a typed error (a query timeout: its params carry
             # only the budget) keep their own answer, and so does the reader's
@@ -483,6 +537,8 @@ class EntityService:
             if isinstance(e, ParamError) or is_run_refusal(e) or (
                     isinstance(e, AppError) and not isinstance(e, SwallowedQueryError)):
                 raise
+            if reads_bow and _monitoring_refusal(e):
+                raise AppError.forbidden(ErrorCode.ENTITY_MONITORING_RUN_REFUSED, _monitoring_refusal(e)) from None
             if isinstance(e, SandboxExecutionError) and e.exc_type == "ParamError":
                 raise ParamError(e.message) from None
             logger.warning("Entity %s: its saved code failed in a run with parameter values (%s): %s",
@@ -491,8 +547,9 @@ class EntityService:
                            status_code=422) from None
         finally:
             await flush_usage(usage_context)
-        await self._upsert_entity_user_result(db, entity, ids, resolved, df, entity_access=entity_access)
-        return {"data": df, "applied_params": resolved, "cached": False}
+        if not reads_bow:
+            await self._upsert_entity_user_result(db, entity, ids, resolved, df)
+        return {"data": df, "applied_params": resolved, "cached": False, "bow_source": run_access}
 
 
     async def _org_data_sources(
@@ -519,11 +576,19 @@ class EntityService:
         self, db: AsyncSession, step_id: str, organization: Organization,
     ) -> List[str]:
         """Data source ids the entity WOULD attach when created from this step
-        with no explicit override: the step report's data sources, falling
-        back to the data sources @-mentioned in the report's chat (a report
-        whose agent was attached via mention has no report-level association
-        rows, yet that agent is what the step's query ran against). Lets the
-        route run its permission checks against the exact same set."""
+        with no explicit override, so the route runs its permission checks
+        against the exact same set:
+
+        1. the agents the step's code actually queries - the organization
+           sources its literal client keys name (`ds_clients["<agent>:<conn>"]`),
+           when the code reaches the clients only that way. A conversation
+           with several agents attached used to link a query to all of them,
+           so it was hidden from readers of the one agent it reads;
+        2. otherwise the step report's data sources;
+        3. otherwise the data sources @-mentioned in the report's chat (a
+           report whose agent was attached via mention has no report-level
+           association rows, yet that agent is what the step's query ran
+           against)."""
         from app.models.report import Report
 
         result = await db.execute(
@@ -537,6 +602,16 @@ class EntityService:
         report = step.query.report
         if str(report.organization_id) != str(organization.id):
             return []
+        from app.services.client_keys import client_reach
+        reach = client_reach(step.code)
+        if reach.keys and not reach.other:
+            from app.services.client_keys import sources_for_client_keys
+            from app.services.viewer_data_policy import _org_data_sources
+            queried, unmatched = sources_for_client_keys(
+                await _org_data_sources(db, str(organization.id)), reach.keys)
+            # Every key must name a source; otherwise the report's agents.
+            if queried and not unmatched:
+                return sorted(set(queried))
         ds_ids = list({str(ds.id) for ds in (report.data_sources or [])})
         if ds_ids:
             return ds_ids
@@ -623,11 +698,13 @@ class EntityService:
         from app.services.viewer_data_policy import resolve_step_data
         resolution = await resolve_step_data(db, step, step.query.report, current_user)
 
-        from app.services.bow_source_access import step_access, assert_read
-        bow_access = await step_access(db, step)
-        await assert_read(db, bow_access, current_user)
+        # A saved query is never marked with its conversation's monitoring
+        # access (that hid queries reading only ordinary agents from their own
+        # authors). One whose code reads monitoring data keeps no shared rows:
+        # every reader runs it, and each run checks the runner's own access.
+        from app.services.bow_source_access import code_reads_bow
+        reads_bow = code_reads_bow(step.code)
         entity = Entity(
-            bow_source_access=bow_access,
             organization_id=str(organization.id),
             owner_id=str(current_user.id),
             type=ent_type,
@@ -636,7 +713,7 @@ class EntityService:
             description=description,
             tags=[],
             code=step.code or "",
-            data=resolution.data or {},
+            data={} if reads_bow else (resolution.data or {}),
             original_data_model=step.data_model or {},
             view=(chosen_view or getattr(step, "view", None) or {"type": "table"}),
             last_refreshed_at=step.updated_at,
@@ -668,10 +745,8 @@ class EntityService:
         if data_source_ids_override is not None and len(data_source_ids_override) > 0:
             ds_ids = list({str(i) for i in data_source_ids_override})
         else:
-            # Fall back to report data sources
-            report_ds = list((step.query.report.data_sources or []))
-            if report_ds:
-                ds_ids = list({str(ds.id) for ds in report_ds})
+            # The agents the step's code queries, else the report's.
+            ds_ids = await self.step_report_data_source_ids(db, str(step_id), organization)
 
         from app.services.protected_entity_read import initialize
         await initialize(db, entity, await self._org_data_sources(db, organization, ds_ids), current_user)
@@ -1005,9 +1080,6 @@ class EntityService:
         )
         entity = result.scalar_one_or_none()
         
-        from app.services.bow_source_access import can_read
-        if entity and not await can_read(db, entity.bow_source_access, current_user):
-            return None
         if not entity or not current_user:
             return entity
         
@@ -1068,6 +1140,12 @@ class EntityService:
         if update_type == "admin_review":
             await self._handle_admin_review(entity, payload, current_user)
         elif update_type == "admin_edit":
+            if (payload.status == "published" and entity.global_status == "suggested"
+                    and not self._is_admin_permissions(user_permissions)):
+                # Publishing someone's suggestion is approving it, which stays
+                # an org-admin review (it used to set only `status`, leaving a
+                # row that read Published in the editor and stayed hidden).
+                raise HTTPException(status_code=403, detail="Approving a suggested query needs an organization admin.")
             await self._handle_admin_edit(entity, payload, current_user)
         elif update_type == "owner_edit":
             await self._handle_owner_edit(entity, payload)
@@ -1127,8 +1205,12 @@ class EntityService:
 
         # Capture details before deletion for audit
         entity_title = entity.title
+        agent_ids = sorted(str(ds.id) for ds in (entity.data_sources or []))
 
-        await db.delete(entity)
+        # Soft delete: the row, its code and its agents stay, hidden from every
+        # read (app.models.entity), so a deletion (by a person, or with the
+        # agent it was saved on) can be undone with restore_entity.
+        entity.deleted_at = datetime.utcnow()
         await db.commit()
 
         # Audit log
@@ -1140,12 +1222,78 @@ class EntityService:
                 user_id=str(current_user.id) if current_user else None,
                 resource_type="entity",
                 resource_id=str(entity_id),
-                details={"title": entity_title},
+                details={"title": entity_title, "data_source_ids": agent_ids, "soft": True},
             )
         except Exception:
             pass
 
         return True
+
+    async def list_deleted_entities(
+        self,
+        db: AsyncSession,
+        organization: Organization,
+        current_user: User,
+        *,
+        limit: int = 100,
+    ) -> List[Entity]:
+        """Deleted saved queries the caller may restore, newest deletion first:
+        their own, or every one for an org `manage_entities` holder."""
+        from app.models.entity import INCLUDE_DELETED_ENTITIES
+        from app.core.permission_resolver import resolve_permissions
+        rights = await resolve_permissions(db, str(current_user.id), str(organization.id))
+        stmt = (
+            select(Entity)
+            .options(selectinload(Entity.data_sources))
+            .where(Entity.organization_id == str(organization.id), Entity.deleted_at.isnot(None))
+            .order_by(Entity.deleted_at.desc())
+            .limit(limit)
+            .execution_options(**{INCLUDE_DELETED_ENTITIES: True})
+        )
+        if not rights.has_org_permission("manage_entities"):
+            stmt = stmt.where(Entity.owner_id == str(current_user.id))
+        return list((await db.execute(stmt)).scalars().all())
+
+    async def get_deleted_entity(self, db: AsyncSession, entity_id: str, organization: Organization) -> Optional[Entity]:
+        from app.models.entity import INCLUDE_DELETED_ENTITIES
+        return (await db.execute(
+            select(Entity)
+            .options(selectinload(Entity.data_sources))
+            .where(Entity.id == str(entity_id), Entity.organization_id == str(organization.id),
+                   Entity.deleted_at.isnot(None))
+            .execution_options(**{INCLUDE_DELETED_ENTITIES: True})
+        )).scalar_one_or_none()
+
+    async def restore_entity(
+        self,
+        db: AsyncSession,
+        entity: Entity,
+        organization: Organization,
+        current_user: User,
+    ) -> Entity:
+        """Undo a soft delete. A query whose every agent is gone (deleted with
+        its agent) comes back as its owner's private draft: an agent-less
+        catalog row would be org-wide, which nobody chose."""
+        entity.deleted_at = None
+        if not entity.data_sources and (entity.global_status == "approved" or entity.status == "published"):
+            entity.private_status = "published"
+            entity.global_status = None
+            entity.status = "draft"
+            entity.published_at = None
+        await db.commit()
+        try:
+            await audit_service.log(
+                db=db,
+                organization_id=str(organization.id),
+                action="entity.restored",
+                user_id=str(current_user.id),
+                resource_type="entity",
+                resource_id=str(entity.id),
+                details={"title": entity.title},
+            )
+        except Exception:
+            pass
+        return await self.get_entity(db, str(entity.id), organization, current_user) or entity
 
     async def run_entity_with_update(
         self,
@@ -1208,8 +1356,12 @@ class EntityService:
         from app.ai.code_execution.code_execution import StreamingCodeExecutor
         from app.services.data_source_service import DataSourceService
         ds_service = DataSourceService()
+        from app.services.bow_source_access import code_reads_bow, entity_reads_bow, install_entity_client
+        # A query that reads monitoring data (stored or about to be saved)
+        # keeps no shared rows: the run's rows are the runner's alone.
+        reads_bow = entity_reads_bow(entity) or code_reads_bow(code_to_run)
         ds_list = list(entity.data_sources or [])
-        if not ds_list and not entity.bow_source_access:
+        if not ds_list and not reads_bow:
             # DS-less entities (promoted from chat-created reports): fall back
             # to the org's data sources — generated code addresses clients by
             # "<data source name>:<connection>" keys.
@@ -1227,8 +1379,7 @@ class EntityService:
         # Pass organization_settings so widget serialization honors the org's
         # limit_row_count instead of falling back to the hardcoded 1000-row cap.
         org_settings = await organization.get_settings(db) if organization else None
-        from app.services.bow_source_access import install_entity_client
-        await install_entity_client(db, organization, current_user, entity, ds_clients)
+        await install_entity_client(db, organization, current_user, entity, ds_clients, code=code_to_run)
         usage_context = self._usage_context(organization, current_user, source="entity_run", entity_id=entity.id)
         executor = StreamingCodeExecutor(organization_settings=org_settings, usage_context=usage_context)
 
@@ -1240,7 +1391,7 @@ class EntityService:
         # own row slice. entity_data_withheld is exactly that predicate
         # (False for the owner and for system-only, non-identity entities).
         from app.services.viewer_data_policy import entity_data_withheld
-        persist_data = not personal and not await entity_data_withheld(db, entity, current_user)
+        persist_data = not personal and (reads_bow or not await entity_data_withheld(db, entity, current_user))
 
         # Declared parameters resolve like a step run: defaults + the RUN
         # user's identity bindings. Legacy code (no `params` argument) is
@@ -1260,11 +1411,11 @@ class EntityService:
                         params=resolved_params,
                     )
                 df = executor.format_df_for_widget(exec_df)
-                run_access = None
-                if exec_df.attrs.get("bow_source"):
-                    from app.services.bow_source_access import merge_access
-                    run_access = merge_access(entity.bow_source_access, exec_df.attrs["bow_source"])
+                reads_bow = reads_bow or bool(exec_df.attrs.get("bow_source"))
             except Exception as e:
+                refused = _monitoring_refusal(e)
+                if refused:
+                    raise AppError.forbidden(ErrorCode.ENTITY_MONITORING_RUN_REFUSED, refused) from None
                 if persist_data:
                     # Persist last_refreshed_at but do not overwrite existing data
                     # on failure. Best effort: a failing save must not replace the
@@ -1288,27 +1439,28 @@ class EntityService:
                 # (entity, user, values) so load_entity and later reads reuse
                 # it, then detach the instance so the shared snapshot is
                 # never flushed.
-                if current_user is not None:
+                if current_user is not None and not reads_bow:
                     ids = {"entity_id": str(entity_id), "user_id": str(current_user.id),
                            "organization_id": str(entity.organization_id)}
-                    # The run's marker is stored with the slice and set on
-                    # `entity` as stored, never left on it for `db` to write.
                     await self._upsert_entity_user_result(
-                        db, entity, ids, resolved_params, df, entity_access=run_access)
+                        db, entity, ids, resolved_params, df)
                 db.expunge(entity)
-                if run_access is not None:
-                    # Detached: the copy handed back, never flushed.
-                    entity.bow_source_access = run_access
                 entity.data = df
                 # The values this result was produced with, not the snapshot's.
                 entity.applied_params = dict(resolved_params) if resolved_params else None
                 entity.run_scope = "personal"
                 return entity
-            # Persist execution results
-            if run_access is not None:
-                entity.bow_source_access = run_access
-            entity.data = df
-            entity.applied_params = dict(resolved_params) if resolved_params else None
+            # Persist execution results. Monitoring rows are never stored as
+            # the shared snapshot (an older query's stored ones and its marker
+            # are cleared on its next save): the editor gets them in the
+            # answer only.
+            if reads_bow:
+                entity.bow_source_access = None
+                entity.data = {}
+                entity.applied_params = None
+            else:
+                entity.data = df
+                entity.applied_params = dict(resolved_params) if resolved_params else None
             entity.last_refreshed_at = datetime.utcnow()
 
             # Apply optional payload updates
@@ -1343,6 +1495,14 @@ class EntityService:
                              entity_id, describe_for_log(err))
                 raise AppError(ErrorCode.INTERNAL, "The run's result was saved but could not be read back.",
                                status_code=500) from None
+            if reads_bow:
+                # The definition was saved; the rows go back to this runner
+                # only, on a detached copy that is never flushed.
+                db.expunge(entity)
+                entity.data = df
+                entity.applied_params = dict(resolved_params) if resolved_params else None
+                entity.run_scope = "personal"
+                return entity
             entity.run_scope = "shared"
             return entity
         finally:
@@ -1409,9 +1569,10 @@ class EntityService:
         from app.ai.code_execution.code_execution import StreamingCodeExecutor
         from app.services.data_source_service import DataSourceService
         ds_service = DataSourceService()
-        bow_access = getattr(entity, "bow_source_access", None) if entity is not None else None
+        from app.services.bow_source_access import code_reads_bow, entity_reads_bow
+        reads_bow = code_reads_bow(code) or (entity is not None and entity_reads_bow(entity))
         ds_list = list(ds_list or [])
-        if not ds_list and not bow_access:
+        if not ds_list and not reads_bow:
             # DS-less entities (promoted from chat-created reports): fall back
             # to the org's data sources — generated code addresses clients by
             # "<data source name>:<connection>" keys.
@@ -1429,9 +1590,8 @@ class EntityService:
         # Pass organization_settings so widget serialization honors the org's
         # limit_row_count instead of falling back to the hardcoded 1000-row cap.
         org_settings = await organization.get_settings(db) if organization else None
-        if entity is not None:
-            from app.services.bow_source_access import install_entity_client
-            await install_entity_client(db, organization, current_user, entity, ds_clients)
+        from app.services.bow_source_access import install_entity_client
+        await install_entity_client(db, organization, current_user, entity, ds_clients, code=code)
         usage_context = self._usage_context(organization, current_user, source=source,
                                             entity_id=getattr(entity, "id", None))
         executor = StreamingCodeExecutor(organization_settings=org_settings, usage_context=usage_context)
@@ -1445,10 +1605,6 @@ class EntityService:
                     params=resolved_params or {},
                 )
             df = executor.format_df_for_widget(exec_df)
-            if entity is not None and exec_df.attrs.get("bow_source"):
-                from app.services.bow_source_access import merge_access
-                entity.bow_source_access = merge_access(entity.bow_source_access, exec_df.attrs["bow_source"])
-
             return {"data": df, "execution_log": execution_log, "applied_params": resolved_params or None}
         except Exception as e:
             return {"data": None, "error": str(e)}
@@ -1654,6 +1810,8 @@ class EntityService:
                 entity.view = value.model_dump() if hasattr(value, 'model_dump') else value
             else:
                 setattr(entity, field, value)
+        if update_data.get("status") == "published":
+            publish_to_catalog(entity, explicit=update_data)
 
     async def _handle_owner_edit(self, entity: Entity, payload: EntityUpdate):
         """Handle owner editing their own private entity"""

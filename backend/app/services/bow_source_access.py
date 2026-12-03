@@ -9,7 +9,23 @@ from app.models.report import Report
 from app.models.report_data_source_association import report_data_source_association as assoc
 
 
-async def can_read(db, access, user, *, check_revision=True):
+async def can_read(db, access, user, *, check_revision=True, owner_id=None):
+    """Whether `user` may read content that holds monitoring data from `access`.
+
+    - The organization's own gates apply to everyone, admins included
+      (company-content withholding, email verification: resolve_console_scope).
+    - Past those, a full admin always may: they can open every run the data
+      came from, so the source conversations' later state (folder knowledge,
+      revisions) is not re-checked for them.
+    - Anyone else needs a console scope that covers every agent in the
+      snapshot (`scope_ids`) - re-checked live, so a revoked grant revokes it.
+    - The person who read these rows when they ran (the marker's
+      `principal_id`), and `owner_id` - the author of the content being
+      opened: the source conversations changing later (new runs, folders
+      moving, knowledge deleted) does not take their own conversation away
+      from them, so the revision checks below are skipped for them. Their
+      scope is not: a revoked grant still revokes it.
+    """
     if not access:
         return True
     if user is None:
@@ -18,9 +34,17 @@ async def can_read(db, access, user, *, check_revision=True):
     if org is None:
         return False
     try:
+        # The organization's gates first, for everyone: company-content
+        # withholding, email verification, membership.
         scope = await resolve_console_scope(db, org, user)
     except Exception:
         return False
+    from app.core.permission_resolver import resolve_permissions
+    rights = await resolve_permissions(db, str(user.id), str(org.id))
+    if rights.has_org_permission("full_admin_access"):
+        return True
+    if str(user.id) in {str(owner_id or ""), str(access.get("principal_id") or "")}:
+        check_revision = False
     required = access.get("scope_ids")
     if not scope.is_org_wide and (required is None or not set(required).issubset(scope.data_source_ids)):
         return False
@@ -43,8 +67,8 @@ async def can_read(db, access, user, *, check_revision=True):
     return True
 
 
-async def assert_read(db, access, user, *, check_revision=True):
-    if not await can_read(db, access, user, check_revision=check_revision):
+async def assert_read(db, access, user, *, check_revision=True, owner_id=None):
+    if not await can_read(db, access, user, check_revision=check_revision, owner_id=owner_id):
         raise AppError.forbidden(ErrorCode.ACCESS_DENIED)
 
 
@@ -111,7 +135,7 @@ async def step_access(db, step):
     return await report_access(db, await step_report_id(db, step))
 
 
-async def guard_route(db, user, kwargs, organization=None):
+async def guard_route(db, user, kwargs, organization=None, permission=None):
     """Resolve route IDs without loading artifacts; run before ordinary role shortcuts.
 
     Every route here is a conversation route: a query, step or visualization
@@ -150,16 +174,10 @@ async def guard_route(db, user, kwargs, organization=None):
                                 .where(Visualization.id == str(kwargs["visualization_id"])))).first()
         if row is not None and not row[0]:
             raise AppError.not_found(ErrorCode.REPORT_NOT_FOUND, "Visualization not found")
-    if kwargs.get("entity_id"):
-        stmt = select(Entity.bow_source_access).where(Entity.id == str(kwargs["entity_id"]))
-        if organization is not None:
-            stmt = stmt.where(Entity.organization_id == str(organization.id))
-        access = await db.scalar(stmt)
-        # An entity the caller may not read answers exactly like a missing one,
-        # so entity routes are not an existence oracle (pentest 828562259).
-        if not await can_read(db, access, user):
-            from fastapi import HTTPException
-            raise HTTPException(status_code=404, detail="Entity not found")
+    # Saved queries (entities) are not gated here: who may see one follows the
+    # entity rules (agents, workshop tier), never a monitoring marker. One that
+    # reads monitoring data re-checks the RUNNER's access each time it runs
+    # (install_entity_client) and shares no stored rows (entity_data_withheld).
     from app.services.folder_service import can_read_folder_output
     for rid in report_ids:
         # lazyload("*"): this runs on every request that names a report, and
@@ -170,19 +188,23 @@ async def guard_route(db, user, kwargs, organization=None):
         # route's own db.get(Report, ...) still loads it the usual way.
         loaded_here = db.sync_session.identity_key(Report, rid) not in db.identity_map
         report = await db.get(Report, rid, options=[lazyload("*")])
-        readable = report is None or await can_read_folder_output(db, report, user)
+        readable = report is None or await can_read_folder_output(
+            db, report, user, author_reads=(permission == "view_reports"))
+        owner_id = getattr(report, "user_id", None) if report is not None else None
         if report is not None and loaded_here:
             db.expunge(report)
         if not readable:
             raise AppError.not_found(ErrorCode.REPORT_NOT_FOUND)
-        await assert_read(db, await report_access(db, rid), user)
+        if not await can_read(db, await report_access(db, rid), user, owner_id=owner_id):
+            raise AppError.forbidden(ErrorCode.ACCESS_DENIED)
 
 
 async def visible_reports_clause(db, organization_id, user):
     """Additional SQL predicate, composed before counts/pagination in listings."""
-    rows = (await db.execute(select(Report.id, Report.bow_source_access)
+    rows = (await db.execute(select(Report.id, Report.bow_source_access, Report.user_id)
         .where(Report.organization_id == str(organization_id), Report.bow_source_access.isnot(None)))).all()
-    denied = [rid for rid, access in rows if access and not await can_read(db, access, user)]
+    denied = [rid for rid, access, owner in rows
+              if access and not await can_read(db, access, user, owner_id=owner)]
     from app.core.derived_access import visible_data_source_ids
     from app.core.permission_resolver import resolve_permissions, FULL_ADMIN
     from app.models.report import folder_report_sources as sources
@@ -199,22 +221,71 @@ async def visible_reports_clause(db, organization_id, user):
     from app.models.report import ReportAdditionalFolder
     hidden_folder = select(ReportAdditionalFolder.report_id).where(ReportAdditionalFolder.report_id == Report.id,
         ReportAdditionalFolder.folder_id.notin_(folder_ids)).exists()
-    return and_(Report.id.notin_(denied), ~hidden_source, ~hidden_folder,
-                or_(used, Report.agent_folder_id.is_(None), Report.agent_folder_id.in_(folder_ids)))
+    # The author always sees their own conversations (folder and agent access
+    # changing later does not take them away); a monitoring marker they no
+    # longer hold the scope for still does (`denied`).
+    return and_(Report.id.notin_(denied), or_(
+        Report.user_id == str(user.id),
+        and_(~hidden_source, ~hidden_folder,
+             or_(used, Report.agent_folder_id.is_(None), Report.agent_folder_id.in_(folder_ids)))))
 
 
-async def install_entity_client(db, organization, user, entity, clients):
+def code_reads_bow(code) -> bool:
+    """Whether saved code reads the built-in BOW (monitoring) client: it names
+    it by its literal key, `ds_clients["bow"]` / `.get("bow")`.
+
+    Closed both ways: a saved query's run is handed the BOW client only when
+    this holds (install_entity_client), so code reaching the clients dict any
+    other way never gets monitoring rows, and its stored rows are ordinary."""
+    if not code:
+        return False
+    from app.services.client_keys import client_reach
+    return "bow" in client_reach(code).keys
+
+
+def entity_marker(entity):
+    """The monitoring marker an older saved query still carries, where it
+    still means something; None otherwise.
+
+    Saved queries are no longer marked. An older one was marked with its
+    whole conversation's access whatever its own code read (a query reading
+    only an ordinary agent, saved from a conversation that had once read run
+    history), which hid it from its own author. The marker is kept only where
+    the stored rows can hold monitoring data: the code reads the BOW client,
+    or loads another step or saved query (load_step / load_entity) whose rows
+    may. There it gates the stored rows, never the query itself."""
     access = getattr(entity, "bow_source_access", None)
     if not access:
+        return None
+    code = getattr(entity, "code", None)
+    if code_reads_bow(code):
+        return access
+    from app.ai.code_execution.loadables import extract_loadable_refs
+    try:
+        steps, entities = extract_loadable_refs(code or "")
+    except Exception:
+        return access
+    return access if (steps or entities) else None
+
+
+def entity_reads_bow(entity) -> bool:
+    """A saved query whose rows are monitoring data: its code reaches the BOW
+    client, or it carries a marker that still applies (entity_marker)."""
+    return code_reads_bow(getattr(entity, "code", None)) or entity_marker(entity) is not None
+
+
+async def install_entity_client(db, organization, user, entity, clients, *, code=None):
+    """Give a saved query's run the BOW client, as the RUNNER.
+
+    Nothing is cached or inherited: the runner's own console scope is resolved
+    now (install_bow_client), so a run reads what the runner may read today and
+    nobody's grant travels with the query. A run never marks a conversation:
+    its rows go to the runner alone (no shared snapshot, entity_data_withheld).
+    """
+    if not code_reads_bow(code if code is not None else getattr(entity, "code", None)):
         return
-    await assert_read(db, access, user)
     from app.data_sources.clients.bow_client import install_bow_client
-    from app.services.row_owner import step_report_id
-    rid = await step_report_id(db, str(entity.source_step_id)) if entity.source_step_id else None
-    report = await db.get(Report, rid) if rid else None
-    if report is None:
-        raise AppError.forbidden(ErrorCode.ACCESS_DENIED)
-    await install_bow_client(db, organization, user, report, clients)
+    await install_bow_client(db, organization, user, None, clients, include_bow_history=True, record=False)
 
 
 async def assert_shareable(db, report_id, public):
@@ -223,8 +294,10 @@ async def assert_shareable(db, report_id, public):
 
 
 async def visible_entities_clause(db, organization_id, user):
-    from app.models.entity import Entity
-    rows = (await db.execute(select(Entity.id, Entity.bow_source_access)
-        .where(Entity.organization_id == str(organization_id), Entity.bow_source_access.isnot(None)))).all()
-    denied = [eid for eid, access in rows if access and not await can_read(db, access, user)]
-    return Entity.id.notin_(denied)
+    """Kept for callers: a monitoring marker no longer hides a saved query.
+
+    Who sees a saved query follows the entity rules alone (its agents and its
+    workshop tier). The marker an older query may still carry only gates its
+    stored rows (entity_data_withheld); running it re-checks the runner."""
+    from sqlalchemy import true
+    return true()

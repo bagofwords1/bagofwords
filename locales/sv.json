@@ -5515,6 +5515,7 @@
     "report.not_found": "Rapporten hittades inte",
     "entity.not_found": "Entiteten hittades inte",
     "entity.run_failed": "Den sparade frågan kunde inte köras. Be dess ägare att kontrollera den.",
+    "entity.monitoring_run_refused": "Den här sparade frågan läser övervakningsdata (körhistorik). För att köra den krävs hanteringsbehörighet för minst en agent, eller åtkomst till organisationens konsol.",
     "user.not_found": "Användaren hittades inte",
     "membership.not_found": "Medlemskapet hittades inte",
     "role.not_found": "Rollen hittades inte",

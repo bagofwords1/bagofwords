@@ -732,9 +732,14 @@ async def entity_data_withheld(
     returns False for the runner, so a non-owner refresh on a user-scoped
     source stays transient.)
     """
-    from app.services.bow_source_access import can_read
-    bow_access = getattr(entity, "bow_source_access", None)
+    from app.services.bow_source_access import can_read, code_reads_bow, entity_marker
+    bow_access = entity_marker(entity)
     if bow_access and not await can_read(db, bow_access, requesting_user):
+        # An older query's stored monitoring rows: only for who may read them.
+        return True
+    if not bow_access and code_reads_bow(getattr(entity, "code", None)):
+        # A query that reads monitoring data shares no stored rows with anyone,
+        # its author included: each reader runs it with their own access.
         return True
     if await entity_has_company_policy(db, entity):
         return True

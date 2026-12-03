@@ -183,7 +183,15 @@ def test_saved_query_executes_bow_and_reloads_as_an_ordinary_table(world, test_c
         # Ownership and a previously successful cached viewer run do not survive revocation.
         assert test_client.get(f"/api/queries/{query['id']}", headers=headers).status_code == 403
         assert test_client.post(f"/api/queries/{query['id']}/run", json={"mode":"viewer"}, headers=headers).status_code == 403
-        assert test_client.get(f"/api/entities/{entity.json()['id']}", headers=headers).status_code in (403,404)
+        # The saved query itself stays its author's (a monitoring marker never
+        # hides a query), but it holds no monitoring rows and running it
+        # re-checks the runner's access now: refused, with the reason.
+        mine = test_client.get(f"/api/entities/{entity.json()['id']}", headers=headers)
+        assert mine.status_code == 200, mine.text
+        assert not (mine.json().get("data") or {}).get("rows")
+        rerun = test_client.post(f"/api/entities/{entity.json()['id']}/run", json={}, headers=headers)
+        assert rerun.status_code == 403, rerun.text
+        assert rerun.json()["error_code"] == "entity.monitoring_run_refused", rerun.text
 
 
 def test_bow_execution_completes_with_an_active_agent_write_transaction(world, test_client):

@@ -3,6 +3,7 @@ from sqlalchemy import select, or_  # type: ignore
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload, lazyload
 
+from app.core.entity_scope import offered_clause
 from app.models.entity import Entity, entity_data_source_association
 from app.models.organization import Organization
 from app.ai.context.sections.entities_section import EntitiesSection, EntityItem
@@ -61,7 +62,9 @@ class EntityContextBuilder:
             .options(selectinload(Entity.data_sources).options(lazyload("*")))
             .where(
                 Entity.organization_id == self.organization.id,
-                Entity.status == "published",
+                # The catalog tier, as the /agents list shows it, or the
+                # caller's own (app.core.entity_scope.offered_clause).
+                offered_clause(Entity, getattr(getattr(self, "user", None), "id", None)),
             )
         )
 
@@ -159,9 +162,14 @@ class EntityContextBuilder:
             # cached rows are the OWNER's slice — withheld readers get the
             # entity without data (title/description/code stay discoverable).
             data = await resolve_entity_data(self.db, e, self.user)
-            if e.bow_source_access:
+            from app.services.bow_source_access import entity_marker
+            marker = entity_marker(e)
+            if marker and data:
+                # Only an older query's stored monitoring rows, actually placed
+                # in this conversation, mark it. Listing a query (title, code)
+                # reads no monitoring data and marks nothing.
                 from app.services.bow_source_access import protect_report
-                await protect_report(self.db, getattr(self.report, "id", None), e.bow_source_access)
+                await protect_report(self.db, getattr(self.report, "id", None), marker)
             items.append(
                 EntityItem(
                     id=str(e.id),

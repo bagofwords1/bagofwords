@@ -395,6 +395,46 @@ async def list_entities(
     return [EntityListSchema.model_validate(e) for e in entities]
 
 
+# Declared BEFORE /{entity_id} so "deleted" is not swallowed as an entity id.
+@router.get("/deleted", response_model=List[EntityListSchema])
+async def list_deleted_entities(
+    limit: int = Query(100, ge=1, le=500),
+    db: AsyncSession = Depends(get_async_db),
+    current_user: User = Depends(current_user),
+    organization: Organization = Depends(get_current_organization),
+):
+    """Deleted saved queries the caller may restore: their own, or every one
+    for an org `manage_entities` holder. Deletion is soft; see restore."""
+    entities = await service.list_deleted_entities(db, organization, current_user, limit=limit)
+    return [EntityListSchema.model_validate(e) for e in entities]
+
+
+@router.post("/{entity_id}/restore", response_model=EntitySchema)
+async def restore_entity(
+    entity_id: str,
+    db: AsyncSession = Depends(get_async_db),
+    current_user: User = Depends(current_user),
+    organization: Organization = Depends(get_current_organization),
+):
+    """Undo a deletion. Its owner may; so may who could delete it: an org
+    `manage_entities` holder, or `create_entities` on every agent it is still
+    attached to. Anyone else gets the same 404 as for a missing id."""
+    entity = await service.get_deleted_entity(db, entity_id, organization)
+    if entity is None:
+        raise AppError.not_found(ErrorCode.ENTITY_NOT_FOUND, "Entity not found")
+    allowed = str(entity.owner_id) == str(current_user.id)
+    if not allowed:
+        from app.core.permission_resolver import resolve_permissions
+        rights = await resolve_permissions(db, str(current_user.id), str(organization.id))
+        ds_ids = [str(ds.id) for ds in (entity.data_sources or [])]
+        allowed = rights.has_org_permission("manage_entities") or (
+            bool(ds_ids) and await _holds_create_entities(db, current_user, organization, ds_ids))
+    if not allowed:
+        raise AppError.not_found(ErrorCode.ENTITY_NOT_FOUND, "Entity not found")
+    restored = await service.restore_entity(db, entity, organization, current_user)
+    return await _entity_schema(db, restored, current_user)
+
+
 # Declared BEFORE /{entity_id} so "counts" is not swallowed as an entity id.
 @router.get("/counts")
 async def get_entity_counts(

@@ -95,6 +95,7 @@ class ConsoleScope:
         })
 
         scoped._folder_report_ids = self.readable_folders
+        scoped._owner_id = str(self.user.id) if self.user is not None and self.data_source_ids is not None else None
         return scoped
 
     async def assert_report_visible(self, db: AsyncSession, report_id: str) -> None:
@@ -247,4 +248,5 @@ async def _resolve_console_access(db: AsyncSession, organization: Organization, 
             db, user, organization, CONSOLE_ADMIN_PERMISSIONS[0], "console"
         )
         raise HTTPException(status_code=403, detail="Permission denied")
-    return ConsoleScope(managed, user, organization), resolved
+    from app.services.folder_monitoring import ScopeIds
+    return ConsoleScope(ScopeIds(managed, owner_id=user.id), user, organization), resolved
