@@ -193,3 +193,13 @@ def test_promotion_and_demotion_move_the_seat(
     d = test_client.delete(f"/api/organizations/{org_id}/resource-grants/{r.json()['id']}", headers=_h(tok, org_id))
     assert d.status_code == 204, d.text
     assert seat() == SEAT_REGULAR
+
+
+def test_usage_endpoint_is_admin_only(test_client, bootstrap_admin, invite_user_to_org, enterprise_license):
+    """Seat counts are license data: manage_settings only, like the license key routes."""
+    admin = bootstrap_admin()
+    org_id = admin["org_id"]
+    member = invite_user_to_org(org_id=org_id, admin_token=admin["token"])
+    assert test_client.get("/api/license/usage", headers=_h(admin["token"], org_id)).status_code == 200
+    r = test_client.get("/api/license/usage", headers=_h(member["token"], org_id))
+    assert r.status_code == 403, r.text
