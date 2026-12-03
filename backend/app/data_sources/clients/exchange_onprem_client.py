@@ -142,6 +142,7 @@ class ExchangeOnpremClient(DataSourceClient):
         shared_mailboxes: Any = None,
         include_own_mailbox: bool = True,
         allow_http: bool = False,
+        verify_ssl: bool = True,
         **kwargs,
     ):
         self.ews_url = normalize_ews_url(ews_url, bool(allow_http))
@@ -151,7 +152,9 @@ class ExchangeOnpremClient(DataSourceClient):
             raise ValueError("List at least one shared mailbox, or include the account's own mailbox.")
         # None is the authenticated identity's own mailbox.
         self._mailboxes: List[Optional[str]] = ([None] if self.include_own_mailbox else []) + list(self.shared_mailboxes)
-        self._sessions = WindowsAuthSessions(username, password, kerberos=bool(kerberos), principal=principal)
+        self._sessions = WindowsAuthSessions(
+            username, password, kerberos=bool(kerberos), principal=principal, verify_ssl=verify_ssl,
+        )
         self._ews = EwsTransport(self.ews_url, self._sessions, username=username, password=password)
         self._folders: Optional[List[dict]] = None
         self._unreachable: Dict[str, str] = {}

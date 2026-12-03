@@ -36,6 +36,9 @@ Before writing anything, read one reference implementation end to end:
    variant** (userpass, token, kerberos, none…). These Pydantic schemas ARE
    the frontend form — field names, types, defaults and descriptions render
    directly in `ConnectForm.vue` via `GET /available_data_sources`.
+   **TLS:** if the connector talks HTTPS/TLS to a server the customer hosts
+   (on-prem or self-hosted; not a fixed public SaaS endpoint), the config must
+   have a Verify SSL switch — see [TLS certificate verification](#tls-certificate-verification).
 3. **Registry entry** — `backend/app/schemas/data_source_registry.py`:
    add to `REGISTRY` with `type`, `title`, `description`,
    `config_schema=<Type>Config`,
@@ -61,6 +64,39 @@ Before writing anything, read one reference implementation end to end:
      live credentials; otherwise credentials go in `integrations.json`
      (local only — CI restores it from the `INTEGRATIONS_JSON_B64` secret;
      never commit it).
+
+## TLS certificate verification
+
+On-prem servers often use certificates from an internal CA that the backend
+doesn't trust. Without a switch the connection simply can't be made (Exchange
+Server and SharePoint Server on-prem first shipped this way). Follow Confluence
+Data Center, the reference implementation:
+
+- **Config field** (`ConfluenceDcConfig` in `configs.py`):
+  ```python
+  verify_ssl: bool = Field(True, title="Verify SSL",
+      description="Verify the server TLS certificate. Disable only for internal CAs the backend host does not trust.",
+      json_schema_extra={"ui:type": "boolean"})
+  ```
+  Default `True`, title `Verify SSL`. If the connector sends a password
+  (NTLM, basic auth), say in the description that turning it off sends the
+  sign-in to an unverified server and that adding the CA is preferred.
+- **Client:** accept `verify_ssl: bool = True` in `__init__` and coerce form
+  strings (`"false"`, `"0"`) — `flag()` in `_atlassian_dc_http.py`.
+- **Wire it so it can't be silently undone.** With `trust_env` on (the requests
+  default), `REQUESTS_CA_BUNDLE` overrides `session.verify = False`
+  (psf/requests#3829). Either pass `verify=` with every request
+  (`_atlassian_dc_http.py` `_send`), or set `session.verify` on a session with
+  `trust_env = False` (`_windows_auth_session.py`). When on, keep using the
+  deployment trust store (`REQUESTS_CA_BUNDLE`); never accept a CA *file path*
+  from the connection form.
+- **SSL error message:** catch `requests.exceptions.SSLError` and say both
+  fixes: add the CA to the deployment trust store, or turn off Verify SSL.
+- **Tests:** run against a real HTTPS server on loopback with a self-signed
+  certificate (`tls_conf` in `test_confluence_dc_client.py`,
+  `test_windows_auth_verify_ssl.py`): refused by default; reached with
+  `verify_ssl=False`, also with `REQUESTS_CA_BUNDLE` set; form strings coerced;
+  schema default `True`.
 
 ## Verification steps (all of them)
 
@@ -95,6 +131,9 @@ uv run pytest tests/integrations/ds_clients.py -k "<type>" -v
   `docs/feedback-loops/fabric-obo-second-admin-tables.md` for how that bites).
 - Registry `description` and config field descriptions are user-facing copy —
   write them like product text, not comments.
+- No Verify SSL switch on a connector to a customer-hosted HTTPS server →
+  anyone whose server uses an internal-CA certificate can't connect. See
+  [TLS certificate verification](#tls-certificate-verification).
 - `is_connection=False` is only for tool providers (MCP-style); leave it
   unset for data sources or schema indexing will skip your type.
 

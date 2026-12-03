@@ -241,6 +241,7 @@ class SharepointOnpremListsClient(DataSourceClient):
         include_hidden: bool = False,
         max_items: int = DEFAULT_MAX_ITEMS,
         allow_http: bool = False,
+        verify_ssl: bool = True,
         **kwargs,
     ):
         self.site_url = (site_url or "").strip().rstrip("/")
@@ -273,7 +274,7 @@ class SharepointOnpremListsClient(DataSourceClient):
 
         self.kerberos, self.principal = bool(kerberos), principal
         self._sessions = WindowsAuthSessions(
-            username, password, kerberos=bool(kerberos), principal=principal,
+            username, password, kerberos=bool(kerberos), principal=principal, verify_ssl=verify_ssl,
             headers={"Accept": "application/json;odata=verbose"},
         )
         self._sleep = time.sleep
@@ -317,7 +318,7 @@ class SharepointOnpremListsClient(DataSourceClient):
                     url, params=params, timeout=(10, 60), allow_redirects=False, stream=True,
                 )
             except requests.exceptions.SSLError as exc:
-                raise ValueError("SharePoint TLS verification failed. Install the issuing CA in the backend trust store.") from exc
+                raise ValueError("Could not verify SharePoint's TLS certificate. Add the issuing CA to the deployment trust store (REQUESTS_CA_BUNDLE), or turn off Verify SSL for this connection.") from exc
             except requests.RequestException as exc:
                 self._sessions.reset()
                 if attempt:

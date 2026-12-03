@@ -224,7 +224,8 @@ class EwsTransport:
             except requests.exceptions.SSLError as exc:
                 raise ExchangeError(
                     "TlsError",
-                    "TLS verification failed. Install the issuing certificate authority in the backend trust store.",
+                    "Could not verify the Exchange server's TLS certificate. Add the issuing certificate authority to the "
+                    "deployment trust store (REQUESTS_CA_BUNDLE), or turn off Verify SSL for this connection.",
                 ) from exc
             except requests.RequestException as exc:
                 self._sessions.reset()

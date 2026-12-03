@@ -103,6 +103,7 @@ class SharepointOnpremClient(SharepointBoundedListing, DataSourceClient):
                  index_mode: str = "metadata", max_catalog_objects: int = 5000,
                  allow_http: bool = False, max_file_size_mb: int = 50,
                  api_mode: str = "modern", max_keywords: int = 50,
+                 verify_ssl: bool = True,
                  **kwargs):
         if api_mode not in ("modern", "2010"):
             raise ValueError("API mode must be modern or 2010.")
@@ -136,7 +137,7 @@ class SharepointOnpremClient(SharepointBoundedListing, DataSourceClient):
         self._username, self._password = username, password
         self.kerberos, self.principal = kerberos, principal
         self._sessions = WindowsAuthSessions(
-            username, password, kerberos=kerberos, principal=principal,
+            username, password, kerberos=kerberos, principal=principal, verify_ssl=verify_ssl,
             headers={"Accept": "application/json;odata=nometadata"},
         )
         from app.data_sources.clients._sharepoint_2010 import Sharepoint2010API
@@ -180,7 +181,7 @@ class SharepointOnpremClient(SharepointBoundedListing, DataSourceClient):
                         chunks.append(chunk)
                     return status, b"".join(chunks)
             except requests.exceptions.SSLError as exc:
-                raise ValueError("SharePoint TLS verification failed. Install the issuing CA in the backend trust store.") from exc
+                raise ValueError("Could not verify SharePoint's TLS certificate. Add the issuing CA to the deployment trust store (REQUESTS_CA_BUNDLE), or turn off Verify SSL for this connection.") from exc
             except requests.RequestException as exc:
                 self._sessions.reset()
                 if attempt:
