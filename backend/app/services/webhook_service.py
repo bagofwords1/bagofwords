@@ -297,9 +297,13 @@ class WebhookService:
         last_status: dict[str, str] = {}
         if triggers:
             trigger_ids = [str(t.id) for t in triggers]
+            # Only the caller's own runs: people a trigger is shared with get
+            # runs of their own (as them), and a trigger handed over keeps
+            # each earlier run with whoever it ran as.
             cnt_res = await db.execute(
                 select(Report.webhook_id, func.count()).where(
                     Report.webhook_id.in_(trigger_ids),
+                    Report.user_id == str(current_user.id),
                     Report.deleted_at.is_(None),
                 ).group_by(Report.webhook_id)
             )
@@ -311,6 +315,7 @@ class WebhookService:
             latest_res = await db.execute(
                 select(Report.webhook_id, Report.id).where(
                     Report.webhook_id.in_(trigger_ids),
+                    Report.user_id == str(current_user.id),
                     Report.deleted_at.is_(None),
                 ).order_by(Report.created_at.asc())
             )
@@ -354,6 +359,8 @@ class WebhookService:
 
     async def update_trigger(self, db, trigger_id, data: TriggerUpdate, current_user: User, organization: Organization) -> WebhookSchema:
         wh = await self._get_owned_trigger_or_404(db, trigger_id, current_user, organization)
+        from app.services import trigger_sharing_service as sharing
+        before = sharing.runs_as(wh)
         payload = data.model_dump(exclude_unset=True)
         if "agent_folder_ids" in payload:
             from app.services.folder_service import validate_scope_folders
@@ -373,6 +380,7 @@ class WebhookService:
             setattr(wh, field, val)
         if ds_ids is not None:
             wh.data_sources = ds_rows
+        sharing.note_revision(wh, before)
         await db.commit()
         await db.refresh(wh)
         return self._to_schema(wh)
@@ -383,7 +391,8 @@ class WebhookService:
         wh = await self._get_owned_trigger_or_404(db, trigger_id, current_user, organization)
         run_count = (await db.execute(
             select(func.count()).select_from(Report).where(
-                Report.webhook_id == str(wh.id), Report.deleted_at.is_(None)
+                Report.webhook_id == str(wh.id), Report.user_id == str(current_user.id),
+                Report.deleted_at.is_(None),
             )
         )).scalar() or 0
         return self._to_schema(wh, run_count=run_count)
@@ -391,6 +400,10 @@ class WebhookService:
     async def delete_trigger(self, db, trigger_id, current_user: User, organization: Organization) -> None:
         wh = await self._get_owned_trigger_or_404(db, trigger_id, current_user, organization)
         wh.deleted_at = datetime.utcnow()
+        from app.services import trigger_sharing_service as sharing
+        from app.services.automation_transfer_service import cancel_pending
+        await sharing.remove_all(db, wh)
+        await cancel_pending(db, "trigger", str(wh.id), str(wh.organization_id))
         await db.commit()
 
     async def rotate_trigger_secret(self, db, trigger_id, current_user: User, organization: Organization) -> WebhookSchema:
@@ -414,8 +427,15 @@ class WebhookService:
     async def get_trigger_runs(self, db, trigger_id, current_user: User, organization: Organization, page: int = 1, limit: int = 20) -> TriggerRunListResponse:
         """Run history: the sessions this trigger spawned, newest first."""
         wh = await self._get_owned_trigger_or_404(db, trigger_id, current_user, organization)
+        return await self.runs_for(db, wh, str(current_user.id), page, limit)
+
+    async def runs_for(self, db, wh: Webhook, user_id: str, page: int = 1, limit: int = 20) -> TriggerRunListResponse:
+        """The sessions this trigger spawned AS this person, newest first: the
+        owner's own, or those of someone it is shared with. Runs stay with
+        whoever they ran as when the trigger changes hands."""
         base = select(Report).where(
             Report.webhook_id == str(wh.id),
+            Report.user_id == str(user_id),
             Report.deleted_at.is_(None),
         )
         total = (await db.execute(
@@ -814,8 +834,88 @@ class WebhookService:
                 logger.info("Trigger %s: classifier declined (%s)", wh.id, decision.reason)
                 return
 
-        # 2) Spawn the session. create_report re-validates the creator's
-        #    access to each agent at spawn time (access drift → dropped).
+        # 2) The owner's run, then one run for each person who turned the
+        #    trigger on for themselves. One decision per event (above, on the
+        #    owner's quota); each run is created as its own person.
+        await self._spawn_run(
+            db, wh, user, organization, delivery_id=delivery_id, norm=norm, headers=headers,
+            decision=decision, ds_ids=trigger_ds_ids, folder_ids=wh.agent_folder_ids or [],
+            model_id=wh.model_id, reasoning_effort=getattr(wh, "reasoning_effort", None),
+        )
+        await self._fan_out(db, session_maker, wh, delivery_id=delivery_id, norm=norm,
+                            headers=headers, decision=decision)
+
+    async def _fan_out(self, db, session_maker, wh: Webhook, *, delivery_id, norm: dict,
+                       headers: dict | None, decision) -> None:
+        """One run per person the trigger is shared with who turned it on, each
+        as them, each in its own session so one person's failure is theirs
+        alone. At most the organization's cap (trigger_share_fanout_cap,
+        default 50) per event; the owner sees how many were left out."""
+        import asyncio
+        from app.services import trigger_sharing_service as sharing
+
+        targets = await sharing.fanout_targets(db, wh)
+        if not targets:
+            return
+        cap = await sharing.fanout_cap(db, str(wh.organization_id))
+        ran, left_out = targets[:cap], targets[cap:]
+        if left_out:
+            logger.warning("Trigger %s: %d people over the fan-out cap of %d were not run",
+                           wh.id, len(left_out), cap)
+        # On the captured delivery the owner sees.
+        wh.last_event = {**(wh.last_event if isinstance(wh.last_event, dict) else {}),
+                         "shared_runs": len(ran), "shared_left_out": len(left_out)}
+        await db.commit()
+
+        wh_id, org_id = str(wh.id), str(wh.organization_id)
+        # SQLite serializes writers: run people one after another there.
+        try:
+            concurrent = 1 if db.get_bind().dialect.name == "sqlite" else 4
+        except Exception:
+            concurrent = 1
+        gate = asyncio.Semaphore(concurrent)
+
+        async def run_for(user_id: str) -> None:
+            async with gate, session_maker() as pdb:
+                try:
+                    pwh = await pdb.get(Webhook, wh_id)
+                    person = await pdb.get(User, user_id)
+                    org = await pdb.get(Organization, org_id)
+                    org.settings = await self._get_settings(pdb, org_id)
+                    ds_ids, folder_ids = await sharing.usable_for(pdb, pwh, person, org)
+                    if (pwh.data_sources or pwh.agent_folder_ids) and not ds_ids and not folder_ids:
+                        # Nothing the trigger uses is within their reach: a run
+                        # on no agents (or on all of theirs) is not what was
+                        # shared, so skip it and tell them.
+                        from app.services.automation_alerts import RunOutcome, notify_owner_of_failure
+                        await notify_owner_of_failure(
+                            pdb, kind="trigger", automation_id=wh_id,
+                            automation_name=pwh.name or "Trigger", owner=person, organization=org,
+                            outcome=RunOutcome(ok=False, error_code="no_agent_access",
+                                               error_message="You don't have access to the agents this shared trigger uses."),
+                            link="/automations?tab=triggers&filter=shared",
+                        )
+                        return
+                    # Their default model: the owner's model choice may be one
+                    # they have no grant for.
+                    await self._spawn_run(
+                        pdb, pwh, person, org, delivery_id=delivery_id, norm=norm, headers=headers,
+                        decision=decision, ds_ids=ds_ids, folder_ids=folder_ids,
+                        model_id=None, reasoning_effort=None,
+                    )
+                except Exception:
+                    logger.error("Trigger %s: shared run for %s failed", wh_id, user_id, exc_info=True)
+                    with contextlib.suppress(Exception):
+                        await pdb.rollback()
+
+        await asyncio.gather(*(run_for(u) for u in ran))
+
+    async def _spawn_run(self, db, wh: Webhook, user: User, organization: Organization, *,
+                         delivery_id, norm: dict, headers: dict | None, decision,
+                         ds_ids: list, folder_ids: list, model_id, reasoning_effort) -> None:
+        """Create a session AS `user` on these agents, record the event in it,
+        run the trigger's task, and tell `user` how it went."""
+        trigger_ds_ids = ds_ids
         from app.services.report_service import ReportService
         from app.schemas.report_schema import ReportCreate
         # Spawn untitled: the agent's own title generator (agent_v2
@@ -833,7 +933,7 @@ class WebhookService:
             try:
                 report_schema = await ReportService().create_report(
                     db=db,
-                    report_data=ReportCreate(title=title, files=[], data_sources=trigger_ds_ids, agent_folder_ids=wh.agent_folder_ids or [],
+                    report_data=ReportCreate(title=title, files=[], data_sources=trigger_ds_ids, agent_folder_ids=folder_ids,
                                              project_id=str(wh.project_id)),
                     current_user=user,
                     organization=organization,
@@ -846,7 +946,7 @@ class WebhookService:
         if report_schema is None:
             report_schema = await ReportService().create_report(
                 db=db,
-                report_data=ReportCreate(title=title, files=[], data_sources=trigger_ds_ids, agent_folder_ids=wh.agent_folder_ids or []),
+                report_data=ReportCreate(title=title, files=[], data_sources=trigger_ds_ids, agent_folder_ids=folder_ids),
                 current_user=user,
                 organization=organization,
             )
@@ -872,7 +972,7 @@ class WebhookService:
             message_type="webhook_event",
             role="external",
             status="in_progress",
-            user_id=wh.user_id,
+            user_id=user.id,
             webhook_id=wh.id,
             external_platform=wh.source,
             external_message_id=delivery_id,
@@ -904,8 +1004,8 @@ class WebhookService:
                 completion_data=CompletionCreate(prompt=PromptSchema(
                     content=agent_prompt,
                     mode=wh.mode or "chat",
-                    model_id=wh.model_id,
-                    reasoning_effort=getattr(wh, "reasoning_effort", None),
+                    model_id=model_id,
+                    reasoning_effort=reasoning_effort,
                 )),
                 current_user=user,
                 organization=organization,
@@ -953,7 +1053,7 @@ class WebhookService:
             await inbox_service.notify_users(
                 db,
                 organization_id=str(wh.organization_id),
-                user_ids=[str(wh.user_id)],
+                user_ids=[str(user.id)],
                 source="trigger",
                 type="trigger_run",
                 title=f'⚡ "{wh.name}" fired — {(norm.get("summary") or "event")[:120]}',

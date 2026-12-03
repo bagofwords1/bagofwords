@@ -122,6 +122,7 @@ from app.routes import (
     usage_limits,
     scheduled_prompt,
     shared_scheduled_task,
+    trigger_sharing,
     prompt as prompt_routes,
     excel,
     agent_yaml,
@@ -334,6 +335,7 @@ app.include_router(_dashboard_collab_routes.router, prefix="/api")
 app.include_router(project.router, prefix="/api")
 app.include_router(scheduled_prompt.router, prefix="/api")
 app.include_router(shared_scheduled_task.router, prefix="/api")
+app.include_router(trigger_sharing.router, prefix="/api")
 app.include_router(prompt_routes.router, prefix="/api")
 app.include_router(test.router, prefix="/api")
 app.include_router(query.router, prefix="/api")

@@ -988,6 +988,22 @@
       "query_error": {
         "title": "Data query errors",
         "body": "Data queries on this agent failed. Improve it in training mode to close the gap."
+      },
+      "share_trigger": {
+        "title": "{actor} shared a trigger with you",
+        "body": "{actor} shared the trigger \"{trigger}\" with you. Turn it on to get a run of your own for each event."
+      },
+      "automation_transfer": {
+        "title": "{actor} wants to hand you an automation",
+        "body": "{actor} asked you to take over \"{name}\". It will run as you, with your access, once you accept."
+      },
+      "automation_transfer_accepted": {
+        "title": "{actor} took over \"{name}\"",
+        "body": "It now runs as them. Earlier runs stay with whoever they ran as."
+      },
+      "automation_transfer_declined": {
+        "title": "{actor} declined \"{name}\"",
+        "body": "Nothing changed."
       }
     },
     "checkin": {
@@ -10686,5 +10702,49 @@
       "dashboard": "No dashboards shared with you yet.",
       "doc": "No docs shared with you yet."
     }
+  },
+  "sharedTriggers": {
+    "sharingSection": "Who else gets it",
+    "sharingHint": "People you share it with can turn it on for themselves. Each event then also runs for them, as them, with their own agents. They never see the URL or secret.",
+    "saveSharing": "Save sharing",
+    "turnedOnCount": "Turned on by {n}",
+    "sharingSaved": "Sharing saved",
+    "sharingFailed": "Couldn't save sharing",
+    "sharedBadge": "Shared",
+    "sharedBy": "Shared by {name}",
+    "ownerPaused": "Paused by its owner",
+    "yourRuns": "Your runs: {n}",
+    "turnOff": "Turn off for me",
+    "viewSubtitle": "Shared by {name}. It runs for you, as you, when its owner's trigger accepts an event.",
+    "yourModel": "Your default model",
+    "howItRuns": "Each event the owner's trigger accepts starts a session of your own, with the agents here that you can use. Its owner decides which events count.",
+    "yourRunsTitle": "Your runs",
+    "revisedFilter": "filter"
+  },
+  "transfers": {
+    "ownerSection": "Owner",
+    "ownerHint": "Hand this trigger to someone else. It keeps its URL, and it runs as them once they accept.",
+    "ownerHintTask": "Hand this shared task to another admin. It changes hands once they accept.",
+    "transfer": "Transfer ownership",
+    "waitingFor": "Waiting for {person} to accept",
+    "withdraw": "Withdraw",
+    "dialogTitle": "Transfer ownership",
+    "dialogHelp": "They get a request to accept. Until they do, nothing changes. Once they accept, it runs as them, with their access. Anything they can't use is removed, and earlier runs stay with you.",
+    "pickPerson": "Choose a person",
+    "sharedNeedsAdmin": "It's shared, so the new owner must be an admin.",
+    "rotate": "Issue a new secret when they accept (the current one stops working)",
+    "send": "Send request",
+    "sent": "Request sent to {person}",
+    "failed": "Couldn't complete the transfer",
+    "incoming": "{actor} asked you to take over {name}",
+    "incomingHint": "Once you accept, it runs as you, with your access and quota.",
+    "accepted": "{name} is yours now",
+    "accept": "Accept",
+    "decline": "Decline",
+    "newSecret": "New secret",
+    "droppedAgents": "Removed agents you can't use: {names}",
+    "droppedFolders": "Removed {n} folder(s) you can't see",
+    "droppedProject": "Moved out of the project {name}, which you can't see",
+    "droppedModel": "Its model is one you can't use, so it now uses your default"
   }
 }
