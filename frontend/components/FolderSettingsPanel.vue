@@ -6,7 +6,19 @@
         <h4 class="text-2xs font-semibold uppercase tracking-wider text-ink-muted">{{ $t('agentAccess.access') }}</h4>
         <button class="h-7 rounded-lg border border-line px-2.5 text-xs font-medium hover:bg-surface-muted" @click="$emit('share')">{{ $t('agentAccess.addMember') }}</button>
       </div>
+      <div class="mb-3 flex items-center gap-3">
+        <UToggle :model-value="isPublic" :disabled="savingPublic" :aria-label="$t('sharedFolders.public')" data-testid="folder-public-toggle" @update:model-value="setPublic" />
+        <span class="text-2xs text-ink-muted">{{ $t('sharedFolders.publicHint') }}</span>
+      </div>
+      <p v-if="publicError" role="alert" class="mb-2 text-xs text-red-600">{{ publicError }}</p>
       <div class="space-y-1">
+        <div v-if="isPublic" class="flex items-center justify-between gap-3 rounded-md border border-line bg-surface-subtle px-3 py-2" data-testid="folder-public-access">
+          <div class="flex min-w-0 items-center gap-1.5">
+            <UIcon name="i-heroicons-globe-alt" class="size-3.5 shrink-0 text-ink-muted" />
+            <span class="text-xs font-medium">{{ $t('agentAccess.everyone') }}</span>
+          </div>
+          <span class="text-xs text-ink-muted">{{ label('Viewer') }}</span>
+        </div>
         <div v-for="entry in members" :key="entry.type + entry.id" class="flex items-center justify-between gap-3 rounded-md border border-gray-100 px-3 py-2 hover:bg-gray-50 dark:border-gray-800 dark:hover:bg-gray-800/50">
           <div class="flex min-w-0 items-start gap-1.5">
             <UIcon :name="entry.type === 'user' ? 'i-heroicons-user' : entry.type === 'group' ? 'i-heroicons-user-group' : 'i-heroicons-identification'" class="mt-0.5 size-3.5 shrink-0 text-ink-muted" />
@@ -18,7 +30,7 @@
           <span v-else-if="entry.role" class="text-xs text-ink-muted">{{ label(entry.role) }}</span>
         </div>
         <p v-if="loadError" role="alert" class="text-xs text-red-600">{{ $t('common.error') }}</p>
-        <p v-else-if="ready && !members.length" class="rounded-md border border-line p-3 text-center text-2xs text-ink-muted">{{ $t('agentAccess.noMembers') }}</p>
+        <p v-else-if="ready && !members.length && !isPublic" class="rounded-md border border-line p-3 text-center text-2xs text-ink-muted">{{ $t('agentAccess.noMembers') }}</p>
       </div>
     </div>
     <details>
@@ -42,10 +54,10 @@
   </section>
 </template>
 <script setup lang="ts">
-type Folder = {id:string, name:string, parent_id?:string | null, can_manage?:boolean}
+type Folder = {id:string, name:string, parent_id?:string | null, can_manage?:boolean, is_public?:boolean}
 type Member = {id:string, type:string, name:string, role?:string, inherited?:{source_id:string, source:string, role:string}[]}
 const props = defineProps<{folder:Folder, folders:Folder[], revision:number, hasKnowledge:boolean}>()
-const emit = defineEmits<{share:[name?:string], deleted:[]}>()
+const emit = defineEmits<{share:[name?:string], deleted:[], changed:[]}>()
 const {t} = useI18n()
 const label = (role:string) => t(role === 'Custom' ? 'rolesManager.levels.custom' : 'sharedFolders.' + role.toLowerCase())
 const members = ref<Member[]>([]), ready = ref(false), loadError = ref(false)
@@ -59,6 +71,20 @@ watch(() => [props.folder.id, props.revision], async (_, __, cleanup) => {
   loadError.value = !!error.value
   ready.value = true
 }, {immediate:true})
+const isPublic = ref(!!props.folder.is_public), savingPublic = ref(false), publicError = ref('')
+watch(() => [props.folder.id, props.folder.is_public], () => { isPublic.value = !!props.folder.is_public; publicError.value = '' })
+async function setPublic(value:boolean) {
+  if (savingPublic.value) return
+  savingPublic.value = true
+  publicError.value = ''
+  const previous = isPublic.value
+  isPublic.value = value
+  try {
+    const {error:failed} = await useMyFetch('/folders/' + props.folder.id + '/visibility', {method:'PUT', body:{is_public:value}})
+    if (failed.value) { isPublic.value = previous; publicError.value = failed.value.data?.detail || t('common.error'); return }
+    emit('changed')
+  } finally { savingPublic.value = false }
+}
 const show = ref(false), busy = ref(false), error = ref(''), mode = ref<'keep'|'contents'>('keep')
 const choices = ['keep','contents'] as const
 const destination = ref('')

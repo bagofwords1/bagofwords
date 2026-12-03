@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Column, ForeignKey, Index, String, func
+from sqlalchemy import Boolean, Column, ForeignKey, Index, String, false as sa_false, func
 
 from app.models.base import BaseSchema
 
@@ -11,6 +11,10 @@ class Folder(BaseSchema):
     creator_id = Column(String(36), ForeignKey("users.id"), nullable=False)
     name = Column(String(160), nullable=False)
     inherits_access = Column(Boolean, nullable=False, default=True)
+    # Public: every workspace member of the organization can view the folder
+    # (and, through inheritance, its subfolders and agents), as if it were
+    # shared with each of them as Viewer.
+    is_public = Column(Boolean, nullable=False, default=False, server_default=sa_false())
 
     __table_args__ = (
         Index("uq_folder_sibling", organization_id, func.coalesce(parent_id, ""), func.lower(name), unique=True),

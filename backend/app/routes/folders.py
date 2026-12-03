@@ -48,6 +48,7 @@ def folder_item(folder, rights, shown=None):
         "name": folder.name,
         "parent_id": parent if parent_shown else None,
         "limited_access": not folder.inherits_access,
+        "is_public": bool(folder.is_public),
         "can_query": rights.has_resource_permission("folder", folder.id, "view"),
         "capabilities": [
             p
@@ -287,6 +288,38 @@ async def inheritance(
     folder.inherits_access = not body.limited_access
     await db.commit()
     return {"limited_access": body.limited_access}
+
+
+class Visibility(BaseModel):
+    is_public: bool
+
+
+@router.put("/{folder_id}/visibility")
+async def visibility(
+    folder_id: str,
+    body: Visibility,
+    db: AsyncSession = Depends(get_async_db),
+    user: User = Depends(current_user),
+    org: Organization = Depends(get_current_organization),
+):
+    """Make a folder public (every workspace member views it) or private again.
+
+    Same authority as sharing: a folder manager. Public adds Viewer for
+    everyone; it never takes away a grant, and a limited-access subfolder
+    stays closed to whoever it was not shared with.
+    """
+    await lock_tree(db, org, user)
+    from app.services.folder_service import require_folder_manager
+
+    folder = await require_folder_manager(db, org.id, user.id, folder_id)
+    if bool(folder.is_public) != body.is_public:
+        await audit_service.log(
+            db, org.id, "folder.visibility_changed", user.id, "folder", folder_id,
+            details=body.model_dump(), commit=False,
+        )
+        folder.is_public = body.is_public
+    await db.commit()
+    return {"is_public": body.is_public}
 
 
 @router.get("/{folder_id}/audience")

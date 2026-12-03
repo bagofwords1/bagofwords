@@ -386,6 +386,8 @@
     "manager": "Puede administrar",
     "hints": "El acceso de consulta incluye los agentes de esta carpeta. Administrar permite editar y compartir.",
     "limit": "Acceso limitado",
+    "public": "Pública",
+    "publicHint": "Todos los miembros de la organización pueden consultar las carpetas públicas, incluidos los agentes y las subcarpetas que heredan el acceso.",
     "stops": "Los roles superiores terminan aquí.",
     "root": "Raíz de la organización",
     "inherit": "Heredar acceso de la carpeta superior",

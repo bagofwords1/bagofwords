@@ -981,7 +981,10 @@ async def _resolve_permissions_inner(
         resource_permissions.setdefault(("data_source", ds_id), set()).add("manage")
 
     from app.services.folder_service import expand_folder_permissions
-    await expand_folder_permissions(db, org_id, resource_permissions)
+    await expand_folder_permissions(
+        db, org_id, resource_permissions,
+        workspace_member=membership_row is not None and has_workspace_access(org_permissions),
+    )
 
     # Agent ownership is authoritative: data_sources.owner_user_id holds the
     # `manage` tier on their own agent even when the owner grant row is
@@ -1207,6 +1210,7 @@ async def resolve_permissions_bulk(
                 Membership.deleted_at.is_(None),
             )
         )).all()
+        workspace_orgs = set()
         for org_id, legacy_role in member_rows:
             if org_id not in org_perms:
                 continue
@@ -1231,6 +1235,7 @@ async def resolve_permissions_bulk(
             # Only alongside workspace access, as in _resolve_permissions_inner.
             if has_workspace_access(org_perms[org_id]):
                 org_perms[org_id].update(BASELINE_PERMISSIONS)
+                workspace_orgs.add(org_id)
 
         # 3. Resource grants (1 query) for user / groups / roles across all orgs.
         grant_principal = [and_(ResourceGrant.principal_type == "user",
@@ -1294,7 +1299,7 @@ async def resolve_permissions_bulk(
                 res_perms.setdefault(("llm_model", model_id), set()).add("use")
             apply_group_manager_grants(res_perms, managed_by_org.get(org_id, set()))
             from app.services.folder_service import expand_folder_permissions
-            await expand_folder_permissions(db, org_id, res_perms)
+            await expand_folder_permissions(db, org_id, res_perms, workspace_member=org_id in workspace_orgs)
             result[org_id] = ResolvedPermissions(
                 org_permissions=expand_org_permissions(org_perms[org_id]),
                 resource_permissions=res_perms,
