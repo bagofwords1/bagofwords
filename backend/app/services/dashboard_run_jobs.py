@@ -250,7 +250,7 @@ async def _open_job(db, step_id: str, user_id: str, fingerprint: str) -> Dashboa
 
 async def enqueue(db, *, organization_id: str, artifact_id: str | None, scope: str, scope_id: str,
                   user_id: str, targets: list[dict], trigger: str, tab_id: str | None,
-                  priority: str = PRIORITY_INTERACTIVE) -> dict:
+                  priority: str = PRIORITY_INTERACTIVE, prerun_id: str | None = None) -> dict:
     """Queue `targets` for one reader; join open jobs for the same work.
 
     Each target: {step_id, query_id?, depends_on: [step_id], params_fingerprint?,
@@ -279,6 +279,12 @@ async def enqueue(db, *, organization_id: str, artifact_id: str | None, scope: s
         existing = await _open_job(db, step_id, user_id, fingerprint)
         if existing is not None:
             await watch(db, existing.id, tab_id)
+            if (priority == PRIORITY_INTERACTIVE and existing.priority != PRIORITY_INTERACTIVE
+                    and existing.status == STATUS_QUEUED):
+                # The reader opened it while the schedule's run of this chart
+                # still waits: it is theirs now, ahead of the background queue.
+                existing.priority = PRIORITY_INTERACTIVE
+                _log("promoted", existing)
             floor = target.get("floor")
             if (trigger == TRIGGER_REFRESH and existing.status == STATUS_RUNNING and not existing.rerun_after
                     and floor is not None and existing.started_at is not None and floor > existing.started_at):
@@ -311,6 +317,7 @@ async def enqueue(db, *, organization_id: str, artifact_id: str | None, scope: s
             user_id=str(user_id), params_fingerprint=fingerprint,
             trigger=trigger, priority=priority, status=STATUS_QUEUED, depends_on=depends or None,
             rerun_after=False, attempts=0, max_attempts=3, requested_by_tab=str(tab_id)[:64] if tab_id else None,
+            prerun_id=str(prerun_id) if prerun_id else None,
             queued_at=now, created_at=now, updated_at=now,
         )
         stmt = _insert(db, DashboardRunJob).values(**values).on_conflict_do_nothing(
@@ -931,6 +938,10 @@ async def sweep(db) -> dict:
         if await request_cancel(db, job, "unwatched"):
             counts["unwatched"] += 1
     await db.commit()
+
+    # Scheduled pre-runs: their window, and their end.
+    from app.services import dashboard_prerun
+    counts.update(await dashboard_prerun.settle(db))
     return counts
 
 

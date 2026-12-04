@@ -305,6 +305,7 @@ def get_settings(artifact) -> dict:
             "chat_model_id": artifact.chat_model_id,
             "cron_schedule": artifact.cron_schedule,
             "refresh_on_view": bool(artifact.refresh_on_view),
+            "prerun_visited_within_days": int(artifact.prerun_visited_within_days or 14),
             "notification_subscribers": artifact.notification_subscribers,
             "slug": artifact.slug,
             "notes": artifact.notes,
@@ -436,6 +437,8 @@ async def set_settings(db, artifact, changes: dict, *, current_user: User, organ
         artifact.notification_subscribers = list(changes["notification_subscribers"])
     if changes.get("refresh_on_view") is not None:
         artifact.refresh_on_view = bool(changes["refresh_on_view"])
+    if changes.get("prerun_visited_within_days") is not None:
+        artifact.prerun_visited_within_days = int(changes["prerun_visited_within_days"])
     if changes.get("slug") is not None:
         from app.services.dashboard_slug import set_slug
 

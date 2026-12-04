@@ -1,8 +1,9 @@
 # Feedback Loop — "every viewer of a row-level-security dashboard waits minutes for their own queries"
 
-> **Status: plan, not implemented.** Plan 2 of 2. Depends on Plan 1
-> (`2026-12-04-dashboard-per-tile-loading.md`): its job table, runner,
-> per-tile states and kept-but-stale viewer results.
+> **Status: implemented (first step), measured 2026-12-04.** Plan 2 of 2,
+> on top of Plan 1 (`2026-12-04-dashboard-per-tile-loading.md`). What was
+> built, how it differs from the design below and the measured results are in
+> **Results** at the end; the design sections are kept as written.
 
 A dashboard on a per-user sign-in connection (e.g. Power BI with OBO over a
 model with row-level security) must run its queries as each viewer: their
@@ -267,3 +268,85 @@ estimate. Record the Microsoft-documented `executeQueries` limits in effect.
   untouched.
 - Not in scope: pre-running non-default filter values; sharing one result
   between people.
+
+
+## Results (measured 2026-12-04)
+
+### What was built (and how it differs from the design above)
+
+The UX was simplified to fit the three refresh modes the settings dialog
+already has (Off / On a schedule / When opened) instead of a new set of
+pre-run settings:
+
+| Design above | Built |
+|---|---|
+| `prerun_enabled` per dashboard, own window start/end | **On a schedule** on a per-reader dashboard *is* the pre-run. A dashboard is per-reader when no chart can show the shared rows to a reader (`dashboard_prerun.per_reader` → `snapshot_shown_to_readers`, the rule Plan 1's refresh-on-open uses). The owner's shared refresh is not run for nobody. |
+| Window 08:00–09:00 | The scheduled time starts it; charts still queued at the **next fire** (6 h when unknown, 15 min–12 h) are cancelled (`window_ended`). |
+| `prerun_fresh_for_hours` | A chart the reader ran within the last hour is not run again (`FRESH_SECONDS`); results stay current until the next scheduled run. |
+| `prerun_visited_within_days` | Built, per dashboard (1–90, default 14), picker in the dialog. |
+| `prerun_max_people` | Organization setting `dashboard_prerun_max_people` (200); subscribers first, then most recent. |
+| D4 org setting `allow_background_runs_with_user_signins` | `dashboard_prerun_with_user_signins` (on). Off: the schedule refreshes as before. |
+| `dashboard_prerun_runs` table | One `dashboard_refresh_runs` row (trigger `schedule`) with `people_total`, `window_end_at`; ended by the run-job sweep (`dashboard_prerun.settle`). |
+| D6 source refresh time | Not built. |
+| D7 reserved slots per connection | Partly: background jobs use Plan 1's 2 background slots per worker; a reader who opens while their chart waits joins it and moves it to the interactive queue. No per-connection reservation. |
+| Owner | The person whose rows are the snapshot is refreshed the usual way when they opened it recently; subscribers are told once the pre-run ends. |
+
+Code: `backend/app/services/dashboard_prerun.py`, `backend/app/models/dashboard_visit.py`,
+migration `prerun01`, hooks in `dashboard_refresh.scheduled_refresh`,
+`dashboard_run_jobs.enqueue` (promotion) and `sweep` (settle), `GET /api/artifacts/{id}/prerun-estimate`,
+the visit recorded by `GET /api/d/{id}`. UI: the box under the schedule in
+`DashboardSettingsModal.vue`; "Updated for you · 17:17" in `DashboardRunProgress.vue`.
+
+### Loop A
+
+`backend/tests/e2e/dashboards/test_dashboard_prerun.py` (11 tests: visits, who
+is prepared, owner, nobody, joining a waiting chart, window end, organization
+off, shared dashboards untouched, cap, estimate, retry). Before the change:
+**10 failed** (the 11th, the retry, was added after Loop B found the bug and
+failed on the code before its fix). After: **11 passed**. With the neighbouring
+suites (refresh, refresh history, run jobs, migrations/corpus, RBAC viewer
+runs): **194 passed**; unit run jobs/cancellation/settings: **37 passed**.
+
+```bash
+cd backend
+TESTING=true ENVIRONMENT=production uv run pytest tests/e2e/dashboards/test_dashboard_prerun.py -m e2e --db=sqlite -q
+```
+
+### Loop B — Power BI with row-level security (two tenant users)
+
+`tools/agent/dashboard_tiles_pbi_seed.py` (9 charts, one ≈ 31 s), then
+`tools/agent/dashboard_prerun_flow.py` (visit → schedule → fire → wait → open), 2 workers:
+
+| Step | Result |
+|---|---|
+| Estimate in the dialog | 2 people · 9 charts each · about 2 min of queries |
+| Pre-run | 2 people, 18 charts, all refreshed in 40 s (first chart started 0.5 s after the fire) |
+| Rows | reader 1: US only (revenue 9,000); reader 2: EMEA only (4,600); `executed_as = viewer` |
+| Open after the pre-run | 0 charts left to run, both readers; the page shows every chart at once and "Updated for you · 5:17 PM" |
+| Open without a pre-run (same dashboard, results 2 h old) | "Updating 0 of 9 charts"; 31 s until the last chart |
+
+| Settings (en) | Settings (he, RTL) |
+|---|---|
+| ![settings en](assets/dashboard-prerun/settings-en.png) | ![settings he](assets/dashboard-prerun/settings-he.png) |
+
+| Reader opens without a pre-run | Reader opens after the pre-run |
+|---|---|
+| ![before](assets/dashboard-prerun/reader-before-prerun.png) | ![after](assets/dashboard-prerun/reader-after-prerun.png) |
+
+### Found by Loop B and fixed
+
+1. **A failed chart counted as refreshed.** The first live run reported
+   18/18 while one of reader 2's charts had hit `Connection reset by peer`
+   from Power BI: the run counted jobs that ended, not queries that worked.
+   Now a chart counts when its result is a success, and — nobody waits on a
+   pre-run — a failed chart is tried once more before the run is counted
+   (never for a missing sign-in or no access). Test:
+   `test_a_chart_that_fails_is_tried_once_more_and_then_counted_as_failed`.
+
+### Not verified / follow-ups
+
+- Sign-ins older than the access token's life: the sandbox users' tokens come
+  from a password grant (renewed by the seed); a real "Sign in with Microsoft"
+  sign-in renewed by its refresh token at 07:00 was not exercised.
+- PostgreSQL as the app database; more than 2 people; D6; per-connection
+  reservation for background work.

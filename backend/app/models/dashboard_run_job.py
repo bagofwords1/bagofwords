@@ -44,6 +44,7 @@ TRIGGER_REFRESH = "refresh"
 TRIGGER_FILTER = "filter"
 TRIGGER_RUN_REST = "run_rest"
 TRIGGER_FOLLOW_UP = "follow_up"
+TRIGGER_PRERUN = "prerun"          # the schedule prepares a reader's charts
 
 
 class DashboardRunJob(BaseSchema):
@@ -110,6 +111,8 @@ class DashboardRunJob(BaseSchema):
     rows = Column(Integer, nullable=True)
 
     requested_by_tab = Column(String(64), nullable=True)
+    # The scheduled pre-run (dashboard_refresh_runs row) that queued it.
+    prerun_id = Column(String(36), nullable=True, index=True)
     queued_at = Column(DateTime, nullable=False)
     started_at = Column(DateTime, nullable=True)
     finished_at = Column(DateTime, nullable=True)

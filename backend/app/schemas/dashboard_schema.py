@@ -149,6 +149,9 @@ class DashboardSettingsSchema(BaseModel):
     chat_model_id: str | None = None
     cron_schedule: str | None = None
     refresh_on_view: bool = True
+    # A scheduled per-reader dashboard prepares the charts of people who
+    # opened it within this many days (dashboard_prerun).
+    prerun_visited_within_days: int = 14
     notification_subscribers: list[dict] | None = None
     slug: str | None = None  # the name in its link (phase 8)
     notes: str | None = None  # the dashboard's README (collab01)
@@ -169,6 +172,7 @@ class DashboardSettingsUpdate(BaseModel):
     # subscribers); refresh_on_view is separate and stays.
     cron_schedule: str | None = None
     refresh_on_view: bool | None = None
+    prerun_visited_within_days: int | None = Field(default=None, ge=1, le=90)
     notification_subscribers: list[NotificationSubscriber] | None = None
     # The name in its link (phase 8); "" removes it.
     slug: str | None = Field(default=None, max_length=255)
