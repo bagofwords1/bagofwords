@@ -136,6 +136,7 @@
                             </th>
                             <th>{{ $t('settings.members.colUser') }}</th>
                             <th>{{ $t('settings.members.colRole') }}</th>
+                            <th>{{ $t('settings.members.colSeat') }}</th>
                             <th>{{ $t('settings.members.colGroups') }}</th>
                             <th v-if="showQuotaColumn">{{ $t('quotaPolicies.colQuota') }}</th>
                             <th>{{ $t('settings.members.colStatus') }}</th>
@@ -228,6 +229,22 @@
                                             {{ cap(member.role) }}
                                         </UBadge>
                                     </template>
+                                </td>
+                                <td class="whitespace-nowrap">
+                                    <UTooltip
+                                        v-if="member.seat_type"
+                                        :text="member.seat_type === 'builder' ? $t('settings.members.seatBuilderHint') : $t('settings.members.seatRegularHint')"
+                                    >
+                                        <UBadge
+                                            size="xs"
+                                            :color="member.seat_type === 'builder' ? 'purple' : 'gray'"
+                                            variant="subtle"
+                                            :data-testid="`member-seat-${member.seat_type}`"
+                                        >
+                                            {{ member.seat_type === 'builder' ? $t('settings.members.seatBuilder') : $t('settings.members.seatRegular') }}
+                                        </UBadge>
+                                    </UTooltip>
+                                    <span v-else class="text-ink-subtle">—</span>
                                 </td>
                                 <td class="whitespace-nowrap">
                                     <div class="flex gap-1 items-center">
@@ -717,6 +734,8 @@ interface Member {
     role?: string
     roles?: { id: string; name: string; source?: string }[]
     created_via_host_application?: string | null
+    // License seat: 'builder' | 'regular' (backend app/core/seats.py)
+    seat_type?: 'builder' | 'regular' | null
     note?: string | null
     custom_attributes?: Record<string, string> | null
     created_at: string
@@ -803,7 +822,7 @@ const canMemberActions = computed(() => useCan('manage_members') || useCan('remo
 // Attributes are readable only by full admins, who alone may edit them (the API
 // returns them to no one else), so the column is theirs alone.
 const canManageAttributes = computed(() => useCan('full_admin_access'))
-const membersColspan = computed(() => 8 + (canManageAttributes.value ? 1 : 0) + (showQuotaColumn.value ? 1 : 0) + (canMemberActions.value ? 1 : 0) + (canBulkActions.value ? 1 : 0))
+const membersColspan = computed(() => 9 + (canManageAttributes.value ? 1 : 0) + (showQuotaColumn.value ? 1 : 0) + (canMemberActions.value ? 1 : 0) + (canBulkActions.value ? 1 : 0))
 
 // Filters
 const statusFilter = ref<'all' | 'active' | 'pending'>('all')
@@ -1056,6 +1075,7 @@ async function bulkAddRole(roleId: string) {
     bulkBusy.value = true
     try {
         let ok = 0
+        let firstError: unknown = null
         for (const m of selectedMembers()) {
             const userId = m.user_id || m.user?.id
             const principalType = userId ? 'user' : 'membership'
@@ -1068,9 +1088,11 @@ async function bulkAddRole(roleId: string) {
             })
             // 409 (already assigned) is fine; surface other errors once.
             if (!error.value || (error.value as any)?.statusCode === 409) ok++
+            else firstError = firstError || error.value
         }
         await refreshAfterBulk()
-        toast.add({ title: t('settings.members.rolesUpdated'), description: `${ok}/${selectedIds.value.length}`, color: 'green' })
+        toast.add({ title: t('settings.members.rolesUpdated'), description: `${ok}/${selectedIds.value.length}`, color: firstError ? 'amber' : 'green' })
+        if (firstError) toast.add({ title: getErrorMessage(firstError, t('settings.members.failedToUpdateRoles')), color: 'red' })
         clearSelection()
     } catch (e: any) {
         toast.add({ title: e?.data?.detail || t('settings.members.failedToUpdateRoles'), color: 'red' })
@@ -1083,6 +1105,7 @@ async function bulkAddGroup(groupId: string) {
     bulkBusy.value = true
     try {
         let ok = 0
+        let firstError: unknown = null
         for (const m of selectedMembers()) {
             const userId = m.user_id || m.user?.id
             const body = userId ? { user_id: userId } : { membership_id: m.id }
@@ -1091,9 +1114,11 @@ async function bulkAddGroup(groupId: string) {
                 body,
             })
             if (!error.value || (error.value as any)?.statusCode === 409) ok++
+            else firstError = firstError || error.value
         }
         await refreshAfterBulk()
-        toast.add({ title: t('groupsManager.toastMemberAdded'), description: `${ok}/${selectedIds.value.length}`, color: 'green' })
+        toast.add({ title: t('groupsManager.toastMemberAdded'), description: `${ok}/${selectedIds.value.length}`, color: firstError ? 'amber' : 'green' })
+        if (firstError) toast.add({ title: getErrorMessage(firstError, t('groupsManager.failedToAddMember')), color: 'red' })
         clearSelection()
     } catch (e: any) {
         toast.add({ title: e?.data?.detail || t('groupsManager.failedToAddMember'), color: 'red' })
@@ -1203,10 +1228,12 @@ async function updateMemberRoles(member: any, selectedRoleIds: string[]) {
         const removed = currentRoleIds.filter((id: string) => !selectedRoleIds.includes(id))
 
         for (const roleId of added) {
-            await useMyFetch(`/organizations/${organizationId}/role-assignments`, {
+            const res = await useMyFetch(`/organizations/${organizationId}/role-assignments`, {
                 method: 'POST',
                 body: { role_id: roleId, principal_type: principalType, principal_id: principalId },
             })
+            // A refused assignment (e.g. no Builder seat left) must not read as saved.
+            if (res.error.value && (res.error.value as any)?.statusCode !== 409) throw res.error.value
         }
 
         if (removed.length) {
@@ -1239,7 +1266,7 @@ async function updateMemberRoles(member: any, selectedRoleIds: string[]) {
 
         toast.add({ title: t('settings.members.rolesUpdated'), color: 'green' })
     } catch (error: any) {
-        const detail = error?.data?.detail || error?.message || t('settings.members.failedToUpdateRoles')
+        const detail = getErrorMessage(error, error?.message || t('settings.members.failedToUpdateRoles'))
         toast.add({ title: detail, color: 'red' })
     }
 }
@@ -1594,7 +1621,8 @@ const removeMember = async (member: Member) => {
         })
 
         if (response.error.value) {
-            const errorDetail = response.error.value.data?.detail
+            // Typed errors (e.g. a license seat limit, HTTP 402) localize via error_code.
+            const errorDetail = getErrorMessage(response.error.value, t('settings.members.failedToRemove'))
             toast.add({
                 title: t('common.error'),
                 description: errorDetail || t('settings.members.failedToRemove'),
@@ -1642,7 +1670,8 @@ const inviteMember = async () => {
         })
 
         if (response.error.value) {
-            const errorDetail = response.error.value.data?.detail
+            // Typed errors (e.g. a license seat limit, HTTP 402) localize via error_code.
+            const errorDetail = getErrorMessage(response.error.value, t('settings.members.failedToInvite'))
             toast.add({
                 title: t('common.error'),
                 description: errorDetail || t('settings.members.failedToInvite'),

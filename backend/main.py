@@ -153,6 +153,11 @@ enable_google_oauth = settings.bow_config.google_oauth.enabled
 google_client_id = settings.bow_config.google_oauth.client_id
 google_client_secret = settings.bow_config.google_oauth.client_secret
 
+# License seat caps (Builder / Regular / total) are enforced at commit for
+# every write that changes who holds which seat — see app/core/seats.py.
+from app.core.seats import install_seat_guard
+install_seat_guard()
+
 # Initialize FastAPI app
 swagger_enabled = settings.bow_config.swagger.enabled
 app = FastAPI(

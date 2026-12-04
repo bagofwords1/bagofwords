@@ -118,6 +118,8 @@ class MembershipSchema(MembershipCreate):
     # user's first arrival through an embedded artifact), and its name.
     created_via_host_application_id: Optional[str] = None
     created_via_host_application: Optional[str] = None
+    # License seat this membership holds: "builder" | "regular" (app.core.seats).
+    seat_type: Optional[str] = None
 
     class Config:
         from_attributes = True

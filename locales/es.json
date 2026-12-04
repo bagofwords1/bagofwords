@@ -4190,7 +4190,12 @@
       "colNote": "Nota",
       "colLastLogin": "Último inicio de sesión",
       "appUser": "Usuario de aplicaciones",
-      "joinedVia": "Se unió a través de {app}"
+      "joinedVia": "Se unió a través de {app}",
+      "colSeat": "Licencia",
+      "seatBuilder": "Creador",
+      "seatRegular": "Estándar",
+      "seatBuilderHint": "Puede crear o administrar: gestionar agentes, conexiones, carpetas o la configuración.",
+      "seatRegularHint": "Puede usar el espacio de trabajo y consultar agentes."
     },
     "organizationName": "Nombre de la organización",
     "organizationNameRequired": "El nombre de la organización no puede estar vacío.",
@@ -5197,7 +5202,15 @@
       "sourceDatabase": "Definida aquí",
       "sourceLabel": "Origen",
       "sourceNone": "Sin definir",
-      "update": "Actualizar clave"
+      "update": "Actualizar clave",
+      "seatsTitle": "Licencias",
+      "seatsDesc": "Licencias usadas en esta organización según tu licencia. Los creadores pueden crear o gestionar agentes, conexiones o la configuración; los usuarios estándar pueden usar el espacio de trabajo y consultar agentes.",
+      "seatBuilders": "Creadores",
+      "seatRegular": "Usuarios estándar",
+      "seatTotal": "Todos los miembros",
+      "seatUsage": "{used} de {limit}",
+      "seatUnlimited": "{used} · sin límite",
+      "seatOver": "Por encima del límite de la licencia. Todos conservan su acceso, pero no se puede añadir a nadie ni dar acceso de creador hasta que el uso vuelva a estar dentro del límite."
     },
     "mcpModal": {
       "editTitle": "Editar conexión MCP",
@@ -7249,7 +7262,10 @@
     "dashboard_folder.audience_confirm": "{count} personas tendrán acceso. Confirma para continuar.",
     "dashboard_folder.share_invalid": "Algunas de estas personas o grupos no se pueden añadir a esta carpeta.",
     "dashboard_folder.owner_invalid": "El nuevo propietario debe ser un miembro con acceso al espacio de trabajo.",
-    "dashboard_folder.access_request_pending": "Ya solicitaste acceso hace poco."
+    "dashboard_folder.access_request_pending": "Ya solicitaste acceso hace poco.",
+    "license.builder_seat_limit": "Se alcanzó el límite de creadores: tu licencia permite {limit}. Quita el acceso de creador a alguien o contacta con ventas para añadir licencias.",
+    "license.regular_seat_limit": "Se alcanzó el límite de usuarios estándar: tu licencia permite {limit}. Quita a alguien o contacta con ventas para añadir licencias.",
+    "license.user_limit": "Se alcanzó el límite de usuarios de tu licencia ({limit}). Contacta con ventas para ampliarlo."
   },
   "email": {
     "dashboardShare": {

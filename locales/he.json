@@ -4190,7 +4190,12 @@
       "colNote": "הערה",
       "colLastLogin": "כניסה אחרונה",
       "appUser": "משתמש אפליקציות",
-      "joinedVia": "הצטרפות דרך {app}"
+      "joinedVia": "הצטרפות דרך {app}",
+      "colSeat": "רישיון",
+      "seatBuilder": "בונה",
+      "seatRegular": "רגיל",
+      "seatBuilderHint": "יכול לבנות או לנהל: סוכנים, חיבורים, תיקיות או הגדרות.",
+      "seatRegularHint": "יכול להשתמש בסביבת העבודה ולתשאל סוכנים."
     },
     "organizationName": "שם הארגון",
     "organizationNameRequired": "שם הארגון לא יכול להיות ריק.",
@@ -5197,7 +5202,15 @@
       "sourceDatabase": "הוגדר כאן",
       "sourceLabel": "מקור",
       "sourceNone": "לא הוגדר",
-      "update": "עדכון מפתח"
+      "update": "עדכון מפתח",
+      "seatsTitle": "רישיונות משתמש",
+      "seatsDesc": "רישיונות בשימוש בארגון זה ביחס לרישיון שלך. בונים יכולים ליצור או לנהל סוכנים, חיבורים או הגדרות; משתמשים רגילים יכולים להשתמש בסביבת העבודה ולתשאל סוכנים.",
+      "seatBuilders": "בונים",
+      "seatRegular": "משתמשים רגילים",
+      "seatTotal": "כל החברים",
+      "seatUsage": "{used} מתוך {limit}",
+      "seatUnlimited": "{used} · ללא הגבלה",
+      "seatOver": "מעבר למגבלת הרישיון. כולם שומרים על הגישה שלהם, אך לא ניתן להוסיף אף אחד או לתת הרשאת בונה עד שהשימוש יחזור אל מתחת למגבלה."
     },
     "mcpModal": {
       "editTitle": "עריכת חיבור MCP",
@@ -7249,7 +7262,10 @@
     "dashboard_folder.audience_confirm": "{count} אנשים יקבלו גישה. צריך לאשר כדי להמשיך.",
     "dashboard_folder.share_invalid": "חלק מהאנשים או הקבוצות לא יכולים להתווסף לתיקייה הזו.",
     "dashboard_folder.owner_invalid": "הבעלים החדש צריך להיות חבר ארגון עם גישה לסביבת העבודה.",
-    "dashboard_folder.access_request_pending": "כבר ביקשת גישה לאחרונה."
+    "dashboard_folder.access_request_pending": "כבר ביקשת גישה לאחרונה.",
+    "license.builder_seat_limit": "הגעת למגבלת הבונים: הרישיון שלך מאפשר {limit} בונים. הסר הרשאת בונה ממישהו או פנה למכירות כדי להוסיף רישיונות.",
+    "license.regular_seat_limit": "הגעת למגבלת המשתמשים הרגילים: הרישיון שלך מאפשר {limit}. הסר מישהו או פנה למכירות כדי להוסיף רישיונות.",
+    "license.user_limit": "הגעת למגבלת המשתמשים ברישיון שלך ({limit}). פנה למכירות כדי להגדיל אותה."
   },
   "email": {
     "dashboardShare": {

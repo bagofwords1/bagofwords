@@ -3656,7 +3656,12 @@
       "defaultRoleFailed": "Échec de l'enregistrement du rôle par défaut",
       "defaultRoleShort": "Rôle par défaut",
       "appUser": "Utilisateur d'applications",
-      "joinedVia": "A rejoint via {app}"
+      "joinedVia": "A rejoint via {app}",
+      "colSeat": "Licence",
+      "seatBuilder": "Créateur",
+      "seatRegular": "Standard",
+      "seatBuilderHint": "Peut créer ou administrer : gérer des agents, connexions, dossiers ou paramètres.",
+      "seatRegularHint": "Peut utiliser l'espace de travail et interroger les agents."
     },
     "organizationName": "Nom de l'organisation",
     "organizationNameRequired": "Le nom de l'organisation ne peut pas être vide.",
@@ -4519,7 +4524,15 @@
       "sourceDatabase": "Définie ici",
       "sourceLabel": "Source",
       "sourceNone": "Non définie",
-      "update": "Mettre à jour la clé"
+      "update": "Mettre à jour la clé",
+      "seatsTitle": "Licences utilisateur",
+      "seatsDesc": "Licences utilisées dans cette organisation par rapport à votre licence. Les créateurs peuvent créer ou gérer des agents, connexions ou paramètres ; les utilisateurs standard peuvent utiliser l'espace de travail et interroger les agents.",
+      "seatBuilders": "Créateurs",
+      "seatRegular": "Utilisateurs standard",
+      "seatTotal": "Tous les membres",
+      "seatUsage": "{used} sur {limit}",
+      "seatUnlimited": "{used} · illimité",
+      "seatOver": "Limite de licence dépassée. Chacun conserve son accès, mais personne ne peut être ajouté ni recevoir l'accès créateur tant que l'utilisation n'est pas revenue sous la limite."
     },
     "mcpModal": {
       "editTitle": "Modifier la connexion MCP",
@@ -5807,7 +5820,10 @@
     "dashboard_folder.audience_confirm": "{count} personnes auront accès. Confirmez pour continuer.",
     "dashboard_folder.share_invalid": "Certaines de ces personnes ou certains groupes ne peuvent pas être ajoutés à ce dossier.",
     "dashboard_folder.owner_invalid": "Le nouveau propriétaire doit être un membre ayant accès à l'espace de travail.",
-    "dashboard_folder.access_request_pending": "Vous avez déjà demandé l'accès récemment."
+    "dashboard_folder.access_request_pending": "Vous avez déjà demandé l'accès récemment.",
+    "license.builder_seat_limit": "Limite de créateurs atteinte : votre licence en autorise {limit}. Retirez l'accès créateur à quelqu'un ou contactez le service commercial pour ajouter des licences.",
+    "license.regular_seat_limit": "Limite d'utilisateurs standard atteinte : votre licence en autorise {limit}. Retirez quelqu'un ou contactez le service commercial pour ajouter des licences.",
+    "license.user_limit": "Limite d'utilisateurs de votre licence atteinte ({limit}). Contactez le service commercial pour l'augmenter."
   },
   "email": {
     "dashboardShare": {

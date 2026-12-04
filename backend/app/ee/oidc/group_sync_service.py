@@ -199,12 +199,10 @@ async def sync_user_oidc_groups(
     to_add = target_group_ext_ids - current_group_ext_ids
     to_remove = current_group_ext_ids - target_group_ext_ids
 
-    for ext_id in to_add:
-        group = existing_by_ext_id.get(ext_id)
-        if group:
-            db.add(GroupMembership(group_id=group.id, user_id=user_id))
-            result.memberships_added += 1
-
+    # Removals first, then the org membership, then additions: the seat caps
+    # see the net effect, and a new member joins on their default role before
+    # any group can make them a Builder (so a full Builder cap skips the group,
+    # not the person).
     if to_remove:
         # Find and delete memberships for groups the user is no longer in
         for ext_id in to_remove:
@@ -222,6 +220,22 @@ async def sync_user_oidc_groups(
 
     # Ensure user has org Membership
     await _ensure_org_membership(db, organization_id, user_id)
+
+    from app.core.seats import add_group_member_within_seats
+    for ext_id in sorted(to_add):
+        group = existing_by_ext_id.get(ext_id)
+        if not group:
+            continue
+        if await add_group_member_within_seats(
+            db, organization_id, GroupMembership(group_id=group.id, user_id=user_id),
+        ):
+            result.memberships_added += 1
+        else:
+            result.seat_limit_skipped += 1
+            logger.warning(
+                "OIDC group sync: not adding user %s to group %s in org %s — it would "
+                "exceed the license seat limit", user_id, group.id, organization_id,
+            )
 
     await db.commit()
 
@@ -312,6 +326,13 @@ async def _ensure_org_membership(
         # loses the race without 500'ing the login that triggered this sync.
         from app.services.organization_settings_service import resolve_default_member_role
         role = await resolve_default_member_role(db, str(organization_id))
+        from app.core.seats import has_seat_for_role
+        if not await has_seat_for_role(db, organization_id, role):
+            logger.warning(
+                "OIDC group sync: org %s has no seat left for a new member with role %s; "
+                "skipping new membership for user %s", organization_id, role, user_id
+            )
+            return
         _, created = await insert_membership_if_absent(db, Membership(
             user_id=user_id,
             organization_id=organization_id,

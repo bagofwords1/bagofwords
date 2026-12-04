@@ -3656,7 +3656,12 @@
       "defaultRoleFailed": "تعذر حفظ الدور الافتراضي",
       "defaultRoleShort": "الدور الافتراضي",
       "appUser": "مستخدم تطبيقات",
-      "joinedVia": "انضم عبر {app}"
+      "joinedVia": "انضم عبر {app}",
+      "colSeat": "الترخيص",
+      "seatBuilder": "منشئ",
+      "seatRegular": "عادي",
+      "seatBuilderHint": "يمكنه البناء أو الإدارة: إدارة الوكلاء أو الاتصالات أو المجلدات أو الإعدادات.",
+      "seatRegularHint": "يمكنه استخدام مساحة العمل والاستعلام من الوكلاء."
     },
     "organizationName": "اسم المؤسسة",
     "organizationNameRequired": "لا يمكن أن يكون اسم المؤسسة فارغًا.",
@@ -4519,7 +4524,15 @@
       "sourceDatabase": "مضبوط هنا",
       "sourceLabel": "المصدر",
       "sourceNone": "غير مضبوط",
-      "update": "تحديث المفتاح"
+      "update": "تحديث المفتاح",
+      "seatsTitle": "تراخيص المستخدمين",
+      "seatsDesc": "التراخيص المستخدمة في هذه المؤسسة مقارنةً بترخيصك. يمكن للمنشئين إنشاء الوكلاء أو الاتصالات أو الإعدادات أو إدارتها؛ ويمكن للمستخدمين العاديين استخدام مساحة العمل والاستعلام من الوكلاء.",
+      "seatBuilders": "المنشئون",
+      "seatRegular": "المستخدمون العاديون",
+      "seatTotal": "جميع الأعضاء",
+      "seatUsage": "{used} من {limit}",
+      "seatUnlimited": "{used} · بلا حد",
+      "seatOver": "تم تجاوز حد الترخيص. يحتفظ الجميع بوصولهم، لكن لا يمكن إضافة أحد أو منح صلاحية المنشئ حتى يعود الاستخدام إلى ما دون الحد."
     },
     "mcpModal": {
       "editTitle": "تعديل اتصال MCP",
@@ -5807,7 +5820,10 @@
     "dashboard_folder.audience_confirm": "سيحصل على الوصول: {count}. أكّد للمتابعة.",
     "dashboard_folder.share_invalid": "لا يمكن إضافة بعض هؤلاء الأشخاص أو المجموعات إلى هذا المجلد.",
     "dashboard_folder.owner_invalid": "يجب أن يكون المالك الجديد عضوًا لديه وصول إلى مساحة العمل.",
-    "dashboard_folder.access_request_pending": "لقد طلبت الوصول مؤخرًا بالفعل."
+    "dashboard_folder.access_request_pending": "لقد طلبت الوصول مؤخرًا بالفعل.",
+    "license.builder_seat_limit": "تم بلوغ حد المنشئين: يسمح ترخيصك بـ {limit}. أزل صلاحية المنشئ من أحدهم أو تواصل مع المبيعات لإضافة تراخيص.",
+    "license.regular_seat_limit": "تم بلوغ حد المستخدمين العاديين: يسمح ترخيصك بـ {limit}. أزل أحدهم أو تواصل مع المبيعات لإضافة تراخيص.",
+    "license.user_limit": "تم بلوغ حد المستخدمين في ترخيصك ({limit}). تواصل مع المبيعات لزيادته."
   },
   "email": {
     "dashboardShare": {

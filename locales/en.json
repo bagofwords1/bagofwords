@@ -4268,7 +4268,12 @@
       "colNote": "Note",
       "colLastLogin": "Last login",
       "appUser": "App user",
-      "joinedVia": "Joined via {app}"
+      "joinedVia": "Joined via {app}",
+      "colSeat": "Seat",
+      "seatBuilder": "Builder",
+      "seatRegular": "Regular",
+      "seatBuilderHint": "Can build or administer: manage agents, connections, folders or settings.",
+      "seatRegularHint": "Can use the workspace and query agents."
     },
     "organizationName": "Organization name",
     "organizationNameRequired": "Organization name can't be empty.",
@@ -5327,7 +5332,15 @@
       "noKey": "No license key is configured. Paste one below to enable enterprise features.",
       "savedToast": "License activated",
       "removedToast": "License key removed",
-      "saveFailed": "Could not activate license"
+      "saveFailed": "Could not activate license",
+      "seatsTitle": "Seats",
+      "seatsDesc": "Seats used in this organization against your license. Builders can create or manage agents, connections or settings; Regular users can use the workspace and query agents.",
+      "seatBuilders": "Builders",
+      "seatRegular": "Regular users",
+      "seatTotal": "All members",
+      "seatUsage": "{used} of {limit}",
+      "seatUnlimited": "{used} · unlimited",
+      "seatOver": "Over the license limit. Everyone keeps their access, but no one can be added or given Builder access until usage is back under the limit."
     },
     "mcpModal": {
       "editTitle": "Edit MCP Connection",
@@ -7324,7 +7337,10 @@
     "dashboard_folder.audience_confirm": "{count} people will get access. Confirm to continue.",
     "dashboard_folder.share_invalid": "Some of these people or groups can't be added to this folder.",
     "dashboard_folder.owner_invalid": "The new owner must be a member with workspace access.",
-    "dashboard_folder.access_request_pending": "You already asked for access recently."
+    "dashboard_folder.access_request_pending": "You already asked for access recently.",
+    "license.builder_seat_limit": "Builder seat limit reached: your license allows {limit} Builders. Remove Builder access from someone, or contact sales to add seats.",
+    "license.regular_seat_limit": "Regular seat limit reached: your license allows {limit} Regular users. Remove someone, or contact sales to add seats.",
+    "license.user_limit": "User limit reached for your license ({limit}). Contact sales to increase your seat count."
   },
   "email": {
     "dashboardShare": {

@@ -3656,7 +3656,12 @@
       "defaultRoleFailed": "Impossibile salvare il ruolo predefinito",
       "defaultRoleShort": "Ruolo predefinito",
       "appUser": "Utente app",
-      "joinedVia": "Entrato tramite {app}"
+      "joinedVia": "Entrato tramite {app}",
+      "colSeat": "Licenza",
+      "seatBuilder": "Builder",
+      "seatRegular": "Standard",
+      "seatBuilderHint": "Può creare o amministrare: gestire agenti, connessioni, cartelle o impostazioni.",
+      "seatRegularHint": "Può usare l'area di lavoro e interrogare gli agenti."
     },
     "organizationName": "Nome dell'organizzazione",
     "organizationNameRequired": "Il nome dell'organizzazione non può essere vuoto.",
@@ -4519,7 +4524,15 @@
       "sourceDatabase": "Impostata qui",
       "sourceLabel": "Origine",
       "sourceNone": "Non impostata",
-      "update": "Aggiorna chiave"
+      "update": "Aggiorna chiave",
+      "seatsTitle": "Licenze utente",
+      "seatsDesc": "Licenze utilizzate in questa organizzazione rispetto alla tua licenza. I builder possono creare o gestire agenti, connessioni o impostazioni; gli utenti standard possono usare l'area di lavoro e interrogare gli agenti.",
+      "seatBuilders": "Builder",
+      "seatRegular": "Utenti standard",
+      "seatTotal": "Tutti i membri",
+      "seatUsage": "{used} di {limit}",
+      "seatUnlimited": "{used} · illimitato",
+      "seatOver": "Limite della licenza superato. Tutti mantengono l'accesso, ma nessuno può essere aggiunto o ricevere l'accesso builder finché l'utilizzo non torna sotto il limite."
     },
     "mcpModal": {
       "editTitle": "Modifica connessione MCP",
@@ -5807,7 +5820,10 @@
     "dashboard_folder.audience_confirm": "{count} persone avranno accesso. Conferma per continuare.",
     "dashboard_folder.share_invalid": "Alcune di queste persone o gruppi non possono essere aggiunti a questa cartella.",
     "dashboard_folder.owner_invalid": "Il nuovo proprietario deve essere un membro con accesso all'area di lavoro.",
-    "dashboard_folder.access_request_pending": "Hai già richiesto l'accesso di recente."
+    "dashboard_folder.access_request_pending": "Hai già richiesto l'accesso di recente.",
+    "license.builder_seat_limit": "Limite di builder raggiunto: la tua licenza ne consente {limit}. Rimuovi l'accesso builder a qualcuno o contatta il reparto vendite per aggiungere licenze.",
+    "license.regular_seat_limit": "Limite di utenti standard raggiunto: la tua licenza ne consente {limit}. Rimuovi qualcuno o contatta il reparto vendite per aggiungere licenze.",
+    "license.user_limit": "Limite di utenti della licenza raggiunto ({limit}). Contatta il reparto vendite per aumentarlo."
   },
   "email": {
     "dashboardShare": {

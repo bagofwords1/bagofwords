@@ -710,7 +710,10 @@ const openEditModal = (role: RoleData) => openModal(role, null)
 
 // ── Save ─────────────────────────────────────────────────────────────────
 
-const errorDetail = (e: any, fallback: string) => e?.data?.detail || e?.message || fallback
+// Typed errors (a license seat limit when a role edit would promote its
+// holders past the Builder cap, …) localize through their error_code.
+const { getErrorMessage } = useErrorMessage()
+const errorDetail = (e: any, fallback: string) => getErrorMessage(e, e?.message || fallback)
 
 async function saveRole() {
     if (!canSave.value) return

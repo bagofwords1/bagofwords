@@ -3656,7 +3656,12 @@
       "defaultRoleFailed": "Det gick inte att spara standardrollen",
       "defaultRoleShort": "Standardroll",
       "appUser": "Appanvändare",
-      "joinedVia": "Gick med via {app}"
+      "joinedVia": "Gick med via {app}",
+      "colSeat": "Licens",
+      "seatBuilder": "Byggare",
+      "seatRegular": "Vanlig",
+      "seatBuilderHint": "Kan bygga eller administrera: hantera agenter, anslutningar, mappar eller inställningar.",
+      "seatRegularHint": "Kan använda arbetsytan och ställa frågor till agenter."
     },
     "organizationName": "Organisationens namn",
     "organizationNameRequired": "Organisationens namn får inte vara tomt.",
@@ -4519,7 +4524,15 @@
       "sourceDatabase": "Angiven här",
       "sourceLabel": "Källa",
       "sourceNone": "Inte angiven",
-      "update": "Uppdatera nyckel"
+      "update": "Uppdatera nyckel",
+      "seatsTitle": "Licenser",
+      "seatsDesc": "Licenser som används i den här organisationen enligt din licens. Byggare kan skapa eller hantera agenter, anslutningar eller inställningar; vanliga användare kan använda arbetsytan och ställa frågor till agenter.",
+      "seatBuilders": "Byggare",
+      "seatRegular": "Vanliga användare",
+      "seatTotal": "Alla medlemmar",
+      "seatUsage": "{used} av {limit}",
+      "seatUnlimited": "{used} · obegränsat",
+      "seatOver": "Över licensgränsen. Alla behåller sin åtkomst, men ingen kan läggas till eller få byggaråtkomst förrän användningen är under gränsen igen."
     },
     "mcpModal": {
       "editTitle": "Redigera MCP-anslutning",
@@ -5807,7 +5820,10 @@
     "dashboard_folder.audience_confirm": "{count} personer får åtkomst. Bekräfta för att fortsätta.",
     "dashboard_folder.share_invalid": "Några av dessa personer eller grupper kan inte läggas till i mappen.",
     "dashboard_folder.owner_invalid": "Den nya ägaren måste vara en medlem med åtkomst till arbetsytan.",
-    "dashboard_folder.access_request_pending": "Du har redan begärt åtkomst nyligen."
+    "dashboard_folder.access_request_pending": "Du har redan begärt åtkomst nyligen.",
+    "license.builder_seat_limit": "Gränsen för byggare är nådd: din licens tillåter {limit}. Ta bort byggaråtkomst från någon eller kontakta försäljning för fler licenser.",
+    "license.regular_seat_limit": "Gränsen för vanliga användare är nådd: din licens tillåter {limit}. Ta bort någon eller kontakta försäljning för fler licenser.",
+    "license.user_limit": "Användargränsen för din licens är nådd ({limit}). Kontakta försäljning för att utöka den."
   },
   "email": {
     "dashboardShare": {
