@@ -207,7 +207,7 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("servicenow_client", "ServiceNowClient", f"{_JSON}, servicenow_client.py:616"),
     _refused("graph_list_client", "SharepointListsClient", f"{_JSON}, graph_list_client.py:350"),
     _refused("sharepoint_onprem_lists_client", "SharepointOnpremListsClient",
-             f"{_JSON}, sharepoint_onprem_lists_client.py:755"),
+             f"{_JSON}, sharepoint_onprem_lists_client.py:756"),
     _refused("spectrum_client", "SpectrumClient", f"{_JSON}, spectrum_client.py:658"),
     _refused("vcenter_client", "VCenterClient", f"{_JSON}, vcenter_client.py:805"),
     _refused("zabbix_client", "ZabbixClient", f"{_JSON}, zabbix_client.py:341"),
@@ -227,7 +227,7 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("slack_messages_client", "SlackMessagesClient",
              "Slack search text with no declared renderer, slack_messages_client.py:1202"),
     _refused("exchange_onprem_client", "ExchangeOnpremClient",
-             "mail search text with no declared renderer, exchange_onprem_client.py:818"),
+             "mail search text with no declared renderer, exchange_onprem_client.py:821"),
     _refused("network_dir_client", "NetworkDirClient",
              f"{_FILE}, or DuckDB SQL over the indexed file tables with no declared renderer, network_dir_client.py:1244"),
     _refused("git_repo_client", "GitHubRepoClient", f"{_FILE}, inherited from network_dir_client.py:1244"),
@@ -249,7 +249,7 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("couchbase_client", "CouchbaseClient", "SQL++ with no declared renderer, couchbase_client.py:179"),
     _refused("dynamodb_client", "DynamodbClient", "PartiQL with no declared renderer, dynamodb_client.py:212"),
     _refused("documentum_client", "DocumentumClient", f"{_FILE}, documentum_client.py:629"),
-    _refused("sharepoint_onprem_client", "SharepointOnpremClient", f"{_FILE}, sharepoint_onprem_client.py:359"),
+    _refused("sharepoint_onprem_client", "SharepointOnpremClient", f"{_FILE}, sharepoint_onprem_client.py:360"),
     _refused("kms_lighthouse_client", "KmsLighthouseClient", f"{_FILE}, kms_lighthouse_client.py:2657"),
     _refused("confluence_dc_client", "ConfluenceDcClient", f"{_FILE}, confluence_dc_client.py:589"),
     _refused("jira_dc_client", "JiraDcClient", f"{_JSON}, jira_dc_client.py:619"),
@@ -362,8 +362,8 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
     # SharePoint Server lists: the spec's filter and sort are evaluated in the
     # client over rows it read; the server gets no filter text.
     _exempt("sharepoint_onprem_lists_client", "SharepointOnpremListsClient",
-            f"{_SPEC}: every request one GET under the site's /_api/ (sharepoint_onprem_lists_client.py:316), "
-            "sharepoint_onprem_lists_client.py:755"),
+            f"{_SPEC}: every request one GET under the site's /_api/ (sharepoint_onprem_lists_client.py:317), "
+            "sharepoint_onprem_lists_client.py:756"),
     _exempt("spectrum_client", "SpectrumClient", f"{_SPEC}: table to a _q_ read handler, spectrum_client.py:666"),
     _exempt("vcenter_client", "VCenterClient", f"{_SPEC}: table to a _q_ read handler, vcenter_client.py:813"),
     _exempt("qlik_sense_client", "QlikSenseClient",
@@ -397,15 +397,15 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
             "each request a GET to a read method the client names, the agent's text only in the query "
             "string, slack_messages_client.py:339"),
     _exempt("exchange_onprem_client", "ExchangeOnpremClient",
-            f"{_SPEC}: message id read with GetItem (exchange_onprem_client.py:759) or a mail search with "
-            "FindItem (exchange_onprem_client.py:410); the client builds no other operation than GetFolder, "
-            "FindFolder, FindItem and GetItem (_exchange_ews), exchange_onprem_client.py:818"),
+            f"{_SPEC}: message id read with GetItem (exchange_onprem_client.py:762) or a mail search with "
+            "FindItem (exchange_onprem_client.py:413); the client builds no other operation than GetFolder, "
+            "FindFolder, FindItem and GetItem (_exchange_ews), exchange_onprem_client.py:821"),
     # S3, Google Cloud Storage and Azure Blob: one object read by its key.
     _exempt("_object_store_common", "ObjectStoreClient",
             f"{_SPEC}: object key or JSON file spec read with read_file, _object_store_common.py:857"),
     _exempt("documentum_client", "DocumentumClient", f"{_SPEC}: document id read by GET, documentum_client.py:296"),
     _exempt("sharepoint_onprem_client", "SharepointOnpremClient",
-            f"{_SPEC}: file id read over bounded read-only HTTP, sharepoint_onprem_client.py:155"),
+            f"{_SPEC}: file id read over bounded read-only HTTP, sharepoint_onprem_client.py:156"),
     _exempt("kms_lighthouse_client", "KmsLighthouseClient", f"{_SPEC}: item id read by GET, kms_lighthouse_client.py:2174"),
     # Confluence and Jira Data Center: every request is one GET (_atlassian_dc_http.py:234).
     _exempt("confluence_dc_client", "ConfluenceDcClient",

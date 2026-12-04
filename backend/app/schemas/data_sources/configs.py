@@ -3296,6 +3296,11 @@ class SharePointOnpremConfig(SharePointConfig):
 
     site_url: str = Field(..., title="Site URL", description="SharePoint Server site URL, including /sites/name. Not the Central Administration URL.", json_schema_extra={"ui:type": "string"})
     allow_http: bool = Field(False, title="Allow HTTP (test labs only)", description="Allow unencrypted HTTP for an isolated lab. Use HTTPS with a trusted certificate for customer deployments.", json_schema_extra={"ui:type": "boolean"})
+    verify_ssl: bool = Field(True, title="Verify SSL",
+        description=("Verify the server TLS certificate. Disable only for internal CAs the backend host does not trust; "
+                     "prefer adding the CA to the deployment trust store, since with this off the Windows sign-in "
+                     "goes to a server whose identity is not checked."),
+        json_schema_extra={"ui:type": "boolean"})
     max_file_size_mb: int = Field(50, ge=1, le=250, title="Max file size (MB)", description="Reject oversized downloads before parsing; files are never silently truncated.", json_schema_extra={"ui:type": "number"})
     max_catalog_objects: int = Field(5000, ge=1, le=50000, title="Max Files", json_schema_extra={"ui:type": "number"})
     index_mode: str = Field(
@@ -3375,6 +3380,11 @@ class SharePointOnpremListsConfig(BaseModel):
         description="Allow unencrypted HTTP for an isolated lab. Use HTTPS with a trusted certificate for customer deployments.",
         json_schema_extra={"ui:type": "boolean"},
     )
+    verify_ssl: bool = Field(True, title="Verify SSL",
+        description=("Verify the server TLS certificate. Disable only for internal CAs the backend host does not trust; "
+                     "prefer adding the CA to the deployment trust store, since with this off the Windows sign-in "
+                     "goes to a server whose identity is not checked."),
+        json_schema_extra={"ui:type": "boolean"})
 
     @field_validator("site_url")
     @classmethod
@@ -3419,6 +3429,11 @@ class ExchangeOnpremConfig(BaseModel):
                            "ui:descriptionKey": "data.exchangeOnprem.ownDescription"},
     )
     allow_http: bool = Field(False, title="Allow HTTP (test labs only)", description="Allow unencrypted HTTP for an isolated lab. Use HTTPS with a trusted certificate for customer deployments.", json_schema_extra={"ui:type": "boolean"})
+    verify_ssl: bool = Field(True, title="Verify SSL",
+        description=("Verify the server TLS certificate. Disable only for internal CAs the backend host does not trust; "
+                     "prefer adding the CA to the deployment trust store, since with this off the Windows sign-in "
+                     "goes to a server whose identity is not checked."),
+        json_schema_extra={"ui:type": "boolean"})
 
     @model_validator(mode="after")
     def check_mailboxes(self):
