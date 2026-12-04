@@ -4482,6 +4482,35 @@
       "description": "Mejla anslutningens administratörer när en delad anslutning går ner eller återställs. Aviseringar i appen är alltid på.",
       "saveError": "Det gick inte att spara inställningen för anslutningsvarningar."
     },
+    "welcomeEmail": {
+      "heading": "Välkomstmejl",
+      "description": "Mejlet som en ny medlem får direkt efter registreringen.",
+      "subject": "Ämne",
+      "body": "Meddelande",
+      "plainTextHint": "Skickas som ren text. Länkar är klickbara i de flesta e-postprogram.",
+      "placeholder": {
+        "name": "Den nya medlemmens namn",
+        "organization": "Organisationens namn",
+        "agents": "Tillgängliga agenter (eller en notis om det inte finns några än)",
+        "app_url": "Länk till BOW"
+      },
+      "preview": "Förhandsvisning",
+      "unsaved": "Osparade ändringar",
+      "sendTest": "Skicka test",
+      "sendingTest": "Skickar…",
+      "sendsTo": "Skickar texten i redigeraren till {email}",
+      "testSent": "Testmejl skickat till {email}.",
+      "testFailed": "Testmejlet skickades inte.",
+      "save": "Spara",
+      "saving": "Sparar…",
+      "saveFailed": "Det gick inte att spara välkomstmejlet.",
+      "insertLabel": "Infoga:",
+      "fromLabel": "Från",
+      "toLabel": "Till",
+      "customLabel": "Använd ett eget välkomstmejl",
+      "customOn": "Nya medlemmar får texten nedan.",
+      "customOff": "Nya medlemmar får BOW:s standardvälkomstmejl. Slå på för att skriva ett eget."
+    },
     "smtpTab": "SMTP",
     "timezone": {
       "description": "Används för att tolka schemalagda jobb (t.ex. tider för omindexering) och för att visa tidsstämplar. Data lagras alltid i UTC.",

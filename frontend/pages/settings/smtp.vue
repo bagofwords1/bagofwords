@@ -97,6 +97,11 @@
         </SettingsRow>
       </SettingsSection>
     </div>
+
+    <!-- The welcome email new members get: on/off + the organization's own wording. -->
+    <div class="mt-10 pt-8 border-t border-line">
+      <WelcomeEmailSection />
+    </div>
   </div>
 </template>
 
@@ -105,6 +110,7 @@ import { reactive, ref, computed, nextTick, onMounted } from 'vue'
 import SettingsSection from '~/components/settings/SettingsSection.vue'
 import SettingsRow from '~/components/settings/SettingsRow.vue'
 import SettingsFooter from '~/components/settings/SettingsFooter.vue'
+import WelcomeEmailSection from '~/components/settings/WelcomeEmailSection.vue'
 
 definePageMeta({ auth: true, permissions: ['manage_settings'] })
 

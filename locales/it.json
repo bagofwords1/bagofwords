@@ -4482,6 +4482,35 @@
       "description": "Invia un'e-mail agli amministratori della connessione quando una connessione condivisa va offline o si ripristina. Le notifiche in-app sono sempre attive.",
       "saveError": "Impossibile salvare l'impostazione degli avvisi di connessione."
     },
+    "welcomeEmail": {
+      "heading": "Email di benvenuto",
+      "description": "L'email che un nuovo membro riceve subito dopo la registrazione.",
+      "subject": "Oggetto",
+      "body": "Messaggio",
+      "plainTextHint": "Inviato come testo semplice. I link sono cliccabili nella maggior parte dei client di posta.",
+      "placeholder": {
+        "name": "Nome del nuovo membro",
+        "organization": "Nome di questa organizzazione",
+        "agents": "Gli agenti disponibili (o una nota se non ce ne sono ancora)",
+        "app_url": "Link a BOW"
+      },
+      "preview": "Anteprima",
+      "unsaved": "Modifiche non salvate",
+      "sendTest": "Invia test",
+      "sendingTest": "Invio…",
+      "sendsTo": "Invia il testo dell'editor a {email}",
+      "testSent": "Email di test inviata a {email}.",
+      "testFailed": "L'email di test non è stata inviata.",
+      "save": "Salva",
+      "saving": "Salvataggio…",
+      "saveFailed": "Impossibile salvare l'email di benvenuto.",
+      "insertLabel": "Inserisci:",
+      "fromLabel": "Da",
+      "toLabel": "A",
+      "customLabel": "Usa un'email di benvenuto personalizzata",
+      "customOn": "I nuovi membri ricevono il testo qui sotto.",
+      "customOff": "I nuovi membri ricevono l'email di benvenuto predefinita di BOW. Attiva per scrivere la tua."
+    },
     "smtpTab": "SMTP",
     "timezone": {
       "description": "Usato per interpretare i job pianificati (es. gli orari di reindicizzazione) e per mostrare i timestamp. I dati sono sempre memorizzati in UTC.",

@@ -4482,6 +4482,35 @@
       "description": "Die Administratoren der Verbindung per E-Mail benachrichtigen, wenn eine gemeinsame Verbindung ausfällt oder wiederhergestellt wird. In-App-Benachrichtigungen sind immer aktiv.",
       "saveError": "Die Einstellung für Verbindungswarnungen konnte nicht gespeichert werden."
     },
+    "welcomeEmail": {
+      "heading": "Willkommens-E-Mail",
+      "description": "Die E-Mail, die ein neues Mitglied direkt nach der Registrierung erhält.",
+      "subject": "Betreff",
+      "body": "Nachricht",
+      "plainTextHint": "Wird als reiner Text gesendet. Links sind in den meisten E-Mail-Programmen anklickbar.",
+      "placeholder": {
+        "name": "Name des neuen Mitglieds",
+        "organization": "Name dieser Organisation",
+        "agents": "Die verfügbaren Agenten (oder ein Hinweis, falls es noch keine gibt)",
+        "app_url": "Link zu BOW"
+      },
+      "preview": "Vorschau",
+      "unsaved": "Ungespeicherte Änderungen",
+      "sendTest": "Test senden",
+      "sendingTest": "Wird gesendet…",
+      "sendsTo": "Sendet den Text im Editor an {email}",
+      "testSent": "Test-E-Mail an {email} gesendet.",
+      "testFailed": "Die Test-E-Mail wurde nicht gesendet.",
+      "save": "Speichern",
+      "saving": "Wird gespeichert…",
+      "saveFailed": "Die Willkommens-E-Mail konnte nicht gespeichert werden.",
+      "insertLabel": "Einfügen:",
+      "fromLabel": "Von",
+      "toLabel": "An",
+      "customLabel": "Eigene Willkommens-E-Mail verwenden",
+      "customOn": "Neue Mitglieder erhalten den Text unten.",
+      "customOff": "Neue Mitglieder erhalten die Standard-Willkommens-E-Mail von BOW. Aktivieren, um einen eigenen Text zu schreiben."
+    },
     "smtpTab": "SMTP",
     "timezone": {
       "description": "Wird verwendet, um geplante Jobs (z. B. Neuindexierungszeiten) zu interpretieren und Zeitstempel anzuzeigen. Daten werden immer in UTC gespeichert.",

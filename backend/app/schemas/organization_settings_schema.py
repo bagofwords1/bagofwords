@@ -644,3 +644,39 @@ class OrgSmtpUpdate(BaseModel):
         if v is not None and ("\r" in v or "\n" in v):
             raise ValueError("must not contain line breaks")
         return v
+
+
+# -- Welcome email ------------------------------------------------------------
+# Lengths mirror app.services.email_copy.WELCOME_SUBJECT_MAX / WELCOME_BODY_MAX.
+
+class WelcomeEmailDraft(BaseModel):
+    """Wording for the welcome email. Empty or missing keeps the default."""
+    subject: Optional[str] = Field(None, max_length=200)
+    body: Optional[str] = Field(None, max_length=5000)
+
+
+class WelcomeEmailUpdate(WelcomeEmailDraft):
+    """Body for ``PUT /organization/welcome-email``. ``custom`` off sends BOW's
+    default email; the wording is kept either way."""
+    custom: bool
+
+
+class WelcomeEmailSettings(BaseModel):
+    custom: bool
+    subject: Optional[str] = None
+    body: Optional[str] = None
+    # The default wording with placeholders, for the editor's starting point.
+    default_subject: str
+    default_body: str
+    placeholders: List[str]
+
+
+class WelcomeEmailRendered(BaseModel):
+    subject: str
+    body: str
+
+
+class WelcomeEmailTestResult(BaseModel):
+    success: bool
+    recipient: Optional[str] = None
+    error: Optional[str] = None

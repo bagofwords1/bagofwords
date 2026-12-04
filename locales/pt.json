@@ -4482,6 +4482,35 @@
       "description": "Enviar e-mail aos administradores da conexão quando uma conexão compartilhada cai ou volta. As notificações no app estão sempre ativas.",
       "saveError": "Não foi possível salvar a configuração de alertas de conexão."
     },
+    "welcomeEmail": {
+      "heading": "E-mail de boas-vindas",
+      "description": "O e-mail que um novo membro recebe logo após se cadastrar.",
+      "subject": "Assunto",
+      "body": "Mensagem",
+      "plainTextHint": "Enviado como texto simples. Os links são clicáveis na maioria dos clientes de e-mail.",
+      "placeholder": {
+        "name": "Nome do novo membro",
+        "organization": "Nome desta organização",
+        "agents": "Os agentes disponíveis (ou um aviso se ainda não houver nenhum)",
+        "app_url": "Link para o BOW"
+      },
+      "preview": "Pré-visualização",
+      "unsaved": "Alterações não salvas",
+      "sendTest": "Enviar teste",
+      "sendingTest": "Enviando…",
+      "sendsTo": "Envia o texto do editor para {email}",
+      "testSent": "E-mail de teste enviado para {email}.",
+      "testFailed": "O e-mail de teste não foi enviado.",
+      "save": "Salvar",
+      "saving": "Salvando…",
+      "saveFailed": "Não foi possível salvar o e-mail de boas-vindas.",
+      "insertLabel": "Inserir:",
+      "fromLabel": "De",
+      "toLabel": "Para",
+      "customLabel": "Usar um e-mail de boas-vindas personalizado",
+      "customOn": "Novos membros recebem o texto abaixo.",
+      "customOff": "Novos membros recebem o e-mail de boas-vindas padrão do BOW. Ative para escrever o seu."
+    },
     "smtpTab": "SMTP",
     "timezone": {
       "description": "Usado para interpretar tarefas agendadas (ex.: horários de reindexação) e exibir os carimbos de data/hora. Os dados são sempre armazenados em UTC.",

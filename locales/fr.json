@@ -4482,6 +4482,35 @@
       "description": "Envoyer un e-mail aux administrateurs de la connexion lorsqu'une connexion partagée tombe en panne ou se rétablit. Les notifications dans l'application sont toujours actives.",
       "saveError": "Impossible d'enregistrer le paramètre d'alerte de connexion."
     },
+    "welcomeEmail": {
+      "heading": "E-mail de bienvenue",
+      "description": "L'e-mail qu'un nouveau membre reçoit juste après son inscription.",
+      "subject": "Objet",
+      "body": "Message",
+      "plainTextHint": "Envoyé en texte brut. Les liens sont cliquables dans la plupart des clients de messagerie.",
+      "placeholder": {
+        "name": "Nom du nouveau membre",
+        "organization": "Nom de cette organisation",
+        "agents": "Les agents disponibles (ou une note s'il n'y en a pas encore)",
+        "app_url": "Lien vers BOW"
+      },
+      "preview": "Aperçu",
+      "unsaved": "Modifications non enregistrées",
+      "sendTest": "Envoyer un test",
+      "sendingTest": "Envoi…",
+      "sendsTo": "Envoie le texte de l'éditeur à {email}",
+      "testSent": "E-mail de test envoyé à {email}.",
+      "testFailed": "L'e-mail de test n'a pas été envoyé.",
+      "save": "Enregistrer",
+      "saving": "Enregistrement…",
+      "saveFailed": "Impossible d'enregistrer l'e-mail de bienvenue.",
+      "insertLabel": "Insérer :",
+      "fromLabel": "De",
+      "toLabel": "À",
+      "customLabel": "Utiliser un e-mail de bienvenue personnalisé",
+      "customOn": "Les nouveaux membres reçoivent le texte ci-dessous.",
+      "customOff": "Les nouveaux membres reçoivent l'e-mail de bienvenue par défaut de BOW. Activez pour rédiger le vôtre."
+    },
     "smtpTab": "SMTP",
     "timezone": {
       "description": "Utilisé pour interpréter les tâches planifiées (p. ex. les heures de réindexation) et pour afficher les horodatages. Les données sont toujours stockées en UTC.",
