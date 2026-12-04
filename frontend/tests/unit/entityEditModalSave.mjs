@@ -67,7 +67,7 @@ async function save({ create, saveFailure = null, runFailure = null, runThrows =
     },
   }
   assert.ok(fns.has('onSave'), 'the editor saves with onSave')
-  const helpers = ['warnIfRunFailed', 'runAfterSave'].filter((name) => fns.has(name)).map((name) => fns.get(name))
+  const helpers = ['warnIfRunFailed', 'runAfterSave', 'liveFields'].filter((name) => fns.has(name)).map((name) => fns.get(name))
   const onSave = new Function(...Object.keys(scope), `${js([...helpers, fns.get('onSave')])}\nreturn onSave`)(...Object.values(scope))
   await onSave()
   return { calls, toasts, emitted, errorMsg: scope.errorMsg.value, open: scope.open.value }
