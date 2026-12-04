@@ -5,7 +5,7 @@
          and anything needing an action stay in DashboardRunProgress. -->
     <div v-if="shown"
          class="pointer-events-none absolute top-0 inset-x-0 z-40 h-0.5 overflow-hidden transition-opacity duration-500 ease-out"
-         :class="finishing ? 'opacity-0' : 'opacity-100'"
+         :class="fading ? 'opacity-0' : 'opacity-100'"
          role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="pct"
          :aria-label="t('chartRuns.barLabel')" data-testid="chart-run-bar">
         <div class="relative h-full rounded-e-full bg-gradient-to-r from-indigo-400 to-indigo-600 dark:from-indigo-500 dark:to-indigo-300 transition-[width] duration-500 ease-out"
@@ -21,7 +21,9 @@ const { t } = useI18n();
 
 const shown = ref(false);
 const finishing = ref(false);
-let hideTimer: ReturnType<typeof setTimeout> | null = null;
+const fading = ref(false);
+let timers: ReturnType<typeof setTimeout>[] = [];
+const clearTimers = () => { timers.forEach(clearTimeout); timers = []; };
 
 // Never empty while running (a run of one chart still shows it started),
 // full once the last chart has ended.
@@ -33,18 +35,20 @@ const pct = computed(() => {
 });
 
 watch(() => props.jobs.running.value, (running) => {
-    if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+    clearTimers();
     if (running) {
         finishing.value = false;
+        fading.value = false;
         shown.value = true;
     } else if (shown.value) {
-        // Fill to the end, then fade: the reader sees it complete.
+        // Fill to the end, hold a moment, then fade: the reader sees it complete.
         finishing.value = true;
-        hideTimer = setTimeout(() => { shown.value = false; finishing.value = false; hideTimer = null; }, 700);
+        timers.push(setTimeout(() => { fading.value = true; }, 600));
+        timers.push(setTimeout(() => { shown.value = false; finishing.value = false; fading.value = false; }, 1100));
     }
 }, { immediate: true });
 
-onBeforeUnmount(() => { if (hideTimer) clearTimeout(hideTimer); });
+onBeforeUnmount(clearTimers);
 </script>
 
 <style scoped>
