@@ -32,8 +32,9 @@
                 <div class="text-sm font-medium text-gray-900 dark:text-white" data-testid="view-title">
                     {{ taskTitle || $t('scheduled.untitledTask') }}
                 </div>
-                <div class="mt-2 rounded-lg border border-gray-100 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-900/40 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 whitespace-pre-wrap" dir="auto" data-testid="view-prompt">
-                    {{ promptText || $t('scheduled.untitledTask') }}
+                <div class="prompt-markdown mt-2 max-h-[50vh] overflow-y-auto rounded-lg border border-gray-100 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-900/40 px-3 py-2 text-sm text-gray-700 dark:text-gray-300" dir="auto" data-testid="view-prompt">
+                    <MarkdownRender v-if="promptText" :content="promptText" :final="true" :typewriter="false" :render-code-blocks-as-pre="true" />
+                    <span v-else>{{ $t('scheduled.untitledTask') }}</span>
                 </div>
 
                 <dl class="mt-4 space-y-2.5">
@@ -412,6 +413,7 @@
 
 <script lang="ts" setup>
 import Spinner from '@/components/Spinner.vue'
+import { MarkdownRender } from 'markstream-vue'
 import PromptBoxV2 from '@/components/prompt/PromptBoxV2.vue'
 import { buildRecurringCron, parseRecurringCron, type RecurInterval } from '@/composables/useScheduleBuilder'
 
@@ -1029,3 +1031,19 @@ const onBlur = () => {
     }, 200)
 }
 </script>
+
+<style scoped>
+/* Prompt-scale markdown — MarkdownRender's defaults are far too large in this card */
+.prompt-markdown :deep(p) { margin: 0.4rem 0; }
+.prompt-markdown :deep(p:first-child) { margin-top: 0; }
+.prompt-markdown :deep(p:last-child) { margin-bottom: 0; }
+.prompt-markdown :deep(ul) { list-style: disc; padding-inline-start: 1.25rem; margin: 0.4rem 0; }
+.prompt-markdown :deep(ol) { list-style: decimal; padding-inline-start: 1.25rem; margin: 0.4rem 0; }
+.prompt-markdown :deep(li) { margin: 0.1rem 0; }
+.prompt-markdown :deep(h1) { font-size: 0.9375rem; font-weight: 600; margin: 0.9rem 0 0.35rem; }
+.prompt-markdown :deep(h2) { font-size: 0.875rem; font-weight: 600; margin: 0.8rem 0 0.3rem; }
+.prompt-markdown :deep(h3) { font-size: 0.8125rem; font-weight: 600; margin: 0.7rem 0 0.25rem; }
+.prompt-markdown :deep(h1:first-child), .prompt-markdown :deep(h2:first-child), .prompt-markdown :deep(h3:first-child) { margin-top: 0; }
+.prompt-markdown :deep(code) { font-size: 0.8125rem; background: rgb(243 244 246); border-radius: 0.25rem; padding: 0.05rem 0.3rem; }
+.dark .prompt-markdown :deep(code) { background: rgb(31 41 55); }
+</style>
