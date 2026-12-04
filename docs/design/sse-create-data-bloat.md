@@ -226,7 +226,7 @@ The benchmark should:
 4. POST a streaming completion:
 
 ```text
-POST https://app.bagofwords.com/api/reports/{report_id}/completions?stream=true
+POST https://app.bow.ai/api/reports/{report_id}/completions?stream=true
 Accept: text/event-stream
 ```
 

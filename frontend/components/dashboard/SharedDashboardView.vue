@@ -168,7 +168,7 @@
         <!-- "Made with BOW" badge. Not inside a host application: there it
              would float over the customer's own product and its controls. -->
         <a v-if="report.general?.bow_credit !== false && !(embedded && source === 'draft') && !inHostApplication"
-           href="https://bagofwords.com"
+           href="https://bow.ai"
            target="_blank"
            :style="{ bottom: `${20 + cornerLift}px` }"
            class="fixed z-[1000] end-5 block bg-black text-gray-200 font-light px-2 py-1 rounded-md text-xs hover:bg-gray-800 transition-colors">

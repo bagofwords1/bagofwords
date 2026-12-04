@@ -349,7 +349,7 @@
 
             <!-- Footer -->
             <footer class="flex-none border-t border-gray-100 dark:border-gray-800 py-2 text-center bg-white dark:bg-gray-900 z-10">
-                <a href="https://bagofwords.com" target="_blank" class="text-2xs text-ink-muted hover:text-ink-2 transition-colors">
+                <a href="https://bow.ai" target="_blank" class="text-2xs text-ink-muted hover:text-ink-2 transition-colors">
                     {{ $t('sharedConversation.poweredBy', { brand: 'BOW' }) }}
                 </a>
             </footer>

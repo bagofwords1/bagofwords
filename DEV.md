@@ -33,8 +33,8 @@ yarn dev      # Regular mode
 
 ## Links
 
-- Website: https://bagofwords.com
-- Docs: https://docs.bagofwords.com
+- Website: https://bow.ai
+- Docs: https://docs.bow.ai
 
 ## License
 AGPL-3.0

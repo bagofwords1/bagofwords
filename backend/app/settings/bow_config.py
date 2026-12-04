@@ -401,7 +401,7 @@ class SMTPSettings(BaseModel):
     username: Optional[str] = None
     password: Optional[str] = None
     from_name: str = "BOW"
-    from_email: str = "hi@bagofwords.com"
+    from_email: str = "hi@bow.ai"
     use_tls: bool = True
     use_ssl: bool = False
     use_credentials: bool = True

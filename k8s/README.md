@@ -5,7 +5,7 @@ You can install BOW on a Kubernetes cluster. The Helm chart can deploy the app w
 ### 1. Add the Helm Repository
 
 ```bash
-helm repo add bow https://helm.bagofwords.com
+helm repo add bow https://helm.bow.ai
 helm repo update
 ```
 

@@ -1870,7 +1870,7 @@
     }, {
       label: t('nav.documentation'),
       icon: 'heroicons-book-open',
-      click: () => { window.open('https://docs.bagofwords.com', '_blank', 'noopener') }
+      click: () => { window.open('https://docs.bow.ai', '_blank', 'noopener') }
     }]
     if (isMcpEnabled.value && useCan('manage_settings')) {
       resources.push({
