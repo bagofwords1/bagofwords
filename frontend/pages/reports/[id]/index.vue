@@ -4441,6 +4441,21 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 		}))
 		void checkHasArtifacts()
 	}
+	// A document the viewer's own run just wrote opens in the side pane, the
+	// way a new dashboard does — otherwise it sits behind an "Open document"
+	// click. Runs started elsewhere only refresh the list, never take over.
+	if (eventType === 'tool.finished' && payload.status === 'success' && payload.tool_name === 'create_doc') {
+		const docId = payload.result_json?.doc_id
+		if (docId) {
+			hasArtifacts.value = true
+			if (ownStream) requestedArtifactId.value = docId
+			window.dispatchEvent(new CustomEvent('artifact:created', {
+				detail: { report_id, artifact_id: docId, select: ownStream }
+			}))
+			if (ownStream) void handleOpenArtifact({ artifactId: docId })
+			void checkHasArtifacts()
+		}
+	}
 	// The server titled the report from the prompt (it fires seconds after
 	// send, while the run is still going). Report-scoped, not tied to a chat
 	// message, so it is handled before the sysMessage guard below.
