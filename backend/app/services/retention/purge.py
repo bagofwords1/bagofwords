@@ -168,6 +168,7 @@ POLICY: dict[tuple[str, str], str] = {
     ("artifact_drafts", "artifact_id"): DELETE,
     ("artifact_mutations", "artifact_id"): DELETE,
     ("artifact_presence", "artifact_id"): DELETE,
+    ("dashboard_visits", "artifact_id"): DELETE,
     ("artifact_publications", "artifact_id"): DELETE,
     ("artifact_resources", "artifact_id"): DELETE,
     ("artifact_slug_history", "artifact_id"): DELETE,
