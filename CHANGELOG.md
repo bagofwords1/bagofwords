@@ -2,8 +2,24 @@
 
 ## Version 0.0.646 (December 4, 2026)
 - Added an Indexing tab to Manage connection: every indexing run with what started it, who, how long, how it ended, and its log to copy or download (#2029)
+- Added dashboard folders: nest dashboards in folders and share a folder once with people, groups or the whole organization (#2015)
+- Added public folders for agents: a folder manager can open a folder and what it holds to everyone in the organization (#2022)
+- Added shared scheduled tasks: people an admin shares a task with turn it on for themselves and it runs as them, with their own access (#2019)
+- Added sharing triggers with people, and handing a trigger to a new owner who accepts it first (#2026)
+- Added notices naming the published dashboards a schema change breaks, sent to their owners with a Fix with the agent button (#2009) — optional email in Settings → SMTP → Alert emails
+- Added a custom welcome email for new members, with preview and test send (#2008) — Settings → SMTP
+- Added Builder and Regular seat limits to licenses, with a Seat column on Members and usage on Settings → License (#2025)
+- Added indexing of Oracle stored procedures, functions and packages (#2005) — "Index stored procedures & functions" on the connection
+- Added a Verify SSL switch to Custom API and MCP connections (#2023)
+- Added a Verify SSL switch to Exchange Server and SharePoint Server (on-prem) connections (#2021)
+- Added reading one completion by id to poll a background run (#2020) — `GET /api/reports/{report_id}/completions/{completion_id}`
+- Changed agent search to list matching agents without their schemas, so folder chats load each agent's schema only once (#2024)
+- Changed a document the agent writes in your chat to open in the side pane, like a new dashboard (#2027)
+- Changed links and the default sender address from bagofwords.com to bow.ai (#1949)
 - Changed Trino and Starburst indexing to read one schema at a time with retries; a schema that cannot be read is skipped and keeps its earlier tables instead of failing the run (#2029)
 - Renamed "Refresh shared schema" to "Reindex" (#2029)
+- Fixed removing a folder in the agent picker leaving the agents inside it selected (#2018)
+- Fixed long tool results filling the eval run timeline; they collapse to one line and open on click (#2017)
 
 ## Version 0.0.645 (December 3, 2026)
 - Added restoring deleted saved queries; deleting a query or its agent no longer removes it for good (#2010) — API only: `GET /entities/deleted`, `POST /entities/{id}/restore`
