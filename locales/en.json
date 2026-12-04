@@ -7462,7 +7462,10 @@
       "errDateRangeReversed": "\"from\" must not be after \"to\"",
       "paramRangeFrom": "{name} from",
       "paramRangeTo": "{name} to",
-      "paramsCached": "served from cache"
+      "paramsCached": "served from cache",
+      "liveBadge": "Live",
+      "liveBadgeTitle": "Live query: its rows are run each time they are read",
+      "liveRefreshing": "Getting current data…"
     }
   },
   "scheduled": {
@@ -9336,7 +9339,15 @@
     "description": "Description",
     "agents": "Agents",
     "selectAgents": "Select agents",
-    "status": "Status"
+    "status": "Status",
+    "live": "Live data",
+    "liveHelp": "Run this query each time its rows are read (by the agent, a dashboard or this page) instead of serving the stored result.",
+    "liveReuse": "Reuse results for",
+    "liveReuseAlways": "Never (run every time)",
+    "liveReuse5m": "5 minutes",
+    "liveReuse1h": "1 hour",
+    "liveReuse1d": "1 day",
+    "liveReuseCustom": "{n} {unit}"
   },
   "skillCatalog": {
     "subtitle": "Curated playbooks the agent loads on demand. Enable the ones your team needs.",

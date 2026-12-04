@@ -460,6 +460,12 @@ async def get_entity(
     entity = await service.get_entity(db, entity_id, organization, current_user)
     if not entity:
         raise AppError.not_found(ErrorCode.ENTITY_NOT_FOUND, "Entity not found or access denied")
+    return await _readable_entity_schema(db, entity, organization, current_user)
+
+
+async def _readable_entity_schema(db, entity, organization, current_user):
+    """The entity as GET /entities/{id} serves it to `current_user`: the
+    stored rows, or none where the viewer-data policy withholds them."""
     schema = await _entity_schema(db, entity, current_user)
     # Withhold the materialized snapshot from non-owners when the entity reads
     # a credential-differentiated source (user_required / RLS): its `data` is
@@ -655,6 +661,7 @@ async def create_entity_from_step(
             # fallback) so the service attaches exactly what was checked.
             data_source_ids_override=(payload.data_source_ids or target_ds_ids or None),
             creator_can_publish=can_publish,
+            live_settings=payload,
         )
         return await _entity_schema(db, entity, current_user)
     except ValueError as e:
@@ -692,6 +699,8 @@ async def run_entity(
     # the query's agents (see _may_write_shared_snapshot) and is the caller's
     # own run with the defaults for everyone else.
     plain_run = not payload.params and not _run_edits_definition(payload)
+    if payload.auto and not plain_run:
+        raise HTTPException(status_code=400, detail="auto runs carry no parameter values or edits")
     personal = False
     if payload.params or protected_viewer_run:
         await _require_entity_view_access(db, entity_id, organization, current_user)
@@ -704,6 +713,19 @@ async def run_entity(
         existing = await service.get_entity(db, entity_id, organization, current_user)
         if _sends_new_code(payload.code, existing.code):
             await require_run_custom_code(db, current_user, organization)
+    if payload.auto and existing is None:
+        raise AppError.not_found(ErrorCode.ENTITY_NOT_FOUND, "Entity not found")
+    if payload.auto:
+        # The query's page opened (app.services.entity_live): only a live
+        # query runs, and only when the rows the caller would see are past
+        # its max age. A personal run reuses the caller's own fresh result
+        # (run_entity_for_user honours the max age).
+        from app.services.entity_live import is_fresh, is_live
+        if not is_live(existing) or (
+            not personal and not protected_viewer_run
+            and is_fresh(existing, existing.last_refreshed_at)
+        ):
+            return await _readable_entity_schema(db, existing, organization, current_user)
     from app.ai.code_execution.query_params import ParamError
     try:
         entity = await service.run_entity_with_update(

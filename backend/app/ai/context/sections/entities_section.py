@@ -16,6 +16,12 @@ class EntityItem(BaseModel):
     # Declared ParamSpec dicts — rendered so the planner can pass VALUES to
     # describe_entity(params=...) instead of regenerating code.
     parameters: Optional[List[Dict[str, Any]]] = None
+    # Live query (app.services.entity_live): its rows are run when loaded, so
+    # no stored rows are shown here.
+    live: bool = False
+    # When the stored rows were produced (UTC, "YYYY-MM-DD HH:MM"), for a
+    # query that is not live.
+    refreshed_at: Optional[str] = None
 
 
 class EntitiesSection(ContextSection):
@@ -156,8 +162,18 @@ class EntitiesSection(ContextSection):
             if params_xml:
                 inner_segments.append(params_xml)
             
+            if ent.live:
+                attrs["live"] = "true"
+                inner_segments.append(xml_tag(
+                    "data",
+                    "Live query: its rows are run each time it is loaded "
+                    "(describe_entity or load_entity), so no stored rows are shown here.",
+                ))
+            elif ent.refreshed_at:
+                attrs["refreshed_at"] = ent.refreshed_at
+
             # Sample or Profile based on settings
-            if ent.data is not None:
+            if ent.data is not None and not ent.live:
                 if self.allow_llm_see_data:
                     sample_xml = self._render_sample(ent.data)
                     if sample_xml:

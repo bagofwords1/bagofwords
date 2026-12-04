@@ -7367,7 +7367,10 @@
       "errDateRangeReversed": "\"desde\" no puede ser posterior a \"hasta\"",
       "paramRangeFrom": "{name} desde",
       "paramRangeTo": "{name} hasta",
-      "paramsCached": "desde la caché"
+      "paramsCached": "desde la caché",
+      "liveBadge": "En vivo",
+      "liveBadgeTitle": "Consulta en vivo: sus filas se ejecutan cada vez que se leen",
+      "liveRefreshing": "Obteniendo datos actuales…"
     }
   },
   "scheduled": {
@@ -9307,7 +9310,15 @@
     "description": "Descripción",
     "agents": "Agentes",
     "selectAgents": "Selecciona agentes",
-    "status": "Estado"
+    "status": "Estado",
+    "live": "Datos en vivo",
+    "liveHelp": "Ejecuta esta consulta cada vez que se leen sus filas (el agente, un panel o esta página) en lugar de usar el resultado guardado.",
+    "liveReuse": "Reutilizar resultados durante",
+    "liveReuseAlways": "Nunca (ejecutar siempre)",
+    "liveReuse5m": "5 minutos",
+    "liveReuse1h": "1 hora",
+    "liveReuse1d": "1 día",
+    "liveReuseCustom": "{n} {unit}"
   },
   "skillCatalog": {
     "subtitle": "Guías curadas que el agente carga cuando las necesita. Activa las que tu equipo necesite.",

@@ -7387,7 +7387,10 @@
       "errDateRangeReversed": "\"מ־\" לא יכול להיות אחרי \"עד\"",
       "paramRangeFrom": "{name} מ־",
       "paramRangeTo": "{name} עד",
-      "paramsCached": "מהמטמון"
+      "paramsCached": "מהמטמון",
+      "liveBadge": "חי",
+      "liveBadgeTitle": "שאילתה חיה: השורות שלה מורצות בכל פעם שהן נקראות",
+      "liveRefreshing": "מביא נתונים עדכניים…"
     }
   },
   "scheduled": {
@@ -9327,7 +9330,15 @@
     "description": "תיאור",
     "agents": "סוכנים",
     "selectAgents": "בחר סוכנים",
-    "status": "סטטוס"
+    "status": "סטטוס",
+    "live": "נתונים חיים",
+    "liveHelp": "הרץ את השאילתה בכל פעם שהשורות שלה נקראות (על ידי הסוכן, גלריה או דף זה) במקום להציג את התוצאה השמורה.",
+    "liveReuse": "שימוש חוזר בתוצאות למשך",
+    "liveReuseAlways": "אף פעם (הרץ בכל פעם)",
+    "liveReuse5m": "5 דקות",
+    "liveReuse1h": "שעה",
+    "liveReuse1d": "יום",
+    "liveReuseCustom": "{n} {unit}"
   },
   "skillCatalog": {
     "subtitle": "מדריכים מוכנים שהסוכן טוען לפי הצורך. הפעילו את אלה שהצוות שלכם צריך.",
