@@ -12,7 +12,7 @@ until every chart is done).
 `jobs`: POST /d/{id}/runs, then follow GET /d/{id}/runs/stream; prints when
 each chart ends (seconds from the click) and the time to the first and last.
 `--stop-after N`: press Stop after N charts ended. `--close-after S`: close
-the tab (stop following, no heartbeat) S seconds in; the jobs then end
+the tab (stop following and sending heartbeats) S seconds in; the jobs then end
 `unwatched` after the grace period, which the probe checks from history.
 Tokens come from the environment only.
 """
@@ -54,9 +54,16 @@ def jobs(aid, trigger, stop_after, close_after):
         with httpx.stream("GET", f"{BASE}/api/d/{aid}/runs/stream", params={"tab_id": tab}, headers=headers(),
                           timeout=httpx.Timeout(None, connect=10)) as s:
             event = None
+            last_beat = time.monotonic()
             for line in s.iter_lines():
                 if closed.is_set():
                     return
+                # A tab says it is open (the server cannot see a closed
+                # stream): answer the stream's frames, as the page does.
+                if time.monotonic() - last_beat >= 8:
+                    last_beat = time.monotonic()
+                    httpx.post(f"{BASE}/api/d/{aid}/runs/heartbeat", json={"tab_id": tab}, headers=headers(),
+                               timeout=10)
                 if line.startswith("event:"):
                     event = line.split(":", 1)[1].strip()
                 elif line.startswith("data:") and event == "job":

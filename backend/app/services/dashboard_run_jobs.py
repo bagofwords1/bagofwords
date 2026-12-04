@@ -203,21 +203,25 @@ async def watch(db, job_id: str, tab_id: str | None) -> None:
 
 
 async def heartbeat(db, *, scope_id: str, user_id: str, tab_id: str | None) -> int:
-    """The tab is still open: every open job of this reader on this scope it
-    watches is still wanted. Returns how many were touched."""
+    """The tab is still open: every open job of this reader on this scope is
+    still wanted, and this tab watches it. A tab that did not queue a job
+    (a reload, a second tab) adopts it here, so closing the tab that queued
+    it does not cancel what another open tab still shows. Returns how many."""
     if not tab_id:
         return 0
-    now = _now()
-    open_ids = select(DashboardRunJob.id).where(
+    open_ids = (await db.execute(select(DashboardRunJob.id).where(
         DashboardRunJob.scope_id == str(scope_id), DashboardRunJob.user_id == str(user_id),
-        DashboardRunJob.status.in_(OPEN_STATUSES))
-    result = await db.execute(
-        update(DashboardRunJobWatcher)
-        .where(DashboardRunJobWatcher.tab_id == str(tab_id)[:64], DashboardRunJobWatcher.job_id.in_(open_ids))
-        .values(last_seen_at=now, updated_at=now)
-        .execution_options(synchronize_session=False))
+        DashboardRunJob.status.in_(OPEN_STATUSES)))).scalars().all()
+    for job_id in open_ids:
+        await watch(db, job_id, tab_id)
     await db.commit()
-    return result.rowcount or 0
+    return len(open_ids)
+
+
+async def tab_last_seen(db, tab_id: str) -> datetime | None:
+    """When this tab last said it was open (its heartbeat), if ever."""
+    return (await db.execute(select(func.max(DashboardRunJobWatcher.last_seen_at)).where(
+        DashboardRunJobWatcher.tab_id == str(tab_id)[:64]))).scalar()
 
 
 async def _live_watchers(db, job_id: str, *, excluding_tab: str | None = None) -> int:
@@ -446,6 +450,9 @@ async def request_cancel(db, job: DashboardRunJob, reason: str, *, by_user_id: s
                              updated_at=now)
                      .execution_options(synchronize_session=False))
     killed = await _kill_job_queries(db, job.id, by_user_id)
+    # Committed before the run is stopped: the stopped run reads why from its
+    # own session (a closed tab must not read as the reader's Stop).
+    await db.commit()
     _log("cancel_requested", job, reason=reason, queries_stopped=killed)
     runner.cancel_local(str(job.id))
     await _cancel_dependents(db, job.id, reason="dependency_cancelled")
@@ -520,13 +527,18 @@ async def history(db, *, artifact_id: str | None = None, scope_id: str | None = 
     titles = dict((await db.execute(
         select(Step.id, Step.title).where(Step.id.in_({str(j.step_id) for j in jobs}))
     )).all())
+    # A query whose worker died mid-run stays `running` with an expired
+    # lease: shown `stale`, as the query log shows it.
+    from app.services.query_execution_service import effective_status
+
+    now = _now()
     queries: dict[str, list[dict]] = {}
     for q in (await db.execute(
         select(QueryExecution).options(lazyload("*")).where(QueryExecution.run_job_id.in_(ids))
         .order_by(QueryExecution.queued_at)
     )).scalars().all():
         queries.setdefault(str(q.run_job_id), []).append({
-            "id": str(q.id), "connection_id": str(q.connection_id), "status": q.status,
+            "id": str(q.id), "connection_id": str(q.connection_id), "status": effective_status(q, now),
             "queued_ms": q.queued_ms, "duration_ms": q.duration_ms, "rows": q.rows,
             "cancel_outcome": q.cancel_outcome,
         })
@@ -1032,6 +1044,6 @@ def open_step_ids(jobs: Iterable[dict]) -> set[str]:
 
 
 __all__ = [
-    "enqueue", "heartbeat", "watch", "request_cancel", "stop", "snapshot", "history", "run_job", "sweep",
+    "enqueue", "heartbeat", "tab_last_seen", "watch", "request_cancel", "stop", "snapshot", "history", "run_job", "sweep",
     "runner", "TooManyOpenJobs", "serialize", "SCOPE_RELEASE", "SCOPE_REPORT", "TERMINAL_STATUSES",
 ]

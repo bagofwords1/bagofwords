@@ -6,7 +6,9 @@ work: a step against a data source) replaced by a stand-in:
 
 - a worker that stopped mid-run: its lease runs out, the job is queued again;
   past max attempts it fails as interrupted; cancelled ones end cancelled;
-- nobody watching for the grace period: the job is cancelled;
+- nobody watching for the grace period: the job is cancelled; a tab that
+  did not queue it (a reload) keeps it watched with its heartbeat, and the
+  live stream of a tab that went quiet is closed;
 - the connection busy: back to the queue with a backoff, not an attempt;
 - cancelled while running: the result is discarded, never written;
 - a chart that loads another waits for it, and is cancelled with it;
@@ -14,6 +16,7 @@ work: a step against a data source) replaced by a stand-in:
 - a newer filter value from the same tab replaces the queued older one.
 """
 import asyncio
+import contextlib
 import uuid
 from datetime import datetime, timedelta
 
@@ -142,6 +145,62 @@ def test_nobody_watching_cancels_after_the_grace_period():
     assert _run(_job(background["id"])).status == "queued"  # nobody waits for pre-runs by design
 
 
+def test_a_reloaded_tab_keeps_the_jobs_another_tab_queued_watched():
+    # The tab that queued the job closed (its watcher went quiet); the page it
+    # reloaded into has a new tab id and only sends heartbeats.
+    org, user = _run(_people())
+    (job,) = _run(_queue(org, user, ["s1"], tab="tab-old"))["jobs"]
+    old = datetime.utcnow() - timedelta(seconds=jobs.UNWATCHED_GRACE_SECONDS + 5)
+    _run(_set(job["id"], queued_at=old))
+
+    async def go():
+        async with async_session_maker() as db:
+            await db.execute(update(DashboardRunJobWatcher).where(DashboardRunJobWatcher.job_id == job["id"])
+                             .values(last_seen_at=old))
+            await db.commit()
+            adopted = await jobs.heartbeat(db, scope_id="scope-1", user_id=user, tab_id="tab-new")
+            seen = await jobs.tab_last_seen(db, "tab-new")
+        return adopted, seen
+
+    adopted, seen = _run(go())
+    assert adopted == 1 and seen is not None
+    assert _run(_sweep())["unwatched"] == 0
+    assert _run(_job(job["id"])).status == "queued"
+
+
+def test_the_live_stream_of_a_tab_that_went_quiet_is_closed():
+    # Behind the app's middleware a closed connection is never reported to the
+    # route, so the hub closes a subscription its tab stopped answering.
+    from app.streaming.run_job_hub import RunJobHub
+
+    org, user = _run(_people())
+    _run(_queue(org, user, ["s1"], tab="tab-live"))
+    _run(_queue(org, user, ["s2"], tab="tab-gone"))
+    old = datetime.utcnow() - timedelta(seconds=jobs.UNWATCHED_GRACE_SECONDS + 5)
+
+    async def go():
+        async with async_session_maker() as db:
+            await db.execute(update(DashboardRunJobWatcher).where(DashboardRunJobWatcher.tab_id == "tab-gone")
+                             .values(last_seen_at=old))
+            await db.commit()
+        hub = RunJobHub()
+        live = hub.subscribe("scope-1", user, "tab-live")
+        gone = hub.subscribe("scope-1", user, "tab-gone")
+        nobody = hub.subscribe("scope-1", user, None)
+        for sub in (live, gone, nobody):
+            sub.opened_at = old  # past the moment a new stream is given to send its first heartbeat
+        await hub._tick()
+        if hub._task:
+            hub._task.cancel()
+        return live, gone, nobody, hub
+
+    live, gone, nobody, hub = _run(go())
+    assert not live.closed and gone.closed and nobody.closed
+    assert hub._subs == [live]
+    sent = [gone.queue.get_nowait() for _ in range(gone.queue.qsize())]
+    assert sent and sent[-1] is None  # what ends its generator
+
+
 def test_a_busy_connection_queues_the_job_again_with_a_backoff(executed, monkeypatch):
     calls, behaviour = executed
     org, user = _run(_people())
@@ -181,6 +240,44 @@ def test_a_job_cancelled_while_running_writes_nothing(executed):
     row = _run(_job(job["id"]))
     assert (row.status, row.cancel_reason, row.result_status) == ("cancelled", "viewer_stop", None)
     assert written == []
+
+
+def test_a_running_job_cancelled_for_a_closed_tab_keeps_that_reason(executed):
+    # The run is stopped the moment the cancel is asked; it reads why from its
+    # own session, so the reason must already be committed (it read as the
+    # reader's Stop before).
+    _, behaviour = executed
+    org, user = _run(_people())
+    (job,) = _run(_queue(org, user, ["s1"]))["jobs"]
+
+    async def slow(db, j):
+        await asyncio.sleep(30)
+        return {"result_status": "success"}
+
+    behaviour["s1"] = slow
+
+    async def go():
+        async with async_session_maker() as db:
+            assert await jobs._claim(db, job["id"])
+        runner = jobs.runner
+        loop, runner._loop = runner._loop, asyncio.get_running_loop()
+        task = asyncio.create_task(jobs.run_job(job["id"]))
+        runner._running[job["id"]] = (task, jobs.PRIORITY_INTERACTIVE)
+        try:
+            await asyncio.sleep(0.2)
+            async with async_session_maker() as db:
+                assert await jobs.request_cancel(db, await db.get(DashboardRunJob, job["id"]), "unwatched")
+                await asyncio.sleep(0.3)  # the sweep goes on to other jobs before it commits
+                await db.commit()
+            with contextlib.suppress(asyncio.CancelledError):
+                await asyncio.wait_for(task, timeout=10)
+        finally:
+            runner._running.pop(job["id"], None)
+            runner._loop = loop
+
+    _run(go())
+    row = _run(_job(job["id"]))
+    assert (row.status, row.cancel_reason) == ("cancelled", "unwatched")
 
 
 def test_a_chart_that_loads_another_waits_for_it_and_is_cancelled_with_it(executed):

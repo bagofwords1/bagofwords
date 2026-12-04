@@ -57,6 +57,11 @@ def _private(data, status_code: int = 200):
     return response
 
 
+# How often the stream sends `:hb`; the page answers each with a heartbeat
+# (well inside dashboard_run_jobs.UNWATCHED_GRACE_SECONDS).
+HEARTBEAT_SECONDS = 10.0
+
+
 async def _queue(db, **kwargs):
     from app.services import dashboard_run_jobs
 
@@ -86,14 +91,20 @@ async def _stream(scope_id: str, user_id: str, tab_id: str | None, db):
     sub = run_job_hub.subscribe(scope_id, user_id, tab_id)
 
     async def gen():
+        # Ends when the hub closes the subscription (its tab stopped sending
+        # heartbeats): a closed connection is not reported to this route.
         try:
             yield ":connected\n\n"
             while True:
                 try:
-                    ev = await asyncio.wait_for(sub.queue.get(), timeout=15.0)
+                    ev = await asyncio.wait_for(sub.queue.get(), timeout=HEARTBEAT_SECONDS)
                 except asyncio.TimeoutError:
-                    yield ":hb\n\n"  # keep proxies from reaping the idle stream
+                    if sub.closed:
+                        return
+                    yield ":hb\n\n"  # the tab answers with its heartbeat; keeps proxies from reaping it
                     continue
+                if ev is None or sub.closed:
+                    return
                 yield format_event(ev)
         finally:
             run_job_hub.unsubscribe(sub)

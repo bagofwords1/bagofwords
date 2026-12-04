@@ -10621,5 +10621,71 @@
       "dashboard": "עדיין לא שותפו איתך דשבורדים.",
       "doc": "עדיין לא שותפו איתך מסמכים."
     }
+  },
+  "chartRuns": {
+    "updating": "מעדכן {done} מתוך {total} תרשימים",
+    "updatingOne": "מעדכן תרשים",
+    "stop": "עצירה",
+    "stopping": "עוצר…",
+    "updatedPart": "עודכנו {done} מתוך {total} תרשימים",
+    "runRest": "הרצת השאר",
+    "updated": "כל {total} התרשימים עודכנו",
+    "failedSome": "{count} לא עודכנו",
+    "retryIn": "התרשימים עסוקים — נסו שוב בעוד {seconds} שניות",
+    "cooldown": "עודכן לפני רגע — אפשר לרענן שוב בעוד {seconds} שניות",
+    "tooMany": "יותר מדי תרשימים מתעדכנים — נסו שוב בעוד {seconds} שניות",
+    "chip": {
+      "queued": "ממתין…",
+      "running": "מתעדכן…",
+      "error": "העדכון נכשל",
+      "cancelled": "לא עודכן",
+      "stale": "נתונים קודמים"
+    },
+    "history": {
+      "open": "היסטוריית עדכונים",
+      "title": "היסטוריית עדכוני תרשימים",
+      "subtitleAll": "הרצות התרשימים של כל הקוראים בגלריה הזו",
+      "subtitleMine": "הרצות התרשימים שלך בגלריה הזו",
+      "empty": "עדיין לא הורץ כאן אף תרשים.",
+      "refresh": "רענון",
+      "loadMore": "טעינת ישנים יותר",
+      "chart": "תרשים",
+      "who": "מי",
+      "status": "מצב",
+      "trigger": "מקור",
+      "waited": "המתנה",
+      "took": "משך",
+      "rows": "שורות",
+      "when": "מתי",
+      "queries": "שאילתות",
+      "asViewer": "בהרשאות שלו",
+      "asCreator": "בהרשאות הבעלים",
+      "statuses": {
+        "queued": "ממתין",
+        "running": "רץ",
+        "succeeded": "עודכן",
+        "failed": "נכשל",
+        "cancelled": "נעצר",
+        "superseded": "הוחלף",
+        "error": "שגיאה",
+        "needs_input": "חסר ערך"
+      },
+      "triggers": {
+        "open": "פתיחת הדף",
+        "refresh": "רענון",
+        "filter": "מסנן",
+        "run_rest": "הרצת השאר",
+        "follow_up": "הנתונים השתנו בזמן ההרצה",
+        "prerun": "הרצה מתוזמנת"
+      },
+      "reasons": {
+        "viewer_stop": "נעצר על ידי הקורא",
+        "unwatched": "הדף נסגר",
+        "superseded_filter": "ערך מסנן חדש יותר",
+        "release_replaced": "פורסמה גרסה חדשה יותר",
+        "admin_kill": "נעצר על ידי מנהל",
+        "dependency_cancelled": "תרשים שהוא קורא ממנו נעצר"
+      }
+    }
   }
 }

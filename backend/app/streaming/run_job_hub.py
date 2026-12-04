@@ -9,8 +9,12 @@ the bus, so a job finished on worker 2 reaches a reader connected to worker
 when a job of this worker changes, so a reader on the same worker does not
 wait for the tick.
 
-Every open stream also keeps its tab's jobs watched (dashboard_run_jobs
-watchers): a stream that stays open is a tab that is still open.
+A stream does NOT keep its tab's jobs watched: behind the app's middleware
+a closed connection is not reported to the route, and a write to it does not
+fail, so an open stream proves nothing. The tab itself says it is open
+(POST .../runs/heartbeat, sent as the stream's `:hb` frames arrive, or the
+snapshot it polls). A subscription whose tab has not been seen for the
+unwatched grace is closed here: its generator ends, and so does the leak.
 """
 import asyncio
 import contextlib
@@ -20,12 +24,12 @@ from datetime import datetime, timedelta
 logger = logging.getLogger(__name__)
 
 TICK_SECONDS = 1.0
-WATCH_EVERY_SECONDS = 5.0
+ALIVE_EVERY_SECONDS = 5.0
 QUEUE_MAXSIZE = 1024
 
 
 class _Subscriber:
-    __slots__ = ("queue", "scope_id", "user_id", "tab_id", "since", "last_watch")
+    __slots__ = ("queue", "scope_id", "user_id", "tab_id", "since", "last_alive_check", "opened_at", "closed")
 
     def __init__(self, scope_id: str, user_id: str, tab_id: str | None, since: datetime):
         self.queue: asyncio.Queue = asyncio.Queue(maxsize=QUEUE_MAXSIZE)
@@ -33,7 +37,9 @@ class _Subscriber:
         self.user_id = user_id
         self.tab_id = tab_id
         self.since = since
-        self.last_watch = 0.0
+        self.last_alive_check = 0.0
+        self.opened_at = datetime.utcnow()
+        self.closed = False
 
 
 class RunJobHub:
@@ -51,6 +57,13 @@ class RunJobHub:
             self._wake = asyncio.Event()
             self._task = asyncio.create_task(self._run(), name="run-job-hub")
         return sub
+
+    def close(self, sub: _Subscriber) -> None:
+        """End this subscription: its generator returns at its next wait."""
+        sub.closed = True
+        with contextlib.suppress(asyncio.QueueFull):
+            sub.queue.put_nowait(None)
+        self.unsubscribe(sub)
 
     def unsubscribe(self, sub: _Subscriber) -> None:
         with contextlib.suppress(ValueError):
@@ -112,10 +125,23 @@ class RunJobHub:
                         pass  # the page re-reads the snapshot on reconnect
                 if mine:
                     sub.since = max(r.updated_at for r in mine)
-                if sub.tab_id and now_mono - sub.last_watch >= WATCH_EVERY_SECONDS:
-                    sub.last_watch = now_mono
-                    await dashboard_run_jobs.heartbeat(db, scope_id=sub.scope_id, user_id=sub.user_id,
-                                                       tab_id=sub.tab_id)
+                if now_mono - sub.last_alive_check >= ALIVE_EVERY_SECONDS:
+                    sub.last_alive_check = now_mono
+                    if not await self._tab_alive(db, sub):
+                        logger.info("run_job_hub.closed_quiet_tab scope_id=%s tab_id=%s", sub.scope_id, sub.tab_id)
+                        self.close(sub)
+
+    @staticmethod
+    async def _tab_alive(db, sub: _Subscriber) -> bool:
+        from app.services import dashboard_run_jobs
+
+        floor = datetime.utcnow() - timedelta(seconds=dashboard_run_jobs.UNWATCHED_GRACE_SECONDS)
+        if sub.opened_at >= floor:
+            return True  # just connected: its first heartbeat is on its way
+        if not sub.tab_id:
+            return False
+        seen = await dashboard_run_jobs.tab_last_seen(db, sub.tab_id)
+        return seen is not None and seen >= floor
 
 
 run_job_hub = RunJobHub()

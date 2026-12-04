@@ -190,6 +190,11 @@
                 @refresh="emit('reload')"
                 @dismiss="newerDismissed = newerVersion.id"
             />
+            <!-- The reader's charts updating one by one: progress, Stop, Run the rest -->
+            <div v-if="runJobs && activeTab === 'report' && !showViewerGate"
+                 class="absolute top-2 inset-x-0 z-30 flex justify-center pointer-events-none">
+                <div class="pointer-events-auto"><DashboardRunProgress :jobs="runJobs" /></div>
+            </div>
             <!-- Report Tab: Artifact/Dashboard Content -->
             <template v-if="activeTab === 'report'">
                 <!-- Snapshot withheld: this dashboard's data is per-user, so the
@@ -338,6 +343,7 @@
             view="analytics"
             @close="analyticsOpen = false"
         />
+        <RunJobHistoryModal v-if="runJobs" v-model="runHistoryOpen" :base="`/d/${encodeURIComponent(id)}`" />
         <DashboardHistoryModal
             v-if="source === 'draft' && dashboardMeta?.id"
             v-model="historyOpen"
@@ -360,6 +366,10 @@ import ToolWidgetPreview from '~/components/tools/ToolWidgetPreview.vue';
 import SlideViewer from '~/components/dashboard/SlideViewer.vue';
 import DocViewer from '~/components/dashboard/DocViewer.vue';
 import ViewerRunGate from '~/components/dashboard/ViewerRunGate.vue';
+import DashboardRunProgress from '~/components/dashboard/DashboardRunProgress.vue';
+import RunJobHistoryModal from '~/components/dashboard/RunJobHistoryModal.vue';
+import { vizRunStatuses } from '~/utils/vizRunStatus';
+import type { RunTrigger } from '~/composables/useDashboardRunJobs';
 import ArtifactChatBubble from '~/components/report/ArtifactChatBubble.vue';
 import { artifactRowCounts } from '~/utils/artifactRowCounts';
 import { artifactFramePayload, postWithJsonFallback } from '~/utils/artifactFramePayload';
@@ -628,7 +638,10 @@ const overflowMenuItems = computed(() => {
         click: () => { activeTab.value = activeTab.value === 'data' ? 'report' : 'data'; },
     });
     if (canRun.value && props.source !== 'draft') items.push({
-        label: t('queries.run'), disabled: isRunning.value, click: handleRun,
+        label: t('queries.run'), disabled: isRunning.value || runJobsActive.value, click: () => handleRun('refresh'),
+    });
+    if (runJobs && currentUser.value) items.push({
+        label: t('chartRuns.history.open'), click: () => { runHistoryOpen.value = true; },
     });
     if (forkEligibility.value?.can_fork) items.push({
         label: t('sharedReport.fork'), disabled: isForking.value, click: handleFork,
@@ -671,6 +684,37 @@ const isRefreshingOnView = ref(false);
 
 // Viewer run state ("Run" button — signed-in non-owner viewers only)
 const isRunning = ref(false);
+// A published dashboard runs each chart as its own job (useDashboardRunJobs):
+// charts appear as they finish, the rest show that they are updating, and a
+// closed tab, a dropped connection or a restarted server loses nothing. The
+// old /r share link and the draft keep the one-request run.
+const runJobs = props.source === 'dashboard'
+    ? useDashboardRunJobs(() => `/d/${encodeURIComponent(props.id)}`, { onChartsEnded })
+    : null;
+const runJobsActive = computed(() => !!runJobs?.running.value);
+const runHistoryOpen = ref(false);
+async function onChartsEnded() {
+    await loadVisualizationData(artifact.value?.id);
+    deliverArtifactData();
+    if (!runJobs?.running.value) lastRefreshedAt.value = viewerLastRunAt.value || new Date();
+}
+// Queries whose rows on screen are the reader's older result, kept after a
+// refresh until their own run ends (viewer_result.stale).
+const staleQueryIds = ref<Set<string>>(new Set());
+// What each chart is doing, sent into the frame (ARTIFACT_VIZ_STATUS): the
+// cards draw a spinner, an error or "earlier data" over themselves.
+const vizStatuses = computed(() => runJobs ? vizRunStatuses({
+    visualizations: visualizationsData.value,
+    jobForQuery: runJobs.jobForQuery,
+    staleQueryIds: staleQueryIds.value,
+    currentJobIds: new Set(runJobs.batch.value),
+    t,
+}) : {});
+function pushVizStatuses() {
+    if (!runJobs || !artifactIframeLoaded.value) return;
+    postToArtifactIframe({ type: 'ARTIFACT_VIZ_STATUS', payload: { statuses: vizStatuses.value } });
+}
+watch(vizStatuses, pushVizStatuses);
 const showingAuthorData = ref(false);
 const runError = ref<string | null>(null);
 watch(runError, error => { if (error) toast.add({ title: error, color: 'red' }); });
@@ -736,7 +780,8 @@ const canRun = computed(() => {
 // render and a banner names the rest — the same rule as ArtifactFrame and
 // as forking (keep what ran).
 const showViewerGate = computed(() =>
-    snapshotWithheld.value && (allWithheld.value || isRunning.value || !hasOwnResult.value));
+    snapshotWithheld.value && !runJobsActive.value
+    && (allWithheld.value || isRunning.value || !hasOwnResult.value));
 const partiallyWithheld = computed(() =>
     snapshotWithheld.value && !showViewerGate.value && withheldCharts.value.length > 0);
 
@@ -757,7 +802,23 @@ const gateState = computed<'loading' | 'signin' | 'connect' | 'no_access' | 'err
     return 'ready';
 });
 
-async function handleRun() {
+async function handleRun(trigger: RunTrigger | Event = 'refresh') {
+    if (runJobs) {
+        // Queued at once; the charts update one by one (no page-wide gate).
+        if (isRunning.value) return;
+        isRunning.value = true;
+        runError.value = null;
+        try {
+            const out = await runJobs.start(typeof trigger === 'string' ? trigger : 'refresh');
+            if ((out as any)?.error && !runJobs.retryAfter.value) {
+                runError.value = runJobs.lastError.value;
+                if (!viewerRunFailedReason.value) viewerRunFailedReason.value = runError.value;
+            }
+        } finally {
+            isRunning.value = false;
+        }
+        return;
+    }
     if (isRunning.value) return;
     isRunning.value = true;
     runError.value = null;
@@ -1438,6 +1499,7 @@ async function loadVisualizationData(artifactId?: string) {
         // own run (collab01): the version bar says whose results these are.
         let anyAuthorSnapshot = false;
         const nextPending: Array<{ id: string; title: string; vizIds: string[] }> = [];
+        const nextStale = new Set<string>();
         for (let qi = 0; qi < queries.length; qi++) {
             const query = queries[qi];
             // Public step endpoint - returns PublicStepSchema directly
@@ -1456,6 +1518,7 @@ async function loadVisualizationData(artifactId?: string) {
             // presence gates auto-run (first-time viewers only), and a failed
             // row's reason feeds the gate's error state.
             const vr = (step.value as any)?.viewer_result;
+            if (vr?.stale) nextStale.add(String((query as any).id));
             if ((step.value as any)?.snapshot_withheld) {
                 anyWithheld = true;
                 if (awaitsViewerInput(vr)) {
@@ -1555,6 +1618,7 @@ async function loadVisualizationData(artifactId?: string) {
         hasOwnResult.value = anyOwnResult;
         viewerRunFailedReason.value = failedReason;
         pendingQueries.value = nextPending;
+        staleQueryIds.value = nextStale;
     } catch (e) {
         console.error('Failed to load visualization data:', e);
     } finally {
@@ -1832,6 +1896,7 @@ function deliverArtifactData() {
 
 function onArtifactIframeLoad() {
     artifactIframeLoaded.value = true;
+    nextTick(pushVizStatuses);
     if (artifactPushPending) {
         artifactPushPending = false;
         pushArtifactData();
@@ -2146,6 +2211,14 @@ function syncLastRefreshed() {
 // load -- a viewer whose run failed otherwise gets the explicit fallback state
 // instead of a retry loop.
 async function autoRunForViewer() {
+    if (runJobs) {
+        // The server runs only the charts without a fresh result of the
+        // reader's (stale ones included): ask once per page load.
+        if (!snapshotWithheld.value || !canRun.value || autoRunTried.value) return;
+        autoRunTried.value = true;
+        await handleRun('open');
+        return;
+    }
     if (!snapshotWithheld.value || !canRun.value || isRunning.value || autoRunTried.value) return;
     // An editor previewing someone else's version (collab01) runs it as
     // themselves once whenever a chart is withheld -- its newer charts have
@@ -2269,6 +2342,7 @@ onMounted(async () => {
     // failed gets the explicit fallback state instead of a retry loop.
     // Results are cached per viewer (step_user_results), so later opens
     // render immediately without re-running.
+    if (runJobs && currentUser.value) await runJobs.attach();
     await autoRunForViewer();
 
     // "Changed by" on hover needs the changes; the panel reuses them.
