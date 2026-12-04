@@ -958,6 +958,15 @@
         "body": "Un cambio de esquema en {agent} eliminó una tabla o columna que lee este panel. Su próxima actualización fallará.",
         "title_changed": "\"{dashboard}\" puede mostrar resultados distintos",
         "body_changed": "Una columna que lee este panel cambió de tipo en {agent} y su resultado cambió."
+      },
+      "folder_shared": {
+        "title": "{actor} compartió contigo la carpeta {folder}",
+        "body": "{actor} compartió contigo la carpeta «{folder}»."
+      },
+      "folder_access_request": {
+        "title": "{actor} solicitó acceso a la carpeta {folder}",
+        "body": "{actor} solicitó acceso a la carpeta «{folder}».",
+        "body_with_note": "{actor} solicitó acceso a la carpeta «{folder}»: «{note}»"
       }
     },
     "checkin": {
@@ -7202,7 +7211,17 @@
     "sandbox.busy": "El sandbox de este informe ya está ejecutando algo. Espera a que termine.",
     "sandbox.not_found": "Este sandbox ya no existe.",
     "sandbox.packages_need_network": "Este sandbox no tiene acceso a internet, por lo que no puede instalar paquetes.",
-    "sandbox.input_not_allowed": "Solo se pueden pasar al sandbox archivos de este informe."
+    "sandbox.input_not_allowed": "Solo se pueden pasar al sandbox archivos de este informe.",
+    "dashboard_folder.not_found": "Esta carpeta no existe o no tienes acceso a ella.",
+    "dashboard_folder.name_taken": "Ya hay una carpeta llamada «{name}».",
+    "dashboard_folder.cycle": "Una carpeta no puede ir dentro de sí misma.",
+    "dashboard_folder.too_deep": "Las carpetas pueden tener como máximo {max} niveles.",
+    "dashboard_folder.limit": "Puedes tener como máximo {max} carpetas.",
+    "dashboard_folder.forbidden": "No tienes permiso para hacer eso en esta carpeta.",
+    "dashboard_folder.audience_confirm": "{count} personas tendrán acceso. Confirma para continuar.",
+    "dashboard_folder.share_invalid": "Algunas de estas personas o grupos no se pueden añadir a esta carpeta.",
+    "dashboard_folder.owner_invalid": "El nuevo propietario debe ser un miembro con acceso al espacio de trabajo.",
+    "dashboard_folder.access_request_pending": "Ya solicitaste acceso hace poco."
   },
   "email": {
     "dashboardShare": {
@@ -7402,7 +7421,9 @@
       "public": "Enlace público",
       "other": "Compartido",
       "groupAny": "Tu grupo",
-      "projectAny": "Tu proyecto"
+      "projectAny": "Tu proyecto",
+      "folder": "Carpeta {name}",
+      "folderAny": "Una carpeta"
     },
     "reasonTitle": {
       "direct": "{owner} lo compartió contigo",
@@ -7414,7 +7435,9 @@
       "public": "Cualquiera con el enlace",
       "also": "también: {reason}",
       "canEdit": "(puedes editar)",
-      "viewOnly": "(solo lectura)"
+      "viewOnly": "(solo lectura)",
+      "folder": "En la carpeta {name}, compartida contigo",
+      "folderOther": "En una carpeta compartida contigo"
     },
     "card": {
       "edited": "Editado {time}",
@@ -7471,7 +7494,8 @@
       "group": "Mis grupos",
       "project": "Proyectos",
       "org": "Organización",
-      "edit": "Puedo editar"
+      "edit": "Puedo editar",
+      "folder": "Carpetas"
     },
     "presets": {
       "any": "Cualquier fecha",
@@ -10694,6 +10718,125 @@
       "app": "Aún no se han compartido aplicaciones contigo.",
       "dashboard": "Aún no se han compartido paneles contigo.",
       "doc": "Aún no se han compartido documentos contigo."
+    }
+  },
+  "dashboardFolders": {
+    "folders": "Carpetas",
+    "dashboardsHeading": "Paneles",
+    "newFolder": "Nueva carpeta",
+    "newSubfolder": "Nueva carpeta aquí",
+    "openFolder": "Abrir la carpeta {name}",
+    "menuFor": "Acciones de {name}",
+    "breadcrumbs": "Ruta de la carpeta",
+    "loading": "Cargando…",
+    "emptyFolderTitle": "Esta carpeta está vacía",
+    "emptyFolder": "Mueve paneles aquí con el botón de carpeta de una tarjeta, o arrástralos a la carpeta.",
+    "searchingEverywhere": "Buscando en todas las carpetas.",
+    "count": {
+      "folders": "{n} carpeta | {n} carpetas",
+      "dashboards": "{n} panel | {n} paneles"
+    },
+    "roles": {
+      "view": "Puede ver",
+      "edit": "Puede editar",
+      "manage": "Puede gestionar"
+    },
+    "actions": {
+      "open": "Abrir",
+      "openPage": "Abrir la página de la carpeta",
+      "rename": "Detalles",
+      "share": "Compartir",
+      "whoHasAccess": "Quién tiene acceso",
+      "move": "Mover",
+      "delete": "Eliminar",
+      "moveDashboard": "Mover a una carpeta"
+    },
+    "form": {
+      "createTitle": "Nueva carpeta",
+      "editTitle": "Detalles de la carpeta",
+      "inside": "Dentro de {name}",
+      "name": "Nombre",
+      "namePlaceholder": "p. ej. Finanzas",
+      "description": "Descripción",
+      "optional": "Opcional",
+      "descriptionHelp": "Se muestra en la página de la carpeta a quien pueda abrirla.",
+      "create": "Crear",
+      "save": "Guardar",
+      "cancel": "Cancelar",
+      "created": "Carpeta {name} creada",
+      "saved": "Carpeta guardada"
+    },
+    "move": {
+      "title": "Mover",
+      "search": "Buscar carpetas",
+      "noFolder": "Sin carpeta (vuelve a los paneles de su propietario)",
+      "topLevel": "Nivel superior de Mis paneles",
+      "moveHere": "Mover aquí",
+      "noTargets": "Aún no hay carpetas a las que puedas añadir. Crea una primero.",
+      "noMatch": "Ninguna carpeta coincide.",
+      "moved": "Movido a {folder}",
+      "movedOut": "Sacado de la carpeta",
+      "movedTop": "Movido al nivel superior",
+      "failed": "No se pudo mover"
+    },
+    "audience": {
+      "title": "¿Dar acceso a más personas?",
+      "body": "{n} persona que puede abrir {folder} tendrá acceso a este panel. | {n} personas que pueden abrir {folder} tendrán acceso a este panel.",
+      "bodyFolder": "{n} persona que puede abrir {folder} tendrá acceso a todo lo que hay en esta carpeta. | {n} personas que pueden abrir {folder} tendrán acceso a todo lo que hay en esta carpeta.",
+      "groups": "Incluidos los grupos: {groups}",
+      "creatorData": "Este panel se ejecuta con las credenciales de su creador: verán los datos como los ve su creador.",
+      "confirm": "Mover y dar acceso",
+      "creatorShare": "Este cambio permite que {n} persona más vea un panel de esta carpeta que se ejecuta con las credenciales de su creador: verá los datos como su creador. Guarda de nuevo para confirmar. | Este cambio permite que {n} personas más vean un panel de esta carpeta que se ejecuta con las credenciales de su creador: verán los datos como su creador. Guarda de nuevo para confirmar.",
+      "confirmSave": "Guardar de todos modos"
+    },
+    "delete": {
+      "title": "Eliminar carpeta",
+      "body": "Se eliminarán la carpeta y todas las carpetas que contiene. Los paneles no se eliminan: vuelven a sus propietarios.",
+      "confirm": "Eliminar carpeta",
+      "done": "Carpeta eliminada. {n} panel volvió a su propietario. | Carpeta eliminada. {n} paneles volvieron a sus propietarios.",
+      "failed": "No se pudo eliminar la carpeta"
+    },
+    "share": {
+      "desc": "Quien añadas podrá abrir los paneles publicados de esta carpeta y de las carpetas que contiene.",
+      "unknown": "Desconocido",
+      "inherited": "De las carpetas superiores",
+      "via": "a través de {folder}",
+      "viaHidden": "a través de una carpeta superior",
+      "limited": "Acceso limitado",
+      "limitedHint": "Quien tiene acceso a la carpeta superior no lo tiene aquí; solo las personas de la lista.",
+      "people": "{n} persona puede abrir esta carpeta | {n} personas pueden abrir esta carpeta",
+      "transfer": "Transferir la propiedad",
+      "transferHint": "El nuevo propietario gestiona esta carpeta. Los paneles que contiene conservan sus propietarios. Tú sigues gestionándola.",
+      "transferTo": "Nuevo propietario",
+      "transferConfirm": "Transferir",
+      "transferred": "{name} es ahora el propietario de la carpeta",
+      "accessFromAbove": "Acceso desde la carpeta superior",
+      "inheritsTitle": "Hereda el acceso",
+      "inheritsHint": "Quien tiene acceso a la carpeta superior también puede abrir esta.",
+      "generalRestrictedDesc": "Solo las personas de la lista pueden abrirla",
+      "generalOrgDesc": "Todos en la organización pueden verla",
+      "generalFromAbove": "Todos en la organización pueden verla, desde la carpeta {folder}.",
+      "generalFromAboveHidden": "Todos en la organización pueden verla, desde una carpeta superior."
+    },
+    "page": {
+      "openInDashboards": "Abrir en Paneles",
+      "noAccessTitle": "No tienes acceso a esta carpeta",
+      "noAccessBody": "Pide a quien la gestiona que la comparta contigo.",
+      "requestNote": "Añade una nota (opcional)",
+      "requestAccess": "Solicitar acceso",
+      "requested": "Solicitud enviada. Recibirás una notificación cuando alguien la comparta contigo.",
+      "loadFailed": "No se pudo cargar esta carpeta.",
+      "empty": "Aún no hay paneles publicados aquí.",
+      "more": "Mostrar más"
+    },
+    "apps": {
+      "heading": "Carpetas compartidas"
+    },
+    "inFolder": "En la carpeta {folder}",
+    "roleHint": {
+      "view": "Abrir los paneles publicados que contiene",
+      "edit": "También editar sus paneles y añadir otros",
+      "manage": "También compartirla, renombrarla, moverla y eliminarla"
     }
   }
 }

@@ -893,6 +893,15 @@
         "body": "Uma alteração de esquema em {agent} removeu uma tabela ou coluna que este painel lê. A próxima atualização vai falhar.",
         "title_changed": "\"{dashboard}\" pode mostrar resultados diferentes",
         "body_changed": "Uma coluna que este painel lê mudou de tipo em {agent}, e o resultado mudou."
+      },
+      "folder_shared": {
+        "title": "{actor} compartilhou a pasta {folder} com você",
+        "body": "{actor} compartilhou a pasta “{folder}” com você."
+      },
+      "folder_access_request": {
+        "title": "{actor} pediu acesso à pasta {folder}",
+        "body": "{actor} pediu acesso à pasta “{folder}”.",
+        "body_with_note": "{actor} pediu acesso à pasta “{folder}”: “{note}”"
       }
     },
     "checkin": {
@@ -5767,7 +5776,17 @@
     "organization.signup_domains_instance_admin_required": "Só um administrador da instância pode atribuir domínios de registo a uma organização.",
     "organization.signup_domain_claimed": "O domínio {domain} já está atribuído a outra organização.",
     "organization.member_instance_admin": "Esta conta é de um administrador da instância. Apenas um administrador da instância pode adicioná-la a uma organização.",
-    "workspace.access_required": "Sua conta pode usar os aplicativos compartilhados com você, mas não o espaço de trabalho."
+    "workspace.access_required": "Sua conta pode usar os aplicativos compartilhados com você, mas não o espaço de trabalho.",
+    "dashboard_folder.not_found": "Esta pasta não existe ou você não tem acesso a ela.",
+    "dashboard_folder.name_taken": "Já existe uma pasta chamada “{name}” aqui.",
+    "dashboard_folder.cycle": "Uma pasta não pode ficar dentro de si mesma.",
+    "dashboard_folder.too_deep": "As pastas podem ter no máximo {max} níveis.",
+    "dashboard_folder.limit": "Você pode ter no máximo {max} pastas.",
+    "dashboard_folder.forbidden": "Você não tem permissão para fazer isso nesta pasta.",
+    "dashboard_folder.audience_confirm": "{count} pessoas terão acesso. Confirme para continuar.",
+    "dashboard_folder.share_invalid": "Algumas dessas pessoas ou grupos não podem ser adicionados a esta pasta.",
+    "dashboard_folder.owner_invalid": "O novo proprietário deve ser um membro com acesso ao espaço de trabalho.",
+    "dashboard_folder.access_request_pending": "Você já solicitou acesso recentemente."
   },
   "email": {
     "dashboardShare": {
@@ -5957,7 +5976,9 @@
       "public": "Link público",
       "other": "Compartilhado",
       "groupAny": "Seu grupo",
-      "projectAny": "Seu projeto"
+      "projectAny": "Seu projeto",
+      "folder": "Pasta {name}",
+      "folderAny": "Uma pasta"
     },
     "reasonTitle": {
       "direct": "{owner} compartilhou com você",
@@ -5969,7 +5990,9 @@
       "public": "Qualquer pessoa com o link",
       "also": "também: {reason}",
       "canEdit": "(você pode editar)",
-      "viewOnly": "(somente leitura)"
+      "viewOnly": "(somente leitura)",
+      "folder": "Na pasta {name}, compartilhada com você",
+      "folderOther": "Em uma pasta compartilhada com você"
     },
     "card": {
       "edited": "Editado {time}",
@@ -6026,7 +6049,8 @@
       "group": "Meus grupos",
       "project": "Projetos",
       "org": "Organização",
-      "edit": "Posso editar"
+      "edit": "Posso editar",
+      "folder": "Pastas"
     },
     "presets": {
       "any": "Qualquer data",
@@ -8988,5 +9012,124 @@
     "newUserRoleMember": "Membro",
     "newUserRoleMemberHelp": "Também pode usar o espaço de trabalho: relatórios, agentes e painéis.",
     "newPeopleAs": "novas pessoas entram como {role}"
+  },
+  "dashboardFolders": {
+    "folders": "Pastas",
+    "dashboardsHeading": "Painéis",
+    "newFolder": "Nova pasta",
+    "newSubfolder": "Nova pasta aqui",
+    "openFolder": "Abrir a pasta {name}",
+    "menuFor": "Ações de {name}",
+    "breadcrumbs": "Caminho da pasta",
+    "loading": "Carregando…",
+    "emptyFolderTitle": "Esta pasta está vazia",
+    "emptyFolder": "Mova painéis para cá com o botão de pasta de um cartão ou arraste-os até a pasta.",
+    "searchingEverywhere": "Pesquisando em todas as pastas.",
+    "count": {
+      "folders": "{n} pasta | {n} pastas",
+      "dashboards": "{n} painel | {n} painéis"
+    },
+    "roles": {
+      "view": "Pode ver",
+      "edit": "Pode editar",
+      "manage": "Pode gerenciar"
+    },
+    "actions": {
+      "open": "Abrir",
+      "openPage": "Abrir a página da pasta",
+      "rename": "Detalhes",
+      "share": "Compartilhar",
+      "whoHasAccess": "Quem tem acesso",
+      "move": "Mover",
+      "delete": "Excluir",
+      "moveDashboard": "Mover para uma pasta"
+    },
+    "form": {
+      "createTitle": "Nova pasta",
+      "editTitle": "Detalhes da pasta",
+      "inside": "Dentro de {name}",
+      "name": "Nome",
+      "namePlaceholder": "ex.: Finanças",
+      "description": "Descrição",
+      "optional": "Opcional",
+      "descriptionHelp": "Exibida na página da pasta para quem pode abri-la.",
+      "create": "Criar",
+      "save": "Salvar",
+      "cancel": "Cancelar",
+      "created": "Pasta {name} criada",
+      "saved": "Pasta salva"
+    },
+    "move": {
+      "title": "Mover",
+      "search": "Pesquisar pastas",
+      "noFolder": "Fora de pasta (volta aos painéis do proprietário)",
+      "topLevel": "Nível superior de Meus painéis",
+      "moveHere": "Mover para cá",
+      "noTargets": "Ainda não há pastas às quais você possa adicionar. Crie uma primeiro.",
+      "noMatch": "Nenhuma pasta corresponde.",
+      "moved": "Movido para {folder}",
+      "movedOut": "Retirado da pasta",
+      "movedTop": "Movido para o nível superior",
+      "failed": "Não foi possível mover"
+    },
+    "audience": {
+      "title": "Dar acesso a mais pessoas?",
+      "body": "{n} pessoa que pode abrir {folder} terá acesso a este painel. | {n} pessoas que podem abrir {folder} terão acesso a este painel.",
+      "bodyFolder": "{n} pessoa que pode abrir {folder} terá acesso a tudo nesta pasta. | {n} pessoas que podem abrir {folder} terão acesso a tudo nesta pasta.",
+      "groups": "Incluindo os grupos: {groups}",
+      "creatorData": "Este painel é executado com as credenciais do criador: essas pessoas verão os dados como o criador os vê.",
+      "confirm": "Mover e dar acesso",
+      "creatorShare": "Esta alteração permite que mais {n} pessoa veja um painel desta pasta executado com as credenciais do criador: ela verá os dados como o criador. Salve novamente para confirmar. | Esta alteração permite que mais {n} pessoas vejam um painel desta pasta executado com as credenciais do criador: elas verão os dados como o criador. Salve novamente para confirmar.",
+      "confirmSave": "Salvar mesmo assim"
+    },
+    "delete": {
+      "title": "Excluir pasta",
+      "body": "A pasta e todas as pastas dentro dela serão excluídas. Os painéis não são excluídos: voltam aos seus proprietários.",
+      "confirm": "Excluir pasta",
+      "done": "Pasta excluída. {n} painel voltou ao proprietário. | Pasta excluída. {n} painéis voltaram aos proprietários.",
+      "failed": "Não foi possível excluir a pasta"
+    },
+    "share": {
+      "desc": "Quem você adicionar poderá abrir os painéis publicados nesta pasta e nas pastas dentro dela.",
+      "unknown": "Desconhecido",
+      "inherited": "Das pastas acima",
+      "via": "via {folder}",
+      "viaHidden": "via uma pasta acima",
+      "limited": "Acesso limitado",
+      "limitedHint": "Quem tem acesso à pasta acima não tem acesso aqui, apenas as pessoas listadas.",
+      "people": "{n} pessoa pode abrir esta pasta | {n} pessoas podem abrir esta pasta",
+      "transfer": "Transferir a propriedade",
+      "transferHint": "O novo proprietário gerencia esta pasta. Os painéis nela mantêm seus proprietários. Você continua gerenciando-a.",
+      "transferTo": "Novo proprietário",
+      "transferConfirm": "Transferir",
+      "transferred": "{name} agora é o proprietário da pasta",
+      "accessFromAbove": "Acesso da pasta acima",
+      "inheritsTitle": "Herda o acesso",
+      "inheritsHint": "Quem tem acesso à pasta acima também pode abrir esta.",
+      "generalRestrictedDesc": "Só as pessoas listadas podem abri-la",
+      "generalOrgDesc": "Todos na organização podem vê-la",
+      "generalFromAbove": "Todos na organização podem vê-la, pela pasta {folder}.",
+      "generalFromAboveHidden": "Todos na organização podem vê-la, por uma pasta acima."
+    },
+    "page": {
+      "openInDashboards": "Abrir em Painéis",
+      "noAccessTitle": "Você não tem acesso a esta pasta",
+      "noAccessBody": "Peça a quem a gerencia que a compartilhe com você.",
+      "requestNote": "Adicione uma nota (opcional)",
+      "requestAccess": "Solicitar acesso",
+      "requested": "Solicitação enviada. Você será notificado quando alguém a compartilhar com você.",
+      "loadFailed": "Não foi possível carregar esta pasta.",
+      "empty": "Ainda não há painéis publicados aqui.",
+      "more": "Mostrar mais"
+    },
+    "apps": {
+      "heading": "Pastas compartilhadas"
+    },
+    "inFolder": "Na pasta {folder}",
+    "roleHint": {
+      "view": "Abrir os painéis publicados nela",
+      "edit": "Também editar os painéis e adicionar outros",
+      "manage": "Também compartilhar, renomear, mover e excluir"
+    }
   }
 }

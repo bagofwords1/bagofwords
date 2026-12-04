@@ -274,7 +274,7 @@ async def transfer_dashboard(
     artifact = await _dashboard(db, dashboard_id, current_user, organization, dashboard_access.CAP_TRANSFER)
     await dashboard_collab.transfer(db, artifact, current_user, organization, payload.user_id)
     await db.refresh(artifact)
-    return await dashboard_settings_service.get_sharing(db, artifact)
+    return await dashboard_settings_service.get_sharing(db, artifact, current_user)
 
 
 @router.get("/artifacts/{dashboard_id}/presence", response_model=DashboardPresenceSchema)

@@ -990,6 +990,15 @@
         "body": "A schema change in {agent} removed a table or column this dashboard reads. Its next refresh will fail.",
         "title_changed": "\"{dashboard}\" may show different results",
         "body_changed": "A column this dashboard reads changed type in {agent}, and its result changed."
+      },
+      "folder_shared": {
+        "title": "{actor} shared the folder {folder} with you",
+        "body": "{actor} shared the folder “{folder}” with you."
+      },
+      "folder_access_request": {
+        "title": "{actor} asked for access to the folder {folder}",
+        "body": "{actor} asked for access to the folder “{folder}”.",
+        "body_with_note": "{actor} asked for access to the folder “{folder}”: “{note}”"
       }
     },
     "checkin": {
@@ -7277,7 +7286,17 @@
     "sandbox.busy": "This report's sandbox is already running something. Wait for it to finish.",
     "sandbox.not_found": "This sandbox no longer exists.",
     "sandbox.packages_need_network": "This sandbox has no internet access, so it cannot install packages.",
-    "sandbox.input_not_allowed": "Only files of this report can be passed to its sandbox."
+    "sandbox.input_not_allowed": "Only files of this report can be passed to its sandbox.",
+    "dashboard_folder.not_found": "This folder doesn't exist or you don't have access to it.",
+    "dashboard_folder.name_taken": "A folder named “{name}” is already there.",
+    "dashboard_folder.cycle": "A folder can't go inside itself.",
+    "dashboard_folder.too_deep": "Folders can be at most {max} levels deep.",
+    "dashboard_folder.limit": "You can have at most {max} folders.",
+    "dashboard_folder.forbidden": "You don't have permission to do that in this folder.",
+    "dashboard_folder.audience_confirm": "{count} people will get access. Confirm to continue.",
+    "dashboard_folder.share_invalid": "Some of these people or groups can't be added to this folder.",
+    "dashboard_folder.owner_invalid": "The new owner must be a member with workspace access.",
+    "dashboard_folder.access_request_pending": "You already asked for access recently."
   },
   "email": {
     "dashboardShare": {
@@ -7497,7 +7516,9 @@
       "public": "Public link",
       "other": "Shared",
       "groupAny": "Your group",
-      "projectAny": "Your project"
+      "projectAny": "Your project",
+      "folder": "Folder {name}",
+      "folderAny": "A folder"
     },
     "reasonTitle": {
       "direct": "{owner} shared it with you",
@@ -7509,7 +7530,9 @@
       "public": "Anyone with the link",
       "also": "also: {reason}",
       "canEdit": "(you can edit)",
-      "viewOnly": "(view only)"
+      "viewOnly": "(view only)",
+      "folder": "In folder {name}, shared with you",
+      "folderOther": "In a folder shared with you"
     },
     "card": {
       "edited": "Edited {time}",
@@ -7566,7 +7589,8 @@
       "group": "My groups",
       "project": "Projects",
       "org": "Organization",
-      "edit": "Can edit"
+      "edit": "Can edit",
+      "folder": "Folders"
     },
     "presets": {
       "any": "Any time",
@@ -10723,6 +10747,125 @@
       "app": "No apps shared with you yet.",
       "dashboard": "No dashboards shared with you yet.",
       "doc": "No docs shared with you yet."
+    }
+  },
+  "dashboardFolders": {
+    "folders": "Folders",
+    "dashboardsHeading": "Dashboards",
+    "newFolder": "New folder",
+    "newSubfolder": "New folder here",
+    "openFolder": "Open folder {name}",
+    "menuFor": "Actions for {name}",
+    "breadcrumbs": "Folder path",
+    "loading": "Loading…",
+    "emptyFolderTitle": "This folder is empty",
+    "emptyFolder": "Move dashboards here with the folder button on a card, or drag them onto the folder.",
+    "searchingEverywhere": "Searching in every folder.",
+    "count": {
+      "folders": "{n} folder | {n} folders",
+      "dashboards": "{n} dashboard | {n} dashboards"
+    },
+    "roles": {
+      "view": "Can view",
+      "edit": "Can edit",
+      "manage": "Can manage"
+    },
+    "actions": {
+      "open": "Open",
+      "openPage": "Open folder page",
+      "rename": "Details",
+      "share": "Share",
+      "whoHasAccess": "Who has access",
+      "move": "Move",
+      "delete": "Delete",
+      "moveDashboard": "Move to folder"
+    },
+    "form": {
+      "createTitle": "New folder",
+      "editTitle": "Folder details",
+      "inside": "Inside {name}",
+      "name": "Name",
+      "namePlaceholder": "e.g. Finance",
+      "description": "Description",
+      "optional": "Optional",
+      "descriptionHelp": "Shown on the folder's page to everyone who can open it.",
+      "create": "Create",
+      "save": "Save",
+      "cancel": "Cancel",
+      "created": "Folder {name} created",
+      "saved": "Folder saved"
+    },
+    "move": {
+      "title": "Move",
+      "search": "Search folders",
+      "noFolder": "Not in a folder (back to its owner's dashboards)",
+      "topLevel": "Top level of My dashboards",
+      "moveHere": "Move here",
+      "noTargets": "No folders you can add to yet. Create one first.",
+      "noMatch": "No folder matches.",
+      "moved": "Moved to {folder}",
+      "movedOut": "Taken out of the folder",
+      "movedTop": "Moved to the top level",
+      "failed": "Couldn't move it"
+    },
+    "audience": {
+      "title": "Give more people access?",
+      "body": "{n} person who can open {folder} will get access to this dashboard. | {n} people who can open {folder} will get access to this dashboard.",
+      "bodyFolder": "{n} person who can open {folder} will get access to everything in this folder. | {n} people who can open {folder} will get access to everything in this folder.",
+      "groups": "Including the groups: {groups}",
+      "creatorData": "This dashboard runs with its creator's credentials: they will see the data as its creator does.",
+      "confirm": "Move and give access",
+      "creatorShare": "This change lets {n} more person see a dashboard in this folder that runs with its creator's credentials: they will see the data as its creator does. Save again to confirm. | This change lets {n} more people see a dashboard in this folder that runs with its creator's credentials: they will see the data as its creator does. Save again to confirm.",
+      "confirmSave": "Save anyway"
+    },
+    "delete": {
+      "title": "Delete folder",
+      "body": "The folder and every folder inside it will be deleted. The dashboards in them are not deleted: they go back to their owners.",
+      "confirm": "Delete folder",
+      "done": "Folder deleted. {n} dashboard went back to its owner. | Folder deleted. {n} dashboards went back to their owners.",
+      "failed": "Couldn't delete the folder"
+    },
+    "share": {
+      "desc": "Everyone you add can open the published dashboards in this folder and in the folders inside it.",
+      "unknown": "Unknown",
+      "inherited": "From the folders above",
+      "via": "via {folder}",
+      "viaHidden": "via a folder above",
+      "limited": "Limited access",
+      "limitedHint": "People with access to the folder above don't get access here, only the people listed.",
+      "people": "{n} person can open this folder | {n} people can open this folder",
+      "transfer": "Transfer ownership",
+      "transferHint": "The new owner manages this folder. The dashboards in it keep their own owners. You keep managing it.",
+      "transferTo": "New owner",
+      "transferConfirm": "Transfer",
+      "transferred": "{name} now owns the folder",
+      "accessFromAbove": "Access from the folder above",
+      "inheritsTitle": "Inherits access",
+      "inheritsHint": "People with access to the folder above can open this one too.",
+      "generalRestrictedDesc": "Only the people listed can open it",
+      "generalOrgDesc": "Everyone in the organization can view it",
+      "generalFromAbove": "Everyone in the organization can view it, from the folder {folder}.",
+      "generalFromAboveHidden": "Everyone in the organization can view it, from a folder above."
+    },
+    "page": {
+      "openInDashboards": "Open in Dashboards",
+      "noAccessTitle": "You don't have access to this folder",
+      "noAccessBody": "Ask someone who manages it to share it with you.",
+      "requestNote": "Add a note (optional)",
+      "requestAccess": "Request access",
+      "requested": "Request sent. You'll get a notification when someone shares it with you.",
+      "loadFailed": "Couldn't load this folder.",
+      "empty": "No published dashboards here yet.",
+      "more": "Show more"
+    },
+    "apps": {
+      "heading": "Shared folders"
+    },
+    "inFolder": "In the folder {folder}",
+    "roleHint": {
+      "view": "Open the published dashboards in it",
+      "edit": "Also edit its dashboards and add to it",
+      "manage": "Also share, rename, move and delete it"
     }
   }
 }

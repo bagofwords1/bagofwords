@@ -216,7 +216,7 @@ def dashboard_list_query(
     filter: str = Query("my", pattern="^(my|shared)$"),
     search: str | None = Query(None, max_length=200),
     mode: str | None = Query(None, pattern="^(page|slides|doc)$"),
-    access: str = Query("all", pattern="^(all|direct|group|project|org|edit)$",
+    access: str = Query("all", pattern="^(all|direct|group|folder|project|org|edit)$",
                         description="Why I have it; Shared only"),
     owner_ids: str | None = Query(None, max_length=MAX_LIST_IDS * 40,
                                   description="Comma-separated owner ids, at most 100"),
@@ -231,6 +231,9 @@ def dashboard_list_query(
     attention: bool = Query(False, description="Needs attention; org admins only, else 403"),
     sort: str = Query("edited", pattern="^(edited|created|-created|title|published)$"),
     new_since: datetime | None = Query(None, description="The Shared watermark New is measured from"),
+    folder: str | None = Query(None, max_length=40, description=(
+        "A folder's id: what is directly in it; 'root': the tab's dashboards in no folder the reader "
+        "can see; omitted: every dashboard of the tab (dashfold01)")),
 ) -> ListQuery:
     """The dashboards page's query, for the list (and its facets)."""
     new_since = _naive_utc("new_since", new_since)
@@ -238,11 +241,17 @@ def dashboard_list_query(
     edited_from, edited_to = _naive_utc("edited_from", edited_from), _naive_utc("edited_to", edited_to)
     _range("created_from", created_from, created_to)
     _range("edited_from", edited_from, edited_to)
+    if folder is not None and folder != "root":
+        ids = _id_list("folder", folder)
+        if len(ids) > 1:
+            raise _invalid("folder", "One folder", folder)
+        folder = ids[0] if ids else None
     return ListQuery(
         filter=filter, search=search, mode=mode, access=access, owner_ids=_id_list("owner_ids", owner_ids),
         agent_ids=_id_list("agent_ids", agent_ids),
         created_from=created_from, created_to=created_to, edited_from=edited_from, edited_to=edited_to,
-        status=status, starred=starred, attention=attention, sort=sort, page=page, limit=limit, new_since=new_since)
+        status=status, starred=starred, attention=attention, sort=sort, page=page, limit=limit, new_since=new_since,
+        folder=folder)
 
 
 @router.get("/artifacts", dependencies=[Depends(require_stored_company_content)], response_model=DashboardListResponse)
@@ -348,7 +357,7 @@ async def get_dashboard_sharing(
     organization: Organization = Depends(get_current_organization),
 ):
     artifact = await dashboard_settings_service.dashboard_for(db, dashboard_id, current_user, organization, dashboard_access.CAP_EDIT)
-    return await dashboard_settings_service.get_sharing(db, artifact)
+    return await dashboard_settings_service.get_sharing(db, artifact, current_user)
 
 
 @router.put("/artifacts/{dashboard_id}/sharing", response_model=DashboardSharingSchema)

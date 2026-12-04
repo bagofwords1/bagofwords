@@ -97,7 +97,7 @@ async def _grants(db, artifact) -> dict:
             "edit": (pick(users, "edit"), pick(groups, "edit"))}
 
 
-async def get_sharing(db, artifact) -> dict:
+async def get_sharing(db, artifact, user=None) -> dict:
     grants = await _grants(db, artifact)
     users, groups = grants["view"]
     editor_users, editor_groups = grants["edit"]
@@ -106,7 +106,25 @@ async def get_sharing(db, artifact) -> dict:
             "user_ids": users, "group_ids": groups,
             "editor_user_ids": editor_users, "editor_group_ids": editor_groups,
             "owner_id": str(artifact.owner_id) if artifact.owner_id else None,
-            "project_id": str(artifact.project_id) if artifact.project_id else None}
+            "project_id": str(artifact.project_id) if artifact.project_id else None,
+            "folder": await _folder_reach(db, artifact, user)}
+
+
+async def _folder_reach(db, artifact, user) -> dict | None:
+    """Its folder (dashfold01), as the access panel says it: its name and
+    how many people it reaches -- named only to whoever holds a role on it."""
+    from app.services import dashboard_folders
+
+    if not artifact.folder_id or user is None:
+        return None
+    folder_id = str(artifact.folder_id)
+    if await dashboard_folders.role_of(db, folder_id, user, artifact.organization_id) is None:
+        return None
+    nodes = await dashboard_folders.tree(db, str(artifact.organization_id))
+    if folder_id not in nodes:
+        return None
+    people = await dashboard_folders.audience_user_ids(db, str(artifact.organization_id), folder_id)
+    return {"id": folder_id, "name": nodes[folder_id].name, "people_count": len(people)}
 
 
 async def _check_members(db, organization, user_ids: list[str]) -> None:
@@ -252,7 +270,7 @@ async def set_sharing(db, artifact, *, visibility: str, user_ids: list[str] | No
             or editor_user_ids is not None or editor_group_ids is not None):
         await _audit(db, organization, current_user, artifact, "dashboard.sharing_changed",
                      {"visibility": visibility, "editors": len(now["edit"][0]) + len(now["edit"][1])})
-    return await get_sharing(db, artifact)
+    return await get_sharing(db, artifact, current_user)
 
 
 async def _notify(db, artifact, user_ids, group_ids, actor) -> None:

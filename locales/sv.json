@@ -893,6 +893,15 @@
         "body": "En schemaändring i {agent} tog bort en tabell eller kolumn som den här instrumentpanelen läser. Nästa uppdatering kommer att misslyckas.",
         "title_changed": "\"{dashboard}\" kan visa andra resultat",
         "body_changed": "En kolumn som den här instrumentpanelen läser bytte typ i {agent}, och resultatet ändrades."
+      },
+      "folder_shared": {
+        "title": "{actor} delade mappen {folder} med dig",
+        "body": "{actor} delade mappen ”{folder}” med dig."
+      },
+      "folder_access_request": {
+        "title": "{actor} begär åtkomst till mappen {folder}",
+        "body": "{actor} begär åtkomst till mappen ”{folder}”.",
+        "body_with_note": "{actor} begär åtkomst till mappen ”{folder}”: ”{note}”"
       }
     },
     "checkin": {
@@ -5767,7 +5776,17 @@
     "organization.signup_domains_instance_admin_required": "Endast en instansadministratör kan tilldela registreringsdomäner till en organisation.",
     "organization.signup_domain_claimed": "Domänen {domain} är redan tilldelad en annan organisation.",
     "organization.member_instance_admin": "Det här kontot tillhör en instansadministratör. Endast en instansadministratör kan lägga till det i en organisation.",
-    "workspace.access_required": "Ditt konto kan använda apparna som delats med dig, men inte arbetsytan."
+    "workspace.access_required": "Ditt konto kan använda apparna som delats med dig, men inte arbetsytan.",
+    "dashboard_folder.not_found": "Mappen finns inte eller så har du inte åtkomst till den.",
+    "dashboard_folder.name_taken": "Det finns redan en mapp som heter ”{name}” här.",
+    "dashboard_folder.cycle": "En mapp kan inte ligga i sig själv.",
+    "dashboard_folder.too_deep": "Mappar kan vara högst {max} nivåer djupa.",
+    "dashboard_folder.limit": "Du kan ha högst {max} mappar.",
+    "dashboard_folder.forbidden": "Du har inte behörighet att göra det i den här mappen.",
+    "dashboard_folder.audience_confirm": "{count} personer får åtkomst. Bekräfta för att fortsätta.",
+    "dashboard_folder.share_invalid": "Några av dessa personer eller grupper kan inte läggas till i mappen.",
+    "dashboard_folder.owner_invalid": "Den nya ägaren måste vara en medlem med åtkomst till arbetsytan.",
+    "dashboard_folder.access_request_pending": "Du har redan begärt åtkomst nyligen."
   },
   "email": {
     "dashboardShare": {
@@ -5957,7 +5976,9 @@
       "public": "Offentlig länk",
       "other": "Delad",
       "groupAny": "Din grupp",
-      "projectAny": "Ditt projekt"
+      "projectAny": "Ditt projekt",
+      "folder": "Mappen {name}",
+      "folderAny": "En mapp"
     },
     "reasonTitle": {
       "direct": "{owner} delade den med dig",
@@ -5969,7 +5990,9 @@
       "public": "Alla med länken",
       "also": "även: {reason}",
       "canEdit": "(du kan redigera)",
-      "viewOnly": "(endast visning)"
+      "viewOnly": "(endast visning)",
+      "folder": "I mappen {name}, delad med dig",
+      "folderOther": "I en mapp som delats med dig"
     },
     "card": {
       "edited": "Redigerad {time}",
@@ -6026,7 +6049,8 @@
       "group": "Mina grupper",
       "project": "Projekt",
       "org": "Organisation",
-      "edit": "Kan redigera"
+      "edit": "Kan redigera",
+      "folder": "Mappar"
     },
     "presets": {
       "any": "När som helst",
@@ -8988,5 +9012,124 @@
     "newUserRoleMember": "Medlem",
     "newUserRoleMemberHelp": "Kan också använda arbetsytan: rapporter, agenter och dashboards.",
     "newPeopleAs": "nya personer går med som {role}"
+  },
+  "dashboardFolders": {
+    "folders": "Mappar",
+    "dashboardsHeading": "Dashboards",
+    "newFolder": "Ny mapp",
+    "newSubfolder": "Ny mapp här",
+    "openFolder": "Öppna mappen {name}",
+    "menuFor": "Åtgärder för {name}",
+    "breadcrumbs": "Mappsökväg",
+    "loading": "Laddar…",
+    "emptyFolderTitle": "Mappen är tom",
+    "emptyFolder": "Flytta hit dashboards med mappknappen på ett kort, eller dra dem till mappen.",
+    "searchingEverywhere": "Söker i alla mappar.",
+    "count": {
+      "folders": "{n} mapp | {n} mappar",
+      "dashboards": "{n} dashboard | {n} dashboards"
+    },
+    "roles": {
+      "view": "Kan visa",
+      "edit": "Kan redigera",
+      "manage": "Kan hantera"
+    },
+    "actions": {
+      "open": "Öppna",
+      "openPage": "Öppna mappens sida",
+      "rename": "Detaljer",
+      "share": "Dela",
+      "whoHasAccess": "Vem har åtkomst",
+      "move": "Flytta",
+      "delete": "Ta bort",
+      "moveDashboard": "Flytta till mapp"
+    },
+    "form": {
+      "createTitle": "Ny mapp",
+      "editTitle": "Mappdetaljer",
+      "inside": "I {name}",
+      "name": "Namn",
+      "namePlaceholder": "t.ex. Ekonomi",
+      "description": "Beskrivning",
+      "optional": "Valfritt",
+      "descriptionHelp": "Visas på mappens sida för alla som kan öppna den.",
+      "create": "Skapa",
+      "save": "Spara",
+      "cancel": "Avbryt",
+      "created": "Mappen {name} skapades",
+      "saved": "Mappen sparades"
+    },
+    "move": {
+      "title": "Flytta",
+      "search": "Sök mappar",
+      "noFolder": "Ingen mapp (tillbaka till ägarens dashboards)",
+      "topLevel": "Översta nivån i Mina dashboards",
+      "moveHere": "Flytta hit",
+      "noTargets": "Det finns inga mappar du kan lägga till i ännu. Skapa en först.",
+      "noMatch": "Ingen mapp matchar.",
+      "moved": "Flyttad till {folder}",
+      "movedOut": "Togs ut ur mappen",
+      "movedTop": "Flyttad till översta nivån",
+      "failed": "Det gick inte att flytta"
+    },
+    "audience": {
+      "title": "Ge fler personer åtkomst?",
+      "body": "{n} person som kan öppna {folder} får åtkomst till denna dashboard. | {n} personer som kan öppna {folder} får åtkomst till denna dashboard.",
+      "bodyFolder": "{n} person som kan öppna {folder} får åtkomst till allt i denna mapp. | {n} personer som kan öppna {folder} får åtkomst till allt i denna mapp.",
+      "groups": "Inklusive grupperna: {groups}",
+      "creatorData": "Denna dashboard körs med skaparens inloggningsuppgifter: de ser datan som skaparen ser den.",
+      "confirm": "Flytta och ge åtkomst",
+      "creatorShare": "Ändringen låter {n} person till se en dashboard i mappen som körs med skaparens inloggningsuppgifter: hen ser datan som skaparen. Spara igen för att bekräfta. | Ändringen låter {n} personer till se en dashboard i mappen som körs med skaparens inloggningsuppgifter: de ser datan som skaparen. Spara igen för att bekräfta.",
+      "confirmSave": "Spara ändå"
+    },
+    "delete": {
+      "title": "Ta bort mapp",
+      "body": "Mappen och alla mappar i den tas bort. Deras dashboards tas inte bort: de går tillbaka till sina ägare.",
+      "confirm": "Ta bort mapp",
+      "done": "Mappen togs bort. {n} dashboard gick tillbaka till sin ägare. | Mappen togs bort. {n} dashboards gick tillbaka till sina ägare.",
+      "failed": "Det gick inte att ta bort mappen"
+    },
+    "share": {
+      "desc": "Alla du lägger till kan öppna de publicerade dashboards i denna mapp och i mapparna i den.",
+      "unknown": "Okänd",
+      "inherited": "Från mapparna ovanför",
+      "via": "via {folder}",
+      "viaHidden": "via en mapp ovanför",
+      "limited": "Begränsad åtkomst",
+      "limitedHint": "De som har åtkomst till mappen ovanför får inte åtkomst här, bara personerna i listan.",
+      "people": "{n} person kan öppna denna mapp | {n} personer kan öppna denna mapp",
+      "transfer": "Överför ägarskap",
+      "transferHint": "Den nya ägaren hanterar mappen. Dashboards i den behåller sina ägare. Du fortsätter att hantera den.",
+      "transferTo": "Ny ägare",
+      "transferConfirm": "Överför",
+      "transferred": "{name} äger nu mappen",
+      "accessFromAbove": "Åtkomst från mappen ovanför",
+      "inheritsTitle": "Ärver åtkomst",
+      "inheritsHint": "De som har åtkomst till mappen ovanför kan också öppna den här.",
+      "generalRestrictedDesc": "Bara personerna i listan kan öppna den",
+      "generalOrgDesc": "Alla i organisationen kan visa den",
+      "generalFromAbove": "Alla i organisationen kan visa den, via mappen {folder}.",
+      "generalFromAboveHidden": "Alla i organisationen kan visa den, via en mapp ovanför."
+    },
+    "page": {
+      "openInDashboards": "Öppna i Dashboards",
+      "noAccessTitle": "Du har inte åtkomst till den här mappen",
+      "noAccessBody": "Be någon som hanterar den att dela den med dig.",
+      "requestNote": "Lägg till en kommentar (valfritt)",
+      "requestAccess": "Begär åtkomst",
+      "requested": "Begäran skickad. Du får en avisering när någon delar den med dig.",
+      "loadFailed": "Det gick inte att läsa in mappen.",
+      "empty": "Inga publicerade dashboards här ännu.",
+      "more": "Visa fler"
+    },
+    "apps": {
+      "heading": "Delade mappar"
+    },
+    "inFolder": "I mappen {folder}",
+    "roleHint": {
+      "view": "Öppna de publicerade dashboards i den",
+      "edit": "Även redigera dess dashboards och lägga till",
+      "manage": "Även dela, byta namn, flytta och ta bort den"
+    }
   }
 }

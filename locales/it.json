@@ -893,6 +893,15 @@
         "body": "Una modifica dello schema in {agent} ha rimosso una tabella o una colonna letta da questa dashboard. Il prossimo aggiornamento non riuscirà.",
         "title_changed": "\"{dashboard}\" potrebbe mostrare risultati diversi",
         "body_changed": "Una colonna letta da questa dashboard ha cambiato tipo in {agent} e il suo risultato è cambiato."
+      },
+      "folder_shared": {
+        "title": "{actor} ha condiviso con te la cartella {folder}",
+        "body": "{actor} ha condiviso con te la cartella «{folder}»."
+      },
+      "folder_access_request": {
+        "title": "{actor} ha chiesto l'accesso alla cartella {folder}",
+        "body": "{actor} ha chiesto l'accesso alla cartella «{folder}».",
+        "body_with_note": "{actor} ha chiesto l'accesso alla cartella «{folder}»: «{note}»"
       }
     },
     "checkin": {
@@ -5767,7 +5776,17 @@
     "organization.signup_domains_instance_admin_required": "Solo un amministratore dell'istanza può assegnare domini di registrazione a un'organizzazione.",
     "organization.signup_domain_claimed": "Il dominio {domain} è già assegnato a un'altra organizzazione.",
     "organization.member_instance_admin": "Questo account appartiene a un amministratore dell'istanza. Solo un amministratore dell'istanza può aggiungerlo a un'organizzazione.",
-    "workspace.access_required": "Il tuo account può usare le app condivise con te, ma non l'area di lavoro."
+    "workspace.access_required": "Il tuo account può usare le app condivise con te, ma non l'area di lavoro.",
+    "dashboard_folder.not_found": "Questa cartella non esiste o non hai accesso.",
+    "dashboard_folder.name_taken": "Qui esiste già una cartella chiamata «{name}».",
+    "dashboard_folder.cycle": "Una cartella non può stare dentro sé stessa.",
+    "dashboard_folder.too_deep": "Le cartelle possono avere al massimo {max} livelli.",
+    "dashboard_folder.limit": "Puoi avere al massimo {max} cartelle.",
+    "dashboard_folder.forbidden": "Non hai il permesso di farlo in questa cartella.",
+    "dashboard_folder.audience_confirm": "{count} persone avranno accesso. Conferma per continuare.",
+    "dashboard_folder.share_invalid": "Alcune di queste persone o gruppi non possono essere aggiunti a questa cartella.",
+    "dashboard_folder.owner_invalid": "Il nuovo proprietario deve essere un membro con accesso all'area di lavoro.",
+    "dashboard_folder.access_request_pending": "Hai già richiesto l'accesso di recente."
   },
   "email": {
     "dashboardShare": {
@@ -5957,7 +5976,9 @@
       "public": "Link pubblico",
       "other": "Condivisa",
       "groupAny": "Il tuo gruppo",
-      "projectAny": "Il tuo progetto"
+      "projectAny": "Il tuo progetto",
+      "folder": "Cartella {name}",
+      "folderAny": "Una cartella"
     },
     "reasonTitle": {
       "direct": "{owner} l’ha condivisa con te",
@@ -5969,7 +5990,9 @@
       "public": "Chiunque abbia il link",
       "also": "anche: {reason}",
       "canEdit": "(puoi modificare)",
-      "viewOnly": "(sola lettura)"
+      "viewOnly": "(sola lettura)",
+      "folder": "Nella cartella {name}, condivisa con te",
+      "folderOther": "In una cartella condivisa con te"
     },
     "card": {
       "edited": "Modificata {time}",
@@ -6026,7 +6049,8 @@
       "group": "I miei gruppi",
       "project": "Progetti",
       "org": "Organizzazione",
-      "edit": "Modificabili"
+      "edit": "Modificabili",
+      "folder": "Cartelle"
     },
     "presets": {
       "any": "Qualsiasi data",
@@ -8988,5 +9012,124 @@
     "newUserRoleMember": "Membro",
     "newUserRoleMemberHelp": "Può usare anche l'area di lavoro: report, agenti e dashboard.",
     "newPeopleAs": "le nuove persone entrano come {role}"
+  },
+  "dashboardFolders": {
+    "folders": "Cartelle",
+    "dashboardsHeading": "Dashboard",
+    "newFolder": "Nuova cartella",
+    "newSubfolder": "Nuova cartella qui",
+    "openFolder": "Apri la cartella {name}",
+    "menuFor": "Azioni per {name}",
+    "breadcrumbs": "Percorso della cartella",
+    "loading": "Caricamento…",
+    "emptyFolderTitle": "Questa cartella è vuota",
+    "emptyFolder": "Sposta qui le dashboard con il pulsante cartella su una scheda, oppure trascinale sulla cartella.",
+    "searchingEverywhere": "Ricerca in tutte le cartelle.",
+    "count": {
+      "folders": "{n} cartella | {n} cartelle",
+      "dashboards": "{n} dashboard | {n} dashboard"
+    },
+    "roles": {
+      "view": "Può vedere",
+      "edit": "Può modificare",
+      "manage": "Può gestire"
+    },
+    "actions": {
+      "open": "Apri",
+      "openPage": "Apri la pagina della cartella",
+      "rename": "Dettagli",
+      "share": "Condividi",
+      "whoHasAccess": "Chi ha accesso",
+      "move": "Sposta",
+      "delete": "Elimina",
+      "moveDashboard": "Sposta in una cartella"
+    },
+    "form": {
+      "createTitle": "Nuova cartella",
+      "editTitle": "Dettagli della cartella",
+      "inside": "In {name}",
+      "name": "Nome",
+      "namePlaceholder": "es. Finanza",
+      "description": "Descrizione",
+      "optional": "Facoltativa",
+      "descriptionHelp": "Mostrata nella pagina della cartella a chi può aprirla.",
+      "create": "Crea",
+      "save": "Salva",
+      "cancel": "Annulla",
+      "created": "Cartella {name} creata",
+      "saved": "Cartella salvata"
+    },
+    "move": {
+      "title": "Sposta",
+      "search": "Cerca cartelle",
+      "noFolder": "Fuori da ogni cartella (torna alle dashboard del proprietario)",
+      "topLevel": "Livello principale di Le mie dashboard",
+      "moveHere": "Sposta qui",
+      "noTargets": "Non ci sono ancora cartelle a cui puoi aggiungere. Creane una prima.",
+      "noMatch": "Nessuna cartella corrisponde.",
+      "moved": "Spostata in {folder}",
+      "movedOut": "Tolta dalla cartella",
+      "movedTop": "Spostata al livello principale",
+      "failed": "Impossibile spostare"
+    },
+    "audience": {
+      "title": "Dare accesso ad altre persone?",
+      "body": "{n} persona che può aprire {folder} avrà accesso a questa dashboard. | {n} persone che possono aprire {folder} avranno accesso a questa dashboard.",
+      "bodyFolder": "{n} persona che può aprire {folder} avrà accesso a tutto il contenuto di questa cartella. | {n} persone che possono aprire {folder} avranno accesso a tutto il contenuto di questa cartella.",
+      "groups": "Inclusi i gruppi: {groups}",
+      "creatorData": "Questa dashboard viene eseguita con le credenziali del suo creatore: vedranno i dati come li vede il creatore.",
+      "confirm": "Sposta e dai accesso",
+      "creatorShare": "Questa modifica consente a {n} persona in più di vedere una dashboard di questa cartella eseguita con le credenziali del creatore: vedrà i dati come il creatore. Salva di nuovo per confermare. | Questa modifica consente a {n} persone in più di vedere una dashboard di questa cartella eseguita con le credenziali del creatore: vedranno i dati come il creatore. Salva di nuovo per confermare.",
+      "confirmSave": "Salva comunque"
+    },
+    "delete": {
+      "title": "Elimina cartella",
+      "body": "Verranno eliminate la cartella e tutte le cartelle al suo interno. Le dashboard non vengono eliminate: tornano ai loro proprietari.",
+      "confirm": "Elimina cartella",
+      "done": "Cartella eliminata. {n} dashboard è tornata al proprietario. | Cartella eliminata. {n} dashboard sono tornate ai proprietari.",
+      "failed": "Impossibile eliminare la cartella"
+    },
+    "share": {
+      "desc": "Chi aggiungi potrà aprire le dashboard pubblicate in questa cartella e nelle cartelle al suo interno.",
+      "unknown": "Sconosciuto",
+      "inherited": "Dalle cartelle superiori",
+      "via": "tramite {folder}",
+      "viaHidden": "tramite una cartella superiore",
+      "limited": "Accesso limitato",
+      "limitedHint": "Chi ha accesso alla cartella superiore non ha accesso qui, solo le persone elencate.",
+      "people": "{n} persona può aprire questa cartella | {n} persone possono aprire questa cartella",
+      "transfer": "Trasferisci la proprietà",
+      "transferHint": "Il nuovo proprietario gestisce questa cartella. Le dashboard al suo interno mantengono i loro proprietari. Tu continui a gestirla.",
+      "transferTo": "Nuovo proprietario",
+      "transferConfirm": "Trasferisci",
+      "transferred": "{name} ora è il proprietario della cartella",
+      "accessFromAbove": "Accesso dalla cartella superiore",
+      "inheritsTitle": "Eredita l'accesso",
+      "inheritsHint": "Chi ha accesso alla cartella superiore può aprire anche questa.",
+      "generalRestrictedDesc": "Solo le persone elencate possono aprirla",
+      "generalOrgDesc": "Tutti nell'organizzazione possono vederla",
+      "generalFromAbove": "Tutti nell'organizzazione possono vederla, tramite la cartella {folder}.",
+      "generalFromAboveHidden": "Tutti nell'organizzazione possono vederla, tramite una cartella superiore."
+    },
+    "page": {
+      "openInDashboards": "Apri in Dashboard",
+      "noAccessTitle": "Non hai accesso a questa cartella",
+      "noAccessBody": "Chiedi a chi la gestisce di condividerla con te.",
+      "requestNote": "Aggiungi una nota (facoltativa)",
+      "requestAccess": "Richiedi accesso",
+      "requested": "Richiesta inviata. Riceverai una notifica quando qualcuno la condividerà con te.",
+      "loadFailed": "Impossibile caricare questa cartella.",
+      "empty": "Qui non ci sono ancora dashboard pubblicate.",
+      "more": "Mostra altro"
+    },
+    "apps": {
+      "heading": "Cartelle condivise"
+    },
+    "inFolder": "Nella cartella {folder}",
+    "roleHint": {
+      "view": "Aprire le dashboard pubblicate al suo interno",
+      "edit": "Anche modificare le dashboard e aggiungerne",
+      "manage": "Anche condividerla, rinominarla, spostarla ed eliminarla"
+    }
   }
 }

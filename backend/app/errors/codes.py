@@ -123,6 +123,17 @@ class ErrorCode(str, Enum):
     DASHBOARD_RELEASE_NOT_KEPT = "dashboard.release_not_kept"
     DASHBOARD_TRANSFER_NOT_EDITOR = "dashboard.transfer_not_editor"
     DASHBOARD_PUBLIC_OWNER_ONLY = "dashboard.public_owner_only"
+    # Dashboard folders (dashfold01)
+    FOLDER_NOT_FOUND = "dashboard_folder.not_found"
+    FOLDER_NAME_TAKEN = "dashboard_folder.name_taken"
+    FOLDER_CYCLE = "dashboard_folder.cycle"
+    FOLDER_TOO_DEEP = "dashboard_folder.too_deep"
+    FOLDER_LIMIT = "dashboard_folder.limit"
+    FOLDER_FORBIDDEN = "dashboard_folder.forbidden"
+    FOLDER_AUDIENCE_CONFIRM = "dashboard_folder.audience_confirm"
+    FOLDER_SHARE_INVALID = "dashboard_folder.share_invalid"
+    FOLDER_OWNER_INVALID = "dashboard_folder.owner_invalid"
+    FOLDER_ACCESS_REQUEST_PENDING = "dashboard_folder.access_request_pending"
     # Request-to-view a dashboard (access requests)
     ACCESS_REQUEST_DISABLED = "access_request.disabled"
     ACCESS_REQUEST_NOT_ALLOWED = "access_request.not_allowed"

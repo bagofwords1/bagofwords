@@ -893,6 +893,15 @@
         "body": "Un changement de schéma dans {agent} a supprimé une table ou une colonne lue par ce tableau de bord. Sa prochaine actualisation échouera.",
         "title_changed": "« {dashboard} » peut afficher des résultats différents",
         "body_changed": "Une colonne lue par ce tableau de bord a changé de type dans {agent}, et son résultat a changé."
+      },
+      "folder_shared": {
+        "title": "{actor} a partagé le dossier {folder} avec vous",
+        "body": "{actor} a partagé le dossier « {folder} » avec vous."
+      },
+      "folder_access_request": {
+        "title": "{actor} demande l'accès au dossier {folder}",
+        "body": "{actor} demande l'accès au dossier « {folder} ».",
+        "body_with_note": "{actor} demande l'accès au dossier « {folder} » : « {note} »"
       }
     },
     "checkin": {
@@ -5767,7 +5776,17 @@
     "organization.signup_domains_instance_admin_required": "Seul un administrateur de l'instance peut attribuer des domaines d'inscription à une organisation.",
     "organization.signup_domain_claimed": "Le domaine {domain} est déjà attribué à une autre organisation.",
     "organization.member_instance_admin": "Ce compte est celui d'un administrateur de l'instance. Seul un administrateur de l'instance peut l'ajouter à une organisation.",
-    "workspace.access_required": "Votre compte peut utiliser les applications partagées avec vous, mais pas l'espace de travail."
+    "workspace.access_required": "Votre compte peut utiliser les applications partagées avec vous, mais pas l'espace de travail.",
+    "dashboard_folder.not_found": "Ce dossier n'existe pas ou vous n'y avez pas accès.",
+    "dashboard_folder.name_taken": "Un dossier nommé « {name} » existe déjà ici.",
+    "dashboard_folder.cycle": "Un dossier ne peut pas aller dans lui-même.",
+    "dashboard_folder.too_deep": "Les dossiers peuvent avoir au plus {max} niveaux.",
+    "dashboard_folder.limit": "Vous pouvez avoir au plus {max} dossiers.",
+    "dashboard_folder.forbidden": "Vous n'avez pas l'autorisation de faire cela dans ce dossier.",
+    "dashboard_folder.audience_confirm": "{count} personnes auront accès. Confirmez pour continuer.",
+    "dashboard_folder.share_invalid": "Certaines de ces personnes ou certains groupes ne peuvent pas être ajoutés à ce dossier.",
+    "dashboard_folder.owner_invalid": "Le nouveau propriétaire doit être un membre ayant accès à l'espace de travail.",
+    "dashboard_folder.access_request_pending": "Vous avez déjà demandé l'accès récemment."
   },
   "email": {
     "dashboardShare": {
@@ -5957,7 +5976,9 @@
       "public": "Lien public",
       "other": "Partagé",
       "groupAny": "Votre groupe",
-      "projectAny": "Votre projet"
+      "projectAny": "Votre projet",
+      "folder": "Dossier {name}",
+      "folderAny": "Un dossier"
     },
     "reasonTitle": {
       "direct": "{owner} l’a partagé avec vous",
@@ -5969,7 +5990,9 @@
       "public": "Toute personne disposant du lien",
       "also": "aussi : {reason}",
       "canEdit": "(vous pouvez modifier)",
-      "viewOnly": "(lecture seule)"
+      "viewOnly": "(lecture seule)",
+      "folder": "Dans le dossier {name}, partagé avec vous",
+      "folderOther": "Dans un dossier partagé avec vous"
     },
     "card": {
       "edited": "Modifié {time}",
@@ -6026,7 +6049,8 @@
       "group": "Mes groupes",
       "project": "Projets",
       "org": "Organisation",
-      "edit": "Modifiables"
+      "edit": "Modifiables",
+      "folder": "Dossiers"
     },
     "presets": {
       "any": "Toute la période",
@@ -8988,5 +9012,124 @@
     "newUserRoleMember": "Membre",
     "newUserRoleMemberHelp": "Peut aussi utiliser l'espace de travail : rapports, agents et tableaux de bord.",
     "newPeopleAs": "les nouvelles personnes rejoignent en tant que {role}"
+  },
+  "dashboardFolders": {
+    "folders": "Dossiers",
+    "dashboardsHeading": "Tableaux de bord",
+    "newFolder": "Nouveau dossier",
+    "newSubfolder": "Nouveau dossier ici",
+    "openFolder": "Ouvrir le dossier {name}",
+    "menuFor": "Actions pour {name}",
+    "breadcrumbs": "Chemin du dossier",
+    "loading": "Chargement…",
+    "emptyFolderTitle": "Ce dossier est vide",
+    "emptyFolder": "Déplacez des tableaux de bord ici avec le bouton dossier d'une carte, ou faites-les glisser sur le dossier.",
+    "searchingEverywhere": "Recherche dans tous les dossiers.",
+    "count": {
+      "folders": "{n} dossier | {n} dossiers",
+      "dashboards": "{n} tableau de bord | {n} tableaux de bord"
+    },
+    "roles": {
+      "view": "Lecteur",
+      "edit": "Éditeur",
+      "manage": "Gestionnaire"
+    },
+    "actions": {
+      "open": "Ouvrir",
+      "openPage": "Ouvrir la page du dossier",
+      "rename": "Détails",
+      "share": "Partager",
+      "whoHasAccess": "Qui a accès",
+      "move": "Déplacer",
+      "delete": "Supprimer",
+      "moveDashboard": "Déplacer vers un dossier"
+    },
+    "form": {
+      "createTitle": "Nouveau dossier",
+      "editTitle": "Détails du dossier",
+      "inside": "Dans {name}",
+      "name": "Nom",
+      "namePlaceholder": "ex. Finance",
+      "description": "Description",
+      "optional": "Facultatif",
+      "descriptionHelp": "Affichée sur la page du dossier pour toute personne qui peut l'ouvrir.",
+      "create": "Créer",
+      "save": "Enregistrer",
+      "cancel": "Annuler",
+      "created": "Dossier {name} créé",
+      "saved": "Dossier enregistré"
+    },
+    "move": {
+      "title": "Déplacer",
+      "search": "Rechercher des dossiers",
+      "noFolder": "Hors dossier (retour aux tableaux de bord de son propriétaire)",
+      "topLevel": "Niveau supérieur de Mes tableaux de bord",
+      "moveHere": "Déplacer ici",
+      "noTargets": "Aucun dossier auquel vous pouvez ajouter. Créez-en un d'abord.",
+      "noMatch": "Aucun dossier ne correspond.",
+      "moved": "Déplacé vers {folder}",
+      "movedOut": "Retiré du dossier",
+      "movedTop": "Déplacé au niveau supérieur",
+      "failed": "Impossible de déplacer"
+    },
+    "audience": {
+      "title": "Donner accès à plus de personnes ?",
+      "body": "{n} personne qui peut ouvrir {folder} aura accès à ce tableau de bord. | {n} personnes qui peuvent ouvrir {folder} auront accès à ce tableau de bord.",
+      "bodyFolder": "{n} personne qui peut ouvrir {folder} aura accès à tout le contenu de ce dossier. | {n} personnes qui peuvent ouvrir {folder} auront accès à tout le contenu de ce dossier.",
+      "groups": "Y compris les groupes : {groups}",
+      "creatorData": "Ce tableau de bord s'exécute avec les identifiants de son créateur : ces personnes verront les données comme son créateur.",
+      "confirm": "Déplacer et donner accès",
+      "creatorShare": "Ce changement permet à {n} personne de plus de voir un tableau de bord de ce dossier qui s'exécute avec les identifiants de son créateur : elle verra les données comme son créateur. Enregistrez à nouveau pour confirmer. | Ce changement permet à {n} personnes de plus de voir un tableau de bord de ce dossier qui s'exécute avec les identifiants de son créateur : elles verront les données comme son créateur. Enregistrez à nouveau pour confirmer.",
+      "confirmSave": "Enregistrer quand même"
+    },
+    "delete": {
+      "title": "Supprimer le dossier",
+      "body": "Le dossier et tous les dossiers qu'il contient seront supprimés. Les tableaux de bord ne sont pas supprimés : ils reviennent à leurs propriétaires.",
+      "confirm": "Supprimer le dossier",
+      "done": "Dossier supprimé. {n} tableau de bord est revenu à son propriétaire. | Dossier supprimé. {n} tableaux de bord sont revenus à leurs propriétaires.",
+      "failed": "Impossible de supprimer le dossier"
+    },
+    "share": {
+      "desc": "Les personnes ajoutées peuvent ouvrir les tableaux de bord publiés de ce dossier et des dossiers qu'il contient.",
+      "unknown": "Inconnu",
+      "inherited": "Depuis les dossiers parents",
+      "via": "via {folder}",
+      "viaHidden": "via un dossier parent",
+      "limited": "Accès limité",
+      "limitedHint": "Les personnes ayant accès au dossier parent n'ont pas accès ici, seulement les personnes listées.",
+      "people": "{n} personne peut ouvrir ce dossier | {n} personnes peuvent ouvrir ce dossier",
+      "transfer": "Transférer la propriété",
+      "transferHint": "Le nouveau propriétaire gère ce dossier. Les tableaux de bord qu'il contient gardent leurs propriétaires. Vous continuez à le gérer.",
+      "transferTo": "Nouveau propriétaire",
+      "transferConfirm": "Transférer",
+      "transferred": "{name} est maintenant propriétaire du dossier",
+      "accessFromAbove": "Accès depuis le dossier parent",
+      "inheritsTitle": "Hérite de l'accès",
+      "inheritsHint": "Les personnes ayant accès au dossier parent peuvent aussi ouvrir celui-ci.",
+      "generalRestrictedDesc": "Seules les personnes listées peuvent l'ouvrir",
+      "generalOrgDesc": "Tout le monde dans l'organisation peut le consulter",
+      "generalFromAbove": "Tout le monde dans l'organisation peut le consulter, via le dossier {folder}.",
+      "generalFromAboveHidden": "Tout le monde dans l'organisation peut le consulter, via un dossier parent."
+    },
+    "page": {
+      "openInDashboards": "Ouvrir dans Tableaux de bord",
+      "noAccessTitle": "Vous n'avez pas accès à ce dossier",
+      "noAccessBody": "Demandez à une personne qui le gère de le partager avec vous.",
+      "requestNote": "Ajouter une note (facultatif)",
+      "requestAccess": "Demander l'accès",
+      "requested": "Demande envoyée. Vous serez averti quand quelqu'un le partagera avec vous.",
+      "loadFailed": "Impossible de charger ce dossier.",
+      "empty": "Aucun tableau de bord publié ici pour l'instant.",
+      "more": "Afficher plus"
+    },
+    "apps": {
+      "heading": "Dossiers partagés"
+    },
+    "inFolder": "Dans le dossier {folder}",
+    "roleHint": {
+      "view": "Ouvrir les tableaux de bord publiés qu'il contient",
+      "edit": "Aussi modifier ses tableaux de bord et en ajouter",
+      "manage": "Aussi le partager, le renommer, le déplacer et le supprimer"
+    }
   }
 }

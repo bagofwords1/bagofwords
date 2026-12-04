@@ -893,6 +893,15 @@
         "body": "Eine Schemaänderung in {agent} hat eine Tabelle oder Spalte entfernt, die dieses Dashboard liest. Die nächste Aktualisierung schlägt fehl.",
         "title_changed": "„{dashboard}“ zeigt möglicherweise andere Ergebnisse",
         "body_changed": "Eine Spalte, die dieses Dashboard liest, hat in {agent} den Typ geändert, und das Ergebnis hat sich geändert."
+      },
+      "folder_shared": {
+        "title": "{actor} hat den Ordner {folder} mit dir geteilt",
+        "body": "{actor} hat den Ordner „{folder}“ mit dir geteilt."
+      },
+      "folder_access_request": {
+        "title": "{actor} bittet um Zugriff auf den Ordner {folder}",
+        "body": "{actor} bittet um Zugriff auf den Ordner „{folder}“.",
+        "body_with_note": "{actor} bittet um Zugriff auf den Ordner „{folder}“: „{note}“"
       }
     },
     "checkin": {
@@ -5767,7 +5776,17 @@
     "organization.signup_domains_instance_admin_required": "Nur ein Instanzadministrator kann einer Organisation Registrierungsdomains zuweisen.",
     "organization.signup_domain_claimed": "Die Domain {domain} ist bereits einer anderen Organisation zugewiesen.",
     "organization.member_instance_admin": "Dieses Konto gehört einem Instanzadministrator. Nur ein Instanzadministrator kann es einer Organisation hinzufügen.",
-    "workspace.access_required": "Ihr Konto kann die mit Ihnen geteilten Apps nutzen, aber nicht den Arbeitsbereich."
+    "workspace.access_required": "Ihr Konto kann die mit Ihnen geteilten Apps nutzen, aber nicht den Arbeitsbereich.",
+    "dashboard_folder.not_found": "Dieser Ordner existiert nicht oder du hast keinen Zugriff darauf.",
+    "dashboard_folder.name_taken": "Hier gibt es bereits einen Ordner namens „{name}“.",
+    "dashboard_folder.cycle": "Ein Ordner kann nicht in sich selbst liegen.",
+    "dashboard_folder.too_deep": "Ordner können höchstens {max} Ebenen tief sein.",
+    "dashboard_folder.limit": "Du kannst höchstens {max} Ordner haben.",
+    "dashboard_folder.forbidden": "Du darfst das in diesem Ordner nicht tun.",
+    "dashboard_folder.audience_confirm": "{count} Personen erhalten Zugriff. Bestätige, um fortzufahren.",
+    "dashboard_folder.share_invalid": "Einige dieser Personen oder Gruppen können diesem Ordner nicht hinzugefügt werden.",
+    "dashboard_folder.owner_invalid": "Der neue Eigentümer muss ein Mitglied mit Zugriff auf den Arbeitsbereich sein.",
+    "dashboard_folder.access_request_pending": "Du hast vor Kurzem bereits Zugriff angefragt."
   },
   "email": {
     "dashboardShare": {
@@ -5957,7 +5976,9 @@
       "public": "Öffentlicher Link",
       "other": "Geteilt",
       "groupAny": "Ihre Gruppe",
-      "projectAny": "Ihr Projekt"
+      "projectAny": "Ihr Projekt",
+      "folder": "Ordner {name}",
+      "folderAny": "Ein Ordner"
     },
     "reasonTitle": {
       "direct": "{owner} hat es mit Ihnen geteilt",
@@ -5969,7 +5990,9 @@
       "public": "Alle mit dem Link",
       "also": "auch: {reason}",
       "canEdit": "(Sie können bearbeiten)",
-      "viewOnly": "(nur ansehen)"
+      "viewOnly": "(nur ansehen)",
+      "folder": "Im Ordner {name}, mit dir geteilt",
+      "folderOther": "In einem mit dir geteilten Ordner"
     },
     "card": {
       "edited": "Bearbeitet {time}",
@@ -6026,7 +6049,8 @@
       "group": "Meine Gruppen",
       "project": "Projekte",
       "org": "Organisation",
-      "edit": "Bearbeitbar"
+      "edit": "Bearbeitbar",
+      "folder": "Ordner"
     },
     "presets": {
       "any": "Beliebiger Zeitraum",
@@ -8988,5 +9012,124 @@
     "newUserRoleMember": "Mitglied",
     "newUserRoleMemberHelp": "Kann auch den Arbeitsbereich nutzen: Berichte, Agenten und Dashboards.",
     "newPeopleAs": "neue Personen treten bei als {role}"
+  },
+  "dashboardFolders": {
+    "folders": "Ordner",
+    "dashboardsHeading": "Dashboards",
+    "newFolder": "Neuer Ordner",
+    "newSubfolder": "Neuer Ordner hier",
+    "openFolder": "Ordner {name} öffnen",
+    "menuFor": "Aktionen für {name}",
+    "breadcrumbs": "Ordnerpfad",
+    "loading": "Wird geladen…",
+    "emptyFolderTitle": "Dieser Ordner ist leer",
+    "emptyFolder": "Verschiebe Dashboards mit der Ordner-Schaltfläche auf einer Karte hierher oder ziehe sie auf den Ordner.",
+    "searchingEverywhere": "Suche in allen Ordnern.",
+    "count": {
+      "folders": "{n} Ordner | {n} Ordner",
+      "dashboards": "{n} Dashboard | {n} Dashboards"
+    },
+    "roles": {
+      "view": "Kann ansehen",
+      "edit": "Kann bearbeiten",
+      "manage": "Kann verwalten"
+    },
+    "actions": {
+      "open": "Öffnen",
+      "openPage": "Ordnerseite öffnen",
+      "rename": "Details",
+      "share": "Teilen",
+      "whoHasAccess": "Wer hat Zugriff",
+      "move": "Verschieben",
+      "delete": "Löschen",
+      "moveDashboard": "In Ordner verschieben"
+    },
+    "form": {
+      "createTitle": "Neuer Ordner",
+      "editTitle": "Ordnerdetails",
+      "inside": "In {name}",
+      "name": "Name",
+      "namePlaceholder": "z. B. Finanzen",
+      "description": "Beschreibung",
+      "optional": "Optional",
+      "descriptionHelp": "Wird auf der Ordnerseite allen angezeigt, die ihn öffnen können.",
+      "create": "Erstellen",
+      "save": "Speichern",
+      "cancel": "Abbrechen",
+      "created": "Ordner {name} erstellt",
+      "saved": "Ordner gespeichert"
+    },
+    "move": {
+      "title": "Verschieben",
+      "search": "Ordner suchen",
+      "noFolder": "In keinem Ordner (zurück zu den Dashboards des Eigentümers)",
+      "topLevel": "Oberste Ebene von Meine Dashboards",
+      "moveHere": "Hierher verschieben",
+      "noTargets": "Noch keine Ordner, zu denen du etwas hinzufügen kannst. Erstelle zuerst einen.",
+      "noMatch": "Kein Ordner passt.",
+      "moved": "Nach {folder} verschoben",
+      "movedOut": "Aus dem Ordner genommen",
+      "movedTop": "Auf die oberste Ebene verschoben",
+      "failed": "Verschieben fehlgeschlagen"
+    },
+    "audience": {
+      "title": "Mehr Personen Zugriff geben?",
+      "body": "{n} Person, die {folder} öffnen kann, erhält Zugriff auf dieses Dashboard. | {n} Personen, die {folder} öffnen können, erhalten Zugriff auf dieses Dashboard.",
+      "bodyFolder": "{n} Person, die {folder} öffnen kann, erhält Zugriff auf alles in diesem Ordner. | {n} Personen, die {folder} öffnen können, erhalten Zugriff auf alles in diesem Ordner.",
+      "groups": "Einschließlich der Gruppen: {groups}",
+      "creatorData": "Dieses Dashboard läuft mit den Zugangsdaten seines Erstellers: Sie sehen die Daten so wie der Ersteller.",
+      "confirm": "Verschieben und Zugriff geben",
+      "creatorShare": "Durch diese Änderung sieht {n} weitere Person ein Dashboard in diesem Ordner, das mit den Zugangsdaten seines Erstellers läuft: Sie sieht die Daten wie der Ersteller. Speichere erneut, um zu bestätigen. | Durch diese Änderung sehen {n} weitere Personen ein Dashboard in diesem Ordner, das mit den Zugangsdaten seines Erstellers läuft: Sie sehen die Daten wie der Ersteller. Speichere erneut, um zu bestätigen.",
+      "confirmSave": "Trotzdem speichern"
+    },
+    "delete": {
+      "title": "Ordner löschen",
+      "body": "Der Ordner und alle Ordner darin werden gelöscht. Die Dashboards darin werden nicht gelöscht: Sie gehen an ihre Eigentümer zurück.",
+      "confirm": "Ordner löschen",
+      "done": "Ordner gelöscht. {n} Dashboard ging an seinen Eigentümer zurück. | Ordner gelöscht. {n} Dashboards gingen an ihre Eigentümer zurück.",
+      "failed": "Ordner konnte nicht gelöscht werden"
+    },
+    "share": {
+      "desc": "Alle, die du hinzufügst, können die veröffentlichten Dashboards in diesem Ordner und in den Ordnern darin öffnen.",
+      "unknown": "Unbekannt",
+      "inherited": "Aus den übergeordneten Ordnern",
+      "via": "über {folder}",
+      "viaHidden": "über einen übergeordneten Ordner",
+      "limited": "Eingeschränkter Zugriff",
+      "limitedHint": "Wer Zugriff auf den übergeordneten Ordner hat, erhält hier keinen, nur die aufgeführten Personen.",
+      "people": "{n} Person kann diesen Ordner öffnen | {n} Personen können diesen Ordner öffnen",
+      "transfer": "Eigentum übertragen",
+      "transferHint": "Der neue Eigentümer verwaltet diesen Ordner. Die Dashboards darin behalten ihre Eigentümer. Du verwaltest ihn weiterhin.",
+      "transferTo": "Neuer Eigentümer",
+      "transferConfirm": "Übertragen",
+      "transferred": "{name} ist jetzt Eigentümer des Ordners",
+      "accessFromAbove": "Zugriff aus dem übergeordneten Ordner",
+      "inheritsTitle": "Erbt den Zugriff",
+      "inheritsHint": "Wer Zugriff auf den übergeordneten Ordner hat, kann auch diesen öffnen.",
+      "generalRestrictedDesc": "Nur die aufgeführten Personen können ihn öffnen",
+      "generalOrgDesc": "Alle in der Organisation können ihn ansehen",
+      "generalFromAbove": "Alle in der Organisation können ihn ansehen, über den Ordner {folder}.",
+      "generalFromAboveHidden": "Alle in der Organisation können ihn ansehen, über einen übergeordneten Ordner."
+    },
+    "page": {
+      "openInDashboards": "In Dashboards öffnen",
+      "noAccessTitle": "Du hast keinen Zugriff auf diesen Ordner",
+      "noAccessBody": "Bitte jemanden, der ihn verwaltet, ihn mit dir zu teilen.",
+      "requestNote": "Notiz hinzufügen (optional)",
+      "requestAccess": "Zugriff anfragen",
+      "requested": "Anfrage gesendet. Du wirst benachrichtigt, wenn jemand ihn mit dir teilt.",
+      "loadFailed": "Dieser Ordner konnte nicht geladen werden.",
+      "empty": "Hier gibt es noch keine veröffentlichten Dashboards.",
+      "more": "Mehr anzeigen"
+    },
+    "apps": {
+      "heading": "Geteilte Ordner"
+    },
+    "inFolder": "Im Ordner {folder}",
+    "roleHint": {
+      "view": "Die veröffentlichten Dashboards darin öffnen",
+      "edit": "Auch seine Dashboards bearbeiten und hinzufügen",
+      "manage": "Auch teilen, umbenennen, verschieben und löschen"
+    }
   }
 }
