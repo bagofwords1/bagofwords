@@ -6051,9 +6051,6 @@
     "keepSavedSecret": "להשארת הסוד השמור, יש להשאיר ריק",
     "settingsNeedTest": "ההגדרות השתנו — יש לבדוק שוב",
     "queryAccess": "גישה לשאילתות",
-    "sharedSchema": "סכמה משותפת",
-    "refreshSharedSchema": "רענון הסכמה המשותפת",
-    "refreshMySchema": "רענון הסכמה שלי",
     "manageConnection": "ניהול חיבור",
     "connectionSettings": "הגדרות חיבור",
     "editSettings": "עריכת הגדרות",
@@ -6119,7 +6116,9 @@
       "connecting": "מתחבר למקור",
       "saving": "שומר קטלוג",
       "warming": "מכין מטמון נתונים",
-      "syncing_agents": "מסנכרן לסוכנים"
+      "syncing_agents": "מסנכרן לסוכנים",
+      "listing_schemas": "רישום סכמות",
+      "schemas": "קריאת סכמות"
     },
     "setupStatus": "מצב החיבור",
     "setupReadyHint": "מלאו את פרטי החיבור. נבדוק את הגישה ונגלה את הנתונים הזמינים.",
@@ -6616,7 +6615,6 @@
       ]
     },
     "setupGuideCopyFailed": "ההעתקה נכשלה — סמנו את הטקסט",
-    "schemaRefreshFailed": "רענון הסכמה נכשל",
     "detailsAndLogs": "פרטים ויומנים ({n})",
     "lastConnectionTestPassed": "בדיקת החיבור האחרונה הצליחה",
     "myAccount": "החשבון שלי",
@@ -6725,7 +6723,10 @@
     },
     "stopFailed": "לא ניתן לעצור את האינדוקס",
     "indexingProgressKept": "{n} פריטים שכבר נקראו נשמרו — האינדוקס הבא ימשיך מהנקודה הזו.",
-    "indexingUnitsReused": "{n} נלקחו מהניסיון הקודם"
+    "indexingUnitsReused": "{n} נלקחו מהניסיון הקודם",
+    "reindexMine": "אינדוקס מחדש שלי",
+    "indexingSection": "אינדוקס",
+    "indexingNow": "מבצע אינדוקס…"
   },
   "share": {
     "shareDashboard": "שיתוף דשבורד",
@@ -10261,6 +10262,59 @@
       "run_stopped": "נעצרה כי ההרצה ששלחה אותה נעצרה.",
       "stale": "התהליך שהריץ את השאילתה הפסיק להגיב; התור שלה שוחרר.",
       "busy": "לא התפנה תור בזמן: החיבור היה במגבלת השאילתות המקבילות שלו."
+    }
+  },
+  "connectionIndexing": {
+    "tab": "אינדוקס",
+    "runsTitle": "הרצות",
+    "unavailableTitle": "לא ניתן לטעון את הרצות האינדוקס של החיבור",
+    "loadFailed": "לא ניתן לטעון את הרצות האינדוקס",
+    "noRuns": "החיבור הזה עדיין לא עבר אינדוקס.",
+    "noMatches": "אין הרצות שתואמות לסינון.",
+    "colStarted": "התחלה",
+    "colTrigger": "הופעל על ידי",
+    "colResult": "תוצאה",
+    "retentionNote": "נשמרות 50 ההרצות האחרונות מ-90 הימים האחרונים. רק מנהלי החיבור יכולים לראות אותן.",
+    "neverIndexed": "עדיין לא בוצע אינדוקס",
+    "neverIndexedHint": "האינדוקס קורא את השמות, העמודות והתיאורים שהסוכנים משתמשים בהם כדי למצוא נתונים.",
+    "indexedCount": "אונדקסו {items}",
+    "queuedSince": "בתור {time}",
+    "runningFor": "רץ כבר {time}",
+    "skippedCount": "חלק {n} דולג | {n} חלקים דולגו",
+    "skippedTitle": "חלק {n} לא נקרא ונשאר כפי שהיה | {n} חלקים לא נקראו ונשארו כפי שהיו",
+    "andMore": "ועוד {n}",
+    "seconds": "{n} שנ׳",
+    "minutes": "{m} דק׳ {s} שנ׳",
+    "hours": "{h} שע׳ {m} דק׳",
+    "scope": "קטלוג",
+    "scopeUser": "הקטלוג האישי של {name}",
+    "someone": "משתמש",
+    "removedUser": "משתמש שהוסר",
+    "runLabel": "הרצת אינדוקס",
+    "error": "שגיאה",
+    "queued": "נכנס לתור",
+    "attempt": "ניסיון",
+    "attemptValue": "מס׳ {n}, המשך של הרצה שנקטעה",
+    "reused": "פריטים שנלקחו מהניסיון הקודם",
+    "kept": "פריטים שנשמרו להרצה הבאה",
+    "logTitle": "יומן ({n} שורות)",
+    "download": "הורדת היומן",
+    "noLog": "להרצה הזו אין יומן.",
+    "viewRuns": "הצגת ההרצות",
+    "status": {
+      "pending": "בתור",
+      "running": "רצה",
+      "completed": "הושלמה",
+      "failed": "נכשלה",
+      "cancelled": "נעצרה"
+    },
+    "trigger": {
+      "manual": "אינדוקס מחדש",
+      "schedule": "תזמון",
+      "created": "יצירת החיבור",
+      "edited": "עריכת החיבור",
+      "sign_in": "התחברות",
+      "unknown": "—"
     }
   },
   "slackChannels": {

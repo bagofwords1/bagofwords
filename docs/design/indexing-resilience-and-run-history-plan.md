@@ -104,7 +104,7 @@ Files: `backend/app/data_sources/clients/trino_client.py` (Presto inherits it),
 8. **Resume.** `get_schemas` accepts `unit_sink`; each finished schema is
    `put("schema:<catalog>.<schema>", payload)`; staged schemas are reused.
 9. **Query hygiene.** Session `query_max_execution_time` on discovery queries
-   (default 15 min, env override), `client_tags=["bow-indexing"]`, driver
+   (default 10 min, env override), `client_tags=["bow-indexing"]`, driver
    `max_attempts`/`request_timeout` raised, Trino error name + query id captured
    on every failure.
 
@@ -231,7 +231,7 @@ C4 Playwright: open the tab, expand a run, download the log.
 | 2 | Rename "Refresh shared schema" to "Reindex"? | Yes |
 | 3 | Run retention | Last 50 runs or 90 days |
 | 4 | Default parallel schema readers | 6, configurable |
-| 5 | Default per-query time limit for discovery | 15 minutes, configurable |
+| 5 | Default per-query time limit for discovery | 10 minutes (`BOW_TRINO_DISCOVERY_QUERY_LIMIT`), under the 15-minute idle watchdog |
 | 6 | Order of phases | 1 → 2 → 3 (1 unblocks the customer) |
 
 ## Ask the customers (no code)

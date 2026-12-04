@@ -6128,9 +6128,6 @@
     "keepSavedSecret": "Leave blank to keep saved secret",
     "settingsNeedTest": "Settings changed — test again",
     "queryAccess": "Query access",
-    "sharedSchema": "Shared schema",
-    "refreshSharedSchema": "Refresh shared schema",
-    "refreshMySchema": "Refresh my schema",
     "manageConnection": "Manage connection",
     "connectionSettings": "Connection settings",
     "editSettings": "Edit settings",
@@ -6196,7 +6193,9 @@
       "connecting": "Connecting to source",
       "saving": "Saving catalog",
       "warming": "Preparing data cache",
-      "syncing_agents": "Syncing to agents"
+      "syncing_agents": "Syncing to agents",
+      "listing_schemas": "Listing schemas",
+      "schemas": "Reading schemas"
     },
     "setupStatus": "Connection status",
     "setupReadyHint": "Enter your connection details. We’ll check access and discover the available data.",
@@ -6693,7 +6692,6 @@
       ]
     },
     "setupGuideCopyFailed": "Copy failed — select the text",
-    "schemaRefreshFailed": "Schema refresh failed",
     "detailsAndLogs": "Details and logs ({n})",
     "lastConnectionTestPassed": "Last connection test passed",
     "myAccount": "My account",
@@ -6802,7 +6800,10 @@
     },
     "stopFailed": "Couldn't stop indexing",
     "indexingProgressKept": "{n} item(s) already read are kept — the next reindex continues from there.",
-    "indexingUnitsReused": "{n} reused from the previous attempt"
+    "indexingUnitsReused": "{n} reused from the previous attempt",
+    "reindexMine": "Reindex mine",
+    "indexingSection": "Indexing",
+    "indexingNow": "Indexing…"
   },
   "share": {
     "shareDashboard": "Share Dashboard",
@@ -10270,6 +10271,59 @@
       "run_stopped": "Stopped because the run that sent it was stopped.",
       "stale": "The worker running this query stopped responding; its slot was released.",
       "busy": "No slot opened in time: the connection was at its concurrent-query limit."
+    }
+  },
+  "connectionIndexing": {
+    "tab": "Indexing",
+    "runsTitle": "Runs",
+    "unavailableTitle": "Couldn't load this connection's indexing runs",
+    "loadFailed": "Couldn't load indexing runs",
+    "noRuns": "This connection has not been indexed yet.",
+    "noMatches": "No runs match this filter.",
+    "colStarted": "Started",
+    "colTrigger": "Triggered by",
+    "colResult": "Result",
+    "retentionNote": "The last 50 runs from the past 90 days are kept. Only connection managers can see them.",
+    "neverIndexed": "Not indexed yet",
+    "neverIndexedHint": "Indexing reads the names, columns and descriptions agents use to find data.",
+    "indexedCount": "Indexed {items}",
+    "queuedSince": "Queued {time}",
+    "runningFor": "Running for {time}",
+    "skippedCount": "{n} part skipped | {n} parts skipped",
+    "skippedTitle": "{n} part could not be read and was left as it was | {n} parts could not be read and were left as they were",
+    "andMore": "and {n} more",
+    "seconds": "{n}s",
+    "minutes": "{m}m {s}s",
+    "hours": "{h}h {m}m",
+    "scope": "Catalog",
+    "scopeUser": "{name}'s own catalog",
+    "someone": "a user",
+    "removedUser": "Removed user",
+    "runLabel": "indexing run",
+    "error": "Error",
+    "queued": "Queued",
+    "attempt": "Attempt",
+    "attemptValue": "#{n}, continued from an interrupted run",
+    "reused": "Items reused from the earlier attempt",
+    "kept": "Items kept for the next run",
+    "logTitle": "Log ({n} lines)",
+    "download": "Download log",
+    "noLog": "This run has no log.",
+    "viewRuns": "View runs",
+    "status": {
+      "pending": "Queued",
+      "running": "Running",
+      "completed": "Completed",
+      "failed": "Failed",
+      "cancelled": "Stopped"
+    },
+    "trigger": {
+      "manual": "Reindex",
+      "schedule": "Schedule",
+      "created": "Connection created",
+      "edited": "Connection edited",
+      "sign_in": "Sign-in",
+      "unknown": "—"
     }
   },
   "slackChannels": {

@@ -1128,7 +1128,7 @@ class TrinoClient(DataSourceClient):
             raise RuntimeError(
                 f"Could not read the catalog: {first.reason} "
                 f"({len(blocking)} schema(s) failed the same way, none could be read)"
-            )
+            ) from None
 
     def _drop_query_limit_if_refused(self, exc: BaseException) -> bool:
         """A cluster that does not let this account set the per-query time

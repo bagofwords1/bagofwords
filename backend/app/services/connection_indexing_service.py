@@ -1471,11 +1471,18 @@ class ConnectionIndexingService:
                             its worker threads; the write happens on this loop."""
                             if runner_loop.is_closed():
                                 return
-                            note = _append_event(
-                                "warn" if level in ("warn", "warning") else "info",
-                                _state_snapshot()["phase"],
-                                sanitize_user_message(message, run_secrets, max_len=600),
-                            )
+                            text = sanitize_user_message(message, run_secrets, max_len=600)
+                            line_level = "warn" if level in ("warn", "warning") else "info"
+                            phase = _state_snapshot()["phase"]
+
+                            async def _write() -> None:
+                                # Progress lines queued before this note go in
+                                # first, so the log reads in the order things
+                                # happened.
+                                await _flush(force=True)
+                                await _append_event(line_level, phase, text)
+
+                            note = _write()
                             try:
                                 asyncio.run_coroutine_threadsafe(note, runner_loop)
                             except RuntimeError:

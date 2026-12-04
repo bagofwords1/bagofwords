@@ -4679,9 +4679,6 @@
     "keepSavedSecret": "Leer lassen, um das gespeicherte Geheimnis beizubehalten",
     "settingsNeedTest": "Einstellungen geändert — erneut testen",
     "queryAccess": "Abfragezugriff",
-    "sharedSchema": "Gemeinsames Schema",
-    "refreshSharedSchema": "Gemeinsames Schema aktualisieren",
-    "refreshMySchema": "Mein Schema aktualisieren",
     "manageConnection": "Verbindung verwalten",
     "connectionSettings": "Verbindungseinstellungen",
     "editSettings": "Einstellungen bearbeiten",
@@ -4747,7 +4744,9 @@
       "connecting": "Verbindung zur Quelle",
       "saving": "Katalog wird gespeichert",
       "warming": "Datencache wird vorbereitet",
-      "syncing_agents": "Synchronisierung mit Agenten"
+      "syncing_agents": "Synchronisierung mit Agenten",
+      "listing_schemas": "Schemas werden aufgelistet",
+      "schemas": "Schemas werden gelesen"
     },
     "setupStatus": "Verbindungsstatus",
     "setupReadyHint": "Geben Sie die Verbindungsdaten ein. Wir prüfen den Zugriff und ermitteln die verfügbaren Daten.",
@@ -5225,7 +5224,6 @@
       ]
     },
     "setupGuideCopyFailed": "Kopieren fehlgeschlagen — Text markieren",
-    "schemaRefreshFailed": "Schemaaktualisierung fehlgeschlagen",
     "detailsAndLogs": "Details und Protokolle ({n})",
     "lastConnectionTestPassed": "Letzter Verbindungstest erfolgreich",
     "myAccount": "Mein Konto",
@@ -5334,7 +5332,10 @@
     },
     "stopFailed": "Indexierung konnte nicht gestoppt werden",
     "indexingProgressKept": "{n} bereits gelesene Element(e) bleiben erhalten – die nächste Neuindexierung setzt dort fort.",
-    "indexingUnitsReused": "{n} aus dem vorherigen Versuch übernommen"
+    "indexingUnitsReused": "{n} aus dem vorherigen Versuch übernommen",
+    "reindexMine": "Meinen neu indexieren",
+    "indexingSection": "Indexierung",
+    "indexingNow": "Indexierung läuft…"
   },
   "share": {
     "shareDashboard": "Dashboard teilen",
@@ -8571,6 +8572,59 @@
       "run_stopped": "Gestoppt, weil der Lauf gestoppt wurde, der sie gesendet hat.",
       "stale": "Der Prozess, der diese Abfrage ausführte, reagiert nicht mehr; sein Platz wurde freigegeben.",
       "busy": "Kein Platz wurde rechtzeitig frei: Die Verbindung war an ihrem Limit gleichzeitiger Abfragen."
+    }
+  },
+  "connectionIndexing": {
+    "tab": "Indexierung",
+    "runsTitle": "Läufe",
+    "unavailableTitle": "Die Indexierungsläufe dieser Verbindung konnten nicht geladen werden",
+    "loadFailed": "Indexierungsläufe konnten nicht geladen werden",
+    "noRuns": "Diese Verbindung wurde noch nicht indexiert.",
+    "noMatches": "Kein Lauf entspricht diesem Filter.",
+    "colStarted": "Gestartet",
+    "colTrigger": "Ausgelöst durch",
+    "colResult": "Ergebnis",
+    "retentionNote": "Die letzten 50 Läufe der vergangenen 90 Tage werden aufbewahrt. Nur Verwalter der Verbindung können sie sehen.",
+    "neverIndexed": "Noch nicht indexiert",
+    "neverIndexedHint": "Die Indexierung liest die Namen, Spalten und Beschreibungen, mit denen Agenten Daten finden.",
+    "indexedCount": "{items} indexiert",
+    "queuedSince": "In der Warteschlange {time}",
+    "runningFor": "Läuft seit {time}",
+    "skippedCount": "{n} Teil übersprungen | {n} Teile übersprungen",
+    "skippedTitle": "{n} Teil konnte nicht gelesen werden und blieb unverändert | {n} Teile konnten nicht gelesen werden und blieben unverändert",
+    "andMore": "und {n} weitere",
+    "seconds": "{n} s",
+    "minutes": "{m} min {s} s",
+    "hours": "{h} h {m} min",
+    "scope": "Katalog",
+    "scopeUser": "Eigener Katalog von {name}",
+    "someone": "ein Benutzer",
+    "removedUser": "Entfernter Benutzer",
+    "runLabel": "Indexierungslauf",
+    "error": "Fehler",
+    "queued": "Eingereiht",
+    "attempt": "Versuch",
+    "attemptValue": "Nr. {n}, Fortsetzung eines unterbrochenen Laufs",
+    "reused": "Aus dem vorigen Versuch übernommene Elemente",
+    "kept": "Für den nächsten Lauf behaltene Elemente",
+    "logTitle": "Protokoll ({n} Zeilen)",
+    "download": "Protokoll herunterladen",
+    "noLog": "Dieser Lauf hat kein Protokoll.",
+    "viewRuns": "Läufe anzeigen",
+    "status": {
+      "pending": "In der Warteschlange",
+      "running": "Läuft",
+      "completed": "Abgeschlossen",
+      "failed": "Fehlgeschlagen",
+      "cancelled": "Gestoppt"
+    },
+    "trigger": {
+      "manual": "Neuindexierung",
+      "schedule": "Zeitplan",
+      "created": "Verbindung erstellt",
+      "edited": "Verbindung bearbeitet",
+      "sign_in": "Anmeldung",
+      "unknown": "—"
     }
   },
   "slackChannels": {

@@ -4679,9 +4679,6 @@
     "keepSavedSecret": "Laisser vide pour conserver le secret enregistré",
     "settingsNeedTest": "Paramètres modifiés — tester à nouveau",
     "queryAccess": "Accès aux requêtes",
-    "sharedSchema": "Schéma partagé",
-    "refreshSharedSchema": "Actualiser le schéma partagé",
-    "refreshMySchema": "Actualiser mon schéma",
     "manageConnection": "Gérer la connexion",
     "connectionSettings": "Paramètres de connexion",
     "editSettings": "Modifier les paramètres",
@@ -4747,7 +4744,9 @@
       "connecting": "Connexion à la source",
       "saving": "Enregistrement du catalogue",
       "warming": "Préparation du cache de données",
-      "syncing_agents": "Synchronisation avec les agents"
+      "syncing_agents": "Synchronisation avec les agents",
+      "listing_schemas": "Liste des schémas",
+      "schemas": "Lecture des schémas"
     },
     "setupStatus": "État de la connexion",
     "setupReadyHint": "Saisissez les détails de connexion. Nous vérifierons l’accès et découvrirons les données disponibles.",
@@ -5225,7 +5224,6 @@
       ]
     },
     "setupGuideCopyFailed": "Échec de la copie — sélectionnez le texte",
-    "schemaRefreshFailed": "Échec de l’actualisation du schéma",
     "detailsAndLogs": "Détails et journaux ({n})",
     "lastConnectionTestPassed": "Dernier test de connexion réussi",
     "myAccount": "Mon compte",
@@ -5334,7 +5332,10 @@
     },
     "stopFailed": "Impossible d'arrêter l'indexation",
     "indexingProgressKept": "{n} élément(s) déjà lus sont conservés — la prochaine réindexation reprend à partir de là.",
-    "indexingUnitsReused": "{n} réutilisés de la tentative précédente"
+    "indexingUnitsReused": "{n} réutilisés de la tentative précédente",
+    "reindexMine": "Réindexer le mien",
+    "indexingSection": "Indexation",
+    "indexingNow": "Indexation…"
   },
   "share": {
     "shareDashboard": "Partager le tableau de bord",
@@ -8571,6 +8572,59 @@
       "run_stopped": "Arrêtée parce que l'exécution qui l'a envoyée a été arrêtée.",
       "stale": "Le processus qui exécutait cette requête ne répond plus ; sa place a été libérée.",
       "busy": "Aucune place libérée à temps : la connexion était à sa limite de requêtes simultanées."
+    }
+  },
+  "connectionIndexing": {
+    "tab": "Indexation",
+    "runsTitle": "Exécutions",
+    "unavailableTitle": "Impossible de charger les indexations de cette connexion",
+    "loadFailed": "Impossible de charger les indexations",
+    "noRuns": "Cette connexion n'a pas encore été indexée.",
+    "noMatches": "Aucune exécution ne correspond à ce filtre.",
+    "colStarted": "Début",
+    "colTrigger": "Déclenchée par",
+    "colResult": "Résultat",
+    "retentionNote": "Les 50 dernières exécutions des 90 derniers jours sont conservées. Seuls les gestionnaires de la connexion peuvent les voir.",
+    "neverIndexed": "Pas encore indexée",
+    "neverIndexedHint": "L'indexation lit les noms, colonnes et descriptions que les agents utilisent pour trouver les données.",
+    "indexedCount": "{items} indexés",
+    "queuedSince": "En file d'attente {time}",
+    "runningFor": "En cours depuis {time}",
+    "skippedCount": "{n} partie ignorée | {n} parties ignorées",
+    "skippedTitle": "{n} partie n'a pas pu être lue et a été laissée telle quelle | {n} parties n'ont pas pu être lues et ont été laissées telles quelles",
+    "andMore": "et {n} de plus",
+    "seconds": "{n} s",
+    "minutes": "{m} min {s} s",
+    "hours": "{h} h {m} min",
+    "scope": "Catalogue",
+    "scopeUser": "Catalogue personnel de {name}",
+    "someone": "un utilisateur",
+    "removedUser": "Utilisateur supprimé",
+    "runLabel": "exécution d'indexation",
+    "error": "Erreur",
+    "queued": "Mise en file",
+    "attempt": "Tentative",
+    "attemptValue": "n° {n}, reprise d'une exécution interrompue",
+    "reused": "Éléments repris de la tentative précédente",
+    "kept": "Éléments conservés pour la prochaine exécution",
+    "logTitle": "Journal ({n} lignes)",
+    "download": "Télécharger le journal",
+    "noLog": "Cette exécution n'a pas de journal.",
+    "viewRuns": "Voir les exécutions",
+    "status": {
+      "pending": "En file d'attente",
+      "running": "En cours",
+      "completed": "Terminée",
+      "failed": "Échouée",
+      "cancelled": "Arrêtée"
+    },
+    "trigger": {
+      "manual": "Réindexation",
+      "schedule": "Planification",
+      "created": "Connexion créée",
+      "edited": "Connexion modifiée",
+      "sign_in": "Connexion d'un utilisateur",
+      "unknown": "—"
     }
   },
   "slackChannels": {

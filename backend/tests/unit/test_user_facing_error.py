@@ -101,3 +101,15 @@ def test_diagnostic_wording_is_kept(message):
 def test_a_huge_message_is_bounded():
     out = sanitize_user_message("x" * 200_000)
     assert len(out) < 1000
+
+
+def test_a_wrapper_that_quotes_its_cause_does_not_repeat_it():
+    try:
+        try:
+            raise RuntimeError("Could not read the catalog: HTTP 401 while reading the result")
+        except RuntimeError as inner:
+            raise ValueError(f"Failed to refresh schema: {inner}")
+    except ValueError as exc:
+        out = user_facing_error(exc)
+    assert out.count("Could not read the catalog") == 1
+    assert "caused by" not in out

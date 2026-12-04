@@ -3,7 +3,7 @@
 //   1. Connect data -> SQLite -> a large file (e.g. 100k tables) -> Connect
 //   2. Once the progress bar passes 25%, click Stop: the run stops and the
 //      dialog says how many tables it kept.
-//   3. Reopen the connection -> Manage connection -> Refresh shared schema:
+//   3. Reopen the connection -> Manage connection -> Reindex:
 //      the run continues from the kept tables and completes, showing
 //      "N reused from the previous attempt".
 //
@@ -85,7 +85,7 @@ const nameRe = new RegExp(NAME);
   }
   await page.getByRole('button', { name: nameRe }).first().click();
   await page.getByText('Manage connection').click();
-  await page.getByRole('button', { name: /Refresh shared schema/ }).click();
+  await page.getByRole('button', { name: /Reindex/ }).click();
   const reused = page.getByTestId('indexing-units-reused');
   await reused.waitFor({ timeout: 900000 });
   await shot(page, '3-completed-resumed');

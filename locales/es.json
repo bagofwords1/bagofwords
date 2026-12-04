@@ -6051,9 +6051,6 @@
     "keepSavedSecret": "Deja en blanco para conservar el secreto guardado",
     "settingsNeedTest": "Configuración modificada: vuelve a probar",
     "queryAccess": "Acceso a consultas",
-    "sharedSchema": "Esquema compartido",
-    "refreshSharedSchema": "Actualizar esquema compartido",
-    "refreshMySchema": "Actualizar mi esquema",
     "manageConnection": "Gestionar conexión",
     "connectionSettings": "Configuración de conexión",
     "editSettings": "Editar configuración",
@@ -6119,7 +6116,9 @@
       "connecting": "Conectando con la fuente",
       "saving": "Guardando catálogo",
       "warming": "Preparando caché de datos",
-      "syncing_agents": "Sincronizando con agentes"
+      "syncing_agents": "Sincronizando con agentes",
+      "listing_schemas": "Listando esquemas",
+      "schemas": "Leyendo esquemas"
     },
     "setupStatus": "Estado de la conexión",
     "setupReadyHint": "Introduce los datos de conexión. Comprobaremos el acceso y descubriremos los datos disponibles.",
@@ -6616,7 +6615,6 @@
       ]
     },
     "setupGuideCopyFailed": "Error al copiar — selecciona el texto",
-    "schemaRefreshFailed": "Falló la actualización del esquema",
     "detailsAndLogs": "Detalles y registros ({n})",
     "lastConnectionTestPassed": "La última prueba de conexión fue correcta",
     "myAccount": "Mi cuenta",
@@ -6725,7 +6723,10 @@
     },
     "stopFailed": "No se pudo detener la indexación",
     "indexingProgressKept": "Se conservan {n} elemento(s) ya leídos: la próxima reindexación continúa desde ahí.",
-    "indexingUnitsReused": "{n} reutilizados del intento anterior"
+    "indexingUnitsReused": "{n} reutilizados del intento anterior",
+    "reindexMine": "Reindexar lo mío",
+    "indexingSection": "Indexación",
+    "indexingNow": "Indexando…"
   },
   "share": {
     "shareDashboard": "Compartir panel",
@@ -10241,6 +10242,59 @@
       "run_stopped": "Detenida porque se detuvo la ejecución que la envió.",
       "stale": "El proceso que ejecutaba esta consulta dejó de responder; se liberó su lugar.",
       "busy": "No hubo lugar a tiempo: la conexión estaba en su límite de consultas simultáneas."
+    }
+  },
+  "connectionIndexing": {
+    "tab": "Indexación",
+    "runsTitle": "Ejecuciones",
+    "unavailableTitle": "No se pudieron cargar las indexaciones de esta conexión",
+    "loadFailed": "No se pudieron cargar las indexaciones",
+    "noRuns": "Esta conexión aún no se ha indexado.",
+    "noMatches": "Ninguna ejecución coincide con este filtro.",
+    "colStarted": "Inicio",
+    "colTrigger": "Iniciada por",
+    "colResult": "Resultado",
+    "retentionNote": "Se conservan las últimas 50 ejecuciones de los últimos 90 días. Solo quienes administran la conexión pueden verlas.",
+    "neverIndexed": "Aún sin indexar",
+    "neverIndexedHint": "La indexación lee los nombres, columnas y descripciones que los agentes usan para encontrar datos.",
+    "indexedCount": "Se indexaron {items}",
+    "queuedSince": "En cola {time}",
+    "runningFor": "En ejecución desde hace {time}",
+    "skippedCount": "{n} parte omitida | {n} partes omitidas",
+    "skippedTitle": "{n} parte no se pudo leer y se dejó como estaba | {n} partes no se pudieron leer y se dejaron como estaban",
+    "andMore": "y {n} más",
+    "seconds": "{n} s",
+    "minutes": "{m} min {s} s",
+    "hours": "{h} h {m} min",
+    "scope": "Catálogo",
+    "scopeUser": "Catálogo propio de {name}",
+    "someone": "un usuario",
+    "removedUser": "Usuario eliminado",
+    "runLabel": "ejecución de indexación",
+    "error": "Error",
+    "queued": "En cola",
+    "attempt": "Intento",
+    "attemptValue": "n.º {n}, continuación de una ejecución interrumpida",
+    "reused": "Elementos reutilizados del intento anterior",
+    "kept": "Elementos conservados para la próxima ejecución",
+    "logTitle": "Registro ({n} líneas)",
+    "download": "Descargar registro",
+    "noLog": "Esta ejecución no tiene registro.",
+    "viewRuns": "Ver ejecuciones",
+    "status": {
+      "pending": "En cola",
+      "running": "En ejecución",
+      "completed": "Completada",
+      "failed": "Fallida",
+      "cancelled": "Detenida"
+    },
+    "trigger": {
+      "manual": "Reindexación",
+      "schedule": "Programación",
+      "created": "Conexión creada",
+      "edited": "Conexión editada",
+      "sign_in": "Inicio de sesión",
+      "unknown": "—"
     }
   },
   "slackChannels": {
