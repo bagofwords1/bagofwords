@@ -229,9 +229,30 @@ available through export, which re-runs.
   spinner; error → an error on that tile only. Custom code can read
   `vizById(id).status`. Copy goes through `locales/{en,es,he}.json` (RTL for
   `he`).
-- "Refresh" button: enqueues all charts with `force_refresh`.
+- "Refresh" button: asks for a refresh of all charts (rules in D7). While any
+  chart is updating it shows "Updating…" and is disabled; it is enabled again
+  when no job is open.
 
-### D7. What stays the same
+### D7. Repeated requests: reloads, Refresh clicks, filter changes
+
+The server enforces these rules; the page only mirrors them. A request never
+cancels a running query: on a slow source the time already spent would be
+lost, and the source may keep running the statement anyway.
+
+| What the viewer does | What happens |
+|---|---|
+| Reloads the page (once or 10 times) | No new query. `POST /d/{ref}/runs` enqueues only charts with no fresh result **and** no open job; open jobs are returned as they are (single flight, D1). Each reload costs one snapshot read and one stream. |
+| Opens the dashboard in several tabs | Same as reloading: the tabs share the same jobs. |
+| Clicks Refresh while charts are running | Running and queued jobs are returned as they are, no second job. A chart whose running job **started before** the data changed (`data_refreshed_at` moved after `started_at`) gets one follow-up job, flagged `rerun_after`, queued after the running one finishes. At most one follow-up per chart, however many clicks. |
+| Clicks Refresh 10 times after charts finished | The first click enqueues new jobs. Clicks within the **refresh cooldown** (new org setting `dashboard_refresh_cooldown_seconds`, default 60) of the last finished run return the existing results with `retry_after` and run nothing. |
+| Changes a filter quickly (A → B → C) | One job per value. A newer value for the same chart supersedes that viewer's **queued** jobs for older values (they never start). A **running** one finishes and is kept for when the value is picked again. The page shows only the latest value's result. |
+| Opens many dashboards or filter combinations at once | Per-viewer cap on open jobs across all dashboards (new org setting `max_open_dashboard_jobs_per_user`, default 50). Above it, new requests answer `429` with `retry_after`; the page shows "Too many updates in progress" on the affected tiles. |
+
+Unit tests in `test_dashboard_run_jobs.py` cover each row (D1's single-flight
+key plus these rules), including 10 concurrent `POST /runs` from two processes
+producing exactly one job per chart.
+
+### D8. What stays the same
 
 Authorization and data visibility: `run_identity`, `resolve_step_data`,
 company policies, BOW source access, identity binds. "Run as creator"
@@ -254,7 +275,7 @@ New files:
 
 | File | What it proves |
 |---|---|
-| `backend/tests/unit/test_dashboard_run_jobs.py` | claim is exclusive across two processes (pattern: `test_query_concurrency.py`); single flight; dependency order; `ConnectionBusyError` re-queues without counting a failure; expired lease is re-queued by the sweep; `max_attempts` ends in `failed`; superseded on new release |
+| `backend/tests/unit/test_dashboard_run_jobs.py` | claim is exclusive across two processes (pattern: `test_query_concurrency.py`); single flight (10 concurrent requests → one job per chart); Refresh while running → one follow-up at most; cooldown; filter changes supersede queued jobs; per-viewer open-job cap; dependency order; `ConnectionBusyError` re-queues without counting a failure; expired lease is re-queued by the sweep; `max_attempts` ends in `failed`; superseded on new release |
 | `backend/tests/e2e/test_dashboard_per_tile_runs.py` | `POST /d/{ref}/runs` returns in < 1 s for 12 slow tiles; each tile's result appears as its job finishes; a second viewer's results are separate; withheld rules unchanged (a viewer never receives the owner's rows on a per-user connection) |
 | `backend/tests/e2e/test_dashboard_refresh_keeps_viewer_results.py` | after a refresh, the viewer still gets their previous rows with `stale: true` and `as_of` |
 | `tools/agent/dashboard_tiles_seed.py` | seeds the 12-tile dashboard on the 1M-row Postgres source, shared with 25 viewers |
