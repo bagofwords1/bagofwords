@@ -6481,6 +6481,8 @@
     "csrfFlowLabel": "הפעלת CSRF Token Flow",
     "csrfFlowHint": "אחזור X-CSRF-Token לפני כל בקשת כתיבה ושליחתו יחד עם עוגיות הסשן.",
     "csrfFetchPath": "נתיב אחזור CSRF",
+    "verifySslLabel": "אימות SSL",
+    "verifySslHint": "בדיקת אישור ה-TLS של השרת. כבו רק עבור שרת באירוח עצמי שהאישור שלו הונפק על ידי רשות אישורים פנימית: פרטי ההתחברות יישלחו אז לשרת שזהותו לא נבדקה.",
     "policyLabel": "אישור",
     "policyAuto": "אוטומטי",
     "policyAllow": "לאפשר",

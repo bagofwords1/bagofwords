@@ -6481,6 +6481,8 @@
     "csrfFlowLabel": "Activar flujo de token CSRF",
     "csrfFlowHint": "Obtener un X-CSRF-Token antes de cada solicitud de escritura y enviarlo con las cookies de sesión.",
     "csrfFetchPath": "Ruta de obtención CSRF",
+    "verifySslLabel": "Verificar SSL",
+    "verifySslHint": "Comprueba el certificado TLS del servidor. Desactívalo solo para un servidor propio cuyo certificado proviene de una CA interna: los datos de inicio de sesión se enviarán entonces a un servidor cuya identidad no se comprueba.",
     "policyLabel": "Aprobación",
     "policyAuto": "Auto",
     "policyAllow": "Permitir",

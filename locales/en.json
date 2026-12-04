@@ -6568,6 +6568,8 @@
     "csrfFlowLabel": "Enable CSRF token flow",
     "csrfFlowHint": "Fetch an X-CSRF-Token before every write request and send it with the session cookies.",
     "csrfFetchPath": "CSRF fetch path",
+    "verifySslLabel": "Verify SSL",
+    "verifySslHint": "Check the server's TLS certificate. Turn off only for a self-hosted server whose certificate comes from an internal CA: sign-in details are then sent to a server whose identity isn't checked.",
     "policyLabel": "Approval",
     "policyAuto": "Auto",
     "policyAllow": "Allow",

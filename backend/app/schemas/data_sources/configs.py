@@ -5510,6 +5510,17 @@ class MCPConfig(BaseModel):
         ),
         json_schema_extra={"ui:type": "json"}
     )
+    verify_ssl: bool = Field(
+        default=True,
+        title="Verify SSL",
+        description=(
+            "Verify the server TLS certificate. Disable only for a self-hosted MCP server whose "
+            "certificate comes from an internal CA the backend host does not trust; with it off, "
+            "credentials and tokens go to a server whose identity is not checked. Also applies to "
+            "the connection's OAuth endpoints."
+        ),
+        json_schema_extra={"ui:type": "boolean"}
+    )
 
 
 class BrowserConfig(BaseModel):
@@ -5675,6 +5686,17 @@ class CustomAPIConfig(BaseModel):
             "systems often use the service's $metadata path."
         ),
         json_schema_extra={"ui:type": "string"}
+    )
+    verify_ssl: bool = Field(
+        default=True,
+        title="Verify SSL",
+        description=(
+            "Verify the server TLS certificate. Disable only for a self-hosted API whose "
+            "certificate comes from an internal CA the backend host does not trust; with it off, "
+            "credentials and tokens go to a server whose identity is not checked. Also applies to "
+            "the connection's OAuth endpoints."
+        ),
+        json_schema_extra={"ui:type": "boolean"}
     )
 
 

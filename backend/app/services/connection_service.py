@@ -1530,7 +1530,7 @@ class ConnectionService:
 
         server_url = (config or {}).get("server_url") or ""
         try:
-            meta = await discover_mcp_oauth(server_url)
+            meta = await discover_mcp_oauth(server_url, verify_ssl=(config or {}).get("verify_ssl", True))
         except Exception as e:
             return {
                 **result,
