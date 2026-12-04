@@ -90,7 +90,10 @@ def downgrade() -> None:
         with op.batch_alter_table("dashboard_run_jobs") as batch:
             batch.drop_column("prerun_id")
     if _has_column("artifacts", "prerun_visited_within_days"):
-        with op.batch_alter_table("artifacts") as batch:
-            batch.drop_column("prerun_visited_within_days")
+        # A native DROP COLUMN, not batch_alter_table: on SQLite batch mode
+        # rebuilds `artifacts`, and with foreign keys on, dropping the old
+        # table cascades into every child (artifact_host_applications, ...).
+        # Same as dashlist01's downgrade.
+        op.drop_column("artifacts", "prerun_visited_within_days")
     if _has_table("dashboard_visits"):
         op.drop_table("dashboard_visits")
