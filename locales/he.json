@@ -903,6 +903,10 @@
         "title": "{actor} שיתף/ה איתך דשבורד",
         "body": "{actor} שיתף/ה איתך את הדשבורד \"{report}\"."
       },
+      "share_scheduled_task": {
+        "title": "{actor} שיתף/ה איתך משימה מתוזמנת",
+        "body": "{actor} שיתף/ה איתך את המשימה המתוזמנת \"{task}\". הפעל/י אותה כדי שתרוץ עבורך."
+      },
       "agent_access": {
         "title": "נוספת אל {agent}",
         "body": "{actor} הוסיף/ה אותך אל {agent}. עכשיו אפשר לשוחח עם הסוכן ולחקור את הנתונים שלו.",
@@ -7380,7 +7384,11 @@
     "filterPaused": "מושהות",
     "pause": "השהיה",
     "resume": "חידוש",
-    "updateFailed": "עדכון המשימה נכשל"
+    "updateFailed": "עדכון המשימה נכשל",
+    "filterOn": "פועלות",
+    "filterOff": "כבויות",
+    "sourceMine": "שלי",
+    "sourceShared": "שותפו איתי"
   },
   "files": {
     "title": "קבצים",
@@ -8925,6 +8933,54 @@
     "scheduledTab": "מתוזמנים",
     "triggersTab": "טריגרים",
     "scheduledDescription": "משימות חוזרות שרצות לפי לוח זמנים."
+  },
+  "sharedTasks": {
+    "enrolledCount": "{n} הפעילו",
+    "runAt": "רצה בשעה",
+    "resetTime": "חזרה ל-{time}",
+    "openRuns": "הריצות שלך",
+    "turnOn": "הפעל עבורי",
+    "turnOff": "כבה עבורי",
+    "deleteConfirm": "למחוק את המשימה המשותפת? היא תפסיק לרוץ אצל כל מי שהפעיל אותה.",
+    "fieldAudience": "מי יכול להפעיל",
+    "audienceShared": "אנשים וקבוצות",
+    "peoplePlaceholder": "הוספת אנשים",
+    "groupsPlaceholder": "הוספת קבוצות",
+    "sharedBy": "שותף על ידי {name}",
+    "sharedByAdmin": "שותף על ידי מנהל",
+    "badge": "משותפת",
+    "blockOnce": "אי אפשר לשתף משימה חד-פעמית. הפוך/י אותה לחוזרת קודם.",
+    "blockTime": "משימה משותפת רצה בשעה קבועה ביום. שנה/י קודם את התזמון ליומי, ימי חול או ימים מסוימים.",
+    "audiencePrivate": "רק אני",
+    "sharedWithLabel": "משותפת עם",
+    "sharedWithNobody": "עדיין אף אחד",
+    "sharedNote": "כל אחד מפעיל אותה לעצמו והיא רצה בשמו; היא כבויה אצלו עד שיפעיל. היא ממשיכה לרוץ גם עבורך, וכל ריצה מקבלת דוח משלה.",
+    "stopSharingNote": "השמירה תפסיק את השיתוף: המשימה תכבה אצל כל השאר ותישאר משימה שלך.",
+    "recipientsDropped": "נמעני המייל הנוספים יוסרו: כל אחד מקבל רק את התוצאות שלו.",
+    "onForYou": "פועלת עבורך",
+    "invite": {
+      "line": "{actor} שיתף/ה איתך את {task}",
+      "anAdmin": "מנהל",
+      "notNow": "לא עכשיו",
+      "turnedOn": "{task} פועלת עבורך",
+      "more": "ועוד {n}"
+    },
+    "managedByOwner": "מנהל שיתף איתך את המשימה. רק הוא יכול לערוך אותה; את/ה יכול/ה להפעיל או לכבות.",
+    "savedNotShared": "המשימה נשמרה אבל לא שותפה: {reason}",
+    "updatedBadge": "עודכנה {time}",
+    "markSeen": "המנהל שינה אותה. לחצו לסימון כנצפתה",
+    "revisedTitle": "כותרת",
+    "revisedPrompt": "בקשה",
+    "revisedSchedule": "תזמון",
+    "revisedAgents": "סוכנים",
+    "duplicate": "שכפול כשלי",
+    "duplicateTitle": "שכפול כמשימה שלי",
+    "duplicateHelp": "תקבלו משימה רגילה משלכם שאפשר לערוך. היא מתחילה כבויה, משתמשת רק בסוכנים שיש לכם גישה אליהם, ולא משתנה כשהמנהל עורך את המשימה המשותפת.",
+    "duplicateName": "שם",
+    "duplicateStopShared": "לכבות את המשותפת כדי שלא תרוץ פעמיים",
+    "copyTitle": "{title} (העותק שלי)",
+    "duplicated": "שוכפלה. היא כבויה עד שתפעילו אותה",
+    "duplicateFailed": "לא ניתן לשכפל את המשימה"
   },
   "triggers": {
     "description": "Webhooks שמפעילים סשן חדש בכל אירוע — רץ בשמך, עם הסוכנים שלך.",

@@ -838,6 +838,10 @@
         "title": "{actor} ha condiviso una dashboard con te",
         "body": "{actor} ha condiviso la dashboard \"{report}\" con te."
       },
+      "share_scheduled_task": {
+        "title": "{actor} ha condiviso con te un'attività pianificata",
+        "body": "{actor} ha condiviso con te l'attività pianificata \"{task}\". Attivala per eseguirla per te."
+      },
       "agent_access": {
         "title": "Sei stato aggiunto a {agent}",
         "body": "{actor} ti ha aggiunto a {agent}. Ora puoi chattare con questo agente ed esplorare i suoi dati.",
@@ -5915,7 +5919,11 @@
     "filterPaused": "In pausa",
     "pause": "Metti in pausa",
     "resume": "Riprendi",
-    "updateFailed": "Impossibile aggiornare l'attività"
+    "updateFailed": "Impossibile aggiornare l'attività",
+    "filterOn": "Attive",
+    "filterOff": "Disattivate",
+    "sourceMine": "Mie",
+    "sourceShared": "Condivise con me"
   },
   "files": {
     "title": "File",
@@ -7378,6 +7386,54 @@
     "scheduledTab": "Pianificate",
     "triggersTab": "Trigger",
     "scheduledDescription": "Attività ricorrenti eseguite in base a una pianificazione."
+  },
+  "sharedTasks": {
+    "enrolledCount": "{n} l'hanno attivata",
+    "runAt": "Eseguita alle",
+    "resetTime": "Torna a {time}",
+    "openRuns": "Le tue esecuzioni",
+    "turnOn": "Attiva per me",
+    "turnOff": "Disattiva per me",
+    "deleteConfirm": "Eliminare questa attività condivisa? Smetterà di essere eseguita per chiunque l'abbia attivata.",
+    "fieldAudience": "Chi può attivarla",
+    "audienceShared": "Persone e gruppi",
+    "peoplePlaceholder": "Aggiungi persone",
+    "groupsPlaceholder": "Aggiungi gruppi",
+    "sharedBy": "Condivisa da {name}",
+    "sharedByAdmin": "Condivisa da un amministratore",
+    "badge": "Condivisa",
+    "blockOnce": "Un'attività una tantum non può essere condivisa. Rendila ricorrente prima.",
+    "blockTime": "Un'attività condivisa viene eseguita a un orario fisso. Cambia prima la pianificazione in giornaliera, giorni feriali o giorni specifici.",
+    "audiencePrivate": "Solo io",
+    "sharedWithLabel": "Condivisa con",
+    "sharedWithNobody": "Ancora nessuno",
+    "sharedNote": "Ognuno la attiva per sé e viene eseguita come lui; resta disattivata finché non lo fa. Continua a essere eseguita per te, e ogni esecuzione ha il suo report.",
+    "stopSharingNote": "Salvando si interrompe la condivisione: si disattiva per gli altri e resta una tua attività.",
+    "recipientsDropped": "I destinatari email aggiuntivi verranno rimossi: ognuno riceve solo i propri risultati.",
+    "onForYou": "Attiva per te",
+    "invite": {
+      "line": "{actor} ha condiviso {task} con te",
+      "anAdmin": "Un amministratore",
+      "notNow": "Non ora",
+      "turnedOn": "{task} è attiva per te",
+      "more": "+{n} altre"
+    },
+    "managedByOwner": "Condivisa con te da un amministratore. Solo lui può modificarla; tu puoi attivarla o disattivarla.",
+    "savedNotShared": "L'attività è stata salvata ma non condivisa: {reason}",
+    "updatedBadge": "Aggiornata {time}",
+    "markSeen": "Modificata dall'amministratore. Fai clic per segnarla come vista",
+    "revisedTitle": "titolo",
+    "revisedPrompt": "istruzione",
+    "revisedSchedule": "pianificazione",
+    "revisedAgents": "agenti",
+    "duplicate": "Duplica come mia",
+    "duplicateTitle": "Duplica come attività personale",
+    "duplicateHelp": "Ottieni un'attività normale tutta tua da modificare. Parte disattivata, usa solo gli agenti a cui hai accesso e non cambia quando l'amministratore modifica l'attività condivisa.",
+    "duplicateName": "Nome",
+    "duplicateStopShared": "Disattiva quella condivisa, così non viene eseguita due volte",
+    "copyTitle": "{title} (mia copia)",
+    "duplicated": "Duplicata. Resta disattivata finché non la attivi",
+    "duplicateFailed": "Impossibile duplicare l'attività"
   },
   "triggers": {
     "description": "Webhook che avviano una nuova sessione a ogni evento — eseguita a tuo nome, con i tuoi agenti.",

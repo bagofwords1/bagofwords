@@ -838,6 +838,10 @@
         "title": "{actor} compartilhou um painel com você",
         "body": "{actor} compartilhou o painel \"{report}\" com você."
       },
+      "share_scheduled_task": {
+        "title": "{actor} compartilhou uma tarefa agendada com você",
+        "body": "{actor} compartilhou a tarefa agendada \"{task}\" com você. Ative-a para que ela seja executada para você."
+      },
       "agent_access": {
         "title": "Você foi adicionado a {agent}",
         "body": "{actor} adicionou você a {agent}. Agora você pode conversar com este agente e explorar seus dados.",
@@ -5915,7 +5919,11 @@
     "filterPaused": "Pausadas",
     "pause": "Pausar",
     "resume": "Retomar",
-    "updateFailed": "Falha ao atualizar a tarefa"
+    "updateFailed": "Falha ao atualizar a tarefa",
+    "filterOn": "Ativadas",
+    "filterOff": "Desativadas",
+    "sourceMine": "Minhas",
+    "sourceShared": "Compartilhadas comigo"
   },
   "files": {
     "title": "Arquivos",
@@ -7378,6 +7386,54 @@
     "scheduledTab": "Agendadas",
     "triggersTab": "Gatilhos",
     "scheduledDescription": "Tarefas recorrentes que rodam conforme um agendamento."
+  },
+  "sharedTasks": {
+    "enrolledCount": "{n} ativaram",
+    "runAt": "Executa às",
+    "resetTime": "Voltar para {time}",
+    "openRuns": "Suas execuções",
+    "turnOn": "Ativar para mim",
+    "turnOff": "Desativar para mim",
+    "deleteConfirm": "Excluir esta tarefa compartilhada? Ela deixará de ser executada para todos que a ativaram.",
+    "fieldAudience": "Quem pode ativar",
+    "audienceShared": "Pessoas e grupos",
+    "peoplePlaceholder": "Adicionar pessoas",
+    "groupsPlaceholder": "Adicionar grupos",
+    "sharedBy": "Compartilhada por {name}",
+    "sharedByAdmin": "Compartilhada por um administrador",
+    "badge": "Compartilhada",
+    "blockOnce": "Uma tarefa única não pode ser compartilhada. Torne-a recorrente primeiro.",
+    "blockTime": "Uma tarefa compartilhada é executada em um horário fixo. Mude primeiro o agendamento para diário, dias úteis ou dias específicos.",
+    "audiencePrivate": "Só eu",
+    "sharedWithLabel": "Compartilhada com",
+    "sharedWithNobody": "Ninguém ainda",
+    "sharedNote": "Cada pessoa a ativa para si e ela é executada como essa pessoa; fica desativada até lá. Continua sendo executada para você, e cada execução tem o próprio relatório.",
+    "stopSharingNote": "Salvar interrompe o compartilhamento: ela é desativada para os demais e continua sendo sua tarefa.",
+    "recipientsDropped": "Os destinatários de e-mail extras serão removidos: cada pessoa recebe apenas os próprios resultados.",
+    "onForYou": "Ativada para você",
+    "invite": {
+      "line": "{actor} compartilhou {task} com você",
+      "anAdmin": "Um administrador",
+      "notNow": "Agora não",
+      "turnedOn": "{task} está ativada para você",
+      "more": "+{n} outras"
+    },
+    "managedByOwner": "Compartilhada com você por um administrador. Só ele pode editá-la; você pode ativá-la ou desativá-la.",
+    "savedNotShared": "A tarefa foi salva, mas não compartilhada: {reason}",
+    "updatedBadge": "Atualizada {time}",
+    "markSeen": "Alterada pelo administrador. Clique para marcar como vista",
+    "revisedTitle": "título",
+    "revisedPrompt": "instrução",
+    "revisedSchedule": "agendamento",
+    "revisedAgents": "agentes",
+    "duplicate": "Duplicar como minha",
+    "duplicateTitle": "Duplicar como tarefa própria",
+    "duplicateHelp": "Você recebe uma tarefa comum sua, que pode editar. Ela começa desativada, usa apenas os agentes aos quais você tem acesso e não muda quando o administrador edita a tarefa compartilhada.",
+    "duplicateName": "Nome",
+    "duplicateStopShared": "Desativar a compartilhada para não executar duas vezes",
+    "copyTitle": "{title} (minha cópia)",
+    "duplicated": "Duplicada. Fica desativada até você ativá-la",
+    "duplicateFailed": "Não foi possível duplicar a tarefa"
   },
   "triggers": {
     "description": "Webhooks que iniciam uma nova sessão a cada evento — executada como você, com seus agentes.",

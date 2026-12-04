@@ -99,7 +99,7 @@
                   :aria-pressed="trig.is_active"
                   :data-testid="`trigger-toggle-${trig.name}`"
                 >
-                  <span class="inline-block h-3 w-3 rounded-full bg-surface transition-transform" :class="trig.is_active ? 'translate-x-3.5' : 'translate-x-0.5'" />
+                  <span class="inline-block h-3 w-3 rounded-full bg-surface transition-transform" :class="trig.is_active ? 'translate-x-3.5 rtl:-translate-x-3.5' : 'translate-x-0.5 rtl:-translate-x-0.5'" />
                 </button>
               </UTooltip>
               <!-- Run count only: the history itself lives in the trigger's
@@ -308,7 +308,7 @@
                   :disabled="saving"
                   @click="toggleActiveInPlace"
                 >
-                  <span class="inline-block h-3 w-3 rounded-full bg-surface transition-transform" :class="form.is_active ? 'translate-x-3.5' : 'translate-x-0.5'" />
+                  <span class="inline-block h-3 w-3 rounded-full bg-surface transition-transform" :class="form.is_active ? 'translate-x-3.5 rtl:-translate-x-3.5' : 'translate-x-0.5 rtl:-translate-x-0.5'" />
                 </button>
               </dd>
             </div>
@@ -362,7 +362,7 @@
             :aria-pressed="form.is_active"
             @click="form.is_active = !form.is_active"
           >
-            <span class="inline-block h-3 w-3 rounded-full bg-surface transition-transform" :class="form.is_active ? 'translate-x-3.5' : 'translate-x-0.5'" />
+            <span class="inline-block h-3 w-3 rounded-full bg-surface transition-transform" :class="form.is_active ? 'translate-x-3.5 rtl:-translate-x-3.5' : 'translate-x-0.5 rtl:-translate-x-0.5'" />
           </button>
         </div>
         </div>

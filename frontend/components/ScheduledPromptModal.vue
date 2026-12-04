@@ -84,6 +84,13 @@
                             <span v-else class="text-ink-muted">{{ $t('scheduledPrompt.notifyNobody') }}</span>
                         </dd>
                     </div>
+                    <div v-if="sharedDef" class="flex items-start gap-2" data-testid="view-shared-with">
+                        <dt class="w-24 shrink-0 text-xs text-ink-muted">{{ $t('sharedTasks.sharedWithLabel') }}</dt>
+                        <dd class="text-xs text-gray-700 dark:text-gray-300">
+                            {{ sharedWithLabel }}
+                            <span class="block text-ink-muted">{{ $t('sharedTasks.enrolledCount', { n: sharedDef.enrolled_count || 0 }) }}</span>
+                        </dd>
+                    </div>
                     <div class="flex items-center gap-2">
                         <dt class="w-24 shrink-0 text-xs text-ink-muted">{{ $t('scheduledPrompt.active') }}</dt>
                         <dd>
@@ -96,11 +103,16 @@
                                 :class="isActive ? 'bg-blue-500' : 'bg-gray-300 dark:bg-gray-700'"
                                 :aria-pressed="isActive"
                             >
-                                <span class="inline-block h-3 w-3 rounded-full bg-surface transition-transform" :class="isActive ? 'translate-x-3.5' : 'translate-x-0.5'" />
+                                <span class="inline-block h-3 w-3 rounded-full bg-surface transition-transform" :class="isActive ? 'translate-x-3.5 rtl:-translate-x-3.5' : 'translate-x-0.5 rtl:-translate-x-0.5'" />
                             </button>
                         </dd>
                     </div>
                 </dl>
+                <!-- Someone else's shared task: only its owner edits it -->
+                <p v-if="isForeignCopy" class="mt-3 flex items-center gap-1.5 text-2xs text-ink-muted" data-testid="view-foreign-copy">
+                    <Icon name="heroicons:user-group" class="w-3.5 h-3.5" />
+                    {{ $t('sharedTasks.managedByOwner') }}
+                </p>
             </template>
 
             <!-- ── Edit form ─────────────────────────────────────────────── -->
@@ -220,8 +232,9 @@
                 </div>
             </div>
 
-            <!-- Output routing: run in this report vs a fresh report per run -->
-            <div class="mt-3">
+            <!-- Output routing: run in this report vs a fresh report per run.
+                 A shared task always gets a fresh report per run. -->
+            <div v-if="!isShared" class="mt-3">
                 <div class="text-xs text-gray-500 dark:text-gray-400 mb-1.5">{{ $t('scheduledPrompt.outputLabel') }}</div>
                 <div class="flex gap-0.5 p-0.5 bg-gray-100 dark:bg-gray-800 rounded w-fit" data-testid="output-routing">
                     <button
@@ -260,12 +273,54 @@
                     class="relative inline-flex h-4 w-7 items-center rounded-full transition-colors disabled:opacity-50"
                     :class="isActive ? 'bg-blue-500' : 'bg-gray-300'"
                 >
-                    <span class="inline-block h-3 w-3 rounded-full bg-surface transition-transform" :class="isActive ? 'translate-x-3.5' : 'translate-x-0.5'" />
+                    <span class="inline-block h-3 w-3 rounded-full bg-surface transition-transform" :class="isActive ? 'translate-x-3.5 rtl:-translate-x-3.5' : 'translate-x-0.5 rtl:-translate-x-0.5'" />
                 </button>
             </div>
 
-            <!-- Notification subscribers -->
-            <div v-if="smtpEnabled" class="border-t border-gray-100 dark:border-gray-800 pt-3 mt-3">
+            <!-- Sharing (admins): who else can turn this task on for themselves -->
+            <div v-if="isAdmin && ownsTask" class="border-t border-gray-100 dark:border-gray-800 pt-3 mt-3" data-testid="task-sharing">
+                <div class="text-xs text-gray-500 dark:text-gray-400 mb-1.5">{{ $t('sharedTasks.fieldAudience') }}</div>
+                <div class="flex gap-0.5 p-0.5 bg-gray-100 dark:bg-gray-800 rounded w-fit">
+                    <button
+                        v-for="opt in shareModes"
+                        :key="opt.value"
+                        type="button"
+                        class="inline-flex items-center gap-1 px-2 py-0.5 text-2xs rounded transition-colors"
+                        :class="shareMode === opt.value ? 'bg-white dark:bg-gray-900 text-gray-900 dark:text-white shadow-sm font-medium' : 'text-ink-muted hover:text-ink-2'"
+                        :data-testid="`share-mode-${opt.value}`"
+                        @click="shareMode = opt.value"
+                    >
+                        <Icon :name="opt.icon" class="w-3 h-3" />
+                        {{ opt.label }}
+                    </button>
+                </div>
+                <div v-if="shareMode === 'shared'" class="mt-2 space-y-2">
+                    <USelectMenu v-model="shareUserIds" :options="memberOptions" multiple searchable
+                                 value-attribute="id" option-attribute="label" size="sm"
+                                 :placeholder="$t('sharedTasks.peoplePlaceholder')" data-testid="share-people">
+                        <template #label>
+                            <span class="truncate text-xs">{{ shareUserIds.length ? labelsFor(shareUserIds, memberOptions) : $t('sharedTasks.peoplePlaceholder') }}</span>
+                        </template>
+                    </USelectMenu>
+                    <USelectMenu v-if="groupOptions.length" v-model="shareGroupIds" :options="groupOptions" multiple searchable
+                                 value-attribute="id" option-attribute="label" size="sm"
+                                 :placeholder="$t('sharedTasks.groupsPlaceholder')">
+                        <template #label>
+                            <span class="truncate text-xs">{{ shareGroupIds.length ? labelsFor(shareGroupIds, groupOptions) : $t('sharedTasks.groupsPlaceholder') }}</span>
+                        </template>
+                    </USelectMenu>
+                </div>
+                <p v-if="isShared" class="mt-1.5 text-2xs text-ink-muted">{{ $t('sharedTasks.sharedNote') }}</p>
+                <p v-else-if="wasShared" class="mt-1.5 text-2xs text-amber-600">{{ $t('sharedTasks.stopSharingNote') }}</p>
+                <div v-if="shareBlocker" class="mt-2 flex items-start gap-1.5 rounded border border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/40 px-2 py-1.5 text-2xs text-amber-800 dark:text-amber-200" data-testid="share-blocker">
+                    <Icon name="heroicons:exclamation-triangle" class="w-3.5 h-3.5 shrink-0" />
+                    <span>{{ shareBlocker }}</span>
+                </div>
+                <p v-else-if="droppedRecipients" class="mt-1.5 text-2xs text-amber-600">{{ $t('sharedTasks.recipientsDropped') }}</p>
+            </div>
+
+            <!-- Notification subscribers (a shared task sends each person their own results) -->
+            <div v-if="smtpEnabled && !isShared" class="border-t border-gray-100 dark:border-gray-800 pt-3 mt-3">
                 <label class="flex items-start gap-2 cursor-pointer select-none">
                     <UCheckbox v-model="sendSummaryEmail" @change="userTouchedEmailToggle = true" class="mt-0.5" />
                     <span class="flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-400">
@@ -379,7 +434,7 @@
             <template #footer>
                 <div class="flex items-center justify-between gap-2">
                     <UButton
-                        v-if="isEditing"
+                        v-if="isEditing && !isForeignCopy"
                         color="red"
                         variant="ghost"
                         size="xs"
@@ -396,13 +451,13 @@
                             size="xs"
                             icon="i-heroicons-play"
                             :loading="isRunning"
-                            :disabled="isSaving"
+                            :disabled="isSaving || !!shareBlocker"
                             @click="runNow"
                         >{{ $t('scheduledPrompt.runNow') }}</UButton>
-                        <UButton v-if="viewMode" color="blue" size="xs" icon="i-heroicons-pencil-square" data-testid="view-edit" @click="viewMode = false">
+                        <UButton v-if="viewMode && !isForeignCopy" color="blue" size="xs" icon="i-heroicons-pencil-square" data-testid="view-edit" @click="viewMode = false">
                             {{ $t('scheduledPrompt.edit') }}
                         </UButton>
-                        <UButton v-else color="blue" size="xs" :loading="isSaving" :disabled="isRunning" @click="saveFromCurrentState">{{ isEditing ? $t('scheduledPrompt.update') : $t('scheduledPrompt.scheduleAction') }}</UButton>
+                        <UButton v-else-if="!viewMode" color="blue" size="xs" :loading="isSaving" :disabled="isRunning || !!shareBlocker" data-testid="scheduled-save" @click="saveFromCurrentState">{{ isEditing ? $t('scheduledPrompt.update') : $t('scheduledPrompt.scheduleAction') }}</UButton>
                     </div>
                 </div>
             </template>
@@ -427,6 +482,9 @@ const props = defineProps<{
     initialDataSources?: any[]
     draftContent?: string
     draftModel?: string
+    // The shared task this task is my copy of, when I manage it (an admin's
+    // own shared task). Saving then edits the shared task.
+    sharedTask?: any
 }>()
 
 const emit = defineEmits(['saved', 'deleted'])
@@ -771,11 +829,15 @@ async function runNow() {
     isRunning.value = true
     try {
         // One-time + Run now = this run only: record it as run now and leave
-        // nothing scheduled behind it.
-        const response = await persistScheduledPrompt(prompt, scheduleType.value === 'once'
-            ? { run_once_at: new Date().toISOString(), is_active: false }
-            : {})
-        const saved = response.data.value as any
+        // nothing scheduled behind it. A shared task saves through the shared
+        // task and runs my copy of it.
+        const saved = isForeignCopy.value
+            ? { id: props.scheduledPrompt.id }
+            : (isShared.value || wasShared.value)
+            ? { id: await saveShared(prompt) }
+            : (await persistScheduledPrompt(prompt, scheduleType.value === 'once'
+                ? { run_once_at: new Date().toISOString(), is_active: false }
+                : {})).data.value as any
         if (!saved?.id) {
             toast.add({ title: t('scheduledPrompt.toastError'), color: 'red', description: t('scheduledPrompt.toastSaveFailed') })
             return
@@ -816,6 +878,8 @@ function computeScheduleFields(): { cron_schedule?: string; run_once_at?: string
 }
 
 function buildNotificationSubscribers(): Subscriber[] | null {
+    // About to be shared: each person gets their own results, nobody else's.
+    if (isShared.value) return null
     if (!smtpEnabled.value || !sendSummaryEmail.value) return null
     if (subscribers.value.length > 0) return subscribers.value
     // Checkbox on but no explicit recipients: default to the current user.
@@ -852,11 +916,11 @@ function taskAgentsField(): { data_source_ids?: string[] } {
 
 // Persist the current form state (create or update) and return the raw fetch
 // response. Side-effect free so both the Save button and Run now can reuse it.
-async function persistScheduledPrompt(
+function persistBody(
     prompt: { content: string; mentions?: any[]; mode?: string; model_id?: string; reasoning_effort?: string | null },
     overrides: { run_once_at?: string; is_active?: boolean } = {},
 ) {
-    const body: any = {
+    return {
         prompt,
         // Always a string: empty clears the title (falls back to report title).
         title: taskTitle.value.trim(),
@@ -870,6 +934,13 @@ async function persistScheduledPrompt(
         agent_folder_ids: taskFolderIds(),
         ...overrides,
     }
+}
+
+async function persistScheduledPrompt(
+    prompt: { content: string; mentions?: any[]; mode?: string; model_id?: string; reasoning_effort?: string | null },
+    overrides: { run_once_at?: string; is_active?: boolean } = {},
+) {
+    const body: any = persistBody(prompt, overrides)
 
     if (isEditing.value) {
         return await useMyFetch(`/api/reports/${props.reportId}/scheduled-prompts/${props.scheduledPrompt.id}`, {
@@ -884,6 +955,20 @@ async function persistScheduledPrompt(
 }
 
 async function saveScheduledPrompt(prompt: { content: string; mentions?: any[]; mode?: string; model_id?: string; reasoning_effort?: string | null }) {
+    if (isShared.value || wasShared.value) {
+        isSaving.value = true
+        try {
+            await saveShared(prompt)
+            toast.add({ title: isEditing.value ? t('scheduledPrompt.toastUpdated') : t('scheduledPrompt.toastScheduled'), color: 'green' })
+            isOpen.value = false
+            emit('saved')
+        } catch (e: any) {
+            toast.add({ title: t('scheduledPrompt.toastError'), color: 'red', description: e?.message || t('scheduledPrompt.toastSaveFailed') })
+        } finally {
+            isSaving.value = false
+        }
+        return
+    }
     isSaving.value = true
     try {
         const response = await persistScheduledPrompt(prompt)
@@ -907,12 +992,15 @@ async function saveScheduledPrompt(prompt: { content: string; mentions?: any[]; 
 
 async function deleteScheduledPrompt() {
     if (!isEditing.value || isDeleting.value) return
-    if (!confirm(t('scheduledPrompt.deleteConfirm'))) return
+    if (!confirm(wasShared.value ? t('sharedTasks.deleteConfirm') : t('scheduledPrompt.deleteConfirm'))) return
     isDeleting.value = true
     try {
-        const response = await useMyFetch(`/api/reports/${props.reportId}/scheduled-prompts/${props.scheduledPrompt.id}`, {
-            method: 'DELETE',
-        })
+        const response = wasShared.value
+            // Stops it for everyone and removes my copy too.
+            ? await useMyFetch(`/shared-scheduled-tasks/${sharedDef.value.id}`, { method: 'DELETE' })
+            : await useMyFetch(`/api/reports/${props.reportId}/scheduled-prompts/${props.scheduledPrompt.id}`, {
+                method: 'DELETE',
+            })
         if ((response as any).error?.value) throw new Error('Delete failed')
         toast.add({ title: t('scheduledPrompt.toastDeleted'), color: 'green' })
         isOpen.value = false
@@ -1028,4 +1116,185 @@ const onBlur = () => {
         }
     }, 200)
 }
+
+// ---- Sharing (admins) ----
+// "Only me" is an ordinary task. Sharing it makes it a shared task: everyone it
+// is shared with can turn it on for themselves and it runs as each of them;
+// this task stays mine and keeps running for me. Switching back to "Only me"
+// stops the sharing and leaves it an ordinary task of mine.
+
+const permissions = usePermissions()
+const isAdmin = computed(() => permissions.value.includes('full_admin_access'))
+type ShareMode = 'private' | 'shared' | 'internal'
+const shareModeFor = (d: any): ShareMode => (d ? (d.visibility === 'internal' ? 'internal' : 'shared') : 'private')
+// The shared task behind this copy: passed in by the Scheduled tab, or looked
+// up here when the window is opened elsewhere (e.g. from the report page).
+const fetchedShared = ref<any | null>(null)
+const sharedDef = computed<any | null>(() => props.sharedTask || fetchedShared.value)
+const isCopy = computed(() => !!props.scheduledPrompt?.template_id)
+// A copy of someone else's shared task: on/off and run now only.
+const isForeignCopy = computed(() => isCopy.value && !sharedDef.value)
+const shareMode = ref<ShareMode>(shareModeFor(props.sharedTask))
+const shareUserIds = ref<string[]>([...(props.sharedTask?.user_ids || [])])
+const shareGroupIds = ref<string[]>([...(props.sharedTask?.group_ids || [])])
+// Saved as shared already (this task is my copy of a shared task I manage).
+const wasShared = computed(() => !!sharedDef.value && isCopy.value)
+// Only my own task can be shared: an admin editing someone else's task (from
+// that person's report) gets no sharing section, as the server refuses it.
+const ownsTask = computed(() => !isEditing.value || wasShared.value
+    || String(props.scheduledPrompt?.user_id || '') === String((currentUser.value as any)?.id || ''))
+const isShared = computed(() => isAdmin.value && ownsTask.value && !isForeignCopy.value && shareMode.value !== 'private')
+
+async function resolveSharedDef() {
+    fetchedShared.value = null
+    const tid = props.scheduledPrompt?.template_id
+    if (!tid || props.sharedTask || !isAdmin.value) return
+    try {
+        const res = await useMyFetch('/shared-scheduled-tasks', { query: { view: 'mine' } })
+        fetchedShared.value = (((res.data.value as any)?.tasks) || []).find((x: any) => x.id === tid) || null
+        hydrateSharing()
+    } catch { /* stays a foreign copy: read-only */ }
+}
+
+const shareModes = computed(() => [
+    { value: 'private' as const, label: t('sharedTasks.audiencePrivate'), icon: 'heroicons:lock-closed' },
+    { value: 'shared' as const, label: t('sharedTasks.audienceShared'), icon: 'heroicons:user-group' },
+    { value: 'internal' as const, label: t('share.visibilityInternal'), icon: 'heroicons:building-office' },
+])
+const memberOptions = computed(() => members.value
+    .filter((m) => m.id !== String((currentUser.value as any)?.id || ''))
+    .map((m) => ({ id: m.id, label: m.name ? `${m.name} (${m.email})` : m.email })))
+const groupOptions = ref<{ id: string; label: string }[]>([])
+function labelsFor(ids: string[], options: { id: string; label: string }[]) {
+    return ids.map((id) => options.find((o) => o.id === id)?.label || id).join(', ')
+}
+const sharedWithLabel = computed(() => {
+    const d = sharedDef.value
+    if (!d) return ''
+    if (d.visibility === 'internal') return t('share.visibilityInternal')
+    const names = [
+        ...(d.user_ids || []).map((id: string) => getMemberName(id)),
+        ...(d.group_ids || []).map((id: string) => groupOptions.value.find((g) => g.id === id)?.label || id),
+    ]
+    return names.join(', ') || t('sharedTasks.sharedWithNobody')
+})
+
+// The schedule this save would store, as a cron (null for one-time).
+function effectiveCron(): string | null {
+    if (scheduleType.value === 'once') return null
+    if (isEditing.value && !scheduleDirty.value) return props.scheduledPrompt?.cron_schedule || null
+    return computeScheduleFields().cron_schedule || null
+}
+
+// What stops this task from being shared as it is (the server refuses it too).
+const shareBlocker = computed<string | null>(() => {
+    if (!isShared.value) return null
+    if (scheduleType.value === 'once' || (isEditing.value && !scheduleDirty.value && props.scheduledPrompt?.run_once_at)) {
+        return t('sharedTasks.blockOnce')
+    }
+    const parts = String(effectiveCron() || '').trim().split(/\s+/)
+    const fixed = parts.length === 5 && /^\d{1,2}$/.test(parts[0]) && /^\d{1,2}$/.test(parts[1])
+    return fixed ? null : t('sharedTasks.blockTime')
+})
+// Email recipients other than me are removed when the task is shared.
+const droppedRecipients = computed(() => {
+    if (!isShared.value || wasShared.value) return false
+    const me = String((currentUser.value as any)?.id || '')
+    return subscribers.value.some((x: any) => !(x.type === 'user' && String(x.id) === me))
+})
+
+function sharedBody(prompt: any, cron: string | null) {
+    const folders = taskFolderIds()
+    return {
+        title: taskTitle.value.trim() || String(prompt.content || '').slice(0, 120) || t('scheduled.untitledTask'),
+        prompt,
+        ...(cron ? { cron_schedule: cron } : {}),
+        data_source_ids: selectedAgentIds(),
+        ...(folders !== undefined ? { agent_folder_ids: folders } : {}),
+        visibility: shareMode.value === 'internal' ? 'internal' : 'shared',
+        user_ids: shareMode.value === 'shared' ? shareUserIds.value : [],
+        group_ids: shareMode.value === 'shared' ? shareGroupIds.value : [],
+    }
+}
+
+function fetchError(res: any): Error | null {
+    const err = res?.error?.value
+    if (!err) return null
+    const detail = err?.data?.detail
+    return new Error(typeof detail === 'string' ? detail : t('scheduledPrompt.toastSaveFailed'))
+}
+
+// Save through the shared task. Returns the id of my copy (the task to run).
+async function saveShared(prompt: any): Promise<string> {
+    const tid = sharedDef.value?.id
+    // Shared → only me: one call stops sharing and saves the edits, or does
+    // neither if the edits are refused.
+    if (wasShared.value && !isShared.value) {
+        const res = await useMyFetch(`/shared-scheduled-tasks/${tid}/stop-sharing`, { method: 'POST', body: persistBody(prompt) })
+        const e = fetchError(res); if (e) throw e
+        return props.scheduledPrompt.id
+    }
+    // Already shared: edit the shared task; my on/off goes through my copy.
+    if (wasShared.value) {
+        const dirty = !isEditing.value || scheduleDirty.value
+        const res = await useMyFetch(`/shared-scheduled-tasks/${tid}`, { method: 'PUT', body: sharedBody(prompt, dirty ? effectiveCron() : null) })
+        const e1 = fetchError(res); if (e1) throw e1
+        if (isActive.value !== props.scheduledPrompt?.is_active) {
+            const en = await useMyFetch(`/shared-scheduled-tasks/${tid}/enrollment`, { method: 'PUT', body: { is_active: isActive.value } })
+            const e2 = fetchError(en); if (e2) throw e2
+        }
+        return props.scheduledPrompt.id
+    }
+    // Ordinary → shared, existing task: one call shares it with the window's
+    // edits (title, prompt, schedule, agents); nothing changes if refused.
+    if (isEditing.value) {
+        const id = props.scheduledPrompt.id
+        const res = await useMyFetch(`/shared-scheduled-tasks/from-task/${id}`, { method: 'POST', body: sharedBody(prompt, effectiveCron()) })
+        const e1 = fetchError(res); if (e1) throw e1
+        if (isActive.value !== props.scheduledPrompt?.is_active) {
+            const tidNew = (res.data.value as any)?.id
+            const en = await useMyFetch(`/shared-scheduled-tasks/${tidNew}/enrollment`, { method: 'PUT', body: { is_active: isActive.value } })
+            const e2 = fetchError(en); if (e2) throw e2
+        }
+        return id
+    }
+    // A brand-new task created shared: create it, then share it. If sharing
+    // fails, the task exists unshared and the message says so.
+    const res = await persistScheduledPrompt(prompt)
+    const e1 = fetchError(res); if (e1) throw e1
+    const saved = res.data.value as any
+    const shared = await useMyFetch(`/shared-scheduled-tasks/from-task/${saved.id}`, {
+        method: 'POST', body: sharedBody(prompt, saved.cron_schedule),
+    })
+    const e2 = fetchError(shared)
+    if (e2) throw new Error(t('sharedTasks.savedNotShared', { reason: e2.message }))
+    return saved.id
+}
+
+function hydrateSharing() {
+    shareMode.value = shareModeFor(sharedDef.value)
+    shareUserIds.value = [...(sharedDef.value?.user_ids || [])]
+    shareGroupIds.value = [...(sharedDef.value?.group_ids || [])]
+}
+watch(() => [props.scheduledPrompt, props.sharedTask], () => { hydrateSharing(); resolveSharedDef() })
+watch(isOpen, (open) => { if (open) { hydrateSharing(); resolveSharedDef(); markSharedSeen() } })
+
+// Opening my copy of a shared task means I have seen it as it is now: clears
+// the "Updated" badge in the Scheduled list. Best effort, nothing to show.
+async function markSharedSeen() {
+    const tid = props.scheduledPrompt?.template_id
+    if (!tid) return
+    try {
+        await useMyFetch(`/shared-scheduled-tasks/${tid}/enrollment`, { method: 'PUT', body: { seen: true } })
+    } catch { /* the badge just stays */ }
+}
+
+async function fetchGroups() {
+    if (!isAdmin.value) return
+    try {
+        const res = await useMyFetch('/organization/groups')
+        groupOptions.value = ((res.data.value as any[]) || []).map((g: any) => ({ id: g.id, label: g.name || '' }))
+    } catch {}
+}
+fetchGroups()
 </script>

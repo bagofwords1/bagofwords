@@ -45,8 +45,14 @@ const tabs = [
   { key: 'scheduled', label: 'automations.scheduledTab', icon: 'heroicons-clock' },
   { key: 'triggers', label: 'automations.triggersTab', icon: 'heroicons-bolt' },
 ]
+const TAB_KEYS = tabs.map((tab) => tab.key)
+const tabFromQuery = (tab: unknown) => (TAB_KEYS.includes(tab as string) ? (tab as string) : 'scheduled')
 
-const activeTab = ref<string>((route.query.tab as string) === 'triggers' ? 'triggers' : 'scheduled')
+// Shared tasks live in the Scheduled list now; an old ?tab=shared link
+// (e.g. a share notification) opens it filtered to them.
+if (route.query.tab === 'shared') router.replace({ query: { ...route.query, tab: 'scheduled', filter: 'shared' } })
+
+const activeTab = ref<string>(tabFromQuery(route.query.tab))
 
 function setTab(key: string) {
   activeTab.value = key
@@ -54,6 +60,6 @@ function setTab(key: string) {
 }
 
 watch(() => route.query.tab, (tab) => {
-  if (tab === 'triggers' || tab === 'scheduled') activeTab.value = tab as string
+  if (TAB_KEYS.includes(tab as string)) activeTab.value = tabFromQuery(tab)
 })
 </script>

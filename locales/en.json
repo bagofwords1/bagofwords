@@ -935,6 +935,10 @@
         "title": "{actor} shared a dashboard with you",
         "body": "{actor} shared the dashboard \"{report}\" with you."
       },
+      "share_scheduled_task": {
+        "title": "{actor} shared a scheduled task with you",
+        "body": "{actor} shared the scheduled task \"{task}\" with you. Turn it on to have it run for you."
+      },
       "agent_access": {
         "title": "You were added to {agent}",
         "body": "{actor} added you to {agent}. You can now chat with this agent and explore its data.",
@@ -7455,7 +7459,11 @@
     "filterPaused": "Paused",
     "pause": "Pause",
     "resume": "Resume",
-    "updateFailed": "Failed to update task"
+    "updateFailed": "Failed to update task",
+    "filterOn": "On",
+    "filterOff": "Off",
+    "sourceMine": "Mine",
+    "sourceShared": "Shared with me"
   },
   "files": {
     "title": "Files",
@@ -8979,6 +8987,54 @@
     "scheduledTab": "Scheduled",
     "triggersTab": "Triggers",
     "scheduledDescription": "Recurring tasks that run on a schedule."
+  },
+  "sharedTasks": {
+    "enrolledCount": "{n} turned on",
+    "runAt": "Runs at",
+    "resetTime": "Back to {time}",
+    "openRuns": "Your runs",
+    "turnOn": "Turn on for me",
+    "turnOff": "Turn off for me",
+    "deleteConfirm": "Delete this shared task? It stops running for everyone who turned it on.",
+    "fieldAudience": "Who can turn it on",
+    "audienceShared": "People and groups",
+    "peoplePlaceholder": "Add people",
+    "groupsPlaceholder": "Add groups",
+    "sharedBy": "Shared by {name}",
+    "sharedByAdmin": "Shared by an admin",
+    "badge": "Shared",
+    "blockOnce": "A one-time task can't be shared. Make it recurring first.",
+    "blockTime": "A shared task runs at a fixed time of day. Change its schedule to daily, weekdays or set days first.",
+    "audiencePrivate": "Only me",
+    "sharedWithLabel": "Shared with",
+    "sharedWithNobody": "Nobody yet",
+    "sharedNote": "Each person turns it on for themselves and it runs as them; it's off for them until they do. It keeps running for you, and every run gets its own report.",
+    "stopSharingNote": "Saving stops sharing: it turns off for everyone else and stays your own task.",
+    "recipientsDropped": "Extra email recipients will be removed: each person gets only their own results.",
+    "onForYou": "On for you",
+    "invite": {
+      "line": "{actor} shared {task} with you",
+      "anAdmin": "An admin",
+      "notNow": "Not now",
+      "turnedOn": "{task} is on for you",
+      "more": "+{n} more"
+    },
+    "managedByOwner": "Shared with you by an admin. Only they can edit it; you can turn it on or off.",
+    "savedNotShared": "The task was saved but not shared: {reason}",
+    "updatedBadge": "Updated {time}",
+    "markSeen": "Changed by the admin. Click to mark as seen",
+    "revisedTitle": "title",
+    "revisedPrompt": "prompt",
+    "revisedSchedule": "schedule",
+    "revisedAgents": "agents",
+    "duplicate": "Duplicate as mine",
+    "duplicateTitle": "Duplicate as my own task",
+    "duplicateHelp": "You get an ordinary task of your own that you can edit. It starts off, uses only the agents you can access, and is not changed when the admin edits the shared task.",
+    "duplicateName": "Name",
+    "duplicateStopShared": "Turn off the shared one, so it doesn't run twice",
+    "copyTitle": "{title} (my copy)",
+    "duplicated": "Duplicated. It's off until you turn it on",
+    "duplicateFailed": "Couldn't duplicate the task"
   },
   "triggers": {
     "description": "Webhooks that spawn a new session on each event — runs as you, with your agents.",

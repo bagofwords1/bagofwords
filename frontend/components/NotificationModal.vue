@@ -171,6 +171,25 @@
                 </div>
               </div>
 
+              <!-- A scheduled task shared with me: turn it on right here -->
+              <div v-if="isSharedTask(n) && sharedState[n.subject.task_id] !== undefined" class="mt-1.5">
+                <button
+                  v-if="sharedState[n.subject.task_id] === 'off'"
+                  type="button"
+                  class="inline-flex items-center gap-1 px-1.5 py-0.5 -ms-1.5 rounded text-2xs font-medium text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/40 disabled:opacity-50"
+                  :disabled="turningOn === n.subject.task_id"
+                  data-testid="notification-turn-on"
+                  @click.stop="turnOnShared(n)"
+                >
+                  <UIcon name="i-heroicons-play-circle" class="w-3.5 h-3.5" />
+                  {{ $t('sharedTasks.turnOn') }}
+                </button>
+                <span v-else class="inline-flex items-center gap-1 text-2xs text-green-700 dark:text-green-400" data-testid="notification-turned-on">
+                  <UIcon name="i-heroicons-check" class="w-3 h-3" />
+                  {{ $t('sharedTasks.onForYou') }}
+                </span>
+              </div>
+
               <!-- Details (review rows) -->
               <div v-if="expandedId === n.id" class="mt-2.5 flex flex-col gap-2.5 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-3" data-testid="notification-detail">
                 <div v-if="n.subject?.connection?.name" class="flex items-center gap-1 text-2xs text-gray-500 dark:text-gray-400">
@@ -328,12 +347,53 @@ function go(n: BowNotification, to: string) {
   router.push(to)
 }
 
+// ── Shared scheduled tasks: a Turn on button on the share notification ──
+// 'off' = shared with me and not on; 'on' = running for me; missing = no
+// longer shared with me (no button).
+const sharedState = ref<Record<string, 'on' | 'off'>>({})
+const { load: reloadInvites } = useSharedTaskInvites()
+const turningOn = ref<string | null>(null)
+const isSharedTask = (n: BowNotification) => n.type === 'share_scheduled_task' && !!n.subject?.task_id
+
+async function loadSharedState() {
+  if (!items.value.some(isSharedTask)) return
+  try {
+    const res = await useMyFetch('/shared-scheduled-tasks', { query: { view: 'shared_with_me' } })
+    const next: Record<string, 'on' | 'off'> = {}
+    for (const task of (((res.data.value as any)?.tasks) || [])) next[task.id] = task.enrollment?.is_active ? 'on' : 'off'
+    sharedState.value = next
+  } catch { /* the button just stays hidden */ }
+}
+
+async function turnOnShared(n: BowNotification) {
+  const id = String(n.subject?.task_id)
+  turningOn.value = id
+  try {
+    const res = await useMyFetch(`/shared-scheduled-tasks/${id}/enrollment`, { method: 'PUT', body: { is_active: true } })
+    const err = (res as any).error?.value
+    if (err) {
+      const status = err?.statusCode ?? err?.status
+      if (status === 404 || status === 403) throw new Error('gone')
+      return  // may pass: leave the button to try again
+    }
+    sharedState.value = { ...sharedState.value, [id]: 'on' }
+    if (!n.read) markRead(n.id, true)
+    reloadInvites()
+  } catch {
+    const { [id]: _gone, ...rest } = sharedState.value
+    sharedState.value = rest
+  } finally {
+    turningOn.value = null
+  }
+}
+
 // Refetch the list each time the modal opens (badge count stays live via polling).
-watch(isOpen, (open) => {
+watch(isOpen, async (open) => {
   if (open) {
     filter.value = readStoredFilter()
     expandedId.value = null
-    fetchItems()
+    await fetchItems()
+    loadSharedState()
   }
 })
 </script>

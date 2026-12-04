@@ -838,6 +838,10 @@
         "title": "شارك {actor} لوحة تحكم معك",
         "body": "شارك {actor} لوحة التحكم \"{report}\" معك."
       },
+      "share_scheduled_task": {
+        "title": "شارك {actor} مهمة مجدولة معك",
+        "body": "شارك {actor} المهمة المجدولة \"{task}\" معك. فعّلها لتعمل من أجلك."
+      },
       "agent_access": {
         "title": "تمت إضافتك إلى {agent}",
         "body": "أضافك {actor} إلى {agent}. يمكنك الآن التحدث مع هذا الوكيل واستكشاف بياناته.",
@@ -5915,7 +5919,11 @@
     "filterPaused": "متوقفة مؤقتًا",
     "pause": "إيقاف مؤقت",
     "resume": "استئناف",
-    "updateFailed": "فشل تحديث المهمة"
+    "updateFailed": "فشل تحديث المهمة",
+    "filterOn": "مفعّلة",
+    "filterOff": "متوقفة",
+    "sourceMine": "مهامي",
+    "sourceShared": "مشتركة معي"
   },
   "files": {
     "title": "الملفات",
@@ -7378,6 +7386,54 @@
     "scheduledTab": "المجدولة",
     "triggersTab": "المشغّلات",
     "scheduledDescription": "مهام متكررة تعمل وفق جدول زمني."
+  },
+  "sharedTasks": {
+    "enrolledCount": "فعّلها {n}",
+    "runAt": "تعمل في",
+    "resetTime": "العودة إلى {time}",
+    "openRuns": "تشغيلاتك",
+    "turnOn": "تفعيل لي",
+    "turnOff": "إيقاف لي",
+    "deleteConfirm": "حذف هذه المهمة المشتركة؟ ستتوقف عن العمل لكل من فعّلها.",
+    "fieldAudience": "من يمكنه تفعيلها",
+    "audienceShared": "أشخاص ومجموعات",
+    "peoplePlaceholder": "إضافة أشخاص",
+    "groupsPlaceholder": "إضافة مجموعات",
+    "sharedBy": "شاركها {name}",
+    "sharedByAdmin": "شاركها مسؤول",
+    "badge": "مشتركة",
+    "blockOnce": "لا يمكن مشاركة مهمة لمرة واحدة. اجعلها متكررة أولًا.",
+    "blockTime": "تعمل المهمة المشتركة في وقت ثابت من اليوم. غيّر جدولها أولًا إلى يومي أو أيام العمل أو أيام محددة.",
+    "audiencePrivate": "أنا فقط",
+    "sharedWithLabel": "مشتركة مع",
+    "sharedWithNobody": "لا أحد بعد",
+    "sharedNote": "يفعّلها كل شخص لنفسه وتعمل باسمه؛ تبقى متوقفة لديه حتى يفعّلها. وتستمر في العمل من أجلك، ولكل تشغيل تقرير خاص.",
+    "stopSharingNote": "الحفظ يوقف المشاركة: تتوقف لدى الآخرين وتبقى مهمتك.",
+    "recipientsDropped": "ستتم إزالة مستلمي البريد الإضافيين: يحصل كل شخص على نتائجه فقط.",
+    "onForYou": "مفعّلة لك",
+    "invite": {
+      "line": "شارك {actor} {task} معك",
+      "anAdmin": "مسؤول",
+      "notNow": "ليس الآن",
+      "turnedOn": "{task} مفعّلة لك",
+      "more": "و{n} أخرى"
+    },
+    "managedByOwner": "شاركها معك مسؤول. هو وحده يمكنه تعديلها؛ يمكنك تفعيلها أو إيقافها.",
+    "savedNotShared": "تم حفظ المهمة لكن لم تتم مشاركتها: {reason}",
+    "updatedBadge": "حُدّثت {time}",
+    "markSeen": "غيّرها المسؤول. انقر لتعليمها كمقروءة",
+    "revisedTitle": "العنوان",
+    "revisedPrompt": "الطلب",
+    "revisedSchedule": "الجدول",
+    "revisedAgents": "الوكلاء",
+    "duplicate": "نسخ كمهمتي",
+    "duplicateTitle": "نسخ كمهمة خاصة بي",
+    "duplicateHelp": "ستحصل على مهمة عادية خاصة بك يمكنك تعديلها. تبدأ متوقفة، وتستخدم فقط الوكلاء الذين لديك صلاحية الوصول إليهم، ولا تتغير عندما يعدّل المسؤول المهمة المشتركة.",
+    "duplicateName": "الاسم",
+    "duplicateStopShared": "إيقاف المهمة المشتركة حتى لا تعمل مرتين",
+    "copyTitle": "{title} (نسختي)",
+    "duplicated": "تم النسخ. ستبقى متوقفة حتى تشغّلها",
+    "duplicateFailed": "تعذّر نسخ المهمة"
   },
   "triggers": {
     "description": "Webhooks تبدأ جلسة جديدة عند كل حدث — تعمل باسمك ومع وكلائك.",

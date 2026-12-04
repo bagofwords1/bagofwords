@@ -838,6 +838,10 @@
         "title": "{actor} delade en instrumentpanel med dig",
         "body": "{actor} delade instrumentpanelen \"{report}\" med dig."
       },
+      "share_scheduled_task": {
+        "title": "{actor} delade en schemalagd uppgift med dig",
+        "body": "{actor} delade den schemalagda uppgiften \"{task}\" med dig. Aktivera den så körs den åt dig."
+      },
       "agent_access": {
         "title": "Du har lagts till i {agent}",
         "body": "{actor} lade till dig i {agent}. Nu kan du chatta med agenten och utforska dess data.",
@@ -5915,7 +5919,11 @@
     "filterPaused": "Pausade",
     "pause": "Pausa",
     "resume": "Återuppta",
-    "updateFailed": "Det gick inte att uppdatera uppgiften"
+    "updateFailed": "Det gick inte att uppdatera uppgiften",
+    "filterOn": "På",
+    "filterOff": "Av",
+    "sourceMine": "Mina",
+    "sourceShared": "Delade med mig"
   },
   "files": {
     "title": "Filer",
@@ -7378,6 +7386,54 @@
     "scheduledTab": "Schemalagda",
     "triggersTab": "Utlösare",
     "scheduledDescription": "Återkommande uppgifter som körs enligt ett schema."
+  },
+  "sharedTasks": {
+    "enrolledCount": "{n} har aktiverat",
+    "runAt": "Körs kl.",
+    "resetTime": "Tillbaka till {time}",
+    "openRuns": "Dina körningar",
+    "turnOn": "Aktivera för mig",
+    "turnOff": "Stäng av för mig",
+    "deleteConfirm": "Ta bort den här delade uppgiften? Den slutar köras för alla som har aktiverat den.",
+    "fieldAudience": "Vem kan aktivera den",
+    "audienceShared": "Personer och grupper",
+    "peoplePlaceholder": "Lägg till personer",
+    "groupsPlaceholder": "Lägg till grupper",
+    "sharedBy": "Delad av {name}",
+    "sharedByAdmin": "Delad av en administratör",
+    "badge": "Delad",
+    "blockOnce": "En engångsuppgift kan inte delas. Gör den återkommande först.",
+    "blockTime": "En delad uppgift körs vid en fast tid. Ändra först schemat till dagligen, vardagar eller vissa dagar.",
+    "audiencePrivate": "Bara jag",
+    "sharedWithLabel": "Delad med",
+    "sharedWithNobody": "Ingen än",
+    "sharedNote": "Var och en aktiverar den för sig själv och den körs som dem; tills dess är den av. Den fortsätter att köras åt dig, och varje körning får en egen rapport.",
+    "stopSharingNote": "När du sparar slutar delningen: den stängs av för alla andra och förblir din uppgift.",
+    "recipientsDropped": "Extra e-postmottagare tas bort: var och en får bara sina egna resultat.",
+    "onForYou": "På för dig",
+    "invite": {
+      "line": "{actor} delade {task} med dig",
+      "anAdmin": "En administratör",
+      "notNow": "Inte nu",
+      "turnedOn": "{task} är på för dig",
+      "more": "+{n} till"
+    },
+    "managedByOwner": "Delad med dig av en administratör. Bara hen kan redigera den; du kan slå på eller av den.",
+    "savedNotShared": "Uppgiften sparades men delades inte: {reason}",
+    "updatedBadge": "Uppdaterad {time}",
+    "markSeen": "Ändrad av administratören. Klicka för att markera som sedd",
+    "revisedTitle": "titel",
+    "revisedPrompt": "instruktion",
+    "revisedSchedule": "schema",
+    "revisedAgents": "agenter",
+    "duplicate": "Duplicera som min",
+    "duplicateTitle": "Duplicera som egen uppgift",
+    "duplicateHelp": "Du får en vanlig egen uppgift som du kan redigera. Den startar avstängd, använder bara agenter du har åtkomst till och ändras inte när administratören redigerar den delade uppgiften.",
+    "duplicateName": "Namn",
+    "duplicateStopShared": "Stäng av den delade så att den inte körs två gånger",
+    "copyTitle": "{title} (min kopia)",
+    "duplicated": "Duplicerad. Den är avstängd tills du slår på den",
+    "duplicateFailed": "Det gick inte att duplicera uppgiften"
   },
   "triggers": {
     "description": "Webhooks som startar en ny session vid varje händelse — körs som du, med dina agenter.",

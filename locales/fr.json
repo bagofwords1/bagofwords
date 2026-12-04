@@ -838,6 +838,10 @@
         "title": "{actor} a partagé un tableau de bord avec vous",
         "body": "{actor} a partagé le tableau de bord « {report} » avec vous."
       },
+      "share_scheduled_task": {
+        "title": "{actor} a partagé une tâche planifiée avec vous",
+        "body": "{actor} a partagé la tâche planifiée « {task} » avec vous. Activez-la pour qu'elle s'exécute pour vous."
+      },
       "agent_access": {
         "title": "Vous avez été ajouté à {agent}",
         "body": "{actor} vous a ajouté à {agent}. Vous pouvez maintenant discuter avec cet agent et explorer ses données.",
@@ -5915,7 +5919,11 @@
     "filterPaused": "En pause",
     "pause": "Mettre en pause",
     "resume": "Reprendre",
-    "updateFailed": "Échec de la mise à jour de la tâche"
+    "updateFailed": "Échec de la mise à jour de la tâche",
+    "filterOn": "Activées",
+    "filterOff": "Désactivées",
+    "sourceMine": "Les miennes",
+    "sourceShared": "Partagées avec moi"
   },
   "files": {
     "title": "Fichiers",
@@ -7378,6 +7386,54 @@
     "scheduledTab": "Planifiées",
     "triggersTab": "Déclencheurs",
     "scheduledDescription": "Tâches récurrentes exécutées selon une planification."
+  },
+  "sharedTasks": {
+    "enrolledCount": "{n} l'ont activée",
+    "runAt": "S'exécute à",
+    "resetTime": "Revenir à {time}",
+    "openRuns": "Vos exécutions",
+    "turnOn": "Activer pour moi",
+    "turnOff": "Désactiver pour moi",
+    "deleteConfirm": "Supprimer cette tâche partagée ? Elle cessera de s'exécuter pour tous ceux qui l'ont activée.",
+    "fieldAudience": "Qui peut l'activer",
+    "audienceShared": "Personnes et groupes",
+    "peoplePlaceholder": "Ajouter des personnes",
+    "groupsPlaceholder": "Ajouter des groupes",
+    "sharedBy": "Partagée par {name}",
+    "sharedByAdmin": "Partagée par un administrateur",
+    "badge": "Partagée",
+    "blockOnce": "Une tâche ponctuelle ne peut pas être partagée. Rendez-la récurrente d'abord.",
+    "blockTime": "Une tâche partagée s'exécute à une heure fixe. Passez d'abord sa planification à quotidienne, jours ouvrés ou certains jours.",
+    "audiencePrivate": "Moi seulement",
+    "sharedWithLabel": "Partagée avec",
+    "sharedWithNobody": "Personne pour l'instant",
+    "sharedNote": "Chacun l'active pour lui-même et elle s'exécute en son nom ; elle reste désactivée d'ici là. Elle continue de s'exécuter pour vous, et chaque exécution a son propre rapport.",
+    "stopSharingNote": "Enregistrer arrête le partage : elle se désactive pour les autres et reste votre tâche.",
+    "recipientsDropped": "Les destinataires e-mail supplémentaires seront retirés : chacun ne reçoit que ses propres résultats.",
+    "onForYou": "Activée pour vous",
+    "invite": {
+      "line": "{actor} a partagé {task} avec vous",
+      "anAdmin": "Un administrateur",
+      "notNow": "Pas maintenant",
+      "turnedOn": "{task} est activée pour vous",
+      "more": "+{n} autres"
+    },
+    "managedByOwner": "Partagée avec vous par un administrateur. Seul lui peut la modifier ; vous pouvez l'activer ou la désactiver.",
+    "savedNotShared": "La tâche a été enregistrée mais pas partagée : {reason}",
+    "updatedBadge": "Mise à jour {time}",
+    "markSeen": "Modifiée par l'administrateur. Cliquez pour la marquer comme vue",
+    "revisedTitle": "titre",
+    "revisedPrompt": "consigne",
+    "revisedSchedule": "planification",
+    "revisedAgents": "agents",
+    "duplicate": "Dupliquer pour moi",
+    "duplicateTitle": "Dupliquer comme tâche personnelle",
+    "duplicateHelp": "Vous obtenez une tâche ordinaire à vous, que vous pouvez modifier. Elle démarre désactivée, n'utilise que les agents auxquels vous avez accès et ne change pas quand l'administrateur modifie la tâche partagée.",
+    "duplicateName": "Nom",
+    "duplicateStopShared": "Désactiver la tâche partagée pour qu'elle ne s'exécute pas deux fois",
+    "copyTitle": "{title} (ma copie)",
+    "duplicated": "Dupliquée. Elle reste désactivée jusqu'à ce que vous l'activiez",
+    "duplicateFailed": "Impossible de dupliquer la tâche"
   },
   "triggers": {
     "description": "Webhooks qui lancent une nouvelle session à chaque événement — exécutée en votre nom, avec vos agents.",

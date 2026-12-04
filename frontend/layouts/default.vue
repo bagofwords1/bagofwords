@@ -32,6 +32,11 @@
         </span>
       </div>
     </div>
+    <!-- A scheduled task shared with me, not answered yet: stays on every page
+         until I turn it on or say Not now (desktop; phones see it on home). -->
+    <div v-if="showInviteBanner" class="hidden sm:block fixed top-0 start-0 end-0 z-[1000]">
+      <SharedTaskInvites variant="bar" />
+    </div>
   <!-- Mobile top bar: the sidebar is off-canvas on phones, so this gives a
        hamburger to open it plus quick access to New Report. Hidden on sm+ and
        on the immersive report-detail page (which has its own header). -->
@@ -856,6 +861,7 @@
 </template>
 
 <script setup lang="ts">
+import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
   import { markRaw } from 'vue'
   import Spinner from '~/components/Spinner.vue'
   import McpIcon from '~/components/icons/McpIcon.vue'
@@ -1025,7 +1031,17 @@
   // Banner visibility is shared via useTopBanner so full-height views (Agents)
   // can subtract the banner height from their own 100vh box.
   // bannerHeight is exposed to full-height views as --top-banner (assets/css/layout.css).
-  const { showGlobalOnboardingBanner, showLicenseBanner, showTopBanner, bannerHeight } = useTopBanner()
+  const { showGlobalOnboardingBanner, showLicenseBanner, showInviteBanner, showTopBanner, bannerHeight } = useTopBanner()
+
+  // Unanswered shared scheduled tasks (the invite bar). Loaded once signed in,
+  // and again whenever the unread count moves (a share just arrived, or one
+  // was answered from the bell).
+  const { load: loadSharedTaskInvites } = useSharedTaskInvites()
+  const { unread: unreadNotifications } = useNotifications()
+  const { isExcel: inExcelForInvites } = useExcel()
+  watch([() => status.value, () => organization.value?.id, () => unreadNotifications.value], ([st, orgId]) => {
+    if (st === 'authenticated' && orgId && !inExcelForInvites.value) loadSharedTaskInvites()
+  }, { immediate: true })
 
   const showGlobalOnboardingBannerText = computed(() => {
     const ob = onboarding.value as any

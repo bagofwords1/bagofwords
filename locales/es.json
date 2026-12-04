@@ -903,6 +903,10 @@
         "title": "{actor} compartió un panel contigo",
         "body": "{actor} compartió el panel \"{report}\" contigo."
       },
+      "share_scheduled_task": {
+        "title": "{actor} compartió una tarea programada contigo",
+        "body": "{actor} compartió contigo la tarea programada \"{task}\". Actívala para que se ejecute para ti."
+      },
       "agent_access": {
         "title": "Te añadieron a {agent}",
         "body": "{actor} te añadió a {agent}. Ya puedes chatear con este agente y explorar sus datos.",
@@ -7360,7 +7364,11 @@
     "filterPaused": "Pausadas",
     "pause": "Pausar",
     "resume": "Reanudar",
-    "updateFailed": "Error al actualizar la tarea"
+    "updateFailed": "Error al actualizar la tarea",
+    "filterOn": "Activadas",
+    "filterOff": "Desactivadas",
+    "sourceMine": "Mías",
+    "sourceShared": "Compartidas conmigo"
   },
   "files": {
     "title": "Archivos",
@@ -8905,6 +8913,54 @@
     "scheduledTab": "Programadas",
     "triggersTab": "Disparadores",
     "scheduledDescription": "Tareas recurrentes que se ejecutan según una programación."
+  },
+  "sharedTasks": {
+    "enrolledCount": "{n} la activaron",
+    "runAt": "Se ejecuta a las",
+    "resetTime": "Volver a {time}",
+    "openRuns": "Tus ejecuciones",
+    "turnOn": "Activar para mí",
+    "turnOff": "Desactivar para mí",
+    "deleteConfirm": "¿Eliminar esta tarea compartida? Dejará de ejecutarse para todos los que la activaron.",
+    "fieldAudience": "Quién puede activarla",
+    "audienceShared": "Personas y grupos",
+    "peoplePlaceholder": "Añadir personas",
+    "groupsPlaceholder": "Añadir grupos",
+    "sharedBy": "Compartida por {name}",
+    "sharedByAdmin": "Compartida por un administrador",
+    "badge": "Compartida",
+    "blockOnce": "No se puede compartir una tarea de una sola vez. Hazla recurrente primero.",
+    "blockTime": "Una tarea compartida se ejecuta a una hora fija del día. Cambia primero su programación a diaria, días laborables o ciertos días.",
+    "audiencePrivate": "Solo yo",
+    "sharedWithLabel": "Compartida con",
+    "sharedWithNobody": "Nadie todavía",
+    "sharedNote": "Cada persona la activa para sí misma y se ejecuta como ella; está desactivada hasta que lo haga. Sigue ejecutándose para ti, y cada ejecución tiene su propio informe.",
+    "stopSharingNote": "Al guardar se deja de compartir: se desactiva para los demás y sigue siendo tu tarea.",
+    "recipientsDropped": "Se quitarán los destinatarios de correo adicionales: cada persona recibe solo sus propios resultados.",
+    "onForYou": "Activada para ti",
+    "invite": {
+      "line": "{actor} compartió {task} contigo",
+      "anAdmin": "Un administrador",
+      "notNow": "Ahora no",
+      "turnedOn": "{task} está activada para ti",
+      "more": "y {n} más"
+    },
+    "managedByOwner": "Un administrador la compartió contigo. Solo él puede editarla; tú puedes activarla o desactivarla.",
+    "savedNotShared": "La tarea se guardó pero no se compartió: {reason}",
+    "updatedBadge": "Actualizada {time}",
+    "markSeen": "El administrador la cambió. Haz clic para marcarla como vista",
+    "revisedTitle": "título",
+    "revisedPrompt": "instrucción",
+    "revisedSchedule": "horario",
+    "revisedAgents": "agentes",
+    "duplicate": "Duplicar como mía",
+    "duplicateTitle": "Duplicar como tarea propia",
+    "duplicateHelp": "Obtienes una tarea normal propia que puedes editar. Empieza desactivada, usa solo los agentes a los que tienes acceso y no cambia cuando el administrador edita la tarea compartida.",
+    "duplicateName": "Nombre",
+    "duplicateStopShared": "Desactivar la compartida para que no se ejecute dos veces",
+    "copyTitle": "{title} (mi copia)",
+    "duplicated": "Duplicada. Está desactivada hasta que la actives",
+    "duplicateFailed": "No se pudo duplicar la tarea"
   },
   "triggers": {
     "description": "Webhooks que inician una nueva sesión con cada evento — se ejecuta como tú, con tus agentes.",

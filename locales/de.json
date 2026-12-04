@@ -838,6 +838,10 @@
         "title": "{actor} hat ein Dashboard mit Ihnen geteilt",
         "body": "{actor} hat das Dashboard \"{report}\" mit Ihnen geteilt."
       },
+      "share_scheduled_task": {
+        "title": "{actor} hat eine geplante Aufgabe mit dir geteilt",
+        "body": "{actor} hat die geplante Aufgabe \"{task}\" mit dir geteilt. Aktiviere sie, damit sie für dich ausgeführt wird."
+      },
       "agent_access": {
         "title": "Sie wurden zu {agent} hinzugefügt",
         "body": "{actor} hat Sie zu {agent} hinzugefügt. Sie können jetzt mit diesem Agenten chatten und seine Daten erkunden.",
@@ -5915,7 +5919,11 @@
     "filterPaused": "Pausierte",
     "pause": "Pausieren",
     "resume": "Fortsetzen",
-    "updateFailed": "Aufgabe konnte nicht aktualisiert werden"
+    "updateFailed": "Aufgabe konnte nicht aktualisiert werden",
+    "filterOn": "An",
+    "filterOff": "Aus",
+    "sourceMine": "Meine",
+    "sourceShared": "Mit mir geteilt"
   },
   "files": {
     "title": "Dateien",
@@ -7378,6 +7386,54 @@
     "scheduledTab": "Geplant",
     "triggersTab": "Trigger",
     "scheduledDescription": "Wiederkehrende Aufgaben, die nach einem Zeitplan laufen."
+  },
+  "sharedTasks": {
+    "enrolledCount": "{n} aktiviert",
+    "runAt": "Läuft um",
+    "resetTime": "Zurück auf {time}",
+    "openRuns": "Deine Läufe",
+    "turnOn": "Für mich aktivieren",
+    "turnOff": "Für mich deaktivieren",
+    "deleteConfirm": "Diese geteilte Aufgabe löschen? Sie läuft dann für niemanden mehr, der sie aktiviert hat.",
+    "fieldAudience": "Wer sie aktivieren kann",
+    "audienceShared": "Personen und Gruppen",
+    "peoplePlaceholder": "Personen hinzufügen",
+    "groupsPlaceholder": "Gruppen hinzufügen",
+    "sharedBy": "Geteilt von {name}",
+    "sharedByAdmin": "Von einem Admin geteilt",
+    "badge": "Geteilt",
+    "blockOnce": "Eine einmalige Aufgabe kann nicht geteilt werden. Mache sie zuerst wiederkehrend.",
+    "blockTime": "Eine geteilte Aufgabe läuft zu einer festen Uhrzeit. Stelle den Zeitplan zuerst auf täglich, werktags oder bestimmte Tage um.",
+    "audiencePrivate": "Nur ich",
+    "sharedWithLabel": "Geteilt mit",
+    "sharedWithNobody": "Noch niemand",
+    "sharedNote": "Jede Person aktiviert sie für sich, und sie läuft als diese Person; bis dahin ist sie aus. Für dich läuft sie weiter, und jeder Lauf bekommt einen eigenen Bericht.",
+    "stopSharingNote": "Beim Speichern endet das Teilen: Für alle anderen wird sie deaktiviert, und sie bleibt deine Aufgabe.",
+    "recipientsDropped": "Zusätzliche E-Mail-Empfänger werden entfernt: Jede Person erhält nur ihre eigenen Ergebnisse.",
+    "onForYou": "Für dich aktiv",
+    "invite": {
+      "line": "{actor} hat {task} mit dir geteilt",
+      "anAdmin": "Ein Admin",
+      "notNow": "Nicht jetzt",
+      "turnedOn": "{task} ist für dich aktiv",
+      "more": "+{n} weitere"
+    },
+    "managedByOwner": "Von einem Admin mit dir geteilt. Nur er kann sie bearbeiten; du kannst sie ein- oder ausschalten.",
+    "savedNotShared": "Die Aufgabe wurde gespeichert, aber nicht geteilt: {reason}",
+    "updatedBadge": "Aktualisiert {time}",
+    "markSeen": "Vom Admin geändert. Klicken, um als gesehen zu markieren",
+    "revisedTitle": "Titel",
+    "revisedPrompt": "Prompt",
+    "revisedSchedule": "Zeitplan",
+    "revisedAgents": "Agenten",
+    "duplicate": "Als meine duplizieren",
+    "duplicateTitle": "Als eigene Aufgabe duplizieren",
+    "duplicateHelp": "Du erhältst eine normale eigene Aufgabe, die du bearbeiten kannst. Sie ist zunächst aus, nutzt nur die Agenten, auf die du Zugriff hast, und ändert sich nicht, wenn der Admin die geteilte Aufgabe bearbeitet.",
+    "duplicateName": "Name",
+    "duplicateStopShared": "Die geteilte ausschalten, damit sie nicht doppelt läuft",
+    "copyTitle": "{title} (meine Kopie)",
+    "duplicated": "Dupliziert. Sie ist aus, bis du sie einschaltest",
+    "duplicateFailed": "Die Aufgabe konnte nicht dupliziert werden"
   },
   "triggers": {
     "description": "Webhooks, die bei jedem Ereignis eine neue Sitzung starten — läuft in Ihrem Namen, mit Ihren Agenten.",
