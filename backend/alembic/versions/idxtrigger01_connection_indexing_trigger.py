@@ -24,9 +24,14 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
+    # Safe to run twice: the dashboard test corpus replays schema-only
+    # revisions on a database stopped at an earlier one.
+    existing = {c['name'] for c in sa.inspect(op.get_bind()).get_columns('connection_indexings')}
     with op.batch_alter_table('connection_indexings', schema=None) as batch_op:
-        batch_op.add_column(sa.Column('trigger_source', sa.String(length=32), nullable=True))
-        batch_op.add_column(sa.Column('triggered_by_user_id', sa.String(length=36), nullable=True))
+        if 'trigger_source' not in existing:
+            batch_op.add_column(sa.Column('trigger_source', sa.String(length=32), nullable=True))
+        if 'triggered_by_user_id' not in existing:
+            batch_op.add_column(sa.Column('triggered_by_user_id', sa.String(length=36), nullable=True))
 
 
 def downgrade() -> None:
