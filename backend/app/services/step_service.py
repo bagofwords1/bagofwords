@@ -495,6 +495,9 @@ class StepService:
             db, step, ctx, db_clients=db_clients, params=params, param_specs=specs,
         )
 
+        # A run job that was cancelled meanwhile writes nothing.
+        from app.services import run_job_guard
+        await run_job_guard.check("success")
         # Update existing step instead of creating new one
         from app.services.viewer_data_policy import org_has_company_policy
         step.data = {} if await org_has_company_policy(db, report.organization_id) else df
@@ -508,10 +511,14 @@ class StepService:
         step.applied_params = dict(params) if params else None
 
         # The shared snapshot changed — per-viewer cached results for this
-        # step are now stale. They are a cache of derived data, so hard-delete.
-        from sqlalchemy import delete as sa_delete
+        # step are now stale. Kept, marked stale: a reader whose snapshot is
+        # withheld sees their old values while their own run is on its way;
+        # a stale result is never served as fresh (resolve_step_data).
+        from sqlalchemy import update as sa_update
         from app.models.step_user_result import StepUserResult
-        await db.execute(sa_delete(StepUserResult).where(StepUserResult.step_id == str(step_id)))
+        await db.execute(sa_update(StepUserResult).where(StepUserResult.step_id == str(step_id),
+                                                         StepUserResult.stale_at.is_(None))
+                         .values(stale_at=datetime.utcnow()))
 
         await db.commit()
         await db.refresh(step)
@@ -567,6 +574,9 @@ class StepService:
             .where(
                 StepUserResult.step_id == str(step_id),
                 StepUserResult.user_id == str(run_user.id),
+                # A refresh's stale row is not what they last chose for the
+                # chart as it is now (its parameters may have changed).
+                StepUserResult.stale_at.is_(None),
             )
             .order_by(StepUserResult.last_run_at.desc().nullslast())
             .limit(1)

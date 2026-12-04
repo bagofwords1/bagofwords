@@ -151,6 +151,7 @@ async def resolve_release_step(db, step: Step, artifact: Artifact, release: Arti
         return StepDataResolution(data=shared)
 
     viewer_result = None
+    stale_rows = None
     if user is not None:
         from app.services.viewer_data_policy import _not_run_as_creator
 
@@ -172,13 +173,23 @@ async def resolve_release_step(db, step: Step, artifact: Artifact, release: Arti
                 "last_run_at": row.last_run_at.isoformat() if row.last_run_at else None,
             }
             waiting = needs_input_names(row.data) if row.status == "success" else []
+            stale_at = getattr(row, "stale_at", None)
             if waiting:
                 viewer_result["needs_input"] = waiting  # a wait for input is not a run: fall through
             elif row.status == "success" and row.data:
-                return StepDataResolution(data=row.data, viewer_result=viewer_result)
+                if stale_at is None:
+                    return StepDataResolution(data=row.data, viewer_result=viewer_result)
+                # Refreshed since: the reader's own old rows, served only
+                # where the snapshot is withheld from them (below).
+                viewer_result["stale"] = True
+                stale_rows = row.data
 
     tainted, _ = await step_identity_scope(db, step)
     if tainted or await release_snapshot_withheld(db, artifact, release, code=step.code):
+        if stale_rows is not None:
+            # Their own rows, from before the refresh: shown while their
+            # new run is on its way, never as fresh.
+            return StepDataResolution(data=stale_rows, viewer_result=viewer_result)
         return StepDataResolution(data={}, withheld=True, viewer_result=viewer_result)
     return StepDataResolution(data=shared, viewer_result=viewer_result)
 

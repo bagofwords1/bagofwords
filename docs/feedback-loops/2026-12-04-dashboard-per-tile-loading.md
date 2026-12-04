@@ -132,8 +132,11 @@ New module `backend/app/services/dashboard_run_jobs.py`:
   after `max_attempts` (default 3). This is what makes a worker restart
   harmless.
 - **Cancel**: jobs whose release is no longer live, or whose step changed,
-  become `superseded`. A viewer leaving the page does **not** cancel: the result
-  is still useful next time. Other cancellations follow D7 and D8.
+  become `superseded`. Other cancellations follow D7 and D8.
+- **Nobody watching**: a `running` or `queued` interactive job with no watcher
+  seen for `UNWATCHED_GRACE_SECONDS = 30` (no stream, no poll from any tab) is
+  cancelled. A reload reconnects within seconds and keeps its jobs; a closed
+  tab frees them. Pre-run jobs (Plan 2) are always watched.
 - **Watchers**: new table `dashboard_run_job_watchers (job_id, tab_id,
   last_seen_at)`. The page sends a random `tab_id` with every request; the
   stream heartbeat and each poll refresh `last_seen_at`. A job started by a
@@ -268,7 +271,7 @@ running, then the run is stopped.
 | | What happens |
 |---|---|
 | The 2 finished charts | Kept and shown. They are the viewer's own rows, valid on their own. Their "as of" is the new time. |
-| The 10 running | Stopped at the source when the connection can cancel; status `cancelled`. If it cannot, the statement finishes, its result **is stored** (the viewer's own rows, already paid for) and the tile updates when it arrives. |
+| The 10 running | Stopped at the source when the connection can cancel; status `cancelled`. If it cannot, the runner stops waiting at once and the slot is freed when the source call returns; its late result is **discarded**. A cancelled job never writes a result. |
 | Queued charts, and charts that depend on a stopped one (`depends_on`) | `cancelled`; never start. |
 | What the stopped tiles show | Their previous result, if any, with its older "as of" and "Update stopped"; otherwise a placeholder "Not loaded" with a Run action. |
 | The dashboard header | "Updated 2 of 12 charts · Run the rest". Tiles from different times are visible as such: each tile shows its own "as of". |
@@ -286,7 +289,7 @@ Who can stop:
 - **The system**: a new release (`superseded`), the window end in Plan 2, or
   `max_attempts` reached (`failed`).
 
-Closing the tab is **not** a stop (D2).
+Closing the tab is a stop after the 30 s grace period (D2).
 
 ### D9. What stays the same
 
@@ -362,7 +365,11 @@ Only to confirm timings and limits against a real tenant with RLS. Credentials
 via env vars only (see `docs/feedback-loops/powerbi-obo-rls.md` for the OBO
 setup). Record: real query durations, `executeQueries` row/size cap and
 per-user rate limit as documented by Microsoft at the time, and the
-time-to-first-tile for two RLS users. Never write tokens or tenant ids into
+time-to-first-tile for two RLS users. **Measure cancellation**: stop a
+running `executeQueries` call (close the HTTP connection) and record whether
+Power BI keeps the query running (capacity metrics / query duration on a
+second identical call). Until measured, Power BI is treated as a connection
+that cannot cancel: stopping frees BOW's side only. Never write tokens or tenant ids into
 the doc.
 
 ## The fix (implementation order)

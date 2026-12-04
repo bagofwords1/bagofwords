@@ -34,7 +34,7 @@ import logging
 from datetime import datetime
 
 from apscheduler.jobstores.base import JobLookupError
-from sqlalchemy import delete, select, update
+from sqlalchemy import select, update
 from sqlalchemy.orm import lazyload
 
 from app.core.scheduler import claim_scheduled_run, scheduler
@@ -319,9 +319,13 @@ async def _run_and_write(db, artifact_id: str, release: ArtifactRelease, run_use
         step.status = "success"
     step_ids = [str(step.id) for step, _, _ in results]
     if step_ids:
-        # The shared rows changed: readers' own results on them are stale,
-        # as main's rerun_step drops them on a conversation refresh.
-        await db.execute(delete(StepUserResult).where(StepUserResult.step_id.in_(step_ids)))
+        # The shared rows changed: readers' own results on them are stale.
+        # Kept, marked stale: a reader whose snapshot is withheld sees their
+        # old values while their own run is on its way (per-tile loading);
+        # a stale result is never served as fresh (resolve_release_step).
+        await db.execute(update(StepUserResult).where(StepUserResult.step_id.in_(step_ids),
+                                                      StepUserResult.stale_at.is_(None))
+                         .values(stale_at=datetime.utcnow()))
     now = datetime.utcnow()
     live.last_run_at, live.last_run_status, live.last_run_error = now, "success", None
     # The stored rows are this runner's now (collab01): only they read them

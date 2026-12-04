@@ -210,9 +210,11 @@ def test_a_refresh_replaces_every_row_at_once_and_keeps_the_ids(corpus, corpus_r
     (after,) = _copies(corpus_rows, release)
     assert (after["id"], after["step"]) == (copy["id"], copy["step"])
     assert _months(after["data"]) == {"ינואר", "פברואר"}
-    # Readers' own results on the refreshed rows are stale: gone, as main's
-    # rerun_step drops them (phase 6; decision 17 reversed 2026-10-21).
-    assert _rows(corpus_rows, "SELECT id FROM step_user_results WHERE step_id = :s", s=copy["step"]) == []
+    # Readers' own results on the refreshed rows are stale: kept, marked
+    # stale (a reader keeps their old values until their own run ends; the
+    # step read serves them only where the shared rows are withheld).
+    stale = _rows(corpus_rows, "SELECT stale_at FROM step_user_results WHERE step_id = :s", s=copy["step"])
+    assert stale and all(r["stale_at"] is not None for r in stale)
     assert _months(_rows(corpus_rows, "SELECT data FROM steps WHERE id = :s", s=draft_step)[0]["data"]) == {"טיוטה"}
     row = _artifact(corpus_rows, aid)
     assert row["last_run_at"] is not None and row["last_run_status"] == "success" and row["last_run_error"] is None
@@ -297,9 +299,8 @@ def test_only_the_owner_refreshes_and_only_a_live_release(corpus, corpus_rows, t
 @pytest.mark.e2e
 def test_a_personal_connection_refreshes_as_today(corpus, corpus_rows, test_client, monkeypatch, spawned):
     """A connection each person signs in to: the refresh runs with the
-    owner's sign-in and clears readers' own results, as the conversation's
-    refresh does (main's rerun_step drops them: they no longer match the
-    shared rows)."""
+    owner's sign-in and marks readers' own results stale, as the conversation's
+    refresh does (marked stale: they no longer match the shared rows)."""
     from app.services.data_source_service import DataSourceService
 
     seen = []
@@ -317,7 +318,8 @@ def test_a_personal_connection_refreshes_as_today(corpus, corpus_rows, test_clie
     assert test_client.post(f"/api/artifacts/{aid}/refresh", headers=as_(corpus, "owner")).json()["status"] == \
         "success"
     assert set(seen) == {corpus.cast.id("owner")}
-    assert _rows(corpus_rows, "SELECT id FROM step_user_results WHERE step_id = :s", s=copy["step"]) == []
+    (kept,) = _rows(corpus_rows, "SELECT stale_at FROM step_user_results WHERE step_id = :s", s=copy["step"])
+    assert kept["stale_at"] is not None
 
 
 # ── scheduled ────────────────────────────────────────────────────────────

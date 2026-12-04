@@ -1,0 +1,251 @@
+"""The run job queue's durability rules (app/services/dashboard_run_jobs.py).
+
+Through the service's public surface (enqueue, sweep, stop, run_job, the
+runner's drain), with the chart's own run (`_execute`, the job's unit of
+work: a step against a data source) replaced by a stand-in:
+
+- a worker that stopped mid-run: its lease runs out, the job is queued again;
+  past max attempts it fails as interrupted; cancelled ones end cancelled;
+- nobody watching for the grace period: the job is cancelled;
+- the connection busy: back to the queue with a backoff, not an attempt;
+- cancelled while running: the result is discarded, never written;
+- a chart that loads another waits for it, and is cancelled with it;
+- a refresh while running: one follow-up run after it ends;
+- a newer filter value from the same tab replaces the queued older one.
+"""
+import asyncio
+import uuid
+from datetime import datetime, timedelta
+
+import pytest
+from sqlalchemy import select, update
+
+from app.dependencies import async_session_maker
+from app.models.dashboard_run_job import DashboardRunJob, DashboardRunJobWatcher
+from app.services import dashboard_run_jobs as jobs
+from app.services import run_job_guard
+
+pytestmark = pytest.mark.db
+
+
+def _run(coro):
+    return asyncio.run(coro)
+
+
+async def _people():
+    from app.models.organization import Organization
+    from app.models.user import User
+
+    async with async_session_maker() as db:
+        org = Organization(name=f"org-{uuid.uuid4().hex[:6]}")
+        user = User(name="reader", email=f"r-{uuid.uuid4().hex[:6]}@example.com", hashed_password="x")
+        db.add_all([org, user])
+        await db.commit()
+        return str(org.id), str(user.id)
+
+
+async def _queue(org_id, user_id, steps, *, trigger="open", tab="tab-1", scope_id="scope-1", priority=None, **extra):
+    targets = []
+    for s in steps:
+        t = s if isinstance(s, dict) else {"step_id": s}
+        targets.append({**t, **extra})
+    async with async_session_maker() as db:
+        kw = {"priority": priority} if priority else {}
+        return await jobs.enqueue(db, organization_id=org_id, artifact_id=None, scope="release",
+                                  scope_id=scope_id, user_id=user_id, targets=targets, trigger=trigger,
+                                  tab_id=tab, **kw)
+
+
+async def _job(job_id) -> DashboardRunJob:
+    async with async_session_maker() as db:
+        return (await db.execute(select(DashboardRunJob).where(DashboardRunJob.id == job_id)
+                                 .execution_options(populate_existing=True))).scalars().one()
+
+
+async def _set(job_id, **values):
+    async with async_session_maker() as db:
+        await db.execute(update(DashboardRunJob).where(DashboardRunJob.id == job_id).values(**values))
+        await db.commit()
+
+
+async def _sweep():
+    async with async_session_maker() as db:
+        return await jobs.sweep(db)
+
+
+async def _drain():
+    return await jobs.runner.drain()
+
+
+@pytest.fixture
+def executed(monkeypatch):
+    """The chart's run, replaced: records the step, then does `behaviour`."""
+    calls = []
+    behaviour = {}
+
+    async def fake_execute(db, job):
+        calls.append(job.step_id)
+        action = behaviour.get(job.step_id)
+        if action is not None:
+            return await action(db, job)
+        return {"result_status": "success", "reason": None, "executed_as": "viewer", "owner": False}
+
+    monkeypatch.setattr(jobs, "_execute", fake_execute)
+    return calls, behaviour
+
+
+def test_a_lease_that_ran_out_is_queued_again_then_fails_as_interrupted():
+    org, user = _run(_people())
+    (job,) = _run(_queue(org, user, ["s1"]))["jobs"]
+    past = datetime.utcnow() - timedelta(seconds=5)
+    _run(_set(job["id"], status="running", lease_owner="gone-worker", lease_expires_at=past, attempts=1))
+    assert _run(_sweep())["requeued"] == 1
+    row = _run(_job(job["id"]))
+    assert (row.status, row.lease_owner) == ("queued", None)
+
+    _run(_set(job["id"], status="running", lease_owner="gone-worker", lease_expires_at=past, attempts=3))
+    assert _run(_sweep())["failed"] == 1
+    row = _run(_job(job["id"]))
+    assert (row.status, row.error_code) == ("failed", "interrupted")
+
+
+def test_a_cancelled_job_whose_worker_stopped_ends_cancelled():
+    org, user = _run(_people())
+    (job,) = _run(_queue(org, user, ["s1"]))["jobs"]
+    past = datetime.utcnow() - timedelta(seconds=5)
+    _run(_set(job["id"], status="running", lease_owner="gone", lease_expires_at=past, attempts=1,
+              cancel_requested_at=past, cancel_reason="viewer_stop"))
+    _run(_sweep())
+    assert _run(_job(job["id"])).status == "cancelled"
+
+
+def test_nobody_watching_cancels_after_the_grace_period():
+    org, user = _run(_people())
+    watched, quiet, background = (_run(_queue(org, user, [s], tab=f"tab-{s}"))["jobs"][0] for s in ("a", "b", "c"))
+    _run(_set(background["id"], priority="background"))
+    old = datetime.utcnow() - timedelta(seconds=jobs.UNWATCHED_GRACE_SECONDS + 5)
+    for j in (watched, quiet, background):
+        _run(_set(j["id"], queued_at=old))
+
+    async def age_watcher(job_id):
+        async with async_session_maker() as db:
+            await db.execute(update(DashboardRunJobWatcher).where(DashboardRunJobWatcher.job_id == job_id)
+                             .values(last_seen_at=old))
+            await db.commit()
+
+    _run(age_watcher(quiet["id"]))
+    _run(age_watcher(background["id"]))
+    assert _run(_sweep())["unwatched"] == 1
+    assert _run(_job(quiet["id"])).status == "cancelled"
+    assert _run(_job(quiet["id"])).cancel_reason == "unwatched"
+    assert _run(_job(watched["id"])).status == "queued"
+    assert _run(_job(background["id"])).status == "queued"  # nobody waits for pre-runs by design
+
+
+def test_a_busy_connection_queues_the_job_again_with_a_backoff(executed, monkeypatch):
+    calls, behaviour = executed
+    org, user = _run(_people())
+    (job,) = _run(_queue(org, user, ["s1"]))["jobs"]
+
+    async def busy(db, j):
+        raise run_job_guard.RunDiscarded()
+
+    async def counts(job_id):
+        return {"busy": 1}
+
+    behaviour["s1"] = busy
+    monkeypatch.setattr(jobs, "_query_rows_by_status", counts)
+    _run(_drain())
+    row = _run(_job(job["id"]))
+    assert row.status == "queued" and row.attempts == 0
+    assert row.not_before is not None and row.not_before > datetime.utcnow()
+    assert calls == ["s1"]
+    _run(_drain())  # not before the backoff
+    assert calls == ["s1"]
+
+
+def test_a_job_cancelled_while_running_writes_nothing(executed):
+    calls, behaviour = executed
+    org, user = _run(_people())
+    (job,) = _run(_queue(org, user, ["s1"]))["jobs"]
+    written = []
+
+    async def cancelled_midway(db, j):
+        await _set(j.id, cancel_requested_at=datetime.utcnow(), cancel_reason="viewer_stop")
+        await run_job_guard.check("success")  # where a result would be written
+        written.append(j.step_id)
+        return {"result_status": "success"}
+
+    behaviour["s1"] = cancelled_midway
+    _run(_drain())
+    row = _run(_job(job["id"]))
+    assert (row.status, row.cancel_reason, row.result_status) == ("cancelled", "viewer_stop", None)
+    assert written == []
+
+
+def test_a_chart_that_loads_another_waits_for_it_and_is_cancelled_with_it(executed):
+    calls, _ = executed
+    org, user = _run(_people())
+    out = _run(_queue(org, user, [{"step_id": "base"}, {"step_id": "derived", "depends_on": ["base"]}]))
+    base, derived = out["jobs"]
+    assert derived["id"] != base["id"]
+    _run(_set(derived["id"], queued_at=datetime.utcnow() - timedelta(seconds=10)))  # older, still waits
+    _run(_drain())
+    assert calls == ["base", "derived"]
+
+    out = _run(_queue(org, user, [{"step_id": "base"}, {"step_id": "derived", "depends_on": ["base"]}],
+                      scope_id="scope-2"))
+    base, derived = out["jobs"]
+
+    async def stop():
+        async with async_session_maker() as db:
+            return await jobs.stop(db, scope_id="scope-2", user_id=user, by_user_id=user)
+
+    _run(stop())
+    assert _run(_job(derived["id"])).status == "cancelled"
+
+
+def test_a_refresh_while_running_runs_once_more_after(executed):
+    calls, behaviour = executed
+    org, user = _run(_people())
+    (job,) = _run(_queue(org, user, ["s1"]))["jobs"]
+    started = datetime.utcnow() - timedelta(seconds=30)
+    _run(_set(job["id"], status="running", started_at=started, lease_owner=jobs._worker(),
+              lease_expires_at=datetime.utcnow() + timedelta(seconds=30)))
+    again = _run(_queue(org, user, [{"step_id": "s1", "floor": datetime.utcnow()}], trigger="refresh"))
+    assert [j["id"] for j in again["jobs"]] == [job["id"]]
+    assert _run(_job(job["id"])).rerun_after is True
+    # Ten more clicks: still that one job, one follow-up.
+    for _ in range(10):
+        _run(_queue(org, user, [{"step_id": "s1", "floor": datetime.utcnow()}], trigger="refresh"))
+    _run(jobs.run_job(job["id"]))
+    open_jobs = _run(_open("s1", user))
+    assert len(open_jobs) == 1 and open_jobs[0].trigger == "follow_up"
+
+
+async def _open(step_id, user_id):
+    async with async_session_maker() as db:
+        return (await db.execute(select(DashboardRunJob).where(
+            DashboardRunJob.step_id == step_id, DashboardRunJob.user_id == user_id,
+            DashboardRunJob.status.in_(("queued", "running"))))).scalars().all()
+
+
+def test_a_newer_filter_value_replaces_the_older_one_from_the_same_tab():
+    org, user = _run(_people())
+    (old,) = _run(_queue(org, user, ["s1"], trigger="filter", params_fingerprint="fp-a"))["jobs"]
+    (kept_elsewhere,) = _run(_queue(org, user, ["s2"], trigger="filter", params_fingerprint="fp-a",
+                                    tab="tab-1"))["jobs"]
+    _run(_queue(org, user, ["s2"], trigger="filter", params_fingerprint="fp-a", tab="tab-2"))  # another tab
+    _run(_queue(org, user, ["s1"], trigger="filter", params_fingerprint="fp-b"))
+    _run(_queue(org, user, ["s2"], trigger="filter", params_fingerprint="fp-b"))
+    old_row = _run(_job(old["id"]))
+    assert (old_row.status, old_row.cancel_reason) == ("superseded", "superseded_filter")
+    assert _run(_job(kept_elsewhere["id"])).status == "queued"  # tab-2 still wants fp-a
+
+
+def test_the_same_work_is_one_open_job():
+    org, user = _run(_people())
+    first = _run(_queue(org, user, ["s1"], tab="a"))["jobs"][0]
+    second = _run(_queue(org, user, ["s1"], tab="b"))["jobs"][0]
+    assert first["id"] == second["id"]
+    assert len(_run(_open("s1", user))) == 1

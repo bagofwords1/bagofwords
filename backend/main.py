@@ -330,6 +330,8 @@ app.include_router(artifact_chat.router, prefix="/api")
 app.include_router(dashboard.router, prefix="/api")
 from app.routes import dashboard_collab as _dashboard_collab_routes  # noqa: E402
 app.include_router(_dashboard_collab_routes.router, prefix="/api")
+from app.routes import run_jobs as _run_job_routes  # noqa: E402
+app.include_router(_run_job_routes.router, prefix="/api")
 app.include_router(project.router, prefix="/api")
 app.include_router(scheduled_prompt.router, prefix="/api")
 app.include_router(prompt_routes.router, prefix="/api")
@@ -1023,6 +1025,13 @@ async def startup_event():
     # above — those are the ones that fanned out to N workers.
     scheduler.start()
 
+    # Per-tile chart runs: every worker claims jobs (dashboard_run_jobs).
+    try:
+        from app.services.dashboard_run_jobs import runner as _run_job_runner
+        _run_job_runner.start()
+    except Exception as e:
+        logger.error(f"Failed to start the dashboard run job runner: {e}")
+
     if is_scheduler_leader:
         # Re-register scheduled prompt jobs and move dashboard refresh jobs onto
         # their org timezone (only the leader flushes these to the jobstore;
@@ -1220,6 +1229,11 @@ async def shutdown_event():
             await license_refresher_task
         except Exception:
             pass
+    try:
+        from app.services.dashboard_run_jobs import runner as _run_job_runner
+        await _run_job_runner.stop()
+    except Exception:
+        pass
     scheduler.shutdown()
 
 if __name__ == "__main__":
