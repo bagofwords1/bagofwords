@@ -857,7 +857,7 @@
   // doing: queued | running | error | cancelled | stale (older rows shown) |
   // ready, with a label in the reader's language. Every card that names its
   // viz (KPICard, SectionCard: data-bow-viz-host; a bare TrendChart/RankChart:
-  // data-bow-viz) gets data-bow-run-state, drawn by CSS as a dimmed overlay and
+  // data-bow-run-viz; hand-written markup: data-bow-viz) gets data-bow-run-state, drawn by CSS as a dimmed overlay and
   // a corner chip -- no node of ours enters React's tree, so a re-render keeps
   // working and the marks are put back after it. Code that draws its own
   // tiles reads window.useVizStatus(id).
@@ -868,6 +868,9 @@
     function hostsFor(id) {
       var sel = '[data-bow-viz-host="' + String(id).replace(/"/g, '') + '"]';
       var hosts = document.querySelectorAll(sel);
+      // A bare chart marks itself data-bow-run-viz (data-bow-viz would add the
+      // info overlay a second time); hand-written markup uses data-bow-viz.
+      if (!hosts.length) hosts = document.querySelectorAll('[data-bow-run-viz="' + String(id).replace(/"/g, '') + '"]');
       if (!hosts.length) hosts = document.querySelectorAll('[data-bow-viz="' + String(id).replace(/"/g, '') + '"]');
       return hosts;
     }
@@ -3265,7 +3268,7 @@ function _dtDetectDir(cols, rows) {
         body = h(window.EChart, { key: 'chart', option: built.option, height: height,
           onClick: function(p) { var f = clickRef.current, b = builtRef.current; if (f && b && b.click) f(b.click(p)); } });
       }
-      return h('div', { ref: ref, className: 'relative' + (props.className ? ' ' + props.className : ''), style: props.style, 'data-bow-chart': kind, 'data-bow-viz': vizId || undefined, dir: rtl ? 'rtl' : undefined }, [
+      return h('div', { ref: ref, className: 'relative' + (props.className ? ' ' + props.className : ''), style: props.style, 'data-bow-chart': kind, 'data-bow-run-viz': vizId || undefined, dir: rtl ? 'rtl' : undefined }, [
         showInfo && props.viz ? h('div', { key: 'info', className: 'absolute top-0 end-0 z-10' }, h(window.InfoPopover, { viz: props.viz, rows: props.rows, calc: props.calc })) : null,
         body,
         built.caption ? h('p', { key: 'cap', dir: 'auto', className: 'text-xs text-ink-3 mt-1.5', 'data-bow-chart-caption': '1' }, built.caption) : null
