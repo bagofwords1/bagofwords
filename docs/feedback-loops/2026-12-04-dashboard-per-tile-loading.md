@@ -133,7 +133,12 @@ New module `backend/app/services/dashboard_run_jobs.py`:
   harmless.
 - **Cancel**: jobs whose release is no longer live, or whose step changed,
   become `superseded`. A viewer leaving the page does **not** cancel: the result
-  is still useful next time.
+  is still useful next time. Other cancellations follow D7 and D8.
+- **Watchers**: new table `dashboard_run_job_watchers (job_id, tab_id,
+  last_seen_at)`. The page sends a random `tab_id` with every request; the
+  stream heartbeat and each poll refresh `last_seen_at`. A job started by a
+  pre-run (Plan 2) has a permanent `prerun` watcher. Used only to decide
+  whether a superseded running job may be stopped (D7).
 - **Startup**: started next to `scheduler.start()` (`backend/main.py:1024`);
   stopped gracefully (running jobs keep their lease until it expires, then the
   sweep re-queues them).
@@ -176,8 +181,9 @@ over SSE.** This is the repo's existing live-update pattern
   (`backend/app/streaming/delivery.py`), as the activity stream does.
 - **Fallback**: if no event or heartbeat arrives within 20 s (buffering
   middlebox — see `docs/feedback-loops/2026-10-18-sse-buffering-middlebox.md`),
-  the page switches to polling `GET /d/{ref}/runs` every 3 s while any job is
-  open, and stops when none is.
+  the page switches to polling `GET /d/{ref}/runs` while any job is open:
+  first after 1 s, then doubling up to every 10 s, back to 1 s after any
+  change, and stops when no job is open.
 
 Why not plain per-browser polling: cost grows with viewers, not with work.
 150 open dashboards polling every 2 s is 75 authenticated requests per second,
@@ -235,9 +241,10 @@ available through export, which re-runs.
 
 ### D7. Repeated requests: reloads, Refresh clicks, filter changes
 
-The server enforces these rules; the page only mirrors them. A request never
-cancels a running query: on a slow source the time already spent would be
-lost, and the source may keep running the statement anyway.
+The server enforces these rules; the page only mirrors them. Reloads and
+Refresh clicks never cancel a running query: on a slow source the time
+already spent would be lost. Only a newer filter value (below) or an explicit
+Stop (D8) stops one.
 
 | What the viewer does | What happens |
 |---|---|
@@ -245,14 +252,43 @@ lost, and the source may keep running the statement anyway.
 | Opens the dashboard in several tabs | Same as reloading: the tabs share the same jobs. |
 | Clicks Refresh while charts are running | Running and queued jobs are returned as they are, no second job. A chart whose running job **started before** the data changed (`data_refreshed_at` moved after `started_at`) gets one follow-up job, flagged `rerun_after`, queued after the running one finishes. At most one follow-up per chart, however many clicks. |
 | Clicks Refresh 10 times after charts finished | The first click enqueues new jobs. Clicks within the **refresh cooldown** (new org setting `dashboard_refresh_cooldown_seconds`, default 60) of the last finished run return the existing results with `retry_after` and run nothing. |
-| Changes a filter quickly (A → B → C) | One job per value. A newer value for the same chart supersedes that viewer's **queued** jobs for older values (they never start). A **running** one finishes and is kept for when the value is picked again. The page shows only the latest value's result. |
+| Changes a filter quickly (A → B → C) | One job per value. A newer value for the same chart supersedes that viewer's jobs for older values **requested from the same tab**: queued ones never start; a running one loses that tab as a watcher and is **stopped** when no watcher is left (no other tab showing that value, not a pre-run job) and the connection can cancel (`query_executions` kill; the source is asked to stop the statement). If the connection cannot cancel, it finishes and its result is kept for when the value is picked again. The page shows only the latest value's result. |
 | Opens many dashboards or filter combinations at once | Per-viewer cap on open jobs across all dashboards (new org setting `max_open_dashboard_jobs_per_user`, default 50). Above it, new requests answer `429` with `retry_after`; the page shows "Too many updates in progress" on the affected tiles. |
 
 Unit tests in `test_dashboard_run_jobs.py` cover each row (D1's single-flight
 key plus these rules), including 10 concurrent `POST /runs` from two processes
 producing exactly one job per chart.
 
-### D8. What stays the same
+### D8. Stop, and what a partly finished run leaves
+
+The run is **not all-or-nothing**, unlike the dashboard's scheduled refresh:
+each chart's result stands on its own. Example: 12 charts, 2 finished, 10
+running, then the run is stopped.
+
+| | What happens |
+|---|---|
+| The 2 finished charts | Kept and shown. They are the viewer's own rows, valid on their own. Their "as of" is the new time. |
+| The 10 running | Stopped at the source when the connection can cancel; status `cancelled`. If it cannot, the statement finishes, its result **is stored** (the viewer's own rows, already paid for) and the tile updates when it arrives. |
+| Queued charts, and charts that depend on a stopped one (`depends_on`) | `cancelled`; never start. |
+| What the stopped tiles show | Their previous result, if any, with its older "as of" and "Update stopped"; otherwise a placeholder "Not loaded" with a Run action. |
+| The dashboard header | "Updated 2 of 12 charts · Run the rest". Tiles from different times are visible as such: each tile shows its own "as of". |
+| Next Refresh / Run the rest | Enqueues only charts without a fresh result: the 10, not the 2 (the cooldown in D7 applies to charts that just finished, not to stopped ones). |
+| Filter-driven runs | Same rules; results of the 2 finished charts stay cached for the old value and are shown again if it is picked. |
+
+Who can stop:
+
+- **The viewer**: a "Stop" action in the dashboard header while anything is
+  updating (`POST /d/{ref}/runs/cancel`). It stops only that viewer's open
+  jobs for this dashboard, and never a pre-run job's work for another person.
+- **An administrator**: the existing kill on running queries
+  (`query_executions`). The job ends `cancelled` with reason "Stopped by an
+  administrator"; it is not retried.
+- **The system**: a new release (`superseded`), the window end in Plan 2, or
+  `max_attempts` reached (`failed`).
+
+Closing the tab is **not** a stop (D2).
+
+### D9. What stays the same
 
 Authorization and data visibility: `run_identity`, `resolve_step_data`,
 company policies, BOW source access, identity binds. "Run as creator"
@@ -275,11 +311,11 @@ New files:
 
 | File | What it proves |
 |---|---|
-| `backend/tests/unit/test_dashboard_run_jobs.py` | claim is exclusive across two processes (pattern: `test_query_concurrency.py`); single flight (10 concurrent requests → one job per chart); Refresh while running → one follow-up at most; cooldown; filter changes supersede queued jobs; per-viewer open-job cap; dependency order; `ConnectionBusyError` re-queues without counting a failure; expired lease is re-queued by the sweep; `max_attempts` ends in `failed`; superseded on new release |
+| `backend/tests/unit/test_dashboard_run_jobs.py` | claim is exclusive across two processes (pattern: `test_query_concurrency.py`); single flight (10 concurrent requests → one job per chart); Refresh while running → one follow-up at most; cooldown; filter changes supersede queued jobs and stop a running one only when it has no watcher left and the connection can cancel; Stop with 2 of 12 finished keeps the 2, cancels the rest and their dependents, and Run the rest enqueues only the 10; per-viewer open-job cap; dependency order; `ConnectionBusyError` re-queues without counting a failure; expired lease is re-queued by the sweep; `max_attempts` ends in `failed`; superseded on new release |
 | `backend/tests/e2e/test_dashboard_per_tile_runs.py` | `POST /d/{ref}/runs` returns in < 1 s for 12 slow tiles; each tile's result appears as its job finishes; a second viewer's results are separate; withheld rules unchanged (a viewer never receives the owner's rows on a per-user connection) |
 | `backend/tests/e2e/test_dashboard_refresh_keeps_viewer_results.py` | after a refresh, the viewer still gets their previous rows with `stale: true` and `as_of` |
 | `tools/agent/dashboard_tiles_seed.py` | seeds the 12-tile dashboard on the 1M-row Postgres source, shared with 25 viewers |
-| `tools/agent/dashboard_tiles_flow.mjs` | Playwright: opens as a viewer, records per-tile time-to-first-value, screenshots stale/loading/error states, severs sockets mid-run (`chaos_proxy.mjs`) and reloads |
+| `tools/agent/dashboard_tiles_flow.mjs` | Playwright: opens as a viewer, records per-tile time-to-first-value, screenshots stale/loading/error/stopped states (Stop with 2 of 12 finished, then Run the rest), severs sockets mid-run (`chaos_proxy.mjs`) and reloads |
 
 **Before the change (expected FAIL):**
 
