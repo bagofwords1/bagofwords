@@ -887,6 +887,12 @@
       "query_error": {
         "title": "Fehler bei Datenabfragen",
         "body": "Datenabfragen dieses Agenten sind fehlgeschlagen. Verbessern Sie ihn im Trainingsmodus, um die Lücke zu schließen."
+      },
+      "dashboard_schema_broken": {
+        "title": "„{dashboard}“ verwendet etwas, das entfernt wurde",
+        "body": "Eine Schemaänderung in {agent} hat eine Tabelle oder Spalte entfernt, die dieses Dashboard liest. Die nächste Aktualisierung schlägt fehl.",
+        "title_changed": "„{dashboard}“ zeigt möglicherweise andere Ergebnisse",
+        "body_changed": "Eine Spalte, die dieses Dashboard liest, hat in {agent} den Typ geändert, und das Ergebnis hat sich geändert."
       }
     },
     "checkin": {
@@ -933,6 +939,60 @@
       "eval_passed": "Die von {name} gestartete Evaluierung war erfolgreich",
       "condition_cleared": "Das Problem ist verschwunden",
       "someone": "Jemand"
+    },
+    "dashboards": {
+      "heading": "Betroffene Dashboards ({n})",
+      "fix": "Mit dem Agenten beheben",
+      "onlyEditors": "Nur der Eigentümer oder ein Bearbeiter kann es beheben",
+      "hidden": "Und {n} weitere, auf die Sie keinen Zugriff haben",
+      "willFail": "Schlägt fehl",
+      "tableRemoved": "{query}: Tabelle {table} wurde entfernt",
+      "columnRemoved": "{query}: Spalte {column} in {table} wurde entfernt",
+      "fixError": "Das Dashboard konnte nicht zur Bearbeitung geöffnet werden",
+      "prompt": {
+        "introOne": "Im Dashboard „{dashboard}\" funktioniert eine Abfrage nicht mehr, wegen einer Schemaänderung{where}.",
+        "introMany": "Im Dashboard „{dashboard}\" funktionieren {n} Abfragen nicht mehr, wegen einer Schemaänderung{where}.",
+        "inAgent": "in {agent}",
+        "detectedAt": "erkannt am {when}",
+        "removedHeading": "Was entfernt wurde:",
+        "tableRemoved": "- Tabelle {table} (Abfrage „{query}\").",
+        "tableRemovedCols": "- Tabelle {table}. Die Abfrage „{query}\" nutzte ihre Spalten {columns}.",
+        "columnRemoved": "- Spalte {column} in Tabelle {table} (Abfrage „{query}\").",
+        "addedHeading": "In derselben Änderung hinzugefügt:",
+        "addedTables": "- Neue Tabellen: {tables}",
+        "added": "- Zu {table} hinzugefügte Spalten: {columns}",
+        "nothingAdded": "In derselben Änderung hinzugefügt: keine Tabellen oder Spalten.",
+        "introChanged": "Im Dashboard „{dashboard}\" hat eine gelesene Spalte ihren Typ geändert{where}, und diese Ergebnisse haben sich geändert:",
+        "retyped": "- Spalte {column} in {table} änderte den Typ von {from} zu {to}",
+        "resultLine": "- Abfrage „{query}\": {issue}",
+        "please": "Bitte:",
+        "stepReplace": "#. Prüfe, ob die Tabelle oder Spalte umbenannt oder verschoben wurde. Gibt es einen passenden Ersatz, verwende ihn.",
+        "stepRetype": "#. Passe die Abfrage so an, dass das Ergebnis wie vorher ist, zum Beispiel durch Umwandeln der Spalte in ihren vorherigen Typ.",
+        "stepColumns": "#. Behalte dieselben Ergebnisspalten bei, damit die Diagramme weiter funktionieren.",
+        "stepAsk": "#. Wenn es keine klare Lösung gibt, rate nicht: erkläre, was fehlt, und frag mich, wie es weitergehen soll.",
+        "stepDraft": "#. Erstelle einen Entwurf. Nicht veröffentlichen.",
+        "renamedTo": "  Wahrscheinlich umbenannt in {name}. Prüfe das, bevor du es verwendest.",
+        "renamedInactive": "  {name} ist für diesen Agenten noch nicht aktiviert, Abfragen darauf werden abgelehnt. Wer den Agenten verwaltet, muss sie zuerst aktivieren.",
+        "columnRemovedMany": "- Spalte {column} in Tabelle {table} (Abfragen {queries}).",
+        "tableRemovedMany": "- Tabelle {table} (Abfragen {queries}).",
+        "tableRemovedColsMany": "- Tabelle {table}. Die Abfragen {queries} nutzten ihre Spalten {columns}."
+      },
+      "resultChanged": "Ergebnis geändert",
+      "issueLine": "{query}: {issue}",
+      "issue": {
+        "failed": "die Abfrage ist fehlgeschlagen ({reason})",
+        "columnMissing": "die Spalte {column} wird nicht mehr zurückgegeben",
+        "dtypeChanged": "die Spalte {column} hat sich von {from} zu {to} geändert",
+        "nullsAppeared": "in {column} sind leere Werte aufgetreten",
+        "sortBroken": "{column} ist nicht mehr sortiert"
+      },
+      "usedColumns": "Gelesene Spalten: {columns}",
+      "addedTables": "In derselben Änderung hinzugefügt: Tabellen {tables}",
+      "addedColumns": "In derselben Änderung hinzugefügt: Spalten {columns} in {table}",
+      "nothingAdded": "In derselben Änderung wurde nichts hinzugefügt",
+      "renamedTo": "Wahrscheinlich umbenannt in {name}",
+      "renamedToInactive": "Wahrscheinlich umbenannt in {name} (für den Agenten noch nicht aktiviert)",
+      "usedColumnsMany": "Gelesene Spalten: {columns}"
     }
   },
   "reviewFeed": {
@@ -4702,6 +4762,11 @@
       "publicNote": "Diese Adressen sind für alle sichtbar: Browser erhalten sie mit jeder Seite.",
       "confirmRemoveTitle": "Diese Website entfernen?",
       "confirmRemoveBody": "{site} kann BOW dann nicht mehr anzeigen. Seiten dort, die BOW anzeigen, funktionieren sofort nicht mehr."
+    },
+    "dashboardSchemaAlerts": {
+      "label": "E-Mails zu Schemaänderungen bei Dashboards",
+      "description": "Dashboard-Eigentümer und Agent-Manager per E-Mail benachrichtigen, wenn eine Schemaänderung ein veröffentlichtes Dashboard beschädigt oder verändert. Benachrichtigungen in der App sind immer aktiv.",
+      "saveError": "Die Einstellung für Dashboard-Benachrichtigungen konnte nicht gespeichert werden."
     }
   },
   "data": {

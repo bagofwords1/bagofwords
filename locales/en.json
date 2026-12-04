@@ -984,6 +984,12 @@
       "query_error": {
         "title": "Data query errors",
         "body": "Data queries on this agent failed. Improve it in training mode to close the gap."
+      },
+      "dashboard_schema_broken": {
+        "title": "\"{dashboard}\" uses something that was removed",
+        "body": "A schema change in {agent} removed a table or column this dashboard reads. Its next refresh will fail.",
+        "title_changed": "\"{dashboard}\" may show different results",
+        "body_changed": "A column this dashboard reads changed type in {agent}, and its result changed."
       }
     },
     "checkin": {
@@ -1030,6 +1036,60 @@
       "eval_passed": "The eval {name} ran passed",
       "condition_cleared": "The issue cleared",
       "someone": "Someone"
+    },
+    "dashboards": {
+      "heading": "Affected dashboards ({n})",
+      "fix": "Fix with the agent",
+      "onlyEditors": "Only its owner or an editor can fix it",
+      "hidden": "And {n} more you don't have access to",
+      "willFail": "Will fail",
+      "tableRemoved": "{query}: table {table} was removed",
+      "columnRemoved": "{query}: column {column} in {table} was removed",
+      "fixError": "Couldn't open the dashboard for editing",
+      "prompt": {
+        "introOne": "In dashboard \"{dashboard}\", one query stops working because of a schema change{where}.",
+        "introMany": "In dashboard \"{dashboard}\", {n} queries stop working because of a schema change{where}.",
+        "inAgent": "in {agent}",
+        "detectedAt": "detected on {when}",
+        "removedHeading": "What was removed:",
+        "tableRemoved": "- Table {table} (query \"{query}\").",
+        "tableRemovedCols": "- Table {table}. Query \"{query}\" used its columns {columns}.",
+        "columnRemoved": "- Column {column} in table {table} (query \"{query}\").",
+        "addedHeading": "Added in the same change:",
+        "addedTables": "- New tables: {tables}",
+        "added": "- Columns added to {table}: {columns}",
+        "nothingAdded": "Added in the same change: no tables or columns.",
+        "introChanged": "In dashboard \"{dashboard}\", a column it reads changed type{where}, and these results changed:",
+        "retyped": "- Column {column} in {table} changed type from {from} to {to}",
+        "resultLine": "- Query \"{query}\": {issue}",
+        "please": "Please:",
+        "stepReplace": "#. Check whether the table or column was renamed or moved. If a matching replacement exists, use it.",
+        "stepRetype": "#. Adjust the query so the result is as before, for example by converting the column back to its previous type.",
+        "stepColumns": "#. Keep the same output columns, so the charts keep working.",
+        "stepAsk": "#. If there is no clear fix, don't guess: explain what is missing and ask me how to continue.",
+        "stepDraft": "#. Prepare a draft. Don't publish.",
+        "renamedTo": "  It was probably renamed to {name}. Check before using it.",
+        "renamedInactive": "  {name} is not yet enabled for this agent, so queries on it are refused. Someone who manages the agent must enable it first.",
+        "columnRemovedMany": "- Column {column} in table {table} (queries {queries}).",
+        "tableRemovedMany": "- Table {table} (queries {queries}).",
+        "tableRemovedColsMany": "- Table {table}. Queries {queries} used its columns {columns}."
+      },
+      "resultChanged": "Result changed",
+      "issueLine": "{query}: {issue}",
+      "issue": {
+        "failed": "the query failed ({reason})",
+        "columnMissing": "column {column} is no longer returned",
+        "dtypeChanged": "column {column} changed from {from} to {to}",
+        "nullsAppeared": "empty values appeared in {column}",
+        "sortBroken": "{column} is no longer sorted"
+      },
+      "usedColumns": "Columns it read: {columns}",
+      "addedTables": "Added in the same change: tables {tables}",
+      "addedColumns": "Added in the same change: columns {columns} in {table}",
+      "nothingAdded": "Nothing was added in the same change",
+      "renamedTo": "Probably renamed to {name}",
+      "renamedToInactive": "Probably renamed to {name} (not yet enabled for the agent)",
+      "usedColumnsMany": "Columns they read: {columns}"
     }
   },
   "reviewFeed": {
@@ -5551,6 +5611,11 @@
       "publicNote": "Anyone can see these addresses: browsers receive them with every page.",
       "confirmRemoveTitle": "Remove this site?",
       "confirmRemoveBody": "{site} will no longer be able to show BOW. Pages there that show BOW stop working right away."
+    },
+    "dashboardSchemaAlerts": {
+      "label": "Dashboard schema-change emails",
+      "description": "Email dashboard owners and agent managers when a schema change breaks or changes a published dashboard. In-app notifications are always on.",
+      "saveError": "Couldn't save the dashboard alert setting."
     }
   },
   "sandbox": {

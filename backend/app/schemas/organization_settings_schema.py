@@ -596,6 +596,11 @@ class ConnectionAlertsUpdate(BaseModel):
     email_enabled: bool
 
 
+class DashboardSchemaAlertsUpdate(BaseModel):
+    """Body for ``PUT /organization/dashboard-schema-alerts``."""
+    email_enabled: bool
+
+
 class OrgSmtpTestRequest(BaseModel):
     """Optional body for the SMTP test. ``to`` defaults to the caller's address.
 

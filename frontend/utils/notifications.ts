@@ -36,6 +36,7 @@ export const TYPE_ICONS: Record<string, string> = {
   nightly_learning: 'i-heroicons-moon',
   connection_down: 'i-heroicons-signal-slash',
   connection_restored: 'i-heroicons-signal',
+  dashboard_schema_broken: 'i-heroicons-chart-bar-square',
   delivery_skipped: 'i-heroicons-envelope',
   prompt_run_for: 'i-heroicons-play-circle',
   notify: 'i-heroicons-sparkles',
@@ -49,6 +50,7 @@ export const SOURCE_ICONS: Record<string, string> = {
   report_tool: 'i-heroicons-sparkles',
   checkin: 'i-heroicons-arrow-path-rounded-square',
   connection: 'i-heroicons-circle-stack',
+  dashboard: 'i-heroicons-chart-bar-square',
 }
 
 export function iconFor(n: NotificationLike): string {
@@ -88,6 +90,12 @@ export function reviewLinkFor(n: NotificationLike): string | null {
 
 export function isReview(n: NotificationLike): boolean {
   return n.source === 'review'
+}
+
+// Rows that open their details in place: review items, and a schema change
+// listing the published dashboards it breaks.
+export function hasDetails(n: NotificationLike): boolean {
+  return isReview(n) || !!(n.subject as any)?.dashboards?.length
 }
 
 export function linkFor(n: NotificationLike): string | null {

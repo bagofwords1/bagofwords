@@ -95,6 +95,10 @@
           <UToggle v-model="connAlertsEmail" :disabled="connAlertsSaving"
             data-testid="connection-alerts-toggle" @update:model-value="saveConnAlerts" />
         </SettingsRow>
+        <SettingsRow :label="$t('settings.dashboardSchemaAlerts.label')" :description="$t('settings.dashboardSchemaAlerts.description')">
+          <UToggle v-model="dashAlertsEmail" :disabled="dashAlertsSaving"
+            data-testid="dashboard-schema-alerts-toggle" @update:model-value="saveDashAlerts" />
+        </SettingsRow>
       </SettingsSection>
     </div>
 
@@ -224,6 +228,11 @@ async function load() {
     connAlertsEmail.value = cav?.email_enabled ?? false
     connAlertsInitial.value = connAlertsEmail.value
   } catch { /* leave default (off) */ }
+  try {
+    const da = await useMyFetch('/api/organization/dashboard-schema-alerts')
+    dashAlertsEmail.value = (da.data.value as any)?.email_enabled ?? false
+    dashAlertsInitial.value = dashAlertsEmail.value
+  } catch { /* leave default (off) */ }
   loaded.value = true
 }
 
@@ -242,6 +251,29 @@ async function saveConnAlerts(value: boolean) {
     toast.add({ title: t('settings.saved'), color: 'green' })
   } finally {
     connAlertsSaving.value = false
+  }
+}
+
+// Email the owners and agent managers when a schema change affects a
+// published dashboard (the inbox notification always goes). Default off.
+const dashAlertsEmail = ref(false)
+const dashAlertsInitial = ref(false)
+const dashAlertsSaving = ref(false)
+async function saveDashAlerts(value: boolean) {
+  dashAlertsSaving.value = true
+  try {
+    const res = await useMyFetch('/api/organization/dashboard-schema-alerts',
+      { method: 'PUT', body: { email_enabled: value } })
+    if (res.status.value !== 'success') {
+      dashAlertsEmail.value = dashAlertsInitial.value  // revert the switch
+      const detail = (res.error.value as any)?.data?.detail || t('settings.dashboardSchemaAlerts.saveError')
+      toast.add({ title: t('settings.dashboardSchemaAlerts.saveError'), description: detail, color: 'red' })
+      return
+    }
+    dashAlertsInitial.value = value
+    toast.add({ title: t('settings.saved'), color: 'green' })
+  } finally {
+    dashAlertsSaving.value = false
   }
 }
 

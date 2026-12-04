@@ -3082,6 +3082,24 @@ class ConnectionService:
                     user_visible_names = await self._user_visible_table_names(
                         db, connection_id_str, [name for name, _ in missing]
                     )
+                    # A conversation's usage history goes with a dropped table,
+                    # as the ORM cascade did before; a published dashboard's
+                    # rows (report_id NULL) outlive it, their link cleared by
+                    # the cascade, so a schema change still names the
+                    # dashboards that read it (app/services/dashboard_usage.py).
+                    dropping = [t.id for n, t in missing if n not in user_visible_names]
+                    if dropping:
+                        from sqlalchemy import select as _select
+                        from app.models.datasource_table import DataSourceTable
+                        from app.models.table_usage_event import TableUsageEvent
+                        await db.execute(
+                            delete(TableUsageEvent)
+                            .where(TableUsageEvent.report_id.isnot(None),
+                                   TableUsageEvent.datasource_table_id.in_(
+                                       _select(DataSourceTable.id)
+                                       .where(DataSourceTable.connection_table_id.in_(dropping))))
+                            .execution_options(synchronize_session=False)
+                        )
                     for existing_name, existing_table in missing:
                         if existing_name in user_visible_names:
                             continue

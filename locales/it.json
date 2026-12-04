@@ -887,6 +887,12 @@
       "query_error": {
         "title": "Errori nelle query sui dati",
         "body": "Alcune query sui dati di questo agente non sono riuscite. Miglioralo in modalità addestramento per colmare la lacuna."
+      },
+      "dashboard_schema_broken": {
+        "title": "\"{dashboard}\" usa qualcosa che è stato rimosso",
+        "body": "Una modifica dello schema in {agent} ha rimosso una tabella o una colonna letta da questa dashboard. Il prossimo aggiornamento non riuscirà.",
+        "title_changed": "\"{dashboard}\" potrebbe mostrare risultati diversi",
+        "body_changed": "Una colonna letta da questa dashboard ha cambiato tipo in {agent} e il suo risultato è cambiato."
       }
     },
     "checkin": {
@@ -933,6 +939,60 @@
       "eval_passed": "La valutazione avviata da {name} è riuscita",
       "condition_cleared": "Il problema è scomparso",
       "someone": "Qualcuno"
+    },
+    "dashboards": {
+      "heading": "Dashboard interessate ({n})",
+      "fix": "Correggi con l'agente",
+      "onlyEditors": "Solo il proprietario o un editor può correggerla",
+      "hidden": "E altre {n} a cui non hai accesso",
+      "willFail": "Non riuscirà",
+      "tableRemoved": "{query}: la tabella {table} è stata rimossa",
+      "columnRemoved": "{query}: la colonna {column} di {table} è stata rimossa",
+      "fixError": "Impossibile aprire la dashboard per la modifica",
+      "prompt": {
+        "introOne": "Nella dashboard \"{dashboard}\" una query smette di funzionare a causa di una modifica dello schema{where}.",
+        "introMany": "Nella dashboard \"{dashboard}\" {n} query smettono di funzionare a causa di una modifica dello schema{where}.",
+        "inAgent": "in {agent}",
+        "detectedAt": "rilevata il {when}",
+        "removedHeading": "Cosa è stato rimosso:",
+        "tableRemoved": "- Tabella {table} (query \"{query}\").",
+        "tableRemovedCols": "- Tabella {table}. La query \"{query}\" usava le sue colonne {columns}.",
+        "columnRemoved": "- Colonna {column} nella tabella {table} (query \"{query}\").",
+        "addedHeading": "Aggiunto nella stessa modifica:",
+        "addedTables": "- Nuove tabelle: {tables}",
+        "added": "- Colonne aggiunte a {table}: {columns}",
+        "nothingAdded": "Aggiunto nella stessa modifica: nessuna tabella o colonna.",
+        "introChanged": "Nella dashboard \"{dashboard}\" una colonna letta ha cambiato tipo{where}, e questi risultati sono cambiati:",
+        "retyped": "- La colonna {column} in {table} ha cambiato tipo da {from} a {to}",
+        "resultLine": "- Query \"{query}\": {issue}",
+        "please": "Per favore:",
+        "stepReplace": "#. Verifica se la tabella o la colonna è stata rinominata o spostata. Se esiste un sostituto adatto, usalo.",
+        "stepRetype": "#. Modifica la query perché il risultato sia come prima, ad esempio riconvertendo la colonna al tipo precedente.",
+        "stepColumns": "#. Mantieni le stesse colonne nel risultato, così i grafici continuano a funzionare.",
+        "stepAsk": "#. Se non c'è una correzione chiara, non tirare a indovinare: spiegami cosa manca e chiedimi come procedere.",
+        "stepDraft": "#. Prepara una bozza. Non pubblicare.",
+        "renamedTo": "  Probabilmente rinominato in {name}. Verifica prima di usarlo.",
+        "renamedInactive": "  {name} non è ancora attiva per questo agente, quindi le query su di essa vengono rifiutate. Chi gestisce l'agente deve prima attivarla.",
+        "columnRemovedMany": "- Colonna {column} nella tabella {table} (query {queries}).",
+        "tableRemovedMany": "- Tabella {table} (query {queries}).",
+        "tableRemovedColsMany": "- Tabella {table}. Le query {queries} usavano le sue colonne {columns}."
+      },
+      "resultChanged": "Risultato cambiato",
+      "issueLine": "{query}: {issue}",
+      "issue": {
+        "failed": "la query non è riuscita ({reason})",
+        "columnMissing": "la colonna {column} non viene più restituita",
+        "dtypeChanged": "la colonna {column} è passata da {from} a {to}",
+        "nullsAppeared": "sono comparsi valori vuoti in {column}",
+        "sortBroken": "{column} non è più ordinata"
+      },
+      "usedColumns": "Colonne lette: {columns}",
+      "addedTables": "Aggiunto nella stessa modifica: tabelle {tables}",
+      "addedColumns": "Aggiunto nella stessa modifica: colonne {columns} in {table}",
+      "nothingAdded": "Nella stessa modifica non è stato aggiunto nulla",
+      "renamedTo": "Probabilmente rinominato in {name}",
+      "renamedToInactive": "Probabilmente rinominato in {name} (non ancora attivo per l'agente)",
+      "usedColumnsMany": "Colonne lette: {columns}"
     }
   },
   "reviewFeed": {
@@ -4702,6 +4762,11 @@
       "publicNote": "Questi indirizzi sono visibili a chiunque: i browser li ricevono con ogni pagina.",
       "confirmRemoveTitle": "Rimuovere questo sito?",
       "confirmRemoveBody": "{site} non potrà più mostrare BOW. Le pagine di quel sito che mostrano BOW smetteranno subito di funzionare."
+    },
+    "dashboardSchemaAlerts": {
+      "label": "Email sulle modifiche dello schema delle dashboard",
+      "description": "Invia un'email ai proprietari delle dashboard e ai gestori degli agenti quando una modifica dello schema rompe o cambia una dashboard pubblicata. Le notifiche nell'app sono sempre attive.",
+      "saveError": "Impossibile salvare l'impostazione degli avvisi delle dashboard."
     }
   },
   "data": {

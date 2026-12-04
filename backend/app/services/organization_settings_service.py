@@ -1790,6 +1790,53 @@ class OrganizationSettingsService:
             "error": None if result.status == "sent" else (result.error or "failed"),
         }
 
+    async def get_dashboard_schema_alerts(
+        self,
+        db: AsyncSession,
+        organization: Organization,
+        current_user: User,
+    ) -> dict:
+        """Whether the people told that a schema change affects published
+        dashboards also get an email. The inbox notification always goes;
+        default off -- an admin opts in."""
+        from app.services.dashboard_dependencies import EMAIL_ENABLED_KEY
+        settings = await self.get_settings(db, organization, current_user)
+        return {"email_enabled": bool((settings.config or {}).get(EMAIL_ENABLED_KEY, False))}
+
+    async def update_dashboard_schema_alerts(
+        self,
+        db: AsyncSession,
+        organization: Organization,
+        current_user: User,
+        email_enabled: bool,
+    ) -> dict:
+        """Turn dashboard schema-alert emails on/off for the whole org."""
+        from app.services.dashboard_dependencies import EMAIL_ENABLED_KEY
+        value = bool(email_enabled)
+        settings = await self.get_settings(db, organization, current_user)
+        current_config = dict(settings.config or {})
+        if current_config.get(EMAIL_ENABLED_KEY) != value:
+            current_config[EMAIL_ENABLED_KEY] = value
+            settings.config = current_config
+            settings.updated_at = datetime.utcnow()
+            flag_modified(settings, "config")
+            db.add(settings)
+            await db.commit()
+            await db.refresh(settings)
+            try:
+                await audit_service.log(
+                    db=db,
+                    organization_id=str(organization.id),
+                    action="settings.dashboard_schema_alerts_updated",
+                    user_id=str(current_user.id),
+                    resource_type="organization_settings",
+                    resource_id=str(settings.id),
+                    details={"email_enabled": value},
+                )
+            except Exception:
+                pass
+        return {"email_enabled": value}
+
     async def get_timezone(
         self,
         db: AsyncSession,

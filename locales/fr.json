@@ -887,6 +887,12 @@
       "query_error": {
         "title": "Erreurs de requêtes de données",
         "body": "Des requêtes de données de cet agent ont échoué. Améliorez-le en mode entraînement pour combler l'écart."
+      },
+      "dashboard_schema_broken": {
+        "title": "« {dashboard} » utilise un élément supprimé",
+        "body": "Un changement de schéma dans {agent} a supprimé une table ou une colonne lue par ce tableau de bord. Sa prochaine actualisation échouera.",
+        "title_changed": "« {dashboard} » peut afficher des résultats différents",
+        "body_changed": "Une colonne lue par ce tableau de bord a changé de type dans {agent}, et son résultat a changé."
       }
     },
     "checkin": {
@@ -933,6 +939,60 @@
       "eval_passed": "L'évaluation lancée par {name} a réussi",
       "condition_cleared": "Le problème a disparu",
       "someone": "Quelqu'un"
+    },
+    "dashboards": {
+      "heading": "Tableaux de bord concernés ({n})",
+      "fix": "Corriger avec l'agent",
+      "onlyEditors": "Seul son propriétaire ou un éditeur peut le corriger",
+      "hidden": "Et {n} autres auxquels vous n'avez pas accès",
+      "willFail": "Échouera",
+      "tableRemoved": "{query} : la table {table} a été supprimée",
+      "columnRemoved": "{query} : la colonne {column} de {table} a été supprimée",
+      "fixError": "Impossible d'ouvrir le tableau de bord en modification",
+      "prompt": {
+        "introOne": "Dans le dashboard « {dashboard} », une requête ne fonctionne plus à cause d'un changement de schéma{where}.",
+        "introMany": "Dans le dashboard « {dashboard} », {n} requêtes ne fonctionnent plus à cause d'un changement de schéma{where}.",
+        "inAgent": "dans {agent}",
+        "detectedAt": "détecté le {when}",
+        "removedHeading": "Ce qui a été supprimé :",
+        "tableRemoved": "- Table {table} (requête « {query} »).",
+        "tableRemovedCols": "- Table {table}. La requête « {query} » utilisait ses colonnes {columns}.",
+        "columnRemoved": "- Colonne {column} de la table {table} (requête « {query} »).",
+        "addedHeading": "Ajouté par le même changement :",
+        "addedTables": "- Nouvelles tables : {tables}",
+        "added": "- Colonnes ajoutées à {table} : {columns}",
+        "nothingAdded": "Ajouté par le même changement : aucune table ni colonne.",
+        "introChanged": "Dans le dashboard « {dashboard} », une colonne qu'il lit a changé de type{where}, et ces résultats ont changé :",
+        "retyped": "- La colonne {column} de {table} est passée du type {from} à {to}",
+        "resultLine": "- Requête « {query} » : {issue}",
+        "please": "Merci de :",
+        "stepReplace": "#. Vérifier si la table ou la colonne a été renommée ou déplacée. S'il existe un remplacement adapté, l'utiliser.",
+        "stepRetype": "#. Ajuster la requête pour que le résultat soit comme avant, par exemple en reconvertissant la colonne dans son type précédent.",
+        "stepColumns": "#. Garder les mêmes colonnes en sortie, pour que les graphiques continuent de fonctionner.",
+        "stepAsk": "#. S'il n'y a pas de correction claire, ne pas deviner : m'expliquer ce qui manque et me demander comment continuer.",
+        "stepDraft": "#. Préparer un brouillon. Ne pas publier.",
+        "renamedTo": "  Probablement renommé en {name}. Vérifie avant de l'utiliser.",
+        "renamedInactive": "  {name} n'est pas encore activée pour cet agent : les requêtes dessus sont refusées. Une personne qui gère l'agent doit d'abord l'activer.",
+        "columnRemovedMany": "- Colonne {column} de la table {table} (requêtes {queries}).",
+        "tableRemovedMany": "- Table {table} (requêtes {queries}).",
+        "tableRemovedColsMany": "- Table {table}. Les requêtes {queries} utilisaient ses colonnes {columns}."
+      },
+      "resultChanged": "Résultat modifié",
+      "issueLine": "{query} : {issue}",
+      "issue": {
+        "failed": "la requête a échoué ({reason})",
+        "columnMissing": "la colonne {column} n'est plus renvoyée",
+        "dtypeChanged": "la colonne {column} est passée de {from} à {to}",
+        "nullsAppeared": "des valeurs vides sont apparues dans {column}",
+        "sortBroken": "{column} n'est plus triée"
+      },
+      "usedColumns": "Colonnes lues : {columns}",
+      "addedTables": "Ajouté par le même changement : tables {tables}",
+      "addedColumns": "Ajouté par le même changement : colonnes {columns} dans {table}",
+      "nothingAdded": "Rien n'a été ajouté par le même changement",
+      "renamedTo": "Probablement renommé en {name}",
+      "renamedToInactive": "Probablement renommé en {name} (pas encore activé pour l'agent)",
+      "usedColumnsMany": "Colonnes lues : {columns}"
     }
   },
   "reviewFeed": {
@@ -4702,6 +4762,11 @@
       "publicNote": "Ces adresses sont visibles par tous : les navigateurs les reçoivent avec chaque page.",
       "confirmRemoveTitle": "Retirer ce site ?",
       "confirmRemoveBody": "{site} ne pourra plus afficher BOW. Les pages de ce site qui affichent BOW cesseront de fonctionner immédiatement."
+    },
+    "dashboardSchemaAlerts": {
+      "label": "E-mails de changement de schéma des tableaux de bord",
+      "description": "Envoyer un e-mail aux propriétaires de tableaux de bord et aux gestionnaires d'agents quand un changement de schéma casse ou modifie un tableau de bord publié. Les notifications dans l'application sont toujours actives.",
+      "saveError": "Impossible d'enregistrer le réglage des alertes de tableaux de bord."
     }
   },
   "data": {

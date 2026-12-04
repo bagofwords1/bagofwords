@@ -571,13 +571,21 @@ async def _run_copies(db, release_id: str, *, failures: list | None = None, done
         step.status = "success"
         await db.commit()
 
+    org_id, publisher_id = str(organization.id), str(publisher.id)
+
+    async def record(step, queries, data_source_ids) -> None:
+        from app.services.dashboard_usage import record_release_usage
+        await record_release_usage(db, step, queries, data_source_ids, organization_id=org_id,
+                                   user_id=publisher_id)
+
     return await run_release_copies(db, release, publisher, organization, before_step=beat, after_step=write,
-                                    failures=failures, done=done, keep_failed=keep_failed)
+                                    failures=failures, done=done, keep_failed=keep_failed, record_usage=record)
 
 
 async def run_release_copies(db, release: ArtifactRelease, run_user: User, organization, *,
                              after_step, before_step=None, failures: list | None = None,
-                             done: set | None = None, keep_failed: bool = False):
+                             done: set | None = None, keep_failed: bool = False, record_usage=None,
+                             only_steps: set | None = None):
     """Run every copied default step of `release` with `run_user`'s
     credentials, what a step loads first: Publish's run, and a refresh's
     (phase 6). `after_step(step, data, params)` is handed each result --
@@ -591,7 +599,14 @@ async def run_release_copies(db, release: ArtifactRelease, run_user: User, organ
     when `keep_failed` and it may keep its copied rows) and the run returns
     _NEXT_SESSION: the rollback expired what this session loaded, so the
     caller goes on in a fresh one. `done` holds the steps finished (run or
-    failed) so far, skipped there."""
+    failed) so far, skipped there.
+
+    `record_usage(step, queries, data_source_ids)`, when given (Publish),
+    is handed the statements each executed step ran, before `after_step`
+    writes it, so the tables it read are recorded in the same commit.
+
+    `only_steps`, when given, runs just those steps (still in dependency
+    order); a step they load that is not among them is read as stored."""
     from app.ai.code_execution.query_params import missing_required_inputs
     from app.ai.tools.implementations.agent_focus_common import accessible_agents
     from app.services.dashboard_runs import (in_dependency_order, loaded_input_wait, needs_input_frame,
@@ -644,6 +659,8 @@ async def run_release_copies(db, release: ArtifactRelease, run_user: User, organ
     for step_id, code in order:
         if done is not None and step_id in done:
             continue
+        if only_steps is not None and step_id not in only_steps:
+            continue
         if before_step is not None and not await before_step():
             return _ABANDONED
         if not (code or "").strip():
@@ -659,8 +676,12 @@ async def run_release_copies(db, release: ArtifactRelease, run_user: User, organ
             # without it -- nor a step that loads one waiting (it would read
             # an empty frame as the loaded step's rows). No rows until a
             # viewer's own run.
+            # With `only_steps`, a loaded step that is not re-run is read as
+            # stored: a waiting one keeps its loader waiting too.
             waiting = missing or loaded_input_wait(
-                step.code, lookup, lambda dep: ctx.fresh_rows.get(str(dep.id)))
+                step.code, lookup,
+                lambda dep: ctx.fresh_rows[str(dep.id)] if str(dep.id) in ctx.fresh_rows
+                else (getattr(steps.get(str(dep.id)), "data", None) if only_steps is not None else None))
             if waiting:
                 # Missing host inputs defer execution, not validation of the
                 # other parameters (including the publisher's identity).
@@ -676,8 +697,11 @@ async def run_release_copies(db, release: ArtifactRelease, run_user: User, organ
                 params = await service._resolve_step_params(
                     db, step, stored=step.applied_params, run_user=run_user,
                     organization_id=str(release.organization_id), specs=specs)
+                queries: list | None = [] if record_usage is not None else None
                 data = await service._execute_step_code(db, step, ctx, db_clients=clients, params=params,
-                                                        param_specs=specs)
+                                                        param_specs=specs, captured_queries=queries)
+                if queries:
+                    await record_usage(step, queries, [str(ds.id) for ds in sources])
         except Exception as e:
             await db.rollback()
             if failures is None:

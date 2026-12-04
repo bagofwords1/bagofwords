@@ -1379,6 +1379,7 @@ import ContinuedFromCard from '~/components/dashboard/conversation/ContinuedFrom
 import ForkedQueriesPanel from '~/components/ForkedQueriesPanel.vue'
 import ArtifactFrame from '~/components/dashboard/ArtifactFrame.vue'
 import { artifactPageLibs } from '~/utils/artifactIframe'
+import { takeComposerPrefill } from '~/utils/composerPrefill'
 import { ensureArtifactLibs } from '~/utils/artifactLibs'
 import ForkPreparing from '~/components/ForkPreparing.vue'
 import CompletionItemFeedback from '~/components/CompletionItemFeedback.vue'
@@ -7302,6 +7303,23 @@ function sendInitialMessageFromQuery() {
 	onSubmitCompletion({ text, mentions, mode, model_id: model_id || undefined, reasoning_effort: reasoning_effort || null, files })
 }
 
+// `?prefill=1`: see onMounted. The text itself waits in sessionStorage under
+// `bow.prefill:<report id>` (utils/composerPrefill.ts), never in the URL: it
+// names tables and columns, and a URL is sent to the server on a reload and
+// kept in the browser history. Read once, then removed. Also watched, for a
+// navigation that reuses this page (from one conversation to another).
+async function applyPrefillFromQuery() {
+	if (!route.query.prefill) return
+	const text = takeComposerPrefill(String(route.params.id || ''))
+	const { prefill: _p, ...rest } = route.query
+	router.replace({ query: rest })
+	if (!text) return
+	prefillText.value = ''
+	await nextTick()
+	prefillText.value = text
+}
+watch(() => route.query.prefill, (v) => { if (v) applyPrefillFromQuery() })
+
 onMounted(async () => {
 	// First prompt of a report just created from a draft (PromptBoxV2's
 	// createReport). Send it before any load: the report is new, so nothing
@@ -7367,6 +7385,10 @@ onMounted(async () => {
 		// Pre-fill the prompt box without submitting (e.g. a training session draft).
 		prefillText.value = route.query.prompt as string
 	}
+	// `prefill` fills the box in a conversation that already has messages too
+	// (a dashboard's edit conversation, opened from "Fix with the agent"),
+	// never sends, and is read once so a reload does not fill it again.
+	applyPrefillFromQuery()
 
 	// If a system message is still in progress (after refresh), re-attach to
 	// its live SSE stream (watch endpoint); polling remains only as fallback.

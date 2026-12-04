@@ -887,6 +887,12 @@
       "query_error": {
         "title": "أخطاء في استعلامات البيانات",
         "body": "فشلت استعلامات بيانات لهذا الوكيل. حسّنه في وضع التدريب لسد الفجوة."
+      },
+      "dashboard_schema_broken": {
+        "title": "\"{dashboard}\" يستخدم شيئًا تمت إزالته",
+        "body": "أزال تغيير في المخطط في {agent} جدولًا أو عمودًا تقرؤه لوحة التحكم هذه. سيفشل تحديثها التالي.",
+        "title_changed": "قد تعرض \"{dashboard}\" نتائج مختلفة",
+        "body_changed": "تغيّر نوع عمود تقرؤه لوحة التحكم هذه في {agent}، وتغيّرت نتيجتها."
       }
     },
     "checkin": {
@@ -933,6 +939,60 @@
       "eval_passed": "نجح التقييم الذي شغّله {name}",
       "condition_cleared": "اختفت المشكلة",
       "someone": "شخص ما"
+    },
+    "dashboards": {
+      "heading": "لوحات التحكم المتأثرة ({n})",
+      "fix": "إصلاح مع الوكيل",
+      "onlyEditors": "يمكن لمالكها أو لمحرر فقط إصلاحها",
+      "hidden": "و{n} أخرى لا تملك صلاحية الوصول إليها",
+      "willFail": "سيفشل",
+      "tableRemoved": "{query}: تمت إزالة الجدول {table}",
+      "columnRemoved": "{query}: تمت إزالة العمود {column} من {table}",
+      "fixError": "تعذّر فتح لوحة التحكم للتحرير",
+      "prompt": {
+        "introOne": "في لوحة البيانات \"{dashboard}\" يتوقف استعلام واحد عن العمل بسبب تغيير في المخطط{where}.",
+        "introMany": "في لوحة البيانات \"{dashboard}\" تتوقف {n} استعلامات عن العمل بسبب تغيير في المخطط{where}.",
+        "inAgent": "في {agent}",
+        "detectedAt": "اكتُشف في {when}",
+        "removedHeading": "ما الذي أُزيل:",
+        "tableRemoved": "- الجدول {table} (الاستعلام \"{query}\").",
+        "tableRemovedCols": "- الجدول {table}. استخدم الاستعلام \"{query}\" أعمدته {columns}.",
+        "columnRemoved": "- العمود {column} في الجدول {table} (الاستعلام \"{query}\").",
+        "addedHeading": "ما الذي أُضيف في التغيير نفسه:",
+        "addedTables": "- جداول جديدة: {tables}",
+        "added": "- أعمدة أُضيفت إلى {table}: {columns}",
+        "nothingAdded": "ما الذي أُضيف في التغيير نفسه: لا جداول ولا أعمدة.",
+        "introChanged": "في لوحة البيانات \"{dashboard}\" غيّر عمود تقرؤه نوعه{where}، وتغيّرت هذه النتائج:",
+        "retyped": "- غيّر العمود {column} في {table} نوعه من {from} إلى {to}",
+        "resultLine": "- الاستعلام \"{query}\": {issue}",
+        "please": "من فضلك:",
+        "stepReplace": "#. تحقّق مما إذا كان الجدول أو العمود قد غُيّر اسمه أو مكانه. إن وُجد بديل مناسب فاستخدمه.",
+        "stepRetype": "#. عدّل الاستعلام لتكون النتيجة كما كانت، مثلاً بتحويل العمود إلى نوعه السابق.",
+        "stepColumns": "#. حافظ على أعمدة النتيجة نفسها كي تستمر الرسوم البيانية في العمل.",
+        "stepAsk": "#. إن لم يكن هناك إصلاح واضح فلا تخمّن: اشرح ما الناقص واسألني كيف أتابع.",
+        "stepDraft": "#. جهّز مسودة. لا تنشر.",
+        "renamedTo": "  على الأرجح أُعيدت تسميته إلى {name}. تحقّق قبل استخدامه.",
+        "renamedInactive": "  الجدول {name} غير مفعّل لهذا الوكيل بعد، لذا تُرفض الاستعلامات عليه. على من يدير الوكيل تفعيله أولاً.",
+        "columnRemovedMany": "- العمود {column} في الجدول {table} (الاستعلامات {queries}).",
+        "tableRemovedMany": "- الجدول {table} (الاستعلامات {queries}).",
+        "tableRemovedColsMany": "- الجدول {table}. استخدمت الاستعلامات {queries} أعمدته {columns}."
+      },
+      "resultChanged": "تغيّرت النتيجة",
+      "issueLine": "{query}: {issue}",
+      "issue": {
+        "failed": "فشل الاستعلام ({reason})",
+        "columnMissing": "لم يعد العمود {column} يُعاد",
+        "dtypeChanged": "تغيّر العمود {column} من {from} إلى {to}",
+        "nullsAppeared": "ظهرت قيم فارغة في {column}",
+        "sortBroken": "لم يعد {column} مرتبًا"
+      },
+      "usedColumns": "الأعمدة التي قرأها: {columns}",
+      "addedTables": "أُضيف في التغيير نفسه: الجداول {tables}",
+      "addedColumns": "أُضيف في التغيير نفسه: الأعمدة {columns} في {table}",
+      "nothingAdded": "لم يُضف شيء في التغيير نفسه",
+      "renamedTo": "على الأرجح أُعيدت تسميته إلى {name}",
+      "renamedToInactive": "على الأرجح أُعيدت تسميته إلى {name} (غير مفعّل للوكيل بعد)",
+      "usedColumnsMany": "الأعمدة التي قرأتها: {columns}"
     }
   },
   "reviewFeed": {
@@ -4702,6 +4762,11 @@
       "publicNote": "هذه العناوين مرئية للجميع: يتلقاها المتصفح مع كل صفحة.",
       "confirmRemoveTitle": "هل تريد إزالة هذا الموقع؟",
       "confirmRemoveBody": "لن يتمكن {site} بعد الآن من عرض BOW. ستتوقف الصفحات التي تعرض BOW فيه عن العمل فورًا."
+    },
+    "dashboardSchemaAlerts": {
+      "label": "رسائل بريد تغييرات المخطط في لوحات التحكم",
+      "description": "إرسال بريد إلى مالكي لوحات التحكم ومديري الوكلاء عندما يكسر تغيير في المخطط لوحة تحكم منشورة أو يغيّرها. الإشعارات داخل التطبيق مفعّلة دائمًا.",
+      "saveError": "تعذّر حفظ إعداد تنبيهات لوحات التحكم."
     }
   },
   "data": {

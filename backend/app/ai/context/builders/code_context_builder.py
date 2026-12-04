@@ -5,11 +5,12 @@ from datetime import datetime, timedelta, timezone
 import re
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, case
+from sqlalchemy import select, func, case, exists
 
 from app.models.organization import Organization
 from app.models.user import User
 from app.models.step import Step
+from app.models.query import Query
 from app.models.data_source import DataSource
 from app.models.table_usage_event import TableUsageEvent
 from app.models.table_feedback_event import TableFeedbackEvent
@@ -22,6 +23,12 @@ from app.ai.context.sections.code_section import CodeSection
 # only for the final picks.
 _CODE_CANDIDATE_CAP = 50
 
+
+
+def _not_a_dashboard_copy():
+    """A published dashboard's steps copy a conversation's code (and carry
+    their own usage rows, recorded at Publish): never a snippet of their own."""
+    return ~exists().where(Query.id == Step.query_id, Query.artifact_release_id.isnot(None))
 
 class CodeContextBuilder:
     def __init__(self, db: AsyncSession, organization: Organization, current_user: Optional[User] = None):
@@ -110,7 +117,7 @@ class CodeContextBuilder:
                     usage_agg.c.attempts,
                 )
                 .join(usage_agg, usage_agg.c.step_id == Step.id)
-                .where(func.lower(Step.status) == "success")
+                .where(func.lower(Step.status) == "success", _not_a_dashboard_copy())
                 # Bound by recency; code is fetched for top_k only (see below).
                 .order_by(usage_agg.c.last_used_at.desc())
                 .limit(_CODE_CANDIDATE_CAP)
@@ -184,7 +191,8 @@ class CodeContextBuilder:
             )
             .join(usage_agg, usage_agg.c.step_id == Step.id)
             .where(
-                (func.lower(Step.status) != "success") | (usage_agg.c.had_failure_usage == 1)
+                (func.lower(Step.status) != "success") | (usage_agg.c.had_failure_usage == 1),
+                _not_a_dashboard_copy(),
             )
             # Bound by recency; code_excerpt is fetched for top_k only (below).
             .order_by(usage_agg.c.last_used_at.desc())
@@ -344,7 +352,7 @@ class CodeContextBuilder:
                     usage_subq.c.attempts,
                 )
                 .join(usage_subq, usage_subq.c.step_id == Step.id)
-                .where(func.lower(Step.status) == "success")
+                .where(func.lower(Step.status) == "success", _not_a_dashboard_copy())
                 # Bound by recency; code fetched for top_k only (below).
                 .order_by(usage_subq.c.last_used_at.desc())
                 .limit(_CODE_CANDIDATE_CAP)

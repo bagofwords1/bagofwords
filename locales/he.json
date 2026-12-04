@@ -952,6 +952,12 @@
       "query_error": {
         "title": "שגיאות בשאילתות נתונים",
         "body": "שאילתות נתונים בסוכן זה נכשלו. שפרו אותו במצב אימון כדי לסגור את הפער."
+      },
+      "dashboard_schema_broken": {
+        "title": "\"{dashboard}\" משתמש במשהו שהוסר",
+        "body": "שינוי בסכימה ב-{agent} הסיר טבלה או עמודה שהדשבורד הזה קורא. הרענון הבא שלו ייכשל.",
+        "title_changed": "\"{dashboard}\" עשוי להציג תוצאות שונות",
+        "body_changed": "עמודה שהדשבורד הזה קורא שינתה טיפוס ב-{agent}, והתוצאה שלו השתנתה."
       }
     },
     "checkin": {
@@ -998,6 +1004,60 @@
       "eval_passed": "בדיקת האיכות שהופעלה ע״י {name} עברה",
       "condition_cleared": "הבעיה נעלמה",
       "someone": "מישהו"
+    },
+    "dashboards": {
+      "heading": "דשבורדים מושפעים ({n})",
+      "fix": "תקן עם הסוכן",
+      "onlyEditors": "רק הבעלים או עורך יכולים לתקן",
+      "hidden": "ועוד {n} שאין לך גישה אליהם",
+      "willFail": "ייכשל",
+      "tableRemoved": "{query}: הטבלה {table} הוסרה",
+      "columnRemoved": "{query}: העמודה {column} בטבלה {table} הוסרה",
+      "fixError": "לא ניתן לפתוח את הדשבורד לעריכה",
+      "prompt": {
+        "introOne": "בדשבורד \"{dashboard}\" שאילתה אחת מפסיקה לעבוד, בגלל שינוי סכימה{where}.",
+        "introMany": "בדשבורד \"{dashboard}\" {n} שאילתות מפסיקות לעבוד, בגלל שינוי סכימה{where}.",
+        "inAgent": "ב-{agent}",
+        "detectedAt": "שזוהה ב-{when}",
+        "removedHeading": "מה הוסר:",
+        "tableRemoved": "- הטבלה {table} (שאילתה \"{query}\").",
+        "tableRemovedCols": "- הטבלה {table}. השאילתה \"{query}\" השתמשה בעמודות {columns}.",
+        "columnRemoved": "- העמודה {column} בטבלה {table} (שאילתה \"{query}\").",
+        "addedHeading": "מה נוסף באותו שינוי:",
+        "addedTables": "- טבלאות חדשות: {tables}",
+        "added": "- עמודות שנוספו ל-{table}: {columns}",
+        "nothingAdded": "מה נוסף באותו שינוי: לא נוספו טבלאות או עמודות.",
+        "introChanged": "בדשבורד \"{dashboard}\" עמודה שהוא קורא שינתה טיפוס{where}, והתוצאות האלה השתנו:",
+        "retyped": "- העמודה {column} בטבלה {table} שינתה טיפוס מ-{from} ל-{to}",
+        "resultLine": "- שאילתה \"{query}\": {issue}",
+        "please": "בבקשה:",
+        "stepReplace": "#. בדוק אם הטבלה או העמודה עברו שם או מקום. אם יש מחליפה מתאימה, השתמש בה.",
+        "stepRetype": "#. התאם את השאילתה כך שהתוצאה תהיה כמו קודם, למשל המר את העמודה בחזרה לטיפוס הקודם.",
+        "stepColumns": "#. שמור על אותן עמודות בתוצאה, כדי שהגרפים ימשיכו לעבוד.",
+        "stepAsk": "#. אם אין תיקון ברור, אל תנחש: הסבר לי מה חסר ושאל איך להמשיך.",
+        "stepDraft": "#. הכן טיוטה. אל תפרסם.",
+        "renamedTo": "  כנראה שונה השם ל-{name}. בדוק לפני שאתה משתמש בזה.",
+        "renamedInactive": "  הטבלה {name} עדיין לא פעילה לסוכן, ולכן שאילתות עליה ייחסמו. מי שמנהל את הסוכן צריך להפעיל אותה קודם.",
+        "columnRemovedMany": "- העמודה {column} בטבלה {table} (שאילתות {queries}).",
+        "tableRemovedMany": "- הטבלה {table} (שאילתות {queries}).",
+        "tableRemovedColsMany": "- הטבלה {table}. השאילתות {queries} השתמשו בעמודות {columns}."
+      },
+      "resultChanged": "התוצאה השתנתה",
+      "issueLine": "{query}: {issue}",
+      "issue": {
+        "failed": "השאילתה נכשלה ({reason})",
+        "columnMissing": "העמודה {column} כבר לא מוחזרת",
+        "dtypeChanged": "העמודה {column} השתנתה מ-{from} ל-{to}",
+        "nullsAppeared": "הופיעו ערכים ריקים ב-{column}",
+        "sortBroken": "{column} כבר לא ממוינת"
+      },
+      "usedColumns": "עמודות שהשתמשה בהן: {columns}",
+      "addedTables": "נוספו באותו שינוי: הטבלאות {tables}",
+      "addedColumns": "נוספו באותו שינוי: העמודות {columns} בטבלה {table}",
+      "nothingAdded": "באותו שינוי לא נוסף דבר",
+      "renamedTo": "כנראה שונה השם ל-{name}",
+      "renamedToInactive": "כנראה שונה השם ל-{name} (עדיין לא פעילה לסוכן)",
+      "usedColumnsMany": "עמודות שהשתמשו בהן: {columns}"
     }
   },
   "reviewFeed": {
@@ -5474,6 +5534,11 @@
       "publicNote": "הכתובות האלה גלויות לכל אחד: הדפדפן מקבל אותן עם כל עמוד.",
       "confirmRemoveTitle": "להסיר את האתר?",
       "confirmRemoveBody": "{site} לא יוכל יותר להציג את BOW. דפים באתר הזה שמציגים את BOW יפסיקו לעבוד מיד."
+    },
+    "dashboardSchemaAlerts": {
+      "label": "מיילים על שינויי סכימה בדשבורדים",
+      "description": "שליחת מייל לבעלי דשבורדים ולמנהלי סוכנים כששינוי סכימה שובר או משנה דשבורד מפורסם. התראות בתוך האפליקציה תמיד פועלות.",
+      "saveError": "לא ניתן לשמור את הגדרת ההתראות על דשבורדים."
     }
   },
   "sandbox": {
