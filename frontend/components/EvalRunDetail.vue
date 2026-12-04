@@ -87,7 +87,20 @@
                   <!-- Tool call -->
                   <div v-else-if="entry.kind === 'tool'" class="flex items-start gap-1.5 text-2xs text-gray-500 dark:text-gray-400">
                     <Icon :name="entry.status === 'error' ? 'heroicons-exclamation-circle' : 'heroicons-wrench-screwdriver'" :class="['w-3 h-3 mt-0.5 shrink-0', entry.status === 'error' ? 'text-red-400' : 'text-ink-muted']" />
-                    <span class="min-w-0">
+                    <!-- A tool's result_summary is the observation the MODEL read: for
+                         search_agents that is every matched agent's full schema. Show its
+                         first line; the rest opens on click, like a thinking block. -->
+                    <span v-if="toolSummaryHasMore(entry.summary)" class="min-w-0 flex-1" role="button" :aria-expanded="!!expandedTool[`${row.result.id}:${i}`]" @click="expandedTool[`${row.result.id}:${i}`] = !expandedTool[`${row.result.id}:${i}`]">
+                      <span class="flex items-start gap-1">
+                        <span class="min-w-0 line-clamp-1 break-all" dir="auto">
+                          <span class="font-medium text-gray-600 dark:text-gray-300">{{ entry.name }}</span>
+                          <span class="text-ink-muted"> — {{ toolSummaryHead(entry.summary) }}</span>
+                        </span>
+                        <Icon :name="expandedTool[`${row.result.id}:${i}`] ? 'heroicons-chevron-up' : 'heroicons-chevron-down'" class="w-3 h-3 mt-0.5 shrink-0 text-ink-muted" />
+                      </span>
+                      <span v-if="expandedTool[`${row.result.id}:${i}`]" class="mt-1 block max-h-64 overflow-auto whitespace-pre-wrap break-words text-ink-muted" dir="auto" @click.stop>{{ entry.summary }}</span>
+                    </span>
+                    <span v-else class="min-w-0">
                       <span class="font-medium text-gray-600 dark:text-gray-300">{{ entry.name }}</span>
                       <span v-if="entry.summary" class="text-ink-muted"> — {{ entry.summary }}</span>
                     </span>
@@ -200,6 +213,17 @@ const suiteName = ref<string>('')
 const caseRows = ref<CaseRow[]>([])
 const openRows = ref<Record<string, boolean>>({})
 const expandedThinking = reactive<Record<string, boolean>>({})
+const expandedTool = reactive<Record<string, boolean>>({})
+
+// Summaries longer than this (or spanning lines) collapse to their first line.
+const TOOL_SUMMARY_INLINE_MAX = 200
+function toolSummaryHead(summary: string): string {
+  return (summary || '').trim().split('\n', 1)[0] || ''
+}
+function toolSummaryHasMore(summary: string): boolean {
+  const s = (summary || '').trim()
+  return s.includes('\n') || s.length > TOOL_SUMMARY_INLINE_MAX
+}
 const models = ref<any[]>([])
 const modelById = computed<Record<string, any>>(() => Object.fromEntries((models.value || []).map((m: any) => [m.model_id || m.id, m])))
 const dataSources = ref<any[]>([])
