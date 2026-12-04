@@ -190,7 +190,9 @@
                 @refresh="emit('reload')"
                 @dismiss="newerDismissed = newerVersion.id"
             />
-            <!-- The reader's charts updating one by one: progress, Stop, Run the rest -->
+            <!-- The reader's charts updating one by one: a line on the top edge while they run,
+                 and the count, Stop and Run the rest below it -->
+            <DashboardRunBar v-if="runJobs && activeTab === 'report' && !showViewerGate" :jobs="runJobs" />
             <div v-if="runJobs && activeTab === 'report' && !showViewerGate"
                  class="absolute top-2 inset-x-0 z-30 flex justify-center pointer-events-none">
                 <div class="pointer-events-auto"><DashboardRunProgress :jobs="runJobs" /></div>
@@ -367,6 +369,7 @@ import SlideViewer from '~/components/dashboard/SlideViewer.vue';
 import DocViewer from '~/components/dashboard/DocViewer.vue';
 import ViewerRunGate from '~/components/dashboard/ViewerRunGate.vue';
 import DashboardRunProgress from '~/components/dashboard/DashboardRunProgress.vue';
+import DashboardRunBar from '~/components/dashboard/DashboardRunBar.vue';
 import RunJobHistoryModal from '~/components/dashboard/RunJobHistoryModal.vue';
 import { vizRunStatuses } from '~/utils/vizRunStatus';
 import type { RunTrigger } from '~/composables/useDashboardRunJobs';

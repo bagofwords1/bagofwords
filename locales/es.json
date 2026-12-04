@@ -10666,6 +10666,7 @@
         "admin_kill": "Detenido por un administrador",
         "dependency_cancelled": "Se detuvo un gráfico del que depende"
       }
-    }
+    },
+    "barLabel": "Actualizando gráficos"
   }
 }

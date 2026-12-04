@@ -10695,6 +10695,7 @@
         "admin_kill": "Stopped by an administrator",
         "dependency_cancelled": "A chart it reads was stopped"
       }
-    }
+    },
+    "barLabel": "Charts updating"
   }
 }

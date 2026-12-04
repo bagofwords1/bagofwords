@@ -10,10 +10,6 @@
             <span class="whitespace-nowrap" data-testid="chart-run-progress-text">
                 {{ jobs.total.value > 1 ? t('chartRuns.updating', { done: jobs.done.value, total: jobs.total.value }) : t('chartRuns.updatingOne') }}
             </span>
-            <span class="relative h-1.5 w-20 rounded-full bg-gray-200 dark:bg-gray-700 overflow-hidden shrink-0" aria-hidden="true">
-                <span class="absolute inset-y-0 start-0 bg-indigo-500 transition-all duration-300"
-                      :style="{ width: `${pct}%` }" />
-            </span>
             <button type="button" class="ms-1 font-medium text-gray-600 hover:text-red-600 dark:text-gray-300 disabled:opacity-50"
                     :disabled="jobs.stopping.value" data-testid="chart-run-stop" @click="jobs.stop()">
                 {{ jobs.stopping.value ? t('chartRuns.stopping') : t('chartRuns.stop') }}
@@ -56,10 +52,6 @@ const props = defineProps<{ jobs: ReturnType<typeof useDashboardRunJobs> }>();
 const { t } = useI18n();
 const dismissed = ref(false);
 
-const pct = computed(() => {
-    const total = props.jobs.total.value || 1;
-    return Math.max(4, Math.round((props.jobs.done.value / total) * 100));
-});
 
 // Why nothing ran: the cooldown after a refresh, the connection busy, too many open.
 const notice = computed(() => {
