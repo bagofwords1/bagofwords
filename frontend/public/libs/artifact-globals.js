@@ -847,8 +847,117 @@
       notifyArtifactData(true);
     } else if (e.data.type === 'ARTIFACT_PARAMS_STATUS') {
       window.__paramStore._status(e.data.payload || {});
+    } else if (e.data.type === 'ARTIFACT_VIZ_STATUS') {
+      window.__bowVizStatus._set((e.data.payload && e.data.payload.statuses) || {});
     }
   });
+
+  // ── Per-chart run state (ARTIFACT_VIZ_STATUS) ─────────────────────────────
+  // The host page runs each chart on its own and says, per viz id, what it is
+  // doing: queued | running | error | cancelled | stale (older rows shown) |
+  // ready, with a label in the reader's language. Every card that names its
+  // viz (KPICard, SectionCard: data-bow-viz-host; a bare TrendChart/RankChart:
+  // data-bow-run-viz; hand-written markup: data-bow-viz) gets data-bow-run-state, drawn by CSS as a dimmed overlay and
+  // a corner chip -- no node of ours enters React's tree, so a re-render keeps
+  // working and the marks are put back after it. Code that draws its own
+  // tiles reads window.useVizStatus(id).
+  window.__bowVizStatus = (function() {
+    var statuses = {};
+    var listeners = [];
+    var scheduled = false;
+    function hostsFor(id) {
+      var sel = '[data-bow-viz-host="' + String(id).replace(/"/g, '') + '"]';
+      var hosts = document.querySelectorAll(sel);
+      // A bare chart marks itself data-bow-run-viz (data-bow-viz would add the
+      // info overlay a second time); hand-written markup uses data-bow-viz.
+      if (!hosts.length) hosts = document.querySelectorAll('[data-bow-run-viz="' + String(id).replace(/"/g, '') + '"]');
+      if (!hosts.length) hosts = document.querySelectorAll('[data-bow-viz="' + String(id).replace(/"/g, '') + '"]');
+      return hosts;
+    }
+    function paint() {
+      scheduled = false;
+      var marked = document.querySelectorAll('[data-bow-run-state]');
+      for (var i = 0; i < marked.length; i++) {
+        var keep = marked[i].getAttribute('data-bow-run-for');
+        if (!keep || !statuses[keep] || statuses[keep].state === 'ready') {
+          marked[i].removeAttribute('data-bow-run-state');
+          marked[i].removeAttribute('data-bow-run-label');
+          marked[i].removeAttribute('data-bow-run-for');
+        }
+      }
+      Object.keys(statuses).forEach(function(id) {
+        var s = statuses[id];
+        if (!s || !s.state || s.state === 'ready') return;
+        var hosts = hostsFor(id);
+        for (var j = 0; j < hosts.length; j++) {
+          var el = hosts[j];
+          if (el.getAttribute('data-bow-run-state') !== s.state) el.setAttribute('data-bow-run-state', s.state);
+          if (el.getAttribute('data-bow-run-label') !== (s.label || '')) el.setAttribute('data-bow-run-label', s.label || '');
+          if (el.getAttribute('data-bow-run-for') !== String(id)) el.setAttribute('data-bow-run-for', String(id));
+        }
+      });
+    }
+    function schedule() {
+      if (scheduled) return;
+      scheduled = true;
+      window.requestAnimationFrame(paint);
+    }
+    function injectCss() {
+      if (document.getElementById('bow-run-state-css')) return;
+      var css = [
+        '[data-bow-run-state]{position:relative}',
+        '[data-bow-run-state]::after{content:attr(data-bow-run-label);position:absolute;top:8px;inset-inline-end:34px;z-index:20;',
+        'font:500 11px/1.2 system-ui,sans-serif;padding:3px 8px 3px 22px;border-radius:999px;pointer-events:none;',
+        'background:rgba(255,255,255,.92);color:#475569;box-shadow:0 1px 2px rgba(15,23,42,.12);white-space:nowrap;unicode-bidi:plaintext;',
+        'background-repeat:no-repeat;background-position:7px center;background-size:10px 10px}',
+        '[dir="rtl"] [data-bow-run-state]::after,[data-bow-run-state][dir="rtl"]::after{padding:3px 22px 3px 8px;background-position:calc(100% - 7px) center}',
+        '[data-bow-run-state="queued"]::before,[data-bow-run-state="running"]::before{content:"";position:absolute;inset:0;z-index:19;border-radius:inherit;',
+        'background:rgba(248,250,252,.55);pointer-events:none;animation:bow-run-pulse 1.6s ease-in-out infinite}',
+        '[data-bow-run-state="running"]::after,[data-bow-run-state="queued"]::after{background-image:radial-gradient(circle,#6366f1 40%,transparent 45%)}',
+        '[data-bow-run-state="running"]::after{animation:bow-run-dot 1s ease-in-out infinite}',
+        '[data-bow-run-state="error"]::after{color:#b91c1c;background-color:#fef2f2;background-image:radial-gradient(circle,#dc2626 40%,transparent 45%)}',
+        '[data-bow-run-state="cancelled"]::after{color:#64748b;background-image:radial-gradient(circle,#94a3b8 40%,transparent 45%)}',
+        '[data-bow-run-state="stale"]::after{color:#92400e;background-color:#fffbeb;background-image:radial-gradient(circle,#f59e0b 40%,transparent 45%)}',
+        '.dark [data-bow-run-state]::after{background-color:rgba(30,41,59,.92);color:#cbd5e1}',
+        '.dark [data-bow-run-state="queued"]::before,.dark [data-bow-run-state="running"]::before{background:rgba(15,23,42,.45)}',
+        '@keyframes bow-run-pulse{0%,100%{opacity:.55}50%{opacity:.9}}',
+        '@keyframes bow-run-dot{0%,100%{background-size:10px 10px}50%{background-size:5px 5px}}'
+      ].join('');
+      var st = document.createElement('style');
+      st.id = 'bow-run-state-css';
+      st.textContent = css;
+      (document.head || document.documentElement).appendChild(st);
+    }
+    var observing = false;
+    function observe() {
+      if (observing || !document.body || typeof MutationObserver === 'undefined') return;
+      observing = true;
+      new MutationObserver(function(muts) {
+        for (var i = 0; i < muts.length; i++) {
+          if (muts[i].type === 'childList') { schedule(); return; }
+        }
+      }).observe(document.body, { childList: true, subtree: true });
+    }
+    return {
+      _set: function(next) {
+        statuses = next && typeof next === 'object' ? next : {};
+        injectCss();
+        observe();
+        schedule();
+        for (var i = 0; i < listeners.length; i++) { try { listeners[i](); } catch (e) {} }
+      },
+      get: function(id) { return statuses[String(id)] || { state: 'ready' }; },
+      _listen: function(fn) { listeners.push(fn); return function() { var k = listeners.indexOf(fn); if (k >= 0) listeners.splice(k, 1); }; }
+    };
+  })();
+
+  window.useVizStatus = function(id) {
+    var _s = React.useState(0), force = _s[1];
+    React.useEffect(function() {
+      return window.__bowVizStatus._listen(function() { force(function(c) { return c + 1; }); });
+    }, []);
+    return window.__bowVizStatus.get(id);
+  };
 
   // ═══════════════════════════════════════════════════════════════════════════
   // InfoPopover — provenance popup (Data / Code / Calculation) for components
@@ -1319,7 +1428,7 @@
       var lcls = LEGACY_KPI + (props.className ? ' ' + props.className : '');
       var ltitle = 'text-xs font-medium uppercase tracking-wider mb-1 text-slate-500 dark:text-slate-400' + (props.titleClassName ? ' ' + props.titleClassName : '');
       var lsub = 'text-sm mt-1 text-slate-500 dark:text-slate-400' + (props.subtitleClassName ? ' ' + props.subtitleClassName : '');
-      return h('div', { className: lcls, style: props.style }, [
+      return h('div', { className: lcls, style: props.style, 'data-bow-viz-host': props.viz && props.viz.id != null ? String(props.viz.id) : undefined }, [
         h('div', { key: 'bar', className: 'absolute inset-x-0 top-0 h-1', style: { background: 'linear-gradient(90deg, ' + color + ', ' + color + '99)' } }),
         props.viz ? h('div', { key: 'info', className: 'absolute top-2.5 right-2.5 z-10' }, h(window.InfoPopover, { viz: props.viz, rows: props.rows, calc: props.calc })) : null,
         h('p', { key: 't', className: ltitle }, props.title),
@@ -1361,7 +1470,7 @@
       var lcls = LEGACY_SECTION + (props.className ? ' ' + props.className : '');
       var lt = 'text-lg font-semibold text-slate-800 dark:text-slate-100' + (props.titleClassName ? ' ' + props.titleClassName : '');
       var ls = 'text-sm mt-1 text-slate-500 dark:text-slate-400' + (props.subtitleClassName ? ' ' + props.subtitleClassName : '');
-      return h('div', { className: lcls, style: props.style }, [
+      return h('div', { className: lcls, style: props.style, 'data-bow-viz-host': props.viz && props.viz.id != null ? String(props.viz.id) : undefined }, [
         props.viz ? h('div', { key: 'info', className: 'absolute top-3 right-3 z-10' }, h(window.InfoPopover, { viz: props.viz, rows: props.rows, calc: props.calc })) : null,
         props.title ? h('div', { key: 'hdr', className: 'mb-4 pr-6' }, [h('h2', { key: 't', className: lt }, props.title), props.subtitle ? h('p', { key: 's', className: ls }, props.subtitle) : null]) : null,
         h('div', { key: 'body' }, props.children)
@@ -3159,7 +3268,7 @@ function _dtDetectDir(cols, rows) {
         body = h(window.EChart, { key: 'chart', option: built.option, height: height,
           onClick: function(p) { var f = clickRef.current, b = builtRef.current; if (f && b && b.click) f(b.click(p)); } });
       }
-      return h('div', { ref: ref, className: 'relative' + (props.className ? ' ' + props.className : ''), style: props.style, 'data-bow-chart': kind, dir: rtl ? 'rtl' : undefined }, [
+      return h('div', { ref: ref, className: 'relative' + (props.className ? ' ' + props.className : ''), style: props.style, 'data-bow-chart': kind, 'data-bow-run-viz': vizId || undefined, dir: rtl ? 'rtl' : undefined }, [
         showInfo && props.viz ? h('div', { key: 'info', className: 'absolute top-0 end-0 z-10' }, h(window.InfoPopover, { viz: props.viz, rows: props.rows, calc: props.calc })) : null,
         body,
         built.caption ? h('p', { key: 'cap', dir: 'auto', className: 'text-xs text-ink-3 mt-1.5', 'data-bow-chart-caption': '1' }, built.caption) : null

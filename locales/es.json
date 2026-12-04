@@ -11032,5 +11032,71 @@
     "droppedFolders": "Se quitaron {n} carpeta(s) que no puedes ver",
     "droppedProject": "Se sacó del proyecto {name}, que no puedes ver",
     "droppedModel": "Su modelo es uno que no puedes usar, así que ahora usa tu predeterminado"
+  },
+  "chartRuns": {
+    "updating": "Actualizando {done} de {total} gráficos",
+    "updatingOne": "Actualizando gráfico",
+    "stop": "Detener",
+    "stopping": "Deteniendo…",
+    "updatedPart": "Se actualizaron {done} de {total} gráficos",
+    "runRest": "Ejecutar el resto",
+    "updated": "Los {total} gráficos están actualizados",
+    "failedSome": "{count} no se pudieron actualizar",
+    "retryIn": "Los gráficos están ocupados: vuelve a intentarlo en {seconds} s",
+    "cooldown": "Actualizado hace un momento: vuelve a actualizar en {seconds} s",
+    "tooMany": "Demasiados gráficos actualizándose: vuelve a intentarlo en {seconds} s",
+    "chip": {
+      "queued": "En espera…",
+      "running": "Actualizando…",
+      "error": "No se pudo actualizar",
+      "cancelled": "Sin actualizar",
+      "stale": "Datos anteriores"
+    },
+    "history": {
+      "open": "Historial de actualizaciones",
+      "title": "Historial de actualizaciones de gráficos",
+      "subtitleAll": "Las ejecuciones de gráficos de todos los lectores de este panel",
+      "subtitleMine": "Tus ejecuciones de gráficos en este panel",
+      "empty": "Todavía no se ha ejecutado ningún gráfico aquí.",
+      "refresh": "Actualizar",
+      "loadMore": "Cargar anteriores",
+      "chart": "Gráfico",
+      "who": "Quién",
+      "status": "Estado",
+      "trigger": "Origen",
+      "waited": "Espera",
+      "took": "Duración",
+      "rows": "Filas",
+      "when": "Cuándo",
+      "queries": "Consultas",
+      "asViewer": "con sus propios datos",
+      "asCreator": "como el propietario",
+      "statuses": {
+        "queued": "En espera",
+        "running": "En curso",
+        "succeeded": "Actualizado",
+        "failed": "Falló",
+        "cancelled": "Detenido",
+        "superseded": "Reemplazado",
+        "error": "Error",
+        "needs_input": "Falta un valor"
+      },
+      "triggers": {
+        "open": "Al abrir la página",
+        "refresh": "Actualizar",
+        "filter": "Un filtro",
+        "run_rest": "Ejecutar el resto",
+        "follow_up": "Los datos cambiaron durante la ejecución",
+        "prerun": "Ejecución programada"
+      },
+      "reasons": {
+        "viewer_stop": "Detenido por el lector",
+        "unwatched": "Se cerró la página",
+        "superseded_filter": "Un valor de filtro más reciente",
+        "release_replaced": "Se publicó una versión más reciente",
+        "admin_kill": "Detenido por un administrador",
+        "dependency_cancelled": "Se detuvo un gráfico del que depende"
+      }
+    }
   }
 }

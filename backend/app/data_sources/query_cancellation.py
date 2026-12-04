@@ -31,7 +31,9 @@ So on timeout we also ask the source to stop. What "ask" means is per driver:
   * **Teradata** (teradatasql) — `connection.cancel()`, documented as callable
     from another thread while the owning thread blocks in execute(). The
     request aborts, the session survives.
-  * Everything else (Snowflake, …) — reported as unsupported.
+  * Everything else (Snowflake, …) — reported as unsupported. A client with
+    no connection to register at all (Power BI's executeQueries is one HTTP
+    call with no cancel) names why in `source_cancel_unsupported`.
     We deliberately do NOT close the connection out from under the driver: for
     the C-extension drivers that is a segfault risk, and the orphan thread ends
     up returning the connection to the pool by itself anyway.
@@ -88,6 +90,12 @@ def cancel_thread(client: Any, thread_ident: int) -> str:
     with _lock:
         sa_conn = _active.get((id(client), thread_ident))
     if sa_conn is None:
+        # A client whose source offers no cancel at all (an HTTP API that
+        # runs the query to the end) says so: "not_running" would read as
+        # "the query had already finished" in the history.
+        reason = getattr(client, "source_cancel_unsupported", None)
+        if reason:
+            return f"unsupported: {reason}"
         # The query finished between the timeout firing and this call.
         return "not_running"
     try:

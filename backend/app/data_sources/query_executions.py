@@ -219,7 +219,8 @@ class QueryKilledError(Exception):
 # ---------------------------------------------------------------------------
 
 _attribution: ContextVar[dict[str, Any] | None] = ContextVar("bow_query_attribution", default=None)
-_ATTRIBUTION_KEYS = ("tool_execution_id", "tool_attempt", "code_attempt", "progress_sink", "interactive")
+_ATTRIBUTION_KEYS = ("tool_execution_id", "tool_attempt", "code_attempt", "progress_sink", "interactive",
+                     "run_job_id")
 
 
 @contextlib.contextmanager
@@ -776,6 +777,7 @@ def begin(
         "completion_id": meta.get("completion_id"),
         "agent_execution_id": meta.get("agent_execution_id"),
         "tool_execution_id": meta.get("tool_execution_id"),
+        "run_job_id": meta.get("run_job_id"),
         "step_id": meta.get("step_id"),
         "query_id": meta.get("query_id"),
         "entity_id": meta.get("entity_id"),

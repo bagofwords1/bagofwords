@@ -47,6 +47,8 @@ class QueryExecution(BaseSchema):
     completion_id = Column(String(36), nullable=True)
     agent_execution_id = Column(String(36), nullable=True)
     tool_execution_id = Column(String(36), nullable=True)
+    # The dashboard run job (dashboard_run_jobs) the query ran for, if any.
+    run_job_id = Column(String(36), nullable=True, index=True)
     step_id = Column(String(36), nullable=True)
     query_id = Column(String(36), nullable=True)
     entity_id = Column(String(36), nullable=True)

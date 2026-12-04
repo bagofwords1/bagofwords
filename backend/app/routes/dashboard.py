@@ -1327,6 +1327,15 @@ async def refresh_published_dashboard_on_view(
     if release.viewer_layout:
         # Protected chart reads already query the warehouse as the current viewer.
         return _reader_response({"skipped": True, "reason": "viewer", "last_run_at": None})
+    from app.services.dashboard_access import holds_snapshot
+    from app.services.dashboard_data import snapshot_shown_to_readers
+
+    if not await holds_snapshot(db, artifact, release, user) and \
+            not await snapshot_shown_to_readers(db, artifact, release):
+        # Every chart this reader sees is their own run (they sign in to the
+        # connection): the owner's rerun would show them nothing and compete
+        # with their own run on the source. Only their run happens.
+        return _reader_response({"skipped": True, "reason": "viewer", "last_run_at": None})
     return await dashboard_refresh.refresh_on_view(db, artifact)
 
 

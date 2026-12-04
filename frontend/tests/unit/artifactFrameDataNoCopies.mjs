@@ -120,6 +120,8 @@ function frame({ responses = {}, viewer = { id: 'u-1', name: 'Viewer' }, params 
     snapshotWithheld: ref(false), withheldCharts: ref([]), ownerFailedCharts: ref(false), allWithheld: ref(false),
     viewerRunNoAccess: ref(false), viewerRunNeedsConnect: ref(false), hasOwnResult: ref(false), credentialScoped: ref(false),
     viewerRunFailedReason: ref(null),
+    // Per-chart run state (useDashboardRunJobs): rows kept from before a refresh, and what each chart is doing.
+    staleQueryIds: shallowRef(new Set()), vizStatuses: ref({}),
     effectiveViewerContext: ref(viewer),
     verificationRequests: new Map(), verificationRevision: 0, previewConversationPolicy: null,
     paramAckSeq: 0, paramRunCounter: 0, latestParamRunForQid: {}, logActivity: null,

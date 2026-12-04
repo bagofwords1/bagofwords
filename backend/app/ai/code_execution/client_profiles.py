@@ -215,7 +215,7 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("sap_bw_xmla_client", "SapBwXmlaClient", f"{_MDX}, inherited from xmla_base.py:467"),
     _refused("infor_olap_client", "InforOlapClient", f"{_MDX}, inherited from xmla_base.py:467"),
     _refused("analysis_services_client", "AnalysisServicesClient", f"{_MDX}, analysis_services_client.py:696"),
-    _refused("powerbi_client", "PowerBIClient", f"{_MDX}, powerbi_client.py:2182"),
+    _refused("powerbi_client", "PowerBIClient", f"{_MDX}, powerbi_client.py:2188"),
     _refused("infor_epm_client", "InforEpmClient", f"{_MDX}, infor_epm_client.py:466"),
     _refused("prometheus_client", "PrometheusClient", "PromQL with no declared renderer, prometheus_client.py:431"),
     _refused("aws_cloudwatch_client", "AwsCloudWatchClient",

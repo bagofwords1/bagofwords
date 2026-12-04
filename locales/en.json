@@ -11061,5 +11061,71 @@
     "droppedFolders": "Removed {n} folder(s) you can't see",
     "droppedProject": "Moved out of the project {name}, which you can't see",
     "droppedModel": "Its model is one you can't use, so it now uses your default"
+  },
+  "chartRuns": {
+    "updating": "Updating {done} of {total} charts",
+    "updatingOne": "Updating chart",
+    "stop": "Stop",
+    "stopping": "Stopping…",
+    "updatedPart": "Updated {done} of {total} charts",
+    "runRest": "Run the rest",
+    "updated": "All {total} charts updated",
+    "failedSome": "{count} could not update",
+    "retryIn": "Charts are busy — try again in {seconds}s",
+    "cooldown": "Updated moments ago — refresh again in {seconds}s",
+    "tooMany": "Too many charts updating — try again in {seconds}s",
+    "chip": {
+      "queued": "Waiting…",
+      "running": "Updating…",
+      "error": "Couldn't update",
+      "cancelled": "Not updated",
+      "stale": "Earlier data"
+    },
+    "history": {
+      "open": "Update history",
+      "title": "Chart update history",
+      "subtitleAll": "Every reader's chart runs on this dashboard",
+      "subtitleMine": "Your chart runs on this dashboard",
+      "empty": "No chart has run here yet.",
+      "refresh": "Refresh",
+      "loadMore": "Load older",
+      "chart": "Chart",
+      "who": "Who",
+      "status": "Status",
+      "trigger": "Started by",
+      "waited": "Waited",
+      "took": "Took",
+      "rows": "Rows",
+      "when": "When",
+      "queries": "Queries",
+      "asViewer": "as themselves",
+      "asCreator": "as the owner",
+      "statuses": {
+        "queued": "Waiting",
+        "running": "Running",
+        "succeeded": "Updated",
+        "failed": "Failed",
+        "cancelled": "Stopped",
+        "superseded": "Replaced",
+        "error": "Error",
+        "needs_input": "Needs a value"
+      },
+      "triggers": {
+        "open": "Opening the page",
+        "refresh": "Refresh",
+        "filter": "A filter",
+        "run_rest": "Run the rest",
+        "follow_up": "Data changed while it ran",
+        "prerun": "Scheduled pre-run"
+      },
+      "reasons": {
+        "viewer_stop": "Stopped by the reader",
+        "unwatched": "The page was closed",
+        "superseded_filter": "A newer filter value",
+        "release_replaced": "A newer version was published",
+        "admin_kill": "Stopped by an administrator",
+        "dependency_cancelled": "A chart it reads was stopped"
+      }
+    }
   }
 }

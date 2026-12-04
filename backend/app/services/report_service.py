@@ -1880,58 +1880,11 @@ class ReportService:
                                 user_id=getattr(current_user, "id", None)):
             return await self._viewer_rerun_report_steps(db, report_id, current_user, *args, **kwargs)
 
-    async def _viewer_rerun_report_steps(
-        self,
-        db: AsyncSession,
-        report_id: str,
-        current_user: User,
-        artifact_id: str | None = None,
-        only_identity_scoped: bool = False,
-        admitted_editor: bool = False,
-        query_ids: list[str] | None = None,
-    ) -> dict:
-        """Re-execute a shared artifact's steps for a viewer.
-
-        `query_ids` (collab01's draft run): exactly the queries the version on
-        screen needs. Without it, the artifact's charts plus what they need
-        without showing (filter option queries, loaded steps).
-
-        `admitted_editor` (collab01): a dashboard editor previewing a version
-        made in someone else's conversation. The caller opened the dashboard's
-        draft door instead of this conversation's sharing, and the run is
-        always the caller's own credentials.
-
-        `only_identity_scoped` limits the run to steps whose rows depend on
-        who runs them (step_identity_scope) — the per-recipient email render
-        (report_bursting) needs exactly those; every other step serves the
-        shared snapshot to this viewer anyway, so re-running it per recipient
-        would only multiply warehouse load.
-
-        Unlike rerun_report_steps (owner refresh), results land in the
-        viewer's own step_user_results rows — the shared Step.data snapshot
-        and report.last_run_at are never touched, so one viewer's run cannot
-        change what the owner or other viewers see.
-
-        report.shared_run_identity decides whose data-source credentials
-        execute the saved step code: 'viewer' = the caller's own, 'creator' =
-        on behalf of the report owner (opt-in via the share dialog). The
-        executed code is always the step's stored code — viewers cannot
-        inject anything — and access is gated by the artifact's share
-        visibility, so this never widens who can see the report.
-        """
-        logger.info(f"Executing viewer rerun for report_id: {report_id} user: {current_user.id}")
-        report = await self._load_report_for_rerun(db, report_id)
-
-        # Must be allowed to view the shared artifact (owner/shared/internal/public)
-        if not admitted_editor:
-            await self._check_visibility(db, report, 'artifact_visibility', current_user)
-
-        if str(current_user.id) == str(report.user_id):
-            # The owner's refresh updates the shared snapshot via
-            # POST /reports/{id}/rerun; keeping the two paths separate avoids
-            # an owner accidentally producing a private copy of their own data.
-            raise HTTPException(status_code=400, detail="Report owners refresh via the report rerun endpoint")
-
+    async def viewer_run_setup(self, db: AsyncSession, report, current_user: User, *,
+                               admitted_editor: bool = False) -> dict:
+        """Whose credentials run a non-owner's run of the conversation's
+        dashboard, and the clients built under them (once per run; a run job
+        builds it for one step). See _viewer_rerun_report_steps."""
         identity = report.shared_run_identity if report.shared_run_identity in ('viewer', 'creator') else 'viewer'
         from app.services.bow_source_access import report_access
         if admitted_editor or await report_access(db, report.id):
@@ -2046,6 +1999,108 @@ class ReportService:
                 **_source_error(ce["data_source_name"], ce["data_source_id"], ce["error"]),
                 "connection_name": ce["connection_name"],
             })
+
+        return {"identity": identity, "credential_user": credential_user, "organization": organization,
+                "org_settings": org_settings, "db_clients": db_clients, "data_source_errors": data_source_errors}
+
+    async def run_owner_step(self, db: AsyncSession, report_id: str, step_id: str, current_user: User,
+                             organization: Organization) -> str:
+        """One step of the conversation's dashboard, refreshed by its owner
+        (a run job's unit of work): the shared rows, as rerun_report_steps
+        writes them for that step. Returns 'success' or raises."""
+        from app.services.data_source_service import DataSourceService
+        from app.ai.tools.implementations.agent_focus_common import resolve_run_agents
+
+        report = await self._load_report_for_rerun(db, report_id)
+        if str(current_user.id) != str(report.user_id):
+            raise HTTPException(status_code=403, detail="Only the conversation's owner refreshes its shared rows")
+        ds_service = DataSourceService()
+        db_clients: dict = {}
+        for data_source in await resolve_run_agents(db, organization, current_user, report):
+            try:
+                db_clients.update(await ds_service.construct_clients(db, data_source, current_user=current_user))
+            except Exception as e:
+                logger.warning(f"Run job: failed to construct clients for data source {data_source.id}: {e}")
+        org_settings = await organization.get_settings(db) if organization else None
+        await self.widget_service.step_service.rerun_step(
+            db, step_id, current_user=current_user, report=report, db_clients=db_clients,
+            organization=organization, organization_settings=org_settings,
+        )
+        return "success"
+
+    async def run_viewer_step(self, db: AsyncSession, report_id: str, step_id: str, current_user: User) -> dict:
+        """One step for a non-owner (a run job's unit of work): the reader's
+        own row, as _viewer_rerun_report_steps writes it for that step."""
+        report = await self._load_report_for_rerun(db, report_id)
+        await self._check_visibility(db, report, 'artifact_visibility', current_user)
+        if str(current_user.id) == str(report.user_id):
+            raise HTTPException(status_code=400, detail="Report owners refresh via the report rerun endpoint")
+        setup = await self.viewer_run_setup(db, report, current_user)
+        row = await self.widget_service.step_service.run_step_to_user_result(
+            db, step_id, run_user=current_user, credential_user=setup["credential_user"],
+            executed_as=setup["identity"], report=report, db_clients=setup["db_clients"],
+            organization=setup["organization"], organization_settings=setup["org_settings"],
+        )
+        return {"status": row.status, "reason": row.status_reason, "executed_as": setup["identity"],
+                "credential_user_id": str(setup["credential_user"].id),
+                "data_source_errors": setup["data_source_errors"]}
+
+    async def _viewer_rerun_report_steps(
+        self,
+        db: AsyncSession,
+        report_id: str,
+        current_user: User,
+        artifact_id: str | None = None,
+        only_identity_scoped: bool = False,
+        admitted_editor: bool = False,
+        query_ids: list[str] | None = None,
+    ) -> dict:
+        """Re-execute a shared artifact's steps for a viewer.
+
+        `query_ids` (collab01's draft run): exactly the queries the version on
+        screen needs. Without it, the artifact's charts plus what they need
+        without showing (filter option queries, loaded steps).
+
+        `admitted_editor` (collab01): a dashboard editor previewing a version
+        made in someone else's conversation. The caller opened the dashboard's
+        draft door instead of this conversation's sharing, and the run is
+        always the caller's own credentials.
+
+        `only_identity_scoped` limits the run to steps whose rows depend on
+        who runs them (step_identity_scope) — the per-recipient email render
+        (report_bursting) needs exactly those; every other step serves the
+        shared snapshot to this viewer anyway, so re-running it per recipient
+        would only multiply warehouse load.
+
+        Unlike rerun_report_steps (owner refresh), results land in the
+        viewer's own step_user_results rows — the shared Step.data snapshot
+        and report.last_run_at are never touched, so one viewer's run cannot
+        change what the owner or other viewers see.
+
+        report.shared_run_identity decides whose data-source credentials
+        execute the saved step code: 'viewer' = the caller's own, 'creator' =
+        on behalf of the report owner (opt-in via the share dialog). The
+        executed code is always the step's stored code — viewers cannot
+        inject anything — and access is gated by the artifact's share
+        visibility, so this never widens who can see the report.
+        """
+        logger.info(f"Executing viewer rerun for report_id: {report_id} user: {current_user.id}")
+        report = await self._load_report_for_rerun(db, report_id)
+
+        # Must be allowed to view the shared artifact (owner/shared/internal/public)
+        if not admitted_editor:
+            await self._check_visibility(db, report, 'artifact_visibility', current_user)
+
+        if str(current_user.id) == str(report.user_id):
+            # The owner's refresh updates the shared snapshot via
+            # POST /reports/{id}/rerun; keeping the two paths separate avoids
+            # an owner accidentally producing a private copy of their own data.
+            raise HTTPException(status_code=400, detail="Report owners refresh via the report rerun endpoint")
+
+        setup = await self.viewer_run_setup(db, report, current_user, admitted_editor=admitted_editor)
+        identity, credential_user = setup["identity"], setup["credential_user"]
+        organization, org_settings = setup["organization"], setup["org_settings"]
+        db_clients, data_source_errors = setup["db_clients"], setup["data_source_errors"]
 
         steps_total = 0
         steps_succeeded = 0

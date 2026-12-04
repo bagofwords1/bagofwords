@@ -83,6 +83,12 @@ class PowerBIClient(DataSourceClient):
     AUTH_URL = "https://login.microsoftonline.com/{tenant_id}/oauth2/v2.0/token"
     SCOPE = "https://analysis.windows.net/powerbi/api/.default"
 
+    # executeQueries has no cancel: a stopped chart stops waiting and discards
+    # the rows, but the query runs to its end on the capacity (measured: a
+    # 50 s DAX query stopped at 11 s still ran 50 s). Recorded as the
+    # cancellation outcome (app/data_sources/query_cancellation.py).
+    source_cancel_unsupported = "Power BI runs the query to the end (executeQueries has no cancel)"
+
     # Connection-test probe budget: enough to walk past a run of models the
     # caller cannot query (Viewer-only workspaces, live-connection or usage
     # metrics models answer 404) without hammering large tenants. Each probe

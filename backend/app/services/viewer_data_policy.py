@@ -95,6 +95,7 @@ async def resolve_step_data(
         return StepDataResolution(data=shared)
 
     viewer_result = None
+    stale_rows = None
     if requesting_user is not None:
         from app.models.step_user_result import StepUserResult
         # A viewer can hold one cached result per parameter combination. The
@@ -133,7 +134,12 @@ async def resolve_step_data(
                 "last_run_at": row.last_run_at.isoformat() if row.last_run_at else None,
             }
             if row.status == 'success' and row.data:
-                return StepDataResolution(data=row.data, viewer_result=viewer_result)
+                if getattr(row, "stale_at", None) is None:
+                    return StepDataResolution(data=row.data, viewer_result=viewer_result)
+                # Refreshed since: their own old rows, served only where the
+                # snapshot is withheld from them (below), never as fresh.
+                viewer_result["stale"] = True
+                stale_rows = row.data
 
     # Identity-scoped queries — declared OR inherited through the loadable
     # dependency graph (a step consuming an identity-scoped step/entity is
@@ -144,6 +150,8 @@ async def resolve_step_data(
     from app.services.identity_taint import step_identity_scope
     _tainted, _ = await step_identity_scope(db, step)
     if _tainted:
+        if stale_rows is not None:
+            return StepDataResolution(data=stale_rows, viewer_result=viewer_result)
         return StepDataResolution(data={}, withheld=True, viewer_result=viewer_result)
 
     # No successful result of their own. Withhold the credential-differentiated
@@ -166,6 +174,8 @@ async def resolve_step_data(
         withheld = await report_snapshot_withheld(db, str(step_report_id), code=step_code)
 
     if withheld:
+        if stale_rows is not None:
+            return StepDataResolution(data=stale_rows, viewer_result=viewer_result)
         return StepDataResolution(data={}, withheld=True, viewer_result=viewer_result)
     return StepDataResolution(data=shared, viewer_result=viewer_result)
 

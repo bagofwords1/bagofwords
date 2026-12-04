@@ -231,7 +231,7 @@ def test_a_refresh_keeps_waiting_for_input(corpus, corpus_rows, test_client, con
 
 
 @pytest.mark.e2e
-def test_a_refresh_clears_a_readers_rows_on_a_waiting_step_and_their_next_run_waits_again(  # S15
+def test_a_refresh_marks_a_readers_rows_stale_on_a_waiting_step_and_their_next_run_waits_again(  # S15
         corpus, corpus_rows, test_client, context_dash):
     aid, release = context_dash
     copies = _copies(corpus_rows, release)
@@ -243,9 +243,12 @@ def test_a_refresh_clears_a_readers_rows_on_a_waiting_step_and_their_next_run_wa
 
     resp = test_client.post(f"/api/artifacts/{aid}/refresh", headers=as_(corpus, "owner"))
     assert resp.status_code == 200 and resp.json()["status"] == "success", resp.text
-    # Today's delete, waiting steps included: the page's auto-run then runs again.
-    assert _own_rows(corpus_rows, waiting["step"], member) == []
-    assert _own_rows(corpus_rows, genres["step"], member) == []
+    # Kept and marked stale, waiting steps included (a reader keeps their old
+    # values until their own run ends): the page's auto-run then runs again.
+    for step_id in (waiting["step"], genres["step"]):
+        stale = _rows(corpus_rows, "SELECT stale_at FROM step_user_results WHERE step_id = :s AND user_id = :u",
+                      s=step_id, u=member)
+        assert stale and all(r["stale_at"] is not None for r in stale)
     after = _copies(corpus_rows, release)[WAITING_TITLE]
     assert after["data"]["rows"] == [] and after["data"]["info"]["needs_input"] == ["customer_id"]
 

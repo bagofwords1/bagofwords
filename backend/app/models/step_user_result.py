@@ -15,9 +15,10 @@ class StepUserResult(BaseSchema):
     the result lands here — keyed by (step_id, user_id) — so one viewer's
     run never changes what the owner or other viewers see.
 
-    Rows are a cache of derived data: they are hard-deleted whenever the
-    underlying step's shared snapshot is rewritten (owner rerun, scheduled
-    refresh, new step version) rather than soft-deleted.
+    Rows are a cache of derived data. A dashboard refresh marks them stale
+    (`stale_at`) instead of deleting them, so a reader keeps their old values
+    while their own run is on its way; other rewrites of the shared snapshot
+    (owner rerun of a conversation, new step version) still hard-delete them.
     """
     __tablename__ = 'step_user_results'
     __table_args__ = (
@@ -53,6 +54,10 @@ class StepUserResult(BaseSchema):
     applied_params = Column(EncryptedJSON(none_as_null=True), nullable=True, default=None)
 
     last_run_at = Column(DateTime, nullable=True)
+    # Set when the step's shared rows were refreshed after this result ran:
+    # the result is kept (a reader sees their old values while a new run is
+    # on its way) but is never served as fresh. See viewer_data_policy.
+    stale_at = Column(DateTime, nullable=True)
 
     step = relationship("Step", lazy="selectin")
     user = relationship("User", lazy="selectin")
