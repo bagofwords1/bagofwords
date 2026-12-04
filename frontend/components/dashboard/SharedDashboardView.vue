@@ -2213,8 +2213,11 @@ function syncLastRefreshed() {
 async function autoRunForViewer() {
     if (runJobs) {
         // The server runs only the charts without a fresh result of the
-        // reader's (stale ones included): ask once per page load.
-        if (!snapshotWithheld.value || !canRun.value || autoRunTried.value) return;
+        // reader's (stale ones included): ask once per page load. A chart
+        // showing the reader's own rows from before a refresh is not
+        // "withheld" (it has rows), but it is out of date: ask for it too.
+        const outOfDate = snapshotWithheld.value || staleQueryIds.value.size > 0;
+        if (!outOfDate || !canRun.value || autoRunTried.value) return;
         autoRunTried.value = true;
         await handleRun('open');
         return;

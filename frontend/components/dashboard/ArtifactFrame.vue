@@ -2940,7 +2940,9 @@ onMounted(async () => {
 // Also when their last run stopped on a missing sign-in: only a run names the
 // connection to connect, and they may have connected since.
 async function autoRunForViewer() {
-  if (!snapshotWithheld.value || isReportOwner.value || isViewerRunning.value || autoRunTried.value) return;
+  // Out of date: withheld, or the reader's own rows from before a refresh.
+  const outOfDate = snapshotWithheld.value || staleQueryIds.value.size > 0;
+  if (!outOfDate || isReportOwner.value || isViewerRunning.value || autoRunTried.value) return;
   // With chart jobs the server picks the charts with no fresh result of the
   // viewer's (stale ones after a refresh included): ask once per load.
   const needsRun = !props.verificationPreview || !hasOwnResult.value
