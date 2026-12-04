@@ -147,16 +147,46 @@ New module `backend/app/services/dashboard_run_jobs.py`:
   (enqueue, then wait) for API compatibility until callers move.
 - `POST /d/{ref}/queries/{query_id}/runs` — one chart with filter values (the
   `filter_run` path, `dashboard_runs.py:510`); same single flight.
-- `GET /d/{ref}/runs?since=<cursor>` — the viewer's job states for this
-  release: `status`, `finished_at`, `error_code`. Cheap (index on
-  `(release_id, user_id, status)`), polled every 2 s while anything is
-  `queued`/`running`, then stops.
+- `GET /d/{ref}/runs` — **snapshot**: the viewer's job states for this
+  release (`status`, `finished_at`, `error_code`), index on
+  `(release_id, user_id, status)`. Read on open and on every stream
+  (re)connect.
+- `GET /d/{ref}/runs/stream` — **deltas** over SSE: one event per job state
+  change for this viewer and release.
 - `GET /d/{ref}/queries/{query_id}/step` — unchanged: returns the viewer's
   latest result through `resolve_step_data`, now with `as_of` and `stale`.
 
-Polling, not pushed events: it works across workers and replicas without a
-broker (the in-process bus is per worker,
-`backend/app/streaming/completion_event_bus.py`).
+**How job updates reach the page: one database watcher per worker, pushed
+over SSE.** This is the repo's existing live-update pattern
+(`backend/app/streaming/report_activity_hub.py`, served by
+`backend/app/routes/report.py:155`), reused rather than invented:
+
+- A per-worker watcher (new `dashboard_run_hub.py`, modelled on
+  `ReportActivityHub`) runs only while someone is subscribed. Every
+  `TICK_SECONDS = 2` it runs **one** indexed query for all subscribed
+  `(release_id, user_id)` pairs on that worker — jobs whose `updated_at`
+  moved since the last tick — and pushes the changes to those subscribers'
+  queues. The database is the bus, so a job finished on worker 2 reaches a
+  viewer connected to worker 0, across replicas, on SQLite and PostgreSQL.
+- Same-worker fast path: the runner also publishes on the in-process bus
+  (`completion_event_bus.py`), so a job finished on the viewer's own worker
+  arrives without waiting for the tick.
+- The stream releases its DB session (`release_request_db`), sends `:hb`
+  heartbeats every 15 s and uses `NO_BUFFER_HEADERS`
+  (`backend/app/streaming/delivery.py`), as the activity stream does.
+- **Fallback**: if no event or heartbeat arrives within 20 s (buffering
+  middlebox — see `docs/feedback-loops/2026-10-18-sse-buffering-middlebox.md`),
+  the page switches to polling `GET /d/{ref}/runs` every 3 s while any job is
+  open, and stops when none is.
+
+Why not plain per-browser polling: cost grows with viewers, not with work.
+150 open dashboards polling every 2 s is 75 authenticated requests per second,
+each with a DB session, mostly answering "nothing changed". With the watcher it
+is one query per worker per tick, zero when nobody is waiting. Why not
+WebSockets: they were removed from this app (see the
+`completion_event_bus.py` docstring); SSE already passes the shipped proxies.
+Why not database notifications (PostgreSQL `LISTEN/NOTIFY`): not available on
+SQLite, which is supported.
 
 ### D4. Keep old results, mark them stale
 
@@ -186,8 +216,9 @@ available through export, which re-runs.
 - `SharedDashboardView.vue`: the full-page gate stays only for `signin`,
   `connect` and `no_access`. `'loading'` no longer covers the dashboard.
 - On open: render whatever the viewer has (fresh or stale), call
-  `POST /d/{ref}/runs` for stale/missing charts, poll `GET /d/{ref}/runs`, and
-  on each `succeeded` fetch that chart's step and deliver it.
+  `POST /d/{ref}/runs` for stale/missing charts, open the stream (snapshot
+  first), and on each `succeeded` fetch that chart's step and deliver it.
+  Close the stream when no job is open.
 - Per-visualization status in the payload (`artifactFramePayload.ts`):
   `status: 'ready' | 'stale' | 'loading' | 'error'`, `as_of`, `error_code`.
 - New message `ARTIFACT_VIZ_UPDATE` `{ id, patch }` — merges one
@@ -245,14 +276,19 @@ uv run pytest tests/e2e/test_dashboard_refresh_keeps_viewer_results.py -q
 1. Close the tab after 10 s; reopen after 60 s → finished tiles render
    immediately, unfinished ones are still running or done; no job ran twice
    (count rows in `query_executions` per step).
-2. `SIGUSR1` to `chaos_proxy.mjs` mid-run → page reconnects, polling resumes,
-   no tile is lost.
+2. `SIGUSR1` to `chaos_proxy.mjs` mid-run → the stream reconnects, the
+   snapshot fills any missed change, no tile is lost.
 3. Restart the backend mid-run (`bow-stack restart backend`) → running jobs are
    re-queued after `LEASE_SECONDS` and complete; `attempts = 2` on those jobs.
 4. 25 viewers within 10 s → no `failed` job with `connection_busy`; the
    connection never exceeds its slot limit (max concurrent rows in
    `query_executions`); chat on the same worker still answers (an agent query
    during the burst completes).
+5. Stream blocked by a buffering proxy (mock from the SSE-buffering loop) →
+   page falls back to polling within 20 s and every tile still arrives.
+6. Load: 150 viewers with open dashboards → backend requests per second and DB
+   queries per tick recorded; DB queries per tick do not grow with viewers on
+   one worker.
 
 **Metrics recorded in the doc after implementation:**
 
