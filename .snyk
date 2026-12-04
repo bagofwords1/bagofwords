@@ -299,6 +299,42 @@ ignore:
           @nuxt/schema 4.6.4 (the Nuxt 4 major upgrade) and cannot be forced
           under nuxt 3. Deferred to the Nuxt 4 upgrade; re-review on expiry.
         expires: 2026-12-21T00:00:00.000Z
+  # CVE-2026-142228 — Data Amplification in httpx (High, Snyk CVSS 4.0 8.2;
+  # CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:H, CWE-409), disclosed 2026-12-02.
+  # httpx's decompression decoders (GZip/Deflate/Brotli/ZStandard/Multi) inflate
+  # each network read fully in a single call, so a small response carrying
+  # stacked Content-Encoding values can expand to exhaust client memory;
+  # Response.iter_bytes(chunk_size=...) does not bound it because it re-chunks
+  # only AFTER decompression completes. httpx is the backend's outbound HTTP
+  # client across 39 runtime modules (the LLM clients for Anthropic / OpenAI /
+  # Google / Vertex, the data-source and messaging connectors including the
+  # user-configurable Custom API client, OAuth / SAML / MS Graph, the sandbox
+  # runtime client), so the sink is reached when an upstream the backend calls
+  # returns a crafted stacked-encoding response — a malicious or compromised
+  # LLM / connector endpoint, or a user-configured outbound target. Impact is
+  # availability-only (C:N / I:N / A:H): memory exhaustion / OOM of the backend
+  # worker handling that call, recoverable on restart, with no confidentiality
+  # or integrity impact; exploitation requires a crafted pathological response
+  # (AC:H) and exploit maturity is Proof-of-Concept only. NO fix is installable:
+  # every httpx version is affected (semver '[0,]', fixedIn []) — the upstream
+  # fix is merged to httpx master but not yet released, so no upgrade, pin or
+  # patch remediates it today (the app already pins httpx>=0.28.1,<0.29, and no
+  # 0.28.x / 0.29.x release carries the fix). Accepted and time-boxed; re-review
+  # on expiry — drop this entry and bump httpx the moment a fixed release ships.
+  SNYK-PYTHON-HTTPX-23352778:
+    - '*':
+        reason: >-
+          Data Amplification (CVE-2026-142228) in httpx's decompression
+          decoders, reached via the backend's outbound httpx client when an
+          upstream returns a crafted stacked-Content-Encoding response.
+          Availability-only impact (C:N/I:N/A:H): worker memory exhaustion,
+          recoverable on restart, with no data exposure or integrity impact;
+          needs crafted input (AC:H), Proof-of-Concept maturity only. No fix
+          exists — all httpx versions are affected (fixedIn []); the upstream
+          fix is on master but unreleased, so no upgrade or patch remediates it.
+          Re-review on expiry; bump httpx and drop this entry once a fixed
+          release ships.
+        expires: 2026-12-21T00:00:00.000Z
 exclude:
   code:
     - 'backend/tests'
