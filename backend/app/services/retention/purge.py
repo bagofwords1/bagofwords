@@ -145,6 +145,7 @@ POLICY: dict[tuple[str, str], str] = {
     ("sub_agent_messages", "reply_to"): NULL,
     ("completions", "webhook_id"): NULL,
     ("webhook_data_source_association", "webhook_id"): DELETE,
+    ("trigger_enrollments", "webhook_id"): DELETE,
     # -- widgets, queries, steps ------------------------------------------
     ("completions", "widget_id"): NULL,
     ("queries", "widget_id"): NULL,
