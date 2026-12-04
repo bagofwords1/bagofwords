@@ -154,7 +154,7 @@ class CassandraClient(DataSourceClient):
                 raise
             except Exception as e:
                 logger.warning("cassandra: could not read keyspace %s: %s", ks, e)
-                self.mark_discovery_incomplete(ks)
+                self.mark_discovery_incomplete(ks, e)
                 continue
             for tname in sorted(cols):
                 tables.append(self._table(ks, tname, cols[tname], (tmeta.get(tname) or {}).get("comment")))

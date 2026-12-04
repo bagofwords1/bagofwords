@@ -219,7 +219,7 @@ class CSVClient(DataSourceClient):
                 except IndexingCancelled:
                     raise
                 except Exception as exc:
-                    self.mark_discovery_incomplete("csv catalog")
+                    self.mark_discovery_incomplete("csv catalog", exc)
                     logger.warning(
                         "csv.schema.file.error",
                         extra={"csv_file": filepath, "csv_error": str(exc)},

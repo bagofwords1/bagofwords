@@ -329,6 +329,56 @@ class ConnectionIndexingProgress(BaseModel):
         from_attributes = True
 
 
+class ConnectionIndexingRunUser(BaseModel):
+    id: str
+    name: Optional[str] = None
+
+
+class ConnectionIndexingRun(BaseModel):
+    """One row of a connection's indexing run history (the "Indexing" tab).
+
+    The list carries no log: `events` and `stats` are filled only when a single
+    run is read.
+    """
+    id: str
+    status: str  # pending | running | completed | failed | cancelled
+    # "org" for the shared catalog, "user" for one person's own catalog.
+    scope: str = "org"
+    # Whose catalog a "user" run indexed.
+    scope_user: Optional[ConnectionIndexingRunUser] = None
+    # Why the run exists: manual | schedule | created | edited | sign_in.
+    # None for runs recorded before triggers were tracked.
+    trigger: Optional[str] = None
+    triggered_by: Optional[ConnectionIndexingRunUser] = None
+    created_at: Optional[str] = None
+    started_at: Optional[str] = None
+    finished_at: Optional[str] = None
+    last_activity_at: Optional[str] = None
+    duration_s: Optional[float] = None
+    phase: Optional[str] = None
+    progress_done: int = 0
+    progress_total: int = 0
+    error: Optional[str] = None
+    # What the run indexed, when it finished: a count and the source's own
+    # noun for it (tables, files, tools…).
+    item_count: Optional[int] = None
+    item_noun: Optional[str] = None
+    item_noun_plural: Optional[str] = None
+    # Parts of the catalog the run could not read and left as they were.
+    skipped_count: int = 0
+    # > 1 when the run continued an interrupted one.
+    attempt: int = 1
+    stats: Optional[Dict[str, Any]] = None
+    events: Optional[List[Dict[str, Any]]] = None
+
+
+class ConnectionIndexingRunList(BaseModel):
+    runs: List[ConnectionIndexingRun]
+    total: int
+    limit: int
+    offset: int
+
+
 class ConnectionIndexingSchema(ConnectionIndexingProgress):
     """Full indexing row (same shape today; kept separate for future expansion)."""
     connection_id: str

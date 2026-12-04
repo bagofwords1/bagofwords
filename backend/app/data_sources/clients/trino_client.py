@@ -30,8 +30,10 @@ differences is a constructor argument here:
 from app.data_sources.clients.progress import (
     discovery_progress,
     discovery_items,
+    discovery_heartbeat,
     discovery_phase,
     IndexingCancelled,
+    NOT_FOUND_REASON,
 )
 from app.data_sources.clients.base import DataSourceClient
 import pandas as pd
@@ -41,6 +43,7 @@ import sqlalchemy
 from app.data_sources.engine_pool import get_engine
 from app.data_sources.query_cancellation import track
 from sqlalchemy import text
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import contextmanager
 from typing import Any, Dict, Generator, List, Optional
 from app.ai.prompt_formatters import Table, TableColumn
@@ -51,7 +54,10 @@ from app.data_sources.clients._sa_url import build_url, render
 import hashlib
 import logging
 import os
+import re
 import tempfile
+import threading
+import time
 
 logger = logging.getLogger(__name__)
 
@@ -122,6 +128,269 @@ def _quote_ident(name: str) -> str:
     """Double-quote a Trino identifier (catalog / schema names come from the
     connection form, so they are quoted rather than trusted)."""
     return '"' + str(name).replace('"', '""') + '"'
+
+# Sent as X-Trino-Client-Tags on catalog reads only.
+DISCOVERY_CLIENT_TAG = "bow-indexing"
+
+
+def _env_int(name: str, default: int, low: int, high: int) -> int:
+    try:
+        value = int(os.environ.get(name, default))
+    except (TypeError, ValueError):
+        return default
+    return max(low, min(high, value))
+
+
+def _env_float(name: str, default: float) -> float:
+    try:
+        value = float(os.environ.get(name, default))
+    except (TypeError, ValueError):
+        return default
+    return value if value >= 0 else default
+
+
+#: Schemas read at once. Each is one short statement on the coordinator and a
+#: run of metastore calls behind it; raise it for a fast metastore, lower it
+#: for one that struggles.
+_DISCOVERY_WORKERS = _env_int("BOW_TRINO_DISCOVERY_WORKERS", 6, 1, 32)
+#: How many more times a schema is read after a failure another try can fix.
+_DISCOVERY_RETRIES = _env_int("BOW_TRINO_DISCOVERY_RETRIES", 2, 0, 5)
+#: `query_max_execution_time` for one catalog statement ("" or "0" for none).
+#: Kept under the indexing run's idle limit (15 minutes), so a schema that
+#: cannot be listed fails as that schema rather than stalling the run.
+_DISCOVERY_QUERY_LIMIT = (os.environ.get("BOW_TRINO_DISCOVERY_QUERY_LIMIT", "10m") or "").strip()
+_RETRY_BACKOFF_SECONDS = _env_float("BOW_TRINO_DISCOVERY_BACKOFF_S", 1.0)
+#: With nothing read yet, this many schemas refused for sign-in or network
+#: reasons end the run: the connection is the problem, not the schemas.
+_ABORT_AFTER_FAILURES = 3
+_WAIT_TICK_SECONDS = 2.0
+#: Notes one discovery may add to the run's log (retries, comment failures).
+#: Skips and the summary are always written.
+_NOTE_LIMIT = 40
+
+
+def _quote_literal(value: str) -> str:
+    """A SQL string literal. Schema and catalog names are data here, compared
+    with `=`; `''` is the one escape Trino string literals have."""
+    return "'" + str(value).replace("'", "''") + "'"
+
+
+def _unit_key(catalog: str, schema: str) -> str:
+    return f"schema:{catalog}.{schema}"
+
+
+def _unit_label(catalog: str, schema: str) -> str:
+    return f"{catalog}.{schema}"
+
+
+def _limit_seconds(limit: str) -> Optional[float]:
+    """Seconds in a Trino duration such as `10m` or `90s`; None if unreadable."""
+    units = {"ms": 0.001, "s": 1.0, "m": 60.0, "h": 3600.0, "d": 86400.0}
+    text_ = (limit or "").strip().lower()
+    for suffix in ("ms", "s", "m", "h", "d"):
+        if text_.endswith(suffix):
+            try:
+                return float(text_[: -len(suffix)]) * units[suffix]
+            except ValueError:
+                return None
+    return None
+
+
+def _is_missing_comment_column(exc: BaseException) -> bool:
+    text_ = str(exc).casefold()
+    return "comment" in text_ and (
+        "cannot be resolved" in text_ or "column_not_found" in text_ or "does not exist" in text_
+    )
+
+
+def _classify(exc: BaseException) -> tuple:
+    """`(kind, retry)` for a failed catalog read.
+
+    kind: auth / connection / user / time_limit / source / other.
+    retry: full (every allowed attempt), once, or no.
+    """
+    try:
+        from trino import exceptions as trino_exc
+    except Exception:  # pragma: no cover - the driver is a hard dependency
+        trino_exc = None
+    try:
+        from app.data_sources import kerberos as bow_kerberos
+    except Exception:  # pragma: no cover
+        bow_kerberos = None
+    from app.data_sources.clients._trino_kerberos import KerberosHandshakeError
+
+    # A password the KDC refused, or Kerberos that is not set up: asking again
+    # only costs the account another failed logon.
+    if bow_kerberos is not None and isinstance(exc, (
+        getattr(bow_kerberos, "KerberosCredentialRejected", ()),
+        getattr(bow_kerberos, "KerberosConfigurationError", ()),
+    )):
+        return "auth", "no"
+    if isinstance(exc, KerberosHandshakeError) or (
+        bow_kerberos is not None and isinstance(exc, getattr(bow_kerberos, "KerberosDelegationError", ()))
+    ):
+        return "auth", "full"
+    if isinstance(exc, (requests.ConnectionError, requests.Timeout)):
+        return "connection", "full"
+    if trino_exc is not None:
+        if isinstance(exc, trino_exc.TrinoAuthError):
+            return "auth", "full"
+        if isinstance(exc, trino_exc.TrinoQueryError):
+            name = (getattr(exc, "error_name", None) or "").upper()
+            if name in ("EXCEEDED_TIME_LIMIT", "EXCEEDED_CPU_LIMIT", "ABANDONED_QUERY"):
+                return "time_limit", "once"
+            if isinstance(exc, trino_exc.TrinoUserError):
+                # The statement itself is refused (no access, no such schema).
+                return "user", "no"
+            return "source", "full"
+        if isinstance(exc, trino_exc.HttpError):
+            # Any status the protocol does not retry ends the statement.
+            text_ = str(exc)
+            if "error 401" in text_ or "error 403" in text_:
+                return "auth", "full"
+            return "connection", "full"
+        if isinstance(exc, trino_exc.TrinoConnectionError):
+            return "connection", "full"
+    return "other", "full"
+
+
+_HTTP_STATUS_NOTES = {
+    401: "the coordinator refused the sign-in on this request",
+    403: "the coordinator denied access on this request",
+    407: "a proxy in front of the coordinator asked for its own sign-in",
+}
+
+
+def _explain_http(exc: BaseException, reason: str) -> str:
+    """The driver reports a refused poll as a bare `error 401`. Say what
+    answered and what it means: this line is all an admin sees of it."""
+    try:
+        from trino import exceptions as trino_exc
+    except Exception:  # pragma: no cover
+        return reason
+    if not isinstance(exc, trino_exc.HttpError):
+        return reason
+    match = re.search(r"error (\d{3})", str(exc))
+    if not match:
+        return reason
+    status = int(match.group(1))
+    note = _HTTP_STATUS_NOTES.get(status) or (
+        "the coordinator, or a gateway in front of it, failed this request" if status >= 500
+        else "the coordinator rejected this request"
+    )
+    return f"HTTP {status} while reading the result ({note})"
+
+
+class _Failure:
+    """Why one unit of discovery could not be read."""
+
+    __slots__ = ("label", "reason", "kind", "retry", "attempts", "query_id")
+
+    def __init__(self, label, reason, kind, retry, attempts, query_id=None):
+        self.label, self.reason, self.kind = label, reason, kind
+        self.retry, self.attempts, self.query_id = retry, attempts, query_id
+
+    def entry(self) -> dict:
+        entry = {"name": self.label, "reason": self.reason, "attempts": self.attempts}
+        if self.query_id:
+            entry["query_id"] = self.query_id
+        return entry
+
+
+class _UnitFailed(Exception):
+    def __init__(self, failure: _Failure):
+        super().__init__(f"{failure.label}: {failure.reason}")
+        self.failure = failure
+
+
+class _DiscoveryRun:
+    """What one `get_tables` call shares between its reader threads: the stop
+    flag, the statements in flight (so a stop cancels them on the cluster),
+    and the notes it writes to the run's log."""
+
+    def __init__(self, event_sink=None):
+        self._event_sink = event_sink
+        self._stop = threading.Event()
+        self._lock = threading.Lock()
+        self._cursors: set = set()
+        self._in_flight: Dict[tuple, float] = {}
+        self._notes = 0
+        self._suppressed = False
+        self.retries = 0
+
+    # stop --------------------------------------------------------------
+    def check(self) -> None:
+        if self._stop.is_set():
+            raise IndexingCancelled()
+
+    def stop(self) -> None:
+        """End the run: readers stop at their next step, and every statement
+        still running is cancelled on the coordinator."""
+        self._stop.set()
+        with self._lock:
+            cursors = list(self._cursors)
+        for cur in cursors:
+            try:
+                cur.cancel()
+            except Exception:
+                pass
+
+    def sleep(self, seconds: float) -> None:
+        if seconds > 0 and self._stop.wait(seconds):
+            raise IndexingCancelled()
+
+    def track(self, cur) -> None:
+        with self._lock:
+            self._cursors.add(cur)
+
+    def untrack(self, cur) -> None:
+        with self._lock:
+            self._cursors.discard(cur)
+
+    # liveness ------------------------------------------------------------
+    def begin(self, unit) -> float:
+        started = time.monotonic()
+        with self._lock:
+            self._in_flight[unit] = started
+        return started
+
+    def end(self, unit, started: float) -> None:
+        with self._lock:
+            self._in_flight.pop(unit, None)
+
+    def within_limit(self) -> bool:
+        """True while no read in flight has outlived what its statements are
+        allowed (the query limit, for each attempt, plus slack). Past that the
+        reader is stuck somewhere no limit covers, and the run's own idle
+        watchdog must be allowed to see silence."""
+        per_statement = _limit_seconds(_DISCOVERY_QUERY_LIMIT) or 600.0
+        budget = (per_statement * 3 + 60.0) * (1 + _DISCOVERY_RETRIES)
+        now = time.monotonic()
+        with self._lock:
+            return all(now - started < budget for started in self._in_flight.values())
+
+    # notes ---------------------------------------------------------------
+    def retried(self) -> None:
+        with self._lock:
+            self.retries += 1
+
+    def note(self, level: str, message: str, always: bool = False) -> None:
+        if self._event_sink is None:
+            return
+        with self._lock:
+            if not always:
+                if self._notes >= _NOTE_LIMIT:
+                    if self._suppressed:
+                        return
+                    self._suppressed = True
+                    message = "Further retry and comment messages are left out of this log (see the server log)."
+                    level = "info"
+                self._notes += 1
+        try:
+            self._event_sink(level, message)
+        except Exception:
+            # The log must never fail the read.
+            logger.debug("Trino discovery: could not write a run note", exc_info=True)
 
 
 class TrinoClient(DataSourceClient):
@@ -216,6 +485,14 @@ class TrinoClient(DataSourceClient):
             self.user = self.password = self.access_token = None
         if self.access_token and self.protocol != "https":
             raise ValueError("Token authentication requires HTTPS")
+        # What discovery learns about the cluster as it reads (see get_tables).
+        self._column_comments = True
+        self._table_comments = True
+        self._discovery_query_limit = (
+            _DISCOVERY_QUERY_LIMIT if _limit_seconds(_DISCOVERY_QUERY_LIMIT) else None
+        )
+        self._unread_schemas: List[str] = []
+        self._unreadable: List[dict] = []
 
     # ------------------------------------------------------------------
     # Connection
@@ -477,121 +754,483 @@ class TrinoClient(DataSourceClient):
             return f"{schema}.{table}"
         return f"{catalog}.{schema}.{table}"
 
-    def get_tables(self) -> List[Table]:
-        """Tables with columns, comments and view flags; falls back to the
-        plain column listing if the enriched reads fail (older Presto without
-        a `comment` column, or a role without access to system.metadata)."""
-        try:
-            return self._get_tables_enriched()
-        except IndexingCancelled:
-            raise
-        except Exception:
-            logger.exception("Trino enriched table introspection failed; falling back to basic query")
-            return self._get_tables_basic()
+    # Discovery reads the cluster one schema at a time.
+    #
+    # Trino stores no metadata of its own: `information_schema.columns` is
+    # answered by asking the catalog's connector about every table, one after
+    # another (a metastore round trip each on Hive / Iceberg). One query for a
+    # whole catalog therefore ran for as long as the lake is big — 94 minutes
+    # for 70,000 tables on one cluster — and, a statement being a few thousand
+    # HTTP polls, was lost to the first poll the coordinator refused. Its
+    # fallback then started the same read over.
+    #
+    # So the unit of work is `catalog.schema`:
+    #   * `table_schema = '<name>'` is pushed down to the connector (a `NOT IN`
+    #     is not), so a schema costs only its own tables;
+    #   * schemas are read in parallel (`BOW_TRINO_DISCOVERY_WORKERS`);
+    #   * a schema that fails is read again (`BOW_TRINO_DISCOVERY_RETRIES`),
+    #     with a fresh Kerberos credential;
+    #   * one that still fails is left out of this run and reported as an
+    #     unread part, which keeps the tables an earlier run indexed for it
+    #     (`unindexed_table_prefixes`), and named with its reason
+    #     (`index_stats`);
+    #   * each finished schema is staged (`unit_sink`), so a run that is
+    #     interrupted continues from there.
+    # The run as a whole fails only when nothing could be read, with the
+    # coordinator's own error.
 
-    def _get_tables_enriched(self) -> List[Table]:
-        discovery_phase('reading_columns')
-        with self.connect() as conn:
-            tables: Dict[tuple, Table] = {}
-            for catalog in self.catalogs:
-                params: Dict[str, Any] = {}
-                where_sql = self._schema_filter("table_schema", params)
-                cat = _quote_ident(catalog)
+    unindexed_table_prefix_separator = "."
 
-                # View flag per table.
-                table_types: Dict[tuple, str] = {}
-                for schema_name, table_name, table_type in conn.execute(text(f"""
-                    SELECT table_schema, table_name, table_type
-                    FROM {cat}.information_schema.tables
-                    WHERE {where_sql}
-                """), params).fetchall():
-                    table_types[(schema_name, table_name)] = table_type
+    def get_tables(self, unit_sink=None, prior_catalog: Optional[dict] = None,
+                   event_sink=None) -> List[Table]:
+        """Tables with columns, comments and view flags, read per schema.
 
-                # Table comments live in the system catalog, not information_schema.
-                tbl_comments: Dict[tuple, str] = {}
-                try:
-                    c_params = dict(params)
-                    c_params["catalog"] = catalog
-                    c_where = self._schema_filter("schema_name", c_params)
-                    for schema_name, table_name, comment in conn.execute(text(f"""
-                        SELECT schema_name, table_name, comment
-                        FROM system.metadata.table_comments
-                        WHERE catalog_name = :catalog AND {c_where} AND comment IS NOT NULL
-                    """), c_params).fetchall():
-                        tbl_comments[(schema_name, table_name)] = comment
-                except IndexingCancelled:
-                    raise
-                except Exception as e:
-                    logger.info("Trino table comments unavailable for %s: %s", catalog, e)
+        `unit_sink` stages each finished schema and returns the ones an
+        interrupted attempt already read. `prior_catalog` (`{table name:
+        metadata_json}` of the stored catalog) supplies a table's previous
+        comment when this run could not read comments for its schema.
+        `event_sink(level, message)` receives what happened along the way
+        (retries, skipped schemas) for the run's log.
+        """
+        run = _DiscoveryRun(event_sink)
+        self._discovery = run
+        self._unread_schemas = []
+        self._unreadable = []
 
-                result = conn.execute(text(f"""
-                    SELECT table_schema, table_name, column_name, data_type, comment
-                    FROM {cat}.information_schema.columns
-                    WHERE {where_sql}
-                    ORDER BY table_schema, table_name, ordinal_position
-                """), params).fetchall()
-
-                for row in discovery_items(
-                    result, 'columns',
-                    label=lambda row, _c=catalog: '.'.join([_c] + [str(v) for v in row[:3]]),
-                ):
-                    schema_name, table_name, column_name, data_type, col_comment = row
-                    key = (catalog, schema_name, table_name)
-                    if key not in tables:
-                        tbl_comment = tbl_comments.get((schema_name, table_name))
-                        tables[key] = Table(
-                            name=self._table_name(catalog, schema_name, table_name),
-                            description=tbl_comment if tbl_comment else None,
-                            columns=[],
-                            pks=None,
-                            fks=None,
-                            metadata_json={
-                                "catalog": catalog,
-                                "schema": schema_name,
-                                "type": table_types.get((schema_name, table_name)),
-                            },
-                        )
-                    tables[key].columns.append(TableColumn(
-                        name=column_name,
-                        dtype=data_type,
-                        description=col_comment if col_comment else None,
-                    ))
-            return list(tables.values())
-
-    def _get_tables_basic(self) -> List[Table]:
-        discovery_phase('metadata_fallback')
-        try:
-            with self.connect() as conn:
-                tables: Dict[tuple, Table] = {}
-                for catalog in self.catalogs:
-                    params: Dict[str, Any] = {}
-                    where_sql = self._schema_filter("table_schema", params)
-                    result = conn.execute(text(f"""
-                        SELECT table_schema, table_name, column_name, data_type
-                        FROM {_quote_ident(catalog)}.information_schema.columns
-                        WHERE {where_sql}
-                        ORDER BY table_schema, table_name, ordinal_position
-                    """), params).fetchall()
-                    for row in discovery_items(
-                        result, 'columns',
-                        label=lambda row, _c=catalog: '.'.join([_c] + [str(v) for v in row[:3]]),
-                    ):
-                        schema_name, table_name, column_name, data_type = row
-                        key = (catalog, schema_name, table_name)
-                        if key not in tables:
-                            tables[key] = Table(
-                                name=self._table_name(catalog, schema_name, table_name),
-                                columns=[], pks=None, fks=None,
-                                metadata_json={"catalog": catalog, "schema": schema_name},
-                            )
-                        tables[key].columns.append(TableColumn(name=column_name, dtype=data_type))
-                return list(tables.values())
-        except IndexingCancelled:
-            raise
-        except Exception as e:
-            self.mark_discovery_incomplete("trino catalog")
-            logger.error(f"Error retrieving tables: {e}")
+        discovery_phase('listing_schemas')
+        units = self._discovery_units(run)
+        if not units:
             return []
+
+        staged: Dict[tuple, dict] = {}
+        if unit_sink is not None:
+            for unit in units:
+                payload = unit_sink.staged(_unit_key(*unit))
+                if isinstance(payload, dict) and isinstance(payload.get("tables"), list):
+                    staged[unit] = payload
+        todo = [unit for unit in units if unit not in staged]
+        workers = max(1, min(_DISCOVERY_WORKERS, len(todo) or 1))
+        run.note("info", (
+            f"Reading {len(units):,} schema(s) in {len({c for c, _ in units})} catalog(s), "
+            f"{workers} at a time"
+            + (f"; {len(staged):,} already read by the interrupted attempt" if staged else "")
+        ))
+
+        payloads: Dict[tuple, dict] = dict(staged)
+        failures: Dict[tuple, _Failure] = {}
+        pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="trino-discovery")
+        try:
+            futures = {pool.submit(self._read_unit, run, unit): unit for unit in todo}
+
+            def finished():
+                # Units an earlier attempt read count as done at once.
+                yield from staged
+                pending = set(futures)
+                while pending:
+                    done, pending = wait(pending, timeout=_WAIT_TICK_SECONDS, return_when=FIRST_COMPLETED)
+                    if not done:
+                        # Nothing finished in this tick: let a stop request
+                        # through, and keep the run's idle clock alive only
+                        # while every read in flight is inside its time limit.
+                        if run.within_limit():
+                            discovery_heartbeat()
+                        continue
+                    for future in done:
+                        unit = futures[future]
+                        try:
+                            payloads[unit] = future.result()
+                        except _UnitFailed as failed:
+                            failures[unit] = failed.failure
+                            self._give_up_if_unreachable(run, failures, payloads)
+                            # A skipped schema is still a finished one.
+                        else:
+                            if unit_sink is not None:
+                                unit_sink.put(_unit_key(*unit), payloads[unit])
+                                unit_sink.flush()
+                        yield unit
+
+            for _ in discovery_items(finished(), 'schemas', label=lambda u: _unit_label(*u), total=len(units)):
+                pass
+        except BaseException:
+            run.stop()
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
+        pool.shutdown(wait=True)
+
+        if failures and not payloads:
+            first = failures[sorted(failures)[0]]
+            raise RuntimeError(
+                f"None of the {len(units):,} schema(s) could be read. {first.label}: {first.reason}"
+            )
+
+        tables: List[Table] = []
+        comments_missing = 0
+        for unit in units:
+            payload = payloads.get(unit)
+            if payload is None:
+                continue
+            if payload.get("comments") == "failed":
+                comments_missing += 1
+            tables.extend(self._tables_from_payload(payload, prior_catalog))
+
+        for unit in sorted(failures):
+            failure = failures[unit]
+            self._unread_schemas.append(self._unit_prefix(*unit))
+            self._unreadable.append(failure.entry())
+            run.note("warning", (
+                f"Skipped {failure.label} after {failure.attempts} attempt(s): {failure.reason}"
+                + (f" [query {failure.query_id}]" if failure.query_id else "")
+                + ". Tables indexed for it earlier are kept."
+            ), always=True)
+        run.note("info", (
+            f"Read {len(payloads):,} of {len(units):,} schema(s): {len(tables):,} table(s)"
+            + (f"; {len(failures):,} skipped" if failures else "")
+            + (f"; table comments not refreshed for {comments_missing:,}" if comments_missing else "")
+            + (f"; {run.retries:,} retried read(s)" if run.retries else "")
+        ), always=True)
+        return tables
+
+    # -- which schemas ----------------------------------------------------
+
+    def _discovery_units(self, run: "_DiscoveryRun") -> List[tuple]:
+        """`(catalog, schema)` for every schema to read, in catalog order."""
+        configured = {s.casefold(): s for s in self._schemas}
+        seen: set = set()
+        units: List[tuple] = []
+        for catalog in self.catalogs:
+            try:
+                listed = self._attempts(run, catalog, lambda c=catalog: self._list_schemas(run, c))
+            except _UnitFailed as failed:
+                failure = failed.failure
+                if configured:
+                    # The schemas to read are named, so their existence does
+                    # not have to be confirmed by a listing that failed.
+                    listed = list(configured.values())
+                elif catalog == self.catalog:
+                    raise RuntimeError(
+                        f"Could not list the schemas of catalog {catalog}: {failure.reason}"
+                    ) from failed
+                else:
+                    self._unread_schemas.append(catalog)
+                    self._unreadable.append(failure.entry())
+                    run.note("warning", (
+                        f"Skipped catalog {catalog}: {failure.reason}. "
+                        "Tables indexed for it earlier are kept."
+                    ), always=True)
+                    continue
+            for schema in sorted(listed):
+                if schema.casefold() in _SYSTEM_SCHEMAS:
+                    continue
+                if configured and schema.casefold() not in configured:
+                    continue
+                seen.add(schema.casefold())
+                units.append((catalog, schema))
+        for key, name in sorted(configured.items()):
+            if key not in seen:
+                self._unreadable.append({"name": name, "reason": NOT_FOUND_REASON})
+        return units
+
+    def _list_schemas(self, run: "_DiscoveryRun", catalog: str) -> List[str]:
+        with self._discovery_connection(run) as conn:
+            rows = self._discovery_rows(run, conn, (
+                f"SELECT schema_name FROM {_quote_ident(catalog)}.information_schema.schemata"
+            ))
+        return [str(r[0]) for r in rows if r and r[0]]
+
+    def _unit_prefix(self, catalog: str, schema: str) -> str:
+        """What the names of a schema's tables start with (see `_table_name`)."""
+        return schema if catalog == self.catalog else f"{catalog}.{schema}"
+
+    # -- reading one schema -----------------------------------------------
+
+    def _read_unit(self, run: "_DiscoveryRun", unit: tuple) -> dict:
+        catalog, schema = unit
+        label = _unit_label(catalog, schema)
+        started = run.begin(unit)
+        try:
+            return self._attempts(run, label, lambda: self._read_schema(run, catalog, schema))
+        finally:
+            run.end(unit, started)
+
+    def _read_schema(self, run: "_DiscoveryRun", catalog: str, schema: str) -> dict:
+        """One schema as a JSON-serializable payload (what `unit_sink` stages)."""
+        cat, lit = _quote_ident(catalog), _quote_literal(schema)
+        with self._discovery_connection(run) as conn:
+            columns = self._schema_columns(run, conn, cat, lit)
+            types = {
+                str(table): table_type
+                for _schema, table, table_type in self._discovery_rows(run, conn, (
+                    f"SELECT table_schema, table_name, table_type "
+                    f"FROM {cat}.information_schema.tables WHERE table_schema = {lit}"
+                ))
+            }
+            comments, comments_state, comments_reason = self._schema_comments(run, conn, catalog, schema)
+
+        tables: Dict[str, dict] = {}
+        for row in columns:
+            table, column, dtype = str(row[1]), row[2], row[3]
+            entry = tables.get(table)
+            if entry is None:
+                entry = tables[table] = {
+                    "name": table, "type": types.get(table),
+                    "comment": comments.get(table), "columns": [],
+                }
+            entry["columns"].append([column, dtype, (row[4] if len(row) > 4 else None) or None])
+        payload = {"catalog": catalog, "schema": schema, "tables": list(tables.values()),
+                   "comments": comments_state}
+        if comments_state == "failed":
+            payload["comments_reason"] = comments_reason
+            run.note("warning", (
+                f"Table comments not refreshed for {_unit_label(catalog, schema)}: {comments_reason}. "
+                "Columns were read; earlier comments are kept."
+            ))
+        return payload
+
+    def _schema_columns(self, run: "_DiscoveryRun", conn, cat: str, lit: str) -> list:
+        """Column rows of one schema, with column comments where the server has them."""
+        def query(with_comment: bool) -> str:
+            return (
+                f"SELECT table_schema, table_name, column_name, data_type{', comment' if with_comment else ''} "
+                f"FROM {cat}.information_schema.columns WHERE table_schema = {lit} "
+                "ORDER BY table_name, ordinal_position"
+            )
+
+        if self._column_comments:
+            try:
+                return self._discovery_rows(run, conn, query(True))
+            except IndexingCancelled:
+                raise
+            except Exception as exc:
+                # Older Presto has no `comment` column. That is the one failure
+                # a plain listing fixes; anything else is the schema's failure.
+                if not _is_missing_comment_column(exc):
+                    raise
+                self._column_comments = False
+                logger.info("Trino column comments unavailable (no `comment` column): %s", exc)
+        return self._discovery_rows(run, conn, query(False))
+
+    def _schema_comments(self, run: "_DiscoveryRun", conn, catalog: str, schema: str):
+        """`({table: comment}, state, reason)`; state is ok / failed / unsupported.
+
+        Comments are worth having but never worth the schema: a failure here
+        is reported and the columns are still published.
+        """
+        if not self._table_comments:
+            return {}, "unsupported", None
+        sql = (
+            "SELECT schema_name, table_name, comment FROM system.metadata.table_comments "
+            f"WHERE catalog_name = {_quote_literal(catalog)} AND schema_name = {_quote_literal(schema)} "
+            "AND comment IS NOT NULL"
+        )
+        reason = None
+        for _ in range(2):
+            try:
+                rows = self._discovery_rows(run, conn, sql)
+                return {str(r[1]): r[2] for r in rows if str(r[0]) == schema and r[2]}, "ok", None
+            except IndexingCancelled:
+                raise
+            except Exception as exc:
+                failure = self._failure("comments", exc)
+                if failure.kind == "user":
+                    # No such table, or no access to system.metadata: asking
+                    # again for the next schema would fail the same way.
+                    self._table_comments = False
+                    logger.info("Trino table comments unavailable: %s", failure.reason)
+                    run.note("info", f"Table comments are not available on this cluster: {failure.reason}")
+                    return {}, "unsupported", None
+                reason = failure.reason
+        return {}, "failed", reason
+
+    def _tables_from_payload(self, payload: dict, prior_catalog: Optional[dict]) -> List[Table]:
+        catalog, schema = payload["catalog"], payload["schema"]
+        keep_prior_comments = payload.get("comments") == "failed"
+        out: List[Table] = []
+        for entry in payload.get("tables") or []:
+            name = self._table_name(catalog, schema, entry["name"])
+            comment = entry.get("comment")
+            if not comment and keep_prior_comments:
+                comment = ((prior_catalog or {}).get(name) or {}).get("description")
+            metadata = {"catalog": catalog, "schema": schema, "type": entry.get("type")}
+            if comment:
+                # The stored row keeps a table's description here (see
+                # ConnectionTable.to_prompt_table); `Table.description` alone
+                # is not persisted by the catalog refresh.
+                metadata["description"] = comment
+            out.append(Table(
+                name=name,
+                description=comment or None,
+                columns=[
+                    TableColumn(name=c[0], dtype=c[1], description=(c[2] if len(c) > 2 else None) or None)
+                    for c in entry.get("columns") or []
+                ],
+                pks=None,
+                fks=None,
+                metadata_json=metadata,
+            ))
+        return out
+
+    # -- attempts, failures -----------------------------------------------
+
+    def _attempts(self, run: "_DiscoveryRun", label: str, read):
+        """Run `read`, again after a failure that another try can fix."""
+        attempt = 0
+        while True:
+            attempt += 1
+            run.check()
+            try:
+                return read()
+            except IndexingCancelled:
+                raise
+            except Exception as exc:
+                run.check()
+                if self._drop_query_limit_if_refused(exc):
+                    attempt -= 1
+                    continue
+                failure = self._failure(label, exc, attempts=attempt)
+                allowed = {"no": 1, "once": min(2, 1 + _DISCOVERY_RETRIES)}.get(
+                    failure.retry, 1 + _DISCOVERY_RETRIES)
+                logger.warning(
+                    "Trino discovery: reading %s failed (attempt %d of %d): %s",
+                    label, attempt, allowed, failure.reason, exc_info=True,
+                )
+                if attempt >= allowed:
+                    raise _UnitFailed(failure) from exc
+                run.retried()
+                run.note("warning", f"Retrying {label} (attempt {attempt + 1} of {allowed}): {failure.reason}")
+                if self.use_kerberos:
+                    # Never present again the credential a request was refused with.
+                    self._kerberos_auth.forget()
+                run.sleep(_RETRY_BACKOFF_SECONDS * (3 ** (attempt - 1)))
+
+    def _failure(self, label: str, exc: BaseException, attempts: int = 1) -> "_Failure":
+        from app.errors.redact import user_facing_error
+
+        kind, retry = _classify(exc)
+        secrets = [s for s in (self.password, self.access_token, self.kerberos_password) if s]
+        return _Failure(
+            label=label,
+            reason=_explain_http(exc, user_facing_error(exc, secrets, max_len=400)),
+            kind=kind,
+            retry=retry,
+            attempts=attempts,
+            query_id=getattr(exc, "bow_query_id", None) or getattr(exc, "query_id", None),
+        )
+
+    def _give_up_if_unreachable(self, run: "_DiscoveryRun", failures: dict, payloads: dict) -> None:
+        """Stop instead of skipping schema after schema when the cluster itself
+        cannot be reached or refuses the sign-in: that is one problem with the
+        connection, not many unreadable schemas."""
+        if payloads:
+            return
+        blocking = [f for f in failures.values() if f.kind in ("auth", "connection")]
+        if len(blocking) >= _ABORT_AFTER_FAILURES:
+            first = blocking[0]
+            raise RuntimeError(
+                f"Could not read the catalog: {first.reason} "
+                f"({len(blocking)} schema(s) failed the same way, none could be read)"
+            )
+
+    def _drop_query_limit_if_refused(self, exc: BaseException) -> bool:
+        """A cluster that does not let this account set the per-query time
+        limit is read without it."""
+        if not self._discovery_query_limit:
+            return False
+        text_ = str(exc).casefold()
+        if "query_max_execution_time" in text_ or "session property" in text_:
+            logger.info("Trino discovery: per-query time limit refused, reading without it: %s", exc)
+            self._discovery_query_limit = None
+            return True
+        return False
+
+    # -- the connection discovery uses --------------------------------------
+
+    def _discovery_connect_args(self) -> Dict[str, Any]:
+        args = self._connect_args()
+        # Lets an administrator route or limit catalog reads with a resource
+        # group selector, apart from the queries agents run.
+        args["client_tags"] = [DISCOVERY_CLIENT_TAG]
+        # A statement is a few thousand polls; ride out a short blip here and
+        # leave the rest to the per-schema retry.
+        args["max_attempts"] = 5
+        args["request_timeout"] = 60.0
+        if self._discovery_query_limit:
+            # A schema that cannot be listed in this long fails on its own,
+            # well inside the run's idle limit, instead of holding a worker.
+            args["session_properties"] = {"query_max_execution_time": self._discovery_query_limit}
+        return args
+
+    @contextmanager
+    def _discovery_connection(self, run: "_DiscoveryRun"):
+        """A pooled connection for catalog reads.
+
+        Its own engine: the session limit and tag above must not ride on the
+        connections agents query with. Errors are not rewrapped, so a refused
+        sign-in stays distinguishable from a failed statement.
+        """
+        run.check()
+        if self.use_kerberos:
+            self._kerberos_preflight()
+        key = "|".join([
+            self._kerberos_identity if self.use_kerberos else "",
+            "discovery", self._discovery_query_limit or "nolimit",
+        ])
+        engine = get_engine(
+            self._sa_url, connect_args=self._discovery_connect_args(), key_extra=key,
+            pool_size=_DISCOVERY_WORKERS, max_overflow=2,
+        )
+        conn = engine.connect()
+        try:
+            if self.kerberos_impersonate:
+                self.verify_kerberos_identity(conn)
+            with track(self, conn):
+                yield conn
+        except BaseException:
+            # Whatever state the failure left the session in, do not hand it
+            # to the next schema.
+            try:
+                conn.invalidate()
+            except Exception:
+                pass
+            raise
+        finally:
+            conn.close()
+
+    def _discovery_rows(self, run: "_DiscoveryRun", conn, sql: str) -> list:
+        """Run one catalog statement on a driver cursor this run can cancel."""
+        run.check()
+        cur = conn.connection.dbapi_connection.cursor()
+        run.track(cur)
+        try:
+            cur.execute(sql)
+            return cur.fetchall()
+        except Exception as exc:
+            query_id = getattr(cur, "query_id", None)
+            if query_id and not getattr(exc, "query_id", None):
+                try:
+                    exc.bow_query_id = query_id
+                except Exception:
+                    pass
+            raise
+        finally:
+            run.untrack(cur)
+            try:
+                cur.close()
+            except Exception:
+                pass
+
+    def unindexed_table_prefixes(self) -> List[str]:
+        """Schemas (and whole extra catalogs) the last discovery could not
+        read: the refresh keeps the tables an earlier run indexed for them
+        (see `DataSourceClient.unindexed_table_prefixes`)."""
+        return sorted(getattr(self, "_unread_schemas", None) or [])
+
+    def index_stats(self) -> dict:
+        """The schemas left out of the last discovery, each with its reason,
+        for the indexing run's log and the connection test."""
+        unreadable = list(getattr(self, "_unreadable", None) or [])
+        if not unreadable:
+            return {}
+        return {"unreadable_datasets": unreadable, "unreadable_dataset_count": len(unreadable)}
 
     def count_tables(self) -> int:
         """Cheap table + view count for the connection test (one row per
@@ -612,8 +1251,8 @@ class TrinoClient(DataSourceClient):
         raise NotImplementedError("get_schema() is obsolete. Use get_tables() instead.")
 
     @discovery_progress
-    def get_schemas(self, progress_callback=None):
-        return self.get_tables()
+    def get_schemas(self, progress_callback=None, unit_sink=None, prior_catalog=None, event_sink=None):
+        return self.get_tables(unit_sink=unit_sink, prior_catalog=prior_catalog, event_sink=event_sink)
 
     def prompt_schema(self):
         return TableFormatter(self.get_tables()).table_str

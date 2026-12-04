@@ -279,8 +279,14 @@ class Coordinator:
         def visible(rows, schema_idx=0, table_idx=1):
             return [r for r in rows if (r[schema_idx], r[table_idx]) in granted]
 
+        if "information_schema.schemata" in low:
+            # Like Trino, every schema is listed, whatever the user may read in it.
+            rows = cur.execute("SELECT schema_name FROM information_schema.schemata WHERE catalog_name='lake' "
+                               "AND schema_name NOT IN ('main')").fetchall()
+            return [column("schema_name", "varchar")], rows
         if "system.metadata.table_comments" in low:
             rows = [(s, t, c) for (s, t), c in COMMENTS.items() if (s, t) in granted]
+            rows = self._schema_filter(rows, text)
             return [column("schema_name", "varchar"), column("table_name", "varchar"), column("comment", "varchar")], rows
         if "information_schema.tables" in low and "count(*)" in low:
             rows = cur.execute("SELECT table_schema, table_name FROM information_schema.tables "
@@ -337,12 +343,18 @@ class Coordinator:
 
     @staticmethod
     def _schema_filter(rows, sql: str):
-        """Honour the client's `table_schema IN (:s0, …)` filter (bound values
-        arrive rendered as string literals)."""
-        m = re.search(r"table_schema\s+in\s*\(([^)]*)\)", " ".join(sql.split()), flags=re.I)
-        if not m:
-            return rows
-        wanted = set(re.findall(r"'([^']*)'", m.group(1)))
+        """Honour the client's schema filter: `table_schema = '<name>'` /
+        `schema_name = '<name>'` (catalog discovery reads one schema per
+        statement) or `table_schema IN (…)` (the table count)."""
+        flat = " ".join(sql.split())
+        m = re.search(r"(?:table_schema|schema_name)\s*=\s*'((?:[^']|'')*)'", flat, flags=re.I)
+        if m:
+            wanted = {m.group(1).replace("''", "'")}
+        else:
+            m = re.search(r"table_schema\s+in\s*\(([^)]*)\)", flat, flags=re.I)
+            if not m:
+                return rows
+            wanted = set(re.findall(r"'([^']*)'", m.group(1)))
         return [r for r in rows if r[0] in wanted] if wanted else rows
 
 

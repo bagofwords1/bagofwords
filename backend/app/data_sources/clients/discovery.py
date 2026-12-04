@@ -49,10 +49,37 @@ class DiscoveryClient:
     def reset_discovery(self):
         self._discovery_failures = []
 
-    def mark_discovery_incomplete(self, scope: str):
+    def mark_discovery_incomplete(self, scope: str, reason=None):
+        """Record that `scope` could not be read, so nothing is published.
+
+        `reason` is what went wrong: the exception, or a sentence. It is shown
+        to the admin with the scope (credentials masked), so that "the catalog
+        could not be read" comes with why. Without it the reason exists only
+        in the server log, which the person looking at the failed run does not
+        have.
+        """
         if not hasattr(self, "_discovery_failures"):
             self._discovery_failures = []
-        self._discovery_failures.append(scope)
+        label = str(scope)
+        detail = _reason_text(reason)
+        if detail and detail not in label:
+            label = f"{label}: {detail}"
+        if label not in self._discovery_failures:
+            self._discovery_failures.append(label)
+
+
+def _reason_text(reason) -> str:
+    """One safe line for why a part of the catalog could not be read."""
+    if reason is None or reason == "":
+        return ""
+    try:
+        from app.errors.redact import sanitize_user_message, user_facing_error
+
+        if isinstance(reason, BaseException):
+            return user_facing_error(reason, max_len=300)
+        return sanitize_user_message(reason, max_len=300)
+    except Exception:
+        return ""
 
 
 def require_complete_discovery(client, result):

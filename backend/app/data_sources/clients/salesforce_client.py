@@ -647,7 +647,7 @@ class SalesforceClient(DataSourceClient):
             except Exception as e:
                 # Keep collecting diagnostics, but an omitted required object
                 # makes publication incomplete; it must not be pruned as gone.
-                self.mark_discovery_incomplete("salesforce catalog")
+                self.mark_discovery_incomplete("salesforce catalog", e)
                 logger.warning(
                     "Skipping Salesforce object %s: %s", name, format_salesforce_error(e)
                 )

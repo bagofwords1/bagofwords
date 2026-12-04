@@ -350,7 +350,7 @@ class OracledbClient(ProtectedSql, DataSourceClient):
         except IndexingCancelled:
             raise
         except Exception as e:
-            self.mark_discovery_incomplete("oracledb catalog")
+            self.mark_discovery_incomplete("oracledb catalog", e)
             print(f"Error retrieving tables: {e}")
             return []
 

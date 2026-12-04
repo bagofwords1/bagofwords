@@ -1538,8 +1538,8 @@ UNION(
                         ws_datasets[ws["id"]] = fut.result()
                     except IndexingCancelled:
                         raise
-                    except Exception:
-                        self.mark_discovery_incomplete("powerbi catalog")
+                    except Exception as discovery_error:
+                        self.mark_discovery_incomplete("powerbi catalog", discovery_error)
                         ws_datasets[ws["id"]] = []
 
                 for fut in discovery_items(as_completed(rpt_futures), 'workspace_reports', label=lambda fut: rpt_futures[fut].get('name'), total=len(rpt_futures)):
@@ -1933,8 +1933,8 @@ UNION(
                         ds_id, meta, ok, cause = fut.result()
                     except IndexingCancelled:
                         raise
-                    except Exception:
-                        self.mark_discovery_incomplete("powerbi catalog")
+                    except Exception as discovery_error:
+                        self.mark_discovery_incomplete("powerbi catalog", discovery_error)
                         continue
                     if not ok:
                         # Report only a refusal Power BI named. The model is in
@@ -1995,8 +1995,8 @@ UNION(
             return False, self._named_denial(resp)
         except IndexingCancelled:
             raise
-        except Exception:
-            self.mark_discovery_incomplete("powerbi catalog")
+        except Exception as discovery_error:
+            self.mark_discovery_incomplete("powerbi catalog", discovery_error)
             return False, ""
 
     def _tables_from_prior(

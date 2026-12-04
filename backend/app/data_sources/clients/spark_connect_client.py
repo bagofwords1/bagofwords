@@ -298,9 +298,9 @@ class SparkConnectClient(DataSourceClient):
             return [db.name for db in spark.catalog.listDatabases()]
         except IndexingCancelled:
             raise
-        except Exception:
+        except Exception as discovery_error:
             # Fall back to the current database only
-            self.mark_discovery_incomplete("spark_connect catalog")
+            self.mark_discovery_incomplete("spark_connect catalog", discovery_error)
             try:
                 return [spark.catalog.currentDatabase()]
             except IndexingCancelled:
@@ -321,8 +321,8 @@ class SparkConnectClient(DataSourceClient):
                     catalog_tables = spark.catalog.listTables(db)
                 except IndexingCancelled:
                     raise
-                except Exception:
-                    self.mark_discovery_incomplete("spark_connect catalog")
+                except Exception as discovery_error:
+                    self.mark_discovery_incomplete("spark_connect catalog", discovery_error)
                     continue
                 for t in discovery_items(catalog_tables, 'tables', label=lambda table: table.name):
                     cols: List[TableColumn] = []
@@ -344,9 +344,9 @@ class SparkConnectClient(DataSourceClient):
                             ))
                     except IndexingCancelled:
                         raise
-                    except Exception:
+                    except Exception as discovery_error:
                         # Skip columns we can't introspect; keep the table listed
-                        self.mark_discovery_incomplete("spark_connect catalog")
+                        self.mark_discovery_incomplete("spark_connect catalog", discovery_error)
                         pass
                     fqn = f"{db}.{t.name}" if db else t.name
                     if self.profile_partitions and part_cols:

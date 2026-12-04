@@ -469,6 +469,7 @@ async def _finish_sign_in(db, connection, user, tokens: dict, return_path, front
             from app.services.connection_indexing_service import ConnectionIndexingService
             await ConnectionIndexingService().start(
                 db=db, connection=connection, user_id=str(user.id),
+                trigger="sign_in", triggered_by=str(user.id),
             )
             indexing_started = True
     except Exception as e:

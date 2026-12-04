@@ -144,7 +144,7 @@ class CouchbaseClient(DataSourceClient):
                 raise
             except Exception as e:
                 logger.warning("couchbase: could not sample %s.%s: %s", scope, coll, e)
-                self.mark_discovery_incomplete(f"{scope}.{coll}")
+                self.mark_discovery_incomplete(f"{scope}.{coll}", e)
                 docs = []
             if (scope, coll) == ("_default", "_default") and not docs:
                 continue  # every bucket has it; empty, it is only noise
