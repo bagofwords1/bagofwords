@@ -203,16 +203,96 @@ broadcast_delivery   id, run_id, recipient_key, user_id?, channel,
 
 ## 6. Permissions and governance
 
-- New permission `manage_broadcasts` (create/edit/approve); sending to more
-  than N recipients needs a second approver (org setting).
-- External email domains allow-list (org setting); default: org members only.
+### 6.1 Permissions (`core/permissions_registry.py`, new "Broadcasts" category)
+
+| Permission | Allows | Default |
+|---|---|---|
+| `create_broadcasts` | Create and edit own broadcasts, make samples, send tests **to self** | Off (admin adds it to roles, like `use_agent_sandbox`) |
+| `send_broadcasts` | Approve real sends and turn on auto-send for broadcasts they can edit | Off |
+| `manage_broadcasts` | See, pause, edit and delete every broadcast in the org; approve as second approver | Off; full admins have it |
+
+Editing a broadcast is owner-only (as reports are), plus `manage_broadcasts`.
+The author also needs data access for the facts query, which runs as the
+author.
+
+### 6.2 Org settings guardrails (Settings → Broadcasts)
+
+| Setting | Default |
+|---|---|
+| `enable_broadcasts` | Off |
+| Max recipients per broadcast / per org per day | 200 / 2,000 |
+| Second approver required above N recipients | 100 |
+| Allowed channels | Email, Slack, Teams, Google Chat (WhatsApp off) |
+| Recipients outside the org | Off; when on, allowed email domains list |
+| Auto-send for scheduled runs (when nothing is flagged) | Off |
+| AI mode allowed | Template + AI slots; "fully AI" off |
+| Model for broadcasts | Org small default model |
+| Monthly LLM budget for broadcasts | $25, then runs wait for approval |
+| Attachments | On; max 10 MB per recipient; xlsx, csv, pdf |
+| Send window (org timezone) | Weekdays 07:00–19:00 |
+| Replies go to the agent | On (BOW users); forward to author otherwise |
+| Retention of delivered text and files | 180 days |
+
+Non-negotiable regardless of settings: number check, leakage check, first
+send of every broadcast needs approval, unsubscribe link on external email.
+
+### 6.3 Other rules
+
 - Facts query runs as the author; drill-down links and replies run as the
   recipient. Benchmark columns must be aggregates; the leakage check enforces
   no other recipient's row values.
-- Org switch reuses `enable_sandbox_llm`-style gating; per-run limits on rows,
-  LLM calls and attachment size.
-- Full audit: who approved, what each recipient received (text + file hash),
-  via which channel, when.
+- Full audit (also to `ee/audit` streams): who created, approved, edited and
+  sent; what each recipient received (text + file hash), via which channel,
+  when.
+
+## 6a. Mapping rows to users
+
+The key column is matched to an org member in this order (first match wins;
+the broadcast stores which rule matched for each row):
+
+1. **Member attribute** — `membership.attr:<key>` (e.g.
+   `salesforce_owner_id`), from `Membership.custom_attributes` (set by full
+   admins, CSV import) or IdP-synced `profile_attributes`. Best for CRM ids.
+   Safe because members cannot set their own attributes
+   (`services/member_attributes.py`).
+2. **Email** — case-insensitive match on `User.email` among the org's members.
+3. **No match** — external email (only if allowed and the domain is on the
+   list), else unreachable.
+
+Then the channel identity: `ExternalUserMapping` (`platform_type`
+slack/teams/google_chat/whatsapp, `app_user_id`, **only `is_verified`**).
+No verified mapping → next channel in the preference list → email.
+
+Recipients can be **app users** (the `app_user` role, no workspace access):
+they receive messages and can open the views shared with them. Whether they
+can reply to the agent in Slack/Teams is an open question (seat model).
+
+The preview shows, before any send: matched by attribute / by email /
+external / unreachable, per channel, and any group members with no row.
+
+## 6b. Cost estimate
+
+Per recipient (template + one AI slot):
+
+| | Tokens | Notes |
+|---|---|---|
+| Input | ~1,000 | system + style rules + prompt ~850 (shared, cacheable) + one row ~150 |
+| Output | ~250 | subject, body, short body, facts used |
+| Checks | 0 | number and leakage checks are code, not LLM |
+
+Prices from `backend/app/models/llm_model.py`:
+
+| Model | $ / M in · out | Per recipient | 128 recipients | 500 recipients | 128 weekly, 1 year |
+|---|---|---|---|---|---|
+| Claude 4.5 Haiku (org small default) | 1 · 5 | ~$0.0023 | ~$0.29 | ~$1.15 | ~$15 |
+| Claude Haiku 5.5 | 0.10 · 0.50 | ~$0.00023 | ~$0.03 | ~$0.12 | ~$1.50 |
+| A $5 · $25 model | 5 · 25 | ~$0.011 | ~$1.44 | ~$5.60 | ~$75 |
+
+- Remaking 4 samples ~10 times while editing the prompt: ~40 rows, cents.
+- Caching the shared prefix cuts input cost further; rows whose facts did not
+  change hit the value cache and cost nothing.
+- The agent conversation that sets up the broadcast (planning, create_data)
+  typically costs more than generating the messages.
 
 ## 7. API and tools (sketch)
 
