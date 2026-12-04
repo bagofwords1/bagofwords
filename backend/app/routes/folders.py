@@ -37,8 +37,51 @@ class FolderPath(BaseModel):
     path_segments: list[Name] = Field(min_length=1, max_length=64)
 
 
-def folder_item(folder, rights, shown=None):
+def public_reach(rows, agent_rows=()):
+    """Per folder: the nearest public ancestor it inherits from, and what a
+    public setting on it would leave out.
+
+    ``rows`` are the org's live folders. ``public_via`` is ``(id, name)`` of the
+    closest public ancestor reached through inheriting folders, else None.
+    ``excluded`` counts the limited-access subfolders and the agents that do
+    not inherit folder access, directly under the folder's inheriting branch:
+    the places where a public setting stops.
+    """
+    by_id = {f.id: f for f in rows}
+    children = {}
+    for f in rows:
+        children.setdefault(f.parent_id, []).append(f)
+    closed_agents = {}
+    for folder_id in agent_rows:
+        closed_agents[folder_id] = closed_agents.get(folder_id, 0) + 1
+
+    def via(folder):
+        node = folder
+        while node.inherits_access and node.parent_id in by_id:
+            node = by_id[node.parent_id]
+            if node.is_public:
+                return {"id": node.id, "name": node.name}
+        return None
+
+    def excluded(folder):
+        folders = agents = 0
+        pending = [folder]
+        while pending:
+            node = pending.pop()
+            agents += closed_agents.get(node.id, 0)
+            for child in children.get(node.id, []):
+                if child.inherits_access:
+                    pending.append(child)
+                else:
+                    folders += 1
+        return {"folders": folders, "agents": agents}
+
+    return {f.id: {"public_via": via(f), "excluded": excluded(f)} for f in rows}
+
+
+def folder_item(folder, rights, shown=None, reach=None):
     parent = folder.parent_id
+    via = (reach or {}).get("public_via")
     if shown is None:
         parent_shown = bool(parent) and rights.has_resource_permission("folder", parent, "browse")
     else:
@@ -48,6 +91,8 @@ def folder_item(folder, rights, shown=None):
         "name": folder.name,
         "parent_id": parent if parent_shown else None,
         "limited_access": not folder.inherits_access,
+        "is_public": bool(folder.is_public),
+        "public_via": via if via and rights.has_resource_permission("folder", via["id"], "view") else None,
         "can_query": rights.has_resource_permission("folder", folder.id, "view"),
         "capabilities": [
             p
@@ -55,6 +100,10 @@ def folder_item(folder, rights, shown=None):
             if rights.has_resource_permission("folder", folder.id, p)
         ],
         "can_manage": rights.has_resource_permission("folder", folder.id, "manage"),
+        # Only a manager decides on public, so only they need its limits.
+        "public_excluded": (reach or {}).get("excluded")
+        if rights.has_resource_permission("folder", folder.id, "manage")
+        else None,
         "can_move_from_folder": rights.has_resource_permission("folder", folder.id, "manage")
         and (not parent or rights.has_resource_permission("folder", parent, "manage")),
     }
@@ -82,9 +131,21 @@ async def list_folders(
         return "browse" in rights.resource_permissions.get(("folder", folder_id), ())
 
     shown = {row.id for row in rows if listed(row.id)}
+    from app.models.data_source import DataSource
+
+    live = [row for row in rows if row.deleted_at is None]
+    closed = await db.scalars(
+        select(DataSource.folder_id).where(
+            DataSource.organization_id == org.id,
+            DataSource.deleted_at.is_(None),
+            DataSource.folder_id.is_not(None),
+            DataSource.inherits_folder_access.is_(False),
+        )
+    )
+    reach = public_reach(live, list(closed))
     return {
         "can_create": can_create_root(rights),
-        "folders": [folder_item(row, rights, shown) for row in rows if row.id in shown],
+        "folders": [folder_item(row, rights, shown, reach.get(row.id)) for row in rows if row.id in shown],
     }
 
 
@@ -289,6 +350,38 @@ async def inheritance(
     return {"limited_access": body.limited_access}
 
 
+class Visibility(BaseModel):
+    is_public: bool
+
+
+@router.put("/{folder_id}/visibility")
+async def visibility(
+    folder_id: str,
+    body: Visibility,
+    db: AsyncSession = Depends(get_async_db),
+    user: User = Depends(current_user),
+    org: Organization = Depends(get_current_organization),
+):
+    """Make a folder public (every workspace member views it) or private again.
+
+    Same authority as sharing: a folder manager. Public adds Viewer for
+    everyone; it never takes away a grant, and a limited-access subfolder
+    stays closed to whoever it was not shared with.
+    """
+    await lock_tree(db, org, user)
+    from app.services.folder_service import require_folder_manager
+
+    folder = await require_folder_manager(db, org.id, user.id, folder_id)
+    if bool(folder.is_public) != body.is_public:
+        await audit_service.log(
+            db, org.id, "folder.visibility_changed", user.id, "folder", folder_id,
+            details=body.model_dump(), commit=False,
+        )
+        folder.is_public = body.is_public
+    await db.commit()
+    return {"is_public": body.is_public}
+
+
 @router.get("/{folder_id}/audience")
 async def audience(
     folder_id: str,
@@ -374,7 +467,9 @@ async def move_item(
     rows = await db.scalars(
         select(Folder).where(Folder.organization_id == org.id).order_by(Folder.id).with_for_update()
     )
+    rows = list(rows)
     parents = {f.id: f.parent_id for f in rows}
+    public = {f.id for f in rows if f.is_public and f.deleted_at is None}
     item = await db.scalar(select(model).where(model.id == item_id, model.organization_id == org.id).with_for_update())
     rights = await resolve_permissions(db, user.id, org.id)
     if item is None or not rights.has_resource_permission(resource, item_id, "manage"):
@@ -408,13 +503,19 @@ async def move_item(
     )
 
     hidden_audience = False
+    EVERYONE = ("everyone", "")
 
     async def inherited(parent):
         nonlocal hidden_audience
         if not (item.inherits_access if kind == "folder" else item.inherits_folder_access):
             return {}
         branch = []
+        roles = {}
         while parent:
+            # A public folder is open to every member, so naming it leaks
+            # nothing even when the caller does not manage that ancestor.
+            if parent in public:
+                roles[EVERYONE] = 1
             if not rights.has_resource_permission("folder", parent, "manage"):
                 hidden_audience = True
             branch.append(parent)
@@ -429,7 +530,6 @@ async def move_item(
                 ResourceGrant.deleted_at.is_(None),
             )
         )
-        roles = {}
         for g in grants:
             if not {"view", "manage"}.intersection(g.permissions):
                 continue
@@ -440,7 +540,12 @@ async def move_item(
     old = await inherited(source)
     new = await inherited(body.parent_id)
     changes = []
-    visible_principals = [] if hidden_audience else sorted(old.keys() | new.keys())
+    roles = {None: None, 1: "Viewer", 2: "Manager"}
+    if old.get(EVERYONE) != new.get(EVERYONE):
+        changes.append(
+            {"principal": None, "everyone": True, "from": roles[old.get(EVERYONE)], "to": roles[new.get(EVERYONE)]}
+        )
+    visible_principals = [] if hidden_audience else sorted((old.keys() | new.keys()) - {EVERYONE})
     for principal in visible_principals:
         if old.get(principal) == new.get(principal):
             continue
@@ -454,7 +559,6 @@ async def move_item(
             if kind_name == "group"
             else await db.scalar(select(User.email).where(User.id == principal_id))
         )
-        roles = {None: None, 1: "Viewer", 2: "Manager"}
         changes.append({"principal": label, "from": roles[old.get(principal)], "to": roles[new.get(principal)]})
     version = hashlib.sha256(
         json.dumps([kind, item_id, source, body.parent_id, sorted(old.items()), sorted(new.items())], sort_keys=True).encode()
