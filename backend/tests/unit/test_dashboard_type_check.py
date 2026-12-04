@@ -11,6 +11,7 @@ from app.services.dashboard_type_check import (
     NULLS_APPEARED,
     SORT_BROKEN,
     compare_shape,
+    sort_keys,
 )
 
 
@@ -70,7 +71,7 @@ def test_a_date_that_became_text_loses_its_order():
     old = frame([("2026-08-01", 1), ("2026-09-01", 2), ("2026-10-01", 3)],
                 {"month": "datetime64[ns]", "n": "int64"})
     new = frame([("10/1/2026", 3), ("8/1/2026", 1), ("9/1/2026", 2)], {"month": "object", "n": "int64"})
-    assert kinds(compare_shape(old, new)) == [(DTYPE_CHANGED, "month"), (SORT_BROKEN, "month")]
+    assert kinds(compare_shape(old, new, sort_by={"month"})) == [(DTYPE_CHANGED, "month"), (SORT_BROKEN, "month")]
 
 
 def test_a_column_that_was_never_sorted_cannot_lose_its_order():
@@ -91,4 +92,30 @@ def test_numbers_that_became_text_sort_as_text():
     as the numbers the reader sees."""
     old = frame([(8, "a"), (9, "b"), (10, "c")], {"rank": "int64", "name": "object"})
     new = frame([("10", "c"), ("8", "a"), ("9", "b")], {"rank": "object", "name": "object"})
-    assert kinds(compare_shape(old, new)) == [(DTYPE_CHANGED, "rank"), (SORT_BROKEN, "rank")]
+    assert kinds(compare_shape(old, new, sort_by={"rank"})) == [(DTYPE_CHANGED, "rank"), (SORT_BROKEN, "rank")]
+
+
+def test_a_column_in_order_by_chance_is_not_a_sort_key():
+    """Rows ordered by revenue whose labels happen to be alphabetical: the
+    labels' order is not judged, only the column the query orders by."""
+    old = frame([("a", 30), ("b", 20), ("c", 10)], {"region": "object", "revenue": "int64"})
+    new = frame([("c", 31), ("a", 21), ("b", 11)], {"region": "object", "revenue": "int64"})
+    assert compare_shape(old, new, sort_by={"revenue"}) == []
+    assert compare_shape(old, new) == []
+
+
+def test_too_few_or_no_new_rows_say_nothing_about_order_or_types():
+    old = frame([(8, "a"), (9, "b"), (10, "c")], {"rank": "int64", "name": "object"})
+    two = frame([(10, "c"), (8, "a")], {"rank": "int64", "name": "object"})
+    assert compare_shape(old, two, sort_by={"rank"}) == []
+    empty = {"rows": [], "columns": [{"field": "rank"}, {"field": "name"}],
+             "info": {"total_rows": 0, "column_info": {"rank": {"dtype": "object"}, "name": {"dtype": "object"}}}}
+    assert compare_shape(old, empty, sort_by={"rank"}) == []
+
+
+def test_sort_keys_come_from_order_by_or_sort_values():
+    cols = ["region", "revenue", "month"]
+    assert sort_keys(['SELECT region, SUM(x) AS revenue FROM t GROUP BY 1 ORDER BY revenue DESC LIMIT 5'],
+                     cols) == {"revenue"}
+    assert sort_keys(['df = df.sort_values("month")'], cols) == {"month"}
+    assert sort_keys(['SELECT region, revenue FROM t'], cols) == set()

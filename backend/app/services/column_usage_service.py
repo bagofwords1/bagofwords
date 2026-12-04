@@ -127,21 +127,23 @@ class ColumnUsageService:
 
         # 2. Which tables the queries touch.
         wanted: Set[str] = set(lineage)
+        queried: Set[str] = set()  # read by an executed query, not lineage only
         for q in queries:
             env = parse_json_envelope(q)
             if env is not None:
                 if isinstance(env.get("sql"), str):
                     refs = sql_table_references(env["sql"], None)
-                    wanted.update(t.key for t in (_match_table(p, stubs) for p in refs) if t)
+                    queried.update(t.key for t in (_match_table(p, stubs) for p in refs) if t)
                 elif isinstance(env.get("index"), str):
-                    wanted.update(t.key for t in _index_tables(env["index"], stubs))
+                    queried.update(t.key for t in _index_tables(env["index"], stubs))
                 continue
             for d in ([_query_dialect(q)] if _query_dialect(q) else dialects):
                 refs = sql_table_references(str(q), d)
                 hits = [t for t in (_match_table(p, stubs) for p in refs) if t]
                 if hits:
-                    wanted.update(t.key for t in hits)
+                    queried.update(t.key for t in hits)
                     break
+        wanted |= queried
         if not wanted:
             return {}
 
@@ -175,7 +177,10 @@ class ColumnUsageService:
             if valid:
                 found.setdefault(key, set()).update(valid)
         if every_table:
-            for key in wanted:
+            # A table a query read with no column resolved (COUNT(*)) is a
+            # dependency all the same; one only the lineage regex named,
+            # with no column validated, is not.
+            for key in queried:
                 found.setdefault(key, set())
         return {
             key: TableColumnUsage(ds_of.get(key, ""), key, by_key[key].name, cols)

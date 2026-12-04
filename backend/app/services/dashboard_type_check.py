@@ -92,9 +92,40 @@ def _as_old_type(values: list, old_type: str | None) -> list:
         return values
 
 
-def compare_shape(old: dict | None, new: dict | None) -> list[dict]:
+def sort_keys(texts, columns) -> set[str]:
+    """The result columns a step orders by: named in an ``ORDER BY`` of the
+    statements it ran, or in a ``sort_values(...)`` of its code. A column that
+    is merely in order by chance (labels that happen to be alphabetical) is
+    not one, so its order is never judged."""
+    import re
+
+    clauses: list[str] = []
+    for text in texts or []:
+        text = text if isinstance(text, str) else str(text)
+        clauses += re.findall(r"order\s+by\s+(.*?)(?:\blimit\b|\boffset\b|\bfetch\b|\)|;|$)", text,
+                              flags=re.IGNORECASE | re.DOTALL)
+        clauses += re.findall(r"sort_values\((.*?)\)", text, flags=re.DOTALL)
+    found = set()
+    for col in columns or []:
+        pattern = r"(?<![\w.])[\"'`\[]?" + re.escape(str(col)) + r"[\"'`\]]?(?![\w])"
+        if any(re.search(pattern, c, flags=re.IGNORECASE) for c in clauses):
+            found.add(col)
+    return found
+
+
+# Fewer new rows than this and an order cannot be judged (_direction needs 3).
+MIN_ROWS_TO_JUDGE = 3
+
+
+def compare_shape(old: dict | None, new: dict | None, sort_by: set[str] | None = None) -> list[dict]:
     """What changed in a result's shape, oldest stored rows vs a new run.
-    An empty list when nothing did (or there is nothing to compare)."""
+    An empty list when nothing did (or there is nothing to compare).
+
+    ``sort_by`` are the columns the step orders by (``sort_keys``): only
+    those can lose their order. A new result with no rows says nothing about
+    types or empty values (a frame with no rows has no real dtypes), and one
+    with fewer than ``MIN_ROWS_TO_JUDGE`` says nothing about order: only a
+    missing column is reported then."""
     if not isinstance(old, dict) or not isinstance(new, dict):
         return []
     if (old.get("info") or {}).get("needs_input") or (new.get("info") or {}).get("needs_input"):
@@ -105,6 +136,9 @@ def compare_shape(old: dict | None, new: dict | None) -> list[dict]:
         if col not in new_cols:
             issues.append({"kind": COLUMN_MISSING, "column": col})
     common = [c for c in old_cols if c in new_cols]
+    old_rows, new_rows = old.get("rows") or [], new.get("rows") or []
+    if not new_rows:
+        return issues
     for col in common:
         before, after = _info(old, col), _info(new, col)
         nulls_before = int(before.get("null_count") or 0)
@@ -115,16 +149,19 @@ def compare_shape(old: dict | None, new: dict | None) -> list[dict]:
             issues.append({"kind": DTYPE_CHANGED, "column": col, "from": old_type, "to": new_type})
         if before and after and nulls_before == 0 and nulls_after > 0:
             issues.append({"kind": NULLS_APPEARED, "column": col})
-    # The first column the stored rows were sorted by is taken as the sort key
-    # (others that were sorted only follow it): one report, not one per column.
-    old_rows, new_rows = old.get("rows") or [], new.get("rows") or []
+    # The first column the step orders by whose stored rows were in order is
+    # the sort key (others only follow it): one report, not one per column.
+    keys = {str(k).lower() for k in (sort_by or set())}
     for col in common:
+        if str(col).lower() not in keys:
+            continue
         was = _direction([r.get(col) for r in old_rows if isinstance(r, dict)])
-        if was:
-            now = _as_old_type([r.get(col) for r in new_rows if isinstance(r, dict)], _info(old, col).get("dtype"))
-            if _direction(now) != was:
-                issues.append({"kind": SORT_BROKEN, "column": col})
-            break
+        if not was:
+            continue
+        now = _as_old_type([r.get(col) for r in new_rows if isinstance(r, dict)], _info(old, col).get("dtype"))
+        if len([v for v in now if v is not None]) >= MIN_ROWS_TO_JUDGE and _direction(now) != was:
+            issues.append({"kind": SORT_BROKEN, "column": col})
+        break
     return issues
 
 
@@ -154,25 +191,33 @@ async def check_release(db, artifact, step_ids: set[str]) -> dict[str, list[dict
 
     steps = (await db.execute(select(Step).where(Step.id.in_(list(step_ids))))).scalars().all()
     stored = {str(s.id): copy.deepcopy(s.data) for s in steps}
-    labels = {str(s.id): s.title for s in steps}
+    labels = {str(s.id): s.title or str(s.id) for s in steps}  # as run_release_copies names a step
+    codes = {str(s.id): s.code or "" for s in steps}
     fresh: dict[str, dict] = {}
+    ran: dict[str, list] = {}
 
     async def keep(step, data, params) -> None:
         fresh[str(step.id)] = data
 
+    async def statements(step, queries, data_source_ids) -> None:
+        ran[str(step.id)] = list(queries or [])
+
     try:
         outcome = await run_release_copies(db, release, run_user, organization, after_step=keep,
-                                           only_steps=set(stored))
+                                           only_steps=set(stored), record_usage=statements)
     finally:
         await db.rollback()  # nothing of the run is kept
     issues: dict[str, list[dict]] = {}
     for sid, data in fresh.items():
-        found = compare_shape(stored.get(sid), data)
+        keys = sort_keys([*ran.get(sid, []), codes.get(sid, "")], _columns(stored.get(sid) or {}))
+        found = compare_shape(stored.get(sid), data, sort_by=keys)
         if found:
             issues[sid] = found
     if isinstance(outcome, RunFailure):
+        # Only a checked step that itself failed is reported: a run that
+        # failed before any step (a connection down, expired credentials) is
+        # not the type change's doing, and says nothing.
         failed = next((sid for sid in stored if sid not in fresh and labels.get(sid) == outcome.source), None)
-        failed = failed or next((sid for sid in stored if sid not in fresh), None)
         if failed:
             issues[failed] = [{"kind": FAILED, "reason": outcome.reason}]
     return issues

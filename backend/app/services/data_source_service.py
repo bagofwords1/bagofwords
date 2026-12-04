@@ -2716,8 +2716,16 @@ class DataSourceService:
                 .where(model.datasource_table_id.in_(table_ids))
                 .execution_options(synchronize_session=False)
             )
-        # Usage events outlive the row (ON DELETE SET NULL, which SQLite does
-        # not enforce): clear the link explicitly.
+        # A conversation's usage history goes with the table, as it always
+        # did. A published dashboard's rows (report_id NULL) outlive it, their
+        # link cleared (ON DELETE SET NULL, which SQLite does not enforce): a
+        # schema change still finds the dashboards that read the table.
+        await db.execute(
+            delete(TableUsageEvent)
+            .where(TableUsageEvent.datasource_table_id.in_(table_ids),
+                   TableUsageEvent.report_id.isnot(None))
+            .execution_options(synchronize_session=False)
+        )
         await db.execute(
             update(TableUsageEvent)
             .where(TableUsageEvent.datasource_table_id.in_(table_ids))
@@ -7580,8 +7588,14 @@ class DataSourceService:
             await db.execute(
                 delete(model).where(model.datasource_table_id.in_(removed_table_ids))
             )
-        # Usage events outlive the table: a published dashboard that read it
-        # is still found by name (app/services/dashboard_usage.py).
+        # A conversation's usage history goes with the table, as before; a
+        # published dashboard's rows outlive it, so the dashboard is still
+        # found by name (app/services/dashboard_usage.py).
+        await db.execute(
+            delete(TableUsageEvent).where(
+                TableUsageEvent.datasource_table_id.in_(removed_table_ids),
+                TableUsageEvent.report_id.isnot(None))
+        )
         await db.execute(
             update(TableUsageEvent)
             .where(TableUsageEvent.datasource_table_id.in_(removed_table_ids))
@@ -8027,6 +8041,15 @@ class DataSourceService:
                             changed_hint=hint,
                         )
                         from app.services.review_producers import emit_schema_changed
+                        # What the managers' rows say about dashboards now:
+                        # emit rebuilds those rows, the still-broken ones are
+                        # carried forward (dashboard_dependencies).
+                        try:
+                            from app.services.dashboard_dependencies import manager_dashboards
+                            carried = await manager_dashboards(
+                                db, str(data_source.organization_id), str(data_source.id))
+                        except Exception:
+                            carried = {}
                         await emit_schema_changed(
                             db, str(data_source.organization_id), str(data_source.id), summary=hint,
                             diff=diff, agent_name=getattr(data_source, "name", None),
@@ -8051,6 +8074,7 @@ class DataSourceService:
                                 agent_name=getattr(data_source, "name", None),
                                 connection_name=getattr(connection, "name", None),
                                 connection_id=str(connection.id) if getattr(connection, "id", None) else None,
+                                carried=carried,
                             )
                         except Exception:
                             logger.warning("sync_domain_tables: affected dashboards not notified", exc_info=True)

@@ -107,13 +107,37 @@ def test_a_query_that_now_fails_will_fail(corpus, corpus_rows, test_client, spaw
     aid, dsid, table, cols = _dashboard_reading(corpus_rows, corpus, '"{a}"')
     release = _publish(test_client, corpus, spawned, aid)
     corpus_rows.update("steps", _published_step(corpus_rows, release),
-                       code="def generate_df(ds_clients, excel_files):\n    raise ValueError('no such function: SUM(text)')\n")
+                       code="def generate_df(ds_clients, excel_files):\n    ds_clients['חנות מוזיקה']\n"
+                            "    raise ValueError('no such function: SUM(text)')\n")
 
     _, checked = _run_check(corpus, dsid, _retyped(table["name"], cols[0]), spawned)
 
     (dash,) = checked
     assert dash["status"] == "will_fail"
     assert [i["kind"] for p in dash["problems"] for i in p["issues"]] == ["failed"]
+
+
+@pytest.mark.e2e
+def test_a_run_that_fails_before_any_checked_query_says_nothing(corpus, corpus_rows, test_client, spawned):
+    """A connection that cannot be reached (or a refresh identity whose
+    credentials expired) is not the type change's doing: no "will fail"."""
+    from app.services.dashboard_publish import RunFailure
+
+    aid, dsid, table, cols = _dashboard_reading(corpus_rows, corpus, '"{a}"')
+    _publish(test_client, corpus, spawned, aid)
+
+    async def unreachable(*args, **kwargs):
+        return RunFailure("some connection", "connection refused")
+
+    import app.services.dashboard_publish as publish
+    original = publish.run_release_copies
+    publish.run_release_copies = unreachable
+    try:
+        _, checked = _run_check(corpus, dsid, _retyped(table["name"], cols[0]), spawned)
+    finally:
+        publish.run_release_copies = original
+
+    assert checked == []
 
 
 @pytest.mark.e2e

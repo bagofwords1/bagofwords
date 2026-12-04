@@ -176,8 +176,8 @@ def test_a_reader_who_may_not_open_the_dashboard_gets_a_count(corpus, corpus_row
                     await visible_to(db, dashboards, artifacts, owner))
 
     (member_shown, member_hidden), (owner_shown, owner_hidden) = asyncio.run(run())
-    assert (member_shown, member_hidden) == ([], 1)
-    assert [(d["id"], d["can_fix"]) for d in owner_shown] == [(aid, True)] and owner_hidden == 0
+    assert member_shown == [] and list(member_hidden) == [aid]  # counted by id
+    assert [(d["id"], d["can_fix"]) for d in owner_shown] == [(aid, True)] and owner_hidden == {}
 
 
 @pytest.mark.e2e
@@ -190,3 +190,112 @@ def test_the_inbox_serves_the_dashboards_to_the_reader(corpus, corpus_rows, test
     items = items.get("items", items) if isinstance(items, dict) else items
     listed = [d for n in items for d in (n.get("subject") or {}).get("dashboards") or []]
     assert [(d["id"], d["can_fix"]) for d in listed] == [(aid, True)]
+
+
+def _owner_rows(corpus_rows, corpus, aid):
+    from tests.e2e.dashboards.test_dashboard_usage import _rows
+
+    return _rows(corpus_rows, "SELECT id, dismissed_at FROM notifications WHERE type = 'dashboard_schema_broken' "
+                              "AND user_id = :u AND group_key = :g ORDER BY created_at",
+                 u=corpus.cast.id("owner"), g=f"dashboard_schema:{aid}")
+
+
+def _manager_dashboards(corpus_rows, corpus, user):
+    import json
+
+    from tests.e2e.dashboards.test_dashboard_usage import _rows
+
+    (row,) = _rows(corpus_rows, "SELECT subject_json FROM notifications WHERE type = 'schema_changed' "
+                                "AND user_id = :u AND dismissed_at IS NULL", u=corpus.cast.id(user))
+    subject = row["subject_json"]
+    return json.loads(subject) if isinstance(subject, str) else subject
+
+
+@pytest.mark.e2e
+def test_a_dismissed_notice_does_not_silence_a_later_change(corpus, corpus_rows, test_client, spawned):
+    """Dismissing one change's notice is about that change: the next change
+    that breaks the same dashboard is a new notice."""
+    import datetime
+
+    aid, dsid, table, cols = _dashboard_reading(corpus_rows, corpus, '"{a}", "{b}"')
+    _publish(test_client, corpus, spawned, aid)
+    _schema_change(corpus, dsid, _diff(removed_cols={table["name"]: [cols[0]]}))
+    rows = _owner_rows(corpus_rows, corpus, aid)
+    if not rows:
+        pytest.skip("the owner manages the agent in this corpus: no notice of their own")
+    corpus_rows.update("notifications", rows[-1]["id"], dismissed_at=datetime.datetime.utcnow())
+
+    _schema_change(corpus, dsid, _diff(removed_cols={table["name"]: [cols[1]]}))
+
+    after = _owner_rows(corpus_rows, corpus, aid)
+    assert len(after) == 2 and after[-1]["dismissed_at"] is None
+
+
+@pytest.mark.e2e
+def test_a_later_change_keeps_a_still_broken_dashboard_on_the_managers_row(corpus, corpus_rows, test_client,
+                                                                           spawned):
+    """emit_schema_changed rebuilds the managers' rows on every change; a
+    dashboard an earlier change broke, not published again since, stays
+    listed, even when the new change breaks nothing."""
+    from app.dependencies import async_session_maker
+    from app.services.dashboard_dependencies import manager_dashboards, notify_affected_dashboards
+    from app.services.review_producers import emit_schema_changed
+
+    aid, dsid, table, cols = _dashboard_reading(corpus_rows, corpus, '"{a}"')
+    _publish(test_client, corpus, spawned, aid)
+    _schema_change(corpus, dsid, _diff(removed_cols={table["name"]: [cols[0]]}))
+    assert [d["id"] for d in _manager_dashboards(corpus_rows, corpus, "admin")["dashboards"]] == [aid]
+
+    additive = _diff()
+    additive["changed"] = [{"table": table["name"], "removed_cols": [], "type_changes": [],
+                            "added_cols": [{"name": "new_col", "type": "TEXT"}]}]
+
+    async def later():
+        async with async_session_maker() as db:
+            carried = await manager_dashboards(db, corpus.cast.org_id, dsid)
+            await emit_schema_changed(db, corpus.cast.org_id, dsid, summary="added", diff=additive,
+                                      agent_name="חנות מוזיקה", connection_name="sqlite-1")
+            await notify_affected_dashboards(db, corpus.cast.org_id, dsid, additive,
+                                             agent_name="חנות מוזיקה", carried=carried)
+
+    asyncio.run(later())
+
+    assert [d["id"] for d in _manager_dashboards(corpus_rows, corpus, "admin")["dashboards"]] == [aid]
+
+
+@pytest.mark.e2e
+def test_unlinking_tables_keeps_only_the_dashboards_usage_rows(corpus, corpus_rows, test_client, spawned):
+    """A conversation's usage history goes with the table, as before; the
+    published dashboard's rows outlive it, so it is still found by name."""
+    from app.dependencies import async_session_maker
+    from app.services.data_source_service import DataSourceService
+    from tests.e2e.dashboards.test_dashboard_usage import _rows
+
+    aid, dsid, table, cols = _dashboard_reading(corpus_rows, corpus, '"{a}"')
+    _publish(test_client, corpus, spawned, aid)
+    (step,) = _rows(corpus_rows, "SELECT step_id FROM table_usage_events WHERE report_id IS NULL "
+                                 "AND datasource_table_id = :t", t=table["id"])
+    (report,) = _rows(corpus_rows, "SELECT id FROM reports LIMIT 1")
+
+    async def drop():
+        from app.models.organization import Organization
+        from app.models.table_usage_event import TableUsageEvent
+        from app.models.user import User
+
+        async with async_session_maker() as db:
+            # A conversation step that read the same table.
+            db.add(TableUsageEvent(org_id=corpus.cast.org_id, report_id=report["id"], data_source_id=dsid,
+                                   step_id=step["step_id"], user_id=corpus.cast.id("owner"),
+                                   table_fqn="chat_" + table["name"].lower(), datasource_table_id=table["id"],
+                                   source_type="sql", columns=[cols[0]], success=True))
+            await db.commit()
+            await DataSourceService().delete_data_source_tables(
+                db, dsid, await db.get(Organization, corpus.cast.org_id),
+                await db.get(User, corpus.cast.id("admin")))
+            await db.commit()
+
+    asyncio.run(drop())
+
+    left = _rows(corpus_rows, "SELECT report_id, datasource_table_id FROM table_usage_events "
+                              "WHERE step_id = :s", s=step["step_id"])
+    assert left == [{"report_id": None, "datasource_table_id": None}]

@@ -53,6 +53,8 @@ def test_no_email_while_the_setting_is_off(corpus, corpus_rows, test_client, spa
     affected, _ = _schema_change(corpus, dsid, _diff(removed_cols={table["name"]: [cols[0]]}))
 
     assert [d["id"] for d in affected] == [aid]  # the inbox was told...
+    while spawned:
+        asyncio.run(spawned.pop(0))
     assert sent == []  # ...nobody was emailed
 
 
@@ -63,6 +65,9 @@ def test_once_on_each_person_notified_is_emailed_what_they_may_see(corpus, corpu
     _publish(test_client, corpus, spawned, aid)
 
     _schema_change(corpus, dsid, _diff(removed_cols={table["name"]: [cols[0]]}))
+    assert sent == []  # not sent inline: the schema refresh does not wait for SMTP
+    while spawned:
+        asyncio.run(spawned.pop(0))
 
     by_recipient = {tuple(r): dashboards for r, _, dashboards in sent}
     people = corpus.cast.people

@@ -289,26 +289,122 @@ def _merge(existing: list[dict] | None, new: list[dict]) -> list[dict]:
     return sorted(out.values(), key=lambda e: (e.get("title") or "").lower())
 
 
-async def visible_to(db, dashboards: list[dict], artifacts: dict, user: User) -> tuple[list[dict], int]:
-    """The dashboards ``user`` may see (with ``can_fix``), and how many others."""
-    shown, hidden = [], 0
+async def visible_to(db, dashboards: list[dict], artifacts: dict, user: User) -> tuple[list[dict], dict[str, str]]:
+    """The dashboards ``user`` may see (with ``can_fix``), and the others as
+    {dashboard id: when the change was seen}: counted by id, so a dashboard
+    reported twice is counted once and a later one is never dropped."""
+    shown, hidden = [], {}
     for dash in dashboards:
         level = await access_level(db, artifacts[dash["id"]], user)
         if level is None:
-            hidden += 1
+            hidden[dash["id"]] = dash.get("detected_at") or ""
         else:
             shown.append(_entry(dash, level))
     return shown, hidden
 
 
+def _hidden_ids(subject: dict) -> dict[str, str]:
+    ids = subject.get("dashboards_hidden_ids")
+    return dict(ids) if isinstance(ids, dict) else {}
+
+
+def _naive_utc(value: str | None):
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(str(value))
+    except ValueError:
+        return None
+    return parsed.astimezone(timezone.utc).replace(tzinfo=None) if parsed.tzinfo else parsed
+
+
+async def _still_open(db, seen: dict[str, str]) -> set[str]:
+    """Of {dashboard id: when a change to it was seen}, the dashboards still
+    broken as far as we know: live, and not published again since (a new
+    Publish means someone fixed it, or chose to keep it as is)."""
+    if not seen:
+        return set()
+    rows = (await db.execute(
+        select(Artifact.id, ArtifactRelease.published_at)
+        .join(ArtifactRelease, ArtifactRelease.id == Artifact.published_release_id)
+        .where(Artifact.id.in_(list(seen)), Artifact.deleted_at.is_(None))
+    )).all()
+    open_ids = set()
+    for aid, published_at in rows:
+        seen_at = _naive_utc(seen.get(str(aid)))
+        if published_at is None or seen_at is None or published_at <= seen_at:
+            open_ids.add(str(aid))
+    return open_ids
+
+
+def _manager_rows_query(organization_id: str, data_source_id: str):
+    return select(Notification).where(
+        Notification.organization_id == str(organization_id),
+        Notification.source == SOURCE_REVIEW,
+        Notification.type == "schema_changed",
+        Notification.group_key == f"schema_changed:{data_source_id}",
+        Notification.deleted_at.is_(None),
+        Notification.dismissed_at.is_(None),
+    )
+
+
+async def manager_dashboards(db, organization_id: str, data_source_id: str) -> dict[str, dict]:
+    """What the agent managers' schema_changed rows say about dashboards now,
+    per manager. Read before ``emit_schema_changed`` rebuilds those rows
+    (their subject is replaced, ``dashboards`` and all), so
+    ``notify_affected_dashboards`` can carry the still-broken ones forward:
+    a later change, even one that only adds a column, must not make a broken
+    dashboard disappear from a manager's view."""
+    out: dict[str, dict] = {}
+    try:
+        for row in (await db.execute(_manager_rows_query(organization_id, data_source_id))).scalars().all():
+            subject = row.subject_json or {}
+            dashboards = [d for d in subject.get("dashboards") or [] if isinstance(d, dict) and d.get("id")]
+            hidden = _hidden_ids(subject)
+            if dashboards or hidden:
+                out[str(row.user_id)] = {"dashboards": dashboards, "hidden": hidden}
+    except Exception:
+        logger.warning("dashboard alerts: reading the managers' rows failed", exc_info=True)
+    return out
+
+
+async def restore_manager_dashboards(db, organization_id: str, data_source_id: str,
+                                     carried: dict[str, dict] | None) -> None:
+    """Put back on each manager's refreshed row the dashboards an earlier
+    change reported that are still broken (``_still_open``)."""
+    if not carried:
+        return
+    seen: dict[str, str] = {}
+    for entry in carried.values():
+        for d in entry["dashboards"]:
+            seen.setdefault(d["id"], d.get("detected_at") or "")
+        for aid, at in entry["hidden"].items():
+            seen.setdefault(aid, at or "")
+    open_ids = await _still_open(db, seen)
+    for row in (await db.execute(_manager_rows_query(organization_id, data_source_id))).scalars().all():
+        entry = carried.get(str(row.user_id))
+        if not entry:
+            continue
+        subject = row.subject_json or {}
+        kept = [d for d in entry["dashboards"] if d["id"] in open_ids]
+        hidden = {aid: at for aid, at in entry["hidden"].items() if aid in open_ids}
+        hidden.update(_hidden_ids(subject))
+        row.subject_json = {**subject, "dashboards": _merge(kept, subject.get("dashboards") or []),
+                            "dashboards_hidden_ids": hidden, "dashboards_hidden": len(hidden)}
+    await db.commit()
+
+
 async def notify_affected_dashboards(db, organization_id: str, data_source_id: str, diff: dict | None, *,
                                      agent_name: str | None = None, connection_name: str | None = None,
-                                     connection_id: str | None = None) -> list[dict]:
+                                     connection_id: str | None = None,
+                                     carried: dict[str, dict] | None = None) -> list[dict]:
     """Tell the agent's managers and the dashboards' owners which published
     dashboards the diff breaks, and start the background check of those that
     read a retyped column. Runs after ``emit_schema_changed`` (whose rows it
-    completes). Returns the dashboards the removals break."""
+    completes); ``carried`` is what those rows said before it
+    (``manager_dashboards``). Returns the dashboards the removals break."""
     names = {"agent_name": agent_name, "connection_name": connection_name, "connection_id": connection_id}
+    await restore_manager_dashboards(db, organization_id, data_source_id, carried)
     # One id and one detection time for this schema change: its two
     # deliveries (removals now, the type check later) merge on a
     # notification and both say when the change was seen; a later change
@@ -352,16 +448,7 @@ async def deliver(db, organization_id: str, data_source_id: str, dashboards: lis
         return users[uid]
 
     # 1. The managers' schema_changed rows, just written or refreshed.
-    manager_rows = (await db.execute(
-        select(Notification).where(
-            Notification.organization_id == str(organization_id),
-            Notification.source == SOURCE_REVIEW,
-            Notification.type == "schema_changed",
-            Notification.group_key == f"schema_changed:{data_source_id}",
-            Notification.deleted_at.is_(None),
-            Notification.dismissed_at.is_(None),
-        )
-    )).scalars().all()
+    manager_rows = (await db.execute(_manager_rows_query(organization_id, data_source_id))).scalars().all()
     managers: set[str] = set()
     told: dict[str, list[dict]] = {}  # who was notified, with what they may see: the email
     for row in manager_rows:
@@ -371,12 +458,11 @@ async def deliver(db, organization_id: str, data_source_id: str, dashboards: lis
             continue
         shown, hidden = await visible_to(db, dashboards, artifacts, person)
         subject = row.subject_json or {}
-        known = {d.get("id") for d in subject.get("dashboards") or [] if isinstance(d, dict)}
         if shown:
             told[str(row.user_id)] = shown
+        hidden_ids = {**_hidden_ids(subject), **hidden}
         row.subject_json = {**subject, "dashboards": _merge(subject.get("dashboards"), shown),
-                            "dashboards_hidden": int(subject.get("dashboards_hidden") or 0)
-                            + (hidden if not known else 0)}
+                            "dashboards_hidden_ids": hidden_ids, "dashboards_hidden": len(hidden_ids)}
     await db.commit()
 
     # 2. Each dashboard's owner and last publisher, about that dashboard.
@@ -393,6 +479,19 @@ async def deliver(db, organization_id: str, data_source_id: str, dashboards: lis
             if level is None:
                 continue
             title = dash["title"] or "Dashboard"
+            # A notice the owner dismissed stays dismissed for that change,
+            # but a later change is a new event: a new notice.
+            latest = (await db.execute(select(Notification.dismissed_at, Notification.subject_json).where(
+                Notification.organization_id == str(organization_id), Notification.user_id == uid,
+                Notification.group_key == f"dashboard_schema:{dash['id']}", Notification.deleted_at.is_(None),
+            ).order_by(Notification.created_at.desc()).limit(1))).first()
+            dedup = True
+            if latest is not None and latest.dismissed_at is not None:
+                dismissed_changes = {d.get("change_id") for d in (latest.subject_json or {}).get("dashboards") or []
+                                     if isinstance(d, dict)}
+                if dash.get("change_id") and dash.get("change_id") in dismissed_changes:
+                    continue
+                dedup = False
             previous = (await db.execute(select(Notification.subject_json).where(
                 Notification.organization_id == str(organization_id), Notification.user_id == uid,
                 Notification.group_key == f"dashboard_schema:{dash['id']}", Notification.deleted_at.is_(None),
@@ -420,25 +519,32 @@ async def deliver(db, organization_id: str, data_source_id: str, dashboards: lis
                     "i18n": {"dashboard": title, "agent": agent_name or "", **variant},
                 },
                 group_key=f"dashboard_schema:{dash['id']}",
+                dedup=dedup,
             )
 
     if told and await org_email_enabled(db, organization_id):
-        await _email(db, organization_id, told, agent_name)
+        # In the background: one SMTP send per person (up to 20 s each) must
+        # not hold the schema refresh that found the change.
+        from app.core.fire_and_forget import spawn
+
+        spawn(_email(str(organization_id), dict(told), agent_name))
 
 
-async def _email(db, organization_id: str, told: dict[str, list[dict]], agent_name: str | None) -> None:
+async def _email(organization_id: str, told: dict[str, list[dict]], agent_name: str | None) -> None:
     """One email per person notified, listing only the dashboards they may
-    see. Best-effort: a failed send is logged by the sender."""
-    from app.dependencies import _locale_from_org
+    see. Its own session (the caller's is gone by now). Best-effort: a failed
+    send is logged by the sender."""
+    from app.dependencies import _locale_from_org, async_session_maker
     from app.models.organization import Organization
     from app.services.notification_service import notification_service
     from app.settings.config import settings
 
     try:
-        emails = {str(uid): e for uid, e in (await db.execute(
-            select(User.id, User.email).where(User.id.in_(list(told))))).all() if e}
-        organization = await db.get(Organization, str(organization_id))
-        locale = _locale_from_org(organization) if organization is not None else None
+        async with async_session_maker() as db:
+            emails = {str(uid): e for uid, e in (await db.execute(
+                select(User.id, User.email).where(User.id.in_(list(told))))).all() if e}
+            organization = await db.get(Organization, str(organization_id))
+            locale = _locale_from_org(organization) if organization is not None else None
         base_url = getattr(settings.bow_config, "base_url", None) or "http://localhost:3000"
     except Exception:
         logger.warning("dashboard alerts: preparing the email failed", exc_info=True)

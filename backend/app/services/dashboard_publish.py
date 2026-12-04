@@ -676,8 +676,12 @@ async def run_release_copies(db, release: ArtifactRelease, run_user: User, organ
             # without it -- nor a step that loads one waiting (it would read
             # an empty frame as the loaded step's rows). No rows until a
             # viewer's own run.
+            # With `only_steps`, a loaded step that is not re-run is read as
+            # stored: a waiting one keeps its loader waiting too.
             waiting = missing or loaded_input_wait(
-                step.code, lookup, lambda dep: ctx.fresh_rows.get(str(dep.id)))
+                step.code, lookup,
+                lambda dep: ctx.fresh_rows[str(dep.id)] if str(dep.id) in ctx.fresh_rows
+                else (getattr(steps.get(str(dep.id)), "data", None) if only_steps is not None else None))
             if waiting:
                 # Missing host inputs defer execution, not validation of the
                 # other parameters (including the publisher's identity).

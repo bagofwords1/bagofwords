@@ -179,6 +179,8 @@ function fixPrompt(d: Dashboard): string {
   // The queries that stop working: those a removal breaks (a changed result
   // is said separately), each counted once, nameless ones not at all.
   const queryNames = new Set(removed.map(p => p.query).filter(Boolean))
+  // A query with no title still stops working: never "0 queries".
+  const broken = queryNames.size || removals(d).length
   const when = d.detected_at
     ? new Date(d.detected_at).toLocaleString(locale.value, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
     : ''
@@ -187,8 +189,8 @@ function fixPrompt(d: Dashboard): string {
   const lines: string[] = []
 
   if (removed.length) {
-    lines.push(t(P + (queryNames.size === 1 ? 'introOne' : 'introMany'),
-      { dashboard: d.title, n: queryNames.size, where: where ? ' ' + where : '' }), '')
+    lines.push(t(P + (broken === 1 ? 'introOne' : 'introMany'),
+      { dashboard: d.title, n: broken, where: where ? ' ' + where : '' }), '')
     lines.push(t(P + 'removedHeading'))
     for (const g of removals(d)) {
       const cols = g.columns.join(', ')
