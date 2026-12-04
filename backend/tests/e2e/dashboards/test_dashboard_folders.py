@@ -780,3 +780,76 @@ def test_an_app_user_views_a_folder_open_to_the_organization(corpus, corpus_rows
     listed = test_client.get("/api/dashboard-folders", params={"scope": "shared"}, headers=as_(corpus, app_member))
     assert folder["id"] in [f["id"] for f in listed.json()["folders"]]
     assert _opens(test_client, corpus, aid, app_member) == 200
+
+
+# ── review round 3 (PR #2015) ─────────────────────────────────────────────
+
+@pytest.mark.e2e
+def test_deleting_a_folder_spares_a_subfolder_the_deleter_views_but_does_not_manage(corpus, corpus_rows, test_client):
+    top = _create(test_client, corpus)
+    _share(test_client, corpus, top["id"], users=[("member", "edit")])
+    theirs = _create(test_client, corpus, by="member", parent=top["id"])
+    test_client.put(f"/api/dashboard-folders/{theirs['id']}/inheritance", json={"limited_access": True},
+                    headers=as_(corpus, "member"))
+    # The deleter sees it (a view share) but does not manage it.
+    _share(test_client, corpus, theirs["id"], by="member", users=[("owner", "view"), ("direct_share", "view")])
+    assert test_client.get(f"/api/dashboard-folders/{theirs['id']}", headers=as_(corpus, "owner")).json()["role"] == "view"
+    aid = own(corpus_rows, corpus, SIBLING, owner="member")
+    publish(aid)
+    assert _move(test_client, corpus, aid, theirs["id"], by="member").status_code == 200
+
+    r = test_client.delete(f"/api/dashboard-folders/{top['id']}", headers=as_(corpus, "owner"))
+    assert r.status_code == 200 and r.json()["deleted_folders"] == 1
+    # Kept, with its dashboard and its people.
+    got = test_client.get(f"/api/dashboard-folders/{theirs['id']}", headers=as_(corpus, "member"))
+    assert got.status_code == 200 and got.json()["breadcrumbs"] == []
+    assert aid in _listed(test_client, corpus, "member", filter="my", folder=theirs["id"])
+    assert _opens(test_client, corpus, aid, "direct_share") == 200
+
+
+@pytest.mark.e2e
+def test_a_new_access_request_reaches_a_manager_who_dismissed_the_last_one(corpus, corpus_rows, test_client):
+    folder = _create(test_client, corpus)
+    url = f"/api/dashboard-folders/{folder['id']}/access-requests"
+    assert test_client.post(url, json={}, headers=as_(corpus, "member")).status_code == 200
+
+    def requests_in_inbox():
+        body = test_client.get("/api/notifications", headers=as_(corpus, "owner")).json()
+        rows = body.get("items", body) if isinstance(body, dict) else body
+        return [n for n in rows if n.get("type") == "folder_access_request"]
+
+    first = requests_in_inbox()
+    assert len(first) == 1
+    assert test_client.post(f"/api/notifications/{first[0]['id']}/dismiss",
+                            headers=as_(corpus, "owner")).status_code in (200, 204)
+    # A week later (the cooldown passed): a new request is a new notification.
+    corpus_rows.engine.dispose()
+    from sqlalchemy import text
+    with corpus_rows.engine.begin() as conn:
+        conn.execute(text("UPDATE notifications SET created_at = :t, updated_at = :t WHERE type = 'folder_access_request'"),
+                     {"t": "2020-01-01 00:00:00"})
+    assert test_client.post(url, json={}, headers=as_(corpus, "member")).status_code == 200
+    assert len(requests_in_inbox()) == 1  # the new one (the dismissed one is out of the inbox)
+
+
+@pytest.mark.e2e
+def test_moving_a_dashboard_into_a_folder_needs_read_access_to_what_it_is_built_on(corpus, corpus_rows, test_client):
+    aid = own(corpus_rows, corpus, "bow_source/dash", owner="bow_unscoped")
+    publish(aid)
+    folder = _create(test_client, corpus, by="bow_unscoped")
+    r = _move(test_client, corpus, aid, folder["id"], by="bow_unscoped")
+    assert r.status_code == 403
+    assert _listed(test_client, corpus, "bow_unscoped", filter="my", folder=folder["id"]) == {}
+
+
+@pytest.mark.e2e
+def test_handing_a_folder_on_never_takes_its_new_owner_past_the_folder_limit(corpus, test_client, monkeypatch):
+    from app.services import dashboard_folders
+
+    monkeypatch.setattr(dashboard_folders, "MAX_FOLDERS_PER_OWNER", 2)
+    _create(test_client, corpus, by="member")
+    _create(test_client, corpus, by="member")
+    folder = _create(test_client, corpus)
+    r = test_client.put(f"/api/dashboard-folders/{folder['id']}/owner", json={"user_id": corpus.cast.id("member")},
+                        headers=as_(corpus, "owner"))
+    assert r.status_code == 400 and r.json()["error_code"] == "dashboard_folder.limit"

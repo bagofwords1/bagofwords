@@ -15,9 +15,9 @@ Revision ID: dashfold01
 Revises: entlink01
 Create Date: 2026-12-03
 """
-from alembic import op
 import sqlalchemy as sa
 
+from alembic import op
 
 revision = "dashfold01"
 down_revision = "entlink01"
@@ -100,21 +100,33 @@ def upgrade() -> None:
 
     columns = _artifact_columns()
     if "folder_id" not in columns:
-        with op.batch_alter_table("artifacts") as batch:
-            batch.add_column(sa.Column("folder_id", sa.String(36), nullable=True))
-            batch.add_column(sa.Column("folder_added_at", sa.DateTime(), nullable=True))
-            batch.create_foreign_key("fk_artifacts_folder_id", "dashboard_folders", ["folder_id"], ["id"],
-                                     ondelete="SET NULL")
-            batch.create_index("ix_artifacts_folder_id", ["folder_id"])
+        # Never a batch (copy-and-swap) of `artifacts` on SQLite: with
+        # foreign keys on, dropping the old table cascades into every table
+        # that references it (artifact_host_applications, ...). A plain ADD
+        # COLUMN keeps every row where it is; SQLite gets no constraint for it
+        # (it could then never drop the column again, and folders are only
+        # ever soft-deleted -- delete_folder clears folder_id itself).
+        if op.get_bind().dialect.name == "sqlite":
+            op.add_column("artifacts", sa.Column("folder_id", sa.String(36), nullable=True))
+        else:
+            op.add_column("artifacts", sa.Column("folder_id", sa.String(36), nullable=True))
+            op.create_foreign_key("fk_artifacts_folder_id", "artifacts", "dashboard_folders", ["folder_id"], ["id"],
+                                  ondelete="SET NULL")
+        op.add_column("artifacts", sa.Column("folder_added_at", sa.DateTime(), nullable=True))
+        op.create_index("ix_artifacts_folder_id", "artifacts", ["folder_id"])
 
 
 def downgrade() -> None:
     if "folder_id" in _artifact_columns():
-        with op.batch_alter_table("artifacts") as batch:
-            batch.drop_index("ix_artifacts_folder_id")
-            batch.drop_constraint("fk_artifacts_folder_id", type_="foreignkey")
-            batch.drop_column("folder_added_at")
-            batch.drop_column("folder_id")
+        op.drop_index("ix_artifacts_folder_id", table_name="artifacts")
+        if op.get_bind().dialect.name == "sqlite":
+            # In place (SQLite 3.35+), never a copy of the table (see upgrade).
+            op.execute("ALTER TABLE artifacts DROP COLUMN folder_added_at")
+            op.execute("ALTER TABLE artifacts DROP COLUMN folder_id")
+        else:
+            op.drop_constraint("fk_artifacts_folder_id", "artifacts", type_="foreignkey")
+            op.drop_column("artifacts", "folder_added_at")
+            op.drop_column("artifacts", "folder_id")
     inspector = _inspector()
     if inspector.has_table("dashboard_folder_shares"):
         op.drop_table("dashboard_folder_shares")

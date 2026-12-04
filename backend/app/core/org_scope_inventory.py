@@ -49,6 +49,7 @@ PARENT_SCOPED: Dict[str, Tuple[str, ...]] = {
     "ArtifactStar": ("Artifact",),
     "ArtifactView": ("Artifact",),
     "ArtifactViewDay": ("Artifact",),
+    "DashboardFolderShare": ("DashboardFolder",),
     # reports and what hangs off them
     "Completion": ("Report",),
     "CompletionBlock": ("Completion",),

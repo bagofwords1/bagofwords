@@ -22,6 +22,7 @@ cache.
 from __future__ import annotations
 
 import logging
+import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -714,6 +715,10 @@ async def create_folder(db, user, organization, *, name: str, parent_id: str | N
     org = str(organization.id)
     name = _name(name)
     await _require_workspace(db, user, org)
+    # Tree-shape changes run one at a time per organization (_lock_tree):
+    # the parent read below is still there when this commits.
+    await _lock_tree(db, org)
+    invalidate(db)
     nodes = await tree(db, org)
     if parent_id:
         await _require(db, user, org, parent_id, "edit")
@@ -809,16 +814,23 @@ async def delete_folder(db, user, organization, folder_id: str) -> dict:
     """The folder and every folder below it; their dashboards go back to
     their owners' root (never deleted)."""
     org = str(organization.id)
+    await _lock_tree(db, org)
+    invalidate(db)
     nodes, roles = await _require(db, user, org, folder_id, "manage")
     every = subtree(nodes, folder_id)
-    # A folder inside it the deleter cannot see (someone's limited folder)
-    # is not theirs to delete: it moves to the top of its owner's tree, with
-    # everything in it, and nothing about it is told to the deleter.
-    hidden_tops = [f for f in every if f not in roles and nodes[f].parent_id in roles]
-    kept = set()
+    # A folder inside it the deleter does not manage -- someone's limited
+    # folder they only view, or cannot see at all -- is not theirs to
+    # delete: it moves to the top of its owner's tree, with everything in it
+    # (and nothing about a folder they cannot see is told to them).
+    spared_tops = []
+    kept: set[str] = set()
+    for f in every[1:]:  # subtree order: a folder comes after the one it is in
+        if f in kept or RANK[roles.get(f)] >= RANK["manage"]:
+            continue
+        spared_tops.append(f)
+        kept |= set(subtree(nodes, f))
     given: dict[str, set[str]] = {}  # owner -> names given at their root in this delete
-    for top in hidden_tops:
-        kept |= set(subtree(nodes, top))
+    for top in spared_tops:
         node = nodes[top]
         name = _free_name(nodes, place=node.owner_id, name=node.name, exclude=top,
                           also_taken=given.setdefault(node.owner_id, set()))
@@ -983,6 +995,8 @@ async def transfer_folder(db, user, organization, folder_id: str, new_owner_id: 
     from app.models.user import User
 
     org = str(organization.id)
+    await _lock_tree(db, org)
+    invalidate(db)
     nodes = await tree(db, org)
     if folder_id not in nodes:
         raise AppError.not_found(ErrorCode.FOLDER_NOT_FOUND)
@@ -997,6 +1011,10 @@ async def transfer_folder(db, user, organization, folder_id: str, new_owner_id: 
     target = await db.get(User, str(new_owner_id))
     if target is None or await _workspace_member(db, target, org) is not True:
         raise AppError.bad_request(ErrorCode.FOLDER_OWNER_INVALID, "The new owner must be a workspace member")
+    # The same cap as making one: a transfer never takes someone past it.
+    if sum(1 for n in nodes.values() if n.owner_id == str(new_owner_id)) >= MAX_FOLDERS_PER_OWNER:
+        raise AppError.bad_request(ErrorCode.FOLDER_LIMIT, f"At most {MAX_FOLDERS_PER_OWNER} folders each",
+                                   max=MAX_FOLDERS_PER_OWNER)
     folder = await db.get(DashboardFolder, folder_id)
     if not folder.parent_id:
         await _assert_name_free(db, org, parent_id=None, owner_id=str(new_owner_id), name=folder.name,
@@ -1058,6 +1076,11 @@ async def move_dashboard(db, user, organization, artifact_id: str, folder_id: st
             raise AppError.forbidden(ErrorCode.FOLDER_FORBIDDEN, "You need edit access on that folder", need="edit")
         if dashboard_access.CAP_SHARE not in caps:
             raise AppError.forbidden(ErrorCode.FOLDER_FORBIDDEN, "You cannot share this dashboard", need="share")
+        # As every sharing route: whoever may no longer read what it is
+        # built on (monitoring access) may not widen who sees it either.
+        from app.services.dashboard_settings_service import dashboard_for
+
+        await dashboard_for(db, str(artifact.id), user, organization, dashboard_access.CAP_SHARE)
         if (artifact.shared_run_identity or "viewer") == "creator" and not confirm_audience:
             before = await audience_user_ids(db, org, current)
             after = await audience_user_ids(db, org, target)
@@ -1155,9 +1178,12 @@ async def request_access(db, user, organization, folder_id: str, note: str | Non
     from app.services.access_requests_policy import assert_access_requests_allowed
 
     await assert_access_requests_allowed(db, org)
-    group_key = f"dashboard_folder_access:{folder_id}:{user.id}"
+    # One key per request (as dashboard access requests): a manager who
+    # dismissed an earlier one still gets the next. The cooldown reads them all.
+    prefix = f"dashboard_folder_access:{folder_id}:{user.id}:"
+    group_key = prefix + uuid.uuid4().hex
     recent = (await db.execute(select(Notification.id).where(
-        Notification.group_key == group_key,
+        Notification.group_key.like(prefix + "%"),
         func.coalesce(Notification.updated_at, Notification.created_at) > datetime.utcnow() - ACCESS_REQUEST_COOLDOWN,
     ).limit(1))).scalar_one_or_none()
     if recent is not None:
@@ -1225,7 +1251,8 @@ async def _notify_shared(db, actor, organization_id, node: Node, user_ids: list[
             body=f'{who} shared the folder "{node.name}" with you.',
             actor_user_id=str(actor.id), link=f"/f/{node.id}",
             subject={"kind": "folder_shared", "folder_id": node.id, "i18n": {"actor": who, "folder": node.name}},
-            group_key=f"folder_shared:{node.id}",
+            # Per share: unshared and shared again is news again.
+            group_key=f"folder_shared:{node.id}:{uuid.uuid4().hex}",
         )
     except Exception:
         logger.warning("folder share notification failed", exc_info=True)
