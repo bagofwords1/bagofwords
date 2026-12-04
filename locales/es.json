@@ -4737,6 +4737,14 @@
         "allow_user_api_keys": {
           "name": "Permitir claves de API personales",
           "description": "Permite que los miembros creen claves de API personales para la API REST y los clientes MCP. Desactivado: no se pueden crear claves nuevas y las claves personales existentes dejan de funcionar hasta que se vuelva a activar. No afecta a las claves de cuentas de servicio ni al inicio de sesión de MCP con OAuth."
+        },
+        "dashboard_prerun_with_user_signins": {
+          "name": "Preparar paneles programados para cada lector",
+          "description": "En un panel programado donde cada lector inicia sesión en la fuente de datos, ejecuta los gráficos de cada lector reciente a la hora programada con su propio inicio de sesión guardado, para que el panel se abra con cifras actualizadas. Desactivado: los gráficos de los lectores solo se ejecutan cuando abren el panel."
+        },
+        "dashboard_prerun_max_people": {
+          "name": "Lectores preparados por ejecución programada",
+          "description": "El máximo de lectores que prepara una ejecución programada de un panel por lector (primero los más recientes). Los gráficos de cada lector son consultas separadas en la fuente de datos."
         }
       },
       "retention": {
@@ -9835,7 +9843,21 @@
     "agentsLimitedDesc": "Siempre limitado a lo que cada espectador puede usar.",
     "agentsLimitedDataOnly": "No disponible mientras la burbuja de chat responde solo con los datos del tablero.",
     "modelDesc": "El modelo predeterminado de cada espectador sigue a su grupo y a la organización (y al enrutamiento automático si está activo). Si un espectador no puede usar un modelo, se usa su predeterminado.",
-    "bubbleUsesAgents": "Los agentes de arriba"
+    "bubbleUsesAgents": "Los agentes de arriba",
+    "prerun": {
+      "what": "Cada lector inicia sesión en los datos, así que los gráficos de cada lector se preparan a la hora programada, con su propio inicio de sesión. Abren el panel con cifras actualizadas.",
+      "whoBefore": "Se prepara para quienes lo abrieron en",
+      "days": "el último día | los últimos {n} días",
+      "people": "{n} persona | {n} personas",
+      "charts": "{n} gráfico cada una | {n} gráficos cada una",
+      "queryTime": "unos {time} de consultas",
+      "seconds": "{n} s",
+      "minutes": "{n} min",
+      "hours": "{n} h",
+      "nobodyYet": "Nadie lo ha abierto en ese tiempo: no se prepara nada hasta que alguien lo abra.",
+      "off": "Cada lector inicia sesión en los datos. Tu organización desactivó la preparación de paneles con el inicio de sesión de los lectores, así que los gráficos de cada lector se ejecutan al abrirlo.",
+      "onOpen": "Cada lector inicia sesión en los datos: sus gráficos se ejecutan cuando abre el panel."
+    }
   },
   "dashboardDelete": {
     "action": "Eliminar",
@@ -10667,6 +10689,7 @@
         "dependency_cancelled": "Se detuvo un gráfico del que depende"
       }
     },
+    "updatedForYou": "Actualizado para ti · {time}",
     "barLabel": "Actualizando gráficos"
   }
 }

@@ -88,6 +88,9 @@ class Artifact(BaseSchema):
     chat_model_id = Column(String(36), nullable=True)  # llm_models id or 'org_default'; no FK
     cron_schedule = Column(String, nullable=True)
     refresh_on_view = Column(Boolean, nullable=False, default=True, server_default='1')
+    # A scheduled per-reader dashboard prepares the charts of the people who
+    # opened it within this many days (dashboard_prerun, prerun01).
+    prerun_visited_within_days = Column(Integer, nullable=False, default=14, server_default='14')
     last_run_at = Column(DateTime, nullable=True)
     # How the last refresh of the published release went (dashfc05):
     # 'success' | 'failed', and why it failed. last_run_at: the last success.
@@ -271,6 +274,7 @@ class ArtifactVersion(BaseSchema):
 from app.models import artifact_release  # noqa: E402,F401
 from app.models import dashboard_refresh_run  # noqa: E402,F401
 from app.models import dashboard_run_job  # noqa: E402,F401
+from app.models import dashboard_visit  # noqa: E402,F401
 from app.models import artifact_star  # noqa: E402,F401
 from app.models import artifact_list_seen  # noqa: E402,F401
 from app.models import dashboard_access_request  # noqa: E402,F401

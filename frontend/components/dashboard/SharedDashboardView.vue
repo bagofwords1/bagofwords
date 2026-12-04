@@ -195,7 +195,7 @@
             <DashboardRunBar v-if="runJobs && activeTab === 'report' && !showViewerGate" :jobs="runJobs" />
             <div v-if="runJobs && activeTab === 'report' && !showViewerGate"
                  class="absolute top-2 inset-x-0 z-30 flex justify-center pointer-events-none">
-                <div class="pointer-events-auto"><DashboardRunProgress :jobs="runJobs" /></div>
+                <div class="pointer-events-auto"><DashboardRunProgress :jobs="runJobs" :updated-at="viewerLastRunAt" /></div>
             </div>
             <!-- Report Tab: Artifact/Dashboard Content -->
             <template v-if="activeTab === 'report'">

@@ -304,7 +304,7 @@ const SECTIONS: { id: string, keys: string[] }[] = [
     { id: 'tools', keys: ['enable_mcp_tools', 'tools_max', 'tool_permission_mode'] },
     { id: 'sub_agents', keys: ['enable_sub_agents', 'sub_agent_posture', 'sub_agent_max_steps', 'sub_agent_max_tokens', 'sub_agent_deadline_minutes', 'sub_agent_concurrency', 'sub_agent_max_per_wave', 'sub_agent_model', 'sub_agent_allow_model_override'] },
     { id: 'limits', keys: ['limit_row_count', 'mcp_create_data_preview_rows', 'agent_max_steps', 'agent_loop_retries', 'limit_code_retries', 'ai_tool_concurrency', 'query_timeout_seconds', 'max_concurrent_queries_per_connection', 'max_instructions_in_context', 'smart_instructions_on_demand', 'top_k_schema', 'top_k_schema_columns', 'top_k_metadata_resources', 'agent_roster_top_k'] },
-    { id: 'workspace', keys: ['allow_public_sharing', 'allow_access_requests', 'allow_user_api_keys', 'allow_report_webhooks', 'allow_forks'] },
+    { id: 'workspace', keys: ['allow_public_sharing', 'allow_access_requests', 'allow_user_api_keys', 'allow_report_webhooks', 'allow_forks', 'dashboard_prerun_with_user_signins', 'dashboard_prerun_max_people'] },
     // Nightly deletes, for good. The *_retention_days in RETENTION_KEYS show
     // 0 (off) as an empty "Keep forever" field; see app/services/retention/.
     { id: 'retention', keys: ['report_retention_days', 'artifact_retention_days', 'file_retention_days', 'step_retention_days'] },

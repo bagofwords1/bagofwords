@@ -54,6 +54,7 @@ PARENT_SCOPED: Dict[str, Tuple[str, ...]] = {
     "CompletionBlock": ("Completion",),
     "DashboardLayoutVersion": ("Report",),
     "DashboardRunJobWatcher": ("DashboardRunJob",),
+    "DashboardVisit": ("Artifact",),
     "Mention": ("Report",),
     "ReportAdditionalFolder": ("Report",),
     "ReportShare": ("Report",),

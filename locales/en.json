@@ -4838,6 +4838,14 @@
         "allow_user_api_keys": {
           "name": "Allow personal API keys",
           "description": "Let members create personal API keys for the REST API and MCP clients. When off, no new keys can be created and existing personal keys stop working until it is turned back on. Service-account keys and MCP sign-in with OAuth are not affected."
+        },
+        "dashboard_prerun_with_user_signins": {
+          "name": "Prepare scheduled dashboards for each reader",
+          "description": "On a scheduled dashboard where each reader signs in to the data source, run every recent reader's charts at the scheduled time with their own saved sign-in, so the dashboard opens with fresh numbers. Off: readers' charts run only when they open the dashboard."
+        },
+        "dashboard_prerun_max_people": {
+          "name": "Readers prepared per scheduled run",
+          "description": "The most readers one scheduled run of a per-reader dashboard prepares (most recent readers first). Each reader's charts are separate queries on the data source."
         }
       },
       "retention": {
@@ -9864,7 +9872,21 @@
     "agentsLimitedDesc": "Still limited to what each viewer can use.",
     "agentsLimitedDataOnly": "Not available while the chat bubble answers from dashboard data only.",
     "modelDesc": "Each viewer's default follows their group and the organization (and Auto routing when it is on). A model a viewer can't use falls back to their default.",
-    "bubbleUsesAgents": "The agents above"
+    "bubbleUsesAgents": "The agents above",
+    "prerun": {
+      "what": "Each reader signs in to the data, so each reader's charts are prepared at the scheduled time, with their own sign-in. They open the dashboard to fresh numbers.",
+      "whoBefore": "Prepared for people who opened it in",
+      "days": "the last day | the last {n} days",
+      "people": "{n} person | {n} people",
+      "charts": "{n} chart each | {n} charts each",
+      "queryTime": "about {time} of queries",
+      "seconds": "{n} s",
+      "minutes": "{n} min",
+      "hours": "{n} h",
+      "nobodyYet": "Nobody has opened it in that time yet: nothing is prepared until someone does.",
+      "off": "Each reader signs in to the data. Your organization has turned off preparing dashboards with readers' sign-ins, so each reader's charts run when they open it.",
+      "onOpen": "Each reader signs in to the data: their charts run when they open the dashboard."
+    }
   },
   "dashboardDelete": {
     "action": "Delete",
@@ -10696,6 +10718,7 @@
         "dependency_cancelled": "A chart it reads was stopped"
       }
     },
+    "updatedForYou": "Updated for you · {time}",
     "barLabel": "Charts updating"
   }
 }

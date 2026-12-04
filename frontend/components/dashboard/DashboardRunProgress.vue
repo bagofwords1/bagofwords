@@ -35,6 +35,12 @@
                 <Icon name="heroicons:x-mark" class="w-3.5 h-3.5" />
             </button>
         </template>
+        <template v-else-if="showUpdated">
+            <!-- Nothing to run: the reader's own charts are current (a
+                 scheduled pre-run prepared them, or their last visit did). -->
+            <Icon name="heroicons:check-circle" class="w-4 h-4 text-emerald-500 shrink-0" />
+            <span class="whitespace-nowrap" data-testid="chart-run-updated">{{ t('chartRuns.updatedForYou', { time: updatedLabel }) }}</span>
+        </template>
         <template v-else-if="jobs.failed.value.length">
             <Icon name="heroicons:exclamation-triangle" class="w-4 h-4 text-red-500 shrink-0" />
             <span class="whitespace-nowrap">{{ t('chartRuns.failedSome', { count: jobs.failed.value.length }) }}</span>
@@ -48,8 +54,9 @@
 <script setup lang="ts">
 import Spinner from '~/components/Spinner.vue';
 
-const props = defineProps<{ jobs: ReturnType<typeof useDashboardRunJobs> }>();
+const props = defineProps<{ jobs: ReturnType<typeof useDashboardRunJobs>; updatedAt?: Date | null }>();
 const { t } = useI18n();
+const { formatDate, formatTime, formatDateTime } = useFormatDate();
 const dismissed = ref(false);
 
 
@@ -66,6 +73,21 @@ const notice = computed(() => {
 watch(() => props.jobs.running.value, (now) => { if (now) dismissed.value = false; });
 watch(() => props.jobs.skipped.value, () => { dismissed.value = false; });
 
+// "Updated for you at 08:12": said for a few seconds after the page opens
+// when the reader's own charts need no run, then out of the way.
+const UPDATED_SHOWN_MS = 8000;
+const updatedShown = ref(true);
+onMounted(() => { setTimeout(() => { updatedShown.value = false; }, UPDATED_SHOWN_MS); });
+watch(() => props.jobs.running.value, (now) => { if (now) updatedShown.value = false; });
+const showUpdated = computed(() => updatedShown.value && !!props.updatedAt && !props.jobs.batch.value.length
+    && !props.jobs.failed.value.length);
+const updatedLabel = computed(() => {
+    const at = props.updatedAt;
+    if (!at) return '';
+    const sameDay = formatDate(at) === formatDate(new Date());
+    return sameDay ? formatTime(at) : formatDateTime(at, { year: undefined });
+});
+
 const visible = computed(() => !dismissed.value && (props.jobs.running.value || props.jobs.stoppedPartWay.value
-    || !!notice.value || props.jobs.failed.value.length > 0));
+    || !!notice.value || showUpdated.value || props.jobs.failed.value.length > 0));
 </script>
