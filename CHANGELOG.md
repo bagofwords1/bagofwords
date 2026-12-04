@@ -12,6 +12,7 @@
 - Added indexing of Oracle stored procedures, functions and packages (#2005) — "Index stored procedures & functions" on the connection
 - Added per-chart dashboard loading: each chart shows its last values and updates on its own, with Stop and a run history (#2031)
 - Added preparing each recent reader's charts on a dashboard schedule when readers sign in with their own account, such as Power BI with row-level security (#2032)
+- Added live saved queries: a query marked Live runs each time its rows are read, with an optional "Reuse results for" age (#2033)
 - Added a Verify SSL switch to Custom API and MCP connections (#2023)
 - Added a Verify SSL switch to Exchange Server and SharePoint Server (on-prem) connections (#2021)
 - Added reading one completion by id to poll a background run (#2020) — `GET /api/reports/{report_id}/completions/{completion_id}`
