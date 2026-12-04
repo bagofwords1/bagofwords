@@ -1,0 +1,295 @@
+# Feedback Loop — "each user waits for every query before seeing anything on a shared dashboard"
+
+> **Status: plan, not implemented.** Plan 1 of 2. Plan 2
+> (`2026-12-04-dashboard-viewer-prerun.md`) builds on the job table defined here.
+
+A viewer who opens a shared dashboard that runs as each viewer (per-user
+sign-in connections, e.g. Power BI with OBO) sees a full-page loading screen
+until **every** query of the dashboard has finished for them. With slow
+sources (Power BI queries of 30–50 s, large Postgres scans over ~1M rows) a
+10-tile dashboard keeps the viewer on that screen for minutes, even though
+fast tiles finished long before. After every scheduled refresh the viewer's
+results are deleted, so they start from an empty dashboard again.
+
+**Goal.** Every tile loads on its own: it shows the viewer's last values
+immediately (with an "as of" time and a spinner while it updates), or a
+placeholder spinner when there is nothing yet. Runs survive a closed tab, a
+dropped connection and a backend restart. The design holds for every connector,
+not only Power BI, and for dashboards whose queries each take 30–50 s.
+
+## Root cause (validated in code, to be reproduced by Loop A)
+
+1. **One request runs every chart, one after another.** `POST /d/{ref}/run`
+   (`backend/app/routes/dashboard.py:1324`) calls `dashboard_runs.viewer_run`,
+   which loops over the targets sequentially
+   (`backend/app/services/dashboard_runs.py:472`) and answers only at the end.
+   10 tiles × 40 s ≈ 400 s for one HTTP request. The query timeout
+   (`DEFAULT_QUERY_TIMEOUT_SECONDS = 60`,
+   `backend/app/ai/code_execution/code_execution.py:284`) applies per query,
+   not to the request, so proxies with a 60–120 s idle timeout cut it.
+2. **The page gates the whole dashboard on that request.** `handleRun`
+   (`frontend/components/dashboard/SharedDashboardView.vue:760`) sets
+   `isRunning`, and `gateState` returns `'loading'` while it is set
+   (`SharedDashboardView.vue:744`); `showViewerGate` covers the dashboard
+   while running or while the viewer has no result of their own
+   (`SharedDashboardView.vue:738`). Data is delivered to the iframe only after
+   the run returns (`loadVisualizationData` → `deliverArtifactData`).
+3. **Nothing survives the request.** The run lives in the request's
+   coroutine. A closed tab, a dropped connection (see
+   `tools/agent/chaos_proxy.mjs`) or a worker restart loses the remaining
+   charts; the next open starts the whole run again.
+4. **Refresh deletes viewers' results.** `dashboard_refresh.py:324` hard-deletes
+   `StepUserResult` rows for the refreshed steps, so there is nothing to show
+   while re-running (the model doc says the same:
+   `backend/app/models/step_user_result.py`, "hard-deleted whenever the
+   underlying step's shared snapshot is rewritten").
+5. **The iframe has no per-tile state.** The runtime receives the whole
+   payload (`window.__setArtifactData`, `frontend/public/libs/artifact-globals.js:58`);
+   a visualization has rows but no `loading` / `stale` / `as_of` / `error`.
+
+Validated facts above are from reading the code. Loop A turns 1–4 into failing
+tests before any change.
+
+## Scale target (both loops must meet it)
+
+| Dimension | Target |
+|---|---|
+| Query duration | 30–50 s each (stubbed deterministically in Loop A) |
+| Tiles per dashboard | 12, two of them depending on a third (a filter's option list, a loaded step) |
+| Source size | ~1M rows scanned per query (Postgres in Loop A, Power BI in Loop B) |
+| Concurrent viewers | 25 opening the same dashboard within 10 s |
+| Rows stored per result | Bounded by the org row limit (`limit_row_count`, default 1,000; `code_execution.py:2925`). With the limit disabled (0), bounded by the new byte cap below |
+
+Constraints that already exist and the design must respect, not bypass:
+
+- **App-wide per-connection query limit**: `query_executions` slots, default
+  12 per connection across all workers
+  (`backend/app/data_sources/query_concurrency.py:35`), waiting at most
+  `DEFAULT_SLOT_WAIT_SECONDS = 60` (`backend/app/data_sources/query_executions.py:81`)
+  before `ConnectionBusyError`. With 50 s queries, a burst of 25 viewers × 12
+  tiles will exceed the 60 s wait. Jobs must re-queue on `ConnectionBusyError`,
+  not fail.
+- **Per-worker execution threads**: `_CODE_EXEC_POOL` has at most 8 threads
+  (`code_execution.py:414`). A 50 s query holds one thread for 50 s.
+- **Power BI `executeQueries`** request timeout is 120 s
+  (`backend/app/data_sources/clients/powerbi_client.py:2328`). Its per-query
+  row/size caps and per-user request rate must be checked against current
+  Microsoft documentation before setting defaults (Loop B records them).
+
+## Design
+
+### D1. A durable job per (viewer, chart, filter values)
+
+New table `dashboard_run_jobs` (Alembic migration; SQLite and PostgreSQL):
+
+| Column | Notes |
+|---|---|
+| `id` | uuid |
+| `organization_id`, `artifact_id`, `release_id`, `step_id`, `query_id` | scope |
+| `user_id` | whose result this produces (the viewer) |
+| `credential_user_id` | whose credentials run it (viewer, or owner in "run as creator" mode) — resolved by `run_identity` as today |
+| `params_fingerprint` | same fingerprint as `StepUserResult` (`''` = defaults) |
+| `applied_params` | encrypted JSON |
+| `status` | `queued` → `running` → `succeeded` \| `failed` \| `cancelled` \| `superseded` |
+| `priority` | `interactive` (a viewer is waiting) or `background` (Plan 2) |
+| `depends_on` | ids of jobs this one waits for (from `in_dependency_order`) |
+| `attempts`, `max_attempts` | retry on transient errors (`ConnectionBusyError`, lost lease) |
+| `lease_owner`, `lease_expires_at` | same lease/heartbeat model as `query_executions` (`LEASE_SECONDS = 30`, `HEARTBEAT_SECONDS = 5`) |
+| `error_code`, `error` | `credentials_required` / `no_access` / `connection_failed` / `timeout` (reuse `access_errors.source_error_code`) |
+| `queued_at`, `started_at`, `finished_at` | timing for the "as of" label and metrics |
+
+Unique partial key on `(release_id, step_id, user_id, params_fingerprint)`
+where `status in ('queued','running')`: a second request for the same work
+returns the existing job (**single flight**). On SQLite, enforce with a
+transaction + existence check (same `_sqlite_begin_immediate` approach as
+`query_executions`).
+
+The result is still written to `StepUserResult` (via
+`viewer_result_store.store_viewer_result`), so every reader path
+(`resolve_step_data`, exports, renders) keeps one source of truth. The job
+table only tracks work, never rows.
+
+### D2. A job runner in every backend worker
+
+New module `backend/app/services/dashboard_run_jobs.py`:
+
+- **Claim**: `UPDATE … SET status='running', lease_owner=:me, lease_expires_at=…
+  WHERE id=:id AND status='queued'` and check the row count (works on SQLite
+  and PostgreSQL; PostgreSQL may use `FOR UPDATE SKIP LOCKED` to pick
+  candidates). Order: `interactive` before `background`, then `queued_at`.
+  A job is claimable only when all `depends_on` jobs succeeded.
+- **Capacity per worker**: at most `N_interactive` (default 4) +
+  `N_background` (default 2) concurrent jobs, so dashboard runs never take all 8
+  execution threads from chat and agents.
+- **Execute**: reuse `_run_copy` (`dashboard_runs.py:320`) for one step,
+  unchanged in authorization: `run_identity`, `refuse_strangers`, identity
+  binds, RLS rules. The connection slot is still taken through
+  `query_executions`; on `ConnectionBusyError` the job goes back to `queued`
+  with a backoff (not counted as a failure).
+- **Heartbeat**: renew the lease every 5 s while running.
+- **Supervisor sweep** (every few seconds, any worker): jobs with
+  `lease_expires_at` in the past go back to `queued` (attempt + 1) or `failed`
+  after `max_attempts` (default 3). This is what makes a worker restart
+  harmless.
+- **Cancel**: jobs whose release is no longer live, or whose step changed,
+  become `superseded`. A viewer leaving the page does **not** cancel: the result
+  is still useful next time.
+- **Startup**: started next to `scheduler.start()` (`backend/main.py:1024`);
+  stopped gracefully (running jobs keep their lease until it expires, then the
+  sweep re-queues them).
+
+### D3. Endpoints
+
+- `POST /d/{ref}/runs` — enqueue the viewer's jobs for the dashboard (all
+  charts, default filter values, dependency edges). Returns immediately:
+  `{ jobs: [{ job_id, query_id, status }] }`. Replaces the blocking
+  `POST /d/{ref}/run` for viewers; the old route stays as a thin wrapper
+  (enqueue, then wait) for API compatibility until callers move.
+- `POST /d/{ref}/queries/{query_id}/runs` — one chart with filter values (the
+  `filter_run` path, `dashboard_runs.py:510`); same single flight.
+- `GET /d/{ref}/runs?since=<cursor>` — the viewer's job states for this
+  release: `status`, `finished_at`, `error_code`. Cheap (index on
+  `(release_id, user_id, status)`), polled every 2 s while anything is
+  `queued`/`running`, then stops.
+- `GET /d/{ref}/queries/{query_id}/step` — unchanged: returns the viewer's
+  latest result through `resolve_step_data`, now with `as_of` and `stale`.
+
+Polling, not pushed events: it works across workers and replicas without a
+broker (the in-process bus is per worker,
+`backend/app/streaming/completion_event_bus.py`).
+
+### D4. Keep old results, mark them stale
+
+- `dashboard_refresh.py:324`: stop deleting `StepUserResult`; instead record
+  the refresh time on the release (`data_refreshed_at`). A viewer result is
+  **stale** when `last_run_at < data_refreshed_at` (or older than Plan 2's
+  freshness window).
+- `resolve_step_data` returns the stale result **plus** `stale: true` and
+  `as_of`. The withholding rule does not change: a viewer is only ever shown
+  rows their own run produced (or the owner's, in "run as creator" mode).
+- Results whose step code changed (a new release) are still dropped: their
+  rows may have a different shape.
+
+### D5. Bounded result size
+
+Rows kept per result are bounded by the org row limit today. When the org
+disables it (`limit_row_count = 0`), a 1M-row result would be stored per
+viewer as one encrypted JSON value. Add a byte cap per stored viewer result
+(new org setting `viewer_result_max_bytes`, default 20 MB serialized): above
+it, keep the first rows that fit, set `info.truncated = true` and keep
+`info.total_rows` (already produced by `format_df_for_widget`,
+`code_execution.py:2945`). Tables show "first N of M rows"; full data stays
+available through export, which re-runs.
+
+### D6. Page and iframe
+
+- `SharedDashboardView.vue`: the full-page gate stays only for `signin`,
+  `connect` and `no_access`. `'loading'` no longer covers the dashboard.
+- On open: render whatever the viewer has (fresh or stale), call
+  `POST /d/{ref}/runs` for stale/missing charts, poll `GET /d/{ref}/runs`, and
+  on each `succeeded` fetch that chart's step and deliver it.
+- Per-visualization status in the payload (`artifactFramePayload.ts`):
+  `status: 'ready' | 'stale' | 'loading' | 'error'`, `as_of`, `error_code`.
+- New message `ARTIFACT_VIZ_UPDATE` `{ id, patch }` — merges one
+  visualization into `window.ARTIFACT_DATA` and notifies listeners
+  (`artifact-globals.js`), instead of resending the whole payload.
+- Built-in components (`KPICard`, charts, `DataTable`) render: stale → values
+  plus a small spinner and "as of 08:12"; loading with no rows → skeleton +
+  spinner; error → an error on that tile only. Custom code can read
+  `vizById(id).status`. Copy goes through `locales/{en,es,he}.json` (RTL for
+  `he`).
+- "Refresh" button: enqueues all charts with `force_refresh`.
+
+### D7. What stays the same
+
+Authorization and data visibility: `run_identity`, `resolve_step_data`,
+company policies, BOW source access, identity binds. "Run as creator"
+dashboards and shared-login connections use the same per-tile loading (their
+shared snapshot is shown as the "old values").
+
+## Loop A — deterministic reproduction (no external services)
+
+Environment: fresh sandbox per `.agents/skills/sandbox-feedback-loop/SKILL.md`
+(DevBox: `bow-stack`, admin from `tools/agent/devbox_env.sh`).
+
+**Slow, large source without external services.** A Postgres data source
+(`devbox_use_postgres`, or the testcontainers leg of `pytest --db=postgres`)
+seeded with a 1M-row table (`generate_series`), and chart queries that
+aggregate it and add `pg_sleep(<n>)` with `n` in 30–50 s. Unit tests stub the
+client with a fake whose `execute_query` sleeps on an `asyncio.Event` the
+test controls (no real waiting).
+
+New files:
+
+| File | What it proves |
+|---|---|
+| `backend/tests/unit/test_dashboard_run_jobs.py` | claim is exclusive across two processes (pattern: `test_query_concurrency.py`); single flight; dependency order; `ConnectionBusyError` re-queues without counting a failure; expired lease is re-queued by the sweep; `max_attempts` ends in `failed`; superseded on new release |
+| `backend/tests/e2e/test_dashboard_per_tile_runs.py` | `POST /d/{ref}/runs` returns in < 1 s for 12 slow tiles; each tile's result appears as its job finishes; a second viewer's results are separate; withheld rules unchanged (a viewer never receives the owner's rows on a per-user connection) |
+| `backend/tests/e2e/test_dashboard_refresh_keeps_viewer_results.py` | after a refresh, the viewer still gets their previous rows with `stale: true` and `as_of` |
+| `tools/agent/dashboard_tiles_seed.py` | seeds the 12-tile dashboard on the 1M-row Postgres source, shared with 25 viewers |
+| `tools/agent/dashboard_tiles_flow.mjs` | Playwright: opens as a viewer, records per-tile time-to-first-value, screenshots stale/loading/error states, severs sockets mid-run (`chaos_proxy.mjs`) and reloads |
+
+**Before the change (expected FAIL):**
+
+```bash
+cd backend
+uv run pytest tests/e2e/test_dashboard_per_tile_runs.py -q
+# FAIL: POST /d/{ref}/run blocks until all 12 tiles ran (~12 x stub delay)
+# FAIL: no per-tile result is readable while the run is in flight
+uv run pytest tests/e2e/test_dashboard_refresh_keeps_viewer_results.py -q
+# FAIL: StepUserResult rows deleted by refresh (dashboard_refresh.py:324)
+```
+
+**Durability checks (run after the change, each must PASS):**
+
+1. Close the tab after 10 s; reopen after 60 s → finished tiles render
+   immediately, unfinished ones are still running or done; no job ran twice
+   (count rows in `query_executions` per step).
+2. `SIGUSR1` to `chaos_proxy.mjs` mid-run → page reconnects, polling resumes,
+   no tile is lost.
+3. Restart the backend mid-run (`bow-stack restart backend`) → running jobs are
+   re-queued after `LEASE_SECONDS` and complete; `attempts = 2` on those jobs.
+4. 25 viewers within 10 s → no `failed` job with `connection_busy`; the
+   connection never exceeds its slot limit (max concurrent rows in
+   `query_executions`); chat on the same worker still answers (an agent query
+   during the burst completes).
+
+**Metrics recorded in the doc after implementation:**
+
+| Metric | Before | After (target) |
+|---|---|---|
+| First tile visible (viewer with old results) | after all tiles (≈ minutes) | < 1 s |
+| First tile visible (first visit) | after all tiles | ≈ fastest tile's query time |
+| Tiles lost on tab close / socket drop / restart | all unfinished | 0 |
+| `connection_busy` failures at 25 viewers | — | 0 |
+
+## Loop B — live confirmation (optional, real Power BI)
+
+Only to confirm timings and limits against a real tenant with RLS. Credentials
+via env vars only (see `docs/feedback-loops/powerbi-obo-rls.md` for the OBO
+setup). Record: real query durations, `executeQueries` row/size cap and
+per-user rate limit as documented by Microsoft at the time, and the
+time-to-first-tile for two RLS users. Never write tokens or tenant ids into
+the doc.
+
+## The fix (implementation order)
+
+1. Migration + `dashboard_run_jobs` model + runner + sweep (D1, D2) and
+   `test_dashboard_run_jobs.py`.
+2. Endpoints (D3); old `/run` becomes enqueue-and-wait.
+3. Stop deleting viewer results on refresh; `stale` / `as_of` in
+   `resolve_step_data` (D4).
+4. Result byte cap (D5).
+5. Page + iframe per-tile states (D6), with **ui-evidence** before/after
+   screenshots and a GIF of tiles filling in.
+6. Re-run Loop A; paste the flipped outputs and the metrics table here.
+
+## What this proves / regression notes
+
+- Every existing viewer-data test must still pass unchanged:
+  `viewer_data_policy` / withholding, exports, protected dashboards, "run as
+  creator", company policy dashboards.
+- Rollout behind an org setting `dashboard_per_tile_runs` (default on for new
+  orgs after one release) so the old blocking path can be restored.
+- Not in scope: sharing one result between viewers, and running ahead of a
+  visit (Plan 2).
