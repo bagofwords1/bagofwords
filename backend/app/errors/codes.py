@@ -89,6 +89,7 @@ class ErrorCode(str, Enum):
 
     # Resources (common CRUD)
     REPORT_NOT_FOUND = "report.not_found"
+    COMPLETION_NOT_FOUND = "completion.not_found"
     # Rewind (POST /api/reports/{id}/rewind)
     REWIND_TARGET_NOT_FOUND = "rewind.target_not_found"
     REWIND_INVALID_TARGET = "rewind.invalid_target"

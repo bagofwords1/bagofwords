@@ -5658,6 +5658,7 @@
     "license.enterprise_required": "Questa funzionalità richiede una licenza enterprise.",
     "locale.invalid": "La lingua non è abilitata",
     "report.not_found": "Report non trovato",
+    "completion.not_found": "Messaggio non trovato",
     "entity.not_found": "Entità non trovata",
     "entity.run_failed": "Non è stato possibile eseguire la query salvata. Chiedi al suo proprietario di controllarla.",
     "entity.monitoring_run_refused": "Questa query salvata legge dati di monitoraggio (cronologia delle esecuzioni). Per eseguirla serve l'accesso di gestione ad almeno un agente, oppure l'accesso alla console dell'organizzazione.",

@@ -5658,6 +5658,7 @@
     "license.enterprise_required": "Este recurso requer uma licença enterprise.",
     "locale.invalid": "O idioma não está ativado",
     "report.not_found": "Relatório não encontrado",
+    "completion.not_found": "Mensagem não encontrada",
     "entity.not_found": "Entidade não encontrada",
     "entity.run_failed": "Não foi possível executar a consulta salva. Peça ao proprietário dela que a verifique.",
     "entity.monitoring_run_refused": "Esta consulta salva lê dados de monitoramento (histórico de execuções). Para executá-la, é preciso acesso de gerenciamento a pelo menos um agente, ou acesso ao console da organização.",

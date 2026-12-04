@@ -5658,6 +5658,7 @@
     "license.enterprise_required": "Diese Funktion erfordert eine Enterprise-Lizenz.",
     "locale.invalid": "Sprache ist nicht aktiviert",
     "report.not_found": "Bericht nicht gefunden",
+    "completion.not_found": "Nachricht nicht gefunden",
     "entity.not_found": "Entität nicht gefunden",
     "entity.run_failed": "Die gespeicherte Abfrage konnte nicht ausgeführt werden. Bitten Sie ihren Eigentümer, sie zu prüfen.",
     "entity.monitoring_run_refused": "Diese gespeicherte Abfrage liest Überwachungsdaten (Ausführungsverlauf). Zum Ausführen brauchen Sie Verwaltungszugriff auf mindestens einen Agenten oder Zugriff auf die Konsole der Organisation.",

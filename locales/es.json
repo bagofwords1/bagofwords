@@ -7054,6 +7054,7 @@
     "license.enterprise_required": "Esta función requiere una licencia empresarial.",
     "locale.invalid": "Ese idioma no está habilitado",
     "report.not_found": "Informe no encontrado",
+    "completion.not_found": "Mensaje no encontrado",
     "rewind.target_not_found": "Ese mensaje ya no está en esta conversación",
     "rewind.invalid_target": "Solo puedes retroceder a un mensaje que enviaste",
     "rewind.run_in_progress": "Espera a que termine la respuesta actual y luego retrocede",

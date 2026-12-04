@@ -7054,6 +7054,7 @@
     "license.enterprise_required": "התכונה דורשת רישיון ארגוני.",
     "locale.invalid": "השפה אינה מופעלת",
     "report.not_found": "הדוח לא נמצא",
+    "completion.not_found": "ההודעה לא נמצאה",
     "rewind.target_not_found": "ההודעה הזו כבר לא נמצאת בשיחה",
     "rewind.invalid_target": "אפשר לחזור לאחור רק להודעה ששלחתם",
     "rewind.run_in_progress": "יש להמתין לסיום התשובה הנוכחית ואז לחזור לאחור",

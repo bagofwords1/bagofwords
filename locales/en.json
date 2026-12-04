@@ -7131,6 +7131,7 @@
     "license.enterprise_required": "This feature requires an enterprise license.",
     "locale.invalid": "Locale is not enabled",
     "report.not_found": "Report not found",
+    "completion.not_found": "Message not found",
     "rewind.target_not_found": "That message is no longer in this conversation",
     "rewind.invalid_target": "You can only rewind to a prompt you sent",
     "rewind.run_in_progress": "Wait for the current response to finish, then rewind",

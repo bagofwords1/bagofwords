@@ -5658,6 +5658,7 @@
     "license.enterprise_required": "Den här funktionen kräver en enterprise-licens.",
     "locale.invalid": "Språket är inte aktiverat",
     "report.not_found": "Rapporten hittades inte",
+    "completion.not_found": "Meddelandet hittades inte",
     "entity.not_found": "Entiteten hittades inte",
     "entity.run_failed": "Den sparade frågan kunde inte köras. Be dess ägare att kontrollera den.",
     "entity.monitoring_run_refused": "Den här sparade frågan läser övervakningsdata (körhistorik). För att köra den krävs hanteringsbehörighet för minst en agent, eller åtkomst till organisationens konsol.",

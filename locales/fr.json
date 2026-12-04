@@ -5658,6 +5658,7 @@
     "license.enterprise_required": "Cette fonctionnalité nécessite une licence enterprise.",
     "locale.invalid": "Cette langue n'est pas activée",
     "report.not_found": "Rapport introuvable",
+    "completion.not_found": "Message introuvable",
     "entity.not_found": "Entité introuvable",
     "entity.run_failed": "La requête enregistrée n'a pas pu être exécutée. Demandez à son propriétaire de la vérifier.",
     "entity.monitoring_run_refused": "Cette requête enregistrée lit des données de supervision (historique des exécutions). Pour l'exécuter, il faut un accès de gestion à au moins un agent, ou l'accès à la console de l'organisation.",
