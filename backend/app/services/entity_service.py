@@ -198,6 +198,19 @@ def run_edits_definition(payload, fields=RUN_APPLIED_FIELDS) -> bool:
     return payload is not None and any(getattr(payload, f, None) is not None for f in fields)
 
 
+def apply_live_settings(entity, payload) -> None:
+    """Copy the live setting a save sent (app.services.entity_live) onto
+    the entity: only the fields the payload carries, so a save that never
+    showed the setting leaves it as it was. The max age's two fields are
+    validated together by the schema and stored together."""
+    sent = getattr(payload, "model_fields_set", set())
+    if "auto_refresh_enabled" in sent and payload.auto_refresh_enabled is not None:
+        entity.auto_refresh_enabled = bool(payload.auto_refresh_enabled)
+    if sent & {"auto_refresh_interval", "auto_refresh_interval_unit"}:
+        entity.auto_refresh_interval = payload.auto_refresh_interval
+        entity.auto_refresh_interval_unit = payload.auto_refresh_interval_unit
+
+
 class EntityService:
 
     def __init__(self):
@@ -387,6 +400,13 @@ class EntityService:
             from app.services.protected_entity_read import read
             resolved = await self._resolve_entity_params(db, entity, user, organization, {})
             return await read(db, entity, user, resolved), None
+        from app.services.entity_live import is_live
+        if is_live(entity) and user is not None:
+            # A live query is run for its reader (reused within its max
+            # age), never served from the stored snapshot. An anonymous
+            # reader cannot run anything and keeps the rules below.
+            result = await self.run_entity_for_user(db, entity, organization, user)
+            return result["data"], result.get("bow_source")
         from app.services.identity_taint import entity_identity_scope
         has_identity, _upstream = await entity_identity_scope(db, entity)
         owner_id = str(getattr(entity, "owner_id", "") or "")
@@ -467,10 +487,14 @@ class EntityService:
             refreshed_at is None or upstream_refresh > refreshed_at
         ):
             refreshed_at = upstream_refresh
+        # A live query's slice is also stale past the query's max age
+        # (app.services.entity_live): with none, every read runs.
+        from app.services.entity_live import is_fresh
         if (
             not force_refresh and not reads_bow
             and row is not None and row.status == "success"
             and (refreshed_at is None or row.last_run_at is None or row.last_run_at >= refreshed_at)
+            and is_fresh(entity, row.last_run_at)
         ):
             return {"data": row.data or {}, "applied_params": resolved, "cached": True}
 
@@ -638,6 +662,7 @@ class EntityService:
         publish: bool = False,
         data_source_ids_override: Optional[List[str]] = None,
         creator_can_publish: Optional[bool] = None,
+        live_settings=None,
     ) -> Entity:
         """Create an Entity from a successful Step.
 
@@ -724,6 +749,8 @@ class EntityService:
             parameters=list(getattr(step.query, "parameters", None) or []) or None,
             applied_params=getattr(step, "applied_params", None),
         )
+        if live_settings is not None:
+            apply_live_settings(entity, live_settings)
 
         # Apply dual-status workflow based on the publish verdict
         if creator_can_publish:
@@ -833,6 +860,7 @@ class EntityService:
             parameters=list(payload.parameters or []) or None,
             applied_params=dict(payload.applied_params or {}) or None,
         )
+        apply_live_settings(entity, payload)
         # Same dual-status lifecycle as a from-step promotion (the route decided
         # the tier): an entity manager gets a catalog row, published or held as
         # a draft; anyone else gets a suggestion pending admin review.
@@ -1152,6 +1180,9 @@ class EntityService:
         else:
             raise HTTPException(status_code=403, detail="Permission denied")
 
+        # Live setting: whoever may edit the query may make it live.
+        apply_live_settings(entity, payload)
+
         # Handle data source associations
         if payload.data_source_ids is not None:
             if payload.data_source_ids:
@@ -1340,7 +1371,10 @@ class EntityService:
             result = await self.run_entity_for_user(
                 db, entity, organization, current_user, request_values,
                 # Run was clicked: execute, never hand back a cached slice.
-                force_refresh=bool(getattr(payload, "force_refresh", False)) or personal,
+                # A page-open run of a live query (`auto`) reuses a slice
+                # within the query's max age instead.
+                force_refresh=bool(getattr(payload, "force_refresh", False))
+                or (personal and not getattr(payload, "auto", False)),
             )
             db.expunge(entity)
             entity.data = result["data"]
@@ -1416,18 +1450,11 @@ class EntityService:
                 refused = _monitoring_refusal(e)
                 if refused:
                     raise AppError.forbidden(ErrorCode.ENTITY_MONITORING_RUN_REFUSED, refused) from None
-                if persist_data:
-                    # Persist last_refreshed_at but do not overwrite existing data
-                    # on failure. Best effort: a failing save must not replace the
-                    # run's own error, which is what the caller has to act on.
-                    try:
-                        entity.last_refreshed_at = datetime.utcnow()
-                        await db.flush()
-                        await db.commit()
-                    except Exception as save_error:
-                        logger.warning("Refresh time of entity %s was not saved after a failed run: %s",
-                                       entity_id, describe_for_log(save_error))
-                        await _roll_back_failed_save(db, entity_id)
+                # A failed run changes nothing stored: the rows keep the
+                # time they were produced at. (Stamping it here made rows
+                # from an earlier run look freshly refreshed, which expired
+                # every reader's cached slice and fooled a live query's max
+                # age, app.services.entity_live.)
                 # Re-raise as ValueError for the route to map; the cause is kept
                 # so a refusal (guard, quota) still maps to its own status.
                 raise ValueError(str(e)) from e

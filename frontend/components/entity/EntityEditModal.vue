@@ -235,6 +235,9 @@ const form = ref<{
   status: string
   data_source_ids?: string[]
   global_status?: string | null
+  auto_refresh_enabled?: boolean
+  auto_refresh_interval?: number | null
+  auto_refresh_interval_unit?: string | null
 }>({ type: 'model', title: '', description: null, status: 'published', data_source_ids: [], global_status: null })
 
 const code = ref('')
@@ -315,6 +318,9 @@ async function reset() {
       status: d.status || 'draft',
       data_source_ids: (d.data_sources || []).map(ds => ds.id),
       global_status: d.global_status || null,
+      auto_refresh_enabled: !!d.auto_refresh_enabled,
+      auto_refresh_interval: d.auto_refresh_interval ?? null,
+      auto_refresh_interval_unit: d.auto_refresh_interval_unit ?? null,
     }
     code.value = d.code || ''
     savedCode.value = code.value
@@ -327,6 +333,7 @@ async function reset() {
   form.value = {
     type: 'model', title: '', description: null, status: 'published',
     data_source_ids: props.dsId ? [props.dsId] : [], global_status: null,
+    auto_refresh_enabled: false, auto_refresh_interval: null, auto_refresh_interval_unit: null,
   }
   savedCode.value = ''
   paramSpecs.value = []
@@ -394,12 +401,24 @@ function warnIfRunFailed(failure: unknown) {
   toast.add({ title: t('entityCreate.savedRunFailed'), description: getErrorMessage(failure, t('queries.runFailed')), color: 'amber' })
 }
 
+// The live setting as the API takes it: the max age's two fields together.
+function liveFields() {
+  const f = form.value
+  const hasMaxAge = !!(f.auto_refresh_interval && f.auto_refresh_interval_unit)
+  return {
+    auto_refresh_enabled: !!f.auto_refresh_enabled,
+    auto_refresh_interval: hasMaxAge ? f.auto_refresh_interval : null,
+    auto_refresh_interval_unit: hasMaxAge ? f.auto_refresh_interval_unit : null,
+  }
+}
+
 async function onSave() {
   saving.value = true
   errorMsg.value = ''
   try {
     const status = form.value.status === 'published' ? 'published' : (form.value.status || 'draft')
     const parameters = cleanParamSpecs(paramSpecs.value)
+    const live = liveFields()
     if (isCreate.value) {
       const body = {
         type: form.value.type || 'model',
@@ -410,6 +429,7 @@ async function onSave() {
         status,
         data_source_ids: selectedIds.value,
         parameters,
+        ...live,
       }
       const { data, error } = await useMyFetch<any>('/api/entities', { method: 'POST', body })
       if (error.value) throw error.value
@@ -432,6 +452,7 @@ async function onSave() {
         code: code.value,
         data_source_ids: selectedIds.value,
         parameters,
+        ...live,
       }
       // Status is only offered to entity managers; leaving it out keeps the
       // owner tier from being refused for a field they never saw.

@@ -161,7 +161,12 @@ class EntityContextBuilder:
             # Per-reader snapshot resolution: on a user-scoped source the
             # cached rows are the OWNER's slice — withheld readers get the
             # entity without data (title/description/code stay discoverable).
-            data = await resolve_entity_data(self.db, e, self.user)
+            from app.services.entity_live import is_live
+            live = is_live(e)
+            # A live query's stored rows are not current: none are shown,
+            # and loading it runs it.
+            data = None if live else await resolve_entity_data(self.db, e, self.user)
+            refreshed = getattr(e, "last_refreshed_at", None)
             from app.services.bow_source_access import entity_marker
             marker = entity_marker(e)
             if marker and data:
@@ -184,6 +189,11 @@ class EntityContextBuilder:
                     # reader can pass VALUES to describe_entity instead of
                     # regenerating the code.
                     parameters=list(getattr(e, 'parameters', None) or []) or None,
+                    live=live,
+                    refreshed_at=(
+                        refreshed.strftime("%Y-%m-%d %H:%M UTC")
+                        if refreshed is not None and not live else None
+                    ),
                 )
             )
         return EntitiesSection(items=items, allow_llm_see_data=allow_llm_see_data)

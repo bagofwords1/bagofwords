@@ -326,7 +326,12 @@ class DescribeEntityTool(Tool):
             declared_params = public_parameter_specs(declared_params) or None
             applied_params = None
 
-        if request_values or data.should_rerun or snapshot_withheld:
+        # A live saved query (app.services.entity_live) is run on every read
+        # — reused only within its max age — never served from the snapshot.
+        from app.services.entity_live import is_live
+        live = is_live(entity)
+
+        if request_values or data.should_rerun or snapshot_withheld or live:
             # Viewer-mode run of the SAVED code: defaults <- the requested
             # values <- this user's identity bindings, cached per (entity,
             # user, values). No code generation anywhere on this path; a
@@ -355,9 +360,10 @@ class DescribeEntityTool(Tool):
             except Exception as e:
                 errors.append(f"Code execution failed: {str(e)}")
                 # Fall back to cached data — but never to a snapshot the
-                # policy withholds from this reader, and never to a snapshot
-                # that answers different parameter values than asked.
-                entity_data = {} if request_values else snapshot
+                # policy withholds from this reader, never to a snapshot
+                # that answers different parameter values than asked, and
+                # never for a live query, whose stored rows are not current.
+                entity_data = {} if (request_values or live) else snapshot
 
         # UI card keeps the compact column profile; the PLANNER gets the same
         # budgeted preview create_data/read_query emit — small results (an
@@ -485,6 +491,8 @@ class DescribeEntityTool(Tool):
             )
         elif data.should_rerun:
             summary_parts.append("re-executed code")
+        elif live and not errors:
+            summary_parts.append("ran live (current data)")
         if data.should_create:
             summary_parts.append("created visualization")
 
@@ -500,6 +508,8 @@ class DescribeEntityTool(Tool):
             "final_answer": None,
         }
 
+        if live:
+            observation["live"] = True
         if declared_params:
             observation["parameters"] = [
                 {k: p.get(k) for k in ("name", "type", "source", "default", "required") if k in p}
