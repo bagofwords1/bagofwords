@@ -372,6 +372,99 @@ second identical call). Until measured, Power BI is treated as a connection
 that cannot cancel: stopping frees BOW's side only. Never write tokens or tenant ids into
 the doc.
 
+## Results (measured 2026-12-04)
+
+Tools: `tools/agent/dashboard_tiles_seed.py` (Postgres, 1M orders, 12 charts),
+`tools/agent/dashboard_tiles_pbi_seed.py` (Power BI, RLS, 8 charts plus a
+slow one), `tools/agent/dashboard_tiles_probe.py` (API timings, Stop, closed
+tab), `tools/agent/dashboard_tiles_ui.mjs` (the page, second by second).
+
+### Loop A — Postgres, 1M rows, 12 charts of 9–16 s each
+
+| Metric | Before | After |
+|---|---|---|
+| Run accepted | — (the page blocked) | 0.23 s |
+| First chart with new values | after all 12 (≈ 8 min serial) | 31.8 s |
+| All 12 charts | ≈ 8 min | 132.5 s |
+| Reload mid-run | runs lost | the page reattaches; 12 jobs, no duplicates |
+| Stop after 3 | — | 4 kept, 8 marked "Not updated"; "Run the rest" runs exactly those 8 |
+| Tab closed mid-run | queries ran to the end | jobs cancelled ≈ 30 s later (`unwatched`), Postgres queries cancelled at the source |
+| 2 workers, 2 readers at once | — | 24 jobs, all succeeded |
+
+![Charts filling in](assets/dashboard-per-tile/postgres-charts-filling-in.png)
+![Stop keeps what finished](assets/dashboard-per-tile/postgres-stop-keeps-finished.png)
+
+Run history (⋯ → Update history), English and Hebrew:
+
+![History](assets/dashboard-per-tile/history-en.png)
+![History, Hebrew](assets/dashboard-per-tile/history-he.png)
+
+### Liveness: how the server knows a tab is still open
+
+The app runs behind `BaseHTTPMiddleware`, so a route never sees its client
+disconnect, and writes to a closed socket are dropped silently: an SSE stream
+of a closed tab stayed open forever and kept its jobs "watched". The page now
+says it is open: it answers the stream's frames (`:hb` every 10 s) with
+`POST …/runs/heartbeat` at most every 8 s, and the snapshot GET counts too.
+The hub closes the stream of a tab not seen for the grace period (30 s), and
+a heartbeat adopts every open job of that reader on the dashboard, so a
+reloaded tab keeps jobs another tab queued.
+
+### Loop B — Power BI, per-user sign-in (OBO), row-level security
+
+A semantic model with RLS by region; two tenant users mapped to two readers
+(credentials and ids from the environment only, never in this doc).
+
+| Check | Result |
+|---|---|
+| Each reader's rows | reader 1 sees US (9,000), reader 2 sees EMEA (4,600); every job `executed_as=viewer` |
+| Two readers at once, 9 charts each | small charts in 2–5 s, the slow chart (≈ 31 s of DAX) at 36–38 s, the rest already on screen |
+| Fair share (both start at the same instant) | 4 slots each in the first second; first chart 21.7 s for both; all charts 64.3 s / 64.5 s |
+| Stop during the slow chart | every chart ends ≤ 1.1 s after Stop (2 workers, 3 runs out of 3); result discarded |
+| Does Power BI stop the query? | **No.** `executeQueries` has no cancel: the stopped 50 s query still ran 50 s on the capacity. Recorded as `unsupported: Power BI runs the query to the end (executeQueries has no cancel)` |
+| Memory | one big generated table (200M values) is refused: 1.7 GB against the capacity's 1 GB per-query limit |
+| Capacity load | right after a few stopped slow queries, a 1-row DAX query took ≈ 21 s instead of ≈ 2 s: stopped queries keep using the capacity |
+
+![Reader 1 (US)](assets/dashboard-per-tile/powerbi-reader1-us.png)
+![Reader 2 (EMEA)](assets/dashboard-per-tile/powerbi-reader2-emea.png)
+
+Fabric SQL (TDS, port 1433) could not be reached from the sandbox network;
+not measured.
+
+### Bugs found by the loops and fixed
+
+1. **Stop served by another worker took 31 s.** The owning worker cancelled
+   its run on every tick while the cancel was pending; the second cancel
+   landed in the stopped run's final write, and the job stayed "running"
+   until its lease ran out. Now cancelled once, and the final write is
+   shielded (`test_a_job_stopped_on_another_worker_ends_at_once_not_when_its_lease_runs_out`).
+2. **The first reader to open a slow dashboard took every slot.** Claiming was
+   first in, first out across readers. Slots now go to the reader with the
+   fewest charts running, every worker counted
+   (`test_free_slots_go_to_the_reader_with_the_fewest_charts_running`).
+3. **Power BI cancellation read as `not_running`** ("it had already
+   finished"). A client with no source cancel now says so
+   (`test_a_source_with_no_cancel_says_so_instead_of_reading_as_finished`).
+4. **A slow shared refresh marked newer reader results stale.** A refresh on
+   view ran 3 min 40 s on Power BI; when it wrote, it marked results the
+   readers had written 20 s earlier as "Earlier data". Only results older
+   than the shared run's start are marked now, for the dashboard refresh and
+   the single-step rerun
+   (`test_a_readers_result_newer_than_the_refresh_is_not_marked_stale`).
+5. **Sandbox note:** `pkill` of the serve script leaves its uvicorn workers
+   running (they keep serving the old code). Kill the
+   `multiprocessing.spawn` workers and the sandbox zygotes too.
+
+### Follow-ups (not in this change)
+
+- Power BI: since a stop does not free the capacity, consider holding a
+  slow chart's rerun until its stopped query would have ended, and a per
+  connection limit of concurrent DAX queries.
+- Refresh on view runs the shared snapshot as the owner even where readers
+  never see it (per-user sign-in); for such dashboards it costs capacity and
+  shows nothing.
+- The /d back button covers the first letter of an artifact's title.
+
 ## The fix (implementation order)
 
 1. Migration + `dashboard_run_jobs` model + runner + sweep (D1, D2) and

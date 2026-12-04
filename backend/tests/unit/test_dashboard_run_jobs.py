@@ -280,6 +280,75 @@ def test_a_running_job_cancelled_for_a_closed_tab_keeps_that_reason(executed):
     assert (row.status, row.cancel_reason) == ("cancelled", "unwatched")
 
 
+def test_a_job_stopped_on_another_worker_ends_at_once_not_when_its_lease_runs_out(executed, monkeypatch):
+    # Stop is served by any worker; the job's own worker learns it from the
+    # database on its next tick, every tick. Cancelling its run again while
+    # the stopped run was still writing its end lost that write: the job
+    # then sat "running" until its lease ran out (measured: 31 s on Power BI).
+    _, behaviour = executed
+    org, user = _run(_people())
+    (job,) = _run(_queue(org, user, ["s1"]))["jobs"]
+
+    async def slow(db, j):
+        await asyncio.sleep(30)
+        return {"result_status": "success"}
+
+    behaviour["s1"] = slow
+    real = jobs._cancel_requested
+
+    async def slow_read(job_id):  # a database busy with the other worker's writes
+        await asyncio.sleep(0.3)
+        return await real(job_id)
+
+    monkeypatch.setattr(jobs, "_cancel_requested", slow_read)
+
+    async def go():
+        async with async_session_maker() as db:
+            assert await jobs._claim(db, job["id"])
+        runner = jobs.runner
+        loop, runner._loop = runner._loop, asyncio.get_running_loop()
+        task = asyncio.create_task(jobs.run_job(job["id"]))
+        runner._running[job["id"]] = (task, jobs.PRIORITY_INTERACTIVE)
+        try:
+            await asyncio.sleep(0.2)
+            await _set(job["id"], cancel_requested_at=datetime.utcnow(), cancel_reason="viewer_stop")
+            for _ in range(20):  # the owner's ticks
+                async with async_session_maker() as db:
+                    await runner._heartbeat(db)
+                await asyncio.sleep(0.05)
+            with contextlib.suppress(asyncio.CancelledError):
+                await asyncio.wait_for(task, timeout=10)
+            await asyncio.sleep(0.5)
+        finally:
+            runner._running.pop(job["id"], None)
+            runner._loop = loop
+
+    _run(go())
+    row = _run(_job(job["id"]))
+    assert (row.status, row.cancel_reason) == ("cancelled", "viewer_stop")
+
+
+def test_free_slots_go_to_the_reader_with_the_fewest_charts_running(executed):
+    # Two readers open the same slow dashboard a moment apart: the second
+    # must not wait for all of the first one's charts.
+    org, first = _run(_people())
+    _, second = _run(_people())
+    a = _run(_queue(org, first, [f"a{i}" for i in range(9)]))["jobs"]
+    b = _run(_queue(org, second, [f"b{i}" for i in range(9)], tab="tab-2"))["jobs"]
+    for i, j in enumerate(a + b):  # in queue order: all of the first reader's charts first
+        _run(_set(j["id"], queued_at=datetime.utcnow() - timedelta(seconds=100 - i)))
+
+    async def pick(limit):
+        async with async_session_maker() as db:
+            return [str(j.user_id) for j in await jobs._claimable(db, jobs.PRIORITY_INTERACTIVE, limit)]
+
+    assert sorted(_run(pick(4))) == sorted([first, first, second, second])
+    # The first reader already runs 3: the next slots go to the second.
+    for j in a[:3]:
+        _run(_set(j["id"], status="running"))
+    assert _run(pick(3)) == [second, second, second]
+
+
 def test_a_chart_that_loads_another_waits_for_it_and_is_cancelled_with_it(executed):
     calls, _ = executed
     org, user = _run(_people())

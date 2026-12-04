@@ -11,7 +11,7 @@ run against the per-tile jobs (docs/feedback-loops/2026-12-04-dashboard-per-tile
 until every chart is done).
 `jobs`: POST /d/{id}/runs, then follow GET /d/{id}/runs/stream; prints when
 each chart ends (seconds from the click) and the time to the first and last.
-`--stop-after N`: press Stop after N charts ended. `--close-after S`: close
+`--stop-after N`: press Stop after N charts ended (`--stop-at S`: S seconds in). `--close-after S`: close
 the tab (stop following and sending heartbeats) S seconds in; the jobs then end
 `unwatched` after the grace period, which the probe checks from history.
 Tokens come from the environment only.
@@ -43,7 +43,7 @@ def old(aid):
     print(json.dumps(out))
 
 
-def jobs(aid, trigger, stop_after, close_after):
+def jobs(aid, trigger, stop_after, close_after, stop_at=0.0):
     tab = f"probe-{uuid.uuid4().hex[:8]}"
     ended: dict[str, dict] = {}
     t0 = time.monotonic()
@@ -98,7 +98,8 @@ def jobs(aid, trigger, stop_after, close_after):
     stopped = False
     while not done.is_set():
         time.sleep(0.2)
-        if stop_after and not stopped and len(ended) >= stop_after:
+        if not stopped and ((stop_after and len(ended) >= stop_after) or
+                            (stop_at and time.monotonic() - t0 >= stop_at)):
             stopped = True
             s = httpx.post(f"{BASE}/api/d/{aid}/runs/stop", headers=headers(), timeout=30).json()
             print(json.dumps({"stop_pressed_s": round(time.monotonic() - t0, 1), **s}), flush=True)
@@ -123,11 +124,12 @@ def main():
     p.add_argument("--trigger", default="refresh")
     p.add_argument("--stop-after", type=int, default=0)
     p.add_argument("--close-after", type=float, default=0)
+    p.add_argument("--stop-at", type=float, default=0, help="press Stop S seconds in")
     a = p.parse_args()
     if a.mode == "old":
         old(a.artifact_id)
     else:
-        jobs(a.artifact_id, a.trigger, a.stop_after, a.close_after)
+        jobs(a.artifact_id, a.trigger, a.stop_after, a.close_after, a.stop_at)
 
 
 if __name__ == "__main__":

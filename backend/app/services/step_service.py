@@ -491,6 +491,8 @@ class StepService:
             report, credential_user=current_user,
             organization=organization, organization_settings=organization_settings,
         )
+        # Readers' results written while this runs are newer than its rows.
+        started = datetime.utcnow()
         df = await self._execute_step_code(
             db, step, ctx, db_clients=db_clients, params=params, param_specs=specs,
         )
@@ -516,8 +518,11 @@ class StepService:
         # a stale result is never served as fresh (resolve_step_data).
         from sqlalchemy import update as sa_update
         from app.models.step_user_result import StepUserResult
+        from sqlalchemy import or_
         await db.execute(sa_update(StepUserResult).where(StepUserResult.step_id == str(step_id),
-                                                         StepUserResult.stale_at.is_(None))
+                                                         StepUserResult.stale_at.is_(None),
+                                                         or_(StepUserResult.last_run_at.is_(None),
+                                                             StepUserResult.last_run_at < started))
                          .values(stale_at=datetime.utcnow()))
 
         await db.commit()

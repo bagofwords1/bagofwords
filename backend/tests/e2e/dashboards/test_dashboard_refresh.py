@@ -910,3 +910,31 @@ def test_a_copy_loading_a_personal_query_refreshes_as_whoever_runs_it(corpus, co
     assert resp.json()["status"] == "success", resp.text
     by_title = {c["title"]: c for c in _copies(corpus_rows, release)}
     assert _months(by_title["נגזרת"]["data"]) == {"ינואר", "פברואר"}
+
+
+@pytest.mark.e2e
+def test_a_readers_result_newer_than_the_refresh_is_not_marked_stale(corpus, corpus_rows, test_client, monkeypatch,
+                                                                     spawned):
+    """A slow source: the shared run takes minutes, and a reader's own run
+    ends meanwhile. Their rows are newer than the shared ones: still fresh
+    (they read as "Earlier data" right after their own run succeeded)."""
+    from datetime import timedelta
+
+    from app.services.data_source_service import DataSourceService
+
+    async def record(self, db, data_source, current_user=None, **kwargs):
+        return {}
+
+    monkeypatch.setattr(DataSourceService, "construct_clients", record)
+    aid, release = _published(corpus, corpus_rows, test_client, "user_required/dash")
+    (copy,) = _copies(corpus_rows, release)
+    for person, at in (("member", datetime(2026, 1, 1)), ("admin", datetime.utcnow() + timedelta(minutes=5))):
+        corpus_rows.insert("step_user_results", step_id=copy["step"], user_id=corpus.cast.id(person),
+                           organization_id=corpus.cast.org_id, status="success", data=STALE, executed_as="viewer",
+                           params_fingerprint="", last_run_at=at)
+    assert test_client.post(f"/api/artifacts/{aid}/refresh", headers=as_(corpus, "owner")).json()["status"] == \
+        "success"
+    rows = {r["user_id"]: r["stale_at"] for r in _rows(
+        corpus_rows, "SELECT user_id, stale_at FROM step_user_results WHERE step_id = :s", s=copy["step"])}
+    assert rows[corpus.cast.id("member")] is not None  # older than the shared run: stale
+    assert rows[corpus.cast.id("admin")] is None  # written while it ran: fresh

@@ -43,7 +43,7 @@ from datetime import datetime, timedelta
 from types import SimpleNamespace
 from typing import Any, Iterable
 
-from sqlalchemy import func, or_, select, text, update
+from sqlalchemy import and_, func, or_, select, text, update
 from sqlalchemy.orm import lazyload
 
 from app.models.dashboard_run_job import (
@@ -71,6 +71,8 @@ logger = logging.getLogger("app.dashboard_run_jobs")
 LEASE_SECONDS = 30
 HEARTBEAT_SECONDS = 2.0
 TICK_SECONDS = 1.0
+# Readers' queued jobs looked at per claim (each reader's oldest few).
+MAX_CLAIM_CANDIDATES = 400
 UNWATCHED_GRACE_SECONDS = 30
 BUSY_BACKOFF_SECONDS = (2, 5, 10, 20, 30)
 DEFAULT_REFRESH_COOLDOWN_SECONDS = 60
@@ -756,7 +758,8 @@ async def run_job(job_id: str) -> str:
     finally:
         run_job_guard.reset_guard(token)
         if final:
-            await _finalize(job_id, final, int((time.monotonic() - started) * 1000))
+            # Shielded: a run stopped from outside still records its end.
+            await asyncio.shield(_finalize(job_id, final, int((time.monotonic() - started) * 1000)))
     return final.get("status", STATUS_FAILED)
 
 
@@ -837,26 +840,50 @@ async def _claim(db, job_id: str) -> bool:
 
 
 async def _claimable(db, priority: str, limit: int) -> list[DashboardRunJob]:
+    """The next jobs to start, shared fairly between readers: each free slot
+    goes to the reader with the fewest charts running now (every worker
+    counted), oldest queued first. In queue order alone, the first reader to
+    open a slow dashboard took every slot and the next one waited for all
+    of their charts (measured on Power BI: 19 s before a chart started)."""
     now = _now()
+    claimable = and_(DashboardRunJob.status == STATUS_QUEUED, DashboardRunJob.priority == priority,
+                     or_(DashboardRunJob.not_before.is_(None), DashboardRunJob.not_before <= now))
+    # The oldest few of each reader (more than the slots: some wait on a chart they load).
+    per_reader = max(limit * 2, 4)
+    ranked = select(DashboardRunJob.id, func.row_number().over(
+        partition_by=DashboardRunJob.user_id, order_by=DashboardRunJob.queued_at).label("n")
+    ).where(claimable).subquery()
     rows = (await db.execute(
-        select(DashboardRunJob).options(lazyload("*")).where(
-            DashboardRunJob.status == STATUS_QUEUED, DashboardRunJob.priority == priority,
-            or_(DashboardRunJob.not_before.is_(None), DashboardRunJob.not_before <= now))
-        .order_by(DashboardRunJob.queued_at).limit(max(limit * 4, 8))
+        select(DashboardRunJob).options(lazyload("*"))
+        .join(ranked, ranked.c.id == DashboardRunJob.id).where(ranked.c.n <= per_reader)
+        .order_by(DashboardRunJob.queued_at).limit(MAX_CLAIM_CANDIDATES)
     )).scalars().all()
     if not rows:
         return []
     dep_ids = {str(d) for r in rows for d in (r.depends_on or [])}
     dep_status = dict((await db.execute(select(DashboardRunJob.id, DashboardRunJob.status)
                                         .where(DashboardRunJob.id.in_(dep_ids)))).all()) if dep_ids else {}
-    out = []
+    queues: dict[str, list[DashboardRunJob]] = {}
     for row in rows:
         deps = [dep_status.get(str(d)) for d in (row.depends_on or [])]
         if any(s in OPEN_STATUSES for s in deps):
             continue  # waits for what it loads
-        out.append(row)
-        if len(out) >= limit:
-            break
+        queues.setdefault(str(row.user_id), []).append(row)
+    if not queues:
+        return []
+    running = dict((await db.execute(
+        select(DashboardRunJob.user_id, func.count()).where(
+            DashboardRunJob.status == STATUS_RUNNING, DashboardRunJob.priority == priority,
+            DashboardRunJob.user_id.in_(list(queues)))
+        .group_by(DashboardRunJob.user_id))).all())
+    load = {u: int(running.get(u, 0)) for u in queues}
+    out: list[DashboardRunJob] = []
+    while len(out) < limit and queues:
+        user = min(queues, key=lambda u: (load[u], queues[u][0].queued_at))
+        out.append(queues[user].pop(0))
+        load[user] += 1
+        if not queues[user]:
+            del queues[user]
     return out
 
 
@@ -914,6 +941,7 @@ class _Runner:
     def __init__(self) -> None:
         self._task: asyncio.Task | None = None
         self._running: dict[str, tuple[asyncio.Task, str]] = {}
+        self._cancel_sent: set[str] = set()
         self._wake: asyncio.Event | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self._last_sweep = 0.0
@@ -952,10 +980,17 @@ class _Runner:
                 self._loop.call_soon_threadsafe(self._wake.set)
 
     def cancel_local(self, job_id: str) -> None:
-        entry = self._running.get(str(job_id))
-        if entry is not None and self._loop is not None:
-            with contextlib.suppress(RuntimeError):
-                self._loop.call_soon_threadsafe(entry[0].cancel)
+        """Stop a run of this worker, once: the heartbeat asks again on every
+        tick while the job is still here, and a second cancel would land in
+        the stopped run's own end (its final write), leaving the job
+        "running" until its lease ran out."""
+        job_id = str(job_id)
+        entry = self._running.get(job_id)
+        if entry is None or self._loop is None or job_id in self._cancel_sent:
+            return
+        self._cancel_sent.add(job_id)
+        with contextlib.suppress(RuntimeError):
+            self._loop.call_soon_threadsafe(entry[0].cancel)
 
     async def _main(self) -> None:
         while True:
@@ -1001,6 +1036,7 @@ class _Runner:
             logger.exception("run_job.crashed job=%s", job_id)
         finally:
             self._running.pop(job_id, None)
+            self._cancel_sent.discard(job_id)
             self.wake()
 
     async def _heartbeat(self, db) -> None:

@@ -12,7 +12,7 @@ queries they ran: the dashboard's editors see everyone's, others their own.
 Tests run the jobs inline (BOW_RUN_JOBS_INLINE): the same rows, guards and
 history as the runner, without a background loop.
 """
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 from sqlalchemy import text
@@ -152,7 +152,7 @@ def test_a_refresh_keeps_readers_old_values_where_the_shared_rows_are_not_theirs
     member = corpus.cast.id("member")
     corpus_rows.insert("step_user_results", step_id=copy["step"], user_id=member,
                        organization_id=corpus.cast.org_id, status="success", data=STALE, executed_as="viewer",
-                       params_fingerprint="", last_run_at=datetime(2099, 1, 1))
+                       params_fingerprint="", last_run_at=datetime.utcnow() - timedelta(minutes=1))
     step_path = f"/api/d/{aid}/queries/{copy['id']}/step"
     before = test_client.get(step_path, headers=as_(corpus, "member")).json()
     assert _months(before) == {"ישן"} and not before["viewer_result"].get("stale")
