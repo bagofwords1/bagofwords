@@ -906,6 +906,22 @@
         "title": "{actor} pediu acesso à pasta {folder}",
         "body": "{actor} pediu acesso à pasta “{folder}”.",
         "body_with_note": "{actor} pediu acesso à pasta “{folder}”: “{note}”"
+      },
+      "share_trigger": {
+        "title": "{actor} compartilhou um gatilho com você",
+        "body": "{actor} compartilhou o gatilho \"{trigger}\" com você. Ative-o para ter uma execução sua a cada evento."
+      },
+      "automation_transfer": {
+        "title": "{actor} quer passar uma automação para você",
+        "body": "{actor} pediu que você assuma \"{name}\". Ela vai rodar como você, com seus acessos, quando você aceitar."
+      },
+      "automation_transfer_accepted": {
+        "title": "{actor} assumiu \"{name}\"",
+        "body": "Agora ela roda como essa pessoa. As execuções anteriores ficam com quem as executou."
+      },
+      "automation_transfer_declined": {
+        "title": "{actor} recusou \"{name}\"",
+        "body": "Nada mudou."
       }
     },
     "checkin": {
@@ -9187,5 +9203,49 @@
       "edit": "Também editar os painéis e adicionar outros",
       "manage": "Também compartilhar, renomear, mover e excluir"
     }
+  },
+  "sharedTriggers": {
+    "sharingSection": "Quem mais recebe",
+    "sharingHint": "As pessoas com quem você compartilhar podem ativá-lo para si. Cada evento passa a rodar também para elas, como elas, com os próprios agentes. Elas nunca veem a URL nem o segredo.",
+    "saveSharing": "Salvar compartilhamento",
+    "turnedOnCount": "Ativado por {n}",
+    "sharingSaved": "Compartilhamento salvo",
+    "sharingFailed": "Não foi possível salvar o compartilhamento",
+    "sharedBadge": "Compartilhado",
+    "sharedBy": "Compartilhado por {name}",
+    "ownerPaused": "Pausado pelo proprietário",
+    "yourRuns": "Suas execuções: {n}",
+    "turnOff": "Desativar para mim",
+    "viewSubtitle": "Compartilhado por {name}. Roda para você, como você, quando o gatilho do proprietário aceita um evento.",
+    "yourModel": "Seu modelo padrão",
+    "howItRuns": "Cada evento aceito pelo gatilho do proprietário abre uma sessão sua, com os agentes daqui que você pode usar. O proprietário decide quais eventos contam.",
+    "yourRunsTitle": "Suas execuções",
+    "revisedFilter": "filtro"
+  },
+  "transfers": {
+    "ownerSection": "Proprietário",
+    "ownerHint": "Passe este gatilho para outra pessoa. Ele mantém a URL e roda como ela assim que aceitar.",
+    "ownerHintTask": "Passe esta tarefa compartilhada para outro administrador. Ela muda de mãos assim que ele aceitar.",
+    "transfer": "Transferir propriedade",
+    "waitingFor": "Aguardando {person} aceitar",
+    "withdraw": "Retirar",
+    "dialogTitle": "Transferir propriedade",
+    "dialogHelp": "A pessoa recebe um pedido para aceitar. Até lá, nada muda. Depois, roda como ela, com os acessos dela. O que ela não puder usar é removido, e as execuções anteriores ficam com você.",
+    "pickPerson": "Escolha uma pessoa",
+    "sharedNeedsAdmin": "Está compartilhado, então o novo proprietário precisa ser administrador.",
+    "rotate": "Emitir um novo segredo ao aceitar (o atual deixa de funcionar)",
+    "send": "Enviar pedido",
+    "sent": "Pedido enviado para {person}",
+    "failed": "Não foi possível concluir a transferência",
+    "incoming": "{actor} pediu que você assuma {name}",
+    "incomingHint": "Depois que você aceitar, roda como você, com seus acessos e sua cota.",
+    "accepted": "{name} agora é seu",
+    "accept": "Aceitar",
+    "decline": "Recusar",
+    "newSecret": "Novo segredo",
+    "droppedAgents": "Agentes removidos que você não pode usar: {names}",
+    "droppedFolders": "{n} pasta(s) removida(s) que você não pode ver",
+    "droppedProject": "Retirado do projeto {name}, que você não pode ver",
+    "droppedModel": "O modelo dele não está disponível para você, então agora usa o seu padrão"
   }
 }

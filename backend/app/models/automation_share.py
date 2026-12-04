@@ -6,7 +6,7 @@ from app.models.base import BaseSchema
 # so every kind shares the same audience model (people, groups or the whole
 # organization) and the same access checks (app/services/automation_shares.py).
 AUTOMATION_SCHEDULED_TASK = "scheduled_task"   # shared_scheduled_tasks.id
-AUTOMATION_TRIGGER = "trigger"                  # webhooks.id (reserved; not wired up yet)
+AUTOMATION_TRIGGER = "trigger"                  # webhooks.id (spawn-mode triggers)
 AUTOMATION_TYPES = (AUTOMATION_SCHEDULED_TASK, AUTOMATION_TRIGGER)
 
 

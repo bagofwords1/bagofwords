@@ -906,6 +906,22 @@
         "title": "{actor} ha chiesto l'accesso alla cartella {folder}",
         "body": "{actor} ha chiesto l'accesso alla cartella «{folder}».",
         "body_with_note": "{actor} ha chiesto l'accesso alla cartella «{folder}»: «{note}»"
+      },
+      "share_trigger": {
+        "title": "{actor} ha condiviso un trigger con te",
+        "body": "{actor} ha condiviso con te il trigger \"{trigger}\". Attivalo per avere una tua esecuzione per ogni evento."
+      },
+      "automation_transfer": {
+        "title": "{actor} vuole affidarti un'automazione",
+        "body": "{actor} ti chiede di prendere in carico \"{name}\". Verrà eseguita a tuo nome, con i tuoi accessi, quando accetti."
+      },
+      "automation_transfer_accepted": {
+        "title": "{actor} ha preso in carico \"{name}\"",
+        "body": "Ora viene eseguita a suo nome. Le esecuzioni precedenti restano a chi le ha eseguite."
+      },
+      "automation_transfer_declined": {
+        "title": "{actor} ha rifiutato \"{name}\"",
+        "body": "Non è cambiato nulla."
       }
     },
     "checkin": {
@@ -9187,5 +9203,49 @@
       "edit": "Anche modificare le dashboard e aggiungerne",
       "manage": "Anche condividerla, rinominarla, spostarla ed eliminarla"
     }
+  },
+  "sharedTriggers": {
+    "sharingSection": "Chi altro lo riceve",
+    "sharingHint": "Le persone con cui lo condividi possono attivarlo per sé. Ogni evento viene eseguito anche per loro, a loro nome, con i loro agenti. Non vedono mai l'URL né il secret.",
+    "saveSharing": "Salva condivisione",
+    "turnedOnCount": "Attivato da {n}",
+    "sharingSaved": "Condivisione salvata",
+    "sharingFailed": "Impossibile salvare la condivisione",
+    "sharedBadge": "Condiviso",
+    "sharedBy": "Condiviso da {name}",
+    "ownerPaused": "In pausa per volere del proprietario",
+    "yourRuns": "Le tue esecuzioni: {n}",
+    "turnOff": "Disattiva per me",
+    "viewSubtitle": "Condiviso da {name}. Viene eseguito per te, a tuo nome, quando il trigger del proprietario accetta un evento.",
+    "yourModel": "Il tuo modello predefinito",
+    "howItRuns": "Ogni evento accettato dal trigger del proprietario avvia una tua sessione, con gli agenti qui elencati che puoi usare. Il proprietario decide quali eventi contano.",
+    "yourRunsTitle": "Le tue esecuzioni",
+    "revisedFilter": "filtro"
+  },
+  "transfers": {
+    "ownerSection": "Proprietario",
+    "ownerHint": "Affida questo trigger a qualcun altro. Mantiene il suo URL e viene eseguito a suo nome appena accetta.",
+    "ownerHintTask": "Affida questa attività condivisa a un altro amministratore. Cambia proprietario appena accetta.",
+    "transfer": "Trasferisci proprietà",
+    "waitingFor": "In attesa che {person} accetti",
+    "withdraw": "Ritira",
+    "dialogTitle": "Trasferisci proprietà",
+    "dialogHelp": "Riceverà una richiesta da accettare. Fino ad allora non cambia nulla. Dopo, viene eseguito a suo nome, con i suoi accessi. Ciò che non può usare viene rimosso e le esecuzioni precedenti restano a te.",
+    "pickPerson": "Scegli una persona",
+    "sharedNeedsAdmin": "È condiviso, quindi il nuovo proprietario deve essere un amministratore.",
+    "rotate": "Emetti un nuovo secret all'accettazione (quello attuale smette di funzionare)",
+    "send": "Invia richiesta",
+    "sent": "Richiesta inviata a {person}",
+    "failed": "Impossibile completare il trasferimento",
+    "incoming": "{actor} ti chiede di prendere in carico {name}",
+    "incomingHint": "Una volta accettato, viene eseguito a tuo nome, con i tuoi accessi e la tua quota.",
+    "accepted": "{name} ora è tuo",
+    "accept": "Accetta",
+    "decline": "Rifiuta",
+    "newSecret": "Nuovo secret",
+    "droppedAgents": "Rimossi agenti che non puoi usare: {names}",
+    "droppedFolders": "Rimosse {n} cartelle che non puoi vedere",
+    "droppedProject": "Tolto dal progetto {name}, che non puoi vedere",
+    "droppedModel": "Il suo modello non è disponibile per te, quindi ora usa il tuo predefinito"
   }
 }

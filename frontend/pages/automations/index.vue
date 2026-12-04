@@ -24,8 +24,9 @@
         </div>
       </div>
 
-      <AutomationsScheduledTab v-if="activeTab === 'scheduled'" />
-      <AutomationsTriggersTab v-else-if="activeTab === 'triggers'" />
+      <AutomationsTransferRequests @changed="onTakenOver" />
+      <AutomationsScheduledTab v-if="activeTab === 'scheduled'" :key="`s-${listVersion}`" />
+      <AutomationsTriggersTab v-else-if="activeTab === 'triggers'" :key="`t-${listVersion}`" />
     </div>
   </div>
 </template>
@@ -34,6 +35,7 @@
 import GoBackChevron from '@/components/excel/GoBackChevron.vue'
 import AutomationsScheduledTab from '~/components/automations/ScheduledTab.vue'
 import AutomationsTriggersTab from '~/components/automations/TriggersTab.vue'
+import AutomationsTransferRequests from '~/components/automations/TransferRequests.vue'
 
 definePageMeta({ auth: true })
 
@@ -53,6 +55,13 @@ const tabFromQuery = (tab: unknown) => (TAB_KEYS.includes(tab as string) ? (tab 
 if (route.query.tab === 'shared') router.replace({ query: { ...route.query, tab: 'scheduled', filter: 'shared' } })
 
 const activeTab = ref<string>(tabFromQuery(route.query.tab))
+
+// Taking something over makes it mine: show it in its list, on its tab.
+const listVersion = ref(0)
+function onTakenOver(type: string) {
+  listVersion.value++
+  setTab(type === 'trigger' ? 'triggers' : 'scheduled')
+}
 
 function setTab(key: string) {
   activeTab.value = key

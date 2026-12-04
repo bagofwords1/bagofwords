@@ -906,6 +906,22 @@
         "title": "{actor} demande l'accès au dossier {folder}",
         "body": "{actor} demande l'accès au dossier « {folder} ».",
         "body_with_note": "{actor} demande l'accès au dossier « {folder} » : « {note} »"
+      },
+      "share_trigger": {
+        "title": "{actor} a partagé un déclencheur avec vous",
+        "body": "{actor} a partagé le déclencheur \"{trigger}\" avec vous. Activez-le pour obtenir votre propre exécution à chaque événement."
+      },
+      "automation_transfer": {
+        "title": "{actor} souhaite vous confier une automatisation",
+        "body": "{actor} vous demande de reprendre \"{name}\". Elle s'exécutera en votre nom, avec vos accès, dès que vous accepterez."
+      },
+      "automation_transfer_accepted": {
+        "title": "{actor} a repris \"{name}\"",
+        "body": "Elle s'exécute maintenant en son nom. Les exécutions précédentes restent à la personne au nom de qui elles ont tourné."
+      },
+      "automation_transfer_declined": {
+        "title": "{actor} a refusé \"{name}\"",
+        "body": "Rien n'a changé."
       }
     },
     "checkin": {
@@ -9187,5 +9203,49 @@
       "edit": "Aussi modifier ses tableaux de bord et en ajouter",
       "manage": "Aussi le partager, le renommer, le déplacer et le supprimer"
     }
+  },
+  "sharedTriggers": {
+    "sharingSection": "Qui d'autre le reçoit",
+    "sharingHint": "Les personnes avec qui vous le partagez peuvent l'activer pour elles-mêmes. Chaque événement s'exécute alors aussi pour elles, en leur nom, avec leurs propres agents. Elles ne voient jamais l'URL ni le secret.",
+    "saveSharing": "Enregistrer le partage",
+    "turnedOnCount": "Activé par {n}",
+    "sharingSaved": "Partage enregistré",
+    "sharingFailed": "Impossible d'enregistrer le partage",
+    "sharedBadge": "Partagé",
+    "sharedBy": "Partagé par {name}",
+    "ownerPaused": "Mis en pause par son propriétaire",
+    "yourRuns": "Vos exécutions : {n}",
+    "turnOff": "Désactiver pour moi",
+    "viewSubtitle": "Partagé par {name}. Il s'exécute pour vous, en votre nom, quand le déclencheur de son propriétaire accepte un événement.",
+    "yourModel": "Votre modèle par défaut",
+    "howItRuns": "Chaque événement accepté par le déclencheur du propriétaire ouvre une session à vous, avec les agents listés ici que vous pouvez utiliser. Le propriétaire décide quels événements comptent.",
+    "yourRunsTitle": "Vos exécutions",
+    "revisedFilter": "filtre"
+  },
+  "transfers": {
+    "ownerSection": "Propriétaire",
+    "ownerHint": "Confiez ce déclencheur à quelqu'un d'autre. Il garde son URL et s'exécute en son nom dès qu'il accepte.",
+    "ownerHintTask": "Confiez cette tâche partagée à un autre administrateur. Elle change de mains dès qu'il accepte.",
+    "transfer": "Transférer la propriété",
+    "waitingFor": "En attente de l'acceptation de {person}",
+    "withdraw": "Retirer",
+    "dialogTitle": "Transférer la propriété",
+    "dialogHelp": "La personne reçoit une demande à accepter. D'ici là, rien ne change. Ensuite, il s'exécute en son nom, avec ses accès. Ce qu'elle ne peut pas utiliser est retiré, et les exécutions précédentes restent chez vous.",
+    "pickPerson": "Choisir une personne",
+    "sharedNeedsAdmin": "Il est partagé, donc le nouveau propriétaire doit être administrateur.",
+    "rotate": "Émettre un nouveau secret à l'acceptation (l'actuel cessera de fonctionner)",
+    "send": "Envoyer la demande",
+    "sent": "Demande envoyée à {person}",
+    "failed": "Impossible de terminer le transfert",
+    "incoming": "{actor} vous demande de reprendre {name}",
+    "incomingHint": "Une fois accepté, il s'exécute en votre nom, avec vos accès et votre quota.",
+    "accepted": "{name} est maintenant à vous",
+    "accept": "Accepter",
+    "decline": "Refuser",
+    "newSecret": "Nouveau secret",
+    "droppedAgents": "Agents retirés que vous ne pouvez pas utiliser : {names}",
+    "droppedFolders": "{n} dossier(s) retiré(s) que vous ne pouvez pas voir",
+    "droppedProject": "Retiré du projet {name}, que vous ne pouvez pas voir",
+    "droppedModel": "Son modèle ne vous est pas accessible, il utilise donc désormais votre modèle par défaut"
   }
 }

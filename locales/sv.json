@@ -906,6 +906,22 @@
         "title": "{actor} begär åtkomst till mappen {folder}",
         "body": "{actor} begär åtkomst till mappen ”{folder}”.",
         "body_with_note": "{actor} begär åtkomst till mappen ”{folder}”: ”{note}”"
+      },
+      "share_trigger": {
+        "title": "{actor} delade en utlösare med dig",
+        "body": "{actor} delade utlösaren \"{trigger}\" med dig. Aktivera den för att få en egen körning för varje händelse."
+      },
+      "automation_transfer": {
+        "title": "{actor} vill lämna över en automatisering till dig",
+        "body": "{actor} ber dig ta över \"{name}\". Den körs som dig, med din åtkomst, när du accepterar."
+      },
+      "automation_transfer_accepted": {
+        "title": "{actor} tog över \"{name}\"",
+        "body": "Den körs nu som den personen. Tidigare körningar stannar hos den de kördes som."
+      },
+      "automation_transfer_declined": {
+        "title": "{actor} avböjde \"{name}\"",
+        "body": "Ingenting ändrades."
       }
     },
     "checkin": {
@@ -9187,5 +9203,49 @@
       "edit": "Även redigera dess dashboards och lägga till",
       "manage": "Även dela, byta namn, flytta och ta bort den"
     }
+  },
+  "sharedTriggers": {
+    "sharingSection": "Vem mer får den",
+    "sharingHint": "Personer du delar den med kan aktivera den för sig själva. Varje händelse körs då även för dem, som dem, med deras egna agenter. De ser aldrig URL:en eller hemligheten.",
+    "saveSharing": "Spara delning",
+    "turnedOnCount": "Aktiverad av {n}",
+    "sharingSaved": "Delningen sparades",
+    "sharingFailed": "Det gick inte att spara delningen",
+    "sharedBadge": "Delad",
+    "sharedBy": "Delad av {name}",
+    "ownerPaused": "Pausad av ägaren",
+    "yourRuns": "Dina körningar: {n}",
+    "turnOff": "Inaktivera för mig",
+    "viewSubtitle": "Delad av {name}. Den körs för dig, som dig, när ägarens utlösare tar emot en händelse.",
+    "yourModel": "Din standardmodell",
+    "howItRuns": "Varje händelse som ägarens utlösare tar emot startar en egen session för dig, med de agenter här som du kan använda. Ägaren avgör vilka händelser som räknas.",
+    "yourRunsTitle": "Dina körningar",
+    "revisedFilter": "filter"
+  },
+  "transfers": {
+    "ownerSection": "Ägare",
+    "ownerHint": "Lämna över den här utlösaren till någon annan. Den behåller sin URL och körs som den personen när hen accepterar.",
+    "ownerHintTask": "Lämna över den här delade uppgiften till en annan administratör. Den byter ägare när hen accepterar.",
+    "transfer": "Överför ägarskap",
+    "waitingFor": "Väntar på att {person} ska acceptera",
+    "withdraw": "Dra tillbaka",
+    "dialogTitle": "Överför ägarskap",
+    "dialogHelp": "Personen får en förfrågan att acceptera. Tills dess ändras ingenting. Därefter körs den som personen, med hens åtkomst. Det hen inte kan använda tas bort, och tidigare körningar stannar hos dig.",
+    "pickPerson": "Välj en person",
+    "sharedNeedsAdmin": "Den är delad, så den nya ägaren måste vara administratör.",
+    "rotate": "Utfärda en ny hemlighet vid accept (den nuvarande slutar fungera)",
+    "send": "Skicka förfrågan",
+    "sent": "Förfrågan skickad till {person}",
+    "failed": "Det gick inte att slutföra överföringen",
+    "incoming": "{actor} ber dig ta över {name}",
+    "incomingHint": "När du accepterar körs den som dig, med din åtkomst och din kvot.",
+    "accepted": "{name} är din nu",
+    "accept": "Acceptera",
+    "decline": "Avböj",
+    "newSecret": "Ny hemlighet",
+    "droppedAgents": "Tog bort agenter du inte kan använda: {names}",
+    "droppedFolders": "Tog bort {n} mapp(ar) du inte kan se",
+    "droppedProject": "Flyttad ut ur projektet {name}, som du inte kan se",
+    "droppedModel": "Dess modell är inte tillgänglig för dig, så den använder nu din standardmodell"
   }
 }

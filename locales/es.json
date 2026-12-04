@@ -971,6 +971,22 @@
         "title": "{actor} solicitó acceso a la carpeta {folder}",
         "body": "{actor} solicitó acceso a la carpeta «{folder}».",
         "body_with_note": "{actor} solicitó acceso a la carpeta «{folder}»: «{note}»"
+      },
+      "share_trigger": {
+        "title": "{actor} compartió un disparador contigo",
+        "body": "{actor} compartió el disparador \"{trigger}\" contigo. Actívalo para tener una ejecución propia por cada evento."
+      },
+      "automation_transfer": {
+        "title": "{actor} quiere entregarte una automatización",
+        "body": "{actor} te pidió que te hagas cargo de \"{name}\". Se ejecutará como tú, con tu acceso, cuando aceptes."
+      },
+      "automation_transfer_accepted": {
+        "title": "{actor} se hizo cargo de \"{name}\"",
+        "body": "Ahora se ejecuta como esa persona. Las ejecuciones anteriores se quedan con quien las ejecutó."
+      },
+      "automation_transfer_declined": {
+        "title": "{actor} rechazó \"{name}\"",
+        "body": "No cambió nada."
       }
     },
     "checkin": {
@@ -10894,5 +10910,49 @@
       "edit": "También editar sus paneles y añadir otros",
       "manage": "También compartirla, renombrarla, moverla y eliminarla"
     }
+  },
+  "sharedTriggers": {
+    "sharingSection": "Quién más lo recibe",
+    "sharingHint": "Las personas con quienes lo compartas pueden activarlo para sí mismas. Cada evento se ejecuta también para ellas, como ellas, con sus propios agentes. Nunca ven la URL ni el secreto.",
+    "saveSharing": "Guardar uso compartido",
+    "turnedOnCount": "Activado por {n}",
+    "sharingSaved": "Uso compartido guardado",
+    "sharingFailed": "No se pudo guardar el uso compartido",
+    "sharedBadge": "Compartido",
+    "sharedBy": "Compartido por {name}",
+    "ownerPaused": "Pausado por su propietario",
+    "yourRuns": "Tus ejecuciones: {n}",
+    "turnOff": "Desactivar para mí",
+    "viewSubtitle": "Compartido por {name}. Se ejecuta para ti, como tú, cuando el disparador de su propietario acepta un evento.",
+    "yourModel": "Tu modelo predeterminado",
+    "howItRuns": "Cada evento que acepta el disparador del propietario inicia una sesión tuya, con los agentes de aquí que puedes usar. Su propietario decide qué eventos cuentan.",
+    "yourRunsTitle": "Tus ejecuciones",
+    "revisedFilter": "filtro"
+  },
+  "transfers": {
+    "ownerSection": "Propietario",
+    "ownerHint": "Entrega este disparador a otra persona. Conserva su URL y se ejecuta como esa persona cuando acepte.",
+    "ownerHintTask": "Entrega esta tarea compartida a otro administrador. Cambia de manos cuando acepte.",
+    "transfer": "Transferir propiedad",
+    "waitingFor": "Esperando a que {person} acepte",
+    "withdraw": "Retirar",
+    "dialogTitle": "Transferir propiedad",
+    "dialogHelp": "Recibirá una solicitud para aceptar. Hasta entonces no cambia nada. Cuando acepte, se ejecuta como esa persona, con su acceso. Lo que no pueda usar se elimina y las ejecuciones anteriores se quedan contigo.",
+    "pickPerson": "Elige una persona",
+    "sharedNeedsAdmin": "Está compartido, así que el nuevo propietario debe ser administrador.",
+    "rotate": "Emitir un secreto nuevo al aceptar (el actual deja de funcionar)",
+    "send": "Enviar solicitud",
+    "sent": "Solicitud enviada a {person}",
+    "failed": "No se pudo completar la transferencia",
+    "incoming": "{actor} te pidió que te hagas cargo de {name}",
+    "incomingHint": "Cuando aceptes, se ejecuta como tú, con tu acceso y tu cuota.",
+    "accepted": "{name} ahora es tuyo",
+    "accept": "Aceptar",
+    "decline": "Rechazar",
+    "newSecret": "Secreto nuevo",
+    "droppedAgents": "Se quitaron agentes que no puedes usar: {names}",
+    "droppedFolders": "Se quitaron {n} carpeta(s) que no puedes ver",
+    "droppedProject": "Se sacó del proyecto {name}, que no puedes ver",
+    "droppedModel": "Su modelo es uno que no puedes usar, así que ahora usa tu predeterminado"
   }
 }

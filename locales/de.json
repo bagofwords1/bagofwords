@@ -906,6 +906,22 @@
         "title": "{actor} bittet um Zugriff auf den Ordner {folder}",
         "body": "{actor} bittet um Zugriff auf den Ordner „{folder}“.",
         "body_with_note": "{actor} bittet um Zugriff auf den Ordner „{folder}“: „{note}“"
+      },
+      "share_trigger": {
+        "title": "{actor} hat einen Trigger mit dir geteilt",
+        "body": "{actor} hat den Trigger \"{trigger}\" mit dir geteilt. Aktiviere ihn, um für jedes Ereignis einen eigenen Lauf zu bekommen."
+      },
+      "automation_transfer": {
+        "title": "{actor} möchte dir eine Automatisierung übergeben",
+        "body": "{actor} bittet dich, \"{name}\" zu übernehmen. Nach deiner Annahme läuft es als du, mit deinen Rechten."
+      },
+      "automation_transfer_accepted": {
+        "title": "{actor} hat \"{name}\" übernommen",
+        "body": "Es läuft jetzt als diese Person. Frühere Läufe bleiben bei der Person, als die sie liefen."
+      },
+      "automation_transfer_declined": {
+        "title": "{actor} hat \"{name}\" abgelehnt",
+        "body": "Es hat sich nichts geändert."
       }
     },
     "checkin": {
@@ -9187,5 +9203,49 @@
       "edit": "Auch seine Dashboards bearbeiten und hinzufügen",
       "manage": "Auch teilen, umbenennen, verschieben und löschen"
     }
+  },
+  "sharedTriggers": {
+    "sharingSection": "Wer es noch bekommt",
+    "sharingHint": "Personen, mit denen du ihn teilst, können ihn für sich aktivieren. Jedes Ereignis läuft dann auch für sie, als sie, mit ihren eigenen Agenten. URL und Secret sehen sie nie.",
+    "saveSharing": "Freigabe speichern",
+    "turnedOnCount": "Von {n} aktiviert",
+    "sharingSaved": "Freigabe gespeichert",
+    "sharingFailed": "Freigabe konnte nicht gespeichert werden",
+    "sharedBadge": "Geteilt",
+    "sharedBy": "Geteilt von {name}",
+    "ownerPaused": "Vom Eigentümer pausiert",
+    "yourRuns": "Deine Läufe: {n}",
+    "turnOff": "Für mich deaktivieren",
+    "viewSubtitle": "Geteilt von {name}. Läuft für dich, als du, wenn der Trigger des Eigentümers ein Ereignis annimmt.",
+    "yourModel": "Dein Standardmodell",
+    "howItRuns": "Jedes Ereignis, das der Trigger des Eigentümers annimmt, startet eine eigene Sitzung für dich, mit den hier genannten Agenten, die du nutzen kannst. Welche Ereignisse zählen, entscheidet der Eigentümer.",
+    "yourRunsTitle": "Deine Läufe",
+    "revisedFilter": "Filter"
+  },
+  "transfers": {
+    "ownerSection": "Eigentümer",
+    "ownerHint": "Übergib diesen Trigger an jemand anderen. Die URL bleibt, und er läuft als diese Person, sobald sie annimmt.",
+    "ownerHintTask": "Übergib diese geteilte Aufgabe an einen anderen Admin. Sie wechselt, sobald er annimmt.",
+    "transfer": "Eigentum übertragen",
+    "waitingFor": "Wartet auf die Annahme durch {person}",
+    "withdraw": "Zurückziehen",
+    "dialogTitle": "Eigentum übertragen",
+    "dialogHelp": "Die Person erhält eine Anfrage zum Annehmen. Bis dahin ändert sich nichts. Danach läuft es als sie, mit ihren Rechten. Was sie nicht nutzen kann, wird entfernt, und frühere Läufe bleiben bei dir.",
+    "pickPerson": "Person auswählen",
+    "sharedNeedsAdmin": "Es ist geteilt, daher muss der neue Eigentümer Admin sein.",
+    "rotate": "Bei Annahme ein neues Secret ausstellen (das aktuelle funktioniert dann nicht mehr)",
+    "send": "Anfrage senden",
+    "sent": "Anfrage an {person} gesendet",
+    "failed": "Die Übertragung konnte nicht abgeschlossen werden",
+    "incoming": "{actor} bittet dich, {name} zu übernehmen",
+    "incomingHint": "Sobald du annimmst, läuft es als du, mit deinen Rechten und deinem Kontingent.",
+    "accepted": "{name} gehört jetzt dir",
+    "accept": "Annehmen",
+    "decline": "Ablehnen",
+    "newSecret": "Neues Secret",
+    "droppedAgents": "Agenten entfernt, die du nicht nutzen kannst: {names}",
+    "droppedFolders": "{n} Ordner entfernt, die du nicht sehen kannst",
+    "droppedProject": "Aus dem Projekt {name} genommen, das du nicht sehen kannst",
+    "droppedModel": "Sein Modell steht dir nicht zur Verfügung, daher wird jetzt dein Standardmodell verwendet"
   }
 }

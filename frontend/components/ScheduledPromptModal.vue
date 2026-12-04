@@ -108,6 +108,16 @@
                         </dd>
                     </div>
                 </dl>
+                <!-- A shared task I manage: hand it to another admin -->
+                <AutomationsTransferOwnership
+                    v-if="sharedDef"
+                    automation-type="scheduled_task"
+                    :automation-id="sharedDef.id"
+                    :owner-id="sharedDef.created_by || currentUserId"
+                    :shared="true"
+                    testid-prefix="task-transfer"
+                    class="mt-4 pt-3 border-t border-gray-100 dark:border-gray-800"
+                />
                 <!-- Someone else's shared task: only its owner edits it -->
                 <p v-if="isForeignCopy" class="mt-3 flex items-center gap-1.5 text-2xs text-ink-muted" data-testid="view-foreign-copy">
                     <Icon name="heroicons:user-group" class="w-3.5 h-3.5" />
@@ -280,36 +290,13 @@
             <!-- Sharing (admins): who else can turn this task on for themselves -->
             <div v-if="isAdmin && ownsTask" class="border-t border-gray-100 dark:border-gray-800 pt-3 mt-3" data-testid="task-sharing">
                 <div class="text-xs text-gray-500 dark:text-gray-400 mb-1.5">{{ $t('sharedTasks.fieldAudience') }}</div>
-                <div class="flex gap-0.5 p-0.5 bg-gray-100 dark:bg-gray-800 rounded w-fit">
-                    <button
-                        v-for="opt in shareModes"
-                        :key="opt.value"
-                        type="button"
-                        class="inline-flex items-center gap-1 px-2 py-0.5 text-2xs rounded transition-colors"
-                        :class="shareMode === opt.value ? 'bg-white dark:bg-gray-900 text-gray-900 dark:text-white shadow-sm font-medium' : 'text-ink-muted hover:text-ink-2'"
-                        :data-testid="`share-mode-${opt.value}`"
-                        @click="shareMode = opt.value"
-                    >
-                        <Icon :name="opt.icon" class="w-3 h-3" />
-                        {{ opt.label }}
-                    </button>
-                </div>
-                <div v-if="shareMode === 'shared'" class="mt-2 space-y-2">
-                    <USelectMenu v-model="shareUserIds" :options="memberOptions" multiple searchable
-                                 value-attribute="id" option-attribute="label" size="sm"
-                                 :placeholder="$t('sharedTasks.peoplePlaceholder')" data-testid="share-people">
-                        <template #label>
-                            <span class="truncate text-xs">{{ shareUserIds.length ? labelsFor(shareUserIds, memberOptions) : $t('sharedTasks.peoplePlaceholder') }}</span>
-                        </template>
-                    </USelectMenu>
-                    <USelectMenu v-if="groupOptions.length" v-model="shareGroupIds" :options="groupOptions" multiple searchable
-                                 value-attribute="id" option-attribute="label" size="sm"
-                                 :placeholder="$t('sharedTasks.groupsPlaceholder')">
-                        <template #label>
-                            <span class="truncate text-xs">{{ shareGroupIds.length ? labelsFor(shareGroupIds, groupOptions) : $t('sharedTasks.groupsPlaceholder') }}</span>
-                        </template>
-                    </USelectMenu>
-                </div>
+                <AutomationsAudiencePicker
+                    v-model:mode="shareMode"
+                    v-model:user-ids="shareUserIds"
+                    v-model:group-ids="shareGroupIds"
+                    :member-options="memberOptions"
+                    :group-options="groupOptions"
+                />
                 <p v-if="isShared" class="mt-1.5 text-2xs text-ink-muted">{{ $t('sharedTasks.sharedNote') }}</p>
                 <p v-else-if="wasShared" class="mt-1.5 text-2xs text-amber-600">{{ $t('sharedTasks.stopSharingNote') }}</p>
                 <div v-if="shareBlocker" class="mt-2 flex items-start gap-1.5 rounded border border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/40 px-2 py-1.5 text-2xs text-amber-800 dark:text-amber-200" data-testid="share-blocker">
@@ -474,6 +461,7 @@ const { t } = useI18n()
 const toast = useToast()
 const { smtpEnabled } = useAppSettings()
 const { data: currentUser } = useAuth()
+const currentUserId = computed(() => String((currentUser.value as any)?.id || ''))
 
 const props = defineProps<{
     reportId: string
@@ -1156,18 +1144,10 @@ async function resolveSharedDef() {
     } catch { /* stays a foreign copy: read-only */ }
 }
 
-const shareModes = computed(() => [
-    { value: 'private' as const, label: t('sharedTasks.audiencePrivate'), icon: 'heroicons:lock-closed' },
-    { value: 'shared' as const, label: t('sharedTasks.audienceShared'), icon: 'heroicons:user-group' },
-    { value: 'internal' as const, label: t('share.visibilityInternal'), icon: 'heroicons:building-office' },
-])
 const memberOptions = computed(() => members.value
     .filter((m) => m.id !== String((currentUser.value as any)?.id || ''))
     .map((m) => ({ id: m.id, label: m.name ? `${m.name} (${m.email})` : m.email })))
 const groupOptions = ref<{ id: string; label: string }[]>([])
-function labelsFor(ids: string[], options: { id: string; label: string }[]) {
-    return ids.map((id) => options.find((o) => o.id === id)?.label || id).join(', ')
-}
 const sharedWithLabel = computed(() => {
     const d = sharedDef.value
     if (!d) return ''
