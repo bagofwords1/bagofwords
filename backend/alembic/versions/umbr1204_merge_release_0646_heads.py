@@ -1,7 +1,7 @@
-"""merge dashboard folders, schema-change usage, public folders, indexing trigger and trigger sharing heads
+"""merge dashboard folders, schema-change usage, public folders, indexing trigger, trigger sharing and dashboard pre-run heads
 
 Revision ID: umbr1204
-Revises: dashfold01, depusage01, folderpub01, idxtrigger01, trigshare01
+Revises: dashfold01, depusage01, folderpub01, idxtrigger01, trigshare01, prerun01
 Create Date: 2026-12-04 12:00:00.000000
 
 """
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision: str = 'umbr1204'
-down_revision: Union[str, None] = ('dashfold01', 'depusage01', 'folderpub01', 'idxtrigger01', 'trigshare01')
+down_revision: Union[str, None] = ('dashfold01', 'depusage01', 'folderpub01', 'idxtrigger01', 'trigshare01', 'prerun01')
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
