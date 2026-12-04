@@ -938,3 +938,33 @@ def test_a_readers_result_newer_than_the_refresh_is_not_marked_stale(corpus, cor
         corpus_rows, "SELECT user_id, stale_at FROM step_user_results WHERE step_id = :s", s=copy["step"])}
     assert rows[corpus.cast.id("member")] is not None  # older than the shared run: stale
     assert rows[corpus.cast.id("admin")] is None  # written while it ran: fresh
+
+
+@pytest.mark.e2e
+def test_opening_a_dashboard_each_reader_signs_in_to_runs_only_their_own(corpus, corpus_rows, test_client,
+                                                                        monkeypatch):
+    """Each reader signs in to the connection (Power BI): they only ever see
+    their own run. The owner's rerun on their open would show them nothing
+    and compete with their run on the source -- measured: 3 min 40 s of
+    Power BI next to the readers' own runs. The owner opening it still
+    refreshes their own rows."""
+    from app.services.data_source_service import DataSourceService
+
+    ran = []
+
+    async def record(self, db, data_source, current_user=None, **kwargs):
+        ran.append(str(current_user.id))
+        return {}
+
+    monkeypatch.setattr(DataSourceService, "construct_clients", record)
+    aid, _ = _published(corpus, corpus_rows, test_client, "user_required/dash")
+    corpus_rows.update("artifacts", aid, last_run_at=datetime(2026, 1, 1))
+    path = f"/api/d/{aid}/refresh"
+    with patch("app.services.dashboard_refresh.claim_scheduled_run", return_value=True):
+        ran.clear()
+        reader = test_client.post(path, headers=as_(corpus, "member")).json()
+        assert reader["skipped"] is True and reader["reason"] == "viewer"
+        assert ran == []
+        owner = test_client.post(path, headers=as_(corpus, "owner")).json()
+    assert owner["skipped"] is False, owner
+    assert set(ran) == {corpus.cast.id("owner")}

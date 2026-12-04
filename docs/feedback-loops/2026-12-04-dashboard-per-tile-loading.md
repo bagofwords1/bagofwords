@@ -451,18 +451,23 @@ not measured.
    than the shared run's start are marked now, for the dashboard refresh and
    the single-step rerun
    (`test_a_readers_result_newer_than_the_refresh_is_not_marked_stale`).
-5. **Sandbox note:** `pkill` of the serve script leaves its uvicorn workers
+5. **Refresh on open ran the owner's whole dashboard for readers who never
+   see it.** Where each reader signs in to the connection, every chart a
+   reader sees is their own run; the owner's rerun (3 min 40 s on Power BI)
+   only competed with theirs. Opening such a dashboard now starts only the
+   reader's run; the owner opening it still refreshes their rows
+   (`test_opening_a_dashboard_each_reader_signs_in_to_runs_only_their_own`).
+6. **Sandbox note:** `pkill` of the serve script leaves its uvicorn workers
    running (they keep serving the old code). Kill the
    `multiprocessing.spawn` workers and the sandbox zygotes too.
 
 ### Follow-ups (not in this change)
 
 - Power BI: since a stop does not free the capacity, consider holding a
-  slow chart's rerun until its stopped query would have ended, and a per
-  connection limit of concurrent DAX queries.
-- Refresh on view runs the shared snapshot as the owner even where readers
-  never see it (per-user sign-in); for such dashboards it costs capacity and
-  shows nothing.
+  slow chart's rerun until its stopped query has ended. (Concurrency is
+  already capped per connection: `max_concurrent_queries_per_connection`,
+  default 12, or the connection's own `max_concurrent_queries`; a stopped
+  query keeps its slot until Power BI answers.)
 - The /d back button covers the first letter of an artifact's title.
 
 ## The fix (implementation order)
