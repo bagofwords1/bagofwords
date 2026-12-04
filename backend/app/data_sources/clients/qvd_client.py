@@ -760,7 +760,7 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
             except IndexingCancelled:
                 raise
             except Exception as exc:
-                self.mark_discovery_incomplete("qvd catalog")
+                self.mark_discovery_incomplete("qvd catalog", exc)
                 logger.warning(
                     "qvd.schema.file.error",
                     extra={"qvd_file": filepath, "qvd_error": str(exc)},

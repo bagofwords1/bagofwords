@@ -4815,9 +4815,6 @@
     "keepSavedSecret": "Lämna tomt för att behålla sparad hemlighet",
     "settingsNeedTest": "Inställningarna har ändrats — testa igen",
     "queryAccess": "Frågeåtkomst",
-    "sharedSchema": "Gemensamt schema",
-    "refreshSharedSchema": "Uppdatera gemensamt schema",
-    "refreshMySchema": "Uppdatera mitt schema",
     "manageConnection": "Hantera anslutning",
     "connectionSettings": "Anslutningsinställningar",
     "editSettings": "Redigera inställningar",
@@ -4883,7 +4880,9 @@
       "connecting": "Ansluter till källan",
       "saving": "Sparar katalog",
       "warming": "Förbereder datacache",
-      "syncing_agents": "Synkroniserar till agenter"
+      "syncing_agents": "Synkroniserar till agenter",
+      "listing_schemas": "Listar scheman",
+      "schemas": "Läser scheman"
     },
     "setupStatus": "Anslutningsstatus",
     "setupReadyHint": "Ange anslutningsuppgifterna. Vi kontrollerar åtkomsten och hittar tillgängliga data.",
@@ -5361,7 +5360,6 @@
       ]
     },
     "setupGuideCopyFailed": "Kopiering misslyckades — markera texten",
-    "schemaRefreshFailed": "Schemauppdateringen misslyckades",
     "detailsAndLogs": "Detaljer och loggar ({n})",
     "lastConnectionTestPassed": "Senaste anslutningstestet lyckades",
     "myAccount": "Mitt konto",
@@ -5470,7 +5468,10 @@
     },
     "stopFailed": "Det gick inte att stoppa indexeringen",
     "indexingProgressKept": "{n} redan lästa objekt sparas – nästa omindexering fortsätter därifrån.",
-    "indexingUnitsReused": "{n} återanvända från föregående försök"
+    "indexingUnitsReused": "{n} återanvända från föregående försök",
+    "reindexMine": "Indexera om min",
+    "indexingSection": "Indexering",
+    "indexingNow": "Indexerar…"
   },
   "share": {
     "shareDashboard": "Dela instrumentpanel",
@@ -8778,6 +8779,59 @@
       "run_stopped": "Stoppad eftersom körningen som skickade den stoppades.",
       "stale": "Processen som körde frågan slutade svara; dess plats frigjordes.",
       "busy": "Ingen plats blev ledig i tid: anslutningen låg på sin gräns för samtidiga frågor."
+    }
+  },
+  "connectionIndexing": {
+    "tab": "Indexering",
+    "runsTitle": "Körningar",
+    "unavailableTitle": "Det gick inte att läsa in anslutningens indexeringar",
+    "loadFailed": "Det gick inte att läsa in indexeringarna",
+    "noRuns": "Den här anslutningen har inte indexerats än.",
+    "noMatches": "Inga körningar matchar filtret.",
+    "colStarted": "Startad",
+    "colTrigger": "Utlöst av",
+    "colResult": "Resultat",
+    "retentionNote": "De senaste 50 körningarna från de senaste 90 dagarna sparas. Bara de som hanterar anslutningen kan se dem.",
+    "neverIndexed": "Inte indexerad än",
+    "neverIndexedHint": "Indexeringen läser de namn, kolumner och beskrivningar som agenter använder för att hitta data.",
+    "indexedCount": "Indexerade {items}",
+    "queuedSince": "I kö {time}",
+    "runningFor": "Har körts i {time}",
+    "skippedCount": "{n} del hoppades över | {n} delar hoppades över",
+    "skippedTitle": "{n} del kunde inte läsas och lämnades som den var | {n} delar kunde inte läsas och lämnades som de var",
+    "andMore": "och {n} till",
+    "seconds": "{n} s",
+    "minutes": "{m} min {s} s",
+    "hours": "{h} h {m} min",
+    "scope": "Katalog",
+    "scopeUser": "{name}s egen katalog",
+    "someone": "en användare",
+    "removedUser": "Borttagen användare",
+    "runLabel": "indexeringskörning",
+    "error": "Fel",
+    "queued": "Köad",
+    "attempt": "Försök",
+    "attemptValue": "nr {n}, fortsättning på en avbruten körning",
+    "reused": "Objekt som återanvänts från föregående försök",
+    "kept": "Objekt som sparats till nästa körning",
+    "logTitle": "Logg ({n} rader)",
+    "download": "Ladda ned logg",
+    "noLog": "Den här körningen har ingen logg.",
+    "viewRuns": "Visa körningar",
+    "status": {
+      "pending": "I kö",
+      "running": "Körs",
+      "completed": "Klar",
+      "failed": "Misslyckades",
+      "cancelled": "Stoppad"
+    },
+    "trigger": {
+      "manual": "Omindexering",
+      "schedule": "Schema",
+      "created": "Anslutning skapad",
+      "edited": "Anslutning ändrad",
+      "sign_in": "Inloggning",
+      "unknown": "—"
     }
   },
   "slackChannels": {

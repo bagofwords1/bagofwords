@@ -543,8 +543,8 @@ class AriaOperationsClient(DataSourceClient):
                         n = self._count_resources(ak_key, rk.get("key"))
                     except IndexingCancelled:
                         raise
-                    except Exception:
-                        self.mark_discovery_incomplete("Aria dynamic metric tables")
+                    except Exception as discovery_error:
+                        self.mark_discovery_incomplete("Aria dynamic metric tables", discovery_error)
                         n = 0
                     if n > 0:
                         populated.append((ak_key, rk.get("key"), rk.get("name") or rk.get("key"), n))
@@ -565,16 +565,16 @@ class AriaOperationsClient(DataSourceClient):
                     stats = self._stat_keys(ak, rk)
                 except IndexingCancelled:
                     raise
-                except Exception:
-                    self.mark_discovery_incomplete("Aria dynamic metric tables")
+                except Exception as discovery_error:
+                    self.mark_discovery_incomplete("Aria dynamic metric tables", discovery_error)
                     continue
                 if not stats:
                     continue
                 tables.append(self._build_metric_table(ak, rk, rk_name, n, stats))
         except IndexingCancelled:
             raise
-        except Exception:
-            self.mark_discovery_incomplete("Aria dynamic metric tables")
+        except Exception as discovery_error:
+            self.mark_discovery_incomplete("Aria dynamic metric tables", discovery_error)
             pass
         return tables
 

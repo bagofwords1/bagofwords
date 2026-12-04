@@ -222,6 +222,7 @@ class DataSourceClient(DiscoveryClient, ABC):
         force_refresh: bool = False,
         section_sink=None,
         unit_sink=None,
+        event_sink=None,
     ):
         """Forwards `progress_callback` / `prior_catalog` / `prior_tables` to
         the sync `get_schemas` only if it accepts each kwarg, determined by
@@ -256,6 +257,10 @@ class DataSourceClient(DiscoveryClient, ABC):
         # the same crawl already finished.
         if unit_sink is not None and _accepts_kwarg(self.get_schemas, "unit_sink"):
             kwargs["unit_sink"] = unit_sink
+        # Notes for the run's log (`event_sink(level, message)`): what a client
+        # that retries or skips parts of the catalog did along the way.
+        if event_sink is not None and _accepts_kwarg(self.get_schemas, "event_sink"):
+            kwargs["event_sink"] = event_sink
         # Warehouse query tag (app/data_sources/query_tag.py): catalog reads.
         with query_tag_defaults(source="indexing"):
             result = await asyncio.to_thread(self.get_schemas, **kwargs)

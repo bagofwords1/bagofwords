@@ -4,7 +4,9 @@ Connections are the underlying database connections that Domains (DataSources) l
 """
 import asyncio
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
@@ -28,6 +30,9 @@ from app.core.permissions_decorator import (
 from app.core.permission_resolver import resolve_permissions, FULL_ADMIN
 from app.models.membership import Membership
 from app.schemas.connection_schema import (
+    ConnectionIndexingRun,
+    ConnectionIndexingRunList,
+    ConnectionIndexingRunUser,
     ConnectionCreate,
     ConnectionUpdate,
     ConnectionSchema,
@@ -1220,7 +1225,9 @@ async def refresh_connection_schema(
     the in-flight row.
     """
     connection = await connection_service.get_connection(db, connection_id, organization)
-    row = await indexing_service.start(db=db, connection=connection)
+    row = await indexing_service.start(
+        db=db, connection=connection, trigger="manual", triggered_by=str(current_user.id),
+    )
     progress = _indexing_to_progress(row)
     return {
         "message": "Schema indexing started." if row.status == "pending" else "Schema indexing in progress.",
@@ -1279,6 +1286,7 @@ async def reindex_connection(
     # interrupted run of the same crawl, if there is one to continue.
     row = await indexing_service.start(
         db=db, connection=connection, user_id=index_as_user, resume=not force,
+        trigger="manual", triggered_by=str(current_user.id),
     )
     progress = _indexing_to_progress(row)
     return {
@@ -1311,6 +1319,7 @@ async def refresh_my_connection_schema(
     if background:
         row = await indexing_service.start(
             db=db, connection=connection, user_id=str(current_user.id), force_refresh=True,
+            trigger="manual", triggered_by=str(current_user.id),
         )
         progress = _indexing_to_progress(row)
         return {"indexing": progress.model_dump() if progress else None}
@@ -1381,6 +1390,110 @@ async def get_connection_indexing(
             _strip_unreadable(progress)
             progress.events = []
     return progress
+
+
+async def _indexing_run_users(db: AsyncSession, rows) -> dict:
+    """`{user id: ConnectionIndexingRunUser}` for everyone the runs mention."""
+    ids = {
+        str(v) for row in rows
+        for v in (getattr(row, "user_id", None), getattr(row, "triggered_by_user_id", None)) if v
+    }
+    if not ids:
+        return {}
+    found = (await db.execute(select(User.id, User.name, User.email).where(User.id.in_(ids)))).all()
+    return {
+        str(uid): ConnectionIndexingRunUser(id=str(uid), name=(name or email or None))
+        for uid, name, email in found
+    }
+
+
+def _indexing_run(row, users: dict, include_log: bool = False) -> ConnectionIndexingRun:
+    stats = row.stats_json or {}
+    count = stats.get("table_count", stats.get("tool_count"))
+    end = row.finished_at or (datetime.utcnow() if row.started_at and row.is_active() else None)
+    duration = (
+        max(0.0, round((end - row.started_at).total_seconds(), 1))
+        if row.started_at and end else None
+    )
+    unreadable = stats.get("unreadable_datasets")
+    return ConnectionIndexingRun(
+        id=str(row.id),
+        status=row.status,
+        scope="user" if row.user_id else "org",
+        scope_user=users.get(str(row.user_id)) if row.user_id else None,
+        trigger=row.trigger_source,
+        # A person who has since been removed still triggered the run.
+        triggered_by=(
+            users.get(str(row.triggered_by_user_id))
+            or ConnectionIndexingRunUser(id=str(row.triggered_by_user_id))
+        ) if row.triggered_by_user_id else None,
+        created_at=_iso_utc(row.created_at),
+        started_at=_iso_utc(row.started_at),
+        finished_at=_iso_utc(row.finished_at),
+        last_activity_at=_iso_utc(row.last_activity_at),
+        duration_s=duration,
+        phase=row.phase,
+        progress_done=row.progress_done or 0,
+        progress_total=row.progress_total or 0,
+        error=row.error,
+        item_count=int(count) if isinstance(count, (int, float)) and row.status == "completed" else None,
+        item_noun=stats.get("item_noun"),
+        item_noun_plural=stats.get("item_noun_plural"),
+        skipped_count=int(
+            stats.get("unreadable_dataset_count")
+            or (len(unreadable) if isinstance(unreadable, list) else 0)
+        ),
+        attempt=row.attempt or 1,
+        stats=stats if include_log else None,
+        events=(row.events_json or []) if include_log else None,
+    )
+
+
+@router.get("/{connection_id}/indexing/runs", response_model=ConnectionIndexingRunList)
+@requires_resource_permission('connection', 'manage_connection')
+async def list_connection_indexing_runs(
+    connection_id: str,
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    status: Optional[str] = Query(None, pattern="^(pending|running|completed|failed|cancelled)$"),
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """The connection's indexing runs, newest first: what started each one,
+    who asked for it, how it ended. Connection managers only — the history
+    covers every scope, including other people's personal catalog runs.
+
+    The log of a run is read with `GET …/indexing/runs/{run_id}`.
+    """
+    await connection_service.get_connection(db, connection_id, organization)
+    rows, total = await indexing_service.list_runs(
+        db, connection_id, limit=limit, offset=offset, status=status,
+    )
+    users = await _indexing_run_users(db, rows)
+    return ConnectionIndexingRunList(
+        runs=[_indexing_run(row, users) for row in rows],
+        total=total, limit=limit, offset=offset,
+    )
+
+
+@router.get("/{connection_id}/indexing/runs/{run_id}", response_model=ConnectionIndexingRun)
+@requires_resource_permission('connection', 'manage_connection')
+async def get_connection_indexing_run(
+    connection_id: str,
+    run_id: str,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """One indexing run with its log and statistics. 404 when the run is not
+    one of this connection's."""
+    await connection_service.get_connection(db, connection_id, organization)
+    row = await indexing_service.get_run(db, connection_id, run_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Indexing run not found")
+    users = await _indexing_run_users(db, [row])
+    return _indexing_run(row, users, include_log=True)
 
 
 @router.post("/{connection_id}/my-schema/indexing/cancel")

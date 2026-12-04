@@ -1,5 +1,10 @@
 # Release Notes
 
+## Version 0.0.646 (December 4, 2026)
+- Added an Indexing tab to Manage connection: every indexing run with what started it, who, how long, how it ended, and its log to copy or download (#2029)
+- Changed Trino and Starburst indexing to read one schema at a time with retries; a schema that cannot be read is skipped and keeps its earlier tables instead of failing the run (#2029)
+- Renamed "Refresh shared schema" to "Reindex" (#2029)
+
 ## Version 0.0.645 (December 3, 2026)
 - Added restoring deleted saved queries; deleting a query or its agent no longer removes it for good (#2010) — API only: `GET /entities/deleted`, `POST /entities/{id}/restore`
 - Added cited sources to the completions API: assistant completions list what their answer cites (#2013) — `citations` field and `completion.citations` stream event; send `prompt.citations: false` for plain prose

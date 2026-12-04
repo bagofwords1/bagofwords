@@ -85,6 +85,16 @@ class ConnectionIndexing(BaseSchema):
     resumed_from_id = Column(String(36), nullable=True)
     attempt = Column(Integer, nullable=False, default=1, server_default="1")
 
+    # Why this run exists and who asked for it, for the run history.
+    # `trigger_source`: manual (someone pressed Reindex), schedule (automatic
+    # reindex), created / edited (the connection was saved), sign_in (a user
+    # connected their own account). NULL on runs from before these columns.
+    # `triggered_by_user_id` is the person, when there is one; a plain column
+    # for the same reason as `user_id` above. Not to be confused with
+    # `user_id`, which is the run's scope (whose catalog), not who started it.
+    trigger_source = Column(String(32), nullable=True)
+    triggered_by_user_id = Column(String(36), nullable=True)
+
     connection = relationship("Connection", back_populates="indexings")
 
     def is_active(self) -> bool:

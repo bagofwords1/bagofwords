@@ -837,7 +837,9 @@ class DataSourceService:
                     from app.services.connection_indexing_service import (
                         ConnectionIndexingService,
                     )
-                    await ConnectionIndexingService().start(db=db, connection=conn)
+                    await ConnectionIndexingService().start(
+                        db=db, connection=conn, trigger="created", triggered_by=getattr(current_user, "id", None),
+                    )
 
             # Use first connection's auth_policy for downstream logic
             auth_policy = connections_to_link[0].auth_policy
@@ -1068,7 +1070,9 @@ class DataSourceService:
                 f"create_data_source: Mode 1 - kicking off background indexing "
                 f"for new connection {new_connection.id}"
             )
-            await ConnectionIndexingService().start(db=db, connection=new_connection)
+            await ConnectionIndexingService().start(
+                db=db, connection=new_connection, trigger="created", triggered_by=getattr(current_user, "id", None),
+            )
             await db.commit()
             await db.refresh(new_data_source)
 

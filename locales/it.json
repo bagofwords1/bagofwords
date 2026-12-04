@@ -4815,9 +4815,6 @@
     "keepSavedSecret": "Lascia vuoto per mantenere il segreto salvato",
     "settingsNeedTest": "Impostazioni modificate — verifica di nuovo",
     "queryAccess": "Accesso alle query",
-    "sharedSchema": "Schema condiviso",
-    "refreshSharedSchema": "Aggiorna schema condiviso",
-    "refreshMySchema": "Aggiorna il mio schema",
     "manageConnection": "Gestisci connessione",
     "connectionSettings": "Impostazioni connessione",
     "editSettings": "Modifica impostazioni",
@@ -4883,7 +4880,9 @@
       "connecting": "Connessione all'origine",
       "saving": "Salvataggio del catalogo",
       "warming": "Preparazione della cache dati",
-      "syncing_agents": "Sincronizzazione con gli agenti"
+      "syncing_agents": "Sincronizzazione con gli agenti",
+      "listing_schemas": "Elenco degli schemi",
+      "schemas": "Lettura degli schemi"
     },
     "setupStatus": "Stato della connessione",
     "setupReadyHint": "Inserisci i dettagli di connessione. Verificheremo l’accesso e scopriremo i dati disponibili.",
@@ -5361,7 +5360,6 @@
       ]
     },
     "setupGuideCopyFailed": "Copia non riuscita — seleziona il testo",
-    "schemaRefreshFailed": "Aggiornamento dello schema non riuscito",
     "detailsAndLogs": "Dettagli e log ({n})",
     "lastConnectionTestPassed": "Ultimo test di connessione riuscito",
     "myAccount": "Il mio account",
@@ -5470,7 +5468,10 @@
     },
     "stopFailed": "Impossibile interrompere l'indicizzazione",
     "indexingProgressKept": "{n} elementi già letti vengono conservati: la prossima reindicizzazione riparte da lì.",
-    "indexingUnitsReused": "{n} riutilizzati dal tentativo precedente"
+    "indexingUnitsReused": "{n} riutilizzati dal tentativo precedente",
+    "reindexMine": "Reindicizza il mio",
+    "indexingSection": "Indicizzazione",
+    "indexingNow": "Indicizzazione…"
   },
   "share": {
     "shareDashboard": "Condividi dashboard",
@@ -8778,6 +8779,59 @@
       "run_stopped": "Fermata perché l'esecuzione che l'ha inviata è stata fermata.",
       "stale": "Il processo che eseguiva questa query non risponde più; il suo posto è stato liberato.",
       "busy": "Nessun posto si è liberato in tempo: la connessione era al limite di query simultanee."
+    }
+  },
+  "connectionIndexing": {
+    "tab": "Indicizzazione",
+    "runsTitle": "Esecuzioni",
+    "unavailableTitle": "Impossibile caricare le indicizzazioni di questa connessione",
+    "loadFailed": "Impossibile caricare le indicizzazioni",
+    "noRuns": "Questa connessione non è ancora stata indicizzata.",
+    "noMatches": "Nessuna esecuzione corrisponde a questo filtro.",
+    "colStarted": "Inizio",
+    "colTrigger": "Avviata da",
+    "colResult": "Risultato",
+    "retentionNote": "Vengono conservate le ultime 50 esecuzioni degli ultimi 90 giorni. Solo chi gestisce la connessione può vederle.",
+    "neverIndexed": "Non ancora indicizzata",
+    "neverIndexedHint": "L'indicizzazione legge nomi, colonne e descrizioni che gli agenti usano per trovare i dati.",
+    "indexedCount": "{items} indicizzati",
+    "queuedSince": "In coda {time}",
+    "runningFor": "In esecuzione da {time}",
+    "skippedCount": "{n} parte saltata | {n} parti saltate",
+    "skippedTitle": "{n} parte non è stata letta ed è rimasta com'era | {n} parti non sono state lette e sono rimaste com'erano",
+    "andMore": "e altri {n}",
+    "seconds": "{n} s",
+    "minutes": "{m} min {s} s",
+    "hours": "{h} h {m} min",
+    "scope": "Catalogo",
+    "scopeUser": "Catalogo personale di {name}",
+    "someone": "un utente",
+    "removedUser": "Utente rimosso",
+    "runLabel": "esecuzione di indicizzazione",
+    "error": "Errore",
+    "queued": "In coda",
+    "attempt": "Tentativo",
+    "attemptValue": "n. {n}, ripresa di un'esecuzione interrotta",
+    "reused": "Elementi riutilizzati dal tentativo precedente",
+    "kept": "Elementi conservati per la prossima esecuzione",
+    "logTitle": "Registro ({n} righe)",
+    "download": "Scarica registro",
+    "noLog": "Questa esecuzione non ha un registro.",
+    "viewRuns": "Vedi esecuzioni",
+    "status": {
+      "pending": "In coda",
+      "running": "In esecuzione",
+      "completed": "Completata",
+      "failed": "Non riuscita",
+      "cancelled": "Interrotta"
+    },
+    "trigger": {
+      "manual": "Reindicizzazione",
+      "schedule": "Pianificazione",
+      "created": "Connessione creata",
+      "edited": "Connessione modificata",
+      "sign_in": "Accesso",
+      "unknown": "—"
     }
   },
   "slackChannels": {

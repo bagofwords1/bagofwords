@@ -235,8 +235,8 @@ class AzureDataExplorerClient(DataSourceClient):
                         return list(tables.values())
             except IndexingCancelled:
                 raise
-            except Exception:
-                self.mark_discovery_incomplete("azure_data_explorer catalog")
+            except Exception as discovery_error:
+                self.mark_discovery_incomplete("azure_data_explorer catalog", discovery_error)
                 pass
             
             return []

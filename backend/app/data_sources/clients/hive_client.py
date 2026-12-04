@@ -189,7 +189,7 @@ class HiveClient(DataSourceClient):
                 raise
             except Exception as e:
                 logger.warning("hive: cannot list %s: %s", db, e)
-                self.mark_discovery_incomplete(db)
+                self.mark_discovery_incomplete(db, e)
                 continue
             # Hive returns (tab_name); Spark returns (namespace, tableName, isTemporary).
             for r in rows:
@@ -204,7 +204,7 @@ class HiveClient(DataSourceClient):
                 raise
             except Exception as e:
                 logger.warning("hive: cannot describe %s.%s: %s", db, tname, e)
-                self.mark_discovery_incomplete(f"{db}.{tname}")
+                self.mark_discovery_incomplete(f"{db}.{tname}", e)
         return out
 
     @discovery_progress

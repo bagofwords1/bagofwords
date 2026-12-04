@@ -106,8 +106,8 @@ class TimbrClient(DataSourceClient):
             return data.get("data", [])
         except IndexingCancelled:
             raise
-        except Exception:
-            self.mark_discovery_incomplete("timbr catalog")
+        except Exception as discovery_error:
+            self.mark_discovery_incomplete("timbr catalog", discovery_error)
             return []
 
     # ------------------------------------------------------------------
@@ -241,7 +241,7 @@ class TimbrClient(DataSourceClient):
                 except IndexingCancelled:
                     raise
                 except Exception as e:
-                    self.mark_discovery_incomplete("timbr catalog")
+                    self.mark_discovery_incomplete("timbr catalog", e)
                     logger.warning(f"Failed to describe concept '{name}': {e}")
                     tables.append(Table(
                         name=f"{concept_schema}.{name}",
@@ -440,7 +440,7 @@ class TimbrClient(DataSourceClient):
             except IndexingCancelled:
                 raise
             except Exception as e:
-                self.mark_discovery_incomplete("timbr catalog")
+                self.mark_discovery_incomplete("timbr catalog", e)
                 logger.warning(f"Failed to parse view '{name}': {e}")
                 tables.append(Table(
                     name=f"vtimbr.{name}",
