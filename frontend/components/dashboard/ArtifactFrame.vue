@@ -521,7 +521,9 @@
         </UButton>
       </div>
 
-      <!-- Charts updating one by one (useDashboardRunJobs): progress, Stop, Run the rest -->
+      <!-- Charts updating one by one (useDashboardRunJobs): a line on the top edge while they run,
+           and the count, Stop and Run the rest below it -->
+      <DashboardRunBar v-if="runJobs && !verificationPreview && !viewing && !showViewerGate && hasArtifact && !isDocMode" :jobs="runJobs" />
       <div v-if="runJobs && !verificationPreview && !viewing && !showViewerGate && hasArtifact && !isDocMode"
            class="absolute top-2 inset-x-0 z-30 flex justify-center pointer-events-none">
         <div class="pointer-events-auto"><DashboardRunProgress :jobs="runJobs" /></div>
@@ -689,6 +691,7 @@ import DocViewer from './DocViewer.vue';
 import DocEditor from './DocEditor.vue';
 import ViewerRunGate from './ViewerRunGate.vue';
 import DashboardRunProgress from './DashboardRunProgress.vue';
+import DashboardRunBar from './DashboardRunBar.vue';
 import RunJobHistoryModal from './RunJobHistoryModal.vue';
 import { vizRunStatuses } from '~/utils/vizRunStatus';
 import { buildArtifactIframeHtml, isHtmlSlidesCode, inlineableArtifactLibs, artifactPageLibs } from '~/utils/artifactIframe';

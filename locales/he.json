@@ -10709,6 +10709,7 @@
         "dependency_cancelled": "תרשים שהוא קורא ממנו נעצר"
       }
     },
-    "updatedForYou": "עודכן עבורך · {time}"
+    "updatedForYou": "עודכן עבורך · {time}",
+    "barLabel": "הגרפים מתעדכנים"
   }
 }
