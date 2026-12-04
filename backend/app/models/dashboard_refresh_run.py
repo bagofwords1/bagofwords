@@ -58,5 +58,10 @@ class DashboardRefreshRun(BaseSchema):
     triggered_by_user_id = Column(String(36), ForeignKey("users.id",
                                                          name="fk_dashboard_refresh_runs_triggered_by_user_id",
                                                          ondelete="SET NULL"), nullable=True)
+    # A scheduled run of a per-reader dashboard prepares each recent reader's
+    # charts (dashboard_prerun): how many people, and when its queued charts
+    # stop waiting. steps_* then count charts across those people.
+    people_total = Column(Integer, nullable=True)
+    window_end_at = Column(DateTime, nullable=True)
     started_at = Column(DateTime, nullable=False)
     finished_at = Column(DateTime, nullable=True)

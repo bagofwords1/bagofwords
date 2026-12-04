@@ -97,6 +97,11 @@ async def get_published_dashboard(
     from app.services.dashboard_runs import company_view
 
     artifact, release = await dashboard_access.open_published(db, ref, user, live_company_view=True)
+    if user is not None:
+        # Whose charts a scheduled per-reader dashboard prepares (dashboard_prerun).
+        from app.core import fire_and_forget
+        from app.services.dashboard_prerun import record_visit
+        fire_and_forget.spawn(record_visit(str(artifact.id), str(user.id)))
     if release.viewer_layout:
         response.headers["Cache-Control"] = "private, no-store"
         return PublishedDashboardSchema(
@@ -678,6 +683,25 @@ async def get_dashboard_settings(
 ):
     artifact = await dashboard_settings_service.dashboard_for(db, dashboard_id, current_user, organization, dashboard_access.CAP_EDIT)
     return dashboard_settings_service.get_settings(artifact)
+
+
+@router.get("/artifacts/{dashboard_id}/prerun-estimate")
+@requires_permission("publish_reports")
+async def get_prerun_estimate(
+    dashboard_id: str,
+    visited_within_days: int | None = Query(None, ge=1, le=90),
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """What the schedule of a per-reader dashboard would prepare now: how
+    many readers, charts each, and about how long their queries take."""
+    from app.services import dashboard_prerun
+
+    artifact = await dashboard_settings_service.dashboard_for(db, dashboard_id, current_user, organization, dashboard_access.CAP_EDIT)
+    out = await dashboard_prerun.estimate(db, artifact, visited_within_days=visited_within_days)
+    await db.rollback()  # the estimate only reads; nothing it touched is kept
+    return out
 
 
 @router.put("/artifacts/{dashboard_id}/settings", response_model=DashboardSettingsSchema)
