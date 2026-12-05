@@ -211,6 +211,10 @@ async def list_runs(db, artifact_id: str, *, limit: int = 20, before: str | None
     now = datetime.utcnow()
 
     def status_of(run) -> str:
+        if run.status == STATUS_RUNNING and run.window_end_at is not None:
+            # A pre-run ends when its last chart does, at its window's end at
+            # the latest (dashboard_prerun.settle).
+            return "interrupted" if now - run.window_end_at > INTERRUPTED_AFTER else run.status
         if run.status == STATUS_RUNNING and run.started_at and now - run.started_at > INTERRUPTED_AFTER:
             return "interrupted"
         return run.status
@@ -224,6 +228,8 @@ async def list_runs(db, artifact_id: str, *, limit: int = 20, before: str | None
         "runs": [{
             "id": str(r.id), "trigger": r.trigger, "status": status_of(r), "skip_reason": r.skip_reason,
             "kind": _kind(r),
+            # A pre-run of a per-reader dashboard: for how many readers.
+            "people_total": r.people_total,
             "steps_total": r.steps_total if counted(r) else None,
             "steps_succeeded": r.steps_succeeded if counted(r) else None,
             "steps_failed": r.steps_failed if counted(r) else None,

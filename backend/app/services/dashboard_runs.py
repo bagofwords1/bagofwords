@@ -347,7 +347,8 @@ async def _run_copy(db, step_id: str, artifact, release, *, run_user, credential
         return "error"
     prior = (await db.execute(
         select(StepUserResult).options(lazyload("*")).where(
-            StepUserResult.step_id == str(step.id), StepUserResult.user_id == str(run_user.id))
+            StepUserResult.step_id == str(step.id), StepUserResult.user_id == str(run_user.id),
+            StepUserResult.stale_at.is_(None))  # a refresh's stale row: not their current choice
         .order_by(StepUserResult.last_run_at.desc().nullslast()).limit(1)
     )).scalars().first()
     stored = step.applied_params
@@ -415,15 +416,25 @@ async def _run_copy(db, step_id: str, artifact, release, *, run_user, credential
     return status
 
 
-async def viewer_run(db, artifact: Artifact, release: ArtifactRelease, caller) -> dict:
+class ReaderRun:
+    """Everything one reader's run of a release needs, built once: whose
+    credentials, the clients, the execution context and the source errors.
+    `viewer_run` builds it for the whole dashboard; a run job
+    (dashboard_run_jobs) builds it for one chart."""
+    __slots__ = ("identity", "credential_user", "organization", "org_settings", "sources", "db_clients",
+                 "errors", "ctx")
+
+    def __init__(self, **kw):
+        for k, v in kw.items():
+            setattr(self, k, v)
+
+
+async def reader_run_setup(db, artifact: Artifact, release: ArtifactRelease, caller) -> ReaderRun:
     from app.ai.tools.implementations.agent_focus_common import accessible_agents
-    from app.ee.audit.service import audit_service
     from app.models.organization import Organization
     from app.services.dashboard_access import holds_snapshot
     from app.services.data_source_service import DataSourceService
     from app.services.exec_context import ExecContext
-    from app.services.identity_taint import release_step_lookup
-    from app.services.report_service import ReportService
 
     if caller is None:
         raise AppError.unauthorized()
@@ -461,6 +472,41 @@ async def viewer_run(db, artifact: Artifact, release: ArtifactRelease, caller) -
     files = await release_files(db, release)
     ctx = ExecContext.from_release(release, data_sources=sources, files=files, credential_user=credential_user,
                                    reader=caller, organization=organization, organization_settings=org_settings)
+    return ReaderRun(identity=identity, credential_user=credential_user, organization=organization,
+                     org_settings=org_settings, sources=sources, db_clients=db_clients, errors=errors, ctx=ctx)
+
+
+async def run_one_copy(db, artifact: Artifact, release: ArtifactRelease, caller, step_id: str,
+                       setup: ReaderRun | None = None) -> str:
+    """One chart of the release for one reader (a run job's unit of work):
+    the reader's own row, exactly as `viewer_run` writes it for that chart."""
+    from app.services.identity_taint import release_step_lookup
+
+    setup = setup or await reader_run_setup(db, artifact, release, caller)
+    lookup = await release_step_lookup(db, str(release.id))
+    return await _run_copy(db, step_id, artifact, release, run_user=caller,
+                           credential_user=setup.credential_user, executed_as=setup.identity, ctx=setup.ctx,
+                           db_clients=setup.db_clients, sources=setup.sources, source_errors=setup.errors,
+                           lookup=lookup, resolved_waits={})
+
+
+async def reader_targets(db, release: ArtifactRelease) -> tuple[list, int]:
+    """The (step_id, code) pairs a reader's run executes, in dependency
+    order, and how many charts have no step that can run."""
+    from app.services.report_service import ReportService
+
+    targets, unrunnable = await ReportService()._rerun_target_steps(db, await _needed_query_ids(db, release))
+    return await in_dependency_order(db, release, targets), unrunnable
+
+
+async def viewer_run(db, artifact: Artifact, release: ArtifactRelease, caller) -> dict:
+    from app.ee.audit.service import audit_service
+    from app.services.identity_taint import release_step_lookup
+    from app.services.report_service import ReportService
+
+    setup = await reader_run_setup(db, artifact, release, caller)
+    identity, credential_user, ctx = setup.identity, setup.credential_user, setup.ctx
+    sources, db_clients, errors = setup.sources, setup.db_clients, setup.errors
     targets, unrunnable = await ReportService()._rerun_target_steps(db, await _needed_query_ids(db, release))
     # What a chart loads runs first, so it loads the reader's fresh rows.
     targets = await in_dependency_order(db, release, targets)
@@ -629,3 +675,64 @@ async def filter_run(db, artifact: Artifact, release: ArtifactRelease, query: Qu
                 "step_id": str(step.id)}
     return {"data": {}, "applied_params": resolved, "cached": False, "status": "error", "error": reason,
             "error_code": _no_access_code(reason), "step_id": str(step.id)}
+
+
+# ── per-tile jobs (dashboard_run_jobs) ───────────────────────────────────
+
+async def _fresh_step_ids(db, step_ids: list[str], user_id: str) -> set[str]:
+    """Steps whose newest successful result of the reader's is newer than the
+    step's own rows and not marked stale: nothing to run on open."""
+    from app.models.step_user_result import StepUserResult
+
+    if not step_ids:
+        return set()
+    updated = dict((await db.execute(select(Step.id, Step.updated_at).where(Step.id.in_(step_ids)))).all())
+    rows = (await db.execute(
+        select(StepUserResult.step_id, StepUserResult.last_run_at, StepUserResult.stale_at)
+        .where(StepUserResult.step_id.in_(step_ids), StepUserResult.user_id == str(user_id),
+               StepUserResult.status == "success")
+    )).all()
+    fresh: set[str] = set()
+    for step_id, last_run_at, stale_at in rows:
+        floor = updated.get(step_id)
+        if stale_at is None and last_run_at is not None and (floor is None or last_run_at >= floor):
+            fresh.add(str(step_id))
+    return fresh
+
+
+async def reader_job_targets(db, release: ArtifactRelease, caller, *, only_stale: bool,
+                             query_ids: list[str] | None = None) -> tuple[list[dict], list[dict]]:
+    """The reader's run as job targets: one per chart (and the copies they
+    need), in dependency order, each naming the steps it loads. With
+    `only_stale`, charts whose own result is still fresh are left out.
+    Returns (targets, unrunnable charts as {query_id, reason})."""
+    from app.ai.code_execution.loadables import extract_loadable_refs
+    from app.services.identity_taint import release_step_lookup
+
+    targets, _unrunnable = await reader_targets(db, release)
+    lookup = await release_step_lookup(db, str(release.id))
+    step_ids = [sid for sid, _ in targets]
+    steps = {str(s.id): s for s in (await db.execute(
+        select(Step).options(lazyload("*")).where(Step.id.in_(step_ids)))).scalars().all()} if step_ids else {}
+    fresh = await _fresh_step_ids(db, step_ids, str(caller.id)) if only_stale else set()
+    wanted = set(str(q) for q in query_ids) if query_ids else None
+    out: list[dict] = []
+    unrunnable: list[dict] = []
+    for sid, code in targets:
+        step = steps.get(str(sid))
+        qid = str(step.query_id) if step is not None and step.query_id else None
+        if wanted is not None and qid not in wanted:
+            continue
+        if not (code or "").strip():
+            unrunnable.append({"query_id": qid, "step_id": str(sid), "reason": "The query has no code"})
+            continue
+        if str(sid) in fresh:
+            continue
+        deps = []
+        for ref in extract_loadable_refs(code or "")[0]:
+            dep = lookup(ref)
+            if dep is not None and str(dep.id) != str(sid):
+                deps.append(str(dep.id))
+        out.append({"step_id": str(sid), "query_id": qid, "depends_on": deps,
+                    "floor": getattr(step, "updated_at", None)})
+    return out, unrunnable

@@ -208,7 +208,20 @@ def catalog_row_child_models():
     bypassing the ORM cascade, so it clears these first. A new such model must
     be added here; tests/unit/test_agent_delete_covers_every_reference.py
     enforces it.
+
+    Table usage events are not among them: their link is ON DELETE SET NULL
+    and the event outlives the catalog row (its ``table_fqn`` stays), so a
+    schema change can still find the published dashboards that read a
+    dropped table (app/services/dashboard_usage.py).
     """
+    from app.models.table_stats import TableStats
+    from app.models.table_feedback_event import TableFeedbackEvent
+    return (TableStats, TableFeedbackEvent)
+
+
+def agent_history_models():
+    """The agent's table stats and usage/feedback history, keyed by
+    ``data_source_id``: deleted with the agent (delete_data_source step 4b)."""
     from app.models.table_stats import TableStats
     from app.models.table_usage_event import TableUsageEvent
     from app.models.table_feedback_event import TableFeedbackEvent
@@ -824,7 +837,9 @@ class DataSourceService:
                     from app.services.connection_indexing_service import (
                         ConnectionIndexingService,
                     )
-                    await ConnectionIndexingService().start(db=db, connection=conn)
+                    await ConnectionIndexingService().start(
+                        db=db, connection=conn, trigger="created", triggered_by=getattr(current_user, "id", None),
+                    )
 
             # Use first connection's auth_policy for downstream logic
             auth_policy = connections_to_link[0].auth_policy
@@ -1055,7 +1070,9 @@ class DataSourceService:
                 f"create_data_source: Mode 1 - kicking off background indexing "
                 f"for new connection {new_connection.id}"
             )
-            await ConnectionIndexingService().start(db=db, connection=new_connection)
+            await ConnectionIndexingService().start(
+                db=db, connection=new_connection, trigger="created", triggered_by=getattr(current_user, "id", None),
+            )
             await db.commit()
             await db.refresh(new_data_source)
 
@@ -2372,7 +2389,7 @@ class DataSourceService:
         # 4b) The agent's table stats and usage/feedback history. The ORM
         #     cascade on DataSource deleted these one row at a time on the final
         #     DELETE; do it in one statement each, once, outside the retry loop.
-        for model in catalog_row_child_models():
+        for model in agent_history_models():
             await db.execute(
                 delete(model)
                 .where(model.data_source_id == data_source_id)
@@ -2694,6 +2711,8 @@ class DataSourceService:
         ON DELETE rule (column_stats, user overlay tables) are left to the
         database, as the ORM did.
         """
+        from app.models.table_usage_event import TableUsageEvent
+
         table_ids = select(DataSourceTable.id).where(DataSourceTable.datasource_id == data_source_id)
         for model in catalog_row_child_models():
             await db.execute(
@@ -2701,6 +2720,22 @@ class DataSourceService:
                 .where(model.datasource_table_id.in_(table_ids))
                 .execution_options(synchronize_session=False)
             )
+        # A conversation's usage history goes with the table, as it always
+        # did. A published dashboard's rows (report_id NULL) outlive it, their
+        # link cleared (ON DELETE SET NULL, which SQLite does not enforce): a
+        # schema change still finds the dashboards that read the table.
+        await db.execute(
+            delete(TableUsageEvent)
+            .where(TableUsageEvent.datasource_table_id.in_(table_ids),
+                   TableUsageEvent.report_id.isnot(None))
+            .execution_options(synchronize_session=False)
+        )
+        await db.execute(
+            update(TableUsageEvent)
+            .where(TableUsageEvent.datasource_table_id.in_(table_ids))
+            .values(datasource_table_id=None)
+            .execution_options(synchronize_session=False)
+        )
         await db.execute(
             delete(DataSourceTable)
             .where(DataSourceTable.datasource_id == data_source_id)
@@ -7553,10 +7588,23 @@ class DataSourceService:
         # DataSourceTable, and these FKs have no ON DELETE rule, so Postgres
         # rejected the unlink (table_stats_datasource_table_id_fkey) as soon as
         # any table had been queried or rated. SQLite never enforced it.
-        for model in (TableStats, TableUsageEvent, TableFeedbackEvent):
+        for model in (TableStats, TableFeedbackEvent):
             await db.execute(
                 delete(model).where(model.datasource_table_id.in_(removed_table_ids))
             )
+        # A conversation's usage history goes with the table, as before; a
+        # published dashboard's rows outlive it, so the dashboard is still
+        # found by name (app/services/dashboard_usage.py).
+        await db.execute(
+            delete(TableUsageEvent).where(
+                TableUsageEvent.datasource_table_id.in_(removed_table_ids),
+                TableUsageEvent.report_id.isnot(None))
+        )
+        await db.execute(
+            update(TableUsageEvent)
+            .where(TableUsageEvent.datasource_table_id.in_(removed_table_ids))
+            .values(datasource_table_id=None)
+        )
         # Polymorphic reference (no FK): the table ids are gone for good — a
         # relink creates new rows — so an instruction would point at nothing.
         await db.execute(
@@ -7974,16 +8022,20 @@ class DataSourceService:
                         # activated for this agent: listed for context only
                         # (they don't trigger anything on their own).
                         all_post_rows = (await db.execute(
-                            select(DataSourceTable.name, DataSourceTable.is_active).where(
+                            select(DataSourceTable.name, DataSourceTable.is_active,
+                                   DataSourceTable.columns).where(
                                 DataSourceTable.datasource_id == data_source.id,
                             )
                         )).all()
-                        new_inactive = [n for n, active in all_post_rows
-                                        if not active and n not in pre_all_names]
+                        new_inactive = {n: list(cols or []) for n, active, cols in all_post_rows
+                                        if not active and n not in pre_all_names}
                         diff = compute_schema_diff(
                             pre_schema_cols,
                             {t.name: list(t.columns or []) for t in post_rows},
-                            new_inactive_tables=new_inactive,
+                            new_inactive_tables=list(new_inactive),
+                            # A renamed table comes back inactive: its columns
+                            # let the diff say "probably renamed to".
+                            new_inactive_columns=new_inactive,
                         )
                         hint = summary_line(diff)
                         AgentReliabilityService().schedule(
@@ -7993,12 +8045,44 @@ class DataSourceService:
                             changed_hint=hint,
                         )
                         from app.services.review_producers import emit_schema_changed
+                        # What the managers' rows say about dashboards now:
+                        # emit rebuilds those rows, the still-broken ones are
+                        # carried forward (dashboard_dependencies).
+                        try:
+                            from app.services.dashboard_dependencies import manager_dashboards
+                            carried = await manager_dashboards(
+                                db, str(data_source.organization_id), str(data_source.id))
+                        except Exception:
+                            carried = {}
                         await emit_schema_changed(
                             db, str(data_source.organization_id), str(data_source.id), summary=hint,
                             diff=diff, agent_name=getattr(data_source, "name", None),
                             connection_name=getattr(connection, "name", None),
                             connection_id=str(connection.id) if getattr(connection, "id", None) else None,
                         )
+                        # The published dashboards that read what was removed:
+                        # their owners and the managers hear which.
+                        try:
+                            from app.services.dashboard_dependencies import notify_affected_dashboards
+                            # Matched against the whole diff: the stored one
+                            # is capped for display.
+                            full_diff = compute_schema_diff(
+                                pre_schema_cols,
+                                {t.name: list(t.columns or []) for t in post_rows},
+                                new_inactive_tables=list(new_inactive),
+                                new_inactive_columns=new_inactive,
+                                capped=False,
+                            )
+                            await notify_affected_dashboards(
+                                db, str(data_source.organization_id), str(data_source.id), full_diff,
+                                agent_name=getattr(data_source, "name", None),
+                                connection_name=getattr(connection, "name", None),
+                                connection_id=str(connection.id) if getattr(connection, "id", None) else None,
+                                carried=carried,
+                            )
+                        except Exception:
+                            logger.warning("sync_domain_tables: affected dashboards not notified", exc_info=True)
+                            await db.rollback()
             except Exception:
                 logger.debug("sync_domain_tables: reliability trigger skipped", exc_info=True)
 

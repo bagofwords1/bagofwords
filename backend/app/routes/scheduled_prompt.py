@@ -34,6 +34,9 @@ async def list_all_scheduled_prompts(
     search: Optional[str] = None,
     filter: str = Query('my'),
     status: str = Query('all', pattern='^(all|active|paused)$'),
+    # False: leave out people's copies of shared tasks (the Scheduled tab
+    # shows those through the shared task's own card).
+    include_shared_copies: bool = Query(True),
     current_user: User = Depends(current_user),
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization),
@@ -55,6 +58,7 @@ async def list_all_scheduled_prompts(
         filter=filter,
         current_user_id=current_user.id,
         status=status,
+        include_shared_copies=include_shared_copies,
     )
 
     items = []

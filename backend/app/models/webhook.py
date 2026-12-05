@@ -59,6 +59,15 @@ class Webhook(BaseSchema):
     reasoning_effort = Column(String(16), nullable=True, default=None)  # paired with model_id; null = Default
 
     is_active = Column(Boolean, nullable=False, default=True)
+    # Spawn mode only. 'private': the owner alone. 'shared': also the people
+    # and groups in automation_shares (type 'trigger'). 'internal': everyone in
+    # the organization. Each person it reaches may turn it on for themselves
+    # (trigger_enrollments) and then gets a run of their own per accepted event.
+    visibility = Column(String(16), nullable=False, default='private', server_default='private')
+    # When what it runs (name, task, classifier rule, agents) last changed, and
+    # which: the "Updated" badge for the people it is shared with.
+    revised_at = Column(DateTime, nullable=True, default=None)
+    revised_fields = Column(JSON, nullable=True, default=None)
     last_delivery_at = Column(DateTime, nullable=True, default=None)
     # Last verified delivery, captured whether or not the trigger is active:
     # {received_at, summary, headers, raw, acted}. Lets the setup UI confirm

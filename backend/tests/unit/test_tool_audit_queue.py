@@ -70,9 +70,25 @@ def db_ctl(monkeypatch, tmp_path):
 
     monkeypatch.setattr(deps, "async_session_maker", maker)
     monkeypatch.setenv("BOW_AUDIT_SPILL_DIR", str(tmp_path / "spill"))
+    _forget_worker_from_another_loop()
     ta._reset_stats_for_tests()
     yield ctl
     ta._reset_stats_for_tests()
+    _forget_worker_from_another_loop()
+
+
+def _forget_worker_from_another_loop():
+    """Start each test with no audit worker, queue or replay task.
+
+    Any test that runs an audited tool starts the module-level worker on its
+    own event loop. When that loop stops without cancelling its tasks, the
+    worker stays pending, and awaiting it or joining its queue from this
+    test's loop raises "attached to a different loop". Those objects belong to
+    a loop that no longer runs, so they can only be dropped, not awaited.
+    """
+    ta._audit_queue = None
+    ta._audit_worker_task = None
+    ta._replay_task = None
 
 
 async def _org_id() -> str:

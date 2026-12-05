@@ -435,11 +435,11 @@ _INHERITS_EXEMPTION: dict[tuple[str, str], tuple[str, frozenset[str], str]] = {
         frozenset({"_BEARER_AUTH_TYPES", "_BODYLESS_METHODS", "_DEFAULT_TIMEOUT_S", "_MAGIC", "_MAX_TIMEOUT_S",
                    "_PER_USER_OAUTH_TYPES", "_WRITE_METHODS", "__init__", "_build_headers", "_build_result", "_csrf_rejected",
                    "_detect_content_type", "_endpoint_default_policy", "_extract_error_message",
-                   "_fetch_csrf_token", "_find_endpoint", "_is_pinned", "_is_texty", "_param_json_schema",
+                   "_fetch_csrf_token", "_find_endpoint", "_http_client", "_is_pinned", "_is_texty", "_param_json_schema",
                    "_prepare_request", "_sniff_mime", "_timeout_for", "call_tool", "list_tools", "server_url",
                    "test_connection"}),
-        f"{_NO_EXECUTE_QUERY} (custom_api_client.py:45); __init__ stores the endpoint settings "
-        "(custom_api_client.py:69)"),
+        f"{_NO_EXECUTE_QUERY} (custom_api_client.py:52); __init__ stores the endpoint settings "
+        "(custom_api_client.py:76)"),
     (f"{_C}.remote_server_client", "RemoteServerClient"): (
         "ToolProviderClient", _REMOTE_SERVER_OVERRIDES,
         f"{_NO_EXECUTE_QUERY} (remote_server_client.py:37); __init__ validates the connection settings "

@@ -15,8 +15,13 @@ from app.settings.db_auth import get_auth_provider
 from app.models.base import BaseSchema
 from app.models.report import Report
 from app.models.artifact_release import ArtifactRelease, ArtifactShare
+from app.models.shared_scheduled_task import SharedScheduledTask
+from app.models.automation_share import AutomationShare
+from app.models.trigger_enrollment import TriggerEnrollment
+from app.models.automation_transfer import AutomationTransfer
 from app.models.artifact_resource import ArtifactResource, ArtifactRecord, ArtifactRecordIndex, ArtifactMutation, ArtifactView, ArtifactFileBinding, ArtifactRateBucket
 from app.models.artifact import Artifact, ArtifactVersion
+from app.models.dashboard_folder import DashboardFolder, DashboardFolderShare
 from app.models.widget import Widget
 from app.models.step import Step
 from app.models.completion import Completion
@@ -105,6 +110,7 @@ from app.models.llm_usage_record import LLMUsageRecord
 from app.models.api_key import ApiKey
 from app.models.service_account import ServiceAccount
 from app.models.scheduled_prompt import ScheduledPrompt
+from app.models.broadcast import Broadcast, BroadcastRun, BroadcastDelivery, BroadcastShare, BroadcastDeliveryReport
 from app.models.instruction_build import InstructionBuild
 from app.models.oauth_server import OAuthClient, OAuthAuthorizationCode, OAuthAccessToken
 from app.models.host_application import HostApplication, ArtifactHostApplication, HostAssertionReplay

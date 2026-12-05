@@ -158,7 +158,7 @@ class SybaseClient(DataSourceClient):
         except IndexingCancelled:
             raise
         except Exception as e:
-            self.mark_discovery_incomplete("sybase catalog")
+            self.mark_discovery_incomplete("sybase catalog", e)
             print(f"Error retrieving tables: {e}")
             return []
 

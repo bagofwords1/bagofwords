@@ -18,13 +18,14 @@ import logging
 import os
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Optional
 
 from fastapi import HTTPException
 from sqlalchemy import select, desc, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.errors.redact import sanitize_user_message
 from app.data_sources.clients.progress import (
     IndexingCancelled, NOT_FOUND_REASON, SKIPPED_NAME_REASON, format_name_list, split_unreadable,
 )
@@ -209,6 +210,61 @@ _PROGRESS_FLUSH_SECONDS = 0.25
 
 # Per-run event log cap. Keep enough to be useful, drop oldest beyond.
 _EVENT_LOG_MAX = 200
+# When a run's log outgrows the cap, what is kept: how the run began, every
+# warning and error (up to `_EVENT_KEEP_PROBLEMS`), and the latest lines.
+# Progress lines from the middle go first; they are the ones that repeat.
+_EVENT_KEEP_HEAD = 12
+_EVENT_KEEP_PROBLEMS = 120
+
+# Run history kept per connection and scope (shared / one user's).
+_HISTORY_KEEP_RUNS = 50
+_HISTORY_KEEP_DAYS = 90
+_HISTORY_KEEP_ALWAYS = 5
+
+# Why a run exists (`ConnectionIndexing.trigger_source`).
+INDEXING_TRIGGERS = ("manual", "schedule", "created", "edited", "sign_in")
+
+
+def _trim_events(events: list) -> list:
+    """`events` cut to `_EVENT_LOG_MAX` lines without losing what explains the run.
+
+    Dropping the oldest lines lost the start line (which worker, how much
+    memory) and, on a long crawl, the warnings that said which parts were
+    skipped — everything but the tail of progress. One marker line stands in
+    for what was left out and keeps count across trims.
+    """
+    if len(events) <= _EVENT_LOG_MAX:
+        return events
+    omitted_before = sum(int(e.get("omitted") or 0) for e in events if isinstance(e, dict))
+    lines = [e for e in events if not (isinstance(e, dict) and e.get("omitted"))]
+    budget = _EVENT_LOG_MAX - 1  # one line is the marker
+    keep = set(range(min(_EVENT_KEEP_HEAD, len(lines))))
+    problems = [
+        i for i, e in enumerate(lines)
+        if isinstance(e, dict) and e.get("level") in ("warn", "warning", "error")
+    ]
+    keep.update(problems[-_EVENT_KEEP_PROBLEMS:])
+    for i in range(len(lines) - 1, -1, -1):
+        if len(keep) >= budget:
+            break
+        keep.add(i)
+    kept = sorted(keep)[:budget] if len(keep) > budget else sorted(keep)
+    dropped = len(lines) - len(kept) + omitted_before
+    out = [lines[i] for i in kept]
+    if dropped > 0:
+        # Where the first gap is, so the log still reads in order.
+        gap = next((n for n, i in enumerate(kept) if i != n), len(out))
+        anchor = out[gap - 1] if gap else (out[0] if out else {})
+        out.insert(gap, {
+            "ts": anchor.get("ts") if isinstance(anchor, dict) else None,
+            "level": "info",
+            "phase": None,
+            "message": f"… {dropped:,} earlier progress line(s) left out",
+            "done": 0,
+            "total": 0,
+            "omitted": dropped,
+        })
+    return out
 
 
 def _env_seconds(name: str, default: float) -> float:
@@ -432,7 +488,6 @@ class ConnectionIndexingService:
         silent_s = (datetime.utcnow() - last_seen).total_seconds()
         if silent_s < _STALE_AFTER_SECONDS:
             return False
-        row.status = ConnectionIndexingStatus.FAILED.value
         row.finished_at = datetime.utcnow()
         # `updated_at` is touched by every write the runner makes (heartbeat,
         # progress, events), so this is silence from the whole runner, not
@@ -444,14 +499,38 @@ class ConnectionIndexingService:
                 saved = await indexing_units.count_units(db, str(row.id))
         except Exception:
             saved = 0
-        row.error = (
-            f"Indexing stopped reporting for {round(silent_s / 60)} minute(s) — "
-            "the server running it most likely restarted or ran out of memory. "
-            + (
-                f"Reindex to continue from the {saved:,} item(s) it already read."
-                if saved else "Reindex to start it again."
-            )
+        was_queued = row.status == ConnectionIndexingStatus.PENDING.value or row.started_at is None
+        minutes = max(1, round(silent_s / 60))
+        resume_note = (
+            f"Reindex to continue from the {saved:,} item(s) it already read."
+            if saved else "Reindex to start it again."
         )
+        if was_queued:
+            # Nothing was read: the run was still waiting for its turn. Saying
+            # "ran out of memory" about a run that never ran sends the admin
+            # looking at the wrong thing.
+            row.error = (
+                f"Indexing never started: it was queued, and the server process that queued it "
+                f"stopped reporting for {minutes} minute(s) — it most likely restarted or stalled "
+                f"before the run's turn came. {resume_note}"
+            )
+        else:
+            during = f" during {row.phase.replace('_', ' ')}" if row.phase else ""
+            row.error = (
+                f"Indexing stopped reporting for {minutes} minute(s){during} — "
+                f"the server running it most likely restarted or ran out of memory. {resume_note}"
+            )
+        row.status = ConnectionIndexingStatus.FAILED.value
+        # The log says so too: it otherwise just stops, and it is the log that
+        # gets copied into a support ticket.
+        row.events_json = _trim_events(list(row.events_json or []) + [{
+            "ts": datetime.utcnow().isoformat() + "Z",
+            "level": "error",
+            "phase": row.phase,
+            "message": row.error,
+            "done": row.progress_done or 0,
+            "total": row.progress_total or 0,
+        }])
         # Always recorded: it also tells a reindex there is nothing left to wait
         # for (`_await_units_settled`) — this run's worker is gone.
         row.stats_json = {**(row.stats_json or {}), "units_saved": saved}
@@ -568,6 +647,8 @@ class ConnectionIndexingService:
         kick_off: bool = True,
         force_refresh: bool = False,
         resume: bool = True,
+        trigger: Optional[str] = None,
+        triggered_by: Optional[str] = None,
     ) -> ConnectionIndexing:
         """Create a pending indexing row and (unless already in-flight) kick off
         the background runner. Idempotent — returns the active row if one
@@ -584,6 +665,11 @@ class ConnectionIndexingService:
         (`indexing_units.crawl_fingerprint`) was interrupted recently and kept
         finished units, the new run takes them over and its client skips them.
         `resume=False` (a forced reindex) always starts from scratch.
+
+        `trigger` says why the run exists (one of `INDEXING_TRIGGERS`) and
+        `triggered_by` which user asked for it, if a person did: the run
+        history shows both. They describe the request that created the row, so
+        a call that returns an already active run leaves that run's as they are.
         """
         existing = await self.get_active(db, str(connection.id), user_id=user_id)
         if existing is not None:
@@ -620,6 +706,19 @@ class ConnectionIndexingService:
             fingerprint=fingerprint,
             resumed_from_id=str(previous.id) if previous is not None else None,
             attempt=((previous.attempt or 1) + 1) if previous is not None else 1,
+            trigger_source=trigger if trigger in INDEXING_TRIGGERS else None,
+            triggered_by_user_id=str(triggered_by) if triggered_by else None,
+            # First line of the run's log, written with the row: a run that
+            # never gets to start (its worker dies while it waits its turn)
+            # still shows that it was queued, when, and by which process.
+            events_json=[{
+                "ts": datetime.utcnow().isoformat() + "Z",
+                "level": "info",
+                "phase": None,
+                "message": f"Queued (worker pid {os.getpid()}, {_rss_note()})",
+                "done": 0,
+                "total": 0,
+            }],
         )
         db.add(row)
         await db.flush()
@@ -629,6 +728,12 @@ class ConnectionIndexingService:
             # Nothing in this scope can be continued any more: whatever an
             # earlier interrupted run staged is unreachable from here on.
             await self._drop_scope_units(db, str(connection.id), user_id)
+        try:
+            # Savepoint: history housekeeping must never cost the new run.
+            async with db.begin_nested():
+                await self._prune_history(db, str(connection.id), user_id, keep_id=str(row.id))
+        except Exception:
+            logger.warning("indexing.history_prune_failed", exc_info=True)
         await db.commit()
         await db.refresh(row)
 
@@ -637,6 +742,111 @@ class ConnectionIndexingService:
             asyncio.run_coroutine_threadsafe(self._run(row.id), loop)
 
         return row
+
+    async def list_runs(
+        self,
+        db: AsyncSession,
+        connection_id: str,
+        *,
+        limit: int = 20,
+        offset: int = 0,
+        status: Optional[str] = None,
+    ) -> tuple[list[ConnectionIndexing], int]:
+        """A connection's runs, newest first, in every scope (the shared
+        catalog and each user's own), without their logs.
+
+        Returns `(rows, total)`. `events_json` is not loaded: a page of runs
+        would otherwise carry megabytes of log nobody opened.
+        """
+        from sqlalchemy import func as sa_func
+        from sqlalchemy.orm import defer
+
+        # A run whose worker died is only marked failed when somebody reads it;
+        # do that first so the history never lists it as still running.
+        active = (await db.execute(
+            select(ConnectionIndexing).where(
+                ConnectionIndexing.connection_id == str(connection_id),
+                ConnectionIndexing.status.in_([
+                    ConnectionIndexingStatus.PENDING.value,
+                    ConnectionIndexingStatus.RUNNING.value,
+                ]),
+            ).execution_options(populate_existing=True)
+        )).scalars().all()
+        for row in active:
+            await self._reap_if_stale(db, row)
+
+        where = [ConnectionIndexing.connection_id == str(connection_id)]
+        if status:
+            where.append(ConnectionIndexing.status == status)
+        total = (await db.execute(
+            select(sa_func.count()).select_from(ConnectionIndexing).where(*where)
+        )).scalar() or 0
+        rows = (await db.execute(
+            select(ConnectionIndexing)
+            .where(*where)
+            .options(defer(ConnectionIndexing.events_json))
+            .order_by(desc(ConnectionIndexing.created_at), desc(ConnectionIndexing.id))
+            .limit(limit)
+            .offset(offset)
+            .execution_options(populate_existing=True)
+        )).scalars().all()
+        return list(rows), int(total)
+
+    async def get_run(
+        self, db: AsyncSession, connection_id: str, run_id: str,
+    ) -> Optional[ConnectionIndexing]:
+        """One run of this connection, with its log. None when the run does
+        not exist or belongs to another connection."""
+        row = (await db.execute(
+            select(ConnectionIndexing)
+            .where(
+                ConnectionIndexing.id == str(run_id),
+                ConnectionIndexing.connection_id == str(connection_id),
+            )
+            .execution_options(populate_existing=True)
+        )).scalars().first()
+        if row is not None:
+            await self._reap_if_stale(db, row)
+        return row
+
+    async def _prune_history(
+        self, db: AsyncSession, connection_id: str, user_id: Optional[str], keep_id: str,
+    ) -> None:
+        """Bound the run history of one scope: the newest `_HISTORY_KEEP_RUNS`
+        finished runs, and of those only the ones from the last
+        `_HISTORY_KEEP_DAYS` days — except that the newest few stay however
+        old, so a connection indexed once a year still shows its last runs."""
+        from sqlalchemy import delete as _delete
+
+        terminal = [
+            ConnectionIndexingStatus.COMPLETED.value,
+            ConnectionIndexingStatus.FAILED.value,
+            ConnectionIndexingStatus.CANCELLED.value,
+        ]
+        rows = (await db.execute(
+            select(ConnectionIndexing.id, ConnectionIndexing.created_at)
+            .where(
+                ConnectionIndexing.connection_id == str(connection_id),
+                self._scope_clause(user_id),
+                ConnectionIndexing.status.in_(terminal),
+                ConnectionIndexing.id != keep_id,
+            )
+            .order_by(desc(ConnectionIndexing.created_at), desc(ConnectionIndexing.id))
+        )).all()
+        cutoff = datetime.utcnow() - timedelta(days=_HISTORY_KEEP_DAYS)
+        doomed = [
+            str(run_id) for position, (run_id, created_at) in enumerate(rows)
+            if position >= _HISTORY_KEEP_RUNS
+            or (position >= _HISTORY_KEEP_ALWAYS and created_at is not None and created_at < cutoff)
+        ]
+        if not doomed:
+            return
+        from app.models.connection_indexing import ConnectionIndexingUnit
+
+        for start in range(0, len(doomed), 200):
+            batch = doomed[start:start + 200]
+            await db.execute(_delete(ConnectionIndexingUnit).where(ConnectionIndexingUnit.indexing_id.in_(batch)))
+            await db.execute(_delete(ConnectionIndexing).where(ConnectionIndexing.id.in_(batch)))
 
     async def _await_units_settled(self, db: AsyncSession, connection_id: str, user_id: Optional[str]) -> None:
         """Give a just-interrupted run's worker a moment to save its last batch.
@@ -841,7 +1051,7 @@ class ConnectionIndexingService:
             """Append a single entry to the indexing row's events_json.
 
             Best-effort: a failure to log must never affect the run. Events
-            are capped at `_EVENT_LOG_MAX` (oldest dropped).
+            are capped at `_EVENT_LOG_MAX` (see `_trim_events`).
             """
             try:
                 async with events_lock, _new_session() as ev_db:
@@ -857,9 +1067,7 @@ class ConnectionIndexingService:
                         "done": done,
                         "total": total,
                     })
-                    if len(events) > _EVENT_LOG_MAX:
-                        events = events[-_EVENT_LOG_MAX:]
-                    fresh.events_json = events
+                    fresh.events_json = _trim_events(events)
                     await ev_db.commit()
             except Exception:
                 logger.debug("indexing.event_append_failed", exc_info=True)
@@ -1004,7 +1212,7 @@ class ConnectionIndexingService:
                                         message += f" ({done}/{total})"
                                     history.append({"ts": ts, "level": "info", "phase": phase,
                                                     "message": message, "done": done, "total": total})
-                                fresh.events_json = history[-_EVENT_LOG_MAX:]
+                                fresh.events_json = _trim_events(history)
                                 await flush_db.commit()
                         except Exception:
                             with state_lock:
@@ -1257,6 +1465,29 @@ class ConnectionIndexingService:
                             await _flush(force=True)
                             await _append_event("info", stage, message)
 
+                        def _client_note(level: str, message: str) -> None:
+                            """A line for this run's log from the client's
+                            discovery (a retry, a skipped schema). Called from
+                            its worker threads; the write happens on this loop."""
+                            if runner_loop.is_closed():
+                                return
+                            text = sanitize_user_message(message, run_secrets, max_len=600)
+                            line_level = "warn" if level in ("warn", "warning") else "info"
+                            phase = _state_snapshot()["phase"]
+
+                            async def _write() -> None:
+                                # Progress lines queued before this note go in
+                                # first, so the log reads in the order things
+                                # happened.
+                                await _flush(force=True)
+                                await _append_event(line_level, phase, text)
+
+                            note = _write()
+                            try:
+                                asyncio.run_coroutine_threadsafe(note, runner_loop)
+                            except RuntimeError:
+                                note.close()
+
                         discovery = svc.refresh_schema(
                             db=db,
                             connection=connection,
@@ -1268,6 +1499,7 @@ class ConnectionIndexingService:
                             diagnostics_hook=_diagnostics,
                             unit_sink=unit_sink,
                             before_publish=_confirm_still_wanted,
+                            event_sink=_client_note,
                             **({"defer_file_conversion": True} if connection.type == "network_dir" else {}),
                         )
                     items = await _with_stage_timeout(
@@ -1491,6 +1723,23 @@ class ConnectionIndexingService:
                     )
                 if unreadable:
                     not_found, skipped, not_readable = split_unreadable(unreadable)
+                    # Entries that say why (a schema Trino could not list, with
+                    # the coordinator's error) are reported with that reason.
+                    # "Check permissions" is a guess, right only for the
+                    # sources that cannot say more.
+                    explained = [d for d in not_readable if isinstance(d, dict) and d.get("reason")]
+                    not_readable = [d for d in not_readable if d not in explained]
+                    if explained:
+                        shown = "; ".join(
+                            f"{d.get('datasetName') or d.get('name') or d.get('datasetId')} ({d['reason']})"
+                            for d in explained[:5]
+                        )
+                        more = f"; and {len(explained) - 5:,} more" if len(explained) > 5 else ""
+                        await _append_event(
+                            "warn", _state_snapshot()["phase"],
+                            f"{len(explained):,} could not be read: "
+                            + sanitize_user_message(shown + more, run_secrets, max_len=900),
+                        )
                     for entries, text in (
                         (not_found, NOT_FOUND_REASON),
                         (skipped, f"skipped ({SKIPPED_NAME_REASON})"),

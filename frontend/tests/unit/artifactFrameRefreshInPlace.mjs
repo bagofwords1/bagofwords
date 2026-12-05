@@ -124,6 +124,7 @@ function frame() {
     snapshotWithheld: ref(false), withheldCharts: ref([]), ownerFailedCharts: ref(false), allWithheld: ref(false),
     viewerRunNoAccess: ref(false), viewerRunNeedsConnect: ref(false), hasOwnResult: ref(false), credentialScoped: ref(false),
     viewerRunFailedReason: ref(null),
+    staleQueryIds: shallowRef(new Set()), vizStatuses: ref({}),
     effectiveViewerContext: ref({ id: 'u-1', name: 'Viewer' }),
     verificationRequests: new Map(), verificationRevision: 0, previewConversationPolicy: null,
     paramAckSeq: 0, paramRunCounter: 0, latestParamRunForQid: {}, logActivity: null,

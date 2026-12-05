@@ -45,8 +45,14 @@ def viewer_row(model, **key):
 
 
 async def store_viewer_result(db, *, step_id, user_id, params_fingerprint, **values):
+    from app.services import run_job_guard
+
+    # A run job that was cancelled (or only met a busy connection) writes nothing.
+    await run_job_guard.check(values.get("status"))
     key = dict(step_id=str(step_id), user_id=str(user_id),
                params_fingerprint=params_fingerprint)
+    # A new result is never stale (a refresh marks older ones).
+    values = {"stale_at": None, **values}
     await upsert_viewer_row(db, StepUserResult, key, {**values, "updated_at": datetime.utcnow()})
     await db.commit()
     # A plain select here sent ~22 statements and fetched the step with its

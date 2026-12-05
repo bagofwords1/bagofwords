@@ -139,7 +139,7 @@ function page({ responses = {}, hostContext = null, viewer = { id: 'u-1', name: 
     viewerContext: ref(viewer),
     artifactIframeRef: ref({ contentWindow: frame }),
     artifactColorMode: 'light',
-    viewerLastRunAt: ref(null), snapshotWithheld: ref(false), withheldCharts: ref([]), allWithheld: ref(false),
+    viewerLastRunAt: ref(null), staleQueryIds: ref(new Set()), snapshotWithheld: ref(false), withheldCharts: ref([]), allWithheld: ref(false),
     viewerRunNoAccess: ref(false), viewerRunNeedsConnect: ref(false), viewerHasOwnSuccess: ref(false),
     showingAuthorData: ref(false), hasOwnResult: ref(false), viewerRunFailedReason: ref(null), pendingQueries: ref([]),
   }

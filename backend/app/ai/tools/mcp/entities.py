@@ -266,7 +266,11 @@ class DescribeEntityMCPTool(MCPTool):
             parameters=_parameters(entity, protected=withheld and await entity_has_company_policy(db, entity)),
         )
 
-        if request_values or data.run or withheld:
+        # A live saved query (app.services.entity_live) runs on every read,
+        # reused only within its max age; its stored rows are never served.
+        from app.services.entity_live import is_live
+        live = is_live(entity)
+        if request_values or data.run or withheld or live:
             # The no-codegen path: the saved code runs with defaults <- the
             # requested values <- this caller's identity bindings, cached per
             # (entity, user, values).
@@ -291,9 +295,10 @@ class DescribeEntityMCPTool(MCPTool):
                     logger.error("describe_entity run failed for %s: %s", described["entity_id"], describe_for_log(e))
                     error_message = f"Running the saved query failed: {str(e)[:300]}"
                     # Never fall back to a snapshot that is withheld from this
-                    # reader, or that answers different parameter values.
-                    grid = {} if request_values else snapshot
-                    rows_source = "withheld" if withheld else "snapshot"
+                    # reader, that answers different parameter values, or
+                    # that is a live query's (not current).
+                    grid = {} if (request_values or live) else snapshot
+                    rows_source = "withheld" if (withheld or live) else "snapshot"
 
         rows = (grid or {}).get("rows") or []
         info = (grid or {}).get("info") or {}

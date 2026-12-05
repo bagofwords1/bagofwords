@@ -52,7 +52,7 @@
 <script setup lang="ts">
 import ToolCallHeader from '~/components/tools/ToolCallHeader.vue'
 import { ref as activityRef } from 'vue'
-const toolHeaderExpanded = activityRef(false)
+const toolHeaderExpanded = activityRef(true)
 
 const { t } = useResponseI18n()
 
@@ -93,7 +93,7 @@ const errorMessage = computed(() => toolErrorText(props.toolExecution.result_jso
 const formatDuration = computed(() => {
   const ms = props.toolExecution.duration_ms
   if (!ms) return ''
-  return ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${ms}ms`
+  return ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms)}ms`
 })
 
 function openDoc() {

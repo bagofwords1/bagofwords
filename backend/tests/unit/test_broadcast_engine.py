@@ -1,0 +1,169 @@
+"""Pure helpers behind broadcasts (app/services/broadcast_engine.py): merge
+fields, sample picking, and the code checks that stand between a written
+draft and a send (every number must come from that person's data; no other
+recipient may be named)."""
+from datetime import datetime
+
+import pytest
+
+from app.services import broadcast_engine as eng
+
+
+# ── matching keys ─────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("a,b", [("Dana@X.com ", "dana@x.com"), (12, 12.0), ("A-7", "a-7")])
+def test_keys_match_regardless_of_case_whitespace_and_int_float(a, b):
+    assert eng.key_of(a) == eng.key_of(b)
+
+
+@pytest.mark.parametrize("v,expected", [("false", False), ("No", False), ("0", False), ("", False), (None, False),
+                                         ("yes", True), ("TRUE", True), (1, True), (0, False)])
+def test_send_column_values(v, expected):
+    assert eng.truthy(v) is expected
+
+
+# ── merge fields ──────────────────────────────────────────────────────────
+
+def test_render_fills_known_fields_case_insensitively_and_keeps_unknown_visible():
+    fields = eng.merge_fields({"Quota": 120000, "closed_won": 108000.0}, name="Dana Levi", email="d@x.com")
+    out = eng.render("Hi {{first_name}}: {{ closed_won }} of {{QUOTA}} {{missing}}", fields)
+    assert out == "Hi Dana: 108,000 of 120,000 {{missing}}"
+    assert eng.unknown_fields("{{quota}} {{missing}} {{ai}}", ["Quota"]) == ["missing"]
+
+
+def test_the_ai_slot_takes_the_written_text_and_no_template_means_only_ai_text():
+    assert eng.render("Hello\n{{ai}}\nBye", {}, ai_text="middle") == "Hello\nmiddle\nBye"
+    assert eng.render("", {}, ai_text="all of it") == "all of it"
+
+
+@pytest.mark.parametrize("name,email,expected", [("Omar Haddad", None, "Omar"), (None, "maria.lopez@x.com", "Maria"),
+                                                 ("", "j_doe@x.com", "J"), (None, None, "")])
+def test_first_name_falls_back_to_the_email(name, email, expected):
+    assert eng.first_name(name, email) == expected
+
+
+@pytest.mark.parametrize("cols,expected", [(["email", "rep_name", "quota"], "rep_name"), (["Full_Name", "x"], "Full_Name"),
+                                            (["email", "region_name"], None), (["email", "quota"], None)])
+def test_name_column_detection(cols, expected):
+    assert eng.name_column(cols) == expected
+
+
+# ── samples ───────────────────────────────────────────────────────────────
+
+def test_samples_cover_top_median_bottom_and_an_edge_row():
+    rows = [{"email": f"r{i}@x", "attain": v} for i, v in enumerate([50, 120, 0, 90, 70, 101])]
+    picked = dict((label, i) for i, label in eng.pick_samples(rows, "email"))
+    assert rows[picked["top"]]["attain"] == 120
+    assert rows[picked["bottom"]]["attain"] == 0
+    assert "median" in picked
+    assert len({i for i, _ in eng.pick_samples(rows, "email")}) == len(eng.pick_samples(rows, "email")) <= eng.SAMPLE_COUNT
+
+
+def test_samples_with_fewer_rows_than_the_sample_count_take_them_all_once():
+    rows = [{"email": "a@x", "v": 1}, {"email": "b@x", "v": 2}]
+    assert sorted(i for i, _ in eng.pick_samples(rows, "email")) == [0, 1]
+    assert eng.pick_samples([], "email") == []
+
+
+# ── message checks ────────────────────────────────────────────────────────
+
+def test_a_written_message_passes_whatever_numbers_it_contains():
+    """No per-message number or name check: arithmetic like 73% or a gap of
+    $3,536 is not held back."""
+    checks = eng.run_checks(subject="Your quota", body="You're at 73% of target; $3,536 to go in the next 30 days.",
+                            reachable=True)
+    assert eng.checks_ok(checks)
+    assert {c["name"] for c in checks} == {"content", "file", "reachable"}
+
+
+def test_an_unreachable_person_or_a_missing_file_fails_with_the_reason():
+    checks = eng.run_checks(subject="s", body="b", reachable=False)
+    assert {c["name"] for c in checks if not c["ok"]} == {"reachable"}
+    assert eng.first_failure(checks) == "No channel reaches this person"
+    assert eng.first_failure(eng.run_checks(subject="s", body="b", reachable=True, files_ok=False)) \
+        == "The attachment could not be made"
+    assert eng.first_failure(eng.run_checks(subject="s", body="b", reachable=True)) is None
+
+
+# ── run warnings (the auto-send guard) ────────────────────────────────────
+
+LAST = {"to_send": 1000, "total": 1020, "not_sent": 20, "columns": ["email", "quota", "closed_won"]}
+
+
+def test_a_run_like_the_last_send_has_no_warnings():
+    now = {"to_send": 1080, "total": 1100, "not_sent": 20, "columns": ["email", "quota", "closed_won", "region"]}
+    assert eng.run_warnings(now, LAST) == []
+    assert eng.run_warnings(now, None) == []          # first send: nothing to compare with
+
+
+@pytest.mark.parametrize("now, code", [
+    ({"to_send": 3900, "total": 3920, "not_sent": 20, "columns": LAST["columns"]}, "recipients_changed"),
+    ({"to_send": 850, "total": 870, "not_sent": 20, "columns": LAST["columns"]}, "recipients_changed"),
+    ({"to_send": 1000, "total": 1020, "not_sent": 20, "columns": ["email", "quota"]}, "columns_changed"),
+    ({"to_send": 1000, "total": 1400, "not_sent": 400, "columns": LAST["columns"]}, "not_sent_jump"),
+])
+def test_a_run_that_looks_different_from_the_last_send_is_warned(now, code):
+    assert code in [w["code"] for w in eng.run_warnings(now, LAST)]
+
+
+def test_empty_shared_data_and_unmatched_details_are_warned_even_on_a_first_send():
+    now = {"to_send": 10, "total": 10, "not_sent": 0, "columns": [], "empty_shared": ["Team KPIs"],
+           "unmatched_details": ["Open deals"]}
+    texts = [w["text"] for w in eng.run_warnings(now, None)]
+    assert texts == ["The shared data “Team KPIs” is empty", "The details “Open deals” matched no one"]
+
+
+# ── model reply ───────────────────────────────────────────────────────────
+
+def test_parse_reply_needs_a_body():
+    assert eng.parse_reply('{"subject": "S", "body": "Hello", "short_body": "Hi"}') == {"subject": "S", "body": "Hello", "short_body": "Hi"}
+    assert eng.parse_reply('```json\n{"body": "x"}\n```')["body"] == "x"
+    assert eng.parse_reply('{"subject": "S", "body": "  "}') is None
+    assert eng.parse_reply("not json") is None
+
+
+# ── send window ───────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("window,hour,inside", [("08-18", 8, True), ("08-18", 18, False), ("22-06", 23, True),
+                                                ("22-06", 3, True), ("22-06", 12, False), ("", 3, True), ("junk", 3, True)])
+def test_send_window_in_utc_hours(window, hour, inside):
+    assert eng.in_send_window(window, datetime(2026, 1, 5, hour, 30)) is inside
+
+
+# ── previews ──────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("body,expected", [
+    ("Hi rep1,\n\nKickoff is Monday at 9.", "Kickoff is Monday at 9."),
+    ("Team:\nNumbers are in.", "Numbers are in."),
+    ("You closed 138,500 this quarter, well ahead of plan,\nmore", "You closed 138,500 this quarter, well ahead of plan,"),
+    ("Hi Dana,", "Hi Dana,"),          # nothing after the greeting: keep it
+    ("", ""), (None, ""),
+])
+def test_preview_line_skips_a_salutation(body, expected):
+    assert eng.preview_line(body) == expected
+
+
+def test_an_empty_message_fails_the_content_check():
+    checks = eng.run_checks(subject="", body="  ", reachable=True)
+    assert not eng.checks_ok(checks)
+    assert any(c["name"] == "content" and not c["ok"] for c in checks)
+
+
+def test_no_checks_is_not_a_pass():
+    assert not eng.checks_ok([])
+    assert not eng.checks_ok(None)
+
+
+def test_a_failed_or_empty_sample_is_not_usable():
+    ok = [{"name": "content", "ok": True}]
+    assert eng.sample_usable("drafted", "S", "Body", ok)
+    assert not eng.sample_usable("failed", "S", "Body", ok)
+    assert not eng.sample_usable("pending", None, None, [])
+    assert not eng.sample_usable("drafted", "S", "   ", ok)
+
+
+def test_model_failures_get_a_short_reason():
+    assert "not available" in eng.llm_failure_reason(Exception("Error code: 404 - not_found_error model: x"))
+    assert "API key" in eng.llm_failure_reason(Exception("Error code: 401 authentication_error"))
+    assert "busy" in eng.llm_failure_reason(Exception("Error code: 429 rate_limit_error"))
+    assert eng.llm_failure_reason(Exception("boom")).startswith("The model call failed")

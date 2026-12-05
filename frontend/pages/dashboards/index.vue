@@ -24,6 +24,15 @@
                         />
                     </div>
                     <div class="flex items-center gap-2">
+                        <UButton
+                            v-if="canCreateFolder"
+                            color="gray"
+                            variant="soft"
+                            size="sm"
+                            icon="i-heroicons-folder-plus"
+                            data-testid="folder-new"
+                            @click="openCreateFolder"
+                        >{{ $t('dashboardFolders.newFolder') }}</UButton>
                         <DashboardFilterPopover
                             :state="state"
                             :facets="facets"
@@ -163,6 +172,66 @@
                     >{{ $t('dashboards.attention.show') }}</UButton>
                 </div>
 
+                <!-- The folder being browsed (dashfold01): where it is, what it is
+                     for, and what the reader may do with it. -->
+                <div v-if="state.folder" class="-mt-1 mb-5" data-testid="folder-header">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <FolderBreadcrumbs
+                            :root-label="rootLabel"
+                            :crumbs="currentFolder?.breadcrumbs || []"
+                            :current="currentFolder"
+                            :root-accepts="state.tab === 'my'"
+                            @open="openFolder"
+                            @drop-dashboard="p => moveDashboardTo(p.dashboardId, p.folderId, p.folderId ? folderName(p.folderId) : null)"
+                        />
+                        <div v-if="currentFolder" class="flex items-center gap-1.5">
+                            <UButton
+                                v-if="currentFolder.capabilities.includes('create_folder')"
+                                color="gray"
+                                variant="ghost"
+                                size="xs"
+                                icon="i-heroicons-folder-plus"
+                                @click="openCreateFolder"
+                            >{{ $t('dashboardFolders.newSubfolder') }}</UButton>
+                            <UButton
+                                v-if="currentFolder.capabilities.includes('add')"
+                                color="gray"
+                                variant="soft"
+                                size="xs"
+                                icon="i-heroicons-user-plus"
+                                data-testid="folder-share-open"
+                                @click="folderAction(currentFolder, 'share')"
+                            >{{ currentFolder.capabilities.includes('share') ? $t('dashboardFolders.actions.share') : $t('dashboardFolders.actions.whoHasAccess') }}</UButton>
+                            <UDropdown
+                                :items="currentFolderMenu"
+                                :popper="{ placement: 'bottom-end' }"
+                                :ui="{ width: 'w-48', padding: 'p-1', item: { size: 'text-xs', padding: 'px-2 py-1.5', icon: { base: 'flex-shrink-0 w-3.5 h-3.5' } } }"
+                            >
+                                <UButton color="gray" variant="ghost" size="xs" square icon="i-heroicons-ellipsis-vertical"
+                                    :aria-label="$t('dashboardFolders.menuFor', { name: currentFolder.name })" data-testid="folder-header-menu" />
+                            </UDropdown>
+                        </div>
+                    </div>
+                    <p v-if="currentFolder?.description" class="mt-1.5 text-xs text-ink-muted whitespace-pre-line max-w-3xl" v-text-dir>{{ currentFolder.description }}</p>
+                    <p v-if="!browsing" class="mt-1.5 text-xs text-ink-muted">{{ $t('dashboardFolders.searchingEverywhere') }}</p>
+                </div>
+
+                <!-- Folders in this place -->
+                <section v-if="browsing && folders.length" class="mb-6" :aria-label="$t('dashboardFolders.folders')" data-testid="folder-strip">
+                    <h2 class="text-xs font-medium text-ink-muted mb-2">{{ $t('dashboardFolders.folders') }}</h2>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+                        <FolderTile
+                            v-for="folder in folders"
+                            :key="folder.id"
+                            :folder="folder"
+                            :show-owner="state.tab === 'shared' && !folder.is_owner"
+                            @action="a => folderAction(folder, a)"
+                            @drop-dashboard="id => moveDashboardTo(id, folder.id, folder.name)"
+                        />
+                    </div>
+                    <h2 v-if="reports.length" class="text-xs font-medium text-ink-muted mt-6 -mb-2">{{ $t('dashboardFolders.dashboardsHeading') }}</h2>
+                </section>
+
                 <!-- Active filters: "{n} of {total}", one chip each, Clear all -->
                 <div
                     v-if="chips.length"
@@ -259,9 +328,11 @@
                             :editing="editingId === dashboard.id"
                             :busy="!!editingId"
                             :star-pending="pendingStars.has(dashboard.id)"
+                            :show-folder="!browsing"
                             @edit="editDashboard(dashboard)"
                             @toggle-star="toggleStar(dashboard)"
                             @show-refreshes="showRefreshes(dashboard)"
+                            @move="moveFor(dashboard)"
                         />
                     </div>
 
@@ -286,9 +357,11 @@
                                 :editing="editingId === dashboard.id"
                                 :busy="!!editingId"
                                 :star-pending="pendingStars.has(dashboard.id)"
+                                :show-folder="!browsing"
                                 @edit="editDashboard(dashboard)"
                                 @toggle-star="toggleStar(dashboard)"
                                 @show-refreshes="showRefreshes(dashboard)"
+                                @move="moveFor(dashboard)"
                             />
                         </ul>
                     </div>
@@ -357,18 +430,18 @@
                 <!-- Empty state (also when the list failed to load). While the next list
                      loads it stays, dimmed ('staleEmpty'), instead of a skeleton flash. -->
                 <div
-                    v-else
+                    v-else-if="!(browsing && folders.length)"
                     class="mt-12 flex flex-col items-center text-center transition-opacity"
                     :class="display === 'staleEmpty' ? 'opacity-60' : ''"
                     :aria-busy="display === 'staleEmpty' ? 'true' : 'false'"
                     data-testid="dashboard-empty"
                 >
                     <Icon
-                        name="heroicons:chart-bar-square"
+                        :name="state.folder ? 'heroicons:folder-open' : 'heroicons:chart-bar-square'"
                         class="mx-auto h-12 w-12 text-ink-muted"
                     />
                     <h3 class="mt-2 text-sm font-medium text-ink">
-                        {{ $t('dashboards.empty') }}
+                        {{ state.folder && emptyKey === 'dashboardFolders.emptyFolder' ? $t('dashboardFolders.emptyFolderTitle') : $t('dashboards.empty') }}
                     </h3>
                     <p class="mt-1 text-sm text-ink-muted">
                         <i18n-t v-if="emptyKey === 'dashboards.emptyFiltered'" keypath="dashboards.emptyFiltered" tag="span">
@@ -389,6 +462,31 @@
             </div>
         </div>
 
+        <!-- Folders (dashfold01) -->
+        <FolderFormModal v-model="formOpen" :folder="formFolder" :parent-id="formParentId" :parent-name="formParentName" @saved="onFolderSaved" />
+        <FolderShareModal v-model="shareOpen" :folder="shareFolder" :invite-user-id="inviteUserId" @changed="reloadFolders" />
+        <FolderMoveModal v-model="moveOpen" :item="moveItem" :busy="moving" @pick="onMovePick" />
+        <FolderAudienceConfirm
+            v-model="audienceOpen"
+            :kind="pendingMove?.kind ?? 'dashboard'"
+            :count="pendingMove?.count ?? 0"
+            :folder-name="pendingMove?.folderName ?? ''"
+            :groups="pendingMove?.groups ?? []"
+            :creator-data="pendingMove?.creatorData"
+            :busy="moving"
+            @confirm="confirmPendingMove"
+        />
+        <UModal v-model="deleteOpen" :ui="{ width: 'sm:max-w-md' }">
+            <div class="p-5 space-y-3" data-testid="folder-delete-confirm">
+                <h2 class="text-base font-medium text-ink">{{ $t('dashboardFolders.delete.title') }} <bdi>{{ deleteFolder?.name }}</bdi></h2>
+                <p class="text-sm text-ink-2">{{ $t('dashboardFolders.delete.body') }}</p>
+                <div class="flex justify-end gap-2">
+                    <UButton color="gray" variant="ghost" @click="deleteOpen = false">{{ $t('dashboardFolders.form.cancel') }}</UButton>
+                    <UButton color="red" :loading="deleting" data-testid="folder-delete-submit" @click="confirmDelete">{{ $t('dashboardFolders.delete.confirm') }}</UButton>
+                </div>
+            </div>
+        </UModal>
+
         <!-- "Refresh failing" for an editor with no conversation on it. -->
         <DashboardRefreshesModal
             v-model="refreshesOpen"
@@ -406,6 +504,14 @@ import DashboardFilterPopover from '~/components/dashboards/DashboardFilterPopov
 import DashboardRefreshesModal from '~/components/dashboards/DashboardRefreshesModal.vue'
 import DashboardRow from '~/components/dashboards/DashboardRow.vue'
 import DataSourceIcon from '~/components/DataSourceIcon.vue'
+import FolderAudienceConfirm from '~/components/dashboards/folders/FolderAudienceConfirm.vue'
+import FolderBreadcrumbs from '~/components/dashboards/folders/FolderBreadcrumbs.vue'
+import FolderFormModal from '~/components/dashboards/folders/FolderFormModal.vue'
+import FolderMoveModal from '~/components/dashboards/folders/FolderMoveModal.vue'
+import FolderShareModal from '~/components/dashboards/folders/FolderShareModal.vue'
+import FolderTile from '~/components/dashboards/folders/FolderTile.vue'
+import { folderErrorCode, folderErrorParams, useDashboardFolders, type DashboardFolder } from '~/composables/useDashboardFolders'
+import { folderActions, type FolderAction, type MoveItem } from '~/utils/dashboardFolders'
 import {
     ACCESS_CHIPS,
     CHIP_BUTTON_UI,
@@ -434,6 +540,7 @@ import {
     type FacetNames,
     type FilterChip,
     isolate,
+    isBrowsing,
     refreshesLink,
 } from '~/utils/dashboardList'
 
@@ -790,6 +897,7 @@ const load = async () => {
         facetKey = key
         fetchFacets()
     }
+    loadFolders()
     await fetchDashboards()
 }
 
@@ -923,8 +1031,268 @@ const showRefreshes = (d: any) => {
     refreshesOpen.value = true
 }
 
+// --- folders (dashfold01) -------------------------------------------------------------------
+
+const folderApi = useDashboardFolders()
+// Browsing a place (no search, no filter): its folders show above its dashboards.
+const browsing = computed(() => isBrowsing(state.value))
+const folders = ref<DashboardFolder[]>([])
+const currentFolder = ref<DashboardFolder | null>(null)
+const rootLabel = computed(() => t(state.value.tab === 'shared' ? 'dashboards.sharedWithMe' : 'dashboards.myDashboards'))
+const canCreateFolder = computed(() => state.value.folder
+    ? !!currentFolder.value?.capabilities.includes('create_folder')
+    : state.value.tab === 'my' && browsing.value)
+const folderName = (id: string) => currentFolder.value?.breadcrumbs?.find(c => c.id === id)?.name
+    ?? folders.value.find(f => f.id === id)?.name ?? null
+
+let folderSeq = 0
+const loadFolders = async () => {
+    const seq = ++folderSeq
+    const at = state.value.folder
+    try {
+        const [current, list] = await Promise.all([
+            at ? folderApi.get(at) : Promise.resolve(null),
+            browsing.value ? folderApi.list({ parentId: at || null, scope: state.value.tab }) : Promise.resolve({ folders: [] }),
+        ])
+        if (seq !== folderSeq) return
+        currentFolder.value = current
+        folders.value = list.folders
+        // A folder opened from a link on the other tab: its breadcrumbs start where it lives.
+        if (current?.root && current.root !== state.value.tab) go({ ...state.value, tab: current.root }, 'replace')
+    } catch (error) {
+        if (seq !== folderSeq) return
+        folders.value = []
+        currentFolder.value = null
+        if (at && folderErrorCode(error) === 'dashboard_folder.not_found') {
+            toast.add({ title: getErrorMessage(error), color: 'red' })
+            go({ ...state.value, folder: '', page: 1 }, 'replace')
+        }
+    }
+}
+const reloadFolders = () => { loadFolders(); fetchDashboards(true) }
+
+const openFolder = (id: string) => {
+    if (id === state.value.folder) return
+    cancelSearch()
+    searchInput.value = ''
+    go({ ...state.value, folder: id, q: '', page: 1 })
+}
+
+// Create and rename
+const formOpen = ref(false)
+const formFolder = ref<DashboardFolder | null>(null)
+const formParentId = ref<string | null>(null)
+const formParentName = ref<string | null>(null)
+const openCreateFolder = () => {
+    formFolder.value = null
+    formParentId.value = state.value.folder || null
+    formParentName.value = currentFolder.value?.name ?? null
+    formOpen.value = true
+}
+const onFolderSaved = (folder: DashboardFolder) => {
+    toast.add({ title: t(formFolder.value ? 'dashboardFolders.form.saved' : 'dashboardFolders.form.created', { name: folder.name }), color: 'green' })
+    loadFolders()
+}
+
+// Share
+const shareOpen = ref(false)
+const shareFolder = ref<DashboardFolder | null>(null)
+const inviteUserId = ref<string | null>(null)
+
+// Delete
+const deleteOpen = ref(false)
+const deleteFolder = ref<DashboardFolder | null>(null)
+const deleting = ref(false)
+const confirmDelete = async () => {
+    const folder = deleteFolder.value
+    if (!folder) return
+    deleting.value = true
+    try {
+        const done = await folderApi.remove(folder.id)
+        toast.add({ title: t('dashboardFolders.delete.done', { n: done.returned_dashboards }, done.returned_dashboards), color: 'green' })
+        deleteOpen.value = false
+        if (folder.id === state.value.folder) {
+            const up = currentFolder.value?.breadcrumbs?.at(-1)?.id ?? ''
+            go({ ...state.value, folder: up, page: 1 })
+        } else {
+            reloadFolders()
+        }
+    } catch (error) {
+        toast.add({ title: t('dashboardFolders.delete.failed'), description: getErrorMessage(error), color: 'red' })
+    } finally {
+        deleting.value = false
+    }
+}
+
+// Move: a dashboard or a folder, picked in the modal or dropped on a folder.
+const moveOpen = ref(false)
+const moveItem = ref<MoveItem | null>(null)
+const moving = ref(false)
+interface PendingMove {
+    kind: 'dashboard' | 'folder'
+    id: string
+    folderId: string | null
+    folderName: string
+    count: number
+    groups: string[]
+    creatorData: boolean
+}
+const pendingMove = ref<PendingMove | null>(null)
+const audienceOpen = ref(false)
+
+const moveFor = (d: any) => {
+    moveItem.value = {
+        kind: 'dashboard', id: d.id, name: d.title || t('dashboardCollab.page.untitled'),
+        currentFolderId: d.folder?.id ?? (browsing.value ? state.value.folder || null : null),
+        canGoToRoot: true,
+    }
+    moveOpen.value = true
+}
+
+const folderAction = (folder: DashboardFolder, action: FolderAction) => {
+    switch (action) {
+        case 'open': return openFolder(folder.id)
+        case 'openPage': return navigateTo(`/f/${folder.id}`)
+        case 'rename':
+            formFolder.value = folder
+            formParentId.value = null
+            formParentName.value = null
+            formOpen.value = true
+            return
+        case 'share':
+            shareFolder.value = folder
+            inviteUserId.value = null
+            shareOpen.value = true
+            return
+        case 'move':
+            moveItem.value = { kind: 'folder', id: folder.id, name: folder.name, currentFolderId: folder.parent_id ?? null, canGoToRoot: folder.is_owner }
+            moveOpen.value = true
+            return
+        case 'delete':
+            deleteFolder.value = folder
+            deleteOpen.value = true
+    }
+}
+const currentFolderMenu = computed(() => {
+    const folder = currentFolder.value
+    if (!folder) return []
+    const icons: Record<string, string> = {
+        openPage: 'i-heroicons-arrow-top-right-on-square', rename: 'i-heroicons-pencil', move: 'i-heroicons-arrows-right-left', delete: 'i-heroicons-trash',
+    }
+    const actions = folderActions(folder.capabilities).filter(a => a !== 'open' && a !== 'share')
+    const main = actions.filter(a => a !== 'delete').map(a => ({ label: t(`dashboardFolders.actions.${a}`), icon: icons[a], click: () => folderAction(folder, a) }))
+    return actions.includes('delete')
+        ? [main, [{ label: t('dashboardFolders.actions.delete'), icon: icons.delete, click: () => folderAction(folder, 'delete') }]]
+        : [main]
+})
+
+const onMovePick = (target: { folderId: string | null; name: string | null }) => {
+    const item = moveItem.value
+    if (!item) return
+    if (item.kind === 'dashboard') moveDashboardTo(item.id, target.folderId, target.name)
+    else moveFolderTo(item.id, target.folderId, target.name)
+}
+
+const finishMove = (kind: 'dashboard' | 'folder', folderName: string | null) => {
+    moveOpen.value = false
+    audienceOpen.value = false
+    pendingMove.value = null
+    toast.add({
+        title: folderName
+            ? t('dashboardFolders.move.moved', { folder: folderName })
+            : t(kind === 'dashboard' ? 'dashboardFolders.move.movedOut' : 'dashboardFolders.move.movedTop'),
+        color: 'green',
+    })
+    reloadFolders()
+}
+
+async function moveDashboardTo(dashboardId: string, folderId: string | null, name: string | null, confirmed = false) {
+    if (moving.value) return
+    moving.value = true
+    try {
+        // Ask first when the folder reaches people who do not have it yet.
+        if (folderId && !confirmed) {
+            const audience = await folderApi.audience(folderId, { artifactId: dashboardId })
+            if (audience.new_people_count > 0) {
+                pendingMove.value = { kind: 'dashboard', id: dashboardId, folderId, folderName: name ?? '',
+                    count: audience.new_people_count, groups: audience.groups, creatorData: audience.creator_data }
+                audienceOpen.value = true
+                return
+            }
+        }
+        await folderApi.moveDashboard(dashboardId, folderId, confirmed)
+        finishMove('dashboard', name)
+    } catch (error) {
+        if (folderErrorCode(error) === 'dashboard_folder.audience_confirm' && folderId) {
+            pendingMove.value = { kind: 'dashboard', id: dashboardId, folderId, folderName: name ?? '',
+                count: Number(folderErrorParams(error).count) || 0, groups: [], creatorData: true }
+            audienceOpen.value = true
+            return
+        }
+        toast.add({ title: t('dashboardFolders.move.failed'), description: getErrorMessage(error), color: 'red' })
+    } finally {
+        moving.value = false
+    }
+}
+
+async function moveFolderTo(folderId: string, parentId: string | null, name: string | null, confirmed = false) {
+    if (moving.value) return
+    moving.value = true
+    try {
+        if (parentId && !confirmed) {
+            // Who the folder newly reaches there: not those who have it now.
+            const moved = folders.value.find(f => f.id === folderId) ?? (currentFolder.value?.id === folderId ? currentFolder.value : null)
+            const audience = await folderApi.audience(parentId, { fromFolderId: folderId })
+            if (audience.new_people_count > 0 && !moved?.limited_access) {
+                pendingMove.value = { kind: 'folder', id: folderId, folderId: parentId, folderName: name ?? '',
+                    count: audience.new_people_count, groups: audience.groups, creatorData: false }
+                audienceOpen.value = true
+                return
+            }
+        }
+        await folderApi.moveFolder(folderId, parentId, confirmed)
+        finishMove('folder', name)
+    } catch (error) {
+        // A creator-run dashboard inside it would reach new people: the server asks.
+        if (folderErrorCode(error) === 'dashboard_folder.audience_confirm' && parentId) {
+            pendingMove.value = { kind: 'folder', id: folderId, folderId: parentId, folderName: name ?? '',
+                count: Number(folderErrorParams(error).count) || 0, groups: [], creatorData: true }
+            audienceOpen.value = true
+            return
+        }
+        toast.add({ title: t('dashboardFolders.move.failed'), description: getErrorMessage(error), color: 'red' })
+    } finally {
+        moving.value = false
+    }
+}
+
+const confirmPendingMove = () => {
+    const p = pendingMove.value
+    if (!p) return
+    if (p.kind === 'dashboard') moveDashboardTo(p.id, p.folderId, p.folderName, true)
+    else moveFolderTo(p.id, p.folderId, p.folderName, true)
+}
+
+// An access request's link: /dashboards?share_folder={id}&invite={user} opens the
+// folder's sharing with that person offered; the keys leave the URL at once.
+const openSharingFromLink = async () => {
+    const id = typeof route.query.share_folder === 'string' ? route.query.share_folder : ''
+    if (!id) return
+    const invite = typeof route.query.invite === 'string' ? route.query.invite : null
+    const { share_folder: _s, invite: _i, ...rest } = route.query
+    router.replace({ query: rest })
+    try {
+        shareFolder.value = await folderApi.get(id)
+        inviteUserId.value = invite
+        shareOpen.value = true
+    } catch (error) {
+        toast.add({ title: getErrorMessage(error), color: 'red' })
+    }
+}
+
 onMounted(async () => {
     await nextTick()
+    openSharingFromLink()
     // A URL the page did not write (an unknown or invalid value): rewritten
     // once, in place, so Back never returns to it. Its state is the same.
     if (!isNormalQuery(route.query)) go(state.value, 'replace')

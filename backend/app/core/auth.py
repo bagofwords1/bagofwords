@@ -553,16 +553,27 @@ class UserManager(BaseUserManager[User, str]):
                 continue
             from app.services.organization_settings_service import resolve_signup_role
             role = await resolve_signup_role(session, str(s.organization_id), policy)
-            invite = Membership(
-                email=email_norm,
-                organization_id=s.organization_id,
-                role=role,
-            )
-            session.add(invite)
-            # A custom role travels as a pending RBAC row (acceptance grants
-            # only built-ins from the name).
-            from app.core.permission_resolver import stage_invite_role
-            await stage_invite_role(session, str(s.organization_id), invite, role)
+            # The signup role decides the seat type (a custom role can make a
+            # Builder): keep the invite only if it fits the Builder/Regular caps.
+            from app.core.seats import SeatLimitError, seat_checkpoint
+            try:
+                async with seat_checkpoint(session, s.organization_id):
+                    invite = Membership(
+                        email=email_norm,
+                        organization_id=s.organization_id,
+                        role=role,
+                    )
+                    session.add(invite)
+                    # A custom role travels as a pending RBAC row (acceptance grants
+                    # only built-ins from the name).
+                    from app.core.permission_resolver import stage_invite_role
+                    await stage_invite_role(session, str(s.organization_id), invite, role)
+            except SeatLimitError as exc:
+                logging.getLogger(__name__).warning(
+                    "Domain signup: org %s has no %s seat left; skipping auto-invite for %s",
+                    s.organization_id, exc.limit_type, email,
+                )
+                continue
             created_for.add(str(s.organization_id))
         await session.flush()
         return created_for
@@ -1317,8 +1328,10 @@ async def auto_provision_user_for_org(
     # before creating anything, so a full org can't be grown via chat onboarding —
     # and so we never leave an orphan User with no membership.
     if not open_invite:
-        from app.core.seats import has_seat_for
-        if not await has_seat_for(db, organization_id):
+        from app.core.seats import has_seat_for, has_seat_for_role
+        from app.services.organization_settings_service import resolve_signup_role
+        signup_role = await resolve_signup_role(db, organization_id, policy)
+        if not await has_seat_for(db, organization_id) or not await has_seat_for_role(db, organization_id, signup_role):
             logging.getLogger(__name__).warning(
                 "Chat auto-provision: org %s is at its license seat limit; "
                 "refusing to provision %s", organization_id, email_norm

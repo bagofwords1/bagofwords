@@ -79,9 +79,9 @@ async def counts_as_owner(db, artifact: Artifact, user) -> bool:
 
 
 async def can_edit(db, artifact: Artifact, user) -> bool:
-    """The owner, whoever can view the dashboard's project, or a person or
-    group granted 'edit' (collab01) -- while still in the dashboard's
-    organization."""
+    """The owner, whoever can view the dashboard's project, a person or
+    group granted 'edit' (collab01), or whoever may edit in its folder
+    (dashfold01) -- while still in the dashboard's organization."""
     from app.core.permission_resolver import principal_belongs_to_org
 
     if user is None or not await principal_belongs_to_org(db, user, str(artifact.organization_id)):
@@ -101,6 +101,12 @@ async def can_edit(db, artifact: Artifact, user) -> bool:
     if is_owner(artifact, user):
         return True
     if await _edit_granted(db, artifact, user):
+        return True
+    # Its folder (dashfold01): edit or manage on the folder, or one above it
+    # that it inherits from, makes its editors.
+    from app.services.dashboard_folders import EDITOR_ROLES, artifact_role
+
+    if await artifact_role(db, artifact, user) in EDITOR_ROLES:
         return True
     if not artifact.project_id:
         return False
@@ -247,9 +253,17 @@ async def is_org_admin(db, artifact: Artifact, user) -> bool:
 
 
 async def check_visibility(db, artifact: Artifact, user) -> None:
-    """Raise unless the dashboard's visibility lets `user` in (owner and
-    project already handled by the caller); the organization's admin always."""
+    """Raise unless the dashboard's visibility -- or its folder -- lets
+    `user` in (owner and project already handled by the caller); the
+    organization's admin always."""
     if await is_org_admin(db, artifact, user):
+        return
+    # Its folder (dashfold01): any role on it opens the published dashboard,
+    # whatever its own visibility -- a shared folder shares what is in it.
+    # roles_for counts only live members.
+    from app.services.dashboard_folders import artifact_role
+
+    if await artifact_role(db, artifact, user) is not None:
         return
     visibility = artifact.visibility or "none"
     if visibility == "public":

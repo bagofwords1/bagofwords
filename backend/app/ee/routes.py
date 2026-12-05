@@ -83,9 +83,15 @@ class LicenseUsage(BaseModel):
     current_users: int = 0
     max_agents: int = -1
     current_agents: int = 0
+    # Seat types (see app.core.seats): builder + regular == current_users.
+    max_builder_users: int = -1
+    current_builder_users: int = 0
+    max_regular_users: int = -1
+    current_regular_users: int = 0
 
 
 @router.get("/license/usage", response_model=LicenseUsage)
+@requires_permission('manage_settings')
 async def get_license_usage(
     db: AsyncSession = Depends(get_async_db),
     current_user: User = Depends(current_user),
@@ -94,9 +100,10 @@ async def get_license_usage(
     """
     Current usage for the active organization against its license quotas.
 
-    Unlike /license, this is organization-scoped (requires auth + org context) so
-    the UI can render a "used / allowed" seat and agent readout. Members include
-    pending invites; agents are data sources.
+    Unlike /license, this is organization-scoped and admin-only (manage_settings,
+    like the license key routes): the License settings page renders a
+    "used / allowed" seat and agent readout from it. Members include pending
+    invites; agents are data sources.
     """
     users_result = await db.execute(
         select(func.count(Membership.id)).where(
@@ -109,9 +116,17 @@ async def get_license_usage(
             DataSource.organization_id == organization.id
         )
     )
+    from app.core.seats import org_seat_usage, current_seat_limits
+
+    seats = await org_seat_usage(db, organization.id)
+    limits = current_seat_limits()
     return LicenseUsage(
         max_users=get_max_users(),
         current_users=users_result.scalar() or 0,
+        max_builder_users=limits.builder,
+        current_builder_users=seats.builder,
+        max_regular_users=limits.regular,
+        current_regular_users=seats.regular,
         max_agents=get_max_agents(),
         current_agents=agents_result.scalar() or 0,
     )

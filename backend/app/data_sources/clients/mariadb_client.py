@@ -132,7 +132,7 @@ class MariadbClient(DataSourceClient):
         except IndexingCancelled:
             raise
         except Exception as e:
-            self.mark_discovery_incomplete("mariadb catalog")
+            self.mark_discovery_incomplete("mariadb catalog", e)
             print(f"Error retrieving tables: {e}")
             return []
 

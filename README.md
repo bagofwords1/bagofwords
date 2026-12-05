@@ -9,8 +9,8 @@ Each agent gets its own data, tools, credentials, instructions, permissions. Sta
 
 Set evals and use self-improving loops to make agents more reliable over time.
 
-[![Website](https://img.shields.io/badge/Website-bagofwords.com-blue)](https://bagofwords.com)
-[![Docs](https://img.shields.io/badge/Docs-Documentation-blue)](https://docs.bagofwords.com)
+[![Website](https://img.shields.io/badge/Website-bow.ai-blue)](https://bow.ai)
+[![Docs](https://img.shields.io/badge/Docs-Documentation-blue)](https://docs.bow.ai)
 [![Docker](https://img.shields.io/badge/Docker-Hub-2496ED?logo=docker&logoColor=white)](https://hub.docker.com/r/bagofwords/bagofwords)
 [![e2e tests](https://github.com/bagofwords1/bagofwords/actions/workflows/e2e-tests.yml/badge.svg)](https://github.com/bagofwords1/bagofwords/actions/workflows/e2e-tests.yml)
 </div>
@@ -26,9 +26,9 @@ Set evals and use self-improving loops to make agents more reliable over time.
 - **Evals and self-improvement:** Set evals for expected behavior. When they fail, agents can draft instruction fixes and re-run the evals; passing changes can wait for approval or be promoted automatically.
 - **Governance:** Control access with RBAC, approvals, audit logs, service accounts, SSO, model policies, and row-level security support.
 
-[Deploy anywhere](https://docs.bagofwords.com/install)
+[Deploy anywhere](https://docs.bow.ai/install)
 
-[![BOW executive dashboard](./media/readme/final/business-dashboard.png)](https://bagofwords.com/demos/hero4.mp4)
+[![BOW executive dashboard](./media/readme/final/business-dashboard.png)](https://bow.ai/demos/hero4.mp4)
 
 ---
 
@@ -47,7 +47,7 @@ docker run -p 3000:3000 \
   bagofwords/bagofwords
 ```
 
-Docker Compose and Kubernetes deployments are also available and recommended for servers. See the [installation docs](https://docs.bagofwords.com/install).
+Docker Compose and Kubernetes deployments are also available and recommended for servers. See the [installation docs](https://docs.bow.ai/install).
 
 ## From Analysis Context to Action
 
@@ -111,7 +111,7 @@ Query acceleration with caching lets agents query a warehouse or database at spe
   <img src="./media/readme/final/query-latency-onprem.png" alt="Query latency on PostgreSQL, SQL Server, and Oracle, live versus the cached copy" width="100%" />
 </div>
 
-A refresh is a full run of your SQL, so a copy refreshed more often than it is queried costs more than it saves — the break-even is about 1.8 agent questions per refresh on BigQuery and 1.0 on Snowflake. One copy is shared by every agent that activates it, and row-level security can filter it per person against their profile attributes, groups, or roles. See the [caching documentation](https://docs.bagofwords.com/bow-fast/overview).
+A refresh is a full run of your SQL, so a copy refreshed more often than it is queried costs more than it saves — the break-even is about 1.8 agent questions per refresh on BigQuery and 1.0 on Snowflake. One copy is shared by every agent that activates it, and row-level security can filter it per person against their profile attributes, groups, or roles. See the [caching documentation](https://docs.bow.ai/bow-fast/overview).
 
 ## Architecture
 

@@ -802,6 +802,42 @@ class NotificationService:
         )
         return True
 
+    async def send_dashboard_schema_change(
+        self,
+        recipient_emails: List[str],
+        *,
+        agent_name: str,
+        dashboards: list,
+        base_url: str,
+        organization_id: Optional[str] = None,
+        locale: Optional[str] = None,
+    ) -> bool:
+        """Email one recipient group the published dashboards a schema change
+        affects (as they may see them). Best-effort, never raises; True only
+        when the mail went out."""
+        if not recipient_emails or not dashboards:
+            return False
+        from app.services.email_renderer import render_dashboard_schema_email
+
+        subject, html = render_dashboard_schema_email(
+            _valid_locale(locale), agent_name=agent_name, dashboards=dashboards, base_url=base_url)
+        try:
+            from app.dependencies import async_session_maker
+            async with async_session_maker() as send_db:
+                outcome = await self._resolved_send(
+                    recipient_emails, subject, html, subtype="html",
+                    db=send_db, organization_id=organization_id, purpose="system",
+                    retries=1, timeout=20,
+                )
+        except Exception as e:
+            logger.error("Failed to send dashboard schema email: %s", e)
+            return False
+        if not outcome.ok:
+            logger.warning("Dashboard schema email not sent (%s): %s", outcome.source, outcome.error)
+            return False
+        logger.info("Dashboard schema email sent to %s via %s", recipient_emails, outcome.source)
+        return True
+
     async def send_scheduled_prompt_results(
         self,
         report_id: str,

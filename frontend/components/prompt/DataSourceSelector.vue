@@ -603,8 +603,19 @@ const checkedFolders = computed(() => props.expandFolderSelection
     ? pickerFolders.value.filter(f => eligibleFolderMembers.value.get(f.id)!.every(id => internalSelectedDataSources.value.some(ds => ds.id === id))).map(f => f.id)
     : props.folderIds)
 function pickFolder(id: string) {
-    if (props.expandFolderSelection) selectFolderMembers(eligibleFolderMembers.value.get(id) || [])
-    else chooseFolder(id)
+    if (!props.expandFolderSelection) return chooseFolder(id)
+    const ids = eligibleFolderMembers.value.get(id) || []
+    // A fully checked folder toggles off, like a folder in the scope picker.
+    if (checkedFolders.value.includes(id)) {
+        dropAgents(ids)
+        persistSelectionIfReport()
+    } else selectFolderMembers(ids)
+}
+// Un-pick the given agents (a folder's branch) from the pinned selection.
+function dropAgents(ids: string[]) {
+    if (!internalSelectedDataSources.value.some(ds => ids.includes(ds.id))) return
+    internalSelectedDataSources.value = internalSelectedDataSources.value.filter(ds => !ids.includes(ds.id))
+    handleSelectionChange()
 }
 const scopeFolders = computed(() => pickerFolders.value.filter(f => f.path.toLowerCase().includes(agentQuery.value.toLowerCase())))
 watch(availableFolders, items => emit('update:availableFolders', items), {immediate:true})
@@ -625,7 +636,11 @@ function selectFolderMembers(ids: string[]) {
 }
 function chooseFolder(id: string) {
     if (!props.allowFolderScope || !availableFolders.value.some(f => f.id === id)) return
-    const ids = props.folderIds.includes(id) ? props.folderIds.filter(f => f !== id) : [...props.folderIds, id]
+    const removing = props.folderIds.includes(id)
+    const ids = removing ? props.folderIds.filter(f => f !== id) : [...props.folderIds, id]
+    // Taking a folder out of scope takes its agents (whole branch) with it, so
+    // an agent pinned from inside it doesn't stay behind as a stray pin.
+    if (removing) dropAgents(eligibleFolderMembers.value.get(id) || [])
     emit('update:folderIds', ids)
     persistSelectionIfReport(ids)
 }

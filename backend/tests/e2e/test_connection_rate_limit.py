@@ -573,11 +573,13 @@ def test_an_entity_run_whose_code_fails_is_not_answered_as_a_missing_entity(
 
 
 @pytest.mark.e2e
-def test_an_entity_run_refusal_survives_a_failed_save_of_the_refresh_time(
+def test_an_entity_run_refusal_writes_nothing_even_with_the_database_down(
     api, create_user, login_user, whoami, tmp_path, monkeypatch, caplog,
 ):
-    """After a refused run the service records the refresh time; when that
-    save fails too, the caller still gets the refusal, not the save error."""
+    """A refused run stores nothing - not even a refresh time, which made
+    the old rows look freshly refreshed (app/services/entity_live.py) - so
+    with the app database refusing every commit the caller still gets the
+    refusal itself, and no save is attempted or lost."""
     from sqlalchemy.exc import OperationalError
     from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -586,6 +588,7 @@ def test_an_entity_run_refusal_survives_a_failed_save_of_the_refresh_time(
     ds_id, _ = _run(_seed_sqlite_agent(org_id, user_id, db_path))
     code = _code_running('"DELETE FROM orders"')
     eid = _entity(api, token, org_id, ds_id, code=code)
+    before = api.get(f"/api/entities/{eid}", headers=_headers(token, org_id)).json()["last_refreshed_at"]
 
     async def database_down(self):
         raise OperationalError("COMMIT", {}, Exception("database is locked"))
@@ -599,12 +602,12 @@ def test_an_entity_run_refusal_survives_a_failed_save_of_the_refresh_time(
     reason = _refusal_text("entity_run", resp, 403)
     assert reason and "database is locked" not in reason, resp.text
     assert _order_count(db_path) == 3
-    # The lost save is logged, without the save error's text.
     lost = [r.getMessage() for r in caplog.records
             if r.name == "app.services.entity_service" and "not saved" in r.getMessage()]
-    assert len(lost) == 1, caplog.text
-    assert eid in lost[0] and "OperationalError" in lost[0], lost
-    assert "database is locked" not in lost[0], lost
+    assert lost == [], lost
+    monkeypatch.undo()
+    after = api.get(f"/api/entities/{eid}", headers=_headers(token, org_id)).json()["last_refreshed_at"]
+    assert after == before, "a refused run leaves the refresh time as it was"
 
 
 def _watch_app_logs(monkeypatch):

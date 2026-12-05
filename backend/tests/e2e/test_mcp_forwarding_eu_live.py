@@ -1,10 +1,10 @@
-"""Live verification against a real *external* BOW instance (eu.bagofwords.com).
+"""Live verification against a real *external* BOW instance (eu.bow.ai).
 
 Proves the routing fix end-to-end: a local BOW agent (real Haiku) calls the
 `create_report` MCP tool on an eu connection. `create_report` is also a BOW
 built-in name — before the fix it was intercepted in-process and a report was
 created LOCALLY; after the fix the call goes over HTTPS to eu, so the report
-lands on eu (its URL host is eu.bagofwords.com) and nothing is created locally.
+lands on eu (its URL host is eu.bow.ai) and nothing is created locally.
 
 Requires ANTHROPIC_API_KEY_TEST and EU_MCP_TOKEN (a bow_ key for eu). Creates a
 single clearly-labelled report on the eu workspace.
@@ -20,12 +20,12 @@ import uuid
 import httpx
 import pytest
 
-EU_URL = "https://eu.bagofwords.com/api/mcp"
+EU_URL = "https://eu.bow.ai/api/mcp"
 
 
 def _eu_up(token: str) -> bool:
     try:
-        httpx.get("https://eu.bagofwords.com/api/mcp", timeout=5)
+        httpx.get("https://eu.bow.ai/api/mcp", timeout=5)
         return True
     except Exception:
         return False
@@ -54,7 +54,7 @@ def test_haiku_agent_routes_builtin_named_tool_to_eu(
     if not os.getenv("ANTHROPIC_API_KEY_TEST"):
         pytest.skip("ANTHROPIC_API_KEY_TEST not set")
     if not token_env or not _eu_up(token_env):
-        pytest.skip("EU_MCP_TOKEN not set or eu.bagofwords.com unreachable")
+        pytest.skip("EU_MCP_TOKEN not set or eu.bow.ai unreachable")
 
     user = create_user()
     tok = login_user(user["email"], user["password"])
@@ -121,8 +121,8 @@ def test_haiku_agent_routes_builtin_named_tool_to_eu(
 
     # Decisive: the created report's URL points at eu, proving the call was routed
     # over HTTPS to eu rather than intercepted by the local in-process builtin.
-    assert "eu.bagofwords.com" in blob, (
-        "expected the create_report call to be routed to eu (eu.bagofwords.com URL "
+    assert "eu.bow.ai" in blob, (
+        "expected the create_report call to be routed to eu (eu.bow.ai URL "
         "in the tool result); if absent, the call was intercepted locally"
     )
     # And it must NOT have been created on the local instance.

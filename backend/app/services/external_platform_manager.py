@@ -773,7 +773,37 @@ class ExternalPlatformManager:
                 "thread_ts": thread_ts,
             }
 
-        if platform_type in ("teams", "google_chat") and channel_type == "personal":
+        # A reply to a broadcast message (Slack thread on the DM we sent, or an
+        # email whose In-Reply-To/References root is the broadcast's
+        # Message-ID): continue that recipient's broadcast conversation, or
+        # start one with the delivery attached (docs/design/broadcasts-plan.md
+        # §3b). Only the recipient themself is matched; anyone else falls
+        # through to the normal flow.
+        broadcast_delivery = None
+        if thread_ts and platform_type in ("slack", "email"):
+            try:
+                from app.services.broadcast_service import broadcast_service
+                broadcast_delivery = await broadcast_service.match_reply(db, organization.id, platform_type, thread_ts)
+                if broadcast_delivery is not None and broadcast_delivery.user_id != str(user.id):
+                    broadcast_delivery = None
+                if broadcast_delivery is not None:
+                    prior = await broadcast_service.reports_for_delivery(db, broadcast_delivery.id, user.id)
+                    if prior:
+                        from app.models.report import Report as _Report
+                        report = await db.get(_Report, prior[0])
+                    if not report:
+                        report, _ = await self._get_or_create_conversation_report(
+                            db, organization, user, user_mapping, channel_type, force_new=True,
+                            platform_id=instance_id, routing_channel_id=routing_channel_id,
+                        )
+                        await broadcast_service.attach_to_report(db, broadcast_delivery, report.id, str(user.id), platform_type)
+            except Exception as e:  # noqa: BLE001
+                print(f"Broadcast reply matching failed: {e}")
+                broadcast_delivery = None
+
+        if report is not None:
+            pass
+        elif platform_type in ("teams", "google_chat") and channel_type == "personal":
             # Teams 1:1 chats have no threading, and Google Chat DMs thread
             # per-message (each new plain message starts its own thread, so
             # thread-keyed continuation would mint a report per message).

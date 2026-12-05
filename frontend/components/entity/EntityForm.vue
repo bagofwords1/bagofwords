@@ -95,11 +95,45 @@
         </template>
       </USelectMenu>
     </div>
+
+    <!-- Live data: the query runs whenever its rows are read (agent,
+         dashboards, its page) instead of serving the stored result. -->
+    <div
+      v-if="showLive"
+      :class="compact ? 'lg:col-span-full' : ''"
+      class="flex flex-wrap items-center gap-x-3 gap-y-1"
+      data-testid="entity-form-live"
+    >
+      <UToggle
+        :model-value="!!localForm.auto_refresh_enabled"
+        size="sm"
+        :aria-label="$t('entityForm.live')"
+        data-testid="entity-form-live-toggle"
+        @update:model-value="setLive"
+      />
+      <span class="text-xs font-medium text-ink-2">{{ $t('entityForm.live') }}</span>
+      <span class="text-2xs text-ink-muted basis-full sm:basis-auto sm:flex-1 min-w-0">{{ $t('entityForm.liveHelp') }}</span>
+      <div v-if="localForm.auto_refresh_enabled" class="flex items-center gap-2">
+        <label class="text-2xs text-ink-muted" for="entity-form-live-reuse">{{ $t('entityForm.liveReuse') }}</label>
+        <USelectMenu
+          id="entity-form-live-reuse"
+          :model-value="maxAgeKey"
+          :options="maxAgeOptions"
+          option-attribute="label"
+          value-attribute="value"
+          size="xs"
+          class="w-56 text-xs"
+          data-testid="entity-form-live-reuse"
+          @update:model-value="setMaxAge"
+        />
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch, onMounted } from 'vue'
+import { useI18n } from 'vue-i18n'
 import DataSourceIcon from '~/components/DataSourceIcon.vue'
 import { useMyFetch } from '~/composables/useMyFetch'
 
@@ -119,16 +153,25 @@ interface EntityFormData {
   data_source_ids?: string[]
   global_status?: string | null
   entity_id?: string  // For checking if editing suggested entity
+  // Live data (backend app/services/entity_live.py): run on every read,
+  // reusing a result up to the max age (interval + unit; none = every time).
+  auto_refresh_enabled?: boolean
+  auto_refresh_interval?: number | null
+  auto_refresh_interval_unit?: string | null
 }
 
 const props = withDefaults(defineProps<{
   modelValue: EntityFormData
   showStatus?: boolean
   compact?: boolean
+  showLive?: boolean
 }>(), {
   showStatus: true,
   compact: false,
+  showLive: true,
 })
+
+const { t } = useI18n()
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: EntityFormData): void
@@ -201,6 +244,41 @@ const getStatusClass = (status: string) => {
     archived: 'bg-gray-100 text-gray-800'
   }
   return statusClasses[status as keyof typeof statusClasses] || 'bg-gray-100 text-gray-800'
+}
+
+// ── Live data ──────────────────────────────────────────────────────────────
+// The max age is offered as a few presets; a stored value outside them is
+// still shown (as its own option) and kept unless the user picks another.
+const MAX_AGE_PRESETS: Array<{ key: string; interval: number | null; unit: string | null; label: string }> = [
+  { key: 'always', interval: null, unit: null, label: 'entityForm.liveReuseAlways' },
+  { key: '5:minutes', interval: 5, unit: 'minutes', label: 'entityForm.liveReuse5m' },
+  { key: '1:hours', interval: 1, unit: 'hours', label: 'entityForm.liveReuse1h' },
+  { key: '1:days', interval: 1, unit: 'days', label: 'entityForm.liveReuse1d' },
+]
+const maxAgeKey = computed(() => {
+  const f = localForm.value
+  return f.auto_refresh_interval && f.auto_refresh_interval_unit
+    ? `${f.auto_refresh_interval}:${f.auto_refresh_interval_unit}` : 'always'
+})
+const maxAgeOptions = computed(() => {
+  const opts = MAX_AGE_PRESETS.map(p => ({ value: p.key, label: t(p.label) }))
+  if (!opts.some(o => o.value === maxAgeKey.value)) {
+    const [n, unit] = maxAgeKey.value.split(':')
+    opts.push({ value: maxAgeKey.value, label: t('entityForm.liveReuseCustom', { n, unit }) })
+  }
+  return opts
+})
+function setLive(on: boolean) {
+  emit('update:modelValue', { ...props.modelValue, auto_refresh_enabled: on })
+}
+function setMaxAge(key: string) {
+  const preset = MAX_AGE_PRESETS.find(p => p.key === key)
+  if (!preset) return
+  emit('update:modelValue', {
+    ...props.modelValue,
+    auto_refresh_interval: preset.interval,
+    auto_refresh_interval_unit: preset.unit,
+  })
 }
 
 const toggleDataSource = (dataSourceId: string) => {

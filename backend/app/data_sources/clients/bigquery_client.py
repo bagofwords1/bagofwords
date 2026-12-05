@@ -275,7 +275,7 @@ class BigqueryClient(DataSourceClient):
         except IndexingCancelled:
             raise
         except Exception as e:
-            self.mark_discovery_incomplete("bigquery catalog")
+            self.mark_discovery_incomplete("bigquery catalog", e)
             print(f"Error retrieving tables: {e}")
             return []
 

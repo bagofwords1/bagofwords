@@ -45,14 +45,14 @@ const validation = { statusCode: 422, data: { detail: [
   { loc: ['body', 'title'], msg: 'Field required', type: 'missing', input: 'typed title' },
 ] } }
 
-async function save({ create, saveFailure = null, runFailure = null, runThrows = null }) {
+async function save({ create, saveFailure = null, runFailure = null, runThrows = null, live = {} }) {
   const calls = []
   const toasts = []
   const emitted = []
   const scope = {
     saving: ref(false), errorMsg: ref(''), open: ref(true),
     isCreate: ref(create), canCreateEntities: ref(true),
-    form: ref({ type: 'model', title: 'Orders', description: null, status: 'published', data_source_ids: ['ds-1'] }),
+    form: ref({ type: 'model', title: 'Orders', description: null, status: 'published', data_source_ids: ['ds-1'], ...live }),
     code: ref('def generate_df(ds_clients, excel_files, params): ...'), savedCode: ref(''),
     paramSpecs: ref([]), cleanParamSpecs: () => [], selectedIds: ref(['ds-1']),
     props: { entityId: create ? null : 'e-1' },
@@ -60,14 +60,14 @@ async function save({ create, saveFailure = null, runFailure = null, runThrows =
     // A failed request comes back as { error }; a call that cannot be made
     // at all (runThrows) rejects.
     useMyFetch: async (url, opts) => {
-      calls.push([url, opts.method])
+      calls.push([url, opts.method, opts.body])
       if (runThrows && url.endsWith('/run')) throw runThrows
       const failure = url.endsWith('/run') ? runFailure : saveFailure
       return { data: ref(failure ? null : { id: 'e-1', status: 'published', global_status: 'approved' }), error: ref(failure) }
     },
   }
   assert.ok(fns.has('onSave'), 'the editor saves with onSave')
-  const helpers = ['warnIfRunFailed', 'runAfterSave'].filter((name) => fns.has(name)).map((name) => fns.get(name))
+  const helpers = ['warnIfRunFailed', 'runAfterSave', 'liveFields'].filter((name) => fns.has(name)).map((name) => fns.get(name))
   const onSave = new Function(...Object.keys(scope), `${js([...helpers, fns.get('onSave')])}\nreturn onSave`)(...Object.values(scope))
   await onSave()
   return { calls, toasts, emitted, errorMsg: scope.errorMsg.value, open: scope.open.value }
@@ -118,6 +118,23 @@ for (const create of [true, false]) {
   assert.equal(r.toasts[0].description, 'title: Field required')
 }
 console.log('PASS: Save stays successful and warns with the reason when its run fails')
+
+// The live setting goes out with the save: a max age only as a pair, and
+// turning it off clears it.
+for (const create of [true, false]) {
+  const kind = create ? 'a new query' : 'an edited query'
+  const bodyOf = async (live) => (await save({ create, live })).calls.find(([url]) => !url.endsWith('/run'))[2]
+  let body = await bodyOf({ auto_refresh_enabled: true, auto_refresh_interval: 5, auto_refresh_interval_unit: 'minutes' })
+  assert.equal(body.auto_refresh_enabled, true, `${kind}: Live is saved`)
+  assert.equal(body.auto_refresh_interval, 5)
+  assert.equal(body.auto_refresh_interval_unit, 'minutes')
+  body = await bodyOf({ auto_refresh_enabled: true, auto_refresh_interval: 5 })
+  assert.equal(body.auto_refresh_interval, null, `${kind}: a max age without a unit is not sent`)
+  assert.equal(body.auto_refresh_interval_unit, null)
+  body = await bodyOf({})
+  assert.equal(body.auto_refresh_enabled, false, `${kind}: Live off is saved as off`)
+}
+console.log('PASS: Save sends the live setting')
 
 async function preview(failure) {
   const scope = {

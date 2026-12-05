@@ -113,6 +113,12 @@ class DraftDashboardSchema(BaseModel):
     drafts: list["DashboardDraftSchema"] = []
 
 
+class DashboardSharingFolder(BaseModel):
+    id: str
+    name: str
+    people_count: int
+
+
 class DashboardSharingSchema(BaseModel):
     # str, not Visibility: reports the stored value even if it is not one
     # the API writes, rather than failing the owner's read.
@@ -125,6 +131,8 @@ class DashboardSharingSchema(BaseModel):
     editor_group_ids: list[str] = []
     owner_id: str | None = None
     project_id: str | None = None
+    # Its folder (dashfold01), for whoever holds a role on it.
+    folder: DashboardSharingFolder | None = None
 
 
 class DashboardSharingUpdate(BaseModel):
@@ -149,6 +157,9 @@ class DashboardSettingsSchema(BaseModel):
     chat_model_id: str | None = None
     cron_schedule: str | None = None
     refresh_on_view: bool = True
+    # A scheduled per-reader dashboard prepares the charts of people who
+    # opened it within this many days (dashboard_prerun).
+    prerun_visited_within_days: int = 14
     notification_subscribers: list[dict] | None = None
     slug: str | None = None  # the name in its link (phase 8)
     notes: str | None = None  # the dashboard's README (collab01)
@@ -169,6 +180,7 @@ class DashboardSettingsUpdate(BaseModel):
     # subscribers); refresh_on_view is separate and stays.
     cron_schedule: str | None = None
     refresh_on_view: bool | None = None
+    prerun_visited_within_days: int | None = Field(default=None, ge=1, le=90)
     notification_subscribers: list[NotificationSubscriber] | None = None
     # The name in its link (phase 8); "" removes it.
     slug: str | None = Field(default=None, max_length=255)
@@ -258,8 +270,8 @@ class DashboardListOwner(BaseModel):
 
 class DashboardListAccess(BaseModel):
     """Why a reader has a dashboard of their Shared tab: `reasons` in the
-    order direct, group, project, org; `primary` is the first; `via_name`
-    names the group (for `group`) or the project (for `project`)."""
+    order direct, group, folder, project, org; `primary` is the first;
+    `via_name` names the group, the folder or the project."""
     reasons: list[str] = []
     primary: str | None = None
     via_name: str | None = None
@@ -272,6 +284,11 @@ class DashboardListAgent(BaseModel):
     name: str | None = None
     type: str | None = None
     icon_token: str | None = None
+
+
+class DashboardListFolder(BaseModel):
+    id: str
+    name: str
 
 
 class DashboardListItem(BaseModel):
@@ -314,6 +331,8 @@ class DashboardListItem(BaseModel):
     # Its agents the reader can view: the live release's if published, else
     # its conversation's.
     agents: list[DashboardListAgent] = []
+    # Its folder (dashfold01), named only to whoever holds a role on it.
+    folder: DashboardListFolder | None = None
 
 
 class DashboardListMeta(BaseModel):
@@ -340,6 +359,7 @@ class DashboardAccessCounts(BaseModel):
     all: int
     direct: int
     group: int
+    folder: int = 0
     project: int
     org: int
     edit: int

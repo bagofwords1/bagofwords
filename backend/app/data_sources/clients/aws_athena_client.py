@@ -843,7 +843,7 @@ class AwsAthenaClient(DataSourceClient):
             return []
         except Exception as e:
             self.mark_discovery_incomplete(
-                "Glue database listing failed" if self._multi else "aws_athena catalog"
+                "Glue database listing failed" if self._multi else "aws_athena catalog", e
             )
             logger.error(f"Error retrieving tables: {e}")
             return []

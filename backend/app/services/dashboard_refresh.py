@@ -34,7 +34,7 @@ import logging
 from datetime import datetime
 
 from apscheduler.jobstores.base import JobLookupError
-from sqlalchemy import delete, select, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import lazyload
 
 from app.core.scheduler import claim_scheduled_run, scheduler
@@ -296,6 +296,9 @@ async def _run_and_write(db, artifact_id: str, release: ArtifactRelease, run_use
     # extends the conversation's (bow_source_access.protect_release); in this
     # transaction, so a failure leaves it as it was.
     release.refreshing = True
+    # A reader's own result written while this ran is newer than its rows
+    # (a slow source: minutes), so it must not be marked stale by them.
+    started = datetime.utcnow()
     outcome = await run_release_copies(db, release, run_user, organization, after_step=keep)
     if outcome is _ABANDONED:
         return _result("skipped", reason="stopped")
@@ -319,9 +322,15 @@ async def _run_and_write(db, artifact_id: str, release: ArtifactRelease, run_use
         step.status = "success"
     step_ids = [str(step.id) for step, _, _ in results]
     if step_ids:
-        # The shared rows changed: readers' own results on them are stale,
-        # as main's rerun_step drops them on a conversation refresh.
-        await db.execute(delete(StepUserResult).where(StepUserResult.step_id.in_(step_ids)))
+        # The shared rows changed: readers' own results on them are stale.
+        # Kept, marked stale: a reader whose snapshot is withheld sees their
+        # old values while their own run is on its way (per-tile loading);
+        # a stale result is never served as fresh (resolve_release_step).
+        await db.execute(update(StepUserResult).where(StepUserResult.step_id.in_(step_ids),
+                                                      StepUserResult.stale_at.is_(None),
+                                                      or_(StepUserResult.last_run_at.is_(None),
+                                                          StepUserResult.last_run_at < started))
+                         .values(stale_at=datetime.utcnow()))
     now = datetime.utcnow()
     live.last_run_at, live.last_run_status, live.last_run_error = now, "success", None
     # The stored rows are this runner's now (collab01): only they read them
@@ -463,13 +472,58 @@ async def scheduled_refresh(artifact_id: str) -> None:
         if not artifact.published_release_id:
             await _refresh_draft(db, artifact, owner, organization, title, subscribers)
             return
+        tell_subscribers = True
+        if await _prepares_readers(db, artifact):
+            # Each reader signs in to the source: the owner's rows are shown
+            # to no reader. Prepare each recent reader's own charts instead,
+            # and refresh the owner's rows only when they opened it lately.
+            from app.services import dashboard_prerun
+            from app.services.dashboard_access import published_release
+
+            release = await published_release(db, artifact)
+            prepared = await dashboard_prerun.start(db, artifact, release, organization)
+            # The pre-run tells the subscribers when its charts end (settle).
+            tell_subscribers = prepared["run_id"] is None
+            if not any(str(h.id) == owner_id for h in prepared["holders"]):
+                return
+            owner, organization = await db.get(User, owner_id), await db.get(Organization, organization_id)
+            artifact = await db.get(Artifact, str(artifact_id))
         result = await refresh(db, artifact, owner, organization, trigger="schedule", thumbnail=True)
         # A failed run rolled the session back: load them again.
         owner, organization = await db.get(User, owner_id), await db.get(Organization, organization_id)
-        if result["status"] == "success" and subscribers:
+        if result["status"] == "success" and subscribers and tell_subscribers:
             await _tell_subscribers(db, str(artifact_id), title, subscribers, organization)
         elif result["status"] == "failed":
             await _tell_failure(db, str(artifact_id), title, owner, organization, subscribers, result["error"])
+
+
+async def tell_prerun_subscribers(db, artifact_id: str) -> None:
+    """A scheduled pre-run's charts ended, some refreshed: its subscribers
+    hear of it as of any scheduled run."""
+    from app.models.organization import Organization
+
+    artifact = await db.get(Artifact, str(artifact_id))
+    if artifact is None or artifact.deleted_at is not None or not artifact.notification_subscribers:
+        return
+    organization = await db.get(Organization, str(artifact.organization_id))
+    if organization is None:
+        return
+    await _tell_subscribers(db, str(artifact_id), await _schedule_title(db, artifact),
+                            artifact.notification_subscribers, organization)
+
+
+async def _prepares_readers(db, artifact: Artifact) -> bool:
+    """A scheduled fire prepares each reader's charts (dashboard_prerun)
+    rather than refreshing the shared rows: no reader sees those rows, and
+    the organization allows runs with readers' saved sign-ins."""
+    from app.services import dashboard_prerun
+    from app.services.dashboard_access import published_release
+
+    if not await dashboard_prerun.enabled(db, str(artifact.organization_id)):
+        return False
+    release = await published_release(db, artifact)
+    return release is not None and artifact.mode != "slides" and await dashboard_prerun.per_reader(
+        db, artifact, release)
 
 
 async def _refresh_draft(db, artifact: Artifact, owner: User, organization, title: str, subscribers) -> None:

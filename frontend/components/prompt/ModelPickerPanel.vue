@@ -70,7 +70,7 @@
     </div>
 
     <!-- Effort for the selected model: a Faster ↔ Smarter slider -->
-    <div class="border-t border-gray-100 dark:border-gray-800 px-3 pt-2.5 pb-3" data-testid="effort-bar">
+    <div v-if="showEffort" class="border-t border-gray-100 dark:border-gray-800 px-3 pt-2.5 pb-3" data-testid="effort-bar">
       <div class="flex items-baseline justify-between gap-2">
         <span class="flex items-baseline gap-1.5 min-w-0">
           <span class="text-gray-500 dark:text-gray-400">{{ $t('prompt.effort.title') }}</span>
@@ -131,7 +131,9 @@ const props = withDefaults(defineProps<{
   showDefault?: boolean
   defaultLabel?: string
   defaultHint?: string
-}>(), { showAuto: false, showDefault: false, defaultLabel: '', defaultHint: '' })
+  // Off where the consumer has no reasoning level to set (broadcasts).
+  showEffort?: boolean
+}>(), { showAuto: false, showDefault: false, defaultLabel: '', defaultHint: '', showEffort: true })
 
 const emit = defineEmits<{
   (e: 'update:modelValue', v: string | null): void

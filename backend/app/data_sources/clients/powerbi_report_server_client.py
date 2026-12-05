@@ -959,7 +959,7 @@ class PowerBIReportServerClient(DataSourceClient):
             except IndexingCancelled:
                 raise
             except Exception as e:
-                self.mark_discovery_incomplete("powerbi_report_server catalog")
+                self.mark_discovery_incomplete("powerbi_report_server catalog", e)
                 logger.warning(f"list_powerbi_reports failed: {e}")
                 pbi_reports = []
             try:
@@ -967,7 +967,7 @@ class PowerBIReportServerClient(DataSourceClient):
             except IndexingCancelled:
                 raise
             except Exception as e:
-                self.mark_discovery_incomplete("powerbi_report_server catalog")
+                self.mark_discovery_incomplete("powerbi_report_server catalog", e)
                 logger.warning(f"list_paginated_reports failed: {e}")
                 rdl_reports = []
             try:
@@ -975,7 +975,7 @@ class PowerBIReportServerClient(DataSourceClient):
             except IndexingCancelled:
                 raise
             except Exception as e:
-                self.mark_discovery_incomplete("powerbi_report_server catalog")
+                self.mark_discovery_incomplete("powerbi_report_server catalog", e)
                 logger.warning(f"list_shared_datasets failed: {e}")
                 shared_datasets = []
             try:
@@ -983,7 +983,7 @@ class PowerBIReportServerClient(DataSourceClient):
             except IndexingCancelled:
                 raise
             except Exception as e:
-                self.mark_discovery_incomplete("powerbi_report_server catalog")
+                self.mark_discovery_incomplete("powerbi_report_server catalog", e)
                 logger.warning(f"list_kpis failed: {e}")
                 kpis = []
             try:
@@ -991,7 +991,7 @@ class PowerBIReportServerClient(DataSourceClient):
             except IndexingCancelled:
                 raise
             except Exception as e:
-                self.mark_discovery_incomplete("powerbi_report_server catalog")
+                self.mark_discovery_incomplete("powerbi_report_server catalog", e)
                 logger.warning(f"list_shared_data_sources failed: {e}")
                 shared_ds_sources = []
 
@@ -1047,7 +1047,7 @@ class PowerBIReportServerClient(DataSourceClient):
                         except IndexingCancelled:
                             raise
                         except Exception as e:
-                            self.mark_discovery_incomplete("powerbi_report_server catalog")
+                            self.mark_discovery_incomplete("powerbi_report_server catalog", e)
                             logger.debug(f"pbix schema extract failed for {r['Id']}: {e}")
                         reporter.item(r.get("Name") or r["Id"])
 
@@ -1192,7 +1192,7 @@ class PowerBIReportServerClient(DataSourceClient):
                     except IndexingCancelled:
                         raise
                     except Exception as e:
-                        self.mark_discovery_incomplete("powerbi_report_server catalog")
+                        self.mark_discovery_incomplete("powerbi_report_server catalog", e)
                         logger.warning(f"RDL {rname} parse failed: {e}")
                         tables.append(Table(
                             name=f"rdl:{rname}",
@@ -1293,7 +1293,7 @@ class PowerBIReportServerClient(DataSourceClient):
                     except IndexingCancelled:
                         raise
                     except Exception as e:
-                        self.mark_discovery_incomplete("powerbi_report_server catalog")
+                        self.mark_discovery_incomplete("powerbi_report_server catalog", e)
                         logger.debug(f"dataset {d['Id']} schema failed: {e}")
                     reporter.item(d.get("Name") or d["Id"])
                 for fut in as_completed(content_futs):
@@ -1345,7 +1345,7 @@ class PowerBIReportServerClient(DataSourceClient):
                     except IndexingCancelled:
                         raise
                     except Exception as e:
-                        self.mark_discovery_incomplete("powerbi_report_server catalog")
+                        self.mark_discovery_incomplete("powerbi_report_server catalog", e)
                         logger.debug(f"dataset {did} RSD parse failed: {e}")
 
                 metadata_json = {

@@ -486,8 +486,8 @@ class DuckDBClient(ProtectedDuckDB, DataSourceClient):
                             cols.append(TableColumn(name=str(c), dtype="unknown"))
                     except IndexingCancelled:
                         raise
-                    except Exception:
-                        self.mark_discovery_incomplete("duckdb catalog")
+                    except Exception as discovery_error:
+                        self.mark_discovery_incomplete("duckdb catalog", discovery_error)
                         pass
                 tables.append(Table(name=name, columns=cols, pks=[], fks=[]))
         return tables

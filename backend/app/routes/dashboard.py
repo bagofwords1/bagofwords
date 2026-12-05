@@ -97,6 +97,11 @@ async def get_published_dashboard(
     from app.services.dashboard_runs import company_view
 
     artifact, release = await dashboard_access.open_published(db, ref, user, live_company_view=True)
+    if user is not None:
+        # Whose charts a scheduled per-reader dashboard prepares (dashboard_prerun).
+        from app.core import fire_and_forget
+        from app.services.dashboard_prerun import record_visit
+        fire_and_forget.spawn(record_visit(str(artifact.id), str(user.id)))
     if release.viewer_layout:
         response.headers["Cache-Control"] = "private, no-store"
         return PublishedDashboardSchema(
@@ -216,7 +221,7 @@ def dashboard_list_query(
     filter: str = Query("my", pattern="^(my|shared)$"),
     search: str | None = Query(None, max_length=200),
     mode: str | None = Query(None, pattern="^(page|slides|doc)$"),
-    access: str = Query("all", pattern="^(all|direct|group|project|org|edit)$",
+    access: str = Query("all", pattern="^(all|direct|group|folder|project|org|edit)$",
                         description="Why I have it; Shared only"),
     owner_ids: str | None = Query(None, max_length=MAX_LIST_IDS * 40,
                                   description="Comma-separated owner ids, at most 100"),
@@ -231,6 +236,9 @@ def dashboard_list_query(
     attention: bool = Query(False, description="Needs attention; org admins only, else 403"),
     sort: str = Query("edited", pattern="^(edited|created|-created|title|published)$"),
     new_since: datetime | None = Query(None, description="The Shared watermark New is measured from"),
+    folder: str | None = Query(None, max_length=40, description=(
+        "A folder's id: what is directly in it; 'root': the tab's dashboards in no folder the reader "
+        "can see; omitted: every dashboard of the tab (dashfold01)")),
 ) -> ListQuery:
     """The dashboards page's query, for the list (and its facets)."""
     new_since = _naive_utc("new_since", new_since)
@@ -238,11 +246,17 @@ def dashboard_list_query(
     edited_from, edited_to = _naive_utc("edited_from", edited_from), _naive_utc("edited_to", edited_to)
     _range("created_from", created_from, created_to)
     _range("edited_from", edited_from, edited_to)
+    if folder is not None and folder != "root":
+        ids = _id_list("folder", folder)
+        if len(ids) > 1:
+            raise _invalid("folder", "One folder", folder)
+        folder = ids[0] if ids else None
     return ListQuery(
         filter=filter, search=search, mode=mode, access=access, owner_ids=_id_list("owner_ids", owner_ids),
         agent_ids=_id_list("agent_ids", agent_ids),
         created_from=created_from, created_to=created_to, edited_from=edited_from, edited_to=edited_to,
-        status=status, starred=starred, attention=attention, sort=sort, page=page, limit=limit, new_since=new_since)
+        status=status, starred=starred, attention=attention, sort=sort, page=page, limit=limit, new_since=new_since,
+        folder=folder)
 
 
 @router.get("/artifacts", dependencies=[Depends(require_stored_company_content)], response_model=DashboardListResponse)
@@ -348,7 +362,7 @@ async def get_dashboard_sharing(
     organization: Organization = Depends(get_current_organization),
 ):
     artifact = await dashboard_settings_service.dashboard_for(db, dashboard_id, current_user, organization, dashboard_access.CAP_EDIT)
-    return await dashboard_settings_service.get_sharing(db, artifact)
+    return await dashboard_settings_service.get_sharing(db, artifact, current_user)
 
 
 @router.put("/artifacts/{dashboard_id}/sharing", response_model=DashboardSharingSchema)
@@ -669,6 +683,25 @@ async def get_dashboard_settings(
 ):
     artifact = await dashboard_settings_service.dashboard_for(db, dashboard_id, current_user, organization, dashboard_access.CAP_EDIT)
     return dashboard_settings_service.get_settings(artifact)
+
+
+@router.get("/artifacts/{dashboard_id}/prerun-estimate")
+@requires_permission("publish_reports")
+async def get_prerun_estimate(
+    dashboard_id: str,
+    visited_within_days: int | None = Query(None, ge=1, le=90),
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """What the schedule of a per-reader dashboard would prepare now: how
+    many readers, charts each, and about how long their queries take."""
+    from app.services import dashboard_prerun
+
+    artifact = await dashboard_settings_service.dashboard_for(db, dashboard_id, current_user, organization, dashboard_access.CAP_EDIT)
+    out = await dashboard_prerun.estimate(db, artifact, visited_within_days=visited_within_days)
+    await db.rollback()  # the estimate only reads; nothing it touched is kept
+    return out
 
 
 @router.put("/artifacts/{dashboard_id}/settings", response_model=DashboardSettingsSchema)
@@ -1317,6 +1350,15 @@ async def refresh_published_dashboard_on_view(
     artifact, release = await dashboard_access.open_published(db, ref, user, viewer_layout=True)
     if release.viewer_layout:
         # Protected chart reads already query the warehouse as the current viewer.
+        return _reader_response({"skipped": True, "reason": "viewer", "last_run_at": None})
+    from app.services.dashboard_access import holds_snapshot
+    from app.services.dashboard_data import snapshot_shown_to_readers
+
+    if not await holds_snapshot(db, artifact, release, user) and \
+            not await snapshot_shown_to_readers(db, artifact, release):
+        # Every chart this reader sees is their own run (they sign in to the
+        # connection): the owner's rerun would show them nothing and compete
+        # with their own run on the source. Only their run happens.
         return _reader_response({"skipped": True, "reason": "viewer", "last_run_at": None})
     return await dashboard_refresh.refresh_on_view(db, artifact)
 

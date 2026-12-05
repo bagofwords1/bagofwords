@@ -333,8 +333,8 @@ class SnowflakeClient(DataSourceClient):
             tables.extend(self._get_semantic_views())
         except IndexingCancelled:
             raise
-        except Exception:
-            self.mark_discovery_incomplete("snowflake catalog")
+        except Exception as discovery_error:
+            self.mark_discovery_incomplete("snowflake catalog", discovery_error)
             pass
 
         return tables
@@ -456,8 +456,8 @@ class SnowflakeClient(DataSourceClient):
                     ).fetchall()
                 except IndexingCancelled:
                     raise
-                except Exception:
-                    self.mark_discovery_incomplete("snowflake catalog")
+                except Exception as discovery_error:
+                    self.mark_discovery_incomplete("snowflake catalog", discovery_error)
                     return tables
             else:
                 for schema in schemas:
@@ -468,8 +468,8 @@ class SnowflakeClient(DataSourceClient):
                         sv_results.extend(rows)
                     except IndexingCancelled:
                         raise
-                    except Exception:
-                        self.mark_discovery_incomplete("snowflake catalog")
+                    except Exception as discovery_error:
+                        self.mark_discovery_incomplete("snowflake catalog", discovery_error)
                         continue
 
             for sv_row in discovery_items(sv_results, 'semantic_views', label=lambda row: str(row[0])):

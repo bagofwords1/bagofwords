@@ -76,6 +76,41 @@
         />
       </div>
 
+      <!-- Seats used in this organization against the license (Builder /
+           Regular / total). Shown while a license is active: that is when the
+           caps apply. -->
+      <div v-if="isLicensed && usage" class="mt-10" data-testid="license-seats">
+        <SettingsSection :title="$t('settings.licensePage.seatsTitle')" :description="$t('settings.licensePage.seatsDesc')">
+          <dl class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div
+              v-for="row in seatRows"
+              :key="row.key"
+              :class="['rounded-lg border p-4', row.over ? 'border-amber-300 dark:border-amber-800' : 'border-line']"
+              :data-testid="`license-seats-${row.key}`"
+            >
+              <dt class="text-xs text-ink-muted">{{ row.label }}</dt>
+              <dd :class="['mt-1 text-lg font-semibold tabular-nums', row.over ? 'text-amber-700 dark:text-amber-400' : 'text-ink']">
+                {{ row.limit >= 0 ? $t('settings.licensePage.seatUsage', { used: row.used, limit: row.limit }) : $t('settings.licensePage.seatUnlimited', { used: row.used }) }}
+              </dd>
+              <div v-if="row.limit > 0" class="mt-2 h-1.5 rounded-full bg-surface-muted overflow-hidden">
+                <div
+                  :class="['h-full rounded-full', row.over ? 'bg-amber-500' : 'bg-blue-500']"
+                  :style="{ width: `${Math.min(100, Math.round((row.used / row.limit) * 100))}%` }"
+                />
+              </div>
+            </div>
+          </dl>
+          <UAlert
+            v-if="seatRows.some(r => r.over)"
+            class="mt-4"
+            color="amber"
+            variant="subtle"
+            icon="i-heroicons-exclamation-triangle"
+            :title="$t('settings.licensePage.seatOver')"
+          />
+        </SettingsSection>
+      </div>
+
       <!-- License key.
            Always rendered, including when a license is already active: a
            deployment that ships a demo BOW_LICENSE_KEY is licensed on day one,
@@ -169,7 +204,7 @@
           :description="isExpired ? $t('settings.licensePage.renewInfo') : $t('settings.licensePage.enterpriseInfo')"
         >
           <UButton
-            to="https://docs.bagofwords.com/enterprise"
+            to="https://docs.bow.ai/enterprise"
             target="_blank"
             color="gray"
             variant="ghost"
@@ -206,7 +241,34 @@ type LicenseKeyStatus = {
   updated_at: string | null
 }
 
+type LicenseUsage = {
+  max_users: number
+  current_users: number
+  max_builder_users: number
+  current_builder_users: number
+  max_regular_users: number
+  current_regular_users: number
+}
+
 const keyStatus = ref<LicenseKeyStatus | null>(null)
+const usage = ref<LicenseUsage | null>(null)
+
+const seatRows = computed(() => {
+  const u = usage.value
+  if (!u) return []
+  return [
+    { key: 'builder', label: t('settings.licensePage.seatBuilders'), used: u.current_builder_users, limit: u.max_builder_users },
+    { key: 'regular', label: t('settings.licensePage.seatRegular'), used: u.current_regular_users, limit: u.max_regular_users },
+    { key: 'total', label: t('settings.licensePage.seatTotal'), used: u.current_users, limit: u.max_users },
+  ].map(row => ({ ...row, over: row.limit >= 0 && row.used > row.limit }))
+})
+
+async function loadUsage() {
+  const res = await useMyFetch('/api/license/usage')
+  if (res.status.value === 'success') {
+    usage.value = res.data.value as LicenseUsage
+  }
+}
 const keyInput = ref('')
 const saving = ref(false)
 const removing = ref(false)
@@ -252,7 +314,10 @@ async function loadKeyStatus() {
   }
 }
 
-onMounted(loadKeyStatus)
+onMounted(() => {
+  loadKeyStatus()
+  loadUsage()
+})
 
 /** Re-read both the key status and the license itself, so every gated surface
  *  in the app re-evaluates without a page reload. */
@@ -260,6 +325,7 @@ async function refreshAll(status: LicenseKeyStatus | null) {
   if (status) keyStatus.value = status
   else await loadKeyStatus()
   await fetchLicense()
+  await loadUsage()
 }
 
 async function save() {

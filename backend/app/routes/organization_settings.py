@@ -9,6 +9,7 @@ from app.core.permissions_decorator import requires_permission
 from app.services.organization_settings_service import OrganizationSettingsService
 from app.schemas.organization_settings_schema import (
     ConnectionAlertsUpdate,
+    DashboardSchemaAlertsUpdate,
     EntraProfileSyncConfig,
     GoogleProfileSyncConfig,
     OrgSmtpSchema,
@@ -19,6 +20,11 @@ from app.schemas.organization_settings_schema import (
     OrganizationSettingsUpdate,
     SignupPolicySchema,
     DefaultMemberRoleSchema,
+    WelcomeEmailDraft,
+    WelcomeEmailRendered,
+    WelcomeEmailSettings,
+    WelcomeEmailTestResult,
+    WelcomeEmailUpdate,
 )
 
 router = APIRouter(tags=["organization_settings"])
@@ -141,6 +147,78 @@ async def update_organization_connection_alerts(
 ):
     """Turn connection-alert emails on/off. Pass {"email_enabled": true|false}."""
     return await settings_service.update_connection_alerts(
+        db, organization, current_user, payload.email_enabled)
+
+
+@router.get("/organization/welcome-email", response_model=WelcomeEmailSettings)
+@requires_permission('manage_settings')
+async def get_organization_welcome_email(
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """The welcome email new members get: custom subject/body + the defaults."""
+    return await settings_service.get_welcome_email(db, organization, current_user)
+
+
+@router.put("/organization/welcome-email", response_model=WelcomeEmailSettings)
+@requires_permission('manage_settings')
+async def update_organization_welcome_email(
+    payload: WelcomeEmailUpdate,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """Save the wording. Null/empty subject or body keeps the default."""
+    return await settings_service.update_welcome_email(db, organization, current_user, payload)
+
+
+@router.post("/organization/welcome-email/preview", response_model=WelcomeEmailRendered)
+@requires_permission('manage_settings')
+async def preview_organization_welcome_email(
+    payload: WelcomeEmailDraft,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """Render (unsaved) wording as the caller would receive it."""
+    return await settings_service.preview_welcome_email(db, organization, current_user, payload)
+
+
+@router.post("/organization/welcome-email/test", response_model=WelcomeEmailTestResult)
+@requires_permission('manage_settings')
+async def test_organization_welcome_email(
+    payload: WelcomeEmailDraft,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """Send the rendered (unsaved) wording to the caller's own address."""
+    return await settings_service.test_welcome_email(db, organization, current_user, payload)
+
+
+@router.get("/organization/dashboard-schema-alerts")
+@requires_permission('manage_settings')
+async def get_organization_dashboard_schema_alerts(
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """Whether a schema change that affects published dashboards is also
+    emailed (default off)."""
+    return await settings_service.get_dashboard_schema_alerts(db, organization, current_user)
+
+
+@router.put("/organization/dashboard-schema-alerts")
+@requires_permission('manage_settings')
+async def update_organization_dashboard_schema_alerts(
+    payload: DashboardSchemaAlertsUpdate,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """Turn dashboard schema-alert emails on/off. Pass {"email_enabled": true|false}."""
+    return await settings_service.update_dashboard_schema_alerts(
         db, organization, current_user, payload.email_enabled)
 
 

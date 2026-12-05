@@ -145,8 +145,8 @@ class PinotClient(DataSourceClient):
                     cursor.close()
             except IndexingCancelled:
                 raise
-            except Exception:
-                self.mark_discovery_incomplete("pinot catalog")
+            except Exception as discovery_error:
+                self.mark_discovery_incomplete("pinot catalog", discovery_error)
                 return []
 
         for t in discovery_items(table_names, 'tables', label=str):
@@ -170,8 +170,8 @@ class PinotClient(DataSourceClient):
                         columns.append(TableColumn(name=c, dtype="STRING"))
             except IndexingCancelled:
                 raise
-            except Exception:
-                self.mark_discovery_incomplete("pinot catalog")
+            except Exception as discovery_error:
+                self.mark_discovery_incomplete("pinot catalog", discovery_error)
                 pass
             tables[t] = Table(name=t, columns=columns, pks=[], fks=[], metadata_json={})
         return list(tables.values())

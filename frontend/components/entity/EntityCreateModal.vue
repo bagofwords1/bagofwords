@@ -101,7 +101,7 @@
                 <div class="font-medium mb-1">{{ $t('entityCreate.saveFailed') }}</div>
                 <div>{{ errorMsg }}</div>
               </div>
-              <EntityForm v-model="form" :show-status="canCreateEntities && !isUpdate" />
+              <EntityForm v-model="form" :show-status="canCreateEntities && !isUpdate" :show-live="!isUpdate" />
               <!-- Declared parameters travel with the saved query: show them so
                    the author knows what anyone loading the entity can set. -->
               <div v-if="declaredParams.length" class="max-w-2xl mx-auto mt-4" data-testid="entity-create-params">
@@ -193,6 +193,9 @@ const form = ref<{
   description: string | null
   status: string
   data_source_ids?: string[]
+  auto_refresh_enabled?: boolean
+  auto_refresh_interval?: number | null
+  auto_refresh_interval_unit?: string | null
 }>({
   type: (viewType.value === 'count' ? 'metric' : 'model'),
   title: props.initialTitle || '',
@@ -365,6 +368,9 @@ function onOpen() {
     description: null,
     status: canCreateEntities.value ? 'published' : 'draft',
     data_source_ids: props.initialDataSourceIds || [],
+    auto_refresh_enabled: false,
+    auto_refresh_interval: null,
+    auto_refresh_interval_unit: null,
   }
   // The permission store is a session snapshot; grants earned mid-session
   // (e.g. `manage` on an agent the user just created) aren't in it yet and
@@ -473,6 +479,12 @@ async function onSave() {
       description: form.value.description || null,
       publish,
       data_source_ids: form.value.data_source_ids || [],
+      auto_refresh_enabled: !!form.value.auto_refresh_enabled,
+    }
+    // The max age's two fields go together, or not at all.
+    if (form.value.auto_refresh_interval && form.value.auto_refresh_interval_unit) {
+      body.auto_refresh_interval = form.value.auto_refresh_interval
+      body.auto_refresh_interval_unit = form.value.auto_refresh_interval_unit
     }
 
     const { data, error } = await useMyFetch(`/api/entities/from_step/${props.stepId}`, { method: 'POST', body })

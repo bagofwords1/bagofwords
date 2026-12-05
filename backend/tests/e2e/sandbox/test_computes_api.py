@@ -52,7 +52,10 @@ def _ready(test_client, admin, **fields):
 
 
 def _audit(world, action, resource_id):
-    return [a for a in world.rows(AuditLog, AuditLog.action == action) if a.resource_id == resource_id]
+    """Oldest first. The query has no ORDER BY, so sort here: Postgres may return
+    rows in any order, and callers take ``[-1]`` as the latest entry."""
+    rows = [a for a in world.rows(AuditLog, AuditLog.action == action) if a.resource_id == resource_id]
+    return sorted(rows, key=lambda a: a.created_at)
 
 
 # ── who may call it ──────────────────────────────────────────────────────

@@ -35,6 +35,9 @@ class SyncResult(BaseModel):
     memberships_added: int = 0
     memberships_removed: int = 0
     users_not_found: int = 0
+    # Changes skipped because they would exceed a license seat cap: new org
+    # members, and group memberships that would make someone a Builder.
+    seat_limit_skipped: int = 0
     errors: List[str] = []
     timestamp: Optional[datetime] = None
 

@@ -83,6 +83,12 @@ class PowerBIClient(DataSourceClient):
     AUTH_URL = "https://login.microsoftonline.com/{tenant_id}/oauth2/v2.0/token"
     SCOPE = "https://analysis.windows.net/powerbi/api/.default"
 
+    # executeQueries has no cancel: a stopped chart stops waiting and discards
+    # the rows, but the query runs to its end on the capacity (measured: a
+    # 50 s DAX query stopped at 11 s still ran 50 s). Recorded as the
+    # cancellation outcome (app/data_sources/query_cancellation.py).
+    source_cancel_unsupported = "Power BI runs the query to the end (executeQueries has no cancel)"
+
     # Connection-test probe budget: enough to walk past a run of models the
     # caller cannot query (Viewer-only workspaces, live-connection or usage
     # metrics models answer 404) without hammering large tenants. Each probe
@@ -1538,8 +1544,8 @@ UNION(
                         ws_datasets[ws["id"]] = fut.result()
                     except IndexingCancelled:
                         raise
-                    except Exception:
-                        self.mark_discovery_incomplete("powerbi catalog")
+                    except Exception as discovery_error:
+                        self.mark_discovery_incomplete("powerbi catalog", discovery_error)
                         ws_datasets[ws["id"]] = []
 
                 for fut in discovery_items(as_completed(rpt_futures), 'workspace_reports', label=lambda fut: rpt_futures[fut].get('name'), total=len(rpt_futures)):
@@ -1933,8 +1939,8 @@ UNION(
                         ds_id, meta, ok, cause = fut.result()
                     except IndexingCancelled:
                         raise
-                    except Exception:
-                        self.mark_discovery_incomplete("powerbi catalog")
+                    except Exception as discovery_error:
+                        self.mark_discovery_incomplete("powerbi catalog", discovery_error)
                         continue
                     if not ok:
                         # Report only a refusal Power BI named. The model is in
@@ -1995,8 +2001,8 @@ UNION(
             return False, self._named_denial(resp)
         except IndexingCancelled:
             raise
-        except Exception:
-            self.mark_discovery_incomplete("powerbi catalog")
+        except Exception as discovery_error:
+            self.mark_discovery_incomplete("powerbi catalog", discovery_error)
             return False, ""
 
     def _tables_from_prior(

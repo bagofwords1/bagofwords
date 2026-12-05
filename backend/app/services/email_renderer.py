@@ -23,6 +23,7 @@ from app.services.email_strings import (
     AUTOMATION_FAILED,
     CONNECTION_DOWN,
     CONNECTION_RESTORED,
+    DASHBOARD_SCHEMA,
     SCHEDULED_PROMPT,
     direction_for,
     strings_for,
@@ -209,6 +210,53 @@ def render_connection_status_email(
         intro_sentence=intro_sentence,
         link=link,
     )
+    return subject, html
+
+
+def render_dashboard_schema_email(
+    locale: str,
+    *,
+    agent_name: str,
+    dashboards: list[dict],
+    base_url: str,
+) -> tuple[str, str]:
+    """Render (subject, html) for "a schema change affects these dashboards".
+
+    ``dashboards`` are the entries the recipient may see
+    (dashboard_dependencies): title, link, status and problems. Names are
+    free text, auto-escaped by the template."""
+    t = strings_for(locale, DASHBOARD_SCHEMA)
+    dir_ = direction_for(locale)
+    base = base_url.rstrip("/")
+    items = []
+    for d in dashboards:
+        lines = []
+        for p in d.get("problems") or []:
+            # One line per removed table or column, however many queries read it.
+            if p.get("kind") == "table_removed":
+                line = _format(t.get("table_removed", ""), table=p.get("table") or "")
+                if line not in lines:
+                    lines.append(line)
+            elif p.get("kind") == "column_removed":
+                line = _format(t.get("column_removed", ""), table=p.get("table") or "",
+                               column=p.get("column") or "")
+                if line not in lines:
+                    lines.append(line)
+            else:
+                for r in p.get("retyped") or []:
+                    line = _format(t.get("result_changed", ""), table=r.get("table") or "",
+                                   column=r.get("column") or "", **{"from": r.get("from") or "?",
+                                                                     "to": r.get("to") or "?"})
+                    if line not in lines:
+                        lines.append(line)
+        will_fail = d.get("status") != "changed"
+        items.append({"title": d.get("title") or "", "link": f"{base}{d.get('link') or ''}", "lines": lines,
+                      "will_fail": will_fail, "status": t.get("will_fail" if will_fail else "changed", "")})
+    subject = _format(t.get("subject", ""), agent=agent_name)
+    intro_sentence = _format(t.get("intro", ""), agent=agent_name)
+    template = _get_env().get_template("dashboard_schema.html.jinja2")
+    html = template.render(locale=locale, dir=dir_, t=t, subject=subject, intro_sentence=intro_sentence,
+                           dashboards=items, link=f"{base}/" if len(items) > 1 else None)
     return subject, html
 
 

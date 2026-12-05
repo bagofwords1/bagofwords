@@ -243,7 +243,7 @@ class SapHanaClient(DataSourceClient):
         except IndexingCancelled:
             raise
         except Exception as e:
-            self.mark_discovery_incomplete("sap_hana catalog")
+            self.mark_discovery_incomplete("sap_hana catalog", e)
             print(f"Error retrieving tables: {e}")
             return []
 

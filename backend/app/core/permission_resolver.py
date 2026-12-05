@@ -49,6 +49,10 @@ ORG_PERM_IMPLIES_ORG: dict[str, set[str]] = {
     "run_custom_code": {"view_code"},
     # The org connection admin can create connections too.
     "manage_connections": {"create_connections"},
+    # Approving a broadcast run means you can also define one; the org
+    # broadcast admin can do both.
+    "send_broadcasts": {"create_broadcasts"},
+    "manage_broadcasts": {"create_broadcasts", "send_broadcasts"},
 }
 
 
@@ -868,7 +872,7 @@ async def _resolve_permissions_inner(
     from app.models.membership import Membership
 
     membership_row = (await db.execute(
-        select(Membership.id, Membership.role).where(
+        select(Membership.id, Membership.role, _has_public_folder(Membership.organization_id)).where(
             Membership.user_id == user_id,
             Membership.organization_id == org_id,
             Membership.deleted_at.is_(None),
@@ -981,7 +985,11 @@ async def _resolve_permissions_inner(
         resource_permissions.setdefault(("data_source", ds_id), set()).add("manage")
 
     from app.services.folder_service import expand_folder_permissions
-    await expand_folder_permissions(db, org_id, resource_permissions)
+    await expand_folder_permissions(
+        db, org_id, resource_permissions,
+        workspace_member=membership_row is not None and has_workspace_access(org_permissions),
+        has_public=bool(membership_row is not None and membership_row[2]),
+    )
 
     # Agent ownership is authoritative: data_sources.owner_user_id holds the
     # `manage` tier on their own agent even when the owner grant row is
@@ -1057,6 +1065,22 @@ async def managed_group_ids_by_org(db: AsyncSession, user_id: str, org_ids) -> d
 async def managed_group_ids(db: AsyncSession, org_id: str, user_id: str) -> set:
     """Ids of the groups ``user_id`` currently manages in ``org_id``."""
     return (await managed_group_ids_by_org(db, user_id, [org_id]))[str(org_id)]
+
+
+def _has_public_folder(org_id_column):
+    """Correlated EXISTS: does the org have a live public folder?
+
+    Rides on the membership query the resolver already runs, so an org with
+    no public folder pays no extra statement per resolution.
+    """
+    from sqlalchemy import exists
+    from app.models.folder import Folder
+
+    return (
+        exists()
+        .where(Folder.organization_id == org_id_column, Folder.is_public.is_(True), Folder.deleted_at.is_(None))
+        .label("has_public_folder")
+    )
 
 
 def apply_group_manager_grants(resource_permissions: dict, managed: set) -> None:
@@ -1201,13 +1225,17 @@ async def resolve_permissions_bulk(
         from app.core.permissions_registry import BASELINE_PERMISSIONS
 
         member_rows = (await db.execute(
-            select(Membership.organization_id, Membership.role).where(
+            select(
+                Membership.organization_id, Membership.role, _has_public_folder(Membership.organization_id)
+            ).where(
                 Membership.user_id == user_id,
                 Membership.organization_id.in_(org_ids),
                 Membership.deleted_at.is_(None),
             )
         )).all()
-        for org_id, legacy_role in member_rows:
+        workspace_orgs = set()
+        public_orgs = {org_id for org_id, _, has_public in member_rows if has_public}
+        for org_id, legacy_role, _ in member_rows:
             if org_id not in org_perms:
                 continue
             # The legacy-role net of _resolve_permissions_inner: a membership
@@ -1231,6 +1259,7 @@ async def resolve_permissions_bulk(
             # Only alongside workspace access, as in _resolve_permissions_inner.
             if has_workspace_access(org_perms[org_id]):
                 org_perms[org_id].update(BASELINE_PERMISSIONS)
+                workspace_orgs.add(org_id)
 
         # 3. Resource grants (1 query) for user / groups / roles across all orgs.
         grant_principal = [and_(ResourceGrant.principal_type == "user",
@@ -1294,7 +1323,9 @@ async def resolve_permissions_bulk(
                 res_perms.setdefault(("llm_model", model_id), set()).add("use")
             apply_group_manager_grants(res_perms, managed_by_org.get(org_id, set()))
             from app.services.folder_service import expand_folder_permissions
-            await expand_folder_permissions(db, org_id, res_perms)
+            await expand_folder_permissions(
+                db, org_id, res_perms, workspace_member=org_id in workspace_orgs, has_public=org_id in public_orgs
+            )
             result[org_id] = ResolvedPermissions(
                 org_permissions=expand_org_permissions(org_perms[org_id]),
                 resource_permissions=res_perms,

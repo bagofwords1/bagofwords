@@ -60,7 +60,7 @@
         <div v-else-if="indexing?.status === 'failed'" :class="compact ? 'status-body text-red-700' : 'text-xs text-red-700'">
             <div class="flex items-center gap-1">
                 <UIcon name="heroicons-exclamation-triangle" class="w-4 h-4" />
-                <span class="font-medium">{{ $t(compact ? 'data.schemaRefreshFailed' : 'data.indexingFailed') }}</span>
+                <span class="font-medium">{{ $t('data.indexingFailed') }}</span>
             </div>
             <!-- The reason, not just the headline: in the compact status panel
                  it used to be visible only after expanding the logs. -->

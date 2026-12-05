@@ -34,6 +34,7 @@
           <UIcon :name="expanded.has(row.folder.id) ? 'i-heroicons-folder-open' : 'i-heroicons-folder'" class="size-4 shrink-0 text-ink-muted" />
           <span class="truncate bidi-label" dir="auto">{{ row.folder.name }}</span>
           <UIcon v-if="row.folder.limited_access" name="i-heroicons-lock-closed" class="size-3 shrink-0" :aria-label="$t('sharedFolders.limit')" />
+          <UIcon v-if="row.folder.is_public" name="i-heroicons-globe-alt" class="size-3 shrink-0" :aria-label="$t('sharedFolders.public')" />
         </button>
         <div v-if="row.folder.can_manage" class="flex shrink-0 items-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
           <UButton size="2xs" variant="ghost" color="gray" icon="i-heroicons-folder-plus" :aria-label="$t('agentsPage.tipNewSubfolder')" :title="$t('agentsPage.tipNewSubfolder')" @click="emit('create', row.folder.id)" />
@@ -94,7 +95,7 @@
           <template v-else>
             <p v-if="!preview.audience_hidden && !preview.changes.length" class="mt-1">{{ $t('sharedFolders.sameParentAccess') }}</p>
             <ul v-else-if="preview.changes.length" class="mt-1 max-h-40 space-y-1 overflow-y-auto">
-              <li v-for="(change, i) in preview.changes" :key="i" class="break-words">{{ change.principal }} · {{ accessLabel(change.from) }} → {{ accessLabel(change.to) }}</li>
+              <li v-for="(change, i) in preview.changes" :key="i" class="break-words" :class="change.everyone ? 'flex items-center gap-1 font-medium' : ''" :data-testid="change.everyone ? 'move-preview-everyone' : undefined"><UIcon v-if="change.everyone" name="i-heroicons-globe-alt" class="size-3.5 shrink-0" />{{ change.everyone ? $t('agentAccess.everyone') : change.principal }} · {{ accessLabel(change.from) }} → {{ accessLabel(change.to) }}</li>
             </ul>
             <p class="mt-1 text-ink-muted">{{ $t('sharedFolders.directUnchanged') }}</p>
           </template>
@@ -152,7 +153,7 @@
 <script setup lang="ts">
 import { treeDropTarget } from '~/utils/treeDragStyles'
 
-type Folder = { id: string, parent_id: string | null, name: string, limited_access: boolean, can_manage: boolean, can_move_from_folder: boolean, can_query: boolean, capabilities: string[] }
+type Folder = { id: string, parent_id: string | null, name: string, limited_access: boolean, is_public?: boolean, can_manage: boolean, can_move_from_folder: boolean, can_query: boolean, capabilities: string[] }
 type Recipient = { id: string, type: string, name: string, role: string | null, inherited?: {role: string, source: string, source_id: string}[] }
 const props = defineProps<{ agents: DragAgent[], knowledgeRevision: number, loading: boolean, showAll?: boolean, activeFolder?: string | null, activeAgent?: string | null }>()
 const emit = defineEmits<{ knowledge: [folderId:string, kind:'instructions'|'evals'|'files', item?:{id:string,name:string}], select: [id: string | null], create: [parentId: string | null], changed: [] }>()
@@ -245,7 +246,7 @@ const moving = ref(false)
 const destination = ref<string | null>(null)
 const previewError = ref('')
 const item = ref<{kind: 'agent' | 'folder', id: string, name: string} | null>(null)
-type MovePreview = {audience_hidden: boolean, audience_version: string, changes: {principal: string, from?:string, to?:string}[]}
+type MovePreview = {audience_hidden: boolean, audience_version: string, changes: {principal: string | null, everyone?: boolean, from?:string, to?:string}[]}
 const preview = ref<MovePreview | null>(null)
 const originalDestination = ref('')
 const foldersById = computed(() => new Map(folders.value.map(f => [f.id, f])))
@@ -472,7 +473,7 @@ async function dropAgent(event: DragEvent, id: string | null) {
   moveAgent(agent.id, id || '')
 }
 onBeforeUnmount(endDrag)
-defineExpose({afterDelete, openMemberAccess, accessRevision, open, folders, current, moveAgent, openAgentAccess, canDrag, startDrag, endDrag, dragged, folderCreated})
+defineExpose({afterDelete, reload: load, openMemberAccess, accessRevision, open, folders, current, moveAgent, openAgentAccess, canDrag, startDrag, endDrag, dragged, folderCreated})
 onMounted(load)
 // Follows the agents "Show all" toggle: off lists only folders shared with the caller.
 watch(() => props.showAll, load)

@@ -22,7 +22,9 @@ DEFAULTS = {"shared_run_identity": "viewer", "include_data_tab": True, "show_wid
             # The dashboard's notes (collab01).
             "notes": None,
             # The short blurb shown to readers on hover (dashdesc01).
-            "description": None}
+            "description": None,
+            # Whose charts a schedule prepares: readers seen within this many days (prerun01).
+            "prerun_visited_within_days": 14}
 
 
 def _get(test_client, corpus, aid, by="owner"):
