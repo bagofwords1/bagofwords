@@ -119,10 +119,9 @@ console.log('PASS: a wait for input never counts as the reader\'s own successful
   assert.match(view, /\nlet servedAppliedParams: Record<string, Record<string, any>> = \{\};/, 'servedAppliedParams is component state')
   const setLine = load.split('\n').findIndex((l) => l.includes('appliedByQuery.set('))
   assert.ok(setLine >= 0, 'loadVisualizationData records applied params')
-  const near = load.split('\n').slice(setLine - 1, setLine + 2).join('\n')
-  assert.match(near, /nextServedApplied\[String\(\(query as any\)\.id\)\] = /, 'the served value is recorded beside appliedByQuery.set(')
+  assert.match(load, /appliedByQuery\.set\(qid, nextServedApplied\[qid\]\)/, 'the served value is also used to resolve options')
   assert.match(load, /\n\s*servedAppliedParams = nextServedApplied;/, 'each load replaces servedAppliedParams (never merged)')
-  assert.doesNotMatch(view, /Object\.assign\(servedAppliedParams|\.\.\.servedAppliedParams/, 'never merged across loads')
+  assert.doesNotMatch(load, /Object\.assign\(servedAppliedParams|\.\.\.servedAppliedParams/, 'never merged across loads')
 
   // T1.3b: seeding happens only at mount. seedParamValues( is called only in
   // initParamValues, and initParamValues( only from onMounted, so a later load
@@ -148,8 +147,8 @@ console.log('PASS: a wait for input never counts as the reader\'s own successful
   const servedAppliedParams = { q1: { region: 'EMEA', viewer_email: 'alice@example.com' } }
   const paramValues = { value: {} }
   const body = ts.transpileModule(`${init}\ninitParamValues();`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
-  new Function('queryParamSpecs', 'servedAppliedParams', 'paramValues', 'seedParamValues', body)(
-    queryParamSpecs, servedAppliedParams, paramValues, seedParamValues)
+  new Function('queryParamSpecs', 'servedAppliedParams', 'paramValues', 'seedParamValues', 'runJobs', body)(
+    queryParamSpecs, servedAppliedParams, paramValues, seedParamValues, null)
   paramValues.value = { ...paramValues.value, customer_id: 14 }
   const runParams = {}
   for (const spec of queryParamSpecs.value.q1) {

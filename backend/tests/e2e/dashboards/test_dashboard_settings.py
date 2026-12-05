@@ -23,7 +23,7 @@ DEFAULTS = {"shared_run_identity": "viewer", "include_data_tab": True, "show_wid
             "notes": None,
             # The short blurb shown to readers on hover (dashdesc01).
             "description": None,
-            # Whose charts a schedule prepares: readers seen within this many days (prerun01).
+            # The corpus predates the default change. Keep its stored lookback.
             "prerun_visited_within_days": 14}
 
 
@@ -33,6 +33,22 @@ def _get(test_client, corpus, aid, by="owner"):
 
 def _put(test_client, corpus, aid, body, by="owner"):
     return test_client.put(f"/api/artifacts/{aid}/settings", json=body, headers=as_(corpus, by))
+
+
+@pytest.mark.e2e
+def test_new_dashboards_default_to_seven_days_and_keep_saved_lookbacks(corpus, corpus_rows, test_client):
+    report = corpus.reports["conv_three_dash"]
+    response = test_client.post(f"/api/reports/{report}/fork", json={}, headers=as_(corpus, "owner"))
+    assert response.status_code == 200, response.text
+    with corpus_rows.engine.connect() as conn:
+        dashboards = conn.execute(text(
+            "SELECT id FROM artifacts WHERE report_id = :report AND mode = 'page'"),
+            {"report": response.json()["id"]}).scalars().all()
+    assert dashboards
+    for aid in dashboards:
+        assert _get(test_client, corpus, aid).json()["prerun_visited_within_days"] == 7
+        assert _put(test_client, corpus, aid, {"prerun_visited_within_days": 30}).status_code == 200
+        assert _get(test_client, corpus, aid).json()["prerun_visited_within_days"] == 30
 
 
 @pytest.mark.e2e

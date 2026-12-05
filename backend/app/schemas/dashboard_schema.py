@@ -159,7 +159,7 @@ class DashboardSettingsSchema(BaseModel):
     refresh_on_view: bool = True
     # A scheduled per-reader dashboard prepares the charts of people who
     # opened it within this many days (dashboard_prerun).
-    prerun_visited_within_days: int = 14
+    prerun_visited_within_days: int = 7
     notification_subscribers: list[dict] | None = None
     slug: str | None = None  # the name in its link (phase 8)
     notes: str | None = None  # the dashboard's README (collab01)
@@ -229,6 +229,10 @@ class DashboardPublishStatusSchema(BaseModel):
     newest_version_id: str | None = None
     newest_version_number: int | None = None
     last_run: "DashboardRunSchema | None" = None
+
+
+class DashboardQueryResultsRequest(BaseModel):
+    fingerprints: dict[str, str]
 
 
 class DashboardRunSchema(BaseModel):

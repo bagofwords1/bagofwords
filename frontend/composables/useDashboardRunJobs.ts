@@ -23,6 +23,7 @@ export interface RunJob {
   step_id: string
   query_id: string | null
   user_id: string
+  params_fingerprint?: string
   status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'superseded'
   result_status: 'success' | 'error' | 'needs_input' | null
   error_code: string | null
@@ -228,7 +229,7 @@ export function useDashboardRunJobs(base: () => string | null, opts: {
   }
 
   // ── actions ────────────────────────────────────────────────────────────
-  async function start(trigger: RunTrigger = 'open', extra: { query_ids?: string[]; artifact_id?: string } = {}) {
+  async function start(trigger: RunTrigger = 'open', extra: { query_ids?: string[]; artifact_id?: string; params?: Record<string, any> } = {}) {
     const b = base()
     if (!b) return null
     lastError.value = null

@@ -552,7 +552,8 @@ const lastRunAt = ref<string | null>(null)
 type PrerunEstimate = { per_reader: boolean; enabled: boolean; people: number; charts_each: number;
     query_seconds: number | null; max_people: number }
 const prerun = ref<PrerunEstimate | null>(null)
-const prerunDays = ref(14)
+const defaultPrerunDays = 7
+const prerunDays = ref(defaultPrerunDays)
 const prerunDayOptions = computed(() => [...new Set([1, 3, 7, 14, 30, 60, 90, prerunDays.value])].sort((a, b) => a - b))
 async function loadPrerun() {
     const id = props.dashboardId
@@ -791,7 +792,7 @@ async function load() {
         members.value = ((membersRes.data.value as any[]) || []).map((u: any) => ({ id: u.id, name: u.name || '', email: u.email }))
         refreshMode.value = refreshModeFromReport(st)
         hydrateCron(st.cron_schedule)
-        prerunDays.value = Number(st.prerun_visited_within_days) || 14
+        prerunDays.value = Number(st.prerun_visited_within_days) || defaultPrerunDays
         prerun.value = null
         loadPrerun()
         subscribers.value = (st.notification_subscribers || []).map((x: any) => ({ ...x }))

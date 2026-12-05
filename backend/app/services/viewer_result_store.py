@@ -1,7 +1,7 @@
 """Atomic persistence of per-viewer results on the supported app databases."""
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import lazyload
 
 from app.models.step_user_result import StepUserResult
@@ -77,3 +77,15 @@ async def find_viewer_result(db, *, step_id, user_id, params_fingerprint):
             StepUserResult.params_fingerprint == params_fingerprint,
         )
     )).scalars().first()
+
+
+async def select_dashboard_viewer_result(db, *, step_id, user_id, fingerprint, selected_at):
+    """Record when the viewer requested this result, even on a cache hit."""
+    from sqlalchemy import or_
+
+    await db.execute(update(StepUserResult).where(
+        StepUserResult.step_id == str(step_id), StepUserResult.user_id == str(user_id),
+        StepUserResult.params_fingerprint == fingerprint,
+        or_(StepUserResult.selected_at.is_(None), StepUserResult.selected_at < selected_at),
+    ).values(selected_at=selected_at))
+    await db.commit()

@@ -44,6 +44,7 @@ class RunsRequest(BaseModel):
     trigger: str = "open"
     query_ids: list[str] | None = None
     artifact_id: str | None = None
+    params: dict | None = None
 
 
 class TabRequest(BaseModel):
@@ -150,8 +151,10 @@ async def queue_published_runs(ref: str, payload: RunsRequest, db: AsyncSession 
         raise AppError.bad_request(ErrorCode.VALIDATION, "The owner refreshes the dashboard itself, not as a reader")
     # Who may run, and as whom: refused here, before anything is queued.
     await dashboard_runs.run_identity(db, artifact, release, user, refuse_strangers=True)
+    if payload.params:
+        await dashboard_runs.require_filter_member(db, artifact, user)
     targets, unrunnable = await dashboard_runs.reader_job_targets(
-        db, release, user, only_stale=payload.trigger != "refresh", query_ids=payload.query_ids)
+        db, release, user, only_stale=payload.trigger != "refresh", query_ids=payload.query_ids, params=payload.params)
     out = await _queue(db, organization_id=str(release.organization_id), artifact_id=str(artifact.id),
                        scope=SCOPE_RELEASE, scope_id=str(release.id), user_id=str(user.id), targets=targets,
                        trigger=payload.trigger, tab_id=payload.tab_id)

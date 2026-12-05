@@ -108,6 +108,36 @@ def test_the_same_work_is_one_job(corpus, corpus_rows, test_client, queued_only)
 
 
 @pytest.mark.e2e
+def test_only_organization_members_can_submit_custom_filters_to_the_queue(
+        corpus, corpus_rows, test_client, queued_only):
+    aid, _, (copy,) = _published(corpus, corpus_rows, test_client, visibility="public")
+    corpus_rows.update("queries", copy["id"], parameters=[{"name": "region", "type": "string", "default": "all"}])
+    path = f"/api/d/{aid}/runs"
+    body = {"trigger": "open", "params": {"region": "east"}}
+    refused = test_client.post(path, json=body, headers=as_(corpus, "other_org"))
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["error_code"] == "access.denied"
+    assert _rows(corpus_rows, "SELECT id FROM dashboard_run_jobs WHERE artifact_id = :a", a=aid) == []
+    accepted = test_client.post(path, json=body, headers=as_(corpus, "member"))
+    assert accepted.status_code == 200 and len(accepted.json()["jobs"]) == 1, accepted.text
+    default = test_client.post(path, json={"trigger": "open"}, headers=as_(corpus, "other_org"))
+    assert default.status_code == 200 and len(default.json()["jobs"]) == 1, default.text
+
+
+@pytest.mark.e2e
+def test_open_uses_the_freshness_floor_of_a_legacy_default_step(corpus, corpus_rows, test_client, queued_only):
+    aid, _, (copy,) = _published(corpus, corpus_rows, test_client)
+    now = datetime.utcnow()
+    # A legacy query can reference its default step without the reverse link.
+    corpus_rows.update("steps", copy["step"], query_id=None, updated_at=now)
+    corpus_rows.insert("step_user_results", step_id=copy["step"], user_id=corpus.cast.id("member"),
+                       organization_id=corpus.cast.org_id, last_run_at=now - timedelta(minutes=5), data=STALE)
+    opened = test_client.post(f"/api/d/{aid}/runs", json={}, headers=as_(corpus, "member"))
+    assert opened.status_code == 200, opened.text
+    assert [job["step_id"] for job in opened.json()["jobs"]] == [copy["step"]]
+
+
+@pytest.mark.e2e
 def test_stop_cancels_and_a_cancelled_job_writes_nothing(corpus, corpus_rows, test_client, queued_only):
     aid, _, (copy,) = _published(corpus, corpus_rows, test_client)
     member = as_(corpus, "member")
@@ -137,7 +167,6 @@ def test_a_refresh_keeps_readers_old_values_where_the_shared_rows_are_not_theirs
     owner's refresh left them an empty chart until their own run ended. Now
     their result is kept, marked stale, and served flagged stale; it is no
     longer fresh, so their next open runs it again."""
-    from app.services import dashboard_runs
     from app.services.data_source_service import DataSourceService
 
     async def no_clients(self, db, data_source, current_user=None, **kwargs):
@@ -162,15 +191,9 @@ def test_a_refresh_keeps_readers_old_values_where_the_shared_rows_are_not_theirs
     after = test_client.get(step_path, headers=as_(corpus, "member")).json()
     assert _months(after) == {"ישן"} and after["viewer_result"]["stale"] is True
 
-    import asyncio
-
-    from app.dependencies import async_session_maker
-
-    async def fresh():
-        async with async_session_maker() as db:
-            return await dashboard_runs._fresh_step_ids(db, [copy["step"]], member)
-
-    assert asyncio.run(fresh()) == set()
+    opened = test_client.post(f"/api/d/{aid}/runs", json={}, headers=as_(corpus, "member"))
+    assert opened.status_code == 200, opened.text
+    assert [job["step_id"] for job in opened.json()["jobs"]] == [copy["step"]]
 
 
 @pytest.mark.e2e

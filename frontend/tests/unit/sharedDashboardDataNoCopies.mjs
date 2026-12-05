@@ -30,7 +30,7 @@ const load = (rel) => { const m = { exports: {} }; new Function('exports', 'modu
 const framePayload = () => (existsSync(new URL('../../utils/artifactFramePayload.ts', import.meta.url)) ? load('utils/artifactFramePayload.ts') : {})
 
 const { artifactRowCounts } = load('utils/artifactRowCounts.ts')
-const { awaitsViewerInput, isOwnSuccess } = load('utils/viewerInput.ts')
+const { awaitsViewerInput, isOwnSuccess, seedParamValues } = load('utils/viewerInput.ts')
 
 // The real useMyFetch; $fetch answers from `responses` (by URL) and records
 // the options it was sent.
@@ -74,7 +74,7 @@ ast.forEachChild(function visit(node) {
 assert.ok(seedExpression, 'onMounted freezes the srcdoc seed')
 
 // The page's functions this test runs, and those they reach (by name).
-const ENTRY = ['loadVisualizationData', 'runParamQueries', 'pushArtifactData', 'postToArtifactIframe', 'fetchQueriesWithSteps', 'iframeOptions']
+const ENTRY = ['loadVisualizationData', 'runParamQueries', 'pushArtifactData', 'postToArtifactIframe', 'fetchQueriesWithSteps', 'iframeOptions', 'initParamValues']
 const STUBBED = new Set(['resolveParamOptions', 'schedulePendingPoll', 'embedSessionEndedOn', 'paramsPayload', 'artifactRuntime',
   'loadTableLayouts', 'chartOverlayScriptTag'])
 const used = new Set()
@@ -84,7 +84,8 @@ const reach = (name) => {
   for (const other of functions.keys()) if (new RegExp(`\\b${other}\\b`).test(functions.get(name))) reach(other)
 }
 ENTRY.forEach(reach)
-const DECLARED = ['visualizationsData', 'srcdocSeed', 'toolExecutions']
+const DECLARED = ['visualizationsData', 'srcdocSeed', 'toolExecutions', 'filterUpdatingQueryIds', 'filterFailedQueryIds',
+  'visualizationLoadSequence', 'selectedFilterFingerprints', 'requestedFilterInputs']
 const pageCode = "'use strict';\n" + transpile([
   ...DECLARED.map(declaration),
   ...[...used].map((n) => functions.get(n)),
@@ -108,8 +109,10 @@ function page({ responses = {}, hostContext = null, viewer = { id: 'u-1', name: 
     console: { ...console, warn: (...args) => warnings.push(args), error: (...args) => errors.push(args) },
     computed, ref, shallowRef, toRaw, nextTick,
     useMyFetch: realUseMyFetch(responses, fetched),
-    artifactRowCounts, awaitsViewerInput, isOwnSuccess,
+    artifactRowCounts, awaitsViewerInput, isOwnSuccess, seedParamValues,
     props: { source: 'dashboard', id: 'dash-1', hostContext },
+    runJobs: {},
+    dataReady: ref(false),
     api: {
       queriesWithSteps: () => '/d/dash-1/queries_with_steps',
       paramRun: (qid) => `/d/dash-1/queries/${qid}/run`,
@@ -163,6 +166,64 @@ const dashboardResponse = () => [
 const QWS = '/d/dash-1/queries_with_steps'
 const RUN_Q1 = '/d/dash-1/queries/q1/run'
 
+test('a failed filter keeps the last successful chart rows', async () => {
+  let finish
+  const response = new Promise(resolve => { finish = resolve })
+  const { get, context, received, fetched } = page({ responses: {
+    [QWS]: dashboardResponse(), [RUN_Q1]: () => response,
+  } })
+  await context.loadVisualizationData('art-1')
+  const data = get('visualizationsData')
+  const run = context.runParamQueries({ region: 'unknown' })
+  const pendingRows = data.value[0].rows
+  finish({ status: 'error', error: 'Filter failed' })
+  await run
+  assert.deepEqual(pendingRows, rowsQ1())
+  assert.deepEqual(data.value[0].rows, rowsQ1())
+  assert.equal(get('filterUpdatingQueryIds').value.size, 0)
+  assert.equal(get('filterFailedQueryIds').value.has('q1'), true)
+  assert.ok(received.some(message => message.payload?.error === 'Filter failed'))
+  await context.runParamQueries(null, null, { force: true })
+  assert.deepEqual(fetched.filter(({ request }) => request === RUN_Q1).map(({ opts }) => opts.body.params),
+    [{ region: 'unknown' }, { region: 'unknown' }])
+})
+
+test('the first render keeps separately published values for a shared filter', async () => {
+  const body = dashboardResponse()
+  body[0].default_step.applied_params = { region: 'EMEA' }
+  body[1].parameters = body[0].parameters
+  body[1].default_step.applied_params = { region: 'APAC' }
+  const { get, context, fetched } = page({ responses: {
+    [QWS]: body,
+    [RUN_Q1]: { status: 'success', data: {}, applied_params: { region: 'EMEA' } },
+    '/d/dash-1/queries/q2/run': { status: 'success', data: {}, applied_params: { region: 'APAC' } },
+  } })
+  context.queryParamSpecs.value.q2 = body[1].parameters
+  await context.loadVisualizationData('art-1')
+  context.initParamValues()
+  assert.equal(context.paramValues.value.region, 'EMEA')
+  assert.deepEqual(get('visualizationsData').value[2].rows, [{ n: 1 }])
+  await context.runParamQueries(null, null, { force: true })
+  assert.deepEqual(fetched.filter(({ request }) => request.endsWith('/run')).map(({ opts }) => opts.body.params),
+    [{ region: 'EMEA' }, { region: 'APAC' }])
+})
+
+test('a late queued job cannot replace the server-selected filter loaded on open', async () => {
+  const body = dashboardResponse()
+  body[0].default_step.applied_params = { region: 'EMEA' }
+  body[0].default_step.viewer_result = { status: 'success', selected: true, params_fingerprint: 'current' }
+  const responses = { [QWS]: body }
+  const { get, context } = page({ responses })
+  await context.loadVisualizationData('art-1')
+  context.dataReady.value = true
+  responses[QWS] = opts => {
+    assert.deepEqual(opts.body.fingerprints, { q1: 'current' })
+    return body
+  }
+  await context.loadVisualizationData('art-1', { q1: 'older-job' })
+  assert.deepEqual(get('visualizationsData').value[0].rows, rowsQ1())
+})
+
 // ── 1. the dashboard response is used as it came: no clone, never written to ──
 test('the dashboard response is used as it came, never written to', async () => {
   const body = deepFreeze(dashboardResponse())
@@ -200,11 +261,14 @@ test('the dashboard data and the srcdoc seed are plain, not deeply reactive', as
 
 // ── 3. a filter run and a refresh replace the data, never edit it in place ──
 // The loaded charts and rows are frozen: an edit in place throws.
-test('a filter run and a refresh replace frozen data; readers see both', async () => {
-  const fresh = { status: 'success', data: { rows: [{ region: 'EMEA', amount: 9 }], columns: [{ field: 'region' }, { field: 'amount' }], info: { total_rows: 40 } } }
+test('a filter run and a refresh replace frozen data when the results match the selection', async () => {
+  const fresh = { status: 'success', params_fingerprint: 'normalized-region', applied_params: { region: 5 }, data: {
+    rows: [{ region: 'EMEA', amount: 9 }], columns: [{ field: 'region' }, { field: 'amount' }], info: { total_rows: 40 },
+  } }
   const responses = { [QWS]: dashboardResponse(), [RUN_Q1]: fresh }
   const { get, context } = page({ responses })
   await context.loadVisualizationData('art-1')
+  context.dataReady.value = true
   const data = get('visualizationsData')
   data.value = data.value.map((v) => deepFreeze(toRaw(v)))  // (test setup: freeze what was loaded)
   const loaded = data.value
@@ -212,8 +276,7 @@ test('a filter run and a refresh replace frozen data; readers see both', async (
   const toolExecutions = get('toolExecutions')
   assert.deepEqual(toolExecutions.value[0].created_step.data.rows, rowsQ1())
 
-  context.paramValues.value = { region: 'EMEA' }
-  await context.runParamQueries({ region: 'EMEA' })
+  await context.runParamQueries({ region: ' 5 ' })
   assert.notEqual(data.value, loaded, 'the filter run replaced the list')
   assert.deepEqual(data.value.filter((v) => v.queryId === 'q1').map((v) => v.rows), [fresh.data.rows, fresh.data.rows],
     'both charts of the query carry the filtered rows')
@@ -224,14 +287,27 @@ test('a filter run and a refresh replace frozen data; readers see both', async (
   assert.deepEqual(toolExecutions.value.map((t) => t.created_step.data.rows.length), [1, 1, 1], 'the Data tab sees the filtered rows')
   assert.equal(get('visualizationsData').value.length, 3, 'the Data tab count and menu see the same list')
 
-  // A refresh (refreshOnView, a viewer run, a landed pending chart) reloads.
+  // A default result can land during a refresh. Keep the matching rows while
+  // the EMEA result updates, including in the Data tab.
+  await context.loadVisualizationData('art-1')
+  assert.deepEqual(toolExecutions.value[0].created_step.data.rows, fresh.data.rows)
+  assert.equal(context.staleQueryIds.value.has('q1'), true)
+  assert.equal(get('filterUpdatingQueryIds').value.size, 0)
+
   const reloaded = dashboardResponse()
-  reloaded[0].default_step.data.rows = [{ region: 'LATAM', amount: 7 }]
-  responses[QWS] = reloaded
+  reloaded[0].default_step.data.rows = [{ region: 'EMEA', amount: 7 }]
+  reloaded[0].default_step.applied_params = { region: 5 }
+  reloaded[0].default_step.viewer_result = { status: 'success', params_fingerprint: 'normalized-region' }
+  responses[QWS] = opts => {
+    assert.deepEqual(opts.body.fingerprints, { q1: 'normalized-region' })
+    return reloaded
+  }
   const beforeRefresh = data.value
   await context.loadVisualizationData('art-1')
   assert.notEqual(data.value, beforeRefresh, 'a refresh replaces the list')
-  assert.deepEqual(toolExecutions.value[0].created_step.data.rows, [{ region: 'LATAM', amount: 7 }], 'and readers see the refreshed rows')
+  assert.deepEqual(toolExecutions.value[0].created_step.data.rows, [{ region: 'EMEA', amount: 7 }], 'and readers see the refreshed rows')
+  assert.equal(context.staleQueryIds.value.size, 0)
+  assert.equal(get('filterUpdatingQueryIds').value.size, 0)
 })
 
 // ── 4. the frame payload: same values as the JSON copy, no copy made here ──

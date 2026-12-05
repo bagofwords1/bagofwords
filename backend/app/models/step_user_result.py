@@ -54,6 +54,9 @@ class StepUserResult(BaseSchema):
     applied_params = Column(EncryptedJSON(none_as_null=True), nullable=True, default=None)
 
     last_run_at = Column(DateTime, nullable=True)
+    # The viewer explicitly chose this filter combination at this time.
+    # Refreshes replace the result without changing which filters were chosen.
+    selected_at = Column(DateTime, nullable=True)
     # Set when the step's shared rows were refreshed after this result ran:
     # the result is kept (a reader sees their old values while a new run is
     # on its way) but is never served as fresh. See viewer_data_policy.
