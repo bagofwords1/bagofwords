@@ -624,6 +624,45 @@ class EntityService:
         )
         return [str(r[0]) for r in rows.all()]
 
+    async def _load_savable_step(
+        self, db: AsyncSession, step_id: str, organization: Organization,
+    ) -> Step:
+        """The step a saved query is made (or overwritten) from: a successful
+        step of a conversation in this organization. ValueError otherwise."""
+        from app.models.report import Report
+
+        result = await db.execute(
+            select(Step)
+            .options(selectinload(Step.query).selectinload(Query.report).selectinload(Report.data_sources))
+            .where(Step.id == str(step_id))
+        )
+        step = result.scalar_one_or_none()
+        if not step:
+            raise ValueError("Step not found")
+        if not step.query or not step.query.report:
+            raise ValueError("Step is not linked to a query/report")
+        if str(step.query.report.organization_id) != str(organization.id):
+            raise ValueError("Step does not belong to this organization")
+        if step.status != "success":
+            raise ValueError("Only successful steps can be saved as entities")
+        return step
+
+    async def _step_saved_view(self, db: AsyncSession, step: Step) -> Optional[dict]:
+        """The view a query saved from `step` takes: a visualization of the
+        step's query (a successful one first), None when it has none."""
+        from app.models.visualization import Visualization
+
+        if not getattr(step, "query_id", None):
+            return None
+        viz_rows = await db.execute(
+            select(Visualization).where(Visualization.query_id == str(step.query_id)).order_by(Visualization.created_at.asc())
+        )
+        vlist = viz_rows.scalars().all()
+        if not vlist:
+            return None
+        chosen = next((v for v in vlist if getattr(v, "status", None) == "success"), vlist[0])
+        return getattr(chosen, "view", None)
+
     async def create_entity_from_step(
         self,
         db: AsyncSession,
@@ -646,37 +685,8 @@ class EntityService:
         False → suggestion pending approval. None (legacy callers) falls back
         to the org-admin check.
         """
-        # Load step with query -> report (for data sources)
-        from sqlalchemy import select
-        from sqlalchemy.orm import selectinload
-        from app.models.report import Report
-        from app.models.visualization import Visualization
-
-        result = await db.execute(
-            select(Step)
-            .options(selectinload(Step.query).selectinload(Query.report).selectinload(Report.data_sources))
-            .where(Step.id == str(step_id))
-        )
-        step = result.scalar_one_or_none()
-        if not step:
-            raise ValueError("Step not found")
-        if not step.query or not step.query.report:
-            raise ValueError("Step is not linked to a query/report")
-        if str(step.query.report.organization_id) != str(organization.id):
-            raise ValueError("Step does not belong to this organization")
-        if step.status != "success":
-            raise ValueError("Only successful steps can be saved as entities")
-
-        # Prefer a visualization for the step's query to source view
-        chosen_view = None
-        if getattr(step, "query_id", None):
-            viz_rows = await db.execute(
-                select(Visualization).where(Visualization.query_id == str(step.query_id)).order_by(Visualization.created_at.asc())
-            )
-            vlist = viz_rows.scalars().all()
-            if vlist:
-                chosen = next((v for v in vlist if getattr(v, "status", None) == "success"), vlist[0])
-                chosen_view = getattr(chosen, "view", None)
+        step = await self._load_savable_step(db, step_id, organization)
+        chosen_view = await self._step_saved_view(db, step)
 
         # Compute fields with overrides
         title = (title_override or step.title or "Untitled").strip()
@@ -801,6 +811,270 @@ class EntityService:
         # through entity.source_step_id - no need to manually set step.created_entity_id
         
         return entity
+
+
+    async def overwrite_entity_from_step(
+        self,
+        db: AsyncSession,
+        entity_id: str,
+        step_id: str,
+        current_user: User,
+        organization: Organization,
+        *,
+        type_override: Optional[str] = None,
+        title_override: Optional[str] = None,
+        description_override: Optional[str] = None,
+        data_source_ids_override: Optional[List[str]] = None,
+        resource_authorized: bool = False,
+    ) -> Optional[Entity]:
+        """Replace an existing saved query's definition and result with a
+        successful step's ("Save Query" -> "Update existing").
+
+        Replaced: code, declared parameters, the shared result, its view and
+        data model, and the link back to the step. Kept: the query's id and
+        slug (what `load_entity` and dashboards refer to), owner, status and
+        review state, tags, pin and refresh schedule. Title, description and
+        type change only when given; `data_source_ids_override` None keeps the
+        agents the query is attached to.
+
+        Who may do this is who may edit the query (`_determine_update_type`);
+        `resource_authorized` is the route's per-agent `create_entities`
+        verdict, as for `update_entity`. Returns None for an unknown query;
+        ValueError for a step that cannot be saved or a query that would load
+        itself; 403 when the caller may not edit the query.
+        """
+        from fastapi import HTTPException
+        from sqlalchemy import delete
+
+        entity = (await db.execute(
+            select(Entity).where(Entity.id == str(entity_id), Entity.organization_id == str(organization.id))
+        )).scalar_one_or_none()
+        if not entity:
+            return None
+        step = await self._load_savable_step(db, step_id, organization)
+
+        user_permissions = await self._get_user_permissions(db, current_user, organization)
+        if not user_permissions:
+            raise HTTPException(status_code=403, detail="Permission denied: not an organization member")
+        update_type = self._determine_update_type(
+            entity, EntityUpdate(), current_user, user_permissions,
+            resource_authorized=resource_authorized,
+        )
+        if update_type not in ("admin_edit", "owner_edit"):
+            raise HTTPException(status_code=403, detail="Permission denied")
+
+        new_title = (title_override or "").strip() or entity.title
+        await self._refuse_self_load(db, entity, step.code, new_title, organization)
+
+        # One step is the source of one saved query (Step.created_entity).
+        other = (await db.execute(
+            select(Entity.id).where(
+                Entity.source_step_id == str(step.id),
+                Entity.id != str(entity.id),
+                Entity.deleted_at.is_(None),
+            ).limit(1)
+        )).scalar_one_or_none()
+        if other:
+            raise ValueError("This result is already saved as another query")
+
+        chosen_view = await self._step_saved_view(db, step)
+        previous_step_id = entity.source_step_id
+
+        entity.title = new_title
+        if description_override is not None:
+            entity.description = description_override or None
+        if type_override:
+            entity.type = type_override
+        entity.code = step.code or ""
+        entity.parameters = list(getattr(step.query, "parameters", None) or []) or None
+        entity.source_step_id = str(step.id)
+        if data_source_ids_override is not None:
+            entity.data_sources = await self._org_data_sources(db, organization, data_source_ids_override)
+        # The withholding rules below read the agents from the database.
+        await db.flush()
+
+        # The shared result is the OWNER's by policy. The step's rows are the
+        # caller's (resolved through the viewer-data policy, never Step.data),
+        # so they become the shared result only where this caller's rows may
+        # be shared: not on a query reading monitoring data, and not when
+        # someone other than the owner overwrites a query on a user-scoped
+        # (per-user credentials / RLS / identity parameter) source. There the
+        # old result is dropped and each reader runs the query themselves.
+        from app.services.bow_source_access import code_reads_bow
+        from app.services.viewer_data_policy import (
+            entity_data_withheld, entity_has_company_policy, resolve_step_data,
+        )
+        entity.bow_source_access = None  # the rows an older marker protected are replaced
+        resolution = await resolve_step_data(db, step, step.query.report, current_user)
+        if code_reads_bow(step.code) or await entity_data_withheld(db, entity, current_user):
+            entity.data = {}
+            entity.applied_params = None
+        else:
+            entity.data = resolution.data or {}
+            entity.applied_params = getattr(step, "applied_params", None)
+        entity.original_data_model = step.data_model or {}
+        entity.view = chosen_view or getattr(step, "view", None) or {"type": "table"}
+        entity.last_refreshed_at = step.updated_at
+
+        from app.services.protected_entity_read import initialize
+        if entity.protected_read or await entity_has_company_policy(db, entity):
+            entity.data = {}
+            entity.original_data_model = {}
+            entity.view = None
+            entity.applied_params = None
+            await initialize(db, entity, entity.data_sources, current_user)
+
+        # Each reader's cached result came from the old code.
+        from app.models.entity_user_result import EntityUserResult
+        await db.execute(delete(EntityUserResult).where(EntityUserResult.entity_id == str(entity.id)))
+
+        await db.flush()
+        await db.commit()
+        await db.refresh(entity)
+
+        try:
+            await telemetry.capture(
+                "entity_overwritten_from_step",
+                {"entity_id": str(entity.id), "type": entity.type, "status": entity.status},
+                user_id=current_user.id,
+                org_id=organization.id,
+            )
+        except Exception:
+            pass
+        try:
+            await audit_service.log(
+                db=db,
+                organization_id=str(organization.id),
+                action="entity.updated",
+                user_id=str(current_user.id),
+                resource_type="entity",
+                resource_id=str(entity.id),
+                details={
+                    "title": entity.title, "status": entity.status, "update_type": update_type,
+                    "overwritten_from_step_id": str(step.id),
+                    # The step the previous definition came from, while it exists.
+                    "previous_source_step_id": str(previous_step_id) if previous_step_id else None,
+                },
+            )
+        except Exception:
+            pass
+        return entity
+
+    async def _refuse_self_load(
+        self, db: AsyncSession, entity: Entity, code: Optional[str], new_title: str,
+        organization: Organization,
+    ) -> None:
+        """ValueError when `code` loads the saved query it is about to replace
+        (`load_entity(<its id, slug or title>)`): the query would load itself."""
+        from app.ai.code_execution.loadables import LoadablesResolver, extract_loadable_refs
+
+        _step_refs, entity_refs = extract_loadable_refs(code or "")
+        if not entity_refs:
+            return
+        own = {str(v).strip().lower() for v in (entity.id, entity.slug, entity.title, new_title) if v}
+        resolver = LoadablesResolver(db, organization)
+        for ref in entity_refs:
+            key = str(ref).strip()
+            loaded = key.lower() in own
+            if not loaded:
+                # The reference as a run would resolve it (id, slug, title, fuzzy).
+                found, _err = await resolver._resolve_entity(key)
+                loaded = found is not None and str(found.id) == str(entity.id)
+            if loaded:
+                raise ValueError(
+                    "This result is built on the saved query you are replacing "
+                    "(it loads it), so it cannot overwrite it. Save it as a new query instead."
+                )
+
+    async def list_overwrite_targets(
+        self,
+        db: AsyncSession,
+        step_id: str,
+        current_user: User,
+        organization: Organization,
+        *,
+        q: Optional[str] = None,
+        limit: int = 50,
+    ) -> dict:
+        """The saved queries the caller may overwrite with this step (the
+        "Update existing" picker), newest first, and the one to offer first.
+
+        A target is a visible, not archived query the caller may EDIT: org
+        `manage_entities` holders any; holders of per-agent `create_entities`
+        on every agent it is attached to; and its owner while it is not yet
+        approved. The overwrite route enforces the same rules again.
+
+        `suggested_entity_id` names the query this step most plausibly
+        updates: one saved from an earlier version of the same query
+        (`same_query`), else one with the step's title (`same_title`).
+        """
+        from app.core.permission_resolver import resolve_permissions
+
+        step = await self._load_savable_step(db, step_id, organization)
+        resolved = await resolve_permissions(db, str(current_user.id), str(organization.id))
+        manages_all = resolved.has_org_permission("manage_entities")
+
+        def may_edit(entity: Entity) -> bool:
+            if entity.status == "archived":
+                return False
+            if manages_all:
+                return True
+            ds_ids = [str(ds.id) for ds in (entity.data_sources or [])]
+            if ds_ids and all(
+                resolved.has_resource_permission("data_source", ds_id, "create_entities") for ds_id in ds_ids
+            ):
+                return True
+            return str(entity.owner_id) == str(current_user.id) and entity.global_status != "approved"
+
+        # `may_edit` is applied after the visibility query, so page until the
+        # limit is met (bounded: a member who may edit nothing stops early).
+        async def editable(query: Optional[str], wanted: int) -> List[Entity]:
+            out: List[Entity] = []
+            page, skip = 200, 0
+            while len(out) < wanted and skip < 2000:
+                rows = await self.list_entities(
+                    db, organization, current_user, q=query, skip=skip, limit=page)
+                out.extend(e for e in rows if may_edit(e) and str(e.source_step_id or "") != str(step.id))
+                if len(rows) < page:
+                    break
+                skip += page
+            return out[:wanted]
+
+        targets = await editable((q or "").strip() or None, limit)
+
+        suggested, reason = None, None
+        siblings = [str(i) for i in (await db.execute(
+            select(Step.id).where(Step.query_id == str(step.query_id), Step.id != str(step.id))
+        )).scalars().all()] if step.query_id else []
+        if siblings:
+            rows = (await db.execute(
+                select(Entity)
+                .where(
+                    Entity.organization_id == str(organization.id),
+                    Entity.source_step_id.in_(siblings),
+                    Entity.deleted_at.is_(None),
+                )
+                .order_by(Entity.updated_at.desc())
+            )).scalars().all()
+            for row in rows:
+                visible = await self.get_entity(db, str(row.id), organization, current_user)
+                if visible is not None and may_edit(visible):
+                    suggested, reason = visible, "same_query"
+                    break
+        if suggested is None and (step.title or "").strip():
+            wanted_title = step.title.strip().lower()
+            for candidate in await editable(step.title.strip(), 50):
+                if (candidate.title or "").strip().lower() == wanted_title:
+                    suggested, reason = candidate, "same_title"
+                    break
+        if suggested is not None and all(str(t.id) != str(suggested.id) for t in targets):
+            if not (q or "").strip():
+                targets = [suggested] + targets[: max(limit - 1, 0)]
+        return {
+            "targets": targets,
+            "suggested_entity_id": str(suggested.id) if suggested is not None else None,
+            "suggested_reason": reason,
+        }
 
 
     async def create_entity(

@@ -87,6 +87,15 @@ class EntityFromStepCreate(BaseModel):
     data_source_ids: Optional[List[str]] = None
 
 
+class EntityFromStepOverwrite(BaseModel):
+    """Overwrite an existing saved query from a step. A field left out keeps
+    the query's own value; `data_source_ids` None keeps its agents."""
+    type: Optional[str] = None
+    title: Optional[str] = None
+    description: Optional[str] = None
+    data_source_ids: Optional[List[str]] = None
+
+
 class EntitySchema(EntityBase):
     id: str
     organization_id: str
@@ -158,6 +167,15 @@ class EntityListSchema(BaseModel):
             return "global"
         else:
             return "unknown"
+
+
+class EntityOverwriteTargets(BaseModel):
+    """The saved queries a step may overwrite, for the Save Query dialog."""
+    targets: List[EntityListSchema] = Field(default_factory=list)
+    # The query this step most plausibly updates, and why: "same_query" (saved
+    # from an earlier version of the same query) or "same_title".
+    suggested_entity_id: Optional[str] = None
+    suggested_reason: Optional[str] = None
 
 
 class EntityRunPayload(BaseModel):
