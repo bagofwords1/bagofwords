@@ -35,6 +35,7 @@ from app.schemas.dashboard_schema import (
     DashboardNotifyRequest,
     DashboardPublishRequest,
     DashboardPublishStatusSchema,
+    DashboardQueryResultsRequest,
     DashboardSeenResponse,
     DashboardSettingsSchema,
     DashboardSettingsUpdate,
@@ -929,14 +930,14 @@ async def get_published_step(
     return json_response(out)
 
 
-async def _published_step(db, artifact, release, query, user):
+async def _published_step(db, artifact, release, query, user, *, fingerprint=None):
     """The step GET /d/{ref}/queries/{id}/step serves, or None where it 404s."""
     from app.services import dashboard_data
 
     step = await dashboard_data.default_step(db, query)
     if step is None:
         return None
-    resolution = await dashboard_data.resolve_release_step(db, step, artifact, release, user)
+    resolution = await dashboard_data.resolve_release_step(db, step, artifact, release, user, fingerprint=fingerprint)
     return await dashboard_data.public_step(db, step, query, resolution,
                                             organization_id=artifact.organization_id, user=user)
 
@@ -952,6 +953,23 @@ async def list_published_queries_with_steps(
     `default_step` is exactly what /d/{ref}/queries/{id}/step returns for the
     same reader (same helper), or null where that route would 404.
     """
+    return await _published_queries_with_steps(db, ref, user)
+
+
+@router.post("/d/{ref}/queries_with_steps")
+async def read_published_query_results(
+    ref: str,
+    request: DashboardQueryResultsRequest,
+    db: AsyncSession = Depends(get_async_db),
+    user: User | None = Depends(viewer_optional),
+):
+    """Read this viewer's results for the jobs their current tab requested."""
+    if user is None:
+        raise AppError.unauthorized()
+    return await _published_queries_with_steps(db, ref, user, fingerprints=request.fingerprints)
+
+
+async def _published_queries_with_steps(db, ref, user, *, fingerprints=None):
     from app.schemas.query_schema import PublicQuerySchema
     from app.services import dashboard_data
 
@@ -964,7 +982,7 @@ async def list_published_queries_with_steps(
     # route's response is.
     listed = [json_data(PublicQuerySchema.model_validate(q)) for q in queries]
     for q, row in zip(queries, listed):
-        step = await _published_step(db, artifact, release, q, user)
+        step = await _published_step(db, artifact, release, q, user, fingerprint=(fingerprints or {}).get(str(q.id)))
         out.append({**row, "default_step": json_data(step)})
     return json_response(out)
 

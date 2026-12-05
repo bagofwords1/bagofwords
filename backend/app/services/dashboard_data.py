@@ -157,7 +157,7 @@ async def release_has_company_policy(db, release):
 
 
 async def resolve_release_step(db, step: Step, artifact: Artifact, release: ArtifactRelease,
-                               user) -> StepDataResolution:
+                               user, *, fingerprint: str | None = None) -> StepDataResolution:
     """resolve_step_data for a release copy: the owner's snapshot, else the
     reader's own run, else the snapshot unless it is one identity's."""
     from app.models.step_user_result import StepUserResult
@@ -183,7 +183,10 @@ async def resolve_release_step(db, step: Step, artifact: Artifact, release: Arti
         newest = select(StepUserResult).options(lazyload("*")).where(
             StepUserResult.step_id == str(step.id),
             StepUserResult.user_id == str(user.id),
-        ).order_by(StepUserResult.last_run_at.desc()).limit(1)
+        ).order_by(StepUserResult.selected_at.desc().nullslast(),
+                   StepUserResult.last_run_at.desc().nullslast()).limit(1)
+        if fingerprint is not None:
+            newest = newest.where(StepUserResult.params_fingerprint == fingerprint)
         row = (await db.execute(newest)).scalars().first()
         if row is not None and await release_creator_result_holds_owner_slice(db, row, release, step.code):
             # The owner's slice is not the reader's; their newest run as
@@ -203,18 +206,18 @@ async def resolve_release_step(db, step: Step, artifact: Artifact, release: Arti
                 viewer_result["needs_input"] = waiting  # a wait for input is not a run: fall through
             elif row.status == "success" and row.data:
                 if stale_at is None:
-                    return StepDataResolution(data=row.data, viewer_result=viewer_result)
+                    return StepDataResolution(data=row.data, viewer_result=viewer_result, applied_params=row.applied_params or {})
                 # Refreshed since: the reader's own old rows, served only
                 # where the snapshot is withheld from them (below).
                 viewer_result["stale"] = True
                 stale_rows = row.data
 
     tainted, _ = await step_identity_scope(db, step)
-    if tainted or await release_snapshot_withheld(db, artifact, release, code=step.code):
+    if fingerprint is not None or tainted or await release_snapshot_withheld(db, artifact, release, code=step.code):
         if stale_rows is not None:
             # Their own rows, from before the refresh: shown while their
             # new run is on its way, never as fresh.
-            return StepDataResolution(data=stale_rows, viewer_result=viewer_result)
+            return StepDataResolution(data=stale_rows, viewer_result=viewer_result, applied_params=row.applied_params or {})
         return StepDataResolution(data={}, withheld=True, viewer_result=viewer_result)
     return StepDataResolution(data=shared, viewer_result=viewer_result)
 
@@ -304,7 +307,8 @@ async def public_step(db, step: Step, query: Query, resolution: StepDataResoluti
         code="" if resolution.withheld else step.code,
         data_model=step.data_model or {}, data=resolution.data, view=view,
         viewer_result=resolution.viewer_result, snapshot_withheld=resolution.withheld,
-        applied_params=redact_applied_params(getattr(step, "applied_params", None), query.parameters,
+        applied_params=redact_applied_params(resolution.applied_params if resolution.applied_params is not None
+                                             else getattr(step, "applied_params", None), query.parameters,
                                              withheld=resolution.withheld),
     )
 

@@ -677,15 +677,16 @@ async def _execute(db, job: DashboardRunJob) -> dict:
         if (artifact is None or release is None or artifact.deleted_at is not None
                 or str(artifact.published_release_id or "") != str(release.id)):
             raise _Superseded("release_replaced")
-        if job.params_fingerprint:
+        if job.trigger == TRIGGER_FILTER:
             from app.models.query import Query
 
             query = await db.get(Query, str(job.query_id))
             request = SimpleNamespace(params=job.request_params or {}, force_refresh=True, run_as_user_id=None)
-            out = await dashboard_runs.filter_run(db, artifact, release, query, user, request)
+            out = await dashboard_runs.filter_run(db, artifact, release, query, user, request, remember_selection=False)
             return {"result_status": out.get("status"), "reason": out.get("error"), "owner": False}
         setup = await dashboard_runs.reader_run_setup(db, artifact, release, user)
-        status = await dashboard_runs.run_one_copy(db, artifact, release, user, job.step_id, setup=setup)
+        status = await dashboard_runs.run_one_copy(db, artifact, release, user, job.step_id, setup=setup,
+                                                   request_params=job.request_params)
         _, reason = await _viewer_row_status(db, job)
         return {"result_status": status, "reason": reason if status == "error" else None,
                 "executed_as": setup.identity, "credential_user_id": str(setup.credential_user.id),

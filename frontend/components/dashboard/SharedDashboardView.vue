@@ -372,7 +372,7 @@ import DashboardRunProgress from '~/components/dashboard/DashboardRunProgress.vu
 import DashboardRunBar from '~/components/dashboard/DashboardRunBar.vue';
 import RunJobHistoryModal from '~/components/dashboard/RunJobHistoryModal.vue';
 import { vizRunStatuses } from '~/utils/vizRunStatus';
-import type { RunTrigger } from '~/composables/useDashboardRunJobs';
+import type { RunJob, RunTrigger } from '~/composables/useDashboardRunJobs';
 import ArtifactChatBubble from '~/components/report/ArtifactChatBubble.vue';
 import { artifactRowCounts } from '~/utils/artifactRowCounts';
 import { artifactFramePayload, postWithJsonFallback } from '~/utils/artifactFramePayload';
@@ -383,7 +383,7 @@ import { artifactLibSources, ensureArtifactLibs, whenArtifactLibsSettled } from 
 import { exportsHidden } from '~/utils/dashboardExportsHidden';
 import { embedLoadFailure, embedSessionEnded, type EmbedLoadFailure } from '~/utils/embedSession';
 import { sharedDashboardApi, type SharedDashboardSource } from '~/utils/sharedDashboardApi';
-import { awaitsViewerInput, isOwnSuccess, seedParamValues } from '~/utils/viewerInput';
+import { awaitsViewerInput, isOwnSuccess, matchesChartInputs, seedParamValues } from '~/utils/viewerInput';
 import ArtifactResourceExplorer from '~/components/ArtifactResourceExplorer.vue';
 import DashboardHistoryModal from '~/components/dashboard/DashboardHistoryModal.vue';
 import PresenceAvatars from '~/components/dashboard/collab/PresenceAvatars.vue';
@@ -696,20 +696,26 @@ const runJobs = props.source === 'dashboard'
     : null;
 const runJobsActive = computed(() => !!runJobs?.running.value);
 const runHistoryOpen = ref(false);
-async function onChartsEnded() {
-    await loadVisualizationData(artifact.value?.id);
+async function onChartsEnded(ended: RunJob[]) {
+    const requested = new Set(runJobs?.batch.value);
+    const fingerprints = Object.fromEntries(ended.filter(job => requested.has(job.id) && job.query_id
+        && job.result_status === 'success' && job.params_fingerprint !== undefined)
+        .map(job => [String(job.query_id), job.params_fingerprint!]));
+    await loadVisualizationData(artifact.value?.id, fingerprints);
     deliverArtifactData();
     if (!runJobs?.running.value) lastRefreshedAt.value = viewerLastRunAt.value || new Date();
 }
 // Queries whose rows on screen are the reader's older result, kept after a
 // refresh until their own run ends (viewer_result.stale).
 const staleQueryIds = ref<Set<string>>(new Set());
+const filterUpdatingQueryIds = ref<Set<string>>(new Set());
 // What each chart is doing, sent into the frame (ARTIFACT_VIZ_STATUS): the
 // cards draw a spinner, an error or "earlier data" over themselves.
 const vizStatuses = computed(() => runJobs ? vizRunStatuses({
     visualizations: visualizationsData.value,
     jobForQuery: runJobs.jobForQuery,
     staleQueryIds: staleQueryIds.value,
+    updatingQueryIds: filterUpdatingQueryIds.value,
     currentJobIds: new Set(runJobs.batch.value),
     t,
 }) : {});
@@ -812,7 +818,7 @@ async function handleRun(trigger: RunTrigger | Event = 'refresh') {
         isRunning.value = true;
         runError.value = null;
         try {
-            const out = await runJobs.start(typeof trigger === 'string' ? trigger : 'refresh');
+            const out = await runJobs.start(typeof trigger === 'string' ? trigger : 'refresh', { params: paramValues.value });
             if ((out as any)?.error && !runJobs.retryAfter.value) {
                 runError.value = runJobs.lastError.value;
                 if (!viewerRunFailedReason.value) viewerRunFailedReason.value = runError.value;
@@ -1437,10 +1443,14 @@ async function loadArtifact() {
 // back to the list + per-query step endpoints.
 // The answer is used as it came (noClone, toRaw): no copy of the rows, and
 // nothing on this page writes into it.
-async function fetchQueriesWithSteps(artifactId?: string): Promise<any[] | null> {
+async function fetchQueriesWithSteps(artifactId?: string, fingerprints?: Record<string, string>): Promise<any[] | null> {
     try {
         const sent = apiAuthorization.value;
-        const { data, error } = await useMyFetch(api.queriesWithSteps(artifactId), { noClone: true } as any);
+        const exact = fingerprints && Object.keys(fingerprints).length > 0;
+        const { data, error } = await useMyFetch(api.queriesWithSteps(artifactId), {
+            noClone: true,
+            ...(exact ? { method: 'POST', body: { fingerprints } } : {}),
+        } as any);
         if (embedSessionEndedOn(error.value, sent)) return [];
         if (error.value || !Array.isArray(data.value)) return null;
         return toRaw(data.value) as any[];
@@ -1452,7 +1462,7 @@ async function fetchQueriesWithSteps(artifactId?: string): Promise<any[] | null>
 let initialQueries: { artifactId: string | undefined; promise: Promise<any[] | null> } | null = null;
 
 // Fetch visualization data for the artifact (using public endpoints)
-async function loadVisualizationData(artifactId?: string) {
+async function loadVisualizationData(artifactId?: string, fingerprints?: Record<string, string>) {
     try {
         // Use public endpoint - no auth required
         // If artifactId provided, filter to only queries used by that artifact
@@ -1462,7 +1472,7 @@ async function loadVisualizationData(artifactId?: string) {
             bundled = await initialQueries.promise;
             initialQueries = null; // first load only — later loads must refetch
         } else {
-            bundled = await fetchQueriesWithSteps(artifactId);
+            bundled = await fetchQueriesWithSteps(artifactId, fingerprints);
         }
 
         let queries: any[];
@@ -1576,7 +1586,8 @@ async function loadVisualizationData(artifactId?: string) {
                     columns: (step.value as any)?.data?.columns || [],
                     dataModel: (step.value as any)?.data_model || {},
                     code: (step.value as any)?.code || '',
-                    queryId: (query as any).id
+                    queryId: (query as any).id,
+                    appliedParams: nextServedApplied[String(query.id)],
                 });
             }
 
@@ -1590,24 +1601,27 @@ async function loadVisualizationData(artifactId?: string) {
                     ...artifactRowCounts((step.value as any).data),
                     columns: (step.value as any).data?.columns || [],
                     dataModel: (step.value as any).data_model || {},
-                    code: (step.value as any).code || ''
+                    code: (step.value as any).code || '',
+                    queryId: query.id,
+                    appliedParams: nextServedApplied[String(query.id)],
                 });
             }
         }
         // What this load was served; replaced on every load, never merged.
         servedAppliedParams = nextServedApplied;
+        const visibleViz = runJobs && dataReady.value ? chartsForActiveFilters(vizData, visualizationsData.value) : vizData;
         // Reorder vizData to match artifact's visualization_ids order
         const vizIds = artifact.value?.content?.visualization_ids;
         if (vizIds && vizIds.length > 0) {
-            const vizMap = new Map(vizData.map(v => [v.id, v]));
+            const vizMap = new Map(visibleViz.map(v => [v.id, v]));
             const ordered = vizIds.map((id: string) => vizMap.get(id)).filter(Boolean);
             const orderedIds = new Set(vizIds);
-            for (const v of vizData) {
+            for (const v of visibleViz) {
                 if (!orderedIds.has(v.id)) ordered.push(v);
             }
             replaceVisualizationsData(ordered);
         } else {
-            replaceVisualizationsData(vizData);
+            replaceVisualizationsData(visibleViz);
         }
         await resolveParamOptions(rowsByQuery, titleToId, appliedByQuery);
         viewerLastRunAt.value = newestViewerRun;
@@ -1832,6 +1846,22 @@ async function resolveParamOptions(
 // query was served with, else its default, so a filter run sends it too.
 function initParamValues() {
     paramValues.value = seedParamValues(queryParamSpecs.value, servedAppliedParams);
+    if (runJobs) replaceVisualizationsData(chartsForActiveFilters(visualizationsData.value));
+}
+
+function chartsForActiveFilters(charts: any[], previousCharts: any[] = []) {
+    const previous = new Map(previousCharts.map(viz => [String(viz.id), viz]));
+    const updating = new Set<string>();
+    const visible = charts.map(viz => {
+        const specs = queryParamSpecs.value[viz.queryId] || [];
+        if (matchesChartInputs(specs, paramValues.value, viz.appliedParams || {})) return viz;
+        updating.add(String(viz.queryId));
+        const old = previous.get(String(viz.id));
+        if (old && matchesChartInputs(specs, paramValues.value, old.appliedParams || {})) return old;
+        return { ...viz, rows: [], columns: [], ...artifactRowCounts(undefined) };
+    });
+    filterUpdatingQueryIds.value = updating;
+    return visible;
 }
 
 function queriesWithIdentityParams(): string[] {
@@ -1870,7 +1900,7 @@ function artifactDataPayload(extra: Record<string, any> = {}, separateRows = fal
             title: report.value.title,
             theme: report.value.theme_name || report.value.report_theme_name
         },
-        visualizations: visualizationsData.value,
+        visualizations: visualizationsData.value.map(({ appliedParams, ...viz }: any) => viz),
         files: filesData.value,
         current_user: viewerContext.value,
         host_context: props.hostContext ?? null,
@@ -1959,6 +1989,15 @@ async function runParamQueries(
 
     const myRun = ++paramRunCounter;
     for (const qid of affected) latestParamRunForQid[qid] = myRun;
+    if (runJobs) {
+        filterUpdatingQueryIds.value = new Set([...filterUpdatingQueryIds.value, ...affected]);
+        replaceVisualizationsData(visualizationsData.value.map((viz: any) => {
+            if (!affected.includes(String(viz.queryId)) || matchesChartInputs(queryParamSpecs.value[viz.queryId] || [],
+                paramValues.value, viz.appliedParams || {})) return viz;
+            return { ...viz, rows: [], columns: [], ...artifactRowCounts(undefined) };
+        }));
+        pushArtifactData();
+    }
 
     postToArtifactIframe({ type: 'ARTIFACT_PARAMS_STATUS', payload: { loading: true } });
     let firstError: string | null = null;
@@ -1989,10 +2028,17 @@ async function runParamQueries(
                 viz.rows = res.data?.rows || [];
                 Object.assign(viz, artifactRowCounts(res.data));
                 viz.columns = res.data?.columns || [];
+                viz.appliedParams = res.applied_params || {};
                 return viz;
             }));
         } catch (e: any) {
             if (!firstError) firstError = e?.message || 'Query run failed';
+        } finally {
+            if (latestParamRunForQid[qid] === myRun && filterUpdatingQueryIds.value.has(qid)) {
+                const updating = new Set(filterUpdatingQueryIds.value);
+                updating.delete(qid);
+                filterUpdatingQueryIds.value = updating;
+            }
         }
     }));
     // A fully superseded run stays quiet: the newer run owns the status line
@@ -2026,19 +2072,7 @@ const iframeSrcdoc = computed(() => {
     // python-pptx slides source must never be injected into the iframe
     if (slidesPreviewsMissing.value) return null;
 
-    const seed = srcdocSeed.value || {
-        report: {
-            id: report.value.id,
-            title: report.value.title,
-            theme: report.value.theme_name || report.value.report_theme_name
-        },
-        visualizations: visualizationsData.value,
-        files: filesData.value,
-        current_user: viewerContext.value,
-        host_context: props.hostContext ?? null,
-        params: paramsPayload(),
-        runtime: artifactRuntime()
-    };
+    const seed = srcdocSeed.value || artifactDataPayload();
     // Editors' pages carry the chart-marks listener (collab01).
     const opts = iframeOptions(artifact.value, seed);
     // Wait for the host-fetched libraries (failed ones fall back to <script src>).
@@ -2219,7 +2253,7 @@ async function autoRunForViewer() {
         // reader's (stale ones included): ask once per page load. A chart
         // showing the reader's own rows from before a refresh is not
         // "withheld" (it has rows), but it is out of date: ask for it too.
-        const outOfDate = snapshotWithheld.value || staleQueryIds.value.size > 0;
+        const outOfDate = snapshotWithheld.value || staleQueryIds.value.size > 0 || filterUpdatingQueryIds.value.size > 0;
         if (!outOfDate || !canRun.value || autoRunTried.value) return;
         autoRunTried.value = true;
         await handleRun('open');

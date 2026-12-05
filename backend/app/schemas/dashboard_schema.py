@@ -231,6 +231,10 @@ class DashboardPublishStatusSchema(BaseModel):
     last_run: "DashboardRunSchema | None" = None
 
 
+class DashboardQueryResultsRequest(BaseModel):
+    fingerprints: dict[str, str]
+
+
 class DashboardRunSchema(BaseModel):
     """How the last refresh of the live release went (phase 6): `at` is the
     last success; status and error describe the last attempt."""

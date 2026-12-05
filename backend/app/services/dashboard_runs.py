@@ -318,7 +318,8 @@ async def _reader_input_wait(db, step: Step, artifact, release, user, *, lookup,
 
 
 async def _run_copy(db, step_id: str, artifact, release, *, run_user, credential_user, executed_as,
-                    ctx, db_clients, sources: list, source_errors: list[dict], lookup, resolved_waits) -> str:
+                    ctx, db_clients, sources: list, source_errors: list[dict], lookup, resolved_waits,
+                    request_params: dict | None = None) -> str:
     """StepService.run_step_to_user_result for one copy: the reader's own row.
 
     A copy that needs a required input the reader never gave does not run,
@@ -345,20 +346,19 @@ async def _run_copy(db, step_id: str, artifact, release, *, run_user, credential
     )).scalar_one_or_none()
     if step is None:
         return "error"
-    prior = (await db.execute(
-        select(StepUserResult).options(lazyload("*")).where(
-            StepUserResult.step_id == str(step.id), StepUserResult.user_id == str(run_user.id),
-            StepUserResult.stale_at.is_(None))  # a refresh's stale row: not their current choice
-        .order_by(StepUserResult.last_run_at.desc().nullslast()).limit(1)
-    )).scalars().first()
     stored = step.applied_params
-    if prior is not None:
-        # A failed run's row, or a wait, holds no params (a failed
-        # resolution may be what failed; a wait is not a run): the reader's
-        # values, if any, over the copy's -- never "no values", which would
-        # read as a missing input.
-        stored = ({**(step.applied_params or {}), **(prior.applied_params or {})}
-                  if prior.status == "error" or needs_input_names(prior.data) else prior.applied_params)
+    if request_params is not None:
+        stored = request_params
+    else:
+        prior = (await db.execute(
+            select(StepUserResult).options(lazyload("*")).where(
+                StepUserResult.step_id == str(step.id), StepUserResult.user_id == str(run_user.id),
+                StepUserResult.status == "success")
+            .order_by(StepUserResult.selected_at.desc().nullslast(),
+                      StepUserResult.last_run_at.desc().nullslast()).limit(1)
+        )).scalars().first()
+        if prior is not None and not needs_input_names(prior.data):
+            stored = prior.applied_params
     specs = service._step_param_specs(step)
     missing = missing_required_inputs(specs, stored)
     waiting = missing or await _reader_input_wait(
@@ -477,7 +477,7 @@ async def reader_run_setup(db, artifact: Artifact, release: ArtifactRelease, cal
 
 
 async def run_one_copy(db, artifact: Artifact, release: ArtifactRelease, caller, step_id: str,
-                       setup: ReaderRun | None = None) -> str:
+                       setup: ReaderRun | None = None, *, request_params: dict | None = None) -> str:
     """One chart of the release for one reader (a run job's unit of work):
     the reader's own row, exactly as `viewer_run` writes it for that chart."""
     from app.services.identity_taint import release_step_lookup
@@ -487,7 +487,7 @@ async def run_one_copy(db, artifact: Artifact, release: ArtifactRelease, caller,
     return await _run_copy(db, step_id, artifact, release, run_user=caller,
                            credential_user=setup.credential_user, executed_as=setup.identity, ctx=setup.ctx,
                            db_clients=setup.db_clients, sources=setup.sources, source_errors=setup.errors,
-                           lookup=lookup, resolved_waits={})
+                           lookup=lookup, resolved_waits={}, request_params=request_params)
 
 
 async def reader_targets(db, release: ArtifactRelease) -> tuple[list, int]:
@@ -553,7 +553,8 @@ async def viewer_run(db, artifact: Artifact, release: ArtifactRelease, caller) -
 
 # ── one chart, with filter values ────────────────────────────────────────
 
-async def filter_run(db, artifact: Artifact, release: ArtifactRelease, query: Query, caller, request) -> dict:
+async def filter_run(db, artifact: Artifact, release: ArtifactRelease, query: Query, caller, request,
+                     *, remember_selection: bool = True) -> dict:
     from app.ai.code_execution.code_execution import StreamingCodeExecutor
     from app.ai.code_execution.query_params import (
         ParamError,
@@ -569,7 +570,9 @@ async def filter_run(db, artifact: Artifact, release: ArtifactRelease, query: Qu
     from app.services.data_source_service import DataSourceService
     from app.services.identity_taint import step_identity_scope
     from app.services.query_service import QueryService, _no_access_code, flush_usage
-    from app.services.viewer_result_store import store_viewer_result
+    from app.services.viewer_result_store import select_dashboard_viewer_result, store_viewer_result
+
+    selected_at = datetime.utcnow()
 
     if caller is None:
         raise AppError.unauthorized()
@@ -601,7 +604,7 @@ async def filter_run(db, artifact: Artifact, release: ArtifactRelease, query: Qu
     floor = step.updated_at
     if upstream is not None and (floor is None or upstream > floor):
         floor = upstream
-    fresh = (existing is not None and existing.status == "success" and not request.force_refresh
+    fresh = (existing is not None and existing.status == "success" and existing.stale_at is None and not request.force_refresh
              and (floor is None or existing.last_run_at is None or existing.last_run_at >= floor))
     if fresh:
         # A result run under the owner's credentials over an RLS source is
@@ -609,6 +612,9 @@ async def filter_run(db, artifact: Artifact, release: ArtifactRelease, query: Qu
         from app.services.dashboard_data import release_creator_result_holds_owner_slice
         fresh = not await release_creator_result_holds_owner_slice(db, existing, release, step.code)
     if fresh and not release.bow_source_access:
+        if remember_selection:
+            await select_dashboard_viewer_result(db, step_id=step.id, user_id=caller.id, fingerprint=fingerprint,
+                                                 selected_at=selected_at)
         return {"data": existing.data or {}, "applied_params": resolved, "cached": True, "status": "success",
                 "step_id": str(step.id)}
 
@@ -671,6 +677,9 @@ async def filter_run(db, artifact: Artifact, release: ArtifactRelease, query: Qu
             applied_params=dict(resolved) if resolved else None,
             executed_as="creator" if str(credential_user.id) != str(caller.id) else "viewer",
             last_run_at=datetime.utcnow())
+        if remember_selection:
+            await select_dashboard_viewer_result(db, step_id=step.id, user_id=caller.id, fingerprint=fingerprint,
+                                                 selected_at=selected_at)
         return {"data": df or {}, "applied_params": resolved, "cached": False, "status": "success",
                 "step_id": str(step.id)}
     return {"data": {}, "applied_params": resolved, "cached": False, "status": "error", "error": reason,
@@ -679,42 +688,39 @@ async def filter_run(db, artifact: Artifact, release: ArtifactRelease, query: Qu
 
 # ── per-tile jobs (dashboard_run_jobs) ───────────────────────────────────
 
-async def _fresh_step_ids(db, step_ids: list[str], user_id: str) -> set[str]:
-    """Steps whose newest successful result of the reader's is newer than the
-    step's own rows and not marked stale: nothing to run on open."""
-    from app.models.step_user_result import StepUserResult
-
-    if not step_ids:
-        return set()
-    updated = dict((await db.execute(select(Step.id, Step.updated_at).where(Step.id.in_(step_ids)))).all())
-    rows = (await db.execute(
-        select(StepUserResult.step_id, StepUserResult.last_run_at, StepUserResult.stale_at)
-        .where(StepUserResult.step_id.in_(step_ids), StepUserResult.user_id == str(user_id),
-               StepUserResult.status == "success")
-    )).all()
-    fresh: set[str] = set()
-    for step_id, last_run_at, stale_at in rows:
-        floor = updated.get(step_id)
-        if stale_at is None and last_run_at is not None and (floor is None or last_run_at >= floor):
-            fresh.add(str(step_id))
-    return fresh
-
-
 async def reader_job_targets(db, release: ArtifactRelease, caller, *, only_stale: bool,
-                             query_ids: list[str] | None = None) -> tuple[list[dict], list[dict]]:
+                             query_ids: list[str] | None = None, params: dict | None = None,
+                             fresh_after: datetime | None = None) -> tuple[list[dict], list[dict]]:
     """The reader's run as job targets: one per chart (and the copies they
     need), in dependency order, each naming the steps it loads. With
     `only_stale`, charts whose own result is still fresh are left out.
     Returns (targets, unrunnable charts as {query_id, reason})."""
     from app.ai.code_execution.loadables import extract_loadable_refs
+    from app.ai.code_execution.query_params import ParamError, params_fingerprint, resolve_param_values
+    from app.models.step_user_result import StepUserResult
+    from app.schemas.param_schema import parse_param_specs
     from app.services.identity_taint import release_step_lookup
+    from app.services.rls_identity_service import resolve_identity
 
     targets, _unrunnable = await reader_targets(db, release)
     lookup = await release_step_lookup(db, str(release.id))
     step_ids = [sid for sid, _ in targets]
-    steps = {str(s.id): s for s in (await db.execute(
-        select(Step).options(lazyload("*")).where(Step.id.in_(step_ids)))).scalars().all()} if step_ids else {}
-    fresh = await _fresh_step_ids(db, step_ids, str(caller.id)) if only_stale else set()
+    steps = {str(row.id): row for row in (await db.execute(
+        select(Step.id, Step.query_id, Step.updated_at, Step.applied_params, Query.parameters)
+        .join(Query, Query.id == Step.query_id).where(Step.id.in_(step_ids)))).all()} if step_ids else {}
+    results = (await db.execute(
+        select(StepUserResult.step_id, StepUserResult.params_fingerprint, StepUserResult.applied_params,
+               StepUserResult.last_run_at, StepUserResult.stale_at)
+        .where(StepUserResult.step_id.in_(step_ids), StepUserResult.user_id == str(caller.id),
+               StepUserResult.status == "success")
+        .order_by(StepUserResult.selected_at.desc().nullslast(), StepUserResult.last_run_at.desc().nullslast())
+    )).all() if step_ids else []
+    selected = {}
+    cached = {}
+    for row in results:
+        selected.setdefault(str(row.step_id), row)
+        cached[str(row.step_id), row.params_fingerprint] = row
+    identity = None
     wanted = set(str(q) for q in query_ids) if query_ids else None
     out: list[dict] = []
     unrunnable: list[dict] = []
@@ -726,13 +732,32 @@ async def reader_job_targets(db, release: ArtifactRelease, caller, *, only_stale
         if not (code or "").strip():
             unrunnable.append({"query_id": qid, "step_id": str(sid), "reason": "The query has no code"})
             continue
-        if str(sid) in fresh:
+        specs = parse_param_specs(step.parameters) if step is not None else []
+        prior = selected.get(str(sid))
+        previous = prior.applied_params if prior is not None else step.applied_params if step is not None else None
+        inputs = {spec.name: (previous or {})[spec.name] for spec in specs
+                  if spec.source != "identity" and spec.name in (previous or {})}
+        if params is not None:
+            inputs.update({spec.name: params[spec.name] for spec in specs
+                           if spec.source != "identity" and spec.name in params})
+        if identity is None and any(spec.source != "input" for spec in specs):
+            identity = await resolve_identity(db, caller, str(release.organization_id))
+        try:
+            fingerprint = params_fingerprint(resolve_param_values(specs, inputs, identity or {}))
+        except ParamError:
+            # The worker reports invalid values or waits for required input.
+            fingerprint = params_fingerprint(inputs)
+        match = cached.get((str(sid), fingerprint))
+        floor = step.updated_at if step is not None else None
+        freshness_floor = max((time for time in (floor, fresh_after) if time is not None), default=None)
+        if (only_stale and match is not None and match.stale_at is None and match.last_run_at is not None
+                and (freshness_floor is None or match.last_run_at >= freshness_floor)):
             continue
         deps = []
         for ref in extract_loadable_refs(code or "")[0]:
             dep = lookup(ref)
             if dep is not None and str(dep.id) != str(sid):
                 deps.append(str(dep.id))
-        out.append({"step_id": str(sid), "query_id": qid, "depends_on": deps,
-                    "floor": getattr(step, "updated_at", None)})
+        out.append({"step_id": str(sid), "query_id": qid, "depends_on": deps, "floor": floor,
+                    "params_fingerprint": fingerprint, "request_params": inputs})
     return out, unrunnable

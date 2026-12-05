@@ -148,8 +148,8 @@ console.log('PASS: a wait for input never counts as the reader\'s own successful
   const servedAppliedParams = { q1: { region: 'EMEA', viewer_email: 'alice@example.com' } }
   const paramValues = { value: {} }
   const body = ts.transpileModule(`${init}\ninitParamValues();`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
-  new Function('queryParamSpecs', 'servedAppliedParams', 'paramValues', 'seedParamValues', body)(
-    queryParamSpecs, servedAppliedParams, paramValues, seedParamValues)
+  new Function('queryParamSpecs', 'servedAppliedParams', 'paramValues', 'seedParamValues', 'runJobs', body)(
+    queryParamSpecs, servedAppliedParams, paramValues, seedParamValues, null)
   paramValues.value = { ...paramValues.value, customer_id: 14 }
   const runParams = {}
   for (const spec of queryParamSpecs.value.q1) {
@@ -158,4 +158,15 @@ console.log('PASS: a wait for input never counts as the reader\'s own successful
   }
   assert.deepEqual(runParams, { customer_id: 14, region: 'EMEA' }, 'E8: the run sends both inputs')
   console.log('PASS: the view seeds once, at mount, from the values it was served (E8)')
+}
+
+{
+  const { matchesChartInputs } = viewerInput
+  const specs = [{ name: 'category', default: 'Hardware' }, { name: 'sale_dates' },
+    { name: 'region' }, { name: 'reader', source: 'identity' }]
+  const active = { category: 'Services', sale_dates: { from: '2025-07-01', to: null }, region: 'US' }
+  assert.equal(matchesChartInputs(specs, active, { ...active, sale_dates: { from: '2025-07-01' }, reader: 'bound' }), true)
+  assert.equal(matchesChartInputs(specs, active, { region: 'US' }), false, 'same region with default filters is a different scope')
+  assert.equal(matchesChartInputs(specs, active, { ...active, category: 'Hardware' }), false, 'an older filtered result is a different scope')
+  assert.equal(matchesChartInputs(specs, {}, { category: 'Hardware' }), true, 'omitted inputs use the declared default')
 }

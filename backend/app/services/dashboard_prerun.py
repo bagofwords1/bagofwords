@@ -189,20 +189,6 @@ async def candidates(db, artifact: Artifact, *, now: datetime | None = None) -> 
     return out
 
 
-async def _fresh_step_ids(db, user_id: str, step_ids: list[str], now: datetime) -> set[str]:
-    from app.models.step_user_result import StepUserResult
-
-    if not step_ids:
-        return set()
-    rows = (await db.execute(
-        select(StepUserResult.step_id).where(
-            StepUserResult.step_id.in_(step_ids), StepUserResult.user_id == str(user_id),
-            StepUserResult.status == "success", StepUserResult.stale_at.is_(None),
-            StepUserResult.last_run_at >= now - timedelta(seconds=FRESH_SECONDS))
-    )).scalars().all()
-    return {str(s) for s in rows}
-
-
 async def select_people(db, artifact: Artifact, release, *, now: datetime | None = None,
                         limit: int | None = None) -> dict:
     """{"people": [(user, targets)], "holders": [user], "skipped": {reason: n}}.
@@ -243,9 +229,8 @@ async def select_people(db, artifact: Artifact, release, *, now: datetime | None
             # only fail. They run when the reader opens it and signs in.
             skip(SKIP_NO_SIGN_IN)
             continue
-        targets, _ = await dashboard_runs.reader_job_targets(db, release, user, only_stale=False)
-        fresh = await _fresh_step_ids(db, str(user.id), [t["step_id"] for t in targets], now)
-        targets = [t for t in targets if t["step_id"] not in fresh]
+        targets, _ = await dashboard_runs.reader_job_targets(
+            db, release, user, only_stale=True, fresh_after=now - timedelta(seconds=FRESH_SECONDS))
         if not targets:
             skip(SKIP_FRESH)
             continue
@@ -424,7 +409,9 @@ async def _retry_once(db, run_id: str, latest: dict, tries: dict) -> bool:
             out = await dashboard_run_jobs.enqueue(
                 db, organization_id=str(first.organization_id), artifact_id=first.artifact_id, scope=first.scope,
                 scope_id=str(first.scope_id), user_id=user_id,
-                targets=[{"step_id": str(j.step_id), "query_id": j.query_id} for j in failed],
+                targets=[{"step_id": str(j.step_id), "query_id": j.query_id,
+                          "params_fingerprint": j.params_fingerprint, "request_params": j.request_params}
+                         for j in failed],
                 trigger=TRIGGER_PRERUN, tab_id=dashboard_run_jobs.PRERUN_TAB, priority=PRIORITY_BACKGROUND,
                 prerun_id=run_id)
         except dashboard_run_jobs.TooManyOpenJobs:

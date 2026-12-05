@@ -46,6 +46,7 @@ class StepDataResolution:
     data: dict = field(default_factory=dict)
     withheld: bool = False
     viewer_result: Optional[dict] = None
+    applied_params: Optional[dict] = None
 
 
 async def resolve_step_data(

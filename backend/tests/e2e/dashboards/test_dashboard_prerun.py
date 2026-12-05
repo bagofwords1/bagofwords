@@ -208,6 +208,56 @@ def test_the_owner_who_opened_it_lately_still_gets_their_own_rows_refreshed(corp
 
 
 @pytest.mark.e2e
+@pytest.mark.parametrize("change_after_queue", [False, True])
+def test_reader_filters_survive_the_owner_refresh_before_the_queued_charts_run(
+        corpus, corpus_rows, test_client, signed_in, no_spawn, change_after_queue):
+    aid, release = _published(corpus, corpus_rows, test_client)
+    (copy,) = _rows(corpus_rows, "SELECT id, default_step_id FROM queries WHERE artifact_release_id = :r", r=release)
+    # The corpus's delegated chart has no parameters. Give its release copy a
+    # filter that makes default and filtered results observably different.
+    corpus_rows.update("queries", copy["id"], parameters=[{"name": "region", "type": "string", "default": "all"}])
+    corpus_rows.update("steps", copy["default_step_id"], code='''
+def generate_df(ds_clients, excel_files, params):
+    import pandas as pd
+    return pd.DataFrame([{"region": params["region"]}])
+''')
+    readers = {"member": "west", "has_results": "east"}
+    for person in (*readers, "owner"):
+        signed_in["people"].add(corpus.cast.id(person))
+        _visit(corpus_rows, corpus, aid, person)
+    path = f"/api/d/{aid}/queries/{copy['id']}"
+    for person, region in readers.items():
+        response = test_client.post(f"{path}/run", headers=as_(corpus, person), json={"params": {"region": region}})
+        assert response.status_code == 200 and response.json()["status"] == "success", response.text
+    # Expire the results without clearing the viewers' last filter choices.
+    with corpus_rows.engine.begin() as conn:
+        conn.execute(text("UPDATE step_user_results SET last_run_at = :old WHERE step_id = :step"),
+                     {"old": datetime.utcnow() - timedelta(hours=2), "step": copy["default_step_id"]})
+
+    _schedule(aid)  # The owner finishes; the manually drained reader jobs have yet to start.
+    planned = {job["user_id"]: job["params_fingerprint"] for job in _jobs(corpus_rows, aid)}
+    if change_after_queue:
+        readers["member"] = "north"
+        newest = test_client.post(f"{path}/run", headers=as_(corpus, "member"), json={"params": {"region": "north"}})
+        assert newest.status_code == 200 and newest.json()["status"] == "success", newest.text
+    assert _drain() == len(readers)
+
+    for person, region in readers.items():
+        response = test_client.get(f"{path}/step", headers=as_(corpus, person))
+        assert response.status_code == 200, response.text
+        assert response.json()["data"]["rows"] == [{"region": region}]
+        assert response.json()["applied_params"] == {"region": region}
+        exact = test_client.post(f"/api/d/{aid}/queries_with_steps", headers=as_(corpus, person),
+                                 json={"fingerprints": {copy["id"]: planned[corpus.cast.id(person)]}})
+        originally_queued = "west" if person == "member" else "east"
+        assert exact.status_code == 200, exact.text
+        assert exact.json()[0]["default_step"]["data"]["rows"] == [{"region": originally_queued}]
+        opened = test_client.post(f"/api/d/{aid}/runs", headers=as_(corpus, person),
+                                  json={"trigger": "open", "params": {"region": region}})
+        assert opened.status_code == 200 and opened.json()["jobs"] == [], opened.text
+
+
+@pytest.mark.e2e
 def test_nobody_opened_it_lately_the_schedule_says_so_and_runs_nothing(corpus, corpus_rows, test_client,
                                                                       signed_in, no_spawn):
     aid, _ = _published(corpus, corpus_rows, test_client)
