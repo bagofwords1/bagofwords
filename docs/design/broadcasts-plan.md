@@ -55,6 +55,27 @@ Scale: dozens to a few hundred recipients per run (v1 cap 500, org setting).
 Shown in the review list: Sample / Edited (kept) / Flagged / **Skipped
 (reason from the agent's `send = false`)** / Unreachable.
 
+### 3a. Inline review card in the chat
+
+`create_broadcast` renders an inline card in `/reports/[id]`, the same
+pattern as `create_demo_dataset` (`components/tools/CreateDemoDatasetTool.vue`;
+backend `stream_user_confirmation(kind=KIND_BUILTIN_TOOL, timeout_s=…)`):
+
+- **Header:** name, "Broadcast" badge, schedule; "119 to send · 9 skipped ·
+  channels · attachment".
+- **Samples:** the 4 drafts as rows (name, subject, status); a row expands
+  to the draft text and its file. Skipped count with an example reason.
+- **Actions:** **Approve & send** · **Request changes** (a text box; the
+  feedback goes back to the agent, which edits the broadcast and calls the
+  tool again, like demo-data rejection) · **Open in panel** (the Broadcast
+  tab for detailed edits: prompt, single drafts, recipients).
+- **After approval:** the tool returns right away ("approved, run started")
+  so the agent's turn ends; the card follows the run's events and shows a
+  2 px progress bar: writing `x / N` → sending `x / N` → "Sent N · 0 failed".
+- **Timeout or no answer:** unlike demo data, the broadcast is kept as a
+  draft; it can be approved later from the panel or /automations.
+- The card and the panel show the same run state.
+
 ## 4. Inputs
 
 ```python
