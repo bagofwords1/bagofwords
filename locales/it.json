@@ -2691,7 +2691,7 @@
       "filePerPerson": "un file per persona",
       "whenNow": "Subito dopo l'approvazione",
       "whenSchedule": "Subito dopo l'approvazione, poi {schedule}",
-      "checksAll": "Nessun esempio | L'esempio ha superato i controlli su numeri e privacy | Tutti i {n} esempi hanno superato i controlli su numeri e privacy",
+      "checksAll": "Nessun esempio | L'esempio è pronto per l'invio | Tutti i {n} esempi sono pronti per l'invio",
       "checksSome": "{passed} esempi su {total} hanno superato i controlli",
       "secondApprover": "Serve un secondo approvatore ({n} di 2 finora)",
       "factModel": "Scritto da",

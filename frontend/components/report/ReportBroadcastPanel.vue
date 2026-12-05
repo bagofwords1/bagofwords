@@ -195,7 +195,7 @@
           </div>
 
           <!-- Run -->
-          <div v-if="run" class="px-4 py-2.5 text-xs border-t border-gray-100 dark:border-gray-800 space-y-1.5" data-testid="broadcast-run">
+          <div v-if="run && !blockedReason" class="px-4 py-2.5 text-xs border-t border-gray-100 dark:border-gray-800 space-y-1.5" data-testid="broadcast-run">
             <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span class="px-1.5 py-0.5 rounded-full" :class="runBadge" data-testid="broadcast-run-status">{{ $t(`broadcasts.runStatus.${run.status}`) }}</span>
               <span v-if="run.send_at && run.status === 'approved'" class="text-gray-600 dark:text-gray-300">{{ $t('broadcasts.panel.sendsAt', { at: fmtDate(run.send_at) }) }}</span>
@@ -325,7 +325,7 @@ const approveCount = computed(() => run.value?.to_send || 0)
 const warnings = computed<any[]>(() => run.value?.warnings || [])
 // Nobody to send to (an empty table, an empty audience, no one reachable).
 const blockedReason = computed(() => {
-  if (!run.value || (run.value.to_send || 0) > 0) return ''
+  if (!run.value || !run.value.is_open || (run.value.to_send || 0) > 0) return ''
   const code = review.value?.blocked_code || (run.value.total ? 'unreachable' : 'no_rows')
   return t('broadcasts.blocked.title') + ' ' + t(`broadcasts.blocked.${code}`)
 })

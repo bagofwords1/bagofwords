@@ -2691,7 +2691,7 @@
       "filePerPerson": "un fichier par personne",
       "whenNow": "Dès l'approbation",
       "whenSchedule": "Dès l'approbation, puis {schedule}",
-      "checksAll": "Aucun exemple | L'exemple a passé les vérifications de chiffres et de confidentialité | Les {n} exemples ont passé les vérifications de chiffres et de confidentialité",
+      "checksAll": "Aucun exemple | L'exemple est prêt à être envoyé | Les {n} exemples sont prêts à être envoyés",
       "checksSome": "{passed} exemples sur {total} ont passé les vérifications",
       "secondApprover": "Nécessite un second approbateur ({n} sur 2 pour l'instant)",
       "factModel": "Rédigé par",

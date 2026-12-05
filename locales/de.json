@@ -2691,7 +2691,7 @@
       "filePerPerson": "eine Datei pro Person",
       "whenNow": "Direkt nach der Freigabe",
       "whenSchedule": "Direkt nach der Freigabe, dann {schedule}",
-      "checksAll": "Keine Beispiele | Das Beispiel hat die Zahlen- und Datenschutzprüfung bestanden | Alle {n} Beispiele haben die Zahlen- und Datenschutzprüfung bestanden",
+      "checksAll": "Keine Beispiele | Das Beispiel ist bereit zum Senden | Alle {n} Beispiele sind bereit zum Senden",
       "checksSome": "{passed} von {total} Beispielen haben die Prüfungen bestanden",
       "secondApprover": "Braucht eine zweite Freigabe (bisher {n} von 2)",
       "factModel": "Geschrieben von",
