@@ -42,8 +42,10 @@ Scale: dozens to a few hundred recipients per run (v1 cap 500, org setting).
 4. **Samples:** 4 representative drafts stream in (top, median, bottom, edge
    case). Edit the prompt → **Remake samples**. Edit one draft by hand (it is
    then kept when samples are remade). **Send test to me.**
-5. **Approve:** remaining drafts are written in the background (progress
-   `x / N`); flagged ones wait for the author; then send.
+5. **Approve:** "Approve & send now" or "Approve for <next scheduled time>".
+   A thin progress bar shows drafts being written (`x / N`), then messages
+   sending (`x / N`, per channel), then "Sent N · 0 failed". Flagged drafts
+   are held back. Sending continues if the page is closed.
 6. **Recurring:** a scheduled task fires the broadcast; same review rules.
 7. **Replies** (v2): the recipient replies in Slack/email; the agent answers
    with what was sent as context, using only the recipient's data access.
@@ -151,6 +153,49 @@ author.
   report's agents, and the Slack/Teams bot of that agent sends the DM if one
   is configured (`external_platform_agent`).
 
+## 8a. Collaborators and ownership
+
+Mirrors collaborative dashboards (`services/dashboard_collab.py`,
+`ArtifactShare` with role `edit`, `transfer()`).
+
+- **Editors** (users or groups, `broadcast_share` role `edit`): change the
+  message, audience, details, channels and schedule; remake samples; send
+  tests to themselves. **Approving a real send** also needs
+  `send_broadcasts`. Viewers (role `view`) see setup, runs and deliveries.
+- **Changing the source table** (rebinding to another step) is done from a
+  report the editor can open; it counts as an edit like any other.
+- **Any edit to what is sent** (message, audience, inputs, channels) creates
+  a new definition version and **clears approval**: the next run needs
+  approval again, even with auto-send on. Schedule-only edits don't.
+- **Transfer ownership** only to an existing editor; the previous owner stays
+  an editor. Because the input steps run with the **owner's** data access,
+  a transfer clears approval and the next run is reviewed by the new owner.
+  Audited (`broadcast.ownership_transferred`).
+- **Owner leaves the org or loses `create_broadcasts`:** the broadcast
+  pauses; someone with `manage_broadcasts` transfers or deletes it.
+
+## 8b. Scheduled run waiting for approval
+
+A scheduled task never blocks and never sends unapproved content.
+
+1. The task fires → new run: rerun steps → write drafts → checks.
+2. If it may auto-send (auto-send on, definition approved, nothing flagged):
+   send. If some drafts are flagged, **send the clean ones and hold the
+   flagged ones** (per-broadcast option: hold the whole run).
+3. Otherwise the run becomes **Waiting for approval**: notify the owner and
+   editors with `send_broadcasts` (in-app notification, plus Slack/email DM
+   to the owner), with a link to the review panel.
+4. **Approving late** sends right away. If the data is older than a set age
+   (default 6 h), the panel offers **Refresh and send** (rerun steps,
+   re-check, send).
+5. **Expiry:** a pending run expires at the next scheduled run or after 48 h
+   (org setting), whichever comes first. Stale data is never sent. The next
+   run starts fresh; no stacking of pending runs.
+6. **Three expired runs in a row** pause the broadcast and notify the
+   owner, so nothing keeps running unattended.
+
+Run statuses add `waiting_approval`, `expired`, `partially_sent`.
+
 ## 9. Permissions and org guardrails
 
 | Permission (new "Broadcasts" category) | Allows |
@@ -176,7 +221,8 @@ on external email. Full audit to `ee/audit`.
 | Piece | Notes |
 |---|---|
 | `broadcast` | report_id, owner_id, name, audience (group_ids) **or** recipients step + key, shared step ids, details specs, message (json), channels, model_id, auto_send, status |
-| `broadcast_run` | broadcast_id, trigger (manual / scheduled task id), status `draft → sampled → approved → generating x/N → ready / flagged → sending → sent`, counts, approved_by/at |
+| `broadcast_run` | broadcast_id, definition version, trigger (manual / scheduled task id), status `sampled → waiting_approval → approved → writing x/N → sending x/N → sent / partially_sent / expired`, counts, approved_by/at, expires_at |
+| `broadcast_share` | broadcast_id, user_id / group_id, role `edit` / `view` |
 | `broadcast_delivery` | run_id, recipient key, user_id?, match rule, channel, facts (json), draft, final, edited lock, checks, file ids, status, external message id, sent_at, error. Audit record and reply anchor |
 | Agent tools | `create_broadcast`, `edit_broadcast`, `run_broadcast` (never sends unapproved) |
 | Run job | rerun steps → filter `send` → map users/channels → generate per row (row events over SSE) → files → checks → wait/approve → send |
