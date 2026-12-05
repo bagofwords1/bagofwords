@@ -1037,9 +1037,11 @@ const onBlur = () => {
 .prompt-markdown :deep(p) { margin: 0.4rem 0; }
 .prompt-markdown :deep(p:first-child) { margin-top: 0; }
 .prompt-markdown :deep(p:last-child) { margin-bottom: 0; }
-.prompt-markdown :deep(ul) { list-style: disc; padding-inline-start: 1.25rem; margin: 0.4rem 0; }
-.prompt-markdown :deep(ol) { list-style: decimal; padding-inline-start: 1.25rem; margin: 0.4rem 0; }
-.prompt-markdown :deep(li) { margin: 0.1rem 0; }
+/* Indentation comes from rtl.css (`.markstream-vue li { margin-inline-start }`),
+   so only touch the block margins here or the bullets get clipped. */
+.prompt-markdown :deep(ul) { list-style: disc; margin: 0.4rem 0; }
+.prompt-markdown :deep(ol) { list-style: decimal; margin: 0.4rem 0; }
+.prompt-markdown :deep(li) { margin-block: 0.1rem; }
 .prompt-markdown :deep(h1) { font-size: 0.9375rem; font-weight: 600; margin: 0.9rem 0 0.35rem; }
 .prompt-markdown :deep(h2) { font-size: 0.875rem; font-weight: 600; margin: 0.8rem 0 0.3rem; }
 .prompt-markdown :deep(h3) { font-size: 0.8125rem; font-weight: 600; margin: 0.7rem 0 0.25rem; }
