@@ -1146,7 +1146,7 @@ class ReportService:
         del report_data.permission_mode
 
         # Create the report object
-        report = Report(**report_data.model_dump(exclude={"agent_folder_ids", "agent_folder_id"}))
+        report = Report(**report_data.model_dump(exclude={"agent_folder_ids", "agent_folder_id", "broadcast_delivery_id"}))
         report.set_scope_folders(folders)
         # Creating inside a project requires view access on it (member-level).
         # Project defaults (agents/files) are copied onto the new report here —
