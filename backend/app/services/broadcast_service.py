@@ -495,7 +495,9 @@ class BroadcastService:
         if b.recipients_step_id:
             _t, cols, rows = await self._step_rows_as_author(db, b.recipients_step_id, report, author, org, settings, fresh)
             key_col = eng.find_column(cols, b.key_column) if b.key_column else None
-            if b.key_column and not key_col:
+            # An identity-scoped step can return nothing for the author; its
+            # columns are checked on each recipient's own run instead.
+            if b.key_column and not key_col and (cols or not b.run_as_recipient):
                 raise AppError.bad_request(ErrorCode.BROADCAST_INVALID,
                                            f"The recipients table has no column “{b.key_column}”. Columns: {', '.join(cols[:20])}")
         shared = {}
@@ -575,7 +577,11 @@ class BroadcastService:
         def person_for_user(u, facts, key, rule):
             return Person(key=key, facts=facts, user=u, email=u.email, name=getattr(u, "name", None) or u.email, match_rule=rule)
 
-        if inputs.rows:
+        # Running as each recipient with an audience: the audience says who
+        # gets it (the author's own run of an identity-scoped step only holds
+        # the author's rows); each person's rows come from their own run.
+        audience_defines = bool(b.run_as_recipient and (b.audience_group_ids or b.audience_user_ids))
+        if inputs.rows and not audience_defines:
             email_col = eng.find_column(inputs.columns, "email")
             name_col = eng.name_column(inputs.columns)
             for row in inputs.rows:
@@ -632,7 +638,7 @@ class BroadcastService:
             if p.email and p.email.lower() in unsubscribed and p.user is None:
                 p.status, p.skip_reason = DELIVERY_SKIPPED, "Unsubscribed"
                 continue
-            if require_access and inputs.rows:
+            if require_access and (inputs.rows or audience_defines):
                 if p.user is None:
                     p.status, p.skip_reason = DELIVERY_SKIPPED, "External recipient, and recipients must have access to the data"
                     continue
@@ -762,7 +768,10 @@ class BroadcastService:
                     return
                 cols, rows = got
                 kc = eng.find_column(cols, b.key_column) if b.key_column else None
-                mine = [r for r in rows if not kc or eng.key_of(r.get(kc)) == eng.key_of(d.recipient_key)] or rows
+                # Only rows keyed to this person. Never fall back to the whole
+                # result: a source that does not filter by identity would hand
+                # them someone else's row.
+                mine = [r for r in rows if eng.key_of(r.get(kc)) == eng.key_of(d.recipient_key)] if kc else rows
                 if not mine:
                     d.status, d.skip_reason = DELIVERY_SKIPPED, "No rows for this person"
                     return

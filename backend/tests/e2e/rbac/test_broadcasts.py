@@ -398,3 +398,72 @@ def test_a_recipient_can_open_a_conversation_about_their_message(cast, test_clie
     report_id = r.json()["id"]
     d = test_client.get(f"/api/broadcasts/deliveries/{did}", headers=_h(rep1["token"], c["org"])).json()
     assert report_id in d["previous_report_ids"]
+
+
+# ── row-level security: data queried as each recipient ───────────────────
+
+RLS_CODE = """
+def generate_df(ds_clients, excel_files, params):
+    import pandas as pd
+    table = {table!r}
+    me = str(params.get("viewer") or "").lower()
+    rows = [r for r in table if r["email"].lower() == me]
+    if not rows and {leaky!r}:
+        rows = table  # a source that does not filter for people it doesn't know
+    return pd.DataFrame(rows, columns=["email", "quota", "closed_won"])
+"""
+
+
+async def _seed_identity_step(report_id, user_id, org_id, table, leaky=False) -> str:
+    """A step whose code returns only the rows of the identity-bound viewer
+    (params["viewer"] is resolved server-side from the session, never input)."""
+    suffix = uuid.uuid4().hex[:8]
+    async with async_session_maker() as db:
+        widget = Widget(title=f"W {suffix}", slug=f"w-{suffix}", report_id=report_id)
+        db.add(widget)
+        await db.flush()
+        query = Query(title="My quota", report_id=report_id, widget_id=widget.id, organization_id=org_id,
+                      user_id=user_id, parameters=[{"name": "viewer", "type": "string", "source": "identity",
+                                                    "identity_binding": "viewer.email"}])
+        db.add(query)
+        await db.flush()
+        step = Step(title="My quota", slug=f"s-{suffix}", status="success", widget_id=widget.id, query_id=query.id,
+                    code=RLS_CODE.format(table=table, leaky=leaky), data={"rows": [], "columns": []})
+        db.add(step)
+        await db.flush()
+        query.default_step_id = step.id
+        await db.commit()
+        return str(step.id)
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("leaky", [False, True])
+def test_running_as_each_recipient_gives_each_only_the_rows_their_identity_returns(cast, test_client, launched, leaky):
+    c = cast()
+    table = [
+        {"email": c["rep1"]["email"], "quota": 120_000, "closed_won": 131_000},
+        {"email": c["rep2"]["email"], "quota": 64_000, "closed_won": 51_500},
+        {"email": c["admin"]["email"], "quota": 1, "closed_won": 1},
+    ]
+    step_id = asyncio.run(_seed_identity_step(c["report"]["id"], c["admin"]["user_id"], c["org"], table, leaky))
+    r = _create(test_client, c, c["admin"]["token"], recipients_step_id=step_id, key_column="email",
+                audience_user_ids=[c["rep1"]["user_id"], c["rep2"]["user_id"], c["plain"]["user_id"]],
+                message={"subject": "Your quota", "template": "Closed {{closed_won}} of {{quota}}."})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["broadcast"]["run_as_recipient"] is True, "identity params turn on running as each recipient"
+    by_email = {s["email"]: s for s in body["samples"]}
+    assert "131,000 of 120,000" in by_email[c["rep1"]["email"]]["body"]
+    assert "51,500 of 64,000" in by_email[c["rep2"]["email"]]["body"]
+    # A member whose identity returns no rows gets nothing, not someone else's row.
+    plain = next((s for s in body["samples"] if s["email"] == c["plain"]["email"]), None)
+    assert plain is None or plain["status"] == "skipped"
+    assert body["run"]["to_send"] >= 2
+
+    test_client.post(f"/api/broadcasts/runs/{body['run']['id']}/approve", json={}, headers=_h(c["admin"]["token"], c["org"]))
+    launched()
+    for rep, mine, theirs in ((c["rep1"], "131,000", "51,500"), (c["rep2"], "51,500", "131,000")):
+        did = _inbox(test_client, rep, c["org"])[0]["link"].split("/")[3]
+        text = test_client.get(f"/api/broadcasts/deliveries/{did}", headers=_h(rep["token"], c["org"])).json()["body"]
+        assert mine in text and theirs not in text
+    assert _inbox(test_client, c["plain"], c["org"]) == []
