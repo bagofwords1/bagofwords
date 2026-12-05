@@ -57,7 +57,7 @@ MIN_WINDOW = timedelta(minutes=15)
 MAX_WINDOW = timedelta(hours=12)
 DEFAULT_WINDOW = timedelta(hours=6)
 DEFAULT_MAX_PEOPLE = 200
-DEFAULT_VISITED_WITHIN_DAYS = 14
+DEFAULT_VISITED_WITHIN_DAYS = 7
 
 # Why a person is not prepared (counted on the run).
 SKIP_NO_ACCESS = "no_access"

@@ -99,7 +99,7 @@ class Artifact(BaseSchema):
     refresh_on_view = Column(Boolean, nullable=False, default=True, server_default='1')
     # A scheduled per-reader dashboard prepares the charts of the people who
     # opened it within this many days (dashboard_prerun, prerun01).
-    prerun_visited_within_days = Column(Integer, nullable=False, default=14, server_default='14')
+    prerun_visited_within_days = Column(Integer, nullable=False, default=7, server_default='7')
     last_run_at = Column(DateTime, nullable=True)
     # How the last refresh of the published release went (dashfc05):
     # 'success' | 'failed', and why it failed. last_run_at: the last success.
