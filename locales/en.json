@@ -3170,7 +3170,7 @@
       "filePerPerson": "file per person",
       "whenNow": "Right after approval",
       "whenSchedule": "Right after approval, then {schedule}",
-      "checksAll": "No samples | The sample passed the number and privacy checks | All {n} samples passed the number and privacy checks",
+      "checksAll": "No samples | The sample passed the number and privacy checks | {n} of {n} samples passed the number and privacy checks",
       "checksSome": "{passed} of {total} samples passed the checks",
       "secondApprover": "Needs a second approver ({n} of 2 so far)"
     },

@@ -55,12 +55,11 @@
             <dd class="text-gray-700 dark:text-gray-300 min-w-0" data-testid="broadcast-counts">
               <span class="font-medium text-gray-900 dark:text-gray-100">{{ card.to_send }}</span> {{ t('tools.createBroadcast.recipients', { n: card.to_send }, card.to_send) }}<template v-if="recipientNames"><span class="text-ink-muted"> · </span><bdi data-testid="broadcast-recipient-names">{{ recipientNames }}</bdi></template><span v-if="moreRecipients > 0" class="text-ink-muted"> {{ t('tools.createBroadcast.more', { n: moreRecipients }) }}</span>
               <span v-if="card.flagged" class="text-amber-600 dark:text-amber-400"> · {{ t('tools.createBroadcast.flagged', { n: card.flagged }, card.flagged) }}</span>
-              <button
-                v-if="notSent.length"
+              <template v-if="notSent.length"><span class="text-ink-muted"> · </span><button
                 class="text-ink-muted hover:text-ink-2 underline decoration-dotted"
                 data-testid="broadcast-not-sent-toggle"
                 @click="showNotSent = !showNotSent"
-              > · {{ t('tools.createBroadcast.notSent', { n: notSentCount }, notSentCount) }}</button>
+              >{{ t('tools.createBroadcast.notSent', { n: notSentCount }, notSentCount) }}</button></template>
               <ul v-if="showNotSent" class="mt-1 text-ink-muted space-y-0.5 max-h-32 overflow-y-auto" data-testid="broadcast-not-sent">
                 <li v-for="(n, i) in notSent" :key="i" class="truncate">
                   <bdi class="text-gray-700 dark:text-gray-300">{{ n.recipient }}</bdi> — {{ n.reason || n.status }}
@@ -72,7 +71,7 @@
               <dd class="text-gray-700 dark:text-gray-300 min-w-0" data-testid="broadcast-fact-data">
                 <bdi v-if="sourceTitle">{{ sourceTitle }}</bdi><bdi v-else>{{ audienceLine }}</bdi>
                 <span v-if="info?.key_column" class="text-ink-muted"> · {{ t('tools.createBroadcast.matchedOn') }} <code class="text-2xs">{{ info.key_column }}</code></span>
-                <span v-if="dataAsOf" class="text-ink-muted"> · {{ t('tools.createBroadcast.asOf', { time: dataAsOf }) }}</span>
+                <span v-if="dataAsOf" class="text-ink-muted whitespace-nowrap"> · {{ t('tools.createBroadcast.asOf', { time: dataAsOf }) }}</span>
                 <span v-if="review.run_as_recipient" class="ms-1 inline-flex items-center gap-0.5 rounded px-1 py-px text-2xs bg-green-50 dark:bg-green-950/40 text-green-700 dark:text-green-400" data-testid="broadcast-fact-as-recipient">
                   <Icon name="heroicons-lock-closed" class="w-2.5 h-2.5" />{{ t('tools.createBroadcast.asEachPerson') }}
                 </span>
