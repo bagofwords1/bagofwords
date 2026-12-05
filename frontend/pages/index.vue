@@ -51,6 +51,12 @@
     <!-- Mobile navigation is provided by the global mobile top bar in the
          default layout; the home page no longer renders its own duplicate. -->
 
+    <!-- Phones only: on larger screens the same invite is the bar at the top
+         of every page (layouts/default.vue). -->
+    <div v-if="!isLoading" class="sm:hidden relative z-10 px-4 pt-5">
+      <SharedTaskInvites />
+    </div>
+
     <div v-if="isLoading" class="flex flex-col items-center justify-center flex-grow py-20">
       <Spinner class="h-4 w-4 text-ink-muted" />
       <p class="text-sm text-gray-500 dark:text-gray-400 mt-2">{{ $t('common.loading') }}</p>
@@ -177,6 +183,7 @@ import { onMounted, nextTick } from 'vue';
 import Spinner from '@/components/Spinner.vue'
 import PromptBoxV2 from '~/components/prompt/PromptBoxV2.vue';
 import McpModal from '~/components/McpModal.vue';
+import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue';
 import ReportAgentPanel from '~/components/report/ReportAgentPanel.vue';
 import ActivityIcon from '~/components/icons/ActivityIcon.vue';
 import McpIcon from '~/components/icons/McpIcon.vue';
@@ -317,7 +324,7 @@ const menuItems = computed(() => {
   const bottom: any[] = [
     { label: t('nav.dataAgents'), icon: 'i-heroicons-circle-stack', to: '/agents' },
     { label: t('nav.settings'), icon: 'i-heroicons-cog-6-tooth', to: '/settings' },
-    { label: t('nav.documentation'), icon: 'i-heroicons-book-open', click: () => window.open('https://docs.bagofwords.com', '_blank') },
+    { label: t('nav.documentation'), icon: 'i-heroicons-book-open', click: () => window.open('https://docs.bow.ai', '_blank') },
   ]
   if (isMcpEnabled.value && useCan('manage_settings')) {
     bottom.push({ label: t('nav.mcpServer'), slot: 'mcp', click: () => { showMcpModal.value = true } })

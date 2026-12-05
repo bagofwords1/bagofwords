@@ -238,7 +238,7 @@ class VerticaClient(DataSourceClient):
         except IndexingCancelled:
             raise
         except Exception as e:
-            self.mark_discovery_incomplete("vertica catalog")
+            self.mark_discovery_incomplete("vertica catalog", e)
             logger.warning("vertica: reading the catalog failed (%s)", type(e).__name__)
             return []
 

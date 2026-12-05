@@ -386,6 +386,11 @@
     "manager": "Can manage",
     "hints": "Query access includes agents in this folder. Manage access also allows editing and sharing.",
     "limit": "Limited access",
+    "public": "Public",
+    "publicHint": "Public folders can be queried by everyone in the organization, including the agents and subfolders that inherit access.",
+    "publicInherited": "Public because {name} is public. Change it on that folder.",
+    "publicExcludedFolders": "{n} limited-access subfolder is not included. | {n} limited-access subfolders are not included.",
+    "publicExcludedAgents": "{n} agent with its own access list is not included. | {n} agents with their own access lists are not included.",
     "stops": "Parent roles stop here.",
     "root": "Organization root",
     "inherit": "Inherit access from parent",
@@ -935,6 +940,10 @@
         "title": "{actor} shared a dashboard with you",
         "body": "{actor} shared the dashboard \"{report}\" with you."
       },
+      "share_scheduled_task": {
+        "title": "{actor} shared a scheduled task with you",
+        "body": "{actor} shared the scheduled task \"{task}\" with you. Turn it on to have it run for you."
+      },
       "agent_access": {
         "title": "You were added to {agent}",
         "body": "{actor} added you to {agent}. You can now chat with this agent and explore its data.",
@@ -984,6 +993,37 @@
       "query_error": {
         "title": "Data query errors",
         "body": "Data queries on this agent failed. Improve it in training mode to close the gap."
+      },
+      "dashboard_schema_broken": {
+        "title": "\"{dashboard}\" uses something that was removed",
+        "body": "A schema change in {agent} removed a table or column this dashboard reads. Its next refresh will fail.",
+        "title_changed": "\"{dashboard}\" may show different results",
+        "body_changed": "A column this dashboard reads changed type in {agent}, and its result changed."
+      },
+      "folder_shared": {
+        "title": "{actor} shared the folder {folder} with you",
+        "body": "{actor} shared the folder “{folder}” with you."
+      },
+      "folder_access_request": {
+        "title": "{actor} asked for access to the folder {folder}",
+        "body": "{actor} asked for access to the folder “{folder}”.",
+        "body_with_note": "{actor} asked for access to the folder “{folder}”: “{note}”"
+      },
+      "share_trigger": {
+        "title": "{actor} shared a trigger with you",
+        "body": "{actor} shared the trigger \"{trigger}\" with you. Turn it on to get a run of your own for each event."
+      },
+      "automation_transfer": {
+        "title": "{actor} wants to hand you an automation",
+        "body": "{actor} asked you to take over \"{name}\". It will run as you, with your access, once you accept."
+      },
+      "automation_transfer_accepted": {
+        "title": "{actor} took over \"{name}\"",
+        "body": "It now runs as them. Earlier runs stay with whoever they ran as."
+      },
+      "automation_transfer_declined": {
+        "title": "{actor} declined \"{name}\"",
+        "body": "Nothing changed."
       }
     },
     "checkin": {
@@ -1030,7 +1070,62 @@
       "eval_passed": "The eval {name} ran passed",
       "condition_cleared": "The issue cleared",
       "someone": "Someone"
-    }
+    },
+    "dashboards": {
+      "heading": "Affected dashboards ({n})",
+      "fix": "Fix with the agent",
+      "onlyEditors": "Only its owner or an editor can fix it",
+      "hidden": "And {n} more you don't have access to",
+      "willFail": "Will fail",
+      "tableRemoved": "{query}: table {table} was removed",
+      "columnRemoved": "{query}: column {column} in {table} was removed",
+      "fixError": "Couldn't open the dashboard for editing",
+      "prompt": {
+        "introOne": "In dashboard \"{dashboard}\", one query stops working because of a schema change{where}.",
+        "introMany": "In dashboard \"{dashboard}\", {n} queries stop working because of a schema change{where}.",
+        "inAgent": "in {agent}",
+        "detectedAt": "detected on {when}",
+        "removedHeading": "What was removed:",
+        "tableRemoved": "- Table {table} (query \"{query}\").",
+        "tableRemovedCols": "- Table {table}. Query \"{query}\" used its columns {columns}.",
+        "columnRemoved": "- Column {column} in table {table} (query \"{query}\").",
+        "addedHeading": "Added in the same change:",
+        "addedTables": "- New tables: {tables}",
+        "added": "- Columns added to {table}: {columns}",
+        "nothingAdded": "Added in the same change: no tables or columns.",
+        "introChanged": "In dashboard \"{dashboard}\", a column it reads changed type{where}, and these results changed:",
+        "retyped": "- Column {column} in {table} changed type from {from} to {to}",
+        "resultLine": "- Query \"{query}\": {issue}",
+        "please": "Please:",
+        "stepReplace": "#. Check whether the table or column was renamed or moved. If a matching replacement exists, use it.",
+        "stepRetype": "#. Adjust the query so the result is as before, for example by converting the column back to its previous type.",
+        "stepColumns": "#. Keep the same output columns, so the charts keep working.",
+        "stepAsk": "#. If there is no clear fix, don't guess: explain what is missing and ask me how to continue.",
+        "stepDraft": "#. Prepare a draft. Don't publish.",
+        "renamedTo": "  It was probably renamed to {name}. Check before using it.",
+        "renamedInactive": "  {name} is not yet enabled for this agent, so queries on it are refused. Someone who manages the agent must enable it first.",
+        "columnRemovedMany": "- Column {column} in table {table} (queries {queries}).",
+        "tableRemovedMany": "- Table {table} (queries {queries}).",
+        "tableRemovedColsMany": "- Table {table}. Queries {queries} used its columns {columns}."
+      },
+      "resultChanged": "Result changed",
+      "issueLine": "{query}: {issue}",
+      "issue": {
+        "failed": "the query failed ({reason})",
+        "columnMissing": "column {column} is no longer returned",
+        "dtypeChanged": "column {column} changed from {from} to {to}",
+        "nullsAppeared": "empty values appeared in {column}",
+        "sortBroken": "{column} is no longer sorted"
+      },
+      "usedColumns": "Columns it read: {columns}",
+      "addedTables": "Added in the same change: tables {tables}",
+      "addedColumns": "Added in the same change: columns {columns} in {table}",
+      "nothingAdded": "Nothing was added in the same change",
+      "renamedTo": "Probably renamed to {name}",
+      "renamedToInactive": "Probably renamed to {name} (not yet enabled for the agent)",
+      "usedColumnsMany": "Columns they read: {columns}"
+    },
+    "filterBroadcasts": "Broadcasts"
   },
   "reviewFeed": {
     "title": "Review",
@@ -3122,6 +3217,61 @@
           "packages": "This environment asks before a run installs packages."
         }
       }
+    },
+    "createBroadcast": {
+      "preparing": "Preparing broadcast {title}",
+      "review": "Review the samples and approve",
+      "waitingReview": "Waiting for review",
+      "sending": "Sending…",
+      "sendingProgress": "Sending… {sent} of {total}",
+      "sent": "Sent to nobody | Sent to {n} person | Sent to {n} people",
+      "scheduled": "Approved, sends later",
+      "waitingSecond": "Waiting for a second approver",
+      "rejected": "Changes requested",
+      "timedOut": "Not reviewed in time; saved as a draft",
+      "draft": "Saved as a draft",
+      "failed": "Broadcast not sent",
+      "modePersonal": "Personal",
+      "modeSame": "Same for everyone",
+      "openPanel": "Open",
+      "recipients": "recipients | recipient | recipients",
+      "notSent": "{n} not sent | {n} not sent | {n} not sent",
+      "samples": "Samples",
+      "progress": "{sent} of {total} sent",
+      "failedCount": "{n} failed | {n} failed | {n} failed",
+      "feedbackPlaceholder": "What should change? (tone, numbers, who gets it…)",
+      "noSendPermission": "You can prepare broadcasts but not send them. Someone with send rights can approve it.",
+      "requestChanges": "Request changes",
+      "approve": "Approve & send | Approve & send to {n} | Approve & send to {n}",
+      "cancel": "Cancel",
+      "sendFeedback": "Send feedback",
+      "expired": "This review expired. Open the broadcast to approve it.",
+      "respondFailed": "Couldn't send your answer. Try again.",
+      "factTo": "To",
+      "factData": "Data",
+      "factFiles": "Attached",
+      "factVia": "Via",
+      "factWhen": "When",
+      "factChecks": "Checks",
+      "factApproval": "Approval",
+      "more": "+{n} more",
+      "matchedOn": "matched on",
+      "asOf": "as of {time}",
+      "asEachPerson": "fetched as each person",
+      "inMessage": "in the message",
+      "filePerPerson": "file per person",
+      "whenNow": "Right after approval",
+      "whenSchedule": "Right after approval, then {schedule}",
+      "checksAll": "No samples | The sample is ready to send | All {n} samples are ready to send",
+      "checksSome": "{passed} of {total} samples passed the checks",
+      "secondApprover": "Needs a second approver ({n} of 2 so far)",
+      "factModel": "Written by",
+      "checksFailed": "No samples failed | 1 of {total} samples couldn't be written | {n} of {total} samples couldn't be written"
+    },
+    "runBroadcast": {
+      "running": "Writing broadcast drafts…",
+      "ready": "Drafts ready for nobody | Drafts ready for {n} person, waiting for approval | Drafts ready for {n} people, waiting for approval",
+      "failed": "Couldn't run the broadcast"
     }
   },
   "entityCreate": {
@@ -3233,7 +3383,10 @@
       "manage_connection": "Manage connection",
       "create_data_sources": "Create agents",
       "manage_data_sources": "Manage agents",
-      "access_workspace": "Use the workspace"
+      "access_workspace": "Use the workspace",
+      "create_broadcasts": "Create broadcasts",
+      "send_broadcasts": "Send broadcasts",
+      "manage_broadcasts": "Manage broadcasts"
     },
     "delete": "Delete",
     "duplicate": "Duplicate",
@@ -3254,7 +3407,8 @@
       "code": "Code",
       "admin": "Administration",
       "other": "Other",
-      "workspace": "Workspace"
+      "workspace": "Workspace",
+      "broadcasts": "Broadcasts"
     },
     "permissionHints": {
       "create_data_source": "Create new agents on connections they can use",
@@ -3271,7 +3425,10 @@
       "manage_llm": "Configure LLM providers and models",
       "view_audit_logs": "See who did what, and when",
       "manage_identity_providers": "Configure single sign-on",
-      "access_workspace": "Open the workspace itself: home, reports, agents. Without it, a member only has the apps shared with them."
+      "access_workspace": "Open the workspace itself: home, reports, agents. Without it, a member only has the apps shared with them.",
+      "create_broadcasts": "Prepare broadcasts and their samples from reports they own",
+      "send_broadcasts": "Approve and send broadcasts they can edit",
+      "manage_broadcasts": "See, edit, approve and pause every broadcast"
     },
     "fullAdminHint": "Can do everything in the organization",
     "fullAdminAccessTab": "Full admin access includes every agent, connection and model.",
@@ -4174,7 +4331,12 @@
       "colNote": "Note",
       "colLastLogin": "Last login",
       "appUser": "App user",
-      "joinedVia": "Joined via {app}"
+      "joinedVia": "Joined via {app}",
+      "colSeat": "Seat",
+      "seatBuilder": "Builder",
+      "seatRegular": "Regular",
+      "seatBuilderHint": "Can build or administer: manage agents, connections, folders or settings.",
+      "seatRegularHint": "Can use the workspace and query agents."
     },
     "organizationName": "Organization name",
     "organizationNameRequired": "Organization name can't be empty.",
@@ -4214,6 +4376,35 @@
       "label": "Connection down alert emails",
       "description": "Email connection admins when a shared connection goes down or comes back. In-app notifications are always on.",
       "saveError": "Couldn't save the connection-alert setting."
+    },
+    "welcomeEmail": {
+      "heading": "Welcome email",
+      "description": "The email a new member gets right after they sign up.",
+      "subject": "Subject",
+      "body": "Message",
+      "plainTextHint": "Sent as plain text. Links are clickable in most email clients.",
+      "placeholder": {
+        "name": "The new member's name",
+        "organization": "This organization's name",
+        "agents": "The agents they can use (or a note if there are none yet)",
+        "app_url": "Link to BOW"
+      },
+      "preview": "Preview",
+      "unsaved": "Unsaved changes",
+      "sendTest": "Send test",
+      "sendingTest": "Sending…",
+      "sendsTo": "Sends the text in the editor to {email}",
+      "testSent": "Test email sent to {email}.",
+      "testFailed": "The test email wasn't sent.",
+      "save": "Save",
+      "saving": "Saving…",
+      "saveFailed": "Couldn't save the welcome email.",
+      "insertLabel": "Insert:",
+      "fromLabel": "From",
+      "toLabel": "To",
+      "customLabel": "Use a custom welcome email",
+      "customOn": "New members get the text below.",
+      "customOff": "New members get BOW's default welcome email. Turn on to write your own."
     },
     "workspacePlaceholder": "Workspace name",
     "changeIcon": "Change Icon",
@@ -4501,6 +4692,10 @@
         "sub_agents": {
           "title": "Sub-agents",
           "description": "Delegated background investigations and their limits"
+        },
+        "broadcasts": {
+          "title": "Broadcasts",
+          "description": "Send one message to many people, each with their own numbers"
         }
       },
       "llmAccessWarning": "Changing this setting affects data privacy. A confirmation will be required.",
@@ -4838,6 +5033,78 @@
         "allow_user_api_keys": {
           "name": "Allow personal API keys",
           "description": "Let members create personal API keys for the REST API and MCP clients. When off, no new keys can be created and existing personal keys stop working until it is turned back on. Service-account keys and MCP sign-in with OAuth are not affected."
+        },
+        "dashboard_prerun_with_user_signins": {
+          "name": "Prepare scheduled dashboards for each reader",
+          "description": "On a scheduled dashboard where each reader signs in to the data source, run every recent reader's charts at the scheduled time with their own saved sign-in, so the dashboard opens with fresh numbers. Off: readers' charts run only when they open the dashboard."
+        },
+        "dashboard_prerun_max_people": {
+          "name": "Readers prepared per scheduled run",
+          "description": "The most readers one scheduled run of a per-reader dashboard prepares (most recent readers first). Each reader's charts are separate queries on the data source."
+        },
+        "enable_broadcasts": {
+          "name": "Broadcasts",
+          "description": "Let the agent prepare a message for many people, each with their own data. Every send is reviewed and approved by a person."
+        },
+        "broadcast_max_recipients": {
+          "name": "Most recipients per broadcast",
+          "description": "A broadcast with more people than this can't be sent."
+        },
+        "broadcast_max_per_day": {
+          "name": "Most messages per day",
+          "description": "Broadcast messages the whole organization may send in a day."
+        },
+        "broadcast_second_approver_above": {
+          "name": "Second approver above",
+          "description": "Sends to more people than this need a second person to approve. 0 turns it off."
+        },
+        "broadcast_allow_email": {
+          "name": "Send by email",
+          "description": "Broadcasts may be delivered by email."
+        },
+        "broadcast_allow_slack": {
+          "name": "Send by Slack",
+          "description": "Broadcasts may be delivered as Slack direct messages."
+        },
+        "broadcast_allow_external": {
+          "name": "Send outside the organization",
+          "description": "Rows with an email that isn't a member may receive the message by email, if their domain is allowed below."
+        },
+        "broadcast_external_domains": {
+          "name": "Allowed outside domains",
+          "description": "Comma-separated, e.g. partner.com. Empty allows none."
+        },
+        "broadcast_allow_auto_send": {
+          "name": "Allow sending without review",
+          "description": "Scheduled broadcasts may send without a person approving each run."
+        },
+        "broadcast_allow_ai": {
+          "name": "AI-written messages",
+          "description": "Let a model write each person's message. When off, only templates are allowed."
+        },
+        "broadcast_model": {
+          "name": "Model for broadcasts",
+          "description": "Model id that writes the messages. Empty uses the organization's small model."
+        },
+        "broadcast_monthly_budget_usd": {
+          "name": "Monthly budget (USD)",
+          "description": "Stop writing broadcast messages once this month's model cost reaches it. 0 means no limit."
+        },
+        "broadcast_max_attachment_mb": {
+          "name": "Largest attachment (MB)",
+          "description": "Files per person bigger than this are not attached."
+        },
+        "broadcast_send_window": {
+          "name": "Send window (UTC)",
+          "description": "Hours when broadcasts may go out, e.g. 08-18. Empty means any time."
+        },
+        "broadcast_retention_days": {
+          "name": "Keep sent messages (days)",
+          "description": "Sent message text and files are deleted after this many days."
+        },
+        "broadcast_require_source_access": {
+          "name": "Recipients need data access",
+          "description": "Only send to members who can use the report's agents."
         }
       },
       "retention": {
@@ -5204,7 +5471,15 @@
       "noKey": "No license key is configured. Paste one below to enable enterprise features.",
       "savedToast": "License activated",
       "removedToast": "License key removed",
-      "saveFailed": "Could not activate license"
+      "saveFailed": "Could not activate license",
+      "seatsTitle": "Seats",
+      "seatsDesc": "Seats used in this organization against your license. Builders can create or manage agents, connections or settings; Regular users can use the workspace and query agents.",
+      "seatBuilders": "Builders",
+      "seatRegular": "Regular users",
+      "seatTotal": "All members",
+      "seatUsage": "{used} of {limit}",
+      "seatUnlimited": "{used} · unlimited",
+      "seatOver": "Over the license limit. Everyone keeps their access, but no one can be added or given Builder access until usage is back under the limit."
     },
     "mcpModal": {
       "editTitle": "Edit MCP Connection",
@@ -5522,6 +5797,11 @@
       "publicNote": "Anyone can see these addresses: browsers receive them with every page.",
       "confirmRemoveTitle": "Remove this site?",
       "confirmRemoveBody": "{site} will no longer be able to show BOW. Pages there that show BOW stop working right away."
+    },
+    "dashboardSchemaAlerts": {
+      "label": "Dashboard schema-change emails",
+      "description": "Email dashboard owners and agent managers when a schema change breaks or changes a published dashboard. In-app notifications are always on.",
+      "saveError": "Couldn't save the dashboard alert setting."
     }
   },
   "sandbox": {
@@ -6128,9 +6408,6 @@
     "keepSavedSecret": "Leave blank to keep saved secret",
     "settingsNeedTest": "Settings changed — test again",
     "queryAccess": "Query access",
-    "sharedSchema": "Shared schema",
-    "refreshSharedSchema": "Refresh shared schema",
-    "refreshMySchema": "Refresh my schema",
     "manageConnection": "Manage connection",
     "connectionSettings": "Connection settings",
     "editSettings": "Edit settings",
@@ -6196,7 +6473,9 @@
       "connecting": "Connecting to source",
       "saving": "Saving catalog",
       "warming": "Preparing data cache",
-      "syncing_agents": "Syncing to agents"
+      "syncing_agents": "Syncing to agents",
+      "listing_schemas": "Listing schemas",
+      "schemas": "Reading schemas"
     },
     "setupStatus": "Connection status",
     "setupReadyHint": "Enter your connection details. We’ll check access and discover the available data.",
@@ -6440,6 +6719,8 @@
     "csrfFlowLabel": "Enable CSRF token flow",
     "csrfFlowHint": "Fetch an X-CSRF-Token before every write request and send it with the session cookies.",
     "csrfFetchPath": "CSRF fetch path",
+    "verifySslLabel": "Verify SSL",
+    "verifySslHint": "Check the server's TLS certificate. Turn off only for a self-hosted server whose certificate comes from an internal CA: sign-in details are then sent to a server whose identity isn't checked.",
     "policyLabel": "Approval",
     "policyAuto": "Auto",
     "policyAllow": "Allow",
@@ -6693,7 +6974,6 @@
       ]
     },
     "setupGuideCopyFailed": "Copy failed — select the text",
-    "schemaRefreshFailed": "Schema refresh failed",
     "detailsAndLogs": "Details and logs ({n})",
     "lastConnectionTestPassed": "Last connection test passed",
     "myAccount": "My account",
@@ -6802,7 +7082,10 @@
     },
     "stopFailed": "Couldn't stop indexing",
     "indexingProgressKept": "{n} item(s) already read are kept — the next reindex continues from there.",
-    "indexingUnitsReused": "{n} reused from the previous attempt"
+    "indexingUnitsReused": "{n} reused from the previous attempt",
+    "reindexMine": "Reindex mine",
+    "indexingSection": "Indexing",
+    "indexingNow": "Indexing…"
   },
   "share": {
     "shareDashboard": "Share Dashboard",
@@ -7008,6 +7291,7 @@
     "license.enterprise_required": "This feature requires an enterprise license.",
     "locale.invalid": "Locale is not enabled",
     "report.not_found": "Report not found",
+    "completion.not_found": "Message not found",
     "rewind.target_not_found": "That message is no longer in this conversation",
     "rewind.invalid_target": "You can only rewind to a prompt you sent",
     "rewind.run_in_progress": "Wait for the current response to finish, then rewind",
@@ -7183,7 +7467,22 @@
     "sandbox.busy": "This report's sandbox is already running something. Wait for it to finish.",
     "sandbox.not_found": "This sandbox no longer exists.",
     "sandbox.packages_need_network": "This sandbox has no internet access, so it cannot install packages.",
-    "sandbox.input_not_allowed": "Only files of this report can be passed to its sandbox."
+    "sandbox.input_not_allowed": "Only files of this report can be passed to its sandbox.",
+    "dashboard_folder.not_found": "This folder doesn't exist or you don't have access to it.",
+    "dashboard_folder.name_taken": "A folder named “{name}” is already there.",
+    "dashboard_folder.cycle": "A folder can't go inside itself.",
+    "dashboard_folder.too_deep": "Folders can be at most {max} levels deep.",
+    "dashboard_folder.limit": "You can have at most {max} folders.",
+    "dashboard_folder.forbidden": "You don't have permission to do that in this folder.",
+    "dashboard_folder.audience_confirm": "{count} people will get access. Confirm to continue.",
+    "dashboard_folder.share_invalid": "Some of these people or groups can't be added to this folder.",
+    "dashboard_folder.owner_invalid": "The new owner must be a member with workspace access.",
+    "dashboard_folder.access_request_pending": "You already asked for access recently.",
+    "license.builder_seat_limit": "Builder seat limit reached: your license allows {limit} Builders. Remove Builder access from someone, or contact sales to add seats.",
+    "license.regular_seat_limit": "Regular seat limit reached: your license allows {limit} Regular users. Remove someone, or contact sales to add seats.",
+    "license.user_limit": "User limit reached for your license ({limit}). Contact sales to increase your seat count.",
+    "broadcast.disabled": "Broadcasts are turned off for this organization.",
+    "broadcast.not_found": "Broadcast not found."
   },
   "email": {
     "dashboardShare": {
@@ -7296,7 +7595,10 @@
       "errDateRangeReversed": "\"from\" must not be after \"to\"",
       "paramRangeFrom": "{name} from",
       "paramRangeTo": "{name} to",
-      "paramsCached": "served from cache"
+      "paramsCached": "served from cache",
+      "liveBadge": "Live",
+      "liveBadgeTitle": "Live query: its rows are run each time they are read",
+      "liveRefreshing": "Getting current data…"
     }
   },
   "scheduled": {
@@ -7342,7 +7644,11 @@
     "filterPaused": "Paused",
     "pause": "Pause",
     "resume": "Resume",
-    "updateFailed": "Failed to update task"
+    "updateFailed": "Failed to update task",
+    "filterOn": "On",
+    "filterOff": "Off",
+    "sourceMine": "Mine",
+    "sourceShared": "Shared with me"
   },
   "files": {
     "title": "Files",
@@ -7403,7 +7709,9 @@
       "public": "Public link",
       "other": "Shared",
       "groupAny": "Your group",
-      "projectAny": "Your project"
+      "projectAny": "Your project",
+      "folder": "Folder {name}",
+      "folderAny": "A folder"
     },
     "reasonTitle": {
       "direct": "{owner} shared it with you",
@@ -7415,7 +7723,9 @@
       "public": "Anyone with the link",
       "also": "also: {reason}",
       "canEdit": "(you can edit)",
-      "viewOnly": "(view only)"
+      "viewOnly": "(view only)",
+      "folder": "In folder {name}, shared with you",
+      "folderOther": "In a folder shared with you"
     },
     "card": {
       "edited": "Edited {time}",
@@ -7472,7 +7782,8 @@
       "group": "My groups",
       "project": "Projects",
       "org": "Organization",
-      "edit": "Can edit"
+      "edit": "Can edit",
+      "folder": "Folders"
     },
     "presets": {
       "any": "Any time",
@@ -8860,7 +9171,56 @@
     "title": "Automations",
     "scheduledTab": "Scheduled",
     "triggersTab": "Triggers",
-    "scheduledDescription": "Recurring tasks that run on a schedule."
+    "scheduledDescription": "Recurring tasks that run on a schedule.",
+    "broadcastsTab": "Broadcasts"
+  },
+  "sharedTasks": {
+    "enrolledCount": "{n} turned on",
+    "runAt": "Runs at",
+    "resetTime": "Back to {time}",
+    "openRuns": "Your runs",
+    "turnOn": "Turn on for me",
+    "turnOff": "Turn off for me",
+    "deleteConfirm": "Delete this shared task? It stops running for everyone who turned it on.",
+    "fieldAudience": "Who can turn it on",
+    "audienceShared": "People and groups",
+    "peoplePlaceholder": "Add people",
+    "groupsPlaceholder": "Add groups",
+    "sharedBy": "Shared by {name}",
+    "sharedByAdmin": "Shared by an admin",
+    "badge": "Shared",
+    "blockOnce": "A one-time task can't be shared. Make it recurring first.",
+    "blockTime": "A shared task runs at a fixed time of day. Change its schedule to daily, weekdays or set days first.",
+    "audiencePrivate": "Only me",
+    "sharedWithLabel": "Shared with",
+    "sharedWithNobody": "Nobody yet",
+    "sharedNote": "Each person turns it on for themselves and it runs as them; it's off for them until they do. It keeps running for you, and every run gets its own report.",
+    "stopSharingNote": "Saving stops sharing: it turns off for everyone else and stays your own task.",
+    "recipientsDropped": "Extra email recipients will be removed: each person gets only their own results.",
+    "onForYou": "On for you",
+    "invite": {
+      "line": "{actor} shared {task} with you",
+      "anAdmin": "An admin",
+      "notNow": "Not now",
+      "turnedOn": "{task} is on for you",
+      "more": "+{n} more"
+    },
+    "managedByOwner": "Shared with you by an admin. Only they can edit it; you can turn it on or off.",
+    "savedNotShared": "The task was saved but not shared: {reason}",
+    "updatedBadge": "Updated {time}",
+    "markSeen": "Changed by the admin. Click to mark as seen",
+    "revisedTitle": "title",
+    "revisedPrompt": "prompt",
+    "revisedSchedule": "schedule",
+    "revisedAgents": "agents",
+    "duplicate": "Duplicate as mine",
+    "duplicateTitle": "Duplicate as my own task",
+    "duplicateHelp": "You get an ordinary task of your own that you can edit. It starts off, uses only the agents you can access, and is not changed when the admin edits the shared task.",
+    "duplicateName": "Name",
+    "duplicateStopShared": "Turn off the shared one, so it doesn't run twice",
+    "copyTitle": "{title} (my copy)",
+    "duplicated": "Duplicated. It's off until you turn it on",
+    "duplicateFailed": "Couldn't duplicate the task"
   },
   "triggers": {
     "description": "Webhooks that spawn a new session on each event — runs as you, with your agents.",
@@ -9113,7 +9473,15 @@
     "description": "Description",
     "agents": "Agents",
     "selectAgents": "Select agents",
-    "status": "Status"
+    "status": "Status",
+    "live": "Live data",
+    "liveHelp": "Run this query each time its rows are read (by the agent, a dashboard or this page) instead of serving the stored result.",
+    "liveReuse": "Reuse results for",
+    "liveReuseAlways": "Never (run every time)",
+    "liveReuse5m": "5 minutes",
+    "liveReuse1h": "1 hour",
+    "liveReuse1d": "1 day",
+    "liveReuseCustom": "{n} {unit}"
   },
   "skillCatalog": {
     "subtitle": "Curated playbooks the agent loads on demand. Enable the ones your team needs.",
@@ -9864,7 +10232,21 @@
     "agentsLimitedDesc": "Still limited to what each viewer can use.",
     "agentsLimitedDataOnly": "Not available while the chat bubble answers from dashboard data only.",
     "modelDesc": "Each viewer's default follows their group and the organization (and Auto routing when it is on). A model a viewer can't use falls back to their default.",
-    "bubbleUsesAgents": "The agents above"
+    "bubbleUsesAgents": "The agents above",
+    "prerun": {
+      "what": "Each reader signs in to the data, so each reader's charts are prepared at the scheduled time, with their own sign-in. They open the dashboard to fresh numbers.",
+      "whoBefore": "Prepared for people who opened it in",
+      "days": "the last day | the last {n} days",
+      "people": "{n} person | {n} people",
+      "charts": "{n} chart each | {n} charts each",
+      "queryTime": "about {time} of queries",
+      "seconds": "{n} s",
+      "minutes": "{n} min",
+      "hours": "{n} h",
+      "nobodyYet": "Nobody has opened it in that time yet: nothing is prepared until someone does.",
+      "off": "Each reader signs in to the data. Your organization has turned off preparing dashboards with readers' sign-ins, so each reader's charts run when they open it.",
+      "onOpen": "Each reader signs in to the data: their charts run when they open the dashboard."
+    }
   },
   "dashboardDelete": {
     "action": "Delete",
@@ -10272,6 +10654,59 @@
       "busy": "No slot opened in time: the connection was at its concurrent-query limit."
     }
   },
+  "connectionIndexing": {
+    "tab": "Indexing",
+    "runsTitle": "Runs",
+    "unavailableTitle": "Couldn't load this connection's indexing runs",
+    "loadFailed": "Couldn't load indexing runs",
+    "noRuns": "This connection has not been indexed yet.",
+    "noMatches": "No runs match this filter.",
+    "colStarted": "Started",
+    "colTrigger": "Triggered by",
+    "colResult": "Result",
+    "retentionNote": "The last 50 runs from the past 90 days are kept. Only connection managers can see them.",
+    "neverIndexed": "Not indexed yet",
+    "neverIndexedHint": "Indexing reads the names, columns and descriptions agents use to find data.",
+    "indexedCount": "Indexed {items}",
+    "queuedSince": "Queued {time}",
+    "runningFor": "Running for {time}",
+    "skippedCount": "{n} part skipped | {n} parts skipped",
+    "skippedTitle": "{n} part could not be read and was left as it was | {n} parts could not be read and were left as they were",
+    "andMore": "and {n} more",
+    "seconds": "{n}s",
+    "minutes": "{m}m {s}s",
+    "hours": "{h}h {m}m",
+    "scope": "Catalog",
+    "scopeUser": "{name}'s own catalog",
+    "someone": "a user",
+    "removedUser": "Removed user",
+    "runLabel": "indexing run",
+    "error": "Error",
+    "queued": "Queued",
+    "attempt": "Attempt",
+    "attemptValue": "#{n}, continued from an interrupted run",
+    "reused": "Items reused from the earlier attempt",
+    "kept": "Items kept for the next run",
+    "logTitle": "Log ({n} lines)",
+    "download": "Download log",
+    "noLog": "This run has no log.",
+    "viewRuns": "View runs",
+    "status": {
+      "pending": "Queued",
+      "running": "Running",
+      "completed": "Completed",
+      "failed": "Failed",
+      "cancelled": "Stopped"
+    },
+    "trigger": {
+      "manual": "Reindex",
+      "schedule": "Schedule",
+      "created": "Connection created",
+      "edited": "Connection edited",
+      "sign_in": "Sign-in",
+      "unknown": "—"
+    }
+  },
   "slackChannels": {
     "button": "Channels",
     "title": "Slack channels for this agent",
@@ -10629,6 +11064,425 @@
       "app": "No apps shared with you yet.",
       "dashboard": "No dashboards shared with you yet.",
       "doc": "No docs shared with you yet."
+    }
+  },
+  "dashboardFolders": {
+    "folders": "Folders",
+    "dashboardsHeading": "Dashboards",
+    "newFolder": "New folder",
+    "newSubfolder": "New folder here",
+    "openFolder": "Open folder {name}",
+    "menuFor": "Actions for {name}",
+    "breadcrumbs": "Folder path",
+    "loading": "Loading…",
+    "emptyFolderTitle": "This folder is empty",
+    "emptyFolder": "Move dashboards here with the folder button on a card, or drag them onto the folder.",
+    "searchingEverywhere": "Searching in every folder.",
+    "count": {
+      "folders": "{n} folder | {n} folders",
+      "dashboards": "{n} dashboard | {n} dashboards"
+    },
+    "roles": {
+      "view": "Can view",
+      "edit": "Can edit",
+      "manage": "Can manage"
+    },
+    "actions": {
+      "open": "Open",
+      "openPage": "Open folder page",
+      "rename": "Details",
+      "share": "Share",
+      "whoHasAccess": "Who has access",
+      "move": "Move",
+      "delete": "Delete",
+      "moveDashboard": "Move to folder"
+    },
+    "form": {
+      "createTitle": "New folder",
+      "editTitle": "Folder details",
+      "inside": "Inside {name}",
+      "name": "Name",
+      "namePlaceholder": "e.g. Finance",
+      "description": "Description",
+      "optional": "Optional",
+      "descriptionHelp": "Shown on the folder's page to everyone who can open it.",
+      "create": "Create",
+      "save": "Save",
+      "cancel": "Cancel",
+      "created": "Folder {name} created",
+      "saved": "Folder saved"
+    },
+    "move": {
+      "title": "Move",
+      "search": "Search folders",
+      "noFolder": "Not in a folder (back to its owner's dashboards)",
+      "topLevel": "Top level of My dashboards",
+      "moveHere": "Move here",
+      "noTargets": "No folders you can add to yet. Create one first.",
+      "noMatch": "No folder matches.",
+      "moved": "Moved to {folder}",
+      "movedOut": "Taken out of the folder",
+      "movedTop": "Moved to the top level",
+      "failed": "Couldn't move it"
+    },
+    "audience": {
+      "title": "Give more people access?",
+      "body": "{n} person who can open {folder} will get access to this dashboard. | {n} people who can open {folder} will get access to this dashboard.",
+      "bodyFolder": "{n} person who can open {folder} will get access to everything in this folder. | {n} people who can open {folder} will get access to everything in this folder.",
+      "groups": "Including the groups: {groups}",
+      "creatorData": "This dashboard runs with its creator's credentials: they will see the data as its creator does.",
+      "confirm": "Move and give access",
+      "creatorShare": "This change lets {n} more person see a dashboard in this folder that runs with its creator's credentials: they will see the data as its creator does. Save again to confirm. | This change lets {n} more people see a dashboard in this folder that runs with its creator's credentials: they will see the data as its creator does. Save again to confirm.",
+      "confirmSave": "Save anyway"
+    },
+    "delete": {
+      "title": "Delete folder",
+      "body": "The folder and every folder inside it will be deleted. The dashboards in them are not deleted: they go back to their owners.",
+      "confirm": "Delete folder",
+      "done": "Folder deleted. {n} dashboard went back to its owner. | Folder deleted. {n} dashboards went back to their owners.",
+      "failed": "Couldn't delete the folder"
+    },
+    "share": {
+      "desc": "Everyone you add can open the published dashboards in this folder and in the folders inside it.",
+      "unknown": "Unknown",
+      "inherited": "From the folders above",
+      "via": "via {folder}",
+      "viaHidden": "via a folder above",
+      "limited": "Limited access",
+      "limitedHint": "People with access to the folder above don't get access here, only the people listed.",
+      "people": "{n} person can open this folder | {n} people can open this folder",
+      "transfer": "Transfer ownership",
+      "transferHint": "The new owner manages this folder. The dashboards in it keep their own owners. You keep managing it.",
+      "transferTo": "New owner",
+      "transferConfirm": "Transfer",
+      "transferred": "{name} now owns the folder",
+      "accessFromAbove": "Access from the folder above",
+      "inheritsTitle": "Inherits access",
+      "inheritsHint": "People with access to the folder above can open this one too.",
+      "generalRestrictedDesc": "Only the people listed can open it",
+      "generalOrgDesc": "Everyone in the organization can view it",
+      "generalFromAbove": "Everyone in the organization can view it, from the folder {folder}.",
+      "generalFromAboveHidden": "Everyone in the organization can view it, from a folder above."
+    },
+    "page": {
+      "openInDashboards": "Open in Dashboards",
+      "noAccessTitle": "You don't have access to this folder",
+      "noAccessBody": "Ask someone who manages it to share it with you.",
+      "requestNote": "Add a note (optional)",
+      "requestAccess": "Request access",
+      "requested": "Request sent. You'll get a notification when someone shares it with you.",
+      "loadFailed": "Couldn't load this folder.",
+      "empty": "No published dashboards here yet.",
+      "more": "Show more"
+    },
+    "apps": {
+      "heading": "Shared folders"
+    },
+    "inFolder": "In the folder {folder}",
+    "roleHint": {
+      "view": "Open the published dashboards in it",
+      "edit": "Also edit its dashboards and add to it",
+      "manage": "Also share, rename, move and delete it"
+    }
+  },
+  "sharedTriggers": {
+    "sharingSection": "Who else gets it",
+    "sharingHint": "People you share it with can turn it on for themselves. Each event then also runs for them, as them, with their own agents. They never see the URL or secret.",
+    "saveSharing": "Save sharing",
+    "turnedOnCount": "Turned on by {n}",
+    "sharingSaved": "Sharing saved",
+    "sharingFailed": "Couldn't save sharing",
+    "sharedBadge": "Shared",
+    "sharedBy": "Shared by {name}",
+    "ownerPaused": "Paused by its owner",
+    "yourRuns": "Your runs: {n}",
+    "turnOff": "Turn off for me",
+    "viewSubtitle": "Shared by {name}. It runs for you, as you, when its owner's trigger accepts an event.",
+    "yourModel": "Your default model",
+    "howItRuns": "Each event the owner's trigger accepts starts a session of your own, with the agents here that you can use. Its owner decides which events count.",
+    "yourRunsTitle": "Your runs",
+    "revisedFilter": "filter"
+  },
+  "transfers": {
+    "ownerSection": "Owner",
+    "ownerHint": "Hand this trigger to someone else. It keeps its URL, and it runs as them once they accept.",
+    "ownerHintTask": "Hand this shared task to another admin. It changes hands once they accept.",
+    "transfer": "Transfer ownership",
+    "waitingFor": "Waiting for {person} to accept",
+    "withdraw": "Withdraw",
+    "dialogTitle": "Transfer ownership",
+    "dialogHelp": "They get a request to accept. Until they do, nothing changes. Once they accept, it runs as them, with their access. Anything they can't use is removed, and earlier runs stay with you.",
+    "pickPerson": "Choose a person",
+    "sharedNeedsAdmin": "It's shared, so the new owner must be an admin.",
+    "rotate": "Issue a new secret when they accept (the current one stops working)",
+    "send": "Send request",
+    "sent": "Request sent to {person}",
+    "failed": "Couldn't complete the transfer",
+    "incoming": "{actor} asked you to take over {name}",
+    "incomingHint": "Once you accept, it runs as you, with your access and quota.",
+    "accepted": "{name} is yours now",
+    "accept": "Accept",
+    "decline": "Decline",
+    "newSecret": "New secret",
+    "droppedAgents": "Removed agents you can't use: {names}",
+    "droppedFolders": "Removed {n} folder(s) you can't see",
+    "droppedProject": "Moved out of the project {name}, which you can't see",
+    "droppedModel": "Its model is one you can't use, so it now uses your default"
+  },
+  "chartRuns": {
+    "updating": "Updating {done} of {total} charts",
+    "updatingOne": "Updating chart",
+    "stop": "Stop",
+    "stopping": "Stopping…",
+    "updatedPart": "Updated {done} of {total} charts",
+    "runRest": "Run the rest",
+    "updated": "All {total} charts updated",
+    "failedSome": "{count} could not update",
+    "retryIn": "Charts are busy — try again in {seconds}s",
+    "cooldown": "Updated moments ago — refresh again in {seconds}s",
+    "tooMany": "Too many charts updating — try again in {seconds}s",
+    "chip": {
+      "queued": "Waiting…",
+      "running": "Updating…",
+      "error": "Couldn't update",
+      "cancelled": "Not updated",
+      "stale": "Earlier data"
+    },
+    "history": {
+      "open": "Update history",
+      "title": "Chart update history",
+      "subtitleAll": "Every reader's chart runs on this dashboard",
+      "subtitleMine": "Your chart runs on this dashboard",
+      "empty": "No chart has run here yet.",
+      "refresh": "Refresh",
+      "loadMore": "Load older",
+      "chart": "Chart",
+      "who": "Who",
+      "status": "Status",
+      "trigger": "Started by",
+      "waited": "Waited",
+      "took": "Took",
+      "rows": "Rows",
+      "when": "When",
+      "queries": "Queries",
+      "asViewer": "as themselves",
+      "asCreator": "as the owner",
+      "statuses": {
+        "queued": "Waiting",
+        "running": "Running",
+        "succeeded": "Updated",
+        "failed": "Failed",
+        "cancelled": "Stopped",
+        "superseded": "Replaced",
+        "error": "Error",
+        "needs_input": "Needs a value"
+      },
+      "triggers": {
+        "open": "Opening the page",
+        "refresh": "Refresh",
+        "filter": "A filter",
+        "run_rest": "Run the rest",
+        "follow_up": "Data changed while it ran",
+        "prerun": "Scheduled pre-run"
+      },
+      "reasons": {
+        "viewer_stop": "Stopped by the reader",
+        "unwatched": "The page was closed",
+        "superseded_filter": "A newer filter value",
+        "release_replaced": "A newer version was published",
+        "admin_kill": "Stopped by an administrator",
+        "dependency_cancelled": "A chart it reads was stopped"
+      }
+    },
+    "updatedForYou": "Updated for you · {time}",
+    "barLabel": "Charts updating"
+  },
+  "broadcasts": {
+    "channels": {
+      "in_app": "In-app",
+      "email": "Email",
+      "slack": "Slack"
+    },
+    "checks": {
+      "file": "Attachment failed",
+      "reachable": "Can't reach this person",
+      "content": "The message is empty"
+    },
+    "status": {
+      "draft": "Draft",
+      "active": "Active",
+      "paused": "Paused"
+    },
+    "runStatus": {
+      "sampled": "Samples ready",
+      "waiting_approval": "Waiting for approval",
+      "approved": "Approved",
+      "writing": "Writing",
+      "sending": "Sending",
+      "sent": "Sent",
+      "partially_sent": "Partly sent",
+      "expired": "Expired",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    },
+    "roles": {
+      "owner": "Owner",
+      "manage": "Manager",
+      "edit": "Can edit",
+      "view": "Can view"
+    },
+    "preview": {
+      "app": "App",
+      "to": "To",
+      "rows": "no rows | {n} row | {n} rows"
+    },
+    "panel": {
+      "tab": "Broadcast",
+      "empty": "No broadcast in this report yet. Ask the agent to send everyone their numbers.",
+      "owner": "by {name}",
+      "inputs": "Inputs",
+      "recipients": "Recipients",
+      "audience": "Audience",
+      "shared": "Same for all",
+      "detailFile": "File per person",
+      "detailInline": "Table per person",
+      "channels": "Channels",
+      "runAsRecipient": "Data is queried as each recipient (row-level security)",
+      "data": "Data",
+      "message": "Message",
+      "subject": "Subject",
+      "aiPrompt": "Instructions for the AI",
+      "template": "Template",
+      "templateHint": "Use {'{{'}column{'}}'} for a value and {'{{'}ai{'}}'} for the AI-written part.",
+      "remake": "Make new samples",
+      "saveRemake": "Save and make new samples",
+      "run": "Latest run",
+      "stale": "Data is over 6 hours old",
+      "toSend": "Nobody to send to | {n} to send | {n} to send",
+      "sendsAt": "Sends {at}",
+      "expires": "Expires {at}",
+      "firstApproval": "Approved once. A second approver is needed.",
+      "edit": "Edit",
+      "regenerate": "Rewrite",
+      "test": "Send me a test",
+      "testSent": "Test sent to you.",
+      "saveEdit": "Save",
+      "later": "Send later",
+      "approveLater": "Approve for later",
+      "discard": "Discard",
+      "cancelScheduled": "Cancel scheduled send",
+      "newRun": "Make new samples",
+      "needsSecond": "Approved. Sending to this many people needs a second approver; they were notified.",
+      "schedule": "Schedule",
+      "noSchedule": "Not scheduled",
+      "weeklyMonday": "Mondays 08:00",
+      "monthly": "1st of the month 08:00",
+      "daily": "Every day 08:00",
+      "custom": "Custom (cron)",
+      "modeSaved": "Rerun the saved queries",
+      "modeAgent": "Ask the agent to redo the analysis",
+      "saveSchedule": "Save",
+      "scheduleHint": "Each scheduled run writes the drafts and waits for someone to approve them. Times are UTC.",
+      "scheduleSaved": "Schedule saved.",
+      "collaborators": "Collaborators",
+      "makeOwner": "Make owner",
+      "addPerson": "Add a person…",
+      "add": "Add",
+      "confirmTransfer": "Make {name} the owner? You stay as an editor, and the broadcast needs approving again.",
+      "confirmDelete": "Delete this broadcast? Sent messages stay with their recipients.",
+      "pause": "Pause",
+      "resume": "Resume",
+      "delete": "Delete",
+      "model": "Model",
+      "modelDefaultHint": "Falls back to the organization's broadcast model",
+      "modelDefaultNamed": "Default ({name})",
+      "summaryTo": "To nobody yet | To 1 person | To {n} people",
+      "editSetup": "Edit setup",
+      "viewSetup": "Setup",
+      "hideSetup": "Done",
+      "who": "Who",
+      "whereWhen": "Where & when",
+      "sharing": "Sharing",
+      "writtenBy": "Written by {model}",
+      "fromTemplate": "From the template",
+      "dataAt": "Data as of {time}"
+    },
+    "chip": {
+      "from": "from {name}",
+      "remove": "Remove the broadcast",
+      "view": "View the message",
+      "viewWithFiles": "View the message | View the message and its file | View the message and its {n} files",
+      "askedBefore": "You asked about this message before.",
+      "openConversation": "Open that conversation"
+    },
+    "open": {
+      "notFound": "This message isn't available to you.",
+      "testNotice": "Test send. This is what {name} would receive.",
+      "openBroadcast": "Open the broadcast"
+    },
+    "list": {
+      "disabled": "Broadcasts are turned off for this organization.",
+      "empty": "No broadcasts yet. In a report, ask the agent to send everyone their own numbers.",
+      "needsApproval": "Needs approval"
+    },
+    "attachment": {
+      "label": "Broadcast",
+      "files": "no files | 1 file | {n} files",
+      "open": "Open message"
+    },
+    "failed": {
+      "sample": "Couldn't write this sample: {reason}",
+      "hint": "Try again, or pick another model above.",
+      "retry": "Try again",
+      "changeModel": "Change model",
+      "blocked": "No samples failed | 1 sample couldn't be written. Try again before approving. | {n} samples couldn't be written. Try again before approving.",
+      "notWritten": "Not written yet",
+      "empty": "The message is empty"
+    },
+    "review": {
+      "search": "Search people…",
+      "filters": {
+        "all": "All",
+        "ready": "Ready",
+        "failed": "Failed",
+        "pending": "Not written",
+        "edited": "Edited",
+        "sent": "Sent",
+        "not_sent": "Not sent",
+        "left_out": "Left out"
+      },
+      "writeAll": "Nothing to write | Write the last preview | Write all {n} previews",
+      "writingAll": "Writing… | Writing 1 preview… | Writing {n} previews…",
+      "noMatches": "No one matches",
+      "select": "Pick someone to see their message",
+      "sample": "Sample",
+      "notSent": "Not sent: {reason}",
+      "writing": "Writing…",
+      "writtenAtSend": "This message is written when the broadcast is sent.",
+      "writeNow": "Write now",
+      "messages": "Messages",
+      "choose": "Choose a person",
+      "prev": "Previous person",
+      "next": "Next person",
+      "position": "{n} of {total}",
+      "leaveOut": "Leave out",
+      "leaveOutHint": "Take this person out of this send",
+      "putBack": "Put back",
+      "leftOutNote": "{reason}. This person won't get this message."
+    },
+    "blocked": {
+      "title": "No one to send to.",
+      "no_rows": "The data has no rows.",
+      "empty_audience": "The audience is empty.",
+      "unreachable": "No one in it can be reached."
+    },
+    "warnings": {
+      "title": "Different from the last send",
+      "recipients_changed": "Recipients changed from {before} to {now}",
+      "columns_changed": "Columns missing since the last send: {columns}",
+      "not_sent_jump": "People not reached went from {before}% to {now}%",
+      "shared_empty": "The shared data “{title}” is empty",
+      "detail_unmatched": "The details “{title}” matched no one"
     }
   }
 }

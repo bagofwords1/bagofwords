@@ -838,6 +838,10 @@
         "title": "{actor} hat ein Dashboard mit Ihnen geteilt",
         "body": "{actor} hat das Dashboard \"{report}\" mit Ihnen geteilt."
       },
+      "share_scheduled_task": {
+        "title": "{actor} hat eine geplante Aufgabe mit dir geteilt",
+        "body": "{actor} hat die geplante Aufgabe \"{task}\" mit dir geteilt. Aktiviere sie, damit sie für dich ausgeführt wird."
+      },
       "agent_access": {
         "title": "Sie wurden zu {agent} hinzugefügt",
         "body": "{actor} hat Sie zu {agent} hinzugefügt. Sie können jetzt mit diesem Agenten chatten und seine Daten erkunden.",
@@ -887,6 +891,37 @@
       "query_error": {
         "title": "Fehler bei Datenabfragen",
         "body": "Datenabfragen dieses Agenten sind fehlgeschlagen. Verbessern Sie ihn im Trainingsmodus, um die Lücke zu schließen."
+      },
+      "dashboard_schema_broken": {
+        "title": "„{dashboard}“ verwendet etwas, das entfernt wurde",
+        "body": "Eine Schemaänderung in {agent} hat eine Tabelle oder Spalte entfernt, die dieses Dashboard liest. Die nächste Aktualisierung schlägt fehl.",
+        "title_changed": "„{dashboard}“ zeigt möglicherweise andere Ergebnisse",
+        "body_changed": "Eine Spalte, die dieses Dashboard liest, hat in {agent} den Typ geändert, und das Ergebnis hat sich geändert."
+      },
+      "folder_shared": {
+        "title": "{actor} hat den Ordner {folder} mit dir geteilt",
+        "body": "{actor} hat den Ordner „{folder}“ mit dir geteilt."
+      },
+      "folder_access_request": {
+        "title": "{actor} bittet um Zugriff auf den Ordner {folder}",
+        "body": "{actor} bittet um Zugriff auf den Ordner „{folder}“.",
+        "body_with_note": "{actor} bittet um Zugriff auf den Ordner „{folder}“: „{note}“"
+      },
+      "share_trigger": {
+        "title": "{actor} hat einen Trigger mit dir geteilt",
+        "body": "{actor} hat den Trigger \"{trigger}\" mit dir geteilt. Aktiviere ihn, um für jedes Ereignis einen eigenen Lauf zu bekommen."
+      },
+      "automation_transfer": {
+        "title": "{actor} möchte dir eine Automatisierung übergeben",
+        "body": "{actor} bittet dich, \"{name}\" zu übernehmen. Nach deiner Annahme läuft es als du, mit deinen Rechten."
+      },
+      "automation_transfer_accepted": {
+        "title": "{actor} hat \"{name}\" übernommen",
+        "body": "Es läuft jetzt als diese Person. Frühere Läufe bleiben bei der Person, als die sie liefen."
+      },
+      "automation_transfer_declined": {
+        "title": "{actor} hat \"{name}\" abgelehnt",
+        "body": "Es hat sich nichts geändert."
       }
     },
     "checkin": {
@@ -933,7 +968,62 @@
       "eval_passed": "Die von {name} gestartete Evaluierung war erfolgreich",
       "condition_cleared": "Das Problem ist verschwunden",
       "someone": "Jemand"
-    }
+    },
+    "dashboards": {
+      "heading": "Betroffene Dashboards ({n})",
+      "fix": "Mit dem Agenten beheben",
+      "onlyEditors": "Nur der Eigentümer oder ein Bearbeiter kann es beheben",
+      "hidden": "Und {n} weitere, auf die Sie keinen Zugriff haben",
+      "willFail": "Schlägt fehl",
+      "tableRemoved": "{query}: Tabelle {table} wurde entfernt",
+      "columnRemoved": "{query}: Spalte {column} in {table} wurde entfernt",
+      "fixError": "Das Dashboard konnte nicht zur Bearbeitung geöffnet werden",
+      "prompt": {
+        "introOne": "Im Dashboard „{dashboard}\" funktioniert eine Abfrage nicht mehr, wegen einer Schemaänderung{where}.",
+        "introMany": "Im Dashboard „{dashboard}\" funktionieren {n} Abfragen nicht mehr, wegen einer Schemaänderung{where}.",
+        "inAgent": "in {agent}",
+        "detectedAt": "erkannt am {when}",
+        "removedHeading": "Was entfernt wurde:",
+        "tableRemoved": "- Tabelle {table} (Abfrage „{query}\").",
+        "tableRemovedCols": "- Tabelle {table}. Die Abfrage „{query}\" nutzte ihre Spalten {columns}.",
+        "columnRemoved": "- Spalte {column} in Tabelle {table} (Abfrage „{query}\").",
+        "addedHeading": "In derselben Änderung hinzugefügt:",
+        "addedTables": "- Neue Tabellen: {tables}",
+        "added": "- Zu {table} hinzugefügte Spalten: {columns}",
+        "nothingAdded": "In derselben Änderung hinzugefügt: keine Tabellen oder Spalten.",
+        "introChanged": "Im Dashboard „{dashboard}\" hat eine gelesene Spalte ihren Typ geändert{where}, und diese Ergebnisse haben sich geändert:",
+        "retyped": "- Spalte {column} in {table} änderte den Typ von {from} zu {to}",
+        "resultLine": "- Abfrage „{query}\": {issue}",
+        "please": "Bitte:",
+        "stepReplace": "#. Prüfe, ob die Tabelle oder Spalte umbenannt oder verschoben wurde. Gibt es einen passenden Ersatz, verwende ihn.",
+        "stepRetype": "#. Passe die Abfrage so an, dass das Ergebnis wie vorher ist, zum Beispiel durch Umwandeln der Spalte in ihren vorherigen Typ.",
+        "stepColumns": "#. Behalte dieselben Ergebnisspalten bei, damit die Diagramme weiter funktionieren.",
+        "stepAsk": "#. Wenn es keine klare Lösung gibt, rate nicht: erkläre, was fehlt, und frag mich, wie es weitergehen soll.",
+        "stepDraft": "#. Erstelle einen Entwurf. Nicht veröffentlichen.",
+        "renamedTo": "  Wahrscheinlich umbenannt in {name}. Prüfe das, bevor du es verwendest.",
+        "renamedInactive": "  {name} ist für diesen Agenten noch nicht aktiviert, Abfragen darauf werden abgelehnt. Wer den Agenten verwaltet, muss sie zuerst aktivieren.",
+        "columnRemovedMany": "- Spalte {column} in Tabelle {table} (Abfragen {queries}).",
+        "tableRemovedMany": "- Tabelle {table} (Abfragen {queries}).",
+        "tableRemovedColsMany": "- Tabelle {table}. Die Abfragen {queries} nutzten ihre Spalten {columns}."
+      },
+      "resultChanged": "Ergebnis geändert",
+      "issueLine": "{query}: {issue}",
+      "issue": {
+        "failed": "die Abfrage ist fehlgeschlagen ({reason})",
+        "columnMissing": "die Spalte {column} wird nicht mehr zurückgegeben",
+        "dtypeChanged": "die Spalte {column} hat sich von {from} zu {to} geändert",
+        "nullsAppeared": "in {column} sind leere Werte aufgetreten",
+        "sortBroken": "{column} ist nicht mehr sortiert"
+      },
+      "usedColumns": "Gelesene Spalten: {columns}",
+      "addedTables": "In derselben Änderung hinzugefügt: Tabellen {tables}",
+      "addedColumns": "In derselben Änderung hinzugefügt: Spalten {columns} in {table}",
+      "nothingAdded": "In derselben Änderung wurde nichts hinzugefügt",
+      "renamedTo": "Wahrscheinlich umbenannt in {name}",
+      "renamedToInactive": "Wahrscheinlich umbenannt in {name} (für den Agenten noch nicht aktiviert)",
+      "usedColumnsMany": "Gelesene Spalten: {columns}"
+    },
+    "filterBroadcasts": "Rundsendungen"
   },
   "reviewFeed": {
     "title": "Review",
@@ -2645,6 +2735,61 @@
       "matchingOf": "{matched} von {total} Spalten passen zu {terms}",
       "noMatch": "Keine Spalte passt zu {terms}",
       "more": "+{count} weitere"
+    },
+    "createBroadcast": {
+      "preparing": "Rundsendung {title} wird vorbereitet",
+      "review": "Beispiele prüfen und genehmigen",
+      "waitingReview": "Wartet auf Prüfung",
+      "sending": "Wird gesendet…",
+      "sendingProgress": "Wird gesendet… {sent} von {total}",
+      "sent": "An niemanden gesendet | An {n} Person gesendet | An {n} Personen gesendet",
+      "scheduled": "Genehmigt, wird später gesendet",
+      "waitingSecond": "Wartet auf eine zweite Genehmigung",
+      "rejected": "Änderungen angefordert",
+      "timedOut": "Nicht rechtzeitig geprüft; als Entwurf gespeichert",
+      "draft": "Als Entwurf gespeichert",
+      "failed": "Rundsendung nicht gesendet",
+      "modePersonal": "Persönlich",
+      "modeSame": "Für alle gleich",
+      "openPanel": "Öffnen",
+      "recipients": "Empfänger | Empfänger | Empfänger",
+      "notSent": "{n} nicht gesendet | {n} nicht gesendet | {n} nicht gesendet",
+      "samples": "Beispiele",
+      "progress": "{sent} von {total} gesendet",
+      "failedCount": "{n} fehlgeschlagen | {n} fehlgeschlagen | {n} fehlgeschlagen",
+      "feedbackPlaceholder": "Was soll sich ändern? (Ton, Zahlen, Empfänger…)",
+      "noSendPermission": "Sie können Rundsendungen vorbereiten, aber nicht senden. Jemand mit Senderecht kann sie genehmigen.",
+      "requestChanges": "Änderungen anfordern",
+      "approve": "Genehmigen und senden | Genehmigen und an {n} senden | Genehmigen und an {n} senden",
+      "cancel": "Abbrechen",
+      "sendFeedback": "Feedback senden",
+      "expired": "Diese Prüfung ist abgelaufen. Öffnen Sie die Rundsendung, um sie zu genehmigen.",
+      "respondFailed": "Ihre Antwort konnte nicht gesendet werden. Versuchen Sie es erneut.",
+      "factTo": "An",
+      "factData": "Daten",
+      "factFiles": "Angehängt",
+      "factVia": "Über",
+      "factWhen": "Wann",
+      "factChecks": "Prüfungen",
+      "factApproval": "Freigabe",
+      "more": "+{n} weitere",
+      "matchedOn": "abgeglichen über",
+      "asOf": "Stand {time}",
+      "asEachPerson": "als jede Person abgefragt",
+      "inMessage": "in der Nachricht",
+      "filePerPerson": "eine Datei pro Person",
+      "whenNow": "Direkt nach der Freigabe",
+      "whenSchedule": "Direkt nach der Freigabe, dann {schedule}",
+      "checksAll": "Keine Beispiele | Das Beispiel ist bereit zum Senden | Alle {n} Beispiele sind bereit zum Senden",
+      "checksSome": "{passed} von {total} Beispielen haben die Prüfungen bestanden",
+      "secondApprover": "Braucht eine zweite Freigabe (bisher {n} von 2)",
+      "factModel": "Geschrieben von",
+      "checksFailed": "Keine Beispiele fehlgeschlagen | 1 von {total} Beispielen konnte nicht geschrieben werden | {n} von {total} Beispielen konnten nicht geschrieben werden"
+    },
+    "runBroadcast": {
+      "running": "Entwürfe der Rundsendung werden geschrieben…",
+      "ready": "Entwürfe für niemanden bereit | Entwürfe für {n} Person bereit, wartet auf Genehmigung | Entwürfe für {n} Personen bereit, wartet auf Genehmigung",
+      "failed": "Rundsendung konnte nicht ausgeführt werden"
     }
   },
   "entityCreate": {
@@ -2752,7 +2897,10 @@
       "manage_service_accounts": "Dienstkonten verwalten",
       "view_code": "Generierten Code ansehen",
       "run_custom_code": "Eigenen Code bearbeiten und ausführen",
-      "access_workspace": "Arbeitsbereich nutzen"
+      "access_workspace": "Arbeitsbereich nutzen",
+      "create_broadcasts": "Rundsendungen erstellen",
+      "send_broadcasts": "Rundsendungen senden",
+      "manage_broadcasts": "Rundsendungen verwalten"
     },
     "delete": "Löschen",
     "duplicate": "Duplizieren",
@@ -2773,7 +2921,8 @@
       "code": "Code",
       "admin": "Verwaltung",
       "other": "Sonstiges",
-      "workspace": "Arbeitsbereich"
+      "workspace": "Arbeitsbereich",
+      "broadcasts": "Rundsendungen"
     },
     "permissionHints": {
       "create_data_source": "Agenten auf nutzbaren Verbindungen erstellen",
@@ -2790,7 +2939,10 @@
       "manage_llm": "LLM-Anbieter und -Modelle konfigurieren",
       "view_audit_logs": "Sehen, wer was wann getan hat",
       "manage_identity_providers": "Single Sign-on konfigurieren",
-      "access_workspace": "Den Arbeitsbereich selbst öffnen: Start, Berichte, Agenten. Ohne dies hat ein Mitglied nur die mit ihm geteilten Apps."
+      "access_workspace": "Den Arbeitsbereich selbst öffnen: Start, Berichte, Agenten. Ohne dies hat ein Mitglied nur die mit ihm geteilten Apps.",
+      "create_broadcasts": "Rundsendungen und ihre Beispiele aus eigenen Berichten vorbereiten",
+      "send_broadcasts": "Rundsendungen, die sie bearbeiten können, genehmigen und senden",
+      "manage_broadcasts": "Alle Rundsendungen ansehen, bearbeiten, genehmigen und pausieren"
     },
     "fullAdminHint": "Darf alles in der Organisation",
     "fullAdminAccessTab": "Voller Admin-Zugriff umfasst alle Agenten, Verbindungen und Modelle.",
@@ -3567,7 +3719,12 @@
       "defaultRoleFailed": "Standardrolle konnte nicht gespeichert werden",
       "defaultRoleShort": "Standardrolle",
       "appUser": "App-Benutzer",
-      "joinedVia": "Beigetreten über {app}"
+      "joinedVia": "Beigetreten über {app}",
+      "colSeat": "Lizenz",
+      "seatBuilder": "Builder",
+      "seatRegular": "Standard",
+      "seatBuilderHint": "Kann erstellen oder verwalten: Agenten, Verbindungen, Ordner oder Einstellungen.",
+      "seatRegularHint": "Kann den Arbeitsbereich nutzen und Agenten abfragen."
     },
     "organizationName": "Organisationsname",
     "organizationNameRequired": "Der Organisationsname darf nicht leer sein.",
@@ -3857,6 +4014,10 @@
         "other": {
           "title": "Sonstiges",
           "description": "Einstellungen ohne zugewiesenen Abschnitt"
+        },
+        "broadcasts": {
+          "title": "Rundsendungen",
+          "description": "Eine Nachricht an viele Personen senden, jeweils mit den eigenen Zahlen"
         }
       },
       "llmAccessWarning": "Das Ändern dieser Einstellung wirkt sich auf den Datenschutz aus. Eine Bestätigung ist erforderlich.",
@@ -4118,6 +4279,70 @@
         "top_k_schema_columns": {
           "name": "Top-K-Spalten pro Tabelle",
           "description": "Wie viele Spalten einer breiten Tabelle der Agent vollständig im Kontext sieht, gerankt nach Spaltennutzung, Verweisen in Anweisungen und Schlüsseln/Zeitstempeln. Der Rest wird nach Präfix zusammengefasst und bleibt mit describe_tables durchsuchbar. 0 = kein Limit."
+        },
+        "enable_broadcasts": {
+          "name": "Rundsendungen",
+          "description": "Der Agent kann eine Nachricht für viele Personen vorbereiten, jeweils mit den eigenen Daten. Jeder Versand wird von einer Person geprüft und genehmigt."
+        },
+        "broadcast_max_recipients": {
+          "name": "Höchstzahl Empfänger pro Rundsendung",
+          "description": "Eine Rundsendung mit mehr Personen kann nicht gesendet werden."
+        },
+        "broadcast_max_per_day": {
+          "name": "Höchstzahl Nachrichten pro Tag",
+          "description": "Rundsendungs-Nachrichten, die die gesamte Organisation pro Tag senden darf."
+        },
+        "broadcast_second_approver_above": {
+          "name": "Zweite Genehmigung ab",
+          "description": "Sendungen an mehr Personen brauchen die Genehmigung einer zweiten Person. 0 schaltet dies aus."
+        },
+        "broadcast_allow_email": {
+          "name": "Per E-Mail senden",
+          "description": "Rundsendungen dürfen per E-Mail zugestellt werden."
+        },
+        "broadcast_allow_slack": {
+          "name": "Per Slack senden",
+          "description": "Rundsendungen dürfen als Slack-Direktnachrichten zugestellt werden."
+        },
+        "broadcast_allow_external": {
+          "name": "Außerhalb der Organisation senden",
+          "description": "Zeilen mit einer E-Mail-Adresse, die nicht zu einem Mitglied gehört, können die Nachricht per E-Mail erhalten, wenn ihre Domain unten erlaubt ist."
+        },
+        "broadcast_external_domains": {
+          "name": "Erlaubte externe Domains",
+          "description": "Durch Komma getrennt, z. B. partner.com. Leer erlaubt keine."
+        },
+        "broadcast_allow_auto_send": {
+          "name": "Senden ohne Prüfung erlauben",
+          "description": "Geplante Rundsendungen dürfen gesendet werden, ohne dass eine Person jeden Lauf genehmigt."
+        },
+        "broadcast_allow_ai": {
+          "name": "Von KI geschriebene Nachrichten",
+          "description": "Ein Modell schreibt die Nachricht jeder Person. Wenn aus, sind nur Vorlagen erlaubt."
+        },
+        "broadcast_model": {
+          "name": "Modell für Rundsendungen",
+          "description": "ID des Modells, das die Nachrichten schreibt. Leer verwendet das kleine Modell der Organisation."
+        },
+        "broadcast_monthly_budget_usd": {
+          "name": "Monatsbudget (USD)",
+          "description": "Das Schreiben von Nachrichten stoppt, sobald die Modellkosten dieses Monats diesen Betrag erreichen. 0 bedeutet kein Limit."
+        },
+        "broadcast_max_attachment_mb": {
+          "name": "Größter Anhang (MB)",
+          "description": "Größere Dateien pro Person werden nicht angehängt."
+        },
+        "broadcast_send_window": {
+          "name": "Sendefenster (UTC)",
+          "description": "Stunden, in denen Rundsendungen rausgehen dürfen, z. B. 08-18. Leer bedeutet jederzeit."
+        },
+        "broadcast_retention_days": {
+          "name": "Gesendete Nachrichten aufbewahren (Tage)",
+          "description": "Text und Dateien gesendeter Nachrichten werden nach dieser Anzahl Tage gelöscht."
+        },
+        "broadcast_require_source_access": {
+          "name": "Empfänger brauchen Datenzugriff",
+          "description": "Nur an Mitglieder senden, die die Agenten des Berichts verwenden können."
         }
       },
       "retention": {
@@ -4430,7 +4655,15 @@
       "sourceDatabase": "Hier gesetzt",
       "sourceLabel": "Quelle",
       "sourceNone": "Nicht gesetzt",
-      "update": "Schlüssel aktualisieren"
+      "update": "Schlüssel aktualisieren",
+      "seatsTitle": "Lizenzplätze",
+      "seatsDesc": "In dieser Organisation genutzte Plätze im Verhältnis zu Ihrer Lizenz. Builder können Agenten, Verbindungen oder Einstellungen erstellen und verwalten; Standardnutzer können den Arbeitsbereich nutzen und Agenten abfragen.",
+      "seatBuilders": "Builder",
+      "seatRegular": "Standardnutzer",
+      "seatTotal": "Alle Mitglieder",
+      "seatUsage": "{used} von {limit}",
+      "seatUnlimited": "{used} · unbegrenzt",
+      "seatOver": "Lizenzlimit überschritten. Alle behalten ihren Zugriff, aber niemand kann hinzugefügt oder zum Builder gemacht werden, bis die Nutzung wieder unter dem Limit liegt."
     },
     "mcpModal": {
       "editTitle": "MCP-Verbindung bearbeiten",
@@ -4481,6 +4714,35 @@
       "label": "E-Mail-Warnungen bei Verbindungsausfall",
       "description": "Die Administratoren der Verbindung per E-Mail benachrichtigen, wenn eine gemeinsame Verbindung ausfällt oder wiederhergestellt wird. In-App-Benachrichtigungen sind immer aktiv.",
       "saveError": "Die Einstellung für Verbindungswarnungen konnte nicht gespeichert werden."
+    },
+    "welcomeEmail": {
+      "heading": "Willkommens-E-Mail",
+      "description": "Die E-Mail, die ein neues Mitglied direkt nach der Registrierung erhält.",
+      "subject": "Betreff",
+      "body": "Nachricht",
+      "plainTextHint": "Wird als reiner Text gesendet. Links sind in den meisten E-Mail-Programmen anklickbar.",
+      "placeholder": {
+        "name": "Name des neuen Mitglieds",
+        "organization": "Name dieser Organisation",
+        "agents": "Die verfügbaren Agenten (oder ein Hinweis, falls es noch keine gibt)",
+        "app_url": "Link zu BOW"
+      },
+      "preview": "Vorschau",
+      "unsaved": "Ungespeicherte Änderungen",
+      "sendTest": "Test senden",
+      "sendingTest": "Wird gesendet…",
+      "sendsTo": "Sendet den Text im Editor an {email}",
+      "testSent": "Test-E-Mail an {email} gesendet.",
+      "testFailed": "Die Test-E-Mail wurde nicht gesendet.",
+      "save": "Speichern",
+      "saving": "Wird gespeichert…",
+      "saveFailed": "Die Willkommens-E-Mail konnte nicht gespeichert werden.",
+      "insertLabel": "Einfügen:",
+      "fromLabel": "Von",
+      "toLabel": "An",
+      "customLabel": "Eigene Willkommens-E-Mail verwenden",
+      "customOn": "Neue Mitglieder erhalten den Text unten.",
+      "customOff": "Neue Mitglieder erhalten die Standard-Willkommens-E-Mail von BOW. Aktivieren, um einen eigenen Text zu schreiben."
     },
     "smtpTab": "SMTP",
     "timezone": {
@@ -4673,15 +4935,17 @@
       "publicNote": "Diese Adressen sind für alle sichtbar: Browser erhalten sie mit jeder Seite.",
       "confirmRemoveTitle": "Diese Website entfernen?",
       "confirmRemoveBody": "{site} kann BOW dann nicht mehr anzeigen. Seiten dort, die BOW anzeigen, funktionieren sofort nicht mehr."
+    },
+    "dashboardSchemaAlerts": {
+      "label": "E-Mails zu Schemaänderungen bei Dashboards",
+      "description": "Dashboard-Eigentümer und Agent-Manager per E-Mail benachrichtigen, wenn eine Schemaänderung ein veröffentlichtes Dashboard beschädigt oder verändert. Benachrichtigungen in der App sind immer aktiv.",
+      "saveError": "Die Einstellung für Dashboard-Benachrichtigungen konnte nicht gespeichert werden."
     }
   },
   "data": {
     "keepSavedSecret": "Leer lassen, um das gespeicherte Geheimnis beizubehalten",
     "settingsNeedTest": "Einstellungen geändert — erneut testen",
     "queryAccess": "Abfragezugriff",
-    "sharedSchema": "Gemeinsames Schema",
-    "refreshSharedSchema": "Gemeinsames Schema aktualisieren",
-    "refreshMySchema": "Mein Schema aktualisieren",
     "manageConnection": "Verbindung verwalten",
     "connectionSettings": "Verbindungseinstellungen",
     "editSettings": "Einstellungen bearbeiten",
@@ -4747,7 +5011,9 @@
       "connecting": "Verbindung zur Quelle",
       "saving": "Katalog wird gespeichert",
       "warming": "Datencache wird vorbereitet",
-      "syncing_agents": "Synchronisierung mit Agenten"
+      "syncing_agents": "Synchronisierung mit Agenten",
+      "listing_schemas": "Schemas werden aufgelistet",
+      "schemas": "Schemas werden gelesen"
     },
     "setupStatus": "Verbindungsstatus",
     "setupReadyHint": "Geben Sie die Verbindungsdaten ein. Wir prüfen den Zugriff und ermitteln die verfügbaren Daten.",
@@ -5225,7 +5491,6 @@
       ]
     },
     "setupGuideCopyFailed": "Kopieren fehlgeschlagen — Text markieren",
-    "schemaRefreshFailed": "Schemaaktualisierung fehlgeschlagen",
     "detailsAndLogs": "Details und Protokolle ({n})",
     "lastConnectionTestPassed": "Letzter Verbindungstest erfolgreich",
     "myAccount": "Mein Konto",
@@ -5334,7 +5599,10 @@
     },
     "stopFailed": "Indexierung konnte nicht gestoppt werden",
     "indexingProgressKept": "{n} bereits gelesene Element(e) bleiben erhalten – die nächste Neuindexierung setzt dort fort.",
-    "indexingUnitsReused": "{n} aus dem vorherigen Versuch übernommen"
+    "indexingUnitsReused": "{n} aus dem vorherigen Versuch übernommen",
+    "reindexMine": "Meinen neu indexieren",
+    "indexingSection": "Indexierung",
+    "indexingNow": "Indexierung läuft…"
   },
   "share": {
     "shareDashboard": "Dashboard teilen",
@@ -5535,6 +5803,7 @@
     "license.enterprise_required": "Diese Funktion erfordert eine Enterprise-Lizenz.",
     "locale.invalid": "Sprache ist nicht aktiviert",
     "report.not_found": "Bericht nicht gefunden",
+    "completion.not_found": "Nachricht nicht gefunden",
     "entity.not_found": "Entität nicht gefunden",
     "entity.run_failed": "Die gespeicherte Abfrage konnte nicht ausgeführt werden. Bitten Sie ihren Eigentümer, sie zu prüfen.",
     "entity.monitoring_run_refused": "Diese gespeicherte Abfrage liest Überwachungsdaten (Ausführungsverlauf). Zum Ausführen brauchen Sie Verwaltungszugriff auf mindestens einen Agenten oder Zugriff auf die Konsole der Organisation.",
@@ -5673,7 +5942,22 @@
     "organization.signup_domains_instance_admin_required": "Nur ein Instanzadministrator kann einer Organisation Registrierungsdomains zuweisen.",
     "organization.signup_domain_claimed": "Die Domain {domain} ist bereits einer anderen Organisation zugewiesen.",
     "organization.member_instance_admin": "Dieses Konto gehört einem Instanzadministrator. Nur ein Instanzadministrator kann es einer Organisation hinzufügen.",
-    "workspace.access_required": "Ihr Konto kann die mit Ihnen geteilten Apps nutzen, aber nicht den Arbeitsbereich."
+    "workspace.access_required": "Ihr Konto kann die mit Ihnen geteilten Apps nutzen, aber nicht den Arbeitsbereich.",
+    "dashboard_folder.not_found": "Dieser Ordner existiert nicht oder du hast keinen Zugriff darauf.",
+    "dashboard_folder.name_taken": "Hier gibt es bereits einen Ordner namens „{name}“.",
+    "dashboard_folder.cycle": "Ein Ordner kann nicht in sich selbst liegen.",
+    "dashboard_folder.too_deep": "Ordner können höchstens {max} Ebenen tief sein.",
+    "dashboard_folder.limit": "Du kannst höchstens {max} Ordner haben.",
+    "dashboard_folder.forbidden": "Du darfst das in diesem Ordner nicht tun.",
+    "dashboard_folder.audience_confirm": "{count} Personen erhalten Zugriff. Bestätige, um fortzufahren.",
+    "dashboard_folder.share_invalid": "Einige dieser Personen oder Gruppen können diesem Ordner nicht hinzugefügt werden.",
+    "dashboard_folder.owner_invalid": "Der neue Eigentümer muss ein Mitglied mit Zugriff auf den Arbeitsbereich sein.",
+    "dashboard_folder.access_request_pending": "Du hast vor Kurzem bereits Zugriff angefragt.",
+    "license.builder_seat_limit": "Builder-Limit erreicht: Ihre Lizenz erlaubt {limit} Builder. Entziehen Sie jemandem den Builder-Zugriff oder wenden Sie sich an den Vertrieb, um Plätze hinzuzufügen.",
+    "license.regular_seat_limit": "Limit für Standardnutzer erreicht: Ihre Lizenz erlaubt {limit}. Entfernen Sie jemanden oder wenden Sie sich an den Vertrieb, um Plätze hinzuzufügen.",
+    "license.user_limit": "Benutzerlimit Ihrer Lizenz erreicht ({limit}). Wenden Sie sich an den Vertrieb, um es zu erhöhen.",
+    "broadcast.disabled": "Rundsendungen sind für diese Organisation deaktiviert.",
+    "broadcast.not_found": "Rundsendung nicht gefunden."
   },
   "email": {
     "dashboardShare": {
@@ -5802,7 +6086,11 @@
     "filterPaused": "Pausierte",
     "pause": "Pausieren",
     "resume": "Fortsetzen",
-    "updateFailed": "Aufgabe konnte nicht aktualisiert werden"
+    "updateFailed": "Aufgabe konnte nicht aktualisiert werden",
+    "filterOn": "An",
+    "filterOff": "Aus",
+    "sourceMine": "Meine",
+    "sourceShared": "Mit mir geteilt"
   },
   "files": {
     "title": "Dateien",
@@ -5863,7 +6151,9 @@
       "public": "Öffentlicher Link",
       "other": "Geteilt",
       "groupAny": "Ihre Gruppe",
-      "projectAny": "Ihr Projekt"
+      "projectAny": "Ihr Projekt",
+      "folder": "Ordner {name}",
+      "folderAny": "Ein Ordner"
     },
     "reasonTitle": {
       "direct": "{owner} hat es mit Ihnen geteilt",
@@ -5875,7 +6165,9 @@
       "public": "Alle mit dem Link",
       "also": "auch: {reason}",
       "canEdit": "(Sie können bearbeiten)",
-      "viewOnly": "(nur ansehen)"
+      "viewOnly": "(nur ansehen)",
+      "folder": "Im Ordner {name}, mit dir geteilt",
+      "folderOther": "In einem mit dir geteilten Ordner"
     },
     "card": {
       "edited": "Bearbeitet {time}",
@@ -5932,7 +6224,8 @@
       "group": "Meine Gruppen",
       "project": "Projekte",
       "org": "Organisation",
-      "edit": "Bearbeitbar"
+      "edit": "Bearbeitbar",
+      "folder": "Ordner"
     },
     "presets": {
       "any": "Beliebiger Zeitraum",
@@ -7259,7 +7552,56 @@
     "title": "Automatisierungen",
     "scheduledTab": "Geplant",
     "triggersTab": "Trigger",
-    "scheduledDescription": "Wiederkehrende Aufgaben, die nach einem Zeitplan laufen."
+    "scheduledDescription": "Wiederkehrende Aufgaben, die nach einem Zeitplan laufen.",
+    "broadcastsTab": "Rundsendungen"
+  },
+  "sharedTasks": {
+    "enrolledCount": "{n} aktiviert",
+    "runAt": "Läuft um",
+    "resetTime": "Zurück auf {time}",
+    "openRuns": "Deine Läufe",
+    "turnOn": "Für mich aktivieren",
+    "turnOff": "Für mich deaktivieren",
+    "deleteConfirm": "Diese geteilte Aufgabe löschen? Sie läuft dann für niemanden mehr, der sie aktiviert hat.",
+    "fieldAudience": "Wer sie aktivieren kann",
+    "audienceShared": "Personen und Gruppen",
+    "peoplePlaceholder": "Personen hinzufügen",
+    "groupsPlaceholder": "Gruppen hinzufügen",
+    "sharedBy": "Geteilt von {name}",
+    "sharedByAdmin": "Von einem Admin geteilt",
+    "badge": "Geteilt",
+    "blockOnce": "Eine einmalige Aufgabe kann nicht geteilt werden. Mache sie zuerst wiederkehrend.",
+    "blockTime": "Eine geteilte Aufgabe läuft zu einer festen Uhrzeit. Stelle den Zeitplan zuerst auf täglich, werktags oder bestimmte Tage um.",
+    "audiencePrivate": "Nur ich",
+    "sharedWithLabel": "Geteilt mit",
+    "sharedWithNobody": "Noch niemand",
+    "sharedNote": "Jede Person aktiviert sie für sich, und sie läuft als diese Person; bis dahin ist sie aus. Für dich läuft sie weiter, und jeder Lauf bekommt einen eigenen Bericht.",
+    "stopSharingNote": "Beim Speichern endet das Teilen: Für alle anderen wird sie deaktiviert, und sie bleibt deine Aufgabe.",
+    "recipientsDropped": "Zusätzliche E-Mail-Empfänger werden entfernt: Jede Person erhält nur ihre eigenen Ergebnisse.",
+    "onForYou": "Für dich aktiv",
+    "invite": {
+      "line": "{actor} hat {task} mit dir geteilt",
+      "anAdmin": "Ein Admin",
+      "notNow": "Nicht jetzt",
+      "turnedOn": "{task} ist für dich aktiv",
+      "more": "+{n} weitere"
+    },
+    "managedByOwner": "Von einem Admin mit dir geteilt. Nur er kann sie bearbeiten; du kannst sie ein- oder ausschalten.",
+    "savedNotShared": "Die Aufgabe wurde gespeichert, aber nicht geteilt: {reason}",
+    "updatedBadge": "Aktualisiert {time}",
+    "markSeen": "Vom Admin geändert. Klicken, um als gesehen zu markieren",
+    "revisedTitle": "Titel",
+    "revisedPrompt": "Prompt",
+    "revisedSchedule": "Zeitplan",
+    "revisedAgents": "Agenten",
+    "duplicate": "Als meine duplizieren",
+    "duplicateTitle": "Als eigene Aufgabe duplizieren",
+    "duplicateHelp": "Du erhältst eine normale eigene Aufgabe, die du bearbeiten kannst. Sie ist zunächst aus, nutzt nur die Agenten, auf die du Zugriff hast, und ändert sich nicht, wenn der Admin die geteilte Aufgabe bearbeitet.",
+    "duplicateName": "Name",
+    "duplicateStopShared": "Die geteilte ausschalten, damit sie nicht doppelt läuft",
+    "copyTitle": "{title} (meine Kopie)",
+    "duplicated": "Dupliziert. Sie ist aus, bis du sie einschaltest",
+    "duplicateFailed": "Die Aufgabe konnte nicht dupliziert werden"
   },
   "triggers": {
     "description": "Webhooks, die bei jedem Ereignis eine neue Sitzung starten — läuft in Ihrem Namen, mit Ihren Agenten.",
@@ -8573,6 +8915,59 @@
       "busy": "Kein Platz wurde rechtzeitig frei: Die Verbindung war an ihrem Limit gleichzeitiger Abfragen."
     }
   },
+  "connectionIndexing": {
+    "tab": "Indexierung",
+    "runsTitle": "Läufe",
+    "unavailableTitle": "Die Indexierungsläufe dieser Verbindung konnten nicht geladen werden",
+    "loadFailed": "Indexierungsläufe konnten nicht geladen werden",
+    "noRuns": "Diese Verbindung wurde noch nicht indexiert.",
+    "noMatches": "Kein Lauf entspricht diesem Filter.",
+    "colStarted": "Gestartet",
+    "colTrigger": "Ausgelöst durch",
+    "colResult": "Ergebnis",
+    "retentionNote": "Die letzten 50 Läufe der vergangenen 90 Tage werden aufbewahrt. Nur Verwalter der Verbindung können sie sehen.",
+    "neverIndexed": "Noch nicht indexiert",
+    "neverIndexedHint": "Die Indexierung liest die Namen, Spalten und Beschreibungen, mit denen Agenten Daten finden.",
+    "indexedCount": "{items} indexiert",
+    "queuedSince": "In der Warteschlange {time}",
+    "runningFor": "Läuft seit {time}",
+    "skippedCount": "{n} Teil übersprungen | {n} Teile übersprungen",
+    "skippedTitle": "{n} Teil konnte nicht gelesen werden und blieb unverändert | {n} Teile konnten nicht gelesen werden und blieben unverändert",
+    "andMore": "und {n} weitere",
+    "seconds": "{n} s",
+    "minutes": "{m} min {s} s",
+    "hours": "{h} h {m} min",
+    "scope": "Katalog",
+    "scopeUser": "Eigener Katalog von {name}",
+    "someone": "ein Benutzer",
+    "removedUser": "Entfernter Benutzer",
+    "runLabel": "Indexierungslauf",
+    "error": "Fehler",
+    "queued": "Eingereiht",
+    "attempt": "Versuch",
+    "attemptValue": "Nr. {n}, Fortsetzung eines unterbrochenen Laufs",
+    "reused": "Aus dem vorigen Versuch übernommene Elemente",
+    "kept": "Für den nächsten Lauf behaltene Elemente",
+    "logTitle": "Protokoll ({n} Zeilen)",
+    "download": "Protokoll herunterladen",
+    "noLog": "Dieser Lauf hat kein Protokoll.",
+    "viewRuns": "Läufe anzeigen",
+    "status": {
+      "pending": "In der Warteschlange",
+      "running": "Läuft",
+      "completed": "Abgeschlossen",
+      "failed": "Fehlgeschlagen",
+      "cancelled": "Gestoppt"
+    },
+    "trigger": {
+      "manual": "Neuindexierung",
+      "schedule": "Zeitplan",
+      "created": "Verbindung erstellt",
+      "edited": "Verbindung bearbeitet",
+      "sign_in": "Anmeldung",
+      "unknown": "—"
+    }
+  },
   "slackChannels": {
     "button": "Kanäle",
     "title": "Slack-Kanäle für diesen Agenten",
@@ -8894,5 +9289,356 @@
     "newUserRoleMember": "Mitglied",
     "newUserRoleMemberHelp": "Kann auch den Arbeitsbereich nutzen: Berichte, Agenten und Dashboards.",
     "newPeopleAs": "neue Personen treten bei als {role}"
+  },
+  "dashboardFolders": {
+    "folders": "Ordner",
+    "dashboardsHeading": "Dashboards",
+    "newFolder": "Neuer Ordner",
+    "newSubfolder": "Neuer Ordner hier",
+    "openFolder": "Ordner {name} öffnen",
+    "menuFor": "Aktionen für {name}",
+    "breadcrumbs": "Ordnerpfad",
+    "loading": "Wird geladen…",
+    "emptyFolderTitle": "Dieser Ordner ist leer",
+    "emptyFolder": "Verschiebe Dashboards mit der Ordner-Schaltfläche auf einer Karte hierher oder ziehe sie auf den Ordner.",
+    "searchingEverywhere": "Suche in allen Ordnern.",
+    "count": {
+      "folders": "{n} Ordner | {n} Ordner",
+      "dashboards": "{n} Dashboard | {n} Dashboards"
+    },
+    "roles": {
+      "view": "Kann ansehen",
+      "edit": "Kann bearbeiten",
+      "manage": "Kann verwalten"
+    },
+    "actions": {
+      "open": "Öffnen",
+      "openPage": "Ordnerseite öffnen",
+      "rename": "Details",
+      "share": "Teilen",
+      "whoHasAccess": "Wer hat Zugriff",
+      "move": "Verschieben",
+      "delete": "Löschen",
+      "moveDashboard": "In Ordner verschieben"
+    },
+    "form": {
+      "createTitle": "Neuer Ordner",
+      "editTitle": "Ordnerdetails",
+      "inside": "In {name}",
+      "name": "Name",
+      "namePlaceholder": "z. B. Finanzen",
+      "description": "Beschreibung",
+      "optional": "Optional",
+      "descriptionHelp": "Wird auf der Ordnerseite allen angezeigt, die ihn öffnen können.",
+      "create": "Erstellen",
+      "save": "Speichern",
+      "cancel": "Abbrechen",
+      "created": "Ordner {name} erstellt",
+      "saved": "Ordner gespeichert"
+    },
+    "move": {
+      "title": "Verschieben",
+      "search": "Ordner suchen",
+      "noFolder": "In keinem Ordner (zurück zu den Dashboards des Eigentümers)",
+      "topLevel": "Oberste Ebene von Meine Dashboards",
+      "moveHere": "Hierher verschieben",
+      "noTargets": "Noch keine Ordner, zu denen du etwas hinzufügen kannst. Erstelle zuerst einen.",
+      "noMatch": "Kein Ordner passt.",
+      "moved": "Nach {folder} verschoben",
+      "movedOut": "Aus dem Ordner genommen",
+      "movedTop": "Auf die oberste Ebene verschoben",
+      "failed": "Verschieben fehlgeschlagen"
+    },
+    "audience": {
+      "title": "Mehr Personen Zugriff geben?",
+      "body": "{n} Person, die {folder} öffnen kann, erhält Zugriff auf dieses Dashboard. | {n} Personen, die {folder} öffnen können, erhalten Zugriff auf dieses Dashboard.",
+      "bodyFolder": "{n} Person, die {folder} öffnen kann, erhält Zugriff auf alles in diesem Ordner. | {n} Personen, die {folder} öffnen können, erhalten Zugriff auf alles in diesem Ordner.",
+      "groups": "Einschließlich der Gruppen: {groups}",
+      "creatorData": "Dieses Dashboard läuft mit den Zugangsdaten seines Erstellers: Sie sehen die Daten so wie der Ersteller.",
+      "confirm": "Verschieben und Zugriff geben",
+      "creatorShare": "Durch diese Änderung sieht {n} weitere Person ein Dashboard in diesem Ordner, das mit den Zugangsdaten seines Erstellers läuft: Sie sieht die Daten wie der Ersteller. Speichere erneut, um zu bestätigen. | Durch diese Änderung sehen {n} weitere Personen ein Dashboard in diesem Ordner, das mit den Zugangsdaten seines Erstellers läuft: Sie sehen die Daten wie der Ersteller. Speichere erneut, um zu bestätigen.",
+      "confirmSave": "Trotzdem speichern"
+    },
+    "delete": {
+      "title": "Ordner löschen",
+      "body": "Der Ordner und alle Ordner darin werden gelöscht. Die Dashboards darin werden nicht gelöscht: Sie gehen an ihre Eigentümer zurück.",
+      "confirm": "Ordner löschen",
+      "done": "Ordner gelöscht. {n} Dashboard ging an seinen Eigentümer zurück. | Ordner gelöscht. {n} Dashboards gingen an ihre Eigentümer zurück.",
+      "failed": "Ordner konnte nicht gelöscht werden"
+    },
+    "share": {
+      "desc": "Alle, die du hinzufügst, können die veröffentlichten Dashboards in diesem Ordner und in den Ordnern darin öffnen.",
+      "unknown": "Unbekannt",
+      "inherited": "Aus den übergeordneten Ordnern",
+      "via": "über {folder}",
+      "viaHidden": "über einen übergeordneten Ordner",
+      "limited": "Eingeschränkter Zugriff",
+      "limitedHint": "Wer Zugriff auf den übergeordneten Ordner hat, erhält hier keinen, nur die aufgeführten Personen.",
+      "people": "{n} Person kann diesen Ordner öffnen | {n} Personen können diesen Ordner öffnen",
+      "transfer": "Eigentum übertragen",
+      "transferHint": "Der neue Eigentümer verwaltet diesen Ordner. Die Dashboards darin behalten ihre Eigentümer. Du verwaltest ihn weiterhin.",
+      "transferTo": "Neuer Eigentümer",
+      "transferConfirm": "Übertragen",
+      "transferred": "{name} ist jetzt Eigentümer des Ordners",
+      "accessFromAbove": "Zugriff aus dem übergeordneten Ordner",
+      "inheritsTitle": "Erbt den Zugriff",
+      "inheritsHint": "Wer Zugriff auf den übergeordneten Ordner hat, kann auch diesen öffnen.",
+      "generalRestrictedDesc": "Nur die aufgeführten Personen können ihn öffnen",
+      "generalOrgDesc": "Alle in der Organisation können ihn ansehen",
+      "generalFromAbove": "Alle in der Organisation können ihn ansehen, über den Ordner {folder}.",
+      "generalFromAboveHidden": "Alle in der Organisation können ihn ansehen, über einen übergeordneten Ordner."
+    },
+    "page": {
+      "openInDashboards": "In Dashboards öffnen",
+      "noAccessTitle": "Du hast keinen Zugriff auf diesen Ordner",
+      "noAccessBody": "Bitte jemanden, der ihn verwaltet, ihn mit dir zu teilen.",
+      "requestNote": "Notiz hinzufügen (optional)",
+      "requestAccess": "Zugriff anfragen",
+      "requested": "Anfrage gesendet. Du wirst benachrichtigt, wenn jemand ihn mit dir teilt.",
+      "loadFailed": "Dieser Ordner konnte nicht geladen werden.",
+      "empty": "Hier gibt es noch keine veröffentlichten Dashboards.",
+      "more": "Mehr anzeigen"
+    },
+    "apps": {
+      "heading": "Geteilte Ordner"
+    },
+    "inFolder": "Im Ordner {folder}",
+    "roleHint": {
+      "view": "Die veröffentlichten Dashboards darin öffnen",
+      "edit": "Auch seine Dashboards bearbeiten und hinzufügen",
+      "manage": "Auch teilen, umbenennen, verschieben und löschen"
+    }
+  },
+  "sharedTriggers": {
+    "sharingSection": "Wer es noch bekommt",
+    "sharingHint": "Personen, mit denen du ihn teilst, können ihn für sich aktivieren. Jedes Ereignis läuft dann auch für sie, als sie, mit ihren eigenen Agenten. URL und Secret sehen sie nie.",
+    "saveSharing": "Freigabe speichern",
+    "turnedOnCount": "Von {n} aktiviert",
+    "sharingSaved": "Freigabe gespeichert",
+    "sharingFailed": "Freigabe konnte nicht gespeichert werden",
+    "sharedBadge": "Geteilt",
+    "sharedBy": "Geteilt von {name}",
+    "ownerPaused": "Vom Eigentümer pausiert",
+    "yourRuns": "Deine Läufe: {n}",
+    "turnOff": "Für mich deaktivieren",
+    "viewSubtitle": "Geteilt von {name}. Läuft für dich, als du, wenn der Trigger des Eigentümers ein Ereignis annimmt.",
+    "yourModel": "Dein Standardmodell",
+    "howItRuns": "Jedes Ereignis, das der Trigger des Eigentümers annimmt, startet eine eigene Sitzung für dich, mit den hier genannten Agenten, die du nutzen kannst. Welche Ereignisse zählen, entscheidet der Eigentümer.",
+    "yourRunsTitle": "Deine Läufe",
+    "revisedFilter": "Filter"
+  },
+  "transfers": {
+    "ownerSection": "Eigentümer",
+    "ownerHint": "Übergib diesen Trigger an jemand anderen. Die URL bleibt, und er läuft als diese Person, sobald sie annimmt.",
+    "ownerHintTask": "Übergib diese geteilte Aufgabe an einen anderen Admin. Sie wechselt, sobald er annimmt.",
+    "transfer": "Eigentum übertragen",
+    "waitingFor": "Wartet auf die Annahme durch {person}",
+    "withdraw": "Zurückziehen",
+    "dialogTitle": "Eigentum übertragen",
+    "dialogHelp": "Die Person erhält eine Anfrage zum Annehmen. Bis dahin ändert sich nichts. Danach läuft es als sie, mit ihren Rechten. Was sie nicht nutzen kann, wird entfernt, und frühere Läufe bleiben bei dir.",
+    "pickPerson": "Person auswählen",
+    "sharedNeedsAdmin": "Es ist geteilt, daher muss der neue Eigentümer Admin sein.",
+    "rotate": "Bei Annahme ein neues Secret ausstellen (das aktuelle funktioniert dann nicht mehr)",
+    "send": "Anfrage senden",
+    "sent": "Anfrage an {person} gesendet",
+    "failed": "Die Übertragung konnte nicht abgeschlossen werden",
+    "incoming": "{actor} bittet dich, {name} zu übernehmen",
+    "incomingHint": "Sobald du annimmst, läuft es als du, mit deinen Rechten und deinem Kontingent.",
+    "accepted": "{name} gehört jetzt dir",
+    "accept": "Annehmen",
+    "decline": "Ablehnen",
+    "newSecret": "Neues Secret",
+    "droppedAgents": "Agenten entfernt, die du nicht nutzen kannst: {names}",
+    "droppedFolders": "{n} Ordner entfernt, die du nicht sehen kannst",
+    "droppedProject": "Aus dem Projekt {name} genommen, das du nicht sehen kannst",
+    "droppedModel": "Sein Modell steht dir nicht zur Verfügung, daher wird jetzt dein Standardmodell verwendet"
+  },
+  "broadcasts": {
+    "channels": {
+      "in_app": "In der App",
+      "email": "E-Mail",
+      "slack": "Slack"
+    },
+    "checks": {
+      "file": "Anhang fehlgeschlagen",
+      "reachable": "Diese Person ist nicht erreichbar",
+      "content": "Die Nachricht ist leer"
+    },
+    "status": {
+      "draft": "Entwurf",
+      "active": "Aktiv",
+      "paused": "Pausiert"
+    },
+    "runStatus": {
+      "sampled": "Beispiele bereit",
+      "waiting_approval": "Wartet auf Genehmigung",
+      "approved": "Genehmigt",
+      "writing": "Wird geschrieben",
+      "sending": "Wird gesendet",
+      "sent": "Gesendet",
+      "partially_sent": "Teilweise gesendet",
+      "expired": "Abgelaufen",
+      "failed": "Fehlgeschlagen",
+      "cancelled": "Abgebrochen"
+    },
+    "roles": {
+      "owner": "Eigentümer",
+      "manage": "Verwalter",
+      "edit": "Kann bearbeiten",
+      "view": "Kann ansehen"
+    },
+    "preview": {
+      "app": "App",
+      "to": "An",
+      "rows": "keine Zeilen | {n} Zeile | {n} Zeilen"
+    },
+    "panel": {
+      "tab": "Rundsendung",
+      "empty": "Noch keine Rundsendung in diesem Bericht. Bitten Sie den Agenten, allen ihre Zahlen zu senden.",
+      "owner": "von {name}",
+      "inputs": "Eingaben",
+      "recipients": "Empfänger",
+      "audience": "Zielgruppe",
+      "shared": "Für alle gleich",
+      "detailFile": "Datei pro Person",
+      "detailInline": "Tabelle pro Person",
+      "channels": "Kanäle",
+      "runAsRecipient": "Daten werden als jeweiliger Empfänger abgefragt (Sicherheit auf Zeilenebene)",
+      "data": "Daten",
+      "message": "Nachricht",
+      "subject": "Betreff",
+      "aiPrompt": "Anweisungen für die KI",
+      "template": "Vorlage",
+      "templateHint": "Verwenden Sie {'{{'}column{'}}'} für einen Wert und {'{{'}ai{'}}'} für den von der KI geschriebenen Teil.",
+      "remake": "Neue Beispiele erstellen",
+      "saveRemake": "Speichern und neue Beispiele erstellen",
+      "run": "Letzter Lauf",
+      "stale": "Daten sind über 6 Stunden alt",
+      "toSend": "Niemand zum Senden | {n} zu senden | {n} zu senden",
+      "sendsAt": "Wird gesendet {at}",
+      "expires": "Läuft ab {at}",
+      "firstApproval": "Einmal genehmigt. Eine zweite Genehmigung ist nötig.",
+      "edit": "Bearbeiten",
+      "regenerate": "Neu schreiben",
+      "test": "Test an mich senden",
+      "testSent": "Test an Sie gesendet.",
+      "saveEdit": "Speichern",
+      "later": "Später senden",
+      "approveLater": "Für später genehmigen",
+      "discard": "Verwerfen",
+      "cancelScheduled": "Geplanten Versand abbrechen",
+      "newRun": "Neue Beispiele erstellen",
+      "needsSecond": "Genehmigt. Der Versand an so viele Personen braucht eine zweite Genehmigung; sie wurde benachrichtigt.",
+      "schedule": "Zeitplan",
+      "noSchedule": "Nicht geplant",
+      "weeklyMonday": "Montags 08:00",
+      "monthly": "Am 1. des Monats 08:00",
+      "daily": "Jeden Tag 08:00",
+      "custom": "Benutzerdefiniert (cron)",
+      "modeSaved": "Gespeicherte Abfragen erneut ausführen",
+      "modeAgent": "Agent bitten, die Analyse neu zu erstellen",
+      "saveSchedule": "Speichern",
+      "scheduleHint": "Jeder geplante Lauf schreibt die Entwürfe und wartet auf deren Genehmigung. Zeiten in UTC.",
+      "scheduleSaved": "Zeitplan gespeichert.",
+      "collaborators": "Mitwirkende",
+      "makeOwner": "Zum Eigentümer machen",
+      "addPerson": "Person hinzufügen…",
+      "add": "Hinzufügen",
+      "confirmTransfer": "{name} zum Eigentümer machen? Sie bleiben Bearbeiter, und die Rundsendung muss erneut genehmigt werden.",
+      "confirmDelete": "Diese Rundsendung löschen? Gesendete Nachrichten bleiben bei ihren Empfängern.",
+      "pause": "Pausieren",
+      "resume": "Fortsetzen",
+      "delete": "Löschen",
+      "model": "Modell",
+      "modelDefaultHint": "Nutzt das Rundsende-Modell der Organisation",
+      "modelDefaultNamed": "Standard ({name})",
+      "summaryTo": "Noch an niemanden | An 1 Person | An {n} Personen",
+      "editSetup": "Einrichtung bearbeiten",
+      "viewSetup": "Einrichtung",
+      "hideSetup": "Fertig",
+      "who": "Wer",
+      "whereWhen": "Wo & wann",
+      "sharing": "Freigabe",
+      "writtenBy": "Geschrieben von {model}",
+      "fromTemplate": "Aus der Vorlage",
+      "dataAt": "Daten von {time}"
+    },
+    "chip": {
+      "from": "von {name}",
+      "remove": "Rundsendung entfernen",
+      "view": "Nachricht ansehen",
+      "viewWithFiles": "Nachricht ansehen | Nachricht und Datei ansehen | Nachricht und {n} Dateien ansehen",
+      "askedBefore": "Sie haben schon einmal zu dieser Nachricht gefragt.",
+      "openConversation": "Diese Unterhaltung öffnen"
+    },
+    "open": {
+      "notFound": "Diese Nachricht ist für Sie nicht verfügbar.",
+      "testNotice": "Testversand. So würde {name} die Nachricht erhalten.",
+      "openBroadcast": "Rundsendung öffnen"
+    },
+    "list": {
+      "disabled": "Rundsendungen sind für diese Organisation deaktiviert.",
+      "empty": "Noch keine Rundsendungen. Bitten Sie in einem Bericht den Agenten, allen ihre eigenen Zahlen zu senden.",
+      "needsApproval": "Genehmigung nötig"
+    },
+    "attachment": {
+      "label": "Rundsendung",
+      "files": "keine Dateien | 1 Datei | {n} Dateien",
+      "open": "Nachricht öffnen"
+    },
+    "failed": {
+      "sample": "Dieses Beispiel konnte nicht geschrieben werden: {reason}",
+      "hint": "Versuche es erneut oder wähle oben ein anderes Modell.",
+      "retry": "Erneut versuchen",
+      "changeModel": "Modell ändern",
+      "blocked": "Keine Beispiele fehlgeschlagen | 1 Beispiel konnte nicht geschrieben werden. Versuche es vor der Freigabe erneut. | {n} Beispiele konnten nicht geschrieben werden. Versuche es vor der Freigabe erneut.",
+      "notWritten": "Noch nicht geschrieben",
+      "empty": "Die Nachricht ist leer"
+    },
+    "review": {
+      "search": "Personen suchen…",
+      "filters": {
+        "all": "Alle",
+        "ready": "Bereit",
+        "failed": "Fehlgeschlagen",
+        "pending": "Nicht geschrieben",
+        "edited": "Bearbeitet",
+        "sent": "Gesendet",
+        "not_sent": "Nicht gesendet",
+        "left_out": "Ausgelassen"
+      },
+      "writeAll": "Nichts zu schreiben | Letzte Vorschau schreiben | Alle {n} Vorschauen schreiben",
+      "writingAll": "Schreibt… | Schreibt 1 Vorschau… | Schreibt {n} Vorschauen…",
+      "noMatches": "Keine Treffer",
+      "select": "Wähle eine Person, um ihre Nachricht zu sehen",
+      "sample": "Beispiel",
+      "notSent": "Nicht gesendet: {reason}",
+      "writing": "Schreibt…",
+      "writtenAtSend": "Diese Nachricht wird beim Senden der Rundsendung geschrieben.",
+      "writeNow": "Jetzt schreiben",
+      "messages": "Nachrichten",
+      "choose": "Person wählen",
+      "prev": "Vorherige Person",
+      "next": "Nächste Person",
+      "position": "{n} von {total}",
+      "leaveOut": "Auslassen",
+      "leaveOutHint": "Diese Person aus diesem Versand nehmen",
+      "putBack": "Wieder aufnehmen",
+      "leftOutNote": "{reason}. Diese Person erhält diese Nachricht nicht."
+    },
+    "blocked": {
+      "title": "Niemand zum Senden.",
+      "no_rows": "Die Daten haben keine Zeilen.",
+      "empty_audience": "Die Zielgruppe ist leer.",
+      "unreachable": "Niemand ist erreichbar."
+    },
+    "warnings": {
+      "title": "Anders als beim letzten Versand",
+      "recipients_changed": "Empfänger von {before} auf {now} geändert",
+      "columns_changed": "Seit dem letzten Versand fehlende Spalten: {columns}",
+      "not_sent_jump": "Nicht erreichte Personen von {before} % auf {now} % gestiegen",
+      "shared_empty": "Die gemeinsamen Daten „{title}“ sind leer",
+      "detail_unmatched": "Die Details „{title}“ passten zu niemandem"
+    }
   }
 }

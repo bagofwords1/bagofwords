@@ -113,8 +113,8 @@
               <div
                 role="button"
                 tabindex="0"
-                :aria-expanded="isReview(n) ? expandedId === n.id : undefined"
-                :class="['outline-none rounded focus-visible:ring-2 focus-visible:ring-blue-500/50', (isReview(n) || linkFor(n)) ? 'cursor-pointer' : '']"
+                :aria-expanded="hasDetails(n) ? expandedId === n.id : undefined"
+                :class="['outline-none rounded focus-visible:ring-2 focus-visible:ring-blue-500/50', (hasDetails(n) || linkFor(n)) ? 'cursor-pointer' : '']"
                 @click="onRowClick(n)"
                 @keydown.enter.prevent="onRowClick(n)"
                 @keydown.space.prevent="onRowClick(n)"
@@ -164,11 +164,30 @@
                     <span class="text-ink-subtle">&middot;</span>
                     <span class="text-green-700 dark:text-green-400" v-text-dir>{{ handledText(n.subject?.handled, t) }}</span>
                   </template>
-                  <span v-if="isReview(n)" class="inline-flex items-center gap-0.5 ms-1 text-ink-muted">
+                  <span v-if="hasDetails(n)" class="inline-flex items-center gap-0.5 ms-1 text-ink-muted">
                     <UIcon :name="expandedId === n.id ? 'i-heroicons-chevron-up-20-solid' : 'i-heroicons-chevron-down-20-solid'" class="w-3.5 h-3.5" />
                     {{ expandedId === n.id ? $t('notifications.detail.hideDetails') : $t('notifications.detail.showDetails') }}
                   </span>
                 </div>
+              </div>
+
+              <!-- A scheduled task shared with me: turn it on right here -->
+              <div v-if="isSharedTask(n) && sharedState[n.subject.task_id] !== undefined" class="mt-1.5">
+                <button
+                  v-if="sharedState[n.subject.task_id] === 'off'"
+                  type="button"
+                  class="inline-flex items-center gap-1 px-1.5 py-0.5 -ms-1.5 rounded text-2xs font-medium text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/40 disabled:opacity-50"
+                  :disabled="turningOn === n.subject.task_id"
+                  data-testid="notification-turn-on"
+                  @click.stop="turnOnShared(n)"
+                >
+                  <UIcon name="i-heroicons-play-circle" class="w-3.5 h-3.5" />
+                  {{ $t('sharedTasks.turnOn') }}
+                </button>
+                <span v-else class="inline-flex items-center gap-1 text-2xs text-green-700 dark:text-green-400" data-testid="notification-turned-on">
+                  <UIcon name="i-heroicons-check" class="w-3 h-3" />
+                  {{ $t('sharedTasks.onForYou') }}
+                </span>
               </div>
 
               <!-- Details (review rows) -->
@@ -179,6 +198,13 @@
                   <span class="font-medium text-gray-700 dark:text-gray-300" v-text-dir>{{ n.subject.connection.name }}</span>
                 </div>
                 <SchemaDiffView v-if="n.subject?.diff" :diff="n.subject.diff" />
+                <AffectedDashboards
+                  v-if="n.subject?.dashboards?.length || n.subject?.dashboards_hidden"
+                  :dashboards="n.subject.dashboards || []"
+                  :hidden="n.subject.dashboards_hidden || 0"
+                  :show-added="!n.subject?.diff"
+                  @navigate="isOpen = false; markRead(n.id, true)"
+                />
                 <p v-if="n.subject?.reliability_check?.started_at" class="text-2xs text-gray-500 dark:text-gray-400 flex items-start gap-1">
                   <UIcon name="i-heroicons-beaker" class="w-3 h-3 mt-0.5 shrink-0" />
                   {{ $t('notifications.detail.reliabilityStarted', { time: relativeTime(n.subject.reliability_check.started_at) }) }}
@@ -234,10 +260,11 @@
 <script setup lang="ts">
 import Spinner from '~/components/Spinner.vue'
 import SchemaDiffView from '~/components/notifications/SchemaDiffView.vue'
+import AffectedDashboards from '~/components/notifications/AffectedDashboards.vue'
 import type { BowNotification } from '~/composables/useNotifications'
 import {
   NOTIFICATION_FILTERS, type NotificationFilter,
-  iconFor, isReview, linkFor, actionsFor, displayTitle, displayBody, handledText,
+  iconFor, hasDetails, linkFor, actionsFor, displayTitle, displayBody, handledText,
 } from '~/utils/notifications'
 
 const router = useRouter()
@@ -307,7 +334,7 @@ const body = (n: BowNotification) => displayBody(n, t, te)
 const expandedId = ref<string | null>(null)
 function onRowClick(n: BowNotification) {
   if (!n.read) markRead(n.id, true)
-  if (isReview(n)) {
+  if (hasDetails(n)) {
     expandedId.value = expandedId.value === n.id ? null : n.id
     return
   }
@@ -320,12 +347,53 @@ function go(n: BowNotification, to: string) {
   router.push(to)
 }
 
+// ── Shared scheduled tasks: a Turn on button on the share notification ──
+// 'off' = shared with me and not on; 'on' = running for me; missing = no
+// longer shared with me (no button).
+const sharedState = ref<Record<string, 'on' | 'off'>>({})
+const { load: reloadInvites } = useSharedTaskInvites()
+const turningOn = ref<string | null>(null)
+const isSharedTask = (n: BowNotification) => n.type === 'share_scheduled_task' && !!n.subject?.task_id
+
+async function loadSharedState() {
+  if (!items.value.some(isSharedTask)) return
+  try {
+    const res = await useMyFetch('/shared-scheduled-tasks', { query: { view: 'shared_with_me' } })
+    const next: Record<string, 'on' | 'off'> = {}
+    for (const task of (((res.data.value as any)?.tasks) || [])) next[task.id] = task.enrollment?.is_active ? 'on' : 'off'
+    sharedState.value = next
+  } catch { /* the button just stays hidden */ }
+}
+
+async function turnOnShared(n: BowNotification) {
+  const id = String(n.subject?.task_id)
+  turningOn.value = id
+  try {
+    const res = await useMyFetch(`/shared-scheduled-tasks/${id}/enrollment`, { method: 'PUT', body: { is_active: true } })
+    const err = (res as any).error?.value
+    if (err) {
+      const status = err?.statusCode ?? err?.status
+      if (status === 404 || status === 403) throw new Error('gone')
+      return  // may pass: leave the button to try again
+    }
+    sharedState.value = { ...sharedState.value, [id]: 'on' }
+    if (!n.read) markRead(n.id, true)
+    reloadInvites()
+  } catch {
+    const { [id]: _gone, ...rest } = sharedState.value
+    sharedState.value = rest
+  } finally {
+    turningOn.value = null
+  }
+}
+
 // Refetch the list each time the modal opens (badge count stays live via polling).
-watch(isOpen, (open) => {
+watch(isOpen, async (open) => {
   if (open) {
     filter.value = readStoredFilter()
     expandedId.value = null
-    fetchItems()
+    await fetchItems()
+    loadSharedState()
   }
 })
 </script>

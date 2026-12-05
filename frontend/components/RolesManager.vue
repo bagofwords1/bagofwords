@@ -463,6 +463,7 @@ const GROUPS: { key: string; perms: string[] }[] = [
     { key: 'agents', perms: ['create_data_source', 'create_connections', 'manage_connections'] },
     { key: 'knowledge', perms: ['manage_instructions', 'manage_entities', 'manage_evals'] },
     { key: 'code', perms: ['view_code', 'run_custom_code'] },
+    { key: 'broadcasts', perms: ['create_broadcasts', 'send_broadcasts', 'manage_broadcasts'] },
     { key: 'admin', perms: ['manage_members', 'manage_service_accounts', 'manage_settings', 'manage_llm', 'view_audit_logs', 'manage_identity_providers'] },
 ]
 
@@ -483,11 +484,18 @@ const permissionGroups = computed(() => {
 const ORG_IMPLIED_BY: Record<string, string> = {
     view_code: 'run_custom_code',
     create_connections: 'manage_connections',
+    create_broadcasts: 'send_broadcasts',
+    send_broadcasts: 'manage_broadcasts',
 }
 
+// Walks the chain (create_broadcasts <- send_broadcasts <- manage_broadcasts).
 function impliedBy(perm: string): string | null {
-    const by = ORG_IMPLIED_BY[perm]
-    return by && form.permissions.includes(by) ? by : null
+    let by = ORG_IMPLIED_BY[perm]
+    while (by) {
+        if (form.permissions.includes(by)) return by
+        by = ORG_IMPLIED_BY[by]
+    }
+    return null
 }
 
 function togglePermission(perm: string, on: boolean) {
@@ -501,6 +509,7 @@ const KNOWN_PERMISSIONS = new Set([
     'manage_members', 'manage_service_accounts', 'manage_settings', 'manage_llm', 'view_audit_logs',
     'manage_identity_providers', 'view', 'view_schema', 'create_entities', 'manage',
     'manage_connection', 'create_data_sources', 'manage_data_sources',
+    'create_broadcasts', 'send_broadcasts', 'manage_broadcasts',
 ])
 
 function formatPermission(perm: string) {
@@ -710,7 +719,10 @@ const openEditModal = (role: RoleData) => openModal(role, null)
 
 // ── Save ─────────────────────────────────────────────────────────────────
 
-const errorDetail = (e: any, fallback: string) => e?.data?.detail || e?.message || fallback
+// Typed errors (a license seat limit when a role edit would promote its
+// holders past the Builder cap, …) localize through their error_code.
+const { getErrorMessage } = useErrorMessage()
+const errorDetail = (e: any, fallback: string) => getErrorMessage(e, e?.message || fallback)
 
 async function saveRole() {
     if (!canSave.value) return

@@ -424,6 +424,12 @@ class OrganizationSettingsConfig(BaseModel):
     limit_code_retries: FeatureConfig = FeatureConfig(value=2, name="Limit code retries", description="How many attempts the LLM gets to generate working code for a data request (initial attempt plus retries on failure). Clamped to 1-10.", is_lab=False, editable=True)
     query_timeout_seconds: FeatureConfig = FeatureConfig(value=180, name="Query timeout (seconds)", description="Default per-query wall-clock timeout when the agent runs SQL via create_data / inspect_data. A connection's config can override this with its own 'query_timeout_seconds' value.", is_lab=False, editable=True)
     max_concurrent_queries_per_connection: FeatureConfig = FeatureConfig(value=12, name="Concurrent queries per connection", description="How many queries BOW may run against one connection at the same time, across all workers and replicas. A burst above this waits its turn rather than failing. Lower it for fragile on-prem sources (Oracle, SQL Server) that cannot take parallel scans. A connection's config can override this with its own 'max_concurrent_queries' value.", is_lab=False, editable=True)
+    # Scheduled per-reader dashboards (each reader signs in to the source):
+    # the schedule runs each recent visitor's charts in the background, with
+    # their own stored sign-in, so the page opens with fresh numbers.
+    # Enforced in app/services/dashboard_prerun.py.
+    dashboard_prerun_with_user_signins: FeatureConfig = FeatureConfig(value=True, name="Prepare scheduled dashboards for each reader", description="On a scheduled dashboard where each reader signs in to the data source, run every recent reader's charts at the scheduled time with their own saved sign-in, so the dashboard opens with fresh numbers. Off: readers' charts run only when they open the dashboard.", is_lab=False, editable=True)
+    dashboard_prerun_max_people: FeatureConfig = FeatureConfig(value=200, name="Readers prepared per scheduled run", description="The most readers one scheduled run of a per-reader dashboard prepares (most recent readers first). Each reader's charts are separate queries on the data source.", is_lab=False, editable=True)
     top_k_schema: FeatureConfig = FeatureConfig(value=10, name="Top K schema", description="The number of schema to sample from the data source in the Agent", is_lab=False, editable=True) # Assuming value is int here
     top_k_schema_columns: FeatureConfig = FeatureConfig(value=60, name="Top K columns per table", description="How many columns of a wide table the agent sees in full in its context, ranked by column usage, instruction references and keys/timestamps. The rest are summarized by prefix and stay searchable with describe_tables. 0 = no limit.", is_lab=False, editable=True)
     top_k_metadata_resources: FeatureConfig = FeatureConfig(value=10, name="Top K metadata resources", description="The number of metadata resources to sample from the data source in the Agent", is_lab=False, editable=True) # Assuming value is int here
@@ -491,6 +497,28 @@ class OrganizationSettingsConfig(BaseModel):
     ai_suggestion_expiry_days: FeatureConfig = FeatureConfig(value=30, name="Expire unreviewed AI suggestions after (days)", description="AI-suggested instructions still pending after this many days are closed as expired (not rejected) by the nightly agent learning. Expired suggestions still count as evidence if the same pattern comes back. 0 keeps them open forever.", is_lab=True, editable=True)
     max_instructions_in_context: FeatureConfig = FeatureConfig(value=50, name="Max instructions in context", description="Maximum number of instructions to include in AI context. 'Always' instructions are loaded first, then 'smart' instructions fill remaining slots.", is_lab=False, editable=True)
     smart_instructions_on_demand: FeatureConfig = FeatureConfig(value=False, name="Agent chooses smart instructions", description="The agent reads only the smart instructions it needs, instead of loading every match.", is_lab=False, editable=True)
+    # Broadcasts: one message sent to many people, each optionally with their
+    # own data. On by default (sending still needs the broadcast permissions);
+    # the guardrails below apply to every broadcast.
+    # Always on (not settings): approval of the first send, no send without
+    # recipients, and an unsubscribe link on external email.
+    # See app/services/broadcast_service.py and docs/design/broadcasts-plan.md.
+    enable_broadcasts: FeatureConfig = FeatureConfig(value=True, name="Broadcasts", description="Let people with the broadcast permissions send one message to many people, each with their own numbers, from a conversation. Every first send is reviewed.", is_lab=False, editable=True)
+    broadcast_max_recipients: FeatureConfig = FeatureConfig(value=200, name="Recipients per broadcast", description="Maximum recipients in a single broadcast run.", is_lab=False, editable=True)
+    broadcast_max_per_day: FeatureConfig = FeatureConfig(value=2000, name="Broadcast messages per day", description="Maximum broadcast messages the organization sends in 24 hours, across all broadcasts.", is_lab=False, editable=True)
+    broadcast_second_approver_above: FeatureConfig = FeatureConfig(value=100, name="Second approver above", description="A run to more recipients than this needs a second person with the send permission to approve it. 0 turns it off.", is_lab=False, editable=True)
+    broadcast_allow_email: FeatureConfig = FeatureConfig(value=True, name="Broadcast by email", description="Broadcasts may be delivered by email.", is_lab=False, editable=True)
+    broadcast_allow_slack: FeatureConfig = FeatureConfig(value=True, name="Broadcast by Slack", description="Broadcasts may be delivered as Slack direct messages to verified Slack users.", is_lab=False, editable=True)
+    broadcast_allow_external: FeatureConfig = FeatureConfig(value=False, name="External recipients", description="Rows whose email matches no member may be emailed when their domain is allowed below.", is_lab=False, editable=True)
+    broadcast_external_domains: FeatureConfig = FeatureConfig(value="", name="Allowed external domains", description="Comma separated email domains external recipients may be on (e.g. partner.com).", is_lab=False, editable=True)
+    broadcast_allow_auto_send: FeatureConfig = FeatureConfig(value=False, name="Scheduled broadcasts send without review", description="An approved broadcast may send its scheduled runs without a person reviewing each run, when the broadcast has not changed and the run looks like the last one sent (similar number of recipients, same columns, every message written). Otherwise the run waits for review.", is_lab=False, editable=True)
+    broadcast_allow_ai: FeatureConfig = FeatureConfig(value=True, name="AI-written broadcast messages", description="Let the model write each recipient's message from their data. When off, broadcasts use templates only.", is_lab=False, editable=True)
+    broadcast_model: FeatureConfig = FeatureConfig(value="", name="Broadcast model", description="Model id that writes broadcast messages (e.g. claude-haiku-5-5). Empty uses the organization's small default model.", is_lab=False, editable=True)
+    broadcast_monthly_budget_usd: FeatureConfig = FeatureConfig(value=0, name="Broadcast monthly budget (USD)", description="Stop writing broadcast messages once this month's broadcast model spend reaches this amount. 0 means no limit.", is_lab=False, editable=True)
+    broadcast_max_attachment_mb: FeatureConfig = FeatureConfig(value=10, name="Attachment size per recipient (MB)", description="Largest file attached to one recipient's message.", is_lab=False, editable=True)
+    broadcast_send_window: FeatureConfig = FeatureConfig(value="", name="Send window (UTC)", description="Hours scheduled broadcasts may send, as HH-HH in UTC (e.g. 07-19). Empty sends at any time. Sends approved outside the window wait for it.", is_lab=False, editable=True)
+    broadcast_retention_days: FeatureConfig = FeatureConfig(value=180, name="Keep broadcast deliveries (days)", description="Days each recipient's message and data are kept for audit and replies.", is_lab=False, editable=True)
+    broadcast_require_source_access: FeatureConfig = FeatureConfig(value=True, name="Recipients must have access to the data", description="Skip recipients who have no access to the agents the broadcast's data comes from. Turn off to send data to people who cannot query it themselves.", is_lab=False, editable=True)
     allow_report_webhooks: FeatureConfig = FeatureConfig(value=True, name="Report Webhooks", description="Allow external systems (GitHub, Jira, generic services) to send events to reports via inbound webhooks. Master switch for the whole feature.", is_lab=False, editable=True)
     max_webhooks: FeatureConfig = FeatureConfig(value=20, name="Max webhooks", description="Maximum number of active inbound webhooks per organization.", is_lab=False, editable=True)
     webhook_rate_limit_per_min: FeatureConfig = FeatureConfig(value=60, name="Webhook rate limit (per minute)", description="Maximum inbound webhook deliveries accepted per minute per organization. Excess deliveries are rejected with 429.", is_lab=False, editable=True)
@@ -596,6 +624,11 @@ class ConnectionAlertsUpdate(BaseModel):
     email_enabled: bool
 
 
+class DashboardSchemaAlertsUpdate(BaseModel):
+    """Body for ``PUT /organization/dashboard-schema-alerts``."""
+    email_enabled: bool
+
+
 class OrgSmtpTestRequest(BaseModel):
     """Optional body for the SMTP test. ``to`` defaults to the caller's address.
 
@@ -644,3 +677,39 @@ class OrgSmtpUpdate(BaseModel):
         if v is not None and ("\r" in v or "\n" in v):
             raise ValueError("must not contain line breaks")
         return v
+
+
+# -- Welcome email ------------------------------------------------------------
+# Lengths mirror app.services.email_copy.WELCOME_SUBJECT_MAX / WELCOME_BODY_MAX.
+
+class WelcomeEmailDraft(BaseModel):
+    """Wording for the welcome email. Empty or missing keeps the default."""
+    subject: Optional[str] = Field(None, max_length=200)
+    body: Optional[str] = Field(None, max_length=5000)
+
+
+class WelcomeEmailUpdate(WelcomeEmailDraft):
+    """Body for ``PUT /organization/welcome-email``. ``custom`` off sends BOW's
+    default email; the wording is kept either way."""
+    custom: bool
+
+
+class WelcomeEmailSettings(BaseModel):
+    custom: bool
+    subject: Optional[str] = None
+    body: Optional[str] = None
+    # The default wording with placeholders, for the editor's starting point.
+    default_subject: str
+    default_body: str
+    placeholders: List[str]
+
+
+class WelcomeEmailRendered(BaseModel):
+    subject: str
+    body: str
+
+
+class WelcomeEmailTestResult(BaseModel):
+    success: bool
+    recipient: Optional[str] = None
+    error: Optional[str] = None

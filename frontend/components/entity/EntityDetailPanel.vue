@@ -79,6 +79,16 @@
           <div v-if="detail?.data?.info?.total_rows !== undefined" class="text-2xs text-ink-muted">{{ $t('queries.detail.rowsLabel', { n: formatCount(detail?.data?.info?.total_rows) }) }}</div>
           <div v-if="detail?.data?.info?.total_columns !== undefined" class="text-2xs text-ink-muted">{{ $t('queries.detail.columnsLabel', { n: formatCount(detail?.data?.info?.total_columns) }) }}</div>
           <div v-if="detail?.last_refreshed_at" class="text-2xs text-ink-muted">{{ $t('queries.detail.refreshedLabel', { when: timeAgo(detail?.last_refreshed_at as any) }) }}</div>
+          <!-- Live query: run whenever it is read (backend app/services/entity_live.py). -->
+          <span
+            v-if="detail?.auto_refresh_enabled"
+            class="inline-flex items-center gap-1 text-2xs px-1.5 py-0.5 rounded border border-green-200 dark:border-green-500/40 bg-green-50 dark:bg-green-950 text-green-700 dark:text-green-300"
+            :title="$t('queries.detail.liveBadgeTitle')"
+            data-testid="entity-live-badge"
+          >
+            <span class="w-1.5 h-1.5 rounded-full bg-green-500" :class="{ 'animate-pulse': liveRefreshing }" />{{ $t('queries.detail.liveBadge') }}
+          </span>
+          <span v-if="liveRefreshing" class="text-2xs text-ink-muted" data-testid="entity-live-refreshing">{{ $t('queries.detail.liveRefreshing') }}</span>
 
           <!-- Workflow actions -->
           <button v-if="canSuggest" class="ms-auto text-2xs px-2 py-0.5 rounded border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50" @click="suggestEntity" :disabled="suggesting">
@@ -360,6 +370,7 @@ type EntityDetail = {
   data_model?: any
   view?: any
   last_refreshed_at?: string | null
+  auto_refresh_enabled?: boolean
   updated_at?: string | null
   tags?: string[]
   status?: string
@@ -632,6 +643,40 @@ async function load() {
   } catch {
   } finally {
     loading.value = false
+  }
+  // The stored rows show at once; a live query then fetches current ones.
+  refreshLive()
+}
+
+// A live query runs when its page opens (unless its rows are within its
+// max age, which the server decides). The stored rows stay on screen
+// until the current ones arrive.
+const liveRefreshing = ref(false)
+// The query whose page-open run is in flight; another query's run may start
+// meanwhile (the panel swaps queries in place) and owns the state from then.
+let liveRunFor: string | null = null
+async function refreshLive() {
+  const entityId = id.value
+  if (!detail.value?.auto_refresh_enabled || liveRunFor === entityId) return
+  if (refreshing.value && liveRunFor === null) return  // a Run the user clicked is in flight
+  liveRunFor = entityId
+  liveRefreshing.value = true
+  refreshing.value = true
+  try {
+    const { data, error } = await useMyFetch(`/api/entities/${entityId}/run`, { method: 'POST', body: { auto: true } })
+    // The user moved on to another query meanwhile: this answer is not theirs.
+    if (entityId !== id.value) return
+    if (error.value) throw error.value
+    applyDetail(data.value as any)
+    lastRunScope.value = (data.value as any)?.run_scope || null
+  } catch (e: any) {
+    toast.add({ title: t('queries.detail.toastErrorTitle'), description: getErrorMessage(e, t('queries.detail.errRunParams')), color: 'red' })
+  } finally {
+    if (liveRunFor === entityId) {
+      liveRunFor = null
+      liveRefreshing.value = false
+      refreshing.value = false
+    }
   }
 }
 

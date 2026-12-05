@@ -128,7 +128,9 @@ def test_after_restore_the_dashboard_shows_when_those_rows_ran(corpus, corpus_ro
     assert _refreshed_at(test_client, corpus, aid).startswith(datetime.utcnow().strftime("%Y-%m-%d"))
 
     _restore(test_client, corpus, aid, first)
-    assert spawned == []  # still instant: nothing runs
+    # Still instant: nothing runs. Opening the dashboard only records the
+    # reader's visit (prerun01), which runs no query.
+    assert [job for job in spawned if getattr(job, "__name__", None) != "record_visit"] == []
     assert _refreshed_at(test_client, corpus, aid).startswith("2026-01-01")  # its publish: no refresh since
 
 

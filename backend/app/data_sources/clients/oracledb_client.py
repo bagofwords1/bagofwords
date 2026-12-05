@@ -18,6 +18,7 @@ from typing import Generator, List, Optional
 from app.ai.prompt_formatters import Table, TableColumn
 from app.ai.prompt_formatters import TableFormatter
 from app.data_sources.fk_reflection import attach_foreign_keys
+from app.data_sources.routines import build_routine_tables, oracle_variants, with_routines
 from functools import cached_property
 from app.data_sources.clients._sa_url import (
     build_url, clean_port, connect_with_legacy_decoding, effective_url, render,
@@ -88,7 +89,7 @@ class OracledbClient(ProtectedSql, DataSourceClient):
     relative_date_hint = "Relative dates (Oracle): TRUNC(SYSDATE), TRUNC(SYSDATE) - 7, TRUNC(SYSDATE, 'MM') for month start; SYSDATE is the DB server's clock."
 
     def __init__(self, host, port, service_name, user, password, schema: Optional[str] = None,
-                 use_tcps: bool = False, verify_ssl: bool = True):
+                 use_tcps: bool = False, verify_ssl: bool = True, index_routines: bool = False):
         self.host = host
         self.port = port
         self.service_name = service_name
@@ -96,6 +97,8 @@ class OracledbClient(ProtectedSql, DataSourceClient):
         self.password = password
         self.use_tcps = use_tcps
         self.verify_ssl = verify_ssl
+        # Opt-in routine indexing (see app.data_sources.routines).
+        self.index_routines = bool(index_routines)
         # Optional schema or comma-separated list of schemas
         self.schema = schema
         self._schemas = []
@@ -350,7 +353,7 @@ class OracledbClient(ProtectedSql, DataSourceClient):
         except IndexingCancelled:
             raise
         except Exception as e:
-            self.mark_discovery_incomplete("oracledb catalog")
+            self.mark_discovery_incomplete("oracledb catalog", e)
             print(f"Error retrieving tables: {e}")
             return []
 
@@ -375,8 +378,19 @@ class OracledbClient(ProtectedSql, DataSourceClient):
 
     @discovery_progress
     def get_schemas(self, progress_callback=None):
-        """Get schemas for all tables in the specified database."""
-        return self.get_tables()
+        """Tables and views, then stored procedures, functions and packages
+        (see app.data_sources.routines)."""
+        tables = self.get_tables()
+        return with_routines(tables, lambda: self.get_routines(t.name for t in tables), source="oracledb",
+                             client=self, enabled=self.index_routines)
+
+    def get_routines(self, table_names=()) -> List[Table]:
+        """Procedures, functions and packages as schema entries, named like
+        tables (OWNER.NAME) and scoped to the same owners."""
+        where_sql, params = self._owner_filter()
+        with self.connect() as conn:
+            variants = oracle_variants(conn, where_sql, params, login_user=(self.user or "").upper())
+        return build_routine_tables(variants, table_names, lambda schema, name: f"{schema}.{name}")
 
     def prompt_schema(self):
         schemas = self.get_schemas()

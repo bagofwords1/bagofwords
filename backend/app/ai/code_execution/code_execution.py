@@ -1909,6 +1909,7 @@ class QueryCapturingClientWrapper:
             "source": tag.get("source"),
             "client_type": type(self._original).__name__,
             "tool_execution_id": attribution.get("tool_execution_id"),
+            "run_job_id": attribution.get("run_job_id"),
             "tool_attempt": attribution.get("tool_attempt"),
             "code_attempt": attribution.get("code_attempt"),
             "seq": seq,

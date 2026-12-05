@@ -144,7 +144,7 @@ class _DB:
 def test_dcr_audience_is_updated_after_an_endpoint_move(monkeypatch):
     import app.services.mcp_dcr_service as dcr
 
-    async def fake_discover(url):
+    async def fake_discover(url, **_):
         return {"scopes": "read:jira-work", "scopes_source": "resource_metadata", "resource": url,
                 "registration_endpoint": "https://auth.example/reg"}
 

@@ -3,11 +3,12 @@
     <UTooltip :text="selectedLabel" :popper="{ strategy: 'fixed', placement: 'top' }">
       <button
         type="button"
+        data-testid="model-selector-button"
         class="text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-50 dark:hover:bg-gray-800/50 rounded-md px-2 py-1 text-xs flex items-center max-w-[200px] border border-gray-200 dark:border-gray-700"
       >
         <Icon name="heroicons-cpu-chip" class="w-4 h-4 flex-shrink-0" />
         <span class="ms-1 truncate">{{ selectedLabel }}</span>
-        <span v-if="effort" class="ms-1 px-1 rounded bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-300 text-2xs leading-4 flex-shrink-0">{{ $t(`prompt.effort.levels.${effort}`) }}</span>
+        <span v-if="effort && showEffort" class="ms-1 px-1 rounded bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-300 text-2xs leading-4 flex-shrink-0">{{ $t(`prompt.effort.levels.${effort}`) }}</span>
       </button>
     </UTooltip>
     <template #panel="{ close }">
@@ -16,8 +17,9 @@
         :model-value="modelValue"
         :effort="effort"
         :show-default="true"
-        :default-label="$t('prompts.modelDefault')"
-        :default-hint="routingOn ? $t('prompts.modelDefaultAuto') : ''"
+        :default-label="defaultLabel || $t('prompts.modelDefault')"
+        :default-hint="defaultHint || (routingOn ? $t('prompts.modelDefaultAuto') : '')"
+        :show-effort="showEffort"
         @update:model-value="select"
         @update:effort="(v) => emit('update:effort', v)"
         @close="close"
@@ -34,7 +36,11 @@ const props = withDefaults(defineProps<{
   modelValue: string | null
   // Reasoning level paired with the model (v-model:effort); null = Default.
   effort?: string | null
-}>(), { effort: null })
+  // What "Default" stands for, when the consumer knows (e.g. the model it falls back to).
+  defaultLabel?: string
+  defaultHint?: string
+  showEffort?: boolean
+}>(), { effort: null, defaultLabel: '', defaultHint: '', showEffort: true })
 
 const emit = defineEmits<{
   (e: 'update:modelValue', v: string | null): void
@@ -69,9 +75,10 @@ async function loadRouting() {
 onMounted(() => { loadModels(); loadRouting() })
 
 const selectedLabel = computed(() => {
-  if (!props.modelValue) return t('prompts.modelDefault')
+  const fallback = props.defaultLabel || t('prompts.modelDefault')
+  if (!props.modelValue) return fallback
   const m = models.value.find(x => x.id === props.modelValue)
-  return m?.name || t('prompts.modelDefault')
+  return m?.name || fallback
 })
 
 function select(id: string | null) {

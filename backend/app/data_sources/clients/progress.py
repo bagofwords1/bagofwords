@@ -165,6 +165,19 @@ def discovery_phase(phase: str) -> None:
         reporter.phase(phase)
 
 
+def discovery_heartbeat() -> None:
+    """Say "still working" without moving the counters.
+
+    For a discovery that waits on parallel reads: it lets a stop request
+    through (the callback raises `IndexingCancelled`) and keeps the run's idle
+    clock from reading a long wait as a hang. Call it only while the wait is
+    known to be bounded, or a real hang is never noticed.
+    """
+    reporter = _discovery_reporter.get()
+    if reporter is not None and reporter._phase is not None:
+        reporter._emit(None, force=True)
+
+
 def discovery_items(items, phase: str, *, label=None, total=None):
     """Report one existing iterable without materializing it or extra queries.
 

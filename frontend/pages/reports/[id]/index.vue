@@ -266,6 +266,10 @@
 							<!-- User message (start-edge bubble; flips to opposite edge under RTL via ul dir) -->
 							<template v-if="m.role === 'user'">
 								<div class="group/usermsg relative flex flex-col items-end max-w-[85%] w-full ms-auto">
+									<!-- The broadcast message this conversation started from (recipient only) -->
+									<div v-if="report?.broadcast_message && m.id === firstUserMessageId" class="mb-1.5 w-full flex justify-end" data-testid="sent-broadcast-attachment">
+										<BroadcastAttachment :delivery="report.broadcast_message" />
+									</div>
 									<!-- Steering badge: this message was injected into a running completion.
 									     Flips to the applied state when the agent acks pickup. -->
 									<div v-if="m.message_type === 'steering'" class="flex items-center gap-1 mb-0.5 text-chat-3" :class="isSteerApplied(m as any) ? 'text-green-600 dark:text-green-400' : 'text-amber-500'" data-testid="steering-badge">
@@ -1072,6 +1076,25 @@
 						@click.stop="closeDataPanel"
 					/>
 				</button>
+				<!-- Only while a broadcast is open (from its card or ?broadcast=). -->
+				<button
+					v-if="panelBroadcastId"
+					@click="rightPanelView = 'broadcast'"
+					class="flex items-center gap-1.5 ps-3 pe-2 py-1.5 text-xs font-medium rounded-lg transition-colors max-w-[220px]"
+					:class="rightPanelView === 'broadcast'
+						? 'text-gray-900 dark:text-white bg-gray-100 dark:bg-gray-800'
+						: 'text-ink-muted hover:text-ink-2'"
+					data-testid="broadcast-panel-tab"
+				>
+					<Icon name="heroicons:megaphone" class="w-3.5 h-3.5 shrink-0" />
+					<span class="truncate">{{ $t('broadcasts.panel.tab') }}</span>
+					<Icon
+						name="heroicons:x-mark"
+						class="w-3 h-3 shrink-0 hover:text-gray-700 dark:hover:text-gray-200"
+						data-testid="broadcast-panel-close"
+						@click.stop="closeBroadcastPanel"
+					/>
+				</button>
 				<!-- Only while a list is open from a submit card. -->
 				<button
 					v-if="panelList"
@@ -1192,6 +1215,9 @@
 				/>
 			</div>
 
+			<div v-else-if="rightPanelView === 'broadcast' && panelBroadcastId && report?.id" class="h-full min-h-0 flex flex-col">
+				<ReportBroadcastPanel :report-id="report.id" :broadcast-id="panelBroadcastId" @close="closeBroadcastPanel" />
+			</div>
 			<!-- A list opened from a submit_<list> card. The same grid as the
 			     agent's Lists page, embedded; rows the agent writes while it is
 			     open are merged in and flashed (see the watcher on listPaneSubmits). -->
@@ -1350,6 +1376,10 @@ import ListConnectionsTool from '~/components/tools/ListConnectionsTool.vue'
 import GetConnectionTool from '~/components/tools/GetConnectionTool.vue'
 import CreateAgentTool from '~/components/tools/CreateAgentTool.vue'
 import CreateDemoDatasetTool from '~/components/tools/CreateDemoDatasetTool.vue'
+import CreateBroadcastTool from '~/components/tools/CreateBroadcastTool.vue'
+import RunBroadcastTool from '~/components/tools/RunBroadcastTool.vue'
+import ReportBroadcastPanel from '~/components/report/ReportBroadcastPanel.vue'
+import BroadcastAttachment from '~/components/broadcast/BroadcastAttachment.vue'
 import ListSchemaTool from '~/components/tools/ListSchemaTool.vue'
 import DeleteListRowsTool from '~/components/tools/DeleteListRowsTool.vue'
 import SearchAgentsTool from '~/components/tools/SearchAgentsTool.vue'
@@ -1379,6 +1409,7 @@ import ContinuedFromCard from '~/components/dashboard/conversation/ContinuedFrom
 import ForkedQueriesPanel from '~/components/ForkedQueriesPanel.vue'
 import ArtifactFrame from '~/components/dashboard/ArtifactFrame.vue'
 import { artifactPageLibs } from '~/utils/artifactIframe'
+import { takeComposerPrefill } from '~/utils/composerPrefill'
 import { ensureArtifactLibs } from '~/utils/artifactLibs'
 import ForkPreparing from '~/components/ForkPreparing.vue'
 import CompletionItemFeedback from '~/components/CompletionItemFeedback.vue'
@@ -2322,6 +2353,8 @@ const reportLoaded = ref(false)
 const reportNotFound = ref(false)
 const completionsLoaded = ref(false)
 const report = ref<any | null>(null)
+// Only once the oldest page is loaded is the first loaded prompt the first one.
+const firstUserMessageId = computed(() => hasMore.value ? null : (messages.value.find((m: any) => m.role === 'user')?.id ?? null))
 // Row handed over by the draft composer that just created this report
 // (PromptBoxV2's createReport). Lets the page render the first prompt right
 // away; loadReport still fetches the canonical row and replaces it.
@@ -3383,7 +3416,7 @@ const prefillText = ref('')
 watch(() => report.value?.mode, (m) => { if (m) currentPromptMode.value = m === 'training' ? 'training' : 'chat' }, { immediate: true })
 
 // Right panel view mode
-const rightPanelView = ref<'artifact' | 'agent' | 'summary' | 'file' | 'data' | 'list'>('artifact')
+const rightPanelView = ref<'artifact' | 'agent' | 'summary' | 'file' | 'data' | 'list' | 'broadcast'>('artifact')
 
 // A document/image opened from a read_file card into the side panel. Transient
 // by nature — it exists only while a file is selected, which is why it gets a
@@ -3515,6 +3548,37 @@ async function openListPanel(payload: { listId: string; dsId: string; name?: str
 	}
 	rightPanelView.value = 'list'
 }
+
+// Broadcast panel: opened by a broadcast card ('broadcast:open') or ?broadcast=<id>.
+const panelBroadcastId = ref<string | null>(null)
+const broadcastPanelReturnView = ref<string>('artifact')
+const broadcastPanelOpenedSplit = ref(false)
+function openBroadcastPanelView(id: string) {
+	panelBroadcastId.value = id
+	if (isMobile.value) return
+	if (rightPanelView.value !== 'broadcast') broadcastPanelReturnView.value = rightPanelView.value
+	if (!isSplitScreen.value) {
+		broadcastPanelOpenedSplit.value = true
+		toggleSplitScreen()
+	}
+	rightPanelView.value = 'broadcast'
+}
+function closeBroadcastPanel() {
+	panelBroadcastId.value = null
+	const openedSplit = broadcastPanelOpenedSplit.value
+	broadcastPanelOpenedSplit.value = false
+	if (rightPanelView.value !== 'broadcast') return
+	const back = broadcastPanelReturnView.value as any
+	rightPanelView.value = (back === 'data' && !panelData.value) || (back === 'file' && !panelFile.value) || (back === 'list' && !panelList.value) ? 'artifact' : back
+	if (openedSplit && isSplitScreen.value) toggleSplitScreen()
+}
+function onBroadcastOpen(e: any) { const id = e?.detail?.id; if (id) openBroadcastPanelView(id) }
+onMounted(() => {
+	window.addEventListener('broadcast:open', onBroadcastOpen)
+	const q = useRoute().query.broadcast
+	if (typeof q === 'string' && q) openBroadcastPanelView(q)
+})
+onUnmounted(() => window.removeEventListener('broadcast:open', onBroadcastOpen))
 
 function closeListPanel() {
 	panelList.value = null
@@ -3841,6 +3905,10 @@ function getToolComponent(toolName: string) {
 			return CreateAgentTool
 		case 'create_demo_dataset':
 			return CreateDemoDatasetTool
+		case 'create_broadcast':
+			return CreateBroadcastTool
+		case 'run_broadcast':
+			return RunBroadcastTool
 		case 'create_list':
 		case 'edit_list':
 			return ListSchemaTool
@@ -4439,6 +4507,21 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 			detail: { report_id, artifact_id: artifactId, select: ownStream }
 		}))
 		void checkHasArtifacts()
+	}
+	// A document the viewer's own run just wrote opens in the side pane, the
+	// way a new dashboard does — otherwise it sits behind an "Open document"
+	// click. Runs started elsewhere only refresh the list, never take over.
+	if (eventType === 'tool.finished' && payload.status === 'success' && payload.tool_name === 'create_doc') {
+		const docId = payload.result_json?.doc_id
+		if (docId) {
+			hasArtifacts.value = true
+			if (ownStream) requestedArtifactId.value = docId
+			window.dispatchEvent(new CustomEvent('artifact:created', {
+				detail: { report_id, artifact_id: docId, select: ownStream }
+			}))
+			if (ownStream) void handleOpenArtifact({ artifactId: docId })
+			void checkHasArtifacts()
+		}
 	}
 	// The server titled the report from the prompt (it fires seconds after
 	// send, while the run is still going). Report-scoped, not tied to a chat
@@ -7302,6 +7385,23 @@ function sendInitialMessageFromQuery() {
 	onSubmitCompletion({ text, mentions, mode, model_id: model_id || undefined, reasoning_effort: reasoning_effort || null, files })
 }
 
+// `?prefill=1`: see onMounted. The text itself waits in sessionStorage under
+// `bow.prefill:<report id>` (utils/composerPrefill.ts), never in the URL: it
+// names tables and columns, and a URL is sent to the server on a reload and
+// kept in the browser history. Read once, then removed. Also watched, for a
+// navigation that reuses this page (from one conversation to another).
+async function applyPrefillFromQuery() {
+	if (!route.query.prefill) return
+	const text = takeComposerPrefill(String(route.params.id || ''))
+	const { prefill: _p, ...rest } = route.query
+	router.replace({ query: rest })
+	if (!text) return
+	prefillText.value = ''
+	await nextTick()
+	prefillText.value = text
+}
+watch(() => route.query.prefill, (v) => { if (v) applyPrefillFromQuery() })
+
 onMounted(async () => {
 	// First prompt of a report just created from a draft (PromptBoxV2's
 	// createReport). Send it before any load: the report is new, so nothing
@@ -7349,7 +7449,13 @@ onMounted(async () => {
 	// Auto-open right pane based on report metadata (available immediately from loadReport)
 	// Skip auto-open in Excel mode — the taskpane is too narrow for split screen
 	if (!isExcel.value) {
-		if (hasArtifacts.value || (report.value as any)?.artifact_count > 0) {
+		// Opened on a broadcast (?broadcast=): keep that panel in front.
+		if (panelBroadcastId.value) {
+			isSplitScreen.value = true
+			rightPanelView.value = 'broadcast'
+			leftPanelWidth.value = Math.round(window.innerWidth * 0.45)
+			collapseSidebar()
+		} else if (hasArtifacts.value || (report.value as any)?.artifact_count > 0) {
 			isSplitScreen.value = true
 			rightPanelView.value = 'artifact'
 			leftPanelWidth.value = Math.round(window.innerWidth * 0.37)
@@ -7367,6 +7473,10 @@ onMounted(async () => {
 		// Pre-fill the prompt box without submitting (e.g. a training session draft).
 		prefillText.value = route.query.prompt as string
 	}
+	// `prefill` fills the box in a conversation that already has messages too
+	// (a dashboard's edit conversation, opened from "Fix with the agent"),
+	// never sends, and is read once so a reload does not fill it again.
+	applyPrefillFromQuery()
 
 	// If a system message is still in progress (after refresh), re-attach to
 	// its live SSE stream (watch endpoint); polling remains only as fallback.

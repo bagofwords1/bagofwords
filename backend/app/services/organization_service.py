@@ -286,9 +286,13 @@ class OrganizationService:
                 select(HostApplication.id, HostApplication.name).where(HostApplication.id.in_(host_ids))
             )).all()}
 
+        from app.core.seats import classify_org_seats
+        seat_types = await classify_org_seats(db, organization.id)
+
         schemas = []
         for membership in memberships:
             schema = MembershipSchema.from_orm(membership)
+            schema.seat_type = seat_types.get(str(membership.id))
             schema.created_via_host_application = host_names.get(str(membership.created_via_host_application_id))
             if not can_see_attributes:
                 schema.custom_attributes = None

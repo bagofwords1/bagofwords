@@ -249,7 +249,7 @@ class DruidClient(DataSourceClient):
         except IndexingCancelled:
             raise
         except Exception as e:
-            self.mark_discovery_incomplete("druid catalog")
+            self.mark_discovery_incomplete("druid catalog", e)
             print(f"Error retrieving tables: {e}")
             return []
 

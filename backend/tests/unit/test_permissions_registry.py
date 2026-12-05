@@ -26,12 +26,13 @@ EXPECTED_ORG_PERMS = {
     "view_members", "manage_members", "manage_service_accounts",
     "manage_settings", "manage_llm",
     "view_audit_logs", "manage_identity_providers",
+    "create_broadcasts", "send_broadcasts", "manage_broadcasts",
 }
 
 
 def test_all_permissions_is_exactly_expected_set():
     assert ALL_PERMISSIONS == EXPECTED_ORG_PERMS
-    assert len(ALL_PERMISSIONS) == 24
+    assert len(ALL_PERMISSIONS) == 27
 
 
 def test_full_admin_access_is_not_in_all_permissions():

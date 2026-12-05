@@ -15,7 +15,8 @@ Focus is resolved in this order:
 
 The roster ALWAYS lists every attached agent, even outside the focus, so the
 model never under-counts the agents it is connected to; only the heavy per-agent
-schema is deferred (the model can pull another agent in with search_agents).
+schema is deferred (the model finds another agent with search_agents and
+loads it with set_report_agents).
 """
 from __future__ import annotations
 
@@ -237,10 +238,10 @@ def render_agent_roster_xml(
         lines.append(
             "  Agents (data sources) available to this report. Agents marked "
             "focused=\"true\" or loaded=\"true\" are expanded as full <agent> schema "
-            "blocks below — use those schemas directly for data work. To load another "
-            "agent, call search_agents. Focus follows the agents you actually use; "
-            "set_report_agents is only for explicitly changing or clearing the "
-            "selection. Match tools to each agent's kind: surface=\"email\" agents "
+            "blocks below — use those schemas directly for data work. To find another "
+            "agent, call search_agents (it returns a list, not schema); load it with "
+            "set_report_agents (mode=add keeps the loaded ones) — its schema is added "
+            "to your context at the next step. Match tools to each agent's kind: surface=\"email\" agents "
             "take the email tools (search_email/read_email/list_emails), NOT file "
             "tools; surface=\"chat\" agents take the chat tools "
             "(search_chat_messages/read_chat_thread/list_chat_messages); surface=\"browser\" agents take the browser tools "
@@ -252,15 +253,12 @@ def render_agent_roster_xml(
         lines.append(
             "  Agents (data sources) available to this report. NO agent schema is "
             "loaded yet — pick first: ONE search_agents call with 2-5 multi-angle "
-            "terms returns the matching agents WITH their full schema. Then work "
-            "directly on the chosen agents — in-connection discovery (file listing/"
-            "search, data queries) comes AFTER picking, not alongside it, and focus "
-            "follows the agents you actually use automatically (set_report_agents is "
-            "only for explicitly changing or clearing the selection). Do not guess "
-            "table or column names from this list. Once a result this run has shown "
-            "an agent's schema, USE it — proceed directly to data work with the "
-            "table/column names from that result; do NOT search again for the same "
-            "thing. Match tools to each agent's kind: surface=\"email\" agents take "
+            "terms returns a ranked list (description, size, matching tables/columns) "
+            "but no schema. Then load the agent(s) you need with ONE set_report_agents "
+            "call — their schema is added to your context at the next step. Do not "
+            "query, list or describe an agent's data before loading it, and do not "
+            "guess table or column names from this list. Once an agent's schema is in "
+            "your context, USE it — do NOT search again for the same thing. Match tools to each agent's kind: surface=\"email\" agents take "
             "the email tools (search_email/read_email/list_emails), NOT file tools; "
             "surface=\"chat\" agents take the chat tools (search_chat_messages/"
             "read_chat_thread/list_chat_messages); surface=\"browser\" agents take the browser tools "

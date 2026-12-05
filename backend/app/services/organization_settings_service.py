@@ -1659,6 +1659,184 @@ class OrganizationSettingsService:
                 pass
         return {"email_enabled": value}
 
+    # -- Welcome email ---------------------------------------------------------
+
+    _WELCOME_TEST_COOLDOWN_SECONDS = 10
+    _welcome_test_last_send: dict = {}
+
+    def _welcome_email_response(self, config: dict | None) -> dict:
+        from app.services.email_copy import (
+            DEFAULT_WELCOME_BODY, DEFAULT_WELCOME_SUBJECT, WELCOME_PLACEHOLDERS,
+        )
+        from app.services.welcome_email import read_welcome_settings
+        return {
+            **read_welcome_settings(config),
+            "default_subject": DEFAULT_WELCOME_SUBJECT,
+            "default_body": DEFAULT_WELCOME_BODY,
+            "placeholders": list(WELCOME_PLACEHOLDERS),
+        }
+
+    async def get_welcome_email(self, db: AsyncSession, organization: Organization, current_user: User) -> dict:
+        """The org's welcome-email wording (custom subject/body, or defaults)."""
+        settings = await self.get_settings(db, organization, current_user)
+        return self._welcome_email_response(settings.config)
+
+    async def update_welcome_email(
+        self, db: AsyncSession, organization: Organization, current_user: User, data,
+    ) -> dict:
+        """Save the wording. Blank wording, or wording identical to the
+        default, is stored as "not customized" so later default copy changes
+        still reach the organization."""
+        from app.services.email_copy import DEFAULT_WELCOME_BODY, DEFAULT_WELCOME_SUBJECT
+        from app.services.welcome_email import WELCOME_EMAIL_KEY
+
+        def _clean(value, default):
+            if not isinstance(value, str) or not value.strip():
+                return None
+            if value.strip() == default.strip():
+                return None
+            return value
+
+        new_value = {
+            "custom": bool(data.custom),
+            "subject": _clean(data.subject, DEFAULT_WELCOME_SUBJECT),
+            "body": _clean(data.body, DEFAULT_WELCOME_BODY),
+        }
+        settings = await self.get_settings(db, organization, current_user)
+        current_config = dict(settings.config or {})
+        if current_config.get(WELCOME_EMAIL_KEY) != new_value:
+            current_config[WELCOME_EMAIL_KEY] = new_value
+            settings.config = current_config
+            settings.updated_at = datetime.utcnow()
+            flag_modified(settings, "config")
+            db.add(settings)
+            await db.commit()
+            await db.refresh(settings)
+            try:
+                await audit_service.log(
+                    db=db,
+                    organization_id=str(organization.id),
+                    action="settings.welcome_email_updated",
+                    user_id=str(current_user.id),
+                    resource_type="organization_settings",
+                    resource_id=str(settings.id),
+                    # Whether the wording is custom, not the wording itself.
+                    details={
+                        "custom": new_value["custom"],
+                        "custom_subject": new_value["subject"] is not None,
+                        "custom_body": new_value["body"] is not None,
+                    },
+                )
+            except Exception:
+                pass
+        return self._welcome_email_response(settings.config)
+
+    async def preview_welcome_email(
+        self, db: AsyncSession, organization: Organization, current_user: User, draft,
+    ) -> dict:
+        """The welcome email the caller would get, rendered from ``draft``
+        (unsaved wording; empty parts use the default)."""
+        from app.services.welcome_email import build_welcome_email
+        subject, body = await build_welcome_email(
+            db, current_user, str(organization.id),
+            custom={"subject": draft.subject, "body": draft.body},
+        )
+        return {"subject": subject, "body": body}
+
+    async def test_welcome_email(
+        self, db: AsyncSession, organization: Organization, current_user: User, draft,
+    ) -> dict:
+        """Send the rendered ``draft`` to the caller's own address only."""
+        import time
+        from app.services.notification_service import notification_service
+        from app.services.email_client_resolver import is_outbound_available
+
+        recipient = (current_user.email or "").strip()
+        if not recipient:
+            return {"success": False, "error": "your account has no email address to send the test to"}
+
+        org_key = str(organization.id)
+        last = self._welcome_test_last_send.get(org_key)
+        if last is not None:
+            elapsed = time.monotonic() - last
+            if elapsed < self._WELCOME_TEST_COOLDOWN_SECONDS:
+                wait = int(self._WELCOME_TEST_COOLDOWN_SECONDS - elapsed) + 1
+                raise HTTPException(status_code=429, detail=f"Please wait {wait}s before sending another test email")
+
+        if not await is_outbound_available(db, org_key, purpose="system"):
+            return {"success": False, "recipient": recipient,
+                    "error": "no SMTP server is configured for this organization"}
+
+        rendered = await self.preview_welcome_email(db, organization, current_user, draft)
+        result = await notification_service.send_custom_email(
+            recipients=[recipient],
+            subject=rendered["subject"],
+            body=rendered["body"],
+            subtype="plain",
+            timeout=25,
+            db=db,
+            organization_id=org_key,
+            purpose="system",
+        )
+        if result.status == "sent":
+            now = time.monotonic()
+            for key, stamp in list(self._welcome_test_last_send.items()):
+                if now - stamp >= self._WELCOME_TEST_COOLDOWN_SECONDS:
+                    self._welcome_test_last_send.pop(key, None)
+            self._welcome_test_last_send[org_key] = now
+        return {
+            "success": result.status == "sent",
+            "recipient": recipient,
+            "error": None if result.status == "sent" else (result.error or "failed"),
+        }
+
+    async def get_dashboard_schema_alerts(
+        self,
+        db: AsyncSession,
+        organization: Organization,
+        current_user: User,
+    ) -> dict:
+        """Whether the people told that a schema change affects published
+        dashboards also get an email. The inbox notification always goes;
+        default off -- an admin opts in."""
+        from app.services.dashboard_dependencies import EMAIL_ENABLED_KEY
+        settings = await self.get_settings(db, organization, current_user)
+        return {"email_enabled": bool((settings.config or {}).get(EMAIL_ENABLED_KEY, False))}
+
+    async def update_dashboard_schema_alerts(
+        self,
+        db: AsyncSession,
+        organization: Organization,
+        current_user: User,
+        email_enabled: bool,
+    ) -> dict:
+        """Turn dashboard schema-alert emails on/off for the whole org."""
+        from app.services.dashboard_dependencies import EMAIL_ENABLED_KEY
+        value = bool(email_enabled)
+        settings = await self.get_settings(db, organization, current_user)
+        current_config = dict(settings.config or {})
+        if current_config.get(EMAIL_ENABLED_KEY) != value:
+            current_config[EMAIL_ENABLED_KEY] = value
+            settings.config = current_config
+            settings.updated_at = datetime.utcnow()
+            flag_modified(settings, "config")
+            db.add(settings)
+            await db.commit()
+            await db.refresh(settings)
+            try:
+                await audit_service.log(
+                    db=db,
+                    organization_id=str(organization.id),
+                    action="settings.dashboard_schema_alerts_updated",
+                    user_id=str(current_user.id),
+                    resource_type="organization_settings",
+                    resource_id=str(settings.id),
+                    details={"email_enabled": value},
+                )
+            except Exception:
+                pass
+        return {"email_enabled": value}
+
     async def get_timezone(
         self,
         db: AsyncSession,

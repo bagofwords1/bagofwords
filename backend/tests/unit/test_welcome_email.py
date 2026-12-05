@@ -152,3 +152,82 @@ async def test_welcome_email_with_one_organization_is_unchanged(sent):
     await mod.send_welcome_email(user_id)
     assert _organization_and_agents(sent[0]) == (orgs["only"], ["agent-of-only"])
     assert sent[0]["recipients"] and sent[0]["purpose"] == "system"
+
+
+# -- organization-customized welcome email -----------------------------------
+
+
+async def _set_welcome_settings(org_id, value):
+    """Store the organization's welcome-email settings.
+
+    Straight to the database, like ``_person_in``: these organizations were
+    created there too and have no settings row yet. The API path is covered in
+    tests/e2e/test_welcome_email_setting.py.
+    """
+    from app.dependencies import async_session_maker
+    from app.models.organization_settings import OrganizationSettings
+    from app.services.welcome_email import WELCOME_EMAIL_KEY
+
+    async with async_session_maker() as db:
+        db.add(OrganizationSettings(organization_id=org_id, config={WELCOME_EMAIL_KEY: value}))
+        await db.commit()
+
+
+@pytest.mark.db
+@pytest.mark.asyncio
+async def test_custom_wording_is_what_a_new_member_receives(sent):
+    from datetime import datetime
+
+    user_id, orgs = await _person_in([("acme", datetime(2024, 1, 1), True)])
+    await _set_welcome_settings(orgs["acme"], {
+        "custom": True,
+        "subject": "Hello {name} from {organization}",
+        "body": "Shalom {name}!\n\nStart with:\n{agents}\n\nOpen {app_url}\nHelp: #data-help",
+    })
+    await mod.send_welcome_email(user_id, orgs["acme"])
+
+    assert len(sent) == 1
+    subject, body = sent[0]["subject"], sent[0]["body"]
+    assert subject.startswith("Hello New Person from acme-")
+    assert body.startswith("Shalom New Person!")
+    assert "  - agent-of-acme" in body
+    assert "#data-help" in body
+    assert "{" not in body, "every known placeholder is rendered"
+    assert sent[0]["subtype"] == "plain"
+
+
+@pytest.mark.db
+@pytest.mark.asyncio
+async def test_custom_switched_off_sends_the_default_and_keeps_the_wording(sent):
+    from datetime import datetime
+    from app.services.email_copy import welcome_email
+
+    user_id, orgs = await _person_in([("paused", datetime(2024, 1, 1), True)])
+    stored = {"custom": False, "subject": "Custom {name}", "body": "Custom body"}
+    await _set_welcome_settings(orgs["paused"], stored)
+    await mod.send_welcome_email(user_id, orgs["paused"])
+    assert len(sent) == 1, "switching the custom wording off never stops the email"
+    import app.settings.config as cfg
+    base_url = (cfg.settings.bow_config.base_url or "http://localhost:3000").rstrip("/")
+    assert (sent[0]["subject"], sent[0]["body"]) == welcome_email("New Person", ["agent-of-paused"], base_url)
+    assert mod.read_welcome_settings({"welcome_email": stored})["body"] == "Custom body", "wording is kept"
+
+
+@pytest.mark.db
+@pytest.mark.asyncio
+async def test_untouched_organization_gets_the_default_email(sent):
+    from datetime import datetime
+    from app.services.email_copy import welcome_email
+
+    user_id, orgs = await _person_in([("plain", datetime(2024, 1, 1), True)])
+    await mod.send_welcome_email(user_id, orgs["plain"])
+    assert len(sent) == 1
+    import app.settings.config as cfg
+    base_url = (cfg.settings.bow_config.base_url or "http://localhost:3000").rstrip("/")
+    assert (sent[0]["subject"], sent[0]["body"]) == welcome_email("New Person", ["agent-of-plain"], base_url)
+
+
+def test_settings_default_to_uncustomized_whatever_is_stored():
+    for config in (None, {}, {"welcome_email": None}, {"welcome_email": "junk"},
+                   {"welcome_email": {"subject": "   ", "body": ""}}):
+        assert mod.read_welcome_settings(config) == {"custom": False, "subject": None, "body": None}

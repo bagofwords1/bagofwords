@@ -79,6 +79,18 @@ def test_cancelling_a_finished_query_is_not_an_error():
     assert qc.cancel_thread(object(), threading.get_ident()) == "not_running"
 
 
+def test_a_source_with_no_cancel_says_so_instead_of_reading_as_finished():
+    """Power BI's executeQueries has no cancel: a stopped query keeps running
+    on the capacity. The history must say that, not "not_running" (which
+    reads as "it had already finished")."""
+    from app.data_sources.clients.powerbi_client import PowerBIClient
+
+    outcome = qc.cancel_thread(PowerBIClient.__new__(PowerBIClient), threading.get_ident())
+    assert outcome.startswith("unsupported: ")
+    assert "Power BI" in outcome
+    assert not qc.cancellation_failed(outcome)
+
+
 def test_the_registry_is_keyed_by_thread_not_just_client():
     """One client can have several queries in flight; cancelling a timed-out
     one must not touch the others."""

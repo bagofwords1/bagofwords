@@ -328,8 +328,12 @@ class StepService:
         params: Optional[dict] = None,
         param_specs: Optional[list] = None,
         return_raw_df: bool = False,
+        captured_queries: Optional[list] = None,
     ) -> dict:
         """Execute a step's saved code and return the formatted result frame.
+
+        `captured_queries`, when given, receives every statement the run
+        executed (a Publish records the tables its steps read from them).
 
         Everything the run needs beyond the step comes from `ctx` (see
         app/services/exec_context.py), never from a Report: a published
@@ -409,7 +413,8 @@ class StepService:
         identity_specs = [
             s for s in (param_specs or []) if getattr(s, "source", None) == "identity"
         ]
-        captured_queries: Optional[list] = [] if identity_specs else None
+        if captured_queries is None and identity_specs:
+            captured_queries = []
         # Query tag (app/data_sources/query_tag.py): the step is always this
         # one; the kind of run is whatever the caller already said (a
         # scheduled refresh, the agent's read_query), else a plain step run.
@@ -491,10 +496,15 @@ class StepService:
             report, credential_user=current_user,
             organization=organization, organization_settings=organization_settings,
         )
+        # Readers' results written while this runs are newer than its rows.
+        started = datetime.utcnow()
         df = await self._execute_step_code(
             db, step, ctx, db_clients=db_clients, params=params, param_specs=specs,
         )
 
+        # A run job that was cancelled meanwhile writes nothing.
+        from app.services import run_job_guard
+        await run_job_guard.check("success")
         # Update existing step instead of creating new one
         from app.services.viewer_data_policy import org_has_company_policy
         step.data = {} if await org_has_company_policy(db, report.organization_id) else df
@@ -508,10 +518,17 @@ class StepService:
         step.applied_params = dict(params) if params else None
 
         # The shared snapshot changed — per-viewer cached results for this
-        # step are now stale. They are a cache of derived data, so hard-delete.
-        from sqlalchemy import delete as sa_delete
+        # step are now stale. Kept, marked stale: a reader whose snapshot is
+        # withheld sees their old values while their own run is on its way;
+        # a stale result is never served as fresh (resolve_step_data).
+        from sqlalchemy import update as sa_update
         from app.models.step_user_result import StepUserResult
-        await db.execute(sa_delete(StepUserResult).where(StepUserResult.step_id == str(step_id)))
+        from sqlalchemy import or_
+        await db.execute(sa_update(StepUserResult).where(StepUserResult.step_id == str(step_id),
+                                                         StepUserResult.stale_at.is_(None),
+                                                         or_(StepUserResult.last_run_at.is_(None),
+                                                             StepUserResult.last_run_at < started))
+                         .values(stale_at=datetime.utcnow()))
 
         await db.commit()
         await db.refresh(step)
@@ -567,6 +584,9 @@ class StepService:
             .where(
                 StepUserResult.step_id == str(step_id),
                 StepUserResult.user_id == str(run_user.id),
+                # A refresh's stale row is not what they last chose for the
+                # chart as it is now (its parameters may have changed).
+                StepUserResult.stale_at.is_(None),
             )
             .order_by(StepUserResult.last_run_at.desc().nullslast())
             .limit(1)

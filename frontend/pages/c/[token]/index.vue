@@ -349,7 +349,7 @@
 
             <!-- Footer -->
             <footer class="flex-none border-t border-gray-100 dark:border-gray-800 py-2 text-center bg-white dark:bg-gray-900 z-10">
-                <a href="https://bagofwords.com" target="_blank" class="text-2xs text-ink-muted hover:text-ink-2 transition-colors">
+                <a href="https://bow.ai" target="_blank" class="text-2xs text-ink-muted hover:text-ink-2 transition-colors">
                     {{ $t('sharedConversation.poweredBy', { brand: 'BOW' }) }}
                 </a>
             </footer>
@@ -386,6 +386,8 @@ import { useChatDisplay } from '~/composables/useChatDisplay'
 import Spinner from '~/components/Spinner.vue'
 import CreateWidgetTool from '~/components/tools/CreateWidgetTool.vue'
 import CreateDemoDatasetTool from '~/components/tools/CreateDemoDatasetTool.vue'
+import CreateBroadcastTool from '~/components/tools/CreateBroadcastTool.vue'
+import RunBroadcastTool from '~/components/tools/RunBroadcastTool.vue'
 import ListSchemaTool from '~/components/tools/ListSchemaTool.vue'
 import DeleteListRowsTool from '~/components/tools/DeleteListRowsTool.vue'
 import CreateDataTool from '~/components/tools/CreateDataTool.vue'
@@ -1118,6 +1120,10 @@ function getToolComponent(toolName: string) {
         // mode drops the review controls and the links into the workspace.
         case 'create_demo_dataset':
             return CreateDemoDatasetTool
+        case 'create_broadcast':
+            return CreateBroadcastTool
+        case 'run_broadcast':
+            return RunBroadcastTool
         // Same contract: the proposed/saved schema from the run's own record,
         // review controls and the workspace link dropped in readonly mode.
         case 'create_list':

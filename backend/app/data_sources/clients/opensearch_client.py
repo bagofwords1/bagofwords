@@ -234,8 +234,8 @@ class OpenSearchClient(DataSourceClient):
                         streams.setdefault(s["name"], s)
             except IndexingCancelled:
                 raise
-            except Exception:
-                self.mark_discovery_incomplete("opensearch catalog")
+            except Exception as discovery_error:
+                self.mark_discovery_incomplete("opensearch catalog", discovery_error)
                 continue
         return list(streams.values())
 
@@ -255,7 +255,7 @@ class OpenSearchClient(DataSourceClient):
         except IndexingCancelled:
             raise
         except Exception as e:
-            self.mark_discovery_incomplete("opensearch catalog")
+            self.mark_discovery_incomplete("opensearch catalog", e)
             print(f"Error retrieving OpenSearch mappings: {e}")
             return []
 
@@ -328,8 +328,8 @@ class OpenSearchClient(DataSourceClient):
                 fetched.update(self._request("GET", f"/{','.join(chunk)}/_mapping") or {})
             except IndexingCancelled:
                 raise
-            except Exception:
-                self.mark_discovery_incomplete("opensearch catalog")
+            except Exception as discovery_error:
+                self.mark_discovery_incomplete("opensearch catalog", discovery_error)
                 continue
 
         tables: List[Table] = []

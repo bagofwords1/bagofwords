@@ -817,6 +817,14 @@ from app.services.usage_policy_service import UsageLimitContext
 from app.core.otel import get_tracer
 
 INDEX_LIMIT = 1000  # Number of tables to include in the index
+
+
+_RENDERED_DS_RE = _re_mod.compile(r'<data_source\b[^>]*?\bid="([^"]+)"')
+
+
+def _rendered_agent_ids(schemas_excerpt: str) -> set:
+    """Ids of the agents whose schema a rendered block carries."""
+    return set(_RENDERED_DS_RE.findall(schemas_excerpt or ""))
 tracer = get_tracer(__name__)
 
 # Titles a report can carry before anyone (or anything) has named it: the empty
@@ -1368,6 +1376,13 @@ class AgentV2:
         from app.ai.tools.implementations.create_demo_dataset import demo_generation_enabled as _demo_gen_enabled
         if not _demo_gen_enabled(self.organization_settings):
             all_catalog_dicts = [t for t in all_catalog_dicts if t['name'] != 'create_demo_dataset']
+
+        # Broadcasts are gated by their org setting; the create/send
+        # permissions are checked as required_permissions below.
+        _bcast_cfg = self.organization_settings.get_config("enable_broadcasts") if self.organization_settings else None
+        _bcast_on = bool(getattr(_bcast_cfg, "value", True)) if _bcast_cfg is not None else True
+        if not _bcast_on:
+            all_catalog_dicts = [t for t in all_catalog_dicts if t['name'] not in ('create_broadcast', 'run_broadcast')]
 
         # Agent sandboxes: the four tools are offered only when the
         # organization switch is on. The user's
@@ -2239,6 +2254,65 @@ class AgentV2:
         if connectors_xml:
             excerpt = (excerpt + "\n\n" + connectors_xml) if excerpt else connectors_xml
         return excerpt, roster
+
+    async def _append_loaded_agents(self, schemas_ctx, instructions: str) -> Optional[str]:
+        """Add the schema of agents that joined this run's working set to the
+        conversation, once, after the tool results that loaded them.
+
+        The run-start context block is left untouched: rewriting it would put
+        the same schema in context twice for the rest of the run (once there,
+        once wherever the model first saw it) and invalidate the cached prompt
+        prefix on every load. The appended text is a plain part of the live
+        transcript, so budget decay (which acts on tool results) never drops
+        it; the next turn starts from the persisted focus and renders these
+        agents in its own context block.
+
+        Returns the appended text ("" when no new agent needs schema), or None
+        when this run has no transcript to append to — the caller then falls
+        back to re-rendering the context block.
+        """
+        try:
+            from app.ai.agents.planner import transcript_bridge
+            transcript = getattr(self, "transcript", None)
+            if transcript is None or not transcript.turns or not transcript_bridge.enabled(None):
+                return None
+            if transcript.turns[-1].role != "user":
+                return None
+            focus = {str(x) for x in (getattr(self.report, "focused_data_source_ids", None) or [])} if self.report else set()
+            in_play = focus | {str(x) for x in (getattr(self, "loaded_agent_ids", ()) or ())}
+            pool = {str(d.id): d for d in list(self.data_sources or []) + list(
+                (getattr(self.report, "data_sources", None) or []) if self.report else [])}
+            rendered = getattr(self, "_schema_rendered_ids", None)
+            if rendered is None:
+                return None
+            from app.services.data_source_kind import is_connector
+            new_ids = [i for i in sorted(in_play) if i not in rendered and i in pool and not is_connector(pool[i])]
+            if not new_ids:
+                return ""
+            user = getattr(self.head_completion, "user", None) if self.head_completion else None
+            from app.ai.tools.implementations.agent_focus_common import render_loaded_agents
+            body = await render_loaded_agents(
+                self.db, self.organization, self.report, user, [pool[i] for i in new_ids],
+                schemas_ctx=schemas_ctx, context_hub=self.context_hub,
+                top_k=self.top_k_schema, index_limit=INDEX_LIMIT, known_text=instructions or "",
+            )
+            if not body:
+                return None
+            from xml.sax.saxutils import quoteattr
+            names = ", ".join(getattr(pool[i], "name", "") or i for i in new_ids)
+            text = (
+                f'<loaded_agents names={quoteattr(names)}>\n'
+                "Schema of the agent(s) loaded at the previous step. Use these tables/tools "
+                "directly for data work; they stay available for the rest of this run.\n"
+                f"{body}\n</loaded_agents>"
+            )
+            from app.ai.context.parts import TextPart
+            transcript.turns[-1].parts.append(TextPart(text=text))
+            self._schema_rendered_ids = set(rendered) | set(new_ids)
+            return text
+        except Exception:
+            logger.exception("append loaded agents failed; re-rendering the context block")
+            return None
 
     async def _render_agent_schemas_with_roster(self, schemas_ctx, exclude_ids: set):
         """Render the schema block, applying the agent roster/focus policy.
@@ -6622,6 +6696,9 @@ class AgentV2:
             schemas_ctx = view.static.schemas
             schemas_excerpt, agents_roster = await self._render_schemas_with_roster(schemas_ctx)
             self._rendered_focus_key = self._current_focus_key()
+            # Agents whose schema the model already has: the run-start block,
+            # then whatever _append_loaded_agents adds mid-run.
+            self._schema_rendered_ids = _rendered_agent_ids(schemas_excerpt)
             _mlog(f"schemas_rendered len={len(schemas_excerpt)} roster={'y' if agents_roster else 'n'}")
 
             # Use cached resources from prime_static() - no duplicate build
@@ -6920,6 +6997,7 @@ class AgentV2:
                         entities_context = (view.warm.entities.render() if getattr(view.warm, "entities", None) else "")
                         # Active scheduled tasks for this report (for dedupe + cancellation)
                         scheduled_tasks_context = (view.warm.scheduled_tasks.render() if getattr(view.warm, "scheduled_tasks", None) else "")
+                        broadcasts_context = (view.warm.broadcasts.render() if getattr(view.warm, "broadcasts", None) else "")
                         app_activity_context = (view.warm.app_activity.render() if getattr(view.warm, "app_activity", None) else "")
                         # Loadable prior steps (so the planner prefers reuse via load_step)
                         available_steps_context = await self._build_available_steps_context()
@@ -6953,7 +7031,10 @@ class AgentV2:
                             # MCP tools; the schema render below then lists
                             # them under <mcp_tools> from the new catalog.
                             await self._refresh_native_mcp_tools()
-                            schemas_excerpt, agents_roster = await self._render_schemas_with_roster(schemas_ctx)
+                            _appended = await self._append_loaded_agents(schemas_ctx, instructions)
+                            if _appended is None:
+                                schemas_excerpt, agents_roster = await self._render_schemas_with_roster(schemas_ctx)
+                                self._schema_rendered_ids = _rendered_agent_ids(schemas_excerpt)
                             # Re-scope the standing <instructions> block too: it was
                             # built at run start for the initial agents, so a mid-run
                             # added agent's always-on rules would otherwise be
@@ -6980,9 +7061,14 @@ class AgentV2:
                                 # catalog keeps its match ordering. Off: the
                                 # previous query-less rebuild, unchanged.
                                 _on_demand = getattr(self.context_hub, "smart_on_demand", False)
-                                instructions = (await _ib.build(
-                                    query=getattr(self.context_hub, "last_instruction_query", None) if _on_demand else None,
-                                )).render(include_catalog=True)
+                                if _appended is None:
+                                    # Re-render path only: on the append path the
+                                    # new agents' always-on rules rode in with their
+                                    # schema, and the standing block stays
+                                    # byte-stable (prompt cache).
+                                    instructions = (await _ib.build(
+                                        query=getattr(self.context_hub, "last_instruction_query", None) if _on_demand else None,
+                                    )).render(include_catalog=True)
                                 # Also re-scope the shared hub builder: create_data
                                 # builds its viz-instruction slice through it per
                                 # call, so without this a mid-run added agent's
@@ -6992,7 +7078,8 @@ class AgentV2:
                             except Exception:
                                 logger.exception("instruction re-scope on focus change failed")
                             self._rendered_focus_key = _focus_key
-                            _mlog(f"schemas_rerendered len={len(schemas_excerpt)} focus={_focus_key}")
+                            _mlog(f"schemas_{'appended' if _appended is not None else 'rerendered'} "
+                                  f"len={len(_appended) if _appended is not None else len(schemas_excerpt)} focus={_focus_key}")
                         await _browser_catalog_task
                         # An agent attached mid-run (create_agent,
                         # set_report_agents) brings its file / mail / note
@@ -7024,6 +7111,7 @@ class AgentV2:
                             entities_context=entities_context,
                             available_steps_context=available_steps_context,
                             scheduled_tasks_context=scheduled_tasks_context,
+                            broadcasts_context=broadcasts_context or None,
                             app_activity_context=app_activity_context or None,
                             history_summary=history_summary,
                             messages_context=messages_context,
@@ -9888,6 +9976,7 @@ class AgentV2:
             planner_input.memory_hint = None
             planner_input.scheduled_context = None
             planner_input.scheduled_tasks_context = None
+            planner_input.broadcasts_context = None
             planner_input.app_activity_context = None
             planner_input.sub_agents_enabled = False
             if self._sub_agent:
@@ -10050,6 +10139,7 @@ class AgentV2:
         mentions_context = (view.warm.mentions.render() if getattr(view.warm, "mentions", None) else "")
         entities_context = (view.warm.entities.render() if getattr(view.warm, "entities", None) else "")
         scheduled_tasks_context = (view.warm.scheduled_tasks.render() if getattr(view.warm, "scheduled_tasks", None) else "")
+        broadcasts_context = (view.warm.broadcasts.render() if getattr(view.warm, "broadcasts", None) else "")
         app_activity_context = (view.warm.app_activity.render() if getattr(view.warm, "app_activity", None) else "")
         available_steps_context = await self._build_available_steps_context()
         _notes_cfg2 = self.organization_settings.get_config("enable_agent_notes") if self.organization_settings else None
@@ -10077,6 +10167,7 @@ class AgentV2:
             entities_context=entities_context,
             available_steps_context=available_steps_context,
             scheduled_tasks_context=scheduled_tasks_context,
+            broadcasts_context=broadcasts_context or None,
             app_activity_context=app_activity_context or None,
             history_summary=history_summary,
             messages_context=messages_context,

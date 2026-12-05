@@ -200,6 +200,8 @@ export const DELIVERABLE_TOOLS = new Set<string>([
   'run_eval',
   'create_agent',
   'create_demo_dataset',
+  'create_broadcast',
+  'run_broadcast',
   'send_email',
   // Actions the user approved or asked to undo: their outcome ("deleted 12
   // rows", "cancelled") must stay in view after the run folds.

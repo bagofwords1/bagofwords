@@ -25,9 +25,16 @@ export const TYPE_ICONS: Record<string, string> = {
   instruction_suggestion: 'i-heroicons-sparkles',
   share_conversation: 'i-heroicons-chat-bubble-left-right',
   share_artifact: 'i-heroicons-chart-bar-square',
+  share_scheduled_task: 'i-heroicons-clock',
+  share_trigger: 'i-heroicons-bolt',
+  automation_transfer: 'i-heroicons-arrows-right-left',
+  automation_transfer_accepted: 'i-heroicons-arrows-right-left',
+  automation_transfer_declined: 'i-heroicons-arrows-right-left',
   agent_access: 'i-heroicons-user-plus',
   access_request: 'i-heroicons-lock-open',
   access_granted: 'i-heroicons-check-badge',
+  folder_shared: 'i-heroicons-folder-open',
+  folder_access_request: 'i-heroicons-lock-open',
   scheduled_run: 'i-heroicons-clock',
   scheduled_run_failed: 'i-heroicons-exclamation-triangle',
   trigger_run: 'i-heroicons-bolt',
@@ -36,6 +43,7 @@ export const TYPE_ICONS: Record<string, string> = {
   nightly_learning: 'i-heroicons-moon',
   connection_down: 'i-heroicons-signal-slash',
   connection_restored: 'i-heroicons-signal',
+  dashboard_schema_broken: 'i-heroicons-chart-bar-square',
   delivery_skipped: 'i-heroicons-envelope',
   prompt_run_for: 'i-heroicons-play-circle',
   notify: 'i-heroicons-sparkles',
@@ -49,6 +57,8 @@ export const SOURCE_ICONS: Record<string, string> = {
   report_tool: 'i-heroicons-sparkles',
   checkin: 'i-heroicons-arrow-path-rounded-square',
   connection: 'i-heroicons-circle-stack',
+  dashboard: 'i-heroicons-chart-bar-square',
+  broadcast: 'i-heroicons-megaphone',
 }
 
 export function iconFor(n: NotificationLike): string {
@@ -63,6 +73,7 @@ export const NOTIFICATION_FILTERS = [
   { value: 'shares', labelKey: 'notifications.filterShares', sources: ['share'] },
   { value: 'runs', labelKey: 'notifications.filterRuns', sources: ['schedule', 'trigger', 'report_tool', 'checkin'] },
   { value: 'connections', labelKey: 'notifications.filterConnections', sources: ['connection'] },
+  { value: 'broadcasts', labelKey: 'notifications.filterBroadcasts', sources: ['broadcast'] },
 ] as const
 export type NotificationFilter = typeof NOTIFICATION_FILTERS[number]['value']
 
@@ -88,6 +99,12 @@ export function reviewLinkFor(n: NotificationLike): string | null {
 
 export function isReview(n: NotificationLike): boolean {
   return n.source === 'review'
+}
+
+// Rows that open their details in place: review items, and a schema change
+// listing the published dashboards it breaks.
+export function hasDetails(n: NotificationLike): boolean {
+  return isReview(n) || !!(n.subject as any)?.dashboards?.length
 }
 
 export function linkFor(n: NotificationLike): string | null {

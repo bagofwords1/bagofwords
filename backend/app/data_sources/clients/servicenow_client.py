@@ -513,7 +513,7 @@ class ServiceNowClient(DataSourceClient):
             try:
                 rows = self._sample_rows(session, target)
             except RuntimeError as e:
-                self.mark_discovery_incomplete("servicenow catalog")
+                self.mark_discovery_incomplete("servicenow catalog", e)
                 failures.append(f"{target}: {e}")
                 continue
             if not rows:

@@ -848,6 +848,7 @@ class QueryService:
         cache_fresh = (
             existing is not None
             and existing.status == "success"
+            and getattr(existing, "stale_at", None) is None  # marked stale by a refresh
             and not request.force_refresh
             and (
                 freshness_floor is None

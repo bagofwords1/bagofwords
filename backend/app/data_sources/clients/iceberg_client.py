@@ -581,7 +581,7 @@ class IcebergClient(DataSourceClient):
                 raise
             except Exception as e:
                 logger.warning("iceberg: could not load %s: %s", ".".join(ident), e)
-                self.mark_discovery_incomplete(".".join(ident))
+                self.mark_discovery_incomplete(".".join(ident), e)
         return tables
 
     @discovery_progress

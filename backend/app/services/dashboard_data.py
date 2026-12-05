@@ -100,6 +100,31 @@ async def release_snapshot_withheld(db, artifact: Artifact, release: ArtifactRel
     return await _any_user_scoped_connection(db, ds_ids)
 
 
+async def snapshot_shown_to_readers(db, artifact: Artifact, release: ArtifactRelease) -> bool:
+    """Whether some copy's stored rows can reach a reader who did not run
+    them: a copy not scoped to one identity whose snapshot is not withheld
+    (resolve_release_step's rule). False for a dashboard where every reader
+    only ever sees their own run (each signs in to the connection): a
+    refresh of the stored rows then shows them nothing."""
+    from app.services.identity_taint import step_identity_scope
+    from app.services.served_steps import served_steps
+
+    if await release_has_company_policy(db, release):
+        return False
+    query_ids = (await db.execute(
+        select(Query.id).where(Query.artifact_release_id == str(release.id))
+    )).scalars().all()
+    targets, _ = await served_steps(db, [str(q) for q in query_ids])
+    for step_id, code in targets:
+        step = await db.get(Step, str(step_id))
+        if step is None:
+            continue
+        tainted, _ = await step_identity_scope(db, step)
+        if not tainted and not await release_snapshot_withheld(db, artifact, release, code=code):
+            return True
+    return False
+
+
 async def release_copy_data_source_ids(db, release: ArtifactRelease, code: str | None) -> list[str]:
     """The sources one copy of a release runs on: the release's own, else the
     organization sources the copy's `code` reaches, and the code of every copy
@@ -151,6 +176,7 @@ async def resolve_release_step(db, step: Step, artifact: Artifact, release: Arti
         return StepDataResolution(data=shared)
 
     viewer_result = None
+    stale_rows = None
     if user is not None:
         from app.services.viewer_data_policy import _not_run_as_creator
 
@@ -172,13 +198,23 @@ async def resolve_release_step(db, step: Step, artifact: Artifact, release: Arti
                 "last_run_at": row.last_run_at.isoformat() if row.last_run_at else None,
             }
             waiting = needs_input_names(row.data) if row.status == "success" else []
+            stale_at = getattr(row, "stale_at", None)
             if waiting:
                 viewer_result["needs_input"] = waiting  # a wait for input is not a run: fall through
             elif row.status == "success" and row.data:
-                return StepDataResolution(data=row.data, viewer_result=viewer_result)
+                if stale_at is None:
+                    return StepDataResolution(data=row.data, viewer_result=viewer_result)
+                # Refreshed since: the reader's own old rows, served only
+                # where the snapshot is withheld from them (below).
+                viewer_result["stale"] = True
+                stale_rows = row.data
 
     tainted, _ = await step_identity_scope(db, step)
     if tainted or await release_snapshot_withheld(db, artifact, release, code=step.code):
+        if stale_rows is not None:
+            # Their own rows, from before the refresh: shown while their
+            # new run is on its way, never as fresh.
+            return StepDataResolution(data=stale_rows, viewer_result=viewer_result)
         return StepDataResolution(data={}, withheld=True, viewer_result=viewer_result)
     return StepDataResolution(data=shared, viewer_result=viewer_result)
 

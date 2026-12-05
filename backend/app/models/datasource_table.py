@@ -69,10 +69,12 @@ class DataSourceTable(BaseSchema):
         cascade="all, delete-orphan",
         passive_deletes=True,
     )
+    # No delete cascade: an event outlives its table (the link is cleared,
+    # ON DELETE SET NULL; SQLite does not enforce it, so the ORM nulls it).
     usage_events = relationship(
         "TableUsageEvent",
         back_populates="datasource_table",
-        cascade="all, delete-orphan",
+        cascade="save-update, merge",
         passive_deletes=False,
     )
     feedback_events = relationship(

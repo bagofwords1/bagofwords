@@ -397,7 +397,7 @@ class SqliteClient(ProtectedSql, DataSourceClient):
         except IndexingCancelled:
             raise
         except Exception as exc:
-            self.mark_discovery_incomplete("sqlite catalog")
+            self.mark_discovery_incomplete("sqlite catalog", exc)
             print(f"Error retrieving tables: {exc}")
             return []
 

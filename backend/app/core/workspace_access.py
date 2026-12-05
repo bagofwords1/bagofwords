@@ -68,8 +68,19 @@ _OPEN: Tuple[Tuple[re.Pattern, Iterable[str]], ...] = tuple(
         (r"^/artifacts/[^/]+/access_requests?$", _ANY),
         (r"^/files/[^/]+/embed$", _READ),
         (r"^/embed/", _ANY),
+        # The folders shared with them (dashfold01): the list, a folder and
+        # its page, and asking for access. Making, sharing and moving are the
+        # workspace.
+        (r"^/dashboard-folders$", _READ),
+        (r"^/dashboard-folders/[0-9a-fA-F-]{36}(/items)?$", _READ),
+        (r"^/dashboard-folders/[0-9a-fA-F-]{36}/access-requests$", ("POST",)),
         # The launcher.
         (r"^/apps(/|$)", _ANY),
+        # A broadcast message sent to this person, and its attachments: app
+        # users can be broadcast recipients and read what they were sent
+        # (asking follow-up questions is the workspace).
+        (r"^/broadcasts/deliveries/[^/]+$", _READ),
+        (r"^/broadcasts/deliveries/[^/]+/attachments/\d+$", _READ),
     )
 )
 

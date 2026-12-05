@@ -121,6 +121,8 @@ from app.routes import (
     rbac,
     usage_limits,
     scheduled_prompt,
+    shared_scheduled_task,
+    trigger_sharing,
     prompt as prompt_routes,
     excel,
     agent_yaml,
@@ -150,6 +152,11 @@ setup_telemetry(settings.bow_config.otel)
 enable_google_oauth = settings.bow_config.google_oauth.enabled
 google_client_id = settings.bow_config.google_oauth.client_id
 google_client_secret = settings.bow_config.google_oauth.client_secret
+
+# License seat caps (Builder / Regular / total) are enforced at commit for
+# every write that changes who holds which seat — see app/core/seats.py.
+from app.core.seats import install_seat_guard
+install_seat_guard()
 
 # Initialize FastAPI app
 swagger_enabled = settings.bow_config.swagger.enabled
@@ -330,8 +337,16 @@ app.include_router(artifact_chat.router, prefix="/api")
 app.include_router(dashboard.router, prefix="/api")
 from app.routes import dashboard_collab as _dashboard_collab_routes  # noqa: E402
 app.include_router(_dashboard_collab_routes.router, prefix="/api")
+from app.routes import dashboard_folders as _dashboard_folder_routes  # noqa: E402
+app.include_router(_dashboard_folder_routes.router, prefix="/api")
+from app.routes import run_jobs as _run_job_routes  # noqa: E402
+app.include_router(_run_job_routes.router, prefix="/api")
 app.include_router(project.router, prefix="/api")
 app.include_router(scheduled_prompt.router, prefix="/api")
+app.include_router(shared_scheduled_task.router, prefix="/api")
+app.include_router(trigger_sharing.router, prefix="/api")
+from app.routes import broadcast as _broadcast_routes  # noqa: E402
+app.include_router(_broadcast_routes.router, prefix="/api")
 app.include_router(prompt_routes.router, prefix="/api")
 app.include_router(test.router, prefix="/api")
 app.include_router(query.router, prefix="/api")
@@ -1023,12 +1038,28 @@ async def startup_event():
     # above — those are the ones that fanned out to N workers.
     scheduler.start()
 
+    # Per-tile chart runs: every worker claims jobs (dashboard_run_jobs).
+    try:
+        from app.services.dashboard_run_jobs import runner as _run_job_runner
+        _run_job_runner.start()
+    except Exception as e:
+        logger.error(f"Failed to start the dashboard run job runner: {e}")
+
     if is_scheduler_leader:
         # Re-register scheduled prompt jobs and move dashboard refresh jobs onto
         # their org timezone (only the leader flushes these to the jobstore;
         # non-leaders would duplicate the set).
         from app.services.scheduled_prompt_service import scheduled_prompt_service
         await scheduled_prompt_service.register_all_jobs()
+        # Broadcasts: expire runs nobody approved, start approved runs whose
+        # send time or send window has come (app/services/broadcast_service.py).
+        try:
+            from app.core.scheduler import scheduler as _bcast_scheduler
+            from app.services.broadcast_service import broadcast_service as _bcast
+            _bcast_scheduler.add_job(func=_bcast.tick, trigger="interval", minutes=1, id="broadcast_tick",
+                                     replace_existing=True, coalesce=True, max_instances=1)
+        except Exception:
+            logger.warning("Broadcast tick was not registered", exc_info=True)
         # Best effort: a failure here must not stop the app from starting.
         try:
             from app.services.report_service import ReportService
@@ -1220,6 +1251,11 @@ async def shutdown_event():
             await license_refresher_task
         except Exception:
             pass
+    try:
+        from app.services.dashboard_run_jobs import runner as _run_job_runner
+        await _run_job_runner.stop()
+    except Exception:
+        pass
     scheduler.shutdown()
 
 if __name__ == "__main__":

@@ -290,7 +290,7 @@ export default defineNuxtConfig({
     server: {
       // Vite rejects requests whose Host header is not listed here (dev only).
       // Set BOW_ALLOWED_HOSTS (comma-separated, leading dot = any subdomain) to
-      // allow specific hosts, e.g., ".ngrok-free.app,.sndbx.bagofwords.com".
+      // allow specific hosts, e.g., ".ngrok-free.app,.sndbx.bow.ai".
       allowedHosts: process.env.BOW_ALLOWED_HOSTS
         ? process.env.BOW_ALLOWED_HOSTS.split(',').map(h => h.trim()).filter(Boolean)
         : [],

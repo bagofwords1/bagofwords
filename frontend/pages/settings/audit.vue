@@ -20,7 +20,7 @@
     <!-- Enterprise Gate -->
     <div v-if="!hasFeature('audit_logs')" class="rounded-lg border border-dashed border-line">
       <SettingsEmpty icon="i-heroicons-clipboard-document-list" :title="$t('settings.audit.enterpriseRequired')">
-        <UButton to="https://docs.bagofwords.com/enterprise" target="_blank" color="gray" trailing-icon="i-heroicons-arrow-up-right">
+        <UButton to="https://docs.bow.ai/enterprise" target="_blank" color="gray" trailing-icon="i-heroicons-arrow-up-right">
           {{ $t('settings.audit.learnMore') }}
         </UButton>
       </SettingsEmpty>

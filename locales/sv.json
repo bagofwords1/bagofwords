@@ -838,6 +838,10 @@
         "title": "{actor} delade en instrumentpanel med dig",
         "body": "{actor} delade instrumentpanelen \"{report}\" med dig."
       },
+      "share_scheduled_task": {
+        "title": "{actor} delade en schemalagd uppgift med dig",
+        "body": "{actor} delade den schemalagda uppgiften \"{task}\" med dig. Aktivera den så körs den åt dig."
+      },
       "agent_access": {
         "title": "Du har lagts till i {agent}",
         "body": "{actor} lade till dig i {agent}. Nu kan du chatta med agenten och utforska dess data.",
@@ -887,6 +891,37 @@
       "query_error": {
         "title": "Fel i datafrågor",
         "body": "Datafrågor för den här agenten misslyckades. Förbättra den i träningsläge för att täppa till luckan."
+      },
+      "dashboard_schema_broken": {
+        "title": "\"{dashboard}\" använder något som har tagits bort",
+        "body": "En schemaändring i {agent} tog bort en tabell eller kolumn som den här instrumentpanelen läser. Nästa uppdatering kommer att misslyckas.",
+        "title_changed": "\"{dashboard}\" kan visa andra resultat",
+        "body_changed": "En kolumn som den här instrumentpanelen läser bytte typ i {agent}, och resultatet ändrades."
+      },
+      "folder_shared": {
+        "title": "{actor} delade mappen {folder} med dig",
+        "body": "{actor} delade mappen ”{folder}” med dig."
+      },
+      "folder_access_request": {
+        "title": "{actor} begär åtkomst till mappen {folder}",
+        "body": "{actor} begär åtkomst till mappen ”{folder}”.",
+        "body_with_note": "{actor} begär åtkomst till mappen ”{folder}”: ”{note}”"
+      },
+      "share_trigger": {
+        "title": "{actor} delade en utlösare med dig",
+        "body": "{actor} delade utlösaren \"{trigger}\" med dig. Aktivera den för att få en egen körning för varje händelse."
+      },
+      "automation_transfer": {
+        "title": "{actor} vill lämna över en automatisering till dig",
+        "body": "{actor} ber dig ta över \"{name}\". Den körs som dig, med din åtkomst, när du accepterar."
+      },
+      "automation_transfer_accepted": {
+        "title": "{actor} tog över \"{name}\"",
+        "body": "Den körs nu som den personen. Tidigare körningar stannar hos den de kördes som."
+      },
+      "automation_transfer_declined": {
+        "title": "{actor} avböjde \"{name}\"",
+        "body": "Ingenting ändrades."
       }
     },
     "checkin": {
@@ -933,7 +968,62 @@
       "eval_passed": "Utvärderingen som {name} körde gick igenom",
       "condition_cleared": "Problemet försvann",
       "someone": "Någon"
-    }
+    },
+    "dashboards": {
+      "heading": "Påverkade instrumentpaneler ({n})",
+      "fix": "Åtgärda med agenten",
+      "onlyEditors": "Endast ägaren eller en redigerare kan åtgärda den",
+      "hidden": "Och {n} till som du inte har åtkomst till",
+      "willFail": "Kommer att misslyckas",
+      "tableRemoved": "{query}: tabellen {table} har tagits bort",
+      "columnRemoved": "{query}: kolumnen {column} i {table} har tagits bort",
+      "fixError": "Det gick inte att öppna instrumentpanelen för redigering",
+      "prompt": {
+        "introOne": "I dashboarden \"{dashboard}\" slutar en fråga att fungera på grund av en schemaändring{where}.",
+        "introMany": "I dashboarden \"{dashboard}\" slutar {n} frågor att fungera på grund av en schemaändring{where}.",
+        "inAgent": "i {agent}",
+        "detectedAt": "upptäckt {when}",
+        "removedHeading": "Vad som togs bort:",
+        "tableRemoved": "- Tabellen {table} (frågan \"{query}\").",
+        "tableRemovedCols": "- Tabellen {table}. Frågan \"{query}\" använde dess kolumner {columns}.",
+        "columnRemoved": "- Kolumnen {column} i tabellen {table} (frågan \"{query}\").",
+        "addedHeading": "Tillagt i samma ändring:",
+        "addedTables": "- Nya tabeller: {tables}",
+        "added": "- Kolumner tillagda i {table}: {columns}",
+        "nothingAdded": "Tillagt i samma ändring: inga tabeller eller kolumner.",
+        "introChanged": "I dashboarden \"{dashboard}\" bytte en kolumn den läser typ{where}, och dessa resultat ändrades:",
+        "retyped": "- Kolumnen {column} i {table} bytte typ från {from} till {to}",
+        "resultLine": "- Frågan \"{query}\": {issue}",
+        "please": "Gör så här:",
+        "stepReplace": "#. Kontrollera om tabellen eller kolumnen har bytt namn eller plats. Finns en passande ersättare, använd den.",
+        "stepRetype": "#. Justera frågan så att resultatet blir som förut, till exempel genom att konvertera kolumnen tillbaka till sin tidigare typ.",
+        "stepColumns": "#. Behåll samma kolumner i resultatet, så att diagrammen fortsätter fungera.",
+        "stepAsk": "#. Om det inte finns någon tydlig lösning, gissa inte: förklara vad som saknas och fråga mig hur jag vill gå vidare.",
+        "stepDraft": "#. Förbered ett utkast. Publicera inte.",
+        "renamedTo": "  Troligen omdöpt till {name}. Kontrollera innan du använder det.",
+        "renamedInactive": "  {name} är inte aktiverad för den här agenten än, så frågor mot den nekas. Den som hanterar agenten måste aktivera den först.",
+        "columnRemovedMany": "- Kolumnen {column} i tabellen {table} (frågorna {queries}).",
+        "tableRemovedMany": "- Tabellen {table} (frågorna {queries}).",
+        "tableRemovedColsMany": "- Tabellen {table}. Frågorna {queries} använde dess kolumner {columns}."
+      },
+      "resultChanged": "Resultatet ändrades",
+      "issueLine": "{query}: {issue}",
+      "issue": {
+        "failed": "frågan misslyckades ({reason})",
+        "columnMissing": "kolumnen {column} returneras inte längre",
+        "dtypeChanged": "kolumnen {column} ändrades från {from} till {to}",
+        "nullsAppeared": "tomma värden dök upp i {column}",
+        "sortBroken": "{column} är inte längre sorterad"
+      },
+      "usedColumns": "Kolumner den läste: {columns}",
+      "addedTables": "Tillagt i samma ändring: tabellerna {tables}",
+      "addedColumns": "Tillagt i samma ändring: kolumnerna {columns} i {table}",
+      "nothingAdded": "Inget lades till i samma ändring",
+      "renamedTo": "Troligen omdöpt till {name}",
+      "renamedToInactive": "Troligen omdöpt till {name} (inte aktiverad för agenten än)",
+      "usedColumnsMany": "Kolumner de läste: {columns}"
+    },
+    "filterBroadcasts": "Utskick"
   },
   "reviewFeed": {
     "title": "Granskning",
@@ -2645,6 +2735,61 @@
       "matchingOf": "{matched} av {total} kolumner matchar {terms}",
       "noMatch": "Ingen kolumn matchar {terms}",
       "more": "+{count} till"
+    },
+    "createBroadcast": {
+      "preparing": "Förbereder utskicket {title}",
+      "review": "Granska exemplen och godkänn",
+      "waitingReview": "Väntar på granskning",
+      "sending": "Skickar…",
+      "sendingProgress": "Skickar… {sent} av {total}",
+      "sent": "Skickat till ingen | Skickat till {n} person | Skickat till {n} personer",
+      "scheduled": "Godkänt, skickas senare",
+      "waitingSecond": "Väntar på en andra godkännare",
+      "rejected": "Ändringar begärda",
+      "timedOut": "Inte granskat i tid; sparat som utkast",
+      "draft": "Sparat som utkast",
+      "failed": "Utskicket skickades inte",
+      "modePersonal": "Personligt",
+      "modeSame": "Samma för alla",
+      "openPanel": "Öppna",
+      "recipients": "mottagare | mottagare | mottagare",
+      "notSent": "{n} ej skickade | {n} ej skickad | {n} ej skickade",
+      "samples": "Exempel",
+      "progress": "{sent} av {total} skickade",
+      "failedCount": "{n} misslyckades | {n} misslyckades | {n} misslyckades",
+      "feedbackPlaceholder": "Vad ska ändras? (ton, siffror, vem som får det…)",
+      "noSendPermission": "Du kan förbereda utskick men inte skicka dem. Någon med skicka-behörighet kan godkänna det.",
+      "requestChanges": "Begär ändringar",
+      "approve": "Godkänn & skicka | Godkänn & skicka till {n} | Godkänn & skicka till {n}",
+      "cancel": "Avbryt",
+      "sendFeedback": "Skicka feedback",
+      "expired": "Granskningen har gått ut. Öppna utskicket för att godkänna det.",
+      "respondFailed": "Det gick inte att skicka ditt svar. Försök igen.",
+      "factTo": "Till",
+      "factData": "Data",
+      "factFiles": "Bifogat",
+      "factVia": "Via",
+      "factWhen": "När",
+      "factChecks": "Kontroller",
+      "factApproval": "Godkännande",
+      "more": "+{n} till",
+      "matchedOn": "matchat på",
+      "asOf": "per {time}",
+      "asEachPerson": "hämtat som varje person",
+      "inMessage": "i meddelandet",
+      "filePerPerson": "en fil per person",
+      "whenNow": "Direkt efter godkännande",
+      "whenSchedule": "Direkt efter godkännande, sedan {schedule}",
+      "checksAll": "Inga exempel | Exemplet är klart att skicka | Alla {n} exempel är klara att skicka",
+      "checksSome": "{passed} av {total} exempel klarade kontrollerna",
+      "secondApprover": "Behöver en andra godkännare ({n} av 2 hittills)",
+      "factModel": "Skrivet av",
+      "checksFailed": "Inga exempel misslyckades | 1 av {total} exempel kunde inte skrivas | {n} av {total} exempel kunde inte skrivas"
+    },
+    "runBroadcast": {
+      "running": "Skriver utkast till utskicket…",
+      "ready": "Utkast klara för ingen | Utkast klara för {n} person, väntar på godkännande | Utkast klara för {n} personer, väntar på godkännande",
+      "failed": "Det gick inte att köra utskicket"
     }
   },
   "entityCreate": {
@@ -2752,7 +2897,10 @@
       "manage_service_accounts": "Hantera tjänstkonton",
       "view_code": "Visa genererad kod",
       "run_custom_code": "Redigera och köra egen kod",
-      "access_workspace": "Använda arbetsytan"
+      "access_workspace": "Använda arbetsytan",
+      "create_broadcasts": "Skapa utskick",
+      "send_broadcasts": "Skicka utskick",
+      "manage_broadcasts": "Hantera utskick"
     },
     "delete": "Ta bort",
     "duplicate": "Duplicera",
@@ -2773,7 +2921,8 @@
       "code": "Kod",
       "admin": "Administration",
       "other": "Övrigt",
-      "workspace": "Arbetsyta"
+      "workspace": "Arbetsyta",
+      "broadcasts": "Utskick"
     },
     "permissionHints": {
       "create_data_source": "Skapa agenter på anslutningar de kan använda",
@@ -2790,7 +2939,10 @@
       "manage_llm": "Konfigurera LLM-leverantörer och modeller",
       "view_audit_logs": "Se vem som gjorde vad och när",
       "manage_identity_providers": "Konfigurera enkel inloggning",
-      "access_workspace": "Öppna själva arbetsytan: start, rapporter, agenter. Utan den har en medlem bara apparna som delats med hen."
+      "access_workspace": "Öppna själva arbetsytan: start, rapporter, agenter. Utan den har en medlem bara apparna som delats med hen.",
+      "create_broadcasts": "Förbereda utskick och deras exempel från rapporter de äger",
+      "send_broadcasts": "Godkänna och skicka utskick de kan redigera",
+      "manage_broadcasts": "Se, redigera, godkänna och pausa alla utskick"
     },
     "fullAdminHint": "Kan göra allt i organisationen",
     "fullAdminAccessTab": "Full administratörsåtkomst omfattar alla agenter, anslutningar och modeller.",
@@ -3567,7 +3719,12 @@
       "defaultRoleFailed": "Det gick inte att spara standardrollen",
       "defaultRoleShort": "Standardroll",
       "appUser": "Appanvändare",
-      "joinedVia": "Gick med via {app}"
+      "joinedVia": "Gick med via {app}",
+      "colSeat": "Licens",
+      "seatBuilder": "Byggare",
+      "seatRegular": "Vanlig",
+      "seatBuilderHint": "Kan bygga eller administrera: hantera agenter, anslutningar, mappar eller inställningar.",
+      "seatRegularHint": "Kan använda arbetsytan och ställa frågor till agenter."
     },
     "organizationName": "Organisationens namn",
     "organizationNameRequired": "Organisationens namn får inte vara tomt.",
@@ -3857,6 +4014,10 @@
         "other": {
           "title": "Övrigt",
           "description": "Inställningar som ännu inte tillhör en sektion"
+        },
+        "broadcasts": {
+          "title": "Utskick",
+          "description": "Skicka ett meddelande till många, var och en med sina egna siffror"
         }
       },
       "llmAccessWarning": "Att ändra den här inställningen påverkar datasekretessen. En bekräftelse krävs.",
@@ -4118,6 +4279,70 @@
         "top_k_schema_columns": {
           "name": "Top K kolumner per tabell",
           "description": "Hur många kolumner i en bred tabell agenten ser i sin helhet i kontexten, rankade efter kolumnanvändning, referenser i instruktioner och nycklar/tidsstämplar. Resten sammanfattas per prefix och går att söka med describe_tables. 0 = ingen gräns."
+        },
+        "enable_broadcasts": {
+          "name": "Utskick",
+          "description": "Låt agenten förbereda ett meddelande till många personer, var och en med sin egen data. Varje utskick granskas och godkänns av en person."
+        },
+        "broadcast_max_recipients": {
+          "name": "Flest mottagare per utskick",
+          "description": "Ett utskick till fler personer än så här kan inte skickas."
+        },
+        "broadcast_max_per_day": {
+          "name": "Flest meddelanden per dag",
+          "description": "Utskicksmeddelanden som hela organisationen får skicka per dag."
+        },
+        "broadcast_second_approver_above": {
+          "name": "Andra godkännare över",
+          "description": "Utskick till fler personer än så här kräver att en andra person godkänner. 0 stänger av."
+        },
+        "broadcast_allow_email": {
+          "name": "Skicka via e-post",
+          "description": "Utskick får levereras via e-post."
+        },
+        "broadcast_allow_slack": {
+          "name": "Skicka via Slack",
+          "description": "Utskick får levereras som direktmeddelanden i Slack."
+        },
+        "broadcast_allow_external": {
+          "name": "Skicka utanför organisationen",
+          "description": "Rader med en e-postadress som inte tillhör en medlem kan få meddelandet via e-post, om deras domän är tillåten nedan."
+        },
+        "broadcast_external_domains": {
+          "name": "Tillåtna externa domäner",
+          "description": "Kommaseparerade, t.ex. partner.com. Tomt tillåter inga."
+        },
+        "broadcast_allow_auto_send": {
+          "name": "Tillåt utskick utan granskning",
+          "description": "Schemalagda utskick får skickas utan att en person godkänner varje körning."
+        },
+        "broadcast_allow_ai": {
+          "name": "AI-skrivna meddelanden",
+          "description": "Låt en modell skriva varje persons meddelande. När det är av tillåts bara mallar."
+        },
+        "broadcast_model": {
+          "name": "Modell för utskick",
+          "description": "Modell-ID som skriver meddelandena. Tomt använder organisationens lilla modell."
+        },
+        "broadcast_monthly_budget_usd": {
+          "name": "Månadsbudget (USD)",
+          "description": "Sluta skriva utskicksmeddelanden när månadens modellkostnad når detta. 0 betyder ingen gräns."
+        },
+        "broadcast_max_attachment_mb": {
+          "name": "Största bilaga (MB)",
+          "description": "Filer per person som är större än så här bifogas inte."
+        },
+        "broadcast_send_window": {
+          "name": "Sändningsfönster (UTC)",
+          "description": "Timmar då utskick får gå ut, t.ex. 08-18. Tomt betyder när som helst."
+        },
+        "broadcast_retention_days": {
+          "name": "Behåll skickade meddelanden (dagar)",
+          "description": "Text och filer i skickade meddelanden tas bort efter så här många dagar."
+        },
+        "broadcast_require_source_access": {
+          "name": "Mottagare behöver dataåtkomst",
+          "description": "Skicka bara till medlemmar som kan använda rapportens agenter."
         }
       },
       "retention": {
@@ -4430,7 +4655,15 @@
       "sourceDatabase": "Angiven här",
       "sourceLabel": "Källa",
       "sourceNone": "Inte angiven",
-      "update": "Uppdatera nyckel"
+      "update": "Uppdatera nyckel",
+      "seatsTitle": "Licenser",
+      "seatsDesc": "Licenser som används i den här organisationen enligt din licens. Byggare kan skapa eller hantera agenter, anslutningar eller inställningar; vanliga användare kan använda arbetsytan och ställa frågor till agenter.",
+      "seatBuilders": "Byggare",
+      "seatRegular": "Vanliga användare",
+      "seatTotal": "Alla medlemmar",
+      "seatUsage": "{used} av {limit}",
+      "seatUnlimited": "{used} · obegränsat",
+      "seatOver": "Över licensgränsen. Alla behåller sin åtkomst, men ingen kan läggas till eller få byggaråtkomst förrän användningen är under gränsen igen."
     },
     "mcpModal": {
       "editTitle": "Redigera MCP-anslutning",
@@ -4481,6 +4714,35 @@
       "label": "E-postvarningar för nedkopplad anslutning",
       "description": "Mejla anslutningens administratörer när en delad anslutning går ner eller återställs. Aviseringar i appen är alltid på.",
       "saveError": "Det gick inte att spara inställningen för anslutningsvarningar."
+    },
+    "welcomeEmail": {
+      "heading": "Välkomstmejl",
+      "description": "Mejlet som en ny medlem får direkt efter registreringen.",
+      "subject": "Ämne",
+      "body": "Meddelande",
+      "plainTextHint": "Skickas som ren text. Länkar är klickbara i de flesta e-postprogram.",
+      "placeholder": {
+        "name": "Den nya medlemmens namn",
+        "organization": "Organisationens namn",
+        "agents": "Tillgängliga agenter (eller en notis om det inte finns några än)",
+        "app_url": "Länk till BOW"
+      },
+      "preview": "Förhandsvisning",
+      "unsaved": "Osparade ändringar",
+      "sendTest": "Skicka test",
+      "sendingTest": "Skickar…",
+      "sendsTo": "Skickar texten i redigeraren till {email}",
+      "testSent": "Testmejl skickat till {email}.",
+      "testFailed": "Testmejlet skickades inte.",
+      "save": "Spara",
+      "saving": "Sparar…",
+      "saveFailed": "Det gick inte att spara välkomstmejlet.",
+      "insertLabel": "Infoga:",
+      "fromLabel": "Från",
+      "toLabel": "Till",
+      "customLabel": "Använd ett eget välkomstmejl",
+      "customOn": "Nya medlemmar får texten nedan.",
+      "customOff": "Nya medlemmar får BOW:s standardvälkomstmejl. Slå på för att skriva ett eget."
     },
     "smtpTab": "SMTP",
     "timezone": {
@@ -4673,15 +4935,17 @@
       "publicNote": "Vem som helst kan se de här adresserna: webbläsare får dem med varje sida.",
       "confirmRemoveTitle": "Ta bort den här webbplatsen?",
       "confirmRemoveBody": "{site} kan inte längre visa BOW. Sidor där som visar BOW slutar fungera direkt."
+    },
+    "dashboardSchemaAlerts": {
+      "label": "E-post om schemaändringar i instrumentpaneler",
+      "description": "Skicka e-post till ägare av instrumentpaneler och agentansvariga när en schemaändring bryter eller ändrar en publicerad instrumentpanel. Aviseringar i appen är alltid på.",
+      "saveError": "Det gick inte att spara inställningen för aviseringar om instrumentpaneler."
     }
   },
   "data": {
     "keepSavedSecret": "Lämna tomt för att behålla sparad hemlighet",
     "settingsNeedTest": "Inställningarna har ändrats — testa igen",
     "queryAccess": "Frågeåtkomst",
-    "sharedSchema": "Gemensamt schema",
-    "refreshSharedSchema": "Uppdatera gemensamt schema",
-    "refreshMySchema": "Uppdatera mitt schema",
     "manageConnection": "Hantera anslutning",
     "connectionSettings": "Anslutningsinställningar",
     "editSettings": "Redigera inställningar",
@@ -4747,7 +5011,9 @@
       "connecting": "Ansluter till källan",
       "saving": "Sparar katalog",
       "warming": "Förbereder datacache",
-      "syncing_agents": "Synkroniserar till agenter"
+      "syncing_agents": "Synkroniserar till agenter",
+      "listing_schemas": "Listar scheman",
+      "schemas": "Läser scheman"
     },
     "setupStatus": "Anslutningsstatus",
     "setupReadyHint": "Ange anslutningsuppgifterna. Vi kontrollerar åtkomsten och hittar tillgängliga data.",
@@ -5225,7 +5491,6 @@
       ]
     },
     "setupGuideCopyFailed": "Kopiering misslyckades — markera texten",
-    "schemaRefreshFailed": "Schemauppdateringen misslyckades",
     "detailsAndLogs": "Detaljer och loggar ({n})",
     "lastConnectionTestPassed": "Senaste anslutningstestet lyckades",
     "myAccount": "Mitt konto",
@@ -5334,7 +5599,10 @@
     },
     "stopFailed": "Det gick inte att stoppa indexeringen",
     "indexingProgressKept": "{n} redan lästa objekt sparas – nästa omindexering fortsätter därifrån.",
-    "indexingUnitsReused": "{n} återanvända från föregående försök"
+    "indexingUnitsReused": "{n} återanvända från föregående försök",
+    "reindexMine": "Indexera om min",
+    "indexingSection": "Indexering",
+    "indexingNow": "Indexerar…"
   },
   "share": {
     "shareDashboard": "Dela instrumentpanel",
@@ -5535,6 +5803,7 @@
     "license.enterprise_required": "Den här funktionen kräver en enterprise-licens.",
     "locale.invalid": "Språket är inte aktiverat",
     "report.not_found": "Rapporten hittades inte",
+    "completion.not_found": "Meddelandet hittades inte",
     "entity.not_found": "Entiteten hittades inte",
     "entity.run_failed": "Den sparade frågan kunde inte köras. Be dess ägare att kontrollera den.",
     "entity.monitoring_run_refused": "Den här sparade frågan läser övervakningsdata (körhistorik). För att köra den krävs hanteringsbehörighet för minst en agent, eller åtkomst till organisationens konsol.",
@@ -5673,7 +5942,22 @@
     "organization.signup_domains_instance_admin_required": "Endast en instansadministratör kan tilldela registreringsdomäner till en organisation.",
     "organization.signup_domain_claimed": "Domänen {domain} är redan tilldelad en annan organisation.",
     "organization.member_instance_admin": "Det här kontot tillhör en instansadministratör. Endast en instansadministratör kan lägga till det i en organisation.",
-    "workspace.access_required": "Ditt konto kan använda apparna som delats med dig, men inte arbetsytan."
+    "workspace.access_required": "Ditt konto kan använda apparna som delats med dig, men inte arbetsytan.",
+    "dashboard_folder.not_found": "Mappen finns inte eller så har du inte åtkomst till den.",
+    "dashboard_folder.name_taken": "Det finns redan en mapp som heter ”{name}” här.",
+    "dashboard_folder.cycle": "En mapp kan inte ligga i sig själv.",
+    "dashboard_folder.too_deep": "Mappar kan vara högst {max} nivåer djupa.",
+    "dashboard_folder.limit": "Du kan ha högst {max} mappar.",
+    "dashboard_folder.forbidden": "Du har inte behörighet att göra det i den här mappen.",
+    "dashboard_folder.audience_confirm": "{count} personer får åtkomst. Bekräfta för att fortsätta.",
+    "dashboard_folder.share_invalid": "Några av dessa personer eller grupper kan inte läggas till i mappen.",
+    "dashboard_folder.owner_invalid": "Den nya ägaren måste vara en medlem med åtkomst till arbetsytan.",
+    "dashboard_folder.access_request_pending": "Du har redan begärt åtkomst nyligen.",
+    "license.builder_seat_limit": "Gränsen för byggare är nådd: din licens tillåter {limit}. Ta bort byggaråtkomst från någon eller kontakta försäljning för fler licenser.",
+    "license.regular_seat_limit": "Gränsen för vanliga användare är nådd: din licens tillåter {limit}. Ta bort någon eller kontakta försäljning för fler licenser.",
+    "license.user_limit": "Användargränsen för din licens är nådd ({limit}). Kontakta försäljning för att utöka den.",
+    "broadcast.disabled": "Utskick är avstängda för den här organisationen.",
+    "broadcast.not_found": "Utskicket hittades inte."
   },
   "email": {
     "dashboardShare": {
@@ -5802,7 +6086,11 @@
     "filterPaused": "Pausade",
     "pause": "Pausa",
     "resume": "Återuppta",
-    "updateFailed": "Det gick inte att uppdatera uppgiften"
+    "updateFailed": "Det gick inte att uppdatera uppgiften",
+    "filterOn": "På",
+    "filterOff": "Av",
+    "sourceMine": "Mina",
+    "sourceShared": "Delade med mig"
   },
   "files": {
     "title": "Filer",
@@ -5863,7 +6151,9 @@
       "public": "Offentlig länk",
       "other": "Delad",
       "groupAny": "Din grupp",
-      "projectAny": "Ditt projekt"
+      "projectAny": "Ditt projekt",
+      "folder": "Mappen {name}",
+      "folderAny": "En mapp"
     },
     "reasonTitle": {
       "direct": "{owner} delade den med dig",
@@ -5875,7 +6165,9 @@
       "public": "Alla med länken",
       "also": "även: {reason}",
       "canEdit": "(du kan redigera)",
-      "viewOnly": "(endast visning)"
+      "viewOnly": "(endast visning)",
+      "folder": "I mappen {name}, delad med dig",
+      "folderOther": "I en mapp som delats med dig"
     },
     "card": {
       "edited": "Redigerad {time}",
@@ -5932,7 +6224,8 @@
       "group": "Mina grupper",
       "project": "Projekt",
       "org": "Organisation",
-      "edit": "Kan redigera"
+      "edit": "Kan redigera",
+      "folder": "Mappar"
     },
     "presets": {
       "any": "När som helst",
@@ -7259,7 +7552,56 @@
     "title": "Automatiseringar",
     "scheduledTab": "Schemalagda",
     "triggersTab": "Utlösare",
-    "scheduledDescription": "Återkommande uppgifter som körs enligt ett schema."
+    "scheduledDescription": "Återkommande uppgifter som körs enligt ett schema.",
+    "broadcastsTab": "Utskick"
+  },
+  "sharedTasks": {
+    "enrolledCount": "{n} har aktiverat",
+    "runAt": "Körs kl.",
+    "resetTime": "Tillbaka till {time}",
+    "openRuns": "Dina körningar",
+    "turnOn": "Aktivera för mig",
+    "turnOff": "Stäng av för mig",
+    "deleteConfirm": "Ta bort den här delade uppgiften? Den slutar köras för alla som har aktiverat den.",
+    "fieldAudience": "Vem kan aktivera den",
+    "audienceShared": "Personer och grupper",
+    "peoplePlaceholder": "Lägg till personer",
+    "groupsPlaceholder": "Lägg till grupper",
+    "sharedBy": "Delad av {name}",
+    "sharedByAdmin": "Delad av en administratör",
+    "badge": "Delad",
+    "blockOnce": "En engångsuppgift kan inte delas. Gör den återkommande först.",
+    "blockTime": "En delad uppgift körs vid en fast tid. Ändra först schemat till dagligen, vardagar eller vissa dagar.",
+    "audiencePrivate": "Bara jag",
+    "sharedWithLabel": "Delad med",
+    "sharedWithNobody": "Ingen än",
+    "sharedNote": "Var och en aktiverar den för sig själv och den körs som dem; tills dess är den av. Den fortsätter att köras åt dig, och varje körning får en egen rapport.",
+    "stopSharingNote": "När du sparar slutar delningen: den stängs av för alla andra och förblir din uppgift.",
+    "recipientsDropped": "Extra e-postmottagare tas bort: var och en får bara sina egna resultat.",
+    "onForYou": "På för dig",
+    "invite": {
+      "line": "{actor} delade {task} med dig",
+      "anAdmin": "En administratör",
+      "notNow": "Inte nu",
+      "turnedOn": "{task} är på för dig",
+      "more": "+{n} till"
+    },
+    "managedByOwner": "Delad med dig av en administratör. Bara hen kan redigera den; du kan slå på eller av den.",
+    "savedNotShared": "Uppgiften sparades men delades inte: {reason}",
+    "updatedBadge": "Uppdaterad {time}",
+    "markSeen": "Ändrad av administratören. Klicka för att markera som sedd",
+    "revisedTitle": "titel",
+    "revisedPrompt": "instruktion",
+    "revisedSchedule": "schema",
+    "revisedAgents": "agenter",
+    "duplicate": "Duplicera som min",
+    "duplicateTitle": "Duplicera som egen uppgift",
+    "duplicateHelp": "Du får en vanlig egen uppgift som du kan redigera. Den startar avstängd, använder bara agenter du har åtkomst till och ändras inte när administratören redigerar den delade uppgiften.",
+    "duplicateName": "Namn",
+    "duplicateStopShared": "Stäng av den delade så att den inte körs två gånger",
+    "copyTitle": "{title} (min kopia)",
+    "duplicated": "Duplicerad. Den är avstängd tills du slår på den",
+    "duplicateFailed": "Det gick inte att duplicera uppgiften"
   },
   "triggers": {
     "description": "Webhooks som startar en ny session vid varje händelse — körs som du, med dina agenter.",
@@ -8573,6 +8915,59 @@
       "busy": "Ingen plats blev ledig i tid: anslutningen låg på sin gräns för samtidiga frågor."
     }
   },
+  "connectionIndexing": {
+    "tab": "Indexering",
+    "runsTitle": "Körningar",
+    "unavailableTitle": "Det gick inte att läsa in anslutningens indexeringar",
+    "loadFailed": "Det gick inte att läsa in indexeringarna",
+    "noRuns": "Den här anslutningen har inte indexerats än.",
+    "noMatches": "Inga körningar matchar filtret.",
+    "colStarted": "Startad",
+    "colTrigger": "Utlöst av",
+    "colResult": "Resultat",
+    "retentionNote": "De senaste 50 körningarna från de senaste 90 dagarna sparas. Bara de som hanterar anslutningen kan se dem.",
+    "neverIndexed": "Inte indexerad än",
+    "neverIndexedHint": "Indexeringen läser de namn, kolumner och beskrivningar som agenter använder för att hitta data.",
+    "indexedCount": "Indexerade {items}",
+    "queuedSince": "I kö {time}",
+    "runningFor": "Har körts i {time}",
+    "skippedCount": "{n} del hoppades över | {n} delar hoppades över",
+    "skippedTitle": "{n} del kunde inte läsas och lämnades som den var | {n} delar kunde inte läsas och lämnades som de var",
+    "andMore": "och {n} till",
+    "seconds": "{n} s",
+    "minutes": "{m} min {s} s",
+    "hours": "{h} h {m} min",
+    "scope": "Katalog",
+    "scopeUser": "{name}s egen katalog",
+    "someone": "en användare",
+    "removedUser": "Borttagen användare",
+    "runLabel": "indexeringskörning",
+    "error": "Fel",
+    "queued": "Köad",
+    "attempt": "Försök",
+    "attemptValue": "nr {n}, fortsättning på en avbruten körning",
+    "reused": "Objekt som återanvänts från föregående försök",
+    "kept": "Objekt som sparats till nästa körning",
+    "logTitle": "Logg ({n} rader)",
+    "download": "Ladda ned logg",
+    "noLog": "Den här körningen har ingen logg.",
+    "viewRuns": "Visa körningar",
+    "status": {
+      "pending": "I kö",
+      "running": "Körs",
+      "completed": "Klar",
+      "failed": "Misslyckades",
+      "cancelled": "Stoppad"
+    },
+    "trigger": {
+      "manual": "Omindexering",
+      "schedule": "Schema",
+      "created": "Anslutning skapad",
+      "edited": "Anslutning ändrad",
+      "sign_in": "Inloggning",
+      "unknown": "—"
+    }
+  },
   "slackChannels": {
     "button": "Kanaler",
     "title": "Slack-kanaler för den här agenten",
@@ -8894,5 +9289,356 @@
     "newUserRoleMember": "Medlem",
     "newUserRoleMemberHelp": "Kan också använda arbetsytan: rapporter, agenter och dashboards.",
     "newPeopleAs": "nya personer går med som {role}"
+  },
+  "dashboardFolders": {
+    "folders": "Mappar",
+    "dashboardsHeading": "Dashboards",
+    "newFolder": "Ny mapp",
+    "newSubfolder": "Ny mapp här",
+    "openFolder": "Öppna mappen {name}",
+    "menuFor": "Åtgärder för {name}",
+    "breadcrumbs": "Mappsökväg",
+    "loading": "Laddar…",
+    "emptyFolderTitle": "Mappen är tom",
+    "emptyFolder": "Flytta hit dashboards med mappknappen på ett kort, eller dra dem till mappen.",
+    "searchingEverywhere": "Söker i alla mappar.",
+    "count": {
+      "folders": "{n} mapp | {n} mappar",
+      "dashboards": "{n} dashboard | {n} dashboards"
+    },
+    "roles": {
+      "view": "Kan visa",
+      "edit": "Kan redigera",
+      "manage": "Kan hantera"
+    },
+    "actions": {
+      "open": "Öppna",
+      "openPage": "Öppna mappens sida",
+      "rename": "Detaljer",
+      "share": "Dela",
+      "whoHasAccess": "Vem har åtkomst",
+      "move": "Flytta",
+      "delete": "Ta bort",
+      "moveDashboard": "Flytta till mapp"
+    },
+    "form": {
+      "createTitle": "Ny mapp",
+      "editTitle": "Mappdetaljer",
+      "inside": "I {name}",
+      "name": "Namn",
+      "namePlaceholder": "t.ex. Ekonomi",
+      "description": "Beskrivning",
+      "optional": "Valfritt",
+      "descriptionHelp": "Visas på mappens sida för alla som kan öppna den.",
+      "create": "Skapa",
+      "save": "Spara",
+      "cancel": "Avbryt",
+      "created": "Mappen {name} skapades",
+      "saved": "Mappen sparades"
+    },
+    "move": {
+      "title": "Flytta",
+      "search": "Sök mappar",
+      "noFolder": "Ingen mapp (tillbaka till ägarens dashboards)",
+      "topLevel": "Översta nivån i Mina dashboards",
+      "moveHere": "Flytta hit",
+      "noTargets": "Det finns inga mappar du kan lägga till i ännu. Skapa en först.",
+      "noMatch": "Ingen mapp matchar.",
+      "moved": "Flyttad till {folder}",
+      "movedOut": "Togs ut ur mappen",
+      "movedTop": "Flyttad till översta nivån",
+      "failed": "Det gick inte att flytta"
+    },
+    "audience": {
+      "title": "Ge fler personer åtkomst?",
+      "body": "{n} person som kan öppna {folder} får åtkomst till denna dashboard. | {n} personer som kan öppna {folder} får åtkomst till denna dashboard.",
+      "bodyFolder": "{n} person som kan öppna {folder} får åtkomst till allt i denna mapp. | {n} personer som kan öppna {folder} får åtkomst till allt i denna mapp.",
+      "groups": "Inklusive grupperna: {groups}",
+      "creatorData": "Denna dashboard körs med skaparens inloggningsuppgifter: de ser datan som skaparen ser den.",
+      "confirm": "Flytta och ge åtkomst",
+      "creatorShare": "Ändringen låter {n} person till se en dashboard i mappen som körs med skaparens inloggningsuppgifter: hen ser datan som skaparen. Spara igen för att bekräfta. | Ändringen låter {n} personer till se en dashboard i mappen som körs med skaparens inloggningsuppgifter: de ser datan som skaparen. Spara igen för att bekräfta.",
+      "confirmSave": "Spara ändå"
+    },
+    "delete": {
+      "title": "Ta bort mapp",
+      "body": "Mappen och alla mappar i den tas bort. Deras dashboards tas inte bort: de går tillbaka till sina ägare.",
+      "confirm": "Ta bort mapp",
+      "done": "Mappen togs bort. {n} dashboard gick tillbaka till sin ägare. | Mappen togs bort. {n} dashboards gick tillbaka till sina ägare.",
+      "failed": "Det gick inte att ta bort mappen"
+    },
+    "share": {
+      "desc": "Alla du lägger till kan öppna de publicerade dashboards i denna mapp och i mapparna i den.",
+      "unknown": "Okänd",
+      "inherited": "Från mapparna ovanför",
+      "via": "via {folder}",
+      "viaHidden": "via en mapp ovanför",
+      "limited": "Begränsad åtkomst",
+      "limitedHint": "De som har åtkomst till mappen ovanför får inte åtkomst här, bara personerna i listan.",
+      "people": "{n} person kan öppna denna mapp | {n} personer kan öppna denna mapp",
+      "transfer": "Överför ägarskap",
+      "transferHint": "Den nya ägaren hanterar mappen. Dashboards i den behåller sina ägare. Du fortsätter att hantera den.",
+      "transferTo": "Ny ägare",
+      "transferConfirm": "Överför",
+      "transferred": "{name} äger nu mappen",
+      "accessFromAbove": "Åtkomst från mappen ovanför",
+      "inheritsTitle": "Ärver åtkomst",
+      "inheritsHint": "De som har åtkomst till mappen ovanför kan också öppna den här.",
+      "generalRestrictedDesc": "Bara personerna i listan kan öppna den",
+      "generalOrgDesc": "Alla i organisationen kan visa den",
+      "generalFromAbove": "Alla i organisationen kan visa den, via mappen {folder}.",
+      "generalFromAboveHidden": "Alla i organisationen kan visa den, via en mapp ovanför."
+    },
+    "page": {
+      "openInDashboards": "Öppna i Dashboards",
+      "noAccessTitle": "Du har inte åtkomst till den här mappen",
+      "noAccessBody": "Be någon som hanterar den att dela den med dig.",
+      "requestNote": "Lägg till en kommentar (valfritt)",
+      "requestAccess": "Begär åtkomst",
+      "requested": "Begäran skickad. Du får en avisering när någon delar den med dig.",
+      "loadFailed": "Det gick inte att läsa in mappen.",
+      "empty": "Inga publicerade dashboards här ännu.",
+      "more": "Visa fler"
+    },
+    "apps": {
+      "heading": "Delade mappar"
+    },
+    "inFolder": "I mappen {folder}",
+    "roleHint": {
+      "view": "Öppna de publicerade dashboards i den",
+      "edit": "Även redigera dess dashboards och lägga till",
+      "manage": "Även dela, byta namn, flytta och ta bort den"
+    }
+  },
+  "sharedTriggers": {
+    "sharingSection": "Vem mer får den",
+    "sharingHint": "Personer du delar den med kan aktivera den för sig själva. Varje händelse körs då även för dem, som dem, med deras egna agenter. De ser aldrig URL:en eller hemligheten.",
+    "saveSharing": "Spara delning",
+    "turnedOnCount": "Aktiverad av {n}",
+    "sharingSaved": "Delningen sparades",
+    "sharingFailed": "Det gick inte att spara delningen",
+    "sharedBadge": "Delad",
+    "sharedBy": "Delad av {name}",
+    "ownerPaused": "Pausad av ägaren",
+    "yourRuns": "Dina körningar: {n}",
+    "turnOff": "Inaktivera för mig",
+    "viewSubtitle": "Delad av {name}. Den körs för dig, som dig, när ägarens utlösare tar emot en händelse.",
+    "yourModel": "Din standardmodell",
+    "howItRuns": "Varje händelse som ägarens utlösare tar emot startar en egen session för dig, med de agenter här som du kan använda. Ägaren avgör vilka händelser som räknas.",
+    "yourRunsTitle": "Dina körningar",
+    "revisedFilter": "filter"
+  },
+  "transfers": {
+    "ownerSection": "Ägare",
+    "ownerHint": "Lämna över den här utlösaren till någon annan. Den behåller sin URL och körs som den personen när hen accepterar.",
+    "ownerHintTask": "Lämna över den här delade uppgiften till en annan administratör. Den byter ägare när hen accepterar.",
+    "transfer": "Överför ägarskap",
+    "waitingFor": "Väntar på att {person} ska acceptera",
+    "withdraw": "Dra tillbaka",
+    "dialogTitle": "Överför ägarskap",
+    "dialogHelp": "Personen får en förfrågan att acceptera. Tills dess ändras ingenting. Därefter körs den som personen, med hens åtkomst. Det hen inte kan använda tas bort, och tidigare körningar stannar hos dig.",
+    "pickPerson": "Välj en person",
+    "sharedNeedsAdmin": "Den är delad, så den nya ägaren måste vara administratör.",
+    "rotate": "Utfärda en ny hemlighet vid accept (den nuvarande slutar fungera)",
+    "send": "Skicka förfrågan",
+    "sent": "Förfrågan skickad till {person}",
+    "failed": "Det gick inte att slutföra överföringen",
+    "incoming": "{actor} ber dig ta över {name}",
+    "incomingHint": "När du accepterar körs den som dig, med din åtkomst och din kvot.",
+    "accepted": "{name} är din nu",
+    "accept": "Acceptera",
+    "decline": "Avböj",
+    "newSecret": "Ny hemlighet",
+    "droppedAgents": "Tog bort agenter du inte kan använda: {names}",
+    "droppedFolders": "Tog bort {n} mapp(ar) du inte kan se",
+    "droppedProject": "Flyttad ut ur projektet {name}, som du inte kan se",
+    "droppedModel": "Dess modell är inte tillgänglig för dig, så den använder nu din standardmodell"
+  },
+  "broadcasts": {
+    "channels": {
+      "in_app": "I appen",
+      "email": "E-post",
+      "slack": "Slack"
+    },
+    "checks": {
+      "file": "Bilagan misslyckades",
+      "reachable": "Går inte att nå den här personen",
+      "content": "Meddelandet är tomt"
+    },
+    "status": {
+      "draft": "Utkast",
+      "active": "Aktivt",
+      "paused": "Pausat"
+    },
+    "runStatus": {
+      "sampled": "Exempel klara",
+      "waiting_approval": "Väntar på godkännande",
+      "approved": "Godkänt",
+      "writing": "Skriver",
+      "sending": "Skickar",
+      "sent": "Skickat",
+      "partially_sent": "Delvis skickat",
+      "expired": "Utgånget",
+      "failed": "Misslyckades",
+      "cancelled": "Avbrutet"
+    },
+    "roles": {
+      "owner": "Ägare",
+      "manage": "Förvaltare",
+      "edit": "Kan redigera",
+      "view": "Kan visa"
+    },
+    "preview": {
+      "app": "App",
+      "to": "Till",
+      "rows": "inga rader | {n} rad | {n} rader"
+    },
+    "panel": {
+      "tab": "Utskick",
+      "empty": "Inget utskick i den här rapporten ännu. Be agenten skicka var och en deras siffror.",
+      "owner": "av {name}",
+      "inputs": "Indata",
+      "recipients": "Mottagare",
+      "audience": "Målgrupp",
+      "shared": "Samma för alla",
+      "detailFile": "Fil per person",
+      "detailInline": "Tabell per person",
+      "channels": "Kanaler",
+      "runAsRecipient": "Data hämtas som varje mottagare (säkerhet på radnivå)",
+      "data": "Data",
+      "message": "Meddelande",
+      "subject": "Ämne",
+      "aiPrompt": "Instruktioner till AI:n",
+      "template": "Mall",
+      "templateHint": "Använd {'{{'}column{'}}'} för ett värde och {'{{'}ai{'}}'} för den AI-skrivna delen.",
+      "remake": "Skapa nya exempel",
+      "saveRemake": "Spara och skapa nya exempel",
+      "run": "Senaste körning",
+      "stale": "Datan är över 6 timmar gammal",
+      "toSend": "Ingen att skicka till | {n} att skicka | {n} att skicka",
+      "sendsAt": "Skickas {at}",
+      "expires": "Går ut {at}",
+      "firstApproval": "Godkänt en gång. En andra godkännare behövs.",
+      "edit": "Redigera",
+      "regenerate": "Skriv om",
+      "test": "Skicka ett test till mig",
+      "testSent": "Test skickat till dig.",
+      "saveEdit": "Spara",
+      "later": "Skicka senare",
+      "approveLater": "Godkänn för senare",
+      "discard": "Ångra",
+      "cancelScheduled": "Avbryt schemalagt utskick",
+      "newRun": "Skapa nya exempel",
+      "needsSecond": "Godkänt. Utskick till så många kräver en andra godkännare; de har aviserats.",
+      "schedule": "Schema",
+      "noSchedule": "Inte schemalagt",
+      "weeklyMonday": "Måndagar 08:00",
+      "monthly": "Den 1:a varje månad 08:00",
+      "daily": "Varje dag 08:00",
+      "custom": "Anpassat (cron)",
+      "modeSaved": "Kör de sparade frågorna igen",
+      "modeAgent": "Be agenten göra om analysen",
+      "saveSchedule": "Spara",
+      "scheduleHint": "Varje schemalagd körning skriver utkasten och väntar på att någon godkänner dem. Tider i UTC.",
+      "scheduleSaved": "Schemat sparades.",
+      "collaborators": "Medarbetare",
+      "makeOwner": "Gör till ägare",
+      "addPerson": "Lägg till en person…",
+      "add": "Lägg till",
+      "confirmTransfer": "Göra {name} till ägare? Du är kvar som redaktör och utskicket måste godkännas igen.",
+      "confirmDelete": "Ta bort det här utskicket? Skickade meddelanden finns kvar hos mottagarna.",
+      "pause": "Pausa",
+      "resume": "Återuppta",
+      "delete": "Ta bort",
+      "model": "Modell",
+      "modelDefaultHint": "Använder organisationens modell för massutskick",
+      "modelDefaultNamed": "Standard ({name})",
+      "summaryTo": "Till ingen än | Till 1 person | Till {n} personer",
+      "editSetup": "Redigera inställningar",
+      "viewSetup": "Inställningar",
+      "hideSetup": "Klar",
+      "who": "Vem",
+      "whereWhen": "Var och när",
+      "sharing": "Delning",
+      "writtenBy": "Skrivet av {model}",
+      "fromTemplate": "Från mallen",
+      "dataAt": "Data från {time}"
+    },
+    "chip": {
+      "from": "från {name}",
+      "remove": "Ta bort utskicket",
+      "view": "Visa meddelandet",
+      "viewWithFiles": "Visa meddelandet | Visa meddelandet och dess fil | Visa meddelandet och dess {n} filer",
+      "askedBefore": "Du har frågat om det här meddelandet tidigare.",
+      "openConversation": "Öppna den konversationen"
+    },
+    "open": {
+      "notFound": "Det här meddelandet är inte tillgängligt för dig.",
+      "testNotice": "Testutskick. Det här är vad {name} skulle få.",
+      "openBroadcast": "Öppna utskicket"
+    },
+    "list": {
+      "disabled": "Utskick är avstängda för den här organisationen.",
+      "empty": "Inga utskick ännu. Be agenten i en rapport skicka var och en deras egna siffror.",
+      "needsApproval": "Behöver godkännas"
+    },
+    "attachment": {
+      "label": "Utskick",
+      "files": "inga filer | 1 fil | {n} filer",
+      "open": "Öppna meddelandet"
+    },
+    "failed": {
+      "sample": "Det gick inte att skriva det här exemplet: {reason}",
+      "hint": "Försök igen eller välj en annan modell ovan.",
+      "retry": "Försök igen",
+      "changeModel": "Byt modell",
+      "blocked": "Inga exempel misslyckades | 1 exempel kunde inte skrivas. Försök igen innan du godkänner. | {n} exempel kunde inte skrivas. Försök igen innan du godkänner.",
+      "notWritten": "Inte skrivet än",
+      "empty": "Meddelandet är tomt"
+    },
+    "review": {
+      "search": "Sök personer…",
+      "filters": {
+        "all": "Alla",
+        "ready": "Klara",
+        "failed": "Misslyckade",
+        "pending": "Inte skrivna",
+        "edited": "Redigerade",
+        "sent": "Skickade",
+        "not_sent": "Inte skickade",
+        "left_out": "Utelämnade"
+      },
+      "writeAll": "Inget att skriva | Skriv den sista förhandsvisningen | Skriv alla {n} förhandsvisningar",
+      "writingAll": "Skriver… | Skriver 1 förhandsvisning… | Skriver {n} förhandsvisningar…",
+      "noMatches": "Ingen matchar",
+      "select": "Välj någon för att se deras meddelande",
+      "sample": "Exempel",
+      "notSent": "Inte skickat: {reason}",
+      "writing": "Skriver…",
+      "writtenAtSend": "Det här meddelandet skrivs när utskicket skickas.",
+      "writeNow": "Skriv nu",
+      "messages": "Meddelanden",
+      "choose": "Välj en person",
+      "prev": "Föregående person",
+      "next": "Nästa person",
+      "position": "{n} av {total}",
+      "leaveOut": "Utelämna",
+      "leaveOutHint": "Ta bort den här personen från det här utskicket",
+      "putBack": "Lägg tillbaka",
+      "leftOutNote": "{reason}. Den här personen får inte meddelandet."
+    },
+    "blocked": {
+      "title": "Det finns ingen att skicka till.",
+      "no_rows": "Datan har inga rader.",
+      "empty_audience": "Målgruppen är tom.",
+      "unreachable": "Ingen kan nås."
+    },
+    "warnings": {
+      "title": "Annorlunda än förra utskicket",
+      "recipients_changed": "Mottagarna ändrades från {before} till {now}",
+      "columns_changed": "Kolumner som saknas sedan förra utskicket: {columns}",
+      "not_sent_jump": "Andelen som inte nås ökade från {before} % till {now} %",
+      "shared_empty": "Den delade datan ”{title}” är tom",
+      "detail_unmatched": "Detaljerna ”{title}” matchade ingen"
+    }
   }
 }

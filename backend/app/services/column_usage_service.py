@@ -96,12 +96,16 @@ class ColumnUsageService:
         data_source_ids: Sequence[str],
         queries: Iterable,
         lineage: Optional[Dict[str, Iterable[str]]] = None,
+        *,
+        every_table: bool = False,
     ) -> Dict[str, TableColumnUsage]:
         """Columns a step used, keyed by DataSourceTable id, validated against
         the catalog. ``queries`` are the step's executed queries (SQL text or
         JSON envelopes); ``lineage`` is {table id: columns} from the step's
         data model (regex over output-column sources, kept as a fallback for
-        sources whose queries cannot be parsed)."""
+        sources whose queries cannot be parsed). ``every_table`` also returns
+        a table the queries read with no column resolved (``COUNT(*)``):
+        a dashboard depends on it all the same."""
         ds_ids = [str(d) for d in dict.fromkeys(data_source_ids or []) if d and not str(d).startswith("builtin:")]
         queries = [q for q in (queries or []) if isinstance(q, (str, dict)) and q]
         lineage = {str(k): set(v or []) for k, v in (lineage or {}).items() if k}
@@ -123,21 +127,23 @@ class ColumnUsageService:
 
         # 2. Which tables the queries touch.
         wanted: Set[str] = set(lineage)
+        queried: Set[str] = set()  # read by an executed query, not lineage only
         for q in queries:
             env = parse_json_envelope(q)
             if env is not None:
                 if isinstance(env.get("sql"), str):
                     refs = sql_table_references(env["sql"], None)
-                    wanted.update(t.key for t in (_match_table(p, stubs) for p in refs) if t)
+                    queried.update(t.key for t in (_match_table(p, stubs) for p in refs) if t)
                 elif isinstance(env.get("index"), str):
-                    wanted.update(t.key for t in _index_tables(env["index"], stubs))
+                    queried.update(t.key for t in _index_tables(env["index"], stubs))
                 continue
             for d in ([_query_dialect(q)] if _query_dialect(q) else dialects):
                 refs = sql_table_references(str(q), d)
                 hits = [t for t in (_match_table(p, stubs) for p in refs) if t]
                 if hits:
-                    wanted.update(t.key for t in hits)
+                    queried.update(t.key for t in hits)
                     break
+        wanted |= queried
         if not wanted:
             return {}
 
@@ -170,9 +176,15 @@ class ColumnUsageService:
             valid = {t.column(c) for c in cols} - {None}
             if valid:
                 found.setdefault(key, set()).update(valid)
+        if every_table:
+            # A table a query read with no column resolved (COUNT(*)) is a
+            # dependency all the same; one only the lineage regex named,
+            # with no column validated, is not.
+            for key in queried:
+                found.setdefault(key, set())
         return {
             key: TableColumnUsage(ds_of.get(key, ""), key, by_key[key].name, cols)
-            for key, cols in found.items() if key in by_key and cols
+            for key, cols in found.items() if key in by_key and (cols or every_table)
         }
 
     # -------------------------------------------------------------- write

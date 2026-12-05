@@ -999,6 +999,8 @@ EXAMPLES (sources are published by default → most asks proceed with a stated a
         parts.extend(PromptBuilderV3._reuse_blocks(planner_input))
         if getattr(planner_input, "scheduled_tasks_context", None):
             parts.append(f"  {planner_input.scheduled_tasks_context}")
+        if getattr(planner_input, "broadcasts_context", None):
+            parts.append(f"  {planner_input.broadcasts_context}")
         # <app_activity> is the editor's own use of the app (never a viewer's),
         # for fixing it: not part of an app conversation.
         if getattr(planner_input, "app_activity_context", None) and not PromptBuilder._is_app_surface(planner_input):
@@ -1301,6 +1303,8 @@ EXAMPLES (sources are published by default → most asks proceed with a stated a
         parts.extend(PromptBuilderV3._reuse_blocks(planner_input))
         if getattr(planner_input, "scheduled_tasks_context", None):
             parts.append(f"  {planner_input.scheduled_tasks_context}")
+        if getattr(planner_input, "broadcasts_context", None):
+            parts.append(f"  {planner_input.broadcasts_context}")
         # <app_activity> is the editor's own use of the app (never a viewer's),
         # for fixing it: not part of an app conversation.
         if getattr(planner_input, "app_activity_context", None) and not PromptBuilder._is_app_surface(planner_input):

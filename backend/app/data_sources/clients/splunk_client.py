@@ -312,7 +312,7 @@ class SplunkClient(DataSourceClient):
         except IndexingCancelled:
             raise
         except Exception as e:
-            self.mark_discovery_incomplete("splunk catalog")
+            self.mark_discovery_incomplete("splunk catalog", e)
             logger.warning(f"Splunk index enumeration failed: {e}")
         self._indexes_cache = names
         return names
@@ -363,7 +363,7 @@ class SplunkClient(DataSourceClient):
                 except IndexingCancelled:
                     raise
                 except Exception as e:
-                    self.mark_discovery_incomplete("splunk catalog")
+                    self.mark_discovery_incomplete("splunk catalog", e)
                     logger.warning(f"Splunk scoped tstats catalog failed for {chunk}: {e}")
             if rows:
                 return rows
@@ -376,7 +376,7 @@ class SplunkClient(DataSourceClient):
         except IndexingCancelled:
             raise
         except Exception as e:
-            self.mark_discovery_incomplete("splunk catalog")
+            self.mark_discovery_incomplete("splunk catalog", e)
             logger.warning(f"Splunk metadata catalog failed: {e}")
             return []
 
@@ -394,7 +394,7 @@ class SplunkClient(DataSourceClient):
             except IndexingCancelled:
                 raise
             except Exception as e:
-                self.mark_discovery_incomplete("splunk catalog")
+                self.mark_discovery_incomplete("splunk catalog", e)
                 logger.warning(f"Splunk index resolution failed for {sourcetype}: {e}")
                 continue
             for r in rows:
@@ -642,7 +642,7 @@ class SplunkClient(DataSourceClient):
             except IndexingCancelled:
                 raise
             except Exception as e:
-                self.mark_discovery_incomplete("splunk catalog")
+                self.mark_discovery_incomplete("splunk catalog", e)
                 logger.warning(f"Splunk dashboard catalog skipped {app}/{entry.get('name')}: {e}")
         return tables
 
@@ -694,14 +694,14 @@ class SplunkClient(DataSourceClient):
         except IndexingCancelled:
             raise
         except Exception as e:
-            self.mark_discovery_incomplete("splunk catalog")
+            self.mark_discovery_incomplete("splunk catalog", e)
             logger.warning(f"Splunk dashboard catalog failed: {e}")
         try:
             tables.extend(self._saved_search_tables())
         except IndexingCancelled:
             raise
         except Exception as e:
-            self.mark_discovery_incomplete("splunk catalog")
+            self.mark_discovery_incomplete("splunk catalog", e)
             logger.warning(f"Splunk saved-search catalog failed: {e}")
         return tables
 
