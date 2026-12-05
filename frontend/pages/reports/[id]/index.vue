@@ -3568,7 +3568,7 @@ function onBroadcastOpen(e: any) { const id = e?.detail?.id; if (id) openBroadca
 onMounted(() => {
 	window.addEventListener('broadcast:open', onBroadcastOpen)
 	const q = useRoute().query.broadcast
-	if (typeof q === 'string' && q) setTimeout(() => openBroadcastPanelView(q), 300)
+	if (typeof q === 'string' && q) openBroadcastPanelView(q)
 })
 onUnmounted(() => window.removeEventListener('broadcast:open', onBroadcastOpen))
 
@@ -7409,7 +7409,13 @@ onMounted(async () => {
 	// Auto-open right pane based on report metadata (available immediately from loadReport)
 	// Skip auto-open in Excel mode — the taskpane is too narrow for split screen
 	if (!isExcel.value) {
-		if (hasArtifacts.value || (report.value as any)?.artifact_count > 0) {
+		// Opened on a broadcast (?broadcast=): keep that panel in front.
+		if (panelBroadcastId.value) {
+			isSplitScreen.value = true
+			rightPanelView.value = 'broadcast'
+			leftPanelWidth.value = Math.round(window.innerWidth * 0.45)
+			collapseSidebar()
+		} else if (hasArtifacts.value || (report.value as any)?.artifact_count > 0) {
 			isSplitScreen.value = true
 			rightPanelView.value = 'artifact'
 			leftPanelWidth.value = Math.round(window.innerWidth * 0.37)

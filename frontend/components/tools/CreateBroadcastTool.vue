@@ -280,6 +280,15 @@ async function loadFromOutput() {
     samples: (o.samples || []).map((s: any) => ({ ...s, attachments: s.attachments || [] })),
     not_sent: [],
   }
+  // The broadcast's latest run is this card's run: use its fuller samples
+  // (address, attachments) and the list of who was not sent.
+  if (data?.run?.id && data.run.id === o.run_id) {
+    loaded.value.samples = (data.samples || []).map((s: any) => ({
+      delivery_id: s.id, recipient: s.display_name || s.recipient_key, email: s.email, subject: s.subject,
+      body: s.body, status: s.status, checks: s.checks || [], attachments: s.attachments || [],
+    }))
+    loaded.value.not_sent = (data.not_sent || []).map((n: any) => ({ recipient: n.display_name || n.recipient_key, status: n.status, reason: n.skip_reason }))
+  }
 }
 
 // Follow the run after approval.

@@ -1,0 +1,400 @@
+"""Broadcasts (docs/design/broadcasts-plan.md): one message to many people,
+each optionally with their own numbers.
+
+Covers the contract through the HTTP routes:
+- the org switch and the three permissions (create / send / manage), both roles;
+- a personal broadcast: each row maps to its member, gets its own numbers,
+  the code checks run, unreachable rows are reported, nobody gets anyone
+  else's message;
+- a same-message broadcast to a group;
+- approval: version bumps clear it, a creator can't send, a second approver
+  is required above the threshold;
+- collaborators: view vs edit, transfer only to an editor;
+- the receiver: reads their own message, can't read another's, and can open
+  a conversation about it (the report carries the delivery).
+
+Messages here are template-only, so no LLM is involved. Sending runs as a
+background task in production (``launch``); test requests cancel the tasks
+they spawn, so ``launch`` is replaced by a recorder at that boundary and the
+run is executed explicitly — the code that runs is the production
+``execute``.
+"""
+import asyncio
+import uuid
+
+import pytest
+
+from app.dependencies import async_session_maker
+from app.models.query import Query
+from app.models.step import Step
+from app.models.widget import Widget
+
+
+def _h(token, org_id):
+    return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+
+
+async def _seed_step(report_id: str, user_id: str, org_id: str, rows: list, title: str = "Recipients") -> str:
+    """A finished create_data step with ``rows``. Steps come from the agent's
+    tools and have no public create API, so the row is written directly (as in
+    tests/e2e/test_report_refresh_on_view.py)."""
+    suffix = uuid.uuid4().hex[:8]
+    async with async_session_maker() as db:
+        widget = Widget(title=f"W {suffix}", slug=f"w-{suffix}", report_id=report_id)
+        db.add(widget)
+        await db.flush()
+        query = Query(title=title, report_id=report_id, widget_id=widget.id, organization_id=org_id, user_id=user_id)
+        db.add(query)
+        await db.flush()
+        cols = [{"field": k, "headerName": k} for k in rows[0].keys()]
+        step = Step(title=title, slug=f"s-{suffix}", status="success", widget_id=widget.id, query_id=query.id,
+                    code="def generate_df(ds_clients, excel_files):\n    raise RuntimeError('not rerun')\n",
+                    data={"rows": rows, "columns": cols})
+        db.add(step)
+        await db.flush()
+        query.default_step_id = step.id
+        await db.commit()
+        return str(step.id)
+
+
+@pytest.fixture
+def launched(monkeypatch):
+    """Record runs the service would send in the background; run them on demand."""
+    from app.services.broadcast_service import broadcast_service
+    started = []
+    monkeypatch.setattr(broadcast_service, "launch", lambda run_id: started.append(str(run_id)))
+
+    def _drain():
+        while started:
+            asyncio.run(broadcast_service.execute(started.pop(0)))
+    _drain.started = started
+    return _drain
+
+
+@pytest.fixture
+def cast(bootstrap_admin, invite_user_to_org, update_organization_settings, create_report, test_client):
+    """Admin (owner of the report), two reps and a member with no broadcast rights."""
+    def _cast(settings=None):
+        admin = bootstrap_admin("bcast")
+        org = admin["org_id"]
+        cfg = {"enable_broadcasts": True, "broadcast_second_approver_above": 0}
+        cfg.update(settings or {})
+        update_organization_settings(cfg, user_token=admin["token"], org_id=org)
+        rep1 = invite_user_to_org(org_id=org, admin_token=admin["token"])
+        rep2 = invite_user_to_org(org_id=org, admin_token=admin["token"])
+        plain = invite_user_to_org(org_id=org, admin_token=admin["token"])
+        report = create_report(title="Quota", user_token=admin["token"], org_id=org, data_sources=[])
+        return {"admin": admin, "org": org, "rep1": rep1, "rep2": rep2, "plain": plain, "report": report}
+    return _cast
+
+
+def _quota_rows(c, quotas=(120_000, 80_000)):
+    return [
+        {"email": c["rep1"]["email"], "rep_name": "Dana Levi", "quota": quotas[0], "closed_won": int(quotas[0] * 0.9)},
+        {"email": c["rep2"]["email"], "rep_name": "Omar Haddad", "quota": quotas[1], "closed_won": int(quotas[1] * 1.1)},
+        {"email": f"outsider_{uuid.uuid4().hex[:6]}@elsewhere.test", "rep_name": "Out Sider", "quota": 1, "closed_won": 1},
+    ]
+
+
+def _create(test_client, c, token, **kw):
+    body = {
+        "report_id": c["report"]["id"], "title": "Quota update", "channels": ["in_app"],
+        "message": {"subject": "Your quota, {{first_name}}",
+                    "template": "Hi {{first_name}}, you closed {{closed_won}} of {{quota}}."},
+        "sample": True,
+    }
+    body.update(kw)
+    return test_client.post("/api/broadcasts", json=body, headers=_h(token, c["org"]))
+
+
+def _inbox(test_client, user, org):
+    r = test_client.get("/api/notifications", headers=_h(user["token"], org))
+    assert r.status_code == 200, r.text
+    body = r.json()
+    items = body.get("items", body) if isinstance(body, dict) else body
+    return [n for n in items if n.get("source") == "broadcast"]
+
+
+def _personal(test_client, c, quotas=(120_000, 80_000)):
+    step_id = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], _quota_rows(c, quotas)))
+    r = _create(test_client, c, c["admin"]["token"], recipients_step_id=step_id, key_column="email")
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+# ── the org switch and permissions ───────────────────────────────────────
+
+@pytest.mark.e2e
+def test_broadcasts_are_refused_while_the_org_switch_is_off(cast, test_client):
+    c = cast({"enable_broadcasts": False})
+    step_id = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], _quota_rows(c)))
+    r = _create(test_client, c, c["admin"]["token"], recipients_step_id=step_id, key_column="email")
+    assert r.status_code == 403
+    assert r.json()["error_code"] == "broadcast.disabled"
+    perms = test_client.get("/api/broadcasts/permissions", headers=_h(c["admin"]["token"], c["org"])).json()
+    assert perms["enabled"] is False
+
+
+@pytest.mark.e2e
+def test_a_member_without_broadcast_permissions_cannot_create_or_read_one(cast, test_client, create_report):
+    c = cast()
+    created = _personal(test_client, c)
+    bid = created["broadcast"]["id"]
+    plain = c["plain"]
+    perms = test_client.get("/api/broadcasts/permissions", headers=_h(plain["token"], c["org"])).json()
+    assert perms["enabled"] is True and perms["can_create"] is False and perms["can_send"] is False
+    # Their own report, still no create permission.
+    own = create_report(title="Mine", user_token=plain["token"], org_id=c["org"], data_sources=[])
+    step_id = asyncio.run(_seed_step(own["id"], plain["user_id"], c["org"], _quota_rows(c)))
+    r = test_client.post("/api/broadcasts", json={
+        "report_id": own["id"], "title": "x", "recipients_step_id": step_id, "key_column": "email",
+        "channels": ["in_app"], "message": {"template": "hi"}}, headers=_h(plain["token"], c["org"]))
+    assert r.status_code == 403
+    # Someone else's broadcast is not visible, listed or approvable.
+    assert test_client.get(f"/api/broadcasts/{bid}", headers=_h(plain["token"], c["org"])).status_code in (403, 404)
+    listed = test_client.get("/api/broadcasts", headers=_h(plain["token"], c["org"])).json()["items"]
+    assert bid not in {b["id"] for b in listed}
+    run_id = created["run"]["id"]
+    assert test_client.post(f"/api/broadcasts/runs/{run_id}/approve", json={},
+                            headers=_h(plain["token"], c["org"])).status_code in (403, 404)
+
+
+@pytest.mark.e2e
+def test_creating_a_broadcast_needs_the_report(cast, test_client, enterprise_license, create_role, assign_role):
+    """create_broadcasts alone does not let a member bind someone else's report."""
+    c = cast()
+    role = create_role(name=f"Creator {uuid.uuid4().hex[:5]}", permissions=["create_broadcasts"],
+                       user_token=c["admin"]["token"], org_id=c["org"])
+    assert role.status_code == 200, role.text
+    assign_role(role_id=role.json()["id"], principal_type="user", principal_id=c["plain"]["user_id"],
+                user_token=c["admin"]["token"], org_id=c["org"])
+    step_id = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], _quota_rows(c)))
+    r = _create(test_client, c, c["plain"]["token"], recipients_step_id=step_id, key_column="email")
+    assert r.status_code in (403, 404)
+
+
+# ── a personal broadcast end to end ──────────────────────────────────────
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("quotas", [(120_000, 80_000), (5_500, 940_000)])
+def test_each_recipient_gets_only_their_own_numbers(cast, test_client, launched, quotas):
+    c = cast()
+    created = _personal(test_client, c, quotas)
+    run = created["run"]
+    assert run["status"] == "sampled"
+    assert run["to_send"] == 2 and run["unreachable"] == 1
+    assert {n["status"] for n in created["not_sent"]} == {"unreachable"}
+
+    by_email = {s["email"]: s for s in created["samples"]}
+    for rep, quota in ((c["rep1"], quotas[0]), (c["rep2"], quotas[1])):
+        s = by_email[rep["email"]]
+        assert str(quota) in s["body"].replace(",", "")
+        assert all(ch["ok"] for ch in s["checks"]), s["checks"]
+    # Names come from the rep_name column, not the email.
+    assert by_email[c["rep1"]["email"]]["subject"].endswith("Dana")
+
+    r = test_client.post(f"/api/broadcasts/runs/{run['id']}/approve", json={}, headers=_h(c["admin"]["token"], c["org"]))
+    assert r.status_code == 200, r.text
+    assert launched.started, "approval did not start the send"
+    launched()
+
+    final = test_client.get(f"/api/broadcasts/runs/{run['id']}", headers=_h(c["admin"]["token"], c["org"])).json()["run"]
+    assert final["status"] == "sent" and final["sent"] == 2 and final["failed"] == 0
+
+    deliveries = {}
+    for rep, quota, other in ((c["rep1"], quotas[0], quotas[1]), (c["rep2"], quotas[1], quotas[0])):
+        notes = _inbox(test_client, rep, c["org"])
+        assert len(notes) == 1, notes
+        link = notes[0]["link"]
+        assert link.startswith("/broadcasts/deliveries/") and link.endswith("/open")
+        did = link.split("/")[3]
+        d = test_client.get(f"/api/broadcasts/deliveries/{did}", headers=_h(rep["token"], c["org"]))
+        assert d.status_code == 200
+        body = d.json()
+        assert body["is_recipient"] is True and body["status"] == "sent"
+        assert str(quota) in body["body"].replace(",", "")
+        assert str(other) not in body["body"].replace(",", "")
+        deliveries[rep["email"]] = did
+    # Nobody can open someone else's message, and members with no message get nothing.
+    r = test_client.get(f"/api/broadcasts/deliveries/{deliveries[c['rep1']['email']]}", headers=_h(c["rep2"]["token"], c["org"]))
+    assert r.status_code in (403, 404)
+    assert _inbox(test_client, c["plain"], c["org"]) == []
+
+
+@pytest.mark.e2e
+def test_a_send_false_row_is_skipped_with_its_reason(cast, test_client):
+    c = cast()
+    rows = _quota_rows(c)
+    for r in rows:
+        r["send"] = r["email"] != c["rep2"]["email"]
+        r["reason"] = "on leave" if not r["send"] else ""
+    step_id = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], rows))
+    body = _create(test_client, c, c["admin"]["token"], recipients_step_id=step_id, key_column="email").json()
+    assert body["run"]["to_send"] == 1 and body["run"]["skipped"] == 1
+    skipped = [n for n in body["not_sent"] if n["status"] == "skipped"]
+    assert skipped and skipped[0]["skip_reason"] == "on leave"
+
+
+@pytest.mark.e2e
+def test_a_duplicate_key_is_refused(cast, test_client):
+    c = cast()
+    rows = _quota_rows(c)
+    rows.append(dict(rows[0]))
+    step_id = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], rows))
+    r = _create(test_client, c, c["admin"]["token"], recipients_step_id=step_id, key_column="email")
+    assert r.status_code == 400 and r.json()["error_code"] == "broadcast.invalid"
+
+
+@pytest.mark.e2e
+def test_an_edit_with_someone_elses_number_is_flagged_but_kept(cast, test_client):
+    c = cast()
+    created = _personal(test_client, c, (120_000, 80_000))
+    s = next(x for x in created["samples"] if x["email"] == c["rep1"]["email"])
+    r = test_client.patch(f"/api/broadcasts/deliveries/{s['id']}", json={
+        "body": "Dana, you are at 108,000 — Omar Haddad is at 88,000 against 80,000."}, headers=_h(c["admin"]["token"], c["org"]))
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["edited"] is True and d["status"] == "flagged"
+    failed = {ch["name"] for ch in d["checks"] if not ch["ok"]}
+    assert "numbers" in failed and "leakage" in failed
+
+
+# ── approval rules ───────────────────────────────────────────────────────
+
+@pytest.mark.e2e
+def test_changing_the_broadcast_invalidates_the_samples(cast, test_client):
+    c = cast()
+    created = _personal(test_client, c)
+    bid, run_id = created["broadcast"]["id"], created["run"]["id"]
+    v0 = created["broadcast"]["version"]
+    r = test_client.patch(f"/api/broadcasts/{bid}", json={"message": {"subject": "New", "template": "Hello {{first_name}}"}},
+                          headers=_h(c["admin"]["token"], c["org"]))
+    assert r.status_code == 200 and r.json()["broadcast"]["version"] > v0
+    r = test_client.post(f"/api/broadcasts/runs/{run_id}/approve", json={}, headers=_h(c["admin"]["token"], c["org"]))
+    assert r.status_code == 400 and r.json()["error_code"] == "broadcast.run_state"
+
+
+@pytest.mark.e2e
+def test_a_creator_can_prepare_but_only_a_sender_can_approve(cast, test_client, enterprise_license, create_role,
+                                                               assign_role, launched):
+    c = cast()
+    admin = c["admin"]
+    creator = c["rep1"]  # rep1 prepares; recipients are rep2 only
+    roles = {}
+    for name, perms in (("creator", ["create_broadcasts"]), ("sender", ["send_broadcasts"])):
+        r = create_role(name=f"B {name} {uuid.uuid4().hex[:5]}", permissions=perms, user_token=admin["token"], org_id=c["org"])
+        assert r.status_code == 200, r.text
+        roles[name] = r.json()["id"]
+    assign_role(role_id=roles["creator"], principal_type="user", principal_id=creator["user_id"], user_token=admin["token"], org_id=c["org"])
+    assign_role(role_id=roles["sender"], principal_type="user", principal_id=c["plain"]["user_id"], user_token=admin["token"], org_id=c["org"])
+    report = test_client.post("/api/reports", json={"title": "Creator's", "files": [], "data_sources": []},
+                              headers=_h(creator["token"], c["org"])).json()
+    rows = [r for r in _quota_rows(c) if r["email"] == c["rep2"]["email"]]
+    step_id = asyncio.run(_seed_step(report["id"], creator["user_id"], c["org"], rows))
+    r = test_client.post("/api/broadcasts", json={
+        "report_id": report["id"], "title": "Mine", "recipients_step_id": step_id, "key_column": "email",
+        "channels": ["in_app"], "message": {"subject": "Hi", "template": "Quota {{quota}}"}, "sample": True},
+        headers=_h(creator["token"], c["org"]))
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["broadcast"]["can_approve"] is False
+    run_id = body["run"]["id"]
+    r = test_client.post(f"/api/broadcasts/runs/{run_id}/approve", json={}, headers=_h(creator["token"], c["org"]))
+    assert r.status_code == 403
+    assert not launched.started
+    # Shared with a sender as an editor, the sender can approve it.
+    bid = body["broadcast"]["id"]
+    r = test_client.post(f"/api/broadcasts/{bid}/shares", json={"user_id": c["plain"]["user_id"], "role": "edit"},
+                         headers=_h(creator["token"], c["org"]))
+    assert r.status_code == 200, r.text
+    r = test_client.post(f"/api/broadcasts/runs/{run_id}/approve", json={}, headers=_h(c["plain"]["token"], c["org"]))
+    assert r.status_code == 200, r.text
+    assert launched.started
+
+
+@pytest.mark.e2e
+def test_above_the_threshold_a_second_person_must_approve(cast, test_client, launched):
+    c = cast({"broadcast_second_approver_above": 1})
+    created = _personal(test_client, c)  # 2 recipients > 1
+    run_id = created["run"]["id"]
+    r = test_client.post(f"/api/broadcasts/runs/{run_id}/approve", json={}, headers=_h(c["admin"]["token"], c["org"]))
+    assert r.status_code == 200 and r.json()["run"]["status"] == "waiting_approval"
+    assert not launched.started
+    # The same person approving again does not count twice.
+    r = test_client.post(f"/api/broadcasts/runs/{run_id}/approve", json={}, headers=_h(c["admin"]["token"], c["org"]))
+    assert not launched.started and (r.status_code != 200 or r.json()["run"]["status"] == "waiting_approval")
+
+
+# ── same message to a group ──────────────────────────────────────────────
+
+@pytest.mark.e2e
+def test_a_group_audience_gets_the_same_message_once_each(cast, test_client, enterprise_license, create_group,
+                                                          add_user_to_group, launched):
+    c = cast()
+    g = create_group(name=f"Sales {uuid.uuid4().hex[:5]}", user_token=c["admin"]["token"], org_id=c["org"])
+    gid = (g.json() if hasattr(g, "json") else g)["id"]
+    for rep in (c["rep1"], c["rep2"]):
+        add_user_to_group(group_id=gid, user_id=rep["user_id"], user_token=c["admin"]["token"], org_id=c["org"])
+    r = _create(test_client, c, c["admin"]["token"], audience_group_ids=[gid], audience_user_ids=[c["rep1"]["user_id"]],
+                message={"subject": "Kickoff", "template": "Hi {{first_name}}, kickoff is Monday."})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["broadcast"]["mode"] == "same"
+    assert body["run"]["to_send"] == 2, "a person in the group and named directly is sent once"
+    test_client.post(f"/api/broadcasts/runs/{body['run']['id']}/approve", json={}, headers=_h(c["admin"]["token"], c["org"]))
+    launched()
+    for rep in (c["rep1"], c["rep2"]):
+        notes = _inbox(test_client, rep, c["org"])
+        assert len(notes) == 1 and "Kickoff" in notes[0]["title"]
+    assert _inbox(test_client, c["plain"], c["org"]) == []
+
+
+# ── collaborators ────────────────────────────────────────────────────────
+
+@pytest.mark.e2e
+def test_a_viewer_can_read_but_not_change_and_ownership_goes_only_to_an_editor(cast, test_client):
+    c = cast()
+    created = _personal(test_client, c)
+    bid = created["broadcast"]["id"]
+    admin_h = _h(c["admin"]["token"], c["org"])
+    viewer = c["plain"]
+    r = test_client.post(f"/api/broadcasts/{bid}/shares", json={"user_id": viewer["user_id"], "role": "view"}, headers=admin_h)
+    assert r.status_code == 200
+    vh = _h(viewer["token"], c["org"])
+    assert test_client.get(f"/api/broadcasts/{bid}", headers=vh).json()["broadcast"]["role"] == "view"
+    assert test_client.patch(f"/api/broadcasts/{bid}", json={"title": "x"}, headers=vh).status_code == 403
+    # Not an editor yet: no transfer.
+    r = test_client.post(f"/api/broadcasts/{bid}/transfer", json={"user_id": viewer["user_id"]}, headers=admin_h)
+    assert r.status_code == 400
+    share_id = next(s["id"] for s in test_client.get(f"/api/broadcasts/{bid}", headers=admin_h).json()["broadcast"]["shares"])
+    test_client.delete(f"/api/broadcasts/{bid}/shares/{share_id}", headers=admin_h)
+    test_client.post(f"/api/broadcasts/{bid}/shares", json={"user_id": viewer["user_id"], "role": "edit"}, headers=admin_h)
+    r = test_client.post(f"/api/broadcasts/{bid}/transfer", json={"user_id": viewer["user_id"]}, headers=admin_h)
+    assert r.status_code == 200, r.text
+    after = r.json()["broadcast"]
+    assert after["owner"]["id"] == viewer["user_id"]
+    assert test_client.get(f"/api/broadcasts/{bid}", headers=vh).json()["broadcast"]["role"] == "owner"
+
+
+# ── the receiver follows up ──────────────────────────────────────────────
+
+@pytest.mark.e2e
+def test_a_recipient_can_open_a_conversation_about_their_message(cast, test_client, launched):
+    c = cast()
+    created = _personal(test_client, c)
+    test_client.post(f"/api/broadcasts/runs/{created['run']['id']}/approve", json={}, headers=_h(c["admin"]["token"], c["org"]))
+    launched()
+    rep1, rep2 = c["rep1"], c["rep2"]
+    did = _inbox(test_client, rep1, c["org"])[0]["link"].split("/")[3]
+
+    # Someone else can't attach rep1's message to their own conversation.
+    r = test_client.post("/api/reports", json={"title": "x", "files": [], "data_sources": [], "broadcast_delivery_id": did},
+                         headers=_h(rep2["token"], c["org"]))
+    assert r.status_code in (403, 404)
+
+    r = test_client.post("/api/reports", json={"title": "untitled report", "files": [], "data_sources": [],
+                                               "broadcast_delivery_id": did}, headers=_h(rep1["token"], c["org"]))
+    assert r.status_code == 200, r.text
+    report_id = r.json()["id"]
+    d = test_client.get(f"/api/broadcasts/deliveries/{did}", headers=_h(rep1["token"], c["org"])).json()
+    assert report_id in d["previous_report_ids"]

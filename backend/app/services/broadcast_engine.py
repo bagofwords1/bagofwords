@@ -286,17 +286,16 @@ def allowed_numbers(*sources: Any) -> Set[float]:
 
 def _matches(value: float, decimals: int, suffix: Optional[str], allowed: Set[float]) -> bool:
     scale = {"k": 1e3, "m": 1e6, "b": 1e9}.get((suffix or "").lower(), 1)
-    candidates = [value * scale]
+    # (candidate value, half a unit of its last shown digit): the text may round.
+    unit = (10 ** -decimals) * scale
+    candidates = [(value * scale, unit / 2)]
     if suffix == "%":
-        candidates.append(value / 100.0)
+        # "97%" may be a stored fraction 0.97: its rounding unit is a hundredth.
+        candidates.append((value / 100.0, unit / 200))
     for a in allowed:
-        for c in candidates:
-            # The text may round: allow half a unit of its last shown digit
-            # (k/M/B scaled), and a relative 0.5% for long numbers.
-            unit = (10 ** -decimals) * scale
-            if abs(a - c) <= unit / 2 + 1e-9 or (abs(a) > 0 and abs(a - c) / abs(a) <= 0.005):
-                return True
-            if suffix == "%" and abs(a * 100 - value) <= (10 ** -decimals) / 2 + 1e-9:
+        for c, tol in candidates:
+            # Plus a relative 0.5% for long numbers.
+            if abs(a - c) <= tol + 1e-9 or (abs(a) >= 1000 and abs(a - c) / abs(a) <= 0.005):
                 return True
     return False
 

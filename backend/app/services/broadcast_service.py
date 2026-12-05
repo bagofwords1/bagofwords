@@ -1059,8 +1059,10 @@ class BroadcastService:
                                   other_names=others if (await self._is_personal(b)) else [],
                                   own_names=[d.display_name or "", d.recipient_key or "", d.email or ""],
                                   reachable=bool(d.channel))
-        # Hand edits are re-checked; a failed check warns but does not block (plan §6).
-        d.status = DELIVERY_DRAFTED
+        # Hand edits are re-checked. A failed check flags the draft (counted and
+        # shown); it still isn't blocked: the approver can send flagged drafts
+        # (include_flagged) after reading the warning (plan §6).
+        d.status = DELIVERY_DRAFTED if eng.checks_ok(d.checks) else DELIVERY_FLAGGED
         await self._recount(db, run)
         await db.commit()
         await db.refresh(d)
