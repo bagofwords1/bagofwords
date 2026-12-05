@@ -3258,17 +3258,16 @@
     "paramIdentity": "según el usuario",
     "paramAll": "= Todos",
     "updateQuery": "Actualizar consulta guardada",
-    "targetSearch": "Buscar consultas guardadas...",
-    "targetEmpty": "No hay consultas guardadas que puedas actualizar",
     "targetRequired": "Elige la consulta guardada que quieres actualizar",
     "removedColumns": "Columnas que ya no devuelve: {columns}",
     "removedParams": "Parámetros que ya no acepta: {params}",
     "updateEntity": "Actualizar consulta",
     "updatedToast": "Consulta guardada actualizada",
-    "saveTo": "Guardar en",
-    "saveToNew": "Consulta nueva",
     "replaceNote": "Reemplaza «{title}» por este resultado. No se puede deshacer.",
-    "editDetails": "Editar detalles"
+    "editDetails": "Editar detalles",
+    "nameHint": "Escribe un nombre para guardar una consulta nueva o elige una guardada para actualizarla.",
+    "suggestionsHeading": "Actualizar una consulta guardada",
+    "saveAsNewInstead": "Guardar como nueva"
   },
   "mentionInput": {
     "placeholder": "Escribe {'@'} para mencionar...",

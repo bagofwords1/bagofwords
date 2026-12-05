@@ -254,18 +254,26 @@ def test_moving_the_query_to_other_agents_takes_the_right_to_save_there(saved):
 
 # ── the picker ──────────────────────────────────────────────────────────────
 
-def test_targets_are_the_queries_the_caller_may_edit(saved):
+def test_targets_are_the_editable_queries_on_the_results_own_agents(saved):
     w, entity = saved["w"], saved["entity"]
     gamma_report = _report(w, w["admin"], "gamma")
     on_gamma = _save(w, w["admin"], _sql_step(w, w["admin"], gamma_report, "gamma", "select 1 as g"), "gamma")
     outside = _save(w, w["admin"], _sql_step(
         w, w["admin"], _report(w, w["admin"], "outside"), "outside", "select 1 as o"), "outside")
 
-    # The tree's manager edits what is in the tree; the admin, everything.
-    assert {entity["id"], on_gamma["id"]} <= _target_ids(w, w["lead"], saved["later"])
-    assert outside["id"] not in _target_ids(w, w["lead"], saved["later"])
+    # A result is offered the queries of the agent it came from: the manager
+    # may edit both, and each result lists only its own agent's.
+    assert _target_ids(w, w["lead"], saved["later"]) == {entity["id"]}
+    lead_on_gamma = _sql_step(w, w["lead"], _report(w, w["lead"], "gamma"), "gamma", "select 3 as g3")
+    assert _target_ids(w, w["lead"], lead_on_gamma) == {on_gamma["id"]}
+    # The same holds for an admin, who may edit every query, and for a search.
     admin_step = _sql_step(w, w["admin"], gamma_report, "gamma", "select 2 as g2")
-    assert {entity["id"], on_gamma["id"], outside["id"]} <= _target_ids(w, w["admin"], admin_step)
+    assert _target_ids(w, w["admin"], admin_step) == {on_gamma["id"]}
+    assert _target_ids(w, w["admin"], admin_step, q="alpha tot") == set()
+    assert outside["id"] not in _target_ids(w, w["admin"], admin_step, q="saved")
+    # The list is a filter for the dialog, not a rule: the manager may still
+    # overwrite a query of another agent they manage.
+    assert _overwrite(w, w["lead"], on_gamma["id"], saved["later"]).status_code == 200
 
     # The search narrows by title.
     assert _target_ids(w, w["lead"], saved["later"], q="alpha tot") == {entity["id"]}

@@ -16,7 +16,7 @@ the old endpoint).
 |---|---|
 | API | `PUT /api/entities/{entity_id}/from_step/{step_id}` — overwrite. `GET /api/entities/from_step/{step_id}/overwrite_targets?q=&limit=` — the queries this user may overwrite, plus a suggested one. `POST /api/entities/from_step/{step_id}` is unchanged. |
 | Service | `EntityService.overwrite_entity_from_step`, `list_overwrite_targets`, `_refuse_self_load` (`backend/app/services/entity_service.py`) |
-| Dialog | `frontend/components/entity/EntityCreateModal.vue` — one searchable "Save to" dropdown ("New query" first, then the queries the user may update), a one-line note that the query is replaced, and an amber note only when columns/parameters disappear |
+| Dialog | `frontend/components/entity/EntityCreateModal.vue` — one name field: typing a name saves a new query, picking a saved query from the list under it updates that query (only an explicit pick updates); a one-line note that the query is replaced, and an amber note only when columns/parameters disappear |
 | Cards | `ToolWidgetPreview.vue`, `ChatFigure.vue` — the "Saved Query" badge moves to the new result without a reload |
 | No migration | The overwrite reuses existing columns, so upgrading is schema-neutral. |
 
@@ -39,12 +39,14 @@ Rules, each covered by a test:
   `previous_source_step_id`. There is no version history: the previous code is not
   kept (the dialog says so).
 
-The dialog only shows "Save to" when the user has at least one query they may
-overwrite; otherwise it looks exactly as before. Picking a query hides the title,
+The list under the name field holds the queries the user may overwrite **on the
+agent(s) the result came from** (a query with no agent is always listed); when it
+is empty the dialog looks exactly as before. Picking a query hides the
 description and agents fields (the query keeps its own; "Edit details" brings them
-back). A saved earlier version of the *same* query is preselected (the
-refine-and-resave case); a same-title match is only listed first and the default
-stays "New query".
+back, title included) and "Save as new instead" goes back. A saved earlier version
+of the *same* query is preselected (the refine-and-resave case); a same-title match
+is only listed first. Typing a name that equals an existing query still saves a
+new one.
 
 ## Two bugs found by the loop (fixed here)
 
@@ -83,7 +85,7 @@ call is logged to `http-<user>.jsonl`):
 
 ```bash
 node 02_chat.mjs "Show order totals by region. Title it 'Sales by region'." 01 "" 1
-node 05_evidence.mjs <report> 02 en 0 new      # the dialog; mode: new | picker | update | details | submit
+node 05_evidence.mjs <report> 02 en 0 new      # the dialog; mode: new | picker | typed | update | details | submit
 node 02_chat.mjs "…only the amount…" 03 <report> 2   # refine in the same report
 node 05_evidence.mjs <report> 04 en 0 submit   # pick the first saved query and update it
 WHO=member@example.com node 05_evidence.mjs <report> 05 en 0 submit
@@ -94,8 +96,8 @@ node 05_evidence.mjs <report> 06 he 0 update   # Hebrew; fourth argument 1 = dar
 
 | Check | Layer | Result |
 |---|---|---|
-| First save, nothing to overwrite | UI | No "Save to" field; dialog as before; `POST …/from_step` 200 |
-| Second result, same title | UI | "Save to" shown, same-named query listed first, default stays "New query" |
+| First save, nothing to overwrite | UI | Plain title field, no list; dialog as before; `POST …/from_step` 200 |
+| Second result, same title | UI | Name field lists the same-named query first; nothing is selected until picked |
 | Update | UI + HTTP | Note "Replaces … can't be undone"; amber note lists "Columns it no longer returns: …"; `PUT /entities/{id}/from_step/{step}` 200; toast "Saved query updated" |
 | Identity | DB | Still one row; same `id` and `slug`; `source_step_id` moved; `global_status` unchanged |
 | Audit | DB | `entity.updated` with `overwritten_from_step_id`, `previous_source_step_id` |

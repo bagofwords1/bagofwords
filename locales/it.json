@@ -2813,17 +2813,16 @@
     "suggestedToast": "Suggerimento inviato per la revisione",
     "savedRunFailed": "Salvata, ma l'esecuzione della query non è riuscita",
     "updateQuery": "Aggiorna query salvata",
-    "targetSearch": "Cerca query salvate...",
-    "targetEmpty": "Nessuna query salvata che puoi aggiornare",
     "targetRequired": "Scegli la query salvata da aggiornare",
     "removedColumns": "Colonne che non restituisce più: {columns}",
     "removedParams": "Parametri che non accetta più: {params}",
     "updateEntity": "Aggiorna query",
     "updatedToast": "Query salvata aggiornata",
-    "saveTo": "Salva in",
-    "saveToNew": "Nuova query",
     "replaceNote": "Sostituisce \"{title}\" con questo risultato. L'operazione non può essere annullata.",
-    "editDetails": "Modifica dettagli"
+    "editDetails": "Modifica dettagli",
+    "nameHint": "Digita un nome per salvare una nuova query oppure scegli una query salvata per aggiornarla.",
+    "suggestionsHeading": "Aggiorna una query salvata",
+    "saveAsNewInstead": "Salva come nuova"
   },
   "mentionInput": {
     "placeholder": "Digita {'@'} per menzionare...",

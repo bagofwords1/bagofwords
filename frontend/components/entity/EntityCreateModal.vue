@@ -16,57 +16,6 @@
         <section class="flex-1 flex flex-col overflow-hidden min-h-0">
           <div class="flex-1 overflow-auto">
             <div class="bg-white dark:bg-gray-900 rounded-lg p-3">
-              <!-- Where the result goes: a new query (default) or one the user
-                   may edit. Shown only when there is something to overwrite. -->
-              <div v-if="hasTargets" class="max-w-2xl mx-auto mb-4" data-testid="entity-save-to">
-                <label class="text-xs font-medium text-gray-700 dark:text-gray-300 mb-1 block">{{ $t('entityCreate.saveTo') }}</label>
-                <USelectMenu
-                  :model-value="destination"
-                  :searchable="searchDestinations"
-                  :searchable-placeholder="$t('entityCreate.targetSearch')"
-                  option-attribute="title"
-                  by="id"
-                  size="xs"
-                  class="w-full text-xs"
-                  data-testid="entity-update-target"
-                  @update:model-value="pickDestination"
-                >
-                  <template #label>
-                    <span class="truncate text-ink" dir="auto">{{ destination.title || destination.slug }}</span>
-                  </template>
-                  <template #option="{ option }">
-                    <div class="flex flex-1 items-center justify-between gap-2 min-w-0" :data-testid="`entity-update-option-${option.id === NEW_ID ? 'new' : option.id}`">
-                      <span class="truncate text-xs" :class="option.id === NEW_ID ? 'font-medium' : ''" dir="auto">{{ option.title || option.slug }}</span>
-                      <span class="flex-shrink-0 text-2xs text-ink-muted">{{ targetAgents(option) }}</span>
-                    </div>
-                  </template>
-                  <template #empty>
-                    <span class="text-xs text-ink-muted">{{ $t('entityCreate.targetEmpty') }}</span>
-                  </template>
-                </USelectMenu>
-
-                <!-- What the overwrite does, before it is done: it cannot be undone. -->
-                <div v-if="isUpdate && target" class="mt-1.5 text-xs text-ink-muted" data-testid="entity-update-warning">
-                  {{ $t('entityCreate.replaceNote', { title: target.title || target.slug }) }}
-                  <button
-                    v-if="!showDetails"
-                    type="button"
-                    class="no-press ms-1 text-blue-600 dark:text-blue-400 hover:underline"
-                    data-testid="entity-update-edit-details"
-                    @click="showDetails = true"
-                  >{{ $t('entityCreate.editDetails') }}</button>
-                </div>
-                <!-- Only when something others may rely on goes away. -->
-                <div v-if="isUpdate && (removedColumns.length || removedParams.length)" class="mt-2 p-3 bg-amber-50 dark:bg-amber-950 border border-amber-200 dark:border-amber-800 rounded-lg text-xs text-amber-900 dark:text-amber-200" data-testid="entity-update-removed">
-                  <div v-if="removedColumns.length" data-testid="entity-update-removed-columns">
-                    {{ $t('entityCreate.removedColumns', { columns: removedColumns.join(', ') }) }}
-                  </div>
-                  <div v-if="removedParams.length" data-testid="entity-update-removed-params">
-                    {{ $t('entityCreate.removedParams', { params: removedParams.join(', ') }) }}
-                  </div>
-                </div>
-              </div>
-
               <!-- Info message for non-admins (suggestions) -->
               <div v-if="!isUpdate && !canCreateEntities && canSuggestEntities" class="mb-4 p-3 bg-blue-50 dark:bg-blue-950 border border-blue-200 rounded-lg text-xs text-blue-800 dark:text-blue-300">
                 <div class="font-medium mb-1">{{ $t('entityCreate.suggestHeading') }}</div>
@@ -89,7 +38,84 @@
                 <div class="font-medium mb-1">{{ $t('entityCreate.saveFailed') }}</div>
                 <div>{{ errorMsg }}</div>
               </div>
-              <EntityForm v-if="showForm" v-model="form" :show-status="canCreateEntities && !isUpdate" :show-live="!isUpdate" />
+              <!-- One name field. Typing a name saves a new query; picking a
+                   saved query from the list under it updates that query. Only
+                   an explicit pick updates: a typed name never overwrites. -->
+              <div v-if="hasTargets" class="max-w-2xl mx-auto mb-4" data-testid="entity-save-to">
+                <label class="text-xs font-medium text-gray-700 dark:text-gray-300 mb-1 block">{{ $t('entityForm.title') }}</label>
+                <div v-if="!isUpdate" class="relative">
+                  <UInput
+                    v-model="form.title"
+                    v-text-dir
+                    size="sm"
+                    placeholder="Revenue by month"
+                    autocomplete="off"
+                    data-testid="entity-save-name"
+                    @focus="openSuggestions"
+                    @update:model-value="onNameTyped"
+                    @keydown.esc.stop="suggestOpen = false"
+                    @blur="closeSuggestionsSoon"
+                  />
+                  <div
+                    v-if="suggestOpen && suggestions.length"
+                    class="absolute z-dropdown mt-1 w-full rounded-lg border border-line bg-surface-elevated shadow-lg py-1 max-h-56 overflow-auto"
+                    data-testid="entity-update-suggestions"
+                  >
+                    <div class="px-3 py-1 text-2xs text-ink-muted">{{ $t('entityCreate.suggestionsHeading') }}</div>
+                    <button
+                      v-for="option in suggestions"
+                      :key="option.id"
+                      type="button"
+                      class="no-press w-full flex items-center justify-between gap-2 px-3 py-1.5 text-start hover:bg-surface-muted"
+                      :data-testid="`entity-update-option-${option.id}`"
+                      @mousedown.prevent="pickTarget(option)"
+                    >
+                      <span class="flex items-center gap-1.5 min-w-0">
+                        <Icon name="heroicons:arrow-path" class="w-3.5 h-3.5 flex-shrink-0 text-ink-muted" />
+                        <span class="truncate text-xs text-ink" dir="auto">{{ option.title || option.slug }}</span>
+                      </span>
+                      <span class="flex-shrink-0 text-2xs text-ink-muted">{{ targetAgents(option) }}</span>
+                    </button>
+                  </div>
+                  <div class="mt-1 text-2xs text-ink-muted">{{ $t('entityCreate.nameHint') }}</div>
+                </div>
+
+                <template v-else-if="target">
+                  <div class="flex items-center justify-between gap-2 border border-line rounded-lg px-3 py-1.5 bg-surface-subtle" data-testid="entity-update-target">
+                    <span class="flex items-center gap-1.5 min-w-0">
+                      <Icon name="heroicons:arrow-path" class="w-3.5 h-3.5 flex-shrink-0 text-ink-muted" />
+                      <span class="truncate text-sm text-ink" dir="auto">{{ target.title || target.slug }}</span>
+                    </span>
+                    <button
+                      type="button"
+                      class="no-press flex-shrink-0 text-xs text-blue-600 dark:text-blue-400 hover:underline"
+                      data-testid="entity-update-clear"
+                      @click="setMode('new')"
+                    >{{ $t('entityCreate.saveAsNewInstead') }}</button>
+                  </div>
+                  <!-- What the overwrite does, before it is done: it cannot be undone. -->
+                  <div class="mt-1.5 text-xs text-ink-muted" data-testid="entity-update-warning">
+                    {{ $t('entityCreate.replaceNote', { title: target.title || target.slug }) }}
+                    <button
+                      v-if="!showDetails"
+                      type="button"
+                      class="no-press ms-1 text-blue-600 dark:text-blue-400 hover:underline"
+                      data-testid="entity-update-edit-details"
+                      @click="showDetails = true"
+                    >{{ $t('entityCreate.editDetails') }}</button>
+                  </div>
+                  <!-- Only when something others may rely on goes away. -->
+                  <div v-if="removedColumns.length || removedParams.length" class="mt-2 p-3 bg-amber-50 dark:bg-amber-950 border border-amber-200 dark:border-amber-800 rounded-lg text-xs text-amber-900 dark:text-amber-200" data-testid="entity-update-removed">
+                    <div v-if="removedColumns.length" data-testid="entity-update-removed-columns">
+                      {{ $t('entityCreate.removedColumns', { columns: removedColumns.join(', ') }) }}
+                    </div>
+                    <div v-if="removedParams.length" data-testid="entity-update-removed-params">
+                      {{ $t('entityCreate.removedParams', { params: removedParams.join(', ') }) }}
+                    </div>
+                  </div>
+                </template>
+              </div>
+              <EntityForm v-if="showForm" v-model="form" :show-title="!hasTargets || isUpdate" :show-status="canCreateEntities && !isUpdate" :show-live="!isUpdate" />
               <!-- Declared parameters travel with the saved query: show them so
                    the author knows what anyone loading the entity can set. -->
               <div v-if="showForm && declaredParams.length" class="max-w-2xl mx-auto mt-4" data-testid="entity-create-params">
@@ -207,20 +233,40 @@ const suggested = ref<{ id: string; reason: string | null } | null>(null)
 // What the user typed for a NEW query, restored when they switch back.
 let newDraft: { type: string; title: string; description: string | null } | null = null
 
-// One "Save to" control: "New query" first, then the queries the user may
-// overwrite, the server's suggestion ahead of the rest.
-const NEW_ID = '__new__'
-const newOption = computed(() => ({ id: NEW_ID, title: t('entityCreate.saveToNew') }))
-const destination = computed(() => (isUpdate.value && target.value) ? target.value : newOption.value)
 // When updating, the query keeps its own name, description and agents; the
 // fields stay out of the way unless the user asks for them.
 const showDetails = ref(false)
 const showForm = computed(() => !isUpdate.value || showDetails.value)
 
+// The saved queries offered under the name field: the server's suggestion
+// first, narrowed by what is typed (the server searches titles).
+const suggestOpen = ref(false)
+const suggestions = ref<any[]>([])
+let nameTimer: ReturnType<typeof setTimeout> | null = null
+let nameSeq = 0
+
 function ordered(list: any[]): any[] {
   const id = suggested.value?.id
   if (!id) return list
   return [...list.filter(e => e.id === id), ...list.filter(e => e.id !== id)]
+}
+function openSuggestions() {
+  suggestions.value = ordered(targets.value)
+  suggestOpen.value = true
+}
+function closeSuggestionsSoon() {
+  // After the click on a suggestion has been handled.
+  setTimeout(() => { suggestOpen.value = false }, 120)
+}
+function onNameTyped(value: string) {
+  suggestOpen.value = true
+  if (nameTimer) clearTimeout(nameTimer)
+  const q = String(value || '').trim()
+  const seq = ++nameSeq
+  nameTimer = setTimeout(async () => {
+    const found = q ? (await fetchTargets(q)).targets : ordered(targets.value)
+    if (seq === nameSeq) suggestions.value = found
+  }, 200)
 }
 
 function targetAgents(option: any): string {
@@ -239,17 +285,6 @@ async function fetchTargets(q = ''): Promise<{ targets: any[]; suggested_entity_
   return { ...body, targets: Array.isArray(body.targets) ? body.targets : [] }
 }
 
-async function searchDestinations(q: string) {
-  if (!q) return [newOption.value, ...ordered(targets.value)]
-  return (await fetchTargets(q)).targets
-}
-
-function pickDestination(option: any) {
-  if (!option?.id || option.id === NEW_ID) return setMode('new')
-  if (!isUpdate.value) setMode('update', option)
-  else pickTarget(option)
-}
-
 async function loadTargets() {
   const stepId = props.stepId
   try {
@@ -263,23 +298,16 @@ async function loadTargets() {
     // start there. A same-named query is only listed first.
     if (suggested.value?.reason === 'same_query' && mode.value === 'new' && !target.value) {
       const first = targets.value.find((e: any) => e.id === suggested.value?.id)
-      if (first) setMode('update', first)
+      if (first) pickTarget(first)
     }
   } catch {
     targets.value = []
   }
 }
 
-function setMode(next: SaveMode, option?: any) {
+function setMode(next: SaveMode) {
   errorMsg.value = ''
-  if (next === 'update') {
-    if (!option?.id) return
-    if (mode.value === 'new') {
-      newDraft = { type: form.value.type, title: form.value.title, description: form.value.description }
-    }
-    mode.value = 'update'
-    pickTarget(option)
-  } else if (mode.value !== 'new') {
+  if (next === 'new' && mode.value !== 'new') {
     mode.value = 'new'
     target.value = null
     targetDetail.value = null
@@ -292,6 +320,12 @@ function setMode(next: SaveMode, option?: any) {
 // them here: a result's working title should not rename a query others load.
 async function pickTarget(option: any) {
   if (!option?.id) return
+  errorMsg.value = ''
+  suggestOpen.value = false
+  if (mode.value === 'new') {
+    newDraft = { type: form.value.type, title: form.value.title, description: form.value.description }
+    mode.value = 'update'
+  }
   target.value = option
   targetDetail.value = null
   form.value = {
@@ -361,6 +395,8 @@ function onOpen() {
   target.value = null
   targetDetail.value = null
   suggested.value = null
+  suggestions.value = []
+  suggestOpen.value = false
   showDetails.value = false
   newDraft = null
   errorMsg.value = ''

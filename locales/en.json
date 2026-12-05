@@ -3299,17 +3299,16 @@
     "paramIdentity": "scoped to viewer",
     "paramAll": "= All",
     "updateQuery": "Update Saved Query",
-    "targetSearch": "Search saved queries...",
-    "targetEmpty": "No saved queries you can update",
     "targetRequired": "Choose the saved query to update",
     "removedColumns": "Columns it no longer returns: {columns}",
     "removedParams": "Parameters it no longer accepts: {params}",
     "updateEntity": "Update Query",
     "updatedToast": "Saved query updated",
-    "saveTo": "Save to",
-    "saveToNew": "New query",
     "replaceNote": "Replaces \"{title}\" with this result. This can't be undone.",
-    "editDetails": "Edit details"
+    "editDetails": "Edit details",
+    "nameHint": "Type a name to save a new query, or pick a saved query to update it.",
+    "suggestionsHeading": "Update a saved query",
+    "saveAsNewInstead": "Save as new instead"
   },
   "mentionInput": {
     "placeholder": "Type {'@'} to mention...",

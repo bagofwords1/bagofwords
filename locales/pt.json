@@ -2813,17 +2813,16 @@
     "suggestedToast": "Sugestão enviada para revisão",
     "savedRunFailed": "Salva, mas a execução da consulta falhou",
     "updateQuery": "Atualizar consulta salva",
-    "targetSearch": "Pesquisar consultas salvas...",
-    "targetEmpty": "Nenhuma consulta salva que você possa atualizar",
     "targetRequired": "Escolha a consulta salva que deseja atualizar",
     "removedColumns": "Colunas que ela não retorna mais: {columns}",
     "removedParams": "Parâmetros que ela não aceita mais: {params}",
     "updateEntity": "Atualizar consulta",
     "updatedToast": "Consulta salva atualizada",
-    "saveTo": "Salvar em",
-    "saveToNew": "Nova consulta",
     "replaceNote": "Substitui \"{title}\" por este resultado. Não é possível desfazer.",
-    "editDetails": "Editar detalhes"
+    "editDetails": "Editar detalhes",
+    "nameHint": "Digite um nome para salvar uma nova consulta ou escolha uma consulta salva para atualizá-la.",
+    "suggestionsHeading": "Atualizar uma consulta salva",
+    "saveAsNewInstead": "Salvar como nova"
   },
   "mentionInput": {
     "placeholder": "Digite {'@'} para mencionar...",

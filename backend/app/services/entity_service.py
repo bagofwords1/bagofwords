@@ -1031,6 +1031,14 @@ class EntityService:
         on every agent it is attached to; and its owner while it is not yet
         approved. The overwrite route enforces the same rules again.
 
+        The list is narrowed to queries on the agents this step's result
+        belongs to (`step_report_data_source_ids`, the agents a new save would
+        link), so a result is offered the queries of its own agent, not every
+        query in the workspace. A step with no agent narrows nothing, and a
+        query with no agent is always offered. This is
+        a filter for the picker only: the overwrite route itself does not
+        require a shared agent.
+
         `suggested_entity_id` names the query this step most plausibly
         updates: one saved from an earlier version of the same query
         (`same_query`), else one with the step's title (`same_title`).
@@ -1040,6 +1048,13 @@ class EntityService:
         step = await self._load_savable_step(db, step_id, organization)
         resolved = await resolve_permissions(db, str(current_user.id), str(organization.id))
         manages_all = resolved.has_org_permission("manage_entities")
+        step_agents = {str(i) for i in await self.step_report_data_source_ids(db, step_id, organization)}
+
+        def on_step_agents(entity: Entity) -> bool:
+            # A query with no agent at all (older saves) belongs to none, so
+            # it cannot be narrowed away: it stays offered.
+            attached = {str(ds.id) for ds in (entity.data_sources or [])}
+            return not step_agents or not attached or bool(attached & step_agents)
 
         def may_edit(entity: Entity) -> bool:
             if entity.status == "archived":
@@ -1061,7 +1076,9 @@ class EntityService:
             while len(out) < wanted and skip < 2000:
                 rows = await self.list_entities(
                     db, organization, current_user, q=query, skip=skip, limit=page)
-                out.extend(e for e in rows if may_edit(e) and str(e.source_step_id or "") != str(step.id))
+                out.extend(
+                    e for e in rows
+                    if may_edit(e) and on_step_agents(e) and str(e.source_step_id or "") != str(step.id))
                 if len(rows) < page:
                     break
                 skip += page
@@ -1085,7 +1102,7 @@ class EntityService:
             )).scalars().all()
             for row in rows:
                 visible = await self.get_entity(db, str(row.id), organization, current_user)
-                if visible is not None and may_edit(visible):
+                if visible is not None and may_edit(visible) and on_step_agents(visible):
                     suggested, reason = visible, "same_query"
                     break
         if suggested is None and (step.title or "").strip():

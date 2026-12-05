@@ -2813,17 +2813,16 @@
     "suggestedToast": "Vorschlag zur Prüfung eingereicht",
     "savedRunFailed": "Gespeichert, aber die Abfrage konnte nicht ausgeführt werden",
     "updateQuery": "Gespeicherte Abfrage aktualisieren",
-    "targetSearch": "Gespeicherte Abfragen durchsuchen...",
-    "targetEmpty": "Keine gespeicherten Abfragen, die Sie aktualisieren können",
     "targetRequired": "Wählen Sie die gespeicherte Abfrage aus, die aktualisiert werden soll",
     "removedColumns": "Spalten, die sie nicht mehr zurückgibt: {columns}",
     "removedParams": "Parameter, die sie nicht mehr akzeptiert: {params}",
     "updateEntity": "Abfrage aktualisieren",
     "updatedToast": "Gespeicherte Abfrage aktualisiert",
-    "saveTo": "Speichern in",
-    "saveToNew": "Neue Abfrage",
     "replaceNote": "Ersetzt „{title}“ durch dieses Ergebnis. Das kann nicht rückgängig gemacht werden.",
-    "editDetails": "Details bearbeiten"
+    "editDetails": "Details bearbeiten",
+    "nameHint": "Geben Sie einen Namen ein, um eine neue Abfrage zu speichern, oder wählen Sie eine gespeicherte Abfrage zum Aktualisieren.",
+    "suggestionsHeading": "Gespeicherte Abfrage aktualisieren",
+    "saveAsNewInstead": "Stattdessen als neu speichern"
   },
   "mentionInput": {
     "placeholder": "Geben Sie {'@'} ein, um zu erwähnen ...",

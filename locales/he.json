@@ -3258,17 +3258,16 @@
     "paramIdentity": "לפי המשתמש הצופה",
     "paramAll": "= הכל",
     "updateQuery": "עדכון שאילתה שמורה",
-    "targetSearch": "חיפוש שאילתות שמורות...",
-    "targetEmpty": "אין שאילתות שמורות שניתן לעדכן",
     "targetRequired": "יש לבחור את השאילתה השמורה לעדכון",
     "removedColumns": "עמודות שהיא כבר לא מחזירה: {columns}",
     "removedParams": "פרמטרים שהיא כבר לא מקבלת: {params}",
     "updateEntity": "עדכון שאילתה",
     "updatedToast": "השאילתה השמורה עודכנה",
-    "saveTo": "שמירה אל",
-    "saveToNew": "שאילתה חדשה",
     "replaceNote": "מחליף את \"{title}\" בתוצאה הזו. לא ניתן לבטל את הפעולה.",
-    "editDetails": "עריכת פרטים"
+    "editDetails": "עריכת פרטים",
+    "nameHint": "הקלידו שם כדי לשמור שאילתה חדשה, או בחרו שאילתה שמורה כדי לעדכן אותה.",
+    "suggestionsHeading": "עדכון שאילתה שמורה",
+    "saveAsNewInstead": "שמירה כחדשה במקום"
   },
   "mentionInput": {
     "placeholder": "הקלד {'@'} כדי לאזכר...",
