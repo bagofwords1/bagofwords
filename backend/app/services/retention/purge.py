@@ -49,6 +49,14 @@ POLICY: dict[tuple[str, str], str] = {
     ("agent_executions", "report_id"): DELETE,
     ("artifact_versions", "report_id"): DELETE,
     ("artifacts", "report_id"): DELETE,          # a dashboard never published goes with its conversation
+    ("broadcasts", "report_id"): DELETE,         # a broadcast is written in its conversation (#2036)
+    ("broadcast_delivery_reports", "report_id"): DELETE,
+    # -- broadcasts (go with the conversation they were written in) --------
+    ("broadcast_runs", "broadcast_id"): DELETE,
+    ("broadcast_deliveries", "broadcast_id"): DELETE,
+    ("broadcast_shares", "broadcast_id"): DELETE,
+    ("broadcast_deliveries", "run_id"): DELETE,
+    ("broadcast_delivery_reports", "delivery_id"): DELETE,
     ("completions", "report_id"): DELETE,
     ("queries", "report_id"): DELETE,
     ("reports", "forked_from_id"): NULL,         # another conversation forked from this one stays
@@ -152,6 +160,7 @@ POLICY: dict[tuple[str, str], str] = {
     ("steps", "widget_id"): DELETE,
     ("tool_executions", "created_widget_id"): NULL,
     ("steps", "query_id"): DELETE,
+    ("broadcasts", "recipients_step_id"): NULL,  # the broadcast stays; its recipient list is gone
     ("visualizations", "query_id"): DELETE,
     ("completions", "step_id"): NULL,
     ("queries", "default_step_id"): NULL,
