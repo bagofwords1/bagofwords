@@ -102,7 +102,9 @@ class CreateBroadcastTool(Tool):
                 "`template` with {{column}} merge fields. Samples are written and checked (every number must come "
                 "from that person's row) and shown to the user on a card to approve or request changes. When they "
                 "request changes, revise and call again with the same broadcast_id. Never claim it was sent unless "
-                "the result says sending."
+                "the result says sending. Don't ask before calling whether to review first (the card always shows "
+                "samples for approval; nothing is sent without it) or which channel to use (default in-app and "
+                "email; the user can change channels on the card's panel): once the data is ready, call this tool."
             ),
             category="action",
             version="1.0.0",
