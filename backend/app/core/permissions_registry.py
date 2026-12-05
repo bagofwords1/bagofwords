@@ -74,6 +74,16 @@ PERMISSION_CATEGORIES = {
         # whoever holds it is effectively root on the sandbox hosts.
         "manage_sandboxes",
     ],
+    # Broadcasts: one message sent to many people, each optionally with their
+    # own data (docs/design/broadcasts-plan.md). All off by default: an admin
+    # grants them to the data people who should reach the org at scale.
+    # create = define and sample; send = approve a run (implies create);
+    # manage = see, pause and take over every broadcast in the org.
+    "Broadcasts": [
+        "create_broadcasts",
+        "send_broadcasts",
+        "manage_broadcasts",
+    ],
     "Enterprise": [
         "view_audit_logs",
         "manage_identity_providers",
@@ -176,6 +186,7 @@ RESOURCE_PERMISSIONS = {
 MERGED_CATEGORIES = {
     "Data & Knowledge": ["Data & Connections", "Instructions", "Entities", "Evals", "Code"],
     "Members & Access": ["Members"],
+    "Broadcasts": ["Broadcasts"],
     "Settings & Admin": ["Settings", "Enterprise"],
 }
 

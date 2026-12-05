@@ -332,6 +332,8 @@ from app.routes import dashboard_collab as _dashboard_collab_routes  # noqa: E40
 app.include_router(_dashboard_collab_routes.router, prefix="/api")
 app.include_router(project.router, prefix="/api")
 app.include_router(scheduled_prompt.router, prefix="/api")
+from app.routes import broadcast as _broadcast_routes  # noqa: E402
+app.include_router(_broadcast_routes.router, prefix="/api")
 app.include_router(prompt_routes.router, prefix="/api")
 app.include_router(test.router, prefix="/api")
 app.include_router(query.router, prefix="/api")
@@ -1029,6 +1031,15 @@ async def startup_event():
         # non-leaders would duplicate the set).
         from app.services.scheduled_prompt_service import scheduled_prompt_service
         await scheduled_prompt_service.register_all_jobs()
+        # Broadcasts: expire runs nobody approved, start approved runs whose
+        # send time or send window has come (app/services/broadcast_service.py).
+        try:
+            from app.core.scheduler import scheduler as _bcast_scheduler
+            from app.services.broadcast_service import broadcast_service as _bcast
+            _bcast_scheduler.add_job(func=_bcast.tick, trigger="interval", minutes=1, id="broadcast_tick",
+                                     replace_existing=True, coalesce=True, max_instances=1)
+        except Exception:
+            logger.warning("Broadcast tick was not registered", exc_info=True)
         # Best effort: a failure here must not stop the app from starting.
         try:
             from app.services.report_service import ReportService

@@ -38,6 +38,11 @@ class ScheduledPrompt(BaseSchema):
     # report's agents (the behavior before tasks had their own). Each run
     # re-checks access, so an agent the task's owner lost is skipped.
     data_source_ids = Column(JSON, nullable=True, default=None)
+    # What a run does: 'prompt' (default) runs the agent with `prompt`;
+    # 'broadcast' fires the linked broadcast (docs/design/broadcasts-plan.md
+    # §7): re-runs its saved steps and sends, or waits for approval.
+    target_type = Column(String(20), nullable=False, default="prompt", server_default="prompt")
+    broadcast_id = Column(String(36), nullable=True, index=True)
 
     report = relationship("Report", back_populates="scheduled_prompts", lazy='selectin')
     user = relationship("User", lazy='select')

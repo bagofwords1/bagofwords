@@ -90,7 +90,18 @@ async def create_report(
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization)
 ):
+    delivery = None
+    if report.broadcast_delivery_id:
+        from app.services.broadcast_service import broadcast_service
+        delivery = await broadcast_service.get_delivery(db, report.broadcast_delivery_id, organization.id)
+        if delivery.user_id != str(current_user.id) or delivery.status != "sent":
+            from app.errors import AppError, ErrorCode
+            raise AppError.not_found(ErrorCode.BROADCAST_NOT_FOUND, "Message not found.")
+    del report.broadcast_delivery_id
     result = await report_service.create_report(db, report, current_user, organization)
+    if delivery is not None:
+        from app.services.broadcast_service import broadcast_service
+        await broadcast_service.attach_to_report(db, delivery, result.id, str(current_user.id), "in_app")
     await audit_service.log(
         db=db,
         organization_id=organization.id,

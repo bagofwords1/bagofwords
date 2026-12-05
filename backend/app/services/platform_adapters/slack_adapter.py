@@ -417,6 +417,34 @@ class SlackAdapter(PlatformAdapter):
             print(f"Error sending DM: {e}")
             return False
 
+    async def send_dm_with_ts(self, user_id: str, text: str) -> Optional[str]:
+        """Send a DM and return the posted message's ts (None on failure).
+
+        Broadcasts store the ts so a reply in that thread is matched back to
+        the delivery it answers (docs/design/broadcasts-plan.md §3b).
+        """
+        bot_token = self.credentials.get("bot_token")
+        if not bot_token:
+            return None
+        try:
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                headers = {"Authorization": f"Bearer {bot_token}", "Content-Type": "application/json"}
+                open_data = (await client.post(
+                    "https://slack.com/api/conversations.open", headers=headers, json={"users": user_id},
+                )).json()
+                if not open_data.get("ok"):
+                    return None
+                channel_id = open_data["channel"]["id"]
+                data = (await client.post(
+                    "https://slack.com/api/chat.postMessage", headers=headers,
+                    json={"channel": channel_id, "text": text,
+                          "blocks": [{"type": "section", "text": {"type": "mrkdwn", "text": text[:2900]}}]},
+                )).json()
+                return data.get("ts") if data.get("ok") else None
+        except Exception as e:  # noqa: BLE001
+            print(f"Error sending DM: {e}")
+            return None
+
     async def send_image_in_dm(self, user_id: str, image_path: str, title: str) -> bool:
         """
         Sends an image file in a direct message to a user using the new upload method.

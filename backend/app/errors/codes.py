@@ -89,6 +89,12 @@ class ErrorCode(str, Enum):
 
     # Resources (common CRUD)
     REPORT_NOT_FOUND = "report.not_found"
+    # Broadcasts (/api/broadcasts, create_broadcast tool)
+    BROADCASTS_DISABLED = "broadcast.disabled"
+    BROADCAST_NOT_FOUND = "broadcast.not_found"
+    BROADCAST_INVALID = "broadcast.invalid"
+    BROADCAST_LIMIT = "broadcast.limit"
+    BROADCAST_RUN_STATE = "broadcast.run_state"
     # Rewind (POST /api/reports/{id}/rewind)
     REWIND_TARGET_NOT_FOUND = "rewind.target_not_found"
     REWIND_INVALID_TARGET = "rewind.invalid_target"
