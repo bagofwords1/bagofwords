@@ -1,336 +1,215 @@
-# Broadcasts: personalized messages to many recipients — plan
+# Broadcasts — plan
 
-Status: brainstorm → plan. Nothing here is built yet.
+Status: design agreed in brainstorm, not built.
+Mock: "Broadcasts — report page mock" design canvas (report page + /automations tab).
 
-## 1. Problem
+## 1. What and why
 
-Data teams keep asking to send one message to a group where **each person gets
-their own data**: "Once a week, send every sales rep their quota attainment and
-how they compare to the team, with their open deals attached."
+Data teams want to send one message to a group, where each person can get
+**their own data**: "Every Monday, send each sales rep their quota status vs
+the team, with their open deals attached." Or the simple case: "Send the
+weekly KPI summary to Leadership."
 
-Today this needs NPrinting-style report bursting (fixed documents per
-recipient) or an AI SDR tool (personal text, but not grounded in governed data).
-Neither does both, and neither lets the recipient reply and ask a follow-up.
+Today: NPrinting-style bursting (fixed documents, no reasoning, no replies) or
+AI SDR tools (personal text, not grounded in governed data). We do both,
+inside the normal agent flow, with review before anything is sent.
 
-**Goal:** from one chat request, produce a reviewable draft per recipient
-(numbers from SQL, text from a template and/or an LLM, a file per recipient),
-send it over email / Slack / Teams / WhatsApp / Google Chat, on a schedule, and
-route replies back to the agent with that recipient's context.
-
-**Scale target:** dozens to a few hundred recipients per run (v1 cap: 500).
+Scale: dozens to a few hundred recipients per run (v1 cap 500, org setting).
 
 ## 2. Principles
 
-1. **Numbers come from SQL, never from the LLM.** The LLM only writes text
-   around a per-recipient fact sheet, and every number in its output is
-   checked against that fact sheet.
-2. **The data decides who gets what.** One `create_data` result with one row
-   per recipient and a key column (`rep_email`). A BOW group is an optional
-   filter and sanity check, not the source of truth.
-3. **Sample first, then fan out.** The chat turn only generates 3–5
-   representative drafts. The full run is a background job.
-4. **Everything is reviewable and editable before sending.** The first send
-   always needs approval.
-5. **AI is optional.** A template with no AI slots is a valid broadcast.
+1. **The agent reasons; the broadcast delivers.** The normal agent
+   (`agent_v2`, prompt builder, `create_data`) does the analysis, over as many
+   steps as it needs. The broadcast only uses its **final table**.
+2. **Numbers come from data, never from the LLM.** The LLM writes text around
+   a person's rows; every number in the text is checked against them.
+3. **Nothing real is sent without approval.** First send always; later runs
+   auto-send only if nothing is flagged and the org allows it.
+4. **AI is optional.** A plain template is a valid broadcast.
+5. **Reuse what exists**: scheduled tasks, platform adapters, member
+   attributes, `llm` usage/cache machinery, row-level security.
 
-## 3. User flow
+## 3. Product flow
 
+1. **Ask in a report.** The agent analyzes normally and ends with a table:
+   one row per recipient (key + numbers, optional `send` / `reason`), or
+   shared data for the same-message case.
+2. **"Broadcast this table."** The agent calls `create_broadcast`, or the user
+   clicks it on any result card with an email/ID column. The **Broadcast**
+   tab opens in the right panel.
+3. **Set up:** audience, message (template + optional AI prompt), per-person
+   file, channels, schedule.
+4. **Samples:** 4 representative drafts stream in (top, median, bottom, edge
+   case). Edit the prompt → **Remake samples**. Edit one draft by hand (it is
+   then kept when samples are remade). **Send test to me.**
+5. **Approve:** remaining drafts are written in the background (progress
+   `x / N`); flagged ones wait for the author; then send.
+6. **Recurring:** a scheduled task fires the broadcast; same review rules.
+7. **Replies** (v2): the recipient replies in Slack/email; the agent answers
+   with what was sent as context, using only the recipient's data access.
+8. **Manage** in **/automations → Broadcasts**. Pending approvals also go to
+   notifications.
+
+Shown in the review list: Sample / Edited (kept) / Flagged / **Skipped
+(reason from the agent's `send = false`)** / Unreachable.
+
+## 4. Inputs
+
+```python
+create_broadcast(
+  audience   = group("Sales")                 # OR
+  recipients = step_A, key = "rep_email",     # one row per person
+  shared     = [step_K],                      # same for everyone (optional)
+  details    = [{step: step_B, key: "owner_email", as: "file"},
+                {step: step_C, key: "owner_email", as: "inline", limit: 5}],
+  message    = {subject, template, ai_prompt?},
+  channels   = ["slack", "email"],
+)
 ```
-CHAT (seconds)                                    BACKGROUND JOB (minutes)
-1. create_data: facts + contact column, SQL only
-2. create_broadcast: audience key, channels,
-   template / message prompt, attachment, schedule
-3. Samples: top · median · bottom · edge case,
-   streamed into email/Slack cards
-4. Edit prompt → regenerate samples only
-5. "Send test to me" (real render, [TEST] prefix)
-6. Approve ───────────────────────────────────►   7. Generate remaining rows (row events)
-                                                  8. Render attachments per row
-                                                  9. Checks: numbers, leakage, length
-                                                 10. Clean + auto-send → send
-                                                     Flagged → notify author → review
-Weekly schedule ─────────────────────────────►   repeat 1 + 7–10 as a new run
-Recipient replies (Slack/Teams/WA/email) ────►   agent conversation with the
-                                                  delivery's context, as the recipient
-```
 
-Statuses: `draft → sampled → approved → generating (x/N) → ready | flagged →
-sending → sent` (per run).
-
-## 4. Building blocks
-
-### 4.1 Data (`create_data`, existing)
-
-- One row per recipient. Required: a key column. Benchmarks are computed in
-  SQL with window functions (`PERCENT_RANK`, `MEDIAN … OVER ()`), so one query
-  over everyone, one consistent snapshot.
-- Unchanged tool; the planner learns that a broadcast needs a key column and
-  aggregate-only benchmark columns.
-
-### 4.2 Audience resolution
-
-For each row, `key` → BOW user (by email) → channel identity:
-
-| Recipient | Channels | Extras |
+| Input | Shape | Use |
 |---|---|---|
-| BOW user | Slack/Teams/Google Chat via `ExternalUserMapping`, email, in-app | Link to own filtered view, replies to agent |
-| Not a BOW user | Email only, approved domains only | Replies forwarded to author |
+| **Audience** | Groups/users picked directly | Same-message broadcasts |
+| **Recipients** | One step, **one row per person**, unique key column, optional `send` / `reason` / `angle` | Personal broadcasts: who, their numbers, the number check |
+| **Shared** | 0..n steps, same for everyone (KPI table, chart) | Same-message content, or a shared section in personal ones |
+| **Details** | 0..n steps, **many rows per person**, same key | Per-person file (xlsx/csv), small inline table, extra facts |
 
-- Optional `group` filter: send to `group ∩ df`; preview reports group members
-  with no row and rows with no user.
-- Channel preference list per broadcast (`["slack","email"]`), optional
-  per-row `channel` column override.
+Rules:
+- **Several queries:** one value per person → the agent joins it into the
+  recipients table (team benchmarks via window functions). A list per person
+  → a details step. No other input types.
+- **Filter first:** each message and file only ever gets that person's
+  recipient row and detail rows. Full detail steps never reach the LLM or a
+  file.
+- **Same snapshot:** on each run, all bound steps rerun together from saved
+  code (with their dependencies).
+- **Validated when binding:** unique key, key present in every details step,
+  caps (1,000 rows per file, 10 inline, 10 MB per recipient), key matches at
+  least one user.
 
-### 4.3 Message definition
+## 5. Mapping rows to users
 
-A message is a list of fields; an AI slot is one kind of field:
+First match wins; the preview shows which rule matched each row.
+1. **Member attribute** `membership.attr:<key>` (e.g. `salesforce_owner_id`),
+   admin-set or IdP-synced; members can't set their own
+   (`services/member_attributes.py`). Like NPrinting's per-user filters.
+2. **Email**, case-insensitive, among org members.
+3. **External email** if allowed and on an approved domain; else unreachable.
 
-- `fixed("Hi {{first_name}},")` — merge fields, filled without the LLM
-- `variant(rule, {...})` — conditional text (ahead / on track / behind)
-- `ai("one or two sentences on …", columns=[…])` — LLM over that row only
+Channel: verified `ExternalUserMapping` (Slack/Teams/Google Chat) in the
+broadcast's preference order, falling back to email. App users (role
+`app_user`) can be recipients.
 
-Output per row is structured: `{subject, headline, body, short_body,
-facts_used}`. Modes: **template only**, **template + AI slot** (default),
-**fully AI**.
-
-### 4.4 Generation (reuses PR #1950 machinery)
-
-Reuse from the `llm` column functions
-([bagofwords1/bagofwords#1950](https://github.com/bagofwords1/bagofwords/pull/1950)):
-model access rules, usage records, value cache keyed on
-(org, model, prompt, row values), org enable switch.
-
-Different from #1950:
-- **One row per LLM call** (no 100-value batches): avoids one rep's numbers
-  leaking into another's message, and enables streaming.
-- Emits a row event `{row_key, status, draft, checks}` as each row finishes.
-- Samples are the first rows of the run: the cache makes them free in the
-  full run.
-- Include a run-period column (`week`) in the cache key input when text should
-  change even if the facts did not.
-
-### 4.5 Attachments (file per recipient)
-
-- **Per-row data file:** a second query/step filtered by the row key
-  (e.g. open deals for `rep_email`) → `.xlsx` / `.csv`. Run as one query over
-  everyone, split by key in the job (same reasoning as 4.1).
-- **Per-row dashboard snapshot:** existing dashboard rendered to PDF/PNG with
-  the row's filter applied (row-level security as the recipient where they are
-  a BOW user).
-- **Static file:** one uploaded file attached to everyone.
-- Files are produced in the background job, stored per delivery, size-capped
-  (e.g. 10 MB/recipient), and shown as a chip in each draft preview.
-- Per-channel delivery: email attachment; Slack/Teams/Google Chat file upload
-  in the DM (`send_file_in_dm`, existing adapters); WhatsApp document message
-  (only inside the 24-hour window or with a template that allows a document).
-
-### 4.6 Checks (per row, before send)
-
-- **Numbers:** extract numbers/percentages/amounts from the text, match them to
-  `facts_used`. Mismatch → flagged.
-- **Leakage:** no other recipient's name or row values in the text or file.
-- Length, required fields present, attachment generated, recipient reachable.
-- Hand-edited rows re-run checks; mismatches warn but do not block.
-
-### 4.7 Review and editing
-
-- Review table: recipients (status: sample / ok / flagged / edited /
-  generating / unreachable), preview pane rendered per channel, facts used,
-  attachment chip, checks.
-- Per row: edit text (row becomes **locked**: skipped by prompt regeneration),
-  regenerate with an instruction ("shorter"), revert, send test to me.
-- Global: edit prompt → regenerate unlocked rows (samples first); find and
-  replace; approve all / all except flagged / per row.
-- Streaming: token-level for samples and the open row; row-level (progress
-  `x / N`) for the full run.
-
-### 4.8 Delivery
-
-- Generate once, render per channel: email (HTML, chart, attachment, link),
-  Slack (Block Kit), Teams (Adaptive Card), Google Chat (card), WhatsApp
-  (approved template with slots, see constraints).
-- Uses existing `platform_adapters` (`send_dm`, `send_file_in_dm`, email
-  `send_new_message`). Rate-limited per channel; retries; fallback channel on
-  failure.
-
-Channel constraints to design around:
-- **Teams:** the bot can only DM users with a stored conversation reference →
-  unreachable on Teams falls back to email; counts shown in preview.
-- **WhatsApp:** business-initiated messages outside the 24-hour window must use
-  a Meta-approved template; AI text only after the recipient replies. Ship
-  WhatsApp last.
-
-### 4.9 Replies
-
-- Match an inbound message to a delivery: Slack `thread_ts`, Teams
-  `replyToId`, email `In-Reply-To`, WhatsApp `context.message_id`, else the
-  recipient's latest delivery within N days.
-- Open (or continue) a report for the recipient, seeded with: the message as
-  sent, the fact sheet, the source query/step, broadcast name and run date.
-- The agent runs **as the recipient** (their data permissions), never as the
-  author.
-- Non-BOW recipients: reply forwarded to the author as a notification.
-- Author sees reply counts and common questions per run.
-
-### 4.10 Scheduling and runs
-
-- Broadcast has an optional schedule (cron, org timezone). Each firing creates
-  a run that re-executes the data step, generates, checks, then auto-sends
-  only when `auto_send` is on and nothing is flagged; otherwise notifies the
-  author.
-- Optional send conditions on the df (`only rows where attainment < 0.5`,
-  `only if changed since last run`).
-- Fits the existing run-record pattern (`agent_automation_run`,
-  `dashboard_refresh_run`).
-
-## 5. Data model (sketch)
-
-```
-broadcast            id, org_id, report_id, owner_id, name, step_id (facts),
-                     key_column, group_id?, channels[], template (json),
-                     model_id?, attachments (json), schedule?, auto_send,
-                     require_approval, status
-broadcast_run        id, broadcast_id, status, data_snapshot_id, counts,
-                     started_at, finished_at, approved_by, approved_at
-broadcast_delivery   id, run_id, recipient_key, user_id?, channel,
-                     facts (json), generated (json), final (json),
-                     edited_by?, edited_at?, checks (json),
-                     attachment_file_ids[], status, external_message_id,
-                     sent_at, error
-```
-
-`broadcast_delivery` is the audit record and the anchor for replies.
-
-## 6. Permissions and governance
-
-### 6.1 Permissions (`core/permissions_registry.py`, new "Broadcasts" category)
-
-| Permission | Allows | Default |
-|---|---|---|
-| `create_broadcasts` | Create and edit own broadcasts, make samples, send tests **to self** | Off (admin adds it to roles, like `use_agent_sandbox`) |
-| `send_broadcasts` | Approve real sends and turn on auto-send for broadcasts they can edit | Off |
-| `manage_broadcasts` | See, pause, edit and delete every broadcast in the org; approve as second approver | Off; full admins have it |
-
-Editing a broadcast is owner-only (as reports are), plus `manage_broadcasts`.
-The author also needs data access for the facts query, which runs as the
+**Running as each recipient** (v2, like NPrinting with Qlik Section Access):
+if the recipients step uses `viewer.*` parameters
+(`ai/code_execution/query_params.py`) or the source has RLS policies
+(`data_sources/fast/rls.py` `Identity`), run it once per recipient as that
+person. Team benchmarks then come from an aggregate-only step run as the
 author.
 
-### 6.2 Org settings guardrails (Settings → Broadcasts)
+## 6. Message generation and checks
 
-| Setting | Default |
+- Template = fixed text with merge fields + optional AI slot(s). Modes:
+  template only / template + AI (default) / fully AI (org setting).
+- **Personal:** one small LLM call **per row, never batched** (prevents one
+  person's numbers leaking into another's message; enables streaming).
+  Structured output `{subject, body, short_body}`.
+  **Same-message:** one call (or none) for everyone.
+- Reuse from `llm` column functions
+  ([bagofwords1/bagofwords#1950](https://github.com/bagofwords1/bagofwords/pull/1950)):
+  model access, usage records, cache on (org, model, prompt, row values).
+  Samples are the first rows of the run, so they're not paid twice.
+- If the recipients step already has `subject` / `body`, use them; only check.
+- **Checks (code, not LLM):** every number in the text appears in that
+  person's rows; no other recipient's name or values; file generated;
+  recipient reachable. Hand-edited drafts are re-checked (warn, don't block).
+
+## 7. Scheduling and runs
+
+- No scheduler of its own. A **scheduled task** (`ScheduledPrompt`) gets a
+  target: `prompt` (today) or `broadcast` (new).
+- Two run modes:
+  - **Rerun saved code** (default): the task runs the broadcast directly —
+    rerun bound steps → drafts → checks → send or wait for approval. No
+    agent, cheap, predictable.
+  - **Rerun the agent:** a normal scheduled prompt; the agent redoes the
+    analysis and calls `run_broadcast(id, step_id=new)`. Always needs
+    approval.
+- The scheduled task decides **when**; the broadcast decides **who, what,
+  and whether it may send**. Same guardrails whatever started the run.
+
+## 8. Where it lives and scope
+
+- **Created and edited in the report** (chat + Broadcast tab).
+  **Managed in /automations → Broadcasts** (third tab next to Scheduled and
+  Triggers; visible with `create_broadcasts` / `manage_broadcasts`): list,
+  last run, next run, history, pause, link to the report.
+- **Owned by the report and its owner**, like scheduled tasks. Not by an
+  agent (a table can combine several agents; it's a person's message).
+- Agents still matter: data access rules, optional per-agent policy ("can't
+  be broadcast", "must run as each recipient"), reply conversations use the
+  report's agents, and the Slack/Teams bot of that agent sends the DM if one
+  is configured (`external_platform_agent`).
+
+## 9. Permissions and org guardrails
+
+| Permission (new "Broadcasts" category) | Allows |
 |---|---|
-| `enable_broadcasts` | Off |
-| Max recipients per broadcast / per org per day | 200 / 2,000 |
-| Second approver required above N recipients | 100 |
-| Allowed channels | Email, Slack, Teams, Google Chat (WhatsApp off) |
-| Recipients outside the org | Off; when on, allowed email domains list |
-| Auto-send for scheduled runs (when nothing is flagged) | Off |
-| AI mode allowed | Template + AI slots; "fully AI" off |
-| Model for broadcasts | Org small default model |
-| Monthly LLM budget for broadcasts | $25, then runs wait for approval |
-| Attachments | On; max 10 MB per recipient; xlsx, csv, pdf |
-| Send window (org timezone) | Weekdays 07:00–19:00 |
-| Replies go to the agent | On (BOW users); forward to author otherwise |
-| Retention of delivered text and files | 180 days |
+| `create_broadcasts` | Create/edit own broadcasts, samples, test to self |
+| `send_broadcasts` | Approve real sends, turn on auto-send |
+| `manage_broadcasts` | See/pause/edit all; second approver |
 
-Non-negotiable regardless of settings: number check, leakage check, first
-send of every broadcast needs approval, unsubscribe link on external email.
+All off by default (admin adds to roles).
 
-### 6.3 Other rules
+Org settings (Settings → Broadcasts): enable (off), max recipients per
+broadcast / per day (200 / 2,000), second approver above N (100), allowed
+channels, external recipients + domains (off), auto-send (off), AI modes and
+model, monthly LLM budget, attachments (on, 10 MB), send window, replies to
+agent, retention (180 days), same-message check that recipients can access
+the source agents (warn / block).
 
-- Facts query runs as the author; drill-down links and replies run as the
-  recipient. Benchmark columns must be aggregates; the leakage check enforces
-  no other recipient's row values.
-- Full audit (also to `ee/audit` streams): who created, approved, edited and
-  sent; what each recipient received (text + file hash), via which channel,
-  when.
+Always on: number check, leakage check, first-send approval, unsubscribe link
+on external email. Full audit to `ee/audit`.
 
-## 6a. Mapping rows to users
+## 10. Backend
 
-The key column is matched to an org member in this order (first match wins;
-the broadcast stores which rule matched for each row):
+| Piece | Notes |
+|---|---|
+| `broadcast` | report_id, owner_id, name, audience (group_ids) **or** recipients step + key, shared step ids, details specs, message (json), channels, model_id, auto_send, status |
+| `broadcast_run` | broadcast_id, trigger (manual / scheduled task id), status `draft → sampled → approved → generating x/N → ready / flagged → sending → sent`, counts, approved_by/at |
+| `broadcast_delivery` | run_id, recipient key, user_id?, match rule, channel, facts (json), draft, final, edited lock, checks, file ids, status, external message id, sent_at, error. Audit record and reply anchor |
+| Agent tools | `create_broadcast`, `edit_broadcast`, `run_broadcast` (never sends unapproved) |
+| Run job | rerun steps → filter `send` → map users/channels → generate per row (row events over SSE) → files → checks → wait/approve → send |
+| Delivery | existing `platform_adapters`: `send_dm`, `send_file_in_dm`, email `send_new_message`; rate limits, retries, fallback to email |
+| Scheduling | `ScheduledPrompt` target field; APScheduler job unchanged |
+| Replies (v2) | adapters match thread (`thread_ts`, `In-Reply-To`, `replyToId`) → delivery → conversation as recipient |
+| API | `/api/broadcasts` CRUD, `/{id}/sample`, `/{id}/test`, `/runs/{id}/approve`, `/runs/{id}/deliveries`, `PATCH /deliveries/{id}`, `/deliveries/{id}/regenerate`, SSE `/runs/{id}/events` |
 
-1. **Member attribute** — `membership.attr:<key>` (e.g.
-   `salesforce_owner_id`), from `Membership.custom_attributes` (set by full
-   admins, CSV import) or IdP-synced `profile_attributes`. Best for CRM ids.
-   Safe because members cannot set their own attributes
-   (`services/member_attributes.py`).
-2. **Email** — case-insensitive match on `User.email` among the org's members.
-3. **No match** — external email (only if allowed and the domain is on the
-   list), else unreachable.
+## 11. Cost
 
-Then the channel identity: `ExternalUserMapping` (`platform_type`
-slack/teams/google_chat/whatsapp, `app_user_id`, **only `is_verified`**).
-No verified mapping → next channel in the preference list → email.
+Per recipient ≈ 1,000 input + 250 output tokens; checks are code. Prices from
+`backend/app/models/llm_model.py`:
 
-Recipients can be **app users** (the `app_user` role, no workspace access):
-they receive messages and can open the views shared with them. Whether they
-can reply to the agent in Slack/Teams is an open question (seat model).
+| Model | 128 recipients | 500 | 128 weekly, 1 year |
+|---|---|---|---|
+| Claude 4.5 Haiku ($1 / $5 per M) | ~$0.29 | ~$1.15 | ~$15 |
+| Claude Haiku 5.5 ($0.10 / $0.50) | ~$0.03 | ~$0.12 | ~$1.50 |
 
-The preview shows, before any send: matched by attribute / by email /
-external / unreachable, per channel, and any group members with no row.
+Same-message broadcasts: one call. Unchanged rows hit the cache. The agent
+analysis before the broadcast usually costs more than the messages.
 
-## 6b. Cost estimate
-
-Per recipient (template + one AI slot):
-
-| | Tokens | Notes |
-|---|---|---|
-| Input | ~1,000 | system + style rules + prompt ~850 (shared, cacheable) + one row ~150 |
-| Output | ~250 | subject, body, short body, facts used |
-| Checks | 0 | number and leakage checks are code, not LLM |
-
-Prices from `backend/app/models/llm_model.py`:
-
-| Model | $ / M in · out | Per recipient | 128 recipients | 500 recipients | 128 weekly, 1 year |
-|---|---|---|---|---|---|
-| Claude 4.5 Haiku (org small default) | 1 · 5 | ~$0.0023 | ~$0.29 | ~$1.15 | ~$15 |
-| Claude Haiku 5.5 | 0.10 · 0.50 | ~$0.00023 | ~$0.03 | ~$0.12 | ~$1.50 |
-| A $5 · $25 model | 5 · 25 | ~$0.011 | ~$1.44 | ~$5.60 | ~$75 |
-
-- Remaking 4 samples ~10 times while editing the prompt: ~40 rows, cents.
-- Caching the shared prefix cuts input cost further; rows whose facts did not
-  change hit the value cache and cost nothing.
-- The agent conversation that sets up the broadcast (planning, create_data)
-  typically costs more than generating the messages.
-
-## 7. API and tools (sketch)
-
-- Agent tools: `create_broadcast`, `edit_broadcast`, `sample_broadcast`,
-  `send_broadcast_test`. The agent never sends a real broadcast without the
-  author's approval in the UI.
-- REST: `GET/POST /api/broadcasts`, `POST /broadcasts/{id}/sample`,
-  `POST /broadcasts/{id}/test`, `POST /broadcasts/{id}/approve`,
-  `GET /broadcasts/{id}/runs/{run_id}/deliveries`,
-  `PATCH /deliveries/{id}` (edit/lock/revert),
-  `POST /deliveries/{id}/regenerate`, SSE `/runs/{run_id}/events`.
-
-## 8. UI
-
-- In the report: a `create_broadcast` tool card (recipients by channel,
-  attachment, schedule) and a **Broadcast** tab in the right panel next to
-  Summary and Dashboard: prompt/template editor, recipients list, per-channel
-  preview, attachment chip, checks, actions.
-- A Broadcasts list page (all broadcasts, last run status, next run) and a run
-  detail page (deliveries, replies).
-- Mock: see the "Broadcasts — report page mock" design canvas.
-
-## 9. Phases
+## 12. Phases
 
 | Phase | Scope |
 |---|---|
-| **1. Email MVP** | create_data + create_broadcast, template + AI slot, samples, test send, review/edit, approve, background generation, number check, email delivery, per-row xlsx attachment, delivery records |
-| **2. Chat channels + schedule** | Slack, Teams, Google Chat (DM + file), channel fallback, schedules, auto-send when clean, run notifications |
-| **3. Replies** | inbound matching, seeded conversation as recipient, forward-to-author for non-users, reply stats |
-| **4. Attachments+** | per-recipient dashboard PDF snapshots, static files |
-| **5. WhatsApp** | approved templates, document messages, 24-hour window handling |
+| **v1** | Entity + 3 tools, recipients/shared/details inputs, attribute + email mapping, template + AI slot, samples, edit/remake, test send, approve, background generation, checks, email + Slack, per-person xlsx, scheduled task target, /automations tab, permissions, org settings |
+| **v2** | Replies to the agent, Teams + Google Chat, run as each recipient (RLS), rerun-the-agent mode |
+| **v3** | WhatsApp (approved templates), dashboard PDF per person |
 
-## 10. Open questions
+## 13. Open questions
 
-1. Seats: do recipients need BOW accounts for chat channels and replies, or is
-   there a "recipient" tier?
-2. Default LLM for AI slots: org small model, or the chat model?
-3. Should edits made each week feed back into a suggested prompt change?
-4. Cap per run (500?) and per-org daily cap.
-5. Unsubscribe / opt-out per recipient (needed for external email).
-6. Retention for generated files and delivery text.
+1. Seats: can app users (no workspace access) reply to the agent?
+2. Default model: org small default vs a per-broadcast choice.
+3. Do repeated weekly hand edits suggest a prompt change?
+4. Unsubscribe/opt-out for internal recipients too?
+5. Does a step's saved code rerun alone, or must the chain rerun?
