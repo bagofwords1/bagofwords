@@ -47,8 +47,10 @@ Scale: dozens to a few hundred recipients per run (v1 cap 500, org setting).
    sending (`x / N`, per channel), then "Sent N · 0 failed". Flagged drafts
    are held back. Sending continues if the page is closed.
 6. **Recurring:** a scheduled task fires the broadcast; same review rules.
-7. **Replies** (v2): the recipient replies in Slack/email; the agent answers
-   with what was sent as context, using only the recipient's data access.
+7. **Replies:** the recipient clicks the BOW notification (opens
+   `/reports/new` with a broadcast chip in the prompt box) or replies in
+   Slack / email. The agent answers with what was sent as context, using only
+   the recipient's data access. See §3b.
 8. **Manage** in **/automations → Broadcasts**. Pending approvals also go to
    notifications.
 
@@ -75,6 +77,54 @@ backend `stream_user_confirmation(kind=KIND_BUILTIN_TOOL, timeout_s=…)`):
 - **Timeout or no answer:** unlike demo data, the broadcast is kept as a
   draft; it can be approved later from the panel or /automations.
 - The card and the panel show the same run state.
+
+### 3b. Replies and follow-up questions
+
+One mechanism for every channel: **a delivery attached to a report.**
+
+**In the app (v1 default channel for BOW users)**
+- Every BOW-user recipient gets a `Notification` (source `broadcast`, title =
+  subject, body = first line, link `/broadcasts/deliveries/{id}/open`),
+  in addition to Slack/email (org/broadcast setting, on by default).
+- The link opens **`/reports/new?broadcast=<delivery_id>`**. PromptBoxV2
+  shows a **broadcast chip** in its inline chip area (where file chips go):
+  icon, broadcast name + run date, subject. Click/hover expands a small
+  preview (message text, file name, "Open full message"). Removable like a
+  file chip. Composer focused, with 2–3 suggested questions.
+- **Nothing is created until the user sends.** The first prompt creates the
+  report with the delivery attached (like a file association). Reading the
+  preview alone creates nothing.
+- Agents: preselect the source report's agents if the recipient can access
+  them; otherwise their default.
+- If the delivery is already attached to a report of theirs, the chip adds
+  "You asked about this before → open conversation".
+
+**Slack / email replies**
+- At send, each delivery stores the channel's message id (Slack `ts`, email
+  `Message-ID`); email goes out with **Reply-To = the org's BOW inbound
+  address**.
+- In `services/external_platform_manager.py`, before the existing report
+  lookups (`_find_report_by_thread_ts`, recent-report reuse), match the reply
+  to a delivery (Slack `thread_ts` = delivery `ts`; email `In-Reply-To` =
+  delivery `Message-ID`). On a match, create a report for the recipient with
+  the delivery attached and save the completion with `external_thread_ts`,
+  so later replies continue there through the existing lookup.
+- Today, without this, a Slack reply starts a new report with no context and
+  Teams/email reuse the user's latest platform report (possibly unrelated).
+- Teams / Google Chat / WhatsApp (with those channels): match the user's
+  latest delivery on that channel if newer than their latest platform report.
+
+**Agent context**
+- New context section (`ai/context/sections/broadcast_section.py`) for a
+  report with an attached delivery: message as sent (incl. hand edits), the
+  person's recipient row and detail rows, broadcast name and run date, source
+  table names. Data sent to them is theirs; new queries run with the
+  recipient's own access. Without access to the source agents, the agent
+  answers from what was sent and says it can't look further.
+- Unverified sender or non-BOW recipient: the reply is forwarded to the
+  broadcast owner as a notification.
+- App users (no workspace access): the notification opens a read-only view of
+  the message (no chat in v1).
 
 ## 4. Inputs
 
@@ -249,7 +299,7 @@ on external email. Full audit to `ee/audit`.
 | Run job | rerun steps → filter `send` → map users/channels → generate per row (row events over SSE) → files → checks → wait/approve → send |
 | Delivery | existing `platform_adapters`: `send_dm`, `send_file_in_dm`, email `send_new_message`; rate limits, retries, fallback to email |
 | Scheduling | `ScheduledPrompt` target field; APScheduler job unchanged |
-| Replies (v2) | adapters match thread (`thread_ts`, `In-Reply-To`, `replyToId`) → delivery → conversation as recipient |
+| Replies | `broadcast_delivery_report` (delivery_id, report_id) association; in-app notification → `/reports/new?broadcast=`; PromptBoxV2 broadcast chip; first prompt attaches the delivery; inbound Slack/email matched to a delivery before existing lookups; `broadcast_section` context |
 | API | `/api/broadcasts` CRUD, `/{id}/sample`, `/{id}/test`, `/runs/{id}/approve`, `/runs/{id}/deliveries`, `PATCH /deliveries/{id}`, `/deliveries/{id}/regenerate`, SSE `/runs/{id}/events` |
 
 ## 11. Cost
@@ -269,13 +319,13 @@ analysis before the broadcast usually costs more than the messages.
 
 | Phase | Scope |
 |---|---|
-| **v1** | Entity + 3 tools, recipients/shared/details inputs, attribute + email mapping, template + AI slot, samples, edit/remake, test send, approve, background generation, checks, email + Slack, per-person xlsx, scheduled task target, /automations tab, permissions, org settings |
-| **v2** | Replies to the agent, Teams + Google Chat, run as each recipient (RLS), rerun-the-agent mode |
+| **v1** | Entity + 3 tools, inline review card, recipients/shared/details inputs, attribute + email mapping, template + AI slot, samples, edit/remake, test send, approve, background generation + send progress, checks, **in-app + email + Slack**, per-person xlsx, **replies (in-app chip, Slack thread, email)**, scheduled task target, /automations tab, collaborators + transfer, permissions, org settings |
+| **v2** | Teams + Google Chat (send + replies), run as each recipient (RLS), rerun-the-agent mode |
 | **v3** | WhatsApp (approved templates), dashboard PDF per person |
 
 ## 13. Open questions
 
-1. Seats: can app users (no workspace access) reply to the agent?
+1. Seats: can app users (no workspace access) chat about a broadcast?
 2. Default model: org small default vs a per-broadcast choice.
 3. Do repeated weekly hand edits suggest a prompt change?
 4. Unsubscribe/opt-out for internal recipients too?
