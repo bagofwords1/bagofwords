@@ -58,6 +58,7 @@ class BroadcastCreate(BaseModel):
     details: Optional[List[DetailInput]] = None
     message: MessageInput
     channels: Optional[List[str]] = None
+    llm_model_id: Optional[str] = None
     auto_send: bool = False
     hold_whole_run_on_flag: bool = False
     sample: bool = True
@@ -75,6 +76,7 @@ class BroadcastUpdate(BaseModel):
     details: Optional[List[DetailInput]] = None
     message: Optional[MessageInput] = None
     channels: Optional[List[str]] = None
+    llm_model_id: Optional[str] = None
     auto_send: Optional[bool] = None
     hold_whole_run_on_flag: Optional[bool] = None
 
@@ -171,7 +173,7 @@ async def broadcast_out(db, b: Broadcast, user, *, detail: bool = False) -> Dict
         "match_attribute": b.match_attribute, "run_as_recipient": b.run_as_recipient,
         "audience_group_ids": b.audience_group_ids or [], "audience_user_ids": b.audience_user_ids or [],
         "shared_step_ids": b.shared_step_ids or [], "details": b.details or [], "message": b.message or {},
-        "channels": b.channels or [], "auto_send": b.auto_send, "hold_whole_run_on_flag": b.hold_whole_run_on_flag,
+        "channels": b.channels or [], "llm_model_id": b.llm_model_id, "auto_send": b.auto_send, "hold_whole_run_on_flag": b.hold_whole_run_on_flag,
         "version": b.version, "approved_version": b.approved_version, "consecutive_expired": b.consecutive_expired,
         "schedule": await svc.schedule_of(db, b), "latest_run": run_out(run),
         "created_at": _iso(b.created_at), "updated_at": _iso(b.updated_at),
@@ -190,6 +192,7 @@ async def broadcast_out(db, b: Broadcast, user, *, detail: bool = False) -> Dict
                 item["group"] = {"id": g.id, "name": g.name} if g else None
             shares.append(item)
         out["shares"] = shares
+        out["model"] = await svc._model_label(db, b)
         groups = []
         for gid in b.audience_group_ids or []:
             g = await db.get(Group, gid)

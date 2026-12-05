@@ -87,6 +87,19 @@
           <textarea v-model="draft.template" :disabled="!canEdit" rows="3" class="mt-0.5 w-full rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1 font-mono text-[11px] resize-y" dir="auto" data-testid="broadcast-template"></textarea>
           <span class="text-ink-muted">{{ $t('broadcasts.panel.templateHint') }}</span>
         </label>
+        <div v-if="draft.ai_prompt" class="flex items-center gap-1.5" data-testid="broadcast-model">
+          <span class="text-ink-muted">{{ $t('broadcasts.panel.model') }}</span>
+          <ModelSelector
+            v-if="canEdit"
+            :model-value="bc.llm_model_id || null"
+            :default-label="fallbackModelLabel"
+            :default-hint="$t('broadcasts.panel.modelDefaultHint')"
+            :show-effort="false"
+            @update:model-value="setModel"
+          />
+          <span v-else class="text-gray-700 dark:text-gray-300">{{ bc.model?.name || fallbackModelLabel }}</span>
+          <Spinner v-if="busyAction === 'model'" class="w-3 h-3" />
+        </div>
         <div v-if="canEdit" class="flex justify-end">
           <button class="px-2.5 py-1 rounded-md border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50 inline-flex items-center gap-1" :disabled="busy" data-testid="broadcast-remake" @click="remake">
             <Spinner v-if="busyAction === 'remake'" class="w-3 h-3" />{{ messageChanged ? $t('broadcasts.panel.saveRemake') : $t('broadcasts.panel.remake') }}
@@ -136,7 +149,8 @@
             data-testid="broadcast-panel-sample-tab"
             @click="active = i; editing = false"
           >
-            <Icon v-if="(s.checks || []).some((c: any) => c.ok === false)" name="heroicons-exclamation-triangle" class="w-3 h-3 text-amber-500" />
+            <Icon v-if="!usable(s)" name="heroicons-x-circle" class="w-3 h-3 text-red-500" />
+            <Icon v-else-if="(s.checks || []).some((c: any) => c.ok === false)" name="heroicons-exclamation-triangle" class="w-3 h-3 text-amber-500" />
             <Icon v-if="s.edited" name="heroicons-pencil" class="w-3 h-3 text-ink-muted" />
             <bdi class="truncate max-w-[9rem]">{{ s.display_name || s.recipient_key }}</bdi>
           </button>
@@ -152,10 +166,17 @@
               <button class="px-2.5 py-1 rounded-md bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 disabled:opacity-50" :disabled="busy" data-testid="broadcast-edit-save" @click="saveEdit">{{ $t('broadcasts.panel.saveEdit') }}</button>
             </div>
           </div>
+          <div v-else-if="!usable(sample)" class="rounded-lg border border-red-200 dark:border-red-900 bg-red-50/60 dark:bg-red-950/30 p-2.5 text-xs space-y-1.5" data-testid="broadcast-sample-failed">
+            <div class="flex items-start gap-1.5 text-red-700 dark:text-red-400">
+              <Icon name="heroicons-x-circle" class="w-4 h-4 flex-shrink-0" />
+              <span dir="auto">{{ $t('broadcasts.failed.sample', { reason: failReason(sample) }) }}</span>
+            </div>
+            <div class="text-ink-muted">{{ $t('broadcasts.failed.hint') }}</div>
+          </div>
           <BroadcastMessagePreview v-else :subject="sample.subject" :body="sample.body" :to="sample.email" :checks="sample.checks" :attachments="sample.attachments" :variant="variant" />
           <div v-if="canEdit && run?.is_open && !editing" class="flex gap-3 text-xs">
             <button class="text-ink-muted hover:text-ink-2 inline-flex items-center gap-1" data-testid="broadcast-sample-edit" @click="startEdit"><Icon name="heroicons-pencil-square" class="w-3.5 h-3.5" />{{ $t('broadcasts.panel.edit') }}</button>
-            <button class="text-ink-muted hover:text-ink-2 inline-flex items-center gap-1 disabled:opacity-50" :disabled="busy" data-testid="broadcast-sample-regenerate" @click="regenerate"><Spinner v-if="busyAction === 'regen'" class="w-3 h-3" /><Icon v-else name="heroicons-arrow-path" class="w-3.5 h-3.5" />{{ $t('broadcasts.panel.regenerate') }}</button>
+            <button class="text-ink-muted hover:text-ink-2 inline-flex items-center gap-1 disabled:opacity-50" :disabled="busy" data-testid="broadcast-sample-regenerate" @click="regenerate"><Spinner v-if="busyAction === 'regen'" class="w-3 h-3" /><Icon v-else name="heroicons-arrow-path" class="w-3.5 h-3.5" />{{ usable(sample) ? $t('broadcasts.panel.regenerate') : $t('broadcasts.failed.retry') }}</button>
             <button class="text-ink-muted hover:text-ink-2 inline-flex items-center gap-1 disabled:opacity-50" :disabled="busy" data-testid="broadcast-sample-test" @click="sendTest"><Icon name="heroicons-paper-airplane" class="w-3.5 h-3.5" />{{ $t('broadcasts.panel.test') }}</button>
           </div>
         </template>
@@ -171,10 +192,13 @@
             <input v-model="later" type="checkbox" class="rounded" data-testid="broadcast-later" />{{ $t('broadcasts.panel.later') }}
             <input v-if="later" v-model="sendAt" type="datetime-local" class="ms-1 rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-1 py-0.5" data-testid="broadcast-send-at" />
           </label>
+          <div v-if="failedSamples.length" class="text-red-600 dark:text-red-400" data-testid="broadcast-approve-blocked">
+            {{ $t('broadcasts.failed.blocked', { n: failedSamples.length }, failedSamples.length) }}
+          </div>
           <div class="flex items-center gap-2">
             <span class="flex-1"></span>
             <button v-if="canEdit" class="px-2.5 py-1 text-ink-muted hover:text-ink-2 disabled:opacity-50" :disabled="busy" data-testid="broadcast-cancel-run" @click="cancelRun">{{ $t('broadcasts.panel.discard') }}</button>
-            <button class="px-3 py-1 font-medium rounded-md bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 inline-flex items-center gap-1" :disabled="busy || (later && !sendAt)" data-testid="broadcast-panel-approve" @click="approve">
+            <button class="px-3 py-1 font-medium rounded-md bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 inline-flex items-center gap-1" :disabled="busy || (later && !sendAt) || failedSamples.length > 0" data-testid="broadcast-panel-approve" @click="approve">
               <Spinner v-if="busyAction === 'approve'" class="w-3 h-3" />
               {{ later ? $t('broadcasts.panel.approveLater') : $t('tools.createBroadcast.approve', { n: approveCount }, approveCount) }}
             </button>
@@ -246,7 +270,9 @@
 import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import Spinner from '~/components/Spinner.vue'
 import BroadcastMessagePreview from '~/components/broadcast/BroadcastMessagePreview.vue'
-import { useBroadcasts, announceBroadcastApproved, BROADCAST_RUN_PROGRESS } from '~/composables/useBroadcasts'
+import ModelSelector from '~/components/prompt/ModelSelector.vue'
+import { sampleUsable, sampleFailReason } from '~/composables/useBroadcasts'
+import { useBroadcasts, announceBroadcastApproved, announceBroadcastSampled, BROADCAST_RUN_PROGRESS } from '~/composables/useBroadcasts'
 
 const props = defineProps<{ reportId: string, broadcastId?: string | null }>()
 const emit = defineEmits<{ (e: 'close'): void }>()
@@ -292,6 +318,16 @@ const approveCount = computed(() => Math.max(0, (run.value?.to_send || 0) - (inc
 const messageChanged = computed(() => {
   const m = bc.value?.message || {}
   return (draft.value.subject || '') !== (m.subject || '') || (draft.value.template || '') !== (m.template || '') || (draft.value.ai_prompt || '') !== (m.ai_prompt || '')
+})
+function usable(s: any) { return sampleUsable(s) }
+function failReason(s: any) { return sampleFailReason(s, t) }
+const failedSamples = computed(() => samples.value.filter(s => !usable(s)))
+// What "Default" means here: the model the server falls back to (the org's
+// broadcast model, else the small default).
+const fallbackModelLabel = computed(() => {
+  const m = bc.value?.model
+  if (m && !m.pinned) return t('broadcasts.panel.modelDefaultNamed', { name: m.name })
+  return t('prompts.modelDefault')
 })
 const runBadge = computed(() => {
   const s = run.value?.status
@@ -376,7 +412,16 @@ async function remake() {
   const body: any = {}
   if (messageChanged.value) Object.assign(body, draft.value)
   const data = await act('remake', () => api.sample(bc.value.id, body))
-  if (data) { active.value = 0; editing.value = false }
+  if (data) { active.value = 0; editing.value = false; announceBroadcastSampled(bc.value.id, data) }
+}
+// A new model only shows in new samples: save it, then write them.
+async function setModel(id: string | null) {
+  if ((id || null) === (bc.value.llm_model_id || null)) return
+  const saved = await act('model', () => api.update(bc.value.id, { llm_model_id: id }))
+  if (!saved) return
+  const data = await act('remake', () => api.sample(bc.value.id, {}))
+  if (data) { active.value = 0; editing.value = false; announceBroadcastSampled(bc.value.id, data) }
+  await loadOne(bc.value.id)
 }
 async function toggleChannel(c: string) {
   const next = bc.value.channels.includes(c) ? bc.value.channels.filter((x: string) => x !== c) : [...bc.value.channels, c]

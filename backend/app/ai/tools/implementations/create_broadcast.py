@@ -66,6 +66,7 @@ def sample_view(d) -> Dict[str, Any]:
     return {"delivery_id": d.id, "recipient": d.display_name or d.recipient_key, "email": d.email,
             "subject": d.subject, "body": d.body, "short_body": d.short_body, "status": d.status,
             "checks": d.checks or [], "facts": d.facts or {}, "channel": d.channel, "edited": d.edited,
+            "error": d.error,
             "attachments": [{"filename": a.get("filename"), "rows": a.get("rows")} for a in (d.attachments or [])]}
 
 
@@ -166,6 +167,11 @@ class CreateBroadcastTool(Tool):
                 data.pop("report_id")
                 b = await svc.update(db, organization, b, user, data)
             else:
+                # Messages are written by the conversation's own chat model
+                # unless the user picks another one in the Broadcast panel.
+                chat_model = runtime_ctx.get("model")
+                if getattr(chat_model, "id", None):
+                    data["llm_model_id"] = str(chat_model.id)
                 b = await svc.create(db, organization, user, data)
             run = await svc.start_run(db, b, user, trigger="tool")
         except AppError as e:
@@ -185,6 +191,15 @@ class CreateBroadcastTool(Tool):
                                              skipped=run.skipped, unreachable=run.unreachable),
                        "Nobody can receive this broadcast: " + "; ".join(
                            f"{n['recipient']}: {n['reason']}" for n in summary["not_sent"][:5]))
+            return
+
+        samples = summary["samples"]
+        if samples and summary["review"].get("samples_failed", 0) >= len(samples):
+            reason = summary["review"].get("failure") or "The model did not return a message"
+            yield _end(CreateBroadcastOutput(success=False, status="failed", broadcast_id=b.id, run_id=run.id),
+                       f"No sample could be written ({reason}). Nothing was shown or sent. Tell the user, and "
+                       f"suggest trying again or picking another model in the Broadcast panel; to retry, call "
+                       f"create_broadcast again with broadcast_id={b.id}.")
             return
 
         try:

@@ -2695,7 +2695,9 @@
       "whenSchedule": "Subito dopo l'approvazione, poi {schedule}",
       "checksAll": "Nessun esempio | L'esempio ha superato i controlli su numeri e privacy | Tutti i {n} esempi hanno superato i controlli su numeri e privacy",
       "checksSome": "{passed} esempi su {total} hanno superato i controlli",
-      "secondApprover": "Serve un secondo approvatore ({n} di 2 finora)"
+      "secondApprover": "Serve un secondo approvatore ({n} di 2 finora)",
+      "factModel": "Scritto da",
+      "checksFailed": "Nessun esempio non riuscito | Non è stato possibile scrivere 1 esempio su {total} | Non è stato possibile scrivere {n} esempi su {total}"
     },
     "runBroadcast": {
       "running": "Scrittura delle bozze della comunicazione…",
@@ -9125,7 +9127,10 @@
       "confirmDelete": "Eliminare questa comunicazione? I messaggi inviati restano ai destinatari.",
       "pause": "Metti in pausa",
       "resume": "Riprendi",
-      "delete": "Elimina"
+      "delete": "Elimina",
+      "model": "Modello",
+      "modelDefaultHint": "Usa il modello per gli invii massivi dell'organizzazione",
+      "modelDefaultNamed": "Predefinito ({name})"
     },
     "chip": {
       "from": "da {name}",
@@ -9149,6 +9154,15 @@
       "label": "Invio massivo",
       "files": "nessun file | 1 file | {n} file",
       "open": "Apri il messaggio"
+    },
+    "failed": {
+      "sample": "Impossibile scrivere questo esempio: {reason}",
+      "hint": "Riprova o scegli un altro modello qui sopra.",
+      "retry": "Riprova",
+      "changeModel": "Cambia modello",
+      "blocked": "Nessun esempio non riuscito | Non è stato possibile scrivere 1 esempio. Riprova prima di approvare. | Non è stato possibile scrivere {n} esempi. Riprova prima di approvare.",
+      "notWritten": "Non ancora scritto",
+      "empty": "Il messaggio è vuoto"
     }
   }
 }

@@ -3172,7 +3172,9 @@
       "whenSchedule": "Right after approval, then {schedule}",
       "checksAll": "No samples | The sample passed the number and privacy checks | {n} of {n} samples passed the number and privacy checks",
       "checksSome": "{passed} of {total} samples passed the checks",
-      "secondApprover": "Needs a second approver ({n} of 2 so far)"
+      "secondApprover": "Needs a second approver ({n} of 2 so far)",
+      "factModel": "Written by",
+      "checksFailed": "No samples failed | 1 of {total} samples couldn't be written | {n} of {total} samples couldn't be written"
     },
     "runBroadcast": {
       "running": "Writing broadcast drafts…",
@@ -10861,7 +10863,10 @@
       "confirmDelete": "Delete this broadcast? Sent messages stay with their recipients.",
       "pause": "Pause",
       "resume": "Resume",
-      "delete": "Delete"
+      "delete": "Delete",
+      "model": "Model",
+      "modelDefaultHint": "Falls back to the organization's broadcast model",
+      "modelDefaultNamed": "Default ({name})"
     },
     "chip": {
       "from": "from {name}",
@@ -10885,6 +10890,15 @@
       "label": "Broadcast",
       "files": "no files | 1 file | {n} files",
       "open": "Open message"
+    },
+    "failed": {
+      "sample": "Couldn't write this sample: {reason}",
+      "hint": "Try again, or pick another model above.",
+      "retry": "Try again",
+      "changeModel": "Change model",
+      "blocked": "No samples failed | 1 sample couldn't be written. Try again before approving. | {n} samples couldn't be written. Try again before approving.",
+      "notWritten": "Not written yet",
+      "empty": "The message is empty"
     }
   }
 }

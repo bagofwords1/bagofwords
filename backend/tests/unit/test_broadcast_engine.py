@@ -153,3 +153,31 @@ def test_send_window_in_utc_hours(window, hour, inside):
 ])
 def test_preview_line_skips_a_salutation(body, expected):
     assert eng.preview_line(body) == expected
+
+
+def test_an_empty_message_fails_the_content_check():
+    checks = eng.run_checks(subject="", body="  ", facts={}, detail_rows={}, shared={}, author_text="",
+                            other_names=[], own_names=[], reachable=True)
+    assert not eng.checks_ok(checks)
+    assert any(c["name"] == "content" and not c["ok"] for c in checks)
+
+
+def test_no_checks_is_not_a_pass():
+    assert not eng.checks_ok([])
+    assert not eng.checks_ok(None)
+
+
+def test_a_failed_or_empty_sample_is_not_usable():
+    ok = [{"name": "numbers", "ok": True}]
+    assert eng.sample_usable("drafted", "S", "Body", ok)
+    assert eng.sample_usable("flagged", "S", "Body", ok)
+    assert not eng.sample_usable("failed", "S", "Body", ok)
+    assert not eng.sample_usable("pending", None, None, [])
+    assert not eng.sample_usable("drafted", "S", "   ", ok)
+
+
+def test_model_failures_get_a_short_reason():
+    assert "not available" in eng.llm_failure_reason(Exception("Error code: 404 - not_found_error model: x"))
+    assert "API key" in eng.llm_failure_reason(Exception("Error code: 401 authentication_error"))
+    assert "busy" in eng.llm_failure_reason(Exception("Error code: 429 rate_limit_error"))
+    assert eng.llm_failure_reason(Exception("boom")).startswith("The model call failed")

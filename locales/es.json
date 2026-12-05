@@ -3131,7 +3131,9 @@
       "whenSchedule": "Justo después de aprobar, luego {schedule}",
       "checksAll": "Sin muestras | La muestra pasó las comprobaciones de cifras y privacidad | Las {n} muestras pasaron las comprobaciones de cifras y privacidad",
       "checksSome": "{passed} de {total} muestras pasaron las comprobaciones",
-      "secondApprover": "Necesita un segundo aprobador ({n} de 2 hasta ahora)"
+      "secondApprover": "Necesita un segundo aprobador ({n} de 2 hasta ahora)",
+      "factModel": "Escrito por",
+      "checksFailed": "Ninguna muestra falló | No se pudo escribir 1 de {total} muestras | No se pudieron escribir {n} de {total} muestras"
     },
     "runBroadcast": {
       "running": "Redactando borradores del comunicado…",
@@ -10832,7 +10834,10 @@
       "confirmDelete": "¿Eliminar este comunicado? Los mensajes enviados se quedan con sus destinatarios.",
       "pause": "Pausar",
       "resume": "Reanudar",
-      "delete": "Eliminar"
+      "delete": "Eliminar",
+      "model": "Modelo",
+      "modelDefaultHint": "Usa el modelo de mensajes masivos de la organización",
+      "modelDefaultNamed": "Predeterminado ({name})"
     },
     "chip": {
       "from": "de {name}",
@@ -10856,6 +10861,15 @@
       "label": "Mensaje masivo",
       "files": "sin archivos | 1 archivo | {n} archivos",
       "open": "Abrir mensaje"
+    },
+    "failed": {
+      "sample": "No se pudo escribir esta muestra: {reason}",
+      "hint": "Inténtalo de nuevo o elige otro modelo arriba.",
+      "retry": "Reintentar",
+      "changeModel": "Cambiar modelo",
+      "blocked": "Ninguna muestra falló | No se pudo escribir 1 muestra. Reinténtalo antes de aprobar. | No se pudieron escribir {n} muestras. Reinténtalo antes de aprobar.",
+      "notWritten": "Aún no escrita",
+      "empty": "El mensaje está vacío"
     }
   }
 }

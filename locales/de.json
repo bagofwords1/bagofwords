@@ -2695,7 +2695,9 @@
       "whenSchedule": "Direkt nach der Freigabe, dann {schedule}",
       "checksAll": "Keine Beispiele | Das Beispiel hat die Zahlen- und Datenschutzprüfung bestanden | Alle {n} Beispiele haben die Zahlen- und Datenschutzprüfung bestanden",
       "checksSome": "{passed} von {total} Beispielen haben die Prüfungen bestanden",
-      "secondApprover": "Braucht eine zweite Freigabe (bisher {n} von 2)"
+      "secondApprover": "Braucht eine zweite Freigabe (bisher {n} von 2)",
+      "factModel": "Geschrieben von",
+      "checksFailed": "Keine Beispiele fehlgeschlagen | 1 von {total} Beispielen konnte nicht geschrieben werden | {n} von {total} Beispielen konnten nicht geschrieben werden"
     },
     "runBroadcast": {
       "running": "Entwürfe der Rundsendung werden geschrieben…",
@@ -9125,7 +9127,10 @@
       "confirmDelete": "Diese Rundsendung löschen? Gesendete Nachrichten bleiben bei ihren Empfängern.",
       "pause": "Pausieren",
       "resume": "Fortsetzen",
-      "delete": "Löschen"
+      "delete": "Löschen",
+      "model": "Modell",
+      "modelDefaultHint": "Nutzt das Rundsende-Modell der Organisation",
+      "modelDefaultNamed": "Standard ({name})"
     },
     "chip": {
       "from": "von {name}",
@@ -9149,6 +9154,15 @@
       "label": "Rundsendung",
       "files": "keine Dateien | 1 Datei | {n} Dateien",
       "open": "Nachricht öffnen"
+    },
+    "failed": {
+      "sample": "Dieses Beispiel konnte nicht geschrieben werden: {reason}",
+      "hint": "Versuche es erneut oder wähle oben ein anderes Modell.",
+      "retry": "Erneut versuchen",
+      "changeModel": "Modell ändern",
+      "blocked": "Keine Beispiele fehlgeschlagen | 1 Beispiel konnte nicht geschrieben werden. Versuche es vor der Freigabe erneut. | {n} Beispiele konnten nicht geschrieben werden. Versuche es vor der Freigabe erneut.",
+      "notWritten": "Noch nicht geschrieben",
+      "empty": "Die Nachricht ist leer"
     }
   }
 }

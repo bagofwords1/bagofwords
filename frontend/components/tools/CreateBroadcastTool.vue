@@ -87,13 +87,21 @@
             <dd class="text-gray-700 dark:text-gray-300" data-testid="broadcast-fact-channels">{{ channels.map(channelLabel).join(', ') }}</dd>
             <dt class="text-ink-muted">{{ t('tools.createBroadcast.factWhen') }}</dt>
             <dd class="text-gray-700 dark:text-gray-300" data-testid="broadcast-fact-when">{{ whenLabel }}</dd>
-            <template v-if="review.samples_total">
+            <template v-if="review.model">
+              <dt class="text-ink-muted">{{ t('tools.createBroadcast.factModel') }}</dt>
+              <dd class="text-gray-700 dark:text-gray-300 min-w-0 truncate" data-testid="broadcast-fact-model">{{ review.model.name }}</dd>
+            </template>
+            <template v-if="checkedSamples.length">
               <dt class="text-ink-muted">{{ t('tools.createBroadcast.factChecks') }}</dt>
-              <dd :class="review.samples_passed === review.samples_total ? 'text-green-700 dark:text-green-400' : 'text-amber-600 dark:text-amber-400'" data-testid="broadcast-fact-checks">
-                <Icon :name="review.samples_passed === review.samples_total ? 'heroicons-check-circle' : 'heroicons-exclamation-triangle'" class="w-3 h-3 inline -mt-0.5" />
-                {{ review.samples_passed === review.samples_total
-                  ? t('tools.createBroadcast.checksAll', { n: review.samples_total }, review.samples_total)
-                  : t('tools.createBroadcast.checksSome', { passed: review.samples_passed, total: review.samples_total }) }}
+              <dd v-if="failedSamples.length" class="text-red-600 dark:text-red-400 min-w-0" data-testid="broadcast-fact-checks">
+                <Icon name="heroicons-x-circle" class="w-3 h-3 inline -mt-0.5" />
+                {{ t('tools.createBroadcast.checksFailed', { n: failedSamples.length, total: checkedSamples.length }, failedSamples.length) }}
+              </dd>
+              <dd v-else :class="passedCount === checkedSamples.length ? 'text-green-700 dark:text-green-400' : 'text-amber-600 dark:text-amber-400'" data-testid="broadcast-fact-checks">
+                <Icon :name="passedCount === checkedSamples.length ? 'heroicons-check-circle' : 'heroicons-exclamation-triangle'" class="w-3 h-3 inline -mt-0.5" />
+                {{ passedCount === checkedSamples.length
+                  ? t('tools.createBroadcast.checksAll', { n: checkedSamples.length }, checkedSamples.length)
+                  : t('tools.createBroadcast.checksSome', { passed: passedCount, total: checkedSamples.length }) }}
               </dd>
             </template>
             <template v-if="(review.approvals_required || 1) > 1">
@@ -116,12 +124,36 @@
               data-testid="broadcast-sample-tab"
               @click="activeSample = i"
             >
-              <Icon v-if="hasFailed(s)" name="heroicons-exclamation-triangle" class="w-3 h-3 text-amber-500" />
+              <Icon v-if="!sampleUsable(s)" name="heroicons-x-circle" class="w-3 h-3 text-red-500" />
+              <Icon v-else-if="hasFailed(s)" name="heroicons-exclamation-triangle" class="w-3 h-3 text-amber-500" />
               <bdi class="truncate max-w-[9rem]">{{ s.recipient }}</bdi>
             </button>
           </div>
+          <div v-if="currentSample && !sampleUsable(currentSample)" class="rounded-lg border border-red-200 dark:border-red-900 bg-red-50/60 dark:bg-red-950/30 px-2.5 py-2 text-chat-2" data-testid="broadcast-sample-failed">
+            <div class="flex items-start gap-1.5 text-red-700 dark:text-red-400">
+              <Icon name="heroicons-x-circle" class="w-4 h-4 flex-shrink-0" />
+              <span class="min-w-0" dir="auto">{{ t('broadcasts.failed.sample', { reason: sampleFailReason(currentSample, t) }) }}</span>
+            </div>
+            <div v-if="!readonly" class="mt-1.5 flex items-center gap-3">
+              <button
+                class="text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1 disabled:opacity-50"
+                :disabled="!!retrying"
+                data-testid="broadcast-sample-retry"
+                @click="retrySample(currentSample)"
+              >
+                <Spinner v-if="retrying === currentSample.delivery_id" class="w-3 h-3" /><Icon v-else name="heroicons-arrow-path" class="w-3 h-3" />{{ t('broadcasts.failed.retry') }}
+              </button>
+              <button
+                v-if="card.broadcast_id"
+                class="text-ink-muted hover:text-ink-2 hover:underline"
+                data-testid="broadcast-sample-change-model"
+                @click="openBroadcastPanel(card.broadcast_id)"
+              >{{ t('broadcasts.failed.changeModel') }}</button>
+            </div>
+            <div v-if="retryError" class="mt-1 text-red-500">{{ retryError }}</div>
+          </div>
           <BroadcastMessagePreview
-            v-if="currentSample"
+            v-else-if="currentSample"
             :subject="currentSample.subject"
             :body="currentSample.body"
             :to="currentSample.email"
@@ -158,6 +190,9 @@
             <input v-model="includeFlagged" type="checkbox" class="rounded" data-testid="broadcast-include-flagged" />
             {{ t('tools.createBroadcast.includeFlagged', { n: card.flagged }, card.flagged) }}
           </label>
+          <div v-if="!showFeedback && canApprove && failedSamples.length" class="text-chat-2 text-red-600 dark:text-red-400 mb-1.5" data-testid="broadcast-approve-blocked">
+            {{ t('broadcasts.failed.blocked', { n: failedSamples.length }, failedSamples.length) }}
+          </div>
           <div class="flex items-center gap-2">
             <span v-if="!canApprove" class="text-chat-2 text-amber-600 dark:text-amber-400 truncate">{{ t('tools.createBroadcast.noSendPermission') }}</span>
             <span class="flex-1"></span>
@@ -171,7 +206,7 @@
               <button
                 v-if="canApprove"
                 class="px-2.5 py-1 text-chat-2 font-medium rounded-md bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 inline-flex items-center gap-1"
-                :disabled="responding"
+                :disabled="responding || failedSamples.length > 0"
                 data-testid="broadcast-approve"
                 @click="respond(true)"
               >
@@ -208,7 +243,7 @@ import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import ToolCallHeader from '~/components/tools/ToolCallHeader.vue'
 import Spinner from '~/components/Spinner.vue'
 import BroadcastMessagePreview from '~/components/broadcast/BroadcastMessagePreview.vue'
-import { useBroadcasts, openBroadcastPanel, BROADCAST_RUN_DONE } from '~/composables/useBroadcasts'
+import { useBroadcasts, openBroadcastPanel, sampleUsable, sampleFailReason, BROADCAST_RUN_DONE } from '~/composables/useBroadcasts'
 
 const { t } = useResponseI18n()
 const toolHeaderExpanded = ref(true)
@@ -255,13 +290,59 @@ const approvedRunId = ref<string | null>(null)
 // What the card shows: the confirmation payload while live; after a reload,
 // the tool's output (samples) plus the broadcast fetched by id.
 const loaded = ref<any>(null)
-const card = computed<any>(() => {
+// Samples remade in the panel while this card waits for review.
+const resampled = ref<any>(null)
+const baseCard = computed<any>(() => {
   const c = confirmation.value
   if (c && (c.samples || c.broadcast_id)) return c
   if (loaded.value) return loaded.value
   return null
 })
-const samples = computed<any[]>(() => Array.isArray(card.value?.samples) ? card.value.samples : [])
+const card = computed<any>(() => baseCard.value && resampled.value ? { ...baseCard.value, ...resampled.value } : baseCard.value)
+function samplesFromRun(rows: any[]) {
+  return (rows || []).map((s: any) => ({
+    delivery_id: s.id, recipient: s.display_name || s.recipient_key, email: s.email, subject: s.subject,
+    body: s.body, status: s.status, checks: s.checks || [], attachments: s.attachments || [], error: s.error,
+  }))
+}
+function onPanelSampled(e: any) {
+  const d = e?.detail || {}
+  const p = d.payload || {}
+  if (!baseCard.value || d.id !== baseCard.value.broadcast_id || phase.value !== 'review' || !p.run) return
+  resampled.value = {
+    run_id: p.run.id, to_send: p.run.to_send, skipped: p.run.skipped, unreachable: p.run.unreachable,
+    flagged: p.run.flagged, samples: samplesFromRun(p.samples),
+    not_sent: (p.not_sent || []).map((n: any) => ({ recipient: n.display_name || n.recipient_key, status: n.status, reason: n.skip_reason })),
+    review: p.review || {},
+  }
+  rewritten.value = {}
+  activeSample.value = 0
+}
+// Samples rewritten from this card ("Try again") replace the payload's copy.
+const rewritten = ref<Record<string, any>>({})
+const samples = computed<any[]>(() => (Array.isArray(card.value?.samples) ? card.value.samples : [])
+  .map((s: any) => rewritten.value[s.delivery_id] ? { ...s, ...rewritten.value[s.delivery_id] } : s))
+const HELD = ['skipped', 'unreachable']
+const checkedSamples = computed<any[]>(() => samples.value.filter((s: any) => !HELD.includes(s.status)))
+const failedSamples = computed<any[]>(() => checkedSamples.value.filter((s: any) => !sampleUsable(s)))
+const passedCount = computed<number>(() => checkedSamples.value.filter((s: any) => sampleUsable(s) && (s.checks || []).length && !hasFailed(s)).length)
+const retrying = ref<string | null>(null)
+const retryError = ref('')
+async function retrySample(s: any) {
+  if (!s?.delivery_id || retrying.value) return
+  retrying.value = s.delivery_id
+  retryError.value = ''
+  try {
+    const { data, error } = await api.regenerate(s.delivery_id)
+    if (error) { retryError.value = error; return }
+    if (data) {
+      rewritten.value = { ...rewritten.value, [s.delivery_id]: {
+        subject: data.subject, body: data.body, status: data.status, checks: data.checks || [],
+        error: data.error, attachments: data.attachments || s.attachments || [],
+      } }
+    }
+  } finally { retrying.value = null }
+}
 const currentSample = computed<any>(() => samples.value[Math.min(activeSample.value, samples.value.length - 1)] || null)
 const notSent = computed<any[]>(() => Array.isArray(card.value?.not_sent) ? card.value.not_sent : [])
 const notSentCount = computed<number>(() => (card.value?.skipped || 0) + (card.value?.unreachable || 0) || notSent.value.length)
@@ -365,10 +446,7 @@ async function loadFromOutput() {
   // The broadcast's latest run is this card's run: use its fuller samples
   // (address, attachments) and the list of who was not sent.
   if (data?.run?.id && data.run.id === o.run_id) {
-    loaded.value.samples = (data.samples || []).map((s: any) => ({
-      delivery_id: s.id, recipient: s.display_name || s.recipient_key, email: s.email, subject: s.subject,
-      body: s.body, status: s.status, checks: s.checks || [], attachments: s.attachments || [],
-    }))
+    loaded.value.samples = samplesFromRun(data.samples)
     loaded.value.not_sent = (data.not_sent || []).map((n: any) => ({ recipient: n.display_name || n.recipient_key, status: n.status, reason: n.skip_reason }))
     loaded.value.review = data.review || {}
   }
@@ -441,7 +519,11 @@ async function onPanelApproved(e: any) {
 
 onMounted(() => {
   window.addEventListener('broadcast:approved', onPanelApproved)
+  window.addEventListener('broadcast:sampled', onPanelSampled)
   if (!isRunning.value) loadFromOutput().then(() => { if (outputStatus.value === 'sending') poll() })
 })
-onBeforeUnmount(() => window.removeEventListener('broadcast:approved', onPanelApproved))
+onBeforeUnmount(() => {
+  window.removeEventListener('broadcast:approved', onPanelApproved)
+  window.removeEventListener('broadcast:sampled', onPanelSampled)
+})
 </script>

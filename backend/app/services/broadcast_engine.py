@@ -359,7 +359,10 @@ def run_checks(
                     shared_names.add(v.strip().lower())
     allowed_names = shared_names | {n.strip().lower() for n in own_names if n}
     leaked = check_leakage(text, other_names, allowed_names)
+    has_text = bool((body or "").strip())
     return [
+        {"name": "content", "ok": has_text,
+         "detail": None if has_text else "The message is empty"},
         {"name": "numbers", "ok": not bad,
          "detail": ("Not in this person's data: " + ", ".join(bad[:5])) if bad else None},
         {"name": "leakage", "ok": not leaked,
@@ -369,8 +372,33 @@ def run_checks(
     ]
 
 
+def llm_failure_reason(error: BaseException) -> str:
+    """A short reason an approver can act on; the full error goes to the log."""
+    text = str(error or "").lower()
+    if "not_found" in text or "404" in text or "does not exist" in text:
+        return "The model is not available (it may have been retired). Pick another model."
+    if "401" in text or "403" in text or "authentication" in text or "api key" in text or "permission" in text:
+        return "The model's provider refused the request (check its API key)."
+    if "429" in text or "rate limit" in text or "rate_limit" in text or "overloaded" in text or "529" in text:
+        return "The model is busy right now (rate limited). Try again in a minute."
+    if "timeout" in text or "timed out" in text:
+        return "The model took too long to answer. Try again."
+    if "context" in text and ("length" in text or "too long" in text or "window" in text):
+        return "The data is too large for this model. Pick a model with a larger context."
+    return "The model call failed. Try again or pick another model."
+
+
 def checks_ok(checks: Optional[List[Dict[str, Any]]]) -> bool:
-    return all(c.get("ok") for c in (checks or []))
+    """True only when there are checks and every one passed: a draft that was
+    never checked (the model wrote nothing) has not passed."""
+    return bool(checks) and all(c.get("ok") for c in checks)
+
+
+def sample_usable(status: Optional[str], subject: Optional[str], body: Optional[str],
+                  checks: Optional[List[Dict[str, Any]]]) -> bool:
+    """A sample an approver can judge: written (not failed or still pending)
+    and not empty. Flagged samples are usable; they just did not pass."""
+    return status not in ("failed", "pending") and bool((body or "").strip())
 
 
 # ── tables ────────────────────────────────────────────────────────────────
