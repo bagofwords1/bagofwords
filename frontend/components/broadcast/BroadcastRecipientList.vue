@@ -239,7 +239,7 @@ const api = useBroadcasts()
 const ROW = 52
 const PAGE = 100
 const MENU_HEIGHT = 360
-const FILTERS = ['all', 'ready', 'flagged', 'failed', 'pending', 'edited', 'left_out', 'sent', 'not_sent']
+const FILTERS = ['all', 'ready', 'failed', 'pending', 'edited', 'left_out', 'sent', 'not_sent']
 
 const rootEl = ref<HTMLElement | null>(null)
 const menuEl = ref<HTMLElement | null>(null)
@@ -295,14 +295,14 @@ function fmtNum(n: number) { return new Intl.NumberFormat(locale.value).format(n
 function isWritten(d: any) { return d && !['pending', 'skipped', 'unreachable'].includes(d.status) }
 function statusIcon(d: any) {
   return {
-    drafted: 'heroicons-check-circle', flagged: 'heroicons-exclamation-triangle', failed: 'heroicons-x-circle',
+    drafted: 'heroicons-check-circle', failed: 'heroicons-x-circle',
     pending: 'heroicons-ellipsis-horizontal-circle', sent: 'heroicons-paper-airplane',
     skipped: 'heroicons-minus-circle', unreachable: 'heroicons-minus-circle', left_out: 'heroicons-user-minus',
   }[d.status as string] || 'heroicons-ellipsis-horizontal-circle'
 }
 function statusColor(d: any) {
   return {
-    drafted: 'text-emerald-600', flagged: 'text-amber-500', failed: 'text-red-500', sent: 'text-blue-500',
+    drafted: 'text-emerald-600', failed: 'text-red-500', sent: 'text-blue-500',
   }[d.status as string] || 'text-gray-300 dark:text-gray-600'
 }
 function rowLine(d: any) {

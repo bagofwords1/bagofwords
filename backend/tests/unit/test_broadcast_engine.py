@@ -65,64 +65,52 @@ def test_samples_with_fewer_rows_than_the_sample_count_take_them_all_once():
     assert eng.pick_samples([], "email") == []
 
 
-# ── number check ──────────────────────────────────────────────────────────
+# ── message checks ────────────────────────────────────────────────────────
 
-FACTS = {"quota": 120000, "closed_won": 138500, "attainment": 1.154, "team_avg": 0.85, "rank": 1}
-
-
-@pytest.mark.parametrize("text", [
-    "You closed $138,500 against a $120,000 quota.",
-    "That is 115% of quota (team 85%).",          # percentages of fractions, rounded
-    "About 138.5k closed.",                         # k suffix, rounded
-    "You are #1, in 2026, top 3.",                  # small counts and years are fine
-    "Updated 2026-03-31 at 08:00.",                 # dates and times are not facts
-])
-def test_numbers_from_the_persons_row_pass(text):
-    assert eng.check_numbers(text, eng.allowed_numbers(FACTS)) == []
+def test_a_written_message_passes_whatever_numbers_it_contains():
+    """No per-message number or name check: arithmetic like 73% or a gap of
+    $3,536 is not held back."""
+    checks = eng.run_checks(subject="Your quota", body="You're at 73% of target; $3,536 to go in the next 30 days.",
+                            reachable=True)
+    assert eng.checks_ok(checks)
+    assert {c["name"] for c in checks} == {"content", "file", "reachable"}
 
 
-@pytest.mark.parametrize("text,bad", [
-    ("You closed $140,200.", "$140,200"),
-    ("Omar is at 88,000.", "88,000"),
-    ("That is 97% of quota.", "97%"),
-    ("About 2.4M in pipeline.", "2.4M"),
-])
-def test_a_number_not_in_the_persons_data_is_reported(text, bad):
-    found = eng.check_numbers(text, eng.allowed_numbers(FACTS))
-    assert any(bad.replace("$", "") in f for f in found), found
-
-
-def test_numbers_from_detail_rows_shared_tables_and_the_authors_text_are_allowed():
-    allowed = eng.allowed_numbers(FACTS, [{"deal": "Acme", "amount": 42000}], [{"team_total": 910000}], "Target is 95,000")
-    assert eng.check_numbers("Acme 42,000; team 910,000; target 95,000", allowed) == []
-
-
-# ── leakage check ─────────────────────────────────────────────────────────
-
-def test_another_recipients_name_is_leakage_but_ones_own_and_substrings_are_not():
-    others = ["Omar Haddad", "Li", "dana.levi@x.com"]
-    assert eng.check_leakage("Great job, ahead of Omar Haddad!", others, set()) == ["Omar Haddad"]
-    # Too short to judge, a substring of another word, own name.
-    assert eng.check_leakage("Lisa and Omar Haddadi", others, set()) == []
-    assert eng.check_leakage("Omar Haddad leads the shared board", others, {"omar haddad"}) == []
-
-
-def test_run_checks_flags_a_draft_that_quotes_another_persons_figures():
-    checks = eng.run_checks(subject="Your quota", body="You hit 138,500. Omar Haddad hit 88,000.",
-                            facts=FACTS, detail_rows={}, shared={}, author_text="", other_names=["Omar Haddad"],
-                            own_names=["Dana Levi"], reachable=True)
-    failed = {c["name"] for c in checks if not c["ok"]}
-    assert failed == {"numbers", "leakage"}
-    assert not eng.checks_ok(checks)
-    clean = eng.run_checks(subject="Your quota", body="You hit 138,500 of 120,000.", facts=FACTS, detail_rows={},
-                           shared={}, author_text="", other_names=["Omar Haddad"], own_names=["Dana Levi"], reachable=True)
-    assert eng.checks_ok(clean)
-
-
-def test_an_unreachable_person_fails_the_reachable_check():
-    checks = eng.run_checks(subject="s", body="b", facts={}, detail_rows={}, shared={}, author_text="",
-                            other_names=[], own_names=[], reachable=False)
+def test_an_unreachable_person_or_a_missing_file_fails_with_the_reason():
+    checks = eng.run_checks(subject="s", body="b", reachable=False)
     assert {c["name"] for c in checks if not c["ok"]} == {"reachable"}
+    assert eng.first_failure(checks) == "No channel reaches this person"
+    assert eng.first_failure(eng.run_checks(subject="s", body="b", reachable=True, files_ok=False)) \
+        == "The attachment could not be made"
+    assert eng.first_failure(eng.run_checks(subject="s", body="b", reachable=True)) is None
+
+
+# ── run warnings (the auto-send guard) ────────────────────────────────────
+
+LAST = {"to_send": 1000, "total": 1020, "not_sent": 20, "columns": ["email", "quota", "closed_won"]}
+
+
+def test_a_run_like_the_last_send_has_no_warnings():
+    now = {"to_send": 1080, "total": 1100, "not_sent": 20, "columns": ["email", "quota", "closed_won", "region"]}
+    assert eng.run_warnings(now, LAST) == []
+    assert eng.run_warnings(now, None) == []          # first send: nothing to compare with
+
+
+@pytest.mark.parametrize("now, code", [
+    ({"to_send": 3900, "total": 3920, "not_sent": 20, "columns": LAST["columns"]}, "recipients_changed"),
+    ({"to_send": 850, "total": 870, "not_sent": 20, "columns": LAST["columns"]}, "recipients_changed"),
+    ({"to_send": 1000, "total": 1020, "not_sent": 20, "columns": ["email", "quota"]}, "columns_changed"),
+    ({"to_send": 1000, "total": 1400, "not_sent": 400, "columns": LAST["columns"]}, "not_sent_jump"),
+])
+def test_a_run_that_looks_different_from_the_last_send_is_warned(now, code):
+    assert code in [w["code"] for w in eng.run_warnings(now, LAST)]
+
+
+def test_empty_shared_data_and_unmatched_details_are_warned_even_on_a_first_send():
+    now = {"to_send": 10, "total": 10, "not_sent": 0, "columns": [], "empty_shared": ["Team KPIs"],
+           "unmatched_details": ["Open deals"]}
+    texts = [w["text"] for w in eng.run_warnings(now, None)]
+    assert texts == ["The shared data “Team KPIs” is empty", "The details “Open deals” matched no one"]
 
 
 # ── model reply ───────────────────────────────────────────────────────────
@@ -156,8 +144,7 @@ def test_preview_line_skips_a_salutation(body, expected):
 
 
 def test_an_empty_message_fails_the_content_check():
-    checks = eng.run_checks(subject="", body="  ", facts={}, detail_rows={}, shared={}, author_text="",
-                            other_names=[], own_names=[], reachable=True)
+    checks = eng.run_checks(subject="", body="  ", reachable=True)
     assert not eng.checks_ok(checks)
     assert any(c["name"] == "content" and not c["ok"] for c in checks)
 
@@ -168,9 +155,8 @@ def test_no_checks_is_not_a_pass():
 
 
 def test_a_failed_or_empty_sample_is_not_usable():
-    ok = [{"name": "numbers", "ok": True}]
+    ok = [{"name": "content", "ok": True}]
     assert eng.sample_usable("drafted", "S", "Body", ok)
-    assert eng.sample_usable("flagged", "S", "Body", ok)
     assert not eng.sample_usable("failed", "S", "Body", ok)
     assert not eng.sample_usable("pending", None, None, [])
     assert not eng.sample_usable("drafted", "S", "   ", ok)

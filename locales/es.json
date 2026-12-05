@@ -3100,13 +3100,11 @@
       "modeSame": "Igual para todos",
       "openPanel": "Abrir",
       "recipients": "destinatarios | destinatario | destinatarios",
-      "flagged": "{n} marcados | {n} marcado | {n} marcados",
       "notSent": "{n} sin enviar | {n} sin enviar | {n} sin enviar",
       "samples": "Muestras",
       "progress": "{sent} de {total} enviados",
       "failedCount": "{n} fallidos | {n} fallido | {n} fallidos",
       "feedbackPlaceholder": "¿Qué debería cambiar? (tono, cifras, quién lo recibe…)",
-      "includeFlagged": "Enviar también los {n} borradores marcados | Enviar también el borrador marcado | Enviar también los {n} borradores marcados",
       "noSendPermission": "Puedes preparar comunicados, pero no enviarlos. Alguien con permiso de envío puede aprobarlo.",
       "requestChanges": "Solicitar cambios",
       "approve": "Aprobar y enviar | Aprobar y enviar a {n} | Aprobar y enviar a {n}",
@@ -10745,8 +10743,6 @@
       "slack": "Slack"
     },
     "checks": {
-      "numbers": "Una cifra no está en los datos de esta persona",
-      "leakage": "Menciona datos de otra persona",
       "file": "Falló el adjunto",
       "reachable": "No se puede contactar a esta persona",
       "content": "El mensaje está vacío"
@@ -10887,7 +10883,6 @@
       "filters": {
         "all": "Todos",
         "ready": "Listos",
-        "flagged": "Marcados",
         "failed": "Fallidos",
         "pending": "Sin escribir",
         "edited": "Editados",
@@ -10913,6 +10908,20 @@
       "leaveOutHint": "Quitar a esta persona de este envío",
       "putBack": "Volver a incluir",
       "leftOutNote": "{reason}. Esta persona no recibirá este mensaje."
+    },
+    "blocked": {
+      "title": "No hay nadie a quien enviar.",
+      "no_rows": "Los datos no tienen filas.",
+      "empty_audience": "La audiencia está vacía.",
+      "unreachable": "No se puede contactar a nadie."
+    },
+    "warnings": {
+      "title": "Distinto del último envío",
+      "recipients_changed": "Los destinatarios pasaron de {before} a {now}",
+      "columns_changed": "Columnas que faltan desde el último envío: {columns}",
+      "not_sent_jump": "Las personas no contactadas pasaron del {before}% al {now}%",
+      "shared_empty": "Los datos compartidos “{title}” están vacíos",
+      "detail_unmatched": "Los detalles “{title}” no coincidieron con nadie"
     }
   }
 }

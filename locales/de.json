@@ -2664,13 +2664,11 @@
       "modeSame": "Für alle gleich",
       "openPanel": "Öffnen",
       "recipients": "Empfänger | Empfänger | Empfänger",
-      "flagged": "{n} markiert | {n} markiert | {n} markiert",
       "notSent": "{n} nicht gesendet | {n} nicht gesendet | {n} nicht gesendet",
       "samples": "Beispiele",
       "progress": "{sent} von {total} gesendet",
       "failedCount": "{n} fehlgeschlagen | {n} fehlgeschlagen | {n} fehlgeschlagen",
       "feedbackPlaceholder": "Was soll sich ändern? (Ton, Zahlen, Empfänger…)",
-      "includeFlagged": "Auch die {n} markierten Entwürfe senden | Auch den markierten Entwurf senden | Auch die {n} markierten Entwürfe senden",
       "noSendPermission": "Sie können Rundsendungen vorbereiten, aber nicht senden. Jemand mit Senderecht kann sie genehmigen.",
       "requestChanges": "Änderungen anfordern",
       "approve": "Genehmigen und senden | Genehmigen und an {n} senden | Genehmigen und an {n} senden",
@@ -9038,8 +9036,6 @@
       "slack": "Slack"
     },
     "checks": {
-      "numbers": "Eine Zahl steht nicht in den Daten dieser Person",
-      "leakage": "Erwähnt Daten einer anderen Person",
       "file": "Anhang fehlgeschlagen",
       "reachable": "Diese Person ist nicht erreichbar",
       "content": "Die Nachricht ist leer"
@@ -9180,7 +9176,6 @@
       "filters": {
         "all": "Alle",
         "ready": "Bereit",
-        "flagged": "Markiert",
         "failed": "Fehlgeschlagen",
         "pending": "Nicht geschrieben",
         "edited": "Bearbeitet",
@@ -9206,6 +9201,20 @@
       "leaveOutHint": "Diese Person aus diesem Versand nehmen",
       "putBack": "Wieder aufnehmen",
       "leftOutNote": "{reason}. Diese Person erhält diese Nachricht nicht."
+    },
+    "blocked": {
+      "title": "Niemand zum Senden.",
+      "no_rows": "Die Daten haben keine Zeilen.",
+      "empty_audience": "Die Zielgruppe ist leer.",
+      "unreachable": "Niemand ist erreichbar."
+    },
+    "warnings": {
+      "title": "Anders als beim letzten Versand",
+      "recipients_changed": "Empfänger von {before} auf {now} geändert",
+      "columns_changed": "Seit dem letzten Versand fehlende Spalten: {columns}",
+      "not_sent_jump": "Nicht erreichte Personen von {before} % auf {now} % gestiegen",
+      "shared_empty": "Die gemeinsamen Daten „{title}“ sind leer",
+      "detail_unmatched": "Die Details „{title}“ passten zu niemandem"
     }
   }
 }

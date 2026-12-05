@@ -11,7 +11,7 @@ import math
 import re
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 # Columns of the recipients table with a meaning of their own.
 COL_SEND = "send"
@@ -239,137 +239,58 @@ def parse_reply(raw: Any) -> Optional[Dict[str, str]]:
 
 
 # ── checks ────────────────────────────────────────────────────────────────
+# A message either can go out as it is or it failed: there is no "flagged"
+# middle ground. Whether the run as a whole looks right is judged per run
+# (run_warnings), not per message.
 
-_NUM = re.compile(
-    r"(?<![\w.])[-−]?[$€£₪]?\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?\s?(%|[kKmMbB](?![a-zA-Z]))?"
-)
-_DATE_LIKE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}[/.]\d{1,2}[/.]\d{2,4}\b|\b\d{1,2}:\d{2}\b")
-
-
-def numbers_in_text(text: str) -> List[Tuple[str, float, int, Optional[str]]]:
-    """[(raw, value, decimals, suffix)] for every number in ``text``; dates and
-    times are skipped (they are not facts to verify)."""
-    text = _DATE_LIKE.sub(" ", text or "")
-    out = []
-    for m in _NUM.finditer(text):
-        whole, frac, suffix = m.group(1), m.group(2), m.group(3)
-        try:
-            value = float(whole.replace(",", "") + ("." + frac if frac else ""))
-        except ValueError:
-            continue
-        out.append((m.group(0).strip(), value, len(frac) if frac else 0, suffix))
-    return out
-
-
-def _collect_numbers(values: Iterable[Any], into: Set[float]):
-    for v in values:
-        if isinstance(v, bool) or v is None:
-            continue
-        if isinstance(v, (int, float, Decimal)):
-            f = float(v)
-            if not math.isnan(f) and not math.isinf(f):
-                into.add(f)
-        elif isinstance(v, str):
-            for _raw, value, _d, suffix in numbers_in_text(v):
-                into.add(value)
-
-
-def allowed_numbers(*sources: Any) -> Set[float]:
-    """Every number in the given rows / dicts / strings."""
-    out: Set[float] = set()
-    for src in sources:
-        if src is None:
-            continue
-        if isinstance(src, dict):
-            _collect_numbers(src.values(), out)
-        elif isinstance(src, (list, tuple)):
-            for item in src:
-                if isinstance(item, dict):
-                    _collect_numbers(item.values(), out)
-                else:
-                    _collect_numbers([item], out)
-        else:
-            _collect_numbers([src], out)
-    return out
-
-
-def _matches(value: float, decimals: int, suffix: Optional[str], allowed: Set[float]) -> bool:
-    scale = {"k": 1e3, "m": 1e6, "b": 1e9}.get((suffix or "").lower(), 1)
-    # (candidate value, half a unit of its last shown digit): the text may round.
-    unit = (10 ** -decimals) * scale
-    candidates = [(value * scale, unit / 2)]
-    if suffix == "%":
-        # "97%" may be a stored fraction 0.97: its rounding unit is a hundredth.
-        candidates.append((value / 100.0, unit / 200))
-    for a in allowed:
-        for c, tol in candidates:
-            # Plus a relative 0.5% for long numbers.
-            if abs(a - c) <= tol + 1e-9 or (abs(a) >= 1000 and abs(a - c) / abs(a) <= 0.005):
-                return True
-    return False
-
-
-def check_numbers(text: str, allowed: Set[float]) -> List[str]:
-    """Numbers in ``text`` that do not come from the person's data. Small
-    counting words (0-10) and calendar years are let through: "your top 3",
-    "in 2026"."""
-    bad = []
-    for raw, value, decimals, suffix in numbers_in_text(text):
-        if suffix is None and decimals == 0 and (0 <= value <= 10 or 1900 <= value <= 2100):
-            continue
-        if not _matches(value, decimals, suffix, allowed):
-            bad.append(raw)
-    return bad
-
-
-def check_leakage(text: str, others: Iterable[str], allowed_names: Set[str]) -> List[str]:
-    """Other recipients' names or keys that appear in this person's text."""
-    low = (text or "").lower()
-    hits = []
-    for name in others:
-        n = (name or "").strip().lower()
-        if len(n) < 3 or n in allowed_names:
-            continue
-        if re.search(r"(?<![\w@.])" + re.escape(n) + r"(?![\w])", low):
-            hits.append(name)
-    return sorted(set(hits))
-
-
-def run_checks(
-    *,
-    subject: str,
-    body: str,
-    facts: Dict[str, Any],
-    detail_rows: Dict[str, List[Dict[str, Any]]],
-    shared: Dict[str, List[Dict[str, Any]]],
-    author_text: str,
-    other_names: Iterable[str],
-    own_names: Iterable[str],
-    reachable: bool,
-    files_ok: bool = True,
-) -> List[Dict[str, Any]]:
-    allowed = allowed_numbers(facts, *(detail_rows or {}).values(), *(shared or {}).values(), author_text)
-    text = f"{subject}\n{body}"
-    bad = check_numbers(text, allowed)
-    shared_names: Set[str] = set()
-    for rows in (shared or {}).values():
-        for r in rows:
-            for v in r.values():
-                if isinstance(v, str):
-                    shared_names.add(v.strip().lower())
-    allowed_names = shared_names | {n.strip().lower() for n in own_names if n}
-    leaked = check_leakage(text, other_names, allowed_names)
+def run_checks(*, subject: str, body: str, reachable: bool, files_ok: bool = True) -> List[Dict[str, Any]]:
     has_text = bool((body or "").strip())
     return [
-        {"name": "content", "ok": has_text,
-         "detail": None if has_text else "The message is empty"},
-        {"name": "numbers", "ok": not bad,
-         "detail": ("Not in this person's data: " + ", ".join(bad[:5])) if bad else None},
-        {"name": "leakage", "ok": not leaked,
-         "detail": ("Mentions another recipient: " + ", ".join(leaked[:3])) if leaked else None},
-        {"name": "file", "ok": files_ok, "detail": None if files_ok else "Attachment could not be generated"},
+        {"name": "content", "ok": has_text, "detail": None if has_text else "The message is empty"},
+        {"name": "file", "ok": files_ok, "detail": None if files_ok else "The attachment could not be made"},
         {"name": "reachable", "ok": reachable, "detail": None if reachable else "No channel reaches this person"},
     ]
+
+
+def first_failure(checks: Optional[List[Dict[str, Any]]]) -> Optional[str]:
+    for c in checks or []:
+        if not c.get("ok"):
+            return c.get("detail") or c.get("name")
+    return None
+
+
+def run_warnings(current: Dict[str, Any], previous: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """What looks different from the last send, as [{code, text, params}]. A scheduled
+    run with any of these waits for a person; a manual run shows them.
+
+    ``current`` / ``previous``: {to_send, total, not_sent, columns}; current
+    also {empty_shared: [titles], unmatched_details: [titles]}."""
+    out: List[Dict[str, str]] = []
+    for t in current.get("empty_shared") or []:
+        out.append({"code": "shared_empty", "text": f"The shared data “{t}” is empty", "params": {"title": t}})
+    for t in current.get("unmatched_details") or []:
+        out.append({"code": "detail_unmatched", "text": f"The details “{t}” matched no one", "params": {"title": t}})
+    if not previous:
+        return out
+    now, before = int(current.get("to_send") or 0), int(previous.get("to_send") or 0)
+    if before and abs(now - before) / before > RECIPIENT_CHANGE:
+        out.append({"code": "recipients_changed", "text": f"Recipients changed from {before:,} to {now:,}",
+                    "params": {"before": before, "now": now}})
+    gone = [c for c in previous.get("columns") or [] if c not in (current.get("columns") or [])]
+    if gone:
+        out.append({"code": "columns_changed", "text": "Columns missing since the last send: " + ", ".join(gone[:5]),
+                    "params": {"columns": ", ".join(gone[:5])}})
+    def share(x):
+        return (int(x.get("not_sent") or 0) / int(x["total"])) if x.get("total") else 0.0
+    if share(current) - share(previous) > NOT_SENT_JUMP:
+        out.append({"code": "not_sent_jump",
+                    "text": f"People not reached went from {share(previous):.0%} to {share(current):.0%}",
+                    "params": {"before": round(share(previous) * 100), "now": round(share(current) * 100)}})
+    return out
+
+
+RECIPIENT_CHANGE = 0.10   # more than ±10% recipients than the last send
+NOT_SENT_JUMP = 0.10      # 10 more points of the audience not reached
 
 
 def llm_failure_reason(error: BaseException) -> str:
@@ -396,8 +317,8 @@ def checks_ok(checks: Optional[List[Dict[str, Any]]]) -> bool:
 
 def sample_usable(status: Optional[str], subject: Optional[str], body: Optional[str],
                   checks: Optional[List[Dict[str, Any]]]) -> bool:
-    """A sample an approver can judge: written (not failed or still pending)
-    and not empty. Flagged samples are usable; they just did not pass."""
+    """A message that can go out: written (not failed or still pending) and
+    not empty."""
     return status not in ("failed", "pending") and bool((body or "").strip())
 
 

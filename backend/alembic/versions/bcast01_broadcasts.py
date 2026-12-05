@@ -49,7 +49,6 @@ def upgrade():
         sa.Column("channels", sa.JSON(), nullable=False),
         sa.Column("llm_model_id", sa.String(36), nullable=True),
         sa.Column("auto_send", sa.Boolean(), nullable=False, server_default=sa.false()),
-        sa.Column("hold_whole_run_on_flag", sa.Boolean(), nullable=False, server_default=sa.false()),
         sa.Column("version", sa.Integer(), nullable=False, server_default="1"),
         sa.Column("approved_version", sa.Integer(), nullable=True),
         sa.Column("consecutive_expired", sa.Integer(), nullable=False, server_default="0"),
@@ -71,7 +70,7 @@ def upgrade():
         sa.Column("triggered_by_user_id", sa.String(36), nullable=True),
         sa.Column("status", sa.String(24), nullable=False, server_default="sampled"),
         *[sa.Column(c, sa.Integer(), nullable=False, server_default="0") for c in
-          ("total", "to_send", "written", "sent", "failed", "skipped", "flagged", "unreachable")],
+          ("total", "to_send", "written", "sent", "failed", "skipped", "unreachable")],
         sa.Column("approved_by_user_id", sa.String(36), nullable=True),
         sa.Column("approvals", sa.JSON(), nullable=True),
         sa.Column("approved_at", sa.DateTime(), nullable=True),
@@ -81,6 +80,8 @@ def upgrade():
         sa.Column("started_at", sa.DateTime(), nullable=True),
         sa.Column("finished_at", sa.DateTime(), nullable=True),
         sa.Column("error", sa.Text(), nullable=True),
+        sa.Column("columns", sa.JSON(), nullable=True),
+        sa.Column("warnings", sa.JSON(), nullable=True),
     )
     op.create_index("ix_broadcast_runs_broadcast_id", "broadcast_runs", ["broadcast_id"])
     op.create_index("ix_broadcast_runs_organization_id", "broadcast_runs", ["organization_id"])

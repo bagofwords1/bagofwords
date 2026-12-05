@@ -22,9 +22,10 @@ Scale: dozens to a few hundred recipients per run (v1 cap 500, org setting).
    (`agent_v2`, prompt builder, `create_data`) does the analysis, over as many
    steps as it needs. The broadcast only uses its **final table**.
 2. **Numbers come from data, never from the LLM.** The LLM writes text around
-   a person's rows; every number in the text is checked against them.
+   a person's rows, and each person's call sees only their own rows.
 3. **Nothing real is sent without approval.** First send always; later runs
-   auto-send only if nothing is flagged and the org allows it.
+   auto-send only if the org allows it and the run looks like the last one
+   sent (see §7). Nothing is sent when there is no one to send to.
 4. **AI is optional.** A plain template is a valid broadcast.
 5. **Reuse what exists**: scheduled tasks, platform adapters, member
    attributes, `llm` usage/cache machinery, row-level security.
@@ -44,8 +45,8 @@ Scale: dozens to a few hundred recipients per run (v1 cap 500, org setting).
    then kept when samples are remade). **Send test to me.**
 5. **Approve:** "Approve & send now" or "Approve for <next scheduled time>".
    A thin progress bar shows drafts being written (`x / N`), then messages
-   sending (`x / N`, per channel), then "Sent N · 0 failed". Flagged drafts
-   are held back. Sending continues if the page is closed.
+   sending (`x / N`, per channel), then "Sent N · 0 failed". Sending
+   continues if the page is closed.
 6. **Recurring:** a scheduled task fires the broadcast; same review rules.
 7. **Replies:** the recipient clicks the BOW notification (opens
    `/reports/new` with a broadcast chip in the prompt box) or replies in
@@ -54,7 +55,7 @@ Scale: dozens to a few hundred recipients per run (v1 cap 500, org setting).
 8. **Manage** in **/automations → Broadcasts**. Pending approvals also go to
    notifications.
 
-Shown in the review list: Sample / Edited (kept) / Flagged / **Skipped
+Shown in the review list: Sample / Edited (kept) / Failed / Left out / **Skipped
 (reason from the agent's `send = false`)** / Unreachable.
 
 ### 3a. Inline review card in the chat
@@ -143,7 +144,7 @@ create_broadcast(
 | Input | Shape | Use |
 |---|---|---|
 | **Audience** | Groups/users picked directly | Same-message broadcasts |
-| **Recipients** | One step, **one row per person**, unique key column, optional `send` / `reason` / `angle` | Personal broadcasts: who, their numbers, the number check |
+| **Recipients** | One step, **one row per person**, unique key column, optional `send` / `reason` / `angle` | Personal broadcasts: who and their numbers |
 | **Shared** | 0..n steps, same for everyone (KPI table, chart) | Same-message content, or a shared section in personal ones |
 | **Details** | 0..n steps, **many rows per person**, same key | Per-person file (xlsx/csv), small inline table, extra facts |
 
@@ -193,9 +194,13 @@ author.
   model access, usage records, cache on (org, model, prompt, row values).
   Samples are the first rows of the run, so they're not paid twice.
 - If the recipients step already has `subject` / `body`, use them; only check.
-- **Checks (code, not LLM):** every number in the text appears in that
-  person's rows; no other recipient's name or values; file generated;
-  recipient reachable. Hand-edited drafts are re-checked (warn, don't block).
+- **Checks (code, not LLM):** the message is not empty, its file was made,
+  and a channel reaches the person. A message that fails any of these is
+  **failed**, not sent, and blocks approval until it is written again or the
+  person is left out. There is no "flagged" state: a per-message check that
+  numbers come from the data was tried and dropped, because it flagged correct
+  arithmetic (a percentage, a difference) far more often than real mistakes.
+- A reviewer can **leave out** one person from a run and put them back.
 
 ## 7. Scheduling and runs
 
@@ -250,19 +255,25 @@ Mirrors collaborative dashboards (`services/dashboard_collab.py`,
 A scheduled task never blocks and never sends unapproved content.
 
 1. The task fires → new run: rerun steps → write drafts → checks.
-2. If it may auto-send (auto-send on, definition approved, nothing flagged):
-   send. If some drafts are flagged, **send the clean ones and hold the
-   flagged ones** (per-broadcast option: hold the whole run).
-3. Otherwise the run becomes **Waiting for approval**: notify the owner and
+2. **No one to send to** (the data has no rows, the audience is empty, or no
+   one can be reached): the run is not sent and the owner is told why. A
+   broadcast that uses no data still sends; what blocks is having no
+   recipients.
+3. If it may auto-send (auto-send on, definition approved) **and the run looks
+   like the last one sent**, send. "Looks like" means: recipients within ±10%,
+   no column missing, people not reached up no more than 10 points, no empty
+   shared data, every detail table matched someone, every message written.
+   Anything else waits for review, and the notice says what changed.
+4. Otherwise the run becomes **Waiting for approval**: notify the owner and
    editors with `send_broadcasts` (in-app notification, plus Slack/email DM
    to the owner), with a link to the review panel.
-4. **Approving late** sends right away. If the data is older than a set age
+5. **Approving late** sends right away. If the data is older than a set age
    (default 6 h), the panel offers **Refresh and send** (rerun steps,
    re-check, send).
-5. **Expiry:** a pending run expires at the next scheduled run or after 48 h
+6. **Expiry:** a pending run expires at the next scheduled run or after 48 h
    (org setting), whichever comes first. Stale data is never sent. The next
    run starts fresh; no stacking of pending runs.
-6. **Three expired runs in a row** pause the broadcast and notify the
+7. **Three expired runs in a row** pause the broadcast and notify the
    owner, so nothing keeps running unattended.
 
 Run statuses add `waiting_approval`, `expired`, `partially_sent`.
@@ -284,7 +295,7 @@ model, monthly LLM budget, attachments (on, 10 MB), send window, replies to
 agent, retention (180 days), same-message check that recipients can access
 the source agents (warn / block).
 
-Always on: number check, leakage check, first-send approval, unsubscribe link
+Always on: first-send approval, no send without recipients, unsubscribe link
 on external email. Full audit to `ee/audit`.
 
 ## 10. Backend

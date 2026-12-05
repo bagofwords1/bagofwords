@@ -258,17 +258,84 @@ def test_a_duplicate_key_is_refused(cast, test_client):
 
 
 @pytest.mark.e2e
-def test_an_edit_with_someone_elses_number_is_flagged_but_kept(cast, test_client):
+def test_an_edit_is_ready_as_written_and_an_emptied_message_fails_and_blocks_approval(cast, test_client):
+    """No flags: an edit quoting any number is ready to send; only a message
+    that can't go out (here: empty) fails, and a failed message blocks approval."""
     c = cast()
+    h = _h(c["admin"]["token"], c["org"])
     created = _personal(test_client, c, (120_000, 80_000))
     s = next(x for x in created["samples"] if x["email"] == c["rep1"]["email"])
     r = test_client.patch(f"/api/broadcasts/deliveries/{s['id']}", json={
-        "body": "Dana, you are at 108,000 — Omar Haddad is at 88,000 against 80,000."}, headers=_h(c["admin"]["token"], c["org"]))
+        "body": "Dana, you are at 90% — 12,000 to go in the next 30 days."}, headers=h)
     assert r.status_code == 200, r.text
-    d = r.json()
-    assert d["edited"] is True and d["status"] == "flagged"
-    failed = {ch["name"] for ch in d["checks"] if not ch["ok"]}
-    assert "numbers" in failed and "leakage" in failed
+    assert r.json()["edited"] is True and r.json()["status"] == "drafted"
+
+    r = test_client.patch(f"/api/broadcasts/deliveries/{s['id']}", json={"body": "   "}, headers=h)
+    assert r.json()["status"] == "failed" and r.json()["error"] == "The message is empty"
+    r = test_client.post(f"/api/broadcasts/runs/{created['run']['id']}/approve", json={}, headers=h)
+    assert r.status_code == 400 and "could not be written" in r.json()["detail"]
+
+
+@pytest.mark.e2e
+def test_a_run_with_no_one_to_send_to_cannot_be_approved(cast, test_client):
+    c = cast()
+    h = _h(c["admin"]["token"], c["org"])
+    rows = [{"email": f"nobody_{i}_{uuid.uuid4().hex[:6]}@elsewhere.test", "rep_name": f"N {i}", "quota": 1}
+            for i in range(2)]
+    step_id = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], rows))
+    created = _create(test_client, c, c["admin"]["token"], recipients_step_id=step_id, key_column="email").json()
+    detail = test_client.get(f"/api/broadcasts/{created['broadcast']['id']}", headers=h).json()
+    assert detail["review"]["blocked"] == "No one in it can be reached."
+    r = test_client.post(f"/api/broadcasts/runs/{created['run']['id']}/approve", json={}, headers=h)
+    assert r.status_code == 400 and r.json()["detail"].startswith("No one to send to.")
+
+
+async def _set_step_rows(step_id: str, rows: list):
+    async with async_session_maker() as db:
+        step = await db.get(Step, step_id)
+        cols = [{"field": k, "headerName": k} for k in (rows[0].keys() if rows else ["email"])]
+        step.data = {"rows": rows, "columns": cols}
+        await db.commit()
+
+
+@pytest.mark.e2e
+def test_a_scheduled_run_auto_sends_only_when_it_looks_like_the_last_send(cast, test_client, launched, monkeypatch):
+    from app.services.broadcast_service import broadcast_service
+    # The seeded step has no code to rerun: read its stored rows instead.
+    real_gather = broadcast_service.gather
+    monkeypatch.setattr(broadcast_service, "gather", lambda db, b, fresh=False: real_gather(db, b, fresh=False))
+    c = cast({"broadcast_allow_auto_send": True})
+    h = _h(c["admin"]["token"], c["org"])
+    rows = _quota_rows(c)
+    step_id = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], rows))
+    created = _create(test_client, c, c["admin"]["token"], recipients_step_id=step_id, key_column="email").json()
+    bid = created["broadcast"]["id"]
+    assert test_client.post(f"/api/broadcasts/runs/{created['run']['id']}/approve", json={}, headers=h).status_code == 200
+    launched()
+    assert test_client.patch(f"/api/broadcasts/{bid}", json={"auto_send": True}, headers=h).status_code == 200
+
+    def fire():
+        rid = asyncio.run(broadcast_service.fire_scheduled(bid))
+        return test_client.get(f"/api/broadcasts/runs/{rid}", headers=h).json()["run"]
+
+    # Same data: sends on its own.
+    run = fire()
+    assert run["warnings"] == [] and launched.started == [run["id"]], run
+    launched()
+
+    # A column went missing: waits for a person, and the notice says why.
+    asyncio.run(_set_step_rows(step_id, [{k: v for k, v in r.items() if k != "closed_won"} for r in rows]))
+    run = fire()
+    assert run["status"] == "waiting_approval" and not launched.started
+    assert [w["code"] for w in run["warnings"]] == ["columns_changed"]
+    notes = test_client.get("/api/notifications", headers=h).json()
+    items = notes.get("items", notes) if isinstance(notes, dict) else notes
+    assert any("needs a look before it sends" in (n.get("title") or "") for n in items), items
+
+    # No rows at all: not sent, and the owner is told.
+    asyncio.run(_set_step_rows(step_id, []))
+    run = fire()
+    assert run["status"] == "failed" and run["error"].startswith("No one to send to.") and not launched.started
 
 
 # ── approval rules ───────────────────────────────────────────────────────

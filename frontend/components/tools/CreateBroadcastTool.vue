@@ -54,7 +54,6 @@
             <dt class="text-ink-muted">{{ t('tools.createBroadcast.factTo') }}</dt>
             <dd class="text-gray-700 dark:text-gray-300 min-w-0" data-testid="broadcast-counts">
               <span class="font-medium text-gray-900 dark:text-gray-100">{{ card.to_send }}</span> {{ t('tools.createBroadcast.recipients', { n: card.to_send }, card.to_send) }}<template v-if="recipientNames"><span class="text-ink-muted"> · </span><bdi data-testid="broadcast-recipient-names">{{ recipientNames }}</bdi></template><span v-if="moreRecipients > 0" class="text-ink-muted"> {{ t('tools.createBroadcast.more', { n: moreRecipients }) }}</span>
-              <span v-if="card.flagged" class="text-amber-600 dark:text-amber-400"> · {{ t('tools.createBroadcast.flagged', { n: card.flagged }, card.flagged) }}</span>
               <template v-if="notSent.length"><span class="text-ink-muted"> · </span><button
                 class="text-ink-muted hover:text-ink-2 underline decoration-dotted"
                 data-testid="broadcast-not-sent-toggle"
@@ -186,10 +185,6 @@
               dir="auto"
             ></textarea>
           </div>
-          <label v-if="!showFeedback && card.flagged && canApprove" class="flex items-center gap-1.5 text-chat-2 text-ink-muted mb-1.5">
-            <input v-model="includeFlagged" type="checkbox" class="rounded" data-testid="broadcast-include-flagged" />
-            {{ t('tools.createBroadcast.includeFlagged', { n: card.flagged }, card.flagged) }}
-          </label>
           <div v-if="!showFeedback && canApprove && failedSamples.length" class="text-chat-2 text-red-600 dark:text-red-400 mb-1.5" data-testid="broadcast-approve-blocked">
             {{ t('broadcasts.failed.blocked', { n: failedSamples.length }, failedSamples.length) }}
           </div>
@@ -281,7 +276,6 @@ const pendingChoice = ref<boolean | null>(null)
 const respondError = ref('')
 const showFeedback = ref(false)
 const feedbackDraft = ref('')
-const includeFlagged = ref(false)
 const showNotSent = ref(false)
 const activeSample = ref(0)
 const liveRun = ref<any>(null)
@@ -311,7 +305,7 @@ function onPanelSampled(e: any) {
   if (!baseCard.value || d.id !== baseCard.value.broadcast_id || phase.value !== 'review' || !p.run) return
   resampled.value = {
     run_id: p.run.id, to_send: p.run.to_send, skipped: p.run.skipped, unreachable: p.run.unreachable,
-    flagged: p.run.flagged, samples: samplesFromRun(p.samples),
+    samples: samplesFromRun(p.samples),
     not_sent: (p.not_sent || []).map((n: any) => ({ recipient: n.display_name || n.recipient_key, status: n.status, reason: n.skip_reason })),
     review: p.review || {},
   }
@@ -348,7 +342,7 @@ const notSent = computed<any[]>(() => Array.isArray(card.value?.not_sent) ? card
 const notSentCount = computed<number>(() => (card.value?.skipped || 0) + (card.value?.unreachable || 0) || notSent.value.length)
 const channels = computed<string[]>(() => Array.isArray(card.value?.channels) ? card.value.channels : [])
 const canApprove = computed<boolean>(() => card.value?.can_approve !== false)
-const approveCount = computed<number>(() => Math.max(0, (card.value?.to_send || 0) - (includeFlagged.value ? 0 : (card.value?.flagged || 0))))
+const approveCount = computed<number>(() => card.value?.to_send || 0)
 
 const phase = computed<string>(() => {
   if (isRunning.value) {
@@ -439,7 +433,7 @@ async function loadFromOutput() {
     channels: bc?.channels || args.value.channels || [],
     mode: bc?.mode || (args.value.recipients_step_id ? 'personal' : 'same'),
     can_approve: bc?.can_approve,
-    to_send: o.to_send, skipped: o.skipped, unreachable: o.unreachable, flagged: o.flagged,
+    to_send: o.to_send, skipped: o.skipped, unreachable: o.unreachable,
     samples: (o.samples || []).map((s: any) => ({ ...s, attachments: s.attachments || [] })),
     not_sent: [],
   }
@@ -480,7 +474,7 @@ async function respond(approved: boolean) {
         approved,
         remember: false,
         response: approved
-          ? { action: 'approve', run_id: card.value?.run_id || null, include_flagged: includeFlagged.value }
+          ? { action: 'approve', run_id: card.value?.run_id || null }
           : { action: 'request_changes', feedback: feedbackDraft.value.trim() },
       }),
     })
