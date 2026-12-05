@@ -9041,7 +9041,8 @@
       "numbers": "En siffra finns inte i den här personens data",
       "leakage": "Nämner någon annans data",
       "file": "Bilagan misslyckades",
-      "reachable": "Går inte att nå den här personen"
+      "reachable": "Går inte att nå den här personen",
+      "content": "Meddelandet är tomt"
     },
     "status": {
       "draft": "Utkast",
@@ -9130,7 +9131,17 @@
       "delete": "Ta bort",
       "model": "Modell",
       "modelDefaultHint": "Använder organisationens modell för massutskick",
-      "modelDefaultNamed": "Standard ({name})"
+      "modelDefaultNamed": "Standard ({name})",
+      "summaryTo": "Till ingen än | Till 1 person | Till {n} personer",
+      "editSetup": "Redigera inställningar",
+      "viewSetup": "Inställningar",
+      "hideSetup": "Klar",
+      "who": "Vem",
+      "whereWhen": "Var och när",
+      "sharing": "Delning",
+      "writtenBy": "Skrivet av {model}",
+      "fromTemplate": "Från mallen",
+      "dataAt": "Data från {time}"
     },
     "chip": {
       "from": "från {name}",
@@ -9163,6 +9174,38 @@
       "blocked": "Inga exempel misslyckades | 1 exempel kunde inte skrivas. Försök igen innan du godkänner. | {n} exempel kunde inte skrivas. Försök igen innan du godkänner.",
       "notWritten": "Inte skrivet än",
       "empty": "Meddelandet är tomt"
+    },
+    "review": {
+      "search": "Sök personer…",
+      "filters": {
+        "all": "Alla",
+        "ready": "Klara",
+        "flagged": "Flaggade",
+        "failed": "Misslyckade",
+        "pending": "Inte skrivna",
+        "edited": "Redigerade",
+        "sent": "Skickade",
+        "not_sent": "Inte skickade",
+        "left_out": "Utelämnade"
+      },
+      "writeAll": "Inget att skriva | Skriv den sista förhandsvisningen | Skriv alla {n} förhandsvisningar",
+      "writingAll": "Skriver… | Skriver 1 förhandsvisning… | Skriver {n} förhandsvisningar…",
+      "noMatches": "Ingen matchar",
+      "select": "Välj någon för att se deras meddelande",
+      "sample": "Exempel",
+      "notSent": "Inte skickat: {reason}",
+      "writing": "Skriver…",
+      "writtenAtSend": "Det här meddelandet skrivs när utskicket skickas.",
+      "writeNow": "Skriv nu",
+      "messages": "Meddelanden",
+      "choose": "Välj en person",
+      "prev": "Föregående person",
+      "next": "Nästa person",
+      "position": "{n} av {total}",
+      "leaveOut": "Utelämna",
+      "leaveOutHint": "Ta bort den här personen från det här utskicket",
+      "putBack": "Lägg tillbaka",
+      "leftOutNote": "{reason}. Den här personen får inte meddelandet."
     }
   }
 }

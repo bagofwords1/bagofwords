@@ -72,7 +72,7 @@ def sample_view(d) -> Dict[str, Any]:
 
 async def run_summary(db, run, b=None) -> Dict[str, Any]:
     from sqlalchemy import select
-    from app.models.broadcast import BroadcastDelivery, DELIVERY_SKIPPED, DELIVERY_UNREACHABLE
+    from app.models.broadcast import BroadcastDelivery, DELIVERY_HELD
     from app.services.broadcast_service import broadcast_service as svc
     rows = (await db.execute(select(BroadcastDelivery).where(BroadcastDelivery.run_id == run.id)
                              .order_by(BroadcastDelivery.position))).scalars().all()
@@ -83,7 +83,7 @@ async def run_summary(db, run, b=None) -> Dict[str, Any]:
         "skipped": run.skipped, "unreachable": run.unreachable, "flagged": run.flagged,
         "samples": [sample_view(d) for d in rows if d.is_sample],
         "not_sent": [{"recipient": d.display_name or d.recipient_key, "status": d.status, "reason": d.skip_reason}
-                     for d in rows if d.status in (DELIVERY_SKIPPED, DELIVERY_UNREACHABLE)][:50],
+                     for d in rows if d.status in DELIVERY_HELD][:50],
     }
 
 

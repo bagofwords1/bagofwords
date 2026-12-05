@@ -9041,7 +9041,8 @@
       "numbers": "Eine Zahl steht nicht in den Daten dieser Person",
       "leakage": "Erwähnt Daten einer anderen Person",
       "file": "Anhang fehlgeschlagen",
-      "reachable": "Diese Person ist nicht erreichbar"
+      "reachable": "Diese Person ist nicht erreichbar",
+      "content": "Die Nachricht ist leer"
     },
     "status": {
       "draft": "Entwurf",
@@ -9130,7 +9131,17 @@
       "delete": "Löschen",
       "model": "Modell",
       "modelDefaultHint": "Nutzt das Rundsende-Modell der Organisation",
-      "modelDefaultNamed": "Standard ({name})"
+      "modelDefaultNamed": "Standard ({name})",
+      "summaryTo": "Noch an niemanden | An 1 Person | An {n} Personen",
+      "editSetup": "Einrichtung bearbeiten",
+      "viewSetup": "Einrichtung",
+      "hideSetup": "Fertig",
+      "who": "Wer",
+      "whereWhen": "Wo & wann",
+      "sharing": "Freigabe",
+      "writtenBy": "Geschrieben von {model}",
+      "fromTemplate": "Aus der Vorlage",
+      "dataAt": "Daten von {time}"
     },
     "chip": {
       "from": "von {name}",
@@ -9163,6 +9174,38 @@
       "blocked": "Keine Beispiele fehlgeschlagen | 1 Beispiel konnte nicht geschrieben werden. Versuche es vor der Freigabe erneut. | {n} Beispiele konnten nicht geschrieben werden. Versuche es vor der Freigabe erneut.",
       "notWritten": "Noch nicht geschrieben",
       "empty": "Die Nachricht ist leer"
+    },
+    "review": {
+      "search": "Personen suchen…",
+      "filters": {
+        "all": "Alle",
+        "ready": "Bereit",
+        "flagged": "Markiert",
+        "failed": "Fehlgeschlagen",
+        "pending": "Nicht geschrieben",
+        "edited": "Bearbeitet",
+        "sent": "Gesendet",
+        "not_sent": "Nicht gesendet",
+        "left_out": "Ausgelassen"
+      },
+      "writeAll": "Nichts zu schreiben | Letzte Vorschau schreiben | Alle {n} Vorschauen schreiben",
+      "writingAll": "Schreibt… | Schreibt 1 Vorschau… | Schreibt {n} Vorschauen…",
+      "noMatches": "Keine Treffer",
+      "select": "Wähle eine Person, um ihre Nachricht zu sehen",
+      "sample": "Beispiel",
+      "notSent": "Nicht gesendet: {reason}",
+      "writing": "Schreibt…",
+      "writtenAtSend": "Diese Nachricht wird beim Senden der Rundsendung geschrieben.",
+      "writeNow": "Jetzt schreiben",
+      "messages": "Nachrichten",
+      "choose": "Person wählen",
+      "prev": "Vorherige Person",
+      "next": "Nächste Person",
+      "position": "{n} von {total}",
+      "leaveOut": "Auslassen",
+      "leaveOutHint": "Diese Person aus diesem Versand nehmen",
+      "putBack": "Wieder aufnehmen",
+      "leftOutNote": "{reason}. Diese Person erhält diese Nachricht nicht."
     }
   }
 }

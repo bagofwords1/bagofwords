@@ -528,7 +528,7 @@ def test_samples_the_model_could_not_write_are_shown_as_failed_and_block_approva
     r = test_client.post(f"/api/broadcasts/runs/{created['run']['id']}/approve", json={},
                          headers=_h(c["admin"]["token"], c["org"]))
     assert r.status_code == 400, r.text
-    assert "samples" in r.text.lower()
+    assert "could not be written" in r.text.lower()
 
 
 @pytest.mark.e2e
@@ -602,3 +602,100 @@ def test_a_waiting_card_can_approve_samples_remade_in_the_panel(cast, test_clien
             done = await svc.approve(agent_db, new_run, user)
             assert done.status in ("writing", "approved"), done.status
     asyncio.run(_go())
+
+
+# ── the recipient list: every message, a page at a time ──────────────────
+
+@pytest.mark.e2e
+def test_the_review_list_pages_filters_and_writes_messages_not_yet_written(cast, test_client, invite_user_to_org,
+                                                                            monkeypatch):
+    from app.services.broadcast_service import broadcast_service
+    launched_writes = []
+    monkeypatch.setattr(broadcast_service, "launch_prewrite", lambda rid: launched_writes.append(rid))
+    c = cast()
+    extra = [invite_user_to_org(org_id=c["org"], admin_token=c["admin"]["token"]) for _ in range(4)]
+    rows = _quota_rows(c) + [
+        {"email": u["email"], "rep_name": f"Rep {i}", "quota": 1000 * (i + 1), "closed_won": 900 * (i + 1)}
+        for i, u in enumerate(extra)]
+    step_id = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], rows))
+    created = _create(test_client, c, c["admin"]["token"], recipients_step_id=step_id, key_column="email").json()
+    run_id = created["run"]["id"]
+    h = _h(c["admin"]["token"], c["org"])
+
+    page = test_client.get(f"/api/broadcasts/runs/{run_id}/deliveries?filter=all&limit=2", headers=h).json()
+    assert page["total"] == 6 and len(page["items"]) == 2
+    assert page["counts"]["all"] == 6 and page["counts"]["not_sent"] == 1
+    assert page["counts"]["pending"] == 2, page["counts"]   # 4 samples written, 2 not yet
+    assert page["estimate"] is None                           # a template costs nothing to write
+    assert page["items"][0]["preview"]
+
+    pending = test_client.get(f"/api/broadcasts/runs/{run_id}/deliveries?filter=pending", headers=h).json()
+    assert pending["total"] == 2, pending
+    assert all(i["preview"] == "" for i in pending["items"]), pending["items"]
+    one = pending["items"][0]
+    r = test_client.post(f"/api/broadcasts/deliveries/{one['id']}/write", headers=h)
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "drafted" and r.json()["body"]
+    # Writing again returns it as it is.
+    assert test_client.post(f"/api/broadcasts/deliveries/{one['id']}/write", headers=h).json()["body"] == r.json()["body"]
+
+    found = test_client.get(f"/api/broadcasts/runs/{run_id}/deliveries?q={extra[2]['email'][:12]}", headers=h).json()
+    assert [i["email"] for i in found["items"]] == [extra[2]["email"]]
+    assert test_client.get(f"/api/broadcasts/runs/{run_id}/deliveries?filter=nope", headers=h).status_code == 400
+
+    r = test_client.post(f"/api/broadcasts/runs/{run_id}/write_all", headers=h)
+    assert r.status_code == 200, r.text
+    assert launched_writes == [run_id]
+    asyncio.run(broadcast_service._prewrite(run_id))
+    counts = test_client.get(f"/api/broadcasts/runs/{run_id}/deliveries?limit=1", headers=h).json()["counts"]
+    assert counts["pending"] == 0 and counts["ready"] == 6
+
+    # A recipient can't page through other people's messages.
+    rep = c["rep1"]
+    r = test_client.get(f"/api/broadcasts/runs/{run_id}/deliveries", headers=_h(rep["token"], c["org"]))
+    assert r.status_code in (403, 404)
+    # Nor read or write one through the preview routes, even one already written.
+    for path in (f"/api/broadcasts/deliveries/{one['id']}/write",):
+        assert test_client.post(path, headers=_h(rep["token"], c["org"])).status_code in (403, 404)
+    assert test_client.get(f"/api/broadcasts/deliveries/{one['id']}/preview",
+                           headers=_h(rep["token"], c["org"])).status_code in (403, 404)
+
+
+@pytest.mark.e2e
+def test_a_reviewer_can_leave_one_person_out_and_put_them_back(cast, test_client, launched):
+    c = cast()
+    b = _personal(test_client, c)
+    h = _h(c["admin"]["token"], c["org"])
+    run_id = b["run"]["id"]
+    rows = test_client.get(f"/api/broadcasts/runs/{run_id}/deliveries", headers=h).json()["items"]
+    rep2_row = next(r for r in rows if r["email"] == c["rep2"]["email"])
+
+    # A recipient can't take someone out.
+    r = test_client.post(f"/api/broadcasts/deliveries/{rep2_row['id']}/leave_out", headers=_h(c["rep1"]["token"], c["org"]))
+    assert r.status_code in (403, 404)
+
+    r = test_client.post(f"/api/broadcasts/deliveries/{rep2_row['id']}/leave_out", headers=h)
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "left_out" and "Left out by" in r.json()["skip_reason"]
+    page = test_client.get(f"/api/broadcasts/runs/{run_id}/deliveries?filter=left_out", headers=h).json()
+    assert [i["id"] for i in page["items"]] == [rep2_row["id"]]
+    assert page["counts"]["left_out"] == 1 and page["counts"]["all"] == 1
+    assert test_client.get(f"/api/broadcasts/runs/{run_id}", headers=h).json()["run"]["to_send"] == 1
+
+    # Put back: the written message returns as it was.
+    r = test_client.post(f"/api/broadcasts/deliveries/{rep2_row['id']}/put_back", headers=h)
+    assert r.json()["status"] == "drafted" and r.json()["body"]
+    assert test_client.get(f"/api/broadcasts/runs/{run_id}", headers=h).json()["run"]["to_send"] == 2
+
+    # New samples keep them out; approval sends to everyone else.
+    test_client.post(f"/api/broadcasts/deliveries/{rep2_row['id']}/leave_out", headers=h)
+    new = test_client.post(f"/api/broadcasts/{b['broadcast']['id']}/sample", json={}, headers=h).json()["run"]
+    assert new["id"] != run_id and new["to_send"] == 1
+    r = test_client.post(f"/api/broadcasts/runs/{new['id']}/approve", json={}, headers=h)
+    assert r.status_code == 200, r.text
+    launched()
+    assert len(_inbox(test_client, c["rep1"], c["org"])) == 1
+    assert _inbox(test_client, c["rep2"], c["org"]) == []
+    # A sent run can't be changed.
+    sent_row = test_client.get(f"/api/broadcasts/runs/{new['id']}/deliveries?filter=sent", headers=h).json()["items"][0]
+    assert test_client.post(f"/api/broadcasts/deliveries/{sent_row['id']}/leave_out", headers=h).status_code == 400

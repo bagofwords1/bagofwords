@@ -10777,7 +10777,8 @@
       "numbers": "A number isn't in this person's data",
       "leakage": "Mentions someone else's data",
       "file": "Attachment failed",
-      "reachable": "Can't reach this person"
+      "reachable": "Can't reach this person",
+      "content": "The message is empty"
     },
     "status": {
       "draft": "Draft",
@@ -10866,7 +10867,17 @@
       "delete": "Delete",
       "model": "Model",
       "modelDefaultHint": "Falls back to the organization's broadcast model",
-      "modelDefaultNamed": "Default ({name})"
+      "modelDefaultNamed": "Default ({name})",
+      "summaryTo": "To nobody yet | To 1 person | To {n} people",
+      "editSetup": "Edit setup",
+      "viewSetup": "Setup",
+      "hideSetup": "Done",
+      "who": "Who",
+      "whereWhen": "Where & when",
+      "sharing": "Sharing",
+      "writtenBy": "Written by {model}",
+      "fromTemplate": "From the template",
+      "dataAt": "Data as of {time}"
     },
     "chip": {
       "from": "from {name}",
@@ -10899,6 +10910,38 @@
       "blocked": "No samples failed | 1 sample couldn't be written. Try again before approving. | {n} samples couldn't be written. Try again before approving.",
       "notWritten": "Not written yet",
       "empty": "The message is empty"
+    },
+    "review": {
+      "search": "Search people…",
+      "filters": {
+        "all": "All",
+        "ready": "Ready",
+        "flagged": "Flagged",
+        "failed": "Failed",
+        "pending": "Not written",
+        "edited": "Edited",
+        "sent": "Sent",
+        "not_sent": "Not sent",
+        "left_out": "Left out"
+      },
+      "writeAll": "Nothing to write | Write the last preview | Write all {n} previews",
+      "writingAll": "Writing… | Writing 1 preview… | Writing {n} previews…",
+      "noMatches": "No one matches",
+      "select": "Pick someone to see their message",
+      "sample": "Sample",
+      "notSent": "Not sent: {reason}",
+      "writing": "Writing…",
+      "writtenAtSend": "This message is written when the broadcast is sent.",
+      "writeNow": "Write now",
+      "messages": "Messages",
+      "choose": "Choose a person",
+      "prev": "Previous person",
+      "next": "Next person",
+      "position": "{n} of {total}",
+      "leaveOut": "Leave out",
+      "leaveOutHint": "Take this person out of this send",
+      "putBack": "Put back",
+      "leftOutNote": "{reason}. This person won't get this message."
     }
   }
 }

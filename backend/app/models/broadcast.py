@@ -46,6 +46,9 @@ DELIVERY_DRAFTED = "drafted"          # text written, checks passed
 DELIVERY_FLAGGED = "flagged"          # text written, a check failed
 DELIVERY_SENT = "sent"
 DELIVERY_FAILED = "failed"
+DELIVERY_LEFT_OUT = "left_out"        # a reviewer took this person out of the send
+# Rows that are not going out in this run.
+DELIVERY_HELD = (DELIVERY_SKIPPED, DELIVERY_UNREACHABLE, DELIVERY_LEFT_OUT)
 
 CHANNEL_IN_APP = "in_app"
 CHANNEL_EMAIL = "email"

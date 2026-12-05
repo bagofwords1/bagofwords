@@ -32,7 +32,7 @@ from app.errors import AppError, ErrorCode
 from app.models.broadcast import (
     CHANNEL_EMAIL, CHANNEL_IN_APP, CHANNEL_SLACK, CHANNELS,
     DELIVERY_DRAFTED, DELIVERY_FAILED, DELIVERY_FLAGGED, DELIVERY_PENDING, DELIVERY_SENT,
-    DELIVERY_SKIPPED, DELIVERY_UNREACHABLE,
+    DELIVERY_HELD, DELIVERY_LEFT_OUT, DELIVERY_SKIPPED, DELIVERY_UNREACHABLE,
     RUN_APPROVED, RUN_CANCELLED, RUN_EXPIRED, RUN_FAILED, RUN_OPEN_STATUSES, RUN_PARTIALLY_SENT,
     RUN_SAMPLED, RUN_SENDING, RUN_SENT, RUN_WAITING_APPROVAL, RUN_WRITING,
     STATUS_ACTIVE, STATUS_DRAFT, STATUS_PAUSED,
@@ -58,6 +58,9 @@ SETTING_FIELDS = ("auto_send", "hold_whole_run_on_flag")
 
 # Running tasks by run id, so tests (and shutdown) can await them.
 _RUN_TASKS: Dict[str, asyncio.Task] = {}
+# Background "write every preview" tasks, by run id.
+_PREWRITE_TASKS: Dict[str, asyncio.Task] = {}
+PREWRITE_CONCURRENCY = 3
 
 
 def _cfg(settings, key, default=None):
@@ -939,6 +942,17 @@ class BroadcastService:
             raise AppError.forbidden(ErrorCode.BROADCASTS_DISABLED, "Broadcasts are turned off for this organization.")
         inputs = await self.gather(db, b, fresh=fresh)
         people = await self.map_people(db, b, inputs, settings)
+        # People a reviewer left out of the run this one replaces stay out.
+        carried = list(keep_edits_from or []) + list((await db.execute(select(BroadcastRun).where(
+            BroadcastRun.broadcast_id == b.id, BroadcastRun.status.in_(RUN_OPEN_STATUSES)))).scalars().all())
+        left_out: Dict[str, Optional[str]] = {}
+        for r in carried:
+            for d in (await db.execute(select(BroadcastDelivery).where(
+                    BroadcastDelivery.run_id == r.id, BroadcastDelivery.status == DELIVERY_LEFT_OUT))).scalars().all():
+                left_out.setdefault(d.recipient_key or "", d.skip_reason)
+        for p in people:
+            if p.status == DELIVERY_PENDING and p.key in left_out:
+                p.status, p.skip_reason = DELIVERY_LEFT_OUT, left_out[p.key]
         sendable = [p for p in people if p.status == DELIVERY_PENDING]
         cap = int(_cfg(settings, "broadcast_max_recipients", 200) or 200)
         if len(sendable) > cap:
@@ -958,7 +972,7 @@ class BroadcastService:
         run = BroadcastRun(broadcast_id=b.id, organization_id=b.organization_id, version=b.version, trigger=trigger,
                            triggered_by_user_id=str(user.id) if user else None, status=RUN_WRITING,
                            total=len(people), to_send=len(sendable),
-                           skipped=sum(1 for p in people if p.status == DELIVERY_SKIPPED),
+                           skipped=sum(1 for p in people if p.status in (DELIVERY_SKIPPED, DELIVERY_LEFT_OUT)),
                            unreachable=sum(1 for p in people if p.status == DELIVERY_UNREACHABLE),
                            data_at=inputs.data_at, started_at=_now())
         db.add(run)
@@ -1061,7 +1075,7 @@ class BroadcastService:
         run.sent = c.get(DELIVERY_SENT, 0)
         run.failed = c.get(DELIVERY_FAILED, 0)
         run.flagged = c.get(DELIVERY_FLAGGED, 0)
-        run.skipped = c.get(DELIVERY_SKIPPED, 0)
+        run.skipped = c.get(DELIVERY_SKIPPED, 0) + c.get(DELIVERY_LEFT_OUT, 0)
         run.unreachable = c.get(DELIVERY_UNREACHABLE, 0)
         run.written = c.get(DELIVERY_DRAFTED, 0) + c.get(DELIVERY_FLAGGED, 0) + c.get(DELIVERY_SENT, 0) + c.get(DELIVERY_FAILED, 0)
         run.to_send = run.total - run.skipped - run.unreachable
@@ -1118,36 +1132,213 @@ class BroadcastService:
     async def _is_personal(self, b) -> bool:
         return bool(b.recipients_step_id)
 
+    async def _write_context(self, db, b) -> Dict[str, Any]:
+        """What writing one delivery needs, loaded once per session."""
+        org, settings = await self._org_and_settings(db, b.organization_id)
+        from app.models.user import User
+        author = await db.get(User, b.user_id)
+        report = await self._report(db, b.report_id, b.organization_id)
+        model = await self._model(db, b, org, settings, author) if (b.message or {}).get("ai_prompt") else None
+        shared = {}
+        for sid in b.shared_step_ids or []:
+            t, _c, r = await self._step_rows_as_author(db, sid, report, author, org, settings, False)
+            shared[t] = [eng.plain_row(x) for x in r[:200]]
+        names = []
+        if b.recipients_step_id:
+            names = [n for (n,) in (await db.execute(select(BroadcastDelivery.display_name).where(
+                BroadcastDelivery.broadcast_id == b.id, BroadcastDelivery.display_name.isnot(None))
+                .distinct())).all() if n]
+        return {"org": org, "settings": settings, "author": author, "report": report, "model": model,
+                "shared": shared, "names": names, "locale": self._locale(settings)}
+
+    async def _write_one(self, db, b, run, d: BroadcastDelivery, ctx: Dict[str, Any]):
+        if b.recipients_step_id or b.run_as_recipient:
+            others = [n for n in ctx["names"] if n != d.display_name] if b.recipients_step_id else []
+            await self.write_delivery(db, b, run, d, model=ctx["model"], settings=ctx["settings"],
+                                      inputs_shared=ctx["shared"], others=others, locale=ctx["locale"],
+                                      author=ctx["author"], report=ctx["report"], org=ctx["org"])
+        else:
+            d.status = DELIVERY_PENDING
+            await self._write_same_message(db, b, run, [d], model=ctx["model"], settings=ctx["settings"],
+                                           shared=ctx["shared"], locale=ctx["locale"], write_all=True)
+
     async def regenerate_delivery(self, db, d: BroadcastDelivery, user):
         b = await self.get(db, d.broadcast_id, d.organization_id)
         await self.require_role(db, b, user, "edit")
         run = await db.get(BroadcastRun, d.run_id)
         if run.status not in (RUN_SAMPLED, RUN_WAITING_APPROVAL, RUN_APPROVED):
             raise AppError.bad_request(ErrorCode.BROADCAST_RUN_STATE, "This run can no longer be edited.")
-        org, settings = await self._org_and_settings(db, b.organization_id)
-        from app.models.user import User
-        author = await db.get(User, b.user_id)
-        report = await self._report(db, b.report_id, b.organization_id)
         d.edited = False
-        model = await self._model(db, b, org, settings, author) if (b.message or {}).get("ai_prompt") else None
-        shared = {}
-        for sid in b.shared_step_ids or []:
-            t, _c, r = await self._step_rows_as_author(db, sid, report, author, org, settings, False)
-            shared[t] = [eng.plain_row(x) for x in r[:200]]
-        siblings = (await db.execute(select(BroadcastDelivery).where(
-            BroadcastDelivery.run_id == d.run_id, BroadcastDelivery.id != d.id))).scalars().all()
-        others = [x.display_name for x in siblings if x.display_name] if b.recipients_step_id else []
-        if b.recipients_step_id or b.run_as_recipient:
-            await self.write_delivery(db, b, run, d, model=model, settings=settings, inputs_shared=shared,
-                                      others=others, locale=self._locale(settings), author=author, report=report, org=org)
-        else:
-            d.status = DELIVERY_PENDING
-            await self._write_same_message(db, b, run, [d], model=model, settings=settings, shared=shared,
-                                           locale=self._locale(settings), write_all=True)
+        await self._write_one(db, b, run, d, await self._write_context(db, b))
         await self._recount(db, run)
         await db.commit()
         await db.refresh(d)
         return d
+
+    async def write_preview(self, db, d: BroadcastDelivery, user) -> BroadcastDelivery:
+        """Write one not-yet-written message so it can be previewed; a message
+        already written (or edited) is returned as it is."""
+        b = await self.get(db, d.broadcast_id, d.organization_id)
+        await self.require_role(db, b, user, "edit")
+        if d.status != DELIVERY_PENDING:
+            return d
+        return await self.regenerate_delivery(db, d, user)
+
+    async def leave_out(self, db, d: BroadcastDelivery, user, *, out: bool = True) -> BroadcastDelivery:
+        """Take one person out of this run before it is approved, or put them
+        back. Kept when the run is replaced by a newer one (new samples, fresh
+        data); a later scheduled run includes them again."""
+        b = await self.get(db, d.broadcast_id, d.organization_id)
+        await self.require_role(db, b, user, "edit")
+        run = await db.get(BroadcastRun, d.run_id)
+        if run is None or run.status not in (RUN_SAMPLED, RUN_WAITING_APPROVAL):
+            raise AppError.bad_request(ErrorCode.BROADCAST_RUN_STATE, "Only a run waiting for review can change who it goes to.")
+        if out:
+            if d.status in (DELIVERY_SKIPPED, DELIVERY_UNREACHABLE, DELIVERY_SENT):
+                raise AppError.bad_request(ErrorCode.BROADCAST_RUN_STATE, "This person is not in the send.")
+            if d.status != DELIVERY_LEFT_OUT:
+                d.status = DELIVERY_LEFT_OUT
+                d.skip_reason = f"Left out by {getattr(user, 'name', None) or getattr(user, 'email', None) or 'a reviewer'}"
+        else:
+            if d.status != DELIVERY_LEFT_OUT:
+                return d
+            d.skip_reason = None
+            if d.body:
+                d.status = DELIVERY_DRAFTED if eng.checks_ok(d.checks) else DELIVERY_FLAGGED
+            else:
+                d.status = DELIVERY_PENDING
+        await self._recount(db, run)
+        await db.commit()
+        await db.refresh(d)
+        return d
+
+    # ── previews for the whole run ───────────────────────────────────────
+
+    async def delivery_counts(self, db, run) -> Dict[str, int]:
+        rows = (await db.execute(select(BroadcastDelivery.status, func.count()).where(
+            BroadcastDelivery.run_id == run.id).group_by(BroadcastDelivery.status))).all()
+        c = {st: n for st, n in rows}
+        edited = await db.scalar(select(func.count()).select_from(BroadcastDelivery).where(
+            BroadcastDelivery.run_id == run.id, BroadcastDelivery.edited.is_(True))) or 0
+        not_sent = sum(c.get(st, 0) for st in DELIVERY_HELD)
+        return {
+            "all": sum(c.values()) - not_sent, "ready": c.get(DELIVERY_DRAFTED, 0),
+            "flagged": c.get(DELIVERY_FLAGGED, 0), "failed": c.get(DELIVERY_FAILED, 0),
+            "pending": c.get(DELIVERY_PENDING, 0), "sent": c.get(DELIVERY_SENT, 0),
+            "edited": int(edited), "not_sent": not_sent, "left_out": c.get(DELIVERY_LEFT_OUT, 0),
+        }
+
+    async def write_estimate(self, db, b, run) -> Optional[Dict[str, Any]]:
+        """Rough cost of writing the rest, from what this run's messages cost
+        so far. None when no model writes the messages."""
+        if not (b.message or {}).get("ai_prompt"):
+            return None
+        from app.models.llm_usage_record import LLMUsageRecord
+        remaining = int(await db.scalar(select(func.count()).select_from(BroadcastDelivery).where(
+            BroadcastDelivery.run_id == run.id, BroadcastDelivery.status == DELIVERY_PENDING)) or 0)
+        written = int(await db.scalar(select(func.count()).select_from(BroadcastDelivery).where(
+            BroadcastDelivery.run_id == run.id, BroadcastDelivery.edited.is_(False),
+            BroadcastDelivery.status.in_([DELIVERY_DRAFTED, DELIVERY_FLAGGED, DELIVERY_FAILED]))) or 0)
+        spent = float(await db.scalar(select(func.coalesce(func.sum(LLMUsageRecord.total_cost_usd), 0)).where(
+            LLMUsageRecord.scope == "broadcast", LLMUsageRecord.scope_ref_id == str(b.id),
+            LLMUsageRecord.created_at >= run.created_at)) or 0)
+        per = spent / written if written and spent else None
+        personal = bool(b.recipients_step_id or b.run_as_recipient)
+        return {"remaining": remaining, "per_message_usd": per,
+                "total_usd": (per * remaining if personal else per) if per is not None else None,
+                "calls": remaining if personal else min(1, remaining)}
+
+    def prewriting(self, run_id: str) -> bool:
+        t = _PREWRITE_TASKS.get(str(run_id))
+        return bool(t is not None and not t.done())
+
+    async def start_prewrite(self, db, run, user) -> bool:
+        """Write every not-yet-written message in the background, for review.
+        Nothing is sent; approving stops it and sends as usual."""
+        b = await self.get(db, run.broadcast_id, run.organization_id)
+        await self.require_role(db, b, user, "edit")
+        if run.status not in (RUN_SAMPLED, RUN_WAITING_APPROVAL):
+            raise AppError.bad_request(ErrorCode.BROADCAST_RUN_STATE, "Only a run waiting for review can write previews.")
+        rid = str(run.id)
+        if self.prewriting(rid):
+            return False
+        self.launch_prewrite(rid)
+        return True
+
+    def launch_prewrite(self, rid: str):
+        from app.core.fire_and_forget import spawn
+        import contextvars
+        task = spawn(self._prewrite(rid), context=contextvars.Context())
+        _PREWRITE_TASKS[rid] = task
+        task.add_done_callback(lambda _t: _PREWRITE_TASKS.pop(rid, None) if _PREWRITE_TASKS.get(rid) is _t else None)
+        return task
+
+    async def stop_prewrite(self, run_id: str):
+        t = _PREWRITE_TASKS.pop(str(run_id), None)
+        if t is not None and not t.done():
+            t.cancel()
+            try:
+                await asyncio.wait_for(asyncio.shield(t), 5)
+            except BaseException:  # noqa: BLE001  (cancelled or timed out)
+                pass
+
+    async def _prewrite(self, run_id: str):
+        from app.dependencies import async_session_maker
+        async with async_session_maker() as db:
+            run = await db.get(BroadcastRun, str(run_id))
+            if run is None:
+                return
+            b = await db.get(Broadcast, run.broadcast_id)
+            bid = str(b.id)
+            ids = [i for (i,) in (await db.execute(select(BroadcastDelivery.id).where(
+                BroadcastDelivery.run_id == run.id, BroadcastDelivery.status == DELIVERY_PENDING)
+                .order_by(BroadcastDelivery.position))).all()]
+            if not ids:
+                return
+            if not (b.recipients_step_id or b.run_as_recipient):
+                # Same message for everyone: one call writes them all.
+                ctx = await self._write_context(db, b)
+                rows = (await db.execute(select(BroadcastDelivery).where(BroadcastDelivery.id.in_(ids)))).scalars().all()
+                await self._write_same_message(db, b, run, rows, model=ctx["model"], settings=ctx["settings"],
+                                               shared=ctx["shared"], locale=ctx["locale"], write_all=True)
+                await self._recount(db, run)
+                await db.commit()
+                return
+        queue: asyncio.Queue = asyncio.Queue()
+        for i in ids:
+            queue.put_nowait(i)
+
+        async def worker():
+            async with async_session_maker() as wdb:
+                wb = await wdb.get(Broadcast, bid)
+                ctx = await self._write_context(wdb, wb)
+                while True:
+                    try:
+                        did = queue.get_nowait()
+                    except asyncio.QueueEmpty:
+                        return
+                    status = await wdb.scalar(select(BroadcastRun.status).where(BroadcastRun.id == str(run_id)))
+                    if status not in (RUN_SAMPLED, RUN_WAITING_APPROVAL):
+                        return  # approved, cancelled or replaced: stop
+                    d = await wdb.get(BroadcastDelivery, did)
+                    await wdb.refresh(d)
+                    if d.status != DELIVERY_PENDING:
+                        continue
+                    wrun = await wdb.get(BroadcastRun, str(run_id))
+                    try:
+                        await self._write_one(wdb, wb, wrun, d, ctx)
+                        await self._recount(wdb, wrun)
+                        await wdb.commit()
+                    except Exception:  # noqa: BLE001
+                        logger.exception("broadcast %s: preview write failed for %s", bid, did)
+                        await wdb.rollback()
+
+        try:
+            await asyncio.gather(*(worker() for _ in range(PREWRITE_CONCURRENCY)))
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001
+            logger.exception("broadcast run %s: writing previews failed", run_id)
 
     async def send_test(self, db, b, user, delivery_id: Optional[str] = None) -> Dict[str, Any]:
         """Send one sample's text to the person asking, on the broadcast's channels."""
@@ -1193,7 +1384,7 @@ class BroadcastService:
         the send takes, and how old the data is."""
         _, settings = await self._org_and_settings(db, b.organization_id)
         second = int(_cfg(settings, "broadcast_second_approver_above", 100) or 0)
-        held = (DELIVERY_SKIPPED, DELIVERY_UNREACHABLE)
+        held = DELIVERY_HELD
         going = [d for d in rows if d.status not in held]
         samples = [d for d in rows if d.is_sample and d.status not in held]
         failed = [d for d in samples if not eng.sample_usable(d.status, d.subject, d.body, d.checks)]
@@ -1243,10 +1434,12 @@ class BroadcastService:
             return await self.approve(db, new, user, send_at=send_at, include_flagged=include_flagged)
         samples = (await db.execute(select(BroadcastDelivery).where(
             BroadcastDelivery.run_id == run.id, BroadcastDelivery.is_sample.is_(True),
-            BroadcastDelivery.status.notin_([DELIVERY_SKIPPED, DELIVERY_UNREACHABLE])))).scalars().all()
-        if any(not eng.sample_usable(d.status, d.subject, d.body, d.checks) for d in samples):
+            BroadcastDelivery.status.notin_(DELIVERY_HELD)))).scalars().all()
+        failed_previews = await db.scalar(select(func.count()).select_from(BroadcastDelivery).where(
+            BroadcastDelivery.run_id == run.id, BroadcastDelivery.status == DELIVERY_FAILED)) or 0
+        if failed_previews or any(not eng.sample_usable(d.status, d.subject, d.body, d.checks) for d in samples):
             raise AppError.bad_request(ErrorCode.BROADCAST_RUN_STATE,
-                                       "Some samples could not be written. Make new samples before approving.")
+                                       "Some messages could not be written. Try them again before approving.")
         cap = int(_cfg(settings, "broadcast_max_per_day", 2000) or 2000)
         if await self._sent_last_day(db, b.organization_id) + run.to_send > cap:
             raise AppError.bad_request(ErrorCode.BROADCAST_LIMIT, f"This send would pass the organization's limit of {cap} broadcast messages per day.")
@@ -1263,6 +1456,8 @@ class BroadcastService:
                                          title=f"“{b.title}” to {run.to_send} people needs a second approver")
             await db.refresh(run)
             return run
+        # Sending writes whatever is left; the preview writer must not race it.
+        await self.stop_prewrite(run.id)
         run.approved_by_user_id = str(user.id)
         run.approved_at = _now()
         run.error = None
