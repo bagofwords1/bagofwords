@@ -389,7 +389,7 @@ async def regenerate_delivery(
     return delivery_out(d)
 
 
-@router.get("/broadcasts/unsubscribe/{delivery_id}", response_class=HTMLResponse, include_in_schema=False)
+@router.get("/broadcasts/unsubscribe/{delivery_id}", response_class=HTMLResponse)
 async def unsubscribe(delivery_id: str, t: str = "", db: AsyncSession = Depends(get_async_db)):
     ok = await svc.unsubscribe(db, delivery_id, t)
     msg = "You will no longer receive this message." if ok else "This unsubscribe link is not valid."
