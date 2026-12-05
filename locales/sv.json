@@ -2784,7 +2784,9 @@
       "whenSchedule": "Direkt efter godkännande, sedan {schedule}",
       "checksAll": "Inga exempel | Exemplet klarade siffer- och integritetskontrollerna | Alla {n} exempel klarade siffer- och integritetskontrollerna",
       "checksSome": "{passed} av {total} exempel klarade kontrollerna",
-      "secondApprover": "Behöver en andra godkännare ({n} av 2 hittills)"
+      "secondApprover": "Behöver en andra godkännare ({n} av 2 hittills)",
+      "factModel": "Skrivet av",
+      "checksFailed": "Inga exempel misslyckades | 1 av {total} exempel kunde inte skrivas | {n} av {total} exempel kunde inte skrivas"
     },
     "runBroadcast": {
       "running": "Skriver utkast till utskicket…",
@@ -9549,7 +9551,10 @@
       "confirmDelete": "Ta bort det här utskicket? Skickade meddelanden finns kvar hos mottagarna.",
       "pause": "Pausa",
       "resume": "Återuppta",
-      "delete": "Ta bort"
+      "delete": "Ta bort",
+      "model": "Modell",
+      "modelDefaultHint": "Använder organisationens modell för massutskick",
+      "modelDefaultNamed": "Standard ({name})"
     },
     "chip": {
       "from": "från {name}",
@@ -9573,6 +9578,15 @@
       "label": "Utskick",
       "files": "inga filer | 1 fil | {n} filer",
       "open": "Öppna meddelandet"
+    },
+    "failed": {
+      "sample": "Det gick inte att skriva det här exemplet: {reason}",
+      "hint": "Försök igen eller välj en annan modell ovan.",
+      "retry": "Försök igen",
+      "changeModel": "Byt modell",
+      "blocked": "Inga exempel misslyckades | 1 exempel kunde inte skrivas. Försök igen innan du godkänner. | {n} exempel kunde inte skrivas. Försök igen innan du godkänner.",
+      "notWritten": "Inte skrivet än",
+      "empty": "Meddelandet är tomt"
     }
   }
 }

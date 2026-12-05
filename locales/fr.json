@@ -2784,7 +2784,9 @@
       "whenSchedule": "Dès l'approbation, puis {schedule}",
       "checksAll": "Aucun exemple | L'exemple a passé les vérifications de chiffres et de confidentialité | Les {n} exemples ont passé les vérifications de chiffres et de confidentialité",
       "checksSome": "{passed} exemples sur {total} ont passé les vérifications",
-      "secondApprover": "Nécessite un second approbateur ({n} sur 2 pour l'instant)"
+      "secondApprover": "Nécessite un second approbateur ({n} sur 2 pour l'instant)",
+      "factModel": "Rédigé par",
+      "checksFailed": "Aucun exemple en échec | 1 exemple sur {total} n'a pas pu être rédigé | {n} exemples sur {total} n'ont pas pu être rédigés"
     },
     "runBroadcast": {
       "running": "Rédaction des brouillons de la diffusion…",
@@ -9549,7 +9551,10 @@
       "confirmDelete": "Supprimer cette diffusion ? Les messages envoyés restent chez leurs destinataires.",
       "pause": "Mettre en pause",
       "resume": "Reprendre",
-      "delete": "Supprimer"
+      "delete": "Supprimer",
+      "model": "Modèle",
+      "modelDefaultHint": "Utilise le modèle de diffusion de l'organisation",
+      "modelDefaultNamed": "Par défaut ({name})"
     },
     "chip": {
       "from": "de {name}",
@@ -9573,6 +9578,15 @@
       "label": "Diffusion",
       "files": "aucun fichier | 1 fichier | {n} fichiers",
       "open": "Ouvrir le message"
+    },
+    "failed": {
+      "sample": "Impossible de rédiger cet exemple : {reason}",
+      "hint": "Réessayez ou choisissez un autre modèle ci-dessus.",
+      "retry": "Réessayer",
+      "changeModel": "Changer de modèle",
+      "blocked": "Aucun exemple en échec | 1 exemple n'a pas pu être rédigé. Réessayez avant d'approuver. | {n} exemples n'ont pas pu être rédigés. Réessayez avant d'approuver.",
+      "notWritten": "Pas encore rédigé",
+      "empty": "Le message est vide"
     }
   }
 }

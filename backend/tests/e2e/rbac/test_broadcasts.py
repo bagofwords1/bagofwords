@@ -489,3 +489,116 @@ def test_running_as_each_recipient_gives_each_only_the_rows_their_identity_retur
         text = test_client.get(f"/api/broadcasts/deliveries/{did}", headers=_h(rep["token"], c["org"])).json()["body"]
         assert mine in text and theirs not in text
     assert _inbox(test_client, c["plain"], c["org"]) == []
+
+
+# ── a model that writes nothing ──────────────────────────────────────────
+
+@pytest.mark.e2e
+def test_samples_the_model_could_not_write_are_shown_as_failed_and_block_approval(cast, test_client, monkeypatch):
+    """The model's reply had no message: the samples fail with the reason,
+    never count as passed, and approval is refused until new samples exist."""
+    from app.services.broadcast_service import broadcast_service
+
+    from types import SimpleNamespace
+
+    async def _no_model(*a, **k):
+        return SimpleNamespace(id="m-test", name="Test model", model_id="test-model", provider=None)
+
+    async def _no_message(*a, **k):
+        return None, "The model replied without a message"
+
+    monkeypatch.setattr(broadcast_service, "_model", _no_model)
+    monkeypatch.setattr(broadcast_service, "_llm_write", _no_message)
+    c = cast()
+    step_id = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], _quota_rows(c)))
+    r = _create(test_client, c, c["admin"]["token"], recipients_step_id=step_id, key_column="email",
+                message={"subject": "Your quota", "ai_prompt": "Tell each rep how far they are from quota."})
+    assert r.status_code == 200, r.text
+    created = r.json()
+    assert created["samples"], created
+    for s in created["samples"]:
+        assert s["status"] == "failed"
+        assert s["error"] == "The model replied without a message"
+    review = created["review"]
+    assert review["samples_passed"] == 0
+    assert review["samples_failed"] == len(created["samples"])
+    assert review["failure"] == "The model replied without a message"
+    assert review["model"]["name"] == "Test model"
+
+    r = test_client.post(f"/api/broadcasts/runs/{created['run']['id']}/approve", json={},
+                         headers=_h(c["admin"]["token"], c["org"]))
+    assert r.status_code == 400, r.text
+    assert "samples" in r.text.lower()
+
+
+@pytest.mark.e2e
+def test_the_writing_model_can_be_picked_and_must_be_enabled_in_the_org(cast, test_client):
+    c = cast()
+    created = _personal(test_client, c)
+    bid = created["broadcast"]["id"]
+    r = test_client.patch(f"/api/broadcasts/{bid}", json={"llm_model_id": "not-a-model"},
+                          headers=_h(c["admin"]["token"], c["org"]))
+    assert r.status_code == 400, r.text
+    r = test_client.patch(f"/api/broadcasts/{bid}", json={"llm_model_id": None},
+                          headers=_h(c["admin"]["token"], c["org"]))
+    assert r.status_code == 200, r.text
+    assert r.json()["broadcast"]["llm_model_id"] is None
+
+
+@pytest.mark.e2e
+def test_trying_a_failed_sample_again_clears_the_failure(cast, test_client, monkeypatch):
+    from types import SimpleNamespace
+    from app.services.broadcast_service import broadcast_service
+    replies = {"ok": False}
+
+    async def _model(*a, **k):
+        return SimpleNamespace(id="m-test", name="Test model", model_id="test-model", provider=None)
+
+    async def _write(*a, **k):
+        if replies["ok"]:
+            return {"subject": "Your quota", "body": "You are close to quota.", "short_body": ""}, None
+        return None, "The model returned an empty reply"
+
+    monkeypatch.setattr(broadcast_service, "_model", _model)
+    monkeypatch.setattr(broadcast_service, "_llm_write", _write)
+    c = cast()
+    step_id = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], _quota_rows(c)))
+    created = _create(test_client, c, c["admin"]["token"], recipients_step_id=step_id, key_column="email",
+                      message={"subject": "Your quota", "ai_prompt": "Say how close they are."}).json()
+    sample = created["samples"][0]
+    assert sample["status"] == "failed"
+    replies["ok"] = True
+    r = test_client.post(f"/api/broadcasts/deliveries/{sample['id']}/regenerate", json={},
+                         headers=_h(c["admin"]["token"], c["org"]))
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "drafted" and r.json()["error"] is None
+
+
+@pytest.mark.e2e
+def test_a_waiting_card_can_approve_samples_remade_in_the_panel(cast, test_client, launched):
+    """The agent's session loaded the broadcast before the panel remade the
+    samples; approving the new run from that session must not see the old
+    version and refuse."""
+    from sqlalchemy import select
+    from app.models.broadcast import Broadcast, BroadcastRun
+    from app.models.user import User
+    from app.services.broadcast_service import broadcast_service as svc
+    c = cast()
+    created = _personal(test_client, c)
+    bid = created["broadcast"]["id"]
+
+    async def _go():
+        async with async_session_maker() as agent_db:
+            b = await agent_db.get(Broadcast, bid)
+            assert b.version == 1
+            # The panel, in its own requests: a change, then new samples.
+            r = test_client.patch(f"/api/broadcasts/{bid}", json={"title": "Quota update (v2)"},
+                                  headers=_h(c["admin"]["token"], c["org"]))
+            assert r.status_code == 200, r.text
+            r = test_client.post(f"/api/broadcasts/{bid}/sample", json={}, headers=_h(c["admin"]["token"], c["org"]))
+            assert r.status_code == 200, r.text
+            new_run = await agent_db.get(BroadcastRun, r.json()["run"]["id"])
+            user = (await agent_db.execute(select(User).where(User.id == c["admin"]["user_id"]))).scalars().first()
+            done = await svc.approve(agent_db, new_run, user)
+            assert done.status in ("writing", "approved"), done.status
+    asyncio.run(_go())

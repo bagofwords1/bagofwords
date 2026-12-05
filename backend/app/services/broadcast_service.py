@@ -251,6 +251,15 @@ class BroadcastService:
     async def _validate(self, db, organization, settings, data: Dict[str, Any]) -> Dict[str, Any]:
         """Normalise and validate a create/update payload in place."""
         out = dict(data)
+        if out.get("llm_model_id"):
+            from app.models.llm_model import LLMModel
+            m = (await db.execute(select(LLMModel).where(
+                LLMModel.id == str(out["llm_model_id"]), LLMModel.organization_id == str(organization.id),
+                LLMModel.is_enabled.is_(True), LLMModel.deleted_at.is_(None)))).scalars().first()
+            if m is None:
+                raise AppError.bad_request(ErrorCode.BROADCAST_INVALID, "That model is not enabled in this organization.")
+        elif "llm_model_id" in out:
+            out["llm_model_id"] = None
         if "channels" in out:
             out["channels"] = self._clean_channels(out["channels"], settings)
         if out.get("recipients_step_id"):
@@ -709,6 +718,24 @@ class BroadcastService:
         from app.services.llm_service import LLMService
         return await LLMService().get_default_model(db, organization, author, is_small=True)
 
+    async def _model_label(self, db, b) -> Optional[Dict[str, Any]]:
+        """The model that writes this broadcast's messages, for the card and
+        panel. None when nothing is written by a model (a plain template)."""
+        if not (b.message or {}).get("ai_prompt"):
+            return None
+        from app.models.user import User
+        org, settings = await self._org_and_settings(db, b.organization_id)
+        author = await db.get(User, b.user_id)
+        try:
+            m = await self._model(db, b, org, settings, author)
+        except Exception:  # noqa: BLE001
+            return None
+        if m is None:
+            return None
+        provider = getattr(m, "provider", None)
+        return {"id": m.id, "name": m.name or m.model_id, "model_id": m.model_id,
+                "provider_type": getattr(provider, "provider_type", None), "pinned": m.id == b.llm_model_id}
+
     async def _month_spend(self, db, organization_id) -> float:
         from app.models.llm_usage_record import LLMUsageRecord
         start = _now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
@@ -718,24 +745,31 @@ class BroadcastService:
             LLMUsageRecord.created_at >= start))
         return float(total or 0)
 
-    async def _llm_write(self, model, prompt: str, broadcast_id: str) -> Optional[Dict[str, str]]:
+    async def _llm_write(self, model, prompt: str, broadcast_id: str) -> Tuple[Optional[Dict[str, str]], Optional[str]]:
+        """Write one message. Returns (reply, None), or (None, reason) when
+        the model failed or replied with no usable message."""
         from app.ai.llm import LLM
         from app.ai.llm.llm import bind_usage_loop
         from app.dependencies import async_session_maker
         bind_usage_loop()
         llm = LLM(model, usage_session_maker=async_session_maker)
-        for _attempt in range(2):
+        reason = None
+        for attempt in range(2):
             try:
                 raw = await asyncio.to_thread(functools.partial(
                     llm.inference, prompt, system=eng.SYSTEM_PROMPT,
                     usage_scope="broadcast", usage_scope_ref_id=str(broadcast_id)))
             except Exception as e:  # noqa: BLE001
-                logger.warning("broadcast: LLM call failed: %s", e)
-                raw = None
+                logger.warning("broadcast %s: LLM call failed (attempt %d): %s", broadcast_id, attempt + 1, e)
+                reason = eng.llm_failure_reason(e)
+                continue
             reply = eng.parse_reply(raw)
             if reply:
-                return reply
-        return None
+                return reply, None
+            snippet = re.sub(r"\s+", " ", str(raw or ""))[:300]
+            logger.warning("broadcast %s: unusable model reply (attempt %d): %r", broadcast_id, attempt + 1, snippet)
+            reason = "The model replied without a message" if (raw or "").strip() else "The model returned an empty reply"
+        return None, reason or "The model did not return a message"
 
     def _others(self, people: Sequence[Person], me: Person) -> List[str]:
         out = []
@@ -817,10 +851,10 @@ class BroadcastService:
                     facts={k: v for k, v in facts.items() if k.lower() not in eng.CONTROL_COLUMNS},
                     inline_rows=inline, shared=inputs_shared,
                     angle=str(facts.get(angle_col)) if angle_col and facts.get(angle_col) else None, locale=locale)
-                reply = await self._llm_write(model, prompt, b.id)
+                reply, why = await self._llm_write(model, prompt, b.id)
                 if reply is None:
-                    d.status, d.error = DELIVERY_FAILED, "The model did not return a message"
-                    d.checks = [{"name": "written", "ok": False, "detail": "The model did not return a message"}]
+                    d.status, d.error = DELIVERY_FAILED, why
+                    d.checks = [{"name": "written", "ok": False, "detail": why}]
                     return
                 body = eng.render(msg.get("template"), fields, reply["body"]) if msg.get("template") else reply["body"]
                 subject = subject or reply["subject"] or b.title
@@ -858,6 +892,7 @@ class BroadcastService:
             shared=inputs_shared, author_text=author_text, other_names=others, own_names=own,
             reachable=bool(d.channel), files_ok=files_ok)
         d.status = DELIVERY_DRAFTED if eng.checks_ok(d.checks) else DELIVERY_FLAGGED
+        d.error = None
 
     def _write_xlsx(self, d, det, rows, settings) -> Dict[str, Any]:
         from openpyxl import Workbook
@@ -984,11 +1019,12 @@ class BroadcastService:
             prompt = eng.build_prompt(instructions=msg["ai_prompt"], template=msg.get("template"),
                                       subject_template=msg.get("subject"), person={"name": "{{first_name}}"},
                                       facts={}, inline_rows={}, shared=shared, locale=locale)
-            reply = await self._llm_write(model, prompt, b.id)
+            reply, why = await self._llm_write(model, prompt, b.id)
             if reply is None:
                 for d in deliveries:
                     if d.status == DELIVERY_PENDING:
-                        d.status, d.error = DELIVERY_FAILED, "The model did not return a message"
+                        d.status, d.error = DELIVERY_FAILED, why
+                        d.checks = [{"name": "written", "ok": False, "detail": why}]
                 await db.commit()
                 return
             ai_text, ai_subject, short = reply["body"], reply["subject"], reply.get("short_body") or ""
@@ -1008,6 +1044,7 @@ class BroadcastService:
                                       shared=shared, author_text=author_text, other_names=[],
                                       own_names=[d.display_name or ""], reachable=bool(d.channel))
             d.status = DELIVERY_DRAFTED if eng.checks_ok(d.checks) else DELIVERY_FLAGGED
+            d.error = None
             run.written += 1
         await db.commit()
 
@@ -1072,6 +1109,7 @@ class BroadcastService:
         # shown); it still isn't blocked: the approver can send flagged drafts
         # (include_flagged) after reading the warning (plan §6).
         d.status = DELIVERY_DRAFTED if eng.checks_ok(d.checks) else DELIVERY_FLAGGED
+        d.error = None
         await self._recount(db, run)
         await db.commit()
         await db.refresh(d)
@@ -1157,14 +1195,20 @@ class BroadcastService:
         second = int(_cfg(settings, "broadcast_second_approver_above", 100) or 0)
         held = (DELIVERY_SKIPPED, DELIVERY_UNREACHABLE)
         going = [d for d in rows if d.status not in held]
-        samples = [d for d in rows if d.is_sample]
+        samples = [d for d in rows if d.is_sample and d.status not in held]
+        failed = [d for d in samples if not eng.sample_usable(d.status, d.subject, d.body, d.checks)]
         return {
             "recipients_preview": [{"name": d.display_name or d.recipient_key, "email": d.email, "channel": d.channel}
                                    for d in going[:8]],
             "approvals_required": 2 if second and run.to_send > second else 1,
             "approvals": len([a for a in (run.approvals or []) if a.get("user_id")]),
-            "samples_passed": sum(1 for d in samples if eng.checks_ok(d.checks)),
+            "samples_passed": sum(1 for d in samples if eng.sample_usable(d.status, d.subject, d.body, d.checks)
+                                  and eng.checks_ok(d.checks)),
             "samples_total": len(samples),
+            "samples_failed": len(failed),
+            "failure": (failed[0].error or ("Not written yet" if failed[0].status == DELIVERY_PENDING
+                                            else "The message is empty")) if failed else None,
+            "model": await self._model_label(db, b),
             "data_at": run.data_at.isoformat() if run.data_at else None,
             "run_as_recipient": bool(b.run_as_recipient),
         }
@@ -1177,6 +1221,10 @@ class BroadcastService:
     async def approve(self, db, run: BroadcastRun, user, *, send_at: Optional[datetime] = None,
                       include_flagged: bool = False, refresh: bool = False) -> BroadcastRun:
         b = await self.get(db, run.broadcast_id, run.organization_id)
+        # A long-lived session (the agent's, while its card waits for review)
+        # may hold copies from before the panel remade samples.
+        await db.refresh(b)
+        await db.refresh(run)
         org, settings = await self._org_and_settings(db, b.organization_id)
         if not _cfg(settings, "enable_broadcasts", True):
             raise AppError.forbidden(ErrorCode.BROADCASTS_DISABLED, "Broadcasts are turned off for this organization.")
@@ -1193,6 +1241,12 @@ class BroadcastService:
                 raise AppError.bad_request(ErrorCode.BROADCAST_RUN_STATE, "The data is more than 6 hours old: refresh and send.")
             new = await self.start_run(db, b, user, trigger="refresh", keep_edits_from=[run], fresh=True)
             return await self.approve(db, new, user, send_at=send_at, include_flagged=include_flagged)
+        samples = (await db.execute(select(BroadcastDelivery).where(
+            BroadcastDelivery.run_id == run.id, BroadcastDelivery.is_sample.is_(True),
+            BroadcastDelivery.status.notin_([DELIVERY_SKIPPED, DELIVERY_UNREACHABLE])))).scalars().all()
+        if any(not eng.sample_usable(d.status, d.subject, d.body, d.checks) for d in samples):
+            raise AppError.bad_request(ErrorCode.BROADCAST_RUN_STATE,
+                                       "Some samples could not be written. Make new samples before approving.")
         cap = int(_cfg(settings, "broadcast_max_per_day", 2000) or 2000)
         if await self._sent_last_day(db, b.organization_id) + run.to_send > cap:
             raise AppError.bad_request(ErrorCode.BROADCAST_LIMIT, f"This send would pass the organization's limit of {cap} broadcast messages per day.")

@@ -2784,7 +2784,9 @@
       "whenSchedule": "Logo após a aprovação, depois {schedule}",
       "checksAll": "Nenhuma amostra | A amostra passou nas verificações de números e privacidade | Todas as {n} amostras passaram nas verificações de números e privacidade",
       "checksSome": "{passed} de {total} amostras passaram nas verificações",
-      "secondApprover": "Precisa de um segundo aprovador ({n} de 2 até agora)"
+      "secondApprover": "Precisa de um segundo aprovador ({n} de 2 até agora)",
+      "factModel": "Escrito por",
+      "checksFailed": "Nenhum exemplo falhou | Não foi possível escrever 1 de {total} exemplos | Não foi possível escrever {n} de {total} exemplos"
     },
     "runBroadcast": {
       "running": "Escrevendo rascunhos do comunicado…",
@@ -9549,7 +9551,10 @@
       "confirmDelete": "Excluir este comunicado? As mensagens enviadas permanecem com os destinatários.",
       "pause": "Pausar",
       "resume": "Retomar",
-      "delete": "Excluir"
+      "delete": "Excluir",
+      "model": "Modelo",
+      "modelDefaultHint": "Usa o modelo de envios em massa da organização",
+      "modelDefaultNamed": "Padrão ({name})"
     },
     "chip": {
       "from": "de {name}",
@@ -9573,6 +9578,15 @@
       "label": "Envio em massa",
       "files": "nenhum arquivo | 1 arquivo | {n} arquivos",
       "open": "Abrir mensagem"
+    },
+    "failed": {
+      "sample": "Não foi possível escrever este exemplo: {reason}",
+      "hint": "Tente novamente ou escolha outro modelo acima.",
+      "retry": "Tentar novamente",
+      "changeModel": "Trocar modelo",
+      "blocked": "Nenhum exemplo falhou | Não foi possível escrever 1 exemplo. Tente novamente antes de aprovar. | Não foi possível escrever {n} exemplos. Tente novamente antes de aprovar.",
+      "notWritten": "Ainda não escrito",
+      "empty": "A mensagem está vazia"
     }
   }
 }

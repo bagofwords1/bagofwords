@@ -57,6 +57,26 @@ export function useBroadcasts() {
 export function openBroadcastPanel(broadcastId: string) {
   try { window.dispatchEvent(new CustomEvent('broadcast:open', { detail: { id: broadcastId } })) } catch {}
 }
+// New samples were made in the panel: a card still waiting for review
+// follows them, so approving there sends what the user just looked at.
+export function announceBroadcastSampled(broadcastId: string, payload: any) {
+  try { window.dispatchEvent(new CustomEvent('broadcast:sampled', { detail: { id: broadcastId, payload } })) } catch {}
+}
+
 export function announceBroadcastApproved(broadcastId: string, runId: string) {
   try { window.dispatchEvent(new CustomEvent('broadcast:approved', { detail: { id: broadcastId, runId } })) } catch {}
+}
+
+const HELD = ['skipped', 'unreachable']
+
+// A sample an approver can judge: written, not empty. Skipped and unreachable
+// rows are shown elsewhere ("not sent") and never block approval.
+export function sampleUsable(s: any): boolean {
+  if (!s || HELD.includes(s.status)) return true
+  return !['failed', 'pending'].includes(s.status) && !!String(s.body || '').trim()
+}
+
+export function sampleFailReason(s: any, t: (k: string) => string): string {
+  if (s?.error) return s.error
+  return s?.status === 'pending' ? t('broadcasts.failed.notWritten') : t('broadcasts.failed.empty')
 }

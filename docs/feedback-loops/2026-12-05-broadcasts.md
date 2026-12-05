@@ -14,7 +14,7 @@ HTTP, in the database and in the delivered email.
 | C: group (API) | Same-text message to the group "Sales team", in-app and email. | Passed: 3 sent, 0 failed |
 | Isolation (API, live) | rep1, rep2 and manager read rep1's delivery, the broadcast and the run. | Only rep1 reads their delivery. Everyone else gets 404 on it, and non-owners get 403 on the broadcast and run. |
 | RBAC (UI) | A member without broadcast permissions opens `/automations`. | No Broadcasts tab |
-| Tests | `tests/unit/test_broadcast_engine.py` (51), `tests/e2e/rbac/test_broadcasts.py` (16) | 67 passed |
+| Tests | `tests/unit/test_broadcast_engine.py`, `tests/e2e/rbac/test_broadcasts.py` | 76 passed |
 
 Loop A in detail (run `5857b0e3`, 4 rows):
 
@@ -49,6 +49,47 @@ the delivery to the new report (channel `in_app`).
 7. **Inbox preview**: it showed the salutation ("Hi rep1,"), not the message.
    This is fixed with `broadcast_engine.preview_line`. Broadcast rows now get a
    megaphone icon instead of the generic bell.
+
+## Follow-up: a sample the model could not write
+
+A reviewer saw a card with an empty sample, "passed" checks and Approve
+enabled. The model call had failed. The failure path left the subject and body
+empty, and `checks_ok([])` was True, so the card counted the sample as passed.
+
+What changed:
+
+- Empty messages fail a new `content` check.
+- No checks no longer counts as passing.
+- A failed or empty sample blocks approval, on the card and in the panel, and on
+  the server (400).
+- The card and panel show a short reason ("The model is not available (it may
+  have been retired). Pick another model.") with *Try again*. The full provider
+  error goes to the log, and so does an unusable reply (a snippet).
+- If every sample fails, the tool tells the agent instead of showing a blank
+  card.
+- The Broadcast panel has a model picker, the same one the prompt box uses.
+  A broadcast is written by the conversation's chat model by default. The admin
+  "Broadcast model" setting is now only the fallback. The card shows
+  "Written by <model>".
+
+Live loop (Playwright, real model):
+
+1. Chat makes a broadcast. The card shows *Written by Claude Haiku 5.5*.
+2. In the panel, pick a model id that the provider rejects (404). Both samples
+   fail on the panel and on the waiting card, with the reason, and Approve is
+   disabled. *Try again* on the card fails again with the same reason.
+3. Pick Claude Haiku 5.5 in the panel. The new samples pass, the card updates,
+   and *Approve* on the card sends: "Sent to 2 people".
+
+Step 3 found a bug that was already there: the agent's long-lived session held
+the broadcast at version 1. Approving a run remade in the panel (version 3)
+from the card was refused with "The broadcast changed after these samples".
+`approve` now refreshes the broadcast and the run first. The regression test
+`test_a_waiting_card_can_approve_samples_remade_in_the_panel` fails without
+this fix.
+
+Screenshots: `card_written_by.png`, `panel_model_picker.png`,
+`panel_sample_failed.png`, `card_sample_failed.png`, `card_recovered.png`.
 
 ## Re-running
 
