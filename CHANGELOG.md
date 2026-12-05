@@ -6,7 +6,7 @@
 - Added public folders for agents: a folder manager can open a folder and what it holds to everyone in the organization (#2022)
 - Added shared scheduled tasks: people an admin shares a task with turn it on for themselves and it runs as them, with their own access (#2019)
 - Added sharing triggers with people, and handing a trigger to a new owner who accepts it first (#2026)
-- Added broadcasts: send one message to many people, each with their own numbers from a conversation's table, by in-app, email or Slack, with review before the first send and every number checked against the recipient's data (#2036) — Settings → AI settings → Broadcasts
+- Added broadcasts: send one message to many people, each with their own numbers from a conversation's table, by in-app, email or Slack, with review before the first send, and each person's detail rows matched to them by exact key so no one gets another's data (#2036) — Settings → AI settings → Broadcasts
 - Added notices naming the published dashboards a schema change breaks, sent to their owners with a Fix with the agent button (#2009) — optional email in Settings → SMTP → Alert emails
 - Added a custom welcome email for new members, with preview and test send (#2008) — Settings → SMTP
 - Added Builder and Regular seat limits to licenses, with a Seat column on Members and usage on Settings → License (#2025)
