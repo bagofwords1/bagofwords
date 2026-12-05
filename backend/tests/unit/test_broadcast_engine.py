@@ -140,3 +140,16 @@ def test_parse_reply_needs_a_body():
                                                 ("22-06", 3, True), ("22-06", 12, False), ("", 3, True), ("junk", 3, True)])
 def test_send_window_in_utc_hours(window, hour, inside):
     assert eng.in_send_window(window, datetime(2026, 1, 5, hour, 30)) is inside
+
+
+# ── previews ──────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("body,expected", [
+    ("Hi rep1,\n\nKickoff is Monday at 9.", "Kickoff is Monday at 9."),
+    ("Team:\nNumbers are in.", "Numbers are in."),
+    ("You closed 138,500 this quarter, well ahead of plan,\nmore", "You closed 138,500 this quarter, well ahead of plan,"),
+    ("Hi Dana,", "Hi Dana,"),          # nothing after the greeting: keep it
+    ("", ""), (None, ""),
+])
+def test_preview_line_skips_a_salutation(body, expected):
+    assert eng.preview_line(body) == expected

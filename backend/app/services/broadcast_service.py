@@ -835,7 +835,7 @@ class BroadcastService:
                         body = f"{body}\n\n{table}"
             d.subject = (subject or b.title)[:300]
             d.body = body
-            d.short_body = (short or body.strip().splitlines()[0] if body.strip() else "")[:200]
+            d.short_body = (short or eng.preview_line(body))[:200]
             d.generated_subject, d.generated_body = d.subject, d.body
 
         # Files: one per details input in file mode, this person's rows only.
@@ -1002,7 +1002,7 @@ class BroadcastService:
                 body = eng.render(body, fields)
                 d.subject = (eng.render(msg.get("subject"), fields) or ai_subject or b.title)[:300]
                 d.body = body
-                d.short_body = (eng.render(short, fields) or body.strip().splitlines()[0] if body.strip() else "")[:200]
+                d.short_body = (eng.render(short, fields) or eng.preview_line(body))[:200]
                 d.generated_subject, d.generated_body = d.subject, d.body
             d.checks = eng.run_checks(subject=d.subject or "", body=d.body or "", facts={}, detail_rows={},
                                       shared=shared, author_text=author_text, other_names=[],
@@ -1056,7 +1056,7 @@ class BroadcastService:
             d.subject = subject[:300]
         if body is not None:
             d.body = body
-            d.short_body = (body.strip().splitlines() or [""])[0][:200]
+            d.short_body = eng.preview_line(body)
         d.edited, d.edited_by_user_id = True, str(user.id)
         msg = b.message or {}
         author_text = " ".join(str(x or "") for x in (msg.get("subject"), msg.get("template"), msg.get("ai_prompt"), b.title))

@@ -49,6 +49,7 @@ export const SOURCE_ICONS: Record<string, string> = {
   report_tool: 'i-heroicons-sparkles',
   checkin: 'i-heroicons-arrow-path-rounded-square',
   connection: 'i-heroicons-circle-stack',
+  broadcast: 'i-heroicons-megaphone',
 }
 
 export function iconFor(n: NotificationLike): string {

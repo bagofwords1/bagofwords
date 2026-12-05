@@ -73,6 +73,15 @@ def first_name(name: Optional[str], email: Optional[str] = None) -> str:
     return ""
 
 
+def preview_line(body: Optional[str], limit: int = 200) -> str:
+    """First meaningful line of a message, for notification and chip previews:
+    skips blank lines and a short salutation ("Hi Dana," / "Team:")."""
+    lines = [ln.strip() for ln in (body or "").splitlines() if ln.strip()]
+    if len(lines) > 1 and len(lines[0]) <= 40 and lines[0][-1] in ",:":
+        lines = lines[1:]
+    return (lines[0] if lines else "")[:limit]
+
+
 # ── merge fields ──────────────────────────────────────────────────────────
 
 def merge_fields(facts: Dict[str, Any], *, name: Optional[str], email: Optional[str]) -> Dict[str, str]:
