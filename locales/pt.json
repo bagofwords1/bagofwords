@@ -2780,7 +2780,7 @@
       "filePerPerson": "um arquivo por pessoa",
       "whenNow": "Logo após a aprovação",
       "whenSchedule": "Logo após a aprovação, depois {schedule}",
-      "checksAll": "Nenhuma amostra | A amostra passou nas verificações de números e privacidade | Todas as {n} amostras passaram nas verificações de números e privacidade",
+      "checksAll": "Nenhuma amostra | A amostra está pronta para enviar | Todas as {n} amostras estão prontas para enviar",
       "checksSome": "{passed} de {total} amostras passaram nas verificações",
       "secondApprover": "Precisa de um segundo aprovador ({n} de 2 até agora)",
       "factModel": "Escrito por",

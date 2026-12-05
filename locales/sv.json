@@ -2780,7 +2780,7 @@
       "filePerPerson": "en fil per person",
       "whenNow": "Direkt efter godkännande",
       "whenSchedule": "Direkt efter godkännande, sedan {schedule}",
-      "checksAll": "Inga exempel | Exemplet klarade siffer- och integritetskontrollerna | Alla {n} exempel klarade siffer- och integritetskontrollerna",
+      "checksAll": "Inga exempel | Exemplet är klart att skicka | Alla {n} exempel är klara att skicka",
       "checksSome": "{passed} av {total} exempel klarade kontrollerna",
       "secondApprover": "Behöver en andra godkännare ({n} av 2 hittills)",
       "factModel": "Skrivet av",

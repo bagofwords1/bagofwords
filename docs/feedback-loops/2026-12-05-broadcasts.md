@@ -163,7 +163,7 @@ previous sent run inserted into the sandbox database (1,000 recipients, with a
 `manager` column).
 
 Screenshots: `review_no_flags.png`, `run_warnings.png`, `no_recipients.png`,
-`run_warnings_he.png`.
+`run_warnings_he.png`, `card_ready.png`.
 
 ## Re-running
 

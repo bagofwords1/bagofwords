@@ -3221,7 +3221,7 @@
       "filePerPerson": "un archivo por persona",
       "whenNow": "Justo después de aprobar",
       "whenSchedule": "Justo después de aprobar, luego {schedule}",
-      "checksAll": "Sin muestras | La muestra pasó las comprobaciones de cifras y privacidad | Las {n} muestras pasaron las comprobaciones de cifras y privacidad",
+      "checksAll": "Sin muestras | La muestra está lista para enviar | Las {n} muestras están listas para enviar",
       "checksSome": "{passed} de {total} muestras pasaron las comprobaciones",
       "secondApprover": "Necesita un segundo aprobador ({n} de 2 hasta ahora)",
       "factModel": "Escrito por",
