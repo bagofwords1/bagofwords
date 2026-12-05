@@ -30,7 +30,7 @@ const load = (rel) => { const m = { exports: {} }; new Function('exports', 'modu
 const framePayload = () => (existsSync(new URL('../../utils/artifactFramePayload.ts', import.meta.url)) ? load('utils/artifactFramePayload.ts') : {})
 
 const { artifactRowCounts } = load('utils/artifactRowCounts.ts')
-const { awaitsViewerInput, isOwnSuccess } = load('utils/viewerInput.ts')
+const { awaitsViewerInput, isOwnSuccess, matchesChartInputs } = load('utils/viewerInput.ts')
 
 // The real useMyFetch; $fetch answers from `responses` (by URL) and records
 // the options it was sent.
@@ -84,7 +84,7 @@ const reach = (name) => {
   for (const other of functions.keys()) if (new RegExp(`\\b${other}\\b`).test(functions.get(name))) reach(other)
 }
 ENTRY.forEach(reach)
-const DECLARED = ['visualizationsData', 'srcdocSeed', 'toolExecutions']
+const DECLARED = ['visualizationsData', 'srcdocSeed', 'toolExecutions', 'filterUpdatingQueryIds']
 const pageCode = "'use strict';\n" + transpile([
   ...DECLARED.map(declaration),
   ...[...used].map((n) => functions.get(n)),
@@ -108,8 +108,10 @@ function page({ responses = {}, hostContext = null, viewer = { id: 'u-1', name: 
     console: { ...console, warn: (...args) => warnings.push(args), error: (...args) => errors.push(args) },
     computed, ref, shallowRef, toRaw, nextTick,
     useMyFetch: realUseMyFetch(responses, fetched),
-    artifactRowCounts, awaitsViewerInput, isOwnSuccess,
+    artifactRowCounts, awaitsViewerInput, isOwnSuccess, matchesChartInputs,
     props: { source: 'dashboard', id: 'dash-1', hostContext },
+    runJobs: {},
+    dataReady: ref(false),
     api: {
       queriesWithSteps: () => '/d/dash-1/queries_with_steps',
       paramRun: (qid) => `/d/dash-1/queries/${qid}/run`,
@@ -200,11 +202,14 @@ test('the dashboard data and the srcdoc seed are plain, not deeply reactive', as
 
 // ── 3. a filter run and a refresh replace the data, never edit it in place ──
 // The loaded charts and rows are frozen: an edit in place throws.
-test('a filter run and a refresh replace frozen data; readers see both', async () => {
-  const fresh = { status: 'success', data: { rows: [{ region: 'EMEA', amount: 9 }], columns: [{ field: 'region' }, { field: 'amount' }], info: { total_rows: 40 } } }
+test('a filter run and a refresh replace frozen data when the results match the selection', async () => {
+  const fresh = { status: 'success', applied_params: { region: 'EMEA' }, data: {
+    rows: [{ region: 'EMEA', amount: 9 }], columns: [{ field: 'region' }, { field: 'amount' }], info: { total_rows: 40 },
+  } }
   const responses = { [QWS]: dashboardResponse(), [RUN_Q1]: fresh }
   const { get, context } = page({ responses })
   await context.loadVisualizationData('art-1')
+  context.dataReady.value = true
   const data = get('visualizationsData')
   data.value = data.value.map((v) => deepFreeze(toRaw(v)))  // (test setup: freeze what was loaded)
   const loaded = data.value
@@ -224,14 +229,21 @@ test('a filter run and a refresh replace frozen data; readers see both', async (
   assert.deepEqual(toolExecutions.value.map((t) => t.created_step.data.rows.length), [1, 1, 1], 'the Data tab sees the filtered rows')
   assert.equal(get('visualizationsData').value.length, 3, 'the Data tab count and menu see the same list')
 
-  // A refresh (refreshOnView, a viewer run, a landed pending chart) reloads.
+  // A default result can land during a refresh. Keep the matching rows while
+  // the EMEA result updates, including in the Data tab.
+  await context.loadVisualizationData('art-1')
+  assert.deepEqual(toolExecutions.value[0].created_step.data.rows, fresh.data.rows)
+  assert.deepEqual([...get('filterUpdatingQueryIds').value], ['q1'])
+
   const reloaded = dashboardResponse()
-  reloaded[0].default_step.data.rows = [{ region: 'LATAM', amount: 7 }]
+  reloaded[0].default_step.data.rows = [{ region: 'EMEA', amount: 7 }]
+  reloaded[0].default_step.applied_params = { region: 'EMEA' }
   responses[QWS] = reloaded
   const beforeRefresh = data.value
   await context.loadVisualizationData('art-1')
   assert.notEqual(data.value, beforeRefresh, 'a refresh replaces the list')
-  assert.deepEqual(toolExecutions.value[0].created_step.data.rows, [{ region: 'LATAM', amount: 7 }], 'and readers see the refreshed rows')
+  assert.deepEqual(toolExecutions.value[0].created_step.data.rows, [{ region: 'EMEA', amount: 7 }], 'and readers see the refreshed rows')
+  assert.equal(get('filterUpdatingQueryIds').value.size, 0)
 })
 
 // ── 4. the frame payload: same values as the JSON copy, no copy made here ──
@@ -250,7 +262,7 @@ test('the frame payload and srcdoc seed keep the JSON copy\'s values without cop
   // What the old page built: everything through one JSON copy.
   const oldPayload = JSON.parse(JSON.stringify({
     report: { id: 'rep-1', title: 'Pipeline', theme: 'default' },
-    visualizations: raw, files: [], current_user: { id: 'u-1', name: 'Viewer' }, host_context: hostContext,
+    visualizations: raw.map(({ appliedParams, ...chart }) => chart), files: [], current_user: { id: 'u-1', name: 'Viewer' }, host_context: hostContext,
     params, runtime: { version: 11 }, table_layouts: { 'viz-1': { widths: { amount: 120 } } },
   }))
   const oldSeed = JSON.parse(JSON.stringify({ ...oldPayload, table_layouts: undefined }))
