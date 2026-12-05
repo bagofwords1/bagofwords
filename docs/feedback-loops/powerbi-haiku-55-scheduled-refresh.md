@@ -52,7 +52,7 @@ One cleanup request encountered a SQLite lock deleting the APScheduler job after
 
 ## Local fix and verification
 
-The scheduler, dashboard open, and manual refresh now capture each chart’s input values and use their fingerprint when deciding whether a cached result is fresh. A viewer’s explicit selection carries a separate timestamp, so refreshing data or completing an older job cannot change the selection. Chart hydration uses the requested fingerprint after a run and checks the returned public filter values before replacing chart data. Failed pre-runs retry the same inputs.
+The scheduler, dashboard open, and manual refresh now capture each chart’s input values and use their fingerprint when deciding whether a cached result is fresh. A viewer’s explicit selection carries a separate timestamp, so refreshing data or completing an older job cannot change the selection. Failed pre-runs retry the same inputs.
 
 On unpatched `main`, `test_reader_filters_survive_the_owner_refresh_before_the_queued_charts_run` failed with `all` in place of the reader’s chosen `west`. The fixed test also changes the reader’s choice while the original job is queued. It verifies the new selection stays current and that the older result is available only by its own fingerprint. The focused dashboard suites passed **31 tests** on SQLite. The viewer input and hydration unit suites passed.
 
@@ -61,3 +61,35 @@ The live Haiku dashboard was rerun with the same 2-million-row Power BI model. T
 The saved-filter rerun reproduced the ordering that originally failed. Two reader jobs started after the creator’s refresh completed, and all six carried the values captured at enqueue. Both viewers reopened with **114 rows on every tile**, their expected sales totals, and zero new jobs. Opposite-region requests still returned no rows. In Chrome both viewers reopened with their own date, region and category. Reader B’s manual Run showed Updating while keeping the matching 114 rows, then completed with the same filters and result.
 
 The temporary schedules and scheduler jobs were cleared. The local stack used SQLite on macOS. PostgreSQL and production deployment were outside this run.
+
+## Review follow-up
+
+The original fix cleared rows while trying to match raw client inputs against normalized server values. A failed filter returned an error but left the tiles at zero, and the first value in a shared control could hide a chart published with another value. The queued run path also needed the same membership restriction as the direct filter handler. A pending input row could displace the published inputs, and the worker and queue could disagree on the key for a required-input wait.
+
+```sh
+cd backend
+TESTING=true ENVIRONMENT=production uv run pytest --db=sqlite -q \
+  tests/e2e/dashboards/test_dashboard_prerun.py \
+  tests/e2e/dashboards/test_dashboard_run_jobs.py \
+  tests/e2e/dashboards/test_dashboard_settings.py \
+  tests/e2e/dashboards/test_dashboard_queries_with_steps.py \
+  tests/e2e/dashboards/test_dashboard_data.py \
+  tests/unit/test_dashboard_settings.py
+cd ../frontend
+node --test tests/unit/sharedDashboardDataNoCopies.mjs tests/unit/viewerInput.mjs \
+  tests/unit/viewerRunHydration.mjs
+```
+
+The regressions initially reproduced empty charts after a failed filter, hidden alternate published values, a lost shared snapshot, and missing published inputs after an input wait. The view now keeps the prior rows visible during a filter request and marks failed charts explicitly. It uses the server’s fingerprint for the selected result, preserves per-chart published values, and uses the saved per-chart inputs on queued opens and refreshes. The backend shares the membership guard, keeps the copied step’s freshness timestamp even without its query link, and gives required-input waits a consistent cache key. The settings response uses seven days for an unset lookback.
+
+### 2M Power BI rerun after review
+
+Median milliseconds until all three chart payloads were available, excluding browser rendering. Each column uses six viewer opens, with two viewers opening concurrently in each of three trials.
+
+| Viewer open | Before the original fix, default filters | Previous PR, default filters | After review, default filters | After review, saved filters |
+|---|---:|---:|---:|---:|
+| Expired results | 1,184 | 1,217 | 921 | 880 |
+| Repeat open | 144 | 134 | 105 | 141 |
+| After the scheduled pre-run | 148 | 171 | 292 | 133 |
+
+With saved filters, the median scheduled open was **85% faster** than an open with expired results. With default filters it was **68% faster** in this rerun. In each saved-filter trial the creator got 2 million rows on each chart. Both viewers got their own expected 114 rows on each chart and queued zero work after the pre-run. Both opposite-region checks returned zero rows. Every scheduled trial completed six reader jobs under their own delegated sign-ins, and the temporary schedules were removed.

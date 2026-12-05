@@ -15,6 +15,7 @@ export function vizRunStatuses(opts: {
   jobForQuery: (queryId: string | null | undefined) => RunJob | undefined
   staleQueryIds?: Set<string>
   updatingQueryIds?: Set<string>
+  failedQueryIds?: Set<string>
   // Jobs this page load asked for: an error or a Stop is shown only for
   // those (an older day's ended job says nothing about the rows on screen).
   currentJobIds?: Set<string>
@@ -29,7 +30,8 @@ export function vizRunStatuses(opts: {
     if ((state === 'error' || state === 'cancelled') && job && opts.currentJobIds && !opts.currentJobIds.has(job.id)) {
       state = 'ready'
     }
-    if (state === 'ready' && opts.updatingQueryIds?.has(String(queryId))) state = 'running'
+    if (opts.updatingQueryIds?.has(String(queryId))) state = 'running'
+    else if (opts.failedQueryIds?.has(String(queryId))) state = 'error'
     // Ended without new rows, or nothing ran: the reader's older rows after a refresh.
     // A job of this load that succeeded wrote new rows: not stale, even in
     // the moment before they are fetched.

@@ -156,6 +156,14 @@ async def release_has_company_policy(db, release):
     return await org_has_company_policy(db, release.organization_id)
 
 
+def _reader_result(row, viewer_result: dict) -> StepDataResolution:
+    if row.params_fingerprint:
+        viewer_result["params_fingerprint"] = row.params_fingerprint
+    if row.selected_at is not None:
+        viewer_result["selected"] = True
+    return StepDataResolution(data=row.data, viewer_result=viewer_result, applied_params=row.applied_params or {})
+
+
 async def resolve_release_step(db, step: Step, artifact: Artifact, release: ArtifactRelease,
                                user, *, fingerprint: str | None = None) -> StepDataResolution:
     """resolve_step_data for a release copy: the owner's snapshot, else the
@@ -206,7 +214,7 @@ async def resolve_release_step(db, step: Step, artifact: Artifact, release: Arti
                 viewer_result["needs_input"] = waiting  # a wait for input is not a run: fall through
             elif row.status == "success" and row.data:
                 if stale_at is None:
-                    return StepDataResolution(data=row.data, viewer_result=viewer_result, applied_params=row.applied_params or {})
+                    return _reader_result(row, viewer_result)
                 # Refreshed since: the reader's own old rows, served only
                 # where the snapshot is withheld from them (below).
                 viewer_result["stale"] = True
@@ -217,7 +225,7 @@ async def resolve_release_step(db, step: Step, artifact: Artifact, release: Arti
         if stale_rows is not None:
             # Their own rows, from before the refresh: shown while their
             # new run is on its way, never as fresh.
-            return StepDataResolution(data=stale_rows, viewer_result=viewer_result, applied_params=row.applied_params or {})
+            return _reader_result(row, viewer_result)
         return StepDataResolution(data={}, withheld=True, viewer_result=viewer_result)
     return StepDataResolution(data=shared, viewer_result=viewer_result)
 

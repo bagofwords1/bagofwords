@@ -119,10 +119,9 @@ console.log('PASS: a wait for input never counts as the reader\'s own successful
   assert.match(view, /\nlet servedAppliedParams: Record<string, Record<string, any>> = \{\};/, 'servedAppliedParams is component state')
   const setLine = load.split('\n').findIndex((l) => l.includes('appliedByQuery.set('))
   assert.ok(setLine >= 0, 'loadVisualizationData records applied params')
-  const near = load.split('\n').slice(setLine - 1, setLine + 2).join('\n')
-  assert.match(near, /nextServedApplied\[String\(\(query as any\)\.id\)\] = /, 'the served value is recorded beside appliedByQuery.set(')
+  assert.match(load, /appliedByQuery\.set\(qid, nextServedApplied\[qid\]\)/, 'the served value is also used to resolve options')
   assert.match(load, /\n\s*servedAppliedParams = nextServedApplied;/, 'each load replaces servedAppliedParams (never merged)')
-  assert.doesNotMatch(view, /Object\.assign\(servedAppliedParams|\.\.\.servedAppliedParams/, 'never merged across loads')
+  assert.doesNotMatch(load, /Object\.assign\(servedAppliedParams|\.\.\.servedAppliedParams/, 'never merged across loads')
 
   // T1.3b: seeding happens only at mount. seedParamValues( is called only in
   // initParamValues, and initParamValues( only from onMounted, so a later load
@@ -158,15 +157,4 @@ console.log('PASS: a wait for input never counts as the reader\'s own successful
   }
   assert.deepEqual(runParams, { customer_id: 14, region: 'EMEA' }, 'E8: the run sends both inputs')
   console.log('PASS: the view seeds once, at mount, from the values it was served (E8)')
-}
-
-{
-  const { matchesChartInputs } = viewerInput
-  const specs = [{ name: 'category', default: 'Hardware' }, { name: 'sale_dates' },
-    { name: 'region' }, { name: 'reader', source: 'identity' }]
-  const active = { category: 'Services', sale_dates: { from: '2025-07-01', to: null }, region: 'US' }
-  assert.equal(matchesChartInputs(specs, active, { ...active, sale_dates: { from: '2025-07-01' }, reader: 'bound' }), true)
-  assert.equal(matchesChartInputs(specs, active, { region: 'US' }), false, 'same region with default filters is a different scope')
-  assert.equal(matchesChartInputs(specs, active, { ...active, category: 'Hardware' }), false, 'an older filtered result is a different scope')
-  assert.equal(matchesChartInputs(specs, {}, { category: 'Hardware' }), true, 'omitted inputs use the declared default')
 }

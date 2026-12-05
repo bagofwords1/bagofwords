@@ -258,6 +258,104 @@ def generate_df(ds_clients, excel_files, params):
 
 
 @pytest.mark.e2e
+def test_unfiltered_charts_keep_the_shared_snapshot_when_reading_job_results(
+        corpus, corpus_rows, test_client, signed_in, no_spawn):
+    aid, _ = _published(corpus, corpus_rows, test_client, key=SHARED)
+    headers = as_(corpus, "member")
+    path = f"/api/d/{aid}/queries_with_steps"
+    ordinary = test_client.get(path, headers=headers)
+    assert ordinary.status_code == 200, ordinary.text
+    served = [query for query in ordinary.json() if query["default_step"]["data"].get("rows")]
+    assert served
+    exact = test_client.post(path, headers=headers, json={"fingerprints": {query["id"]: "" for query in served}})
+    assert exact.status_code == 200, exact.text
+    assert exact.json() == ordinary.json()
+
+
+@pytest.mark.e2e
+def test_exact_results_name_the_rows_returned_with_server_normalized_filters(
+        corpus, corpus_rows, test_client, signed_in, no_spawn):
+    aid, release = _published(corpus, corpus_rows, test_client, key=SHARED)
+    signed_in["people"].update(corpus.cast.id(person) for person in ("owner", "member"))
+    (copy,) = _rows(corpus_rows, "SELECT id, default_step_id FROM queries WHERE artifact_release_id = :r", r=release)
+    corpus_rows.update("queries", copy["id"], parameters=[{"name": "threshold", "type": "number", "default": 2}])
+    corpus_rows.update("steps", copy["default_step_id"], applied_params={"threshold": 2}, code="""
+def generate_df(ds_clients, excel_files, params):
+    import pandas as pd
+    return pd.DataFrame([{"threshold": params["threshold"]}])
+""")
+    viewer = as_(corpus, "member")
+    step_path = f"/api/d/{aid}/queries/{copy['id']}"
+    result = test_client.post(f"{step_path}/run", headers=viewer, json={"params": {"threshold": "5"}})
+    assert result.status_code == 200 and result.json()["status"] == "success", result.text
+    fingerprint = result.json()["params_fingerprint"]
+    assert result.json()["applied_params"] == {"threshold": 5}
+    before = test_client.get(f"{step_path}/step", headers=viewer).json()
+    assert before["viewer_result"]["params_fingerprint"] == fingerprint
+    assert before["viewer_result"]["selected"] is True
+
+    refresh = test_client.post(f"/api/artifacts/{aid}/refresh", headers=as_(corpus, "owner"))
+    assert refresh.status_code == 200 and refresh.json()["status"] == "success", refresh.text
+    shared = test_client.get(f"{step_path}/step", headers=viewer).json()
+    assert shared["data"]["rows"] == [{"threshold": 2}]
+    assert "params_fingerprint" not in shared["viewer_result"]
+
+    opened = test_client.post(f"/api/d/{aid}/runs", headers=viewer, json={})
+    assert opened.status_code == 200, opened.text
+    assert [job["params_fingerprint"] for job in opened.json()["jobs"]] == [fingerprint]
+    assert _drain() == 1
+    exact = test_client.post(f"/api/d/{aid}/queries_with_steps", headers=viewer,
+                             json={"fingerprints": {copy["id"]: fingerprint}})
+    assert exact.status_code == 200, exact.text
+    step = exact.json()[0]["default_step"]
+    assert step["viewer_result"]["params_fingerprint"] == fingerprint
+    assert step["data"]["rows"] == [{"threshold": 5}]
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("published_account", [None, "published"])
+def test_a_wait_for_input_keeps_published_inputs_and_does_not_repeat(
+        corpus, corpus_rows, test_client, signed_in, no_spawn, published_account):
+    aid, release = _published(corpus, corpus_rows, test_client)
+    signed_in["people"].add(corpus.cast.id("member"))
+    (copy,) = _rows(corpus_rows, "SELECT id, default_step_id FROM queries WHERE artifact_release_id = :r", r=release)
+    # A draft is not needed to exercise the queue's handling of a copied required input.
+    parameters = [{"name": "region", "type": "string"}, {"name": "account", "type": "string", "required": True}]
+    corpus_rows.update("queries", copy["id"], parameters=parameters)
+    corpus_rows.update("steps", copy["default_step_id"], applied_params={"region": "west", "account": published_account},
+                       code="""
+def generate_df(ds_clients, excel_files, params):
+    import pandas as pd
+    return pd.DataFrame([params])
+""")
+    headers = as_(corpus, "member")
+    path = f"/api/d/{aid}"
+    wait = test_client.post(f"{path}/runs", headers=headers, json={
+        "trigger": "open", "params": {"account": None},
+    })
+    assert wait.status_code == 200 and len(wait.json()["jobs"]) == 1, wait.text
+    assert _drain() == 1
+    step_path = f"{path}/queries/{copy['id']}/step"
+    assert test_client.get(step_path, headers=headers).json()["viewer_result"]["needs_input"] == ["account"]
+
+    if published_account is None:
+        repeated = test_client.post(f"{path}/runs", headers=headers, json={
+            "trigger": "open", "params": {"account": None},
+        })
+        assert repeated.status_code == 200 and repeated.json()["jobs"] == [], repeated.text
+    opened = test_client.post(f"{path}/runs", headers=headers, json={"trigger": "open"})
+    assert opened.status_code == 200, opened.text
+    if published_account is None:
+        assert opened.json()["jobs"] == [], opened.text
+    else:
+        assert len(opened.json()["jobs"]) == 1, opened.text
+        assert _drain() == 1
+        assert test_client.get(step_path, headers=headers).json()["data"]["rows"] == [
+            {"region": "west", "account": published_account},
+        ]
+
+
+@pytest.mark.e2e
 def test_nobody_opened_it_lately_the_schedule_says_so_and_runs_nothing(corpus, corpus_rows, test_client,
                                                                       signed_in, no_spawn):
     aid, _ = _published(corpus, corpus_rows, test_client)

@@ -83,6 +83,13 @@ async def _is_member(db, artifact: Artifact, user) -> bool:
     return await is_member(db, user, artifact.organization_id)
 
 
+async def require_filter_member(db, artifact: Artifact, user) -> None:
+    if user is None:
+        raise AppError.unauthorized()
+    if not await _is_member(db, artifact, user):
+        raise AppError.forbidden(ErrorCode.ACCESS_DENIED, "Filters run for members of the organization")
+
+
 async def run_identity(db, artifact: Artifact, release: ArtifactRelease, caller,
                        *, refuse_strangers: bool) -> tuple[str, User]:
     """('viewer' | 'creator', the user whose credentials run it)."""
@@ -353,11 +360,11 @@ async def _run_copy(db, step_id: str, artifact, release, *, run_user, credential
         prior = (await db.execute(
             select(StepUserResult).options(lazyload("*")).where(
                 StepUserResult.step_id == str(step.id), StepUserResult.user_id == str(run_user.id),
-                StepUserResult.status == "success")
+                StepUserResult.status == "success", StepUserResult.applied_params.is_not(None))
             .order_by(StepUserResult.selected_at.desc().nullslast(),
                       StepUserResult.last_run_at.desc().nullslast()).limit(1)
         )).scalars().first()
-        if prior is not None and not needs_input_names(prior.data):
+        if prior is not None:
             stored = prior.applied_params
     specs = service._step_param_specs(step)
     missing = missing_required_inputs(specs, stored)
@@ -574,12 +581,7 @@ async def filter_run(db, artifact: Artifact, release: ArtifactRelease, query: Qu
 
     selected_at = datetime.utcnow()
 
-    if caller is None:
-        raise AppError.unauthorized()
-    if not await _is_member(db, artifact, caller):
-        # The conversation's filter run is a member route; choosing values
-        # reads slices beyond the published snapshot.
-        raise AppError.forbidden(ErrorCode.ACCESS_DENIED, "Filters run for members of the organization")
+    await require_filter_member(db, artifact, caller)
     if getattr(request, "run_as_user_id", None):
         raise AppError.bad_request(ErrorCode.VALIDATION, "Viewing as another member is for the editor")
     step = await default_step(db, query)
@@ -604,7 +606,8 @@ async def filter_run(db, artifact: Artifact, release: ArtifactRelease, query: Qu
     floor = step.updated_at
     if upstream is not None and (floor is None or upstream > floor):
         floor = upstream
-    fresh = (existing is not None and existing.status == "success" and existing.stale_at is None and not request.force_refresh
+    fresh = (existing is not None and existing.status == "success" and not needs_input_names(existing.data)
+             and existing.stale_at is None and not request.force_refresh
              and (floor is None or existing.last_run_at is None or existing.last_run_at >= floor))
     if fresh:
         # A result run under the owner's credentials over an RLS source is
@@ -616,7 +619,7 @@ async def filter_run(db, artifact: Artifact, release: ArtifactRelease, query: Qu
             await select_dashboard_viewer_result(db, step_id=step.id, user_id=caller.id, fingerprint=fingerprint,
                                                  selected_at=selected_at)
         return {"data": existing.data or {}, "applied_params": resolved, "cached": True, "status": "success",
-                "step_id": str(step.id)}
+                "step_id": str(step.id), "params_fingerprint": fingerprint}
 
     _, credential_user = await run_identity(db, artifact, release, caller, refuse_strangers=False)
     sources = await release_data_sources(db, release) or await _org_data_sources(db, release.organization_id)
@@ -681,7 +684,7 @@ async def filter_run(db, artifact: Artifact, release: ArtifactRelease, query: Qu
             await select_dashboard_viewer_result(db, step_id=step.id, user_id=caller.id, fingerprint=fingerprint,
                                                  selected_at=selected_at)
         return {"data": df or {}, "applied_params": resolved, "cached": False, "status": "success",
-                "step_id": str(step.id)}
+                "step_id": str(step.id), "params_fingerprint": fingerprint}
     return {"data": {}, "applied_params": resolved, "cached": False, "status": "error", "error": reason,
             "error_code": _no_access_code(reason), "step_id": str(step.id)}
 
@@ -696,7 +699,9 @@ async def reader_job_targets(db, release: ArtifactRelease, caller, *, only_stale
     `only_stale`, charts whose own result is still fresh are left out.
     Returns (targets, unrunnable charts as {query_id, reason})."""
     from app.ai.code_execution.loadables import extract_loadable_refs
-    from app.ai.code_execution.query_params import ParamError, params_fingerprint, resolve_param_values
+    from app.ai.code_execution.query_params import (
+        ParamError, missing_required_inputs, params_fingerprint, resolve_param_values,
+    )
     from app.models.step_user_result import StepUserResult
     from app.schemas.param_schema import parse_param_specs
     from app.services.identity_taint import release_step_lookup
@@ -707,7 +712,7 @@ async def reader_job_targets(db, release: ArtifactRelease, caller, *, only_stale
     step_ids = [sid for sid, _ in targets]
     steps = {str(row.id): row for row in (await db.execute(
         select(Step.id, Step.query_id, Step.updated_at, Step.applied_params, Query.parameters)
-        .join(Query, Query.id == Step.query_id).where(Step.id.in_(step_ids)))).all()} if step_ids else {}
+        .outerjoin(Query, Query.id == Step.query_id).where(Step.id.in_(step_ids)))).all()} if step_ids else {}
     results = (await db.execute(
         select(StepUserResult.step_id, StepUserResult.params_fingerprint, StepUserResult.applied_params,
                StepUserResult.last_run_at, StepUserResult.stale_at)
@@ -718,7 +723,10 @@ async def reader_job_targets(db, release: ArtifactRelease, caller, *, only_stale
     selected = {}
     cached = {}
     for row in results:
-        selected.setdefault(str(row.step_id), row)
+        # A wait has no applied values. It can be fresh, but can't replace a
+        # previous filter choice or the copied step's inputs.
+        if row.applied_params is not None:
+            selected.setdefault(str(row.step_id), row)
         cached[str(row.step_id), row.params_fingerprint] = row
     identity = None
     wanted = set(str(q) for q in query_ids) if query_ids else None
@@ -742,11 +750,15 @@ async def reader_job_targets(db, release: ArtifactRelease, caller, *, only_stale
                            if spec.source != "identity" and spec.name in params})
         if identity is None and any(spec.source != "input" for spec in specs):
             identity = await resolve_identity(db, caller, str(release.organization_id))
-        try:
-            fingerprint = params_fingerprint(resolve_param_values(specs, inputs, identity or {}))
-        except ParamError:
-            # The worker reports invalid values or waits for required input.
-            fingerprint = params_fingerprint(inputs)
+        if missing_required_inputs(specs, inputs):
+            # _run_copy stores a required-input wait under the empty key.
+            fingerprint = params_fingerprint({})
+        else:
+            try:
+                fingerprint = params_fingerprint(resolve_param_values(specs, inputs, identity))
+            except ParamError as exc:
+                unrunnable.append({"query_id": qid, "step_id": str(sid), "reason": str(exc)})
+                continue
         match = cached.get((str(sid), fingerprint))
         floor = step.updated_at if step is not None else None
         freshness_floor = max((time for time in (floor, fresh_after) if time is not None), default=None)

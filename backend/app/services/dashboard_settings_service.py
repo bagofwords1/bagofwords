@@ -323,7 +323,7 @@ def get_settings(artifact) -> dict:
             "chat_model_id": artifact.chat_model_id,
             "cron_schedule": artifact.cron_schedule,
             "refresh_on_view": bool(artifact.refresh_on_view),
-            "prerun_visited_within_days": artifact.prerun_visited_within_days,
+            "prerun_visited_within_days": artifact.prerun_visited_within_days or 7,
             "notification_subscribers": artifact.notification_subscribers,
             "slug": artifact.slug,
             "notes": artifact.notes,

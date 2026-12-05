@@ -982,7 +982,7 @@ async def _published_queries_with_steps(db, ref, user, *, fingerprints=None):
     # route's response is.
     listed = [json_data(PublicQuerySchema.model_validate(q)) for q in queries]
     for q, row in zip(queries, listed):
-        step = await _published_step(db, artifact, release, q, user, fingerprint=(fingerprints or {}).get(str(q.id)))
+        step = await _published_step(db, artifact, release, q, user, fingerprint=(fingerprints or {}).get(str(q.id)) or None)
         out.append({**row, "default_step": json_data(step)})
     return json_response(out)
 

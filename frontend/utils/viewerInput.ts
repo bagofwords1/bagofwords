@@ -15,20 +15,6 @@ export function isOwnSuccess(viewerResult?: { status?: unknown, needs_input?: un
   return viewerResult?.status === 'success' && !awaitsViewerInput(viewerResult)
 }
 
-/** Compare public input values for one chart, including partial date ranges. */
-export function matchesChartInputs(specs: any[], active: Record<string, any>, applied: Record<string, any>): boolean {
-  const canonical = (value: any): string => {
-    if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`
-    if (value && typeof value === 'object') {
-      return `{${Object.keys(value).sort().filter(key => value[key] != null)
-        .map(key => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`
-    }
-    return JSON.stringify(value ?? null)
-  }
-  return specs.every(spec => spec.source === 'identity' || spec.source === 'input_identity_default'
-    || canonical(active[spec.name] ?? spec.default) === canonical(applied[spec.name] ?? spec.default))
-}
-
 /** The values a filter run starts from, before the viewer changes any: for
  * each declared input, the first stored value a query declaring it was served
  * with (the step's applied_params, queries in order), else the first declared
