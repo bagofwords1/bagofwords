@@ -2677,7 +2677,25 @@
       "cancel": "Annuler",
       "sendFeedback": "Envoyer les commentaires",
       "expired": "Cette vérification a expiré. Ouvrez la diffusion pour l'approuver.",
-      "respondFailed": "Impossible d'envoyer votre réponse. Réessayez."
+      "respondFailed": "Impossible d'envoyer votre réponse. Réessayez.",
+      "factTo": "À",
+      "factData": "Données",
+      "factFiles": "Joint",
+      "factVia": "Via",
+      "factWhen": "Quand",
+      "factChecks": "Vérifications",
+      "factApproval": "Approbation",
+      "more": "+{n} autres",
+      "matchedOn": "rapproché sur",
+      "asOf": "à {time}",
+      "asEachPerson": "récupéré au nom de chaque personne",
+      "inMessage": "dans le message",
+      "filePerPerson": "un fichier par personne",
+      "whenNow": "Dès l'approbation",
+      "whenSchedule": "Dès l'approbation, puis {schedule}",
+      "checksAll": "Aucun exemple | L'exemple a passé les vérifications de chiffres et de confidentialité | Les {n} exemples ont passé les vérifications de chiffres et de confidentialité",
+      "checksSome": "{passed} exemples sur {total} ont passé les vérifications",
+      "secondApprover": "Nécessite un second approbateur ({n} sur 2 pour l'instant)"
     },
     "runBroadcast": {
       "running": "Rédaction des brouillons de la diffusion…",
@@ -9126,6 +9144,11 @@
       "disabled": "Les diffusions sont désactivées pour cette organisation.",
       "empty": "Aucune diffusion pour le moment. Dans un rapport, demandez à l'agent d'envoyer à chacun ses propres chiffres.",
       "needsApproval": "À approuver"
+    },
+    "attachment": {
+      "label": "Diffusion",
+      "files": "aucun fichier | 1 fichier | {n} fichiers",
+      "open": "Ouvrir le message"
     }
   }
 }

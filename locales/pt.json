@@ -2677,7 +2677,25 @@
       "cancel": "Cancelar",
       "sendFeedback": "Enviar feedback",
       "expired": "Esta revisão expirou. Abra o comunicado para aprová-lo.",
-      "respondFailed": "Não foi possível enviar sua resposta. Tente novamente."
+      "respondFailed": "Não foi possível enviar sua resposta. Tente novamente.",
+      "factTo": "Para",
+      "factData": "Dados",
+      "factFiles": "Anexos",
+      "factVia": "Via",
+      "factWhen": "Quando",
+      "factChecks": "Verificações",
+      "factApproval": "Aprovação",
+      "more": "+{n} mais",
+      "matchedOn": "correspondido por",
+      "asOf": "às {time}",
+      "asEachPerson": "consultado como cada pessoa",
+      "inMessage": "na mensagem",
+      "filePerPerson": "um arquivo por pessoa",
+      "whenNow": "Logo após a aprovação",
+      "whenSchedule": "Logo após a aprovação, depois {schedule}",
+      "checksAll": "Nenhuma amostra | A amostra passou nas verificações de números e privacidade | Todas as {n} amostras passaram nas verificações de números e privacidade",
+      "checksSome": "{passed} de {total} amostras passaram nas verificações",
+      "secondApprover": "Precisa de um segundo aprovador ({n} de 2 até agora)"
     },
     "runBroadcast": {
       "running": "Escrevendo rascunhos do comunicado…",
@@ -9126,6 +9144,11 @@
       "disabled": "Os comunicados estão desativados para esta organização.",
       "empty": "Ainda não há comunicados. Em um relatório, peça ao agente para enviar a cada pessoa os seus próprios números.",
       "needsApproval": "Precisa de aprovação"
+    },
+    "attachment": {
+      "label": "Envio em massa",
+      "files": "nenhum arquivo | 1 arquivo | {n} arquivos",
+      "open": "Abrir mensagem"
     }
   }
 }

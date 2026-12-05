@@ -2677,7 +2677,25 @@
       "cancel": "Avbryt",
       "sendFeedback": "Skicka feedback",
       "expired": "Granskningen har gått ut. Öppna utskicket för att godkänna det.",
-      "respondFailed": "Det gick inte att skicka ditt svar. Försök igen."
+      "respondFailed": "Det gick inte att skicka ditt svar. Försök igen.",
+      "factTo": "Till",
+      "factData": "Data",
+      "factFiles": "Bifogat",
+      "factVia": "Via",
+      "factWhen": "När",
+      "factChecks": "Kontroller",
+      "factApproval": "Godkännande",
+      "more": "+{n} till",
+      "matchedOn": "matchat på",
+      "asOf": "per {time}",
+      "asEachPerson": "hämtat som varje person",
+      "inMessage": "i meddelandet",
+      "filePerPerson": "en fil per person",
+      "whenNow": "Direkt efter godkännande",
+      "whenSchedule": "Direkt efter godkännande, sedan {schedule}",
+      "checksAll": "Inga exempel | Exemplet klarade siffer- och integritetskontrollerna | Alla {n} exempel klarade siffer- och integritetskontrollerna",
+      "checksSome": "{passed} av {total} exempel klarade kontrollerna",
+      "secondApprover": "Behöver en andra godkännare ({n} av 2 hittills)"
     },
     "runBroadcast": {
       "running": "Skriver utkast till utskicket…",
@@ -9126,6 +9144,11 @@
       "disabled": "Utskick är avstängda för den här organisationen.",
       "empty": "Inga utskick ännu. Be agenten i en rapport skicka var och en deras egna siffror.",
       "needsApproval": "Behöver godkännas"
+    },
+    "attachment": {
+      "label": "Utskick",
+      "files": "inga filer | 1 fil | {n} filer",
+      "open": "Öppna meddelandet"
     }
   }
 }

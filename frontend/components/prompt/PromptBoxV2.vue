@@ -272,6 +272,10 @@
                     <Icon name="heroicons-cube" :class="props.compact ? 'w-4 h-4 me-1.5' : 'w-4 h-4 me-1.5'" />
                     {{ $t('prompt.instructions') }}
                 </button>
+                <!-- A broadcast this conversation follows up on (/reports/new?broadcast=): above the text -->
+                <div v-if="broadcastDelivery" :class="props.compact ? 'mb-2' : 'mb-3'" data-testid="broadcast-chip">
+                    <BroadcastAttachment :delivery="broadcastDelivery" removable @remove="emit('clearBroadcast')" />
+                </div>
                 <div
                     v-if="isHydratingDataSources"
                     class="flex items-center justify-center py-6 space-x-2 text-xs text-gray-500 dark:text-gray-400"
@@ -292,24 +296,6 @@
                 />
             </div>
 
-            <!-- A broadcast this conversation follows up on (/reports/new?broadcast=) -->
-            <div v-if="broadcastDelivery" :class="[props.compact ? 'px-3' : 'px-4', 'pb-2']" data-testid="broadcast-chip">
-                <div class="rounded-lg border border-blue-200 dark:border-blue-900 bg-blue-50/50 dark:bg-blue-950/30 px-2.5 py-1.5 text-xs">
-                    <div class="flex items-center gap-1.5">
-                        <Icon name="heroicons:megaphone" class="w-3.5 h-3.5 text-blue-500 shrink-0" />
-                        <span class="font-medium text-gray-800 dark:text-gray-200 truncate" dir="auto">{{ broadcastDelivery.subject || broadcastDelivery.broadcast?.title }}</span>
-                        <span v-if="broadcastDelivery.sender" class="text-ink-muted truncate">· {{ $t('broadcasts.chip.from', { name: broadcastDelivery.sender.name || broadcastDelivery.sender.email }) }}</span>
-                        <span class="flex-1"></span>
-                        <button class="text-ink-muted hover:text-ink-2" :aria-label="$t('broadcasts.chip.remove')" data-testid="broadcast-chip-remove" @click="emit('clearBroadcast')">
-                            <Icon name="heroicons:x-mark" class="w-3.5 h-3.5" />
-                        </button>
-                    </div>
-                    <div class="mt-0.5 text-gray-600 dark:text-gray-400 line-clamp-2 whitespace-pre-line" dir="auto">{{ broadcastDelivery.short_body || broadcastDelivery.body }}</div>
-                    <NuxtLink :to="`/broadcasts/deliveries/${broadcastDelivery.id}/open?view=1`" class="mt-0.5 inline-block text-blue-600 dark:text-blue-400 hover:underline" data-testid="broadcast-chip-view">
-                        {{ (broadcastDelivery.attachments || []).length ? $t('broadcasts.chip.viewWithFiles', { n: broadcastDelivery.attachments.length }, broadcastDelivery.attachments.length) : $t('broadcasts.chip.view') }}
-                    </NuxtLink>
-                </div>
-            </div>
             <!-- Inline file chips -->
             <div v-if="uploadedFiles.length > 0" :class="[props.compact ? 'px-3' : 'px-4', 'pb-2 flex flex-wrap gap-2']">
                 <!-- Image files - show thumbnail preview -->
@@ -905,6 +891,7 @@ import { useRouter } from 'vue-router'
 
 import DataSourceSelector from '@/components/prompt/DataSourceSelector.vue'
 import ConnectorsMenu from '~/components/connectors/ConnectorsMenu.vue'
+import BroadcastAttachment from '~/components/broadcast/BroadcastAttachment.vue'
 import LLMProviderIcon from '@/components/LLMProviderIcon.vue'
 import ModelPickerPanel from '@/components/prompt/ModelPickerPanel.vue'
 import PermissionModePicker from '@/components/prompt/PermissionModePicker.vue'

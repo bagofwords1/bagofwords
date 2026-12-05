@@ -1372,7 +1372,7 @@ class AgentV2:
         # Broadcasts are gated by their org setting; the create/send
         # permissions are checked as required_permissions below.
         _bcast_cfg = self.organization_settings.get_config("enable_broadcasts") if self.organization_settings else None
-        _bcast_on = bool(getattr(_bcast_cfg, "value", False)) if _bcast_cfg is not None else False
+        _bcast_on = bool(getattr(_bcast_cfg, "value", True)) if _bcast_cfg is not None else True
         if not _bcast_on:
             all_catalog_dicts = [t for t in all_catalog_dicts if t['name'] not in ('create_broadcast', 'run_broadcast')]
 

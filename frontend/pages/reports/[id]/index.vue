@@ -266,6 +266,10 @@
 							<!-- User message (start-edge bubble; flips to opposite edge under RTL via ul dir) -->
 							<template v-if="m.role === 'user'">
 								<div class="group/usermsg relative flex flex-col items-end max-w-[85%] w-full ms-auto">
+									<!-- The broadcast message this conversation started from (recipient only) -->
+									<div v-if="report?.broadcast_message && m.id === firstUserMessageId" class="mb-1.5 w-full flex justify-end" data-testid="sent-broadcast-attachment">
+										<BroadcastAttachment :delivery="report.broadcast_message" />
+									</div>
 									<!-- Steering badge: this message was injected into a running completion.
 									     Flips to the applied state when the agent acks pickup. -->
 									<div v-if="m.message_type === 'steering'" class="flex items-center gap-1 mb-0.5 text-chat-3" :class="isSteerApplied(m as any) ? 'text-green-600 dark:text-green-400' : 'text-amber-500'" data-testid="steering-badge">
@@ -1375,6 +1379,7 @@ import CreateDemoDatasetTool from '~/components/tools/CreateDemoDatasetTool.vue'
 import CreateBroadcastTool from '~/components/tools/CreateBroadcastTool.vue'
 import RunBroadcastTool from '~/components/tools/RunBroadcastTool.vue'
 import ReportBroadcastPanel from '~/components/report/ReportBroadcastPanel.vue'
+import BroadcastAttachment from '~/components/broadcast/BroadcastAttachment.vue'
 import ListSchemaTool from '~/components/tools/ListSchemaTool.vue'
 import DeleteListRowsTool from '~/components/tools/DeleteListRowsTool.vue'
 import SearchAgentsTool from '~/components/tools/SearchAgentsTool.vue'
@@ -2347,6 +2352,8 @@ const reportLoaded = ref(false)
 const reportNotFound = ref(false)
 const completionsLoaded = ref(false)
 const report = ref<any | null>(null)
+// Only once the oldest page is loaded is the first loaded prompt the first one.
+const firstUserMessageId = computed(() => hasMore.value ? null : (messages.value.find((m: any) => m.role === 'user')?.id ?? null))
 // Row handed over by the draft composer that just created this report
 // (PromptBoxV2's createReport). Lets the page render the first prompt right
 // away; loadReport still fetches the canonical row and replaces it.

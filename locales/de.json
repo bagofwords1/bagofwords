@@ -2677,7 +2677,25 @@
       "cancel": "Abbrechen",
       "sendFeedback": "Feedback senden",
       "expired": "Diese Prüfung ist abgelaufen. Öffnen Sie die Rundsendung, um sie zu genehmigen.",
-      "respondFailed": "Ihre Antwort konnte nicht gesendet werden. Versuchen Sie es erneut."
+      "respondFailed": "Ihre Antwort konnte nicht gesendet werden. Versuchen Sie es erneut.",
+      "factTo": "An",
+      "factData": "Daten",
+      "factFiles": "Angehängt",
+      "factVia": "Über",
+      "factWhen": "Wann",
+      "factChecks": "Prüfungen",
+      "factApproval": "Freigabe",
+      "more": "+{n} weitere",
+      "matchedOn": "abgeglichen über",
+      "asOf": "Stand {time}",
+      "asEachPerson": "als jede Person abgefragt",
+      "inMessage": "in der Nachricht",
+      "filePerPerson": "eine Datei pro Person",
+      "whenNow": "Direkt nach der Freigabe",
+      "whenSchedule": "Direkt nach der Freigabe, dann {schedule}",
+      "checksAll": "Keine Beispiele | Das Beispiel hat die Zahlen- und Datenschutzprüfung bestanden | Alle {n} Beispiele haben die Zahlen- und Datenschutzprüfung bestanden",
+      "checksSome": "{passed} von {total} Beispielen haben die Prüfungen bestanden",
+      "secondApprover": "Braucht eine zweite Freigabe (bisher {n} von 2)"
     },
     "runBroadcast": {
       "running": "Entwürfe der Rundsendung werden geschrieben…",
@@ -9126,6 +9144,11 @@
       "disabled": "Rundsendungen sind für diese Organisation deaktiviert.",
       "empty": "Noch keine Rundsendungen. Bitten Sie in einem Bericht den Agenten, allen ihre eigenen Zahlen zu senden.",
       "needsApproval": "Genehmigung nötig"
+    },
+    "attachment": {
+      "label": "Rundsendung",
+      "files": "keine Dateien | 1 Datei | {n} Dateien",
+      "open": "Nachricht öffnen"
     }
   }
 }

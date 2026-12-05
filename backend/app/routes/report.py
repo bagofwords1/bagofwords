@@ -216,6 +216,8 @@ async def update_report(report_id: str, report: ReportUpdate, current_user: User
 @requires_permission('view_reports', model=Report, owner_only=True, allow_public=True)
 async def get_report(report_id: str, db: AsyncSession = Depends(get_async_db), current_user: User = Depends(current_user), organization: Organization = Depends(get_current_organization)):
     result = await report_service.get_report(db, report_id, current_user, organization)
+    from app.services.broadcast_service import broadcast_service
+    result.broadcast_message = await broadcast_service.message_for_report(db, report_id, current_user)
     # Data access evidence: the server served the report to this principal.
     # "served" is the strongest observation available here; client display
     # is not confirmed by a fetch.

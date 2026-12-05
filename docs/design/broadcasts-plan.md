@@ -10,7 +10,7 @@ Data teams want to send one message to a group, where each person can get
 the team, with their open deals attached." Or the simple case: "Send the
 weekly KPI summary to Leadership."
 
-Today: NPrinting-style bursting (fixed documents, no reasoning, no replies) or
+Today: report bursting (fixed documents, no reasoning, no replies) or
 AI SDR tools (personal text, not grounded in governed data). We do both,
 inside the normal agent flow, with review before anything is sent.
 
@@ -165,7 +165,7 @@ Rules:
 First match wins; the preview shows which rule matched each row.
 1. **Member attribute** `membership.attr:<key>` (e.g. `salesforce_owner_id`),
    admin-set or IdP-synced; members can't set their own
-   (`services/member_attributes.py`). Like NPrinting's per-user filters.
+   (`services/member_attributes.py`), like per-user filters in report bursting.
 2. **Email**, case-insensitive, among org members.
 3. **External email** if allowed and on an approved domain; else unreachable.
 
@@ -173,7 +173,7 @@ Channel: verified `ExternalUserMapping` (Slack/Teams/Google Chat) in the
 broadcast's preference order, falling back to email. App users (role
 `app_user`) can be recipients.
 
-**Running as each recipient** (v2, like NPrinting with Qlik Section Access):
+**Running as each recipient** (v2, like row-level security in report bursting):
 if the recipients step uses `viewer.*` parameters
 (`ai/code_execution/query_params.py`) or the source has RLS policies
 (`data_sources/fast/rls.py` `Identity`), run it once per recipient as that
@@ -277,7 +277,7 @@ Run statuses add `waiting_approval`, `expired`, `partially_sent`.
 
 All off by default (admin adds to roles).
 
-Org settings (Settings → Broadcasts): enable (off), max recipients per
+Org settings (Settings → Broadcasts): enable (on), max recipients per
 broadcast / per day (200 / 2,000), second approver above N (100), allowed
 channels, external recipients + domains (off), auto-send (off), AI modes and
 model, monthly LLM budget, attachments (on, 10 MB), send window, replies to

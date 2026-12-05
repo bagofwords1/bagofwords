@@ -69,12 +69,15 @@ def sample_view(d) -> Dict[str, Any]:
             "attachments": [{"filename": a.get("filename"), "rows": a.get("rows")} for a in (d.attachments or [])]}
 
 
-async def run_summary(db, run) -> Dict[str, Any]:
+async def run_summary(db, run, b=None) -> Dict[str, Any]:
     from sqlalchemy import select
     from app.models.broadcast import BroadcastDelivery, DELIVERY_SKIPPED, DELIVERY_UNREACHABLE
+    from app.services.broadcast_service import broadcast_service as svc
     rows = (await db.execute(select(BroadcastDelivery).where(BroadcastDelivery.run_id == run.id)
                              .order_by(BroadcastDelivery.position))).scalars().all()
+    review = await svc.review_facts(db, b, run, rows) if b is not None else {}
     return {
+        "review": review,
         "run_id": run.id, "status": run.status, "total": run.total, "to_send": run.to_send,
         "skipped": run.skipped, "unreachable": run.unreachable, "flagged": run.flagged,
         "samples": [sample_view(d) for d in rows if d.is_sample],
@@ -173,7 +176,7 @@ class CreateBroadcastTool(Tool):
             yield _end(CreateBroadcastOutput(success=False, status="failed"), f"Could not prepare the broadcast: {e}")
             return
 
-        summary = await run_summary(db, run)
+        summary = await run_summary(db, run, b)
         can_approve = await svc.can_approve(db, b, user)
         if summary["to_send"] == 0:
             yield _end(CreateBroadcastOutput(success=False, status="draft", broadcast_id=b.id, run_id=run.id,

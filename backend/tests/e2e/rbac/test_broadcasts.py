@@ -125,6 +125,13 @@ def _personal(test_client, c, quotas=(120_000, 80_000)):
 # ── the org switch and permissions ───────────────────────────────────────
 
 @pytest.mark.e2e
+def test_broadcasts_are_on_for_a_new_organization(bootstrap_admin, test_client):
+    admin = bootstrap_admin("bcast_default")
+    perms = test_client.get("/api/broadcasts/permissions", headers=_h(admin["token"], admin["org_id"])).json()
+    assert perms["enabled"] is True
+
+
+@pytest.mark.e2e
 def test_broadcasts_are_refused_while_the_org_switch_is_off(cast, test_client):
     c = cast({"enable_broadcasts": False})
     step_id = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], _quota_rows(c)))
@@ -192,6 +199,11 @@ def test_each_recipient_gets_only_their_own_numbers(cast, test_client, launched,
         assert all(ch["ok"] for ch in s["checks"]), s["checks"]
     # Names come from the rep_name column, not the email.
     assert by_email[c["rep1"]["email"]]["subject"].endswith("Dana")
+    # What the approver sees on the card: who it goes to and that the samples passed.
+    review = created["review"]
+    assert {p["name"] for p in review["recipients_preview"]} == {"Dana Levi", "Omar Haddad"}
+    assert review["samples_passed"] == review["samples_total"] == 2
+    assert review["approvals_required"] == 1 and review["data_at"]
 
     r = test_client.post(f"/api/broadcasts/runs/{run['id']}/approve", json={}, headers=_h(c["admin"]["token"], c["org"]))
     assert r.status_code == 200, r.text
@@ -317,8 +329,12 @@ def test_above_the_threshold_a_second_person_must_approve(cast, test_client, lau
     c = cast({"broadcast_second_approver_above": 1})
     created = _personal(test_client, c)  # 2 recipients > 1
     run_id = created["run"]["id"]
+    # The card says so before anyone approves.
+    assert created["review"]["approvals_required"] == 2 and created["review"]["approvals"] == 0
     r = test_client.post(f"/api/broadcasts/runs/{run_id}/approve", json={}, headers=_h(c["admin"]["token"], c["org"]))
     assert r.status_code == 200 and r.json()["run"]["status"] == "waiting_approval"
+    review = test_client.get(f"/api/broadcasts/runs/{run_id}", headers=_h(c["admin"]["token"], c["org"])).json()["review"]
+    assert review["approvals"] == 1
     assert not launched.started
     # The same person approving again does not count twice.
     r = test_client.post(f"/api/broadcasts/runs/{run_id}/approve", json={}, headers=_h(c["admin"]["token"], c["org"]))
@@ -398,6 +414,12 @@ def test_a_recipient_can_open_a_conversation_about_their_message(cast, test_clie
     report_id = r.json()["id"]
     d = test_client.get(f"/api/broadcasts/deliveries/{did}", headers=_h(rep1["token"], c["org"])).json()
     assert report_id in d["previous_report_ids"]
+
+    # The conversation shows the message on its first prompt, to its recipient only.
+    mine = test_client.get(f"/api/reports/{report_id}", headers=_h(rep1["token"], c["org"])).json()
+    assert mine["broadcast_message"]["id"] == did and mine["broadcast_message"]["subject"]
+    other = test_client.get(f"/api/reports/{report_id}", headers=_h(c["admin"]["token"], c["org"]))
+    assert other.status_code != 200 or other.json().get("broadcast_message") is None
 
 
 # ── row-level security: data queried as each recipient ───────────────────

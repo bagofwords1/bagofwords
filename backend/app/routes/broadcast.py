@@ -212,7 +212,9 @@ async def _run_payload(db, run: BroadcastRun) -> Dict[str, Any]:
                              .order_by(BroadcastDelivery.position))).scalars().all()
     samples = [delivery_out(d) for d in rows if d.is_sample]
     not_sent = [delivery_out(d, full=False) for d in rows if d.status in (DELIVERY_SKIPPED, DELIVERY_UNREACHABLE)]
-    return {"run": run_out(run), "samples": samples, "not_sent": not_sent}
+    b = await db.get(Broadcast, run.broadcast_id)
+    facts = await svc.review_facts(db, b, run, rows) if b is not None else {}
+    return {"run": run_out(run), "samples": samples, "not_sent": not_sent, "review": facts}
 
 
 # ── routes ────────────────────────────────────────────────────────────────
@@ -226,7 +228,7 @@ async def broadcast_permissions(
     settings = await OrganizationSettingsService().get_settings(db, organization, current_user)
     perms = await svc._perms(db, current_user, organization.id)
     return {
-        "enabled": bool(_cfg(settings, "enable_broadcasts", False)),
+        "enabled": bool(_cfg(settings, "enable_broadcasts", True)),
         "can_create": perms.has_org_permission("create_broadcasts"),
         "can_send": perms.has_org_permission("send_broadcasts"),
         "can_manage": perms.has_org_permission("manage_broadcasts"),

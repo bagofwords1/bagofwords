@@ -139,6 +139,9 @@ class ReportSchema(ReportBase):
     theme_name: Optional[str] = None
     theme_overrides: Optional[dict] = None
     mode: Literal["chat", "training"] = "chat"
+    # The broadcast message this conversation follows up on, shown on its
+    # first prompt. Set only for the message's recipient (GET /reports/{id}).
+    broadcast_message: Optional[dict] = None
 
     @field_validator("mode", mode="before")
     @classmethod

@@ -3154,7 +3154,25 @@
       "cancel": "Cancel",
       "sendFeedback": "Send feedback",
       "expired": "This review expired. Open the broadcast to approve it.",
-      "respondFailed": "Couldn't send your answer. Try again."
+      "respondFailed": "Couldn't send your answer. Try again.",
+      "factTo": "To",
+      "factData": "Data",
+      "factFiles": "Attached",
+      "factVia": "Via",
+      "factWhen": "When",
+      "factChecks": "Checks",
+      "factApproval": "Approval",
+      "more": "+{n} more",
+      "matchedOn": "matched on",
+      "asOf": "as of {time}",
+      "asEachPerson": "fetched as each person",
+      "inMessage": "in the message",
+      "filePerPerson": "file per person",
+      "whenNow": "Right after approval",
+      "whenSchedule": "Right after approval, then {schedule}",
+      "checksAll": "No samples | The sample passed the number and privacy checks | All {n} samples passed the number and privacy checks",
+      "checksSome": "{passed} of {total} samples passed the checks",
+      "secondApprover": "Needs a second approver ({n} of 2 so far)"
     },
     "runBroadcast": {
       "running": "Writing broadcast drafts…",
@@ -10862,6 +10880,11 @@
       "disabled": "Broadcasts are turned off for this organization.",
       "empty": "No broadcasts yet. In a report, ask the agent to send everyone their own numbers.",
       "needsApproval": "Needs approval"
+    },
+    "attachment": {
+      "label": "Broadcast",
+      "files": "no files | 1 file | {n} files",
+      "open": "Open message"
     }
   }
 }

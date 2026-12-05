@@ -492,11 +492,12 @@ class OrganizationSettingsConfig(BaseModel):
     max_instructions_in_context: FeatureConfig = FeatureConfig(value=50, name="Max instructions in context", description="Maximum number of instructions to include in AI context. 'Always' instructions are loaded first, then 'smart' instructions fill remaining slots.", is_lab=False, editable=True)
     smart_instructions_on_demand: FeatureConfig = FeatureConfig(value=False, name="Agent chooses smart instructions", description="The agent reads only the smart instructions it needs, instead of loading every match.", is_lab=False, editable=True)
     # Broadcasts: one message sent to many people, each optionally with their
-    # own data. Off by default; the guardrails below apply to every broadcast.
+    # own data. On by default (sending still needs the broadcast permissions);
+    # the guardrails below apply to every broadcast.
     # Always on (not settings): the number check, the leakage check, approval
     # of the first send, and an unsubscribe link on external email.
     # See app/services/broadcast_service.py and docs/design/broadcasts-plan.md.
-    enable_broadcasts: FeatureConfig = FeatureConfig(value=False, name="Broadcasts", description="Let people with the broadcast permissions send one message to many people, each with their own numbers, from a conversation. Every first send is reviewed, every number is checked against the recipient's own data.", is_lab=False, editable=True)
+    enable_broadcasts: FeatureConfig = FeatureConfig(value=True, name="Broadcasts", description="Let people with the broadcast permissions send one message to many people, each with their own numbers, from a conversation. Every first send is reviewed, every number is checked against the recipient's own data.", is_lab=False, editable=True)
     broadcast_max_recipients: FeatureConfig = FeatureConfig(value=200, name="Recipients per broadcast", description="Maximum recipients in a single broadcast run.", is_lab=False, editable=True)
     broadcast_max_per_day: FeatureConfig = FeatureConfig(value=2000, name="Broadcast messages per day", description="Maximum broadcast messages the organization sends in 24 hours, across all broadcasts.", is_lab=False, editable=True)
     broadcast_second_approver_above: FeatureConfig = FeatureConfig(value=100, name="Second approver above", description="A run to more recipients than this needs a second person with the send permission to approve it. 0 turns it off.", is_lab=False, editable=True)

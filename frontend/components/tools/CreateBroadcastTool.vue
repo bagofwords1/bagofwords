@@ -27,7 +27,15 @@
         <div class="px-3 pt-2.5 pb-2">
           <div class="flex items-center gap-2">
             <Icon name="heroicons-megaphone" class="w-4 h-4 text-blue-500 flex-shrink-0" />
-            <span class="text-sm font-medium text-gray-800 dark:text-gray-200 truncate" dir="auto">{{ card.title || args.title }}</span>
+            <button
+              v-if="!readonly && card.broadcast_id"
+              type="button"
+              class="text-sm font-medium text-gray-800 dark:text-gray-200 truncate hover:underline text-start"
+              dir="auto"
+              data-testid="broadcast-card-title"
+              @click="openBroadcastPanel(card.broadcast_id)"
+            >{{ card.title || args.title }}</button>
+            <span v-else class="text-sm font-medium text-gray-800 dark:text-gray-200 truncate" dir="auto">{{ card.title || args.title }}</span>
             <span class="text-chat-3 px-1.5 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800 text-ink-muted flex-shrink-0">
               {{ card.mode === 'same' ? t('tools.createBroadcast.modeSame') : t('tools.createBroadcast.modePersonal') }}
             </span>
@@ -41,23 +49,59 @@
               <Icon name="heroicons-arrow-top-right-on-square" class="w-3 h-3" />{{ t('tools.createBroadcast.openPanel') }}
             </button>
           </div>
-          <!-- Counts -->
-          <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-chat-2 text-gray-600 dark:text-gray-300" data-testid="broadcast-counts">
-            <span><span class="font-medium text-gray-900 dark:text-gray-100">{{ card.to_send }}</span> {{ t('tools.createBroadcast.recipients', { n: card.to_send }, card.to_send) }}</span>
-            <span v-if="channels.length" class="text-ink-muted">· {{ channels.map(channelLabel).join(', ') }}</span>
-            <span v-if="card.flagged" class="text-amber-600 dark:text-amber-400">· {{ t('tools.createBroadcast.flagged', { n: card.flagged }, card.flagged) }}</span>
-            <button
-              v-if="notSent.length"
-              class="text-ink-muted hover:text-ink-2 underline decoration-dotted"
-              data-testid="broadcast-not-sent-toggle"
-              @click="showNotSent = !showNotSent"
-            >· {{ t('tools.createBroadcast.notSent', { n: notSentCount }, notSentCount) }}</button>
-          </div>
-          <ul v-if="showNotSent" class="mt-1.5 text-chat-2 text-ink-muted space-y-0.5 max-h-32 overflow-y-auto" data-testid="broadcast-not-sent">
-            <li v-for="(n, i) in notSent" :key="i" class="truncate">
-              <bdi class="text-gray-700 dark:text-gray-300">{{ n.recipient }}</bdi> — {{ n.reason || n.status }}
-            </li>
-          </ul>
+          <!-- Everything needed to approve, without opening the panel -->
+          <dl class="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-chat-2" data-testid="broadcast-facts">
+            <dt class="text-ink-muted">{{ t('tools.createBroadcast.factTo') }}</dt>
+            <dd class="text-gray-700 dark:text-gray-300 min-w-0" data-testid="broadcast-counts">
+              <span class="font-medium text-gray-900 dark:text-gray-100">{{ card.to_send }}</span> {{ t('tools.createBroadcast.recipients', { n: card.to_send }, card.to_send) }}<template v-if="recipientNames"><span class="text-ink-muted"> · </span><bdi data-testid="broadcast-recipient-names">{{ recipientNames }}</bdi></template><span v-if="moreRecipients > 0" class="text-ink-muted"> {{ t('tools.createBroadcast.more', { n: moreRecipients }) }}</span>
+              <span v-if="card.flagged" class="text-amber-600 dark:text-amber-400"> · {{ t('tools.createBroadcast.flagged', { n: card.flagged }, card.flagged) }}</span>
+              <button
+                v-if="notSent.length"
+                class="text-ink-muted hover:text-ink-2 underline decoration-dotted"
+                data-testid="broadcast-not-sent-toggle"
+                @click="showNotSent = !showNotSent"
+              > · {{ t('tools.createBroadcast.notSent', { n: notSentCount }, notSentCount) }}</button>
+              <ul v-if="showNotSent" class="mt-1 text-ink-muted space-y-0.5 max-h-32 overflow-y-auto" data-testid="broadcast-not-sent">
+                <li v-for="(n, i) in notSent" :key="i" class="truncate">
+                  <bdi class="text-gray-700 dark:text-gray-300">{{ n.recipient }}</bdi> — {{ n.reason || n.status }}
+                </li>
+              </ul>
+            </dd>
+            <template v-if="sourceTitle || audienceLine">
+              <dt class="text-ink-muted">{{ t('tools.createBroadcast.factData') }}</dt>
+              <dd class="text-gray-700 dark:text-gray-300 min-w-0" data-testid="broadcast-fact-data">
+                <bdi v-if="sourceTitle">{{ sourceTitle }}</bdi><bdi v-else>{{ audienceLine }}</bdi>
+                <span v-if="info?.key_column" class="text-ink-muted"> · {{ t('tools.createBroadcast.matchedOn') }} <code class="text-2xs">{{ info.key_column }}</code></span>
+                <span v-if="dataAsOf" class="text-ink-muted"> · {{ t('tools.createBroadcast.asOf', { time: dataAsOf }) }}</span>
+                <span v-if="review.run_as_recipient" class="ms-1 inline-flex items-center gap-0.5 rounded px-1 py-px text-2xs bg-green-50 dark:bg-green-950/40 text-green-700 dark:text-green-400" data-testid="broadcast-fact-as-recipient">
+                  <Icon name="heroicons-lock-closed" class="w-2.5 h-2.5" />{{ t('tools.createBroadcast.asEachPerson') }}
+                </span>
+              </dd>
+            </template>
+            <template v-if="fileLines.length">
+              <dt class="text-ink-muted">{{ t('tools.createBroadcast.factFiles') }}</dt>
+              <dd class="text-gray-700 dark:text-gray-300 min-w-0" data-testid="broadcast-fact-files">
+                <span v-for="(f, i) in fileLines" :key="i"><template v-if="i"> · </template><bdi>{{ f.title }}</bdi> <span class="text-ink-muted">({{ f.mode === 'inline' ? t('tools.createBroadcast.inMessage') : t('tools.createBroadcast.filePerPerson') }})</span></span>
+              </dd>
+            </template>
+            <dt class="text-ink-muted">{{ t('tools.createBroadcast.factVia') }}</dt>
+            <dd class="text-gray-700 dark:text-gray-300" data-testid="broadcast-fact-channels">{{ channels.map(channelLabel).join(', ') }}</dd>
+            <dt class="text-ink-muted">{{ t('tools.createBroadcast.factWhen') }}</dt>
+            <dd class="text-gray-700 dark:text-gray-300" data-testid="broadcast-fact-when">{{ whenLabel }}</dd>
+            <template v-if="review.samples_total">
+              <dt class="text-ink-muted">{{ t('tools.createBroadcast.factChecks') }}</dt>
+              <dd :class="review.samples_passed === review.samples_total ? 'text-green-700 dark:text-green-400' : 'text-amber-600 dark:text-amber-400'" data-testid="broadcast-fact-checks">
+                <Icon :name="review.samples_passed === review.samples_total ? 'heroicons-check-circle' : 'heroicons-exclamation-triangle'" class="w-3 h-3 inline -mt-0.5" />
+                {{ review.samples_passed === review.samples_total
+                  ? t('tools.createBroadcast.checksAll', { n: review.samples_total }, review.samples_total)
+                  : t('tools.createBroadcast.checksSome', { passed: review.samples_passed, total: review.samples_total }) }}
+              </dd>
+            </template>
+            <template v-if="(review.approvals_required || 1) > 1">
+              <dt class="text-ink-muted">{{ t('tools.createBroadcast.factApproval') }}</dt>
+              <dd class="text-amber-600 dark:text-amber-400" data-testid="broadcast-fact-approval">{{ t('tools.createBroadcast.secondApprover', { n: review.approvals || 0 }) }}</dd>
+            </template>
+          </dl>
         </div>
 
         <!-- Samples -->
@@ -258,6 +302,42 @@ const sendingLabel = computed(() => liveRun.value
   ? t('tools.createBroadcast.sendingProgress', { sent: liveRun.value.sent || 0, total: liveRun.value.to_send || 0 })
   : t('tools.createBroadcast.sending'))
 
+// The saved broadcast (inputs, audience, schedule) and the run's review
+// facts: shown on the card so approving needs no trip to the panel.
+const info = ref<any>(null)
+const review = computed<any>(() => card.value?.review || {})
+const recipientNames = computed<string>(() => (review.value.recipients_preview || []).slice(0, 3).map((r: any) => r.name).filter(Boolean).join(', '))
+const moreRecipients = computed<number>(() => {
+  const shown = Math.min(3, (review.value.recipients_preview || []).length)
+  return shown ? Math.max(0, (card.value?.to_send || 0) - shown) : 0
+})
+const stepTitle = (id?: string | null) => (id && info.value?.step_titles?.[id]) || ''
+const sourceTitle = computed<string>(() => stepTitle(info.value?.recipients_step_id))
+const audienceLine = computed<string>(() => [
+  ...(info.value?.audience_groups || []).map((g: any) => g.name),
+  ...(info.value?.audience_users || []).map((u: any) => u.name || u.email),
+].filter(Boolean).join(', '))
+const fileLines = computed<any[]>(() => (info.value?.details || []).map((d: any) => ({ title: stepTitle(d.step_id) || d.step_id, mode: d.mode })))
+const SCHEDULE_LABELS: Record<string, string> = { '0 8 * * 1': 'broadcasts.panel.weeklyMonday', '0 8 1 * *': 'broadcasts.panel.monthly', '0 8 * * *': 'broadcasts.panel.daily' }
+const whenLabel = computed<string>(() => {
+  const cron = info.value?.schedule?.cron
+  if (!cron) return t('tools.createBroadcast.whenNow')
+  const key = SCHEDULE_LABELS[cron]
+  return t('tools.createBroadcast.whenSchedule', { schedule: key ? t(key) : cron })
+})
+const dataAsOf = computed<string>(() => {
+  const at = review.value.data_at
+  if (!at) return ''
+  const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(at) ? at : at + 'Z')
+  return isNaN(d.getTime()) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+})
+async function loadInfo(id?: string) {
+  if (!id || readonly.value || info.value?.id === id) return
+  const { data } = await api.get(id)
+  if (data?.broadcast) info.value = data.broadcast
+}
+watch(() => card.value?.broadcast_id, (id) => { if (id) loadInfo(id) }, { immediate: true })
+
 function channelLabel(c: string) {
   const key = `broadcasts.channels.${c}`
   const v = t(key)
@@ -270,12 +350,15 @@ async function loadFromOutput() {
   const o = output.value
   if (!o?.broadcast_id || confirmation.value?.samples || readonly.value) return
   const { data } = await api.get(o.broadcast_id)
+  const bc = data?.broadcast
+  if (bc) info.value = bc
   loaded.value = {
     broadcast_id: o.broadcast_id,
-    title: data?.title || args.value.title,
-    channels: data?.channels || args.value.channels || [],
-    mode: data?.mode || (args.value.recipients_step_id ? 'personal' : 'same'),
-    can_approve: data?.can_approve,
+    run_id: o.run_id,
+    title: bc?.title || args.value.title,
+    channels: bc?.channels || args.value.channels || [],
+    mode: bc?.mode || (args.value.recipients_step_id ? 'personal' : 'same'),
+    can_approve: bc?.can_approve,
     to_send: o.to_send, skipped: o.skipped, unreachable: o.unreachable, flagged: o.flagged,
     samples: (o.samples || []).map((s: any) => ({ ...s, attachments: s.attachments || [] })),
     not_sent: [],
@@ -288,6 +371,7 @@ async function loadFromOutput() {
       body: s.body, status: s.status, checks: s.checks || [], attachments: s.attachments || [],
     }))
     loaded.value.not_sent = (data.not_sent || []).map((n: any) => ({ recipient: n.display_name || n.recipient_key, status: n.status, reason: n.skip_reason }))
+    loaded.value.review = data.review || {}
   }
 }
 

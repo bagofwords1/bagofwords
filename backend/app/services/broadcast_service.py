@@ -113,7 +113,7 @@ class BroadcastService:
     async def require_enabled(self, db, organization) -> Any:
         from app.services.organization_settings_service import OrganizationSettingsService
         settings = await OrganizationSettingsService().get_settings(db, organization, None)
-        if not _cfg(settings, "enable_broadcasts", False):
+        if not _cfg(settings, "enable_broadcasts", True):
             raise AppError.forbidden(ErrorCode.BROADCASTS_DISABLED, "Broadcasts are turned off for this organization.")
         return settings
 
@@ -900,7 +900,7 @@ class BroadcastService:
         """Gather inputs, map people, create a delivery per person and write the
         samples (or every draft when ``write_all``)."""
         org, settings = await self._org_and_settings(db, b.organization_id)
-        if not _cfg(settings, "enable_broadcasts", False):
+        if not _cfg(settings, "enable_broadcasts", True):
             raise AppError.forbidden(ErrorCode.BROADCASTS_DISABLED, "Broadcasts are turned off for this organization.")
         inputs = await self.gather(db, b, fresh=fresh)
         people = await self.map_people(db, b, inputs, settings)
@@ -1149,6 +1149,26 @@ class BroadcastService:
         return (await db.execute(select(BroadcastRun).where(BroadcastRun.broadcast_id == b.id)
                                  .order_by(BroadcastRun.created_at.desc()).limit(1))).scalars().first()
 
+    async def review_facts(self, db, b, run, rows: Sequence[BroadcastDelivery]) -> Dict[str, Any]:
+        """What an approver needs on the card without opening the panel: who
+        gets it, whether the samples passed their checks, how many approvals
+        the send takes, and how old the data is."""
+        _, settings = await self._org_and_settings(db, b.organization_id)
+        second = int(_cfg(settings, "broadcast_second_approver_above", 100) or 0)
+        held = (DELIVERY_SKIPPED, DELIVERY_UNREACHABLE)
+        going = [d for d in rows if d.status not in held]
+        samples = [d for d in rows if d.is_sample]
+        return {
+            "recipients_preview": [{"name": d.display_name or d.recipient_key, "email": d.email, "channel": d.channel}
+                                   for d in going[:8]],
+            "approvals_required": 2 if second and run.to_send > second else 1,
+            "approvals": len([a for a in (run.approvals or []) if a.get("user_id")]),
+            "samples_passed": sum(1 for d in samples if eng.checks_ok(d.checks)),
+            "samples_total": len(samples),
+            "data_at": run.data_at.isoformat() if run.data_at else None,
+            "run_as_recipient": bool(b.run_as_recipient),
+        }
+
     async def _sent_last_day(self, db, organization_id) -> int:
         return int(await db.scalar(select(func.count()).select_from(BroadcastDelivery).where(
             BroadcastDelivery.organization_id == str(organization_id), BroadcastDelivery.status == DELIVERY_SENT,
@@ -1158,7 +1178,7 @@ class BroadcastService:
                       include_flagged: bool = False, refresh: bool = False) -> BroadcastRun:
         b = await self.get(db, run.broadcast_id, run.organization_id)
         org, settings = await self._org_and_settings(db, b.organization_id)
-        if not _cfg(settings, "enable_broadcasts", False):
+        if not _cfg(settings, "enable_broadcasts", True):
             raise AppError.forbidden(ErrorCode.BROADCASTS_DISABLED, "Broadcasts are turned off for this organization.")
         if not await self.can_approve(db, b, user):
             raise AppError.forbidden(ErrorCode.ACCESS_DENIED, "Approving a send needs the send-broadcasts permission and edit access.")
@@ -1471,7 +1491,7 @@ class BroadcastService:
             if b is None or b.deleted_at is not None or b.status == STATUS_PAUSED:
                 return None
             org, settings = await self._org_and_settings(db, b.organization_id)
-            if not _cfg(settings, "enable_broadcasts", False):
+            if not _cfg(settings, "enable_broadcasts", True):
                 return None
             owner = await db.get(User, b.user_id)
             try:
@@ -1638,6 +1658,23 @@ class BroadcastService:
         did = await db.scalar(select(BroadcastDeliveryReport.delivery_id).where(
             BroadcastDeliveryReport.report_id == str(report_id), BroadcastDeliveryReport.deleted_at.is_(None)).limit(1))
         return await db.get(BroadcastDelivery, did) if did else None
+
+    async def message_for_report(self, db, report_id, user) -> Optional[Dict[str, Any]]:
+        """What the recipient's follow-up conversation shows of the message it
+        started from. Nobody but the recipient sees it, even on a shared report."""
+        from app.models.user import User
+        d = await self.delivery_for_report(db, report_id)
+        if d is None or d.deleted_at is not None or d.user_id != str(user.id):
+            return None
+        b = await db.get(Broadcast, d.broadcast_id)
+        sender = await db.get(User, b.user_id) if b and b.user_id else None
+        return {
+            "id": d.id, "subject": d.subject, "short_body": d.short_body, "body": d.body,
+            "sent_at": d.sent_at.isoformat() if d.sent_at else None,
+            "attachments": [{"filename": a.get("filename"), "rows": a.get("rows")} for a in (d.attachments or [])],
+            "broadcast": {"id": b.id, "title": b.title} if b else None,
+            "sender": {"name": sender.name, "email": sender.email} if sender else None,
+        }
 
     async def match_reply(self, db, organization_id, platform_type: str, thread_ts: Optional[str]) -> Optional[BroadcastDelivery]:
         if not thread_ts:

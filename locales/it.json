@@ -2677,7 +2677,25 @@
       "cancel": "Annulla",
       "sendFeedback": "Invia feedback",
       "expired": "Questa revisione è scaduta. Apri la comunicazione per approvarla.",
-      "respondFailed": "Impossibile inviare la tua risposta. Riprova."
+      "respondFailed": "Impossibile inviare la tua risposta. Riprova.",
+      "factTo": "A",
+      "factData": "Dati",
+      "factFiles": "Allegati",
+      "factVia": "Tramite",
+      "factWhen": "Quando",
+      "factChecks": "Controlli",
+      "factApproval": "Approvazione",
+      "more": "+{n} altri",
+      "matchedOn": "abbinato su",
+      "asOf": "alle {time}",
+      "asEachPerson": "letto come ogni persona",
+      "inMessage": "nel messaggio",
+      "filePerPerson": "un file per persona",
+      "whenNow": "Subito dopo l'approvazione",
+      "whenSchedule": "Subito dopo l'approvazione, poi {schedule}",
+      "checksAll": "Nessun esempio | L'esempio ha superato i controlli su numeri e privacy | Tutti i {n} esempi hanno superato i controlli su numeri e privacy",
+      "checksSome": "{passed} esempi su {total} hanno superato i controlli",
+      "secondApprover": "Serve un secondo approvatore ({n} di 2 finora)"
     },
     "runBroadcast": {
       "running": "Scrittura delle bozze della comunicazione…",
@@ -9126,6 +9144,11 @@
       "disabled": "Le comunicazioni sono disattivate per questa organizzazione.",
       "empty": "Ancora nessuna comunicazione. In un report, chiedi all'agente di inviare a tutti i propri numeri.",
       "needsApproval": "Da approvare"
+    },
+    "attachment": {
+      "label": "Invio massivo",
+      "files": "nessun file | 1 file | {n} file",
+      "open": "Apri il messaggio"
     }
   }
 }
