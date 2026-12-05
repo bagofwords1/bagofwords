@@ -9465,7 +9465,8 @@
       "numbers": "Um número não está nos dados desta pessoa",
       "leakage": "Menciona dados de outra pessoa",
       "file": "Falha no anexo",
-      "reachable": "Não é possível alcançar esta pessoa"
+      "reachable": "Não é possível alcançar esta pessoa",
+      "content": "A mensagem está vazia"
     },
     "status": {
       "draft": "Rascunho",
@@ -9554,7 +9555,17 @@
       "delete": "Excluir",
       "model": "Modelo",
       "modelDefaultHint": "Usa o modelo de envios em massa da organização",
-      "modelDefaultNamed": "Padrão ({name})"
+      "modelDefaultNamed": "Padrão ({name})",
+      "summaryTo": "Ninguém ainda | Para 1 pessoa | Para {n} pessoas",
+      "editSetup": "Editar configuração",
+      "viewSetup": "Configuração",
+      "hideSetup": "Concluído",
+      "who": "Quem",
+      "whereWhen": "Onde e quando",
+      "sharing": "Compartilhamento",
+      "writtenBy": "Escrito por {model}",
+      "fromTemplate": "Do modelo de texto",
+      "dataAt": "Dados de {time}"
     },
     "chip": {
       "from": "de {name}",
@@ -9587,6 +9598,38 @@
       "blocked": "Nenhum exemplo falhou | Não foi possível escrever 1 exemplo. Tente novamente antes de aprovar. | Não foi possível escrever {n} exemplos. Tente novamente antes de aprovar.",
       "notWritten": "Ainda não escrito",
       "empty": "A mensagem está vazia"
+    },
+    "review": {
+      "search": "Pesquisar pessoas…",
+      "filters": {
+        "all": "Todos",
+        "ready": "Prontos",
+        "flagged": "Sinalizados",
+        "failed": "Com falha",
+        "pending": "Não escritos",
+        "edited": "Editados",
+        "sent": "Enviados",
+        "not_sent": "Não enviados",
+        "left_out": "Excluídos"
+      },
+      "writeAll": "Nada para escrever | Escrever a última prévia | Escrever todas as {n} prévias",
+      "writingAll": "Escrevendo… | Escrevendo 1 prévia… | Escrevendo {n} prévias…",
+      "noMatches": "Ninguém corresponde",
+      "select": "Escolha alguém para ver a mensagem",
+      "sample": "Exemplo",
+      "notSent": "Não enviado: {reason}",
+      "writing": "Escrevendo…",
+      "writtenAtSend": "Esta mensagem é escrita quando o envio acontece.",
+      "writeNow": "Escrever agora",
+      "messages": "Mensagens",
+      "choose": "Escolher uma pessoa",
+      "prev": "Pessoa anterior",
+      "next": "Próxima pessoa",
+      "position": "{n} de {total}",
+      "leaveOut": "Excluir",
+      "leaveOutHint": "Retirar esta pessoa deste envio",
+      "putBack": "Incluir de novo",
+      "leftOutNote": "{reason}. Esta pessoa não receberá esta mensagem."
     }
   }
 }

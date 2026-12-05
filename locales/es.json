@@ -11280,7 +11280,8 @@
       "numbers": "Una cifra no está en los datos de esta persona",
       "leakage": "Menciona datos de otra persona",
       "file": "Falló el adjunto",
-      "reachable": "No se puede contactar a esta persona"
+      "reachable": "No se puede contactar a esta persona",
+      "content": "El mensaje está vacío"
     },
     "status": {
       "draft": "Borrador",
@@ -11369,7 +11370,17 @@
       "delete": "Eliminar",
       "model": "Modelo",
       "modelDefaultHint": "Usa el modelo de mensajes masivos de la organización",
-      "modelDefaultNamed": "Predeterminado ({name})"
+      "modelDefaultNamed": "Predeterminado ({name})",
+      "summaryTo": "Aún sin destinatarios | Para 1 persona | Para {n} personas",
+      "editSetup": "Editar configuración",
+      "viewSetup": "Configuración",
+      "hideSetup": "Listo",
+      "who": "Quién",
+      "whereWhen": "Dónde y cuándo",
+      "sharing": "Compartir",
+      "writtenBy": "Escrito por {model}",
+      "fromTemplate": "Desde la plantilla",
+      "dataAt": "Datos a las {time}"
     },
     "chip": {
       "from": "de {name}",
@@ -11402,6 +11413,38 @@
       "blocked": "Ninguna muestra falló | No se pudo escribir 1 muestra. Reinténtalo antes de aprobar. | No se pudieron escribir {n} muestras. Reinténtalo antes de aprobar.",
       "notWritten": "Aún no escrita",
       "empty": "El mensaje está vacío"
+    },
+    "review": {
+      "search": "Buscar personas…",
+      "filters": {
+        "all": "Todos",
+        "ready": "Listos",
+        "flagged": "Marcados",
+        "failed": "Fallidos",
+        "pending": "Sin escribir",
+        "edited": "Editados",
+        "sent": "Enviados",
+        "not_sent": "No enviados",
+        "left_out": "Excluidos"
+      },
+      "writeAll": "Nada que escribir | Escribir la última vista previa | Escribir las {n} vistas previas",
+      "writingAll": "Escribiendo… | Escribiendo 1 vista previa… | Escribiendo {n} vistas previas…",
+      "noMatches": "Nadie coincide",
+      "select": "Elige a alguien para ver su mensaje",
+      "sample": "Muestra",
+      "notSent": "No enviado: {reason}",
+      "writing": "Escribiendo…",
+      "writtenAtSend": "Este mensaje se escribe al enviar el mensaje masivo.",
+      "writeNow": "Escribir ahora",
+      "messages": "Mensajes",
+      "choose": "Elegir una persona",
+      "prev": "Persona anterior",
+      "next": "Persona siguiente",
+      "position": "{n} de {total}",
+      "leaveOut": "Excluir",
+      "leaveOutHint": "Quitar a esta persona de este envío",
+      "putBack": "Volver a incluir",
+      "leftOutNote": "{reason}. Esta persona no recibirá este mensaje."
     }
   }
 }

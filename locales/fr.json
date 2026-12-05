@@ -9465,7 +9465,8 @@
       "numbers": "Un chiffre ne figure pas dans les données de cette personne",
       "leakage": "Mentionne les données de quelqu'un d'autre",
       "file": "Échec de la pièce jointe",
-      "reachable": "Cette personne est injoignable"
+      "reachable": "Cette personne est injoignable",
+      "content": "Le message est vide"
     },
     "status": {
       "draft": "Brouillon",
@@ -9554,7 +9555,17 @@
       "delete": "Supprimer",
       "model": "Modèle",
       "modelDefaultHint": "Utilise le modèle de diffusion de l'organisation",
-      "modelDefaultNamed": "Par défaut ({name})"
+      "modelDefaultNamed": "Par défaut ({name})",
+      "summaryTo": "Personne pour l'instant | À 1 personne | À {n} personnes",
+      "editSetup": "Modifier la configuration",
+      "viewSetup": "Configuration",
+      "hideSetup": "Terminé",
+      "who": "Qui",
+      "whereWhen": "Où et quand",
+      "sharing": "Partage",
+      "writtenBy": "Rédigé par {model}",
+      "fromTemplate": "Depuis le modèle de texte",
+      "dataAt": "Données de {time}"
     },
     "chip": {
       "from": "de {name}",
@@ -9587,6 +9598,38 @@
       "blocked": "Aucun exemple en échec | 1 exemple n'a pas pu être rédigé. Réessayez avant d'approuver. | {n} exemples n'ont pas pu être rédigés. Réessayez avant d'approuver.",
       "notWritten": "Pas encore rédigé",
       "empty": "Le message est vide"
+    },
+    "review": {
+      "search": "Rechercher des personnes…",
+      "filters": {
+        "all": "Tous",
+        "ready": "Prêts",
+        "flagged": "Signalés",
+        "failed": "En échec",
+        "pending": "Non rédigés",
+        "edited": "Modifiés",
+        "sent": "Envoyés",
+        "not_sent": "Non envoyés",
+        "left_out": "Exclus"
+      },
+      "writeAll": "Rien à rédiger | Rédiger le dernier aperçu | Rédiger les {n} aperçus",
+      "writingAll": "Rédaction… | Rédaction d'1 aperçu… | Rédaction de {n} aperçus…",
+      "noMatches": "Aucun résultat",
+      "select": "Choisissez une personne pour voir son message",
+      "sample": "Exemple",
+      "notSent": "Non envoyé : {reason}",
+      "writing": "Rédaction…",
+      "writtenAtSend": "Ce message est rédigé à l'envoi de la diffusion.",
+      "writeNow": "Rédiger maintenant",
+      "messages": "Messages",
+      "choose": "Choisir une personne",
+      "prev": "Personne précédente",
+      "next": "Personne suivante",
+      "position": "{n} sur {total}",
+      "leaveOut": "Exclure",
+      "leaveOutHint": "Retirer cette personne de cet envoi",
+      "putBack": "Réintégrer",
+      "leftOutNote": "{reason}. Cette personne ne recevra pas ce message."
     }
   }
 }

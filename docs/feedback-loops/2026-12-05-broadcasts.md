@@ -91,6 +91,45 @@ this fix.
 Screenshots: `card_written_by.png`, `panel_model_picker.png`,
 `panel_sample_failed.png`, `card_sample_failed.png`, `card_recovered.png`.
 
+## Follow-up: reviewing every message in a large run
+
+Asked for: the panel on a white card like the other right-side views, the
+setup folded behind a one-line summary, and a way to see every recipient's
+message, even 1,000 or more. After a first pass with a list beside the
+preview, the ask changed to one message at a time with a menu to pick the
+person, plus a way to leave one person out.
+
+Seeded run: 1,250 rows at an allowed external domain, one model-written
+broadcast and one template broadcast, both by email. Seeding showed that the
+run payload (`GET /broadcasts/{id}`) returned every not-sent row: about 700 KB
+when all 1,250 were held. It now returns the first 50 and `not_sent_total`;
+the full list is paged by the new endpoint.
+
+What the loop checked in the browser (1440 and 1000 wide):
+- The summary reads "To 1,250 people · Field reps · Email" and
+  "Written by … · Data as of …"; "Edit setup" opens Who, Message,
+  Where & when and Sharing.
+- `GET /broadcasts/runs/{run}/deliveries` pages 100 rows in about 50 ms
+  (54 KB). The menu holds them in a virtual list: scrolling to the end reaches
+  row 1,250. Search, filter chips with counts, ↑/↓ and Enter work in the menu.
+- ‹ › and j/k step through the menu's order ("48 of 1,250"); opening a message
+  that is not written yet writes it (`POST /deliveries/{id}/write`), and the
+  next two are written ahead.
+- "Write all 1,234 previews · ≈ $0.19" estimates from what this run's messages
+  cost so far. The template broadcast wrote all 1,250 previews on open.
+- "Leave out" sets the new `left_out` status: the approve button and the run
+  summary drop by one, a "Left out" filter lists the person, "Put back" returns
+  the written message as it was. Left-out people stay out when the samples are
+  remade or the data is refreshed at approval; a later scheduled run includes
+  them again.
+
+Test: `test_a_reviewer_can_leave_one_person_out_and_put_them_back` (recipient
+refused, filter and counts, put back, kept across new samples, not sent,
+refused on a sent run). 78 broadcast tests pass.
+
+Screenshots: `review_one_person.png`, `review_person_menu.png`,
+`review_left_out.png`, `review_narrow.png`, `review_template_all_written.png`.
+
 ## Re-running
 
 Boot as in the sandbox-feedback-loop skill, with `BOW_ENCRYPTION_KEY` pinned

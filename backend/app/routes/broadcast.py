@@ -20,7 +20,8 @@ from app.core.auth import current_user
 from app.dependencies import get_async_db, get_current_organization
 from app.errors import AppError, ErrorCode
 from app.models.broadcast import (
-    DELIVERY_SKIPPED, DELIVERY_UNREACHABLE, RUN_OPEN_STATUSES, Broadcast, BroadcastDelivery, BroadcastRun,
+    DELIVERY_DRAFTED, DELIVERY_FAILED, DELIVERY_FLAGGED, DELIVERY_PENDING, DELIVERY_SENT,
+    DELIVERY_HELD, DELIVERY_LEFT_OUT, DELIVERY_SKIPPED, DELIVERY_UNREACHABLE, RUN_OPEN_STATUSES, Broadcast, BroadcastDelivery, BroadcastRun,
 )
 from app.models.organization import Organization
 from app.models.user import User
@@ -210,14 +211,20 @@ async def broadcast_out(db, b: Broadcast, user, *, detail: bool = False) -> Dict
     return out
 
 
+NOT_SENT_PREVIEW = 50
+
+
 async def _run_payload(db, run: BroadcastRun) -> Dict[str, Any]:
     rows = (await db.execute(select(BroadcastDelivery).where(BroadcastDelivery.run_id == run.id)
                              .order_by(BroadcastDelivery.position))).scalars().all()
     samples = [delivery_out(d) for d in rows if d.is_sample]
-    not_sent = [delivery_out(d, full=False) for d in rows if d.status in (DELIVERY_SKIPPED, DELIVERY_UNREACHABLE)]
+    # Only the first few: the full list is paged by GET .../deliveries?filter=not_sent.
+    skipped = [d for d in rows if d.status in DELIVERY_HELD]
+    not_sent = [delivery_out(d, full=False) for d in skipped[:NOT_SENT_PREVIEW]]
     b = await db.get(Broadcast, run.broadcast_id)
     facts = await svc.review_facts(db, b, run, rows) if b is not None else {}
-    return {"run": run_out(run), "samples": samples, "not_sent": not_sent, "review": facts}
+    return {"run": run_out(run), "samples": samples, "not_sent": not_sent,
+            "not_sent_total": len(skipped), "review": facts}
 
 
 # ── routes ────────────────────────────────────────────────────────────────
@@ -281,20 +288,117 @@ async def get_run(
     return await _run_payload(db, run)
 
 
+_DELIVERY_FILTERS = {
+    "all": None, "ready": [DELIVERY_DRAFTED], "flagged": [DELIVERY_FLAGGED], "failed": [DELIVERY_FAILED],
+    "pending": [DELIVERY_PENDING], "sent": [DELIVERY_SENT], "not_sent": list(DELIVERY_HELD), "left_out": [DELIVERY_LEFT_OUT],
+}
+
+
+def delivery_row(d: BroadcastDelivery) -> Dict[str, Any]:
+    """One line of the recipient list: who, how it stands, the first line."""
+    from app.services.broadcast_engine import preview_line
+    out = delivery_out(d, full=False)
+    out["preview"] = (d.short_body or preview_line(d.body or "", 140) or "")[:160] if d.status not in (
+        DELIVERY_PENDING, DELIVERY_SKIPPED, DELIVERY_UNREACHABLE) else ""
+    return out
+
+
 @router.get("/broadcasts/runs/{run_id}/deliveries")
 async def run_deliveries(
-    run_id: str, status: Optional[str] = None, offset: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=500),
+    run_id: str, status: Optional[str] = None, filter: Optional[str] = None, q: Optional[str] = None,
+    offset: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=500),
+    current_user: User = Depends(current_user), db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """The run's recipients a page at a time, for the review list. ``filter``
+    is one of all, ready, flagged, failed, pending, sent, not_sent, edited;
+    ``q`` searches name, email and key."""
+    from sqlalchemy import func, or_
+    run = await svc.get_run(db, run_id, organization.id)
+    b = await svc.get(db, run.broadcast_id, organization.id)
+    await svc.require_role(db, b, current_user, "view")
+    query = select(BroadcastDelivery).where(BroadcastDelivery.run_id == run.id)
+    if status:
+        query = query.where(BroadcastDelivery.status.in_(status.split(",")))
+    if filter == "edited":
+        query = query.where(BroadcastDelivery.edited.is_(True))
+    elif filter == "all":
+        query = query.where(BroadcastDelivery.status.notin_(DELIVERY_HELD))
+    elif filter in _DELIVERY_FILTERS:
+        query = query.where(BroadcastDelivery.status.in_(_DELIVERY_FILTERS[filter]))
+    elif filter:
+        raise AppError.bad_request(ErrorCode.BROADCAST_INVALID, f"Unknown filter: {filter}")
+    if q and q.strip():
+        like = f"%{q.strip().lower()}%"
+        query = query.where(or_(func.lower(BroadcastDelivery.display_name).like(like),
+                                func.lower(BroadcastDelivery.email).like(like),
+                                func.lower(BroadcastDelivery.recipient_key).like(like)))
+    total = await db.scalar(select(func.count()).select_from(query.subquery())) or 0
+    rows = (await db.execute(query.order_by(BroadcastDelivery.position).offset(offset).limit(limit))).scalars().all()
+    return {
+        "items": [delivery_row(d) for d in rows], "total": int(total), "offset": offset,
+        "counts": await svc.delivery_counts(db, run),
+        "writing": svc.prewriting(run.id),
+        "estimate": await svc.write_estimate(db, b, run),
+    }
+
+
+@router.post("/broadcasts/runs/{run_id}/write_all")
+async def write_all_previews(
+    run_id: str,
     current_user: User = Depends(current_user), db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization),
 ):
     run = await svc.get_run(db, run_id, organization.id)
-    b = await svc.get(db, run.broadcast_id, organization.id)
+    started = await svc.start_prewrite(db, run, current_user)
+    return {"started": started, "writing": True}
+
+
+@router.post("/broadcasts/deliveries/{delivery_id}/write")
+async def write_delivery_preview(
+    delivery_id: str,
+    current_user: User = Depends(current_user), db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """Write one message for preview if it isn't written yet."""
+    d = await svc.get_delivery(db, delivery_id, organization.id)
+    d = await svc.write_preview(db, d, current_user)
+    return delivery_out(d)
+
+
+@router.post("/broadcasts/deliveries/{delivery_id}/leave_out")
+async def leave_out_delivery(
+    delivery_id: str,
+    current_user: User = Depends(current_user), db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """Take one person out of a run that is waiting for review."""
+    d = await svc.get_delivery(db, delivery_id, organization.id)
+    return delivery_out(await svc.leave_out(db, d, current_user, out=True))
+
+
+@router.post("/broadcasts/deliveries/{delivery_id}/put_back")
+async def put_back_delivery(
+    delivery_id: str,
+    current_user: User = Depends(current_user), db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """Undo leave_out."""
+    d = await svc.get_delivery(db, delivery_id, organization.id)
+    return delivery_out(await svc.leave_out(db, d, current_user, out=False))
+
+
+@router.get("/broadcasts/deliveries/{delivery_id}/preview")
+async def get_delivery_preview(
+    delivery_id: str,
+    current_user: User = Depends(current_user), db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """One recipient's full message, for the reviewer (view access)."""
+    d = await svc.get_delivery(db, delivery_id, organization.id)
+    b = await svc.get(db, d.broadcast_id, organization.id)
     await svc.require_role(db, b, current_user, "view")
-    q = select(BroadcastDelivery).where(BroadcastDelivery.run_id == run.id)
-    if status:
-        q = q.where(BroadcastDelivery.status.in_(status.split(",")))
-    rows = (await db.execute(q.order_by(BroadcastDelivery.position).offset(offset).limit(limit))).scalars().all()
-    return {"items": [delivery_out(d, full=False) for d in rows]}
+    return delivery_out(d)
 
 
 @router.post("/broadcasts/runs/{run_id}/approve")

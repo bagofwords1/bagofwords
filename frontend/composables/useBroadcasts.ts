@@ -43,7 +43,20 @@ export function useBroadcasts() {
     unshare: (id: string, shareId: string) => call(`/broadcasts/${id}/shares/${shareId}`, 'DELETE'),
     transfer: (id: string, userId: string) => call(`/broadcasts/${id}/transfer`, 'POST', { user_id: userId }),
     run: (runId: string) => call(`/broadcasts/runs/${runId}`),
-    deliveries: (runId: string, status?: string) => call(`/broadcasts/runs/${runId}/deliveries${status ? `?status=${status}` : ''}`),
+    // One page of the run's recipients: { items, total, counts, writing, estimate }.
+    deliveries: (runId: string, p: { filter?: string, q?: string, offset?: number, limit?: number } = {}) => {
+      const qs = new URLSearchParams()
+      if (p.filter) qs.set('filter', p.filter)
+      if (p.q) qs.set('q', p.q)
+      qs.set('offset', String(p.offset || 0))
+      qs.set('limit', String(p.limit || 100))
+      return call(`/broadcasts/runs/${runId}/deliveries?${qs.toString()}`)
+    },
+    writeAll: (runId: string) => call(`/broadcasts/runs/${runId}/write_all`, 'POST', {}),
+    preview: (id: string) => call(`/broadcasts/deliveries/${id}/preview`),
+    writePreview: (id: string) => call(`/broadcasts/deliveries/${id}/write`, 'POST', {}),
+    leaveOut: (id: string) => call(`/broadcasts/deliveries/${id}/leave_out`, 'POST', {}),
+    putBack: (id: string) => call(`/broadcasts/deliveries/${id}/put_back`, 'POST', {}),
     approve: (runId: string, body: any = {}) => call(`/broadcasts/runs/${runId}/approve`, 'POST', body),
     cancel: (runId: string) => call(`/broadcasts/runs/${runId}/cancel`, 'POST', {}),
     delivery: (id: string) => call(`/broadcasts/deliveries/${id}`),
