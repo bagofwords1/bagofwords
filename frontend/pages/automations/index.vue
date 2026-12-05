@@ -27,6 +27,7 @@
       <AutomationsTransferRequests @changed="onTakenOver" />
       <AutomationsScheduledTab v-if="activeTab === 'scheduled'" :key="`s-${listVersion}`" />
       <AutomationsTriggersTab v-else-if="activeTab === 'triggers'" :key="`t-${listVersion}`" />
+      <AutomationsBroadcastsTab v-else-if="activeTab === 'broadcasts'" />
     </div>
   </div>
 </template>
@@ -36,6 +37,7 @@ import GoBackChevron from '@/components/excel/GoBackChevron.vue'
 import AutomationsScheduledTab from '~/components/automations/ScheduledTab.vue'
 import AutomationsTriggersTab from '~/components/automations/TriggersTab.vue'
 import AutomationsTransferRequests from '~/components/automations/TransferRequests.vue'
+import AutomationsBroadcastsTab from '~/components/automations/BroadcastsTab.vue'
 
 definePageMeta({ auth: true })
 
@@ -43,11 +45,14 @@ const { isExcel } = useExcel()
 const route = useRoute()
 const router = useRouter()
 
-const tabs = [
+// Broadcasts shows only where the org turned them on.
+const broadcastsEnabled = ref(false)
+const tabs = computed(() => [
   { key: 'scheduled', label: 'automations.scheduledTab', icon: 'heroicons-clock' },
   { key: 'triggers', label: 'automations.triggersTab', icon: 'heroicons-bolt' },
-]
-const TAB_KEYS = tabs.map((tab) => tab.key)
+  ...(broadcastsEnabled.value || route.query.tab === 'broadcasts' ? [{ key: 'broadcasts', label: 'automations.broadcastsTab', icon: 'heroicons-megaphone' }] : []),
+])
+const TAB_KEYS = ['scheduled', 'triggers', 'broadcasts']
 const tabFromQuery = (tab: unknown) => (TAB_KEYS.includes(tab as string) ? (tab as string) : 'scheduled')
 
 // Shared tasks live in the Scheduled list now; an old ?tab=shared link
@@ -55,6 +60,10 @@ const tabFromQuery = (tab: unknown) => (TAB_KEYS.includes(tab as string) ? (tab 
 if (route.query.tab === 'shared') router.replace({ query: { ...route.query, tab: 'scheduled', filter: 'shared' } })
 
 const activeTab = ref<string>(tabFromQuery(route.query.tab))
+onMounted(async () => {
+  const { data } = await useMyFetch('/broadcasts/permissions', { method: 'GET' })
+  broadcastsEnabled.value = !!(data.value as any)?.enabled
+})
 
 // Taking something over makes it mine: show it in its list, on its tab.
 const listVersion = ref(0)

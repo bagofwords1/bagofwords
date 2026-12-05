@@ -110,6 +110,7 @@ from app.models.llm_usage_record import LLMUsageRecord
 from app.models.api_key import ApiKey
 from app.models.service_account import ServiceAccount
 from app.models.scheduled_prompt import ScheduledPrompt
+from app.models.broadcast import Broadcast, BroadcastRun, BroadcastDelivery, BroadcastShare, BroadcastDeliveryReport
 from app.models.instruction_build import InstructionBuild
 from app.models.oauth_server import OAuthClient, OAuthAuthorizationCode, OAuthAccessToken
 from app.models.host_application import HostApplication, ArtifactHostApplication, HostAssertionReplay

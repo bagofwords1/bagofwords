@@ -15,8 +15,9 @@ SOURCE_SCHEDULE = "schedule"        # a scheduled report/prompt produced results
 SOURCE_CHECKIN = "checkin"          # the agent's own follow-up (agent check-ins)
 SOURCE_CONNECTION = "connection"    # a shared connection's health changed (down / restored)
 SOURCE_DASHBOARD = "dashboard"      # a published dashboard of this user is affected (schema change)
+SOURCE_BROADCAST = "broadcast"      # a broadcast message, or a broadcast run waiting for approval
 SOURCES = {SOURCE_REVIEW, SOURCE_SHARE, SOURCE_REPORT_TOOL, SOURCE_SCHEDULE,
-           SOURCE_CHECKIN, SOURCE_CONNECTION, SOURCE_DASHBOARD}
+           SOURCE_CHECKIN, SOURCE_CONNECTION, SOURCE_DASHBOARD, SOURCE_BROADCAST}
 
 # ── Severity (drives sort + accent; mirrors review_item) ────────────────────────
 SEVERITY_INFO = "info"

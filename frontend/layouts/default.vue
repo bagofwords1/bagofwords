@@ -217,7 +217,7 @@
         </li>
         <li v-if="(!item.permission || useCan(item.permission)) && (!item.adminOnly || isAdmin) && (!item.canView || item.canView())" :class="[{ hidden: item.hidden }, item.gapBefore ? 'mt-2' : '']">
           <!-- Action item (e.g. Notifications → opens the bell modal) -->
-          <button v-if="item.action === 'notifications'" @click="notifOpen = true" :class="[
+          <button v-if="item.action === 'notifications'" data-testid="notifications-button" @click="notifOpen = true" :class="[
             'flex items-center px-2.5 py-1.5 w-full rounded-md text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800/70',
             isCollapsed ? 'justify-center' : 'gap-2.5'
           ]">

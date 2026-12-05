@@ -329,6 +329,7 @@ class ScheduledPromptService:
             select(ScheduledPrompt)
             .filter(ScheduledPrompt.report_id == report_id)
             .filter(ScheduledPrompt.deleted_at == None)
+            .filter(ScheduledPrompt.target_type != "broadcast")  # broadcasts list their own schedule
             .order_by(ScheduledPrompt.created_at.asc())
         )
         return list(result.scalars().all())
@@ -357,6 +358,7 @@ class ScheduledPromptService:
             .join(Report, ScheduledPrompt.report_id == Report.id)
             .filter(Report.organization_id == organization_id)
             .filter(ScheduledPrompt.deleted_at == None)
+            .filter(ScheduledPrompt.target_type != "broadcast")  # broadcasts list their own schedule
             .filter(Report.deleted_at == None)
             .options(joinedload(ScheduledPrompt.report), joinedload(ScheduledPrompt.user))
         )
@@ -578,6 +580,15 @@ class ScheduledPromptService:
                 if consumed.rowcount == 0 and not force:
                     return
                 sp.is_active = False
+
+            # A broadcast target fires the broadcast directly (rerun saved
+            # code → drafts → send or wait for approval); no agent run.
+            if getattr(sp, "target_type", "prompt") == "broadcast" and sp.broadcast_id:
+                sp.last_run_at = datetime.utcnow()
+                await db.commit()
+                from app.services.broadcast_service import broadcast_service
+                await broadcast_service.fire_scheduled(sp.broadcast_id)
+                return
 
             user = await db.get(User, sp.user_id)
             if not user:

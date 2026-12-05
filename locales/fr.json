@@ -1022,7 +1022,8 @@
       "renamedTo": "Probablement renommé en {name}",
       "renamedToInactive": "Probablement renommé en {name} (pas encore activé pour l'agent)",
       "usedColumnsMany": "Colonnes lues : {columns}"
-    }
+    },
+    "filterBroadcasts": "Diffusions"
   },
   "reviewFeed": {
     "title": "Revue",
@@ -2734,6 +2735,61 @@
       "matchingOf": "{matched} colonnes sur {total} correspondent à {terms}",
       "noMatch": "Aucune colonne ne correspond à {terms}",
       "more": "+{count} de plus"
+    },
+    "createBroadcast": {
+      "preparing": "Préparation de la diffusion {title}",
+      "review": "Vérifiez les exemples et approuvez",
+      "waitingReview": "En attente de vérification",
+      "sending": "Envoi…",
+      "sendingProgress": "Envoi… {sent} sur {total}",
+      "sent": "Envoyé à personne | Envoyé à {n} personne | Envoyé à {n} personnes",
+      "scheduled": "Approuvé, envoi différé",
+      "waitingSecond": "En attente d'un second approbateur",
+      "rejected": "Modifications demandées",
+      "timedOut": "Non vérifié à temps ; enregistré comme brouillon",
+      "draft": "Enregistré comme brouillon",
+      "failed": "Diffusion non envoyée",
+      "modePersonal": "Personnalisé",
+      "modeSame": "Identique pour tous",
+      "openPanel": "Ouvrir",
+      "recipients": "destinataires | destinataire | destinataires",
+      "flagged": "{n} signalé | {n} signalé | {n} signalés",
+      "notSent": "{n} non envoyé | {n} non envoyé | {n} non envoyés",
+      "samples": "Exemples",
+      "progress": "{sent} sur {total} envoyés",
+      "failedCount": "{n} échec | {n} échec | {n} échecs",
+      "feedbackPlaceholder": "Que faut-il changer ? (ton, chiffres, destinataires…)",
+      "includeFlagged": "Envoyer aussi les {n} brouillons signalés | Envoyer aussi le brouillon signalé | Envoyer aussi les {n} brouillons signalés",
+      "noSendPermission": "Vous pouvez préparer des diffusions mais pas les envoyer. Une personne autorisée à envoyer peut l'approuver.",
+      "requestChanges": "Demander des modifications",
+      "approve": "Approuver et envoyer | Approuver et envoyer à {n} | Approuver et envoyer à {n}",
+      "cancel": "Annuler",
+      "sendFeedback": "Envoyer les commentaires",
+      "expired": "Cette vérification a expiré. Ouvrez la diffusion pour l'approuver.",
+      "respondFailed": "Impossible d'envoyer votre réponse. Réessayez.",
+      "factTo": "À",
+      "factData": "Données",
+      "factFiles": "Joint",
+      "factVia": "Via",
+      "factWhen": "Quand",
+      "factChecks": "Vérifications",
+      "factApproval": "Approbation",
+      "more": "+{n} autres",
+      "matchedOn": "rapproché sur",
+      "asOf": "à {time}",
+      "asEachPerson": "récupéré au nom de chaque personne",
+      "inMessage": "dans le message",
+      "filePerPerson": "un fichier par personne",
+      "whenNow": "Dès l'approbation",
+      "whenSchedule": "Dès l'approbation, puis {schedule}",
+      "checksAll": "Aucun exemple | L'exemple a passé les vérifications de chiffres et de confidentialité | Les {n} exemples ont passé les vérifications de chiffres et de confidentialité",
+      "checksSome": "{passed} exemples sur {total} ont passé les vérifications",
+      "secondApprover": "Nécessite un second approbateur ({n} sur 2 pour l'instant)"
+    },
+    "runBroadcast": {
+      "running": "Rédaction des brouillons de la diffusion…",
+      "ready": "Brouillons prêts pour personne | Brouillons prêts pour {n} personne, en attente d'approbation | Brouillons prêts pour {n} personnes, en attente d'approbation",
+      "failed": "Impossible d'exécuter la diffusion"
     }
   },
   "entityCreate": {
@@ -2841,7 +2897,10 @@
       "manage_service_accounts": "Gérer les comptes de service",
       "view_code": "Voir le code généré",
       "run_custom_code": "Modifier et exécuter du code personnalisé",
-      "access_workspace": "Utiliser l'espace de travail"
+      "access_workspace": "Utiliser l'espace de travail",
+      "create_broadcasts": "Créer des diffusions",
+      "send_broadcasts": "Envoyer des diffusions",
+      "manage_broadcasts": "Gérer les diffusions"
     },
     "delete": "Supprimer",
     "duplicate": "Dupliquer",
@@ -2862,7 +2921,8 @@
       "code": "Code",
       "admin": "Administration",
       "other": "Autres",
-      "workspace": "Espace de travail"
+      "workspace": "Espace de travail",
+      "broadcasts": "Diffusions"
     },
     "permissionHints": {
       "create_data_source": "Créer des agents sur les connexions accessibles",
@@ -2879,7 +2939,10 @@
       "manage_llm": "Configurer les fournisseurs et modèles LLM",
       "view_audit_logs": "Voir qui a fait quoi, et quand",
       "manage_identity_providers": "Configurer l'authentification unique",
-      "access_workspace": "Ouvrir l'espace de travail lui-même : accueil, rapports, agents. Sans cela, un membre n'a que les applications partagées avec lui."
+      "access_workspace": "Ouvrir l'espace de travail lui-même : accueil, rapports, agents. Sans cela, un membre n'a que les applications partagées avec lui.",
+      "create_broadcasts": "Préparer des diffusions et leurs exemples à partir des rapports dont ils sont propriétaires",
+      "send_broadcasts": "Approuver et envoyer les diffusions qu'ils peuvent modifier",
+      "manage_broadcasts": "Voir, modifier, approuver et mettre en pause toutes les diffusions"
     },
     "fullAdminHint": "Peut tout faire dans l'organisation",
     "fullAdminAccessTab": "L'accès administrateur complet inclut tous les agents, connexions et modèles.",
@@ -3951,6 +4014,10 @@
         "other": {
           "title": "Autres",
           "description": "Paramètres pas encore rattachés à une section"
+        },
+        "broadcasts": {
+          "title": "Diffusions",
+          "description": "Envoyez un message à plusieurs personnes, chacune avec ses propres chiffres"
         }
       },
       "llmAccessWarning": "Modifier ce paramètre affecte la confidentialité des données. Une confirmation sera requise.",
@@ -4212,6 +4279,70 @@
         "top_k_schema_columns": {
           "name": "Top K colonnes par table",
           "description": "Nombre de colonnes d'une table large que l'agent voit en entier dans son contexte, classées par utilisation, références dans les instructions et clés/horodatages. Les autres sont résumées par préfixe et restent recherchables avec describe_tables. 0 = sans limite."
+        },
+        "enable_broadcasts": {
+          "name": "Diffusions",
+          "description": "Permet à l'agent de préparer un message pour plusieurs personnes, chacune avec ses propres données. Chaque envoi est vérifié et approuvé par une personne."
+        },
+        "broadcast_max_recipients": {
+          "name": "Nombre maximal de destinataires par diffusion",
+          "description": "Une diffusion comptant plus de personnes ne peut pas être envoyée."
+        },
+        "broadcast_max_per_day": {
+          "name": "Nombre maximal de messages par jour",
+          "description": "Messages de diffusion que toute l'organisation peut envoyer par jour."
+        },
+        "broadcast_second_approver_above": {
+          "name": "Second approbateur au-delà de",
+          "description": "Les envois à plus de personnes que ce seuil nécessitent l'approbation d'une seconde personne. 0 désactive cette règle."
+        },
+        "broadcast_allow_email": {
+          "name": "Envoyer par e-mail",
+          "description": "Les diffusions peuvent être envoyées par e-mail."
+        },
+        "broadcast_allow_slack": {
+          "name": "Envoyer par Slack",
+          "description": "Les diffusions peuvent être envoyées en messages privés Slack."
+        },
+        "broadcast_allow_external": {
+          "name": "Envoyer en dehors de l'organisation",
+          "description": "Les lignes dont l'e-mail n'appartient pas à un membre peuvent recevoir le message par e-mail, si leur domaine est autorisé ci-dessous."
+        },
+        "broadcast_external_domains": {
+          "name": "Domaines externes autorisés",
+          "description": "Séparés par des virgules, p. ex. partner.com. Vide : aucun autorisé."
+        },
+        "broadcast_allow_auto_send": {
+          "name": "Autoriser l'envoi sans vérification",
+          "description": "Les diffusions planifiées peuvent être envoyées sans qu'une personne approuve chaque exécution."
+        },
+        "broadcast_allow_ai": {
+          "name": "Messages rédigés par l'IA",
+          "description": "Permet à un modèle de rédiger le message de chaque personne. Désactivé : seuls les modèles sont autorisés."
+        },
+        "broadcast_model": {
+          "name": "Modèle pour les diffusions",
+          "description": "Identifiant du modèle qui rédige les messages. Vide : utilise le petit modèle de l'organisation."
+        },
+        "broadcast_monthly_budget_usd": {
+          "name": "Budget mensuel (USD)",
+          "description": "Arrête la rédaction des messages dès que le coût du modèle du mois atteint ce montant. 0 : aucune limite."
+        },
+        "broadcast_max_attachment_mb": {
+          "name": "Pièce jointe maximale (MB)",
+          "description": "Les fichiers par personne plus volumineux ne sont pas joints."
+        },
+        "broadcast_send_window": {
+          "name": "Plage d'envoi (UTC)",
+          "description": "Heures auxquelles les diffusions peuvent partir, p. ex. 08-18. Vide : à tout moment."
+        },
+        "broadcast_retention_days": {
+          "name": "Conserver les messages envoyés (jours)",
+          "description": "Le texte et les fichiers des messages envoyés sont supprimés après ce nombre de jours."
+        },
+        "broadcast_require_source_access": {
+          "name": "Accès aux données requis pour les destinataires",
+          "description": "Envoyer uniquement aux membres qui peuvent utiliser les agents du rapport."
         }
       },
       "retention": {
@@ -5824,7 +5955,9 @@
     "dashboard_folder.access_request_pending": "Vous avez déjà demandé l'accès récemment.",
     "license.builder_seat_limit": "Limite de créateurs atteinte : votre licence en autorise {limit}. Retirez l'accès créateur à quelqu'un ou contactez le service commercial pour ajouter des licences.",
     "license.regular_seat_limit": "Limite d'utilisateurs standard atteinte : votre licence en autorise {limit}. Retirez quelqu'un ou contactez le service commercial pour ajouter des licences.",
-    "license.user_limit": "Limite d'utilisateurs de votre licence atteinte ({limit}). Contactez le service commercial pour l'augmenter."
+    "license.user_limit": "Limite d'utilisateurs de votre licence atteinte ({limit}). Contactez le service commercial pour l'augmenter.",
+    "broadcast.disabled": "Les diffusions sont désactivées pour cette organisation.",
+    "broadcast.not_found": "Diffusion introuvable."
   },
   "email": {
     "dashboardShare": {
@@ -7419,7 +7552,8 @@
     "title": "Automatisations",
     "scheduledTab": "Planifiées",
     "triggersTab": "Déclencheurs",
-    "scheduledDescription": "Tâches récurrentes exécutées selon une planification."
+    "scheduledDescription": "Tâches récurrentes exécutées selon une planification.",
+    "broadcastsTab": "Diffusions"
   },
   "sharedTasks": {
     "enrolledCount": "{n} l'ont activée",
@@ -9318,5 +9452,127 @@
     "droppedFolders": "{n} dossier(s) retiré(s) que vous ne pouvez pas voir",
     "droppedProject": "Retiré du projet {name}, que vous ne pouvez pas voir",
     "droppedModel": "Son modèle ne vous est pas accessible, il utilise donc désormais votre modèle par défaut"
+  },
+  "broadcasts": {
+    "channels": {
+      "in_app": "Dans l'app",
+      "email": "E-mail",
+      "slack": "Slack"
+    },
+    "checks": {
+      "numbers": "Un chiffre ne figure pas dans les données de cette personne",
+      "leakage": "Mentionne les données de quelqu'un d'autre",
+      "file": "Échec de la pièce jointe",
+      "reachable": "Cette personne est injoignable"
+    },
+    "status": {
+      "draft": "Brouillon",
+      "active": "Actif",
+      "paused": "En pause"
+    },
+    "runStatus": {
+      "sampled": "Exemples prêts",
+      "waiting_approval": "En attente d'approbation",
+      "approved": "Approuvé",
+      "writing": "Rédaction",
+      "sending": "Envoi",
+      "sent": "Envoyé",
+      "partially_sent": "Partiellement envoyé",
+      "expired": "Expiré",
+      "failed": "Échec",
+      "cancelled": "Annulé"
+    },
+    "roles": {
+      "owner": "Propriétaire",
+      "manage": "Gestionnaire",
+      "edit": "Peut modifier",
+      "view": "Peut voir"
+    },
+    "preview": {
+      "app": "App",
+      "to": "À",
+      "rows": "aucune ligne | {n} ligne | {n} lignes"
+    },
+    "panel": {
+      "tab": "Diffusion",
+      "empty": "Aucune diffusion dans ce rapport pour le moment. Demandez à l'agent d'envoyer à chacun ses chiffres.",
+      "owner": "par {name}",
+      "inputs": "Entrées",
+      "recipients": "Destinataires",
+      "audience": "Audience",
+      "shared": "Identique pour tous",
+      "detailFile": "Fichier par personne",
+      "detailInline": "Tableau par personne",
+      "channels": "Canaux",
+      "runAsRecipient": "Les données sont interrogées en tant que chaque destinataire (sécurité au niveau des lignes)",
+      "data": "Données",
+      "message": "Message",
+      "subject": "Objet",
+      "aiPrompt": "Instructions pour l'IA",
+      "template": "Modèle",
+      "templateHint": "Utilisez {'{{'}column{'}}'} pour une valeur et {'{{'}ai{'}}'} pour la partie rédigée par l'IA.",
+      "remake": "Créer de nouveaux exemples",
+      "saveRemake": "Enregistrer et créer de nouveaux exemples",
+      "run": "Dernière exécution",
+      "stale": "Les données ont plus de 6 heures",
+      "toSend": "Personne à qui envoyer | {n} à envoyer | {n} à envoyer",
+      "sendsAt": "Envoi {at}",
+      "expires": "Expire {at}",
+      "firstApproval": "Approuvé une fois. Un second approbateur est nécessaire.",
+      "edit": "Modifier",
+      "regenerate": "Réécrire",
+      "test": "M'envoyer un test",
+      "testSent": "Test envoyé.",
+      "saveEdit": "Enregistrer",
+      "later": "Envoyer plus tard",
+      "approveLater": "Approuver pour plus tard",
+      "discard": "Abandonner",
+      "cancelScheduled": "Annuler l'envoi programmé",
+      "newRun": "Créer de nouveaux exemples",
+      "needsSecond": "Approuvé. Un envoi à autant de personnes nécessite un second approbateur ; il a été notifié.",
+      "schedule": "Planification",
+      "noSchedule": "Non planifié",
+      "weeklyMonday": "Lundis 08:00",
+      "monthly": "1er du mois 08:00",
+      "daily": "Tous les jours 08:00",
+      "custom": "Personnalisé (cron)",
+      "modeSaved": "Réexécuter les requêtes enregistrées",
+      "modeAgent": "Demander à l'agent de refaire l'analyse",
+      "saveSchedule": "Enregistrer",
+      "scheduleHint": "Chaque exécution planifiée rédige les brouillons et attend que quelqu'un les approuve. Les heures sont en UTC.",
+      "scheduleSaved": "Planification enregistrée.",
+      "collaborators": "Collaborateurs",
+      "makeOwner": "Nommer propriétaire",
+      "addPerson": "Ajouter une personne…",
+      "add": "Ajouter",
+      "confirmTransfer": "Nommer {name} propriétaire ? Vous restez éditeur, et la diffusion doit être de nouveau approuvée.",
+      "confirmDelete": "Supprimer cette diffusion ? Les messages envoyés restent chez leurs destinataires.",
+      "pause": "Mettre en pause",
+      "resume": "Reprendre",
+      "delete": "Supprimer"
+    },
+    "chip": {
+      "from": "de {name}",
+      "remove": "Retirer la diffusion",
+      "view": "Voir le message",
+      "viewWithFiles": "Voir le message | Voir le message et son fichier | Voir le message et ses {n} fichiers",
+      "askedBefore": "Vous avez déjà posé une question sur ce message.",
+      "openConversation": "Ouvrir cette conversation"
+    },
+    "open": {
+      "notFound": "Ce message ne vous est pas accessible.",
+      "testNotice": "Envoi de test. Voici ce que recevrait {name}.",
+      "openBroadcast": "Ouvrir la diffusion"
+    },
+    "list": {
+      "disabled": "Les diffusions sont désactivées pour cette organisation.",
+      "empty": "Aucune diffusion pour le moment. Dans un rapport, demandez à l'agent d'envoyer à chacun ses propres chiffres.",
+      "needsApproval": "À approuver"
+    },
+    "attachment": {
+      "label": "Diffusion",
+      "files": "aucun fichier | 1 fichier | {n} fichiers",
+      "open": "Ouvrir le message"
+    }
   }
 }

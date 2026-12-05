@@ -49,6 +49,10 @@ ORG_PERM_IMPLIES_ORG: dict[str, set[str]] = {
     "run_custom_code": {"view_code"},
     # The org connection admin can create connections too.
     "manage_connections": {"create_connections"},
+    # Approving a broadcast run means you can also define one; the org
+    # broadcast admin can do both.
+    "send_broadcasts": {"create_broadcasts"},
+    "manage_broadcasts": {"create_broadcasts", "send_broadcasts"},
 }
 
 

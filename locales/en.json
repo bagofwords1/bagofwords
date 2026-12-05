@@ -1124,7 +1124,8 @@
       "renamedTo": "Probably renamed to {name}",
       "renamedToInactive": "Probably renamed to {name} (not yet enabled for the agent)",
       "usedColumnsMany": "Columns they read: {columns}"
-    }
+    },
+    "filterBroadcasts": "Broadcasts"
   },
   "reviewFeed": {
     "title": "Review",
@@ -3216,6 +3217,61 @@
           "packages": "This environment asks before a run installs packages."
         }
       }
+    },
+    "createBroadcast": {
+      "preparing": "Preparing broadcast {title}",
+      "review": "Review the samples and approve",
+      "waitingReview": "Waiting for review",
+      "sending": "Sending…",
+      "sendingProgress": "Sending… {sent} of {total}",
+      "sent": "Sent to nobody | Sent to {n} person | Sent to {n} people",
+      "scheduled": "Approved, sends later",
+      "waitingSecond": "Waiting for a second approver",
+      "rejected": "Changes requested",
+      "timedOut": "Not reviewed in time; saved as a draft",
+      "draft": "Saved as a draft",
+      "failed": "Broadcast not sent",
+      "modePersonal": "Personal",
+      "modeSame": "Same for everyone",
+      "openPanel": "Open",
+      "recipients": "recipients | recipient | recipients",
+      "flagged": "{n} flagged | {n} flagged | {n} flagged",
+      "notSent": "{n} not sent | {n} not sent | {n} not sent",
+      "samples": "Samples",
+      "progress": "{sent} of {total} sent",
+      "failedCount": "{n} failed | {n} failed | {n} failed",
+      "feedbackPlaceholder": "What should change? (tone, numbers, who gets it…)",
+      "includeFlagged": "Also send the {n} flagged drafts | Also send the flagged draft | Also send the {n} flagged drafts",
+      "noSendPermission": "You can prepare broadcasts but not send them. Someone with send rights can approve it.",
+      "requestChanges": "Request changes",
+      "approve": "Approve & send | Approve & send to {n} | Approve & send to {n}",
+      "cancel": "Cancel",
+      "sendFeedback": "Send feedback",
+      "expired": "This review expired. Open the broadcast to approve it.",
+      "respondFailed": "Couldn't send your answer. Try again.",
+      "factTo": "To",
+      "factData": "Data",
+      "factFiles": "Attached",
+      "factVia": "Via",
+      "factWhen": "When",
+      "factChecks": "Checks",
+      "factApproval": "Approval",
+      "more": "+{n} more",
+      "matchedOn": "matched on",
+      "asOf": "as of {time}",
+      "asEachPerson": "fetched as each person",
+      "inMessage": "in the message",
+      "filePerPerson": "file per person",
+      "whenNow": "Right after approval",
+      "whenSchedule": "Right after approval, then {schedule}",
+      "checksAll": "No samples | The sample passed the number and privacy checks | {n} of {n} samples passed the number and privacy checks",
+      "checksSome": "{passed} of {total} samples passed the checks",
+      "secondApprover": "Needs a second approver ({n} of 2 so far)"
+    },
+    "runBroadcast": {
+      "running": "Writing broadcast drafts…",
+      "ready": "Drafts ready for nobody | Drafts ready for {n} person, waiting for approval | Drafts ready for {n} people, waiting for approval",
+      "failed": "Couldn't run the broadcast"
     }
   },
   "entityCreate": {
@@ -3327,7 +3383,10 @@
       "manage_connection": "Manage connection",
       "create_data_sources": "Create agents",
       "manage_data_sources": "Manage agents",
-      "access_workspace": "Use the workspace"
+      "access_workspace": "Use the workspace",
+      "create_broadcasts": "Create broadcasts",
+      "send_broadcasts": "Send broadcasts",
+      "manage_broadcasts": "Manage broadcasts"
     },
     "delete": "Delete",
     "duplicate": "Duplicate",
@@ -3348,7 +3407,8 @@
       "code": "Code",
       "admin": "Administration",
       "other": "Other",
-      "workspace": "Workspace"
+      "workspace": "Workspace",
+      "broadcasts": "Broadcasts"
     },
     "permissionHints": {
       "create_data_source": "Create new agents on connections they can use",
@@ -3365,7 +3425,10 @@
       "manage_llm": "Configure LLM providers and models",
       "view_audit_logs": "See who did what, and when",
       "manage_identity_providers": "Configure single sign-on",
-      "access_workspace": "Open the workspace itself: home, reports, agents. Without it, a member only has the apps shared with them."
+      "access_workspace": "Open the workspace itself: home, reports, agents. Without it, a member only has the apps shared with them.",
+      "create_broadcasts": "Prepare broadcasts and their samples from reports they own",
+      "send_broadcasts": "Approve and send broadcasts they can edit",
+      "manage_broadcasts": "See, edit, approve and pause every broadcast"
     },
     "fullAdminHint": "Can do everything in the organization",
     "fullAdminAccessTab": "Full admin access includes every agent, connection and model.",
@@ -4629,6 +4692,10 @@
         "sub_agents": {
           "title": "Sub-agents",
           "description": "Delegated background investigations and their limits"
+        },
+        "broadcasts": {
+          "title": "Broadcasts",
+          "description": "Send one message to many people, each with their own numbers"
         }
       },
       "llmAccessWarning": "Changing this setting affects data privacy. A confirmation will be required.",
@@ -4974,6 +5041,70 @@
         "dashboard_prerun_max_people": {
           "name": "Readers prepared per scheduled run",
           "description": "The most readers one scheduled run of a per-reader dashboard prepares (most recent readers first). Each reader's charts are separate queries on the data source."
+        },
+        "enable_broadcasts": {
+          "name": "Broadcasts",
+          "description": "Let the agent prepare a message for many people, each with their own data. Every send is reviewed and approved by a person."
+        },
+        "broadcast_max_recipients": {
+          "name": "Most recipients per broadcast",
+          "description": "A broadcast with more people than this can't be sent."
+        },
+        "broadcast_max_per_day": {
+          "name": "Most messages per day",
+          "description": "Broadcast messages the whole organization may send in a day."
+        },
+        "broadcast_second_approver_above": {
+          "name": "Second approver above",
+          "description": "Sends to more people than this need a second person to approve. 0 turns it off."
+        },
+        "broadcast_allow_email": {
+          "name": "Send by email",
+          "description": "Broadcasts may be delivered by email."
+        },
+        "broadcast_allow_slack": {
+          "name": "Send by Slack",
+          "description": "Broadcasts may be delivered as Slack direct messages."
+        },
+        "broadcast_allow_external": {
+          "name": "Send outside the organization",
+          "description": "Rows with an email that isn't a member may receive the message by email, if their domain is allowed below."
+        },
+        "broadcast_external_domains": {
+          "name": "Allowed outside domains",
+          "description": "Comma-separated, e.g. partner.com. Empty allows none."
+        },
+        "broadcast_allow_auto_send": {
+          "name": "Allow sending without review",
+          "description": "Scheduled broadcasts may send without a person approving each run."
+        },
+        "broadcast_allow_ai": {
+          "name": "AI-written messages",
+          "description": "Let a model write each person's message. When off, only templates are allowed."
+        },
+        "broadcast_model": {
+          "name": "Model for broadcasts",
+          "description": "Model id that writes the messages. Empty uses the organization's small model."
+        },
+        "broadcast_monthly_budget_usd": {
+          "name": "Monthly budget (USD)",
+          "description": "Stop writing broadcast messages once this month's model cost reaches it. 0 means no limit."
+        },
+        "broadcast_max_attachment_mb": {
+          "name": "Largest attachment (MB)",
+          "description": "Files per person bigger than this are not attached."
+        },
+        "broadcast_send_window": {
+          "name": "Send window (UTC)",
+          "description": "Hours when broadcasts may go out, e.g. 08-18. Empty means any time."
+        },
+        "broadcast_retention_days": {
+          "name": "Keep sent messages (days)",
+          "description": "Sent message text and files are deleted after this many days."
+        },
+        "broadcast_require_source_access": {
+          "name": "Recipients need data access",
+          "description": "Only send to members who can use the report's agents."
         }
       },
       "retention": {
@@ -7349,7 +7480,9 @@
     "dashboard_folder.access_request_pending": "You already asked for access recently.",
     "license.builder_seat_limit": "Builder seat limit reached: your license allows {limit} Builders. Remove Builder access from someone, or contact sales to add seats.",
     "license.regular_seat_limit": "Regular seat limit reached: your license allows {limit} Regular users. Remove someone, or contact sales to add seats.",
-    "license.user_limit": "User limit reached for your license ({limit}). Contact sales to increase your seat count."
+    "license.user_limit": "User limit reached for your license ({limit}). Contact sales to increase your seat count.",
+    "broadcast.disabled": "Broadcasts are turned off for this organization.",
+    "broadcast.not_found": "Broadcast not found."
   },
   "email": {
     "dashboardShare": {
@@ -9038,7 +9171,8 @@
     "title": "Automations",
     "scheduledTab": "Scheduled",
     "triggersTab": "Triggers",
-    "scheduledDescription": "Recurring tasks that run on a schedule."
+    "scheduledDescription": "Recurring tasks that run on a schedule.",
+    "broadcastsTab": "Broadcasts"
   },
   "sharedTasks": {
     "enrolledCount": "{n} turned on",
@@ -11161,5 +11295,127 @@
       }
     },
     "updatedForYou": "Updated for you · {time}"
+  },
+  "broadcasts": {
+    "channels": {
+      "in_app": "In-app",
+      "email": "Email",
+      "slack": "Slack"
+    },
+    "checks": {
+      "numbers": "A number isn't in this person's data",
+      "leakage": "Mentions someone else's data",
+      "file": "Attachment failed",
+      "reachable": "Can't reach this person"
+    },
+    "status": {
+      "draft": "Draft",
+      "active": "Active",
+      "paused": "Paused"
+    },
+    "runStatus": {
+      "sampled": "Samples ready",
+      "waiting_approval": "Waiting for approval",
+      "approved": "Approved",
+      "writing": "Writing",
+      "sending": "Sending",
+      "sent": "Sent",
+      "partially_sent": "Partly sent",
+      "expired": "Expired",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    },
+    "roles": {
+      "owner": "Owner",
+      "manage": "Manager",
+      "edit": "Can edit",
+      "view": "Can view"
+    },
+    "preview": {
+      "app": "App",
+      "to": "To",
+      "rows": "no rows | {n} row | {n} rows"
+    },
+    "panel": {
+      "tab": "Broadcast",
+      "empty": "No broadcast in this report yet. Ask the agent to send everyone their numbers.",
+      "owner": "by {name}",
+      "inputs": "Inputs",
+      "recipients": "Recipients",
+      "audience": "Audience",
+      "shared": "Same for all",
+      "detailFile": "File per person",
+      "detailInline": "Table per person",
+      "channels": "Channels",
+      "runAsRecipient": "Data is queried as each recipient (row-level security)",
+      "data": "Data",
+      "message": "Message",
+      "subject": "Subject",
+      "aiPrompt": "Instructions for the AI",
+      "template": "Template",
+      "templateHint": "Use {'{{'}column{'}}'} for a value and {'{{'}ai{'}}'} for the AI-written part.",
+      "remake": "Make new samples",
+      "saveRemake": "Save and make new samples",
+      "run": "Latest run",
+      "stale": "Data is over 6 hours old",
+      "toSend": "Nobody to send to | {n} to send | {n} to send",
+      "sendsAt": "Sends {at}",
+      "expires": "Expires {at}",
+      "firstApproval": "Approved once. A second approver is needed.",
+      "edit": "Edit",
+      "regenerate": "Rewrite",
+      "test": "Send me a test",
+      "testSent": "Test sent to you.",
+      "saveEdit": "Save",
+      "later": "Send later",
+      "approveLater": "Approve for later",
+      "discard": "Discard",
+      "cancelScheduled": "Cancel scheduled send",
+      "newRun": "Make new samples",
+      "needsSecond": "Approved. Sending to this many people needs a second approver; they were notified.",
+      "schedule": "Schedule",
+      "noSchedule": "Not scheduled",
+      "weeklyMonday": "Mondays 08:00",
+      "monthly": "1st of the month 08:00",
+      "daily": "Every day 08:00",
+      "custom": "Custom (cron)",
+      "modeSaved": "Rerun the saved queries",
+      "modeAgent": "Ask the agent to redo the analysis",
+      "saveSchedule": "Save",
+      "scheduleHint": "Each scheduled run writes the drafts and waits for someone to approve them. Times are UTC.",
+      "scheduleSaved": "Schedule saved.",
+      "collaborators": "Collaborators",
+      "makeOwner": "Make owner",
+      "addPerson": "Add a person…",
+      "add": "Add",
+      "confirmTransfer": "Make {name} the owner? You stay as an editor, and the broadcast needs approving again.",
+      "confirmDelete": "Delete this broadcast? Sent messages stay with their recipients.",
+      "pause": "Pause",
+      "resume": "Resume",
+      "delete": "Delete"
+    },
+    "chip": {
+      "from": "from {name}",
+      "remove": "Remove the broadcast",
+      "view": "View the message",
+      "viewWithFiles": "View the message | View the message and its file | View the message and its {n} files",
+      "askedBefore": "You asked about this message before.",
+      "openConversation": "Open that conversation"
+    },
+    "open": {
+      "notFound": "This message isn't available to you.",
+      "testNotice": "Test send. This is what {name} would receive.",
+      "openBroadcast": "Open the broadcast"
+    },
+    "list": {
+      "disabled": "Broadcasts are turned off for this organization.",
+      "empty": "No broadcasts yet. In a report, ask the agent to send everyone their own numbers.",
+      "needsApproval": "Needs approval"
+    },
+    "attachment": {
+      "label": "Broadcast",
+      "files": "no files | 1 file | {n} files",
+      "open": "Open message"
+    }
   }
 }

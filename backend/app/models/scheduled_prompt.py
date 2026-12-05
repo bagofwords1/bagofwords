@@ -55,6 +55,11 @@ class ScheduledPrompt(BaseSchema):
     # When the person last saw their shared task's definition; an edit after
     # this shows them an "Updated" badge.
     template_seen_at = Column(DateTime, nullable=True, default=None)
+    # What a run does: 'prompt' (default) runs the agent with `prompt`;
+    # 'broadcast' fires the linked broadcast (docs/design/broadcasts-plan.md
+    # §7): re-runs its saved steps and sends, or waits for approval.
+    target_type = Column(String(20), nullable=False, default="prompt", server_default="prompt")
+    broadcast_id = Column(String(36), nullable=True, index=True)
 
     report = relationship("Report", back_populates="scheduled_prompts", lazy='selectin')
     user = relationship("User", lazy='select')

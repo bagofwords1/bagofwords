@@ -76,6 +76,11 @@ _OPEN: Tuple[Tuple[re.Pattern, Iterable[str]], ...] = tuple(
         (r"^/dashboard-folders/[0-9a-fA-F-]{36}/access-requests$", ("POST",)),
         # The launcher.
         (r"^/apps(/|$)", _ANY),
+        # A broadcast message sent to this person, and its attachments: app
+        # users can be broadcast recipients and read what they were sent
+        # (asking follow-up questions is the workspace).
+        (r"^/broadcasts/deliveries/[^/]+$", _READ),
+        (r"^/broadcasts/deliveries/[^/]+/attachments/\d+$", _READ),
     )
 )
 

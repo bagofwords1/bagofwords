@@ -272,6 +272,10 @@
                     <Icon name="heroicons-cube" :class="props.compact ? 'w-4 h-4 me-1.5' : 'w-4 h-4 me-1.5'" />
                     {{ $t('prompt.instructions') }}
                 </button>
+                <!-- A broadcast this conversation follows up on (/reports/new?broadcast=): above the text -->
+                <div v-if="broadcastDelivery" :class="props.compact ? 'mb-2' : 'mb-3'" data-testid="broadcast-chip">
+                    <BroadcastAttachment :delivery="broadcastDelivery" removable @remove="emit('clearBroadcast')" />
+                </div>
                 <div
                     v-if="isHydratingDataSources"
                     class="flex items-center justify-center py-6 space-x-2 text-xs text-gray-500 dark:text-gray-400"
@@ -887,6 +891,7 @@ import { useRouter } from 'vue-router'
 
 import DataSourceSelector from '@/components/prompt/DataSourceSelector.vue'
 import ConnectorsMenu from '~/components/connectors/ConnectorsMenu.vue'
+import BroadcastAttachment from '~/components/broadcast/BroadcastAttachment.vue'
 import LLMProviderIcon from '@/components/LLMProviderIcon.vue'
 import ModelPickerPanel from '@/components/prompt/ModelPickerPanel.vue'
 import PermissionModePicker from '@/components/prompt/PermissionModePicker.vue'
@@ -992,10 +997,13 @@ const props = defineProps({
     // Save model / effort picks onto the report. Off where the box edits
     // something else that has its own model (a scheduled task), so
     // configuring the task never changes the conversation's model.
-    persistSelection: { type: Boolean, default: true }
+    persistSelection: { type: Boolean, default: true },
+    // A received broadcast this new conversation asks about: shown as a chip,
+    // sent on create so the agent gets the message and the recipient's data.
+    broadcastDelivery: { type: Object as () => any, default: null }
 })
 
-const emit = defineEmits(['update:availableFolders','update:folderIds','submitCompletion','queueCompletion','removeQueuedPrompt','steerQueuedPrompt','stopGeneration','update:modelValue','viewDashboard','scrollToMessage','editScheduledPrompt','deleteScheduledPrompt','scheduledPromptSaved','toggleScheduledPrompt','editTrainingInstruction','approveTrainingBuild','discardTrainingBuild','discardTrainingInstruction','openInstructions','update:selectedDataSources','update:availableDataSources','update:autoMode','update:mode','contextCompacted','contextCleared','filesChanged','projectChanged','reportCreating','reportCreateFailed','stopSubAgent','stopWave'])
+const emit = defineEmits(['update:availableFolders','update:folderIds','submitCompletion','queueCompletion','removeQueuedPrompt','steerQueuedPrompt','stopGeneration','update:modelValue','viewDashboard','scrollToMessage','editScheduledPrompt','deleteScheduledPrompt','scheduledPromptSaved','toggleScheduledPrompt','editTrainingInstruction','approveTrainingBuild','discardTrainingBuild','discardTrainingInstruction','openInstructions','update:selectedDataSources','update:availableDataSources','update:autoMode','update:mode','contextCompacted','contextCleared','filesChanged','projectChanged','reportCreating','reportCreateFailed','stopSubAgent','stopWave','clearBroadcast'])
 
 // ── Project chip / picker ────────────────────────────────────────────────
 // The chip mirrors the report's project and doubles as the move control:
@@ -2753,6 +2761,7 @@ async function createReport() {
         // backend router resolves it per run — so omit the key entirely rather
         // than sending an empty string, which is the update route's "clear it"
         // sentinel and means nothing on create.
+        if (props.broadcastDelivery?.id) body.broadcast_delivery_id = props.broadcastDelivery.id
         if (payload.model_id) body.model_id = payload.model_id
         if (payload.reasoning_effort) body.reasoning_effort = payload.reasoning_effort
         if (payload.permission_mode) body.permission_mode = payload.permission_mode

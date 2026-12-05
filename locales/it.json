@@ -1022,7 +1022,8 @@
       "renamedTo": "Probabilmente rinominato in {name}",
       "renamedToInactive": "Probabilmente rinominato in {name} (non ancora attivo per l'agente)",
       "usedColumnsMany": "Colonne lette: {columns}"
-    }
+    },
+    "filterBroadcasts": "Comunicazioni"
   },
   "reviewFeed": {
     "title": "Revisione",
@@ -2734,6 +2735,61 @@
       "matchingOf": "{matched} di {total} colonne corrispondono a {terms}",
       "noMatch": "Nessuna colonna corrisponde a {terms}",
       "more": "+{count} in più"
+    },
+    "createBroadcast": {
+      "preparing": "Preparazione della comunicazione {title}",
+      "review": "Controlla gli esempi e approva",
+      "waitingReview": "In attesa di revisione",
+      "sending": "Invio…",
+      "sendingProgress": "Invio… {sent} di {total}",
+      "sent": "Inviato a nessuno | Inviato a {n} persona | Inviato a {n} persone",
+      "scheduled": "Approvato, invio differito",
+      "waitingSecond": "In attesa di un secondo approvatore",
+      "rejected": "Modifiche richieste",
+      "timedOut": "Non rivisto in tempo; salvato come bozza",
+      "draft": "Salvato come bozza",
+      "failed": "Comunicazione non inviata",
+      "modePersonal": "Personale",
+      "modeSame": "Uguale per tutti",
+      "openPanel": "Apri",
+      "recipients": "destinatari | destinatario | destinatari",
+      "flagged": "{n} segnalate | {n} segnalata | {n} segnalate",
+      "notSent": "{n} non inviati | {n} non inviato | {n} non inviati",
+      "samples": "Esempi",
+      "progress": "{sent} di {total} inviati",
+      "failedCount": "{n} non riusciti | {n} non riuscito | {n} non riusciti",
+      "feedbackPlaceholder": "Cosa va cambiato? (tono, numeri, destinatari…)",
+      "includeFlagged": "Invia anche le {n} bozze segnalate | Invia anche la bozza segnalata | Invia anche le {n} bozze segnalate",
+      "noSendPermission": "Puoi preparare comunicazioni ma non inviarle. Chi ha il permesso di invio può approvarla.",
+      "requestChanges": "Richiedi modifiche",
+      "approve": "Approva e invia | Approva e invia a {n} | Approva e invia a {n}",
+      "cancel": "Annulla",
+      "sendFeedback": "Invia feedback",
+      "expired": "Questa revisione è scaduta. Apri la comunicazione per approvarla.",
+      "respondFailed": "Impossibile inviare la tua risposta. Riprova.",
+      "factTo": "A",
+      "factData": "Dati",
+      "factFiles": "Allegati",
+      "factVia": "Tramite",
+      "factWhen": "Quando",
+      "factChecks": "Controlli",
+      "factApproval": "Approvazione",
+      "more": "+{n} altri",
+      "matchedOn": "abbinato su",
+      "asOf": "alle {time}",
+      "asEachPerson": "letto come ogni persona",
+      "inMessage": "nel messaggio",
+      "filePerPerson": "un file per persona",
+      "whenNow": "Subito dopo l'approvazione",
+      "whenSchedule": "Subito dopo l'approvazione, poi {schedule}",
+      "checksAll": "Nessun esempio | L'esempio ha superato i controlli su numeri e privacy | Tutti i {n} esempi hanno superato i controlli su numeri e privacy",
+      "checksSome": "{passed} esempi su {total} hanno superato i controlli",
+      "secondApprover": "Serve un secondo approvatore ({n} di 2 finora)"
+    },
+    "runBroadcast": {
+      "running": "Scrittura delle bozze della comunicazione…",
+      "ready": "Bozze pronte per nessuno | Bozze pronte per {n} persona, in attesa di approvazione | Bozze pronte per {n} persone, in attesa di approvazione",
+      "failed": "Impossibile eseguire la comunicazione"
     }
   },
   "entityCreate": {
@@ -2841,7 +2897,10 @@
       "manage_service_accounts": "Gestire gli account di servizio",
       "view_code": "Vedere il codice generato",
       "run_custom_code": "Modificare ed eseguire codice personalizzato",
-      "access_workspace": "Usare l'area di lavoro"
+      "access_workspace": "Usare l'area di lavoro",
+      "create_broadcasts": "Creare comunicazioni",
+      "send_broadcasts": "Inviare comunicazioni",
+      "manage_broadcasts": "Gestire comunicazioni"
     },
     "delete": "Elimina",
     "duplicate": "Duplica",
@@ -2862,7 +2921,8 @@
       "code": "Codice",
       "admin": "Amministrazione",
       "other": "Altro",
-      "workspace": "Area di lavoro"
+      "workspace": "Area di lavoro",
+      "broadcasts": "Comunicazioni"
     },
     "permissionHints": {
       "create_data_source": "Creare agenti sulle connessioni utilizzabili",
@@ -2879,7 +2939,10 @@
       "manage_llm": "Configurare provider e modelli LLM",
       "view_audit_logs": "Vedere chi ha fatto cosa e quando",
       "manage_identity_providers": "Configurare il single sign-on",
-      "access_workspace": "Aprire l'area di lavoro vera e propria: home, report, agenti. Senza, un membro ha solo le app condivise con lui."
+      "access_workspace": "Aprire l'area di lavoro vera e propria: home, report, agenti. Senza, un membro ha solo le app condivise con lui.",
+      "create_broadcasts": "Preparare comunicazioni e relativi esempi dai report di cui sono proprietari",
+      "send_broadcasts": "Approvare e inviare le comunicazioni che possono modificare",
+      "manage_broadcasts": "Vedere, modificare, approvare e mettere in pausa tutte le comunicazioni"
     },
     "fullAdminHint": "Può fare tutto nell'organizzazione",
     "fullAdminAccessTab": "L'accesso amministrativo completo include tutti gli agenti, le connessioni e i modelli.",
@@ -3951,6 +4014,10 @@
         "other": {
           "title": "Altro",
           "description": "Impostazioni non ancora assegnate a una sezione"
+        },
+        "broadcasts": {
+          "title": "Comunicazioni",
+          "description": "Invia un messaggio a molte persone, ciascuna con i propri numeri"
         }
       },
       "llmAccessWarning": "La modifica di questa impostazione influisce sulla privacy dei dati. Sarà richiesta una conferma.",
@@ -4212,6 +4279,70 @@
         "top_k_schema_columns": {
           "name": "Top K colonne per tabella",
           "description": "Quante colonne di una tabella ampia l'agente vede per intero nel contesto, ordinate per utilizzo, riferimenti nelle istruzioni e chiavi/timestamp. Le altre sono riassunte per prefisso e restano ricercabili con describe_tables. 0 = nessun limite."
+        },
+        "enable_broadcasts": {
+          "name": "Comunicazioni",
+          "description": "Permetti all'agente di preparare un messaggio per molte persone, ciascuna con i propri dati. Ogni invio è rivisto e approvato da una persona."
+        },
+        "broadcast_max_recipients": {
+          "name": "Massimo di destinatari per comunicazione",
+          "description": "Una comunicazione con più persone di questo numero non può essere inviata."
+        },
+        "broadcast_max_per_day": {
+          "name": "Massimo di messaggi al giorno",
+          "description": "Messaggi di comunicazione che l'intera organizzazione può inviare in un giorno."
+        },
+        "broadcast_second_approver_above": {
+          "name": "Secondo approvatore oltre",
+          "description": "Gli invii a più persone di questo numero richiedono l'approvazione di una seconda persona. 0 la disattiva."
+        },
+        "broadcast_allow_email": {
+          "name": "Invia per email",
+          "description": "Le comunicazioni possono essere recapitate per email."
+        },
+        "broadcast_allow_slack": {
+          "name": "Invia con Slack",
+          "description": "Le comunicazioni possono essere recapitate come messaggi diretti Slack."
+        },
+        "broadcast_allow_external": {
+          "name": "Invia fuori dall'organizzazione",
+          "description": "Le righe con un'email che non appartiene a un membro possono ricevere il messaggio per email, se il loro dominio è consentito qui sotto."
+        },
+        "broadcast_external_domains": {
+          "name": "Domini esterni consentiti",
+          "description": "Separati da virgole, ad es. partner.com. Vuoto non ne consente nessuno."
+        },
+        "broadcast_allow_auto_send": {
+          "name": "Consenti invio senza revisione",
+          "description": "Le comunicazioni pianificate possono essere inviate senza che una persona approvi ogni esecuzione."
+        },
+        "broadcast_allow_ai": {
+          "name": "Messaggi scritti dall'IA",
+          "description": "Lascia che un modello scriva il messaggio di ogni persona. Se disattivato, sono ammessi solo i modelli."
+        },
+        "broadcast_model": {
+          "name": "Modello per le comunicazioni",
+          "description": "ID del modello che scrive i messaggi. Vuoto usa il modello piccolo dell'organizzazione."
+        },
+        "broadcast_monthly_budget_usd": {
+          "name": "Budget mensile (USD)",
+          "description": "Smette di scrivere messaggi quando il costo del modello del mese lo raggiunge. 0 significa nessun limite."
+        },
+        "broadcast_max_attachment_mb": {
+          "name": "Allegato massimo (MB)",
+          "description": "I file per persona più grandi di questo valore non vengono allegati."
+        },
+        "broadcast_send_window": {
+          "name": "Finestra di invio (UTC)",
+          "description": "Ore in cui le comunicazioni possono partire, ad es. 08-18. Vuoto significa sempre."
+        },
+        "broadcast_retention_days": {
+          "name": "Conserva i messaggi inviati (giorni)",
+          "description": "Testo e file dei messaggi inviati vengono eliminati dopo questo numero di giorni."
+        },
+        "broadcast_require_source_access": {
+          "name": "I destinatari devono avere accesso ai dati",
+          "description": "Invia solo ai membri che possono usare gli agenti del report."
         }
       },
       "retention": {
@@ -5824,7 +5955,9 @@
     "dashboard_folder.access_request_pending": "Hai già richiesto l'accesso di recente.",
     "license.builder_seat_limit": "Limite di builder raggiunto: la tua licenza ne consente {limit}. Rimuovi l'accesso builder a qualcuno o contatta il reparto vendite per aggiungere licenze.",
     "license.regular_seat_limit": "Limite di utenti standard raggiunto: la tua licenza ne consente {limit}. Rimuovi qualcuno o contatta il reparto vendite per aggiungere licenze.",
-    "license.user_limit": "Limite di utenti della licenza raggiunto ({limit}). Contatta il reparto vendite per aumentarlo."
+    "license.user_limit": "Limite di utenti della licenza raggiunto ({limit}). Contatta il reparto vendite per aumentarlo.",
+    "broadcast.disabled": "Le comunicazioni sono disattivate per questa organizzazione.",
+    "broadcast.not_found": "Comunicazione non trovata."
   },
   "email": {
     "dashboardShare": {
@@ -7419,7 +7552,8 @@
     "title": "Automazioni",
     "scheduledTab": "Pianificate",
     "triggersTab": "Trigger",
-    "scheduledDescription": "Attività ricorrenti eseguite in base a una pianificazione."
+    "scheduledDescription": "Attività ricorrenti eseguite in base a una pianificazione.",
+    "broadcastsTab": "Comunicazioni"
   },
   "sharedTasks": {
     "enrolledCount": "{n} l'hanno attivata",
@@ -9318,5 +9452,127 @@
     "droppedFolders": "Rimosse {n} cartelle che non puoi vedere",
     "droppedProject": "Tolto dal progetto {name}, che non puoi vedere",
     "droppedModel": "Il suo modello non è disponibile per te, quindi ora usa il tuo predefinito"
+  },
+  "broadcasts": {
+    "channels": {
+      "in_app": "Nell'app",
+      "email": "Email",
+      "slack": "Slack"
+    },
+    "checks": {
+      "numbers": "Un numero non è nei dati di questa persona",
+      "leakage": "Menziona i dati di un'altra persona",
+      "file": "Allegato non riuscito",
+      "reachable": "Impossibile raggiungere questa persona"
+    },
+    "status": {
+      "draft": "Bozza",
+      "active": "Attiva",
+      "paused": "In pausa"
+    },
+    "runStatus": {
+      "sampled": "Esempi pronti",
+      "waiting_approval": "In attesa di approvazione",
+      "approved": "Approvata",
+      "writing": "Scrittura",
+      "sending": "Invio",
+      "sent": "Inviata",
+      "partially_sent": "Inviata in parte",
+      "expired": "Scaduta",
+      "failed": "Non riuscita",
+      "cancelled": "Annullata"
+    },
+    "roles": {
+      "owner": "Proprietario",
+      "manage": "Gestore",
+      "edit": "Può modificare",
+      "view": "Può visualizzare"
+    },
+    "preview": {
+      "app": "App",
+      "to": "A",
+      "rows": "nessuna riga | {n} riga | {n} righe"
+    },
+    "panel": {
+      "tab": "Comunicazione",
+      "empty": "Nessuna comunicazione in questo report. Chiedi all'agente di inviare a tutti i propri numeri.",
+      "owner": "di {name}",
+      "inputs": "Input",
+      "recipients": "Destinatari",
+      "audience": "Pubblico",
+      "shared": "Uguale per tutti",
+      "detailFile": "File per persona",
+      "detailInline": "Tabella per persona",
+      "channels": "Canali",
+      "runAsRecipient": "I dati vengono interrogati come ciascun destinatario (sicurezza a livello di riga)",
+      "data": "Dati",
+      "message": "Messaggio",
+      "subject": "Oggetto",
+      "aiPrompt": "Istruzioni per l'IA",
+      "template": "Modello",
+      "templateHint": "Usa {'{{'}column{'}}'} per un valore e {'{{'}ai{'}}'} per la parte scritta dall'IA.",
+      "remake": "Crea nuovi esempi",
+      "saveRemake": "Salva e crea nuovi esempi",
+      "run": "Ultima esecuzione",
+      "stale": "I dati hanno più di 6 ore",
+      "toSend": "Nessuno a cui inviare | {n} da inviare | {n} da inviare",
+      "sendsAt": "Invio {at}",
+      "expires": "Scade {at}",
+      "firstApproval": "Approvata una volta. Serve un secondo approvatore.",
+      "edit": "Modifica",
+      "regenerate": "Riscrivi",
+      "test": "Inviami un test",
+      "testSent": "Test inviato a te.",
+      "saveEdit": "Salva",
+      "later": "Invia più tardi",
+      "approveLater": "Approva per dopo",
+      "discard": "Scarta",
+      "cancelScheduled": "Annulla invio programmato",
+      "newRun": "Crea nuovi esempi",
+      "needsSecond": "Approvata. L'invio a così tante persone richiede un secondo approvatore; è stato avvisato.",
+      "schedule": "Pianificazione",
+      "noSchedule": "Non pianificata",
+      "weeklyMonday": "Lunedì 08:00",
+      "monthly": "1° del mese 08:00",
+      "daily": "Ogni giorno 08:00",
+      "custom": "Personalizzata (cron)",
+      "modeSaved": "Riesegui le query salvate",
+      "modeAgent": "Chiedi all'agente di rifare l'analisi",
+      "saveSchedule": "Salva",
+      "scheduleHint": "Ogni esecuzione pianificata scrive le bozze e attende che qualcuno le approvi. Gli orari sono in UTC.",
+      "scheduleSaved": "Pianificazione salvata.",
+      "collaborators": "Collaboratori",
+      "makeOwner": "Rendi proprietario",
+      "addPerson": "Aggiungi una persona…",
+      "add": "Aggiungi",
+      "confirmTransfer": "Rendere {name} proprietario? Resti come editor e la comunicazione va approvata di nuovo.",
+      "confirmDelete": "Eliminare questa comunicazione? I messaggi inviati restano ai destinatari.",
+      "pause": "Metti in pausa",
+      "resume": "Riprendi",
+      "delete": "Elimina"
+    },
+    "chip": {
+      "from": "da {name}",
+      "remove": "Rimuovi la comunicazione",
+      "view": "Visualizza il messaggio",
+      "viewWithFiles": "Visualizza il messaggio | Visualizza il messaggio e il suo file | Visualizza il messaggio e i suoi {n} file",
+      "askedBefore": "Hai già fatto una domanda su questo messaggio.",
+      "openConversation": "Apri quella conversazione"
+    },
+    "open": {
+      "notFound": "Questo messaggio non è disponibile per te.",
+      "testNotice": "Invio di prova. Questo è ciò che riceverebbe {name}.",
+      "openBroadcast": "Apri la comunicazione"
+    },
+    "list": {
+      "disabled": "Le comunicazioni sono disattivate per questa organizzazione.",
+      "empty": "Ancora nessuna comunicazione. In un report, chiedi all'agente di inviare a tutti i propri numeri.",
+      "needsApproval": "Da approvare"
+    },
+    "attachment": {
+      "label": "Invio massivo",
+      "files": "nessun file | 1 file | {n} file",
+      "open": "Apri il messaggio"
+    }
   }
 }
