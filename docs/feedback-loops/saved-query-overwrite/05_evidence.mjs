@@ -16,13 +16,12 @@ console.log('saveBtns', await btn.count());
 await btn.scrollIntoViewIfNeeded(); await btn.click();
 await page.getByTestId('entity-save-submit').waitFor({ timeout: 30000 });
 await page.waitForTimeout(2500);
-if (mode === 'update') {
-  if (!(await page.getByTestId('entity-update-panel').count())) await page.getByTestId('entity-save-mode-update').click();
-  await page.waitForTimeout(1200);
-  if (!(await page.getByTestId('entity-update-warning').count())) {
-    await page.getByTestId('entity-update-target').click(); await page.waitForTimeout(800);
-    await page.locator('[data-testid^="entity-update-option-"]').first().click(); await page.waitForTimeout(1500);
-  }
+if (mode !== 'new') {
+  await page.getByTestId('entity-update-target').click(); await page.waitForTimeout(900);
+  if (mode === 'picker') { await page.screenshot({ path: `${DIR}/shots/ev_${name}.png` }); await browser.close(); process.exit(0); }
+  await page.locator('[data-testid^="entity-update-option-"]:not([data-testid$="-new"])').first().click(); await page.waitForTimeout(1800);
+  if (mode === 'details') { await page.getByTestId('entity-update-edit-details').click(); await page.waitForTimeout(800); }
+  if (mode === 'submit') { await page.getByTestId('entity-save-submit').click(); await page.waitForTimeout(2500); }
 }
 await page.screenshot({ path: `${DIR}/shots/ev_${name}.png` });
 console.log('dir', await page.evaluate(() => document.documentElement.dir), 'dark', await page.evaluate(() => document.documentElement.classList.contains('dark')));
