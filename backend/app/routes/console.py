@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.dependencies import get_async_db, get_current_organization, release_request_db
 from app.services.console_service import ConsoleService
@@ -8,7 +8,7 @@ from app.core.auth import current_user
 from app.core.console_access import ConsoleScope, console_identity, console_scope
 from app.ee.license import require_enterprise
 from app.schemas.console_schema import SimpleMetrics, MetricsQueryParams, MetricsComparison, TimeSeriesMetrics, TableUsageData, TableUsageMetrics, TableJoinsHeatmap, TableJoinData, ToolUsageMetrics, LLMUsageMetrics, CostMetrics
-from typing import Optional, List, Dict
+from typing import Literal, Optional, List, Dict
 from datetime import datetime, timedelta
 from app.models.step import Step
 from app.models.widget import Widget
@@ -155,6 +155,12 @@ async def get_llm_usage(
 @require_enterprise(feature="cost_dashboard")
 async def get_cost_metrics(
     group_by: str = "model",
+    granularity: Literal["day", "month"] = Query(
+        "day", description="Bucket size of `timeseries` and of each item's `series` (UTC): day → YYYY-MM-DD, month → YYYY-MM."
+    ),
+    item_series: bool = Query(
+        False, description="Also return a dense per-period `series` on every breakdown item (e.g. monthly cost per model)."
+    ),
     params: MetricsQueryParams = Depends(),
     organization: Organization = Depends(get_current_organization),
     current_user: User = Depends(current_user),
@@ -162,8 +168,12 @@ async def get_cost_metrics(
     scope: ConsoleScope = Depends(console_scope)
 ):
     """Get LLM cost/token spend broken down by a dimension (model, provider,
-    user, data_source, group, scope) with a daily timeseries."""
-    _result = await console_service.get_cost_metrics(db, organization, scope.scoped_params(params), group_by=group_by)
+    user, data_source, group, scope) with a daily or monthly timeseries, and
+    optionally a per-item series on the same periods."""
+    _result = await console_service.get_cost_metrics(
+        db, organization, scope.scoped_params(params),
+        group_by=group_by, granularity=granularity, item_series=item_series,
+    )
     await release_request_db(db)
     return _result
 

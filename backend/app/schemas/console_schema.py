@@ -154,6 +154,13 @@ class LLMUsageMetrics(BaseModel):
     date_range: DateRange
 
 # Cost console — LLM spend broken down by a chosen dimension over time
+class CostTimeSeriesPoint(BaseModel):
+    # Period key: "YYYY-MM-DD" for granularity=day, "YYYY-MM" for month (UTC).
+    date: str
+    cost_usd: float
+    tokens: int
+    calls: int = 0
+
 class CostBreakdownItem(BaseModel):
     key: str                 # stable id for the group (model/user/ds/group id, or provider/scope value)
     label: str               # human-readable display name
@@ -168,14 +175,13 @@ class CostBreakdownItem(BaseModel):
     input_cost_usd: float
     output_cost_usd: float
     total_cost_usd: float
-
-class CostTimeSeriesPoint(BaseModel):
-    date: str
-    cost_usd: float
-    tokens: int
+    # Dense per-period spend for this row, on the same periods as
+    # CostMetrics.timeseries. Only set when the request asks for item_series.
+    series: Optional[List[CostTimeSeriesPoint]] = None
 
 class CostMetrics(BaseModel):
     group_by: str            # one of: model | provider | user | data_source | group | scope
+    granularity: str = "day"  # day | month — the bucket size of every series
     items: List[CostBreakdownItem]
     timeseries: List[CostTimeSeriesPoint]
     total_calls: int
