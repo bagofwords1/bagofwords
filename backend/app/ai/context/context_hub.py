@@ -1308,7 +1308,7 @@ class ContextHub:
         for b in rows:
             run = (await self.db.execute(select(BroadcastRun).where(BroadcastRun.broadcast_id == b.id)
                                          .order_by(BroadcastRun.created_at.desc()).limit(1))).scalars().first()
-            last = f"{run.status}: {run.sent}/{run.to_send} sent, {run.flagged} flagged" if run else None
+            last = f"{run.status}: {run.sent}/{run.to_send} sent, {run.failed} failed" if run else None
             items.append(BroadcastItem(id=b.id, title=b.title, status=b.status,
                                        recipients_step_id=b.recipients_step_id, last_run=last))
         if received is None and not items:

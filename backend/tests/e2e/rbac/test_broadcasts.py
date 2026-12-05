@@ -489,6 +489,35 @@ def test_a_recipient_can_open_a_conversation_about_their_message(cast, test_clie
     assert other.status_code != 200 or other.json().get("broadcast_message") is None
 
 
+async def _agent_broadcasts(report_id: str, org_id: str):
+    """The <broadcasts> section the agent's context gets for this conversation."""
+    from app.ai.context.context_hub import ContextHub
+    from app.models.organization import Organization
+    from app.models.report import Report
+
+    async with async_session_maker() as db:
+        hub = ContextHub(db=db, organization=await db.get(Organization, org_id),
+                         report=await db.get(Report, report_id), data_sources=[], user=None)
+        await hub.refresh_warm()
+        return hub.get_view().warm.broadcasts
+
+
+@pytest.mark.e2e
+def test_the_agent_sees_the_conversations_broadcast_and_its_last_run(cast, test_client, launched):
+    c = cast()
+    created = _personal(test_client, c)
+    seen = asyncio.run(_agent_broadcasts(c["report"]["id"], c["org"]))
+    assert seen is not None, "the broadcasts section is missing once the broadcast has a run"
+    item = next(i for i in seen.items if i.id == created["broadcast"]["id"])
+    assert item.last_run and "0/2 sent" in item.last_run
+
+    test_client.post(f"/api/broadcasts/runs/{created['run']['id']}/approve", json={}, headers=_h(c["admin"]["token"], c["org"]))
+    launched()
+    item = next(i for i in asyncio.run(_agent_broadcasts(c["report"]["id"], c["org"])).items
+                if i.id == created["broadcast"]["id"])
+    assert "2/2 sent" in item.last_run and item.id in seen.render()
+
+
 # ── row-level security: data queried as each recipient ───────────────────
 
 RLS_CODE = """
