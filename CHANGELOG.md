@@ -23,6 +23,7 @@
 - Renamed "Refresh shared schema" to "Reindex" (#2029)
 - Fixed removing a folder in the agent picker leaving the agents inside it selected (#2018)
 - Fixed long tool results filling the eval run timeline; they collapse to one line and open on click (#2017)
+- Fixed a scheduled task's prompt showing raw markdown in its details view; it now renders as formatted text (#2035)
 
 ## Version 0.0.645 (December 3, 2026)
 - Added restoring deleted saved queries; deleting a query or its agent no longer removes it for good (#2010) — API only: `GET /entities/deleted`, `POST /entities/{id}/restore`
