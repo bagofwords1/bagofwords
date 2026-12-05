@@ -2753,13 +2753,11 @@
       "modeSame": "Uguale per tutti",
       "openPanel": "Apri",
       "recipients": "destinatari | destinatario | destinatari",
-      "flagged": "{n} segnalate | {n} segnalata | {n} segnalate",
       "notSent": "{n} non inviati | {n} non inviato | {n} non inviati",
       "samples": "Esempi",
       "progress": "{sent} di {total} inviati",
       "failedCount": "{n} non riusciti | {n} non riuscito | {n} non riusciti",
       "feedbackPlaceholder": "Cosa va cambiato? (tono, numeri, destinatari…)",
-      "includeFlagged": "Invia anche le {n} bozze segnalate | Invia anche la bozza segnalata | Invia anche le {n} bozze segnalate",
       "noSendPermission": "Puoi preparare comunicazioni ma non inviarle. Chi ha il permesso di invio può approvarla.",
       "requestChanges": "Richiedi modifiche",
       "approve": "Approva e invia | Approva e invia a {n} | Approva e invia a {n}",
@@ -9462,8 +9460,6 @@
       "slack": "Slack"
     },
     "checks": {
-      "numbers": "Un numero non è nei dati di questa persona",
-      "leakage": "Menziona i dati di un'altra persona",
       "file": "Allegato non riuscito",
       "reachable": "Impossibile raggiungere questa persona",
       "content": "Il messaggio è vuoto"
@@ -9604,7 +9600,6 @@
       "filters": {
         "all": "Tutti",
         "ready": "Pronti",
-        "flagged": "Segnalati",
         "failed": "Non riusciti",
         "pending": "Non scritti",
         "edited": "Modificati",
@@ -9630,6 +9625,20 @@
       "leaveOutHint": "Togli questa persona da questo invio",
       "putBack": "Reinserisci",
       "leftOutNote": "{reason}. Questa persona non riceverà questo messaggio."
+    },
+    "blocked": {
+      "title": "Nessuno a cui inviare.",
+      "no_rows": "I dati non hanno righe.",
+      "empty_audience": "Il pubblico è vuoto.",
+      "unreachable": "Nessuno è raggiungibile."
+    },
+    "warnings": {
+      "title": "Diverso dall’ultimo invio",
+      "recipients_changed": "Destinatari passati da {before} a {now}",
+      "columns_changed": "Colonne mancanti dall’ultimo invio: {columns}",
+      "not_sent_jump": "Persone non raggiunte passate dal {before}% al {now}%",
+      "shared_empty": "I dati condivisi “{title}” sono vuoti",
+      "detail_unmatched": "I dettagli “{title}” non corrispondono a nessuno"
     }
   }
 }

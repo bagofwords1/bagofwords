@@ -3235,13 +3235,11 @@
       "modeSame": "Same for everyone",
       "openPanel": "Open",
       "recipients": "recipients | recipient | recipients",
-      "flagged": "{n} flagged | {n} flagged | {n} flagged",
       "notSent": "{n} not sent | {n} not sent | {n} not sent",
       "samples": "Samples",
       "progress": "{sent} of {total} sent",
       "failedCount": "{n} failed | {n} failed | {n} failed",
       "feedbackPlaceholder": "What should change? (tone, numbers, who gets it…)",
-      "includeFlagged": "Also send the {n} flagged drafts | Also send the flagged draft | Also send the {n} flagged drafts",
       "noSendPermission": "You can prepare broadcasts but not send them. Someone with send rights can approve it.",
       "requestChanges": "Request changes",
       "approve": "Approve & send | Approve & send to {n} | Approve & send to {n}",
@@ -11306,8 +11304,6 @@
       "slack": "Slack"
     },
     "checks": {
-      "numbers": "A number isn't in this person's data",
-      "leakage": "Mentions someone else's data",
       "file": "Attachment failed",
       "reachable": "Can't reach this person",
       "content": "The message is empty"
@@ -11448,7 +11444,6 @@
       "filters": {
         "all": "All",
         "ready": "Ready",
-        "flagged": "Flagged",
         "failed": "Failed",
         "pending": "Not written",
         "edited": "Edited",
@@ -11474,6 +11469,20 @@
       "leaveOutHint": "Take this person out of this send",
       "putBack": "Put back",
       "leftOutNote": "{reason}. This person won't get this message."
+    },
+    "blocked": {
+      "title": "No one to send to.",
+      "no_rows": "The data has no rows.",
+      "empty_audience": "The audience is empty.",
+      "unreachable": "No one in it can be reached."
+    },
+    "warnings": {
+      "title": "Different from the last send",
+      "recipients_changed": "Recipients changed from {before} to {now}",
+      "columns_changed": "Columns missing since the last send: {columns}",
+      "not_sent_jump": "People not reached went from {before}% to {now}%",
+      "shared_empty": "The shared data “{title}” is empty",
+      "detail_unmatched": "The details “{title}” matched no one"
     }
   }
 }

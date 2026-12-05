@@ -80,7 +80,7 @@ async def run_summary(db, run, b=None) -> Dict[str, Any]:
     return {
         "review": review,
         "run_id": run.id, "status": run.status, "total": run.total, "to_send": run.to_send,
-        "skipped": run.skipped, "unreachable": run.unreachable, "flagged": run.flagged,
+        "skipped": run.skipped, "unreachable": run.unreachable, "failed": run.failed,
         "samples": [sample_view(d) for d in rows if d.is_sample],
         "not_sent": [{"recipient": d.display_name or d.recipient_key, "status": d.status, "reason": d.skip_reason}
                      for d in rows if d.status in DELIVERY_HELD][:50],
@@ -222,7 +222,7 @@ class CreateBroadcastTool(Tool):
         feedback = (decision.get("feedback") or "").strip() or None
         out = CreateBroadcastOutput(success=False, status="draft", broadcast_id=b.id, run_id=run.id,
                                     to_send=run.to_send, skipped=run.skipped, unreachable=run.unreachable,
-                                    flagged=run.flagged,
+                                    failed=run.failed,
                                     samples=[BroadcastSampleOut(delivery_id=s["delivery_id"], recipient=s["recipient"],
                                                                 subject=s["subject"], body=s["body"], status=s["status"],
                                                                 checks=s["checks"]) for s in summary["samples"]])
@@ -252,7 +252,7 @@ class CreateBroadcastTool(Tool):
             if other is not None and other.broadcast_id == b.id:
                 target = other
         try:
-            target = await svc.approve(db, target, user, include_flagged=bool(decision.get("include_flagged")))
+            target = await svc.approve(db, target, user)
         except AppError as e:
             out.status = "permission_denied" if getattr(e, "status_code", 0) == 403 else "failed"
             yield _end(out, f"Approval failed: {getattr(e, 'message', e)}")
@@ -267,6 +267,5 @@ class CreateBroadcastTool(Tool):
             yield _end(out, "Approved; it will send at the scheduled time / inside the send window.")
             return
         out.success, out.status = True, "sending"
-        held = f" {target.flagged} flagged drafts are held back." if target.flagged and not decision.get("include_flagged") else ""
-        yield _end(out, f"Approved. Sending {target.to_send} messages in the background on {', '.join(b.channels)}.{held} "
+        yield _end(out, f"Approved. Sending {target.to_send} messages in the background on {', '.join(b.channels)}. "
                         "Progress shows on the card and in the Broadcast panel.")

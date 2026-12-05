@@ -72,5 +72,5 @@ class CreateBroadcastOutput(BaseModel):
     to_send: int = 0
     skipped: int = 0
     unreachable: int = 0
-    flagged: int = 0
+    failed: int = 0
     samples: List[BroadcastSampleOut] = Field(default_factory=list)

@@ -20,7 +20,7 @@ from app.core.auth import current_user
 from app.dependencies import get_async_db, get_current_organization
 from app.errors import AppError, ErrorCode
 from app.models.broadcast import (
-    DELIVERY_DRAFTED, DELIVERY_FAILED, DELIVERY_FLAGGED, DELIVERY_PENDING, DELIVERY_SENT,
+    DELIVERY_DRAFTED, DELIVERY_FAILED, DELIVERY_PENDING, DELIVERY_SENT,
     DELIVERY_HELD, DELIVERY_LEFT_OUT, DELIVERY_SKIPPED, DELIVERY_UNREACHABLE, RUN_OPEN_STATUSES, Broadcast, BroadcastDelivery, BroadcastRun,
 )
 from app.models.organization import Organization
@@ -61,7 +61,6 @@ class BroadcastCreate(BaseModel):
     channels: Optional[List[str]] = None
     llm_model_id: Optional[str] = None
     auto_send: bool = False
-    hold_whole_run_on_flag: bool = False
     sample: bool = True
 
 
@@ -79,7 +78,6 @@ class BroadcastUpdate(BaseModel):
     channels: Optional[List[str]] = None
     llm_model_id: Optional[str] = None
     auto_send: Optional[bool] = None
-    hold_whole_run_on_flag: Optional[bool] = None
 
 
 class SampleInput(BaseModel):
@@ -90,7 +88,6 @@ class SampleInput(BaseModel):
 
 class ApproveInput(BaseModel):
     send_at: Optional[datetime] = None
-    include_flagged: bool = False
     refresh: bool = False
 
 
@@ -131,7 +128,7 @@ def run_out(r: Optional[BroadcastRun]) -> Optional[Dict[str, Any]]:
     return {
         "id": r.id, "broadcast_id": r.broadcast_id, "version": r.version, "trigger": r.trigger,
         "status": r.status, "total": r.total, "to_send": r.to_send, "written": r.written, "sent": r.sent,
-        "failed": r.failed, "skipped": r.skipped, "flagged": r.flagged, "unreachable": r.unreachable,
+        "failed": r.failed, "skipped": r.skipped, "unreachable": r.unreachable, "warnings": r.warnings or [],
         "approvals": approvals, "approved_by_user_id": r.approved_by_user_id, "approved_at": _iso(r.approved_at),
         "send_at": _iso(r.send_at), "expires_at": _iso(r.expires_at), "data_at": _iso(r.data_at),
         "stale": bool(r.data_at and datetime.utcnow() - r.data_at > STALE_DATA),
@@ -174,7 +171,7 @@ async def broadcast_out(db, b: Broadcast, user, *, detail: bool = False) -> Dict
         "match_attribute": b.match_attribute, "run_as_recipient": b.run_as_recipient,
         "audience_group_ids": b.audience_group_ids or [], "audience_user_ids": b.audience_user_ids or [],
         "shared_step_ids": b.shared_step_ids or [], "details": b.details or [], "message": b.message or {},
-        "channels": b.channels or [], "llm_model_id": b.llm_model_id, "auto_send": b.auto_send, "hold_whole_run_on_flag": b.hold_whole_run_on_flag,
+        "channels": b.channels or [], "llm_model_id": b.llm_model_id, "auto_send": b.auto_send,
         "version": b.version, "approved_version": b.approved_version, "consecutive_expired": b.consecutive_expired,
         "schedule": await svc.schedule_of(db, b), "latest_run": run_out(run),
         "created_at": _iso(b.created_at), "updated_at": _iso(b.updated_at),
@@ -289,7 +286,7 @@ async def get_run(
 
 
 _DELIVERY_FILTERS = {
-    "all": None, "ready": [DELIVERY_DRAFTED], "flagged": [DELIVERY_FLAGGED], "failed": [DELIVERY_FAILED],
+    "all": None, "ready": [DELIVERY_DRAFTED], "failed": [DELIVERY_FAILED],
     "pending": [DELIVERY_PENDING], "sent": [DELIVERY_SENT], "not_sent": list(DELIVERY_HELD), "left_out": [DELIVERY_LEFT_OUT],
 }
 
@@ -311,7 +308,7 @@ async def run_deliveries(
     organization: Organization = Depends(get_current_organization),
 ):
     """The run's recipients a page at a time, for the review list. ``filter``
-    is one of all, ready, flagged, failed, pending, sent, not_sent, edited;
+    is one of all, ready, failed, pending, sent, not_sent, left_out, edited;
     ``q`` searches name, email and key."""
     from sqlalchemy import func, or_
     run = await svc.get_run(db, run_id, organization.id)
@@ -411,7 +408,7 @@ async def approve_run(
     send_at = body.send_at
     if send_at is not None and send_at.tzinfo is not None:
         send_at = datetime.utcfromtimestamp(send_at.timestamp())
-    run = await svc.approve(db, run, current_user, send_at=send_at, include_flagged=body.include_flagged,
+    run = await svc.approve(db, run, current_user, send_at=send_at,
                             refresh=body.refresh)
     return {"run": run_out(run)}
 

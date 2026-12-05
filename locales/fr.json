@@ -2753,13 +2753,11 @@
       "modeSame": "Identique pour tous",
       "openPanel": "Ouvrir",
       "recipients": "destinataires | destinataire | destinataires",
-      "flagged": "{n} signalé | {n} signalé | {n} signalés",
       "notSent": "{n} non envoyé | {n} non envoyé | {n} non envoyés",
       "samples": "Exemples",
       "progress": "{sent} sur {total} envoyés",
       "failedCount": "{n} échec | {n} échec | {n} échecs",
       "feedbackPlaceholder": "Que faut-il changer ? (ton, chiffres, destinataires…)",
-      "includeFlagged": "Envoyer aussi les {n} brouillons signalés | Envoyer aussi le brouillon signalé | Envoyer aussi les {n} brouillons signalés",
       "noSendPermission": "Vous pouvez préparer des diffusions mais pas les envoyer. Une personne autorisée à envoyer peut l'approuver.",
       "requestChanges": "Demander des modifications",
       "approve": "Approuver et envoyer | Approuver et envoyer à {n} | Approuver et envoyer à {n}",
@@ -9462,8 +9460,6 @@
       "slack": "Slack"
     },
     "checks": {
-      "numbers": "Un chiffre ne figure pas dans les données de cette personne",
-      "leakage": "Mentionne les données de quelqu'un d'autre",
       "file": "Échec de la pièce jointe",
       "reachable": "Cette personne est injoignable",
       "content": "Le message est vide"
@@ -9604,7 +9600,6 @@
       "filters": {
         "all": "Tous",
         "ready": "Prêts",
-        "flagged": "Signalés",
         "failed": "En échec",
         "pending": "Non rédigés",
         "edited": "Modifiés",
@@ -9630,6 +9625,20 @@
       "leaveOutHint": "Retirer cette personne de cet envoi",
       "putBack": "Réintégrer",
       "leftOutNote": "{reason}. Cette personne ne recevra pas ce message."
+    },
+    "blocked": {
+      "title": "Personne à qui envoyer.",
+      "no_rows": "Les données n’ont aucune ligne.",
+      "empty_audience": "L’audience est vide.",
+      "unreachable": "Personne ne peut être joint."
+    },
+    "warnings": {
+      "title": "Différent du dernier envoi",
+      "recipients_changed": "Destinataires passés de {before} à {now}",
+      "columns_changed": "Colonnes manquantes depuis le dernier envoi : {columns}",
+      "not_sent_jump": "Personnes non jointes passées de {before} % à {now} %",
+      "shared_empty": "Les données partagées « {title} » sont vides",
+      "detail_unmatched": "Les détails « {title} » ne correspondent à personne"
     }
   }
 }

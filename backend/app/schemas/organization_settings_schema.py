@@ -500,10 +500,10 @@ class OrganizationSettingsConfig(BaseModel):
     # Broadcasts: one message sent to many people, each optionally with their
     # own data. On by default (sending still needs the broadcast permissions);
     # the guardrails below apply to every broadcast.
-    # Always on (not settings): the number check, the leakage check, approval
-    # of the first send, and an unsubscribe link on external email.
+    # Always on (not settings): approval of the first send, no send without
+    # recipients, and an unsubscribe link on external email.
     # See app/services/broadcast_service.py and docs/design/broadcasts-plan.md.
-    enable_broadcasts: FeatureConfig = FeatureConfig(value=True, name="Broadcasts", description="Let people with the broadcast permissions send one message to many people, each with their own numbers, from a conversation. Every first send is reviewed, every number is checked against the recipient's own data.", is_lab=False, editable=True)
+    enable_broadcasts: FeatureConfig = FeatureConfig(value=True, name="Broadcasts", description="Let people with the broadcast permissions send one message to many people, each with their own numbers, from a conversation. Every first send is reviewed.", is_lab=False, editable=True)
     broadcast_max_recipients: FeatureConfig = FeatureConfig(value=200, name="Recipients per broadcast", description="Maximum recipients in a single broadcast run.", is_lab=False, editable=True)
     broadcast_max_per_day: FeatureConfig = FeatureConfig(value=2000, name="Broadcast messages per day", description="Maximum broadcast messages the organization sends in 24 hours, across all broadcasts.", is_lab=False, editable=True)
     broadcast_second_approver_above: FeatureConfig = FeatureConfig(value=100, name="Second approver above", description="A run to more recipients than this needs a second person with the send permission to approve it. 0 turns it off.", is_lab=False, editable=True)
@@ -511,7 +511,7 @@ class OrganizationSettingsConfig(BaseModel):
     broadcast_allow_slack: FeatureConfig = FeatureConfig(value=True, name="Broadcast by Slack", description="Broadcasts may be delivered as Slack direct messages to verified Slack users.", is_lab=False, editable=True)
     broadcast_allow_external: FeatureConfig = FeatureConfig(value=False, name="External recipients", description="Rows whose email matches no member may be emailed when their domain is allowed below.", is_lab=False, editable=True)
     broadcast_external_domains: FeatureConfig = FeatureConfig(value="", name="Allowed external domains", description="Comma separated email domains external recipients may be on (e.g. partner.com).", is_lab=False, editable=True)
-    broadcast_allow_auto_send: FeatureConfig = FeatureConfig(value=False, name="Scheduled broadcasts send without review", description="An approved broadcast may send its scheduled runs without a person reviewing each run, when nothing is flagged and the broadcast has not changed.", is_lab=False, editable=True)
+    broadcast_allow_auto_send: FeatureConfig = FeatureConfig(value=False, name="Scheduled broadcasts send without review", description="An approved broadcast may send its scheduled runs without a person reviewing each run, when the broadcast has not changed and the run looks like the last one sent (similar number of recipients, same columns, every message written). Otherwise the run waits for review.", is_lab=False, editable=True)
     broadcast_allow_ai: FeatureConfig = FeatureConfig(value=True, name="AI-written broadcast messages", description="Let the model write each recipient's message from their data. When off, broadcasts use templates only.", is_lab=False, editable=True)
     broadcast_model: FeatureConfig = FeatureConfig(value="", name="Broadcast model", description="Model id that writes broadcast messages (e.g. claude-haiku-5-5). Empty uses the organization's small default model.", is_lab=False, editable=True)
     broadcast_monthly_budget_usd: FeatureConfig = FeatureConfig(value=0, name="Broadcast monthly budget (USD)", description="Stop writing broadcast messages once this month's broadcast model spend reaches this amount. 0 means no limit.", is_lab=False, editable=True)

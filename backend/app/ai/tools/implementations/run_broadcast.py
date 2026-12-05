@@ -79,8 +79,10 @@ class RunBroadcastTool(Tool):
                 "summary": f"Could not run the broadcast: {e.message}", "artifacts": []}})
             return
         out.success, out.status, out.run_id = True, "waiting_approval", run.id
-        out.to_send, out.skipped, out.unreachable, out.flagged = run.to_send, run.skipped, run.unreachable, run.flagged
-        summary = (f"{run.written} drafts written for “{b.title}” ({run.flagged} flagged, {run.skipped} skipped, "
-                   f"{run.unreachable} unreachable). It waits for approval; approvers were notified. Nothing was sent.")
+        out.to_send, out.skipped, out.unreachable, out.failed = run.to_send, run.skipped, run.unreachable, run.failed
+        changed = "; ".join(w["text"] for w in (run.warnings or []))
+        summary = (f"{run.written} messages written for “{b.title}” ({run.failed} could not be written, {run.skipped} skipped, "
+                   f"{run.unreachable} unreachable). It waits for approval; approvers were notified. Nothing was sent."
+                   + (f" Different from the last send: {changed}." if changed else ""))
         out.message = summary
         yield ToolEndEvent(type="tool.end", payload={"output": out.model_dump(), "observation": {"summary": summary, "artifacts": []}})

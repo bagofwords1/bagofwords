@@ -32,7 +32,7 @@ RUN_APPROVED = "approved"                  # approved for a later send time
 RUN_WRITING = "writing"
 RUN_SENDING = "sending"
 RUN_SENT = "sent"
-RUN_PARTIALLY_SENT = "partially_sent"      # clean drafts sent, flagged held back
+RUN_PARTIALLY_SENT = "partially_sent"      # some messages sent, some failed
 RUN_EXPIRED = "expired"
 RUN_FAILED = "failed"
 RUN_CANCELLED = "cancelled"
@@ -43,7 +43,6 @@ DELIVERY_PENDING = "pending"          # will be written after approval
 DELIVERY_SKIPPED = "skipped"          # send = false in the recipients table
 DELIVERY_UNREACHABLE = "unreachable"  # no matching user and no allowed address
 DELIVERY_DRAFTED = "drafted"          # text written, checks passed
-DELIVERY_FLAGGED = "flagged"          # text written, a check failed
 DELIVERY_SENT = "sent"
 DELIVERY_FAILED = "failed"
 DELIVERY_LEFT_OUT = "left_out"        # a reviewer took this person out of the send
@@ -84,7 +83,6 @@ class Broadcast(BaseSchema):
     channels = Column(JSON, nullable=False, default=lambda: [CHANNEL_IN_APP])
     llm_model_id = Column(String(36), nullable=True)
     auto_send = Column(Boolean, nullable=False, default=False)
-    hold_whole_run_on_flag = Column(Boolean, nullable=False, default=False)
 
     # Every change to what is sent bumps version and clears approved_version.
     version = Column(Integer, nullable=False, default=1)
@@ -115,7 +113,6 @@ class BroadcastRun(BaseSchema):
     sent = Column(Integer, nullable=False, default=0)
     failed = Column(Integer, nullable=False, default=0)
     skipped = Column(Integer, nullable=False, default=0)
-    flagged = Column(Integer, nullable=False, default=0)
     unreachable = Column(Integer, nullable=False, default=0)
 
     approved_by_user_id = Column(String(36), nullable=True)
@@ -127,6 +124,8 @@ class BroadcastRun(BaseSchema):
     started_at = Column(DateTime, nullable=True)
     finished_at = Column(DateTime, nullable=True)
     error = Column(Text, nullable=True)
+    columns = Column(JSON, nullable=True)   # recipient data columns, to compare runs
+    warnings = Column(JSON, nullable=True)  # [{code, text}]: what looks different from the last send
 
     broadcast = relationship("Broadcast", back_populates="runs", lazy="selectin")
 

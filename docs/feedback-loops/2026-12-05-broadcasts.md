@@ -130,6 +130,41 @@ refused on a sent run). 78 broadcast tests pass.
 Screenshots: `review_one_person.png`, `review_person_menu.png`,
 `review_left_out.png`, `review_narrow.png`, `review_template_all_written.png`.
 
+## Flags removed; no one to send to; guarded auto-send
+
+Flags (numbers and leakage checks) were removed. The numbers check was noisy on
+template and AI messages alike. Detail rows are matched to a person by exact
+key, so one person's rows cannot reach another's message, and the leakage check
+guarded against something that cannot happen. Real failures still block
+approval: an empty message, a failed attachment, or no channel.
+
+A run with no one to send to (empty table, empty audience, nobody reachable)
+cannot be approved; the footer says why and approve is disabled. A scheduled run
+that finds no one fails and notifies the owner. A broadcast without data still
+sends.
+
+Auto-send needs the run to look like the last sent run: recipients within 10%,
+no missing columns, people not reached up by no more than 10 points, no empty
+shared data, every detail table matched someone, and every message written.
+Otherwise the run waits for review and the notice says why. Manual runs show the
+same differences as warnings above the messages.
+
+Tests:
+- unit: message checks, run warnings for each code, empty shared data and
+  unmatched detail tables;
+- e2e: an emptied message fails and blocks approval;
+  `test_a_run_with_no_one_to_send_to_cannot_be_approved`;
+  `test_a_scheduled_run_auto_sends_only_when_it_looks_like_the_last_send`
+  (same data sends, a dropped column waits with a notice, empty data fails).
+
+Browser: no flag text anywhere in the panel or the chat card; warnings in
+English and Hebrew; the blocked footer. The warnings screenshot used a stand-in
+previous sent run inserted into the sandbox database (1,000 recipients, with a
+`manager` column).
+
+Screenshots: `review_no_flags.png`, `run_warnings.png`, `no_recipients.png`,
+`run_warnings_he.png`.
+
 ## Re-running
 
 Boot as in the sandbox-feedback-loop skill, with `BOW_ENCRYPTION_KEY` pinned

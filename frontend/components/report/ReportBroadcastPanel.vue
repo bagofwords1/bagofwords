@@ -198,7 +198,6 @@
           <div v-if="run" class="px-4 py-2.5 text-xs border-t border-gray-100 dark:border-gray-800 space-y-1.5" data-testid="broadcast-run">
             <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span class="px-1.5 py-0.5 rounded-full" :class="runBadge" data-testid="broadcast-run-status">{{ $t(`broadcasts.runStatus.${run.status}`) }}</span>
-              <span v-if="flaggedNow" class="text-amber-600">{{ $t('tools.createBroadcast.flagged', { n: fmtNum(flaggedNow) }, flaggedNow) }}</span>
               <span v-if="run.send_at && run.status === 'approved'" class="text-gray-600 dark:text-gray-300">{{ $t('broadcasts.panel.sendsAt', { at: fmtDate(run.send_at) }) }}</span>
               <span v-if="run.expires_at && run.is_open && run.status !== 'approved'" class="text-ink-muted">{{ $t('broadcasts.panel.expires', { at: fmtDate(run.expires_at) }) }}</span>
               <span class="flex-1"></span>
@@ -215,6 +214,11 @@
             </div>
             <div v-if="(run.approvals || []).length && run.status === 'waiting_approval'" class="text-ink-muted">{{ $t('broadcasts.panel.firstApproval') }}</div>
             <div v-if="run.error" class="text-red-500" dir="auto">{{ run.error }}</div>
+            <!-- What looks different from the last send (a scheduled run waits on these). -->
+            <div v-if="warnings.length && run.is_open" class="rounded-lg bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 px-3 py-2 space-y-0.5" data-testid="broadcast-warnings">
+              <div class="font-medium">{{ $t('broadcasts.warnings.title') }}</div>
+              <div v-for="w in warnings" :key="w.code + (w.params?.title || '')" dir="auto">{{ warningText(w) }}</div>
+            </div>
           </div>
           <div v-else-if="canEdit" class="px-4 py-3 border-t border-gray-100 dark:border-gray-800 flex justify-end">
             <button class="text-xs px-2.5 py-1 rounded-md border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50 inline-flex items-center gap-1" :disabled="busy" data-testid="broadcast-new-run" @click="remake">
@@ -223,7 +227,7 @@
           </div>
 
           <!-- Every recipient's message -->
-          <div v-if="run" class="border-t border-gray-100 dark:border-gray-800 pt-3">
+          <div v-if="run && run.total && !blockedReason" class="border-t border-gray-100 dark:border-gray-800 pt-3">
             <div class="px-4 pb-2 text-2xs font-medium uppercase tracking-wide text-ink-muted">{{ $t('broadcasts.review.messages') }}</div>
             <BroadcastRecipientList
               ref="listRef"
@@ -242,20 +246,20 @@
         <!-- Approval, always in reach -->
         <div v-if="run && ['sampled', 'waiting_approval'].includes(run.status)" class="border-t border-gray-100 dark:border-gray-800 px-4 py-2.5 text-xs space-y-1.5 bg-white dark:bg-gray-900" data-testid="broadcast-approve-box">
           <template v-if="bc.can_approve">
-            <div v-if="blockedCount" class="text-red-600 dark:text-red-400" data-testid="broadcast-approve-blocked">
+            <div v-if="blockedReason" class="text-red-600 dark:text-red-400" data-testid="broadcast-no-recipients">
+              {{ blockedReason }}
+            </div>
+            <div v-else-if="blockedCount" class="text-red-600 dark:text-red-400" data-testid="broadcast-approve-blocked">
               {{ $t('broadcasts.failed.blocked', { n: blockedCount }, blockedCount) }}
             </div>
             <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <label v-if="flaggedNow" class="inline-flex items-center gap-1.5 text-ink-muted">
-                <input v-model="includeFlagged" type="checkbox" class="rounded" />{{ $t('tools.createBroadcast.includeFlagged', { n: fmtNum(flaggedNow) }, flaggedNow) }}
-              </label>
-              <label class="inline-flex items-center gap-1.5 text-ink-muted">
+              <label v-if="!blockedReason" class="inline-flex items-center gap-1.5 text-ink-muted">
                 <input v-model="later" type="checkbox" class="rounded" data-testid="broadcast-later" />{{ $t('broadcasts.panel.later') }}
                 <input v-if="later" v-model="sendAt" type="datetime-local" class="ms-1 rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-1 py-0.5" data-testid="broadcast-send-at" />
               </label>
               <span class="flex-1"></span>
               <button v-if="canEdit" class="px-2.5 py-1 text-ink-muted hover:text-ink-2 disabled:opacity-50" :disabled="busy" data-testid="broadcast-cancel-run" @click="cancelRun">{{ $t('broadcasts.panel.discard') }}</button>
-              <button class="px-3 py-1.5 font-medium rounded-md bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 inline-flex items-center gap-1" :disabled="busy || (later && !sendAt) || blockedCount > 0" data-testid="broadcast-panel-approve" @click="approve">
+              <button class="px-3 py-1.5 font-medium rounded-md bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 inline-flex items-center gap-1" :disabled="busy || (later && !sendAt) || blockedCount > 0 || !!blockedReason" data-testid="broadcast-panel-approve" @click="approve">
                 <Spinner v-if="busyAction === 'approve'" class="w-3 h-3" />
                 {{ later ? $t('broadcasts.panel.approveLater') : $t('tools.createBroadcast.approve', { n: fmtNum(approveCount) }, approveCount) }}
               </button>
@@ -298,7 +302,7 @@ const busyAction = ref<string | null>(null)
 const busy = computed(() => !!busyAction.value)
 const error = ref('')
 const notice = ref('')
-const includeFlagged = ref(false)
+const review = ref<any>({})
 const later = ref(false)
 const sendAt = ref('')
 const draft = ref({ subject: '', template: '', ai_prompt: '' })
@@ -317,9 +321,21 @@ const isOwnerOrManager = computed(() => ['owner', 'manage'].includes(bc.value?.r
 const hasSlack = computed(() => (bc.value?.channels || []).includes('slack'))
 const inProgress = computed(() => run.value && BROADCAST_RUN_PROGRESS.includes(run.value.status))
 const pct = computed(() => run.value?.to_send ? Math.min(100, Math.round(((run.value.sent || 0) + (run.value.failed || 0)) / run.value.to_send * 100)) : 0)
-// The list's counts follow every preview written since the run loaded.
-const flaggedNow = computed<number>(() => listCounts.value?.flagged ?? run.value?.flagged ?? 0)
-const approveCount = computed(() => Math.max(0, (run.value?.to_send || 0) - (includeFlagged.value ? 0 : flaggedNow.value)))
+const approveCount = computed(() => run.value?.to_send || 0)
+const warnings = computed<any[]>(() => run.value?.warnings || [])
+// Nobody to send to (an empty table, an empty audience, no one reachable).
+const blockedReason = computed(() => {
+  if (!run.value || (run.value.to_send || 0) > 0) return ''
+  const code = review.value?.blocked_code || (run.value.total ? 'unreachable' : 'no_rows')
+  return t('broadcasts.blocked.title') + ' ' + t(`broadcasts.blocked.${code}`)
+})
+function warningText(w: any) {
+  const k = `broadcasts.warnings.${w.code}`
+  const p = { ...(w.params || {}) }
+  for (const key of ['before', 'now']) if (typeof p[key] === 'number' && w.code === 'recipients_changed') p[key] = fmtNum(p[key])
+  const v = t(k, p)
+  return v === k ? (w.text || w.code) : v
+}
 const messageChanged = computed(() => {
   const m = bc.value?.message || {}
   return (draft.value.subject || '') !== (m.subject || '') || (draft.value.template || '') !== (m.template || '') || (draft.value.ai_prompt || '') !== (m.ai_prompt || '')
@@ -393,6 +409,7 @@ function apply(data: any) {
   }
   if ('run' in data) run.value = data.run
   if (data.samples) samples.value = data.samples
+  if ('review' in data) review.value = data.review || {}
   if (data.not_sent) notSent.value = data.not_sent
 }
 
@@ -455,7 +472,7 @@ async function toggleChannel(c: string) {
   await loadOne(bc.value.id)
 }
 async function approve() {
-  const body: any = { include_flagged: includeFlagged.value }
+  const body: any = {}
   if (later.value && sendAt.value) body.send_at = new Date(sendAt.value).toISOString()
   const runId = run.value.id
   const data = await act('approve', () => api.approve(runId, body))

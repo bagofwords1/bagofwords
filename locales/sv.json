@@ -2753,13 +2753,11 @@
       "modeSame": "Samma för alla",
       "openPanel": "Öppna",
       "recipients": "mottagare | mottagare | mottagare",
-      "flagged": "{n} flaggade | {n} flaggad | {n} flaggade",
       "notSent": "{n} ej skickade | {n} ej skickad | {n} ej skickade",
       "samples": "Exempel",
       "progress": "{sent} av {total} skickade",
       "failedCount": "{n} misslyckades | {n} misslyckades | {n} misslyckades",
       "feedbackPlaceholder": "Vad ska ändras? (ton, siffror, vem som får det…)",
-      "includeFlagged": "Skicka även de {n} flaggade utkasten | Skicka även det flaggade utkastet | Skicka även de {n} flaggade utkasten",
       "noSendPermission": "Du kan förbereda utskick men inte skicka dem. Någon med skicka-behörighet kan godkänna det.",
       "requestChanges": "Begär ändringar",
       "approve": "Godkänn & skicka | Godkänn & skicka till {n} | Godkänn & skicka till {n}",
@@ -9462,8 +9460,6 @@
       "slack": "Slack"
     },
     "checks": {
-      "numbers": "En siffra finns inte i den här personens data",
-      "leakage": "Nämner någon annans data",
       "file": "Bilagan misslyckades",
       "reachable": "Går inte att nå den här personen",
       "content": "Meddelandet är tomt"
@@ -9604,7 +9600,6 @@
       "filters": {
         "all": "Alla",
         "ready": "Klara",
-        "flagged": "Flaggade",
         "failed": "Misslyckade",
         "pending": "Inte skrivna",
         "edited": "Redigerade",
@@ -9630,6 +9625,20 @@
       "leaveOutHint": "Ta bort den här personen från det här utskicket",
       "putBack": "Lägg tillbaka",
       "leftOutNote": "{reason}. Den här personen får inte meddelandet."
+    },
+    "blocked": {
+      "title": "Det finns ingen att skicka till.",
+      "no_rows": "Datan har inga rader.",
+      "empty_audience": "Målgruppen är tom.",
+      "unreachable": "Ingen kan nås."
+    },
+    "warnings": {
+      "title": "Annorlunda än förra utskicket",
+      "recipients_changed": "Mottagarna ändrades från {before} till {now}",
+      "columns_changed": "Kolumner som saknas sedan förra utskicket: {columns}",
+      "not_sent_jump": "Andelen som inte nås ökade från {before} % till {now} %",
+      "shared_empty": "Den delade datan ”{title}” är tom",
+      "detail_unmatched": "Detaljerna ”{title}” matchade ingen"
     }
   }
 }
