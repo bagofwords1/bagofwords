@@ -11265,7 +11265,8 @@
         "dependency_cancelled": "Se detuvo un gráfico del que depende"
       }
     },
-    "updatedForYou": "Actualizado para ti · {time}"
+    "updatedForYou": "Actualizado para ti · {time}",
+    "barLabel": "Actualizando gráficos"
   },
   "broadcasts": {
     "channels": {

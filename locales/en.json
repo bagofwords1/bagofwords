@@ -11294,7 +11294,8 @@
         "dependency_cancelled": "A chart it reads was stopped"
       }
     },
-    "updatedForYou": "Updated for you · {time}"
+    "updatedForYou": "Updated for you · {time}",
+    "barLabel": "Charts updating"
   },
   "broadcasts": {
     "channels": {
