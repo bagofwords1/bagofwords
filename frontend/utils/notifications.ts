@@ -63,6 +63,7 @@ export const NOTIFICATION_FILTERS = [
   { value: 'shares', labelKey: 'notifications.filterShares', sources: ['share'] },
   { value: 'runs', labelKey: 'notifications.filterRuns', sources: ['schedule', 'trigger', 'report_tool', 'checkin'] },
   { value: 'connections', labelKey: 'notifications.filterConnections', sources: ['connection'] },
+  { value: 'broadcasts', labelKey: 'notifications.filterBroadcasts', sources: ['broadcast'] },
 ] as const
 export type NotificationFilter = typeof NOTIFICATION_FILTERS[number]['value']
 

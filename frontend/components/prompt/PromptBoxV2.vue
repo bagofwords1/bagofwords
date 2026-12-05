@@ -292,6 +292,24 @@
                 />
             </div>
 
+            <!-- A broadcast this conversation follows up on (/reports/new?broadcast=) -->
+            <div v-if="broadcastDelivery" :class="[props.compact ? 'px-3' : 'px-4', 'pb-2']" data-testid="broadcast-chip">
+                <div class="rounded-lg border border-blue-200 dark:border-blue-900 bg-blue-50/50 dark:bg-blue-950/30 px-2.5 py-1.5 text-xs">
+                    <div class="flex items-center gap-1.5">
+                        <Icon name="heroicons:megaphone" class="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                        <span class="font-medium text-gray-800 dark:text-gray-200 truncate" dir="auto">{{ broadcastDelivery.subject || broadcastDelivery.broadcast?.title }}</span>
+                        <span v-if="broadcastDelivery.sender" class="text-ink-muted truncate">· {{ $t('broadcasts.chip.from', { name: broadcastDelivery.sender.name || broadcastDelivery.sender.email }) }}</span>
+                        <span class="flex-1"></span>
+                        <button class="text-ink-muted hover:text-ink-2" :aria-label="$t('broadcasts.chip.remove')" data-testid="broadcast-chip-remove" @click="emit('clearBroadcast')">
+                            <Icon name="heroicons:x-mark" class="w-3.5 h-3.5" />
+                        </button>
+                    </div>
+                    <div class="mt-0.5 text-gray-600 dark:text-gray-400 line-clamp-2 whitespace-pre-line" dir="auto">{{ broadcastDelivery.short_body || broadcastDelivery.body }}</div>
+                    <NuxtLink :to="`/broadcasts/deliveries/${broadcastDelivery.id}/open?view=1`" class="mt-0.5 inline-block text-blue-600 dark:text-blue-400 hover:underline" data-testid="broadcast-chip-view">
+                        {{ (broadcastDelivery.attachments || []).length ? $t('broadcasts.chip.viewWithFiles', { n: broadcastDelivery.attachments.length }, broadcastDelivery.attachments.length) : $t('broadcasts.chip.view') }}
+                    </NuxtLink>
+                </div>
+            </div>
             <!-- Inline file chips -->
             <div v-if="uploadedFiles.length > 0" :class="[props.compact ? 'px-3' : 'px-4', 'pb-2 flex flex-wrap gap-2']">
                 <!-- Image files - show thumbnail preview -->
@@ -992,10 +1010,13 @@ const props = defineProps({
     // Save model / effort picks onto the report. Off where the box edits
     // something else that has its own model (a scheduled task), so
     // configuring the task never changes the conversation's model.
-    persistSelection: { type: Boolean, default: true }
+    persistSelection: { type: Boolean, default: true },
+    // A received broadcast this new conversation asks about: shown as a chip,
+    // sent on create so the agent gets the message and the recipient's data.
+    broadcastDelivery: { type: Object as () => any, default: null }
 })
 
-const emit = defineEmits(['update:availableFolders','update:folderIds','submitCompletion','queueCompletion','removeQueuedPrompt','steerQueuedPrompt','stopGeneration','update:modelValue','viewDashboard','scrollToMessage','editScheduledPrompt','deleteScheduledPrompt','scheduledPromptSaved','toggleScheduledPrompt','editTrainingInstruction','approveTrainingBuild','discardTrainingBuild','discardTrainingInstruction','openInstructions','update:selectedDataSources','update:availableDataSources','update:autoMode','update:mode','contextCompacted','contextCleared','filesChanged','projectChanged','reportCreating','reportCreateFailed','stopSubAgent','stopWave'])
+const emit = defineEmits(['update:availableFolders','update:folderIds','submitCompletion','queueCompletion','removeQueuedPrompt','steerQueuedPrompt','stopGeneration','update:modelValue','viewDashboard','scrollToMessage','editScheduledPrompt','deleteScheduledPrompt','scheduledPromptSaved','toggleScheduledPrompt','editTrainingInstruction','approveTrainingBuild','discardTrainingBuild','discardTrainingInstruction','openInstructions','update:selectedDataSources','update:availableDataSources','update:autoMode','update:mode','contextCompacted','contextCleared','filesChanged','projectChanged','reportCreating','reportCreateFailed','stopSubAgent','stopWave','clearBroadcast'])
 
 // ── Project chip / picker ────────────────────────────────────────────────
 // The chip mirrors the report's project and doubles as the move control:
@@ -2753,6 +2774,7 @@ async function createReport() {
         // backend router resolves it per run — so omit the key entirely rather
         // than sending an empty string, which is the update route's "clear it"
         // sentinel and means nothing on create.
+        if (props.broadcastDelivery?.id) body.broadcast_delivery_id = props.broadcastDelivery.id
         if (payload.model_id) body.model_id = payload.model_id
         if (payload.reasoning_effort) body.reasoning_effort = payload.reasoning_effort
         if (payload.permission_mode) body.permission_mode = payload.permission_mode

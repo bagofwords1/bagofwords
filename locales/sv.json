@@ -933,7 +933,8 @@
       "eval_passed": "Utvärderingen som {name} körde gick igenom",
       "condition_cleared": "Problemet försvann",
       "someone": "Någon"
-    }
+    },
+    "filterBroadcasts": "Utskick"
   },
   "reviewFeed": {
     "title": "Granskning",
@@ -2645,6 +2646,43 @@
       "matchingOf": "{matched} av {total} kolumner matchar {terms}",
       "noMatch": "Ingen kolumn matchar {terms}",
       "more": "+{count} till"
+    },
+    "createBroadcast": {
+      "preparing": "Förbereder utskicket {title}",
+      "review": "Granska exemplen och godkänn",
+      "waitingReview": "Väntar på granskning",
+      "sending": "Skickar…",
+      "sendingProgress": "Skickar… {sent} av {total}",
+      "sent": "Skickat till ingen | Skickat till {n} person | Skickat till {n} personer",
+      "scheduled": "Godkänt, skickas senare",
+      "waitingSecond": "Väntar på en andra godkännare",
+      "rejected": "Ändringar begärda",
+      "timedOut": "Inte granskat i tid; sparat som utkast",
+      "draft": "Sparat som utkast",
+      "failed": "Utskicket skickades inte",
+      "modePersonal": "Personligt",
+      "modeSame": "Samma för alla",
+      "openPanel": "Öppna",
+      "recipients": "mottagare | mottagare | mottagare",
+      "flagged": "{n} flaggade | {n} flaggad | {n} flaggade",
+      "notSent": "{n} ej skickade | {n} ej skickad | {n} ej skickade",
+      "samples": "Exempel",
+      "progress": "{sent} av {total} skickade",
+      "failedCount": "{n} misslyckades | {n} misslyckades | {n} misslyckades",
+      "feedbackPlaceholder": "Vad ska ändras? (ton, siffror, vem som får det…)",
+      "includeFlagged": "Skicka även de {n} flaggade utkasten | Skicka även det flaggade utkastet | Skicka även de {n} flaggade utkasten",
+      "noSendPermission": "Du kan förbereda utskick men inte skicka dem. Någon med skicka-behörighet kan godkänna det.",
+      "requestChanges": "Begär ändringar",
+      "approve": "Godkänn & skicka | Godkänn & skicka till {n} | Godkänn & skicka till {n}",
+      "cancel": "Avbryt",
+      "sendFeedback": "Skicka feedback",
+      "expired": "Granskningen har gått ut. Öppna utskicket för att godkänna det.",
+      "respondFailed": "Det gick inte att skicka ditt svar. Försök igen."
+    },
+    "runBroadcast": {
+      "running": "Skriver utkast till utskicket…",
+      "ready": "Utkast klara för ingen | Utkast klara för {n} person, väntar på godkännande | Utkast klara för {n} personer, väntar på godkännande",
+      "failed": "Det gick inte att köra utskicket"
     }
   },
   "entityCreate": {
@@ -2752,7 +2790,10 @@
       "manage_service_accounts": "Hantera tjänstkonton",
       "view_code": "Visa genererad kod",
       "run_custom_code": "Redigera och köra egen kod",
-      "access_workspace": "Använda arbetsytan"
+      "access_workspace": "Använda arbetsytan",
+      "create_broadcasts": "Skapa utskick",
+      "send_broadcasts": "Skicka utskick",
+      "manage_broadcasts": "Hantera utskick"
     },
     "delete": "Ta bort",
     "duplicate": "Duplicera",
@@ -2773,7 +2814,8 @@
       "code": "Kod",
       "admin": "Administration",
       "other": "Övrigt",
-      "workspace": "Arbetsyta"
+      "workspace": "Arbetsyta",
+      "broadcasts": "Utskick"
     },
     "permissionHints": {
       "create_data_source": "Skapa agenter på anslutningar de kan använda",
@@ -2790,7 +2832,10 @@
       "manage_llm": "Konfigurera LLM-leverantörer och modeller",
       "view_audit_logs": "Se vem som gjorde vad och när",
       "manage_identity_providers": "Konfigurera enkel inloggning",
-      "access_workspace": "Öppna själva arbetsytan: start, rapporter, agenter. Utan den har en medlem bara apparna som delats med hen."
+      "access_workspace": "Öppna själva arbetsytan: start, rapporter, agenter. Utan den har en medlem bara apparna som delats med hen.",
+      "create_broadcasts": "Förbereda utskick och deras exempel från rapporter de äger",
+      "send_broadcasts": "Godkänna och skicka utskick de kan redigera",
+      "manage_broadcasts": "Se, redigera, godkänna och pausa alla utskick"
     },
     "fullAdminHint": "Kan göra allt i organisationen",
     "fullAdminAccessTab": "Full administratörsåtkomst omfattar alla agenter, anslutningar och modeller.",
@@ -3857,6 +3902,10 @@
         "other": {
           "title": "Övrigt",
           "description": "Inställningar som ännu inte tillhör en sektion"
+        },
+        "broadcasts": {
+          "title": "Utskick",
+          "description": "Skicka ett meddelande till många, var och en med sina egna siffror"
         }
       },
       "llmAccessWarning": "Att ändra den här inställningen påverkar datasekretessen. En bekräftelse krävs.",
@@ -4118,6 +4167,70 @@
         "top_k_schema_columns": {
           "name": "Top K kolumner per tabell",
           "description": "Hur många kolumner i en bred tabell agenten ser i sin helhet i kontexten, rankade efter kolumnanvändning, referenser i instruktioner och nycklar/tidsstämplar. Resten sammanfattas per prefix och går att söka med describe_tables. 0 = ingen gräns."
+        },
+        "enable_broadcasts": {
+          "name": "Utskick",
+          "description": "Låt agenten förbereda ett meddelande till många personer, var och en med sin egen data. Varje utskick granskas och godkänns av en person."
+        },
+        "broadcast_max_recipients": {
+          "name": "Flest mottagare per utskick",
+          "description": "Ett utskick till fler personer än så här kan inte skickas."
+        },
+        "broadcast_max_per_day": {
+          "name": "Flest meddelanden per dag",
+          "description": "Utskicksmeddelanden som hela organisationen får skicka per dag."
+        },
+        "broadcast_second_approver_above": {
+          "name": "Andra godkännare över",
+          "description": "Utskick till fler personer än så här kräver att en andra person godkänner. 0 stänger av."
+        },
+        "broadcast_allow_email": {
+          "name": "Skicka via e-post",
+          "description": "Utskick får levereras via e-post."
+        },
+        "broadcast_allow_slack": {
+          "name": "Skicka via Slack",
+          "description": "Utskick får levereras som direktmeddelanden i Slack."
+        },
+        "broadcast_allow_external": {
+          "name": "Skicka utanför organisationen",
+          "description": "Rader med en e-postadress som inte tillhör en medlem kan få meddelandet via e-post, om deras domän är tillåten nedan."
+        },
+        "broadcast_external_domains": {
+          "name": "Tillåtna externa domäner",
+          "description": "Kommaseparerade, t.ex. partner.com. Tomt tillåter inga."
+        },
+        "broadcast_allow_auto_send": {
+          "name": "Tillåt utskick utan granskning",
+          "description": "Schemalagda utskick får skickas utan att en person godkänner varje körning."
+        },
+        "broadcast_allow_ai": {
+          "name": "AI-skrivna meddelanden",
+          "description": "Låt en modell skriva varje persons meddelande. När det är av tillåts bara mallar."
+        },
+        "broadcast_model": {
+          "name": "Modell för utskick",
+          "description": "Modell-ID som skriver meddelandena. Tomt använder organisationens lilla modell."
+        },
+        "broadcast_monthly_budget_usd": {
+          "name": "Månadsbudget (USD)",
+          "description": "Sluta skriva utskicksmeddelanden när månadens modellkostnad når detta. 0 betyder ingen gräns."
+        },
+        "broadcast_max_attachment_mb": {
+          "name": "Största bilaga (MB)",
+          "description": "Filer per person som är större än så här bifogas inte."
+        },
+        "broadcast_send_window": {
+          "name": "Sändningsfönster (UTC)",
+          "description": "Timmar då utskick får gå ut, t.ex. 08-18. Tomt betyder när som helst."
+        },
+        "broadcast_retention_days": {
+          "name": "Behåll skickade meddelanden (dagar)",
+          "description": "Text och filer i skickade meddelanden tas bort efter så här många dagar."
+        },
+        "broadcast_require_source_access": {
+          "name": "Mottagare behöver dataåtkomst",
+          "description": "Skicka bara till medlemmar som kan använda rapportens agenter."
         }
       },
       "retention": {
@@ -5673,7 +5786,9 @@
     "organization.signup_domains_instance_admin_required": "Endast en instansadministratör kan tilldela registreringsdomäner till en organisation.",
     "organization.signup_domain_claimed": "Domänen {domain} är redan tilldelad en annan organisation.",
     "organization.member_instance_admin": "Det här kontot tillhör en instansadministratör. Endast en instansadministratör kan lägga till det i en organisation.",
-    "workspace.access_required": "Ditt konto kan använda apparna som delats med dig, men inte arbetsytan."
+    "workspace.access_required": "Ditt konto kan använda apparna som delats med dig, men inte arbetsytan.",
+    "broadcast.disabled": "Utskick är avstängda för den här organisationen.",
+    "broadcast.not_found": "Utskicket hittades inte."
   },
   "email": {
     "dashboardShare": {
@@ -7259,7 +7374,8 @@
     "title": "Automatiseringar",
     "scheduledTab": "Schemalagda",
     "triggersTab": "Utlösare",
-    "scheduledDescription": "Återkommande uppgifter som körs enligt ett schema."
+    "scheduledDescription": "Återkommande uppgifter som körs enligt ett schema.",
+    "broadcastsTab": "Utskick"
   },
   "triggers": {
     "description": "Webhooks som startar en ny session vid varje händelse — körs som du, med dina agenter.",
@@ -8894,5 +9010,122 @@
     "newUserRoleMember": "Medlem",
     "newUserRoleMemberHelp": "Kan också använda arbetsytan: rapporter, agenter och dashboards.",
     "newPeopleAs": "nya personer går med som {role}"
+  },
+  "broadcasts": {
+    "channels": {
+      "in_app": "I appen",
+      "email": "E-post",
+      "slack": "Slack"
+    },
+    "checks": {
+      "numbers": "En siffra finns inte i den här personens data",
+      "leakage": "Nämner någon annans data",
+      "file": "Bilagan misslyckades",
+      "reachable": "Går inte att nå den här personen"
+    },
+    "status": {
+      "draft": "Utkast",
+      "active": "Aktivt",
+      "paused": "Pausat"
+    },
+    "runStatus": {
+      "sampled": "Exempel klara",
+      "waiting_approval": "Väntar på godkännande",
+      "approved": "Godkänt",
+      "writing": "Skriver",
+      "sending": "Skickar",
+      "sent": "Skickat",
+      "partially_sent": "Delvis skickat",
+      "expired": "Utgånget",
+      "failed": "Misslyckades",
+      "cancelled": "Avbrutet"
+    },
+    "roles": {
+      "owner": "Ägare",
+      "manage": "Förvaltare",
+      "edit": "Kan redigera",
+      "view": "Kan visa"
+    },
+    "preview": {
+      "app": "App",
+      "to": "Till",
+      "rows": "inga rader | {n} rad | {n} rader"
+    },
+    "panel": {
+      "tab": "Utskick",
+      "empty": "Inget utskick i den här rapporten ännu. Be agenten skicka var och en deras siffror.",
+      "owner": "av {name}",
+      "inputs": "Indata",
+      "recipients": "Mottagare",
+      "audience": "Målgrupp",
+      "shared": "Samma för alla",
+      "detailFile": "Fil per person",
+      "detailInline": "Tabell per person",
+      "channels": "Kanaler",
+      "runAsRecipient": "Data hämtas som varje mottagare (säkerhet på radnivå)",
+      "data": "Data",
+      "message": "Meddelande",
+      "subject": "Ämne",
+      "aiPrompt": "Instruktioner till AI:n",
+      "template": "Mall",
+      "templateHint": "Använd {'{{'}column{'}}'} för ett värde och {'{{'}ai{'}}'} för den AI-skrivna delen.",
+      "remake": "Skapa nya exempel",
+      "saveRemake": "Spara och skapa nya exempel",
+      "run": "Senaste körning",
+      "stale": "Datan är över 6 timmar gammal",
+      "toSend": "Ingen att skicka till | {n} att skicka | {n} att skicka",
+      "sendsAt": "Skickas {at}",
+      "expires": "Går ut {at}",
+      "firstApproval": "Godkänt en gång. En andra godkännare behövs.",
+      "edit": "Redigera",
+      "regenerate": "Skriv om",
+      "test": "Skicka ett test till mig",
+      "testSent": "Test skickat till dig.",
+      "saveEdit": "Spara",
+      "later": "Skicka senare",
+      "approveLater": "Godkänn för senare",
+      "discard": "Ångra",
+      "cancelScheduled": "Avbryt schemalagt utskick",
+      "newRun": "Skapa nya exempel",
+      "needsSecond": "Godkänt. Utskick till så många kräver en andra godkännare; de har aviserats.",
+      "schedule": "Schema",
+      "noSchedule": "Inte schemalagt",
+      "weeklyMonday": "Måndagar 08:00",
+      "monthly": "Den 1:a varje månad 08:00",
+      "daily": "Varje dag 08:00",
+      "custom": "Anpassat (cron)",
+      "modeSaved": "Kör de sparade frågorna igen",
+      "modeAgent": "Be agenten göra om analysen",
+      "saveSchedule": "Spara",
+      "scheduleHint": "Varje schemalagd körning skriver utkasten och väntar på att någon godkänner dem. Tider i UTC.",
+      "scheduleSaved": "Schemat sparades.",
+      "collaborators": "Medarbetare",
+      "makeOwner": "Gör till ägare",
+      "addPerson": "Lägg till en person…",
+      "add": "Lägg till",
+      "confirmTransfer": "Göra {name} till ägare? Du är kvar som redaktör och utskicket måste godkännas igen.",
+      "confirmDelete": "Ta bort det här utskicket? Skickade meddelanden finns kvar hos mottagarna.",
+      "pause": "Pausa",
+      "resume": "Återuppta",
+      "delete": "Ta bort"
+    },
+    "chip": {
+      "from": "från {name}",
+      "remove": "Ta bort utskicket",
+      "view": "Visa meddelandet",
+      "viewWithFiles": "Visa meddelandet | Visa meddelandet och dess fil | Visa meddelandet och dess {n} filer",
+      "askedBefore": "Du har frågat om det här meddelandet tidigare.",
+      "openConversation": "Öppna den konversationen"
+    },
+    "open": {
+      "notFound": "Det här meddelandet är inte tillgängligt för dig.",
+      "testNotice": "Testutskick. Det här är vad {name} skulle få.",
+      "openBroadcast": "Öppna utskicket"
+    },
+    "list": {
+      "disabled": "Utskick är avstängda för den här organisationen.",
+      "empty": "Inga utskick ännu. Be agenten i en rapport skicka var och en deras egna siffror.",
+      "needsApproval": "Behöver godkännas"
+    }
   }
 }

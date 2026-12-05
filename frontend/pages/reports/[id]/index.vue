@@ -1072,6 +1072,25 @@
 						@click.stop="closeDataPanel"
 					/>
 				</button>
+				<!-- Only while a broadcast is open (from its card or ?broadcast=). -->
+				<button
+					v-if="panelBroadcastId"
+					@click="rightPanelView = 'broadcast'"
+					class="flex items-center gap-1.5 ps-3 pe-2 py-1.5 text-xs font-medium rounded-lg transition-colors max-w-[220px]"
+					:class="rightPanelView === 'broadcast'
+						? 'text-gray-900 dark:text-white bg-gray-100 dark:bg-gray-800'
+						: 'text-ink-muted hover:text-ink-2'"
+					data-testid="broadcast-panel-tab"
+				>
+					<Icon name="heroicons:megaphone" class="w-3.5 h-3.5 shrink-0" />
+					<span class="truncate">{{ $t('broadcasts.panel.tab') }}</span>
+					<Icon
+						name="heroicons:x-mark"
+						class="w-3 h-3 shrink-0 hover:text-gray-700 dark:hover:text-gray-200"
+						data-testid="broadcast-panel-close"
+						@click.stop="closeBroadcastPanel"
+					/>
+				</button>
 				<!-- Only while a list is open from a submit card. -->
 				<button
 					v-if="panelList"
@@ -1192,6 +1211,9 @@
 				/>
 			</div>
 
+			<div v-else-if="rightPanelView === 'broadcast' && panelBroadcastId && report?.id" class="h-full min-h-0 flex flex-col">
+				<ReportBroadcastPanel :report-id="report.id" :broadcast-id="panelBroadcastId" @close="closeBroadcastPanel" />
+			</div>
 			<!-- A list opened from a submit_<list> card. The same grid as the
 			     agent's Lists page, embedded; rows the agent writes while it is
 			     open are merged in and flashed (see the watcher on listPaneSubmits). -->
@@ -1350,6 +1372,9 @@ import ListConnectionsTool from '~/components/tools/ListConnectionsTool.vue'
 import GetConnectionTool from '~/components/tools/GetConnectionTool.vue'
 import CreateAgentTool from '~/components/tools/CreateAgentTool.vue'
 import CreateDemoDatasetTool from '~/components/tools/CreateDemoDatasetTool.vue'
+import CreateBroadcastTool from '~/components/tools/CreateBroadcastTool.vue'
+import RunBroadcastTool from '~/components/tools/RunBroadcastTool.vue'
+import ReportBroadcastPanel from '~/components/report/ReportBroadcastPanel.vue'
 import ListSchemaTool from '~/components/tools/ListSchemaTool.vue'
 import DeleteListRowsTool from '~/components/tools/DeleteListRowsTool.vue'
 import SearchAgentsTool from '~/components/tools/SearchAgentsTool.vue'
@@ -3383,7 +3408,7 @@ const prefillText = ref('')
 watch(() => report.value?.mode, (m) => { if (m) currentPromptMode.value = m === 'training' ? 'training' : 'chat' }, { immediate: true })
 
 // Right panel view mode
-const rightPanelView = ref<'artifact' | 'agent' | 'summary' | 'file' | 'data' | 'list'>('artifact')
+const rightPanelView = ref<'artifact' | 'agent' | 'summary' | 'file' | 'data' | 'list' | 'broadcast'>('artifact')
 
 // A document/image opened from a read_file card into the side panel. Transient
 // by nature — it exists only while a file is selected, which is why it gets a
@@ -3515,6 +3540,37 @@ async function openListPanel(payload: { listId: string; dsId: string; name?: str
 	}
 	rightPanelView.value = 'list'
 }
+
+// Broadcast panel: opened by a broadcast card ('broadcast:open') or ?broadcast=<id>.
+const panelBroadcastId = ref<string | null>(null)
+const broadcastPanelReturnView = ref<string>('artifact')
+const broadcastPanelOpenedSplit = ref(false)
+function openBroadcastPanelView(id: string) {
+	panelBroadcastId.value = id
+	if (isMobile.value) return
+	if (rightPanelView.value !== 'broadcast') broadcastPanelReturnView.value = rightPanelView.value
+	if (!isSplitScreen.value) {
+		broadcastPanelOpenedSplit.value = true
+		toggleSplitScreen()
+	}
+	rightPanelView.value = 'broadcast'
+}
+function closeBroadcastPanel() {
+	panelBroadcastId.value = null
+	const openedSplit = broadcastPanelOpenedSplit.value
+	broadcastPanelOpenedSplit.value = false
+	if (rightPanelView.value !== 'broadcast') return
+	const back = broadcastPanelReturnView.value as any
+	rightPanelView.value = (back === 'data' && !panelData.value) || (back === 'file' && !panelFile.value) || (back === 'list' && !panelList.value) ? 'artifact' : back
+	if (openedSplit && isSplitScreen.value) toggleSplitScreen()
+}
+function onBroadcastOpen(e: any) { const id = e?.detail?.id; if (id) openBroadcastPanelView(id) }
+onMounted(() => {
+	window.addEventListener('broadcast:open', onBroadcastOpen)
+	const q = useRoute().query.broadcast
+	if (typeof q === 'string' && q) setTimeout(() => openBroadcastPanelView(q), 300)
+})
+onUnmounted(() => window.removeEventListener('broadcast:open', onBroadcastOpen))
 
 function closeListPanel() {
 	panelList.value = null
@@ -3841,6 +3897,10 @@ function getToolComponent(toolName: string) {
 			return CreateAgentTool
 		case 'create_demo_dataset':
 			return CreateDemoDatasetTool
+		case 'create_broadcast':
+			return CreateBroadcastTool
+		case 'run_broadcast':
+			return RunBroadcastTool
 		case 'create_list':
 		case 'edit_list':
 			return ListSchemaTool

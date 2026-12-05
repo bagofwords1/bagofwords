@@ -1,0 +1,62 @@
+// API helpers for broadcasts (backend: app/routes/broadcast.py).
+// Each call resolves to { data, error } where `error` is a readable message.
+
+type Result<T = any> = { data: T | null, error: string | null }
+
+async function request<T = any>(path: string, method = 'GET', body?: any, describe?: (e: any) => string): Promise<Result<T>> {
+  const opts: any = { method }
+  if (body !== undefined) {
+    opts.body = JSON.stringify(body)
+    opts.headers = { 'Content-Type': 'application/json' }
+  }
+  const { data, error } = await useMyFetch(path, opts)
+  if (error?.value) {
+    const e: any = error.value
+    if (describe) return { data: null, error: describe(e) }
+    const msg = e?.data?.detail || e?.data?.message || e?.message || 'Request failed'
+    return { data: null, error: typeof msg === 'string' ? msg : JSON.stringify(msg) }
+  }
+  return { data: (data?.value as T) ?? null, error: null }
+}
+
+// Run statuses that will not change any more.
+export const BROADCAST_RUN_DONE = ['sent', 'partially_sent', 'failed', 'expired', 'cancelled']
+export const BROADCAST_RUN_PROGRESS = ['writing', 'sending']
+
+export function useBroadcasts() {
+  // Resolve error codes against the catalog (call in setup).
+  const { getErrorMessage } = useErrorMessage()
+  const call = <T = any>(path: string, method = 'GET', body?: any) => request<T>(path, method, body, getErrorMessage)
+  return {
+    permissions: () => call('/broadcasts/permissions'),
+    list: (reportId?: string) => call(`/broadcasts${reportId ? `?report_id=${encodeURIComponent(reportId)}` : ''}`),
+    get: (id: string) => call(`/broadcasts/${id}`),
+    update: (id: string, body: any) => call(`/broadcasts/${id}`, 'PATCH', body),
+    remove: (id: string) => call(`/broadcasts/${id}`, 'DELETE'),
+    sample: (id: string, body: any = {}) => call(`/broadcasts/${id}/sample`, 'POST', body),
+    test: (id: string, deliveryId?: string) => call(`/broadcasts/${id}/test`, 'POST', { delivery_id: deliveryId || null }),
+    pause: (id: string) => call(`/broadcasts/${id}/pause`, 'POST', {}),
+    resume: (id: string) => call(`/broadcasts/${id}/resume`, 'POST', {}),
+    schedule: (id: string, cron: string | null, mode = 'saved') => call(`/broadcasts/${id}/schedule`, 'PUT', { cron, mode }),
+    runs: (id: string) => call(`/broadcasts/${id}/runs`),
+    share: (id: string, body: any) => call(`/broadcasts/${id}/shares`, 'POST', body),
+    unshare: (id: string, shareId: string) => call(`/broadcasts/${id}/shares/${shareId}`, 'DELETE'),
+    transfer: (id: string, userId: string) => call(`/broadcasts/${id}/transfer`, 'POST', { user_id: userId }),
+    run: (runId: string) => call(`/broadcasts/runs/${runId}`),
+    deliveries: (runId: string, status?: string) => call(`/broadcasts/runs/${runId}/deliveries${status ? `?status=${status}` : ''}`),
+    approve: (runId: string, body: any = {}) => call(`/broadcasts/runs/${runId}/approve`, 'POST', body),
+    cancel: (runId: string) => call(`/broadcasts/runs/${runId}/cancel`, 'POST', {}),
+    delivery: (id: string) => call(`/broadcasts/deliveries/${id}`),
+    editDelivery: (id: string, body: any) => call(`/broadcasts/deliveries/${id}`, 'PATCH', body),
+    regenerate: (id: string) => call(`/broadcasts/deliveries/${id}/regenerate`, 'POST', {}),
+  }
+}
+
+// The panel and the inline card talk through window events, so either can
+// open the other and an approval in the panel answers a card still waiting.
+export function openBroadcastPanel(broadcastId: string) {
+  try { window.dispatchEvent(new CustomEvent('broadcast:open', { detail: { id: broadcastId } })) } catch {}
+}
+export function announceBroadcastApproved(broadcastId: string, runId: string) {
+  try { window.dispatchEvent(new CustomEvent('broadcast:approved', { detail: { id: broadcastId, runId } })) } catch {}
+}

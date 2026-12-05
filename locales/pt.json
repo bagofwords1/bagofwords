@@ -933,7 +933,8 @@
       "eval_passed": "A avaliação que {name} executou passou",
       "condition_cleared": "O problema desapareceu",
       "someone": "Alguém"
-    }
+    },
+    "filterBroadcasts": "Comunicados"
   },
   "reviewFeed": {
     "title": "Revisão",
@@ -2645,6 +2646,43 @@
       "matchingOf": "{matched} de {total} colunas correspondem a {terms}",
       "noMatch": "Nenhuma coluna corresponde a {terms}",
       "more": "+{count} a mais"
+    },
+    "createBroadcast": {
+      "preparing": "Preparando o comunicado {title}",
+      "review": "Revise as amostras e aprove",
+      "waitingReview": "Aguardando revisão",
+      "sending": "Enviando…",
+      "sendingProgress": "Enviando… {sent} de {total}",
+      "sent": "Não enviado a ninguém | Enviado a {n} pessoa | Enviado a {n} pessoas",
+      "scheduled": "Aprovado, será enviado depois",
+      "waitingSecond": "Aguardando um segundo aprovador",
+      "rejected": "Alterações solicitadas",
+      "timedOut": "Não revisado a tempo; salvo como rascunho",
+      "draft": "Salvo como rascunho",
+      "failed": "Comunicado não enviado",
+      "modePersonal": "Personalizado",
+      "modeSame": "Igual para todos",
+      "openPanel": "Abrir",
+      "recipients": "destinatários | destinatário | destinatários",
+      "flagged": "{n} sinalizados | {n} sinalizado | {n} sinalizados",
+      "notSent": "{n} não enviados | {n} não enviado | {n} não enviados",
+      "samples": "Amostras",
+      "progress": "{sent} de {total} enviados",
+      "failedCount": "{n} com falha | {n} com falha | {n} com falha",
+      "feedbackPlaceholder": "O que deve mudar? (tom, números, quem recebe…)",
+      "includeFlagged": "Enviar também os {n} rascunhos sinalizados | Enviar também o rascunho sinalizado | Enviar também os {n} rascunhos sinalizados",
+      "noSendPermission": "Você pode preparar comunicados, mas não enviá-los. Alguém com permissão de envio pode aprová-lo.",
+      "requestChanges": "Solicitar alterações",
+      "approve": "Aprovar e enviar | Aprovar e enviar a {n} | Aprovar e enviar a {n}",
+      "cancel": "Cancelar",
+      "sendFeedback": "Enviar feedback",
+      "expired": "Esta revisão expirou. Abra o comunicado para aprová-lo.",
+      "respondFailed": "Não foi possível enviar sua resposta. Tente novamente."
+    },
+    "runBroadcast": {
+      "running": "Escrevendo rascunhos do comunicado…",
+      "ready": "Rascunhos prontos para ninguém | Rascunhos prontos para {n} pessoa, aguardando aprovação | Rascunhos prontos para {n} pessoas, aguardando aprovação",
+      "failed": "Não foi possível executar o comunicado"
     }
   },
   "entityCreate": {
@@ -2752,7 +2790,10 @@
       "manage_service_accounts": "Gerenciar contas de serviço",
       "view_code": "Ver código gerado",
       "run_custom_code": "Editar e executar código personalizado",
-      "access_workspace": "Usar o espaço de trabalho"
+      "access_workspace": "Usar o espaço de trabalho",
+      "create_broadcasts": "Criar comunicados",
+      "send_broadcasts": "Enviar comunicados",
+      "manage_broadcasts": "Gerenciar comunicados"
     },
     "delete": "Excluir",
     "duplicate": "Duplicar",
@@ -2773,7 +2814,8 @@
       "code": "Código",
       "admin": "Administração",
       "other": "Outros",
-      "workspace": "Espaço de trabalho"
+      "workspace": "Espaço de trabalho",
+      "broadcasts": "Comunicados"
     },
     "permissionHints": {
       "create_data_source": "Criar agentes nas conexões que podem usar",
@@ -2790,7 +2832,10 @@
       "manage_llm": "Configurar provedores e modelos de LLM",
       "view_audit_logs": "Ver quem fez o quê e quando",
       "manage_identity_providers": "Configurar login único (SSO)",
-      "access_workspace": "Abrir o próprio espaço de trabalho: início, relatórios, agentes. Sem isso, um membro só tem os aplicativos compartilhados com ele."
+      "access_workspace": "Abrir o próprio espaço de trabalho: início, relatórios, agentes. Sem isso, um membro só tem os aplicativos compartilhados com ele.",
+      "create_broadcasts": "Preparar comunicados e suas amostras a partir de relatórios próprios",
+      "send_broadcasts": "Aprovar e enviar comunicados que podem editar",
+      "manage_broadcasts": "Ver, editar, aprovar e pausar todos os comunicados"
     },
     "fullAdminHint": "Pode fazer tudo na organização",
     "fullAdminAccessTab": "O acesso total de administrador inclui todos os agentes, conexões e modelos.",
@@ -3857,6 +3902,10 @@
         "other": {
           "title": "Outros",
           "description": "Configurações ainda não atribuídas a uma seção"
+        },
+        "broadcasts": {
+          "title": "Comunicados",
+          "description": "Envie uma mensagem a muitas pessoas, cada uma com os seus próprios números"
         }
       },
       "llmAccessWarning": "Alterar esta configuração afeta a privacidade dos dados. Será necessária uma confirmação.",
@@ -4118,6 +4167,70 @@
         "top_k_schema_columns": {
           "name": "Top K colunas por tabela",
           "description": "Quantas colunas de uma tabela larga o agente vê por completo no contexto, ordenadas por uso das colunas, referências em instruções e chaves/carimbos de data/hora. O resto é resumido por prefixo e continua pesquisável com describe_tables. 0 = sem limite."
+        },
+        "enable_broadcasts": {
+          "name": "Comunicados",
+          "description": "Permite que o agente prepare uma mensagem para muitas pessoas, cada uma com os seus próprios dados. Cada envio é revisado e aprovado por uma pessoa."
+        },
+        "broadcast_max_recipients": {
+          "name": "Máximo de destinatários por comunicado",
+          "description": "Um comunicado com mais pessoas do que isso não pode ser enviado."
+        },
+        "broadcast_max_per_day": {
+          "name": "Máximo de mensagens por dia",
+          "description": "Mensagens de comunicados que toda a organização pode enviar em um dia."
+        },
+        "broadcast_second_approver_above": {
+          "name": "Segundo aprovador acima de",
+          "description": "Envios para mais pessoas do que isso exigem a aprovação de uma segunda pessoa. 0 desativa."
+        },
+        "broadcast_allow_email": {
+          "name": "Enviar por e-mail",
+          "description": "Os comunicados podem ser entregues por e-mail."
+        },
+        "broadcast_allow_slack": {
+          "name": "Enviar pelo Slack",
+          "description": "Os comunicados podem ser entregues como mensagens diretas no Slack."
+        },
+        "broadcast_allow_external": {
+          "name": "Enviar para fora da organização",
+          "description": "Linhas com um e-mail que não é de um membro podem receber a mensagem por e-mail, se o domínio estiver permitido abaixo."
+        },
+        "broadcast_external_domains": {
+          "name": "Domínios externos permitidos",
+          "description": "Separados por vírgula, ex.: partner.com. Vazio não permite nenhum."
+        },
+        "broadcast_allow_auto_send": {
+          "name": "Permitir envio sem revisão",
+          "description": "Comunicados agendados podem ser enviados sem que uma pessoa aprove cada execução."
+        },
+        "broadcast_allow_ai": {
+          "name": "Mensagens escritas por IA",
+          "description": "Permite que um modelo escreva a mensagem de cada pessoa. Desativado, só são permitidos modelos."
+        },
+        "broadcast_model": {
+          "name": "Modelo para comunicados",
+          "description": "ID do modelo que escreve as mensagens. Vazio usa o modelo pequeno da organização."
+        },
+        "broadcast_monthly_budget_usd": {
+          "name": "Orçamento mensal (USD)",
+          "description": "Para de escrever mensagens de comunicados quando o custo do modelo no mês atinge este valor. 0 significa sem limite."
+        },
+        "broadcast_max_attachment_mb": {
+          "name": "Maior anexo (MB)",
+          "description": "Arquivos por pessoa maiores que isso não são anexados."
+        },
+        "broadcast_send_window": {
+          "name": "Janela de envio (UTC)",
+          "description": "Horas em que os comunicados podem sair, ex.: 08-18. Vazio significa a qualquer hora."
+        },
+        "broadcast_retention_days": {
+          "name": "Manter mensagens enviadas (dias)",
+          "description": "O texto e os arquivos das mensagens enviadas são excluídos após esta quantidade de dias."
+        },
+        "broadcast_require_source_access": {
+          "name": "Destinatários precisam de acesso aos dados",
+          "description": "Enviar só a membros que podem usar os agentes do relatório."
         }
       },
       "retention": {
@@ -5673,7 +5786,9 @@
     "organization.signup_domains_instance_admin_required": "Só um administrador da instância pode atribuir domínios de registo a uma organização.",
     "organization.signup_domain_claimed": "O domínio {domain} já está atribuído a outra organização.",
     "organization.member_instance_admin": "Esta conta é de um administrador da instância. Apenas um administrador da instância pode adicioná-la a uma organização.",
-    "workspace.access_required": "Sua conta pode usar os aplicativos compartilhados com você, mas não o espaço de trabalho."
+    "workspace.access_required": "Sua conta pode usar os aplicativos compartilhados com você, mas não o espaço de trabalho.",
+    "broadcast.disabled": "Os comunicados estão desativados para esta organização.",
+    "broadcast.not_found": "Comunicado não encontrado."
   },
   "email": {
     "dashboardShare": {
@@ -7259,7 +7374,8 @@
     "title": "Automações",
     "scheduledTab": "Agendadas",
     "triggersTab": "Gatilhos",
-    "scheduledDescription": "Tarefas recorrentes que rodam conforme um agendamento."
+    "scheduledDescription": "Tarefas recorrentes que rodam conforme um agendamento.",
+    "broadcastsTab": "Comunicados"
   },
   "triggers": {
     "description": "Webhooks que iniciam uma nova sessão a cada evento — executada como você, com seus agentes.",
@@ -8894,5 +9010,122 @@
     "newUserRoleMember": "Membro",
     "newUserRoleMemberHelp": "Também pode usar o espaço de trabalho: relatórios, agentes e painéis.",
     "newPeopleAs": "novas pessoas entram como {role}"
+  },
+  "broadcasts": {
+    "channels": {
+      "in_app": "No app",
+      "email": "E-mail",
+      "slack": "Slack"
+    },
+    "checks": {
+      "numbers": "Um número não está nos dados desta pessoa",
+      "leakage": "Menciona dados de outra pessoa",
+      "file": "Falha no anexo",
+      "reachable": "Não é possível alcançar esta pessoa"
+    },
+    "status": {
+      "draft": "Rascunho",
+      "active": "Ativo",
+      "paused": "Pausado"
+    },
+    "runStatus": {
+      "sampled": "Amostras prontas",
+      "waiting_approval": "Aguardando aprovação",
+      "approved": "Aprovado",
+      "writing": "Escrevendo",
+      "sending": "Enviando",
+      "sent": "Enviado",
+      "partially_sent": "Enviado em parte",
+      "expired": "Expirado",
+      "failed": "Falhou",
+      "cancelled": "Cancelado"
+    },
+    "roles": {
+      "owner": "Proprietário",
+      "manage": "Gerente",
+      "edit": "Pode editar",
+      "view": "Pode ver"
+    },
+    "preview": {
+      "app": "App",
+      "to": "Para",
+      "rows": "nenhuma linha | {n} linha | {n} linhas"
+    },
+    "panel": {
+      "tab": "Comunicado",
+      "empty": "Ainda não há comunicado neste relatório. Peça ao agente para enviar a cada pessoa os seus números.",
+      "owner": "por {name}",
+      "inputs": "Entradas",
+      "recipients": "Destinatários",
+      "audience": "Público",
+      "shared": "Igual para todos",
+      "detailFile": "Arquivo por pessoa",
+      "detailInline": "Tabela por pessoa",
+      "channels": "Canais",
+      "runAsRecipient": "Os dados são consultados como cada destinatário (segurança em nível de linha)",
+      "data": "Dados",
+      "message": "Mensagem",
+      "subject": "Assunto",
+      "aiPrompt": "Instruções para a IA",
+      "template": "Modelo",
+      "templateHint": "Use {'{{'}column{'}}'} para um valor e {'{{'}ai{'}}'} para a parte escrita pela IA.",
+      "remake": "Gerar novas amostras",
+      "saveRemake": "Salvar e gerar novas amostras",
+      "run": "Última execução",
+      "stale": "Os dados têm mais de 6 horas",
+      "toSend": "Ninguém para enviar | {n} para enviar | {n} para enviar",
+      "sendsAt": "Envio: {at}",
+      "expires": "Expira: {at}",
+      "firstApproval": "Aprovado uma vez. É necessário um segundo aprovador.",
+      "edit": "Editar",
+      "regenerate": "Reescrever",
+      "test": "Enviar um teste para mim",
+      "testSent": "Teste enviado a você.",
+      "saveEdit": "Salvar",
+      "later": "Enviar depois",
+      "approveLater": "Aprovar para depois",
+      "discard": "Descartar",
+      "cancelScheduled": "Cancelar envio agendado",
+      "newRun": "Gerar novas amostras",
+      "needsSecond": "Aprovado. Enviar para tantas pessoas exige um segundo aprovador; ele foi notificado.",
+      "schedule": "Agendamento",
+      "noSchedule": "Sem agendamento",
+      "weeklyMonday": "Segundas-feiras às 08:00",
+      "monthly": "Dia 1 do mês às 08:00",
+      "daily": "Todos os dias às 08:00",
+      "custom": "Personalizado (cron)",
+      "modeSaved": "Executar de novo as consultas salvas",
+      "modeAgent": "Pedir ao agente para refazer a análise",
+      "saveSchedule": "Salvar",
+      "scheduleHint": "Cada execução agendada escreve os rascunhos e espera alguém aprová-los. Horários em UTC.",
+      "scheduleSaved": "Agendamento salvo.",
+      "collaborators": "Colaboradores",
+      "makeOwner": "Tornar proprietário",
+      "addPerson": "Adicionar uma pessoa…",
+      "add": "Adicionar",
+      "confirmTransfer": "Tornar {name} o proprietário? Você continua como editor e o comunicado precisa ser aprovado de novo.",
+      "confirmDelete": "Excluir este comunicado? As mensagens enviadas permanecem com os destinatários.",
+      "pause": "Pausar",
+      "resume": "Retomar",
+      "delete": "Excluir"
+    },
+    "chip": {
+      "from": "de {name}",
+      "remove": "Remover o comunicado",
+      "view": "Ver a mensagem",
+      "viewWithFiles": "Ver a mensagem | Ver a mensagem e o arquivo | Ver a mensagem e os {n} arquivos",
+      "askedBefore": "Você já perguntou sobre esta mensagem.",
+      "openConversation": "Abrir essa conversa"
+    },
+    "open": {
+      "notFound": "Esta mensagem não está disponível para você.",
+      "testNotice": "Envio de teste. Isto é o que {name} receberia.",
+      "openBroadcast": "Abrir o comunicado"
+    },
+    "list": {
+      "disabled": "Os comunicados estão desativados para esta organização.",
+      "empty": "Ainda não há comunicados. Em um relatório, peça ao agente para enviar a cada pessoa os seus próprios números.",
+      "needsApproval": "Precisa de aprovação"
+    }
   }
 }

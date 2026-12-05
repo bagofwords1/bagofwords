@@ -35,6 +35,14 @@
 			</div>
 		</div>
 
+		<!-- Asked about this broadcast before: offer the earlier conversation. -->
+		<div v-if="broadcastDelivery?.previous_report_ids?.length" class="shrink-0">
+			<div class="mx-auto w-full max-w-chat px-4 pb-1.5 text-xs text-ink-muted flex items-center gap-1.5" data-testid="broadcast-asked-before">
+				<Icon name="heroicons:chat-bubble-left-right" class="w-3.5 h-3.5" />
+				{{ $t('broadcasts.chip.askedBefore') }}
+				<NuxtLink :to="`/reports/${broadcastDelivery.previous_report_ids[0]}`" class="text-blue-600 dark:text-blue-400 hover:underline">{{ $t('broadcasts.chip.openConversation') }}</NuxtLink>
+			</div>
+		</div>
 		<!-- Composer: same container as the report view. -->
 		<div class="shrink-0 bg-white dark:bg-gray-900">
 			<div :class="['mx-auto w-full', isExcel ? 'px-0' : 'px-0 max-w-none sm:px-4 sm:max-w-chat']">
@@ -48,6 +56,8 @@
                     :initial-folder-ids="initialFolders"
 					:textareaContent="prefill"
 					:compact="isExcel"
+					:broadcast-delivery="broadcastDelivery"
+					@clearBroadcast="clearBroadcast"
 					@update:modelValue="(v: string) => prefill = v"
 					@update:selectedDataSources="(val: any[]) => currentAgents = val"
 					@update:availableDataSources="(val: any[]) => availableAgents = val"
@@ -89,6 +99,7 @@ definePageMeta({
 })
 
 const route = useRoute()
+const router = useRouter()
 const { isExcel } = useExcel()
 const { agents, selectedAgentObjects, selectedFolders } = useAgent()
 const { projects, fetchProjects } = useProjects()
@@ -145,8 +156,36 @@ const initialAgents = computed(() => {
 		return agentIds.value.map(id => byId.get(String(id)) || { id })
 	}
 	if (projectId.value) return projectSeedAgents.value
+	if (broadcastAgentIds.value.length) {
+		const byId = new Map((agents.value || []).map((a: any) => [String(a.id), a]))
+		return broadcastAgentIds.value.map(id => byId.get(String(id)) || { id })
+	}
 	return selectedAgentObjects.value
 })
+
+// ?broadcast=<delivery id>: a recipient asking about a message they received.
+// The chip shows it; the report is created with broadcast_delivery_id so the
+// agent sees the message and the recipient's own data. The source report's
+// agents this reader may use are preselected.
+const broadcastDelivery = ref<any>(null)
+const broadcastAgentIds = ref<string[]>([])
+async function loadBroadcastDelivery() {
+	const id = route.query.broadcast
+	if (typeof id !== 'string' || !id) return
+	const { data } = await useMyFetch(`/broadcasts/deliveries/${id}`, { method: 'GET' })
+	const d: any = data.value
+	if (!d || !d.is_recipient) return
+	broadcastDelivery.value = d
+	if (!agentIds.value.length && !projectId.value && !route.query.folder) broadcastAgentIds.value = d.data_source_ids || []
+}
+function clearBroadcast() {
+	broadcastDelivery.value = null
+	broadcastAgentIds.value = []
+	const q: any = { ...route.query }
+	delete q.broadcast
+	router.replace({ query: q })
+}
+onMounted(loadBroadcastDelivery)
 const projectSeedAgents = ref<any[]>([])
 
 // Live state published by the prompt box, exactly as the report view consumes

@@ -933,7 +933,8 @@
       "eval_passed": "Die von {name} gestartete Evaluierung war erfolgreich",
       "condition_cleared": "Das Problem ist verschwunden",
       "someone": "Jemand"
-    }
+    },
+    "filterBroadcasts": "Rundsendungen"
   },
   "reviewFeed": {
     "title": "Review",
@@ -2645,6 +2646,43 @@
       "matchingOf": "{matched} von {total} Spalten passen zu {terms}",
       "noMatch": "Keine Spalte passt zu {terms}",
       "more": "+{count} weitere"
+    },
+    "createBroadcast": {
+      "preparing": "Rundsendung {title} wird vorbereitet",
+      "review": "Beispiele prüfen und genehmigen",
+      "waitingReview": "Wartet auf Prüfung",
+      "sending": "Wird gesendet…",
+      "sendingProgress": "Wird gesendet… {sent} von {total}",
+      "sent": "An niemanden gesendet | An {n} Person gesendet | An {n} Personen gesendet",
+      "scheduled": "Genehmigt, wird später gesendet",
+      "waitingSecond": "Wartet auf eine zweite Genehmigung",
+      "rejected": "Änderungen angefordert",
+      "timedOut": "Nicht rechtzeitig geprüft; als Entwurf gespeichert",
+      "draft": "Als Entwurf gespeichert",
+      "failed": "Rundsendung nicht gesendet",
+      "modePersonal": "Persönlich",
+      "modeSame": "Für alle gleich",
+      "openPanel": "Öffnen",
+      "recipients": "Empfänger | Empfänger | Empfänger",
+      "flagged": "{n} markiert | {n} markiert | {n} markiert",
+      "notSent": "{n} nicht gesendet | {n} nicht gesendet | {n} nicht gesendet",
+      "samples": "Beispiele",
+      "progress": "{sent} von {total} gesendet",
+      "failedCount": "{n} fehlgeschlagen | {n} fehlgeschlagen | {n} fehlgeschlagen",
+      "feedbackPlaceholder": "Was soll sich ändern? (Ton, Zahlen, Empfänger…)",
+      "includeFlagged": "Auch die {n} markierten Entwürfe senden | Auch den markierten Entwurf senden | Auch die {n} markierten Entwürfe senden",
+      "noSendPermission": "Sie können Rundsendungen vorbereiten, aber nicht senden. Jemand mit Senderecht kann sie genehmigen.",
+      "requestChanges": "Änderungen anfordern",
+      "approve": "Genehmigen und senden | Genehmigen und an {n} senden | Genehmigen und an {n} senden",
+      "cancel": "Abbrechen",
+      "sendFeedback": "Feedback senden",
+      "expired": "Diese Prüfung ist abgelaufen. Öffnen Sie die Rundsendung, um sie zu genehmigen.",
+      "respondFailed": "Ihre Antwort konnte nicht gesendet werden. Versuchen Sie es erneut."
+    },
+    "runBroadcast": {
+      "running": "Entwürfe der Rundsendung werden geschrieben…",
+      "ready": "Entwürfe für niemanden bereit | Entwürfe für {n} Person bereit, wartet auf Genehmigung | Entwürfe für {n} Personen bereit, wartet auf Genehmigung",
+      "failed": "Rundsendung konnte nicht ausgeführt werden"
     }
   },
   "entityCreate": {
@@ -2752,7 +2790,10 @@
       "manage_service_accounts": "Dienstkonten verwalten",
       "view_code": "Generierten Code ansehen",
       "run_custom_code": "Eigenen Code bearbeiten und ausführen",
-      "access_workspace": "Arbeitsbereich nutzen"
+      "access_workspace": "Arbeitsbereich nutzen",
+      "create_broadcasts": "Rundsendungen erstellen",
+      "send_broadcasts": "Rundsendungen senden",
+      "manage_broadcasts": "Rundsendungen verwalten"
     },
     "delete": "Löschen",
     "duplicate": "Duplizieren",
@@ -2773,7 +2814,8 @@
       "code": "Code",
       "admin": "Verwaltung",
       "other": "Sonstiges",
-      "workspace": "Arbeitsbereich"
+      "workspace": "Arbeitsbereich",
+      "broadcasts": "Rundsendungen"
     },
     "permissionHints": {
       "create_data_source": "Agenten auf nutzbaren Verbindungen erstellen",
@@ -2790,7 +2832,10 @@
       "manage_llm": "LLM-Anbieter und -Modelle konfigurieren",
       "view_audit_logs": "Sehen, wer was wann getan hat",
       "manage_identity_providers": "Single Sign-on konfigurieren",
-      "access_workspace": "Den Arbeitsbereich selbst öffnen: Start, Berichte, Agenten. Ohne dies hat ein Mitglied nur die mit ihm geteilten Apps."
+      "access_workspace": "Den Arbeitsbereich selbst öffnen: Start, Berichte, Agenten. Ohne dies hat ein Mitglied nur die mit ihm geteilten Apps.",
+      "create_broadcasts": "Rundsendungen und ihre Beispiele aus eigenen Berichten vorbereiten",
+      "send_broadcasts": "Rundsendungen, die sie bearbeiten können, genehmigen und senden",
+      "manage_broadcasts": "Alle Rundsendungen ansehen, bearbeiten, genehmigen und pausieren"
     },
     "fullAdminHint": "Darf alles in der Organisation",
     "fullAdminAccessTab": "Voller Admin-Zugriff umfasst alle Agenten, Verbindungen und Modelle.",
@@ -3857,6 +3902,10 @@
         "other": {
           "title": "Sonstiges",
           "description": "Einstellungen ohne zugewiesenen Abschnitt"
+        },
+        "broadcasts": {
+          "title": "Rundsendungen",
+          "description": "Eine Nachricht an viele Personen senden, jeweils mit den eigenen Zahlen"
         }
       },
       "llmAccessWarning": "Das Ändern dieser Einstellung wirkt sich auf den Datenschutz aus. Eine Bestätigung ist erforderlich.",
@@ -4118,6 +4167,70 @@
         "top_k_schema_columns": {
           "name": "Top-K-Spalten pro Tabelle",
           "description": "Wie viele Spalten einer breiten Tabelle der Agent vollständig im Kontext sieht, gerankt nach Spaltennutzung, Verweisen in Anweisungen und Schlüsseln/Zeitstempeln. Der Rest wird nach Präfix zusammengefasst und bleibt mit describe_tables durchsuchbar. 0 = kein Limit."
+        },
+        "enable_broadcasts": {
+          "name": "Rundsendungen",
+          "description": "Der Agent kann eine Nachricht für viele Personen vorbereiten, jeweils mit den eigenen Daten. Jeder Versand wird von einer Person geprüft und genehmigt."
+        },
+        "broadcast_max_recipients": {
+          "name": "Höchstzahl Empfänger pro Rundsendung",
+          "description": "Eine Rundsendung mit mehr Personen kann nicht gesendet werden."
+        },
+        "broadcast_max_per_day": {
+          "name": "Höchstzahl Nachrichten pro Tag",
+          "description": "Rundsendungs-Nachrichten, die die gesamte Organisation pro Tag senden darf."
+        },
+        "broadcast_second_approver_above": {
+          "name": "Zweite Genehmigung ab",
+          "description": "Sendungen an mehr Personen brauchen die Genehmigung einer zweiten Person. 0 schaltet dies aus."
+        },
+        "broadcast_allow_email": {
+          "name": "Per E-Mail senden",
+          "description": "Rundsendungen dürfen per E-Mail zugestellt werden."
+        },
+        "broadcast_allow_slack": {
+          "name": "Per Slack senden",
+          "description": "Rundsendungen dürfen als Slack-Direktnachrichten zugestellt werden."
+        },
+        "broadcast_allow_external": {
+          "name": "Außerhalb der Organisation senden",
+          "description": "Zeilen mit einer E-Mail-Adresse, die nicht zu einem Mitglied gehört, können die Nachricht per E-Mail erhalten, wenn ihre Domain unten erlaubt ist."
+        },
+        "broadcast_external_domains": {
+          "name": "Erlaubte externe Domains",
+          "description": "Durch Komma getrennt, z. B. partner.com. Leer erlaubt keine."
+        },
+        "broadcast_allow_auto_send": {
+          "name": "Senden ohne Prüfung erlauben",
+          "description": "Geplante Rundsendungen dürfen gesendet werden, ohne dass eine Person jeden Lauf genehmigt."
+        },
+        "broadcast_allow_ai": {
+          "name": "Von KI geschriebene Nachrichten",
+          "description": "Ein Modell schreibt die Nachricht jeder Person. Wenn aus, sind nur Vorlagen erlaubt."
+        },
+        "broadcast_model": {
+          "name": "Modell für Rundsendungen",
+          "description": "ID des Modells, das die Nachrichten schreibt. Leer verwendet das kleine Modell der Organisation."
+        },
+        "broadcast_monthly_budget_usd": {
+          "name": "Monatsbudget (USD)",
+          "description": "Das Schreiben von Nachrichten stoppt, sobald die Modellkosten dieses Monats diesen Betrag erreichen. 0 bedeutet kein Limit."
+        },
+        "broadcast_max_attachment_mb": {
+          "name": "Größter Anhang (MB)",
+          "description": "Größere Dateien pro Person werden nicht angehängt."
+        },
+        "broadcast_send_window": {
+          "name": "Sendefenster (UTC)",
+          "description": "Stunden, in denen Rundsendungen rausgehen dürfen, z. B. 08-18. Leer bedeutet jederzeit."
+        },
+        "broadcast_retention_days": {
+          "name": "Gesendete Nachrichten aufbewahren (Tage)",
+          "description": "Text und Dateien gesendeter Nachrichten werden nach dieser Anzahl Tage gelöscht."
+        },
+        "broadcast_require_source_access": {
+          "name": "Empfänger brauchen Datenzugriff",
+          "description": "Nur an Mitglieder senden, die die Agenten des Berichts verwenden können."
         }
       },
       "retention": {
@@ -5673,7 +5786,9 @@
     "organization.signup_domains_instance_admin_required": "Nur ein Instanzadministrator kann einer Organisation Registrierungsdomains zuweisen.",
     "organization.signup_domain_claimed": "Die Domain {domain} ist bereits einer anderen Organisation zugewiesen.",
     "organization.member_instance_admin": "Dieses Konto gehört einem Instanzadministrator. Nur ein Instanzadministrator kann es einer Organisation hinzufügen.",
-    "workspace.access_required": "Ihr Konto kann die mit Ihnen geteilten Apps nutzen, aber nicht den Arbeitsbereich."
+    "workspace.access_required": "Ihr Konto kann die mit Ihnen geteilten Apps nutzen, aber nicht den Arbeitsbereich.",
+    "broadcast.disabled": "Rundsendungen sind für diese Organisation deaktiviert.",
+    "broadcast.not_found": "Rundsendung nicht gefunden."
   },
   "email": {
     "dashboardShare": {
@@ -7259,7 +7374,8 @@
     "title": "Automatisierungen",
     "scheduledTab": "Geplant",
     "triggersTab": "Trigger",
-    "scheduledDescription": "Wiederkehrende Aufgaben, die nach einem Zeitplan laufen."
+    "scheduledDescription": "Wiederkehrende Aufgaben, die nach einem Zeitplan laufen.",
+    "broadcastsTab": "Rundsendungen"
   },
   "triggers": {
     "description": "Webhooks, die bei jedem Ereignis eine neue Sitzung starten — läuft in Ihrem Namen, mit Ihren Agenten.",
@@ -8894,5 +9010,122 @@
     "newUserRoleMember": "Mitglied",
     "newUserRoleMemberHelp": "Kann auch den Arbeitsbereich nutzen: Berichte, Agenten und Dashboards.",
     "newPeopleAs": "neue Personen treten bei als {role}"
+  },
+  "broadcasts": {
+    "channels": {
+      "in_app": "In der App",
+      "email": "E-Mail",
+      "slack": "Slack"
+    },
+    "checks": {
+      "numbers": "Eine Zahl steht nicht in den Daten dieser Person",
+      "leakage": "Erwähnt Daten einer anderen Person",
+      "file": "Anhang fehlgeschlagen",
+      "reachable": "Diese Person ist nicht erreichbar"
+    },
+    "status": {
+      "draft": "Entwurf",
+      "active": "Aktiv",
+      "paused": "Pausiert"
+    },
+    "runStatus": {
+      "sampled": "Beispiele bereit",
+      "waiting_approval": "Wartet auf Genehmigung",
+      "approved": "Genehmigt",
+      "writing": "Wird geschrieben",
+      "sending": "Wird gesendet",
+      "sent": "Gesendet",
+      "partially_sent": "Teilweise gesendet",
+      "expired": "Abgelaufen",
+      "failed": "Fehlgeschlagen",
+      "cancelled": "Abgebrochen"
+    },
+    "roles": {
+      "owner": "Eigentümer",
+      "manage": "Verwalter",
+      "edit": "Kann bearbeiten",
+      "view": "Kann ansehen"
+    },
+    "preview": {
+      "app": "App",
+      "to": "An",
+      "rows": "keine Zeilen | {n} Zeile | {n} Zeilen"
+    },
+    "panel": {
+      "tab": "Rundsendung",
+      "empty": "Noch keine Rundsendung in diesem Bericht. Bitten Sie den Agenten, allen ihre Zahlen zu senden.",
+      "owner": "von {name}",
+      "inputs": "Eingaben",
+      "recipients": "Empfänger",
+      "audience": "Zielgruppe",
+      "shared": "Für alle gleich",
+      "detailFile": "Datei pro Person",
+      "detailInline": "Tabelle pro Person",
+      "channels": "Kanäle",
+      "runAsRecipient": "Daten werden als jeweiliger Empfänger abgefragt (Sicherheit auf Zeilenebene)",
+      "data": "Daten",
+      "message": "Nachricht",
+      "subject": "Betreff",
+      "aiPrompt": "Anweisungen für die KI",
+      "template": "Vorlage",
+      "templateHint": "Verwenden Sie {'{{'}column{'}}'} für einen Wert und {'{{'}ai{'}}'} für den von der KI geschriebenen Teil.",
+      "remake": "Neue Beispiele erstellen",
+      "saveRemake": "Speichern und neue Beispiele erstellen",
+      "run": "Letzter Lauf",
+      "stale": "Daten sind über 6 Stunden alt",
+      "toSend": "Niemand zum Senden | {n} zu senden | {n} zu senden",
+      "sendsAt": "Wird gesendet {at}",
+      "expires": "Läuft ab {at}",
+      "firstApproval": "Einmal genehmigt. Eine zweite Genehmigung ist nötig.",
+      "edit": "Bearbeiten",
+      "regenerate": "Neu schreiben",
+      "test": "Test an mich senden",
+      "testSent": "Test an Sie gesendet.",
+      "saveEdit": "Speichern",
+      "later": "Später senden",
+      "approveLater": "Für später genehmigen",
+      "discard": "Verwerfen",
+      "cancelScheduled": "Geplanten Versand abbrechen",
+      "newRun": "Neue Beispiele erstellen",
+      "needsSecond": "Genehmigt. Der Versand an so viele Personen braucht eine zweite Genehmigung; sie wurde benachrichtigt.",
+      "schedule": "Zeitplan",
+      "noSchedule": "Nicht geplant",
+      "weeklyMonday": "Montags 08:00",
+      "monthly": "Am 1. des Monats 08:00",
+      "daily": "Jeden Tag 08:00",
+      "custom": "Benutzerdefiniert (cron)",
+      "modeSaved": "Gespeicherte Abfragen erneut ausführen",
+      "modeAgent": "Agent bitten, die Analyse neu zu erstellen",
+      "saveSchedule": "Speichern",
+      "scheduleHint": "Jeder geplante Lauf schreibt die Entwürfe und wartet auf deren Genehmigung. Zeiten in UTC.",
+      "scheduleSaved": "Zeitplan gespeichert.",
+      "collaborators": "Mitwirkende",
+      "makeOwner": "Zum Eigentümer machen",
+      "addPerson": "Person hinzufügen…",
+      "add": "Hinzufügen",
+      "confirmTransfer": "{name} zum Eigentümer machen? Sie bleiben Bearbeiter, und die Rundsendung muss erneut genehmigt werden.",
+      "confirmDelete": "Diese Rundsendung löschen? Gesendete Nachrichten bleiben bei ihren Empfängern.",
+      "pause": "Pausieren",
+      "resume": "Fortsetzen",
+      "delete": "Löschen"
+    },
+    "chip": {
+      "from": "von {name}",
+      "remove": "Rundsendung entfernen",
+      "view": "Nachricht ansehen",
+      "viewWithFiles": "Nachricht ansehen | Nachricht und Datei ansehen | Nachricht und {n} Dateien ansehen",
+      "askedBefore": "Sie haben schon einmal zu dieser Nachricht gefragt.",
+      "openConversation": "Diese Unterhaltung öffnen"
+    },
+    "open": {
+      "notFound": "Diese Nachricht ist für Sie nicht verfügbar.",
+      "testNotice": "Testversand. So würde {name} die Nachricht erhalten.",
+      "openBroadcast": "Rundsendung öffnen"
+    },
+    "list": {
+      "disabled": "Rundsendungen sind für diese Organisation deaktiviert.",
+      "empty": "Noch keine Rundsendungen. Bitten Sie in einem Bericht den Agenten, allen ihre eigenen Zahlen zu senden.",
+      "needsApproval": "Genehmigung nötig"
+    }
   }
 }

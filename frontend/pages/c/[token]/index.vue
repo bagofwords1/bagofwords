@@ -386,6 +386,8 @@ import { useChatDisplay } from '~/composables/useChatDisplay'
 import Spinner from '~/components/Spinner.vue'
 import CreateWidgetTool from '~/components/tools/CreateWidgetTool.vue'
 import CreateDemoDatasetTool from '~/components/tools/CreateDemoDatasetTool.vue'
+import CreateBroadcastTool from '~/components/tools/CreateBroadcastTool.vue'
+import RunBroadcastTool from '~/components/tools/RunBroadcastTool.vue'
 import ListSchemaTool from '~/components/tools/ListSchemaTool.vue'
 import DeleteListRowsTool from '~/components/tools/DeleteListRowsTool.vue'
 import CreateDataTool from '~/components/tools/CreateDataTool.vue'
@@ -1118,6 +1120,10 @@ function getToolComponent(toolName: string) {
         // mode drops the review controls and the links into the workspace.
         case 'create_demo_dataset':
             return CreateDemoDatasetTool
+        case 'create_broadcast':
+            return CreateBroadcastTool
+        case 'run_broadcast':
+            return RunBroadcastTool
         // Same contract: the proposed/saved schema from the run's own record,
         // review controls and the workspace link dropped in readonly mode.
         case 'create_list':
