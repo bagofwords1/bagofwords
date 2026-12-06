@@ -1150,7 +1150,7 @@
         "intro": "In dashboard \"{dashboard}\", the queries {queries} read the saved query \"{entity}\".",
         "what": {
           "changed": "Its code was edited ({when}) and its result changed:",
-          "fails": "Its code was edited ({when}) and it no longer runs.",
+          "fails": "Its code was edited ({when}) and it no longer runs. It is live (run on every read), so the dashboard fails on its next refresh until it is fixed.",
           "unpublished": "It was unpublished ({when}), so the dashboard can no longer read it.",
           "suggested": "It was sent for approval ({when}) and is not published until it is approved.",
           "deleted": "It was deleted ({when}).",

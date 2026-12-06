@@ -1048,7 +1048,7 @@
         "intro": "Dans le dashboard « {dashboard} », les requêtes {queries} lisent la requête enregistrée « {entity} ».",
         "what": {
           "changed": "Son code a été modifié ({when}) et son résultat a changé :",
-          "fails": "Son code a été modifié ({when}) et elle ne s'exécute plus.",
+          "fails": "Son code a été modifié ({when}) et elle ne s'exécute plus. Elle est en direct (exécutée à chaque lecture) : le dashboard échoue à sa prochaine actualisation jusqu'à sa correction.",
           "unpublished": "Elle a été dépubliée ({when}) : le dashboard ne peut plus la lire.",
           "suggested": "Elle a été envoyée pour approbation ({when}) et n'est pas publiée avant d'être approuvée.",
           "deleted": "Elle a été supprimée ({when}).",

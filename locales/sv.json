@@ -1048,7 +1048,7 @@
         "intro": "I dashboarden \"{dashboard}\" läser frågorna {queries} den sparade frågan \"{entity}\".",
         "what": {
           "changed": "Dess kod redigerades ({when}) och dess resultat ändrades:",
-          "fails": "Dess kod redigerades ({when}) och den körs inte längre.",
+          "fails": "Dess kod redigerades ({when}) och den körs inte längre. Den är live (körs vid varje läsning), så dashboarden misslyckas vid nästa uppdatering tills den rättas.",
           "unpublished": "Den avpublicerades ({when}), så dashboarden kan inte längre läsa den.",
           "suggested": "Den skickades för godkännande ({when}) och är inte publicerad förrän den godkänns.",
           "deleted": "Den togs bort ({when}).",

@@ -1048,7 +1048,7 @@
         "intro": "Nella dashboard \"{dashboard}\" le query {queries} leggono la query salvata \"{entity}\".",
         "what": {
           "changed": "Il suo codice è stato modificato ({when}) e il suo risultato è cambiato:",
-          "fails": "Il suo codice è stato modificato ({when}) e non viene più eseguita.",
+          "fails": "Il suo codice è stato modificato ({when}) e non viene più eseguita. È live (eseguita a ogni lettura), quindi la dashboard fallisce al prossimo aggiornamento finché non viene corretta.",
           "unpublished": "La sua pubblicazione è stata annullata ({when}), quindi la dashboard non può più leggerla.",
           "suggested": "È stata inviata per l'approvazione ({when}) e non è pubblicata finché non viene approvata.",
           "deleted": "È stata eliminata ({when}).",

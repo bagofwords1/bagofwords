@@ -1048,7 +1048,7 @@
         "intro": "No dashboard \"{dashboard}\", as consultas {queries} leem a consulta salva \"{entity}\".",
         "what": {
           "changed": "O código dela foi editado ({when}) e o resultado mudou:",
-          "fails": "O código dela foi editado ({when}) e ela não é mais executada.",
+          "fails": "O código dela foi editado ({when}) e ela não é mais executada. Ela é ao vivo (executada a cada leitura), então o dashboard falha na próxima atualização até ser corrigida.",
           "unpublished": "Ela foi despublicada ({when}), então o dashboard não consegue mais lê-la.",
           "suggested": "Ela foi enviada para aprovação ({when}) e não está publicada até ser aprovada.",
           "deleted": "Ela foi excluída ({when}).",
