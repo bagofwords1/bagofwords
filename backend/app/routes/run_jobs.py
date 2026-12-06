@@ -255,7 +255,7 @@ async def queue_report_runs(report_id: str, payload: RunsRequest, db: AsyncSessi
     """The owner's refresh (the shared rows, one step per job) or a reader's
     run (their own rows) of the conversation's dashboard."""
     from app.models.dashboard_run_job import SCOPE_REPORT
-    from app.services.dashboard_runs import _fresh_step_ids
+    from app.services.dashboard_runs import report_fresh_step_ids
     from app.services.report_service import ReportService
 
     if payload.trigger not in TRIGGERS:
@@ -279,7 +279,7 @@ async def queue_report_runs(report_id: str, payload: RunsRequest, db: AsyncSessi
         Step.id.in_([sid for sid, _ in pairs])))).all()) if pairs else {}
     step_updated = dict((await db.execute(select(Step.id, Step.updated_at).where(
         Step.id.in_([sid for sid, _ in pairs])))).all()) if pairs else {}
-    fresh = (await _fresh_step_ids(db, [sid for sid, _ in pairs], str(user.id))
+    fresh = (await report_fresh_step_ids(db, [sid for sid, _ in pairs], str(user.id))
              if not owner and payload.trigger != "refresh" else set())
     targets, unrunnable = [], []
     for sid, code in pairs:

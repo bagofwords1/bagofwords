@@ -691,6 +691,28 @@ async def filter_run(db, artifact: Artifact, release: ArtifactRelease, query: Qu
 
 # ── per-tile jobs (dashboard_run_jobs) ───────────────────────────────────
 
+async def report_fresh_step_ids(db, step_ids: list[str], user_id: str) -> set[str]:
+    """A conversation dashboard's steps the reader need not run on open: their
+    newest current (not stale) row is a success newer than the step's own
+    rows. The same row run_step_to_user_result takes the reader's values from."""
+    from app.models.step_user_result import StepUserResult
+
+    if not step_ids:
+        return set()
+    updated = dict((await db.execute(select(Step.id, Step.updated_at).where(Step.id.in_(step_ids)))).all())
+    rows = (await db.execute(
+        select(StepUserResult.step_id, StepUserResult.status, StepUserResult.last_run_at)
+        .where(StepUserResult.step_id.in_(step_ids), StepUserResult.user_id == str(user_id),
+               StepUserResult.stale_at.is_(None))
+        .order_by(StepUserResult.last_run_at.desc().nullslast())
+    )).all()
+    newest: dict[str, tuple] = {}
+    for step_id, status, last_run_at in rows:
+        newest.setdefault(str(step_id), (status, last_run_at, updated.get(step_id)))
+    return {sid for sid, (status, last_run_at, floor) in newest.items()
+            if status == "success" and last_run_at is not None and (floor is None or last_run_at >= floor)}
+
+
 async def reader_job_targets(db, release: ArtifactRelease, caller, *, only_stale: bool,
                              query_ids: list[str] | None = None, params: dict | None = None,
                              fresh_after: datetime | None = None) -> tuple[list[dict], list[dict]]:
