@@ -33,6 +33,9 @@ RETENTION_DAYS = 30
 # A row still running this long after it started: the server stopped mid-run.
 INTERRUPTED_AFTER = timedelta(hours=1)
 ERROR_LIMIT = 1000
+# Claimed by the worker finishing a run of run jobs (a pre-run, an owner's
+# Run), until its counts are written: still running to whoever reads it.
+STATUS_FINISHING = "finishing"
 
 
 async def _write(work) -> object:
@@ -73,12 +76,12 @@ async def start(*, artifact_id: str, organization_id: str, trigger: str, run_as_
 
 async def finish(run_id: str | None, *, status: str, steps_total: int = 0, steps_succeeded: int = 0,
                  steps_failed: int = 0, error: str | None = None, error_source: str | None = None,
-                 skip_reason: str | None = None) -> None:
+                 skip_reason: str | None = None) -> bool:
     """How the refresh `run_id` ended. `error_source`: the query or
     connection the first failure was in, when the run knows it; `error`:
-    the reason, without it."""
+    the reason, without it. Returns whether it was written."""
     if not run_id:
-        return
+        return False
 
     async def work(db):
         run = await db.get(DashboardRefreshRun, run_id)
@@ -91,8 +94,10 @@ async def finish(run_id: str | None, *, status: str, steps_total: int = 0, steps
 
     try:
         await _write(work)
+        return True
     except Exception:
         logger.warning("Refresh history row %s not finished", run_id, exc_info=True)
+        return False
 
 
 async def skipped(*, artifact_id: str, organization_id: str, trigger: str, reason: str,
@@ -211,6 +216,9 @@ async def list_runs(db, artifact_id: str, *, limit: int = 20, before: str | None
     now = datetime.utcnow()
 
     def status_of(run) -> str:
+        if run.status == STATUS_FINISHING:
+            # Its counts are being written (a run of run jobs): still running.
+            return STATUS_RUNNING
         if run.status == STATUS_RUNNING and run.window_end_at is not None:
             # A pre-run ends when its last chart does, at its window's end at
             # the latest (dashboard_prerun.settle).
