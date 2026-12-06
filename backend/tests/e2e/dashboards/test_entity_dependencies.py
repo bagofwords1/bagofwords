@@ -310,6 +310,7 @@ def test_an_edit_that_breaks_the_query_tells_the_owner(corpus, corpus_rows, test
     # Not live: the failed run keeps the stored result, the dashboard keeps
     # showing it and only stops updating.
     assert problem["reason"] == "stale" and notice["dashboards"][0]["status"] == "changed"
+    assert "no such column" in problem["sql"]  # its code as it is now, for the agent to diagnose
     assert notice["i18n"]["title_variant"] == "entity_stale"
 
 

@@ -251,7 +251,9 @@ function entityFixPrompt(d: Dashboard): string {
     }
     if (p.failure) lines.push(t(P + 'failure', { reason: p.failure }))
     if (p.sql) {
-      lines.push('', t(P + 'definition', { entity: p.entity || '' }), '```', p.sql, '```')
+      // A deleted query's last definition, or a broken one's code as it is now.
+      lines.push('', t(P + (p.kind === 'entity_deleted' ? 'definition' : 'currentCode'), { entity: p.entity || '' }),
+        '```', p.sql, '```')
       if (p.columns?.length) lines.push(t(P + 'columns', { columns: p.columns.join(', ') }))
     }
     lines.push('')

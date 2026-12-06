@@ -1134,7 +1134,8 @@
         "stepFixQuery": "#. La propia consulta guardada está rota: la mejor solución está en ella. Dime si puedes corregirla o pídeselo a su propietario. Si no:",
         "shown": "Hoy la consulta \"{query}\" del dashboard muestra las columnas: {columns}.",
         "willLose": "Tras la próxima actualización, a \"{query}\" le faltará: {columns}.",
-        "stepLost": "#. Faltará una columna que el dashboard muestra hoy. Pregúntame si quitarla del dashboard o calcularla de otra forma; no lo decidas solo."
+        "stepLost": "#. Faltará una columna que el dashboard muestra hoy. Pregúntame si quitarla del dashboard o calcularla de otra forma; no lo decidas solo.",
+        "currentCode": "Su código actual (\"{entity}\"):"
       },
       "notUpdating": "No se actualiza"
     },

@@ -1064,7 +1064,8 @@
         "stepFixQuery": "#. La requête enregistrée elle-même est cassée : la meilleure correction est en elle. Dis-moi si tu peux la corriger, ou demande à son propriétaire. Sinon :",
         "shown": "Aujourd'hui, la requête « {query} » du dashboard affiche les colonnes : {columns}.",
         "willLose": "Après la prochaine actualisation, il manquera à « {query} » : {columns}.",
-        "stepLost": "#. Une colonne que le dashboard affiche aujourd'hui va manquer. Demande-moi s'il faut la retirer du dashboard ou la calculer autrement ; ne décide pas seul."
+        "stepLost": "#. Une colonne que le dashboard affiche aujourd'hui va manquer. Demande-moi s'il faut la retirer du dashboard ou la calculer autrement ; ne décide pas seul.",
+        "currentCode": "Son code actuel (« {entity} ») :"
       },
       "notUpdating": "Ne se met plus à jour"
     },

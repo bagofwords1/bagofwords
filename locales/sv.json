@@ -1064,7 +1064,8 @@
         "stepFixQuery": "#. Det är den sparade frågan själv som är trasig: den bästa lösningen finns där. Säg om du kan rätta den, eller be dess ägare. Annars:",
         "shown": "I dag visar dashboardens fråga \"{query}\" kolumnerna: {columns}.",
         "willLose": "Efter nästa uppdatering saknas i \"{query}\": {columns}.",
-        "stepLost": "#. En kolumn som dashboarden visar i dag kommer att saknas. Fråga mig om den ska tas bort från dashboarden eller beräknas på annat sätt; bestäm inte själv."
+        "stepLost": "#. En kolumn som dashboarden visar i dag kommer att saknas. Fråga mig om den ska tas bort från dashboarden eller beräknas på annat sätt; bestäm inte själv.",
+        "currentCode": "Dess nuvarande kod (\"{entity}\"):"
       },
       "notUpdating": "Uppdateras inte"
     },
