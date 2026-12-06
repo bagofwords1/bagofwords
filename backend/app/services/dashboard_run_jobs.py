@@ -943,6 +943,9 @@ async def sweep(db) -> dict:
     # Scheduled pre-runs: their window, and their end.
     from app.services import dashboard_prerun
     counts.update(await dashboard_prerun.settle(db))
+    # The owner's Run of a conversation's dashboard: its refresh history row.
+    from app.services import dashboard_owner_run
+    counts.update(await dashboard_owner_run.settle(db))
     return counts
 
 
