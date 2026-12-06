@@ -43,7 +43,12 @@ async def _grep_session_files(data, runtime_ctx: Dict[str, Any]):
     import fnmatch
 
     from app.ai.context.agent_files import merge_files
-    from app.data_sources.clients._grep_common import run_grep_sweep
+    from app.data_sources.clients._document_text import (
+        RENDERED_GREP_EXTS,
+        _ext as _doc_ext,
+        extract_document_text,
+    )
+    from app.data_sources.clients._grep_common import DEFAULT_MAX_BYTES_PER_FILE, run_grep_sweep
 
     report = runtime_ctx.get("report")
     organization = runtime_ctx.get("organization")
@@ -78,13 +83,23 @@ async def _grep_session_files(data, runtime_ctx: Dict[str, Any]):
             import os as _os
             from app.services import storage
             await storage.aensure_local(f.path)
-            entry["size"] = _os.path.getsize(f.path)
+            # A rendered file is gated on its text, not its source bytes (a
+            # QVF's size is mostly data the outline leaves out).
+            if _doc_ext(name) not in RENDERED_GREP_EXTS:
+                entry["size"] = _os.path.getsize(f.path)
         except Exception:
             pass
         candidates.append(entry)
 
     def _read(entry):
-        with open(by_id[entry["id"]].path, "rb") as fh:
+        f = by_id[entry["id"]]
+        name = getattr(f, "filename", "") or f.path
+        if _doc_ext(name) in RENDERED_GREP_EXTS:
+            # Emails and BI app files (qvf/tds/twb…) grep as the text
+            # read_file returns: their raw bytes are MIME / zlib / XML.
+            text = extract_document_text(f.path, name, max_chars=DEFAULT_MAX_BYTES_PER_FILE)
+            return text.encode("utf-8")
+        with open(f.path, "rb") as fh:
             return fh.read()
 
     scope_key = "|".join([

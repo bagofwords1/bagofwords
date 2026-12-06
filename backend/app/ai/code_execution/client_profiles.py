@@ -229,19 +229,19 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("exchange_onprem_client", "ExchangeOnpremClient",
              "mail search text with no declared renderer, exchange_onprem_client.py:821"),
     _refused("network_dir_client", "NetworkDirClient",
-             f"{_FILE}, or DuckDB SQL over the indexed file tables with no declared renderer, network_dir_client.py:1244"),
-    _refused("git_repo_client", "GitHubRepoClient", f"{_FILE}, inherited from network_dir_client.py:1244"),
-    _refused("git_repo_client", "GitLabRepoClient", f"{_FILE}, inherited from network_dir_client.py:1244"),
-    _refused("git_repo_client", "BitbucketRepoClient", f"{_FILE}, inherited from network_dir_client.py:1244"),
+             f"{_FILE}, or DuckDB SQL over the indexed file tables with no declared renderer, network_dir_client.py:1250"),
+    _refused("git_repo_client", "GitHubRepoClient", f"{_FILE}, inherited from network_dir_client.py:1250"),
+    _refused("git_repo_client", "GitLabRepoClient", f"{_FILE}, inherited from network_dir_client.py:1250"),
+    _refused("git_repo_client", "BitbucketRepoClient", f"{_FILE}, inherited from network_dir_client.py:1250"),
     _refused("graph_drive_client", "OnedriveClient", f"{_FILE}, graph_drive_client.py:1529"),
     _refused("graph_drive_client", "SharepointClient", f"{_FILE}, graph_drive_client.py:1529"),
     _refused("graph_onenote_client", "OnenoteClient", f"{_FILE}, inherited from graph_drive_client.py:1529"),
     _refused("graph_mail_client", "GraphMailClient", f"{_FILE}, inherited from graph_drive_client.py:1529"),
     _refused("graph_teams_client", "GraphTeamsClient", f"{_FILE}, inherited from graph_drive_client.py:1529"),
     _refused("google_drive_client", "GoogleDriveClient", f"{_FILE}, google_drive_client.py:629"),
-    _refused("s3_client", "S3Client", f"{_FILE}, inherited from _object_store_common.py:857"),
-    _refused("gcs_client", "GCSClient", f"{_FILE}, inherited from _object_store_common.py:857"),
-    _refused("azure_blob_client", "AzureBlobClient", f"{_FILE}, inherited from _object_store_common.py:857"),
+    _refused("s3_client", "S3Client", f"{_FILE}, inherited from _object_store_common.py:867"),
+    _refused("gcs_client", "GCSClient", f"{_FILE}, inherited from _object_store_common.py:867"),
+    _refused("azure_blob_client", "AzureBlobClient", f"{_FILE}, inherited from _object_store_common.py:867"),
     # Query languages with no declared renderer; each client binds its own
     # placeholders through its keyword argument `parameters`.
     _refused("cassandra_client", "CassandraClient", "CQL with no declared renderer, cassandra_client.py:205"),
@@ -285,7 +285,7 @@ _DUCKDB_FILES = ("one DuckDB SELECT over the connection's own views, on a locked
 EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
     # DuckDB file connections (P2) and accelerated custom tables.
     _exempt("csv_client", "CSVClient", f"{_DISPATCH}: {_DUCKDB_FILES}, csv_client.py:176"),
-    _exempt("qvd_client", "QVDClient", f"{_DISPATCH}: {_DUCKDB_FILES}, qvd_client.py:696"),
+    _exempt("qvd_client", "QVDClient", f"{_DISPATCH}: {_DUCKDB_FILES}, qvd_client.py:1116"),
     _exempt("pbix_client", "PBIXClient", f"{_DISPATCH}: {_DUCKDB_FILES}, pbix_client.py:378"),
     _exempt("powerbi_report_server_client", "PowerBIReportServerClient",
             f"{_DISPATCH}: {_DUCKDB_FILES} (report ids and export format checked before any URL), "
@@ -385,10 +385,10 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
     # agent's selected tables. DuckDB parses agent text only on a locked
     # engine, and the query checks run before the query's own parse.
     _exempt("network_dir_client", "NetworkDirClient",
-            f"{_DISPATCH}: file name or JSON file spec read (network_dir_client.py:558), or one DuckDB SELECT "
+            f"{_DISPATCH}: file name or JSON file spec read (network_dir_client.py:559), or one DuckDB SELECT "
             "over the selected file tables: told from a file name by a parse on a locked engine "
-            "(network_dir_client.py:1269), then checked before it is parsed and run on a locked engine "
-            "(network_dir_client.py:1271)"),
+            "(network_dir_client.py:1275), then checked before it is parsed and run on a locked engine "
+            "(network_dir_client.py:1277)"),
     _exempt("graph_drive_client", "GraphDriveClient", f"{_SPEC}: file id or JSON file spec read by GET, graph_drive_client.py:572"),
     _exempt("google_drive_client", "GoogleDriveClient", f"{_SPEC}: file id read by GET, google_drive_client.py:166"),
     _exempt("gmail_mail_client", "GmailMailClient", f"{_SPEC}: message id or Gmail search by GET, gmail_mail_client.py:212"),
@@ -402,7 +402,7 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
             "FindFolder, FindItem and GetItem (_exchange_ews), exchange_onprem_client.py:821"),
     # S3, Google Cloud Storage and Azure Blob: one object read by its key.
     _exempt("_object_store_common", "ObjectStoreClient",
-            f"{_SPEC}: object key or JSON file spec read with read_file, _object_store_common.py:857"),
+            f"{_SPEC}: object key or JSON file spec read with read_file, _object_store_common.py:867"),
     _exempt("documentum_client", "DocumentumClient", f"{_SPEC}: document id read by GET, documentum_client.py:296"),
     _exempt("sharepoint_onprem_client", "SharepointOnpremClient",
             f"{_SPEC}: file id read over bounded read-only HTTP, sharepoint_onprem_client.py:156"),

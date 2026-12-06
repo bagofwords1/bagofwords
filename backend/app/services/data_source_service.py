@@ -2895,13 +2895,14 @@ class DataSourceService:
                 }
             
             table_count = schema_status.get("table_count", 0)
-            from app.services.connection_service import _connected_message
+            from app.services.connection_service import _connected_message, status_notes
             from app.data_sources.clients.progress import unreadable_note
             message = _connected_message(
                 data_source_type, table_count,
                 approximate=bool(schema_status.get("table_count_approximate")),
                 config=config,
             ) + unreadable_note(schema_status.get("unreadable"))
+            message = message.rstrip() + status_notes(connection_status)
             return {
                 "success": True,
                 "message": message,

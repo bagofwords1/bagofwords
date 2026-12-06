@@ -152,7 +152,7 @@ def _file_access_rules(indent: str = "") -> str:
         "    The index line names that key (e.g. \"150 records at 'data'\"). `open()` is sandbox-forbidden, so read JSON through pandas, never `json.load(open(...))`.",
         "  * `.txt` / `.log` / `.md` → `read_text(excel_files[INDEX])` returns the file's text as a string. This is the ONLY way to read a text file — `open()` is forbidden.",
         "    NEVER use `pd.read_csv` on prose: it does not raise, it returns a plausible-looking frame built from wherever commas happened to fall. Only use `pd.read_csv` on text when the file is genuinely delimited.",
-        "  * `.pdf` / `.docx` / `.pptx` / images → NOT readable from generated code at all. Do not attempt it; the planner must use the `read_file` tool instead.",
+        "  * `.pdf` / `.docx` / `.pptx` / images / BI app files (`.qvf`, `.twb`, `.twbx`, `.tds`, `.tdsx`) → NOT readable from generated code at all. Do not attempt it; the planner must use the `read_file` tool instead.",
         "  * NEVER call `pd.read_excel` on a `.json` or `.csv` path — it raises `Excel file format cannot be determined` and the data is lost.",
         "- Let a failing read raise. Do NOT wrap a source read in `try/except` that falls through to an empty list or empty DataFrame:",
         "  a silently empty result is returned as a successful 0-row answer, whereas a raised error comes back to you with the message so you can fix the reader.",
@@ -162,7 +162,12 @@ def _file_access_rules(indent: str = "") -> str:
 
 
 # Formats with no reader inside the sandbox — read_file handles them instead.
-_CODEGEN_UNREADABLE_EXTS = {"pdf", "docx", "pptx", "png", "jpg", "jpeg", "gif", "webp"}
+# BI app files (qvf/tds/tdsx/twb/twbx) are definitions, not data: read_file
+# renders their outline.
+_CODEGEN_UNREADABLE_EXTS = {
+    "pdf", "docx", "pptx", "png", "jpg", "jpeg", "gif", "webp",
+    "qvf", "tds", "tdsx", "twb", "twbx",
+}
 
 
 def _excel_files_mapping(excel_files) -> str:

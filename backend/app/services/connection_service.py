@@ -376,6 +376,34 @@ class _SessionKeepalive:
                 pass
 
 
+def status_notes(connection_status: Optional[dict]) -> str:
+    """The client's informational `notes` (what a table count leaves out —
+    QVD: the Qlik apps its paths also matched, read as files), as a suffix
+    for the success message that replaces the client's own."""
+    notes = [
+        n.strip() for n in ((connection_status or {}).get("notes") or [])
+        if isinstance(n, str) and n.strip()
+    ]
+    return (" " + " ".join(notes)) if notes else ""
+
+
+async def _ahybrid_has_files(client) -> bool:
+    """True when a client that queries tables also lists at least one file
+    (the QVD connector's Qlik apps)."""
+    import asyncio
+
+    from app.data_sources.clients.base import Capability
+
+    caps = getattr(client, "capabilities", None) or set()
+    if Capability.LIST_FILES not in caps or not hasattr(client, "list_files"):
+        return False
+    try:
+        files = await asyncio.to_thread(client.list_files)
+    except Exception:
+        return False
+    return bool(files)
+
+
 async def _acount_files_for_validation(client, limit: int | None = None) -> int | None:
     """Metadata-only inventory count for validating file or mail sources.
 
@@ -1692,6 +1720,7 @@ class ConnectionService:
             ]
             if warnings:
                 message = message.rstrip() + " " + " ".join(warnings)
+            message = message.rstrip() + status_notes(connection_status)
             result = {
                 "success": True,
                 "message": message,
@@ -3607,6 +3636,10 @@ class ConnectionService:
 
                 table_count = len(tables) if tables else 0
 
+            if table_count == 0 and await _ahybrid_has_files(client):
+                # A hybrid source (QVD paths that matched only Qlik apps)
+                # serves files and no tables yet: readable, so a pass.
+                return {"success": True, "table_count": 0}
             if table_count == 0:
                 return {
                     "success": False,

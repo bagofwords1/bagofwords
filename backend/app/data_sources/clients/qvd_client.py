@@ -2,6 +2,8 @@ from __future__ import annotations
 from app.data_sources.clients.progress import discovery_progress
 
 import asyncio
+import errno
+import fcntl
 import glob
 import hashlib
 import os
@@ -10,18 +12,19 @@ import shutil
 import subprocess
 import threading
 import time
+import uuid
 from defusedxml import ElementTree as ET
 from contextlib import contextmanager
 from pathlib import Path
 import select as _select_mod
-from typing import Callable, Generator, List, Optional
+from typing import Callable, Generator, Iterator, List, Optional
 
 import duckdb
 import pandas as pd
 
 from app.ai.code_execution.duckdb_guard import check_duckdb_file_query
 from app.ai.prompt_formatters import Table, TableColumn, TableFormatter
-from app.data_sources.clients.base import DataSourceClient
+from app.data_sources.clients.base import Capability, DataSourceClient
 from app.data_sources.clients._protected_duckdb import ProtectedDuckDB
 from app.data_sources.clients import _duckdb_lockdown as lockdown
 from app.data_sources.clients.progress import (
@@ -86,6 +89,91 @@ _QVD2PARQUET_BIN = _resolve_qvd2parquet_bin()
 _PARSE_LOCKS: dict[Path, threading.Lock] = {}
 _PARSE_LOCKS_MUTEX = threading.Lock()
 
+# The thread lock above and _INFLIGHT below only cover one process. Every
+# worker on a host shares _CACHE_DIR, so a kernel lock on one host-wide lock
+# file lets a single QVD converter run per host: without it, a scheduled warmup
+# in one worker launched a second converter on a QVD a manual reindex in another
+# worker was still converting, and the two exhausted the host's memory.
+_CONVERT_LOCK_NAME = "convert.lock"
+_CONVERT_LOCK_POLL_S = 0.25
+# How often a worker waiting for the lock reports that it is waiting, so the
+# run shows activity instead of looking stuck.
+_CONVERT_WAIT_REPORT_S = 5.0
+
+
+def _part_bytes() -> int:
+    """Target Parquet size of one resumable part (see qvd2parquet --parts-dir).
+    A crash loses at most about this much converted output."""
+    raw = os.environ.get("BOW_QVD_PART_BYTES", "")
+    try:
+        value = int(raw) if raw else 256 * 1024 * 1024
+    except ValueError:
+        value = 256 * 1024 * 1024
+    return value if value > 0 else 256 * 1024 * 1024
+
+
+# Abandoned parts directories (a QVD that changed or a connection that was
+# removed before its conversion finished) are pruned after this long.
+_PARTS_MAX_AGE_S = 7 * 24 * 3600
+
+
+@contextmanager
+def _convert_lock(
+    *,
+    cancel_check: Optional[CancelCheck] = None,
+    on_wait: Optional[Callable[[], None]] = None,
+) -> Iterator[int]:
+    """Hold the host-wide QVD conversion lock; yields its file descriptor.
+
+    Waits while another process converts, polling `cancel_check` and calling
+    `on_wait` every few seconds (so a waiting run reports activity). Pass the
+    descriptor to the converter (`pass_fds`): the lock then lasts while either
+    this process or the converter is alive, so a worker that dies mid-convert
+    cannot let another worker start a second converter next to the orphan.
+    Released by closing, never by LOCK_UN, which would drop it for the child too.
+    """
+    _CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    fd = os.open(_CACHE_DIR / _CONVERT_LOCK_NAME, os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        waited = False
+        last_report = float("-inf")
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError as exc:
+                if exc.errno not in (errno.EWOULDBLOCK, errno.EAGAIN):
+                    raise
+            if not waited:
+                waited = True
+                logger.info("qvd.convert.wait_other_converter")
+            if on_wait is not None and time.monotonic() - last_report >= _CONVERT_WAIT_REPORT_S:
+                last_report = time.monotonic()
+                on_wait()
+            if cancel_check is not None and cancel_check():
+                raise IndexingCancelled("QVD conversion cancelled while waiting for another converter")
+            time.sleep(_CONVERT_LOCK_POLL_S)
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def _prune_abandoned_parts(file_hash: str, *, keep: Path) -> None:
+    """Remove parts directories nobody will resume: this file's parts for an
+    older source version, and any parts untouched for `_PARTS_MAX_AGE_S`.
+    Call while holding the conversion lock (nothing else is writing parts)."""
+    now = time.time()
+    for parts in _CACHE_DIR.glob("*.parts"):
+        if parts == keep or not parts.is_dir():
+            continue
+        try:
+            stale = parts.name.startswith(f"{file_hash}_") or now - parts.stat().st_mtime > _PARTS_MAX_AGE_S
+        except OSError:
+            continue
+        if stale:
+            shutil.rmtree(parts, ignore_errors=True)
+
+
 # Cross-instance coordination for warmup. Same (abspath, mtime) → one parse.
 # Lazily initialized on first use so we bind to the running event loop.
 _INFLIGHT: dict[Path, "asyncio.Task[Path]"] = {}
@@ -110,12 +198,65 @@ def _get_warmup_semaphore() -> asyncio.Semaphore:
     return _WARMUP_SEMAPHORE
 
 
+_APP_EXT = ".qvf"
+
+
+def _patterns_may_match_apps(patterns: List[str]) -> bool:
+    """Whether a file-path setting can match Qlik app (.qvf) files: a pattern
+    naming .qvf, or one not pinned to the .qvd extension (``/data/qlik/**``)."""
+    for p in patterns:
+        low = p.strip().lower()
+        if not low:
+            continue
+        if low.endswith(_APP_EXT) or not low.endswith(".qvd"):
+            return True
+    return False
+
+
+def _split_patterns(raw) -> List[str]:
+    return [p.strip() for p in str(raw or "").splitlines() if p.strip()]
+
+
 class QVDClient(ProtectedDuckDB, DataSourceClient):
-    """Read QVD (QlikView Data) files and query them via SQL using DuckDB."""
+    """Read QVD (QlikView Data) files and query them via SQL using DuckDB.
+
+    The same paths may also match Qlik Sense app files (.qvf). Those are the
+    apps' definitions — load script, data model, master measures and
+    dimensions, sheets — not data, so they are served as readable files
+    (list_files / read_file / grep_files / search_files, rendered by
+    ``_bi_file_text``) next to the QVD tables. The agent reads how a measure
+    is defined in the app, then queries the QVD tables for the numbers.
+    """
 
     # DuckDB SQL underneath: '' is the only quote escape (sqlglot duckdb
     # tokenizer).
     sql_literal_style = "standard"
+
+    # Listing the apps is a local glob: always live, never the cached catalog
+    # (whose rows are this connection's QVD tables, not its apps).
+    cheap_live_listing = True
+
+    # Class level: everything a QVD connection can serve. An instance whose
+    # paths cannot match a .qvf narrows to QUERY (see __init__ and
+    # capabilities_for_config), so a plain QVD folder offers no file tools.
+    capabilities = {
+        Capability.QUERY,
+        Capability.LIST_FILES,
+        Capability.READ_FILE,
+        Capability.SEARCH_FILES,
+        Capability.GREP_FILES,
+    }
+
+    @classmethod
+    def capabilities_for_config(cls, config) -> set:
+        if isinstance(config, str):
+            try:
+                import json as _json
+                config = _json.loads(config)
+            except ValueError:
+                config = {}
+        patterns = _split_patterns((config or {}).get("file_paths"))
+        return set(cls.capabilities) if _patterns_may_match_apps(patterns) else {Capability.QUERY}
 
     def __init__(self, file_paths: str):
         """
@@ -128,14 +269,194 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
             p.strip() for p in self.file_paths_raw.splitlines() if p.strip()
         ]
         self._table_map: dict[str, str] = {}
+        if not _patterns_may_match_apps(self.patterns):
+            self.capabilities = {Capability.QUERY}
 
     def _resolve_files(self) -> List[str]:
         """Expand glob patterns to actual file paths."""
+        return self._resolve_by_ext(".qvd")
+
+    def _resolve_app_files(self) -> List[str]:
+        """Qlik Sense app files (.qvf) the patterns match — readable as
+        outlines, never queried."""
+        return self._resolve_by_ext(_APP_EXT)
+
+    def _resolve_by_ext(self, ext: str) -> List[str]:
         files = []
         for pattern in self.patterns:
             matched = glob.glob(pattern, recursive=True)
-            files.extend([f for f in matched if f.lower().endswith('.qvd')])
+            files.extend([f for f in matched if f.lower().endswith(ext) and os.path.isfile(f)])
         return lockdown.filter_files(sorted(set(files)), "qvd", lockdown.organization_of(self))
+
+    # ------------------------------------------------------------------
+    # Qlik app files (.qvf) as readable files
+    # ------------------------------------------------------------------
+
+    def _app_entry(self, path: str) -> dict:
+        import mimetypes as _mt
+        from datetime import datetime, timezone
+
+        st = os.stat(path)
+        return {
+            "id": path,
+            "name": os.path.basename(path),
+            "path": path,
+            "mime_type": _mt.guess_type(path)[0] or "application/octet-stream",
+            "size": st.st_size,
+            "modified_at": datetime.fromtimestamp(st.st_mtime, tz=timezone.utc).isoformat(),
+            "is_folder": False,
+            "web_url": Path(path).as_uri(),
+        }
+
+    def _resolve_app(self, file_id: str) -> str:
+        """The configured .qvf a file id names. An id is the file's absolute
+        path as list_files gave it; a bare file name is accepted when it names
+        exactly one app. Anything else — a path outside the patterns, a .qvd,
+        a file the lockdown policy refuses — is refused."""
+        from app.data_sources.clients._file_source_common import GlobScopeError
+
+        apps = self._resolve_app_files()
+        fid = str(file_id or "").strip()
+        if not fid:
+            raise GlobScopeError("No file id given.")
+        real = os.path.realpath(fid) if os.path.isabs(fid) else None
+        for a in apps:
+            if fid == a or (real and os.path.realpath(a) == real):
+                return a
+        by_name = [a for a in apps if os.path.basename(a) == os.path.basename(fid)]
+        if len(by_name) == 1 and "/" not in fid and "\\" not in fid:
+            return by_name[0]
+        raise GlobScopeError(
+            f"'{file_id}' is not one of this connection's Qlik app (.qvf) files. "
+            "Use list_files to see them; .qvd files are tables — query them with SQL."
+        )
+
+    def list_files(self, folder_id: Optional[str] = None, recursive: Optional[bool] = None, **_) -> List[dict]:
+        """The Qlik app (.qvf) files the connection's paths match. Flat: the
+        paths are globs, not one folder tree, so folder_id is ignored."""
+        out = []
+        for path in self._resolve_app_files():
+            try:
+                out.append(self._app_entry(path))
+            except OSError:
+                continue
+        return out
+
+    def read_file(self, file_id: str, **_) -> str:
+        """Outline of one Qlik app: load script, data model, master items,
+        variables, sheets (see ``_bi_file_text``)."""
+        from app.data_sources.clients._document_text import extract_document_text
+
+        path = self._resolve_app(file_id)
+        text = extract_document_text(path, os.path.basename(path))
+        if not text:
+            raise ValueError(
+                f"Could not read the Qlik app definitions in {os.path.basename(path)} "
+                "(the file may be damaged or not a Qlik Sense app)."
+            )
+        return text
+
+    def read_raw_bytes(self, file_id: str, *, max_bytes: Optional[int] = None):
+        from app.data_sources.clients._file_source_common import FileTooLargeError
+
+        path = self._resolve_app(file_id)
+        size = os.path.getsize(path)
+        if max_bytes and size > max_bytes:
+            raise FileTooLargeError(
+                f"{os.path.basename(path)} is {size / 1024 / 1024:.1f} MB, over the "
+                f"{max_bytes / 1024 / 1024:.0f} MB limit."
+            )
+        with open(path, "rb") as fh:
+            return fh.read(), os.path.basename(path), "application/octet-stream"
+
+    def _app_text(self, path: str) -> str:
+        from app.data_sources.clients._document_text import extract_document_text
+        return extract_document_text(path, os.path.basename(path))
+
+    def search_files(self, query: str, max_results: int = 200, content: bool = True, **_) -> List[dict]:
+        """Qlik apps whose name — or, with ``content``, outline — contains
+        ``query`` (case-insensitive)."""
+        q = (query or "").strip().casefold()
+        if not q:
+            return []
+        hits = []
+        for path in self._resolve_app_files():
+            matched = q in os.path.basename(path).casefold()
+            if not matched and content:
+                matched = q in self._app_text(path).casefold()
+            if matched:
+                hits.append(self._app_entry(path))
+                if len(hits) >= max_results:
+                    break
+        return hits
+
+    def grep_files(
+        self,
+        pattern: str,
+        *,
+        is_regex: bool = True,
+        ignore_case: bool = False,
+        file_ids: Optional[List[str]] = None,
+        name_pattern: Optional[str] = None,
+        before: int = 0,
+        after: int = 0,
+        max_matches: int = 100,
+        max_matches_per_file: int = 50,
+        max_files: int = 500,
+        max_bytes_per_file: Optional[int] = None,
+        cursor: Optional[str] = None,
+        time_budget_seconds: float = 60.0,
+        **_,
+    ) -> dict:
+        """Line grep over the Qlik apps' outlines (the text read_file
+        returns), so a hit's line is a whole definition:
+        ``measure "Sales $" = Sum(SalesAmount)``."""
+        import fnmatch
+
+        from app.data_sources.clients._file_source_common import GlobScopeError
+        from app.data_sources.clients._grep_common import (
+            DEFAULT_MAX_BYTES_PER_FILE,
+            SKIP_ACCESS_DENIED,
+            run_grep_sweep,
+        )
+
+        candidates: List[dict] = []
+        if file_ids:
+            for fid in file_ids:
+                try:
+                    path = self._resolve_app(fid)
+                    candidates.append({"id": path, "path": path})
+                except GlobScopeError:
+                    candidates.append({"id": str(fid), "skip_reason": SKIP_ACCESS_DENIED})
+        else:
+            pat = (name_pattern or "").strip().lower()
+            for path in self._resolve_app_files():
+                if pat and not (fnmatch.fnmatch(os.path.basename(path).lower(), pat)
+                                or fnmatch.fnmatch(path.lower(), pat)):
+                    continue
+                candidates.append({"id": path, "path": path})
+
+        scope_key = "|".join([
+            "qvd-apps", "\n".join(self.patterns), str(name_pattern or ""),
+            ",".join(sorted(str(f) for f in (file_ids or []))),
+            pattern, str(bool(is_regex)), str(bool(ignore_case)),
+        ])
+        return run_grep_sweep(
+            candidates=candidates,
+            read_bytes=lambda e: self._app_text(e["id"]).encode("utf-8"),
+            pattern=pattern,
+            is_regex=is_regex,
+            ignore_case=ignore_case,
+            before=before,
+            after=after,
+            max_matches=max_matches,
+            max_matches_per_file=max_matches_per_file,
+            max_files=max_files,
+            max_bytes_per_file=int(max_bytes_per_file) if max_bytes_per_file else DEFAULT_MAX_BYTES_PER_FILE,
+            scope_key=scope_key,
+            cursor=cursor,
+            time_budget_seconds=time_budget_seconds,
+        )
 
     def _safe_table_name(self, filepath: str, used: set[str]) -> str:
         """Generate a safe table name from filepath."""
@@ -241,9 +562,31 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
         )
         return candidates[0] if candidates else None
 
+    @staticmethod
+    def _parts_dir(cache_path: Path) -> Path:
+        """Where the resumable parts for this cache file are kept until merged:
+        `<hash>_<mtime>_v<schema>.parts/`, so a changed source gets new parts."""
+        return cache_path.with_suffix(".parts")
+
     # Machine-parseable progress line the Rust converter writes to stderr:
     #   "qvd2parquet: progress <done_rows> <total_rows>"
     _PROGRESS_RE = re.compile(r"progress\s+(\d+)\s+(\d+)")
+    # Resumable runs (--parts-dir) also write, once a part is durable:
+    #   "qvd2parquet: part <index> <start_row> <end_row> <bytes>"
+    # and when they start, what an earlier attempt left:
+    #   "qvd2parquet: resume <start_row> <parts_kept> <total_rows>"
+    _PART_RE = re.compile(r"qvd2parquet: part\s+\d+\s+\d+\s+(\d+)\s+\d+")
+    _RESUME_RE = re.compile(r"qvd2parquet: resume\s+(\d+)\s+\d+\s+(\d+)")
+
+    def _saved_rows(self, line: str) -> Optional[tuple[int, Optional[int]]]:
+        """(saved_rows, total_rows or None) from a part/resume line."""
+        m = self._RESUME_RE.search(line)
+        if m:
+            return int(m.group(1)), int(m.group(2))
+        m = self._PART_RE.search(line)
+        if m:
+            return int(m.group(1)), None
+        return None
 
     def convert_to_parquet(
         self,
@@ -253,17 +596,33 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
         progress_cb: Optional[Callable[[int, int], None]] = None,
         cancel_check: Optional[CancelCheck] = None,
         timeout: float = 3600.0,
+        lock_fd: Optional[int] = None,
+        parts_dir: Optional[Path] = None,
+        saved_cb: Optional[Callable[[int, int], None]] = None,
     ) -> str:
         """Run qvd2parquet as a child process, streaming its stderr so we can
         (a) forward row-level progress to `progress_cb(done_rows, total_rows)`
         and (b) kill it promptly when `cancel_check()` flips to True.
 
+        `lock_fd` (from `_convert_lock`) is inherited by the converter so the
+        host-wide conversion lock outlives this process while the child runs.
+
+        With `parts_dir`, the converter writes resumable parts there (kept on
+        cancel, timeout or failure, so the next attempt continues from them)
+        and `saved_cb(saved_rows, total_rows)` hears how many rows are durably
+        saved: once when the run starts (what an earlier attempt left) and
+        after each part.
+
         Returns the collected stderr text. Raises RuntimeError on non-zero exit
         or timeout, and IndexingCancelled when cancelled mid-convert.
         """
+        cmd = [_QVD2PARQUET_BIN, filepath, str(tmp_path)]
+        if parts_dir is not None:
+            cmd += ["--parts-dir", str(parts_dir), "--part-bytes", str(_part_bytes())]
         try:
             proc = subprocess.Popen(
-                [_QVD2PARQUET_BIN, filepath, str(tmp_path)],
+                cmd,
+                pass_fds=(lock_fd,) if lock_fd is not None else (),
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.PIPE,
                 text=True,
@@ -306,6 +665,13 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
                         if m:
                             try:
                                 progress_cb(int(m.group(1)), int(m.group(2)))
+                            except Exception:
+                                pass
+                    if saved_cb is not None:
+                        saved = self._saved_rows(line)
+                        if saved is not None:
+                            try:
+                                saved_cb(*saved)
                             except Exception:
                                 pass
                 elif proc.poll() is not None:
@@ -352,6 +718,8 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
         *,
         progress_cb: Optional[Callable[[int, int], None]] = None,
         cancel_check: Optional[CancelCheck] = None,
+        wait_cb: Optional[Callable[[], None]] = None,
+        saved_cb: Optional[Callable[[int, int], None]] = None,
     ) -> Path:
         """Return cached Parquet path, parsing QVD if cache is stale/missing.
         Only called from the scheduled/indexing warmup path — never from the hot
@@ -359,6 +727,14 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
 
         `progress_cb(done_rows, total_rows)` receives streamed conversion
         progress; `cancel_check` is polled so a long convert can be stopped.
+        `wait_cb()` is called every few seconds while another worker holds the
+        host's conversion lock; `saved_cb(saved_rows, total_rows)` hears how
+        many rows are durably saved in resumable parts.
+
+        The conversion writes resumable parts into `<cache>.parts/` and splices
+        them into the cache file at the end. An interrupted attempt (crash,
+        cancel, timeout) leaves its parts, and the next attempt for the same
+        source version continues from the first missing one.
         """
         file_hash, cache_path = self._cache_key(filepath)
         if _cached(cache_path):
@@ -367,19 +743,32 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
         with _PARSE_LOCKS_MUTEX:
             lock = _PARSE_LOCKS.setdefault(cache_path, threading.Lock())
 
-        with lock:
-            # Re-check after acquiring; another thread may have finished the parse.
-            if cache_path.exists():
+        with lock, _convert_lock(cancel_check=cancel_check, on_wait=wait_cb) as lock_fd:
+            # Re-check after acquiring: another thread or worker on this host
+            # (or another pod, via object storage) may have finished the parse.
+            if _cached(cache_path):
                 return cache_path
 
-            _CACHE_DIR.mkdir(parents=True, exist_ok=True)
-            tmp_path = cache_path.with_suffix(cache_path.suffix + ".tmp")
+            # Only the lock holder converts, so any temporary file left here
+            # belongs to an attempt that died: reclaim its disk space.
+            for stale in _CACHE_DIR.glob("*.tmp"):
+                try:
+                    stale.unlink()
+                except OSError:
+                    pass
+            _prune_abandoned_parts(file_hash, keep=self._parts_dir(cache_path))
+            # A unique name per attempt: no two attempts ever share an output.
+            tmp_path = cache_path.with_name(
+                f"{cache_path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp"
+            )
+            parts_dir = self._parts_dir(cache_path)
             t_conv = time.perf_counter()
             logger.info(
                 "qvd.convert.start",
                 extra={
                     "qvd_file": filepath,
                     "qvd_tmp": str(tmp_path),
+                    "qvd_parts": str(parts_dir),
                     "qvd_bin": _QVD2PARQUET_BIN,
                 },
             )
@@ -388,6 +777,7 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
             # wheel which materialized the full table (~13× file size, OOM on 4GB+).
             stderr = self.convert_to_parquet(
                 filepath, tmp_path, progress_cb=progress_cb, cancel_check=cancel_check,
+                lock_fd=lock_fd, parts_dir=parts_dir, saved_cb=saved_cb,
             )
 
             try:
@@ -405,6 +795,9 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
             )
             os.replace(tmp_path, cache_path)
             _publish(cache_path)
+            # The parts are spliced into the cache file; they are only needed
+            # until it is in place.
+            shutil.rmtree(parts_dir, ignore_errors=True)
 
         from app.services import storage
         for old in _CACHE_DIR.glob(f"{file_hash}_*.parquet"):
@@ -422,6 +815,8 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
         *,
         progress_cb: Optional[Callable[[int, int], None]] = None,
         cancel_check: Optional[CancelCheck] = None,
+        wait_cb: Optional[Callable[[], None]] = None,
+        saved_cb: Optional[Callable[[int, int], None]] = None,
     ) -> Path:
         """Parse one QVD to Parquet under the pod-wide warmup semaphore."""
         sem = _get_warmup_semaphore()
@@ -446,6 +841,7 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
                 result = await asyncio.to_thread(
                     self._ensure_parquet, filepath,
                     progress_cb=progress_cb, cancel_check=cancel_check,
+                    wait_cb=wait_cb, saved_cb=saved_cb,
                 )
             except IndexingCancelled:
                 logger.info("qvd.warm.cancelled", extra={"qvd_file": filepath})
@@ -476,6 +872,8 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
         *,
         progress_cb: Optional[Callable[[int, int], None]] = None,
         cancel_check: Optional[CancelCheck] = None,
+        wait_cb: Optional[Callable[[], None]] = None,
+        saved_cb: Optional[Callable[[int, int], None]] = None,
     ) -> Path:
         """
         Ensure the Parquet cache for `filepath` is populated.
@@ -491,7 +889,10 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
             task = _INFLIGHT.get(cache_path)
             if task is None or task.done():
                 task = asyncio.create_task(
-                    self._warm_one(filepath, progress_cb=progress_cb, cancel_check=cancel_check)
+                    self._warm_one(
+                        filepath, progress_cb=progress_cb, cancel_check=cancel_check,
+                        wait_cb=wait_cb, saved_cb=saved_cb,
+                    )
                 )
                 _INFLIGHT[cache_path] = task
 
@@ -520,6 +921,11 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
         moves the bar (the Rust converter streams per-chunk row counts). Honors
         `cancel_check` between files and mid-convert — a set cancel raises
         `IndexingCancelled` out of this call.
+
+        While another worker on the host holds the conversion lock the phase
+        reads "waiting_for_converter". If the callback carries a
+        `report_saved(saved_rows, total_rows)` attribute, it hears how many
+        rows are durably saved, across all files, as resumable parts finish.
         """
         files = self._resolve_files()
         t0 = time.perf_counter()
@@ -532,6 +938,7 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
         # Fall back to file-count granularity when no header carried a row count.
         use_rows = total_rows > 0
         reporter.phase("converting", total=(total_rows if use_rows else len(files)))
+        report_saved = getattr(progress_callback, "report_saved", None)
 
         paths: List[Path] = []
         failed = 0
@@ -542,12 +949,25 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
             basename = os.path.basename(filepath)
 
             def _file_progress(done_rows: int, file_total: int, _bn=basename) -> None:
+                reporter.switch_phase("converting")
                 if use_rows:
                     reporter.item(_bn, done=min(total_rows, base_done + done_rows))
+
+            def _file_wait(_bn=basename, _base=base_done) -> None:
+                reporter.switch_phase("waiting_for_converter")
+                reporter.item(_bn, done=_base)  # rows, or files, finished before this one
+
+            def _file_saved(saved_rows: int, _file_total: Optional[int], _base=base_done) -> None:
+                if report_saved is not None and use_rows:
+                    try:
+                        report_saved(min(total_rows, _base + saved_rows), total_rows)
+                    except Exception:
+                        pass
 
             try:
                 paths.append(await self.aensure_warm(
                     filepath, progress_cb=_file_progress, cancel_check=cancel_check,
+                    wait_cb=_file_wait, saved_cb=_file_saved,
                 ))
             except IndexingCancelled:
                 raise
@@ -793,11 +1213,12 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
         """Lightweight check: verifies files exist and headers are valid. No data load."""
         try:
             files = self._resolve_files()
-            if not files:
+            apps = self._resolve_app_files() if Capability.READ_FILE in self.capabilities else []
+            if not files and not apps:
                 return {
                     "success": False,
-                    "message": "No QVD files found matching the patterns",
-                    "details": {"files_found": 0, "patterns": self.patterns},
+                    "message": "No QVD or QVF files found matching the patterns",
+                    "details": {"files_found": 0, "apps_found": 0, "patterns": self.patterns},
                 }
             total_bytes = 0
             cached_parquets = 0
@@ -810,16 +1231,31 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
                 if cache_path.exists():
                     cached_parquets += 1
                 self._read_qvd_header(f)
-            return {
+            # A .qvf is only listed here: reading one scans the whole file,
+            # which a connection test should not pay for.
+            message = f"Successfully verified {len(files)} QVD file(s)"
+            if apps:
+                message += f" and found {len(apps)} Qlik app (.qvf) file(s), readable as app definitions"
+            result = {
                 "success": True,
-                "message": f"Successfully verified {len(files)} QVD file(s)",
+                "message": message,
                 "details": {
                     "files_found": len(files),
+                    "apps_found": len(apps),
                     "total_bytes": total_bytes,
                     "cached_parquets": cached_parquets,
                     "sample_files": [os.path.basename(f) for f in files[:5]],
+                    "sample_apps": [os.path.basename(f) for f in apps[:5]],
                 },
             }
+            if apps:
+                # The connection test replaces this message with a table count;
+                # notes carry the apps over (connection_service).
+                result["notes"] = [
+                    f"Also found {len(apps)} Qlik app (.qvf) file(s), readable as app "
+                    "definitions with read_file and grep_files."
+                ]
+            return result
         except Exception as e:
             return {"success": False, "message": str(e), "details": {}}
 
@@ -830,10 +1266,25 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
         if len(files) > 3:
             sample += ", ..."
 
+        apps_note = ""
+        if Capability.READ_FILE in self.capabilities:
+            apps = self._resolve_app_files()
+            if apps:
+                names = ", ".join(os.path.basename(a) for a in apps[:5]) + (", ..." if len(apps) > 5 else "")
+                apps_note = f"""
+Qlik Sense app files (.qvf): {names}
+These are the apps' definitions, not data: load script (which QVDs each table
+is loaded from, renames, joins), data model, master measures/dimensions,
+variables and sheets. Read one with read_file, or grep_files for a measure or
+field name, to learn how a business metric is defined — then compute it with
+SQL over the QVD tables (Qlik expressions such as Sum({{<Year={{2024}}>}} Sales)
+must be rewritten as SQL). A .qvf cannot be queried.
+"""
+
         return f"""QVD files: {sample}
 
 You can query these files using SQL (DuckDB syntax).
-
+{apps_note}
 Examples:
 ```python
 df = client.execute_query("SELECT * FROM sales LIMIT 10")

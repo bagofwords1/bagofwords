@@ -6398,7 +6398,13 @@
       "warming": "Preparando caché de datos",
       "syncing_agents": "Sincronizando con agentes",
       "listing_schemas": "Listando esquemas",
-      "schemas": "Leyendo esquemas"
+      "schemas": "Leyendo esquemas",
+      "converting": "Convirtiendo archivos de datos",
+      "waiting_for_converter": "Esperando a que termine otra conversión",
+      "qvd_files": "Enumerando: archivos QVD",
+      "csv_files": "Enumerando: archivos CSV",
+      "pbix_files": "Enumerando: archivos PBIX",
+      "discovered": "Descubierto"
     },
     "setupStatus": "Estado de la conexión",
     "setupReadyHint": "Introduce los datos de conexión. Comprobaremos el acceso y descubriremos los datos disponibles.",
@@ -7008,7 +7014,9 @@
     "indexingUnitsReused": "{n} reutilizados del intento anterior",
     "reindexMine": "Reindexar lo mío",
     "indexingSection": "Indexación",
-    "indexingNow": "Indexando…"
+    "indexingNow": "Indexando…",
+    "setupConversionSaved": "{pct}% guardado",
+    "conversionProgressKept": "El {pct}% de la conversión de la caché de datos está guardado. La próxima reindexación continúa desde ahí."
   },
   "share": {
     "shareDashboard": "Compartir panel",
