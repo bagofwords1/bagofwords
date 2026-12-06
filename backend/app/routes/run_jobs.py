@@ -300,16 +300,26 @@ async def queue_report_runs(report_id: str, payload: RunsRequest, db: AsyncSessi
         Step.id.in_([sid for sid, _ in pairs])))).all()) if pairs else {}
     step_updated = dict((await db.execute(select(Step.id, Step.updated_at).where(
         Step.id.in_([sid for sid, _ in pairs])))).all()) if pairs else {}
-    fresh_after = None
-    if not owner and payload.trigger == "open":
-        from app.services import conversation_dashboard
+    fresh: set[str] = set()
+    if not owner and payload.trigger != "refresh":
+        own_rows = []
+        if payload.trigger == "open" and pairs:
+            from app.services import conversation_dashboard
+            from app.services.viewer_data_policy import report_snapshot_withheld
 
-        dashboard = await conversation_dashboard.refresh_on_view_dashboard(db, report, payload.artifact_id, user)
-        if (dashboard.refresh_on_view if dashboard is not None else report.refresh_on_view):
-            # Their own run is the reader's "refresh when opened" (see /d).
-            fresh_after = _open_freshness_floor()
-    fresh = (await report_fresh_step_ids(db, [sid for sid, _ in pairs], str(user.id), fresh_after=fresh_after)
-             if not owner and payload.trigger != "refresh" else set())
+            dashboard = await conversation_dashboard.refresh_on_view_dashboard(db, report, payload.artifact_id, user)
+            if dashboard.refresh_on_view if dashboard is not None else report.refresh_on_view:
+                # "Refresh when opened" for the charts whose stored rows the
+                # reader is not shown (each runs as themselves): the owner's
+                # refresh on open does not reach them, so their own open is
+                # the refresh (see /d). Charts shown the stored rows are
+                # refreshed by the owner's refresh on open: no copy of theirs.
+                own_rows = [str(sid) for sid, code in pairs
+                            if await report_snapshot_withheld(db, str(report.id), code=code)]
+        rest = [str(sid) for sid, _ in pairs if str(sid) not in set(own_rows)]
+        fresh = await report_fresh_step_ids(db, rest, str(user.id))
+        if own_rows:
+            fresh |= await report_fresh_step_ids(db, own_rows, str(user.id), fresh_after=_open_freshness_floor())
     targets, unrunnable = [], []
     for sid, code in pairs:
         if not (code or "").strip():

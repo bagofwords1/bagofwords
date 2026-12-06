@@ -181,11 +181,25 @@ async def _age_reader_rows(step_ids, minutes: int, refresh_on_view: bool, report
 
 
 @pytest.mark.e2e
-@pytest.mark.parametrize("minutes_ago, refresh_on_view, runs", [(10, True, 2), (2, True, 0), (10, False, 0)])
+@pytest.mark.parametrize("minutes_ago, refresh_on_view, withheld, runs", [
+    (10, True, True, 2),    # each reader runs as themselves: their open is the refresh
+    (2, True, True, 0),     # still within the interval
+    (10, False, True, 0),   # "refresh when opened" off
+    (10, True, False, 0),   # readers are shown the stored rows: the owner's refresh on open refreshes them
+])
 def test_opening_refreshes_a_readers_results_older_than_the_interval(
-        create_report, two_members, set_visibility, test_client, inline, minutes_ago, refresh_on_view, runs):
-    """"Refresh when opened": the reader's own run is their refresh, so on
-    open a result of theirs older than the interval runs again."""
+        create_report, two_members, set_visibility, test_client, inline, monkeypatch, minutes_ago,
+        refresh_on_view, withheld, runs):
+    """"Refresh when opened": where the reader is not shown the stored rows,
+    their own run is their refresh, so on open a result of theirs older than
+    the interval runs again. Where they are shown the stored rows (a shared
+    connection), no copy of their own is made."""
+    from app.services import viewer_data_policy
+
+    async def _withheld(db, report_id, *, code=None):
+        return withheld
+
+    monkeypatch.setattr(viewer_data_policy, "report_snapshot_withheld", _withheld)
     m = two_members
     report = create_report(title="Jobs", user_token=m["owner_token"], org_id=m["org_id"], data_sources=[])
     seeded = _run(_seed(report["id"]))
