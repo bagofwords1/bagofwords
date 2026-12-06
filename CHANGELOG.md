@@ -1,5 +1,22 @@
 # Release Notes
 
+## Version 0.0.647 (December 6, 2026)
+- Added reading Qlik (.qvf) and Tableau (.tds, .tdsx, .twb, .twbx) files as text outlines the agent can use (#2052)
+- Added resuming interrupted QVD conversions from saved parts, still producing one Parquet file (#2055)
+- Added preparing a per-reader dashboard for the people it was just shared with (#2044)
+- Added monthly cost and tokens per model to the cost API (#2041)
+- Fixed duplicate QVD conversions when several workers warm up at once: one converter runs per host (#2054)
+- Fixed Docker images shipping a stub instead of the real QVD converter (#2049)
+- Fixed viewer filters being lost during a scheduled dashboard refresh (#2038)
+- Fixed refresh for a conversation's dashboard (#2042)
+- Fixed "refresh when opened" on per-reader dashboards and on the open dashboard (#2047, #2051)
+- Fixed the owner's Run missing from Settings → Refreshes (#2050)
+- Fixed slow queueing of a reader's charts on open (#2048)
+- Fixed indexing large PostgreSQL and SQL Server catalogs: read one schema at a time (#2045)
+- Fixed agent schemas for catalogs past the SQL bind limit (#2046)
+- Fixed dashboard PDF export to match the on-screen design (#2040)
+- Removed the duplicate refresh icon next to Reindex (#2053)
+
 ## Version 0.0.646 (December 4, 2026)
 - Added an Indexing tab to Manage connection: every indexing run with what started it, who, how long, how it ended, and its log to copy or download (#2029)
 - Added dashboard folders: nest dashboards in folders and share a folder once with people, groups or the whole organization (#2015)
