@@ -1146,10 +1146,17 @@ class ReportPdfService:
 
         page_scripts = get_inline_scripts(mode="page")
 
+        # ARTIFACT_DATA goes in BEFORE the libs: artifact-globals.js decides at
+        # load time, from ARTIFACT_DATA.runtime.version, whether to draw with
+        # the themed kit (v11+) or the legacy one, and ingests the param store.
+        # Set only in <body>, every dashboard printed with the legacy kit —
+        # accent KPI cards came out white with their values invisible. Same
+        # order as thumbnail_service and the standalone HTML export.
         return f"""<!DOCTYPE html>
 <html>
 <head>
   <meta charset="UTF-8">
+  <script>window.ARTIFACT_DATA = {data_json};</script>
   {page_scripts}
   <style>{_PRINT_CSS}</style>
 </head>
