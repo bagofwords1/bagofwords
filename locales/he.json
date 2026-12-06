@@ -9952,6 +9952,7 @@
       "ofTotal": "{done} מתוך {total}",
       "triggerSchedule": "תזמון",
       "triggerView": "פתיחה",
+      "triggerShare": "שיתוף",
       "triggerManual": "כפתור רענון",
       "statusSuccess": "הצליח",
       "statusPartial": "חלקי",

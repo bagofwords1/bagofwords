@@ -8336,6 +8336,7 @@
       "ofTotal": "{done} من {total}",
       "triggerSchedule": "الجدولة",
       "triggerView": "الفتح",
+      "triggerShare": "المشاركة",
       "triggerManual": "زر التحديث",
       "statusSuccess": "نجح",
       "statusPartial": "جزئي",

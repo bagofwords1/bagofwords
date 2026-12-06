@@ -9961,6 +9961,7 @@
       "ofTotal": "{done} of {total}",
       "triggerSchedule": "Schedule",
       "triggerView": "Opened",
+      "triggerShare": "Shared",
       "triggerManual": "Refresh button",
       "statusSuccess": "Success",
       "statusPartial": "Partial",

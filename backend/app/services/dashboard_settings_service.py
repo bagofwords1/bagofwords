@@ -265,7 +265,15 @@ async def set_sharing(db, artifact, *, visibility: str, user_ids: list[str] | No
     now = await _grants(db, artifact)
     new_users = set(now["view"][0]) | set(now["edit"][0])
     new_groups = set(now["view"][1]) | set(now["edit"][1])
-    await _notify(db, artifact, sorted(new_users - old_users), sorted(new_groups - old_groups), current_user)
+    reached = await _reached(db, artifact, sorted(new_users - old_users), sorted(new_groups - old_groups),
+                             current_user)
+    await _notify(db, artifact, reached, current_user)
+    if reached and release is not None:
+        # A per-reader dashboard prepares the newly reached readers' charts
+        # in the background, so their first open does not wait (dashboard_prerun).
+        from app.core import fire_and_forget
+        from app.services.dashboard_prerun import prepare_shared
+        fire_and_forget.spawn(prepare_shared(str(artifact.id), reached))
     if (previous != visibility or user_ids is not None or group_ids is not None
             or editor_user_ids is not None or editor_group_ids is not None):
         await _audit(db, organization, current_user, artifact, "dashboard.sharing_changed",
@@ -273,8 +281,9 @@ async def set_sharing(db, artifact, *, visibility: str, user_ids: list[str] | No
     return await get_sharing(db, artifact, current_user)
 
 
-async def _notify(db, artifact, user_ids, group_ids, actor) -> None:
-    """New readers get the in-app 'shared with you', linking to /d."""
+async def _reached(db, artifact, user_ids, group_ids, actor) -> list[str]:
+    """The people newly granted (groups expanded to their members), less
+    the person sharing and the owner."""
     recipients = list(user_ids)
     try:
         if group_ids:
@@ -288,8 +297,15 @@ async def _notify(db, artifact, user_ids, group_ids, actor) -> None:
                 )
             )).all()
             recipients += [str(u) for (u,) in members]
-        skip = {str(actor.id), str(artifact.owner_id)}
-        recipients = [u for u in dict.fromkeys(recipients) if u not in skip]
+    except Exception:
+        logger.warning("dashboard share: group members not read", exc_info=True)
+    skip = {str(actor.id), str(artifact.owner_id)}
+    return [u for u in dict.fromkeys(recipients) if u not in skip]
+
+
+async def _notify(db, artifact, recipients, actor) -> None:
+    """New readers get the in-app 'shared with you', linking to /d."""
+    try:
         if recipients:
             from app.services.inbox_service import inbox_service
 
