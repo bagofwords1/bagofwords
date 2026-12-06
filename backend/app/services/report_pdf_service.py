@@ -36,6 +36,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from app.core.render_guard import RenderEgressProxy, RendererPolicy, guard_page_requests
 from app.services.artifact_libs import get_inline_scripts
+from app.services.jsx_transpile import json_for_script
 from app.services.artifact_payload import UNSCOPED
 
 logger = logging.getLogger(__name__)
@@ -1116,7 +1117,6 @@ class ReportPdfService:
         html_content = self._build_pdf_html(
             artifact_data=payload,
             artifact_code=artifact.content.get("code", ""),
-            mode=artifact.mode or "page",
         )
 
         rel_path = await self.generate_pdf(
@@ -1133,30 +1133,45 @@ class ReportPdfService:
         self,
         artifact_data: dict,
         artifact_code: str,
-        mode: str = "page",
     ) -> str:
         """Build the standalone HTML the headless browser renders for print.
+
+        Only a page (dashboard) artifact reaches here: slides print from their
+        .pptx (_render_slides_pdf) and a doc from its own viewer
+        (_render_doc_pdf), so the page libs are always the ones to load.
 
         artifact_data comes from services.artifact_payload.collect_artifact_payload
         — shared with the standalone HTML export so both stay in step. PDF
         exports are shareable documents, so it renders anonymously
         (current_user is None).
         """
-        data_json = json.dumps(artifact_data, default=str)
+        # Escaped for a <script> block, as the HTML export does: a "</script>"
+        # in a row value, a title or a filter must not end the tag early (the
+        # libs after it would be lost and the rest parsed as HTML).
+        data_json = json_for_script(artifact_data)
 
         page_scripts = get_inline_scripts(mode="page")
 
+        # ARTIFACT_DATA goes in BEFORE the libs: artifact-globals.js decides at
+        # load time, from ARTIFACT_DATA.runtime.version, whether to draw with
+        # the themed kit (v11+) or the legacy one, and ingests the param store.
+        # Set only in <body>, every dashboard printed with the legacy kit —
+        # accent KPI cards came out white with their values invisible. Same
+        # order as thumbnail_service and the standalone HTML export.
+        # __BOW_INFO = false: the per-widget ⓘ only opens on a click, so paper
+        # never shows it, whatever the dashboard's show_widget_info (the HTML
+        # export and the render check do the same).
         return f"""<!DOCTYPE html>
 <html>
 <head>
   <meta charset="UTF-8">
+  <script>window.ARTIFACT_DATA = {data_json}; window.__BOW_INFO = false;</script>
   {page_scripts}
   <style>{_PRINT_CSS}</style>
 </head>
 <body>
   <div id="root"></div>
   <script>
-    window.ARTIFACT_DATA = {data_json};
     window.useArtifactData = function() {{ return window.ARTIFACT_DATA; }};
   </script>
   {artifact_code}
