@@ -271,7 +271,10 @@ async def queue_report_runs(report_id: str, payload: RunsRequest, db: AsyncSessi
         # check: each job builds its connection's clients when it runs, so a
         # slow or failing connection shows on its charts, not as a page that
         # waits for every client before anything is queued.
-        await service.viewer_run_identity(db, report, user)
+        _, credential_user = await service.viewer_run_identity(db, report, user)
+        # The agents it runs on (409 when none is usable): database reads
+        # only, like the identity -- no client is built here.
+        await service.viewer_run_agents(db, report, credential_user)
     query_ids = payload.query_ids or await service._artifact_query_ids(
         db, str(report.id), payload.artifact_id, with_dependencies=not owner)
     pairs, unrunnable_count = await service._rerun_target_steps(db, query_ids)
