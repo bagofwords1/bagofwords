@@ -1,0 +1,94 @@
+# Indexing-bug repro sources. Same images/config the Testcontainers MSSQL and
+# Trino modules start, as cluster pods (no Docker daemon in the DevBox).
+# Secrets (mssql-sa, trino-catalog) are created separately with kubectl:
+#   kubectl -n bow-indexing-repro create secret generic mssql-sa --from-literal=password="$SA"
+#   kubectl -n bow-indexing-repro create secret generic trino-catalog \
+#     --from-file=bigpg.properties --from-file=tpch.properties
+#   (bigpg.properties: connector.name=postgresql, connection-url=jdbc:postgresql://<pg>:5432/bigschema,
+#    connection-user / connection-password of a role with statement_timeout=0)
+# The 60s run-time cap is the trino-config ConfigMap below (query.max-run-time).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: bow-indexing-repro
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: mssql, namespace: bow-indexing-repro}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: mssql}}
+  template:
+    metadata: {labels: {app: mssql}}
+    spec:
+      containers:
+      - name: mssql
+        image: mcr.microsoft.com/mssql/server:2022-CU16-ubuntu-22.04
+        env:
+        - {name: ACCEPT_EULA, value: "Y"}
+        - {name: MSSQL_PID, value: Developer}
+        - name: MSSQL_SA_PASSWORD
+          valueFrom: {secretKeyRef: {name: mssql-sa, key: password}}
+        ports: [{containerPort: 1433}]
+        resources:
+          requests: {cpu: "1", memory: 2Gi}
+          limits: {memory: 4Gi}
+        readinessProbe:
+          tcpSocket: {port: 1433}
+          initialDelaySeconds: 15
+          periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata: {name: mssql, namespace: bow-indexing-repro}
+spec:
+  selector: {app: mssql}
+  ports: [{port: 1433, targetPort: 1433}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: trino, namespace: bow-indexing-repro}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: trino}}
+  template:
+    metadata: {labels: {app: trino}}
+    spec:
+      containers:
+      - name: trino
+        image: trinodb/trino:470
+        ports: [{containerPort: 8080}]
+        resources:
+          requests: {cpu: "1", memory: 3Gi}
+          limits: {memory: 5Gi}
+        volumeMounts:
+        - {name: catalog, mountPath: /etc/trino/catalog}
+        - {name: config, mountPath: /etc/trino/config.properties, subPath: config.properties}
+        readinessProbe:
+          httpGet: {path: /v1/info, port: 8080}
+          initialDelaySeconds: 20
+          periodSeconds: 5
+      volumes:
+      - name: catalog
+        secret: {secretName: trino-catalog}
+      - name: config
+        configMap: {name: trino-config}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: trino, namespace: bow-indexing-repro}
+spec:
+  selector: {app: trino}
+  ports: [{port: 8080, targetPort: 8080}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: trino-config, namespace: bow-indexing-repro}
+data:
+  config.properties: |
+    coordinator=true
+    node-scheduler.include-coordinator=true
+    http-server.http.port=8080
+    discovery.uri=http://localhost:8080
+    # Emulates a Starburst cluster/resource-group run-time cap
+    query.max-run-time=60s
