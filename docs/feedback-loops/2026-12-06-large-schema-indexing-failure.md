@@ -44,6 +44,12 @@ this got Trino **OOMKilled three times** during the run. The run still completed
 7 schema reads were retried (`BOW_TRINO_DISCOVERY_RETRIES`). On a shared or small
 Starburst cluster, 6-way metadata reads are a load risk.
 
+**Fix in review: #2045** reads PostgreSQL and SQL Server one schema per
+statement with retry and skip-and-keep, validates connections with a table
+count, and lowers Trino's default parallelism to 3 with back-off. On the same
+databases and limits as below, all three engines index the full 30,000 tables,
+and creating a connection on a 30,000-table database takes 0.9s.
+
 **Still open on `main`:** the Postgres and SQL Server parts of fixes 2, 3, 4 and 5
 below, and the plain-language hint in fix 1. Done: fix 1's raw reason (Postgres and
 Trino; SQL Server always showed its error), fixes 4–5 for Trino (#2029, released in
@@ -283,14 +289,14 @@ Also replace `print(...)` in `postgresql_client.py:406` with
 including the SQL text. A short plain-language hint per known cause (above) is
 still open.
 
-### 2. Don't run a fallback that fails the same way (small). ❌ Open for Postgres and SQL Server
+### 2. Don't run a fallback that fails the same way (small). ❌ Open for Postgres and SQL Server; fixed in #2045
 `get_tables()` should run `_get_tables_basic()` only when the enriched query failed
 for a reason the basic query avoids: a missing `comment` column, or a permission
 error on `system.metadata` / `pg_description` / `sys.extended_properties`. On a
 timeout, cancel or resource-limit error, re-raise straight away. Today the fallback
 doubles the time before the user sees a failure: 94 + 33 minutes for the customer.
 
-### 3. Validate with a cheap count on create and edit (small). ❌ Open for Postgres and SQL Server
+### 3. Validate with a cheap count on create and edit (small). ❌ Open for Postgres and SQL Server; fixed in #2045
 Add `count_tables()` to `PostgresqlClient` and `MssqlClient`, as Trino and Oracle
 already have (`trino_client.py:1235`, `oracledb_client.py:232`). Use `information_schema.tables` for Postgres
 (plus materialized views from `pg_class`) and `sys.objects` /
@@ -298,7 +304,7 @@ already have (`trino_client.py:1235`, `oracledb_client.py:232`). Use `informatio
 `get_tables()` (`connection_service.py:3599`), creates return in seconds, and admins
 can edit the settings of a connection whose full read currently fails.
 
-### 4. Read the catalog in pages per schema (main fix). ✅ Done for Trino (#2029); ❌ open for Postgres and SQL Server
+### 4. Read the catalog in pages per schema (main fix). ✅ Done for Trino (#2029); ❌ open for Postgres and SQL Server; fixed in #2045
 
 For Postgres and SQL Server, follow the Trino implementation on `main`
 (`trino_client.py:784`): list schemas, read each with its own statement, run a few
@@ -312,7 +318,7 @@ schemas from `information_schema.schemata`, then read
 `information_schema.columns WHERE table_schema = :s`. Starburst answers
 schema-scoped metadata queries much faster than whole-catalog ones.
 
-### 5. Partial success instead of all-or-nothing. ✅ Done for Trino (skip-and-keep); ❌ open for Postgres and SQL Server
+### 5. Partial success instead of all-or-nothing. ✅ Done for Trino (skip-and-keep); ❌ open for Postgres and SQL Server; fixed in #2045
 With per-schema reads (fix 4), a schema that still fails can be reported through
 the existing `unindexed_table_prefixes()` contract
 (`discovery.py:85-114`): keep that schema's previous tables and selections, and
@@ -327,7 +333,7 @@ dialect without a native multi-reflection. On a 30k-table database this takes FK
 discovery from about 33 minutes to seconds.
 
 ### Follow-ups
-- **Trino parallel discovery load (new on `main`).** 6 schema reads at a time got a
+- **Trino parallel discovery load (new on `main`; addressed in #2045).** 6 schema reads at a time got a
   5 GiB coordinator OOMKilled three times on a 30k-table catalog. Retries absorbed
   it, but on a customer's shared Starburst cluster this is real load. Consider a
   lower default for `BOW_TRINO_DISCOVERY_WORKERS`, or backing off when connections
