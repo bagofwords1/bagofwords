@@ -27,7 +27,6 @@
           <p class="mt-1 text-xs text-ink-muted" data-testid="indexing-subline">{{ subline }}</p>
         </div>
         <div class="flex shrink-0 items-center gap-2">
-          <UButton size="xs" color="gray" variant="ghost" icon="i-heroicons-arrow-path" :loading="refreshing" :aria-label="$t('connectionQueries.refresh')" @click="refresh" />
           <UButton v-if="current && isActive(current)" size="sm" color="red" variant="soft" icon="i-heroicons-stop-circle" :loading="stopping" data-testid="indexing-stop" @click="stopRun">
             {{ stopping ? $t('data.stopping') : $t('data.stop') }}
           </UButton>
