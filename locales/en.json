@@ -1024,6 +1024,18 @@
       "automation_transfer_declined": {
         "title": "{actor} declined \"{name}\"",
         "body": "Nothing changed."
+      },
+      "dashboard_entity_changed": {
+        "title": "\"{dashboard}\" reads a saved query that changed",
+        "body": "The saved query \"{entity}\" that this dashboard reads changed.",
+        "title_entity_changed": "\"{dashboard}\" may show different results",
+        "body_entity_changed": "The saved query \"{entity}\" changed, and its result changed shape.",
+        "title_entity_fails": "\"{dashboard}\" reads a saved query that no longer runs",
+        "body_entity_fails": "The saved query \"{entity}\" was edited and now fails. The dashboard's next refresh will fail.",
+        "title_entity_unavailable": "\"{dashboard}\" reads a saved query that is no longer published",
+        "body_entity_unavailable": "The saved query \"{entity}\" is no longer published. The dashboard's next refresh will fail.",
+        "title_entity_deleted": "\"{dashboard}\" reads a saved query that was deleted",
+        "body_entity_deleted": "The saved query \"{entity}\" was deleted. The dashboard's next refresh will fail."
       }
     },
     "checkin": {
@@ -1123,7 +1135,33 @@
       "nothingAdded": "Nothing was added in the same change",
       "renamedTo": "Probably renamed to {name}",
       "renamedToInactive": "Probably renamed to {name} (not yet enabled for the agent)",
-      "usedColumnsMany": "Columns they read: {columns}"
+      "usedColumnsMany": "Columns they read: {columns}",
+      "entity": {
+        "changed": "{query}: the saved query {entity} changed its result",
+        "fails": "{query}: the saved query {entity} no longer runs",
+        "unpublished": "{query}: the saved query {entity} was unpublished",
+        "suggested": "{query}: the saved query {entity} was sent for approval and is not published until approved",
+        "deleted": "{query}: the saved query {entity} was deleted",
+        "via": "Read through the saved query {via}"
+      },
+      "entityPrompt": {
+        "intro": "In dashboard \"{dashboard}\", the queries {queries} read the saved query \"{entity}\".",
+        "what": {
+          "changed": "Its code was edited ({when}) and its result changed:",
+          "fails": "Its code was edited ({when}) and it no longer runs.",
+          "unpublished": "It was unpublished ({when}), so the dashboard can no longer read it.",
+          "suggested": "It was sent for approval ({when}) and is not published until it is approved.",
+          "deleted": "It was deleted ({when})."
+        },
+        "via": "The dashboard reads it through the saved query \"{via}\".",
+        "failure": "Its error: {reason}",
+        "definition": "Its definition before it was deleted (\"{entity}\"):",
+        "columns": "Its result had the columns: {columns}",
+        "stepAdapt": "#. Adapt the queries to the saved query's new result.",
+        "stepWait": "#. If it is about to be approved, waiting may be enough: check with its owner first.",
+        "stepEquivalent": "#. Look in the catalog for an equivalent saved query. Show me how it differs and do not use it before I approve.",
+        "stepInline": "#. If there is none, build its SQL directly into the step."
+      }
     },
     "filterBroadcasts": "Broadcasts"
   },

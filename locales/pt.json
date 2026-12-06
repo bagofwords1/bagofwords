@@ -922,6 +922,18 @@
       "automation_transfer_declined": {
         "title": "{actor} recusou \"{name}\"",
         "body": "Nada mudou."
+      },
+      "dashboard_entity_changed": {
+        "title": "\"{dashboard}\" lê uma consulta salva que mudou",
+        "body": "A consulta salva \"{entity}\" que este dashboard lê mudou.",
+        "title_entity_changed": "\"{dashboard}\" pode mostrar resultados diferentes",
+        "body_entity_changed": "A consulta salva \"{entity}\" mudou, e a forma do seu resultado também.",
+        "title_entity_fails": "\"{dashboard}\" lê uma consulta salva que não é mais executada",
+        "body_entity_fails": "A consulta salva \"{entity}\" foi editada e agora falha. A próxima atualização do dashboard vai falhar.",
+        "title_entity_unavailable": "\"{dashboard}\" lê uma consulta salva que não está mais publicada",
+        "body_entity_unavailable": "A consulta salva \"{entity}\" não está mais publicada. A próxima atualização do dashboard vai falhar.",
+        "title_entity_deleted": "\"{dashboard}\" lê uma consulta salva que foi excluída",
+        "body_entity_deleted": "A consulta salva \"{entity}\" foi excluída. A próxima atualização do dashboard vai falhar."
       }
     },
     "checkin": {
@@ -1021,7 +1033,33 @@
       "nothingAdded": "Nada foi adicionado na mesma alteração",
       "renamedTo": "Provavelmente renomeado para {name}",
       "renamedToInactive": "Provavelmente renomeado para {name} (ainda não ativado para o agente)",
-      "usedColumnsMany": "Colunas que liam: {columns}"
+      "usedColumnsMany": "Colunas que liam: {columns}",
+      "entity": {
+        "changed": "{query}: o resultado da consulta salva {entity} mudou",
+        "fails": "{query}: a consulta salva {entity} não é mais executada",
+        "unpublished": "{query}: a consulta salva {entity} foi despublicada",
+        "suggested": "{query}: a consulta salva {entity} foi enviada para aprovação e não está publicada até ser aprovada",
+        "deleted": "{query}: a consulta salva {entity} foi excluída",
+        "via": "Lida por meio da consulta salva {via}"
+      },
+      "entityPrompt": {
+        "intro": "No dashboard \"{dashboard}\", as consultas {queries} leem a consulta salva \"{entity}\".",
+        "what": {
+          "changed": "O código dela foi editado ({when}) e o resultado mudou:",
+          "fails": "O código dela foi editado ({when}) e ela não é mais executada.",
+          "unpublished": "Ela foi despublicada ({when}), então o dashboard não consegue mais lê-la.",
+          "suggested": "Ela foi enviada para aprovação ({when}) e não está publicada até ser aprovada.",
+          "deleted": "Ela foi excluída ({when})."
+        },
+        "via": "O dashboard a lê por meio da consulta salva \"{via}\".",
+        "failure": "O erro dela: {reason}",
+        "definition": "A definição dela antes de ser excluída (\"{entity}\"):",
+        "columns": "O resultado dela tinha as colunas: {columns}",
+        "stepAdapt": "#. Adapte as consultas ao novo resultado da consulta salva.",
+        "stepWait": "#. Se ela estiver prestes a ser aprovada, talvez baste esperar: confirme antes com o proprietário.",
+        "stepEquivalent": "#. Procure no catálogo uma consulta salva equivalente. Mostre-me como ela difere e não a use antes da minha aprovação.",
+        "stepInline": "#. Se não houver, monte o SQL dela diretamente no passo."
+      }
     },
     "filterBroadcasts": "Comunicados"
   },

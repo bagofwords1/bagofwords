@@ -191,3 +191,146 @@ async def dashboards_reading_any(db, organization_id: str, entity_ids: list[str]
                 if q not in cur["queries"]:
                     cur["queries"].append(q)
     return sorted(merged.values(), key=lambda d: (d["title"] or "").lower())
+
+
+# What happened to the saved query, as the notification and the Fix request say.
+CHANGED = "entity_changed"          # its code changed and its result's shape did too
+FAILS = "entity_fails"              # its code changed and it no longer runs
+UNAVAILABLE = "entity_unavailable"  # out of "published" (unpublished, sent for approval)
+DELETED = "entity_deleted"          # deleted (its definition is kept on the notice)
+
+# In the stored result (data["info"]): which definition produced it, so a run
+# can tell it follows an edit (another fingerprint) and compare what changed.
+FINGERPRINT_KEY = "definition_fingerprint"
+
+
+def definition_fingerprint(entity, code: str | None = None) -> str:
+    """A hash of what a saved query's result depends on: its code, its
+    parameters and the agents it reads. A rename or a new description leaves
+    it as is."""
+    import hashlib
+    import json
+
+    parts = {
+        "code": code if code is not None else (getattr(entity, "code", "") or ""),
+        "parameters": getattr(entity, "parameters", None) or [],
+        "agents": sorted(str(ds.id) for ds in (getattr(entity, "data_sources", None) or [])),
+    }
+    return hashlib.sha256(json.dumps(parts, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+
+def stored_fingerprint(data) -> str | None:
+    info = (data or {}).get("info") if isinstance(data, dict) else None
+    return info.get(FINGERPRINT_KEY) if isinstance(info, dict) else None
+
+
+def stamp_fingerprint(data, fingerprint: str):
+    """The result with the fingerprint of the definition that produced it."""
+    if not isinstance(data, dict):
+        return data
+    info = dict(data.get("info") or {})
+    info[FINGERPRINT_KEY] = fingerprint
+    return {**data, "info": info}
+
+
+async def tell_owners(db, organization_id: str, entity, dashboards: list[dict], *, kind: str,
+                      reason: str | None = None, issues: list | None = None, failure: str | None = None,
+                      actor_id: str | None = None) -> int:
+    """Notify each dashboard's owner and last publisher (who may open it)
+    that the saved query it reads changed: in-app only, with the Fix button.
+    One notice per person per dashboard; a later change replaces what an
+    earlier one said (dashboard_dependencies._merge). Returns how many people
+    were told. Best-effort: never raises."""
+    try:
+        return await _tell_owners(db, str(organization_id), entity, dashboards, kind=kind, reason=reason,
+                                  issues=issues, failure=failure, actor_id=actor_id)
+    except Exception:
+        logger.warning("entity dependencies: owners of dashboards reading %s not told",
+                       getattr(entity, "id", None), exc_info=True)
+        return 0
+
+
+async def _tell_owners(db, organization_id, entity, dashboards, *, kind, reason, issues, failure, actor_id) -> int:
+    import uuid
+    from datetime import datetime, timezone
+
+    from app.models.notification import SOURCE_DASHBOARD, Notification
+    from app.models.user import User
+    from app.services.dashboard_dependencies import ACCESS_EDIT, _merge, access_level
+    from app.services.inbox_service import inbox_service
+
+    if not dashboards:
+        return 0
+    change = {"change_id": uuid.uuid4().hex, "detected_at": datetime.now(timezone.utc).isoformat()}
+    title_of = {str(entity.id): entity.title}
+    via_ids = {q["via"] for d in dashboards for q in d["queries"] if q.get("via")}
+    if via_ids:
+        for eid, t in (await db.execute(select(Entity.id, Entity.title).where(Entity.id.in_(list(via_ids))))).all():
+            title_of[str(eid)] = t
+    columns = []
+    data = getattr(entity, "data", None)
+    if isinstance(data, dict):
+        columns = [c.get("field") for c in data.get("columns") or [] if isinstance(c, dict) and c.get("field")]
+    deleted = kind == DELETED
+    status = "changed" if kind == CHANGED else "will_fail"
+    artifacts = {str(a.id): a for a in (await db.execute(
+        select(Artifact).where(Artifact.id.in_([d["id"] for d in dashboards])))).scalars().all()}
+    told = 0
+    for dash in dashboards:
+        problems = []
+        for q in dash["queries"]:
+            problem = {"kind": kind, "entity": entity.title, "entity_id": str(entity.id), "query": q["query"],
+                       "ref": q["ref"], "via": title_of.get(q["via"]) if q.get("via") else None}
+            if reason:
+                problem["reason"] = reason
+            if issues:
+                problem["issues"] = issues
+            if failure:
+                problem["failure"] = failure[:300]
+            if deleted:
+                # Gone for good: its definition travels with the notice, so
+                # the Fix request can rebuild it or find an equivalent.
+                problem["sql"] = getattr(entity, "code", "") or ""
+                problem["columns"] = columns
+            if problem not in problems:
+                problems.append(problem)
+        artifact = artifacts.get(dash["id"])
+        if artifact is None:
+            continue
+        for uid in dict.fromkeys([dash["owner_id"], dash["published_by"]]):
+            if not uid or uid == actor_id:
+                continue
+            person = await db.get(User, uid)
+            level = await access_level(db, artifact, person) if person is not None else None
+            if level is None:
+                continue
+            entry = {"id": dash["id"], "title": dash["title"], "link": dash["link"],
+                     "can_fix": level == ACCESS_EDIT, "status": status, "problems": problems,
+                     "added": {}, "added_tables": [], "agent": None, **change}
+            group_key = f"dashboard_entity:{dash['id']}"
+            latest = (await db.execute(select(Notification.dismissed_at, Notification.subject_json).where(
+                Notification.organization_id == organization_id, Notification.user_id == uid,
+                Notification.group_key == group_key, Notification.deleted_at.is_(None),
+            ).order_by(Notification.created_at.desc()).limit(1))).first()
+            previous = {}
+            dedup = True
+            if latest is not None:
+                if latest.dismissed_at is not None:
+                    dedup = False  # a later change is a new notice
+                else:
+                    previous = latest.subject_json or {}
+            entries = _merge(previous.get("dashboards"), [entry])
+            name = dash["title"] or "Dashboard"
+            await inbox_service.notify_users(
+                db, organization_id=organization_id, user_ids=[uid], source=SOURCE_DASHBOARD,
+                type="dashboard_entity_changed",
+                title=f'"{name}" reads a saved query that changed',
+                body=f'The saved query "{entity.title}" that this dashboard reads changed.',
+                severity="warning", link=dash["link"], actor_user_id=actor_id,
+                subject={"kind": "dashboard_entity", "dashboards": entries, "dashboards_hidden": 0,
+                         "i18n": {"dashboard": name, "entity": entity.title or "",
+                                  "title_variant": kind, "variant": kind}},
+                group_key=group_key, dedup=dedup,
+            )
+            told += 1
+    return told

@@ -922,6 +922,18 @@
       "automation_transfer_declined": {
         "title": "{actor} ha rifiutato \"{name}\"",
         "body": "Non è cambiato nulla."
+      },
+      "dashboard_entity_changed": {
+        "title": "\"{dashboard}\" legge una query salvata che è cambiata",
+        "body": "La query salvata \"{entity}\" letta da questa dashboard è cambiata.",
+        "title_entity_changed": "\"{dashboard}\" potrebbe mostrare risultati diversi",
+        "body_entity_changed": "La query salvata \"{entity}\" è cambiata, e la forma del suo risultato anche.",
+        "title_entity_fails": "\"{dashboard}\" legge una query salvata che non viene più eseguita",
+        "body_entity_fails": "La query salvata \"{entity}\" è stata modificata e ora fallisce. Il prossimo aggiornamento della dashboard fallirà.",
+        "title_entity_unavailable": "\"{dashboard}\" legge una query salvata non più pubblicata",
+        "body_entity_unavailable": "La query salvata \"{entity}\" non è più pubblicata. Il prossimo aggiornamento della dashboard fallirà.",
+        "title_entity_deleted": "\"{dashboard}\" legge una query salvata che è stata eliminata",
+        "body_entity_deleted": "La query salvata \"{entity}\" è stata eliminata. Il prossimo aggiornamento della dashboard fallirà."
       }
     },
     "checkin": {
@@ -1021,7 +1033,33 @@
       "nothingAdded": "Nella stessa modifica non è stato aggiunto nulla",
       "renamedTo": "Probabilmente rinominato in {name}",
       "renamedToInactive": "Probabilmente rinominato in {name} (non ancora attivo per l'agente)",
-      "usedColumnsMany": "Colonne lette: {columns}"
+      "usedColumnsMany": "Colonne lette: {columns}",
+      "entity": {
+        "changed": "{query}: il risultato della query salvata {entity} è cambiato",
+        "fails": "{query}: la query salvata {entity} non viene più eseguita",
+        "unpublished": "{query}: la pubblicazione della query salvata {entity} è stata annullata",
+        "suggested": "{query}: la query salvata {entity} è stata inviata per l'approvazione e non è pubblicata finché non viene approvata",
+        "deleted": "{query}: la query salvata {entity} è stata eliminata",
+        "via": "Letta tramite la query salvata {via}"
+      },
+      "entityPrompt": {
+        "intro": "Nella dashboard \"{dashboard}\" le query {queries} leggono la query salvata \"{entity}\".",
+        "what": {
+          "changed": "Il suo codice è stato modificato ({when}) e il suo risultato è cambiato:",
+          "fails": "Il suo codice è stato modificato ({when}) e non viene più eseguita.",
+          "unpublished": "La sua pubblicazione è stata annullata ({when}), quindi la dashboard non può più leggerla.",
+          "suggested": "È stata inviata per l'approvazione ({when}) e non è pubblicata finché non viene approvata.",
+          "deleted": "È stata eliminata ({when})."
+        },
+        "via": "La dashboard la legge tramite la query salvata \"{via}\".",
+        "failure": "Il suo errore: {reason}",
+        "definition": "La sua definizione prima dell'eliminazione (\"{entity}\"):",
+        "columns": "Il suo risultato aveva le colonne: {columns}",
+        "stepAdapt": "#. Adatta le query al nuovo risultato della query salvata.",
+        "stepWait": "#. Se sta per essere approvata, potrebbe bastare aspettare: verifica prima con il suo proprietario.",
+        "stepEquivalent": "#. Cerca nel catalogo una query salvata equivalente. Mostrami in cosa differisce e non usarla prima che io la approvi.",
+        "stepInline": "#. Se non c'è, costruisci il suo SQL direttamente nello step."
+      }
     },
     "filterBroadcasts": "Comunicazioni"
   },

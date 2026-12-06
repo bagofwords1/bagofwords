@@ -177,3 +177,142 @@ def test_deleting_an_agent_warns_about_dashboards_reading_its_saved_queries(corp
     assert body["saved_queries"] >= 1
     assert aid in {d["id"] for d in body["dashboards"]} or body["hidden"] >= 1
     assert body["total"] >= 1
+
+
+def _frame_code(columns):
+    """A saved query's code that returns one row with ``columns``."""
+    cols = ", ".join(f"{c!r}: [1]" for c in columns)
+    return f"def generate_df(ds_clients, excel_files):\n    return pd.DataFrame({{{cols}}})\n"
+
+
+def _notices(corpus_rows, corpus, aid, who="owner"):
+    import json
+
+    from tests.e2e.dashboards.test_dashboard_usage import _rows
+
+    out = []
+    for r in _rows(corpus_rows, "SELECT subject_json FROM notifications WHERE type = 'dashboard_entity_changed' "
+                                "AND user_id = :u AND group_key = :g AND deleted_at IS NULL",
+                   u=corpus.cast.id(who), g=f"dashboard_entity:{aid}"):
+        subject = r["subject_json"]
+        out.append(json.loads(subject) if isinstance(subject, str) else subject)
+    return out
+
+
+def _kinds(notices):
+    return [(p["kind"], p.get("reason")) for n in notices for d in n["dashboards"] for p in d["problems"]]
+
+
+def _on_chinook(corpus, eid):
+    """Ties the saved query to the chinook agent only: with no agent its run
+    builds every agent's clients, and the corpus has one that needs each
+    user's own credentials."""
+    from sqlalchemy import select
+    from sqlalchemy.orm import selectinload
+
+    from app.models.data_source import DataSource
+    from app.models.entity import Entity
+
+    async def attach():
+        async with async_session_maker() as db:
+            entity = (await db.execute(select(Entity).options(selectinload(Entity.data_sources))
+                                       .where(Entity.id == eid))).scalar_one()
+            entity.data_sources = [await db.get(DataSource, corpus.cast.data_sources["chinook"])]
+            await db.commit()
+
+    asyncio.run(attach())
+
+
+def _read_by_dashboard(corpus, corpus_rows, test_client, spawned, columns=("region", "n")):
+    eid = _saved_query(corpus, "Regional orders", code=_frame_code(columns))
+    _on_chinook(corpus, eid)
+    admin = as_(corpus, "admin")
+    first = test_client.post(f"/api/entities/{eid}/run", headers=admin, json={})
+    assert first.status_code == 200, first.text
+    aid = _dashboard_loading(corpus_rows, corpus, "Regional orders")
+    _publish(test_client, corpus, spawned, aid)
+    return eid, aid, admin
+
+
+@pytest.mark.e2e
+def test_unpublishing_tells_the_dashboards_owner(corpus, corpus_rows, test_client, spawned):
+    eid, aid, admin = _read_by_dashboard(corpus, corpus_rows, test_client, spawned)
+
+    resp = test_client.put(f"/api/entities/{eid}", headers=admin, json={"status": "draft"})
+    assert resp.status_code == 200, resp.text
+
+    (notice,) = _notices(corpus_rows, corpus, aid)
+    (dash,) = notice["dashboards"]
+    assert dash["id"] == aid and dash["status"] == "will_fail" and dash["can_fix"] is True
+    assert _kinds([notice]) == [("entity_unavailable", "unpublished")]
+    assert notice["i18n"]["title_variant"] == "entity_unavailable"
+
+
+@pytest.mark.e2e
+def test_deleting_tells_the_owner_and_keeps_the_definition(corpus, corpus_rows, test_client, spawned):
+    eid, aid, admin = _read_by_dashboard(corpus, corpus_rows, test_client, spawned)
+
+    assert test_client.delete(f"/api/entities/{eid}", headers=admin).status_code == 200
+
+    (notice,) = _notices(corpus_rows, corpus, aid)
+    (problem,) = notice["dashboards"][0]["problems"]
+    assert problem["kind"] == "entity_deleted"
+    assert "generate_df" in problem["sql"] and problem["columns"] == ["region", "n"]
+
+
+@pytest.mark.e2e
+def test_an_edit_that_changes_the_result_tells_the_owner(corpus, corpus_rows, test_client, spawned):
+    eid, aid, admin = _read_by_dashboard(corpus, corpus_rows, test_client, spawned)
+
+    assert test_client.put(f"/api/entities/{eid}", headers=admin,
+                           json={"code": _frame_code(["region"])}).status_code == 200
+    assert _notices(corpus_rows, corpus, aid) == []  # nothing until the new code has run
+    assert test_client.post(f"/api/entities/{eid}/run", headers=admin, json={}).status_code == 200
+
+    (notice,) = _notices(corpus_rows, corpus, aid)
+    (problem,) = notice["dashboards"][0]["problems"]
+    assert problem["kind"] == "entity_changed" and notice["dashboards"][0]["status"] == "changed"
+    assert [(i["kind"], i.get("column")) for i in problem["issues"]] == [("column_missing", "n")]
+
+
+@pytest.mark.e2e
+def test_an_edit_that_keeps_the_result_says_nothing(corpus, corpus_rows, test_client, spawned):
+    eid, aid, admin = _read_by_dashboard(corpus, corpus_rows, test_client, spawned)
+
+    new_code = _frame_code(["region", "n"]).replace("[1]", "[2]")
+    assert test_client.put(f"/api/entities/{eid}", headers=admin, json={"code": new_code}).status_code == 200
+    assert test_client.post(f"/api/entities/{eid}/run", headers=admin, json={}).status_code == 200
+
+    assert _notices(corpus_rows, corpus, aid) == []
+
+
+@pytest.mark.e2e
+def test_a_rerun_of_an_unchanged_query_says_nothing(corpus, corpus_rows, test_client, spawned):
+    eid, aid, admin = _read_by_dashboard(corpus, corpus_rows, test_client, spawned)
+
+    assert test_client.post(f"/api/entities/{eid}/run", headers=admin, json={}).status_code == 200
+    assert _notices(corpus_rows, corpus, aid) == []
+
+
+@pytest.mark.e2e
+def test_an_edit_that_breaks_the_query_tells_the_owner(corpus, corpus_rows, test_client, spawned):
+    eid, aid, admin = _read_by_dashboard(corpus, corpus_rows, test_client, spawned)
+
+    broken = "def generate_df(ds_clients, excel_files):\n    raise ValueError('no such column: n')\n"
+    assert test_client.put(f"/api/entities/{eid}", headers=admin, json={"code": broken}).status_code == 200
+    assert test_client.post(f"/api/entities/{eid}/run", headers=admin, json={}).status_code != 200
+
+    (notice,) = _notices(corpus_rows, corpus, aid)
+    (problem,) = notice["dashboards"][0]["problems"]
+    assert problem["kind"] == "entity_fails" and "no such column" in problem["failure"]
+
+
+@pytest.mark.e2e
+def test_who_made_the_change_is_not_told(corpus, corpus_rows, test_client, spawned):
+    """The dashboard's own owner unpublishing it was warned before: no notice."""
+    eid, aid, _ = _read_by_dashboard(corpus, corpus_rows, test_client, spawned)
+
+    resp = test_client.put(f"/api/entities/{eid}", headers=as_(corpus, "owner"), json={"status": "draft"})
+    if resp.status_code != 200:
+        pytest.skip("the owner may not unpublish this saved query in the corpus")
+    assert _notices(corpus_rows, corpus, aid) == []

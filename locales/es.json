@@ -992,6 +992,18 @@
       "automation_transfer_declined": {
         "title": "{actor} rechazó \"{name}\"",
         "body": "No cambió nada."
+      },
+      "dashboard_entity_changed": {
+        "title": "\"{dashboard}\" lee una consulta guardada que cambió",
+        "body": "La consulta guardada \"{entity}\" que lee este dashboard cambió.",
+        "title_entity_changed": "\"{dashboard}\" puede mostrar resultados distintos",
+        "body_entity_changed": "La consulta guardada \"{entity}\" cambió y la forma de su resultado también.",
+        "title_entity_fails": "\"{dashboard}\" lee una consulta guardada que ya no se ejecuta",
+        "body_entity_fails": "La consulta guardada \"{entity}\" se editó y ahora falla. La próxima actualización del dashboard fallará.",
+        "title_entity_unavailable": "\"{dashboard}\" lee una consulta guardada que ya no está publicada",
+        "body_entity_unavailable": "La consulta guardada \"{entity}\" ya no está publicada. La próxima actualización del dashboard fallará.",
+        "title_entity_deleted": "\"{dashboard}\" lee una consulta guardada que se eliminó",
+        "body_entity_deleted": "La consulta guardada \"{entity}\" se eliminó. La próxima actualización del dashboard fallará."
       }
     },
     "checkin": {
@@ -1091,7 +1103,33 @@
       "nothingAdded": "No se añadió nada en el mismo cambio",
       "renamedTo": "Probablemente renombrado a {name}",
       "renamedToInactive": "Probablemente renombrado a {name} (aún no activado para el agente)",
-      "usedColumnsMany": "Columnas que leían: {columns}"
+      "usedColumnsMany": "Columnas que leían: {columns}",
+      "entity": {
+        "changed": "{query}: el resultado de la consulta guardada {entity} cambió",
+        "fails": "{query}: la consulta guardada {entity} ya no se ejecuta",
+        "unpublished": "{query}: la consulta guardada {entity} se despublicó",
+        "suggested": "{query}: la consulta guardada {entity} se envió para aprobación y no está publicada hasta que se apruebe",
+        "deleted": "{query}: la consulta guardada {entity} se eliminó",
+        "via": "Se lee a través de la consulta guardada {via}"
+      },
+      "entityPrompt": {
+        "intro": "En el dashboard \"{dashboard}\", las consultas {queries} leen la consulta guardada \"{entity}\".",
+        "what": {
+          "changed": "Su código se editó ({when}) y su resultado cambió:",
+          "fails": "Su código se editó ({when}) y ya no se ejecuta.",
+          "unpublished": "Se despublicó ({when}), así que el dashboard ya no puede leerla.",
+          "suggested": "Se envió para aprobación ({when}) y no está publicada hasta que se apruebe.",
+          "deleted": "Se eliminó ({when})."
+        },
+        "via": "El dashboard la lee a través de la consulta guardada \"{via}\".",
+        "failure": "Su error: {reason}",
+        "definition": "Su definición antes de eliminarse (\"{entity}\"):",
+        "columns": "Su resultado tenía las columnas: {columns}",
+        "stepAdapt": "#. Adapta las consultas al nuevo resultado de la consulta guardada.",
+        "stepWait": "#. Si está a punto de aprobarse, quizá baste con esperar: consúltalo antes con su propietario.",
+        "stepEquivalent": "#. Busca en el catálogo una consulta guardada equivalente. Muéstrame en qué se diferencia y no la uses hasta que lo apruebe.",
+        "stepInline": "#. Si no hay ninguna, construye su SQL directamente en el paso."
+      }
     },
     "filterBroadcasts": "Comunicados"
   },

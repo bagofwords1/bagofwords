@@ -992,6 +992,18 @@
       "automation_transfer_declined": {
         "title": "{actor} דחה/תה את \"{name}\"",
         "body": "שום דבר לא השתנה."
+      },
+      "dashboard_entity_changed": {
+        "title": "\"{dashboard}\" קורא שאילתה שמורה שהשתנתה",
+        "body": "השאילתה השמורה \"{entity}\" שהדשבורד קורא השתנתה.",
+        "title_entity_changed": "\"{dashboard}\" עשוי להציג תוצאות שונות",
+        "body_entity_changed": "השאילתה השמורה \"{entity}\" השתנתה, ומבנה התוצאה שלה השתנה.",
+        "title_entity_fails": "\"{dashboard}\" קורא שאילתה שמורה שכבר לא רצה",
+        "body_entity_fails": "השאילתה השמורה \"{entity}\" נערכה וכעת נכשלת. הרענון הבא של הדשבורד ייכשל.",
+        "title_entity_unavailable": "\"{dashboard}\" קורא שאילתה שמורה שכבר לא מפורסמת",
+        "body_entity_unavailable": "השאילתה השמורה \"{entity}\" כבר לא מפורסמת. הרענון הבא של הדשבורד ייכשל.",
+        "title_entity_deleted": "\"{dashboard}\" קורא שאילתה שמורה שנמחקה",
+        "body_entity_deleted": "השאילתה השמורה \"{entity}\" נמחקה. הרענון הבא של הדשבורד ייכשל."
       }
     },
     "checkin": {
@@ -1091,7 +1103,33 @@
       "nothingAdded": "באותו שינוי לא נוסף דבר",
       "renamedTo": "כנראה שונה השם ל-{name}",
       "renamedToInactive": "כנראה שונה השם ל-{name} (עדיין לא פעילה לסוכן)",
-      "usedColumnsMany": "עמודות שהשתמשו בהן: {columns}"
+      "usedColumnsMany": "עמודות שהשתמשו בהן: {columns}",
+      "entity": {
+        "changed": "{query}: התוצאה של השאילתה השמורה {entity} השתנתה",
+        "fails": "{query}: השאילתה השמורה {entity} כבר לא רצה",
+        "unpublished": "{query}: השאילתה השמורה {entity} הורדה מפרסום",
+        "suggested": "{query}: השאילתה השמורה {entity} נשלחה לאישור ולא מפורסמת עד שתאושר",
+        "deleted": "{query}: השאילתה השמורה {entity} נמחקה",
+        "via": "נקראת דרך השאילתה השמורה {via}"
+      },
+      "entityPrompt": {
+        "intro": "בדשבורד \"{dashboard}\" השאילתות {queries} קוראות את השאילתה השמורה \"{entity}\".",
+        "what": {
+          "changed": "הקוד שלה נערך ({when}) והתוצאה שלה השתנתה:",
+          "fails": "הקוד שלה נערך ({when}) והיא כבר לא רצה.",
+          "unpublished": "היא הורדה מפרסום ({when}), ולכן הדשבורד כבר לא יכול לקרוא אותה.",
+          "suggested": "היא נשלחה לאישור ({when}) ולא מפורסמת עד שתאושר.",
+          "deleted": "היא נמחקה ({when})."
+        },
+        "via": "הדשבורד קורא אותה דרך השאילתה השמורה \"{via}\".",
+        "failure": "השגיאה שלה: {reason}",
+        "definition": "ההגדרה שלה לפני שנמחקה (\"{entity}\"):",
+        "columns": "בתוצאה שלה היו העמודות: {columns}",
+        "stepAdapt": "#. התאם את השאילתות לתוצאה החדשה של השאילתה השמורה.",
+        "stepWait": "#. אם היא עומדת להיות מאושרת, ייתכן שמספיק לחכות: בדוק קודם עם הבעלים שלה.",
+        "stepEquivalent": "#. חפש בקטלוג שאילתה שמורה מקבילה. הראה לי במה היא שונה ואל תשתמש בה לפני שאאשר.",
+        "stepInline": "#. אם אין כזו, בנה את ה-SQL שלה ישירות בתוך השלב."
+      }
     },
     "filterBroadcasts": "שידורים"
   },

@@ -922,6 +922,18 @@
       "automation_transfer_declined": {
         "title": "{actor} avböjde \"{name}\"",
         "body": "Ingenting ändrades."
+      },
+      "dashboard_entity_changed": {
+        "title": "\"{dashboard}\" läser en sparad fråga som har ändrats",
+        "body": "Den sparade frågan \"{entity}\" som den här dashboarden läser har ändrats.",
+        "title_entity_changed": "\"{dashboard}\" kan visa andra resultat",
+        "body_entity_changed": "Den sparade frågan \"{entity}\" har ändrats, och formen på dess resultat också.",
+        "title_entity_fails": "\"{dashboard}\" läser en sparad fråga som inte längre körs",
+        "body_entity_fails": "Den sparade frågan \"{entity}\" har redigerats och misslyckas nu. Dashboardens nästa uppdatering misslyckas.",
+        "title_entity_unavailable": "\"{dashboard}\" läser en sparad fråga som inte längre är publicerad",
+        "body_entity_unavailable": "Den sparade frågan \"{entity}\" är inte längre publicerad. Dashboardens nästa uppdatering misslyckas.",
+        "title_entity_deleted": "\"{dashboard}\" läser en sparad fråga som har tagits bort",
+        "body_entity_deleted": "Den sparade frågan \"{entity}\" har tagits bort. Dashboardens nästa uppdatering misslyckas."
       }
     },
     "checkin": {
@@ -1021,7 +1033,33 @@
       "nothingAdded": "Inget lades till i samma ändring",
       "renamedTo": "Troligen omdöpt till {name}",
       "renamedToInactive": "Troligen omdöpt till {name} (inte aktiverad för agenten än)",
-      "usedColumnsMany": "Kolumner de läste: {columns}"
+      "usedColumnsMany": "Kolumner de läste: {columns}",
+      "entity": {
+        "changed": "{query}: resultatet av den sparade frågan {entity} har ändrats",
+        "fails": "{query}: den sparade frågan {entity} körs inte längre",
+        "unpublished": "{query}: den sparade frågan {entity} har avpublicerats",
+        "suggested": "{query}: den sparade frågan {entity} har skickats för godkännande och är inte publicerad förrän den godkänns",
+        "deleted": "{query}: den sparade frågan {entity} har tagits bort",
+        "via": "Läses via den sparade frågan {via}"
+      },
+      "entityPrompt": {
+        "intro": "I dashboarden \"{dashboard}\" läser frågorna {queries} den sparade frågan \"{entity}\".",
+        "what": {
+          "changed": "Dess kod redigerades ({when}) och dess resultat ändrades:",
+          "fails": "Dess kod redigerades ({when}) och den körs inte längre.",
+          "unpublished": "Den avpublicerades ({when}), så dashboarden kan inte längre läsa den.",
+          "suggested": "Den skickades för godkännande ({when}) och är inte publicerad förrän den godkänns.",
+          "deleted": "Den togs bort ({when})."
+        },
+        "via": "Dashboarden läser den via den sparade frågan \"{via}\".",
+        "failure": "Dess fel: {reason}",
+        "definition": "Dess definition innan den togs bort (\"{entity}\"):",
+        "columns": "Dess resultat hade kolumnerna: {columns}",
+        "stepAdapt": "#. Anpassa frågorna till den sparade frågans nya resultat.",
+        "stepWait": "#. Om den snart godkänns kan det räcka att vänta: kontrollera först med dess ägare.",
+        "stepEquivalent": "#. Leta i katalogen efter en likvärdig sparad fråga. Visa hur den skiljer sig och använd den inte innan jag godkänner.",
+        "stepInline": "#. Finns ingen, bygg in dess SQL direkt i steget."
+      }
     },
     "filterBroadcasts": "Utskick"
   },

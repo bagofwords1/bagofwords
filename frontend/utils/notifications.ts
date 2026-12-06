@@ -44,6 +44,7 @@ export const TYPE_ICONS: Record<string, string> = {
   connection_down: 'i-heroicons-signal-slash',
   connection_restored: 'i-heroicons-signal',
   dashboard_schema_broken: 'i-heroicons-chart-bar-square',
+  dashboard_entity_changed: 'i-heroicons-chart-bar-square',
   delivery_skipped: 'i-heroicons-envelope',
   prompt_run_for: 'i-heroicons-play-circle',
   notify: 'i-heroicons-sparkles',

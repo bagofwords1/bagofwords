@@ -560,12 +560,20 @@ async def update_entity(
                 db, str(current_user.id), str(organization.id), "manage_entities",
             )
     _validate_declared_params(payload)
+    # Leaving "published": the dashboards that read it stop finding it. Found
+    # before the change (once unpublished, refs no longer resolve to it).
+    from app.services.entity_dependencies import UNAVAILABLE, dashboards_reading, tell_owners
+    leaving = existing.status == "published" and payload.status is not None and payload.status != "published"
+    readers = await dashboards_reading(db, str(organization.id), entity_id) if leaving else []
     entity = await service.update_entity(
         db, entity_id, payload, organization, current_user,
         resource_authorized=resource_authorized,
     )
     if not entity:
         raise AppError.not_found(ErrorCode.ENTITY_NOT_FOUND, "Entity not found")
+    if readers and entity.status != "published":
+        await tell_owners(db, str(organization.id), entity, readers, kind=UNAVAILABLE, reason="unpublished",
+                          actor_id=str(current_user.id))
     return await _entity_schema(db, entity, current_user)
 
 
@@ -826,7 +834,14 @@ async def suggest_entity(
     organization: Organization = Depends(get_current_organization),
 ):
     """User promotes their private entity to suggestion - Private Published -> Suggested"""
+    # Sending a published saved query for approval takes it out of
+    # "published" until it is approved: its dashboards are told.
+    from app.services.entity_dependencies import UNAVAILABLE, dashboards_reading, tell_owners
+    readers = await dashboards_reading(db, str(organization.id), entity_id)
     entity = await service.suggest_entity(db, entity_id, current_user, organization)
+    if readers and entity is not None and entity.status != "published":
+        await tell_owners(db, str(organization.id), entity, readers, kind=UNAVAILABLE, reason="suggested",
+                          actor_id=str(current_user.id))
     return await _entity_schema(db, entity, current_user)
 
 

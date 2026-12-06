@@ -922,6 +922,18 @@
       "automation_transfer_declined": {
         "title": "{actor} a refusé \"{name}\"",
         "body": "Rien n'a changé."
+      },
+      "dashboard_entity_changed": {
+        "title": "« {dashboard} » lit une requête enregistrée qui a changé",
+        "body": "La requête enregistrée « {entity} » que lit ce dashboard a changé.",
+        "title_entity_changed": "« {dashboard} » peut afficher des résultats différents",
+        "body_entity_changed": "La requête enregistrée « {entity} » a changé, et la forme de son résultat aussi.",
+        "title_entity_fails": "« {dashboard} » lit une requête enregistrée qui ne s'exécute plus",
+        "body_entity_fails": "La requête enregistrée « {entity} » a été modifiée et échoue maintenant. La prochaine actualisation du dashboard échouera.",
+        "title_entity_unavailable": "« {dashboard} » lit une requête enregistrée qui n'est plus publiée",
+        "body_entity_unavailable": "La requête enregistrée « {entity} » n'est plus publiée. La prochaine actualisation du dashboard échouera.",
+        "title_entity_deleted": "« {dashboard} » lit une requête enregistrée qui a été supprimée",
+        "body_entity_deleted": "La requête enregistrée « {entity} » a été supprimée. La prochaine actualisation du dashboard échouera."
       }
     },
     "checkin": {
@@ -1021,7 +1033,33 @@
       "nothingAdded": "Rien n'a été ajouté par le même changement",
       "renamedTo": "Probablement renommé en {name}",
       "renamedToInactive": "Probablement renommé en {name} (pas encore activé pour l'agent)",
-      "usedColumnsMany": "Colonnes lues : {columns}"
+      "usedColumnsMany": "Colonnes lues : {columns}",
+      "entity": {
+        "changed": "{query} : le résultat de la requête enregistrée {entity} a changé",
+        "fails": "{query} : la requête enregistrée {entity} ne s'exécute plus",
+        "unpublished": "{query} : la requête enregistrée {entity} a été dépubliée",
+        "suggested": "{query} : la requête enregistrée {entity} a été envoyée pour approbation et n'est pas publiée avant d'être approuvée",
+        "deleted": "{query} : la requête enregistrée {entity} a été supprimée",
+        "via": "Lue via la requête enregistrée {via}"
+      },
+      "entityPrompt": {
+        "intro": "Dans le dashboard « {dashboard} », les requêtes {queries} lisent la requête enregistrée « {entity} ».",
+        "what": {
+          "changed": "Son code a été modifié ({when}) et son résultat a changé :",
+          "fails": "Son code a été modifié ({when}) et elle ne s'exécute plus.",
+          "unpublished": "Elle a été dépubliée ({when}) : le dashboard ne peut plus la lire.",
+          "suggested": "Elle a été envoyée pour approbation ({when}) et n'est pas publiée avant d'être approuvée.",
+          "deleted": "Elle a été supprimée ({when})."
+        },
+        "via": "Le dashboard la lit via la requête enregistrée « {via} ».",
+        "failure": "Son erreur : {reason}",
+        "definition": "Sa définition avant sa suppression (« {entity} ») :",
+        "columns": "Son résultat avait les colonnes : {columns}",
+        "stepAdapt": "#. Adapte les requêtes au nouveau résultat de la requête enregistrée.",
+        "stepWait": "#. Si elle est sur le point d'être approuvée, attendre peut suffire : vérifie d'abord avec son propriétaire.",
+        "stepEquivalent": "#. Cherche dans le catalogue une requête enregistrée équivalente. Montre-moi en quoi elle diffère et ne l'utilise pas avant mon accord.",
+        "stepInline": "#. S'il n'y en a pas, intègre son SQL directement dans l'étape."
+      }
     },
     "filterBroadcasts": "Diffusions"
   },
