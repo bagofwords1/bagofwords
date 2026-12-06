@@ -1885,6 +1885,16 @@ class ReportService:
         """Whose credentials run a non-owner's run of the conversation's
         dashboard, and the clients built under them (once per run; a run job
         builds it for one step). See _viewer_rerun_report_steps."""
+        identity, credential_user = await self.viewer_run_identity(
+            db, report, current_user, admitted_editor=admitted_editor)
+        return await self._viewer_run_clients(db, report, current_user, identity, credential_user)
+
+    async def viewer_run_identity(self, db: AsyncSession, report, current_user: User, *,
+                                  admitted_editor: bool = False) -> tuple[str, User]:
+        """Who may run a non-owner's run, and as whom: ('viewer' | 'creator',
+        the credential user). Refuses strangers to creator credentials. Reads
+        the database only -- no data-source client is built here, so a caller
+        that only gates (queueing run jobs) answers at once."""
         identity = report.shared_run_identity if report.shared_run_identity in ('viewer', 'creator') else 'viewer'
         from app.services.bow_source_access import report_access
         if admitted_editor or await report_access(db, report.id):
@@ -1927,8 +1937,32 @@ class ReportService:
                 raise HTTPException(status_code=404, detail="Report owner not found")
         else:
             credential_user = current_user
+        return identity, credential_user
+
+    async def viewer_run_agents(self, db: AsyncSession, report, credential_user: User) -> tuple:
+        """The agents a non-owner's run executes against, as
+        (organization, agents). Refuses (409) an unattached report none of
+        whose agents this identity may use. Reads the database only, so the
+        queue route refuses here, before anything is queued, as it did when
+        it built every client."""
+        from app.ai.tools.implementations.agent_focus_common import resolve_run_agents
 
         organization = await db.get(Organization, str(report.organization_id))
+        # Auto (an unattached report) resolves like the interactive path — the
+        # credential user's accessible agents — instead of to an empty set.
+        attached = list(getattr(report, "data_sources", None) or [])
+        try:
+            return organization, await resolve_run_agents(db, organization, credential_user, report)
+        except HTTPException as e:
+            # None of the report's agents is usable by this identity. That is
+            # a per-source outcome for the viewer gate, not a failed run.
+            if e.status_code != 409 or not attached:
+                raise
+            return organization, []
+
+    async def _viewer_run_clients(self, db: AsyncSession, report, current_user: User, identity: str,
+                                  credential_user: User) -> dict:
+        organization, run_agents = await self.viewer_run_agents(db, report, credential_user)
         org_settings = await organization.get_settings(db) if organization else None
 
         # Build clients once for the whole run under the resolved identity.
@@ -1936,7 +1970,6 @@ class ReportService:
         # a user_required connection) is reported; steps on other sources
         # still run.
         from app.services.data_source_service import DataSourceService
-        from app.ai.tools.implementations.agent_focus_common import resolve_run_agents
         ds_service = DataSourceService()
         db_clients: dict = {}
         data_source_errors: list[dict] = []
@@ -1953,17 +1986,7 @@ class ReportService:
         # credential still gets the data source's other connections. Those
         # per-connection failures are reported below, naming the connection.
         connection_errors: list = []
-        # Auto (an unattached report) resolves like the interactive path — the
-        # credential user's accessible agents — instead of to an empty set.
         attached = list(getattr(report, "data_sources", None) or [])
-        try:
-            run_agents = await resolve_run_agents(db, organization, credential_user, report)
-        except HTTPException as e:
-            # None of the report's agents is usable by this identity. That is
-            # a per-source outcome for the viewer gate, not a failed run.
-            if e.status_code != 409 or not attached:
-                raise
-            run_agents = []
         # A pinned agent this identity can't use (no access, deleted or
         # disabled) is left out of the run. Name it, so the gate can offer
         # "ask an admin" instead of showing a silently broken dashboard.
