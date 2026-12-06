@@ -96,13 +96,37 @@ _PARSE_LOCKS_MUTEX = threading.Lock()
 # worker was still converting, and the two exhausted the host's memory.
 _CONVERT_LOCK_NAME = "convert.lock"
 _CONVERT_LOCK_POLL_S = 0.25
+# How often a worker waiting for the lock reports that it is waiting, so the
+# run shows activity instead of looking stuck.
+_CONVERT_WAIT_REPORT_S = 5.0
+
+
+def _part_bytes() -> int:
+    """Target Parquet size of one resumable part (see qvd2parquet --parts-dir).
+    A crash loses at most about this much converted output."""
+    raw = os.environ.get("BOW_QVD_PART_BYTES", "")
+    try:
+        value = int(raw) if raw else 256 * 1024 * 1024
+    except ValueError:
+        value = 256 * 1024 * 1024
+    return value if value > 0 else 256 * 1024 * 1024
+
+
+# Abandoned parts directories (a QVD that changed or a connection that was
+# removed before its conversion finished) are pruned after this long.
+_PARTS_MAX_AGE_S = 7 * 24 * 3600
 
 
 @contextmanager
-def _convert_lock(*, cancel_check: Optional[CancelCheck] = None) -> Iterator[int]:
+def _convert_lock(
+    *,
+    cancel_check: Optional[CancelCheck] = None,
+    on_wait: Optional[Callable[[], None]] = None,
+) -> Iterator[int]:
     """Hold the host-wide QVD conversion lock; yields its file descriptor.
 
-    Waits while another process converts, polling `cancel_check`. Pass the
+    Waits while another process converts, polling `cancel_check` and calling
+    `on_wait` every few seconds (so a waiting run reports activity). Pass the
     descriptor to the converter (`pass_fds`): the lock then lasts while either
     this process or the converter is alive, so a worker that dies mid-convert
     cannot let another worker start a second converter next to the orphan.
@@ -112,6 +136,7 @@ def _convert_lock(*, cancel_check: Optional[CancelCheck] = None) -> Iterator[int
     fd = os.open(_CACHE_DIR / _CONVERT_LOCK_NAME, os.O_CREAT | os.O_RDWR, 0o600)
     try:
         waited = False
+        last_report = float("-inf")
         while True:
             try:
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -122,12 +147,31 @@ def _convert_lock(*, cancel_check: Optional[CancelCheck] = None) -> Iterator[int
             if not waited:
                 waited = True
                 logger.info("qvd.convert.wait_other_converter")
+            if on_wait is not None and time.monotonic() - last_report >= _CONVERT_WAIT_REPORT_S:
+                last_report = time.monotonic()
+                on_wait()
             if cancel_check is not None and cancel_check():
                 raise IndexingCancelled("QVD conversion cancelled while waiting for another converter")
             time.sleep(_CONVERT_LOCK_POLL_S)
         yield fd
     finally:
         os.close(fd)
+
+
+def _prune_abandoned_parts(file_hash: str, *, keep: Path) -> None:
+    """Remove parts directories nobody will resume: this file's parts for an
+    older source version, and any parts untouched for `_PARTS_MAX_AGE_S`.
+    Call while holding the conversion lock (nothing else is writing parts)."""
+    now = time.time()
+    for parts in _CACHE_DIR.glob("*.parts"):
+        if parts == keep or not parts.is_dir():
+            continue
+        try:
+            stale = parts.name.startswith(f"{file_hash}_") or now - parts.stat().st_mtime > _PARTS_MAX_AGE_S
+        except OSError:
+            continue
+        if stale:
+            shutil.rmtree(parts, ignore_errors=True)
 
 
 # Cross-instance coordination for warmup. Same (abspath, mtime) → one parse.
@@ -285,9 +329,31 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
         )
         return candidates[0] if candidates else None
 
+    @staticmethod
+    def _parts_dir(cache_path: Path) -> Path:
+        """Where the resumable parts for this cache file are kept until merged:
+        `<hash>_<mtime>_v<schema>.parts/`, so a changed source gets new parts."""
+        return cache_path.with_suffix(".parts")
+
     # Machine-parseable progress line the Rust converter writes to stderr:
     #   "qvd2parquet: progress <done_rows> <total_rows>"
     _PROGRESS_RE = re.compile(r"progress\s+(\d+)\s+(\d+)")
+    # Resumable runs (--parts-dir) also write, once a part is durable:
+    #   "qvd2parquet: part <index> <start_row> <end_row> <bytes>"
+    # and when they start, what an earlier attempt left:
+    #   "qvd2parquet: resume <start_row> <parts_kept> <total_rows>"
+    _PART_RE = re.compile(r"qvd2parquet: part\s+\d+\s+\d+\s+(\d+)\s+\d+")
+    _RESUME_RE = re.compile(r"qvd2parquet: resume\s+(\d+)\s+\d+\s+(\d+)")
+
+    def _saved_rows(self, line: str) -> Optional[tuple[int, Optional[int]]]:
+        """(saved_rows, total_rows or None) from a part/resume line."""
+        m = self._RESUME_RE.search(line)
+        if m:
+            return int(m.group(1)), int(m.group(2))
+        m = self._PART_RE.search(line)
+        if m:
+            return int(m.group(1)), None
+        return None
 
     def convert_to_parquet(
         self,
@@ -298,6 +364,8 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
         cancel_check: Optional[CancelCheck] = None,
         timeout: float = 3600.0,
         lock_fd: Optional[int] = None,
+        parts_dir: Optional[Path] = None,
+        saved_cb: Optional[Callable[[int, int], None]] = None,
     ) -> str:
         """Run qvd2parquet as a child process, streaming its stderr so we can
         (a) forward row-level progress to `progress_cb(done_rows, total_rows)`
@@ -306,12 +374,21 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
         `lock_fd` (from `_convert_lock`) is inherited by the converter so the
         host-wide conversion lock outlives this process while the child runs.
 
+        With `parts_dir`, the converter writes resumable parts there (kept on
+        cancel, timeout or failure, so the next attempt continues from them)
+        and `saved_cb(saved_rows, total_rows)` hears how many rows are durably
+        saved: once when the run starts (what an earlier attempt left) and
+        after each part.
+
         Returns the collected stderr text. Raises RuntimeError on non-zero exit
         or timeout, and IndexingCancelled when cancelled mid-convert.
         """
+        cmd = [_QVD2PARQUET_BIN, filepath, str(tmp_path)]
+        if parts_dir is not None:
+            cmd += ["--parts-dir", str(parts_dir), "--part-bytes", str(_part_bytes())]
         try:
             proc = subprocess.Popen(
-                [_QVD2PARQUET_BIN, filepath, str(tmp_path)],
+                cmd,
                 pass_fds=(lock_fd,) if lock_fd is not None else (),
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.PIPE,
@@ -355,6 +432,13 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
                         if m:
                             try:
                                 progress_cb(int(m.group(1)), int(m.group(2)))
+                            except Exception:
+                                pass
+                    if saved_cb is not None:
+                        saved = self._saved_rows(line)
+                        if saved is not None:
+                            try:
+                                saved_cb(*saved)
                             except Exception:
                                 pass
                 elif proc.poll() is not None:
@@ -401,6 +485,8 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
         *,
         progress_cb: Optional[Callable[[int, int], None]] = None,
         cancel_check: Optional[CancelCheck] = None,
+        wait_cb: Optional[Callable[[], None]] = None,
+        saved_cb: Optional[Callable[[int, int], None]] = None,
     ) -> Path:
         """Return cached Parquet path, parsing QVD if cache is stale/missing.
         Only called from the scheduled/indexing warmup path — never from the hot
@@ -408,6 +494,14 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
 
         `progress_cb(done_rows, total_rows)` receives streamed conversion
         progress; `cancel_check` is polled so a long convert can be stopped.
+        `wait_cb()` is called every few seconds while another worker holds the
+        host's conversion lock; `saved_cb(saved_rows, total_rows)` hears how
+        many rows are durably saved in resumable parts.
+
+        The conversion writes resumable parts into `<cache>.parts/` and splices
+        them into the cache file at the end. An interrupted attempt (crash,
+        cancel, timeout) leaves its parts, and the next attempt for the same
+        source version continues from the first missing one.
         """
         file_hash, cache_path = self._cache_key(filepath)
         if _cached(cache_path):
@@ -416,7 +510,7 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
         with _PARSE_LOCKS_MUTEX:
             lock = _PARSE_LOCKS.setdefault(cache_path, threading.Lock())
 
-        with lock, _convert_lock(cancel_check=cancel_check) as lock_fd:
+        with lock, _convert_lock(cancel_check=cancel_check, on_wait=wait_cb) as lock_fd:
             # Re-check after acquiring: another thread or worker on this host
             # (or another pod, via object storage) may have finished the parse.
             if _cached(cache_path):
@@ -429,16 +523,19 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
                     stale.unlink()
                 except OSError:
                     pass
+            _prune_abandoned_parts(file_hash, keep=self._parts_dir(cache_path))
             # A unique name per attempt: no two attempts ever share an output.
             tmp_path = cache_path.with_name(
                 f"{cache_path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp"
             )
+            parts_dir = self._parts_dir(cache_path)
             t_conv = time.perf_counter()
             logger.info(
                 "qvd.convert.start",
                 extra={
                     "qvd_file": filepath,
                     "qvd_tmp": str(tmp_path),
+                    "qvd_parts": str(parts_dir),
                     "qvd_bin": _QVD2PARQUET_BIN,
                 },
             )
@@ -447,7 +544,7 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
             # wheel which materialized the full table (~13× file size, OOM on 4GB+).
             stderr = self.convert_to_parquet(
                 filepath, tmp_path, progress_cb=progress_cb, cancel_check=cancel_check,
-                lock_fd=lock_fd,
+                lock_fd=lock_fd, parts_dir=parts_dir, saved_cb=saved_cb,
             )
 
             try:
@@ -465,6 +562,9 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
             )
             os.replace(tmp_path, cache_path)
             _publish(cache_path)
+            # The parts are spliced into the cache file; they are only needed
+            # until it is in place.
+            shutil.rmtree(parts_dir, ignore_errors=True)
 
         from app.services import storage
         for old in _CACHE_DIR.glob(f"{file_hash}_*.parquet"):
@@ -482,6 +582,8 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
         *,
         progress_cb: Optional[Callable[[int, int], None]] = None,
         cancel_check: Optional[CancelCheck] = None,
+        wait_cb: Optional[Callable[[], None]] = None,
+        saved_cb: Optional[Callable[[int, int], None]] = None,
     ) -> Path:
         """Parse one QVD to Parquet under the pod-wide warmup semaphore."""
         sem = _get_warmup_semaphore()
@@ -506,6 +608,7 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
                 result = await asyncio.to_thread(
                     self._ensure_parquet, filepath,
                     progress_cb=progress_cb, cancel_check=cancel_check,
+                    wait_cb=wait_cb, saved_cb=saved_cb,
                 )
             except IndexingCancelled:
                 logger.info("qvd.warm.cancelled", extra={"qvd_file": filepath})
@@ -536,6 +639,8 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
         *,
         progress_cb: Optional[Callable[[int, int], None]] = None,
         cancel_check: Optional[CancelCheck] = None,
+        wait_cb: Optional[Callable[[], None]] = None,
+        saved_cb: Optional[Callable[[int, int], None]] = None,
     ) -> Path:
         """
         Ensure the Parquet cache for `filepath` is populated.
@@ -551,7 +656,10 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
             task = _INFLIGHT.get(cache_path)
             if task is None or task.done():
                 task = asyncio.create_task(
-                    self._warm_one(filepath, progress_cb=progress_cb, cancel_check=cancel_check)
+                    self._warm_one(
+                        filepath, progress_cb=progress_cb, cancel_check=cancel_check,
+                        wait_cb=wait_cb, saved_cb=saved_cb,
+                    )
                 )
                 _INFLIGHT[cache_path] = task
 
@@ -580,6 +688,11 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
         moves the bar (the Rust converter streams per-chunk row counts). Honors
         `cancel_check` between files and mid-convert — a set cancel raises
         `IndexingCancelled` out of this call.
+
+        While another worker on the host holds the conversion lock the phase
+        reads "waiting_for_converter". If the callback carries a
+        `report_saved(saved_rows, total_rows)` attribute, it hears how many
+        rows are durably saved, across all files, as resumable parts finish.
         """
         files = self._resolve_files()
         t0 = time.perf_counter()
@@ -592,6 +705,7 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
         # Fall back to file-count granularity when no header carried a row count.
         use_rows = total_rows > 0
         reporter.phase("converting", total=(total_rows if use_rows else len(files)))
+        report_saved = getattr(progress_callback, "report_saved", None)
 
         paths: List[Path] = []
         failed = 0
@@ -602,12 +716,25 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
             basename = os.path.basename(filepath)
 
             def _file_progress(done_rows: int, file_total: int, _bn=basename) -> None:
+                reporter.switch_phase("converting")
                 if use_rows:
                     reporter.item(_bn, done=min(total_rows, base_done + done_rows))
+
+            def _file_wait(_bn=basename, _base=base_done) -> None:
+                reporter.switch_phase("waiting_for_converter")
+                reporter.item(_bn, done=_base)  # rows, or files, finished before this one
+
+            def _file_saved(saved_rows: int, _file_total: Optional[int], _base=base_done) -> None:
+                if report_saved is not None and use_rows:
+                    try:
+                        report_saved(min(total_rows, _base + saved_rows), total_rows)
+                    except Exception:
+                        pass
 
             try:
                 paths.append(await self.aensure_warm(
                     filepath, progress_cb=_file_progress, cancel_check=cancel_check,
+                    wait_cb=_file_wait, saved_cb=_file_saved,
                 ))
             except IndexingCancelled:
                 raise

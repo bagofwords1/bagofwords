@@ -6475,7 +6475,13 @@
       "warming": "Preparing data cache",
       "syncing_agents": "Syncing to agents",
       "listing_schemas": "Listing schemas",
-      "schemas": "Reading schemas"
+      "schemas": "Reading schemas",
+      "converting": "Converting data files",
+      "waiting_for_converter": "Waiting for another conversion to finish",
+      "qvd_files": "Listing QVD files",
+      "csv_files": "Listing CSV files",
+      "pbix_files": "Listing PBIX files",
+      "discovered": "Discovered"
     },
     "setupStatus": "Connection status",
     "setupReadyHint": "Enter your connection details. We’ll check access and discover the available data.",
@@ -7085,7 +7091,9 @@
     "indexingUnitsReused": "{n} reused from the previous attempt",
     "reindexMine": "Reindex mine",
     "indexingSection": "Indexing",
-    "indexingNow": "Indexing…"
+    "indexingNow": "Indexing…",
+    "setupConversionSaved": "{pct}% saved",
+    "conversionProgressKept": "{pct}% of the data cache conversion is saved. The next reindex continues from there."
   },
   "share": {
     "shareDashboard": "Share Dashboard",

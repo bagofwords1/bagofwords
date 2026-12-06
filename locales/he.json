@@ -6398,7 +6398,13 @@
       "warming": "מכין מטמון נתונים",
       "syncing_agents": "מסנכרן לסוכנים",
       "listing_schemas": "רישום סכמות",
-      "schemas": "קריאת סכמות"
+      "schemas": "קריאת סכמות",
+      "converting": "ממיר קבצי נתונים",
+      "waiting_for_converter": "ממתין לסיום המרה אחרת",
+      "qvd_files": "איסוף רשימה: קבצי QVD",
+      "csv_files": "איסוף רשימה: קבצי CSV",
+      "pbix_files": "איסוף רשימה: קבצי PBIX",
+      "discovered": "התגלה"
     },
     "setupStatus": "מצב החיבור",
     "setupReadyHint": "מלאו את פרטי החיבור. נבדוק את הגישה ונגלה את הנתונים הזמינים.",
@@ -7008,7 +7014,9 @@
     "indexingUnitsReused": "{n} נלקחו מהניסיון הקודם",
     "reindexMine": "אינדוקס מחדש שלי",
     "indexingSection": "אינדוקס",
-    "indexingNow": "מבצע אינדוקס…"
+    "indexingNow": "מבצע אינדוקס…",
+    "setupConversionSaved": "{pct}% נשמרו",
+    "conversionProgressKept": "{pct}% מהמרת מטמון הנתונים נשמרו. האינדוקס הבא ימשיך משם."
   },
   "share": {
     "shareDashboard": "שיתוף דשבורד",

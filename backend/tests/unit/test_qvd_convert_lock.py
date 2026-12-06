@@ -11,6 +11,7 @@ Uses a stand-in converter binary, so this runs without the real qvd2parquet.
 
 from __future__ import annotations
 
+import asyncio
 import multiprocessing as mp
 import threading
 import time
@@ -179,3 +180,32 @@ def test_killed_worker_does_not_let_a_second_converter_start(tmp_path, qvd_file,
     # The orphan never published its output, so a fresh run follows it.
     assert len(_runs(runs_log)) == 2
     assert not list(cache_dir.glob("*.tmp")), "a temporary file was left behind"
+
+
+def test_a_waiting_worker_reports_that_it_is_waiting(tmp_path, qvd_file, monkeypatch):
+    """While another worker converts, a waiting one keeps reporting activity
+    (so its run does not look stuck), then stops once cancelled."""
+    monkeypatch.setattr(qvd_client, "_QVD2PARQUET_BIN", str(_fake_converter(tmp_path, tmp_path / "runs.log", 1)))
+    monkeypatch.setattr(qvd_client, "_CACHE_DIR", tmp_path / "qvd_cache")
+    monkeypatch.setattr(qvd_client, "_CONVERT_WAIT_REPORT_S", 0.05)
+    holding, release = threading.Event(), threading.Event()
+
+    def other_worker() -> None:
+        with qvd_client._convert_lock():
+            holding.set()
+            release.wait(10)
+
+    t = threading.Thread(target=other_worker)
+    t.start()
+    reports: list[float] = []
+    try:
+        assert holding.wait(5)
+        with pytest.raises(IndexingCancelled):
+            asyncio.run(QVDClient(file_paths=str(qvd_file)).aensure_warm(
+                str(qvd_file), wait_cb=lambda: reports.append(time.monotonic()),
+                cancel_check=lambda: len(reports) >= 3,
+            ))
+    finally:
+        release.set()
+        t.join(10)
+    assert len(reports) >= 3
