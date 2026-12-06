@@ -1119,9 +1119,9 @@
         "what": {
           "changed": "Su código se editó ({when}) y su resultado cambió:",
           "fails": "Su código se editó ({when}) y ya no se ejecuta. Es en vivo (se ejecuta en cada lectura), así que el dashboard falla en su próxima actualización hasta que se corrija.",
-          "unpublished": "Se despublicó ({when}), así que el dashboard ya no puede leerla.",
-          "suggested": "Se envió para aprobación ({when}) y no está publicada hasta que se apruebe.",
-          "deleted": "Se eliminó ({when}).",
+          "unpublished": "Se despublicó ({when}), así que el dashboard ya no puede leerla. La próxima actualización del dashboard fallará.",
+          "suggested": "Se envió para aprobación ({when}) y no está publicada hasta que se apruebe. La próxima actualización del dashboard fallará.",
+          "deleted": "Se eliminó ({when}). La próxima actualización del dashboard fallará.",
           "stale": "Su código se editó ({when}) y ya no se ejecuta. El dashboard sigue mostrando su último resultado, pero no se actualizará hasta que se corrija."
         },
         "failure": "Su error: {reason}",

@@ -1049,9 +1049,9 @@
         "what": {
           "changed": "Son code a été modifié ({when}) et son résultat a changé :",
           "fails": "Son code a été modifié ({when}) et elle ne s'exécute plus. Elle est en direct (exécutée à chaque lecture) : le dashboard échoue à sa prochaine actualisation jusqu'à sa correction.",
-          "unpublished": "Elle a été dépubliée ({when}) : le dashboard ne peut plus la lire.",
-          "suggested": "Elle a été envoyée pour approbation ({when}) et n'est pas publiée avant d'être approuvée.",
-          "deleted": "Elle a été supprimée ({when}).",
+          "unpublished": "Elle a été dépubliée ({when}) : le dashboard ne peut plus la lire. La prochaine actualisation du dashboard échouera.",
+          "suggested": "Elle a été envoyée pour approbation ({when}) et n'est pas publiée avant d'être approuvée. La prochaine actualisation du dashboard échouera.",
+          "deleted": "Elle a été supprimée ({when}). La prochaine actualisation du dashboard échouera.",
           "stale": "Son code a été modifié ({when}) et elle ne s'exécute plus. Le dashboard affiche son dernier résultat, mais ne se mettra pas à jour avant sa correction."
         },
         "failure": "Son erreur : {reason}",

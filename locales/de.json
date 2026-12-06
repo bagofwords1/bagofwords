@@ -1049,9 +1049,9 @@
         "what": {
           "changed": "Ihr Code wurde bearbeitet ({when}) und ihr Ergebnis hat sich geändert:",
           "fails": "Ihr Code wurde bearbeitet ({when}) und sie läuft nicht mehr. Sie ist live (läuft bei jedem Lesen), daher schlägt das Dashboard bei der nächsten Aktualisierung fehl, bis sie korrigiert ist.",
-          "unpublished": "Ihre Veröffentlichung wurde aufgehoben ({when}), daher kann das Dashboard sie nicht mehr lesen.",
-          "suggested": "Sie wurde zur Freigabe gesendet ({when}) und ist bis zur Freigabe nicht veröffentlicht.",
-          "deleted": "Sie wurde gelöscht ({when}).",
+          "unpublished": "Ihre Veröffentlichung wurde aufgehoben ({when}), daher kann das Dashboard sie nicht mehr lesen. Die nächste Aktualisierung des Dashboards schlägt fehl.",
+          "suggested": "Sie wurde zur Freigabe gesendet ({when}) und ist bis zur Freigabe nicht veröffentlicht. Die nächste Aktualisierung des Dashboards schlägt fehl.",
+          "deleted": "Sie wurde gelöscht ({when}). Die nächste Aktualisierung des Dashboards schlägt fehl.",
           "stale": "Ihr Code wurde bearbeitet ({when}) und sie läuft nicht mehr. Das Dashboard zeigt weiter ihr letztes Ergebnis, wird aber bis zur Korrektur nicht aktualisiert."
         },
         "failure": "Ihr Fehler: {reason}",

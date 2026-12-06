@@ -1049,9 +1049,9 @@
         "what": {
           "changed": "Il suo codice è stato modificato ({when}) e il suo risultato è cambiato:",
           "fails": "Il suo codice è stato modificato ({when}) e non viene più eseguita. È live (eseguita a ogni lettura), quindi la dashboard fallisce al prossimo aggiornamento finché non viene corretta.",
-          "unpublished": "La sua pubblicazione è stata annullata ({when}), quindi la dashboard non può più leggerla.",
-          "suggested": "È stata inviata per l'approvazione ({when}) e non è pubblicata finché non viene approvata.",
-          "deleted": "È stata eliminata ({when}).",
+          "unpublished": "La sua pubblicazione è stata annullata ({when}), quindi la dashboard non può più leggerla. Il prossimo aggiornamento della dashboard fallirà.",
+          "suggested": "È stata inviata per l'approvazione ({when}) e non è pubblicata finché non viene approvata. Il prossimo aggiornamento della dashboard fallirà.",
+          "deleted": "È stata eliminata ({when}). Il prossimo aggiornamento della dashboard fallirà.",
           "stale": "Il suo codice è stato modificato ({when}) e non viene più eseguita. La dashboard continua a mostrare il suo ultimo risultato, ma non si aggiornerà finché non viene corretta."
         },
         "failure": "Il suo errore: {reason}",

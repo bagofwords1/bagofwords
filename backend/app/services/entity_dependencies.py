@@ -258,10 +258,14 @@ async def _tell_owners(db, organization_id, entity, dashboards, *, kind, reason,
                 # the Fix request can rebuild it or find an equivalent.
                 problem["sql"] = getattr(entity, "code", "") or ""
                 problem["columns"] = columns
-            elif kind == FAILS:
-                # Its code as it is now: the error alone can mislead (a table
-                # misspelled reads as "not enabled"), the code shows why.
+            elif kind in (FAILS, UNAVAILABLE):
+                # Its code as it is now. Broken: the error alone can mislead
+                # (a table misspelled reads as "not enabled"). Unpublished or
+                # sent for approval: the agent cannot read a saved query that
+                # is not published, so it could only guess it from its rows.
                 problem["sql"] = getattr(entity, "code", "") or ""
+                if kind == UNAVAILABLE:
+                    problem["columns"] = columns
             if problem not in problems:
                 problems.append(problem)
         artifact = artifacts.get(dash["id"])

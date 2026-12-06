@@ -247,6 +247,9 @@ def test_unpublishing_tells_the_dashboards_owner(corpus, corpus_rows, test_clien
     (dash,) = notice["dashboards"]
     assert dash["id"] == aid and dash["status"] == "will_fail" and dash["can_fix"] is True
     assert _kinds([notice]) == [("entity_unavailable", "unpublished")]
+    # Its code: the agent cannot read a saved query that is not published.
+    (problem,) = dash["problems"]
+    assert "generate_df" in problem["sql"] and problem["columns"] == ["region", "n"]
     assert notice["i18n"]["title_variant"] == "entity_unavailable"
 
 

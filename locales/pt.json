@@ -1049,9 +1049,9 @@
         "what": {
           "changed": "O código dela foi editado ({when}) e o resultado mudou:",
           "fails": "O código dela foi editado ({when}) e ela não é mais executada. Ela é ao vivo (executada a cada leitura), então o dashboard falha na próxima atualização até ser corrigida.",
-          "unpublished": "Ela foi despublicada ({when}), então o dashboard não consegue mais lê-la.",
-          "suggested": "Ela foi enviada para aprovação ({when}) e não está publicada até ser aprovada.",
-          "deleted": "Ela foi excluída ({when}).",
+          "unpublished": "Ela foi despublicada ({when}), então o dashboard não consegue mais lê-la. A próxima atualização do dashboard vai falhar.",
+          "suggested": "Ela foi enviada para aprovação ({when}) e não está publicada até ser aprovada. A próxima atualização do dashboard vai falhar.",
+          "deleted": "Ela foi excluída ({when}). A próxima atualização do dashboard vai falhar.",
           "stale": "O código dela foi editado ({when}) e ela não é mais executada. O dashboard continua mostrando o último resultado dela, mas não vai atualizar até ser corrigida."
         },
         "failure": "O erro dela: {reason}",

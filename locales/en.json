@@ -1151,9 +1151,9 @@
         "what": {
           "changed": "Its code was edited ({when}) and its result changed:",
           "fails": "Its code was edited ({when}) and it no longer runs. It is live (run on every read), so the dashboard fails on its next refresh until it is fixed.",
-          "unpublished": "It was unpublished ({when}), so the dashboard can no longer read it.",
-          "suggested": "It was sent for approval ({when}) and is not published until it is approved.",
-          "deleted": "It was deleted ({when}).",
+          "unpublished": "It was unpublished ({when}), so the dashboard can no longer read it. The dashboard's next refresh will fail.",
+          "suggested": "It was sent for approval ({when}) and is not published until it is approved. The dashboard's next refresh will fail.",
+          "deleted": "It was deleted ({when}). The dashboard's next refresh will fail.",
           "stale": "Its code was edited ({when}) and it no longer runs. The dashboard keeps showing its last result, but will not update until it is fixed."
         },
         "failure": "Its error: {reason}",
