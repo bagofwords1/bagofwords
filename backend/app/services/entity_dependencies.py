@@ -230,12 +230,23 @@ async def _tell_owners(db, organization_id, entity, dashboards, *, kind, reason,
     variant = "entity_stale" if kind == FAILS and reason == "stale" else kind
     artifacts = {str(a.id): a for a in (await db.execute(
         select(Artifact).where(Artifact.id.in_([d["id"] for d in dashboards])))).scalars().all()}
+    # What each query of the dashboard shows readers today (its last stored
+    # result): the Fix request says what the next refresh will lose, which
+    # the agent cannot see once the saved query changed.
+    shown_by_step: dict[str, list[str]] = {}
+    if kind == CHANGED:
+        from app.services.dashboard_type_check import _columns
+        step_ids = list({q["step_id"] for d in dashboards for q in d["queries"]})
+        for sid, data in (await db.execute(select(Step.id, Step.data).where(Step.id.in_(step_ids)))).all():
+            shown_by_step[str(sid)] = _columns(data) if isinstance(data, dict) else []
     told = 0
     for dash in dashboards:
         problems = []
         for q in dash["queries"]:
             problem = {"kind": kind, "entity": entity.title, "entity_id": str(entity.id), "query": q["query"],
                        "ref": q["ref"]}
+            if shown_by_step.get(q["step_id"]):
+                problem["shown"] = shown_by_step[q["step_id"]]
             if reason:
                 problem["reason"] = reason
             if issues:

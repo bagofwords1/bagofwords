@@ -1061,7 +1061,10 @@
         "stepWait": "#. Om den snart godkänns kan det räcka att vänta: kontrollera först med dess ägare.",
         "stepEquivalent": "#. Leta i katalogen efter en likvärdig sparad fråga. Visa hur den skiljer sig och använd den inte innan jag godkänner.",
         "stepInline": "#. Finns ingen, bygg in dess SQL direkt i steget.",
-        "stepFixQuery": "#. Det är den sparade frågan själv som är trasig: den bästa lösningen finns där. Säg om du kan rätta den, eller be dess ägare. Annars:"
+        "stepFixQuery": "#. Det är den sparade frågan själv som är trasig: den bästa lösningen finns där. Säg om du kan rätta den, eller be dess ägare. Annars:",
+        "shown": "I dag visar dashboardens fråga \"{query}\" kolumnerna: {columns}.",
+        "willLose": "Efter nästa uppdatering saknas i \"{query}\": {columns}.",
+        "stepLost": "#. En kolumn som dashboarden visar i dag kommer att saknas. Fråga mig om den ska tas bort från dashboarden eller beräknas på annat sätt; bestäm inte själv."
       },
       "notUpdating": "Uppdateras inte"
     },

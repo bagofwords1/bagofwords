@@ -1061,7 +1061,10 @@
         "stepWait": "#. Si elle est sur le point d'être approuvée, attendre peut suffire : vérifie d'abord avec son propriétaire.",
         "stepEquivalent": "#. Cherche dans le catalogue une requête enregistrée équivalente. Montre-moi en quoi elle diffère et ne l'utilise pas avant mon accord.",
         "stepInline": "#. S'il n'y en a pas, intègre son SQL directement dans l'étape.",
-        "stepFixQuery": "#. La requête enregistrée elle-même est cassée : la meilleure correction est en elle. Dis-moi si tu peux la corriger, ou demande à son propriétaire. Sinon :"
+        "stepFixQuery": "#. La requête enregistrée elle-même est cassée : la meilleure correction est en elle. Dis-moi si tu peux la corriger, ou demande à son propriétaire. Sinon :",
+        "shown": "Aujourd'hui, la requête « {query} » du dashboard affiche les colonnes : {columns}.",
+        "willLose": "Après la prochaine actualisation, il manquera à « {query} » : {columns}.",
+        "stepLost": "#. Une colonne que le dashboard affiche aujourd'hui va manquer. Demande-moi s'il faut la retirer du dashboard ou la calculer autrement ; ne décide pas seul."
       },
       "notUpdating": "Ne se met plus à jour"
     },

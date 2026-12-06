@@ -1061,7 +1061,10 @@
         "stepWait": "#. Se sta per essere approvata, potrebbe bastare aspettare: verifica prima con il suo proprietario.",
         "stepEquivalent": "#. Cerca nel catalogo una query salvata equivalente. Mostrami in cosa differisce e non usarla prima che io la approvi.",
         "stepInline": "#. Se non c'è, costruisci il suo SQL direttamente nello step.",
-        "stepFixQuery": "#. È la query salvata stessa a essere rotta: la correzione migliore è lì. Dimmi se puoi correggerla, o chiedi al suo proprietario. Altrimenti:"
+        "stepFixQuery": "#. È la query salvata stessa a essere rotta: la correzione migliore è lì. Dimmi se puoi correggerla, o chiedi al suo proprietario. Altrimenti:",
+        "shown": "Oggi la query \"{query}\" della dashboard mostra le colonne: {columns}.",
+        "willLose": "Dopo il prossimo aggiornamento, in \"{query}\" mancherà: {columns}.",
+        "stepLost": "#. Mancherà una colonna che la dashboard mostra oggi. Chiedimi se toglierla dalla dashboard o calcolarla in altro modo; non decidere da solo."
       },
       "notUpdating": "Non si aggiorna"
     },

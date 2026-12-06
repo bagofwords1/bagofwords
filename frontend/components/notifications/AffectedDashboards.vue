@@ -73,6 +73,8 @@ interface Problem {
   columns?: string[]; renamed_to?: string | null; renamed_to_inactive?: boolean; issues?: Issue[]; retyped?: Retyped[]
   // A saved query the dashboard reads changed (backend entity_dependencies).
   entity?: string; ref?: string; reason?: string; failure?: string; sql?: string
+  // The columns the dashboard's query shows readers today (a changed result).
+  shown?: string[]
 }
 interface Dashboard {
   id: string; title: string; link: string; can_fix: boolean; status?: string
@@ -152,12 +154,13 @@ function entityWhat(p: Problem): string {
 
 // One entry per saved query: the queries that read it together.
 function entityGroups(d: Dashboard) {
-  const groups = new Map<string, { p: Problem; queries: string[] }>()
+  const groups = new Map<string, { p: Problem; queries: string[]; items: Problem[] }>()
   for (const p of d.problems) {
     if (!p.kind.startsWith('entity_')) continue
     const key = `${p.kind}|${p.entity}`
-    const g = groups.get(key) || { p, queries: [] }
+    const g = groups.get(key) || { p, queries: [], items: [] }
     if (p.query && !g.queries.includes(p.query)) g.queries.push(p.query)
+    g.items.push(p)
     groups.set(key, g)
   }
   return [...groups.values()]
@@ -227,12 +230,25 @@ function entityFixPrompt(d: Dashboard): string {
     : ''
   const lines: string[] = []
   const kinds = new Set<string>()
-  for (const { p, queries } of entityGroups(d)) {
+  let loses = false
+  for (const { p, queries, items } of entityGroups(d)) {
     const what = entityWhat(p)
     kinds.add(what)
     lines.push(t(P + 'intro', { dashboard: d.title, queries: queries.map(q => `"${q}"`).join(', '), entity: p.entity || '' }))
     lines.push(t(P + `what.${what}`, { entity: p.entity || '', when }))
     for (const i of p.issues || []) lines.push('- ' + issueText(i, s => s || ''))
+    // What each query shows readers today, and what its next refresh loses:
+    // once the saved query changed, the agent only sees the new result.
+    const gone = new Set((p.issues || []).filter(i => i.kind === 'column_missing' && i.column).map(i => i.column as string))
+    for (const item of items) {
+      if (!item.shown?.length) continue
+      lines.push(t(P + 'shown', { query: item.query || '', columns: item.shown.join(', ') }))
+      const lost = item.shown.filter(c => gone.has(c))
+      if (lost.length) {
+        loses = true
+        lines.push(t(P + 'willLose', { query: item.query || '', columns: lost.join(', ') }))
+      }
+    }
     if (p.failure) lines.push(t(P + 'failure', { reason: p.failure }))
     if (p.sql) {
       lines.push('', t(P + 'definition', { entity: p.entity || '' }), '```', p.sql, '```')
@@ -242,6 +258,7 @@ function entityFixPrompt(d: Dashboard): string {
   }
   lines.push(t('notifications.dashboards.prompt.please'))
   if (kinds.has('changed')) lines.push(t(P + 'stepAdapt'))
+  if (loses) lines.push(t(P + 'stepLost'))
   if (kinds.has('suggested')) lines.push(t(P + 'stepWait'))
   // Broken saved query: the fix belongs in it; replacing it is the fallback.
   if (kinds.has('fails') || kinds.has('stale')) lines.push(t(P + 'stepFixQuery'))

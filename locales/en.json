@@ -1163,7 +1163,10 @@
         "stepWait": "#. If it is about to be approved, waiting may be enough: check with its owner first.",
         "stepEquivalent": "#. Look in the catalog for an equivalent saved query. Show me how it differs and do not use it before I approve.",
         "stepInline": "#. If there is none, build its SQL directly into the step.",
-        "stepFixQuery": "#. The saved query itself is broken: the best fix is in it. Tell me if you can fix it, or ask its owner. Otherwise:"
+        "stepFixQuery": "#. The saved query itself is broken: the best fix is in it. Tell me if you can fix it, or ask its owner. Otherwise:",
+        "shown": "Today the dashboard's query \"{query}\" shows the columns: {columns}.",
+        "willLose": "After its next refresh, \"{query}\" will be missing: {columns}.",
+        "stepLost": "#. A column the dashboard shows today will be missing. Ask me whether to drop it from the dashboard or compute it another way; do not decide alone."
       },
       "notUpdating": "Not updating"
     },

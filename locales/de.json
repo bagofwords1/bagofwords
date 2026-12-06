@@ -1061,7 +1061,10 @@
         "stepWait": "#. Wenn sie bald freigegeben wird, reicht vielleicht Warten: kläre das zuerst mit ihrem Besitzer.",
         "stepEquivalent": "#. Suche im Katalog eine gleichwertige gespeicherte Abfrage. Zeige mir die Unterschiede und verwende sie erst nach meiner Freigabe.",
         "stepInline": "#. Gibt es keine, baue ihr SQL direkt in den Schritt ein.",
-        "stepFixQuery": "#. Die gespeicherte Abfrage selbst ist kaputt: die beste Lösung liegt in ihr. Sag mir, ob du sie korrigieren kannst, oder frag ihren Besitzer. Sonst:"
+        "stepFixQuery": "#. Die gespeicherte Abfrage selbst ist kaputt: die beste Lösung liegt in ihr. Sag mir, ob du sie korrigieren kannst, oder frag ihren Besitzer. Sonst:",
+        "shown": "Heute zeigt die Abfrage „{query}\" des Dashboards die Spalten: {columns}.",
+        "willLose": "Nach der nächsten Aktualisierung fehlt in „{query}\": {columns}.",
+        "stepLost": "#. Eine Spalte, die das Dashboard heute zeigt, wird fehlen. Frag mich, ob sie aus dem Dashboard entfernt oder anders berechnet werden soll; entscheide nicht allein."
       },
       "notUpdating": "Wird nicht aktualisiert"
     },

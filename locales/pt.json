@@ -1061,7 +1061,10 @@
         "stepWait": "#. Se ela estiver prestes a ser aprovada, talvez baste esperar: confirme antes com o proprietário.",
         "stepEquivalent": "#. Procure no catálogo uma consulta salva equivalente. Mostre-me como ela difere e não a use antes da minha aprovação.",
         "stepInline": "#. Se não houver, monte o SQL dela diretamente no passo.",
-        "stepFixQuery": "#. A própria consulta salva está quebrada: a melhor correção está nela. Diga se você consegue corrigi-la ou peça ao proprietário. Caso contrário:"
+        "stepFixQuery": "#. A própria consulta salva está quebrada: a melhor correção está nela. Diga se você consegue corrigi-la ou peça ao proprietário. Caso contrário:",
+        "shown": "Hoje a consulta \"{query}\" do dashboard mostra as colunas: {columns}.",
+        "willLose": "Após a próxima atualização, faltará em \"{query}\": {columns}.",
+        "stepLost": "#. Vai faltar uma coluna que o dashboard mostra hoje. Pergunte-me se devo removê-la do dashboard ou calculá-la de outra forma; não decida sozinho."
       },
       "notUpdating": "Não atualiza"
     },

@@ -388,6 +388,10 @@ def test_a_dropped_column_the_dashboard_shows_tells_the_owner(corpus, corpus_row
 
     (notice,) = _notices(corpus_rows, corpus, aid)
     assert _kinds([notice]) == [("entity_changed", None)]
+    # What the dashboard's query shows today: the Fix request names what the
+    # next refresh loses, which the agent cannot see once the query changed.
+    (problem,) = notice["dashboards"][0]["problems"]
+    assert problem["shown"] == ["region", "orders_count"]
 
 
 @pytest.mark.e2e

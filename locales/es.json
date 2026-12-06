@@ -1131,7 +1131,10 @@
         "stepWait": "#. Si está a punto de aprobarse, quizá baste con esperar: consúltalo antes con su propietario.",
         "stepEquivalent": "#. Busca en el catálogo una consulta guardada equivalente. Muéstrame en qué se diferencia y no la uses hasta que lo apruebe.",
         "stepInline": "#. Si no hay ninguna, construye su SQL directamente en el paso.",
-        "stepFixQuery": "#. La propia consulta guardada está rota: la mejor solución está en ella. Dime si puedes corregirla o pídeselo a su propietario. Si no:"
+        "stepFixQuery": "#. La propia consulta guardada está rota: la mejor solución está en ella. Dime si puedes corregirla o pídeselo a su propietario. Si no:",
+        "shown": "Hoy la consulta \"{query}\" del dashboard muestra las columnas: {columns}.",
+        "willLose": "Tras la próxima actualización, a \"{query}\" le faltará: {columns}.",
+        "stepLost": "#. Faltará una columna que el dashboard muestra hoy. Pregúntame si quitarla del dashboard o calcularla de otra forma; no lo decidas solo."
       },
       "notUpdating": "No se actualiza"
     },
