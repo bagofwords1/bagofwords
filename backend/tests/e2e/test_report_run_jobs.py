@@ -164,3 +164,30 @@ def test_a_private_report_refuses_others(create_report, two_members, test_client
     assert test_client.post(base, json={"tab_id": "v"}, headers=m["viewer"]).status_code in (403, 404)
     assert test_client.get(f"{base}/history", headers=m["viewer"]).status_code in (403, 404)
     assert test_client.post(f"/api/reports/{uuid.uuid4()}/runs", json={}, headers=m["owner"]).status_code == 404
+
+
+@pytest.mark.e2e
+def test_a_readers_charts_are_queued_without_waiting_for_their_connections(
+        create_report, two_members, set_visibility, test_client, monkeypatch):
+    """Queueing only checks who may run: the clients are built by each job.
+    A connection that hangs or fails never holds the page's queue call (the
+    reader's "Loading your data") -- it fails the charts that need it."""
+    from app.services.report_service import ReportService
+
+    monkeypatch.delenv("BOW_RUN_JOBS_INLINE", raising=False)
+    built = []
+
+    async def unreachable(self, *args, **kwargs):
+        built.append(True)
+        raise RuntimeError("connection unreachable")
+
+    monkeypatch.setattr(ReportService, "_viewer_run_clients", unreachable)
+    m = two_members
+    report = create_report(title="Jobs", user_token=m["owner_token"], org_id=m["org_id"], data_sources=[])
+    _run(_seed(report["id"]))
+    set_visibility(report["id"], "artifact", "internal", user_token=m["owner_token"], org_id=m["org_id"])
+    resp = test_client.post(f"/api/reports/{report['id']}/runs", json={"tab_id": "v", "trigger": "open"},
+                            headers=m["viewer"])
+    assert resp.status_code == 200, resp.text
+    assert [j["status"] for j in resp.json()["jobs"]] == ["queued", "queued"]
+    assert built == []
