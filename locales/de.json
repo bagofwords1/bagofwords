@@ -8336,6 +8336,7 @@
       "ofTotal": "{done} von {total}",
       "triggerSchedule": "Zeitplan",
       "triggerView": "Öffnen",
+      "triggerShare": "Freigabe",
       "triggerManual": "Schaltfläche „Aktualisieren“",
       "statusSuccess": "Erfolgreich",
       "statusPartial": "Teilweise",

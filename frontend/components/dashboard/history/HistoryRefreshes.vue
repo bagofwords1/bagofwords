@@ -158,6 +158,7 @@ watch(() => [props.dashboardId, props.active] as const, ([, active]) => { if (ac
 function triggerLabel(run: any) {
     if (run.trigger === 'schedule') return t('dashboardCollab.refreshes.triggerSchedule')
     if (run.trigger === 'view') return t('dashboardCollab.refreshes.triggerView')
+    if (run.trigger === 'share') return t('dashboardCollab.refreshes.triggerShare')
     return t('dashboardCollab.refreshes.triggerManual')
 }
 

@@ -8336,6 +8336,7 @@
       "ofTotal": "{done} av {total}",
       "triggerSchedule": "Schema",
       "triggerView": "Öppning",
+      "triggerShare": "Delning",
       "triggerManual": "Uppdatera-knappen",
       "statusSuccess": "Lyckades",
       "statusPartial": "Delvis",

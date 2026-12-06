@@ -8336,6 +8336,7 @@
       "ofTotal": "{done} из {total}",
       "triggerSchedule": "Расписание",
       "triggerView": "Открытие",
+      "triggerShare": "Общий доступ",
       "triggerManual": "Кнопка «Обновить»",
       "statusSuccess": "Успешно",
       "statusPartial": "Частично",

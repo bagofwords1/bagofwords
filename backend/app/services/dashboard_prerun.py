@@ -24,6 +24,12 @@ with their own saved sign-in, so the dashboard opens with fresh numbers.
   refreshed the usual way when they opened it recently.
 - The organization setting `dashboard_prerun_with_user_signins` turns it
   off; the schedule then does what it did before.
+
+Prepared on share too (`prepare_shared`): sharing the dashboard with new
+people or groups, or approving an access request, queues the charts of just
+the people it newly reaches, by the same rules (trigger `share`), so their
+first open does not wait. An org-wide or public visibility names nobody and
+prepares nobody.
 """
 from __future__ import annotations
 
@@ -64,6 +70,8 @@ SKIP_NO_ACCESS = "no_access"
 SKIP_NO_SIGN_IN = "no_sign_in"
 SKIP_OVER_LIMIT = "over_limit"
 SKIP_FRESH = "fresh"
+
+TRIGGER_SHARE = "share"          # dashboard_refresh_runs.trigger of a pre-run started by a share
 
 
 def _now() -> datetime:
@@ -190,10 +198,11 @@ async def candidates(db, artifact: Artifact, *, now: datetime | None = None) -> 
 
 
 async def select_people(db, artifact: Artifact, release, *, now: datetime | None = None,
-                        limit: int | None = None) -> dict:
+                        limit: int | None = None, user_ids: list[str] | None = None) -> dict:
     """{"people": [(user, targets)], "holders": [user], "skipped": {reason: n}}.
     `holders`: recent visitors whose rows are the release's snapshot (they
-    are refreshed, not pre-run)."""
+    are refreshed, not pre-run). `user_ids`: these people instead of the
+    recent readers (a share)."""
     from app.services import dashboard_runs
     from app.services.dashboard_access import holds_snapshot
 
@@ -206,7 +215,8 @@ async def select_people(db, artifact: Artifact, release, *, now: datetime | None
     def skip(reason: str) -> None:
         skipped[reason] = skipped.get(reason, 0) + 1
 
-    for uid in await candidates(db, artifact, now=now):
+    asked = list(dict.fromkeys(str(u) for u in user_ids)) if user_ids is not None else None
+    for uid in asked if asked is not None else await candidates(db, artifact, now=now):
         user = await db.get(User, uid)
         if user is None:
             continue
@@ -259,23 +269,28 @@ def window_end(artifact_id: str, now: datetime | None = None) -> datetime:
     return min(max(end, now + MIN_WINDOW), now + MAX_WINDOW)
 
 
-async def start(db, artifact: Artifact, release, organization) -> dict:
-    """Queue the recent readers' charts. Returns {"run_id", "people",
-    "charts", "skipped", "holders"} (holders: refresh them as usual)."""
+async def start(db, artifact: Artifact, release, organization, *, user_ids: list[str] | None = None) -> dict:
+    """Queue the recent readers' charts, or with `user_ids` the charts of
+    the people a share just reached (trigger `share`). Returns {"run_id",
+    "people", "charts", "skipped", "holders"} (holders: refresh them as
+    usual; a share leaves them alone)."""
     from app.services import dashboard_refresh_history as history
     from app.services import dashboard_run_jobs
 
     now = _now()
+    trigger = TRIGGER_SHARE if user_ids is not None else "schedule"
     artifact_id, organization_id, release_id = str(artifact.id), str(organization.id), str(release.id)
-    chosen = await select_people(db, artifact, release, now=now)
+    chosen = await select_people(db, artifact, release, now=now, user_ids=user_ids)
     people, holders, skipped = chosen["people"], chosen["holders"], chosen["skipped"]
     if not people:
-        if not holders:
-            await history.skipped(artifact_id=artifact_id, organization_id=organization_id, trigger="schedule",
+        if not holders and user_ids is None:
+            await history.skipped(artifact_id=artifact_id, organization_id=organization_id, trigger=trigger,
                                   reason="no_recent_readers", release_id=release_id)
+        elif user_ids is not None and skipped:
+            await _audit(db, organization_id, artifact_id, 0, 0, skipped, trigger=trigger)
         return {"run_id": None, "people": 0, "charts": 0, "skipped": skipped, "holders": holders}
     end = window_end(artifact_id, now)
-    run_id = await history.start(artifact_id=artifact_id, organization_id=organization_id, trigger="schedule",
+    run_id = await history.start(artifact_id=artifact_id, organization_id=organization_id, trigger=trigger,
                                  release_id=release_id)
     charts = 0
     queued_people = 0
@@ -297,13 +312,14 @@ async def start(db, artifact: Artifact, release, organization) -> dict:
                 run.people_total, run.window_end_at, run.steps_total = queued_people, end, charts
         from app.services.dashboard_refresh_history import _write
         await _write(mark)
-    await _audit(db, organization_id, artifact_id, queued_people, charts, skipped)
-    logger.info("dashboard_prerun.started artifact=%s people=%s charts=%s skipped=%s window_end=%s",
-                artifact_id, queued_people, charts, skipped, end.isoformat())
+    await _audit(db, organization_id, artifact_id, queued_people, charts, skipped, trigger=trigger)
+    logger.info("dashboard_prerun.started artifact=%s trigger=%s people=%s charts=%s skipped=%s window_end=%s",
+                artifact_id, trigger, queued_people, charts, skipped, end.isoformat())
     return {"run_id": run_id, "people": queued_people, "charts": charts, "skipped": skipped, "holders": holders}
 
 
-async def _audit(db, organization_id: str, artifact_id: str, people: int, charts: int, skipped: dict) -> None:
+async def _audit(db, organization_id: str, artifact_id: str, people: int, charts: int, skipped: dict,
+                 *, trigger: str = "schedule") -> None:
     import contextlib
 
     from app.ee.audit.service import audit_service
@@ -311,7 +327,33 @@ async def _audit(db, organization_id: str, artifact_id: str, people: int, charts
     with contextlib.suppress(Exception):
         await audit_service.log(db=db, organization_id=organization_id, action="dashboard.prerun", user_id=None,
                                 resource_type="artifact", resource_id=artifact_id,
-                                details={"people": people, "charts": charts, "skipped": skipped})
+                                details={"people": people, "charts": charts, "skipped": skipped,
+                                         "trigger": trigger})
+
+
+async def prepare_shared(artifact_id: str, user_ids: list[str]) -> None:
+    """The dashboard was just shared with `user_ids` (groups expanded):
+    prepare their charts now, as the schedule would, so their first open
+    does not wait. In a session of its own; never fails the share."""
+    if not user_ids:
+        return
+    from app.dependencies import async_session_maker
+    from app.models.organization import Organization
+    from app.services.dashboard_access import published_release
+    from app.services.dashboard_refresh import _prepares_readers
+
+    try:
+        async with async_session_maker() as db:
+            artifact = await db.get(Artifact, str(artifact_id))
+            if artifact is None or artifact.deleted_at is not None or not await _prepares_readers(db, artifact):
+                return
+            organization = await db.get(Organization, str(artifact.organization_id))
+            release = await published_release(db, artifact)
+            if organization is None or release is None:
+                return
+            await start(db, artifact, release, organization, user_ids=list(user_ids))
+    except Exception:
+        logger.warning("Dashboard %s: share pre-run not started", artifact_id, exc_info=True)
 
 
 async def settle(db) -> dict:
@@ -323,10 +365,11 @@ async def settle(db) -> dict:
     now = _now()
     counts = {"window_ended": 0, "finished": 0}
     open_runs = (await db.execute(
-        select(DashboardRefreshRun.id, DashboardRefreshRun.artifact_id, DashboardRefreshRun.window_end_at)
+        select(DashboardRefreshRun.id, DashboardRefreshRun.artifact_id, DashboardRefreshRun.window_end_at,
+               DashboardRefreshRun.trigger)
         .where(DashboardRefreshRun.status == STATUS_RUNNING, DashboardRefreshRun.window_end_at.is_not(None))
     )).all()
-    for run_id, artifact_id, window_end_at in open_runs:
+    for run_id, artifact_id, window_end_at, trigger in open_runs:
         run_id, artifact_id = str(run_id), str(artifact_id)
         if window_end_at <= now:
             late = (await db.execute(
@@ -367,7 +410,7 @@ async def settle(db) -> dict:
                              steps_failed=failed,
                              skip_reason="window_ended" if window_ended else None)
         counts["finished"] += 1
-        if succeeded:
+        if succeeded and trigger != TRIGGER_SHARE:  # subscribers hear of scheduled runs only
             from app.services.dashboard_refresh import tell_prerun_subscribers
             try:
                 await tell_prerun_subscribers(db, artifact_id)

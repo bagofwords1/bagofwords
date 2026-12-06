@@ -8336,6 +8336,7 @@
       "ofTotal": "{done} de {total}",
       "triggerSchedule": "Agendamento",
       "triggerView": "Abertura",
+      "triggerShare": "Compartilhamento",
       "triggerManual": "Botão Atualizar",
       "statusSuccess": "Concluída",
       "statusPartial": "Parcial",

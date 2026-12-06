@@ -9932,6 +9932,7 @@
       "ofTotal": "{done} de {total}",
       "triggerSchedule": "Programación",
       "triggerView": "Apertura",
+      "triggerShare": "Compartido",
       "triggerManual": "Botón Actualizar",
       "statusSuccess": "Correcta",
       "statusPartial": "Parcial",

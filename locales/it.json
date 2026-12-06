@@ -8336,6 +8336,7 @@
       "ofTotal": "{done} di {total}",
       "triggerSchedule": "Pianificazione",
       "triggerView": "Apertura",
+      "triggerShare": "Condivisione",
       "triggerManual": "Pulsante Aggiorna",
       "statusSuccess": "Riuscito",
       "statusPartial": "Parziale",
