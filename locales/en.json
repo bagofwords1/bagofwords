@@ -1167,7 +1167,8 @@
         "shown": "Today the dashboard's query \"{query}\" shows the columns: {columns}.",
         "willLose": "After its next refresh, \"{query}\" will be missing: {columns}.",
         "stepLost": "#. A column the dashboard shows today will be missing. Ask me whether to drop it from the dashboard or compute it another way; do not decide alone.",
-        "currentCode": "Its code now (\"{entity}\"):"
+        "currentCode": "Its code now (\"{entity}\"):",
+        "stepDraft": "#. Your changes in this conversation stay a draft: the published dashboard does not change until someone publishes it. Don't publish."
       },
       "notUpdating": "Not updating"
     },

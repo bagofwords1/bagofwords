@@ -1065,7 +1065,8 @@
         "shown": "Heute zeigt die Abfrage „{query}\" des Dashboards die Spalten: {columns}.",
         "willLose": "Nach der nächsten Aktualisierung fehlt in „{query}\": {columns}.",
         "stepLost": "#. Eine Spalte, die das Dashboard heute zeigt, wird fehlen. Frag mich, ob sie aus dem Dashboard entfernt oder anders berechnet werden soll; entscheide nicht allein.",
-        "currentCode": "Ihr aktueller Code („{entity}\"):"
+        "currentCode": "Ihr aktueller Code („{entity}\"):",
+        "stepDraft": "#. Deine Änderungen in diesem Gespräch bleiben ein Entwurf: das veröffentlichte Dashboard ändert sich erst, wenn jemand es veröffentlicht. Nicht veröffentlichen."
       },
       "notUpdating": "Wird nicht aktualisiert"
     },

@@ -1065,7 +1065,8 @@
         "shown": "Oggi la query \"{query}\" della dashboard mostra le colonne: {columns}.",
         "willLose": "Dopo il prossimo aggiornamento, in \"{query}\" mancherà: {columns}.",
         "stepLost": "#. Mancherà una colonna che la dashboard mostra oggi. Chiedimi se toglierla dalla dashboard o calcolarla in altro modo; non decidere da solo.",
-        "currentCode": "Il suo codice attuale (\"{entity}\"):"
+        "currentCode": "Il suo codice attuale (\"{entity}\"):",
+        "stepDraft": "#. Le tue modifiche in questa conversazione restano una bozza: la dashboard pubblicata non cambia finché qualcuno non la pubblica. Non pubblicare."
       },
       "notUpdating": "Non si aggiorna"
     },

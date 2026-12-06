@@ -1065,7 +1065,8 @@
         "shown": "Aujourd'hui, la requête « {query} » du dashboard affiche les colonnes : {columns}.",
         "willLose": "Après la prochaine actualisation, il manquera à « {query} » : {columns}.",
         "stepLost": "#. Une colonne que le dashboard affiche aujourd'hui va manquer. Demande-moi s'il faut la retirer du dashboard ou la calculer autrement ; ne décide pas seul.",
-        "currentCode": "Son code actuel (« {entity} ») :"
+        "currentCode": "Son code actuel (« {entity} ») :",
+        "stepDraft": "#. Tes modifications dans cette conversation restent un brouillon : le dashboard publié ne change pas tant que personne ne le publie. Ne publie pas."
       },
       "notUpdating": "Ne se met plus à jour"
     },

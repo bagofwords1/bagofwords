@@ -268,8 +268,10 @@ function entityFixPrompt(d: Dashboard): string {
       || kinds.has('stale')) {
     lines.push(t(P + 'stepEquivalent'), t(P + 'stepInline'))
   }
+  // Not "prepare a draft": the agent read that as "change nothing" (it has no
+  // separate draft tool). Its edits here are the draft; only Publish reaches readers.
   lines.push(t('notifications.dashboards.prompt.stepColumns'), t('notifications.dashboards.prompt.stepAsk'),
-    t('notifications.dashboards.prompt.stepDraft'))
+    t(P + 'stepDraft'))
   let n = 0
   return lines.map(l => (l.startsWith('#. ') ? `${++n}. ${l.slice(3)}` : l)).join('\n')
 }

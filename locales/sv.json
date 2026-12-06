@@ -1065,7 +1065,8 @@
         "shown": "I dag visar dashboardens fråga \"{query}\" kolumnerna: {columns}.",
         "willLose": "Efter nästa uppdatering saknas i \"{query}\": {columns}.",
         "stepLost": "#. En kolumn som dashboarden visar i dag kommer att saknas. Fråga mig om den ska tas bort från dashboarden eller beräknas på annat sätt; bestäm inte själv.",
-        "currentCode": "Dess nuvarande kod (\"{entity}\"):"
+        "currentCode": "Dess nuvarande kod (\"{entity}\"):",
+        "stepDraft": "#. Dina ändringar i den här konversationen förblir ett utkast: den publicerade dashboarden ändras inte förrän någon publicerar den. Publicera inte."
       },
       "notUpdating": "Uppdateras inte"
     },
