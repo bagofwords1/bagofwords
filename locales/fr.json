@@ -1042,7 +1042,6 @@
         "unpublished": "{query} : la requête enregistrée {entity} a été dépubliée",
         "suggested": "{query} : la requête enregistrée {entity} a été envoyée pour approbation et n'est pas publiée avant d'être approuvée",
         "deleted": "{query} : la requête enregistrée {entity} a été supprimée",
-        "via": "Lue via la requête enregistrée {via}",
         "stale": "{query} : la requête enregistrée {entity} ne s'exécute plus ; le dashboard garde son dernier résultat"
       },
       "entityPrompt": {
@@ -1055,7 +1054,6 @@
           "deleted": "Elle a été supprimée ({when}).",
           "stale": "Son code a été modifié ({when}) et elle ne s'exécute plus. Le dashboard affiche son dernier résultat, mais ne se mettra pas à jour avant sa correction."
         },
-        "via": "Le dashboard la lit via la requête enregistrée « {via} ».",
         "failure": "Son erreur : {reason}",
         "definition": "Sa définition avant sa suppression (« {entity} ») :",
         "columns": "Son résultat avait les colonnes : {columns}",

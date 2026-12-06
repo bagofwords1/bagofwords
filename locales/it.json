@@ -1042,7 +1042,6 @@
         "unpublished": "{query}: la pubblicazione della query salvata {entity} è stata annullata",
         "suggested": "{query}: la query salvata {entity} è stata inviata per l'approvazione e non è pubblicata finché non viene approvata",
         "deleted": "{query}: la query salvata {entity} è stata eliminata",
-        "via": "Letta tramite la query salvata {via}",
         "stale": "{query}: la query salvata {entity} non viene più eseguita; la dashboard mantiene il suo ultimo risultato"
       },
       "entityPrompt": {
@@ -1055,7 +1054,6 @@
           "deleted": "È stata eliminata ({when}).",
           "stale": "Il suo codice è stato modificato ({when}) e non viene più eseguita. La dashboard continua a mostrare il suo ultimo risultato, ma non si aggiornerà finché non viene corretta."
         },
-        "via": "La dashboard la legge tramite la query salvata \"{via}\".",
         "failure": "Il suo errore: {reason}",
         "definition": "La sua definizione prima dell'eliminazione (\"{entity}\"):",
         "columns": "Il suo risultato aveva le colonne: {columns}",

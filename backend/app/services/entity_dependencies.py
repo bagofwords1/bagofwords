@@ -12,8 +12,10 @@ resolves it (entity_former_names.resolve_entity_ref: id, slug, title, a former
 name, then a partial match), so a ref by an old name or a partial one counts
 when the run would read this saved query through it.
 
-A saved query whose code loads another one reads it too: a change to the inner
-one reaches every dashboard that reads the outer one (followed a few levels).
+Only the dashboards that read it directly count. A saved query cannot load
+another one when it runs (its run has no load_entity), so a saved query whose
+code names this one keeps the rows it was saved with: a change here never
+reaches the dashboards that read it.
 """
 from __future__ import annotations
 
@@ -29,58 +31,14 @@ from app.models.step import Step
 
 logger = logging.getLogger(__name__)
 
-# A saved query that loads one that loads this one... is followed this deep.
-MAX_DEPTH = 4
-
-
-async def _readers(db, organization_id: str, target_ids: set[str]) -> set[str]:
-    """The published saved queries whose code loads one of ``target_ids``,
-    followed transitively (up to MAX_DEPTH): every saved query a change to
-    the targets reaches. The targets themselves included."""
-    from app.ai.code_execution.loadables import extract_loadable_refs
-    from app.services.entity_former_names import resolve_entity_ref
-
-    reached = set(target_ids)
-    rows = (await db.execute(
-        select(Entity.id, Entity.code).where(
-            Entity.organization_id == str(organization_id),
-            Entity.status == "published",
-            Entity.deleted_at.is_(None),
-        )
-    )).all()
-    loaders = []
-    for eid, code in rows:
-        if code and "load_entity" in code:
-            loaders.append((str(eid), extract_loadable_refs(code)[1]))
-    resolved: dict[str, str | None] = {}
-    for _ in range(MAX_DEPTH):
-        grown = False
-        for eid, refs in loaders:
-            if eid in reached:
-                continue
-            for ref in refs:
-                if ref not in resolved:
-                    hit = await resolve_entity_ref(db, organization_id, ref)
-                    resolved[ref] = str(hit.id) if hit is not None else None
-                if resolved[ref] in reached:
-                    reached.add(eid)
-                    grown = True
-                    break
-        if not grown:
-            break
-    return reached
-
-
 async def dashboards_reading(db, organization_id: str, entity_id: str) -> list[dict]:
-    """The live published dashboards that read saved query ``entity_id``
-    (directly, or through a saved query that loads it), each with the queries
-    whose code does::
+    """The live published dashboards that read saved query ``entity_id``,
+    each with the queries whose code does::
 
         {"id", "title", "owner_id", "published_by", "link",
-         "queries": [{"step_id", "query", "ref", "via"}]}
+         "queries": [{"step_id", "query", "ref"}]}
 
-    ``ref`` is the name the code spells; ``via`` is the saved query it reads
-    when that is not ``entity_id`` itself. Sorted by title. Best-effort: an
+    ``ref`` is the name the code spells. Sorted by title. Best-effort: an
     error is logged and reads as no dashboards (a warning must never block
     the change)."""
     try:
@@ -94,7 +52,6 @@ async def _dashboards_reading(db, organization_id: str, entity_id: str) -> list[
     from app.ai.code_execution.loadables import extract_loadable_refs
     from app.services.entity_former_names import resolve_entity_ref
 
-    reached = await _readers(db, organization_id, {entity_id})
     rows = (await db.execute(
         select(Artifact.id, Artifact.title, Artifact.owner_id, ArtifactRelease.published_by,
                Step.id, Query.title, Step.code)
@@ -121,7 +78,7 @@ async def _dashboards_reading(db, organization_id: str, entity_id: str) -> list[
                 hit = await resolve_entity_ref(db, organization_id, ref)
                 resolved[ref] = str(hit.id) if hit is not None else None
             target = resolved[ref]
-            if target not in reached:
+            if target != entity_id:
                 continue
             dash = found.setdefault(str(aid), {
                 "id": str(aid), "title": title, "link": f"/d/{aid}",
@@ -129,8 +86,7 @@ async def _dashboards_reading(db, organization_id: str, entity_id: str) -> list[
                 "published_by": str(published_by) if published_by else None,
                 "queries": [],
             })
-            entry = {"step_id": str(step_id), "query": query_title, "ref": ref,
-                     "via": target if target != entity_id else None}
+            entry = {"step_id": str(step_id), "query": query_title, "ref": ref}
             if entry not in dash["queries"]:
                 dash["queries"].append(entry)
     return sorted(found.values(), key=lambda d: (d["title"] or "").lower())
@@ -262,11 +218,6 @@ async def _tell_owners(db, organization_id, entity, dashboards, *, kind, reason,
     if not dashboards:
         return 0
     change = {"change_id": uuid.uuid4().hex, "detected_at": datetime.now(timezone.utc).isoformat()}
-    title_of = {str(entity.id): entity.title}
-    via_ids = {q["via"] for d in dashboards for q in d["queries"] if q.get("via")}
-    if via_ids:
-        for eid, t in (await db.execute(select(Entity.id, Entity.title).where(Entity.id.in_(list(via_ids))))).all():
-            title_of[str(eid)] = t
     columns = []
     data = getattr(entity, "data", None)
     if isinstance(data, dict):
@@ -284,7 +235,7 @@ async def _tell_owners(db, organization_id, entity, dashboards, *, kind, reason,
         problems = []
         for q in dash["queries"]:
             problem = {"kind": kind, "entity": entity.title, "entity_id": str(entity.id), "query": q["query"],
-                       "ref": q["ref"], "via": title_of.get(q["via"]) if q.get("via") else None}
+                       "ref": q["ref"]}
             if reason:
                 problem["reason"] = reason
             if issues:

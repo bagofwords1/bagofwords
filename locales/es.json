@@ -1112,7 +1112,6 @@
         "unpublished": "{query}: la consulta guardada {entity} se despublicó",
         "suggested": "{query}: la consulta guardada {entity} se envió para aprobación y no está publicada hasta que se apruebe",
         "deleted": "{query}: la consulta guardada {entity} se eliminó",
-        "via": "Se lee a través de la consulta guardada {via}",
         "stale": "{query}: la consulta guardada {entity} ya no se ejecuta; el dashboard conserva su último resultado"
       },
       "entityPrompt": {
@@ -1125,7 +1124,6 @@
           "deleted": "Se eliminó ({when}).",
           "stale": "Su código se editó ({when}) y ya no se ejecuta. El dashboard sigue mostrando su último resultado, pero no se actualizará hasta que se corrija."
         },
-        "via": "El dashboard la lee a través de la consulta guardada \"{via}\".",
         "failure": "Su error: {reason}",
         "definition": "Su definición antes de eliminarse (\"{entity}\"):",
         "columns": "Su resultado tenía las columnas: {columns}",

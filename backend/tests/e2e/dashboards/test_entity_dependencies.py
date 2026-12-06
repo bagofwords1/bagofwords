@@ -66,7 +66,7 @@ def test_a_dashboard_loading_a_saved_query_by_title_reads_it(corpus, corpus_rows
 
     (dash,) = _reading(corpus, eid)
     assert dash["id"] == aid and dash["link"] == f"/d/{aid}"
-    assert [(q["ref"], q["via"]) for q in dash["queries"]] == [("Regional orders", None)]
+    assert [q["ref"] for q in dash["queries"]] == ["Regional orders"]
     assert dash["owner_id"] and dash["published_by"]
 
 
@@ -89,15 +89,17 @@ def test_a_ref_by_a_former_name_counts(corpus, corpus_rows, test_client, spawned
 
 
 @pytest.mark.e2e
-def test_a_saved_query_loading_this_one_counts(corpus, corpus_rows, test_client, spawned):
+def test_a_saved_query_loading_this_one_does_not_count(corpus, corpus_rows, test_client, spawned):
+    """A saved query's run has no load_entity: one that names this one keeps
+    the rows it was saved with, so a change here never reaches a dashboard
+    that reads it. Only direct readers count."""
     inner = _saved_query(corpus, "Raw orders")
-    outer = _saved_query(corpus, "Regional orders",
-                         code="def generate_df(ds_clients, excel_files):\n    return load_entity('Raw orders')\n")
+    _saved_query(corpus, "Regional orders",
+                 code="def generate_df(ds_clients, excel_files):\n    return load_entity('Raw orders')\n")
     aid = _dashboard_loading(corpus_rows, corpus, "Regional orders")
     _publish(test_client, corpus, spawned, aid)
 
-    (dash,) = _reading(corpus, inner)
-    assert [(q["ref"], q["via"]) for q in dash["queries"]] == [("Regional orders", outer)]
+    assert _reading(corpus, inner) == []
 
 
 @pytest.mark.e2e

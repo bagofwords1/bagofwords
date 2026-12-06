@@ -1042,7 +1042,6 @@
         "unpublished": "{query}: den sparade frågan {entity} har avpublicerats",
         "suggested": "{query}: den sparade frågan {entity} har skickats för godkännande och är inte publicerad förrän den godkänns",
         "deleted": "{query}: den sparade frågan {entity} har tagits bort",
-        "via": "Läses via den sparade frågan {via}",
         "stale": "{query}: den sparade frågan {entity} körs inte längre; dashboarden behåller dess senaste resultat"
       },
       "entityPrompt": {
@@ -1055,7 +1054,6 @@
           "deleted": "Den togs bort ({when}).",
           "stale": "Dess kod redigerades ({when}) och den körs inte längre. Dashboarden visar fortfarande dess senaste resultat men uppdateras inte förrän den rättas."
         },
-        "via": "Dashboarden läser den via den sparade frågan \"{via}\".",
         "failure": "Dess fel: {reason}",
         "definition": "Dess definition innan den togs bort (\"{entity}\"):",
         "columns": "Dess resultat hade kolumnerna: {columns}",

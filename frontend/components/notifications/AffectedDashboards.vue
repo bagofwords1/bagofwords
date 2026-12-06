@@ -72,7 +72,7 @@ interface Problem {
   query?: string | null; table?: string; column?: string | null; kind: string
   columns?: string[]; renamed_to?: string | null; renamed_to_inactive?: boolean; issues?: Issue[]; retyped?: Retyped[]
   // A saved query the dashboard reads changed (backend entity_dependencies).
-  entity?: string; ref?: string; via?: string | null; reason?: string; failure?: string; sql?: string
+  entity?: string; ref?: string; reason?: string; failure?: string; sql?: string
 }
 interface Dashboard {
   id: string; title: string; link: string; can_fix: boolean; status?: string
@@ -168,7 +168,6 @@ function entityLines(d: Dashboard): string[] {
   for (const { p, queries } of entityGroups(d)) {
     out.push(t(`notifications.dashboards.entity.${entityWhat(p)}`,
       { query: queries.map(q => iso(q)).join(', '), entity: iso(p.entity) }))
-    if (p.via) out.push(t('notifications.dashboards.entity.via', { via: iso(p.via) }))
     for (const i of p.issues || []) out.push(issueText(i, iso))
   }
   return out
@@ -233,7 +232,6 @@ function entityFixPrompt(d: Dashboard): string {
     kinds.add(what)
     lines.push(t(P + 'intro', { dashboard: d.title, queries: queries.map(q => `"${q}"`).join(', '), entity: p.entity || '' }))
     lines.push(t(P + `what.${what}`, { entity: p.entity || '', when }))
-    if (p.via) lines.push(t(P + 'via', { via: p.via }))
     for (const i of p.issues || []) lines.push('- ' + issueText(i, s => s || ''))
     if (p.failure) lines.push(t(P + 'failure', { reason: p.failure }))
     if (p.sql) {

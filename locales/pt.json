@@ -1042,7 +1042,6 @@
         "unpublished": "{query}: a consulta salva {entity} foi despublicada",
         "suggested": "{query}: a consulta salva {entity} foi enviada para aprovação e não está publicada até ser aprovada",
         "deleted": "{query}: a consulta salva {entity} foi excluída",
-        "via": "Lida por meio da consulta salva {via}",
         "stale": "{query}: a consulta salva {entity} não é mais executada; o dashboard mantém o último resultado"
       },
       "entityPrompt": {
@@ -1055,7 +1054,6 @@
           "deleted": "Ela foi excluída ({when}).",
           "stale": "O código dela foi editado ({when}) e ela não é mais executada. O dashboard continua mostrando o último resultado dela, mas não vai atualizar até ser corrigida."
         },
-        "via": "O dashboard a lê por meio da consulta salva \"{via}\".",
         "failure": "O erro dela: {reason}",
         "definition": "A definição dela antes de ser excluída (\"{entity}\"):",
         "columns": "O resultado dela tinha as colunas: {columns}",

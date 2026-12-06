@@ -1042,7 +1042,6 @@
         "unpublished": "{query}: die Veröffentlichung der gespeicherten Abfrage {entity} wurde aufgehoben",
         "suggested": "{query}: die gespeicherte Abfrage {entity} wurde zur Freigabe gesendet und ist bis zur Freigabe nicht veröffentlicht",
         "deleted": "{query}: die gespeicherte Abfrage {entity} wurde gelöscht",
-        "via": "Gelesen über die gespeicherte Abfrage {via}",
         "stale": "{query}: die gespeicherte Abfrage {entity} läuft nicht mehr; das Dashboard behält ihr letztes Ergebnis"
       },
       "entityPrompt": {
@@ -1055,7 +1054,6 @@
           "deleted": "Sie wurde gelöscht ({when}).",
           "stale": "Ihr Code wurde bearbeitet ({when}) und sie läuft nicht mehr. Das Dashboard zeigt weiter ihr letztes Ergebnis, wird aber bis zur Korrektur nicht aktualisiert."
         },
-        "via": "Das Dashboard liest sie über die gespeicherte Abfrage „{via}\".",
         "failure": "Ihr Fehler: {reason}",
         "definition": "Ihre Definition vor dem Löschen („{entity}\"):",
         "columns": "Ihr Ergebnis hatte die Spalten: {columns}",
