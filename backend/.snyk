@@ -118,3 +118,90 @@ ignore:
           thrift only as a client via the Databricks connector, so the path is not
           reached. Re-review when the databricks cap relaxes.
         expires: 2026-12-21T00:00:00.000Z
+  # CVE-2026-142228 — Data Amplification in httpx (High). Mirrors the repo-root
+  # .snyk entry; duplicated here so the backend project's pip scan honors it
+  # (snyk resolves the OSS policy relative to the manifest directory, so a scan
+  # of the backend project does not read the repo-root .snyk). httpx is the
+  # backend's outbound HTTP client across the LLM / data-source / OAuth clients;
+  # its decompression decoders inflate a crafted stacked-Content-Encoding
+  # response in a single read, exhausting the worker's memory. Availability-only
+  # (C:N/I:N/A:H), recoverable on restart; needs a crafted upstream response
+  # (AC:H), Proof-of-Concept maturity only. No installable fix — every httpx
+  # version is affected (fixedIn []); the upstream fix is merged to master but
+  # unreleased, and the app already pins httpx>=0.28.1,<0.29.
+  SNYK-PYTHON-HTTPX-23352778:
+    - '*':
+        reason: >-
+          Data Amplification (CVE-2026-142228) in httpx's decompression decoders,
+          reached via the backend's outbound httpx client when an upstream returns
+          a crafted stacked-Content-Encoding response. Availability-only
+          (C:N/I:N/A:H): worker memory exhaustion, recoverable on restart, no data
+          exposure or integrity impact; needs crafted input (AC:H), PoC maturity
+          only. No fix exists (all httpx versions affected, fixedIn []); the
+          upstream fix is on master but unreleased. Mirrors the repo-root .snyk
+          entry. Re-review on expiry; bump httpx and drop once a fixed release ships.
+        expires: 2026-12-21T00:00:00.000Z
+  # CVE-2026-142230 — Allocation of Resources Without Limits/Throttling in httpx2
+  # (High, CVSS 4.0 8.2, CWE-770). httpx2 (pydantic's next-generation httpx) is
+  # pulled in transitively by the MCP SDK (mcp>=2.3.0 requires httpx2>=2.10.0).
+  # When a client reads a response with (a)iter_lines(), a malicious server can
+  # send a ~1000:1 compressed body (gzip/deflate/brotli/zstd) with no newlines and
+  # httpx2's LineDecoder buffers the whole decompressed body unbounded, exhausting
+  # memory. In this backend httpx2 is reached ONLY by the mcp SDK's HTTP client
+  # talking to an ADMIN-configured MCP server (app/data_sources/clients/mcp_client.py
+  # via the pinned httpx2 client/factory in app/core/egress.py, Policy.ADMIN), so
+  # the crafted response would have to come from that admin-configured, trusted
+  # MCP endpoint — never attacker-controlled inbound request data to this backend.
+  # Availability-only (VC:N/VI:N/VA:H): worker memory exhaustion, recoverable on
+  # restart; attack complexity High with special conditions (AC:H/AT:P). No fix
+  # exists (all httpx2 versions affected, fixedIn []). The companion httpx2
+  # data-amplification advisory (SNYK-PYTHON-HTTPX2-23745904) WAS remediated this
+  # sweep by bumping httpx2 2.16.0 -> 2.18.0 in uv.lock; this one has no fix.
+  # Directly analogous to the accepted httpx (23352778) data-amplification entry.
+  SNYK-PYTHON-HTTPX2-23745956:
+    - '*':
+        reason: >-
+          Allocation of Resources (CVE-2026-142230, CWE-770) in httpx2's
+          LineDecoder: a ~1000:1 compressed, newline-free response read via
+          (a)iter_lines buffers the decompressed body unbounded. httpx2 is reached
+          only via the MCP SDK client talking to an admin-configured MCP server
+          (pinned, Policy.ADMIN), so the crafted response comes from a trusted
+          admin-configured upstream, never attacker-controlled inbound request
+          data. Availability-only (VC:N/VI:N/VA:H): worker memory exhaustion,
+          recoverable on restart; AC:H/AT:P. No fix exists (all versions affected,
+          fixedIn []). Re-review on expiry; bump httpx2 and drop once a fixed
+          release ships.
+        expires: 2026-12-21T00:00:00.000Z
+  # CVE-2026-144579 — Server-side Request Forgery (SSRF) in curl-cffi (Critical,
+  # CVSS 4.0 9.2, CWE-918). The flaw is in curl-cffi's OWN allow_redirects='safe'
+  # redirect-following: its is_internal_ip() omits 0.0.0.0 and IPv4-mapped IPv6
+  # (::ffff: prefix), so a malicious server can redirect a 'safe'-mode request to
+  # loopback or cloud metadata (169.254.169.254) and read the response. Affected
+  # [0.15.0,) with NO fixed version (the latest 0.17.0 is still vulnerable).
+  # NOT REACHABLE in this backend: curl-cffi is used only in
+  # app/ai/http/safe_client.py (pinned_curl_get) and
+  # app/ai/tools/implementations/web_fetch.py, and BOTH call curl with
+  # allow_redirects=False — the vulnerable 'safe' redirect path is never invoked.
+  # Every request is pinned to a pre-validated address via CURLOPT_RESOLVE
+  # (app/core/egress.py:curl_pinned_request), the actually-connected IP is
+  # re-validated afterwards (egress.check_connected_ip), and redirects are followed
+  # MANUALLY with each hop's host re-checked under Policy.PUBLIC via egress.check_host.
+  # The repo's own ip_violation/_embedded_v4 already blocks the exact addresses
+  # this CVE bypasses — verified: 0.0.0.0, ::ffff:169.254.169.254 and
+  # ::ffff:127.0.0.1 are all refused under Policy.PUBLIC, while public IPs pass.
+  # No installable fix exists; accepted as not-reachable and time-boxed.
+  SNYK-PYTHON-CURLCFFI-23775794:
+    - '*':
+        reason: >-
+          SSRF (CVE-2026-144579, CWE-918) in curl-cffi's own allow_redirects='safe'
+          redirect handling (is_internal_ip omits 0.0.0.0 and ::ffff: mapped
+          addresses). Not reachable here: both curl-cffi callers
+          (app/ai/http/safe_client.py, app/ai/tools/implementations/web_fetch.py)
+          use allow_redirects=False, pin to a pre-validated IP via CURLOPT_RESOLVE
+          (app/core/egress.py), re-validate the connected IP, and follow redirects
+          manually re-checking each hop under Policy.PUBLIC. The repo's own egress
+          guard already blocks 0.0.0.0 and IPv4-mapped IPv6 metadata/loopback
+          (verified), so the vulnerable 'safe' path is never used. No fixed version
+          exists (affected [0.15.0,), incl. the latest 0.17.0). Re-review on expiry;
+          drop and bump once a fixed curl-cffi ships.
+        expires: 2026-12-21T00:00:00.000Z
