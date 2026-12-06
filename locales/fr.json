@@ -9640,5 +9640,24 @@
       "shared_empty": "Les données partagées « {title} » sont vides",
       "detail_unmatched": "Les détails « {title} » ne correspondent à personne"
     }
+  },
+  "entityDashboards": {
+    "heading": {
+      "edit": "Enregistrer les modifications de cette requête enregistrée ?",
+      "unpublish": "Dépublier cette requête enregistrée ?",
+      "suggest": "Envoyer cette requête enregistrée pour approbation ?",
+      "delete": "Supprimer cette requête enregistrée ?"
+    },
+    "usedBy": "Utilisée par {n} dashboards publiés.",
+    "hidden": "Et {n} autres auxquels vous n'avez pas accès",
+    "ownersTold": "Leurs propriétaires seront prévenus et pourront les corriger avec l'agent.",
+    "cancel": "Annuler",
+    "confirm": {
+      "edit": "Enregistrer quand même",
+      "unpublish": "Dépublier quand même",
+      "suggest": "Envoyer quand même",
+      "delete": "Supprimer"
+    },
+    "agentDelete": "{n} dashboards publiés lisent une requête enregistrée qui sera supprimée."
   }
 }

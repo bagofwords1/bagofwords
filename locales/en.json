@@ -11484,5 +11484,24 @@
       "shared_empty": "The shared data “{title}” is empty",
       "detail_unmatched": "The details “{title}” matched no one"
     }
+  },
+  "entityDashboards": {
+    "heading": {
+      "edit": "Save changes to this saved query?",
+      "unpublish": "Unpublish this saved query?",
+      "suggest": "Send this saved query for approval?",
+      "delete": "Delete this saved query?"
+    },
+    "usedBy": "Used by {n} published dashboards.",
+    "hidden": "And {n} more you don't have access to",
+    "ownersTold": "Their owners will be notified and can fix them with the agent.",
+    "cancel": "Cancel",
+    "confirm": {
+      "edit": "Save anyway",
+      "unpublish": "Unpublish anyway",
+      "suggest": "Send anyway",
+      "delete": "Delete"
+    },
+    "agentDelete": "{n} published dashboards read a saved query this deletes."
   }
 }

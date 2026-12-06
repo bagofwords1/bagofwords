@@ -463,6 +463,25 @@ async def get_entity(
     return await _readable_entity_schema(db, entity, organization, current_user)
 
 
+@router.get("/{entity_id}/dashboards")
+async def get_entity_dashboards(
+    entity_id: str,
+    db: AsyncSession = Depends(get_async_db),
+    current_user: User = Depends(current_user),
+    organization: Organization = Depends(get_current_organization),
+):
+    """The published dashboards that read this saved query, for the warning
+    shown before it is edited, unpublished, sent for approval, rejected or
+    deleted. Names only of dashboards the caller may open; a count for the
+    rest. Never blocks anything."""
+    from app.services.entity_dependencies import dashboards_reading, visible_to
+
+    entity = await service.get_entity(db, entity_id, organization, current_user)
+    if not entity:
+        raise AppError.not_found(ErrorCode.ENTITY_NOT_FOUND, "Entity not found or access denied")
+    return await visible_to(db, await dashboards_reading(db, str(organization.id), entity_id), current_user)
+
+
 async def _readable_entity_schema(db, entity, organization, current_user):
     """The entity as GET /entities/{id} serves it to `current_user`: the
     stored rows, or none where the viewer-data policy withholds them."""

@@ -170,6 +170,7 @@
         </button>
       </div>
     </div>
+    <EntityDashboardsWarning ref="dashWarning" />
   </UModal>
 </template>
 
@@ -178,6 +179,7 @@ import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useMyFetch } from '~/composables/useMyFetch'
 import { useErrorMessage } from '~/composables/useErrorMessage'
+import EntityDashboardsWarning from '~/components/entity/EntityDashboardsWarning.vue'
 import { useCanAll, useCan } from '~/composables/usePermissions'
 import {
   cleanParamSpecs, collectTestValues, zeroRowsHint, type ParamSpecDraft,
@@ -412,7 +414,27 @@ function liveFields() {
   }
 }
 
+const dashWarning = ref<InstanceType<typeof EntityDashboardsWarning> | null>(null)
+
+// What published dashboards read can change: the code, the parameters, the
+// agents, or the saved query leaving "published". A rename or a description
+// does not (load_entity still finds it by its old name).
+function changesWhatDashboardsRead(status: string): 'edit' | 'unpublish' | null {
+  const d: any = props.detail || {}
+  if (d.status === 'published' && status !== 'published') return 'unpublish'
+  const ids = (d.data_sources || []).map((x: any) => x.id).sort().join(',')
+  const params = JSON.stringify(cleanParamSpecs(Array.isArray(d.parameters) ? d.parameters : []))
+  if (code.value !== savedCode.value || [...selectedIds.value].sort().join(',') !== ids
+      || JSON.stringify(cleanParamSpecs(paramSpecs.value)) !== params) return 'edit'
+  return null
+}
+
 async function onSave() {
+  if (!isCreate.value) {
+    const status = form.value.status === 'published' ? 'published' : (form.value.status || 'draft')
+    const kind = changesWhatDashboardsRead(canCreateEntities.value ? status : (props.detail as any)?.status)
+    if (kind && dashWarning.value && !(await dashWarning.value.ask(String(props.entityId), kind))) return
+  }
   saving.value = true
   errorMsg.value = ''
   try {

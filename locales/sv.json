@@ -9640,5 +9640,24 @@
       "shared_empty": "Den delade datan ”{title}” är tom",
       "detail_unmatched": "Detaljerna ”{title}” matchade ingen"
     }
+  },
+  "entityDashboards": {
+    "heading": {
+      "edit": "Spara ändringarna i den sparade frågan?",
+      "unpublish": "Avpublicera den sparade frågan?",
+      "suggest": "Skicka den sparade frågan för godkännande?",
+      "delete": "Ta bort den sparade frågan?"
+    },
+    "usedBy": "Används av {n} publicerade dashboards.",
+    "hidden": "Och {n} till som du inte har åtkomst till",
+    "ownersTold": "Deras ägare meddelas och kan åtgärda dem med agenten.",
+    "cancel": "Avbryt",
+    "confirm": {
+      "edit": "Spara ändå",
+      "unpublish": "Avpublicera ändå",
+      "suggest": "Skicka ändå",
+      "delete": "Ta bort"
+    },
+    "agentDelete": "{n} publicerade dashboards läser en sparad fråga som tas bort."
   }
 }

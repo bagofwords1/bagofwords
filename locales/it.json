@@ -9640,5 +9640,24 @@
       "shared_empty": "I dati condivisi “{title}” sono vuoti",
       "detail_unmatched": "I dettagli “{title}” non corrispondono a nessuno"
     }
+  },
+  "entityDashboards": {
+    "heading": {
+      "edit": "Salvare le modifiche a questa query salvata?",
+      "unpublish": "Annullare la pubblicazione di questa query salvata?",
+      "suggest": "Inviare questa query salvata per l'approvazione?",
+      "delete": "Eliminare questa query salvata?"
+    },
+    "usedBy": "Usata da {n} dashboard pubblicate.",
+    "hidden": "E altre {n} a cui non hai accesso",
+    "ownersTold": "I loro proprietari riceveranno una notifica e potranno correggerle con l'agente.",
+    "cancel": "Annulla",
+    "confirm": {
+      "edit": "Salva comunque",
+      "unpublish": "Annulla comunque",
+      "suggest": "Invia comunque",
+      "delete": "Elimina"
+    },
+    "agentDelete": "{n} dashboard pubblicate leggono una query salvata che verrà eliminata."
   }
 }

@@ -12,7 +12,7 @@ import uuid
 import pytest
 
 from app.dependencies import async_session_maker
-from tests.e2e.dashboards.dashboard_setup import own
+from tests.e2e.dashboards.dashboard_setup import as_, own
 from tests.e2e.dashboards.test_dashboard_usage import _publish, spawned  # noqa: F401
 
 STEP = "multi_source/q_sales/step"
@@ -121,3 +121,59 @@ def test_only_the_live_release_counts(corpus, corpus_rows, test_client, spawned)
     _publish(test_client, corpus, spawned, aid)
     corpus_rows.update("artifacts", aid, published_release_id=None)
     assert _reading(corpus, eid) == []
+
+
+@pytest.mark.e2e
+def test_the_warning_names_dashboards_only_to_who_may_open_them(corpus, corpus_rows, test_client, spawned):
+    """GET /entities/{id}/dashboards: the owner of the dashboard sees its
+    name; someone who may not open it sees a count only."""
+    eid = _saved_query(corpus, "Regional orders")
+    aid = _dashboard_loading(corpus_rows, corpus, "Regional orders")
+    _publish(test_client, corpus, spawned, aid)
+
+    owner = test_client.get(f"/api/entities/{eid}/dashboards", headers=as_(corpus, "owner")).json()
+    assert owner["total"] == 1 and owner["hidden"] == 0
+    assert [(d["id"], d["can_edit"]) for d in owner["dashboards"]] == [(aid, True)]
+
+    member = test_client.get(f"/api/entities/{eid}/dashboards", headers=as_(corpus, "member"))
+    if member.status_code == 404:
+        pytest.skip("the member cannot read this saved query in the corpus")
+    body = member.json()
+    assert body["total"] == 1 and body["dashboards"] == [] and body["hidden"] == 1
+
+
+@pytest.mark.e2e
+def test_the_warning_says_nothing_when_nothing_reads_it(corpus, test_client):
+    eid = _saved_query(corpus, "Unused query")
+    body = test_client.get(f"/api/entities/{eid}/dashboards", headers=as_(corpus, "owner")).json()
+    assert body == {"dashboards": [], "hidden": 0, "total": 0}
+
+
+@pytest.mark.e2e
+def test_deleting_an_agent_warns_about_dashboards_reading_its_saved_queries(corpus, corpus_rows, test_client,
+                                                                            spawned):
+    """A saved query attached to this agent only is deleted with it: the
+    dashboards that read it are listed before the delete."""
+    from app.models.data_source import DataSource
+    from app.models.entity import Entity
+
+    eid = _saved_query(corpus, "Regional orders")
+    dsid = corpus.cast.data_sources["chinook"]
+
+    async def attach():
+        async with async_session_maker() as db:
+            from sqlalchemy.orm import selectinload
+            from sqlalchemy import select
+            entity = (await db.execute(select(Entity).options(selectinload(Entity.data_sources))
+                                       .where(Entity.id == eid))).scalar_one()
+            entity.data_sources = [await db.get(DataSource, dsid)]
+            await db.commit()
+
+    asyncio.run(attach())
+    aid = _dashboard_loading(corpus_rows, corpus, "Regional orders")
+    _publish(test_client, corpus, spawned, aid)
+
+    body = test_client.get(f"/api/data_sources/{dsid}/entity-dashboards", headers=as_(corpus, "admin")).json()
+    assert body["saved_queries"] >= 1
+    assert aid in {d["id"] for d in body["dashboards"]} or body["hidden"] >= 1
+    assert body["total"] >= 1

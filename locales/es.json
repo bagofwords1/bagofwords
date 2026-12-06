@@ -11455,5 +11455,24 @@
       "shared_empty": "Los datos compartidos “{title}” están vacíos",
       "detail_unmatched": "Los detalles “{title}” no coincidieron con nadie"
     }
+  },
+  "entityDashboards": {
+    "heading": {
+      "edit": "¿Guardar los cambios de esta consulta guardada?",
+      "unpublish": "¿Despublicar esta consulta guardada?",
+      "suggest": "¿Enviar esta consulta guardada para aprobación?",
+      "delete": "¿Eliminar esta consulta guardada?"
+    },
+    "usedBy": "La usan {n} dashboards publicados.",
+    "hidden": "Y {n} más a los que no tienes acceso",
+    "ownersTold": "Sus propietarios recibirán un aviso y podrán arreglarlos con el agente.",
+    "cancel": "Cancelar",
+    "confirm": {
+      "edit": "Guardar igualmente",
+      "unpublish": "Despublicar igualmente",
+      "suggest": "Enviar igualmente",
+      "delete": "Eliminar"
+    },
+    "agentDelete": "{n} dashboards publicados leen una consulta guardada que se eliminará."
   }
 }

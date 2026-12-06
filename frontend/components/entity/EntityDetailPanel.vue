@@ -331,6 +331,7 @@
       </div>
     </div>
 
+    <EntityDashboardsWarning ref="dashWarning" />
     <EntityEditModal
       v-model="openEdit"
       :detail="detail"
@@ -352,6 +353,9 @@ import RenderVisual from '~/components/RenderVisual.vue'
 import RenderTable from '~/components/RenderTable.vue'
 import { resolveEntryByType } from '@/components/dashboard/registry'
 import EntityEditModal from '~/components/entity/EntityEditModal.vue'
+import EntityDashboardsWarning from '~/components/entity/EntityDashboardsWarning.vue'
+
+const dashWarning = ref<InstanceType<typeof EntityDashboardsWarning> | null>(null)
 import { evaluateFilters, type FilterGroup } from '~/composables/useSharedFilters'
 import { GRID_FILTER_BRIDGE, createReportFilterBridge } from '~/utils/valueFilter'
 
@@ -789,8 +793,8 @@ async function refreshEntity() {
 const deleting = ref(false)
 async function deleteEntity() {
   if (deleting.value) return
-  const confirmed = window.confirm(t('queries.detail.deleteConfirm'))
-  if (!confirmed) return
+  // Always confirms; lists the published dashboards that read it.
+  if (!dashWarning.value || !(await dashWarning.value.ask(String(id.value), 'delete'))) return
   deleting.value = true
   try {
     const { error } = await useMyFetch(`/api/entities/${id.value}`, { method: 'DELETE' })
@@ -808,6 +812,10 @@ async function deleteEntity() {
 const suggesting = ref(false)
 async function suggestEntity() {
   if (suggesting.value) return
+  // Sending a published saved query for approval takes it out of
+  // "published" until it is approved: dashboards that read it stop finding it.
+  if (detail.value?.status === 'published' && dashWarning.value
+      && !(await dashWarning.value.ask(String(id.value), 'suggest'))) return
   suggesting.value = true
   try {
     const { data, error } = await useMyFetch(`/api/entities/${id.value}/suggest`, { method: 'POST' })

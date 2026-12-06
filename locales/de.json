@@ -9640,5 +9640,24 @@
       "shared_empty": "Die gemeinsamen Daten „{title}“ sind leer",
       "detail_unmatched": "Die Details „{title}“ passten zu niemandem"
     }
+  },
+  "entityDashboards": {
+    "heading": {
+      "edit": "Änderungen an dieser gespeicherten Abfrage speichern?",
+      "unpublish": "Veröffentlichung dieser gespeicherten Abfrage aufheben?",
+      "suggest": "Diese gespeicherte Abfrage zur Freigabe senden?",
+      "delete": "Diese gespeicherte Abfrage löschen?"
+    },
+    "usedBy": "Wird von {n} veröffentlichten Dashboards verwendet.",
+    "hidden": "Und {n} weitere, auf die du keinen Zugriff hast",
+    "ownersTold": "Ihre Besitzer werden benachrichtigt und können sie mit dem Agenten reparieren.",
+    "cancel": "Abbrechen",
+    "confirm": {
+      "edit": "Trotzdem speichern",
+      "unpublish": "Trotzdem aufheben",
+      "suggest": "Trotzdem senden",
+      "delete": "Löschen"
+    },
+    "agentDelete": "{n} veröffentlichte Dashboards lesen eine gespeicherte Abfrage, die gelöscht wird."
   }
 }

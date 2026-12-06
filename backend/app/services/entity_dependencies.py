@@ -134,3 +134,60 @@ async def _dashboards_reading(db, organization_id: str, entity_id: str) -> list[
             if entry not in dash["queries"]:
                 dash["queries"].append(entry)
     return sorted(found.values(), key=lambda d: (d["title"] or "").lower())
+
+
+async def visible_to(db, dashboards: list[dict], user) -> dict:
+    """The dashboards ``user`` may open (names, with whether they may edit
+    it), and how many others: a dashboard's name can itself be confidential.
+    ``{"dashboards": [{"id", "title", "link", "can_edit", "queries"}],
+    "hidden": int, "total": int}``."""
+    from app.services.dashboard_dependencies import ACCESS_EDIT, access_level
+
+    if not dashboards:
+        return {"dashboards": [], "hidden": 0, "total": 0}
+    artifacts = {str(a.id): a for a in (await db.execute(
+        select(Artifact).where(Artifact.id.in_([d["id"] for d in dashboards]))
+    )).scalars().all()}
+    shown, hidden = [], 0
+    for dash in dashboards:
+        artifact = artifacts.get(dash["id"])
+        level = await access_level(db, artifact, user) if artifact is not None else None
+        if level is None:
+            hidden += 1
+            continue
+        shown.append({"id": dash["id"], "title": dash["title"], "link": dash["link"],
+                      "can_edit": level == ACCESS_EDIT,
+                      "queries": [q["query"] for q in dash["queries"] if q.get("query")]})
+    return {"dashboards": shown, "hidden": hidden, "total": len(dashboards)}
+
+
+async def agent_scoped_entity_ids(db, organization_id: str, data_source_id: str) -> list[str]:
+    """The saved queries attached to this agent and to no other: deleting the
+    agent deletes them (DataSourceService._delete_agent_scoped_entities)."""
+    from app.models.entity import entity_data_source_association as assoc
+
+    attached_elsewhere = select(assoc.c.entity_id).where(assoc.c.data_source_id != str(data_source_id))
+    rows = (await db.execute(
+        select(Entity.id)
+        .join(assoc, assoc.c.entity_id == Entity.id)
+        .where(
+            assoc.c.data_source_id == str(data_source_id),
+            Entity.organization_id == str(organization_id),
+            Entity.deleted_at.is_(None),
+            ~Entity.id.in_(attached_elsewhere),
+        )
+    )).all()
+    return [str(r[0]) for r in rows]
+
+
+async def dashboards_reading_any(db, organization_id: str, entity_ids: list[str]) -> list[dict]:
+    """``dashboards_reading`` for several saved queries at once, one entry per
+    dashboard (its queries merged)."""
+    merged: dict[str, dict] = {}
+    for eid in entity_ids:
+        for dash in await dashboards_reading(db, organization_id, eid):
+            cur = merged.setdefault(dash["id"], {**dash, "queries": []})
+            for q in dash["queries"]:
+                if q not in cur["queries"]:
+                    cur["queries"].append(q)
+    return sorted(merged.values(), key=lambda d: (d["title"] or "").lower())
