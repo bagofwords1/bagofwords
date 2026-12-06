@@ -78,13 +78,26 @@ FROM rust:1-slim-bookworm AS qvd2parquet-builder
 WORKDIR /build/qvd2parquet
 COPY ./tools/qvd2parquet/Cargo.toml ./tools/qvd2parquet/Cargo.lock ./
 # Pre-build dependencies against a stub main so cargo caches the dep graph.
+# `cargo clean -p` drops only our crate's artifacts (dependencies stay cached)
+# wherever the toolchain keeps them; a hand-written `rm` of target/release/deps
+# missed them once cargo 1.100 moved build artifacts, and the stub shipped.
 RUN mkdir src && echo 'fn main() {}' > src/main.rs && \
     cargo build --release --locked && \
-    rm -rf src target/release/qvd2parquet target/release/qvd2parquet.d \
-           target/release/deps/qvd2parquet-* 2>/dev/null || true
+    cargo clean --release -p qvd2parquet && \
+    rm -rf src
 COPY ./tools/qvd2parquet/src ./src
-RUN cargo build --release --locked && \
+# touch: COPY keeps the checkout mtimes, older than the stub build, so cargo
+# could otherwise judge the stub up to date. The final check fails the build
+# if the stub got through: the real binary exits 2 with a usage line when run
+# without arguments, the stub exits 0 silently.
+RUN find src -name '*.rs' -exec touch {} + && \
+    cargo build --release --locked && \
     strip target/release/qvd2parquet
+RUN out="$(./target/release/qvd2parquet 2>&1)"; rc=$?; \
+    if [ "$rc" -ne 2 ] || ! printf '%s\n' "$out" | grep -q '^usage: '; then \
+        echo "qvd2parquet: built binary is not the real converter (exit=$rc, output='$out')" >&2; \
+        exit 1; \
+    fi
 
 FROM ubuntu:24.04 AS frontend-builder
 
