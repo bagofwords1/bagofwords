@@ -314,6 +314,15 @@ jobs:
     - name: Download vendored artifact libraries
       run: bash scripts/download-vendor-libs.sh frontend/public/libs
 
+    # The QVD converter the Docker image ships (tools/qvd2parquet). Its own
+    # tests cover the resumable parts and their merge; the backend tests in
+    # test_qvd_resumable_conversion.py run it on a real QVD and skip without it.
+    - name: Build and test the QVD converter
+      working-directory: ./tools/qvd2parquet
+      run: |
+        cargo test --release --locked
+        cargo build --release --locked
+
     - name: Run unit tests
       working-directory: ./backend
       env:
