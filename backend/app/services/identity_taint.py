@@ -161,6 +161,11 @@ async def analyze_code_taint(
                 .limit(1)
             )).scalar_one_or_none()
             if ent is None:
+                # A name the saved query used to have: load_entity resolves
+                # it the same way, so the taint must follow it too.
+                from app.services.entity_former_names import find_by_former_name
+                ent = await find_by_former_name(db, str(organization_id), key)
+            if ent is None:
                 continue
             vkey = f"entity:{ent.id}"
             if vkey in visited:

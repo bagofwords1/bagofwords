@@ -487,7 +487,10 @@ class LoadablesResolver:
         return await self.db.get(Artifact, str(self.release.artifact_id))
 
     async def _resolve_entity(self, ref: str) -> Tuple[Optional[Entity], str]:
-        """Find a published entity by id/slug/title/fuzzy, then access-check it."""
+        """Find a published entity by id/slug/title/former name/fuzzy, then
+        access-check it."""
+        from app.services.entity_former_names import find_by_former_name
+
         org_id = str(self.organization.id)
 
         async def _q(*where):
@@ -508,6 +511,10 @@ class LoadablesResolver:
             await _q(Entity.id == ref)
             or await _q(Entity.slug.ilike(ref))
             or await _q(Entity.title.ilike(ref))
+            # A name it used to have, before any partial match: a rename
+            # does not strand code, nor hand it a query that merely
+            # contains the old name.
+            or await find_by_former_name(self.db, org_id, ref, with_data_sources=True)
             or await _q(
                 or_(
                     Entity.title.ilike(f"%{ref}%"),
