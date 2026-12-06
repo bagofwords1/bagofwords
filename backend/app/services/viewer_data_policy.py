@@ -883,6 +883,52 @@ async def report_snapshot_withheld(
     )
 
 
+async def snapshot_shown_to_no_reader(db: AsyncSession, report_id: str, step_ids: list[str], reader) -> bool:
+    """True when no step of `step_ids` (steps the report serves) shows
+    `reader` -- a non-owner, or None for an anonymous visitor -- the shared
+    snapshot, as resolve_step_data decides it for a reader with no result of
+    their own, step by step: BOW monitoring data they may not read, the
+    organization's company policy, an identity-scoped step, or the viewer
+    policy for that step's own code. A report with no attached source runs on
+    the organization's, and only the sources each step's code reaches count --
+    asked of the report as a whole, every organization source would. False
+    when there are no steps. The conversation's counterpart of
+    dashboard_data.snapshot_shown_to_readers."""
+    from sqlalchemy.orm import defer
+
+    from app.models.report import Report
+    from app.models.step import Step
+    from app.services.bow_source_access import can_read, report_access
+    from app.services.identity_taint import step_identity_scope
+
+    if not step_ids:
+        return False
+    row = (await db.execute(
+        select(Report.shared_run_identity, Report.organization_id).where(Report.id == str(report_id))
+    )).first()
+    if row is None:
+        return False
+    shared_run_identity, organization_id = row
+    bow_access = await report_access(db, report_id)
+    if bow_access and not await can_read(db, bow_access, reader):
+        return True
+    if await report_has_company_policy(db, report_id, organization_id):
+        return True
+    steps = (await db.execute(
+        select(Step).options(lazyload("*"), defer(Step.data)).where(Step.id.in_([str(s) for s in step_ids]))
+    )).scalars().all()
+    for step in steps:
+        if await snapshot_withheld_for_viewers(
+            db, str(report_id), shared_run_identity, fallback_org_id=organization_id,
+            code=step.code, bow_authorized=bool(bow_access),
+        ):
+            continue
+        tainted, _ = await step_identity_scope(db, step)
+        if not tainted:
+            return False
+    return bool(steps)
+
+
 async def report_reads_access_rules(db, report_id) -> bool:
     """Whether a report's agents read a connection with live access rules.
 

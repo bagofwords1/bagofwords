@@ -4103,6 +4103,29 @@ class ReportService:
             if age < REFRESH_ON_VIEW_MIN_INTERVAL_SECONDS:
                 return _skip("data is fresh")
 
+        # The dashboard open on the page, not the conversation's newest one: a
+        # conversation can hold several, and refreshing another ran (and failed)
+        # queries this page never shows, filed under that other dashboard.
+        version_id, version_refreshes = await conversation_dashboard.refresh_on_view_version(
+            db, report, artifact_id, dashboard)
+        if not version_refreshes:
+            return _skip("not enabled")
+
+        # A reader shown none of the owner's rows (every chart identity-scoped
+        # or withheld: viewer identity on a user-scoped source, RLS) runs the
+        # dashboard as themselves. The owner's rerun would show them nothing,
+        # mark every reader's own results stale -- so each open ran their
+        # queries a second time -- and compete with their run on the source.
+        # Their open leaves the snapshot to the owner, as /d/{ref}/refresh does
+        # for a published dashboard. Asked after the staleness gate (most opens
+        # stop there, cheaply) and before the claim (a skip must not spend it).
+        if user is None or str(user.id) != str(report.user_id):
+            from app.services.served_steps import served_steps
+            from app.services.viewer_data_policy import snapshot_shown_to_no_reader
+            targets, _ = await served_steps(db, await self._artifact_query_ids(db, report_id, version_id))
+            if await snapshot_shown_to_no_reader(db, str(report_id), [sid for sid, _ in targets], user):
+                return _skip("readers run their own")
+
         # Single-flight across workers/replicas. Window matches the staleness
         # interval so a claim can never outlive the gate that admitted it.
         claimed = await asyncio.to_thread(
@@ -4120,6 +4143,7 @@ class ReportService:
 
         run = await self.rerun_report_steps(
             db, report_id, owner, organization,
+            artifact_id=version_id,
             notify_subscribers=False,      # a page view is not a scheduled run
             regenerate_thumbnail=False,    # no headless browser per viewer
             refresh_trigger="view",

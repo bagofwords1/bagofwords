@@ -80,6 +80,17 @@ async def _queue(db, **kwargs):
     return out
 
 
+async def _linked(db, run_id: str) -> int:
+    """How many jobs the history row `run_id` counts: those queued for it,
+    not open ones of an earlier run it joined."""
+    from sqlalchemy import func, select
+
+    from app.models.dashboard_run_job import DashboardRunJob
+
+    return int((await db.execute(select(func.count(DashboardRunJob.id)).where(
+        DashboardRunJob.prerun_id == run_id))).scalar() or 0)
+
+
 async def _stream(scope_id: str, user_id: str, tab_id: str | None, db):
     import asyncio
 
@@ -296,9 +307,29 @@ async def queue_report_runs(report_id: str, payload: RunsRequest, db: AsyncSessi
             continue
         targets.append({"step_id": str(sid), "query_id": str(step_query.get(sid) or "") or None,
                         "floor": step_updated.get(sid)})
-    out = await _queue(db, organization_id=str(report.organization_id), artifact_id=payload.artifact_id,
-                       scope=SCOPE_REPORT, scope_id=str(report.id), user_id=str(user.id), targets=targets,
-                       trigger=payload.trigger, tab_id=payload.tab_id)
+    # The owner's Run refreshes the dashboard's own rows: a row of its
+    # refresh history, finished when its charts all ended.
+    run_id = None
+    if owner and payload.trigger == "refresh" and targets:
+        from app.services import dashboard_owner_run
+
+        run_id = await dashboard_owner_run.start(db, report, payload.artifact_id, user)
+    try:
+        out = await _queue(db, organization_id=str(report.organization_id), artifact_id=payload.artifact_id,
+                           scope=SCOPE_REPORT, scope_id=str(report.id), user_id=str(user.id), targets=targets,
+                           trigger=payload.trigger, tab_id=payload.tab_id, prerun_id=run_id)
+    except BaseException:
+        if run_id:
+            from app.services import dashboard_owner_run
+
+            await dashboard_owner_run.queued(run_id, 0)  # nothing queued: no row
+        raise
+    if run_id:
+        from app.services import dashboard_owner_run
+
+        # Refused (429), or every chart joined a run already open: none of
+        # its own, so no row.
+        await dashboard_owner_run.queued(run_id, await _linked(db, run_id))
     if not isinstance(out, dict):
         return out
     out["unrunnable"] = unrunnable + ([{"reason": "A query has no version that can run"}] * unrunnable_count)

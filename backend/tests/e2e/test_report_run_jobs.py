@@ -65,7 +65,8 @@ async def _seed(report_id: str, charts: int = 2) -> dict:
             db, report_id=report_id, user_id=user_id, organization_id=org_id, mode="page", title="Dashboard",
             content={"code": "function App() {}", "visualization_ids": viz_ids})
         await db.commit()
-        return {"step_ids": step_ids, "query_ids": query_ids, "artifact_id": str(getattr(artifact, "id", artifact))}
+        return {"step_ids": step_ids, "query_ids": query_ids, "artifact_id": str(getattr(artifact, "id", artifact)),
+                "dashboard_id": str(artifact.artifact_id)}
 
 
 async def _step_data(step_id):
@@ -234,3 +235,136 @@ def test_a_reader_with_no_usable_agent_is_refused_before_anything_is_queued(
                 DashboardRunJob.scope_id == report["id"]))).all()
 
     assert _run(_jobs()) == []
+
+
+# ── the owner's Run in the refresh history (Settings -> Refreshes) ───────
+
+BROKEN_CODE = """
+def generate_df(ds_clients, excel_files):
+    raise ValueError("the query broke")
+"""
+
+
+async def _history_rows(artifact_id):
+    from app.models.dashboard_refresh_run import DashboardRefreshRun
+
+    async with async_session_maker() as db:
+        return (await db.execute(select(DashboardRefreshRun).where(DashboardRefreshRun.artifact_id == artifact_id)
+                                 .order_by(DashboardRefreshRun.started_at))).scalars().all()
+
+
+async def _sweep():
+    from app.services import dashboard_run_jobs
+
+    async with async_session_maker() as db:
+        return await dashboard_run_jobs.sweep(db)
+
+
+async def _break(step_id):
+    async with async_session_maker() as db:
+        (await db.get(Step, step_id)).code = BROKEN_CODE
+        await db.commit()
+
+
+@pytest.mark.e2e
+def test_the_owners_run_is_a_row_of_the_refresh_history(create_report, two_members, test_client, inline):
+    """The owner's Run (one job per chart) is one "manual" row naming who ran
+    it, finished with its counts once every chart ended -- as the blocking
+    /rerun's was. A second Run that queues nothing new adds no row."""
+    m = two_members
+    report = create_report(title="Jobs", user_token=m["owner_token"], org_id=m["org_id"], data_sources=[])
+    seeded = _run(_seed(report["id"]))
+    base = f"/api/reports/{report['id']}/runs"
+    resp = test_client.post(base, json={"tab_id": "t", "trigger": "refresh"}, headers=m["owner"])
+    assert resp.status_code == 200, resp.text
+
+    (run,) = _run(_history_rows(seeded["dashboard_id"]))
+    assert (run.trigger, run.status, run.steps_total) == ("manual", "running", 2)
+    assert run.report_id == report["id"] and run.triggered_by_user_id == run.run_as_user_id is not None
+    _run(_sweep())
+    (run,) = _run(_history_rows(seeded["dashboard_id"]))
+    assert (run.status, run.steps_total, run.steps_succeeded, run.steps_failed) == ("success", 2, 2, 0)
+    assert run.finished_at is not None
+
+    listed = test_client.get(f"/api/artifacts/{seeded['dashboard_id']}/refresh-runs", headers=m["owner"])
+    assert listed.status_code == 200, listed.text
+    assert [r["trigger"] for r in listed.json()["runs"]] == ["manual"]
+
+    # Within the cooldown nothing is queued: nothing ran, no row.
+    again = test_client.post(base, json={"tab_id": "t", "trigger": "refresh"}, headers=m["owner"])
+    assert again.status_code == 200 and again.json()["jobs"] == [], again.text
+    assert len(_run(_history_rows(seeded["dashboard_id"]))) == 1
+
+
+@pytest.mark.e2e
+def test_a_chart_that_fails_makes_the_owners_run_partial(create_report, two_members, test_client, inline):
+    m = two_members
+    report = create_report(title="Jobs", user_token=m["owner_token"], org_id=m["org_id"], data_sources=[])
+    seeded = _run(_seed(report["id"]))
+    _run(_break(seeded["step_ids"][0]))
+    test_client.post(f"/api/reports/{report['id']}/runs", json={"tab_id": "t", "trigger": "refresh"},
+                     headers=m["owner"])
+    _run(_sweep())
+    (run,) = _run(_history_rows(seeded["dashboard_id"]))
+    assert (run.status, run.steps_succeeded, run.steps_failed) == ("partial", 1, 1)
+    assert run.error  # the failed chart's reason is kept
+
+
+@pytest.mark.e2e
+def test_a_readers_run_is_not_a_row_of_the_refresh_history(create_report, two_members, set_visibility,
+                                                            test_client, inline):
+    """A reader's run writes their own rows, not the dashboard's."""
+    m = two_members
+    report = create_report(title="Jobs", user_token=m["owner_token"], org_id=m["org_id"], data_sources=[])
+    seeded = _run(_seed(report["id"]))
+    set_visibility(report["id"], "artifact", "internal", user_token=m["owner_token"], org_id=m["org_id"])
+    resp = test_client.post(f"/api/reports/{report['id']}/runs", json={"tab_id": "v", "trigger": "refresh"},
+                            headers=m["viewer"])
+    assert resp.status_code == 200 and resp.json()["jobs"], resp.text
+    _run(_sweep())
+    assert _run(_history_rows(seeded["dashboard_id"])) == []
+
+
+@pytest.fixture
+def queued_only(monkeypatch):
+    monkeypatch.delenv("BOW_RUN_JOBS_INLINE", raising=False)
+
+
+@pytest.mark.e2e
+def test_a_stopped_owners_run_is_recorded_as_stopped_not_failed(create_report, two_members, test_client,
+                                                                  queued_only):
+    """A second Run while the first's charts are still open joins them (one
+    row); Stop ends the row as "skipped: stopped", never as a failure."""
+    m = two_members
+    report = create_report(title="Jobs", user_token=m["owner_token"], org_id=m["org_id"], data_sources=[])
+    seeded = _run(_seed(report["id"], charts=3))
+    base = f"/api/reports/{report['id']}/runs"
+    first = test_client.post(base, json={"tab_id": "t", "trigger": "refresh"}, headers=m["owner"])
+    assert first.status_code == 200 and len(first.json()["jobs"]) == 3, first.text
+    second = test_client.post(base, json={"tab_id": "u", "trigger": "refresh"}, headers=m["owner"])
+    assert second.status_code == 200, second.text
+    assert {j["id"] for j in second.json()["jobs"]} == {j["id"] for j in first.json()["jobs"]}
+    (run,) = _run(_history_rows(seeded["dashboard_id"]))
+    assert run.steps_total == 3
+
+    assert test_client.post(f"{base}/stop", headers=m["owner"]).status_code == 200
+    _run(_sweep())
+    (run,) = _run(_history_rows(seeded["dashboard_id"]))
+    assert (run.status, run.skip_reason, run.steps_failed, run.error) == ("skipped", "stopped", 0, None)
+    listed = test_client.get(f"/api/artifacts/{seeded['dashboard_id']}/refresh-runs", headers=m["owner"]).json()
+    assert [r["status"] for r in listed["runs"]] == ["skipped"]
+
+
+@pytest.mark.e2e
+def test_an_owners_run_refused_for_too_many_open_charts_leaves_no_row(create_report, two_members, test_client,
+                                                                      queued_only, monkeypatch):
+    from app.services import dashboard_run_jobs
+
+    monkeypatch.setattr(dashboard_run_jobs, "DEFAULT_MAX_OPEN_JOBS_PER_USER", 1)
+    m = two_members
+    report = create_report(title="Jobs", user_token=m["owner_token"], org_id=m["org_id"], data_sources=[])
+    seeded = _run(_seed(report["id"], charts=3))
+    resp = test_client.post(f"/api/reports/{report['id']}/runs", json={"tab_id": "t", "trigger": "refresh"},
+                            headers=m["owner"])
+    assert resp.status_code == 429, resp.text
+    assert _run(_history_rows(seeded["dashboard_id"])) == []
