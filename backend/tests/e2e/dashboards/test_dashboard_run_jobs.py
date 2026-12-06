@@ -254,3 +254,46 @@ def test_too_many_open_jobs_is_429(corpus, corpus_rows, test_client, queued_only
     resp = test_client.post(f"/api/d/{aid}/runs", json={"tab_id": "t"}, headers=as_(corpus, "member"))
     assert resp.status_code == 429, resp.text
     assert resp.headers.get("Retry-After")
+
+
+# ── "refresh when opened" on a dashboard each reader runs as themselves ──
+
+def _reader_result(corpus_rows, corpus, step, minutes_ago, who="member"):
+    now = datetime.utcnow()
+    corpus_rows.update("steps", step, updated_at=now - timedelta(hours=1))
+    corpus_rows.insert("step_user_results", step_id=step, user_id=corpus.cast.id(who),
+                       organization_id=corpus.cast.org_id, status="success",
+                       last_run_at=now - timedelta(minutes=minutes_ago), data=STALE)
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("minutes_ago, refresh_on_view, runs", [
+    (10, True, True),    # older than the interval: opening refreshes it
+    (2, True, False),    # within the interval: still fresh
+    (10, False, False),  # "refresh when opened" off: their result stays until they Run
+])
+def test_opening_a_per_reader_dashboard_refreshes_results_older_than_the_interval(
+        corpus, corpus_rows, test_client, queued_only, minutes_ago, refresh_on_view, runs):
+    aid, _, copies = _published(corpus, corpus_rows, test_client, key="user_required/dash")
+    corpus_rows.update("artifacts", aid, refresh_on_view=refresh_on_view)
+    for copy in copies:
+        _reader_result(corpus_rows, corpus, copy["step"], minutes_ago)
+    opened = test_client.post(f"/api/d/{aid}/runs", json={"trigger": "open"}, headers=as_(corpus, "member"))
+    assert opened.status_code == 200, opened.text
+    queued = {job["step_id"] for job in opened.json()["jobs"]}
+    assert queued == ({c["step"] for c in copies} if runs else set())
+    # The owner's refresh never runs for them: their own open is the refresh.
+    skipped = test_client.post(f"/api/d/{aid}/refresh", headers=as_(corpus, "member")).json()
+    assert skipped["skipped"] is True and skipped["reason"] == "viewer"
+
+
+@pytest.mark.e2e
+def test_opening_a_shared_dashboard_does_not_rerun_a_readers_own_result(corpus, corpus_rows, test_client,
+                                                                        queued_only):
+    """Over a shared connection the owner's refresh is the refresh: an open
+    never re-runs a reader's own copy just because it is old."""
+    aid, _, copies = _published(corpus, corpus_rows, test_client)
+    for copy in copies:
+        _reader_result(corpus_rows, corpus, copy["step"], 10)
+    opened = test_client.post(f"/api/d/{aid}/runs", json={"trigger": "open"}, headers=as_(corpus, "member"))
+    assert opened.status_code == 200 and opened.json()["jobs"] == [], opened.text
