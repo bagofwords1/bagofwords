@@ -570,6 +570,8 @@ def test_pre_save_connection_test_shows_the_kill_warning(fake_server, can_kill):
 
     fake_server.answers = {
         KILL_PERMISSION: f"SELECT {int(can_kill)}",
+        # The test counts tables from the catalog (count_tables).
+        "count(*) FROM INFORMATION_SCHEMA.TABLES": "SELECT 1",
         "INFORMATION_SCHEMA": "SELECT 'dbo', 'orders', 'id', 'int', NULL, NULL",
     }
     result = asyncio.run(ConnectionService().test_connection_params(

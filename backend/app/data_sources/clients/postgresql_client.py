@@ -1,5 +1,6 @@
 from app.data_sources.clients.progress import discovery_progress, discovery_phase
-from app.data_sources.clients.base import DataSourceClient
+from app.data_sources.clients.base import DataSourceClient, _accepts_kwarg
+from app.data_sources.clients import schema_discovery
 from app.data_sources.clients.progress import make_reporter, IndexingCancelled
 
 import logging
@@ -25,6 +26,43 @@ from app.data_sources.clients._sa_url import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+# One schema's columns with their comments. Table OIDs come from pg_class
+# through the schema's namespace (not the pg_statio_all_tables view, which
+# computes I/O statistics for every table in the database on every read).
+_SCHEMA_COLUMNS_ENRICHED = text("""
+    SELECT
+        c.table_schema,
+        c.table_name,
+        c.column_name,
+        c.data_type,
+        col_desc.description AS column_comment,
+        tbl_desc.description AS table_comment
+    FROM information_schema.columns c
+    LEFT JOIN pg_catalog.pg_namespace pn
+        ON pn.nspname = c.table_schema
+    LEFT JOIN pg_catalog.pg_class pc
+        ON pc.relnamespace = pn.oid AND pc.relname = c.table_name
+    LEFT JOIN pg_catalog.pg_description col_desc
+        ON col_desc.objoid = pc.oid
+        AND col_desc.classoid = 'pg_catalog.pg_class'::regclass
+        AND col_desc.objsubid = c.ordinal_position
+    LEFT JOIN pg_catalog.pg_description tbl_desc
+        ON tbl_desc.objoid = pc.oid
+        AND tbl_desc.classoid = 'pg_catalog.pg_class'::regclass
+        AND tbl_desc.objsubid = 0
+    WHERE c.table_catalog = :database AND c.table_schema = :schema
+    ORDER BY c.table_name, c.ordinal_position
+""")
+
+# The same without comments, for a login that cannot read pg_description.
+_SCHEMA_COLUMNS_BASIC = text("""
+    SELECT table_schema, table_name, column_name, data_type
+    FROM information_schema.columns
+    WHERE table_catalog = :database AND table_schema = :schema
+    ORDER BY table_name, ordinal_position
+""")
 
 
 from app.data_sources.clients._protected_sql import ProtectedSql
@@ -195,13 +233,194 @@ class PostgresqlClient(ProtectedSql, DataSourceClient):
             print(f"Error executing SQL: {e}")
             raise
 
-    def get_tables(self, progress_callback=None) -> List[Table]:
-        """Get tables with graceful fallback if enriched query fails."""
+    # Unread schemas are reported as table-name prefixes: tables are named
+    # `schema.table`, so a schema's tables start with `schema.`.
+    unindexed_table_prefix_separator = "."
+
+    def get_tables(self, progress_callback=None, unit_sink=None, event_sink=None) -> list[Table]:
+        """Tables, views and materialized views with their columns and comments.
+
+        Read one schema per statement (see clients/schema_discovery.py), so no
+        statement grows with the whole catalog. `BOW_SQL_DISCOVERY_MODE=catalog`
+        restores the single whole-catalog read.
+        """
+        self._unread_schemas: list[str] = []
+        self._unreadable: list[dict] = []
+        if not schema_discovery.per_schema_enabled():
+            return self._get_tables_catalog(progress_callback)
+        return self._get_tables_per_schema(unit_sink=unit_sink, event_sink=event_sink)
+
+    # -- per schema ---------------------------------------------------------
+
+    def _get_tables_per_schema(self, unit_sink=None, event_sink=None) -> list[Table]:
+        discovery_phase('listing_schemas')
+        try:
+            schemas = self._discovery_schemas()
+            result = schema_discovery.read_schemas(
+                schemas, self._read_schema,
+                client=self, engine="postgresql", unit_sink=unit_sink, event_sink=event_sink,
+                secrets=[self.password] if self.password else [],
+                statements_per_schema=4,
+            )
+        except schema_discovery.DiscoveryFailed as exc:
+            # Nothing could be read: the typed "discovery incomplete" error,
+            # with the reason, and the previous catalog is kept.
+            logger.warning("postgresql discovery: %s", exc)
+            self.mark_discovery_incomplete("postgresql catalog", str(exc))
+            return []
+        for schema, failure in result.failures.items():
+            self._unread_schemas.append(schema)
+            self._unreadable.append(failure.entry())
+        return schema_discovery.tables_from_payloads(result.payloads.values())
+
+    def _discovery_schemas(self) -> list[str]:
+        """The schemas to read: the configured ones, or every schema in the
+        database. System schemas only when the connection opts in; toast and
+        temporary schemas never (they hold no tables an agent can query)."""
+        system = {s.casefold() for s in self.SYSTEM_SCHEMAS}
+        if self._schemas:
+            return [
+                s for s in self._schemas
+                if self.include_system_schemas or s.casefold() not in system
+            ]
+        try:
+            with self.connect() as conn:
+                rows = conn.execute(text(
+                    "SELECT nspname FROM pg_catalog.pg_namespace "
+                    "WHERE nspname NOT LIKE 'pg\\_toast%' AND nspname NOT LIKE 'pg\\_temp\\_%' "
+                    "ORDER BY nspname"
+                )).fetchall()
+        except IndexingCancelled:
+            raise
+        except Exception as exc:
+            secrets = [self.password] if self.password else []
+            raise schema_discovery.DiscoveryFailed(
+                f"could not list the schemas: {schema_discovery.describe(exc, secrets)}"
+            ) from exc
+        return [
+            str(r[0]) for r in rows
+            if r and r[0] and (self.include_system_schemas or str(r[0]).casefold() not in system)
+        ]
+
+    def _read_schema(self, schema: str) -> dict:
+        """One schema as a JSON-serializable payload (what `unit_sink` stages).
+
+        Comments come from pg_description joined through pg_class; if this
+        login cannot read them, the schema is read without comments (and so
+        are the ones after it). A time or cost limit is NOT such a failure:
+        the plain read would hit it too, so it is raised for the schema to be
+        retried or skipped.
+        """
+        with self.connect() as conn:
+            self._apply_statement_limit(conn)
+            tables: dict = {}
+            with_comments = getattr(self, "_comments_available", True)
+            rows = None
+            if with_comments:
+                try:
+                    rows = conn.execute(_SCHEMA_COLUMNS_ENRICHED, {"database": self.database, "schema": schema}).fetchall()
+                except IndexingCancelled:
+                    raise
+                except Exception as exc:
+                    if schema_discovery.classify(exc) not in ("permission", "other"):
+                        raise
+                    logger.info("postgresql discovery: comments unreadable, reading without them: %s", type(exc).__name__)
+                    self._comments_available = with_comments = False
+                    conn.rollback()
+                    self._apply_statement_limit(conn)
+            if rows is None:
+                rows = conn.execute(_SCHEMA_COLUMNS_BASIC, {"database": self.database, "schema": schema}).fetchall()
+            for row in rows:
+                table_schema, table_name, column_name, data_type = row[:4]
+                col_comment, tbl_comment = (row[4], row[5]) if with_comments and len(row) >= 6 else (None, None)
+                key = (table_schema, table_name)
+                if key not in tables:
+                    tables[key] = Table(
+                        name=f"{table_schema}.{table_name}",
+                        description=tbl_comment,
+                        columns=[], pks=[], fks=[],
+                        metadata_json={"schema": table_schema},
+                    )
+                tables[key].columns.append(TableColumn(name=column_name, dtype=data_type, description=col_comment))
+            self._append_materialized_views(conn, tables, with_comments=with_comments, schemas=[schema])
+            self._attach_foreign_keys(conn, tables, schemas=[schema])
+        return {
+            "schema": schema,
+            "comments": "ok" if with_comments else "unavailable",
+            "tables": [t.model_dump(mode="json") for t in tables.values()],
+        }
+
+    def _apply_statement_limit(self, conn) -> None:
+        """BOW's own limit for the catalog statements of this transaction —
+        never above one the server already sets for this login."""
+        limit_ms = int(schema_discovery.statement_limit_seconds() * 1000)
+        if limit_ms <= 0:
+            return
+        current = conn.execute(text(
+            "SELECT setting FROM pg_catalog.pg_settings WHERE name = 'statement_timeout'"
+        )).scalar()
+        try:
+            current_ms = int(current)
+        except (TypeError, ValueError):
+            current_ms = 0
+        if current_ms <= 0 or current_ms > limit_ms:
+            conn.execute(text(f"SET LOCAL statement_timeout = {limit_ms}"))
+
+    def unindexed_table_prefixes(self) -> list[str]:
+        """Schemas the last discovery could not read: the refresh keeps the
+        tables an earlier run indexed for them."""
+        return sorted(getattr(self, "_unread_schemas", None) or [])
+
+    def index_stats(self) -> dict:
+        unreadable = list(getattr(self, "_unreadable", None) or [])
+        if not unreadable:
+            return {}
+        return {"unreadable_datasets": unreadable, "unreadable_dataset_count": len(unreadable)}
+
+    def count_tables(self) -> int:
+        """Tables, views and materialized views, counted from the catalog —
+        what the connection test needs, without reading every column of
+        every table (see connection_service._acount_tables_for_validation)."""
+        params = {"database": self.database}
+        tbl_where = ["table_catalog = :database", *self._system_schema_filter("table_schema")]
+        mv_where = ["c.relkind = 'm'", *self._system_schema_filter("n.nspname")]
+        if self._schemas:
+            keys = []
+            for idx, sch in enumerate(self._schemas):
+                params[f"s{idx}"] = sch
+                keys.append(f":s{idx}")
+            tbl_where.append(f"table_schema IN ({', '.join(keys)})")
+            mv_where.append(f"n.nspname IN ({', '.join(keys)})")
+        with self.connect() as conn:
+            tables = conn.execute(text(
+                f"SELECT count(*) FROM information_schema.tables WHERE {' AND '.join(tbl_where)}"
+            ), params).scalar()
+            matviews = conn.execute(text(
+                "SELECT count(*) FROM pg_catalog.pg_class c "
+                "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+                f"WHERE {' AND '.join(mv_where)}"
+            ), params).scalar()
+        return int(tables or 0) + int(matviews or 0)
+
+    # -- whole catalog (BOW_SQL_DISCOVERY_MODE=catalog) -----------------------
+
+    def _get_tables_catalog(self, progress_callback=None) -> list[Table]:
+        """The whole catalog in one statement, with a plain fallback when the
+        comments cannot be read."""
         try:
             return self._get_tables_enriched(progress_callback) if progress_callback else self._get_tables_enriched()
         except IndexingCancelled:
             raise
-        except Exception:
+        except Exception as exc:
+            if schema_discovery.is_limit_error(exc):
+                # The plain read covers the same catalog and would hit the
+                # same limit: report it now instead of after a second wait.
+                logger.warning("postgresql discovery: catalog read stopped by a limit", exc_info=True)
+                self.mark_discovery_incomplete(
+                    "postgresql catalog",
+                    schema_discovery.describe(exc, [self.password] if self.password else []),
+                )
+                return []
             make_reporter(progress_callback).phase("metadata_fallback")
             return self._get_tables_basic(progress_callback) if progress_callback else self._get_tables_basic()
 
@@ -276,21 +495,23 @@ class PostgresqlClient(ProtectedSql, DataSourceClient):
             reporter.done()
             return list(tables.values())
 
-    def _append_materialized_views(self, conn, tables: dict, with_comments: bool) -> None:
+    def _append_materialized_views(self, conn, tables: dict, with_comments: bool, schemas=None) -> None:
         """Append materialized view columns (and optional comments) to `tables`.
 
         Materialized views (pg_class.relkind = 'm') are a Postgres-specific
         object and are not present in information_schema, so the standard table
         queries miss them. This reads them directly from pg_catalog.
+        `schemas` narrows the read (one schema per call in per-schema discovery).
         """
         params = {}
         where_clauses = [
             "c.relkind = 'm'",
             *self._system_schema_filter("n.nspname"),
         ]
-        if self._schemas:
+        schemas = list(schemas) if schemas else self._schemas
+        if schemas:
             in_keys = []
-            for idx, sch in enumerate(self._schemas):
+            for idx, sch in enumerate(schemas):
                 key = f"mv_s{idx}"
                 params[key] = sch
                 in_keys.append(f":{key}")
@@ -402,11 +623,14 @@ class PostgresqlClient(ProtectedSql, DataSourceClient):
         except IndexingCancelled:
             raise
         except Exception as e:
-            self.mark_discovery_incomplete("postgresql catalog", e)
-            print(f"Error retrieving tables: {e}")
+            logger.warning("postgresql discovery: plain catalog read failed", exc_info=True)
+            self.mark_discovery_incomplete(
+                "postgresql catalog",
+                schema_discovery.describe(e, [self.password] if self.password else []),
+            )
             return []
 
-    def _attach_foreign_keys(self, conn, tables) -> None:
+    def _attach_foreign_keys(self, conn, tables, schemas=None) -> None:
         """Populate `fks` on the tables just collected.
 
         `name_fn` mirrors the `f"{table_schema}.{table_name}"` this client uses
@@ -416,7 +640,7 @@ class PostgresqlClient(ProtectedSql, DataSourceClient):
         attach_foreign_keys(
             conn,
             tables,
-            self._schemas or None,
+            list(schemas) if schemas else (self._schemas or None),
             lambda schema, table: f"{schema}.{table}",
         )
 
@@ -426,10 +650,15 @@ class PostgresqlClient(ProtectedSql, DataSourceClient):
             "get_schema() is obsolete. Use get_tables() instead.")
 
     @discovery_progress
-    def get_schemas(self, progress_callback=None):
+    def get_schemas(self, progress_callback=None, unit_sink=None, event_sink=None):
         """Tables, views and materialized views, then stored procedures and
         functions (see app.data_sources.routines)."""
-        tables = self.get_tables(progress_callback) if progress_callback else self.get_tables()
+        # Forwarded only when accepted: shims and test doubles that replace
+        # get_tables may predate them.
+        extra = {k: v for k, v in (("unit_sink", unit_sink), ("event_sink", event_sink))
+                 if v is not None and _accepts_kwarg(self.get_tables, k)}
+        tables = (self.get_tables(progress_callback, **extra) if progress_callback
+                  else self.get_tables(**extra))
         return with_routines(tables, lambda: self.get_routines(t.name for t in tables), source="postgresql",
                              client=self, enabled=self.index_routines)
 
