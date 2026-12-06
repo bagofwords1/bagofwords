@@ -14,6 +14,7 @@ from app.ai.tools.schemas import ToolEndEvent, ToolEvent, ToolStartEvent
 from app.ai.tools.schemas.file_tools import ReadFileInput, ReadFileOutput
 from app.data_sources.clients.base import Capability
 
+from app.data_sources.clients._bi_file_text import is_bi_ext
 from app.data_sources.clients._document_text import (
     DOC_EXTS,
     doc_text_is_usable,
@@ -938,7 +939,13 @@ class ReadFileTool(Tool):
                         continue
                 if pngs:
                     prerendered = (pngs, None)
-        if prerendered is None and rendered.get("content_type") == "text" and _doc_ext(render_name) in DOC_EXTS:
+        if (
+            prerendered is None and rendered.get("content_type") == "text"
+            and _doc_ext(render_name) in DOC_EXTS
+            # A BI app file's outline is the whole readable content; it has
+            # no pages to render for vision.
+            and not is_bi_ext(_doc_ext(render_name))
+        ):
             garbled = doc_text_looks_garbled(rendered.get("text"))
             if data.as_images or garbled:
                 model = runtime_ctx.get("model")

@@ -19,6 +19,8 @@ import threading
 import zipfile
 from typing import Optional
 
+from app.data_sources.clients._bi_file_text import BI_EXTS, extract_bi_text
+
 logger = logging.getLogger(__name__)
 
 # PDFium (the native library behind pypdfium2) is not thread-safe, and
@@ -40,7 +42,9 @@ logging.getLogger("pypdf").setLevel(logging.ERROR)
 # Extensions this module can turn into text. Callers gate on this set.
 # Email files are documents with sub-files (their attachments): _email_text
 # renders them and resolves `<id>#att:<i>:<name>` attachment ids.
-DOC_EXTS = {"pdf", "docx", "pptx", "eml", "msg"}
+# BI app files (Qlik .qvf, Tableau .tds/.tdsx/.twb/.twbx) render as an outline
+# of their semantic model — see _bi_file_text.
+DOC_EXTS = {"pdf", "docx", "pptx", "eml", "msg"} | BI_EXTS
 
 # Below this many non-whitespace characters, a rich document's text extraction
 # is treated as failed — the common case being a scanned / image-based PDF or
@@ -54,7 +58,13 @@ MIN_USABLE_DOC_CHARS = 16
 # there is no "scanned docx" failure mode for the length floor to catch. An
 # email's header block is literal text too: a one-word reply is a short
 # email, not a failed extraction.
-_EXACT_TEXT_EXTS = {"docx", "pptx", "eml", "msg"}
+_EXACT_TEXT_EXTS = {"docx", "pptx", "eml", "msg"} | BI_EXTS
+
+# Formats whose readable text is an extraction, not their bytes. A grep over
+# these runs on the rendered text (a raw scan of an email's MIME or a QVF's
+# zlib blocks matches nothing useful). Line numbers then refer to the text
+# read_file returns.
+RENDERED_GREP_EXTS = {"eml", "msg"} | BI_EXTS
 
 
 # A page mark a read puts before each page of a multi-page PDF
@@ -169,7 +179,8 @@ def sanitize_extracted_text(text: str) -> str:
 def extract_document_text(path: str, name: Optional[str] = None,
                           max_chars: int = DEFAULT_MAX_CHARS,
                           page_marks: bool = False) -> str:
-    """Return extracted text for a pdf/docx/pptx/eml/msg file, or "" if
+    """Return extracted text for a pdf/docx/pptx/eml/msg file or a BI app
+    file (qvf/tds/tdsx/twb/twbx — an outline of its model), or "" if
     unsupported / unreadable. `name` overrides the extension source (defaults
     to `path`). `page_marks` puts ``[page N]`` before each page of a
     multi-page PDF — for an agent read, not for indexing or search."""
@@ -183,6 +194,8 @@ def extract_document_text(path: str, name: Optional[str] = None,
             return sanitize_extracted_text(_pptx(path, max_chars))
         if ext in ("eml", "msg"):
             return sanitize_extracted_text(_email(path, name or path, max_chars))
+        if ext in BI_EXTS:
+            return sanitize_extracted_text(extract_bi_text(path, ext, max_chars))
     except Exception as e:  # never let one bad file break a search
         # DEBUG, not WARNING: on a real directory plenty of files legitimately
         # fail (encrypted, corrupt, Office temp stubs) — that's expected noise,
