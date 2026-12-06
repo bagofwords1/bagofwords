@@ -1508,7 +1508,7 @@ class SchemaContextBuilder:
     # Their tables stay in the schema (unlike _FILE_SOURCE_TYPES, whose catalog
     # rows ARE files); they only add a document descriptor so the planner knows
     # the documents exist and how to reach them.
-    _HYBRID_DOCUMENT_TYPES = {"teamcenter"}
+    _HYBRID_DOCUMENT_TYPES = {"teamcenter", "qvd"}
 
     def _hybrid_document_scopes(self, conns):
         import json as _json
@@ -1524,6 +1524,20 @@ class SchemaContextBuilder:
                 except Exception:
                     cfg = {}
             cfg = cfg or {}
+            if c.type == "qvd":
+                # QVD paths that can match Qlik apps (.qvf): the apps'
+                # definitions are read through the file tools, next to the
+                # QVD tables. Paths pinned to .qvd add nothing.
+                from app.data_sources.clients.qvd_client import _patterns_may_match_apps, _split_patterns
+                patterns = _split_patterns(cfg.get("file_paths"))
+                if not _patterns_may_match_apps(patterns):
+                    continue
+                scopes.append(FileScopeItem(
+                    connection_id=str(c.id), name=c.name, type=c.type,
+                    globs=[p for p in patterns if not p.lower().endswith(".qvd")],
+                    index_mode="none", supports_search=True, enforces_scope=True,
+                ))
+                continue
             if cfg.get("include_documents") is False:
                 continue
             per_user = getattr(c, "auth_policy", None) == "user_required"

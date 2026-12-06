@@ -60,6 +60,10 @@ def generate_file_preview(file) -> Dict[str, Any]:
     storage.ensure_local(path, fresh=False)
     
     try:
+        from app.data_sources.clients._bi_file_text import is_bi_ext
+        ext = filename.rsplit(".", 1)[-1].lower() if filename and "." in filename else ""
+        if is_bi_ext(ext):
+            return _preview_bi(path, filename, content_type, ext)
         if content_type in EXCEL_TYPES:
             return _preview_excel(path, filename)
         elif content_type in PDF_TYPES:
@@ -323,6 +327,11 @@ def render_file_description(preview: Dict[str, Any], path: str) -> str:
         return _render_text_description(preview, path)
     elif file_type == "image":
         return _render_image_description(preview, path)
+    elif file_type == "bi_model":
+        return (
+            render_file_index_line(preview, path, filename)
+            + f"\nPath: {path}\nNot loadable from code — the planner reads it with read_file."
+        )
     elif file_type == "unsupported":
         return f"File: {filename} at {path}\nType: {preview.get('content_type', 'unknown')}\n{preview.get('message', '')}"
     
@@ -381,6 +390,20 @@ def render_file_index_line(preview: Optional[Dict[str, Any]], path: str, filenam
 
     if ftype == "image":
         return _render_image_description(preview, path)
+
+    if ftype == "bi_model":
+        if not preview.get("readable"):
+            return f"{name} — {preview.get('format', '').upper()} file; its definitions could not be read."
+        counts = preview.get("counts") or {}
+        bits = [f"{label}: {n}" for label, n in counts.items() if n]
+        if preview.get("has_load_script"):
+            bits.insert(0, "load script")
+        what = preview.get("title") or name
+        return (
+            f"{name} — {what}: a BI model definition, no data rows"
+            + (f" ({', '.join(bits)})" if bits else "")
+            + ". read_file shows its outline; grep_files searches it."
+        )
 
     return f"{name} — {preview.get('content_type') or ftype}"
 
@@ -467,6 +490,53 @@ def _render_pdf_description(preview: Dict[str, Any], path: str) -> str:
             f"page_range, e.g. '{shown + 1}-{min(shown + 5, total)}', for the rest)"
         )
     return "\n".join(lines)
+
+
+# Outline line prefixes counted for a BI file's index line (see _bi_file_text).
+_BI_COUNTS = (
+    ("measure ", "measures"), ("dimension ", "dimensions"), ("variable ", "variables"),
+    ("field ", "fields"), ("parameter ", "parameters"), ("custom SQL ", "custom SQL"),
+    ("join ", "joins"), ("relationship ", "relationships"),
+)
+
+
+def _preview_bi(path: str, filename: str, content_type: str, ext: str) -> Dict[str, Any]:
+    """Qlik / Tableau app file: what kind of definition it is and how much it
+    defines, from the same outline read_file returns."""
+    import os
+    from app.data_sources.clients._document_text import extract_document_text
+
+    text = extract_document_text(path, filename)
+    lines = text.splitlines()
+    counts: Dict[str, int] = {}
+    for line in lines:
+        for prefix, label in _BI_COUNTS:
+            if line.startswith(prefix) and " alternative = " not in line:
+                counts[label] = counts.get(label, 0) + 1
+    import re
+
+    def distinct(prefix: str) -> int:
+        return len({m.group(1) for ln in lines if (m := re.match(prefix + r' "([^"]*)"', ln))})
+
+    sheets = distinct("sheet")
+    worksheets = distinct("worksheet")
+    dashboards = distinct("dashboard")
+    data_sources = sum(1 for ln in lines if ln.startswith("## Data source "))
+    for label, n in (("data sources", data_sources), ("sheets", sheets),
+                     ("worksheets", worksheets), ("dashboards", dashboards)):
+        if n:
+            counts[label] = n
+    return {
+        "type": "bi_model",
+        "filename": filename,
+        "content_type": content_type,
+        "size_bytes": os.path.getsize(path),
+        "format": ext,
+        "title": lines[0].lstrip("# ").strip() if lines else "",
+        "has_load_script": "## Load script" in text,
+        "counts": counts,
+        "readable": bool(text),
+    }
 
 
 def _preview_text(path: str, filename: str, content_type: str) -> Dict[str, Any]:
