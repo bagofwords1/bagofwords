@@ -16,7 +16,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.orm import lazyload
 
 from app.models.dashboard_refresh_run import STATUS_RUNNING, DashboardRefreshRun
-from app.models.dashboard_run_job import OPEN_STATUSES, STATUS_SUCCEEDED, DashboardRunJob
+from app.models.dashboard_run_job import OPEN_STATUSES, STATUS_CANCELLED, STATUS_SUCCEEDED, DashboardRunJob
 
 logger = logging.getLogger(__name__)
 
@@ -66,6 +66,33 @@ def _refreshed(job: DashboardRunJob) -> bool:
     return job.status == STATUS_SUCCEEDED and (job.result_status or "success") == "success"
 
 
+def outcome(jobs: list) -> dict:
+    """How the Run ended, from each chart's latest job (a follow-up run of a
+    chart replaces its earlier one). A chart stopped (Stop, its tab closed,
+    a chart it depends on failed) did not fail: a Run nothing but stopped
+    is "skipped: stopped", as the history records a stopped refresh."""
+    from app.models.dashboard_refresh_run import STATUS_FAILED, STATUS_PARTIAL, STATUS_SKIPPED, STATUS_SUCCESS
+
+    latest: dict[str, DashboardRunJob] = {}
+    for job in jobs:
+        latest[str(job.step_id)] = job
+    charts = list(latest.values())
+    succeeded = sum(1 for j in charts if _refreshed(j))
+    stopped = sum(1 for j in charts if j.status == STATUS_CANCELLED)
+    failed = len(charts) - succeeded - stopped
+    if failed == 0 and stopped == 0:
+        status, skip_reason = STATUS_SUCCESS, None
+    elif succeeded == 0 and failed == 0:
+        status, skip_reason = STATUS_SKIPPED, "stopped"
+    elif succeeded == 0 and stopped == 0:
+        status, skip_reason = STATUS_FAILED, None
+    else:
+        status, skip_reason = STATUS_PARTIAL, None
+    error = next((j.error for j in charts if j.status != STATUS_CANCELLED and not _refreshed(j) and j.error), None)
+    return {"status": status, "skip_reason": skip_reason, "steps_total": len(charts),
+            "steps_succeeded": succeeded, "steps_failed": failed, "error": error}
+
+
 async def settle(db) -> dict:
     """Finish the owner's Runs whose charts all ended (the run-job sweep)."""
     from app.services import dashboard_refresh_history as history
@@ -85,17 +112,19 @@ async def settle(db) -> dict:
         # No job: a Run through the blocking /rerun, which finishes its own row.
         if not jobs or any(j.status in OPEN_STATUSES for j in jobs):
             continue
-        succeeded = sum(1 for j in jobs if _refreshed(j))
-        failed = len(jobs) - succeeded
-        status, _ = history.draft_outcome(len(jobs), succeeded, failed)
-        first_error = next((j.error for j in jobs if not _refreshed(j) and j.error), None)
+        ended = outcome(jobs)
         claimed = await db.execute(update(DashboardRefreshRun).where(
             DashboardRefreshRun.id == run_id, DashboardRefreshRun.status == STATUS_RUNNING)
-            .values(status="finishing").execution_options(synchronize_session=False))
+            .values(status=history.STATUS_FINISHING).execution_options(synchronize_session=False))
         await db.commit()
         if not claimed.rowcount:
             continue  # another worker finishes it
-        await history.finish(run_id, status=status, steps_total=len(jobs), steps_succeeded=succeeded,
-                             steps_failed=failed, error=first_error)
+        if not await history.finish(run_id, **ended):
+            # Not written: running again, so the next sweep finishes it.
+            await db.execute(update(DashboardRefreshRun).where(
+                DashboardRefreshRun.id == run_id, DashboardRefreshRun.status == history.STATUS_FINISHING)
+                .values(status=STATUS_RUNNING).execution_options(synchronize_session=False))
+            await db.commit()
+            continue
         finished += 1
     return {"owner_runs_finished": finished}

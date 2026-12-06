@@ -359,7 +359,7 @@ async def settle(db) -> dict:
         window_ended = any(j.cancel_reason == "window_ended" for j in latest.values())
         claimed = await db.execute(update(DashboardRefreshRun).where(
             DashboardRefreshRun.id == run_id, DashboardRefreshRun.status == STATUS_RUNNING)
-            .values(status="finishing").execution_options(synchronize_session=False))
+            .values(status=history.STATUS_FINISHING).execution_options(synchronize_session=False))
         await db.commit()
         if not claimed.rowcount:
             continue  # another worker finishes it

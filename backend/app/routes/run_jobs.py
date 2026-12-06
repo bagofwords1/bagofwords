@@ -308,9 +308,16 @@ async def queue_report_runs(report_id: str, payload: RunsRequest, db: AsyncSessi
         from app.services import dashboard_owner_run
 
         run_id = await dashboard_owner_run.start(db, report, payload.artifact_id, user)
-    out = await _queue(db, organization_id=str(report.organization_id), artifact_id=payload.artifact_id,
-                       scope=SCOPE_REPORT, scope_id=str(report.id), user_id=str(user.id), targets=targets,
-                       trigger=payload.trigger, tab_id=payload.tab_id, prerun_id=run_id)
+    try:
+        out = await _queue(db, organization_id=str(report.organization_id), artifact_id=payload.artifact_id,
+                           scope=SCOPE_REPORT, scope_id=str(report.id), user_id=str(user.id), targets=targets,
+                           trigger=payload.trigger, tab_id=payload.tab_id, prerun_id=run_id)
+    except BaseException:
+        if run_id:
+            from app.services import dashboard_owner_run
+
+            await dashboard_owner_run.queued(run_id, 0)  # nothing queued: no row
+        raise
     if run_id:
         from app.services import dashboard_owner_run
 
