@@ -1163,6 +1163,9 @@ class ConnectionIndexingService:
                     # for the inactivity timeout.
                     "activity_at": datetime.utcnow(),
                     "activity_mono": time.perf_counter(),
+                    # Rows of a file conversion durably saved so far (QVD
+                    # resumable parts); a retry continues from them.
+                    "saved": None,
                 }
                 state_lock = threading.Lock()
                 activity_events: list[tuple] = []
@@ -1205,6 +1208,13 @@ class ConnectionIndexingService:
                                 fresh.progress_done = snap["done"]
                                 fresh.progress_total = snap["total"]
                                 fresh.last_activity_at = snap["activity_at"]
+                                if snap["saved"] is not None:
+                                    saved_rows, saved_total = snap["saved"]
+                                    fresh.stats_json = {
+                                        **(fresh.stats_json or {}),
+                                        "conversion_rows_saved": saved_rows,
+                                        "conversion_rows_total": saved_total,
+                                    }
                                 history = list(fresh.events_json or [])
                                 for ts, phase, item, done, total, transition in events:
                                     message = f"Phase: {phase}" if transition else str(item or phase)
@@ -1289,6 +1299,16 @@ class ConnectionIndexingService:
                         task.close()
                         with state_lock:
                             flush_scheduled = False
+
+                def report_saved(saved_rows: int, total_rows: int) -> None:
+                    """Rows of the file conversion durably saved; written with
+                    the next progress flush (conversions report constantly)."""
+                    with state_lock:
+                        pending_state["saved"] = (saved_rows, total_rows)
+
+                # Optional extension of the progress callback contract, read by
+                # clients that save resumable work (`QVDClient.awarm_all`).
+                progress_cb.report_saved = report_saved
 
                 def _stage(phase: str) -> None:
                     """Record entry into a stage that reports no progress of its
@@ -1681,6 +1701,12 @@ class ConnectionIndexingService:
                     stats_json["unreadable_datasets"] = unreadable
                     stats_json["unreadable_dataset_count"] = len(unreadable)
                 stats_json.update(self._resume_stats(run_state))
+                # A cache conversion that stopped short (warm timeout or
+                # failure; the catalog is still indexed) keeps its saved rows:
+                # say how much the next reindex or warmup continues from.
+                saved_snap = _state_snapshot().get("saved")
+                if saved_snap and saved_snap[0] < saved_snap[1]:
+                    stats_json["conversion_rows_saved"], stats_json["conversion_rows_total"] = saved_snap
                 # Full-text index tier: what the index now holds (files by
                 # status, sections) and what this run wrote / reused / pruned.
                 fulltext_stats = getattr(svc, "last_fulltext_stats", None)
