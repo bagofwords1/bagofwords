@@ -1152,11 +1152,14 @@ class ReportPdfService:
         # Set only in <body>, every dashboard printed with the legacy kit —
         # accent KPI cards came out white with their values invisible. Same
         # order as thumbnail_service and the standalone HTML export.
+        # __BOW_INFO = false: the per-widget ⓘ only opens on a click, so paper
+        # never shows it, whatever the dashboard's show_widget_info (the HTML
+        # export and the render check do the same).
         return f"""<!DOCTYPE html>
 <html>
 <head>
   <meta charset="UTF-8">
-  <script>window.ARTIFACT_DATA = {data_json};</script>
+  <script>window.ARTIFACT_DATA = {data_json}; window.__BOW_INFO = false;</script>
   {page_scripts}
   <style>{_PRINT_CSS}</style>
 </head>
