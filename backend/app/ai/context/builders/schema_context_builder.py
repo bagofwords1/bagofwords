@@ -11,6 +11,7 @@ from app.schemas.data_source_schema import DataSourceSummarySchema
 from app.ai.prompt_formatters import Table as PromptTable, TableColumn as PromptTableColumn, ForeignKey as PromptForeignKey
 from app.models.table_stats import TableStats
 from app.utils.safe_regex import compile_bounded_all
+from app.core.sql_chunk import chunked
 from app.models.organization import Organization
 from app.models.report import Report
 from app.models.data_source import DataSource
@@ -241,6 +242,22 @@ def _cap_keeping_cached(tables, top_k: int):
 
 logger = logging.getLogger(__name__)
 
+
+class _CanonicalRef:
+    """A canonical row's identity and activation flag, without the row.
+
+    Enough to resolve an overlay row to its canonical row and apply the
+    activation gate; the rows that survive are loaded whole afterwards.
+    Every other attribute reads as absent (the builder reads canonical rows
+    through ``getattr`` with defaults), so a row deleted between the two
+    reads degrades to an unenriched table rather than an error."""
+
+    __slots__ = ("id", "name", "is_active")
+
+    def __init__(self, id: str, name: str, is_active: bool):
+        self.id, self.name, self.is_active = id, name, is_active
+
+
 def _since_stamp(connection) -> Optional[str]:
     """When an unreachable connection went down, as a stable UTC minute."""
     from app.ai.tools.implementations.agent_focus_common import format_since
@@ -410,8 +427,17 @@ class SchemaContextBuilder:
             unhealthy_conns: Dict[str, Dict[str, Any]] = {}
 
             if use_overlay:
+                # Only the three fields the build reads (identity, name, link),
+                # not whole ORM rows: this is one row per table the user can
+                # reach, and materializing tens of thousands of entities was
+                # most of the build's time on a large delegated catalog.
+                _overlay_cols = (
+                    UserDataSourceTable.id,
+                    UserDataSourceTable.table_name,
+                    UserDataSourceTable.data_source_table_id,
+                )
                 overlays_q = await self.db.execute(
-                    select(UserDataSourceTable).where(
+                    select(*_overlay_cols).where(
                         UserDataSourceTable.data_source_id == str(ds.id),
                         UserDataSourceTable.user_id == str(self.user.id),
                         UserDataSourceTable.is_accessible == True,
@@ -428,7 +454,7 @@ class SchemaContextBuilder:
                         ),
                     )
                 )
-                overlay_tables = overlays_q.scalars().all()
+                overlay_tables = overlays_q.all()
                 if not overlay_tables:
                     from app.services.connection_identity import supports_user_kerberos_sso
                     if any(supports_user_kerberos_sso(c) for c in (ds.connections or [])):
@@ -440,13 +466,12 @@ class SchemaContextBuilder:
                             db=self.db, data_source=ds, user=self.user,
                         )
                         overlay_tables = (await self.db.execute(
-                            select(UserDataSourceTable).where(
+                            select(*_overlay_cols).where(
                                 UserDataSourceTable.data_source_id == str(ds.id),
                                 UserDataSourceTable.user_id == str(self.user.id),
                                 UserDataSourceTable.is_accessible == True,
                             )
-                        )).scalars().all()
-                overlay_ids = [str(ot.id) for ot in overlay_tables]
+                        )).all()
                 # Every table this user can actually see. Relationships are read
                 # from the canonical row, which was indexed by a broader
                 # identity, so one can point at a table absent from this user's
@@ -455,20 +480,6 @@ class SchemaContextBuilder:
                 visible_table_names = {
                     (getattr(ot, 'table_name', '') or '') for ot in overlay_tables
                 }
-                # Only columns this user can still reach. A sync keeps the row
-                # of a column the user lost (is_accessible=False) rather than
-                # deleting it, so an unfiltered read put revoked columns back in
-                # the prompt. Same rule as read_user_data_source_schema.
-                cols_q = await self.db.execute(
-                    select(UserDataSourceColumn).where(
-                        UserDataSourceColumn.user_data_source_table_id.in_(overlay_ids),
-                        UserDataSourceColumn.is_accessible.is_(True),
-                    )
-                )
-                cols = cols_q.scalars().all()
-                cols_by_table: Dict[str, list[UserDataSourceColumn]] = {}
-                for c in cols:
-                    cols_by_table.setdefault(str(c.user_data_source_table_id), []).append(c)
 
                 # Canonical enrichment lookup for the overlay tables, WITHOUT the
                 # active filter. For a user_required source the canonical catalog
@@ -480,7 +491,7 @@ class SchemaContextBuilder:
                 # to enrich column/relationship descriptors, so load it directly
                 # by name regardless of is_active rather than dropping the table.
                 overlay_names = [n for n in visible_table_names if n]
-                canonical_all_by_name: Dict[str, DataSourceTable] = dict(canonical_by_name)
+                canonical_all_by_name: Dict[str, "DataSourceTable | _CanonicalRef"] = dict(canonical_by_name)
                 # Canonical rows by id as well: an overlay row is linked to its
                 # canonical row by `data_source_table_id` (matched on dataset /
                 # table identity at sync time), and the two can carry different
@@ -488,40 +499,26 @@ class SchemaContextBuilder:
                 # service-principal-indexed canonical name while the user's
                 # overlay shows the new one. The id link is the authority;
                 # the name is only a fallback for unlinked legacy overlays.
-                canonical_by_id: dict[str, DataSourceTable] = {
+                canonical_by_id: Dict[str, "DataSourceTable | _CanonicalRef"] = {
                     str(t.id): t for t in canonical_by_name.values() if getattr(t, 'id', None)
                 }
                 linked_ids = {
                     str(ot.data_source_table_id)
                     for ot in overlay_tables if getattr(ot, 'data_source_table_id', None)
                 }
-                missing_names = [n for n in overlay_names if n not in canonical_all_by_name]
                 missing_ids = [i for i in linked_ids if i not in canonical_by_id]
-                if missing_names or missing_ids:
-                    enrich_query = (
-                        select(DataSourceTable)
-                        .options(
-                            selectinload(DataSourceTable.connection_table)
-                            .selectinload(ConnectionTable.connection)
-                        )
-                        .where(
-                            DataSourceTable.datasource_id == str(ds.id),
-                            or_(
-                                DataSourceTable.name.in_(missing_names or [""]),
-                                DataSourceTable.id.in_(missing_ids or [""]),
-                            ),
-                        )
-                    )
-                    # Honor the connection_ids contract the main query applies:
-                    # enrich only from rows on a target connection or unlinked
-                    # rows (a delegated dataset's canonical row is typically
-                    # unlinked). Never pull a row owned by another named
-                    # connection — that would mis-attribute the overlay table.
+                def _scoped(q):
+                    """Honor the connection_ids contract the main query
+                    applies: enrich only from rows on a target connection or
+                    unlinked rows (a delegated dataset's canonical row is
+                    typically unlinked). Never pull a row owned by another
+                    named connection — that would mis-attribute the overlay
+                    table."""
+                    q = q.where(DataSourceTable.datasource_id == str(ds.id))
                     if connection_ids:
                         conn_id_set = set(str(x) for x in connection_ids)
-                        enrich_query = (
-                            enrich_query
-                            .outerjoin(
+                        q = (
+                            q.outerjoin(
                                 ConnectionTable,
                                 DataSourceTable.connection_table_id == ConnectionTable.id,
                             )
@@ -530,12 +527,52 @@ class SchemaContextBuilder:
                                 DataSourceTable.connection_table_id.is_(None),
                             ))
                         )
-                    enrich_q = await self.db.execute(enrich_query)
-                    # DataSourceTable.name is non-null; key directly (avoid an
-                    # empty-string bucket collapsing distinct rows).
-                    for t in enrich_q.scalars().all():
-                        canonical_all_by_name.setdefault(t.name, t)
-                        canonical_by_id.setdefault(str(t.id), t)
+                    return q
+
+                if overlay_names or missing_ids:
+                    # Resolve on (id, name, is_active) alone. Deciding which
+                    # canonical row an overlay maps to, and whether the agent
+                    # activated it, needs nothing more — and a user's catalog
+                    # is one row per table they can reach, most of which the
+                    # gate below drops. Loading every such row whole (JSON
+                    # columns plus its connection graph) only to read one flag
+                    # dominated the build on a large catalog. The rows that
+                    # render are loaded whole after the gate.
+                    #
+                    # Chunked: both lookups are one entry per table this user
+                    # can see. One IN per element blew past the driver's bind
+                    # ceiling (32767 on PostgreSQL) and failed the whole schema
+                    # build. Ids first: the id link is the authority, so its
+                    # rows take the name buckets first, deterministically,
+                    # rather than in whatever order one OR query returned them.
+                    def _absorb(rows):
+                        # DataSourceTable.name is non-null; key directly (avoid
+                        # an empty-string bucket collapsing distinct rows).
+                        for row in rows:
+                            ref = _CanonicalRef(str(row.id), row.name, bool(row.is_active))
+                            canonical_all_by_name.setdefault(ref.name, ref)
+                            canonical_by_id.setdefault(ref.id, ref)
+
+                    _ref_cols = (DataSourceTable.id, DataSourceTable.name, DataSourceTable.is_active)
+                    for chunk in chunked(missing_ids):
+                        _absorb((await self.db.execute(
+                            _scoped(select(*_ref_cols)).where(DataSourceTable.id.in_(chunk))
+                        )).all())
+                    # The name is only the fallback for an overlay whose id
+                    # link did not resolve (unlinked legacy rows, or a link to
+                    # a row outside this scope), so only those names are read.
+                    missing_names = sorted({
+                        (getattr(ot, 'table_name', '') or '')
+                        for ot in overlay_tables
+                        if not (
+                            getattr(ot, 'data_source_table_id', None)
+                            and str(ot.data_source_table_id) in canonical_by_id
+                        )
+                    } - {''} - set(canonical_all_by_name))
+                    for chunk in chunked(missing_names):
+                        _absorb((await self.db.execute(
+                            _scoped(select(*_ref_cols)).where(DataSourceTable.name.in_(chunk))
+                        )).all())
 
                 def _canonical_for(ot, _by_id=canonical_by_id, _by_name=canonical_all_by_name):
                     """The overlay row's canonical row: by id link first, by
@@ -570,6 +607,50 @@ class SchemaContextBuilder:
                         _c = _canonical_for(ot)
                         if _c is not None and getattr(_c, 'name', None):
                             visible_table_names.add(_c.name)
+
+                # Load whole only the canonical rows the surviving overlay rows
+                # resolved to (descriptors, keys, connection), and swap them in
+                # for their references. Same scope as the lookup above.
+                _wanted = sorted({
+                    c.id for c in (_canonical_for(ot) for ot in overlay_tables)
+                    if isinstance(c, _CanonicalRef)
+                })
+                _full: dict[str, DataSourceTable] = {}
+                for chunk in chunked(_wanted):
+                    for t in (await self.db.execute(
+                        _scoped(select(DataSourceTable).options(
+                            selectinload(DataSourceTable.connection_table)
+                            .selectinload(ConnectionTable.connection)
+                        )).where(DataSourceTable.id.in_(chunk))
+                    )).scalars().all():
+                        _full[str(t.id)] = t
+                if _full:
+                    for _map in (canonical_by_id, canonical_all_by_name):
+                        for k, v in list(_map.items()):
+                            if isinstance(v, _CanonicalRef) and v.id in _full:
+                                _map[k] = _full[v.id]
+
+                # Only columns this user can still reach. A sync keeps the row
+                # of a column the user lost (is_accessible=False) rather than
+                # deleting it, so an unfiltered read put revoked columns back in
+                # the prompt. Same rule as read_user_data_source_schema.
+                #
+                # Read AFTER the activation gate, so only the tables that will
+                # render are loaded, and chunked: `overlay_tables` is one row
+                # per table this user can see, and a single IN spent one bind
+                # parameter per table, failing the build outright past the
+                # driver's ceiling (32767 on PostgreSQL) on a large delegated
+                # catalog.
+                cols_by_table: Dict[str, list[UserDataSourceColumn]] = {}
+                for chunk in chunked([str(ot.id) for ot in overlay_tables]):
+                    cols_q = await self.db.execute(
+                        select(UserDataSourceColumn).where(
+                            UserDataSourceColumn.user_data_source_table_id.in_(chunk),
+                            UserDataSourceColumn.is_accessible.is_(True),
+                        )
+                    )
+                    for c in cols_q.scalars().all():
+                        cols_by_table.setdefault(str(c.user_data_source_table_id), []).append(c)
 
                 for ot in overlay_tables:
                     name = getattr(ot, 'table_name', '') or ''
@@ -773,20 +854,25 @@ class SchemaContextBuilder:
             table_ids_for_ref = [item["table_id"] for item in normalized if item.get("table_id")]
             if table_ids_for_ref:
                 try:
-                    ref_count_result = await self.db.execute(
-                        select(
-                            InstructionReference.object_id,
-                            func.count(InstructionReference.id)
-                        ).where(
-                            and_(
-                                InstructionReference.object_type == 'datasource_table',
-                                InstructionReference.object_id.in_(table_ids_for_ref),
-                                InstructionReference.deleted_at.is_(None),
-                            )
-                        ).group_by(InstructionReference.object_id)
-                    )
-                    for object_id, count in ref_count_result.all():
-                        instruction_ref_counts[str(object_id)] = count
+                    # Chunked: one id per rendered table, so a single IN failed
+                    # past the driver's bind ceiling on a large catalog — and
+                    # the failure was swallowed below, silently dropping the
+                    # counts the planner ranks tables by.
+                    for chunk in chunked(table_ids_for_ref):
+                        ref_count_result = await self.db.execute(
+                            select(
+                                InstructionReference.object_id,
+                                func.count(InstructionReference.id)
+                            ).where(
+                                and_(
+                                    InstructionReference.object_type == 'datasource_table',
+                                    InstructionReference.object_id.in_(chunk),
+                                    InstructionReference.deleted_at.is_(None),
+                                )
+                            ).group_by(InstructionReference.object_id)
+                        )
+                        for object_id, count in ref_count_result.all():
+                            instruction_ref_counts[str(object_id)] = count
                 except Exception:
                     pass  # Non-critical - continue without counts
 
@@ -1146,10 +1232,10 @@ class SchemaContextBuilder:
         Bounded on purpose: usage is loaded only for the wide tables that the
         planner render will show in full (the top-k by table score, plus cached
         relations), or for every matched table on a filtered build
-        (describe_tables / create_data name patterns). One query for the column
-        stats and one for instruction column references, whatever the table
-        count — so the cost does not grow with ``column_stats`` rows elsewhere
-        in the org or with the size of the catalog. Tables outside that set
+        (describe_tables / create_data name patterns). A few bounded queries for
+        the column stats and the instruction column references (chunked under
+        the driver's bind-parameter ceiling) — so the cost does not grow with
+        ``column_stats`` rows elsewhere in the org or with the size of the catalog. Tables outside that set
         rank structurally, lazily, if a render ever reaches them.
         """
         from app.ai.context.column_ranking import rank_table_columns
@@ -1177,17 +1263,20 @@ class SchemaContextBuilder:
             # Bounded per table: only the top rows by usage can rank into the
             # budget (4x headroom covers recency reordering).
             stats = await ColumnUsageService().load_stats(self.db, ids, per_table_limit=max(4 * budget, 200))
-            rows = await self.db.execute(
-                select(InstructionReference.object_id, InstructionReference.column_name).where(
-                    InstructionReference.object_type == 'datasource_table',
-                    InstructionReference.object_id.in_(ids),
-                    InstructionReference.column_name.isnot(None),
-                    InstructionReference.deleted_at.is_(None),
+            # Chunked: a filtered build (name patterns) can match a
+            # catalog's worth of wide tables, one bind parameter each.
+            for chunk in chunked(ids):
+                rows = await self.db.execute(
+                    select(InstructionReference.object_id, InstructionReference.column_name).where(
+                        InstructionReference.object_type == 'datasource_table',
+                        InstructionReference.object_id.in_(chunk),
+                        InstructionReference.column_name.isnot(None),
+                        InstructionReference.deleted_at.is_(None),
+                    )
                 )
-            )
-            for oid, col in rows.all():
-                if col:
-                    instr_cols.setdefault(str(oid), set()).add(str(col).lower())
+                for oid, col in rows.all():
+                    if col:
+                        instr_cols.setdefault(str(oid), set()).add(str(col).lower())
         except Exception as exc:
             logger.warning("column stats load failed; ranking structurally: %s", exc)
         from datetime import datetime, timezone
