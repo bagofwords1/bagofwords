@@ -4,8 +4,8 @@ A user on an agent with **Require user authentication** (`user_required`)
 whose own catalog holds more tables than one SQL statement can bind lost the
 agent's schema. `SchemaContextBuilder` sent every visible overlay table id in
 one `IN (...)`; asyncpg caps a statement at **32767** parameters, so the build
-raised before the query was sent. Customer logs showed 41,808 and 46,612
-arguments.
+raised before the query was sent. Production logs showed statements with
+more than 40,000 arguments.
 
 What the user saw was quiet. `ContextHub` catches a failed builder and goes on
 **without the schema section**, so the planner got no tables, and `create_data`
