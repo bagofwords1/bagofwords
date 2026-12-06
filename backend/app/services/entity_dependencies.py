@@ -195,7 +195,7 @@ async def dashboards_reading_any(db, organization_id: str, entity_ids: list[str]
 
 # What happened to the saved query, as the notification and the Fix request say.
 CHANGED = "entity_changed"          # its code changed and its result's shape did too
-FAILS = "entity_fails"              # its code changed and it no longer runs
+FAILS = "entity_fails"              # its code changed and it no longer runs (reason: live | stale)
 UNAVAILABLE = "entity_unavailable"  # out of "published" (unpublished, sent for approval)
 DELETED = "entity_deleted"          # deleted (its definition is kept on the notice)
 
@@ -272,7 +272,11 @@ async def _tell_owners(db, organization_id, entity, dashboards, *, kind, reason,
     if isinstance(data, dict):
         columns = [c.get("field") for c in data.get("columns") or [] if isinstance(c, dict) and c.get("field")]
     deleted = kind == DELETED
-    status = "changed" if kind == CHANGED else "will_fail"
+    # A saved query that no longer runs breaks the dashboard only when it is
+    # live (run on every read); otherwise the dashboard keeps its last stored
+    # result and only stops updating ("stale").
+    status = "changed" if kind == CHANGED or (kind == FAILS and reason == "stale") else "will_fail"
+    variant = "entity_stale" if kind == FAILS and reason == "stale" else kind
     artifacts = {str(a.id): a for a in (await db.execute(
         select(Artifact).where(Artifact.id.in_([d["id"] for d in dashboards])))).scalars().all()}
     told = 0
@@ -329,8 +333,51 @@ async def _tell_owners(db, organization_id, entity, dashboards, *, kind, reason,
                 severity="warning", link=dash["link"], actor_user_id=actor_id,
                 subject={"kind": "dashboard_entity", "dashboards": entries, "dashboards_hidden": 0,
                          "i18n": {"dashboard": name, "entity": entity.title or "",
-                                  "title_variant": kind, "variant": kind}},
+                                  "title_variant": variant, "variant": variant}},
                 group_key=group_key, dedup=dedup,
             )
             told += 1
     return told
+
+
+def _names_column(code: str, column: str) -> bool:
+    """Whether ``code`` names ``column``: as a quoted name (df["x"], "x" in a
+    list, a SQL string) or as an attribute or bare word (df.x, SELECT x).
+    Case-insensitive, whole words only, so `n` does not match inside `return`."""
+    import re
+
+    return bool(re.search(r"(?<![A-Za-z0-9_])" + re.escape(column) + r"(?![A-Za-z0-9_])", code or "",
+                          flags=re.IGNORECASE))
+
+
+def _issue_columns(issues: list | None) -> set[str]:
+    return {str(i["column"]) for i in issues or [] if isinstance(i, dict) and i.get("column")}
+
+
+async def dashboards_using_columns(db, dashboards: list[dict], issues: list | None) -> list[dict]:
+    """Of the dashboards that read a saved query whose result changed shape,
+    those a reader would see it in, without running anything: a query of the
+    dashboard uses a column the change touched when that column is in the
+    query's last stored result (the reader sees it), or its code names it (it
+    filters, sorts or computes by it). A dashboard that uses none of the
+    touched columns is left out, with the queries that do not; a change that
+    names no column (it should not happen) leaves every dashboard in."""
+    from app.services.dashboard_type_check import _columns
+
+    columns = _issue_columns(issues)
+    if not columns or not dashboards:
+        return dashboards
+    step_ids = list({q["step_id"] for d in dashboards for q in d["queries"]})
+    steps = {str(sid): (code or "", data) for sid, code, data in (await db.execute(
+        select(Step.id, Step.code, Step.data).where(Step.id.in_(step_ids)))).all()}
+    kept = []
+    for dash in dashboards:
+        queries = []
+        for q in dash["queries"]:
+            code, data = steps.get(q["step_id"], ("", None))
+            shown = {c.lower() for c in _columns(data if isinstance(data, dict) else {})}
+            if any(c.lower() in shown or _names_column(code, c) for c in columns):
+                queries.append(q)
+        if queries:
+            kept.append({**dash, "queries": queries})
+    return kept

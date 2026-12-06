@@ -933,7 +933,9 @@
         "title_entity_unavailable": "« {dashboard} » lit une requête enregistrée qui n'est plus publiée",
         "body_entity_unavailable": "La requête enregistrée « {entity} » n'est plus publiée. La prochaine actualisation du dashboard échouera.",
         "title_entity_deleted": "« {dashboard} » lit une requête enregistrée qui a été supprimée",
-        "body_entity_deleted": "La requête enregistrée « {entity} » a été supprimée. La prochaine actualisation du dashboard échouera."
+        "body_entity_deleted": "La requête enregistrée « {entity} » a été supprimée. La prochaine actualisation du dashboard échouera.",
+        "title_entity_stale": "« {dashboard} » ne se mettra plus à jour",
+        "body_entity_stale": "La requête enregistrée « {entity} » a été modifiée et ne s'exécute plus. Le dashboard affiche son dernier résultat jusqu'à sa correction."
       }
     },
     "checkin": {
@@ -1040,7 +1042,8 @@
         "unpublished": "{query} : la requête enregistrée {entity} a été dépubliée",
         "suggested": "{query} : la requête enregistrée {entity} a été envoyée pour approbation et n'est pas publiée avant d'être approuvée",
         "deleted": "{query} : la requête enregistrée {entity} a été supprimée",
-        "via": "Lue via la requête enregistrée {via}"
+        "via": "Lue via la requête enregistrée {via}",
+        "stale": "{query} : la requête enregistrée {entity} ne s'exécute plus ; le dashboard garde son dernier résultat"
       },
       "entityPrompt": {
         "intro": "Dans le dashboard « {dashboard} », les requêtes {queries} lisent la requête enregistrée « {entity} ».",
@@ -1049,7 +1052,8 @@
           "fails": "Son code a été modifié ({when}) et elle ne s'exécute plus.",
           "unpublished": "Elle a été dépubliée ({when}) : le dashboard ne peut plus la lire.",
           "suggested": "Elle a été envoyée pour approbation ({when}) et n'est pas publiée avant d'être approuvée.",
-          "deleted": "Elle a été supprimée ({when})."
+          "deleted": "Elle a été supprimée ({when}).",
+          "stale": "Son code a été modifié ({when}) et elle ne s'exécute plus. Le dashboard affiche son dernier résultat, mais ne se mettra pas à jour avant sa correction."
         },
         "via": "Le dashboard la lit via la requête enregistrée « {via} ».",
         "failure": "Son erreur : {reason}",
@@ -1058,8 +1062,10 @@
         "stepAdapt": "#. Adapte les requêtes au nouveau résultat de la requête enregistrée.",
         "stepWait": "#. Si elle est sur le point d'être approuvée, attendre peut suffire : vérifie d'abord avec son propriétaire.",
         "stepEquivalent": "#. Cherche dans le catalogue une requête enregistrée équivalente. Montre-moi en quoi elle diffère et ne l'utilise pas avant mon accord.",
-        "stepInline": "#. S'il n'y en a pas, intègre son SQL directement dans l'étape."
-      }
+        "stepInline": "#. S'il n'y en a pas, intègre son SQL directement dans l'étape.",
+        "stepFixQuery": "#. La requête enregistrée elle-même est cassée : la meilleure correction est en elle. Dis-moi si tu peux la corriger, ou demande à son propriétaire. Sinon :"
+      },
+      "notUpdating": "Ne se met plus à jour"
     },
     "filterBroadcasts": "Diffusions"
   },

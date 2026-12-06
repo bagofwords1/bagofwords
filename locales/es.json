@@ -1003,7 +1003,9 @@
         "title_entity_unavailable": "\"{dashboard}\" lee una consulta guardada que ya no está publicada",
         "body_entity_unavailable": "La consulta guardada \"{entity}\" ya no está publicada. La próxima actualización del dashboard fallará.",
         "title_entity_deleted": "\"{dashboard}\" lee una consulta guardada que se eliminó",
-        "body_entity_deleted": "La consulta guardada \"{entity}\" se eliminó. La próxima actualización del dashboard fallará."
+        "body_entity_deleted": "La consulta guardada \"{entity}\" se eliminó. La próxima actualización del dashboard fallará.",
+        "title_entity_stale": "\"{dashboard}\" dejará de actualizarse",
+        "body_entity_stale": "La consulta guardada \"{entity}\" se editó y ya no se ejecuta. El dashboard sigue mostrando su último resultado hasta que se corrija."
       }
     },
     "checkin": {
@@ -1110,7 +1112,8 @@
         "unpublished": "{query}: la consulta guardada {entity} se despublicó",
         "suggested": "{query}: la consulta guardada {entity} se envió para aprobación y no está publicada hasta que se apruebe",
         "deleted": "{query}: la consulta guardada {entity} se eliminó",
-        "via": "Se lee a través de la consulta guardada {via}"
+        "via": "Se lee a través de la consulta guardada {via}",
+        "stale": "{query}: la consulta guardada {entity} ya no se ejecuta; el dashboard conserva su último resultado"
       },
       "entityPrompt": {
         "intro": "En el dashboard \"{dashboard}\", las consultas {queries} leen la consulta guardada \"{entity}\".",
@@ -1119,7 +1122,8 @@
           "fails": "Su código se editó ({when}) y ya no se ejecuta.",
           "unpublished": "Se despublicó ({when}), así que el dashboard ya no puede leerla.",
           "suggested": "Se envió para aprobación ({when}) y no está publicada hasta que se apruebe.",
-          "deleted": "Se eliminó ({when})."
+          "deleted": "Se eliminó ({when}).",
+          "stale": "Su código se editó ({when}) y ya no se ejecuta. El dashboard sigue mostrando su último resultado, pero no se actualizará hasta que se corrija."
         },
         "via": "El dashboard la lee a través de la consulta guardada \"{via}\".",
         "failure": "Su error: {reason}",
@@ -1128,8 +1132,10 @@
         "stepAdapt": "#. Adapta las consultas al nuevo resultado de la consulta guardada.",
         "stepWait": "#. Si está a punto de aprobarse, quizá baste con esperar: consúltalo antes con su propietario.",
         "stepEquivalent": "#. Busca en el catálogo una consulta guardada equivalente. Muéstrame en qué se diferencia y no la uses hasta que lo apruebe.",
-        "stepInline": "#. Si no hay ninguna, construye su SQL directamente en el paso."
-      }
+        "stepInline": "#. Si no hay ninguna, construye su SQL directamente en el paso.",
+        "stepFixQuery": "#. La propia consulta guardada está rota: la mejor solución está en ella. Dime si puedes corregirla o pídeselo a su propietario. Si no:"
+      },
+      "notUpdating": "No se actualiza"
     },
     "filterBroadcasts": "Comunicados"
   },

@@ -30,7 +30,7 @@
           v-if="d.status === 'changed'"
           class="text-2xs font-semibold px-1.5 py-px rounded-full bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300"
         >
-          {{ $t('notifications.dashboards.resultChanged') }}
+          {{ $t(isStale(d) ? 'notifications.dashboards.notUpdating' : 'notifications.dashboards.resultChanged') }}
         </span>
         <span v-else class="text-2xs font-semibold px-1.5 py-px rounded-full bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300">
           {{ $t('notifications.dashboards.willFail') }}
@@ -137,8 +137,16 @@ function removals(d: Dashboard): Removal[] {
 // change: its own lines and its own Fix request.
 const isEntity = (d: Dashboard) => d.problems.some(p => p.kind.startsWith('entity_'))
 
+// Every problem is a saved query that no longer runs while the dashboard
+// keeps its last result: not a changed result, a dashboard that stops updating.
+const isStale = (d: Dashboard) => d.problems.length > 0
+  && d.problems.every(p => p.kind === 'entity_fails' && p.reason === 'stale')
+
 function entityWhat(p: Problem): string {
   if (p.kind === 'entity_unavailable') return p.reason === 'suggested' ? 'suggested' : 'unpublished'
+  // A saved query that no longer runs breaks the dashboard only when it is
+  // live; otherwise the dashboard keeps its last result ("stale").
+  if (p.kind === 'entity_fails' && p.reason === 'stale') return 'stale'
   return p.kind.replace('entity_', '')
 }
 
@@ -235,9 +243,12 @@ function entityFixPrompt(d: Dashboard): string {
     lines.push('')
   }
   lines.push(t('notifications.dashboards.prompt.please'))
-  if (kinds.has('changed') || kinds.has('fails')) lines.push(t(P + 'stepAdapt'))
+  if (kinds.has('changed')) lines.push(t(P + 'stepAdapt'))
   if (kinds.has('suggested')) lines.push(t(P + 'stepWait'))
-  if (kinds.has('unpublished') || kinds.has('suggested') || kinds.has('deleted')) {
+  // Broken saved query: the fix belongs in it; replacing it is the fallback.
+  if (kinds.has('fails') || kinds.has('stale')) lines.push(t(P + 'stepFixQuery'))
+  if (kinds.has('unpublished') || kinds.has('suggested') || kinds.has('deleted') || kinds.has('fails')
+      || kinds.has('stale')) {
     lines.push(t(P + 'stepEquivalent'), t(P + 'stepInline'))
   }
   lines.push(t('notifications.dashboards.prompt.stepColumns'), t('notifications.dashboards.prompt.stepAsk'),

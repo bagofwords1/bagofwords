@@ -933,7 +933,9 @@
         "title_entity_unavailable": "„{dashboard}\" liest eine gespeicherte Abfrage, die nicht mehr veröffentlicht ist",
         "body_entity_unavailable": "Die gespeicherte Abfrage „{entity}\" ist nicht mehr veröffentlicht. Die nächste Aktualisierung des Dashboards schlägt fehl.",
         "title_entity_deleted": "„{dashboard}\" liest eine gespeicherte Abfrage, die gelöscht wurde",
-        "body_entity_deleted": "Die gespeicherte Abfrage „{entity}\" wurde gelöscht. Die nächste Aktualisierung des Dashboards schlägt fehl."
+        "body_entity_deleted": "Die gespeicherte Abfrage „{entity}\" wurde gelöscht. Die nächste Aktualisierung des Dashboards schlägt fehl.",
+        "title_entity_stale": "„{dashboard}\" wird nicht mehr aktualisiert",
+        "body_entity_stale": "Die gespeicherte Abfrage „{entity}\" wurde bearbeitet und läuft nicht mehr. Das Dashboard zeigt bis zur Korrektur ihr letztes Ergebnis."
       }
     },
     "checkin": {
@@ -1040,7 +1042,8 @@
         "unpublished": "{query}: die Veröffentlichung der gespeicherten Abfrage {entity} wurde aufgehoben",
         "suggested": "{query}: die gespeicherte Abfrage {entity} wurde zur Freigabe gesendet und ist bis zur Freigabe nicht veröffentlicht",
         "deleted": "{query}: die gespeicherte Abfrage {entity} wurde gelöscht",
-        "via": "Gelesen über die gespeicherte Abfrage {via}"
+        "via": "Gelesen über die gespeicherte Abfrage {via}",
+        "stale": "{query}: die gespeicherte Abfrage {entity} läuft nicht mehr; das Dashboard behält ihr letztes Ergebnis"
       },
       "entityPrompt": {
         "intro": "Im Dashboard „{dashboard}\" lesen die Abfragen {queries} die gespeicherte Abfrage „{entity}\".",
@@ -1049,7 +1052,8 @@
           "fails": "Ihr Code wurde bearbeitet ({when}) und sie läuft nicht mehr.",
           "unpublished": "Ihre Veröffentlichung wurde aufgehoben ({when}), daher kann das Dashboard sie nicht mehr lesen.",
           "suggested": "Sie wurde zur Freigabe gesendet ({when}) und ist bis zur Freigabe nicht veröffentlicht.",
-          "deleted": "Sie wurde gelöscht ({when})."
+          "deleted": "Sie wurde gelöscht ({when}).",
+          "stale": "Ihr Code wurde bearbeitet ({when}) und sie läuft nicht mehr. Das Dashboard zeigt weiter ihr letztes Ergebnis, wird aber bis zur Korrektur nicht aktualisiert."
         },
         "via": "Das Dashboard liest sie über die gespeicherte Abfrage „{via}\".",
         "failure": "Ihr Fehler: {reason}",
@@ -1058,8 +1062,10 @@
         "stepAdapt": "#. Passe die Abfragen an das neue Ergebnis der gespeicherten Abfrage an.",
         "stepWait": "#. Wenn sie bald freigegeben wird, reicht vielleicht Warten: kläre das zuerst mit ihrem Besitzer.",
         "stepEquivalent": "#. Suche im Katalog eine gleichwertige gespeicherte Abfrage. Zeige mir die Unterschiede und verwende sie erst nach meiner Freigabe.",
-        "stepInline": "#. Gibt es keine, baue ihr SQL direkt in den Schritt ein."
-      }
+        "stepInline": "#. Gibt es keine, baue ihr SQL direkt in den Schritt ein.",
+        "stepFixQuery": "#. Die gespeicherte Abfrage selbst ist kaputt: die beste Lösung liegt in ihr. Sag mir, ob du sie korrigieren kannst, oder frag ihren Besitzer. Sonst:"
+      },
+      "notUpdating": "Wird nicht aktualisiert"
     },
     "filterBroadcasts": "Rundsendungen"
   },

@@ -933,7 +933,9 @@
         "title_entity_unavailable": "\"{dashboard}\" lê uma consulta salva que não está mais publicada",
         "body_entity_unavailable": "A consulta salva \"{entity}\" não está mais publicada. A próxima atualização do dashboard vai falhar.",
         "title_entity_deleted": "\"{dashboard}\" lê uma consulta salva que foi excluída",
-        "body_entity_deleted": "A consulta salva \"{entity}\" foi excluída. A próxima atualização do dashboard vai falhar."
+        "body_entity_deleted": "A consulta salva \"{entity}\" foi excluída. A próxima atualização do dashboard vai falhar.",
+        "title_entity_stale": "\"{dashboard}\" vai parar de atualizar",
+        "body_entity_stale": "A consulta salva \"{entity}\" foi editada e não é mais executada. O dashboard continua mostrando o último resultado dela até ser corrigida."
       }
     },
     "checkin": {
@@ -1040,7 +1042,8 @@
         "unpublished": "{query}: a consulta salva {entity} foi despublicada",
         "suggested": "{query}: a consulta salva {entity} foi enviada para aprovação e não está publicada até ser aprovada",
         "deleted": "{query}: a consulta salva {entity} foi excluída",
-        "via": "Lida por meio da consulta salva {via}"
+        "via": "Lida por meio da consulta salva {via}",
+        "stale": "{query}: a consulta salva {entity} não é mais executada; o dashboard mantém o último resultado"
       },
       "entityPrompt": {
         "intro": "No dashboard \"{dashboard}\", as consultas {queries} leem a consulta salva \"{entity}\".",
@@ -1049,7 +1052,8 @@
           "fails": "O código dela foi editado ({when}) e ela não é mais executada.",
           "unpublished": "Ela foi despublicada ({when}), então o dashboard não consegue mais lê-la.",
           "suggested": "Ela foi enviada para aprovação ({when}) e não está publicada até ser aprovada.",
-          "deleted": "Ela foi excluída ({when})."
+          "deleted": "Ela foi excluída ({when}).",
+          "stale": "O código dela foi editado ({when}) e ela não é mais executada. O dashboard continua mostrando o último resultado dela, mas não vai atualizar até ser corrigida."
         },
         "via": "O dashboard a lê por meio da consulta salva \"{via}\".",
         "failure": "O erro dela: {reason}",
@@ -1058,8 +1062,10 @@
         "stepAdapt": "#. Adapte as consultas ao novo resultado da consulta salva.",
         "stepWait": "#. Se ela estiver prestes a ser aprovada, talvez baste esperar: confirme antes com o proprietário.",
         "stepEquivalent": "#. Procure no catálogo uma consulta salva equivalente. Mostre-me como ela difere e não a use antes da minha aprovação.",
-        "stepInline": "#. Se não houver, monte o SQL dela diretamente no passo."
-      }
+        "stepInline": "#. Se não houver, monte o SQL dela diretamente no passo.",
+        "stepFixQuery": "#. A própria consulta salva está quebrada: a melhor correção está nela. Diga se você consegue corrigi-la ou peça ao proprietário. Caso contrário:"
+      },
+      "notUpdating": "Não atualiza"
     },
     "filterBroadcasts": "Comunicados"
   },

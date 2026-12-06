@@ -933,7 +933,9 @@
         "title_entity_unavailable": "\"{dashboard}\" läser en sparad fråga som inte längre är publicerad",
         "body_entity_unavailable": "Den sparade frågan \"{entity}\" är inte längre publicerad. Dashboardens nästa uppdatering misslyckas.",
         "title_entity_deleted": "\"{dashboard}\" läser en sparad fråga som har tagits bort",
-        "body_entity_deleted": "Den sparade frågan \"{entity}\" har tagits bort. Dashboardens nästa uppdatering misslyckas."
+        "body_entity_deleted": "Den sparade frågan \"{entity}\" har tagits bort. Dashboardens nästa uppdatering misslyckas.",
+        "title_entity_stale": "\"{dashboard}\" slutar uppdateras",
+        "body_entity_stale": "Den sparade frågan \"{entity}\" har redigerats och körs inte längre. Dashboarden visar dess senaste resultat tills den rättas."
       }
     },
     "checkin": {
@@ -1040,7 +1042,8 @@
         "unpublished": "{query}: den sparade frågan {entity} har avpublicerats",
         "suggested": "{query}: den sparade frågan {entity} har skickats för godkännande och är inte publicerad förrän den godkänns",
         "deleted": "{query}: den sparade frågan {entity} har tagits bort",
-        "via": "Läses via den sparade frågan {via}"
+        "via": "Läses via den sparade frågan {via}",
+        "stale": "{query}: den sparade frågan {entity} körs inte längre; dashboarden behåller dess senaste resultat"
       },
       "entityPrompt": {
         "intro": "I dashboarden \"{dashboard}\" läser frågorna {queries} den sparade frågan \"{entity}\".",
@@ -1049,7 +1052,8 @@
           "fails": "Dess kod redigerades ({when}) och den körs inte längre.",
           "unpublished": "Den avpublicerades ({when}), så dashboarden kan inte längre läsa den.",
           "suggested": "Den skickades för godkännande ({when}) och är inte publicerad förrän den godkänns.",
-          "deleted": "Den togs bort ({when})."
+          "deleted": "Den togs bort ({when}).",
+          "stale": "Dess kod redigerades ({when}) och den körs inte längre. Dashboarden visar fortfarande dess senaste resultat men uppdateras inte förrän den rättas."
         },
         "via": "Dashboarden läser den via den sparade frågan \"{via}\".",
         "failure": "Dess fel: {reason}",
@@ -1058,8 +1062,10 @@
         "stepAdapt": "#. Anpassa frågorna till den sparade frågans nya resultat.",
         "stepWait": "#. Om den snart godkänns kan det räcka att vänta: kontrollera först med dess ägare.",
         "stepEquivalent": "#. Leta i katalogen efter en likvärdig sparad fråga. Visa hur den skiljer sig och använd den inte innan jag godkänner.",
-        "stepInline": "#. Finns ingen, bygg in dess SQL direkt i steget."
-      }
+        "stepInline": "#. Finns ingen, bygg in dess SQL direkt i steget.",
+        "stepFixQuery": "#. Det är den sparade frågan själv som är trasig: den bästa lösningen finns där. Säg om du kan rätta den, eller be dess ägare. Annars:"
+      },
+      "notUpdating": "Uppdateras inte"
     },
     "filterBroadcasts": "Utskick"
   },

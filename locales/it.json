@@ -933,7 +933,9 @@
         "title_entity_unavailable": "\"{dashboard}\" legge una query salvata non più pubblicata",
         "body_entity_unavailable": "La query salvata \"{entity}\" non è più pubblicata. Il prossimo aggiornamento della dashboard fallirà.",
         "title_entity_deleted": "\"{dashboard}\" legge una query salvata che è stata eliminata",
-        "body_entity_deleted": "La query salvata \"{entity}\" è stata eliminata. Il prossimo aggiornamento della dashboard fallirà."
+        "body_entity_deleted": "La query salvata \"{entity}\" è stata eliminata. Il prossimo aggiornamento della dashboard fallirà.",
+        "title_entity_stale": "\"{dashboard}\" smetterà di aggiornarsi",
+        "body_entity_stale": "La query salvata \"{entity}\" è stata modificata e non viene più eseguita. La dashboard mostra il suo ultimo risultato finché non viene corretta."
       }
     },
     "checkin": {
@@ -1040,7 +1042,8 @@
         "unpublished": "{query}: la pubblicazione della query salvata {entity} è stata annullata",
         "suggested": "{query}: la query salvata {entity} è stata inviata per l'approvazione e non è pubblicata finché non viene approvata",
         "deleted": "{query}: la query salvata {entity} è stata eliminata",
-        "via": "Letta tramite la query salvata {via}"
+        "via": "Letta tramite la query salvata {via}",
+        "stale": "{query}: la query salvata {entity} non viene più eseguita; la dashboard mantiene il suo ultimo risultato"
       },
       "entityPrompt": {
         "intro": "Nella dashboard \"{dashboard}\" le query {queries} leggono la query salvata \"{entity}\".",
@@ -1049,7 +1052,8 @@
           "fails": "Il suo codice è stato modificato ({when}) e non viene più eseguita.",
           "unpublished": "La sua pubblicazione è stata annullata ({when}), quindi la dashboard non può più leggerla.",
           "suggested": "È stata inviata per l'approvazione ({when}) e non è pubblicata finché non viene approvata.",
-          "deleted": "È stata eliminata ({when})."
+          "deleted": "È stata eliminata ({when}).",
+          "stale": "Il suo codice è stato modificato ({when}) e non viene più eseguita. La dashboard continua a mostrare il suo ultimo risultato, ma non si aggiornerà finché non viene corretta."
         },
         "via": "La dashboard la legge tramite la query salvata \"{via}\".",
         "failure": "Il suo errore: {reason}",
@@ -1058,8 +1062,10 @@
         "stepAdapt": "#. Adatta le query al nuovo risultato della query salvata.",
         "stepWait": "#. Se sta per essere approvata, potrebbe bastare aspettare: verifica prima con il suo proprietario.",
         "stepEquivalent": "#. Cerca nel catalogo una query salvata equivalente. Mostrami in cosa differisce e non usarla prima che io la approvi.",
-        "stepInline": "#. Se non c'è, costruisci il suo SQL direttamente nello step."
-      }
+        "stepInline": "#. Se non c'è, costruisci il suo SQL direttamente nello step.",
+        "stepFixQuery": "#. È la query salvata stessa a essere rotta: la correzione migliore è lì. Dimmi se puoi correggerla, o chiedi al suo proprietario. Altrimenti:"
+      },
+      "notUpdating": "Non si aggiorna"
     },
     "filterBroadcasts": "Comunicazioni"
   },

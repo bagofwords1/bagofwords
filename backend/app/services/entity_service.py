@@ -1359,7 +1359,18 @@ class EntityService:
                 if not issues:
                     return
             dashboards = await dashboards_reading(db, str(organization.id), str(entity.id))
-            await tell_owners(db, str(organization.id), entity, dashboards,
+            if failure is None:
+                # Only the dashboards a reader would see the change in: a
+                # query shows a touched column, or its code uses it.
+                from app.services.entity_dependencies import dashboards_using_columns
+                dashboards = await dashboards_using_columns(db, dashboards, issues)
+                if not dashboards:
+                    return
+            # A failed run keeps the stored result: only a live saved query
+            # (run on every read) breaks the dashboards; others go stale.
+            from app.services.entity_live import is_live
+            reason = ("live" if is_live(entity) else "stale") if failure is not None else None
+            await tell_owners(db, str(organization.id), entity, dashboards, reason=reason,
                               kind=FAILS if failure is not None else CHANGED, issues=issues, failure=failure,
                               actor_id=str(current_user.id) if current_user is not None else None)
         except Exception:

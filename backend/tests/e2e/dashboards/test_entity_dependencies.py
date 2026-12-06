@@ -305,6 +305,27 @@ def test_an_edit_that_breaks_the_query_tells_the_owner(corpus, corpus_rows, test
     (notice,) = _notices(corpus_rows, corpus, aid)
     (problem,) = notice["dashboards"][0]["problems"]
     assert problem["kind"] == "entity_fails" and "no such column" in problem["failure"]
+    # Not live: the failed run keeps the stored result, the dashboard keeps
+    # showing it and only stops updating.
+    assert problem["reason"] == "stale" and notice["dashboards"][0]["status"] == "changed"
+    assert notice["i18n"]["title_variant"] == "entity_stale"
+
+
+@pytest.mark.e2e
+def test_a_live_saved_query_that_breaks_will_fail_its_dashboards(corpus, corpus_rows, test_client, spawned):
+    """A live saved query runs on every read: broken, it fails the dashboard."""
+    eid, aid, admin = _read_by_dashboard(corpus, corpus_rows, test_client, spawned)
+    assert test_client.put(f"/api/entities/{eid}", headers=admin,
+                           json={"auto_refresh_enabled": True}).status_code == 200
+
+    broken = "def generate_df(ds_clients, excel_files):\n    raise ValueError('no such column: n')\n"
+    assert test_client.put(f"/api/entities/{eid}", headers=admin, json={"code": broken}).status_code == 200
+    test_client.post(f"/api/entities/{eid}/run", headers=admin, json={})
+
+    (notice,) = _notices(corpus_rows, corpus, aid)
+    (problem,) = notice["dashboards"][0]["problems"]
+    assert (problem["kind"], problem["reason"]) == ("entity_fails", "live")
+    assert notice["dashboards"][0]["status"] == "will_fail"
 
 
 @pytest.mark.e2e
@@ -316,3 +337,76 @@ def test_who_made_the_change_is_not_told(corpus, corpus_rows, test_client, spawn
     if resp.status_code != 200:
         pytest.skip("the owner may not unpublish this saved query in the corpus")
     assert _notices(corpus_rows, corpus, aid) == []
+
+
+def _dashboard_with_code(corpus_rows, corpus, body):
+    """The corpus dashboard whose one query runs ``body`` (after naming the
+    chinook agent, so Publish checks only its connection)."""
+    code = ("def generate_df(ds_clients, excel_files):\n"
+            "    ds_clients['חנות מוזיקה']\n" + "".join(f"    {line}\n" for line in body))
+    corpus_rows.update("steps", corpus.ids[STEP], code=code)
+    return own(corpus_rows, corpus, "multi_source/dash")
+
+
+def _two_column_query(corpus, test_client):
+    eid = _saved_query(corpus, "Regional orders", code=_frame_code(["region", "orders_count"]))
+    _on_chinook(corpus, eid)
+    admin = as_(corpus, "admin")
+    assert test_client.post(f"/api/entities/{eid}/run", headers=admin, json={}).status_code == 200
+    return eid, admin
+
+
+def _drop_orders_count(test_client, eid, admin):
+    assert test_client.put(f"/api/entities/{eid}", headers=admin,
+                           json={"code": _frame_code(["region"])}).status_code == 200
+    assert test_client.post(f"/api/entities/{eid}/run", headers=admin, json={}).status_code == 200
+
+
+@pytest.mark.e2e
+def test_a_dropped_column_the_dashboard_does_not_use_says_nothing(corpus, corpus_rows, test_client, spawned):
+    """The dashboard shows only `region`: losing `orders_count` changes nothing
+    a reader sees."""
+    eid, admin = _two_column_query(corpus, test_client)
+    aid = _dashboard_with_code(corpus_rows, corpus, ["df = load_entity('Regional orders')",
+                                                     "return df[['region']]"])
+    _publish(test_client, corpus, spawned, aid)
+
+    _drop_orders_count(test_client, eid, admin)
+
+    assert _notices(corpus_rows, corpus, aid) == []
+
+
+@pytest.mark.e2e
+def test_a_dropped_column_the_dashboard_shows_tells_the_owner(corpus, corpus_rows, test_client, spawned):
+    eid, admin = _two_column_query(corpus, test_client)
+    aid = _dashboard_with_code(corpus_rows, corpus, ["return load_entity('Regional orders')"])
+    _publish(test_client, corpus, spawned, aid)
+
+    _drop_orders_count(test_client, eid, admin)
+
+    (notice,) = _notices(corpus_rows, corpus, aid)
+    assert _kinds([notice]) == [("entity_changed", None)]
+
+
+@pytest.mark.e2e
+def test_a_dropped_column_the_dashboard_filters_by_tells_the_owner(corpus, corpus_rows, test_client, spawned):
+    """Not shown, but the code filters by it: the query breaks."""
+    eid, admin = _two_column_query(corpus, test_client)
+    aid = _dashboard_with_code(corpus_rows, corpus, ["df = load_entity('Regional orders')",
+                                                     "return df[df['orders_count'] > 0][['region']]"])
+    _publish(test_client, corpus, spawned, aid)
+
+    _drop_orders_count(test_client, eid, admin)
+
+    (notice,) = _notices(corpus_rows, corpus, aid)
+    assert _kinds([notice]) == [("entity_changed", None)]
+
+
+def test_a_column_is_named_only_as_a_whole_word():
+    from app.services.entity_dependencies import _names_column
+
+    assert _names_column("return df['orders_count']", "orders_count")
+    assert _names_column('SELECT Orders_Count FROM t', "orders_count")
+    assert _names_column("df.orders_count.sum()", "orders_count")
+    assert not _names_column("return df[['region']]", "n")
+    assert not _names_column("df['orders_count_eu']", "orders_count")
