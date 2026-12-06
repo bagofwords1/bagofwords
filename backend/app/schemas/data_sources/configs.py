@@ -4732,7 +4732,11 @@ class QVDConfig(BaseModel):
     file_paths: str = Field(
         ...,
         title="File Paths",
-        description="QVD file paths or glob patterns (one per line). e.g., /data/*.qvd",
+        description=(
+            "QVD and QVF file paths or glob patterns (one per line), e.g. /data/qlik/*.qvd and "
+            "/data/qlik/apps/*.qvf. QVD files become SQL tables; Qlik Sense app (.qvf) files are "
+            "read as app definitions (load script, measures, dimensions, sheets)."
+        ),
         json_schema_extra={"ui:type": "textarea"}
     )
 

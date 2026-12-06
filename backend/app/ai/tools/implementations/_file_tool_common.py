@@ -56,6 +56,9 @@ FILE_SOURCE_TYPES = {
     "jira_dc",
     # Siemens Teamcenter: tables plus documents attached to items (live; same rule as servicenow).
     "teamcenter",
+    # Qlik QVD files: QVD tables plus the Qlik app (.qvf) files its paths
+    # match, read as app-definition outlines (live; same rule as servicenow).
+    "qvd",
 }
 
 

@@ -2300,8 +2300,11 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
     "qvd": DataSourceRegistryEntry(
         type="qvd",
         category="files",
-        title="Qlik (QVD)",
-        description="Query Qlik (.qvd) files.",
+        title="Qlik (QVD / QVF)",
+        description=(
+            "Query Qlik data (.qvd) files with SQL, and read Qlik Sense app (.qvf) files — "
+            "load script, data model, master measures and dimensions, sheets — as app definitions."
+        ),
         config_schema=QVDConfig,
         credentials_auth=AuthOptions(
             default="none",

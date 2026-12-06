@@ -35,12 +35,13 @@ import pandas as pd
 from app.ai.prompt_formatters import Table, TableColumn
 from app.data_sources.clients._document_text import (
     DOC_EXTS,
+    RENDERED_GREP_EXTS,
     doc_text_is_usable,
     doc_text_looks_garbled,
     extract_document_text,
     extract_pdf_pages_text,
 )
-from app.data_sources.clients._email_text import EMAIL_EXTS
+from app.data_sources.clients._bi_file_text import MAX_QVF_BYTES as MAX_BI_SOURCE_BYTES, is_bi_ext
 from app.data_sources.clients._file_source_common import (
     EXCEL_EXTS,
     read_excel_sheet,
@@ -797,13 +798,14 @@ class NetworkDirClient(DataSourceClient):
         from app.data_sources.clients._local_grep_stream import LocalGrepStream
         path = self._resolve(entry["id"], must_exist=True)
         with path.open("rb") as stream:
-            if _ext(path.name) not in EMAIL_EXTS:
+            if _ext(path.name) not in RENDERED_GREP_EXTS:
                 tracked = LocalGrepStream(stream, path, offset, expected_version, check)
                 yield tracked, tracked, tracked.size
                 tracked.validate()
                 return
-            # Rendered email offsets do not correspond to source bytes, so
-            # keep strict source identity and bounded extraction for emails.
+            # Emails and BI app files are grepped as their rendered text.
+            # Those offsets do not correspond to source bytes, so keep strict
+            # source identity and bounded extraction.
             def identity():
                 stat = os.fstat(stream.fileno())
                 return f"{stat.st_dev}:{stat.st_ino}:{stat.st_size}:{stat.st_mtime_ns}:{stat.st_ctime_ns}"
@@ -812,7 +814,11 @@ class NetworkDirClient(DataSourceClient):
                 raise FileChanged()
             from app.data_sources.clients._streaming_grep import ScanStopped
             cap = min(self.max_file_bytes or 20_000_000, 20_000_000)
-            if os.fstat(stream.fileno()).st_size > cap:
+            # A BI app file's size is mostly its data; the outline is small
+            # and its extraction bounded on its own, so only the
+            # connection's file cap applies to the source.
+            source_cap = (self.max_file_bytes or MAX_BI_SOURCE_BYTES) if is_bi_ext(_ext(path.name)) else cap
+            if os.fstat(stream.fileno()).st_size > source_cap:
                 raise ScanStopped("too_large")
             data = self._file_text(path, max_chars=cap).encode("utf-8")
             with io.BytesIO(data) as rendered:

@@ -962,6 +962,27 @@ class TablesSchemaContext(ContextSection):
                 if fs.connection_id:
                     attrs["id"] = fs.connection_id
                 return xml_tag("connection", "\n".join(inner), attrs)
+            if fs.type == "qvd":
+                # Hybrid: the QVD files are this source's tables; the Qlik Sense
+                # apps (.qvf) the same paths match are read live as files.
+                inner = [x for x in inner if not x.startswith("<index ")]
+                inner.append(xml_tag(
+                    "holds",
+                    "Qlik Sense app (.qvf) definitions: load script, data model, master measures "
+                    "and dimensions, variables, sheets. No data rows: the numbers are in this "
+                    "source's QVD tables. When a question names a measure or KPI, read how the app "
+                    "defines it before writing the query."
+                ))
+                inner.append(xml_tag(
+                    "usage",
+                    "list_files to see the apps · read_file to read one app's outline · "
+                    "grep_files to find a measure, field or table across the apps "
+                    "(e.g. pattern 'measure \"Sales'). Cite the app's name."
+                ))
+                attrs = {"name": fs.name, "type": fs.type, "kind": "files"}
+                if fs.connection_id:
+                    attrs["id"] = fs.connection_id
+                return xml_tag("connection", "\n".join(inner), attrs)
             if fs.type == "teamcenter":
                 # Hybrid: the parts, BOMs and changes are this source's tables; the
                 # documents attached to them are read live through the file tools.

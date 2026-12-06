@@ -11,7 +11,11 @@ from typing import Any, Callable, Dict, List, Optional
 
 
 # Formats with no reader inside the sandbox — read_file handles them instead.
-READ_TEXT_REFUSES = {"pdf", "docx", "pptx", "xlsx", "xls", "png", "jpg", "jpeg", "gif", "webp"}
+READ_TEXT_REFUSES = {
+    "pdf", "docx", "pptx", "xlsx", "xls", "png", "jpg", "jpeg", "gif", "webp",
+    # Binary BI app files (Qlik app, packaged Tableau) — read_file outlines them.
+    "qvf", "tdsx", "twbx",
+}
 
 # A single text read is capped so one call can't blow out memory or the frame
 # built from it. Callers that need more should page with read_file.
