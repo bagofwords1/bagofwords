@@ -3297,7 +3297,18 @@
     "parametersHeading": "Parameters",
     "parametersBody": "Saved with the query. Anyone loading this entity can pass their own values; identity parameters always bind to the viewer. The identity filter check is a guardrail; for strict isolation use database row-level security or per-user credentials.",
     "paramIdentity": "scoped to viewer",
-    "paramAll": "= All"
+    "paramAll": "= All",
+    "updateQuery": "Update Saved Query",
+    "targetRequired": "Choose the saved query to update",
+    "removedColumns": "Columns it no longer returns: {columns}",
+    "removedParams": "Parameters it no longer accepts: {params}",
+    "updateEntity": "Update Query",
+    "updatedToast": "Saved query updated",
+    "replaceNote": "Replaces \"{title}\" with this result. This can't be undone.",
+    "editDetails": "Edit details",
+    "nameHint": "Type a name to save a new query, or pick a saved query to update it.",
+    "suggestionsHeading": "Update a saved query",
+    "saveAsNewInstead": "Save as new instead"
   },
   "mentionInput": {
     "placeholder": "Type {'@'} to mention...",
