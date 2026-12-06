@@ -2,6 +2,8 @@ from __future__ import annotations
 from app.data_sources.clients.progress import discovery_progress
 
 import asyncio
+import errno
+import fcntl
 import glob
 import hashlib
 import os
@@ -10,11 +12,12 @@ import shutil
 import subprocess
 import threading
 import time
+import uuid
 from defusedxml import ElementTree as ET
 from contextlib import contextmanager
 from pathlib import Path
 import select as _select_mod
-from typing import Callable, Generator, List, Optional
+from typing import Callable, Generator, Iterator, List, Optional
 
 import duckdb
 import pandas as pd
@@ -85,6 +88,47 @@ _QVD2PARQUET_BIN = _resolve_qvd2parquet_bin()
 # the same .parquet.tmp file. Keyed by the final cache_path (Path).
 _PARSE_LOCKS: dict[Path, threading.Lock] = {}
 _PARSE_LOCKS_MUTEX = threading.Lock()
+
+# The thread lock above and _INFLIGHT below only cover one process. Every
+# worker on a host shares _CACHE_DIR, so a kernel lock on one host-wide lock
+# file lets a single QVD converter run per host: without it, a scheduled warmup
+# in one worker launched a second converter on a QVD a manual reindex in another
+# worker was still converting, and the two exhausted the host's memory.
+_CONVERT_LOCK_NAME = "convert.lock"
+_CONVERT_LOCK_POLL_S = 0.25
+
+
+@contextmanager
+def _convert_lock(*, cancel_check: Optional[CancelCheck] = None) -> Iterator[int]:
+    """Hold the host-wide QVD conversion lock; yields its file descriptor.
+
+    Waits while another process converts, polling `cancel_check`. Pass the
+    descriptor to the converter (`pass_fds`): the lock then lasts while either
+    this process or the converter is alive, so a worker that dies mid-convert
+    cannot let another worker start a second converter next to the orphan.
+    Released by closing, never by LOCK_UN, which would drop it for the child too.
+    """
+    _CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    fd = os.open(_CACHE_DIR / _CONVERT_LOCK_NAME, os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        waited = False
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError as exc:
+                if exc.errno not in (errno.EWOULDBLOCK, errno.EAGAIN):
+                    raise
+            if not waited:
+                waited = True
+                logger.info("qvd.convert.wait_other_converter")
+            if cancel_check is not None and cancel_check():
+                raise IndexingCancelled("QVD conversion cancelled while waiting for another converter")
+            time.sleep(_CONVERT_LOCK_POLL_S)
+        yield fd
+    finally:
+        os.close(fd)
+
 
 # Cross-instance coordination for warmup. Same (abspath, mtime) → one parse.
 # Lazily initialized on first use so we bind to the running event loop.
@@ -486,10 +530,14 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
         progress_cb: Optional[Callable[[int, int], None]] = None,
         cancel_check: Optional[CancelCheck] = None,
         timeout: float = 3600.0,
+        lock_fd: Optional[int] = None,
     ) -> str:
         """Run qvd2parquet as a child process, streaming its stderr so we can
         (a) forward row-level progress to `progress_cb(done_rows, total_rows)`
         and (b) kill it promptly when `cancel_check()` flips to True.
+
+        `lock_fd` (from `_convert_lock`) is inherited by the converter so the
+        host-wide conversion lock outlives this process while the child runs.
 
         Returns the collected stderr text. Raises RuntimeError on non-zero exit
         or timeout, and IndexingCancelled when cancelled mid-convert.
@@ -497,6 +545,7 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
         try:
             proc = subprocess.Popen(
                 [_QVD2PARQUET_BIN, filepath, str(tmp_path)],
+                pass_fds=(lock_fd,) if lock_fd is not None else (),
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.PIPE,
                 text=True,
@@ -600,13 +649,23 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
         with _PARSE_LOCKS_MUTEX:
             lock = _PARSE_LOCKS.setdefault(cache_path, threading.Lock())
 
-        with lock:
-            # Re-check after acquiring; another thread may have finished the parse.
-            if cache_path.exists():
+        with lock, _convert_lock(cancel_check=cancel_check) as lock_fd:
+            # Re-check after acquiring: another thread or worker on this host
+            # (or another pod, via object storage) may have finished the parse.
+            if _cached(cache_path):
                 return cache_path
 
-            _CACHE_DIR.mkdir(parents=True, exist_ok=True)
-            tmp_path = cache_path.with_suffix(cache_path.suffix + ".tmp")
+            # Only the lock holder converts, so any temporary file left here
+            # belongs to an attempt that died: reclaim its disk space.
+            for stale in _CACHE_DIR.glob("*.tmp"):
+                try:
+                    stale.unlink()
+                except OSError:
+                    pass
+            # A unique name per attempt: no two attempts ever share an output.
+            tmp_path = cache_path.with_name(
+                f"{cache_path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp"
+            )
             t_conv = time.perf_counter()
             logger.info(
                 "qvd.convert.start",
@@ -621,6 +680,7 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
             # wheel which materialized the full table (~13× file size, OOM on 4GB+).
             stderr = self.convert_to_parquet(
                 filepath, tmp_path, progress_cb=progress_cb, cancel_check=cancel_check,
+                lock_fd=lock_fd,
             )
 
             try:
