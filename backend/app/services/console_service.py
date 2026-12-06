@@ -196,6 +196,12 @@ def _row_total_tokens_expr():
     )
 
 
+# Cost console bucket sizes, and a safety cap on points per series (the daily
+# view has always stopped near 400 days; month buckets never get close).
+COST_GRANULARITIES = ("day", "month")
+COST_SERIES_MAX_POINTS = 400
+
+
 from app.models.completion import sees_rewound_completions
 
 
@@ -1197,17 +1203,59 @@ class ConsoleService:
             return prompt + completion + cache_read + cache_creation
         return prompt + completion
 
+    @staticmethod
+    def _cost_period_of(day: str, granularity: str) -> str:
+        """Period key of a 'YYYY-MM-DD' day (or anything starting with one)."""
+        return day[:7] if granularity == "month" else day[:10]
+
+    @staticmethod
+    def _cost_period_keys(start_date: datetime, end_date: datetime, granularity: str) -> List[str]:
+        """Every period key from start to end, inclusive, in order."""
+        keys: List[str] = []
+        if granularity == "month":
+            y, m = start_date.year, start_date.month
+            while (y, m) <= (end_date.year, end_date.month) and len(keys) <= COST_SERIES_MAX_POINTS:
+                keys.append(f"{y:04d}-{m:02d}")
+                y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+            return keys
+        cursor, last = start_date.date(), end_date.date()
+        while cursor <= last and len(keys) <= COST_SERIES_MAX_POINTS:
+            keys.append(cursor.isoformat())
+            cursor += timedelta(days=1)
+        return keys
+
+    @staticmethod
+    def _dense_cost_series(periods: List[str], buckets: Dict[str, Dict[str, float]]) -> List[CostTimeSeriesPoint]:
+        out: List[CostTimeSeriesPoint] = []
+        for key in periods:
+            b = buckets.get(key) or {}
+            out.append(CostTimeSeriesPoint(
+                date=key, cost_usd=round(float(b.get("cost", 0.0)), 6),
+                tokens=int(b.get("tokens", 0)), calls=int(b.get("calls", 0)),
+            ))
+        return out
+
     async def get_cost_metrics(
         self,
         db: AsyncSession,
         organization: Organization,
         params: MetricsQueryParams,
         group_by: str = "model",
+        granularity: str = "day",
+        item_series: bool = False,
     ) -> CostMetrics:
         """LLM token/cost spend for the org, broken down by a chosen dimension
-        and bucketed daily over the selected range.
+        and bucketed by day or month (UTC) over the selected range.
 
         group_by ∈ {model, provider, user, data_source, group, scope}.
+        granularity ∈ {day, month}: the bucket of ``timeseries`` (and of each
+        item's ``series``). Buckets are dense — every period in the range is
+        present, empty ones at zero — and the first/last month of a range that
+        starts or ends mid-month hold only the days inside the range.
+        item_series: also return a per-item ``series`` on the same periods, so
+        e.g. ``group_by=model&granularity=month&item_series=true`` is a month ×
+        model cost table. Per period, item series sum to ``timeseries`` (except
+        for the fan-out groupings described below).
 
         KPI totals and the timeseries are computed from the un-expanded records
         so they're always exact. The breakdown for ``data_source`` and ``group``
@@ -1222,6 +1270,8 @@ class ConsoleService:
         group_by = (group_by or "model").lower()
         if group_by not in ("model", "provider", "user", "data_source", "group", "scope"):
             group_by = "model"
+        granularity = granularity if granularity in COST_GRANULARITIES else "day"
+        periods = self._cost_period_keys(start_date, end_date, granularity)
 
         # Base filter: all of the org's usage records in range. We scope via the
         # model's org (a join) so pre-attribution rows — whose organization_id
@@ -1260,7 +1310,7 @@ class ConsoleService:
         total_tokens = 0
         total_cost_usd = 0.0
         has_estimated = False
-        daily: Dict[str, Dict[str, float]] = defaultdict(lambda: {"cost": 0.0, "tokens": 0})
+        buckets: Dict[str, Dict[str, float]] = defaultdict(lambda: {"cost": 0.0, "tokens": 0, "calls": 0})
         for r in rows:
             p = int(r.prompt_tokens or 0)
             c = int(r.completion_tokens or 0)
@@ -1277,27 +1327,22 @@ class ConsoleService:
             if self._is_estimated_provider(r.provider_type):
                 has_estimated = True
             day = r.created_at.date().isoformat() if r.created_at else end_date.date().isoformat()
-            daily[day]["cost"] += cost
-            daily[day]["tokens"] += rt
+            period = self._cost_period_of(day, granularity)
+            buckets[period]["cost"] += cost
+            buckets[period]["tokens"] += rt
+            buckets[period]["calls"] += 1
 
-        # Dense daily series so the chart has no gaps.
-        timeseries: List[CostTimeSeriesPoint] = []
-        cursor = start_date.date()
-        last = end_date.date()
-        while cursor <= last:
-            key = cursor.isoformat()
-            bucket = daily.get(key, {"cost": 0.0, "tokens": 0})
-            timeseries.append(CostTimeSeriesPoint(
-                date=key, cost_usd=round(float(bucket["cost"]), 6), tokens=int(bucket["tokens"]),
-            ))
-            cursor = cursor + timedelta(days=1)
-            if len(timeseries) > 400:  # safety cap for absurd ranges
-                break
+        # Dense series so the chart has no gaps.
+        timeseries = self._dense_cost_series(periods, buckets)
 
-        items = await self._cost_breakdown(db, organization, group_by, base_where)
+        items = await self._cost_breakdown(
+            db, organization, group_by, base_where,
+            granularity=granularity, periods=periods if item_series else None,
+        )
 
         return CostMetrics(
             group_by=group_by,
+            granularity=granularity,
             items=items,
             timeseries=timeseries,
             total_calls=total_calls,
@@ -1320,9 +1365,17 @@ class ConsoleService:
         organization: Organization,
         group_by: str,
         base_where: list,
+        granularity: str = "day",
+        periods: Optional[List[str]] = None,
     ) -> List[CostBreakdownItem]:
-        """Build the per-dimension breakdown rows for the cost console."""
+        """Build the per-dimension breakdown rows for the cost console.
+
+        With ``periods`` set, each item also gets a dense ``series`` over them:
+        the query is additionally grouped by UTC day, and days are folded into
+        the requested granularity here.
+        """
         UNATTRIBUTED = "__unattributed__"
+        with_series = periods is not None
 
         sum_calls = func.count(LLMUsageRecord.id)
         sum_prompt = func.coalesce(func.sum(LLMUsageRecord.prompt_tokens), 0)
@@ -1397,11 +1450,20 @@ class ConsoleService:
                 .group_by(key_col, Group.name, prov)
             )
 
+        if with_series:
+            # date() exists on both SQLite (returns 'YYYY-MM-DD') and Postgres
+            # (returns a date); both are normalised by _cost_period_of.
+            day_col = func.date(LLMUsageRecord.created_at)
+            query = query.add_columns(day_col.label("day")).group_by(day_col)
+
         rows = (await db.execute(query)).all()
 
-        # Merge the per-(key, provider) sub-rows into one item per display key.
+        # Merge the per-(key, provider[, day]) sub-rows into one item per display key.
         merged: Dict[str, CostBreakdownItem] = {}
         provider_seen: Dict[str, set] = defaultdict(set)
+        series_buckets: Dict[str, Dict[str, Dict[str, float]]] = defaultdict(
+            lambda: defaultdict(lambda: {"cost": 0.0, "tokens": 0, "calls": 0})
+        )
         for row in rows:
             key = str(row.key) if row.key is not None else UNATTRIBUTED
             provider_type = getattr(row, "provider_type", None)
@@ -1468,11 +1530,18 @@ class ConsoleService:
             # A merged item spanning multiple providers has no single provider.
             if provider_type:
                 provider_seen[key].add(provider_type)
+            if with_series and row.day is not None:
+                bucket = series_buckets[key][self._cost_period_of(str(row.day), granularity)]
+                bucket["cost"] += float(row.total_cost or 0)
+                bucket["tokens"] += row_tokens
+                bucket["calls"] += int(row.total_calls or 0)
 
         items = list(merged.values())
         for it in items:
             if len(provider_seen.get(it.key, set())) > 1:
                 it.provider_type = None
+            if with_series:
+                it.series = self._dense_cost_series(periods, series_buckets.get(it.key, {}))
             it.total_cost_usd = round(it.total_cost_usd, 6)
             it.input_cost_usd = round(it.input_cost_usd, 6)
             it.output_cost_usd = round(it.output_cost_usd, 6)
