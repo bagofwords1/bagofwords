@@ -105,7 +105,7 @@ call site uses, takes ~15 s, mostly building the rendered tables.
 
 - A real LLM (no credit in the sandbox). The schema text the planner receives
   was verified directly instead.
-- The weekly freeze in the customer report. This error fails fast on our side
+- A reported service-wide freeze. This error fails fast on our side
   and holds no locks, so it does not explain a freeze by itself. The build
   cost per uncached prompt on such a catalog (9 s of mostly CPU before this
   change, on the event loop) is a plausible contributor, not a proven one.
