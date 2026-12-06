@@ -122,6 +122,16 @@ def _before(value: str | None) -> datetime | None:
         raise AppError.bad_request(ErrorCode.VALIDATION, "before must be an ISO timestamp")
 
 
+def _open_freshness_floor():
+    """With "refresh when opened", a reader's own result older than the
+    refresh-on-open interval is out of date on their next open."""
+    from datetime import datetime, timedelta
+
+    from app.services.report_service import REFRESH_ON_VIEW_MIN_INTERVAL_SECONDS
+
+    return datetime.utcnow() - timedelta(seconds=REFRESH_ON_VIEW_MIN_INTERVAL_SECONDS)
+
+
 # ── published dashboard: /d/{ref} ────────────────────────────────────────
 
 async def _open_release(db, ref: str, user):
@@ -153,8 +163,19 @@ async def queue_published_runs(ref: str, payload: RunsRequest, db: AsyncSession 
     await dashboard_runs.run_identity(db, artifact, release, user, refuse_strangers=True)
     if payload.params:
         await dashboard_runs.require_filter_member(db, artifact, user)
+    fresh_after = None
+    if payload.trigger == "open" and artifact.refresh_on_view:
+        from app.services.dashboard_data import snapshot_shown_to_readers
+
+        if not await snapshot_shown_to_readers(db, artifact, release):
+            # "Refresh when opened" on a dashboard every reader runs as
+            # themselves: the owner's refresh skips them ("viewer"), so their
+            # own open is the refresh -- a result older than the interval
+            # counts as out of date, as the owner's last_run_at does.
+            fresh_after = _open_freshness_floor()
     targets, unrunnable = await dashboard_runs.reader_job_targets(
-        db, release, user, only_stale=payload.trigger != "refresh", query_ids=payload.query_ids, params=payload.params)
+        db, release, user, only_stale=payload.trigger != "refresh", query_ids=payload.query_ids,
+        params=payload.params, fresh_after=fresh_after)
     out = await _queue(db, organization_id=str(release.organization_id), artifact_id=str(artifact.id),
                        scope=SCOPE_RELEASE, scope_id=str(release.id), user_id=str(user.id), targets=targets,
                        trigger=payload.trigger, tab_id=payload.tab_id)
@@ -279,7 +300,15 @@ async def queue_report_runs(report_id: str, payload: RunsRequest, db: AsyncSessi
         Step.id.in_([sid for sid, _ in pairs])))).all()) if pairs else {}
     step_updated = dict((await db.execute(select(Step.id, Step.updated_at).where(
         Step.id.in_([sid for sid, _ in pairs])))).all()) if pairs else {}
-    fresh = (await report_fresh_step_ids(db, [sid for sid, _ in pairs], str(user.id))
+    fresh_after = None
+    if not owner and payload.trigger == "open":
+        from app.services import conversation_dashboard
+
+        dashboard = await conversation_dashboard.refresh_on_view_dashboard(db, report, payload.artifact_id, user)
+        if (dashboard.refresh_on_view if dashboard is not None else report.refresh_on_view):
+            # Their own run is the reader's "refresh when opened" (see /d).
+            fresh_after = _open_freshness_floor()
+    fresh = (await report_fresh_step_ids(db, [sid for sid, _ in pairs], str(user.id), fresh_after=fresh_after)
              if not owner and payload.trigger != "refresh" else set())
     targets, unrunnable = [], []
     for sid, code in pairs:

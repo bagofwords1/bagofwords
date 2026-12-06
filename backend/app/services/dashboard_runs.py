@@ -691,10 +691,12 @@ async def filter_run(db, artifact: Artifact, release: ArtifactRelease, query: Qu
 
 # ── per-tile jobs (dashboard_run_jobs) ───────────────────────────────────
 
-async def report_fresh_step_ids(db, step_ids: list[str], user_id: str) -> set[str]:
+async def report_fresh_step_ids(db, step_ids: list[str], user_id: str, *,
+                                fresh_after: datetime | None = None) -> set[str]:
     """A conversation dashboard's steps the reader need not run on open: their
     newest current (not stale) row is a success newer than the step's own
-    rows. The same row run_step_to_user_result takes the reader's values from."""
+    rows (and than `fresh_after`, when given). The same row
+    run_step_to_user_result takes the reader's values from."""
     from app.models.step_user_result import StepUserResult
 
     if not step_ids:
@@ -710,7 +712,8 @@ async def report_fresh_step_ids(db, step_ids: list[str], user_id: str) -> set[st
     for step_id, status, last_run_at in rows:
         newest.setdefault(str(step_id), (status, last_run_at, updated.get(step_id)))
     return {sid for sid, (status, last_run_at, floor) in newest.items()
-            if status == "success" and last_run_at is not None and (floor is None or last_run_at >= floor)}
+            if status == "success" and last_run_at is not None and (floor is None or last_run_at >= floor)
+            and (fresh_after is None or last_run_at >= fresh_after)}
 
 
 async def reader_job_targets(db, release: ArtifactRelease, caller, *, only_stale: bool,

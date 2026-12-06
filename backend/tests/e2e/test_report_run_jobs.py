@@ -164,3 +164,37 @@ def test_a_private_report_refuses_others(create_report, two_members, test_client
     assert test_client.post(base, json={"tab_id": "v"}, headers=m["viewer"]).status_code in (403, 404)
     assert test_client.get(f"{base}/history", headers=m["viewer"]).status_code in (403, 404)
     assert test_client.post(f"/api/reports/{uuid.uuid4()}/runs", json={}, headers=m["owner"]).status_code == 404
+
+
+async def _age_reader_rows(step_ids, minutes: int, refresh_on_view: bool, report_id: str):
+    from datetime import datetime, timedelta
+
+    from sqlalchemy import update
+
+    async with async_session_maker() as db:
+        await db.execute(update(StepUserResult).where(StepUserResult.step_id.in_(step_ids))
+                         .values(last_run_at=datetime.utcnow() - timedelta(minutes=minutes)))
+        await db.execute(update(Step).where(Step.id.in_(step_ids))
+                         .values(updated_at=datetime.utcnow() - timedelta(hours=1)))
+        await db.execute(update(Report).where(Report.id == report_id).values(refresh_on_view=refresh_on_view))
+        await db.commit()
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("minutes_ago, refresh_on_view, runs", [(10, True, 2), (2, True, 0), (10, False, 0)])
+def test_opening_refreshes_a_readers_results_older_than_the_interval(
+        create_report, two_members, set_visibility, test_client, inline, minutes_ago, refresh_on_view, runs):
+    """"Refresh when opened": the reader's own run is their refresh, so on
+    open a result of theirs older than the interval runs again."""
+    m = two_members
+    report = create_report(title="Jobs", user_token=m["owner_token"], org_id=m["org_id"], data_sources=[])
+    seeded = _run(_seed(report["id"]))
+    set_visibility(report["id"], "artifact", "internal", user_token=m["owner_token"], org_id=m["org_id"])
+    base = f"/api/reports/{report['id']}/runs"
+    first = test_client.post(base, json={"tab_id": "v", "trigger": "open"}, headers=m["viewer"])
+    assert first.status_code == 200 and len(first.json()["jobs"]) == 2, first.text
+
+    _run(_age_reader_rows(seeded["step_ids"], minutes_ago, refresh_on_view, report["id"]))
+    opened = test_client.post(base, json={"tab_id": "v", "trigger": "open"}, headers=m["viewer"])
+    assert opened.status_code == 200, opened.text
+    assert len(opened.json()["jobs"]) == runs
