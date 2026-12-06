@@ -214,8 +214,14 @@ C4 Playwright: open the tab, expand a run, download the log.
 
 ## Later (not in this plan's scope)
 
-- Convert Hive, Spark, Iceberg, DuckDB to skip-and-keep; shared helper for
-  "per unit: isolate, retry, reason, stage, parallel".
+- **Done for PostgreSQL and SQL Server:** the shared helper exists,
+  `backend/app/data_sources/clients/schema_discovery.py` (per schema: isolate,
+  retry, reason, stage, parallel; `BOW_SQL_DISCOVERY_*` settings). Reproduction
+  and evidence: `docs/feedback-loops/2026-12-06-large-schema-indexing-failure.md`.
+  The Trino default for parallel readers is now 3 (decision 4 below), because 6
+  ran a 5 GiB coordinator out of memory on a 30,000-table catalog; a run halves
+  it when the coordinator refuses or drops connections.
+- Convert Hive, Spark, Iceberg, DuckDB to skip-and-keep, on the same helper.
 - Snowflake: a semantic-view failure blocks the whole publish
   (`snowflake_client.py:331-337`) although its comment says otherwise.
 - Azure Data Explorer: fallback returns tables without columns.
@@ -230,7 +236,7 @@ C4 Playwright: open the tab, expand a run, download the log.
 | 1 | Reindex button in both Settings and the Indexing tab? | Yes, both |
 | 2 | Rename "Refresh shared schema" to "Reindex"? | Yes |
 | 3 | Run retention | Last 50 runs or 90 days |
-| 4 | Default parallel schema readers | 6, configurable |
+| 4 | Default parallel schema readers | 6, configurable (now 3: see "Later") |
 | 5 | Default per-query time limit for discovery | 10 minutes (`BOW_TRINO_DISCOVERY_QUERY_LIMIT`), under the 15-minute idle watchdog |
 | 6 | Order of phases | 1 → 2 → 3 (1 unblocks the customer) |
 
