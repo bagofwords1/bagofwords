@@ -167,6 +167,76 @@ def test_a_private_report_refuses_others(create_report, two_members, test_client
     assert test_client.post(f"/api/reports/{uuid.uuid4()}/runs", json={}, headers=m["owner"]).status_code == 404
 
 
+@pytest.mark.e2e
+def test_a_readers_charts_are_queued_without_waiting_for_their_connections(
+        create_report, two_members, set_visibility, test_client, monkeypatch):
+    """Queueing only checks who may run: the clients are built by each job.
+    A connection that hangs or fails never holds the page's queue call (the
+    reader's "Loading your data") -- it fails the charts that need it."""
+    from app.services.report_service import ReportService
+
+    monkeypatch.delenv("BOW_RUN_JOBS_INLINE", raising=False)
+    built = []
+
+    async def unreachable(self, *args, **kwargs):
+        built.append(True)
+        raise RuntimeError("connection unreachable")
+
+    monkeypatch.setattr(ReportService, "_viewer_run_clients", unreachable)
+    m = two_members
+    report = create_report(title="Jobs", user_token=m["owner_token"], org_id=m["org_id"], data_sources=[])
+    _run(_seed(report["id"]))
+    set_visibility(report["id"], "artifact", "internal", user_token=m["owner_token"], org_id=m["org_id"])
+    resp = test_client.post(f"/api/reports/{report['id']}/runs", json={"tab_id": "v", "trigger": "open"},
+                            headers=m["viewer"])
+    assert resp.status_code == 200, resp.text
+    assert [j["status"] for j in resp.json()["jobs"]] == ["queued", "queued"]
+    assert built == []
+
+
+@pytest.mark.e2e
+def test_a_reader_with_no_usable_agent_is_refused_before_anything_is_queued(
+        create_report, two_members, set_visibility, test_client, monkeypatch):
+    """A conversation none of whose agents the reader may use is refused by
+    the queue call itself (409), so the gate says why -- not queued charts
+    that each fail without a word. Agents are resolved from the database
+    only: still no client is built."""
+    from fastapi import HTTPException
+
+    from app.ai.tools.implementations import agent_focus_common
+    from app.models.dashboard_run_job import DashboardRunJob
+    from app.services.report_service import ReportService
+
+    monkeypatch.delenv("BOW_RUN_JOBS_INLINE", raising=False)
+    built = []
+
+    async def no_usable_agent(*args, **kwargs):
+        raise HTTPException(status_code=409, detail="None of this conversation's agents is available to you")
+
+    async def unreachable(self, *args, **kwargs):
+        built.append(True)
+        raise RuntimeError("connection unreachable")
+
+    monkeypatch.setattr(agent_focus_common, "resolve_run_agents", no_usable_agent)
+    monkeypatch.setattr(ReportService, "_viewer_run_clients", unreachable)
+    m = two_members
+    report = create_report(title="Jobs", user_token=m["owner_token"], org_id=m["org_id"], data_sources=[])
+    _run(_seed(report["id"]))
+    set_visibility(report["id"], "artifact", "internal", user_token=m["owner_token"], org_id=m["org_id"])
+    resp = test_client.post(f"/api/reports/{report['id']}/runs", json={"tab_id": "v", "trigger": "open"},
+                            headers=m["viewer"])
+    assert resp.status_code == 409, resp.text
+    assert "agents is available" in resp.text
+    assert built == []
+
+    async def _jobs():
+        async with async_session_maker() as db:
+            return (await db.execute(select(DashboardRunJob.id).where(
+                DashboardRunJob.scope_id == report["id"]))).all()
+
+    assert _run(_jobs()) == []
+
+
 # ── the owner's Run in the refresh history (Settings -> Refreshes) ───────
 
 BROKEN_CODE = """
