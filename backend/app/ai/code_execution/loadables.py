@@ -30,7 +30,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 import pandas as pd
-from sqlalchemy import select, or_
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer, lazyload, selectinload
 
@@ -489,40 +489,10 @@ class LoadablesResolver:
     async def _resolve_entity(self, ref: str) -> Tuple[Optional[Entity], str]:
         """Find a published entity by id/slug/title/former name/fuzzy, then
         access-check it."""
-        from app.services.entity_former_names import find_by_former_name
+        from app.services.entity_former_names import resolve_entity_ref
 
         org_id = str(self.organization.id)
-
-        async def _q(*where):
-            res = await self.db.execute(
-                select(Entity)
-                .options(selectinload(Entity.data_sources))
-                .where(
-                    Entity.organization_id == org_id,
-                    Entity.status == "published",
-                    Entity.deleted_at == None,  # noqa: E711
-                    *where,
-                )
-                .limit(1)
-            )
-            return res.scalar_one_or_none()
-
-        entity = (
-            await _q(Entity.id == ref)
-            or await _q(Entity.slug.ilike(ref))
-            or await _q(Entity.title.ilike(ref))
-            # A name it used to have, before any partial match: a rename
-            # does not strand code, nor hand it a query that merely
-            # contains the old name.
-            or await find_by_former_name(self.db, org_id, ref, with_data_sources=True)
-            or await _q(
-                or_(
-                    Entity.title.ilike(f"%{ref}%"),
-                    Entity.slug.ilike(f"%{ref}%"),
-                    Entity.description.ilike(f"%{ref}%"),
-                )
-            )
-        )
+        entity = await resolve_entity_ref(self.db, org_id, ref, with_data_sources=True)
         if entity is None:
             return None, f"load_entity({ref!r}): no matching published entity found."
 
