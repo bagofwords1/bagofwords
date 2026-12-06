@@ -594,7 +594,8 @@ class MSSQLClient(ProtectedSql, DataSourceClient):
         """One schema as a JSON-serializable payload (what `unit_sink` stages).
 
         If this login cannot read extended properties, the schema is read
-        without comments (and so are the ones after it). A time, cost or lock
+        without comments; after a permission error, or after a few other
+        failures, so are the ones after it. A time, cost or lock
         limit is NOT such a failure: the plain read would hit it too, so it is
         raised for the schema to be retried or skipped.
         """
@@ -608,10 +609,16 @@ class MSSQLClient(ProtectedSql, DataSourceClient):
                 except IndexingCancelled:
                     raise
                 except Exception as exc:
-                    if schema_discovery.classify(exc) not in ("permission", "other"):
+                    kind = schema_discovery.classify(exc)
+                    if kind not in ("permission", "other"):
                         raise
-                    logger.info("mssql discovery: comments unreadable, reading without them: %s", type(exc).__name__)
-                    self._comments_available = with_comments = False
+                    with_comments = False
+                    if schema_discovery.comments_unavailable_for_run(self, kind):
+                        logger.warning("mssql discovery: comments unreadable for this login, reading every "
+                                       "further schema without them: %s", type(exc).__name__)
+                    else:
+                        logger.warning("mssql discovery: comments unreadable for one schema, reading it "
+                                       "without them: %s", type(exc).__name__)
             if rows is None:
                 rows = conn.execute(_SCHEMA_COLUMNS_BASIC, {"database": self.database, "schema": schema}).fetchall()
             for row in rows:

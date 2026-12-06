@@ -273,3 +273,79 @@ def test_a_foreign_key_into_another_schema_keeps_the_referenced_type(monkeypatch
     (fk,) = orders.fks
     assert fk.references_name == f"{referenced}.accounts"
     assert fk.references_column.dtype == dict(schemas[referenced]["accounts"])["id"]
+
+
+# -- what a failure means -------------------------------------------------
+
+def _pg_connect_refused() -> Exception:
+    """psycopg2's refused connect (no pgcode), re-raised as the client's
+    `_policy_session` re-raises it: a bare RuntimeError."""
+    try:
+        try:
+            raise fake.DriverError(
+                'connection to server at "db.invalid" (10.0.0.1), port 5432 failed: Connection refused\n'
+                "\tIs the server running on that host and accepting TCP/IP connections?"
+            )
+        except fake.DriverError as e:
+            raise RuntimeError(f"{e}")
+    except RuntimeError as wrapped:
+        return wrapped
+
+
+@pytest.mark.parametrize("error,kind", [
+    (_pg_connect_refused, "connection"),
+    (lambda: fake.DriverError("server closed the connection unexpectedly\n"
+                              "\tThis probably means the server terminated abnormally"), "connection"),
+    (lambda: fake.DriverError("FATAL:  too many connections for role \"demo\"", pgcode="53300"), "connection"),
+    (lambda: fake.DriverError("HYT00", "[HYT00] [Microsoft][ODBC Driver 18 for SQL Server]Login timeout "
+                              "expired (0) (SQLDriverConnect)"), "connection"),
+    (fake.mssql_query_timeout, "time_limit"),
+    (fake.pg_statement_timeout, "time_limit"),
+    (lambda: fake.DriverError("relation \"x\" does not exist", pgcode="42P01"), "other"),
+])
+def test_failures_are_classified_by_what_the_driver_reports(error, kind):
+    from app.data_sources.clients.schema_discovery import classify, describe
+
+    exc = error()
+    assert classify(exc) == kind
+    if kind == "connection":
+        # No advice about query limits for a server that cannot be reached.
+        assert "time limit" not in describe(exc)
+
+
+@pytest.mark.parametrize("engine,error", [
+    ("postgresql", _pg_connect_refused),
+    ("mssql", lambda: fake.DriverError("HYT00", "[HYT00] [Microsoft][ODBC Driver 18 for SQL Server]"
+                                       "Login timeout expired (0) (SQLDriverConnect)")),
+])
+def test_a_server_lost_after_listing_ends_the_run_early(monkeypatch, engine, error):
+    schemas = fake.catalog_of(60, 1)
+    catalog = fake.FakeCatalog(schemas, fail={s: error() for s in schemas})
+    client = ENGINES[engine]["make"]()
+    monkeypatch.setattr(client, "connect", catalog.connect)
+    with pytest.raises(IncompleteDiscoveryError):
+        asyncio.run(client.aget_schemas())
+    # Stopped after a few schemas, not one read and a retry for each of 60.
+    assert len(catalog.column_reads()) < 20
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_a_comment_error_in_one_schema_keeps_comments_for_the_others(monkeypatch, engine):
+    monkeypatch.setenv("BOW_SQL_DISCOVERY_WORKERS", "1")
+    catalog = fake.FakeCatalog(fake.catalog_of(4, 2))
+    transient = fake.DriverError("could not read block 7 in file \"base/1/2\"", pgcode="XX001")
+    failed_once = []
+    catalog_columns = fake._FakeConnection._columns
+
+    def flaky(self, low, params):
+        enriched = "pg_description" in low or "extended_properties" in low
+        if enriched and params.get("schema") == "s0" and not failed_once:
+            failed_once.append(True)
+            raise transient
+        return catalog_columns(self, low, params)
+
+    monkeypatch.setattr(fake._FakeConnection, "_columns", flaky)
+    _, result = _discover(monkeypatch, engine, catalog)
+    assert {t.name for t in result} == catalog.table_names()
+    described = {t.name.split(".")[0] for t in result if t.description}
+    assert described == {"s1", "s2", "s3"}

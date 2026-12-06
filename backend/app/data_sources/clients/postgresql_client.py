@@ -306,8 +306,9 @@ class PostgresqlClient(ProtectedSql, DataSourceClient):
         """One schema as a JSON-serializable payload (what `unit_sink` stages).
 
         Comments come from pg_description joined through pg_class; if this
-        login cannot read them, the schema is read without comments (and so
-        are the ones after it). A time or cost limit is NOT such a failure:
+        login cannot read them, the schema is read without comments; after a
+        permission error, or after a few other failures, so are the ones after
+        it. A time or cost limit is NOT such a failure:
         the plain read would hit it too, so it is raised for the schema to be
         retried or skipped.
         """
@@ -322,10 +323,16 @@ class PostgresqlClient(ProtectedSql, DataSourceClient):
                 except IndexingCancelled:
                     raise
                 except Exception as exc:
-                    if schema_discovery.classify(exc) not in ("permission", "other"):
+                    kind = schema_discovery.classify(exc)
+                    if kind not in ("permission", "other"):
                         raise
-                    logger.info("postgresql discovery: comments unreadable, reading without them: %s", type(exc).__name__)
-                    self._comments_available = with_comments = False
+                    with_comments = False
+                    if schema_discovery.comments_unavailable_for_run(self, kind):
+                        logger.warning("postgresql discovery: comments unreadable for this login, reading every "
+                                       "further schema without them: %s", type(exc).__name__)
+                    else:
+                        logger.warning("postgresql discovery: comments unreadable for one schema, reading it "
+                                       "without them: %s", type(exc).__name__)
                     conn.rollback()
                     self._apply_statement_limit(conn)
             if rows is None:

@@ -129,15 +129,54 @@ _KINDS = {
 }
 
 
+#: What psycopg2 says when the server cannot be reached or drops the session.
+#: It sets no `pgcode` for these, and the client re-raises a failed connect
+#: as a bare RuntimeError, so the message is all there is.
+_CONNECTION_PHRASES = (
+    "connection refused",
+    "could not connect to server",
+    "connection to server at",
+    "server closed the connection unexpectedly",
+    "terminating connection",
+    "connection timed out",
+    "timeout expired",
+    "could not translate host name",
+    "no route to host",
+    "network is unreachable",
+    "connection reset by peer",
+    "ssl connection has been closed unexpectedly",
+    "connection already closed",
+    "the database system is starting up",
+    "the database system is shutting down",
+    "too many connections",
+    "remaining connection slots are reserved",
+)
+
+
+def _chain(exc: BaseException) -> list[BaseException]:
+    """`exc`, the driver error SQLAlchemy wraps in `orig`, and what it was
+    raised from (a client that re-raises a connect error as RuntimeError)."""
+    out: list[BaseException] = []
+    todo: list = [exc]
+    while todo and len(out) < 8:
+        e = todo.pop(0)
+        if e is None or any(e is seen for seen in out):
+            continue
+        out.append(e)
+        todo.extend([getattr(e, "orig", None), e.__cause__, e.__context__])
+    return out
+
+
 def classify(exc: BaseException) -> str:
     """The kind of a failed catalog read: time_limit / cost_limit / lock /
     connection / permission / other.
 
     Read from the driver's error code where it has one (psycopg2 `pgcode`),
-    otherwise from the codes the driver puts in its message (pyodbc). Never
-    from the statement text, which can contain anything.
+    otherwise from the codes and phrases the driver puts in its message.
+    Never from the statement text, which can contain anything.
     """
-    pgcode = getattr(exc, "pgcode", None) or getattr(getattr(exc, "orig", None), "pgcode", None)
+    chain = _chain(exc)
+    pgcode = next((getattr(e, "pgcode", None) for e in chain if getattr(e, "pgcode", None)), None)
     if pgcode:
         if pgcode == "57014":          # query_canceled: statement_timeout / cancel
             return "time_limit"
@@ -145,12 +184,16 @@ def classify(exc: BaseException) -> str:
             return "lock"
         if pgcode == "42501":          # insufficient_privilege
             return "permission"
-        if pgcode.startswith("08") or pgcode.startswith("57P"):
-            return "connection"
+        if pgcode.startswith("08") or pgcode.startswith("57P") or pgcode == "53300":
+            return "connection"        # 53300: too_many_connections
         return "other"
-    text_ = _driver_message(exc)
+    text_ = " ".join(_driver_message(e) for e in chain)
     if "(8649)" in text_ or "query governor" in text_:
         return "cost_limit"
+    # pyodbc reports a login timeout with HYT00, the code of a query timeout:
+    # the server was not reached, so it is a connection failure.
+    if "login timeout expired" in text_:
+        return "connection"
     if "hyt00" in text_ or "query timeout expired" in text_:
         return "time_limit"
     if "(1222)" in text_ or "(1205)" in text_ or "lock request time out" in text_:
@@ -161,6 +204,8 @@ def classify(exc: BaseException) -> str:
         return "connection"
     if "canceling statement due to statement timeout" in text_:
         return "time_limit"
+    if any(phrase in text_ for phrase in _CONNECTION_PHRASES):
+        return "connection"
     return "other"
 
 
@@ -196,6 +241,28 @@ def describe(exc: BaseException, secrets: Sequence[str] = ()) -> str:
     raw = _ODBC_NOISE.sub("", raw.split("[SQL:", 1)[0]).strip()
     hint = limit_hint(exc)
     return f"{raw} ({hint})" if hint else raw
+
+
+#: Failures of the comment join, other than a missing grant, after which the
+#: rest of the run reads without comments instead of trying it per schema.
+_COMMENT_FAILURES_BEFORE_OFF = 3
+_comments_lock = threading.Lock()
+
+
+def comments_unavailable_for_run(client: Any, kind: str) -> bool:
+    """Record that reading comments failed for one schema with `kind`; True
+    when the client should read every further schema without them.
+
+    A missing grant will not change during the run. Anything else may have
+    been one schema's problem (a transient error), so only that schema loses
+    its comments, until it has happened a few times.
+    """
+    with _comments_lock:
+        failures = getattr(client, "_comment_failures", 0) + 1
+        client._comment_failures = failures
+        if kind == "permission" or failures >= _COMMENT_FAILURES_BEFORE_OFF:
+            client._comments_available = False
+        return not getattr(client, "_comments_available", True)
 
 
 # ---------------------------------------------------------------------------
@@ -292,9 +359,8 @@ class _Run:
         limit = statement_limit_seconds()
         # A read in flight longer than this is stuck where no limit reaches it;
         # past it, the run's own idle watchdog must be allowed to see silence.
-        self._budget = (
-            (limit * statements_per_schema + 60.0) * (1 + retries()) if limit > 0 else None
-        )
+        # Per attempt: `begin()` restarts the clock on each one.
+        self._budget = (limit * statements_per_schema + 60.0) if limit > 0 else None
 
     def check(self) -> None:
         if self.stop_event.is_set():
@@ -458,9 +524,12 @@ def read_schemas(
             "Tables indexed for it earlier are kept."
         ), always=True)
     tables = sum(len(p.get("tables") or []) for p in result.payloads.values())
+    no_comments = sum(1 for p in result.payloads.values() if p.get("comments") == "unavailable")
     run.note("info", (
         f"Read {len(result.payloads):,} of {len(units):,} schema(s): {tables:,} table(s)"
         + (f"; {len(result.failures):,} skipped" if result.failures else "")
+        + (f"; {no_comments:,} read without table and column comments "
+           "(they could not be read; see the server log)" if no_comments else "")
         + (f"; {run.retries:,} retried read(s)" if run.retries else "")
     ), always=True)
     return result
