@@ -1,0 +1,188 @@
+---
+title: "Run, share and hand over automations"
+sidebarTitle: "Automations"
+description: "Share scheduled tasks and triggers with your team so each person runs them with their own access, and hand an automation over to another owner."
+icon: "zap"
+keywords: ["automations", "scheduled tasks", "triggers", "shared tasks", "transfer ownership", "webhooks"]
+---
+
+The **Automations** page is where you find everything that runs without you asking: scheduled tasks, triggers and, when they are turned on, broadcasts. An admin can share a scheduled task or a trigger with people, groups or the whole organization. Each person who turns it on gets their own runs, as themselves. You can also hand an automation you own to someone else.
+
+## What you see on the Automations page
+
+Open **Automations** from the sidebar. The page has three tabs:
+
+- **Scheduled**: tasks that run a prompt on a schedule. See [Scheduled tasks](/guides/scheduled-tasks).
+- **Triggers**: automations that run when an outside system calls a URL. See [External triggers](/guides/external-triggers).
+- **Broadcasts**: shown only when broadcasts are turned on. See [Broadcasts](/using-bow/broadcasts).
+
+Filter each list with **All**, **Mine** or **Shared with me**, and with **On** or **Off** (**Active** or **Paused** for triggers).
+
+<Frame caption="The Scheduled tab with your own tasks and one shared with you.">
+  <img src="/images/automations/scheduled-list-shared.png" alt="Automations page, Scheduled tab, listing a personal task and a task marked Shared by an admin" />
+</Frame>
+
+## Share a scheduled task
+
+Only an admin can share a task, and only a task they own. A shared task runs for each person as that person: with their agents, their row-level access, their usage quota and their default model. Each run creates a new report for that person.
+
+<Steps>
+  <Step title="Open the task">
+    On **Automations → Scheduled**, open a task you own.
+  </Step>
+  <Step title="Choose who gets it">
+    Under sharing, pick **Only me**, **People and groups**, or **Organization**.
+  </Step>
+  <Step title="Save">
+    Save the task. Everyone you chose gets an invite. The task stays off for each of them until they turn it on.
+  </Step>
+</Steps>
+
+<Frame caption="Sharing a scheduled task with people and groups.">
+  <img src="/images/automations/share-task.png" alt="Scheduled task dialog with the audience picker set to People and groups" />
+</Frame>
+
+A shared task must run at a fixed time of day:
+
+- A one-time task can't be shared. Make it recurring first.
+- A task that runs every few minutes can't be shared. Change its schedule to daily, weekdays or set days first.
+
+<Warning>
+When you share a task, its extra email recipients are removed. Each person gets only their own results.
+</Warning>
+
+After you share, the task shows who it is shared with and how many people turned it on. The count includes your own copy.
+
+<Frame caption="The owner's view of a shared task.">
+  <img src="/images/automations/shared-task-owner-view.png" alt="Shared task card showing Shared with and the number of people who turned it on" />
+</Frame>
+
+To stop sharing, set the audience back to **Only me**. The task turns off for everyone else and stays your own task. Deleting a shared task stops it for everyone.
+
+## Get a shared task
+
+When an admin shares a task with you, a bar appears at the top of every page, and you also get a notification. Choose **Turn on for me** to start getting runs, or **Not now** to decide later.
+
+<Frame caption="The invite bar for a task shared with you.">
+  <img src="/images/automations/invite-bar.png" alt="Invite bar at the top of the page with Not now and Turn on for me buttons" />
+</Frame>
+
+You can also find it on **Automations → Scheduled → Shared with me**.
+
+<Frame caption="A shared task that you haven't turned on yet.">
+  <img src="/images/automations/shared-with-me-off.png" alt="Shared with me filter showing a shared task that is off" />
+</Frame>
+
+Once it is on, it runs as you. Use **Runs at** to pick your own time, or **Back to** the admin's time to undo that. Turn it off again any time with **Turn off for me**.
+
+<Frame caption="A shared task you turned on, running at your own time.">
+  <img src="/images/automations/shared-with-me-on.png" alt="Shared task card that is on, with Runs at set to a personal time" />
+</Frame>
+
+Only the admin can edit a shared task. Your copy shows: "Shared with you by an admin. Only they can edit it; you can turn it on or off." When the admin changes its title, prompt, schedule or agents, the card shows an **Updated** badge with what changed. The badge clears when you open or click it.
+
+<Frame caption="The Updated badge after the admin changed the prompt.">
+  <img src="/images/automations/shared-task-updated.png" alt="Shared task card with an Updated just now, prompt badge" />
+</Frame>
+
+### Make your own copy
+
+Choose **Duplicate as mine** to get an ordinary task you can edit. The copy:
+
+- Starts off, so you turn it on when you are ready.
+- Keeps only the agents you can access.
+- Doesn't change when the admin edits the shared task.
+
+**Turn off the shared one, so it doesn't run twice** is ticked by default.
+
+<Frame caption="Duplicating a shared task as your own.">
+  <img src="/images/automations/duplicate-as-mine.png" alt="Duplicate as mine dialog with the option to turn off the shared task ticked" />
+</Frame>
+
+If you lose access to a shared task, for example you leave a group it was shared with, it stops running for you.
+
+## Share a trigger
+
+An admin who owns a trigger can share it under **Who else gets it**. People you share it with can turn it on for themselves. They never see the trigger's URL or secret. Choose **Save sharing**. The trigger then shows **Turned on by** and the number of people.
+
+<Frame caption="The sharing section of a trigger.">
+  <img src="/images/automations/share-trigger.png" alt="Who else gets it section of a trigger with the audience picker and Save sharing" />
+</Frame>
+
+When the trigger fires:
+
+- Its AI filter, if you set one, decides once for everyone.
+- Each person who turned it on gets their own run, as themselves.
+- At most 50 people get a run per event.
+- A person with no agent they can use is skipped and gets a notification that the run failed.
+
+## Use a shared trigger
+
+A trigger shared with you shows **Shared by** and the owner's name on its card, plus **Your runs** and how many there were. Open it to see only your own runs and the model it uses for you, which is your default model. Choose **Turn off for me** to stop getting runs. If the owner pauses the trigger, it shows **Paused by its owner**.
+
+<Frame caption="A trigger shared with you, on the Triggers tab.">
+  <img src="/images/automations/shared-trigger-member.png" alt="Triggers tab card marked Shared by an admin with Your runs count" />
+</Frame>
+
+<Frame caption="Opening a shared trigger shows only your runs.">
+  <img src="/images/automations/shared-trigger-view.png" alt="Shared trigger details showing your own runs and your default model" />
+</Frame>
+
+## Hand an automation to someone else
+
+The owner of a scheduled task or trigger, or any full admin, can ask someone else to take it over. A shared automation can only go to another admin.
+
+<Steps>
+  <Step title="Ask">
+    Open the automation and, under **Owner**, choose **Transfer ownership**. Pick the new owner and choose **Send request**. For a trigger, you can tick **Issue a new secret when they accept (the current one stops working)**.
+  </Step>
+  <Step title="Wait for them to accept">
+    Nothing changes until they accept. Meanwhile the automation shows **Waiting for** their name, and you can **Withdraw** the request.
+  </Step>
+  <Step title="They accept">
+    The new owner sees the request on the Automations page and in a notification, and chooses **Accept** or **Decline**.
+  </Step>
+</Steps>
+
+<Frame caption="Asking another person to take over a trigger.">
+  <img src="/images/automations/transfer-dialog.png" alt="Transfer dialog with a new owner selected and the option to issue a new secret" />
+</Frame>
+
+<Frame caption="The request, as the new owner sees it.">
+  <img src="/images/automations/transfer-request.png" alt="Automations page banner saying an admin asked you to take over a trigger, with Decline and Accept" />
+</Frame>
+
+When they accept:
+
+- Anything the new owner can't use, such as agents, folders, a project or a model, is removed, and they see a list of what was removed.
+- Earlier runs stay with the person they ran as.
+- If a new secret was requested, it is shown once. Copy it then.
+
+<Frame caption="After accepting, the trigger is theirs and the new secret is shown once.">
+  <img src="/images/automations/transfer-accepted.png" alt="Triggers tab with a banner saying Churn watch alerts is yours now and showing a masked new secret" />
+</Frame>
+
+## Who can do what
+
+| Action | Owner | Full admin | Person it is shared with |
+|---|---|---|---|
+| Share a task or trigger | Yes, if an admin | Only tasks they own | No |
+| Edit a shared task or trigger | Yes | Only ones they own | No |
+| Turn it on or off for yourself | Yes | Yes | Yes |
+| Pick your own run time (tasks) | Yes | Yes | Yes |
+| Duplicate as your own (tasks) | Yes | Yes | Yes |
+| Ask someone to take it over | Yes | Yes | No |
+
+## Related
+
+<CardGroup cols={3}>
+  <Card title="Scheduled tasks" icon="clock" href="/guides/scheduled-tasks">
+    Set up a task that runs a prompt on a schedule.
+  </Card>
+  <Card title="External triggers" icon="webhook" href="/guides/external-triggers">
+    Run an agent when another system calls a URL.
+  </Card>
+  <Card title="Broadcasts" icon="megaphone" href="/using-bow/broadcasts">
+    Send one message to many people.
+  </Card>
+</CardGroup>
