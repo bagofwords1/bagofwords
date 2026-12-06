@@ -206,6 +206,26 @@ async def tell_owners(db, organization_id: str, entity, dashboards: list[dict], 
         return 0
 
 
+def _status(kind: str, reason: str | None) -> str:
+    return "changed" if kind == CHANGED or (kind == FAILS and reason == "stale") else "will_fail"
+
+
+def _keep_other_queries(entry: dict, previous: list | None, entity_id: str) -> dict:
+    """A dashboard has one notice, but each saved query it reads is its own
+    problem: a newer report about this saved query replaces only what was
+    said about it, and what the notice said about the others stays (two
+    saved queries deleted with their agent are both listed). The dashboard
+    takes the worst status of what is left."""
+    old = next((d for d in previous or [] if isinstance(d, dict) and d.get("id") == entry["id"]), None)
+    others = [p for p in (old or {}).get("problems") or []
+              if isinstance(p, dict) and p.get("entity_id") and p.get("entity_id") != entity_id]
+    if not others:
+        return entry
+    problems = others + [p for p in entry["problems"] if p not in others]
+    worst = "will_fail" if any(_status(p.get("kind"), p.get("reason")) == "will_fail" for p in problems) else "changed"
+    return {**entry, "problems": problems, "status": worst}
+
+
 async def _tell_owners(db, organization_id, entity, dashboards, *, kind, reason, issues, failure, actor_id) -> int:
     import uuid
     from datetime import datetime, timezone
@@ -226,7 +246,7 @@ async def _tell_owners(db, organization_id, entity, dashboards, *, kind, reason,
     # A saved query that no longer runs breaks the dashboard only when it is
     # live (run on every read); otherwise the dashboard keeps its last stored
     # result and only stops updating ("stale").
-    status = "changed" if kind == CHANGED or (kind == FAILS and reason == "stale") else "will_fail"
+    status = _status(kind, reason)
     variant = "entity_stale" if kind == FAILS and reason == "stale" else kind
     artifacts = {str(a.id): a for a in (await db.execute(
         select(Artifact).where(Artifact.id.in_([d["id"] for d in dashboards])))).scalars().all()}
@@ -293,6 +313,7 @@ async def _tell_owners(db, organization_id, entity, dashboards, *, kind, reason,
                     dedup = False  # a later change is a new notice
                 else:
                     previous = latest.subject_json or {}
+            entry = _keep_other_queries(entry, previous.get("dashboards"), str(entity.id))
             entries = _merge(previous.get("dashboards"), [entry])
             name = dash["title"] or "Dashboard"
             await inbox_service.notify_users(

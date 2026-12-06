@@ -420,3 +420,45 @@ def test_a_column_is_named_only_as_a_whole_word():
     assert _names_column("df.orders_count.sum()", "orders_count")
     assert not _names_column("return df[['region']]", "n")
     assert not _names_column("df['orders_count_eu']", "orders_count")
+
+
+@pytest.mark.e2e
+def test_two_saved_queries_deleted_are_both_on_the_notice(corpus, corpus_rows, test_client, spawned):
+    """One notice per dashboard, but each saved query it reads is its own
+    problem: the second delete must not wipe the first (an agent delete
+    removes all of its saved queries at once)."""
+    admin = as_(corpus, "admin")
+    ids = []
+    for title in ("Regional orders", "Country totals"):
+        eid = _saved_query(corpus, title, code=_frame_code(["region", "n"]))
+        _on_chinook(corpus, eid)
+        assert test_client.post(f"/api/entities/{eid}/run", headers=admin, json={}).status_code == 200
+        ids.append(eid)
+    aid = _dashboard_with_code(corpus_rows, corpus, ["a = load_entity('Regional orders')",
+                                                     "b = load_entity('Country totals')",
+                                                     "return a"])
+    _publish(test_client, corpus, spawned, aid)
+
+    for eid in ids:
+        assert test_client.delete(f"/api/entities/{eid}", headers=admin).status_code == 200
+
+    (notice,) = _notices(corpus_rows, corpus, aid)
+    (dash,) = notice["dashboards"]
+    assert sorted(p["entity"] for p in dash["problems"]) == ["Country totals", "Regional orders"]
+    assert dash["status"] == "will_fail"
+
+
+def test_a_newer_report_replaces_only_its_own_saved_query():
+    from app.services.entity_dependencies import _keep_other_queries
+
+    old = [{"id": "d", "status": "will_fail", "problems": [
+        {"kind": "entity_deleted", "entity_id": "a", "entity": "A"},
+        {"kind": "entity_fails", "reason": "stale", "entity_id": "b", "entity": "B"}]}]
+    new = {"id": "d", "status": "changed", "problems": [
+        {"kind": "entity_fails", "reason": "stale", "entity_id": "b", "entity": "B2"}]}
+
+    merged = _keep_other_queries(new, old, "b")
+
+    assert [p["entity"] for p in merged["problems"]] == ["A", "B2"]
+    assert merged["status"] == "will_fail"  # the deleted one still breaks it
+    assert _keep_other_queries(new, None, "b") is new
