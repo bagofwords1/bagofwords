@@ -229,7 +229,7 @@
           </TreeGroup>
           <div class="h-px bg-gray-100 dark:bg-gray-800 my-2 mx-1"></div>
 
-          <AgentFolders ref="folderExplorer" :knowledge-revision="folderKnowledgeRevision" @knowledge="pickFolderKnowledge" :agents="agents" :loading="!agentsLoaded" :show-all="showAllAgents"
+          <AgentFolders ref="folderExplorer" :knowledge-revision="folderKnowledgeRevision" @knowledge="pickFolderKnowledge" @create-instruction="createFolderInstruction" :agents="agents" :loading="!agentsLoaded" :show-all="showAllAgents"
             :active-folder="folderPaneVisible ? selectedFolder : null" :active-agent="agentView?.agentId || panelView?.agentId"
             @changed="fetchAgents" @select="clearRightPane(); selectedFolder = $event; folderSuiteId = undefined; folderSection = undefined"
             @create="(parentId) => openDirModal(parentId ? 'subfolder' : 'create', GLOBAL_SCOPE, { kind: 'agent-folder', parentId })">
@@ -1320,6 +1320,12 @@ function pickFolderKnowledge(folderId: string, kind: FolderSection, item?: {id:s
   if (kind === 'evals') folderSuiteId.value = item.id
   else if (kind === 'instructions') openInstructionById(item.id)
   else openFile({id:item.id, filename:item.name})
+}
+// The folder tree's Instructions "+": land on the folder's Instructions section
+// (as clicking that row does), then open the create form scoped to the folder.
+function createFolderInstruction(folderId: string) {
+  pickFolderKnowledge(folderId, 'instructions')
+  openCreate({ folderId })
 }
 const folderExplorer = ref<any>(null)
 const selectedFolder = ref<string | null>(null)
