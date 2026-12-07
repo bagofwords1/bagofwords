@@ -386,7 +386,17 @@ class MSSQLClient(ProtectedSql, DataSourceClient):
         # settings must not share pooled sessions.
         sql = self.session_setup_sql
         key = sql if ccache is None else f"{ccache}|{sql}"
-        return get_engine(self.sql_server_uri, key_extra=key, on_connect=_session_setup_hook(sql))
+        # AUTOCOMMIT is the ODBC connection attribute, not a T-SQL isolation
+        # level: the level set by `session_setup_sql` is untouched. In ODBC's
+        # other mode (manual commit) the driver starts the next transaction
+        # the moment it ends one, so every idle pooled session sat on the
+        # server "sleeping" with open_transaction_count = 1 until its next
+        # query or until the pool closed it -- what a DBA's blocking and
+        # long-transaction monitors alert on. BOW only reads here, one
+        # statement at a time, so it has no use for a transaction that spans
+        # statements.
+        return get_engine(self.sql_server_uri, key_extra=key, on_connect=_session_setup_hook(sql),
+                          isolation_level="AUTOCOMMIT")
 
     def _kerberos_ccache(self) -> Optional[str]:
         """Resolve the credential cache to use for this connection, if any."""
