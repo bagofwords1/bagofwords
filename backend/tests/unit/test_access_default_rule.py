@@ -10,11 +10,16 @@ import pytest
 from pydantic import ValidationError
 
 from app.data_sources.clients.sqlite_client import SqliteClient
+import sqlglot
+from sqlglot import exp
+
 from app.data_sources.fabric_company_rls import (
     CompanyPolicy,
     PolicyMappingError,
+    PolicyRefusal,
     expand_policy,
     protect_query,
+    select_all_sql,
 )
 from app.data_sources.fast.rls import Identity
 
@@ -107,6 +112,53 @@ def test_names_the_compiler_cant_address_stay_hidden():
         "main.sales": "conflict"}
 
 
+ODD_NAMES = ["Sales-2024", "Sales 2024", "2024_sales", "מכירות", 'odd"quote', "odd]bracket", "x]; DROP TABLE y; --"]
+
+
+@pytest.mark.parametrize("table", ODD_NAMES)
+def test_any_table_name_is_covered_by_the_default_rule_and_can_have_a_rule(table):
+    name = f"dbo.{table}"
+    catalog = {"dbo.grants": ("employee", "company"), "dbo.sales": ("company_id",), name: ("company_id",)}
+    grants = {**GRANTS, "grants_table": "dbo.grants"}
+    expansion = expand_policy(CompanyPolicy(**grants, default_rule={"filter_columns": ["company_id"]}), catalog)
+    assert expansion.status[name] == "default"
+    assert {r.table for r in expansion.policy.tables} == {"dbo.sales", name}
+    hidden = CompanyPolicy(**grants, default_rule={"filter_columns": ["company_id"], "hidden": [name]})
+    assert expand_policy(hidden, catalog).status[name] == "excluded"
+    explicit = CompanyPolicy(**grants, tables=[{"table": name, "company_column": "company_id"}])
+    assert explicit.tables[0].table == name
+
+
+@pytest.mark.parametrize("table", ODD_NAMES)
+def test_odd_table_names_compile_to_one_quoted_table_on_fabric(table):
+    name = f"dbo.{table}"
+    rules = CompanyPolicy(grants_table="dbo.grants", employee_column="employee", company_column="company",
+                          tables=[{"table": name, "company_column": "company_id"}])
+    # The reader quotes the name the way the warehouse does; the policy's own
+    # SQL (grant probe, previews) is built from the name, never parsed from it.
+    for sql in (select_all_sql(name, "fabric"), f"SELECT * FROM [dbo].[{table.replace(']', ']]')}]"):
+        statement, _ = protect_query(sql, rules, "ana@example.com", identity=Identity(user_id="ana"), dialect="fabric")
+        tables = [(t.db, t.name) for t in sqlglot.parse_one(statement, read="fabric").find_all(exp.Table)]
+        assert sorted(tables) == sorted([("dbo", "grants"), ("dbo", table)])
+    with pytest.raises(PolicyRefusal):
+        protect_query("SELECT * FROM [dbo].[other-table]", rules, "ana@example.com",
+                      identity=Identity(user_id="ana"), dialect="fabric")
+
+
+def test_each_part_of_a_table_name_holds_up_to_256_characters():
+    for name in ("s" * 256 + "." + "t" * 256, "t" * 256):
+        assert CompanyPolicy(**GRANTS, tables=[{"table": name, "company_column": "company_id"}])
+    for name in ("s" * 257 + ".t", "s." + "t" * 257):
+        with pytest.raises(ValidationError):
+            CompanyPolicy(**GRANTS, tables=[{"table": name, "company_column": "company_id"}])
+
+
+def test_control_characters_are_not_table_names():
+    for name in ("dbo.a\nb", "dbo.", "dbo.a\x00"):
+        with pytest.raises(ValidationError):
+            CompanyPolicy(**GRANTS, tables=[{"table": name, "company_column": "company_id"}])
+
+
 def test_policy_needs_a_rule_and_a_complete_grant_table_for_the_default():
     with pytest.raises(ValidationError):
         CompanyPolicy(**GRANTS)
@@ -136,6 +188,10 @@ def warehouse(tmp_path):
             CREATE TABLE costs(company_id INTEGER, amount INTEGER);
             CREATE TABLE payroll(company_id REAL, salary INTEGER);
             CREATE TABLE countries(code TEXT);
+            CREATE TABLE "Sales-2024"(company_id INTEGER, amount INTEGER);
+            CREATE TABLE "מכירות"(company_id INTEGER, amount INTEGER);
+            INSERT INTO "Sales-2024" VALUES (1, 11), (2, 22);
+            INSERT INTO "מכירות" VALUES (1, 111), (2, 222);
             INSERT INTO grants VALUES ('ana@example.com', 1), ('ben@example.com', 2);
             INSERT INTO sales VALUES (1, 1, 10), (2, 2, 20), (3, 1, 30);
             INSERT INTO costs VALUES (1, 5), (2, 7);
@@ -145,7 +201,7 @@ def warehouse(tmp_path):
     catalog = {}
     with sqlite3.connect(path) as db:
         for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type='table'"):
-            catalog[name] = tuple(row[1] for row in db.execute(f"PRAGMA table_info({name})"))
+            catalog[name] = tuple(row[1] for row in db.execute(f"PRAGMA table_info(\"{name}\")"))
     return str(path), catalog
 
 
@@ -158,6 +214,9 @@ def test_derived_rules_filter_rows_like_explicit_ones(warehouse):
     assert sorted(reader.execute_query("SELECT amount FROM sales")["amount"]) == [10, 30]
     assert reader.execute_query("SELECT SUM(amount) AS s FROM costs")["s"].tolist() == [5]
     assert sorted(reader.execute_query("SELECT code FROM countries")["code"]) == ["IL", "US"]
+    # Tables whose names aren't plain identifiers are filtered the same way.
+    assert reader.execute_query('SELECT amount FROM "Sales-2024"')["amount"].tolist() == [11]
+    assert reader.execute_query('SELECT amount FROM "מכירות"')["amount"].tolist() == [111]
     for hidden in ("SELECT * FROM payroll", "SELECT * FROM grants"):
         with pytest.raises(ValueError):
             reader.execute_query(hidden)

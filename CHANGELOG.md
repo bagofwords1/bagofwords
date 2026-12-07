@@ -1,5 +1,8 @@
 # Release Notes
 
+## Version 0.0.648 (December 7, 2026)
+- Fixed access rules for tables whose names have hyphens, spaces, leading digits or non-Latin letters, up to 256 characters (#2061)
+
 ## Version 0.0.647 (December 6, 2026)
 - Added reading Qlik (.qvf) and Tableau (.tds, .tdsx, .twb, .twbx) files as text outlines the agent can use (#2052)
 - Added resuming interrupted QVD conversions from saved parts, still producing one Parquet file (#2055)

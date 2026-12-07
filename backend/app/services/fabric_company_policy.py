@@ -10,7 +10,7 @@ from pydantic import model_validator
 from pydantic import EmailStr, TypeAdapter, ValidationError
 from sqlalchemy import func, select, update
 
-from app.data_sources.fabric_company_rls import CompanyPolicy, Expansion, PolicyMappingError, TableName, expand_policy
+from app.data_sources.fabric_company_rls import CatalogName, CompanyPolicy, Expansion, PolicyMappingError, expand_policy
 from app.models.membership import Membership
 from app.models.oauth_account import OAuthAccount
 from app.models.user import User
@@ -40,7 +40,7 @@ def destination_changed(connection, client, config) -> bool:
 
 
 class ConnectionCompanyPolicy(CompanyPolicy):
-    inventory: tuple[TableName, ...] = ()
+    inventory: tuple[CatalogName, ...] = ()
     tenant_id: UUID | None = None
     reader_source: Literal["entra", "verified_email"] = "entra"
 

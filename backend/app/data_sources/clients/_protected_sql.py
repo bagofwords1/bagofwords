@@ -4,7 +4,7 @@ import pandas as pd
 from app.data_sources.clients._pg_session import prepare_pg_session, verify_pg_session_after
 from app.data_sources.policy_history import record_protected_execution
 
-from app.data_sources.fabric_company_rls import PolicyMappingError, protect_query, require_policy_columns
+from app.data_sources.fabric_company_rls import PolicyMappingError, protect_query, require_policy_columns, split_table_name
 
 
 class CatalogReaderGuard:
@@ -59,15 +59,16 @@ class ProtectedSql(CatalogReaderGuard):
 
     def has_company_grant(self, rule):
         self.refuse_catalog_reader()
-        from app.data_sources.fabric_company_rls import protect_query
+        from app.data_sources.fabric_company_rls import protect_query, select_all_sql
 
         policy, employee, identity = self._company_reader
+        dialect = getattr(self, "policy_dialect", "fabric")
         statement, bindings = protect_query(
-            f"SELECT * FROM {rule.table}",
+            select_all_sql(rule.table, dialect),
             policy,
             employee,
             identity=identity,
-            dialect=getattr(self, "policy_dialect", "fabric"),
+            dialect=dialect,
             grant_probe=True,
         )
         with self._read_session() as conn:
@@ -118,7 +119,7 @@ class ProtectedSql(CatalogReaderGuard):
         names = list(dict.fromkeys([r.table for r in policy.tables] + ([policy.grants_table] if policy.grants_table else [])))
         by_schema = {}
         for name in names:
-            schema, table = name.split(".")
+            schema, table = split_table_name(name)
             by_schema.setdefault(schema, []).append(table)
         with self._read_session() as conn:
             catalog = inspect(conn)
