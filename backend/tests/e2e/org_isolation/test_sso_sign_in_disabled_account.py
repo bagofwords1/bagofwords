@@ -6,18 +6,21 @@ callback still issued a session for that account; every API call then
 answered 401, and the person sat on an endless spinner with no reason given.
 
 Contract:
-* A deactivated account signing in through a provider gets the fixed code
-  ``account.disabled`` and no session, however the account was created.
-* An invitation is the way back: after one, the same provider sign-in works
-  and lands in the organization.
+* A removed person signing in through a provider is admitted exactly as a
+  first sign-in would be: when the organization's domain sign-up policy covers
+  their address, they are back in, with the policy's role (not their old one).
+* Otherwise the deactivated account gets the fixed code ``account.disabled``
+  and no session, however the account was created.
+* An invitation is always a way back: after one, the same provider sign-in
+  works and lands in the organization.
 * An account that stays active (another organization still holds it) keeps
   signing in.
 """
 import pytest
 
 from tests.e2e.org_isolation.identity_helpers import (
-    FakeIdentityProvider, bootstrap_admin, feature, hdr, invite, oidc_provider, org_ids, register,
-    unique_email,
+    FakeIdentityProvider, bootstrap_admin, enable_domain_signup, feature, hdr, invite, oidc_provider, org_ids,
+    register, unique_email, whoami,
 )
 
 DISABLED = ("error", "account.disabled")
@@ -95,3 +98,34 @@ def test_account_kept_active_by_another_organization_still_signs_in(test_client,
 
         outcome, _ = idp.sign_in(test_client, "corp", email)
         assert outcome == "ok"
+
+
+@pytest.mark.parametrize("created_by", ["sso", "password"])
+@pytest.mark.parametrize("old_role", ["member", "admin"])
+def test_removed_person_covered_by_the_domain_policy_signs_in_like_a_newcomer(
+    test_client, monkeypatch, created_by, old_role
+):
+    admin = bootstrap_admin(test_client)
+    email, idp = _member(test_client, monkeypatch, admin, created_by, old_role)
+    enable_domain_signup(test_client, monkeypatch, admin, [email.split("@", 1)[1]])
+
+    _remove(test_client, admin, email)
+
+    outcome, session = idp.sign_in(test_client, "corp", email)
+    assert outcome == "ok"
+    me = whoami(test_client, session)
+    assert me["is_active"] is True
+    orgs = {o["id"]: o for o in me["organizations"]}
+    assert set(orgs) == {admin["org_id"]}
+    # Back as a newcomer: the policy's role, not the one held before removal.
+    assert orgs[admin["org_id"]]["role"] == "member"
+
+
+def test_removed_person_outside_the_domain_policy_is_still_told_the_account_is_disabled(test_client, monkeypatch):
+    admin = bootstrap_admin(test_client)
+    email, idp = _member(test_client, monkeypatch, admin, "sso", "member")
+    enable_domain_signup(test_client, monkeypatch, admin, ["some-other-domain.example"])
+
+    _remove(test_client, admin, email)
+
+    assert idp.sign_in(test_client, "corp", email) == DISABLED
