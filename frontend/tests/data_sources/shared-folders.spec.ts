@@ -280,3 +280,42 @@ test('create and reopen a rule in the selected folder', async ({page}) => {
   await panel.getByText('Paid attribution', {exact:true}).click()
   await expect(page.getByText('Use the attribution agent for customer acquisition cost.', {exact:true}).first()).toBeVisible()
 })
+
+test('create a rule from the folder tree Instructions +', async ({page}) => {
+  await page.goto('/agents')
+  const name = 'Tree add ' + Date.now()
+  await createFolder(page, name)
+  await expandFolder(page, name)
+  // The + sits on the folder's Instructions row, like an agent's Instructions group.
+  const add = agentsTree(page).getByTestId('folder-tree-add-instruction')
+  await add.locator('xpath=..').hover()
+  await add.click()
+  // The create form opens already scoped to the folder.
+  await expect(page.getByRole('textbox', {name:'Untitled instruction'})).toBeVisible()
+  await expect(page.getByRole('button', {name: new RegExp(name)}).last()).toBeVisible()
+  await page.getByRole('textbox', {name:'Untitled instruction'}).fill('Tree rule')
+  await page.locator('.ProseMirror').first().fill('Created from the folder tree.')
+  await page.getByRole('button', {name:'Create', exact:true}).click()
+  await expect(page.getByRole('textbox', {name:'Untitled instruction'})).toBeHidden()
+  // Saved into the folder: its Instructions list now carries the rule.
+  await agentsTree(page).getByTitle(name, {exact:true}).click()
+  const panel = page.getByTestId('folder-knowledge')
+  await panel.getByRole('button', {name:/^Instructions/}).click()
+  await expect(panel.getByText('Tree rule', {exact:true})).toBeVisible()
+})
+
+test('upload a file from the folder tree Files +', async ({page}) => {
+  await page.goto('/agents')
+  const name = 'Tree upload ' + Date.now()
+  await createFolder(page, name)
+  await expandFolder(page, name)
+  const add = agentsTree(page).getByTestId('folder-tree-add-file')
+  await add.locator('xpath=..').hover()
+  const chooser = page.waitForEvent('filechooser')
+  await add.click()
+  await (await chooser).setFiles({name: 'tree-notes.txt', mimeType: 'text/plain', buffer: Buffer.from('Uploaded from the folder tree.')})
+  // Lands in the folder's Files panel, and the tree's Files count follows.
+  const panel = page.getByTestId('folder-knowledge')
+  await expect(panel.getByText('tree-notes.txt', {exact:true})).toBeVisible()
+  await expect(agentsTree(page).getByRole('button', {name:/^Files\s*1$/})).toBeVisible()
+})
