@@ -847,6 +847,10 @@
         "body": "{actor} hat Sie zu {agent} hinzugefügt. Sie können jetzt mit diesem Agenten chatten und seine Daten erkunden.",
         "body_no_actor": "Sie wurden zu {agent} hinzugefügt. Sie können jetzt mit diesem Agenten chatten und seine Daten erkunden."
       },
+      "agent_ownership": {
+        "title": "{actor} hat Sie zum Eigentümer von {agent} gemacht",
+        "body": "Sie können jetzt {agent}, seine Mitglieder und seine Einstellungen verwalten."
+      },
       "scheduled_run": {
         "title": "\"{report}\" wurde ausgeführt",
         "body": "Ihr geplanter Bericht wurde ausgeführt — {iterations} Schritte, {queries} Abfragen, {artifacts} Artefakte.",
@@ -5849,6 +5853,8 @@
       "litellm_sync_failed": "Die automatische Synchronisierung ist unerwartet fehlgeschlagen."
     },
     "data_source.in_use": "Der Agent „{agent}“ wird noch verwendet ({reference}) und kann daher nicht gelöscht werden. Es wurde nichts gelöscht.",
+    "data_source.transfer_forbidden": "Nur der Eigentümer des Agenten oder ein Organisationsadministrator kann ihn übertragen.",
+    "data_source.transfer_invalid_target": "Der neue Eigentümer muss ein aktives Mitglied dieser Organisation sein.",
     "memory.disabled": "Das Benutzergedächtnis ist in dieser Organisation deaktiviert.",
     "memory.not_found": "Diesen Gedächtniseintrag gibt es nicht.",
     "memory.text_required": "Schreibe auf, was gemerkt werden soll.",
@@ -8758,6 +8764,9 @@
     "manage": "Darf verwalten",
     "custom": "Benutzerdefinierter Zugriff",
     "ownerHint": "Der Eigentümer kann diesen Agenten immer verwalten.",
+    "ownerBadge": "Besitzt diesen Agenten",
+    "ownerLabel": "Eigentümer",
+    "youLabel": "Du",
     "editFor": "Zugriff für {name} bearbeiten",
     "removeHint": "Entfernt direkte Mitgliedschaft und Berechtigungen. Öffentlicher Zugriff sowie Gruppen- oder Organisationszugriff können weiter gelten.",
     "remove": "Entfernen",
@@ -8797,7 +8806,28 @@
       "disabled": "Der PII-Schutz ist für diese Organisation deaktiviert.",
       "saved": "PII-Richtlinie gespeichert",
       "saveError": "PII-Richtlinie konnte nicht gespeichert werden"
-    }
+    },
+    "transfer": {
+      "section": "Eigentum übertragen",
+      "owner": "Eigentümer: {name}",
+      "formerMember": "ein ehemaliges Mitglied",
+      "ownerLeft": "Der Eigentümer ist kein Mitglied dieser Organisation mehr. Übertragen Sie den Agenten, damit sich jemand darum kümmert.",
+      "hint": "Machen Sie eine andere Person in Ihrer Organisation zum Eigentümer dieses Agenten.",
+      "open": "Eigentum übertragen",
+      "dialogTitle": "{name} übertragen",
+      "newOwner": "Neuer Eigentümer",
+      "pickPerson": "Person auswählen",
+      "effectNewOwner": "Der neue Eigentümer erhält „Darf verwalten“ und wird als Eigentümer angezeigt.",
+      "effectKeepYou": "Sie behalten „Darf verwalten“. Der neue Eigentümer kann das ändern oder entfernen.",
+      "effectKeepOther": "{name} behält „Darf verwalten“. Der neue Eigentümer kann das ändern oder entfernen.",
+      "effectUnchanged": "Zugriff über Ordner und Verbindungen ändert sich nicht.",
+      "confirm": "Eigentum übertragen",
+      "transferring": "Wird übertragen…",
+      "done": "{name} ist jetzt Eigentümer dieses Agenten",
+      "failed": "Der Agent konnte nicht übertragen werden",
+      "noTargets": "In der Organisation gibt es niemanden sonst, an den Sie ihn übertragen können."
+    },
+    "dangerZone": "Gefahrenbereich"
   },
   "productUpdates": {
     "checkbox": "Produkt-Updates an mich senden",

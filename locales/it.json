@@ -847,6 +847,10 @@
         "body": "{actor} ti ha aggiunto a {agent}. Ora puoi chattare con questo agente ed esplorare i suoi dati.",
         "body_no_actor": "Sei stato aggiunto a {agent}. Ora puoi chattare con questo agente ed esplorare i suoi dati."
       },
+      "agent_ownership": {
+        "title": "{actor} ti ha reso proprietario di {agent}",
+        "body": "Ora puoi gestire {agent}, i suoi membri e le sue impostazioni."
+      },
       "scheduled_run": {
         "title": "\"{report}\" è stato eseguito",
         "body": "Il tuo report pianificato è stato eseguito — {iterations} passaggi, {queries} query, {artifacts} artefatti.",
@@ -5849,6 +5853,8 @@
       "litellm_sync_failed": "La sincronizzazione automatica non è riuscita in modo imprevisto."
     },
     "data_source.in_use": "L'agente \"{agent}\" è ancora in uso ({reference}), quindi non può essere eliminato. Non è stato eliminato nulla.",
+    "data_source.transfer_forbidden": "Solo il proprietario dell'agente o un amministratore dell'organizzazione può trasferirlo.",
+    "data_source.transfer_invalid_target": "Il nuovo proprietario deve essere un membro attivo di questa organizzazione.",
     "memory.disabled": "La memoria utente è disattivata in questa organizzazione.",
     "memory.not_found": "Questa voce di memoria non esiste.",
     "memory.text_required": "Scrivi cosa ricordare.",
@@ -8758,6 +8764,9 @@
     "manage": "Può gestire",
     "custom": "Accesso personalizzato",
     "ownerHint": "Il proprietario può sempre gestire questo agente.",
+    "ownerBadge": "Proprietario di questo agente",
+    "ownerLabel": "Proprietario",
+    "youLabel": "Tu",
     "editFor": "Modifica accesso di {name}",
     "removeHint": "Rimuove iscrizione e permessi espliciti. L’accesso pubblico, di gruppo o dell’organizzazione può restare attivo.",
     "remove": "Rimuovi",
@@ -8797,7 +8806,28 @@
       "disabled": "La protezione PII è disattivata per questa organizzazione.",
       "saved": "Criterio PII salvato",
       "saveError": "Impossibile salvare il criterio PII"
-    }
+    },
+    "transfer": {
+      "section": "Trasferisci proprietà",
+      "owner": "Proprietario: {name}",
+      "formerMember": "un ex membro",
+      "ownerLeft": "Il proprietario non è più membro di questa organizzazione. Trasferisci l'agente perché qualcuno se ne occupi.",
+      "hint": "Rendi un'altra persona della tua organizzazione proprietaria di questo agente.",
+      "open": "Trasferisci proprietà",
+      "dialogTitle": "Trasferisci {name}",
+      "newOwner": "Nuovo proprietario",
+      "pickPerson": "Scegli una persona",
+      "effectNewOwner": "Il nuovo proprietario ottiene l'accesso «Può gestire» e viene indicato come proprietario.",
+      "effectKeepYou": "Mantieni l'accesso «Può gestire». Il nuovo proprietario può modificarlo o rimuoverlo.",
+      "effectKeepOther": "{name} mantiene l'accesso «Può gestire». Il nuovo proprietario può modificarlo o rimuoverlo.",
+      "effectUnchanged": "L'accesso tramite cartelle e connessioni non cambia.",
+      "confirm": "Trasferisci proprietà",
+      "transferring": "Trasferimento…",
+      "done": "{name} è ora proprietario di questo agente",
+      "failed": "Impossibile trasferire l'agente",
+      "noTargets": "Non c'è nessun altro nell'organizzazione a cui trasferirlo."
+    },
+    "dangerZone": "Zona pericolosa"
   },
   "productUpdates": {
     "checkbox": "Inviami gli aggiornamenti del prodotto",

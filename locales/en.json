@@ -949,6 +949,10 @@
         "body": "{actor} added you to {agent}. You can now chat with this agent and explore its data.",
         "body_no_actor": "You've been added to {agent}. You can now chat with this agent and explore its data."
       },
+      "agent_ownership": {
+        "title": "{actor} made you the owner of {agent}",
+        "body": "You can now manage {agent}, its members and its settings."
+      },
       "scheduled_run": {
         "title": "\"{report}\" ran",
         "body": "Your scheduled report ran — {iterations} steps, {queries} queries, {artifacts} artifacts.",
@@ -7346,6 +7350,8 @@
       "litellm_sync_failed": "The automatic sync failed unexpectedly."
     },
     "data_source.in_use": "Agent \"{agent}\" is still in use ({reference}), so it cannot be deleted. Nothing was deleted.",
+    "data_source.transfer_forbidden": "Only the agent's owner or an organization admin can transfer it.",
+    "data_source.transfer_invalid_target": "The new owner must be an active member of this organization.",
     "memory.disabled": "User memory is turned off for this organization.",
     "memory.not_found": "That memory entry doesn't exist.",
     "memory.text_required": "Write the thing to remember.",
@@ -10532,6 +10538,9 @@
     "manage": "Can manage",
     "custom": "Custom access",
     "ownerHint": "The owner can always manage this agent.",
+    "ownerBadge": "Owns this agent",
+    "ownerLabel": "Owner",
+    "youLabel": "You",
     "editFor": "Edit access for {name}",
     "removeHint": "Removes explicit membership and permissions. Public, group or organization access may still apply.",
     "remove": "Remove",
@@ -10571,7 +10580,28 @@
       "disabled": "PII protection is off for this organization.",
       "saved": "PII policy saved",
       "saveError": "Couldn't save the PII policy"
-    }
+    },
+    "transfer": {
+      "section": "Transfer ownership",
+      "owner": "Owner: {name}",
+      "formerMember": "a former member",
+      "ownerLeft": "The owner is no longer a member of this organization. Transfer the agent so someone can look after it.",
+      "hint": "Make someone else in your organization the owner of this agent.",
+      "open": "Transfer ownership",
+      "dialogTitle": "Transfer {name}",
+      "newOwner": "New owner",
+      "pickPerson": "Choose a person",
+      "effectNewOwner": "The new owner gets Can manage access and is shown as the owner.",
+      "effectKeepYou": "You keep Can manage access. The new owner can change or remove it.",
+      "effectKeepOther": "{name} keeps Can manage access. The new owner can change or remove it.",
+      "effectUnchanged": "Access through folders and connections doesn't change.",
+      "confirm": "Transfer ownership",
+      "transferring": "Transferring…",
+      "done": "{name} now owns this agent",
+      "failed": "Couldn't transfer the agent",
+      "noTargets": "There's no one else in the organization to transfer it to."
+    },
+    "dangerZone": "Danger zone"
   },
   "productUpdates": {
     "checkbox": "Send me product updates",

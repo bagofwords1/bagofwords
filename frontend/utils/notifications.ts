@@ -31,6 +31,7 @@ export const TYPE_ICONS: Record<string, string> = {
   automation_transfer_accepted: 'i-heroicons-arrows-right-left',
   automation_transfer_declined: 'i-heroicons-arrows-right-left',
   agent_access: 'i-heroicons-user-plus',
+  agent_ownership: 'i-heroicons-arrows-right-left',
   access_request: 'i-heroicons-lock-open',
   access_granted: 'i-heroicons-check-badge',
   folder_shared: 'i-heroicons-folder-open',

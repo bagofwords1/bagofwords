@@ -847,6 +847,10 @@
         "body": "{actor} lade till dig i {agent}. Nu kan du chatta med agenten och utforska dess data.",
         "body_no_actor": "Du har lagts till i {agent}. Nu kan du chatta med agenten och utforska dess data."
       },
+      "agent_ownership": {
+        "title": "{actor} gjorde dig till ägare av {agent}",
+        "body": "Nu kan du hantera {agent}, dess medlemmar och inställningar."
+      },
       "scheduled_run": {
         "title": "\"{report}\" kördes",
         "body": "Din schemalagda rapport kördes — {iterations} steg, {queries} frågor, {artifacts} artefakter.",
@@ -5849,6 +5853,8 @@
       "litellm_sync_failed": "Den automatiska synkroniseringen misslyckades oväntat."
     },
     "data_source.in_use": "Agenten \"{agent}\" används fortfarande ({reference}) och kan därför inte tas bort. Inget har tagits bort.",
+    "data_source.transfer_forbidden": "Bara agentens ägare eller en administratör i organisationen kan överföra den.",
+    "data_source.transfer_invalid_target": "Den nya ägaren måste vara en aktiv medlem i organisationen.",
     "memory.disabled": "Användarminnet är avstängt i den här organisationen.",
     "memory.not_found": "Den minnesposten finns inte.",
     "memory.text_required": "Skriv vad som ska kommas ihåg.",
@@ -8758,6 +8764,9 @@
     "manage": "Kan hantera",
     "custom": "Anpassad åtkomst",
     "ownerHint": "Ägaren kan alltid hantera agenten.",
+    "ownerBadge": "Äger den här agenten",
+    "ownerLabel": "Ägare",
+    "youLabel": "Du",
     "editFor": "Redigera åtkomst för {name}",
     "removeHint": "Tar bort uttryckligt medlemskap och behörigheter. Offentlig åtkomst eller åtkomst via grupp eller organisation kan kvarstå.",
     "remove": "Ta bort",
@@ -8797,7 +8806,28 @@
       "disabled": "PII-skydd är avstängt för den här organisationen.",
       "saved": "PII-policyn sparades",
       "saveError": "Det gick inte att spara PII-policyn"
-    }
+    },
+    "transfer": {
+      "section": "Överför ägarskap",
+      "owner": "Ägare: {name}",
+      "formerMember": "en tidigare medlem",
+      "ownerLeft": "Ägaren är inte längre medlem i organisationen. Överför agenten så att någon kan ta hand om den.",
+      "hint": "Gör någon annan i organisationen till ägare av den här agenten.",
+      "open": "Överför ägarskap",
+      "dialogTitle": "Överför {name}",
+      "newOwner": "Ny ägare",
+      "pickPerson": "Välj en person",
+      "effectNewOwner": "Den nya ägaren får åtkomsten ”Kan hantera” och visas som ägare.",
+      "effectKeepYou": "Du behåller åtkomsten ”Kan hantera”. Den nya ägaren kan ändra eller ta bort den.",
+      "effectKeepOther": "{name} behåller åtkomsten ”Kan hantera”. Den nya ägaren kan ändra eller ta bort den.",
+      "effectUnchanged": "Åtkomst via mappar och anslutningar ändras inte.",
+      "confirm": "Överför ägarskap",
+      "transferring": "Överför…",
+      "done": "{name} äger nu den här agenten",
+      "failed": "Det gick inte att överföra agenten",
+      "noTargets": "Det finns ingen annan i organisationen att överföra den till."
+    },
+    "dangerZone": "Riskzon"
   },
   "productUpdates": {
     "checkbox": "Skicka produktnyheter till mig",

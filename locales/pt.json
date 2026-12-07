@@ -847,6 +847,10 @@
         "body": "{actor} adicionou você a {agent}. Agora você pode conversar com este agente e explorar seus dados.",
         "body_no_actor": "Você foi adicionado a {agent}. Agora você pode conversar com este agente e explorar seus dados."
       },
+      "agent_ownership": {
+        "title": "{actor} tornou você proprietário de {agent}",
+        "body": "Agora você pode gerir {agent}, seus membros e suas configurações."
+      },
       "scheduled_run": {
         "title": "\"{report}\" foi executado",
         "body": "Seu relatório agendado foi executado — {iterations} etapas, {queries} consultas, {artifacts} artefatos.",
@@ -5849,6 +5853,8 @@
       "litellm_sync_failed": "A sincronização automática falhou de forma inesperada."
     },
     "data_source.in_use": "O agente \"{agent}\" ainda está em uso ({reference}), então não pode ser excluído. Nada foi excluído.",
+    "data_source.transfer_forbidden": "Só o proprietário do agente ou um administrador da organização pode transferi-lo.",
+    "data_source.transfer_invalid_target": "O novo proprietário precisa ser um membro ativo desta organização.",
     "memory.disabled": "A memória do usuário está desativada nesta organização.",
     "memory.not_found": "Essa entrada de memória não existe.",
     "memory.text_required": "Escreva o que deve ser lembrado.",
@@ -8758,6 +8764,9 @@
     "manage": "Pode gerir",
     "custom": "Acesso personalizado",
     "ownerHint": "O proprietário pode sempre gerir este agente.",
+    "ownerBadge": "Proprietário deste agente",
+    "ownerLabel": "Proprietário",
+    "youLabel": "Você",
     "editFor": "Editar acesso de {name}",
     "removeHint": "Remove a associação e as permissões explícitas. O acesso público, de grupo ou da organização pode continuar ativo.",
     "remove": "Remover",
@@ -8797,7 +8806,28 @@
       "disabled": "A proteção de PII está desativada nesta organização.",
       "saved": "Política de PII salva",
       "saveError": "Não foi possível salvar a política de PII"
-    }
+    },
+    "transfer": {
+      "section": "Transferir propriedade",
+      "owner": "Proprietário: {name}",
+      "formerMember": "um ex-membro",
+      "ownerLeft": "O proprietário já não é membro desta organização. Transfira o agente para que alguém cuide dele.",
+      "hint": "Torne outra pessoa da sua organização proprietária deste agente.",
+      "open": "Transferir propriedade",
+      "dialogTitle": "Transferir {name}",
+      "newOwner": "Novo proprietário",
+      "pickPerson": "Escolha uma pessoa",
+      "effectNewOwner": "O novo proprietário recebe o acesso «Pode gerir» e aparece como proprietário.",
+      "effectKeepYou": "Você mantém o acesso «Pode gerir». O novo proprietário pode alterá-lo ou removê-lo.",
+      "effectKeepOther": "{name} mantém o acesso «Pode gerir». O novo proprietário pode alterá-lo ou removê-lo.",
+      "effectUnchanged": "O acesso por pastas e conexões não muda.",
+      "confirm": "Transferir propriedade",
+      "transferring": "Transferindo…",
+      "done": "{name} agora é proprietário deste agente",
+      "failed": "Não foi possível transferir o agente",
+      "noTargets": "Não há mais ninguém na organização para quem transferir."
+    },
+    "dangerZone": "Zona de perigo"
   },
   "productUpdates": {
     "checkbox": "Enviar novidades do produto para mim",
