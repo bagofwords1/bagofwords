@@ -21,6 +21,7 @@ event machinery run unchanged.
 
 from __future__ import annotations
 
+import contextlib
 import sqlite3
 import threading
 from urllib.parse import unquote_plus
@@ -173,6 +174,40 @@ def test_probe_sessions_are_set_up_too(fake_server):
         assert _run_query(client) == 42
     (session,) = [s for s in fake_server.sessions if "SELECT 42" in s]
     assert "LOCK_TIMEOUT 7000" in _setup_batch(session)[0]
+
+
+@pytest.mark.parametrize("probe", [False, True])
+def test_idle_sessions_hold_no_open_transaction(fake_server, monkeypatch, probe):
+    """In ODBC manual-commit mode the driver starts the next transaction as
+    it ends one, so an idle pooled session shows on the server as sleeping
+    with open_transaction_count = 1. Every engine the client builds (pooled,
+    and the connection test's throwaway one) must ask for autocommit, and on
+    the pyodbc dialect that must mean the driver's autocommit attribute, not
+    a SET TRANSACTION ISOLATION LEVEL that would override the admin's choice."""
+    asked = []
+    fake_create_engine = sqlalchemy.create_engine
+
+    def create_engine(uri, **kwargs):
+        asked.append(kwargs.get("isolation_level"))
+        return fake_create_engine(uri, **kwargs)
+
+    monkeypatch.setattr(sqlalchemy, "create_engine", create_engine)
+    client = _client(isolation_level="snapshot")
+    with (engine_pool.ephemeral() if probe else contextlib.nullcontext()):
+        assert _run_query(client) == 42
+    assert asked == ["AUTOCOMMIT"]
+
+    from sqlalchemy.dialects.mssql.pyodbc import MSDialect_pyodbc
+
+    class Driver:
+        autocommit = False
+
+        def cursor(self):
+            raise AssertionError("autocommit must not run a statement on the session")
+
+    driver = Driver()
+    MSDialect_pyodbc().set_isolation_level(driver, "AUTOCOMMIT")
+    assert driver.autocommit is True
 
 
 def test_connections_with_different_settings_never_share_a_session(fake_server):
