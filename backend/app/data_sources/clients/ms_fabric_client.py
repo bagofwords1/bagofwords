@@ -259,7 +259,7 @@ class MsFabricClient(CatalogReaderGuard, DataSourceClient):
         under its name and the rest are still checked; a problem with the grant
         table always raises. Columns are read with one query per schema.
         """
-        from app.data_sources.fabric_company_rls import PolicyMappingError, require_policy_columns
+        from app.data_sources.fabric_company_rls import PolicyMappingError, require_policy_columns, split_table_name
 
         def fail(table, message):
             if problems is None or table == policy.grants_table:
@@ -270,7 +270,7 @@ class MsFabricClient(CatalogReaderGuard, DataSourceClient):
                                       + ([policy.grants_table] if policy.grants_table else [])))
         by_schema = {}
         for full_name in expected:
-            schema, name = full_name.split(".")
+            schema, name = split_table_name(full_name)
             by_schema.setdefault(schema, set()).add(name)
         catalog = {}
         try:

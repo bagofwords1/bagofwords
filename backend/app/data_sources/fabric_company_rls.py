@@ -16,12 +16,18 @@ from app.data_sources.fast.rls import Identity, resolve_source
 
 _IDENT = r"[A-Za-z_][A-Za-z0-9_]{0,127}"
 Identifier = Annotated[str, Field(pattern=rf"^{_IDENT}$")]
-TableName = Annotated[str, Field(pattern=rf"^(?:{_IDENT}\.)?{_IDENT}$")]
-# A table as the catalog names it, for lists that are only compared against the
-# catalog and never put into SQL (hidden tables, the inventory). Warehouses
-# allow names TableName refuses (`dbo.Sales-2024`, spaces, non-ASCII), and the
-# admin must still be able to hide those tables.
-CatalogName = Annotated[str, Field(min_length=1, max_length=512, pattern=r"^[^\x00-\x1f\x7f]+$")]
+# One part of a table name as the warehouse spells it: anything but control
+# characters (`Sales-2024`, `Sales 2024`, `2024_sales`, non-ASCII). The policy
+# never pastes a name into SQL text: it builds quoted identifiers
+# (`table_expression`), so the quoting, not the characters, keeps it safe.
+_PART = r"[^\x00-\x1f\x7f]{1,128}"
+_SCHEMA_PART = r"[^\x00-\x1f\x7f.]{1,128}"
+# `schema.table` (split at the first dot, so a table name may hold dots) or,
+# on SQLite/DuckDB, `table`.
+_TABLE_NAME = rf"(?:{_SCHEMA_PART}\.{_PART}|{_SCHEMA_PART})"
+TableName = Annotated[str, Field(pattern=rf"^{_TABLE_NAME}$")]
+# Lists that are only compared against the catalog (hidden tables, the inventory).
+CatalogName = TableName
 
 
 AttributeSource = Annotated[str, Field(pattern=r"^(?:user\.email|groups|roles|(?:profile|custom)\.[A-Za-z][A-Za-z0-9_.-]{0,63})$")]
@@ -197,11 +203,34 @@ class Expansion:
     filter_column: dict = dataclass_field(default_factory=dict)
 
 
+def split_table_name(name: str) -> tuple[str | None, str]:
+    """(schema, table) of a policy table name; the schema is None when unqualified."""
+    schema, dot, table = name.partition(".")
+    return (schema, table) if dot else (None, name)
+
+
 def short_table_name(name: str) -> str:
-    return name.rsplit(".", 1)[-1]
+    return split_table_name(name)[1]
 
 
-_TABLE = re.compile(rf"^(?:{_IDENT}\.)?{_IDENT}$")
+def table_expression(name: str, dialect: str) -> exp.Table:
+    """A policy table name as a table reference with quoted identifiers.
+
+    Never parse the name as SQL (`exp.to_table`): `dbo.Sales-2024` would read
+    as an expression. SQLite and DuckDB name their tables in `main`."""
+    schema, table = ("main", name) if dialect in FLAT_DIALECTS else split_table_name(name)
+    return exp.Table(this=exp.to_identifier(table, quoted=True),
+                     db=exp.to_identifier(schema, quoted=True) if schema is not None else None)
+
+
+def select_all_sql(name: str, dialect: str, limit: int | None = None) -> str:
+    query = exp.select("*").from_(table_expression(name, dialect))
+    if limit is not None:
+        query = query.limit(limit)
+    return query.sql(dialect=dialect, identify=True)
+
+
+_TABLE = re.compile(rf"^{_TABLE_NAME}$")
 
 
 def expand_policy(policy: CompanyPolicy, catalog: Mapping[str, Iterable[str]], *, fold: bool = False,
@@ -362,7 +391,7 @@ def _validate(tree, query_params=()):
             raise PolicyRefusal(f"{node.this} isn't supported on a connection with access rules.")
         if isinstance(node, exp.DataType) and node.this.name not in _CAST_TYPES:
             raise PolicyRefusal(f"Casting to {node.this.name} isn't supported on a connection with access rules.")
-        if isinstance(node, exp.Identifier) and not re.fullmatch(_IDENT, node.name):
+        if isinstance(node, exp.Identifier) and not re.fullmatch(_PART, node.name):
             raise ValueError("Unsupported identifier")
         if isinstance(node, exp.Literal) and not node.is_string and not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", node.this):
             raise ValueError("Unsupported numeric literal")
@@ -410,7 +439,7 @@ def _native_guid_match(table_name, key, allowed, bind, dialect):
     )]
     if not guids:
         return None
-    schema, table = table_name.split(".")
+    schema, table = split_table_name(table_name)
     metadata = exp.select(exp.Literal.number(1)).from_("INFORMATION_SCHEMA.COLUMNS")
     for field, value in (("TABLE_SCHEMA", schema), ("TABLE_NAME", table),
                          ("COLUMN_NAME", key.name), ("DATA_TYPE", "uniqueidentifier")):
@@ -607,7 +636,7 @@ def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, iden
     def physical_table(name):
         # Qualifying policy-owned names also prevents a CTE with the same name
         # from shadowing either the entitlement table or the protected base table.
-        return exp.table_(name, db="main") if dialect in FLAT_DIALECTS else exp.to_table(name)
+        return table_expression(name, dialect)
 
     for ref, rule in filters:
         key = exp.column(rule.company_column, table="r", quoted=True) if rule.company_column else None

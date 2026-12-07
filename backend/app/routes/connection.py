@@ -2707,7 +2707,7 @@ async def _preview_access_rules(db, connection, organization, current_user, poli
     try:
         import json
         from sqlglot import exp
-        from app.data_sources.fabric_company_rls import preview_projection
+        from app.data_sources.fabric_company_rls import preview_projection, table_expression
 
         catalog = await asyncio.to_thread(client._validated_policy_catalog, policy.model_copy(update={"tables": (rule,)}))
         visible_count, columns = preview_projection(catalog[table], rule, employee, identity, checked_column)
@@ -2715,7 +2715,7 @@ async def _preview_access_rules(db, connection, organization, current_user, poli
         state = "no_columns"
         if columns:
             dialect = getattr(client, "policy_dialect", "fabric")
-            sql = exp.select("*").from_(exp.to_table(table)).limit(10).sql(dialect=dialect, identify=True)
+            sql = exp.select("*").from_(table_expression(table, dialect)).limit(10).sql(dialect=dialect, identify=True)
             frame = await asyncio.to_thread(client.execute_company_query, sql, policy, employee, identity,
                                            preview_columns=columns)
             result = json.loads(frame.to_json(orient="split", index=False, date_format="iso"))
@@ -2737,8 +2737,9 @@ async def _preview_access_rules(db, connection, organization, current_user, poli
     row_count = None
     if state == "rows":
         try:
-            count_sql = exp.select(exp.Count(this=exp.Star()).as_("n")).from_(exp.to_table(table)).sql(
-                dialect=getattr(client, "policy_dialect", "fabric"), identify=True)
+            count_dialect = getattr(client, "policy_dialect", "fabric")
+            count_sql = exp.select(exp.Count(this=exp.Star()).as_("n")).from_(table_expression(table, count_dialect)).sql(
+                dialect=count_dialect, identify=True)
             counted = await asyncio.to_thread(client.execute_company_query, count_sql, policy, employee, identity)
             row_count = int(counted.iloc[0, 0])
         except Exception:
