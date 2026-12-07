@@ -4794,6 +4794,10 @@
           "name": "Concurrent queries per connection",
           "description": "How many queries BOW may run against one connection at the same time, across all workers and replicas. A burst above this waits its turn rather than failing. Lower it for fragile on-prem sources (Oracle, SQL Server) that cannot take parallel scans. A connection's config can override this with its own 'max_concurrent_queries' value."
         },
+        "enable_query_cost_check": {
+          "name": "Query cost check",
+          "description": "Check the SQL the agent writes for shapes that are heavy on your database (a CTE the engine runs again at every reference, a correlated subquery per row, functions on join keys) before it is sent. The first heavy query in a request is held back once and rewritten, and the agent is given cost rules for each database engine. A query that timed out and is still running on the database is not sent a second time. Saved dashboards and scheduled runs are never held back for cost."
+        },
         "top_k_schema": {
           "name": "Top K schema",
           "description": "The number of schema to sample from the data source in the Agent"

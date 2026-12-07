@@ -24,6 +24,9 @@ with teeth, not a gate. Saved code that is re-run (a dashboard refresh, a
 scheduled run) is never refused; its findings are recorded on the query's
 timing entry.
 
+All of it sits behind the organization setting `enable_query_cost_check`
+(`enabled`), which is off by default.
+
 Nothing here raises on SQL it cannot read: a parser gap means "no findings".
 """
 from __future__ import annotations
@@ -74,6 +77,21 @@ class QueryCostError(Exception):
     def from_message(cls, message: str) -> QueryCostError:
         """The same refusal, rebuilt from its recorded text."""
         return cls([], message)
+
+
+SETTING = "enable_query_cost_check"
+
+
+def enabled(organization_settings: Any) -> bool:
+    """The org's "Query cost check" switch (`enable_query_cost_check`). Off by
+    default, and off when there are no settings or they cannot be read: with
+    it off nothing in this module is used and queries run as written."""
+    if organization_settings is None:
+        return False
+    try:
+        return bool(organization_settings.get_config(SETTING).value)
+    except Exception:
+        return False
 
 
 def dialect_of(client: Any) -> str | None:

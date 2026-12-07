@@ -214,17 +214,29 @@ class _RecordingLLM:
         yield  # pragma: no cover
 
 
+class _Value:
+    def __init__(self, value):
+        self.value = value
+
+
 class _Settings:
+    """Organization settings with the "Query cost check" switch set."""
+
+    def __init__(self, cost_check=True):
+        self.cost_check = cost_check
+
     def get_config(self, key, default=None):
+        if key == query_cost.SETTING:
+            return _Value(self.cost_check)
         return default
 
 
-async def _coder_prompt(ds_clients):
+async def _coder_prompt(ds_clients, cost_check=True):
     from app.ai.agents.coder.coder import Coder
 
     coder = Coder.__new__(Coder)
     coder.llm = _RecordingLLM()
-    coder.organization_settings = _Settings()
+    coder.organization_settings = _Settings(cost_check)
     coder.enable_llm_see_data = False
     coder.instruction_context_builder = None
     coder.context_hub = None
@@ -249,6 +261,27 @@ async def test_coder_prompt_carries_cost_rules_and_the_engine_of_the_call():
     assert "STRING_AGG" not in other_user and "PostgreSQL" in other_user
 
 
+@pytest.mark.asyncio
+async def test_coder_prompt_has_no_cost_rules_with_the_setting_off():
+    system, user = await _coder_prompt({"crm:mssql": _Mssql()}, cost_check=False)
+    assert "Query cost" not in system and "Query cost" not in user
+    assert "STRING_AGG" not in user
+    # The rule the coder had before the check existed.
+    assert "one query per connection when the source can aggregate" in system
+
+
+def test_the_setting_is_off_by_default():
+    from app.models.organization_settings import OrganizationSettings
+    from app.schemas.organization_settings_schema import OrganizationSettingsConfig
+
+    assert OrganizationSettingsConfig().enable_query_cost_check.value is False
+    # An organization whose stored settings predate the switch.
+    assert query_cost.enabled(OrganizationSettings(config={})) is False
+    assert query_cost.enabled(None) is False
+    stored = {query_cost.SETTING: {"value": True, "name": "Query cost check", "description": ""}}
+    assert query_cost.enabled(OrganizationSettings(config=stored)) is True
+
+
 def test_wrapped_clients_resolve_to_their_engine():
     wrapped = QueryCapturingClientWrapper(_Mssql(), [], [])
     assert query_cost.dialect_of(wrapped) == "tsql"
@@ -262,9 +295,27 @@ HEAVY_SQL = "SELECT o.id, l.label FROM orders o JOIN labels l ON LOWER(l.name) =
 LIGHT_SQL = "SELECT o.id, l.label FROM orders o JOIN labels l ON l.name = o.status"
 
 
-def _wrapper(client, **kwargs):
+def _wrapper(client, judge_query_cost=True, **kwargs):
     timings = []
-    return QueryCapturingClientWrapper(client, [], timings, client_key="crm", **kwargs), timings
+    return QueryCapturingClientWrapper(
+        client, [], timings, client_key="crm", judge_query_cost=judge_query_cost, **kwargs), timings
+
+
+def test_nothing_is_judged_with_the_setting_off():
+    client = _Mssql()
+    # Even where the code loop would hold a heavy query back.
+    wrapper, timings = _wrapper(client, judge_query_cost=False, hold_heavy_queries=True)
+    assert len(wrapper.execute_query(HEAVY_SQL)) == 1
+    assert client.sent == [HEAVY_SQL]
+    assert "cost_findings" not in timings[0]
+
+
+def test_wrappers_follow_the_organization_setting():
+    from app.ai.code_execution.code_execution import wrap_clients_for_capture
+
+    for settings, judged in ((None, False), (_Settings(False), False), (_Settings(True), True)):
+        wrapped = wrap_clients_for_capture({"crm": _Mssql()}, [], [], organization_settings=settings)
+        assert wrapped["crm"]._judge_query_cost is judged
 
 
 def test_heavy_query_is_held_back_while_the_coder_can_rewrite():
@@ -342,6 +393,19 @@ def test_statement_still_running_after_a_timeout_is_not_sent_again():
     assert client.sent[-1] == sql
 
 
+def test_a_timed_out_statement_may_be_sent_again_with_the_setting_off():
+    client = _Blocking()
+    wrapper, _timings = _wrapper(client, judge_query_cost=False, query_timeout_seconds=1)
+    sql = "SELECT id FROM big_table"
+    try:
+        with pytest.raises(QueryTimeoutError):
+            wrapper.execute_query(sql)
+        wrapper.execute_query(sql)
+        assert client.sent == [sql, sql]
+    finally:
+        client.release.set()
+
+
 # ---------------------------------------------------------------------------
 # The code loop
 # ---------------------------------------------------------------------------
@@ -360,7 +424,7 @@ def _code(sql, guarded=False):
     return f"def generate_df(ds_clients, excel_files):\n    return {call}\n"
 
 
-def _run_loop(codes, client, retries=2):
+def _run_loop(codes, client, retries=2, cost_check=True):
     calls = []
 
     async def _gen(**kwargs):
@@ -368,7 +432,8 @@ def _run_loop(codes, client, retries=2):
         return codes[min(len(calls) - 1, len(codes) - 1)]
 
     async def go():
-        return [ev async for ev in StreamingCodeExecutor().generate_and_execute_stream_v2(
+        return [ev async for ev in StreamingCodeExecutor(
+            organization_settings=_Settings(cost_check)).generate_and_execute_stream_v2(
             request=CodeGenRequest(context=CodeGenContext(user_prompt="x", schemas_excerpt=""), retries=retries),
             ds_clients={"crm": client},
             excel_files=[],
@@ -404,3 +469,12 @@ def test_a_coder_that_cannot_avoid_the_shape_still_gets_an_answer():
     assert client.sent == [HEAVY_SQL]
     assert done["errors"] == [] and len(done["df"]) == 1
     assert done["query_timings"][0]["cost_findings"]
+
+
+def test_the_loop_sends_a_heavy_query_as_written_with_the_setting_off():
+    client = _Mssql()
+    calls, done = _run_loop([_code(HEAVY_SQL), _code(LIGHT_SQL)], client, cost_check=False)
+    assert len(calls) == 1
+    assert client.sent == [HEAVY_SQL]
+    assert done["errors"] == [] and len(done["df"]) == 1
+    assert "cost_findings" not in done["query_timings"][0]

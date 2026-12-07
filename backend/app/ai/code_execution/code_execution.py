@@ -1396,12 +1396,16 @@ class QueryCapturingClientWrapper:
         query_tag_defaults: Optional[Dict[str, Any]] = None,
         query_attribution: Optional[Dict[str, Any]] = None,
         hold_heavy_queries: bool = False,
+        judge_query_cost: bool = False,
     ):
         self._original = original_client
         # Set while the coder can still rewrite (the code loop's first pass):
         # a statement whose shape is heavy on the source (query_cost) is then
         # held back with the reason. Off for saved code that is re-run.
         self._hold_heavy_queries = bool(hold_heavy_queries)
+        # The org's "Query cost check" switch. Off: no statement is judged,
+        # held back or refused as still running.
+        self._judge_query_cost = bool(judge_query_cost)
         # With "Allow LLM to see data" off, a recorded query error stops where
         # it names a value: the planner, history and compaction all read it.
         self._hide_values_in_errors = hide_values_in_errors
@@ -1521,11 +1525,13 @@ class QueryCapturingClientWrapper:
                 except TableScopeViolation as e:
                     raise TableAccessError(str(e)) from e
                 # Nothing below has been charged or sent yet.
-                if _is_still_running(self._source_key(), checked):
-                    raise QueryStillRunningError()
-                cost_findings = query_cost.lint_client(self._original, checked)
-                if self._hold_heavy_queries and query_cost.blocking(cost_findings):
-                    raise QueryCostError(cost_findings)
+                cost_findings = []
+                if self._judge_query_cost:
+                    if _is_still_running(self._source_key(), checked):
+                        raise QueryStillRunningError()
+                    cost_findings = query_cost.lint_client(self._original, checked)
+                    if self._hold_heavy_queries and query_cost.blocking(cost_findings):
+                        raise QueryCostError(cost_findings)
                 self._enforce_rate_limit(capture)
                 usage_event = self._consume_query_quota(capture)
                 # Hold a per-connection concurrency slot for the duration of
@@ -2135,7 +2141,8 @@ class QueryCapturingClientWrapper:
                 handle.source_thread = t
             # Until this thread exits the statement is still running at the
             # source (the cancel failed, is not supported, or has not landed).
-            _note_still_running(self._source_key(), query, t)
+            if self._judge_query_cost:
+                _note_still_running(self._source_key(), query, t)
             raise QueryTimeoutError(
                 self._query_timeout_seconds,
                 sql=query if isinstance(query, str) else None,
@@ -2380,6 +2387,7 @@ def wrap_clients_for_capture(
                 query_tag_defaults=tag_defaults,
                 query_attribution=query_attribution,
                 hold_heavy_queries=hold_heavy_queries,
+                judge_query_cost=query_cost.enabled(organization_settings),
             )
         else:
             wrapped[key] = client
@@ -3293,7 +3301,8 @@ class StreamingCodeExecutor:
         # (query_cost): the first such query is held back and the coder is
         # told why, outside the retry budget. After that queries run as
         # written, so the check can cost one generation and never the answer.
-        hold_heavy_queries = True
+        # Only with the org's "Query cost check" setting on.
+        hold_heavy_queries = query_cost.enabled(self.organization_settings)
 
         while retries < max_retries:
             if sigkill_event and hasattr(sigkill_event, 'is_set') and sigkill_event.is_set():

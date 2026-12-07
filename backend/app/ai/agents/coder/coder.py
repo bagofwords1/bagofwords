@@ -42,6 +42,19 @@ from app.ai.code_execution import query_cost
 
 tracer = get_tracer(__name__)
 
+# The "keep the work in the query" rule. With the org's "Query cost check"
+# setting on, the coder may split a statement the cost rules forbid.
+_ONE_QUERY_RULE = (
+    "Do the work in the query: one query per connection when the source can aggregate, filter, "
+    "join and sort itself. Post-process in pandas only for what the source cannot do."
+)
+_ONE_QUERY_RULE_WITH_COST = (
+    "Do the work in the query: let the source filter, aggregate, join and sort, and post-process "
+    "in pandas only for what it cannot do. One query per connection is the default; use several "
+    "smaller queries combined in pandas when a single statement would break the Query cost rules "
+    "(re-reading an expensive CTE, joining a large result to itself, a lookup joined through expressions)."
+)
+
 # Past successful code longer than this is not shown as an example: the model
 # mirrors the length of what it is shown, and the goal is short functions.
 _MAX_EXAMPLE_SNIPPET_LINES = 40
@@ -248,6 +261,11 @@ class Coder:
         # Back-compat: accept either legacy builder or new context hub
         self.instruction_context_builder = instruction_context_builder
         self.context_hub = context_hub
+
+    def _query_cost_check(self) -> bool:
+        """The org's "Query cost check" switch. Off: the prompts are the ones
+        the coder had before the check existed."""
+        return query_cost.enabled(getattr(self, "organization_settings", None))
 
     def _time_reasoning(self, event) -> None:
         """Accumulate wall time spent inside reasoning blocks of the stream.
@@ -903,7 +921,7 @@ class Coder:
 
             {_time_filter_rules()}
 
-            {query_cost.general_prompt_rules()}
+            {query_cost.general_prompt_rules() if self._query_cost_check() else ""}
 
             **Guidelines and Requirements**:
 
@@ -914,7 +932,7 @@ class Coder:
                 - **Data granularity:** When the interpreted_prompt says "return granular rows" or "do not pre-aggregate", do not add GROUP BY or aggregate functions (SUM/COUNT/AVG) in SQL. Return one row per record — the visualization layer handles aggregation. Only pre-aggregate when the interpreted_prompt explicitly requires SQL-level computation (window functions, rolling averages, CTEs, complex calculations).
 
             0a. **Keep the code short** — the shortest correct function wins:
-                - Do the work in the query: let the source filter, aggregate, join and sort, and post-process in pandas only for what it cannot do. One query per connection is the default; use several smaller queries combined in pandas when a single statement would break the Query cost rules (re-reading an expensive CTE, joining a large result to itself, a lookup joined through expressions).
+                - {_ONE_QUERY_RULE_WITH_COST if self._query_cost_check() else _ONE_QUERY_RULE}
                 - No comments, no docstrings, no helper functions, no try/except, no type coercion or column-existence guards "just in case", no intermediate copies of the frame, no renaming unless the output needs it.
                 - A failing query or cast must raise: the error comes back to you with the output printed so far, which is more useful than a guarded empty result.
 
@@ -1031,7 +1049,7 @@ class Coder:
             {context.data_sources_context or ""}
             </connection_clients>
 
-            {query_cost.dialect_prompt_rules(ds_clients)}
+            {query_cost.dialect_prompt_rules(ds_clients) if self._query_cost_check() else ""}
 
             - Mentions:
             {mentions_context}
@@ -1183,7 +1201,7 @@ class Coder:
         {data_source_section}
         </connection_clients>
 
-        {query_cost.dialect_prompt_rules(ds_clients)}
+        {query_cost.dialect_prompt_rules(ds_clients) if self._query_cost_check() else ""}
 
         - Excel Files (available via `excel_files` list):
         {excel_files_section}
@@ -1342,7 +1360,7 @@ class Coder:
         {data_source_section}
         </connection_clients>
 
-        {query_cost.dialect_prompt_rules(ds_clients)}
+        {query_cost.dialect_prompt_rules(ds_clients) if self._query_cost_check() else ""}
 
         - Excel Files (index→file mapping for `excel_files[INDEX]`):
         <excel_files>
