@@ -145,6 +145,14 @@ def test_odd_table_names_compile_to_one_quoted_table_on_fabric(table):
                       identity=Identity(user_id="ana"), dialect="fabric")
 
 
+def test_each_part_of_a_table_name_holds_up_to_256_characters():
+    for name in ("s" * 256 + "." + "t" * 256, "t" * 256):
+        assert CompanyPolicy(**GRANTS, tables=[{"table": name, "company_column": "company_id"}])
+    for name in ("s" * 257 + ".t", "s." + "t" * 257):
+        with pytest.raises(ValidationError):
+            CompanyPolicy(**GRANTS, tables=[{"table": name, "company_column": "company_id"}])
+
+
 def test_control_characters_are_not_table_names():
     for name in ("dbo.a\nb", "dbo.", "dbo.a\x00"):
         with pytest.raises(ValidationError):

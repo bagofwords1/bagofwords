@@ -20,8 +20,8 @@ Identifier = Annotated[str, Field(pattern=rf"^{_IDENT}$")]
 # characters (`Sales-2024`, `Sales 2024`, `2024_sales`, non-ASCII). The policy
 # never pastes a name into SQL text: it builds quoted identifiers
 # (`table_expression`), so the quoting, not the characters, keeps it safe.
-_PART = r"[^\x00-\x1f\x7f]{1,128}"
-_SCHEMA_PART = r"[^\x00-\x1f\x7f.]{1,128}"
+_PART = r"[^\x00-\x1f\x7f]{1,256}"
+_SCHEMA_PART = r"[^\x00-\x1f\x7f.]{1,256}"
 # `schema.table` (split at the first dot, so a table name may hold dots) or,
 # on SQLite/DuckDB, `table`.
 _TABLE_NAME = rf"(?:{_SCHEMA_PART}\.{_PART}|{_SCHEMA_PART})"
