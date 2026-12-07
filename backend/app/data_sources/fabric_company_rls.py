@@ -17,6 +17,11 @@ from app.data_sources.fast.rls import Identity, resolve_source
 _IDENT = r"[A-Za-z_][A-Za-z0-9_]{0,127}"
 Identifier = Annotated[str, Field(pattern=rf"^{_IDENT}$")]
 TableName = Annotated[str, Field(pattern=rf"^(?:{_IDENT}\.)?{_IDENT}$")]
+# A table as the catalog names it, for lists that are only compared against the
+# catalog and never put into SQL (hidden tables, the inventory). Warehouses
+# allow names TableName refuses (`dbo.Sales-2024`, spaces, non-ASCII), and the
+# admin must still be able to hide those tables.
+CatalogName = Annotated[str, Field(min_length=1, max_length=512, pattern=r"^[^\x00-\x1f\x7f]+$")]
 
 
 AttributeSource = Annotated[str, Field(pattern=r"^(?:user\.email|groups|roles|(?:profile|custom)\.[A-Za-z][A-Za-z0-9_.-]{0,63})$")]
@@ -123,7 +128,7 @@ class DefaultRule(BaseModel):
     filter_columns: Annotated[tuple[Identifier, ...], Field(min_length=1, max_length=8)]
     without_column: Literal["hidden", "all_rows"] = "hidden"
     # Tables the admin keeps hidden whatever the default would do.
-    hidden: Annotated[tuple[TableName, ...], Field(max_length=50000)] = ()
+    hidden: Annotated[tuple[CatalogName, ...], Field(max_length=50000)] = ()
 
     @model_validator(mode="after")
     def distinct_names(self):

@@ -107,6 +107,23 @@ def test_names_the_compiler_cant_address_stay_hidden():
         "main.sales": "conflict"}
 
 
+@pytest.mark.parametrize("name", ["dbo.Sales-2024", "dbo.Sales 2024", "dbo.2024_sales", "dbo.מכירות"])
+def test_a_table_the_compiler_cant_address_can_still_be_hidden(name):
+    # Such a table is a conflict under the default rule; hiding it is how the
+    # admin resolves that, so the policy must accept its catalog name.
+    catalog = {"dbo.grants": ("employee", "company"), "dbo.sales": ("company_id",), name: ("company_id",)}
+    grants = {**GRANTS, "grants_table": "dbo.grants"}
+    assert expand_policy(CompanyPolicy(**grants, default_rule={"filter_columns": ["company_id"]}),
+                         catalog).status[name] == "conflict"
+    hidden = CompanyPolicy(**grants, default_rule={"filter_columns": ["company_id"], "hidden": [name]})
+    expansion = expand_policy(hidden, catalog)
+    assert expansion.status[name] == "excluded" and expansion.status["dbo.sales"] == "default"
+    assert {r.table for r in expansion.policy.tables} == {"dbo.sales"}
+    # An explicit rule still needs a name the compiler can address.
+    with pytest.raises(ValidationError):
+        CompanyPolicy(**grants, tables=[{"table": name, "company_column": "company_id"}])
+
+
 def test_policy_needs_a_rule_and_a_complete_grant_table_for_the_default():
     with pytest.raises(ValidationError):
         CompanyPolicy(**GRANTS)
