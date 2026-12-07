@@ -145,6 +145,23 @@ def test_odd_table_names_compile_to_one_quoted_table_on_fabric(table):
                       identity=Identity(user_id="ana"), dialect="fabric")
 
 
+@pytest.mark.parametrize("grant_probe", [False, True])
+def test_postgres_percent_names_preserve_identifiers_and_bound_source(grant_probe):
+    name = "dbo.Cost 50%"
+    policy = CompanyPolicy(grants_table="dbo.Grants 100%", employee_column="employee", company_column="company",
+                           source_column="resource",
+                           tables=[{"table": name, "company_column": "company_id", "source": "Cost 50%"}])
+    statement, values = protect_query(select_all_sql(name, "postgres"), policy, "ana@example.com",
+                                      dialect="postgres", grant_probe=grant_probe)
+    assert '"Grants 100%%"' in statement
+    if not grant_probe:
+        assert '"Cost 50%%"' in statement
+    assert set(values.values()) == {"ana@example.com", "Cost 50%"}
+    sql = select_all_sql(name, "postgres") + " WHERE company_id LIKE 'W%'"
+    with pytest.raises(PolicyRefusal):
+        protect_query(sql, policy, "ana@example.com", dialect="postgres")
+
+
 def test_each_part_of_a_table_name_holds_up_to_256_characters():
     for name in ("s" * 256 + "." + "t" * 256, "t" * 256):
         assert CompanyPolicy(**GRANTS, tables=[{"table": name, "company_column": "company_id"}])
