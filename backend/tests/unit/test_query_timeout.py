@@ -398,9 +398,10 @@ def test_timeout_triggers_retry_and_recovers_on_smaller_query():
 
 
 def test_timeout_failure_payload_carries_db_message_and_failed_sql():
-    """If every attempt times out, the final done payload should expose the
-    timeout via query_timings so the tool layer can pull db_message/failed_sql
-    into the planner observation."""
+    """When the coder answers a timeout with the same query, the query is not
+    sent a second time while the first call is still running at the source,
+    and the final done payload says so through query_timings, from which the
+    tool layer pulls db_message/failed_sql into the planner observation."""
     client = _StubClient(sleep_seconds=2.0)
     client._bow_connection_query_timeout = 1
 
@@ -424,27 +425,21 @@ def test_timeout_failure_payload_carries_db_message_and_failed_sql():
     assert done
     payload = done[-1]["payload"]
 
-    timings = payload["query_timings"] or []
-    timeout_timings = [t for t in timings if t.get("error_type") == "timeout"]
-    assert timeout_timings, f"expected timeout entry in timings: {timings}"
-    last = timeout_timings[-1]
-    # Mirrors how create_data / inspect_data extract db_message + failed_sql
-    # from captured_timings into the observation seen by the planner.
-    assert last["error"]
-    assert "exceeded" in last["error"].lower()
-    assert last["sql"] == "select pg_sleep(2)"
-    assert last["timeout_seconds"] == 1
+    # One copy on the source, however many attempts the loop made.
+    assert client.calls == 1
+    first_error, second_error = (message for _code, message in payload["errors"])
+    assert "exceeded 1s timeout" in first_error
+    assert "still running" in second_error
 
-    # Reproduce the extraction snippet shared by create_data.py and
-    # inspect_data.py so a refactor of the timing schema fails this test
-    # before it silently breaks the planner-facing observation.
+    # The extraction shared by create_data.py and inspect_data.py: the last
+    # failed timing carries the message and the SQL the planner is shown.
+    timings = payload["query_timings"] or []
     failed_timings = [t for t in timings if t.get("error")]
     assert failed_timings
     last_failed = failed_timings[-1]
-    db_message = last_failed.get("error")
-    failed_sql = last_failed.get("sql")
-    assert db_message and "exceeded" in db_message.lower()
-    assert failed_sql == "select pg_sleep(2)"
+    assert last_failed["error_type"] == "still_running"
+    assert "timed out" in (last_failed.get("error_message") or last_failed["error"])
+    assert last_failed["sql"] == "select pg_sleep(2)"
 
 
 # ---------------------------------------------------------------------------

@@ -1,5 +1,6 @@
 import asyncio
 import contextvars
+import hashlib
 import inspect
 import io
 import os
@@ -268,6 +269,8 @@ from app.ai.code_execution.client_profiles import GuardProfile, family_name, gua
 from app.ai.code_execution.sql_guard import ReadOnlyViolation, ensure_read_only
 from app.ai.code_execution.table_scope import TableScopeViolation, enforce_table_scope
 from app.ai.code_execution.duckdb_guard import DuckdbQueryError
+from app.ai.code_execution import query_cost
+from app.ai.code_execution.query_cost import QueryCostError
 from app.services.connection_rate_limit_service import connection_rate_limit_service
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:
@@ -450,6 +453,56 @@ class TableAccessError(CodeSecurityError):
     """
     terminal_execution_error = True
     refused_by: Optional[str] = None
+
+
+class QueryStillRunningError(Exception):
+    """The same statement timed out earlier on this connection and its call
+    to the source has not returned: it is still running there. Sending it
+    again would put a second copy next to the first, so nothing is sent."""
+
+    def __init__(self):
+        super().__init__(
+            "This exact query timed out earlier on this connection and is still running on "
+            "the database, so it was not sent again: another copy would add to the load "
+            "there. Do not rerun it. Write a cheaper query instead (a narrower filter, fewer "
+            "joins, or several smaller queries), or tell the user to try again once the "
+            "first one has finished."
+        )
+
+
+# Statements whose timed-out call is still running at the source, by
+# (connection, statement digest) -> the abandoned thread. Per process: a retry
+# inside one run always lands here, a refresh served by another worker does
+# not (the connection's concurrency limit still bounds those).
+_STILL_RUNNING_LOCK = threading.Lock()
+_STILL_RUNNING: Dict[Tuple[str, str], threading.Thread] = {}
+
+
+def _statement_digest(statement: str) -> str:
+    return hashlib.sha256(" ".join(statement.split()).encode("utf-8", "replace")).hexdigest()
+
+
+def _note_still_running(connection: str, statement: Any, thread: threading.Thread) -> None:
+    if not isinstance(statement, str):
+        return
+    with _STILL_RUNNING_LOCK:
+        for key in [k for k, t in _STILL_RUNNING.items() if not t.is_alive()]:
+            del _STILL_RUNNING[key]
+        _STILL_RUNNING[(connection, _statement_digest(statement))] = thread
+
+
+def _is_still_running(connection: str, statement: Any) -> bool:
+    if not isinstance(statement, str):
+        return False
+    key = (connection, _statement_digest(statement))
+    with _STILL_RUNNING_LOCK:
+        thread = _STILL_RUNNING.get(key)
+        if thread is None:
+            return False
+        if thread.is_alive():
+            return True
+        del _STILL_RUNNING[key]
+        return False
 
 
 class QueryTimeoutError(AppError):
@@ -1342,8 +1395,13 @@ class QueryCapturingClientWrapper:
         hide_values_in_errors: bool = False,
         query_tag_defaults: Optional[Dict[str, Any]] = None,
         query_attribution: Optional[Dict[str, Any]] = None,
+        hold_heavy_queries: bool = False,
     ):
         self._original = original_client
+        # Set while the coder can still rewrite (the code loop's first pass):
+        # a statement whose shape is heavy on the source (query_cost) is then
+        # held back with the reason. Off for saved code that is re-run.
+        self._hold_heavy_queries = bool(hold_heavy_queries)
         # With "Allow LLM to see data" off, a recorded query error stops where
         # it names a value: the planner, history and compaction all read it.
         self._hide_values_in_errors = hide_values_in_errors
@@ -1462,6 +1520,12 @@ class QueryCapturingClientWrapper:
                     enforce_table_scope(self._original, checked)
                 except TableScopeViolation as e:
                     raise TableAccessError(str(e)) from e
+                # Nothing below has been charged or sent yet.
+                if _is_still_running(self._source_key(), checked):
+                    raise QueryStillRunningError()
+                cost_findings = query_cost.lint_client(self._original, checked)
+                if self._hold_heavy_queries and query_cost.blocking(cost_findings):
+                    raise QueryCostError(cost_findings)
                 self._enforce_rate_limit(capture)
                 usage_event = self._consume_query_quota(capture)
                 # Hold a per-connection concurrency slot for the duration of
@@ -1550,6 +1614,12 @@ class QueryCapturingClientWrapper:
                 source_qid = _source_query_id(_attrs)
                 if source_qid:
                     timing["source_query_id"] = source_qid
+                if cost_findings:
+                    # The query ran; its shape is on record for whoever
+                    # reads the step's timings.
+                    timing["cost_findings"] = [
+                        {"code": f.code, "severity": f.severity} for f in cost_findings
+                    ]
                 self._captured_timings.append(timing)
                 if self._captured_column_titles is not None:
                     merge_column_titles(self._captured_column_titles, result)
@@ -1610,6 +1680,11 @@ class QueryCapturingClientWrapper:
                        if isinstance(e, DuckdbQueryError) else {}),
                     **({"error_type": "connection_busy", "error_message": str(e)}
                        if isinstance(e, query_executions.ConnectionBusyError) else {}),
+                    **({"error_type": "query_cost", "error_message": str(e),
+                        "cost_findings": [{"code": f.code, "severity": f.severity} for f in e.findings]}
+                       if isinstance(e, QueryCostError) else {}),
+                    **({"error_type": "still_running", "error_message": str(e)}
+                       if isinstance(e, QueryStillRunningError) else {}),
                     **({"error_type": "cancelled_by_admin", "error_message": str(e),
                         "cancellation": getattr(e, "cancellation", None)}
                        if isinstance(e, query_executions.QueryKilledError) else {}),
@@ -2058,6 +2133,9 @@ class QueryCapturingClientWrapper:
             self._last_cancel_outcome = self._cancel_orphan(t)
             if handle is not None:
                 handle.source_thread = t
+            # Until this thread exits the statement is still running at the
+            # source (the cancel failed, is not supported, or has not landed).
+            _note_still_running(self._source_key(), query, t)
             raise QueryTimeoutError(
                 self._query_timeout_seconds,
                 sql=query if isinstance(query, str) else None,
@@ -2210,6 +2288,11 @@ class QueryCapturingClientWrapper:
         connection_id = getattr(self._original, "_bow_connection_id", None)
         return str(connection_id) if connection_id else None
 
+    def _source_key(self) -> str:
+        """The connection a statement runs on; the client object when the
+        client was built without a connection (tests, ad hoc clients)."""
+        return self._connection_id() or f"client:{id(self._original)}"
+
     def _usage_metadata(self, query: str) -> dict:
         return {
             "client_key": self._client_key or getattr(self._original, "_bow_client_key", None),
@@ -2244,6 +2327,7 @@ def wrap_clients_for_capture(
     organization_settings: Optional[OrganizationSettingsConfig] = None,
     captured_column_titles: Optional[Dict[str, Any]] = None,
     query_attribution: Optional[Dict[str, Any]] = None,
+    hold_heavy_queries: bool = False,
 ) -> Dict:
     """Wrap all database clients to capture queries and per-query timing.
 
@@ -2295,6 +2379,7 @@ def wrap_clients_for_capture(
                 hide_values_in_errors=not allow_llm_see_data(organization_settings),
                 query_tag_defaults=tag_defaults,
                 query_attribution=query_attribution,
+                hold_heavy_queries=hold_heavy_queries,
             )
         else:
             wrapped[key] = client
@@ -2342,6 +2427,15 @@ def _printed_from_the_data(stdout: str, queries: List[str], timings: List[dict],
     )
 
 
+def _held_back_for_cost(timings: List[dict]) -> Optional[str]:
+    """The rewrite request of the first query this attempt had held back for
+    its cost (query_cost), whether its error escaped the code or was caught."""
+    for timing in timings or []:
+        if isinstance(timing, dict) and timing.get("error_type") == "query_cost":
+            return str(timing.get("error_message") or timing.get("error") or "")
+    return None
+
+
 def code_retries_setting(organization_settings, default: int = 2) -> int:
     """Org-configured codegen attempt count (`limit_code_retries`), clamped 1-10
     so an edited setting can't disable codegen or retry unboundedly."""
@@ -2379,10 +2473,15 @@ class StreamingCodeExecutor:
                      loadables: Optional[Dict] = None,
                      params: Optional[Dict] = None,
                      cancel_event: Optional[threading.Event] = None,
-                     query_attribution: Optional[Dict[str, Any]] = None) -> Tuple[pd.DataFrame, str, List[str]]:
+                     query_attribution: Optional[Dict[str, Any]] = None,
+                     hold_heavy_queries: bool = False) -> Tuple[pd.DataFrame, str, List[str]]:
         """Execute Python code and return the resulting DataFrame, captured stdout log, and executed queries.
 
         captured_timings: if provided, per-query wall-clock timings are appended to this list.
+
+        hold_heavy_queries: refuse (QueryCostError) a statement whose shape is
+        heavy on the source instead of sending it. Only the code loop sets
+        it, while the coder can still rewrite; a re-run of saved code never does.
 
         Security:
             - Validates Python code via AST analysis before execution
@@ -2445,6 +2544,7 @@ class StreamingCodeExecutor:
                 organization_settings=self.organization_settings,
                 captured_column_titles=_column_titles,
                 query_attribution=query_attribution,
+                hold_heavy_queries=hold_heavy_queries,
             )
             # Keys the clients had before their agent or connection was
             # renamed: saved code that spells an old name still reaches them
@@ -2739,7 +2839,8 @@ class StreamingCodeExecutor:
                                  captured_queries: Optional[List[str]] = None,
                                  loadables: Optional[Dict] = None,
                                  params: Optional[Dict] = None,
-                                 query_attribution: Optional[Dict[str, Any]] = None) -> Tuple[pd.DataFrame, str, List[str]]:
+                                 query_attribution: Optional[Dict[str, Any]] = None,
+                                 hold_heavy_queries: bool = False) -> Tuple[pd.DataFrame, str, List[str]]:
         """Run execute_code in a thread so it doesn't block the event loop.
 
         ``query_attribution`` names the code attempt (and the live progress
@@ -2772,6 +2873,7 @@ class StreamingCodeExecutor:
                     params=params,
                     cancel_event=cancel_event,
                     **({"query_attribution": query_attribution} if query_attribution else {}),
+                    **({"hold_heavy_queries": True} if hold_heavy_queries else {}),
                 )
 
             try:
@@ -3187,6 +3289,11 @@ class StreamingCodeExecutor:
         # execute_code_async — the failure branch can surface the failing SQL.
         query_timings: List[dict] = []
         executed_queries: List[str] = []
+        # One rewrite per run for a query whose shape is heavy on the source
+        # (query_cost): the first such query is held back and the coder is
+        # told why, outside the retry budget. After that queries run as
+        # written, so the check can cost one generation and never the answer.
+        hold_heavy_queries = True
 
         while retries < max_retries:
             if sigkill_event and hasattr(sigkill_event, 'is_set') and sigkill_event.is_set():
@@ -3303,6 +3410,7 @@ class StreamingCodeExecutor:
                             loadables=loadables,
                             params=params,
                             query_attribution={"code_attempt": retries + 1, "progress_sink": _slot_sink},
+                            hold_heavy_queries=hold_heavy_queries,
                         ),
                         stage="data_query_execution",
                         attempt=retries,
@@ -3328,6 +3436,11 @@ class StreamingCodeExecutor:
                 self._raise_if_a_refusal_was_caught(query_timings)
                 if _stop_requested(sigkill_event):
                     break
+                # The code caught the held-back query and returned something
+                # else: that result is missing the query's rows.
+                held = _held_back_for_cost(query_timings)
+                if held:
+                    raise QueryCostError.from_message(held)
                 execution_ms = round((_time.monotonic() - _t_exec) * 1000.0, 1)
                 yield {
                     "type": "progress",
@@ -3391,6 +3504,15 @@ class StreamingCodeExecutor:
                 # client wrapper), so the attempt is not safely repeatable.
                 break
             except Exception as e:
+                held = _held_back_for_cost(query_timings)
+                if held and hold_heavy_queries:
+                    # Nothing reached the source. The reason goes to the next
+                    # attempt, which runs as written; not a failed retry.
+                    hold_heavy_queries = False
+                    code_and_error_messages.append((final_code, held))
+                    yield {"type": "stdout", "payload": held}
+                    yield {"type": "progress", "payload": {"stage": "retry", "attempt": retries, "timing": False}}
+                    continue
                 msg = augment_db_error_hint(f"Execution error: {str(e)}")
                 code_and_error_messages.append((final_code, self._retry_feedback(e, msg)))
                 yield {"type": "stdout", "payload": msg}

@@ -38,6 +38,7 @@ from app.ai.schemas.codegen import CodeGenContext
 from app.services.usage_policy_service import UsageLimitContext
 from app.core.otel import get_tracer
 from app.ai.code_execution.code_execution import FORBIDDEN_BUILTINS, FORBIDDEN_MODULES, ml_training_settings
+from app.ai.code_execution import query_cost
 
 tracer = get_tracer(__name__)
 
@@ -902,6 +903,8 @@ class Coder:
 
             {_time_filter_rules()}
 
+            {query_cost.general_prompt_rules()}
+
             **Guidelines and Requirements**:
 
             0. **Data Modeling**:
@@ -911,7 +914,7 @@ class Coder:
                 - **Data granularity:** When the interpreted_prompt says "return granular rows" or "do not pre-aggregate", do not add GROUP BY or aggregate functions (SUM/COUNT/AVG) in SQL. Return one row per record — the visualization layer handles aggregation. Only pre-aggregate when the interpreted_prompt explicitly requires SQL-level computation (window functions, rolling averages, CTEs, complex calculations).
 
             0a. **Keep the code short** — the shortest correct function wins:
-                - Do the work in the query: one query per connection when the source can aggregate, filter, join and sort itself. Post-process in pandas only for what the source cannot do.
+                - Do the work in the query: let the source filter, aggregate, join and sort, and post-process in pandas only for what it cannot do. One query per connection is the default; use several smaller queries combined in pandas when a single statement would break the Query cost rules (re-reading an expensive CTE, joining a large result to itself, a lookup joined through expressions).
                 - No comments, no docstrings, no helper functions, no try/except, no type coercion or column-existence guards "just in case", no intermediate copies of the frame, no renaming unless the output needs it.
                 - A failing query or cast must raise: the error comes back to you with the output printed so far, which is more useful than a guarded empty result.
 
@@ -1027,6 +1030,8 @@ class Coder:
             <connection_clients>
             {context.data_sources_context or ""}
             </connection_clients>
+
+            {query_cost.dialect_prompt_rules(ds_clients)}
 
             - Mentions:
             {mentions_context}
@@ -1177,6 +1182,8 @@ class Coder:
         <connection_clients>
         {data_source_section}
         </connection_clients>
+
+        {query_cost.dialect_prompt_rules(ds_clients)}
 
         - Excel Files (available via `excel_files` list):
         {excel_files_section}
@@ -1334,6 +1341,8 @@ class Coder:
         <connection_clients>
         {data_source_section}
         </connection_clients>
+
+        {query_cost.dialect_prompt_rules(ds_clients)}
 
         - Excel Files (index→file mapping for `excel_files[INDEX]`):
         <excel_files>
