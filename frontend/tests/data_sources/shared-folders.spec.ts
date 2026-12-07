@@ -303,3 +303,19 @@ test('create a rule from the folder tree Instructions +', async ({page}) => {
   await panel.getByRole('button', {name:/^Instructions/}).click()
   await expect(panel.getByText('Tree rule', {exact:true})).toBeVisible()
 })
+
+test('upload a file from the folder tree Files +', async ({page}) => {
+  await page.goto('/agents')
+  const name = 'Tree upload ' + Date.now()
+  await createFolder(page, name)
+  await expandFolder(page, name)
+  const add = agentsTree(page).getByTestId('folder-tree-add-file')
+  await add.locator('xpath=..').hover()
+  const chooser = page.waitForEvent('filechooser')
+  await add.click()
+  await (await chooser).setFiles({name: 'tree-notes.txt', mimeType: 'text/plain', buffer: Buffer.from('Uploaded from the folder tree.')})
+  // Lands in the folder's Files panel, and the tree's Files count follows.
+  const panel = page.getByTestId('folder-knowledge')
+  await expect(panel.getByText('tree-notes.txt', {exact:true})).toBeVisible()
+  await expect(agentsTree(page).getByRole('button', {name:/^Files\s*1$/})).toBeVisible()
+})

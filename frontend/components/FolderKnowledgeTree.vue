@@ -10,10 +10,11 @@
         <span class="grow">{{ $t('agentsPage.' + section.kind) }}</span>
         <span v-if="items[section.kind]" class="text-xs">{{ items[section.kind]?.length }}</span>
       </button>
-      <!-- Same "+" an agent's Instructions group carries: a new instruction scoped to this folder. -->
-      <button v-if="section.kind === 'instructions' && canAddInstruction" type="button" data-testid="folder-tree-add-instruction"
+      <!-- Same "+" an agent's Instructions / Files groups carry: a new instruction
+           scoped to this folder, or an upload into it. -->
+      <button v-if="addable(section.kind)" type="button" :data-testid="'folder-tree-add-' + (section.kind === 'files' ? 'file' : 'instruction')"
         class="flex size-4 shrink-0 items-center justify-center rounded text-ink-muted opacity-0 hover:bg-gray-200 group-hover/fkt:opacity-100 focus:opacity-100 dark:hover:bg-gray-700 [@media(hover:none)]:opacity-100"
-        :title="$t('agentsPage.tipAdd')" :aria-label="$t('agentsPage.tipAdd')" @click.stop="$emit('add', 'instructions')">
+        :title="$t('agentsPage.tipAdd')" :aria-label="$t('agentsPage.tipAdd')" @click.stop="$emit('add', section.kind)">
         <UIcon name="i-heroicons-plus" class="size-3" />
       </button>
     </div>
@@ -39,8 +40,9 @@ type Item = {id: string, name: string}
 // an agent's Instructions list draws. Elsewhere, fall back to plain titles.
 const instrLeaf = inject<Component | null>('knowledgeInstrLeaf', null)
 const props = defineProps<{folder: {id: string, capabilities: string[], can_query: boolean}, revision: number}>()
-defineEmits<{pick: [kind: Kind, item?: Item], add: [kind: 'instructions']}>()
-const canAddInstruction = computed(() => props.folder.capabilities.includes('manage_instructions'))
+defineEmits<{pick: [kind: Kind, item?: Item], add: [kind: 'instructions' | 'files']}>()
+// The side panel's own gate (FolderKnowledge.canEdit): the folder grants manage_<kind>.
+const addable = (kind: Kind) => kind !== 'evals' && props.folder.capabilities.includes('manage_' + kind)
 const groups = [
   {kind:'instructions', icon:'i-heroicons-document-text', empty:'agentsPage.noInstructions'},
   {kind:'files', icon:'i-heroicons-paper-clip', empty:'agentsPage.noFiles'},

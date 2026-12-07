@@ -42,7 +42,7 @@
           <UButton size="2xs" variant="ghost" color="gray" icon="i-heroicons-user-plus" :aria-label="$t('sharedFolders.share')" :title="$t('sharedFolders.share')" @click="openShare(row.folder.id)" />
         </div>
       </div>
-      <FolderKnowledgeTree v-if="expanded.has(row.folder.id)" :folder="row.folder" :revision="knowledgeRevision" @pick="(kind, item) => emit('knowledge', row.folder.id, kind, item)" @add="emit('createInstruction', row.folder.id)" />
+      <FolderKnowledgeTree v-if="expanded.has(row.folder.id)" :folder="row.folder" :revision="knowledgeRevision" @pick="(kind, item) => emit('knowledge', row.folder.id, kind, item)" @add="kind => kind === 'files' ? emit('uploadFiles', row.folder.id) : emit('createInstruction', row.folder.id)" />
       </template>
       <div v-else class="ps-5 py-1 text-2xs italic text-ink-muted">{{ $t('agentsPage.dirEmpty') }}</div>
     </div>
@@ -156,7 +156,7 @@ import { treeDropTarget } from '~/utils/treeDragStyles'
 type Folder = { id: string, parent_id: string | null, name: string, limited_access: boolean, is_public?: boolean, can_manage: boolean, can_move_from_folder: boolean, can_query: boolean, capabilities: string[] }
 type Recipient = { id: string, type: string, name: string, role: string | null, inherited?: {role: string, source: string, source_id: string}[] }
 const props = defineProps<{ agents: DragAgent[], knowledgeRevision: number, loading: boolean, showAll?: boolean, activeFolder?: string | null, activeAgent?: string | null }>()
-const emit = defineEmits<{ knowledge: [folderId:string, kind:'instructions'|'evals'|'files', item?:{id:string,name:string}], select: [id: string | null], create: [parentId: string | null], createInstruction: [folderId: string], changed: [] }>()
+const emit = defineEmits<{ knowledge: [folderId:string, kind:'instructions'|'evals'|'files', item?:{id:string,name:string}], select: [id: string | null], create: [parentId: string | null], createInstruction: [folderId: string], uploadFiles: [folderId: string], changed: [] }>()
 const foldersLoaded = ref(false)
 const expanded = ref(new Set<string>())
 const sharingId = ref<string | null>(null)

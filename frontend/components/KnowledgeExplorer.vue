@@ -229,7 +229,7 @@
           </TreeGroup>
           <div class="h-px bg-gray-100 dark:bg-gray-800 my-2 mx-1"></div>
 
-          <AgentFolders ref="folderExplorer" :knowledge-revision="folderKnowledgeRevision" @knowledge="pickFolderKnowledge" @create-instruction="createFolderInstruction" :agents="agents" :loading="!agentsLoaded" :show-all="showAllAgents"
+          <AgentFolders ref="folderExplorer" :knowledge-revision="folderKnowledgeRevision" @knowledge="pickFolderKnowledge" @create-instruction="createFolderInstruction" @upload-files="triggerFolderUpload" :agents="agents" :loading="!agentsLoaded" :show-all="showAllAgents"
             :active-folder="folderPaneVisible ? selectedFolder : null" :active-agent="agentView?.agentId || panelView?.agentId"
             @changed="fetchAgents" @select="clearRightPane(); selectedFolder = $event; folderSuiteId = undefined; folderSection = undefined"
             @create="(parentId) => openDirModal(parentId ? 'subfolder' : 'create', GLOBAL_SCOPE, { kind: 'agent-folder', parentId })">
@@ -1051,7 +1051,7 @@
           </div>
         </template>
 
-        <FolderKnowledge v-else-if="selectedFolder && folderExplorer?.current" :folders="folderExplorer.folders" :access-revision="folderExplorer.accessRevision" @share="folderExplorer.openMemberAccess(selectedFolder, $event)" @deleted="folderExplorer.afterDelete(); folderKnowledgeRevision++" :key="selectedFolder + (folderSection || '')" :section="folderSection" :agents="folderAgents" @agent="openAgent" @section="folderSection = $event" :folder="folderExplorer.current" :suite-id="folderSuiteId" @changed="folderKnowledgeRevision++" @access-changed="folderExplorer.reload()" @create-instruction="openCreate({ folderId: $event })" @file="openFile" @instruction="openInstructionById">
+        <FolderKnowledge v-else-if="selectedFolder && folderExplorer?.current" :folders="folderExplorer.folders" :access-revision="folderExplorer.accessRevision" @share="folderExplorer.openMemberAccess(selectedFolder, $event)" @deleted="folderExplorer.afterDelete(); folderKnowledgeRevision++" :key="selectedFolder + (folderSection || '') + ':' + folderFilesNonce" :section="folderSection" :agents="folderAgents" @agent="openAgent" @section="folderSection = $event" :folder="folderExplorer.current" :suite-id="folderSuiteId" @changed="folderKnowledgeRevision++" @access-changed="folderExplorer.reload()" @create-instruction="openCreate({ folderId: $event })" @file="openFile" @instruction="openInstructionById">
           <template #instruction="{ item }"><InstrLeaf :ins="item" :indent="0" snippet /></template>
           <template #empty="{search, canAdd}"><EmptyHint :text="search ? $t('agentsPage.noResults') : $t('agentsPage.noInstructions')" :add="!search && canAdd" :pad="20" @add="openCreate({folderId:selectedFolder!})" /></template>
         </FolderKnowledge>
@@ -2638,7 +2638,31 @@ const reloadTools = async (id: string) => {
 const uploadingAgent = ref<string | null>(null)
 const uploadTargetAgent = ref<string | null>(null)
 const fileInputRef = ref<HTMLInputElement | null>(null)
-const triggerUpload = (agentId: string) => { uploadTargetAgent.value = agentId; nextTick(() => fileInputRef.value?.click()) }
+const triggerUpload = (agentId: string) => { uploadTargetFolder.value = null; uploadTargetAgent.value = agentId; nextTick(() => fileInputRef.value?.click()) }
+// The folder tree's Files "+": the same picker, uploading into the folder
+// (the endpoint its side panel's "+ Upload files" posts to).
+const uploadTargetFolder = ref<string | null>(null)
+// Bumped after a tree upload so an already-open folder Files panel re-reads.
+const folderFilesNonce = ref(0)
+const triggerFolderUpload = (folderId: string) => { uploadTargetAgent.value = null; uploadTargetFolder.value = folderId; nextTick(() => fileInputRef.value?.click()) }
+const uploadToFolder = async (folderId: string, files: File[]) => {
+  pickFolderKnowledge(folderId, 'files')
+  let ok = 0
+  for (const file of files) {
+    const fd = new FormData(); fd.append('file', file)
+    const { error } = await useMyFetch(`/folders/${folderId}/knowledge/files`, { method: 'POST', body: fd })
+    if (error.value) {
+      toast.add({ title: t('agentsPage.toastUploadFailed'), description: `${file.name} — ${uploadErrorText(error.value)}`, color: 'red' })
+      continue
+    }
+    ok++
+  }
+  if (ok) {
+    toast.add({ title: t('agentsPage.toastUploaded', { n: ok }), color: 'green' })
+    folderKnowledgeRevision.value++
+    folderFilesNonce.value++
+  }
+}
 // A proxy-level rejection (413) carries no JSON body, so name it rather than
 // surfacing a bare status code.
 const uploadErrorText = (e: any) => {
@@ -2649,6 +2673,13 @@ const uploadErrorText = (e: any) => {
 const onUploadInput = async (e: Event) => {
   const input = e.target as HTMLInputElement
   const files = Array.from(input.files || [])
+  const folderId = uploadTargetFolder.value
+  if (folderId) {
+    uploadTargetFolder.value = null
+    try { if (files.length) await uploadToFolder(folderId, files) }
+    finally { input.value = '' }
+    return
+  }
   const agentId = uploadTargetAgent.value
   if (!files.length || !agentId) return
   uploadingAgent.value = agentId
