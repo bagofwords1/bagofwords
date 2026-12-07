@@ -540,9 +540,9 @@ def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, iden
         raise PolicyRefusal("Only a single SELECT query is supported on a connection with access rules.")
     tree = trees[0]
     if dialect == "postgres" and "%" in sql:
-        # psycopg reads % as a parameter marker; until literals are escaped end to end
-        # (LIKE patterns, modulo), refuse rather than risk a mis-bound statement.
-        raise PolicyRefusal("% (LIKE patterns and modulo) isn't supported on PostgreSQL connections with access rules yet.")
+        tokens = sqlglot.tokenize(sql, read="postgres")
+        if any("%" in token.text and token.token_type != TokenType.IDENTIFIER for token in tokens):
+            raise PolicyRefusal("% (LIKE patterns and modulo) isn't supported on PostgreSQL connections with access rules yet.")
     if dialect in {"postgres", "oracle"}:
         for ident in tree.find_all(exp.Identifier):
             if not ident.quoted:
@@ -686,6 +686,13 @@ def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, iden
         if predicate is not None:
             rows = rows.where(predicate)
         ref.replace(rows.subquery(ref.alias_or_name))
+    if dialect == "postgres":
+        # psycopg2 processes percent escapes even inside quoted identifiers.
+        # Escape after policy matching so names and bound source values retain
+        # their warehouse spelling, including in grant probes.
+        for identifier in tree.find_all(exp.Identifier):
+            if "%" in identifier.name:
+                identifier.set("this", identifier.name.replace("%", "%%"))
     statement = tree.sql(dialect=dialect, identify=True, comments=False, unsupported_level=ErrorLevel.RAISE)
     if dialect in {"fabric", "tsql"}:
         return _odbc_bindings(statement, values, binding_count)
