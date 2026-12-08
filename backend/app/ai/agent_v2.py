@@ -1394,9 +1394,10 @@ class AgentV2:
 
         # Check-in runs (the agent following up on its own) never create
         # recurring work or re-arm themselves, and reach the user only through
-        # `notify` (whose check-in guardrails send_email would bypass).
+        # `notify` (whose check-in guardrails send_email would bypass). Nor do
+        # they publish or share: artifact_settings opens links to readers.
         if getattr(self, "_head_trigger_source", None) == "checkin":
-            _checkin_hidden = ('create_scheduled_task', 'edit_scheduled_task', 'wait', 'send_email')
+            _checkin_hidden = ('create_scheduled_task', 'edit_scheduled_task', 'wait', 'send_email', 'artifact_settings')
             all_catalog_dicts = [t for t in all_catalog_dicts if t['name'] not in _checkin_hidden]
         # User memory (create/edit/search_memory) is gated by the org setting and
         # only offered on human-initiated turns with a user — never on machine

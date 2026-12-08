@@ -789,6 +789,30 @@ def _digest_scheduled_tool(tool_execution) -> str:
     return ""
 
 
+def _digest_artifact_settings_tool(tool_execution) -> str:
+    """One-line digest for artifact_settings so later turns know the artifact's
+    link, who can open it and its schedule without calling it again."""
+    if tool_execution.tool_name != 'artifact_settings':
+        return ""
+    rj = tool_execution.result_json or {}
+    parts = []
+    if rj.get('artifact_id'):
+        parts.append(f"artifact_id: {rj.get('artifact_id')}")
+    if rj.get('changed'):
+        parts.append("changed: " + ", ".join(str(c) for c in rj.get('changed')[:6]))
+    if rj.get('url'):
+        parts.append(f"url: {rj.get('url')}")
+    if rj.get('visibility'):
+        parts.append(f"visibility: {rj.get('visibility')}")
+    if rj.get('publish_status') and rj.get('publish_status') != 'ready':
+        parts.append(f"publish: {rj.get('publish_status')}")
+    if rj.get('cron_schedule'):
+        parts.append(f"cron: {rj.get('cron_schedule')}" + (" (emails user)" if rj.get('notify_me') else ""))
+    if rj.get('error'):
+        parts.append(f"error: {rj.get('error')}")
+    return "; ".join(parts)
+
+
 # File/mail connector tools whose cross-turn digest we hand-build. The mail
 # tools (list_emails / search_email / read_email, added for Outlook mailboxes)
 # are thin subclasses of the file tools and return the IDENTICAL result shape,
@@ -1929,6 +1953,10 @@ class MessageContextBuilder:
                                     digest = _digest_scheduled_tool(tool_execution)
                                     if digest:
                                         tool_info += " - " + digest
+                                elif tool_execution.tool_name == 'artifact_settings' and tool_execution.result_json:
+                                    digest = _digest_artifact_settings_tool(tool_execution)
+                                    if digest:
+                                        tool_info += " - " + digest
                                 elif tool_execution.tool_name in ('send_email', 'notify') and tool_execution.result_json:
                                     digest = _digest_notification_tool(tool_execution)
                                     if digest:
@@ -2693,6 +2721,10 @@ class MessageContextBuilder:
                                     tool_info += " - " + digest
                             elif tool_execution.tool_name in ('create_scheduled_task', 'cancel_scheduled_task', 'edit_scheduled_task') and tool_execution.result_json:
                                 digest = _digest_scheduled_tool(tool_execution)
+                                if digest:
+                                    tool_info += " - " + digest
+                            elif tool_execution.tool_name == 'artifact_settings' and tool_execution.result_json:
+                                digest = _digest_artifact_settings_tool(tool_execution)
                                 if digest:
                                     tool_info += " - " + digest
                             elif tool_execution.tool_name in ('send_email', 'notify') and tool_execution.result_json:

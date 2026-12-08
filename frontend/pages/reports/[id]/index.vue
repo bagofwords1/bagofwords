@@ -1356,6 +1356,7 @@ import NotifyTool from '~/components/tools/NotifyTool.vue'
 import CreateScheduledTaskTool from '~/components/tools/CreateScheduledTaskTool.vue'
 import CancelScheduledTaskTool from '~/components/tools/CancelScheduledTaskTool.vue'
 import EditScheduledTaskTool from '~/components/tools/EditScheduledTaskTool.vue'
+import ArtifactSettingsTool from '~/components/tools/ArtifactSettingsTool.vue'
 import WebFetchTool from '~/components/tools/WebFetchTool.vue'
 import BrowserTool from '~/components/tools/BrowserTool.vue'
 import BrowserVisionTool from '~/components/tools/BrowserVisionTool.vue'
@@ -3887,6 +3888,8 @@ function getToolComponent(toolName: string) {
 			return CancelScheduledTaskTool
 		case 'edit_scheduled_task':
 			return EditScheduledTaskTool
+		case 'artifact_settings':
+			return ArtifactSettingsTool
 		case 'search_instructions':
 			return SearchInstructionsTool
 		case 'read_instruction':
@@ -4507,6 +4510,14 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 			detail: { report_id, artifact_id: artifactId, select: ownStream }
 		}))
 		void checkHasArtifacts()
+	}
+	// The agent changed an artifact's publish state, sharing or schedule: the
+	// pane's Publish / Share controls re-read it.
+	if (eventType === 'tool.finished' && payload.status === 'success' && payload.tool_name === 'artifact_settings' &&
+		(payload.result_json?.changed || []).length) {
+		window.dispatchEvent(new CustomEvent('artifact:settings-changed', {
+			detail: { report_id, artifact_id: payload.result_json?.artifact_id }
+		}))
 	}
 	// A document the viewer's own run just wrote opens in the side pane, the
 	// way a new dashboard does — otherwise it sits behind an "Open document"

@@ -22,7 +22,7 @@ BLOCKED_IN_SUB_AGENTS: FrozenSet[str] = frozenset({
     "delegate", "read_sub_agent", "stop_sub_agent",
     "clarify", "wait", "cancel_wait",
     "create_artifact", "edit_artifact", "read_artifact", "create_dashboard", "create_doc", "edit_doc",
-    "manage_artifact_resources", "create_widget",
+    "manage_artifact_resources", "create_widget", "artifact_settings",
     "create_instruction", "edit_instruction", "create_prompt", "edit_prompt",
     "create_memory", "edit_memory", "search_memory",
     "create_scheduled_task", "edit_scheduled_task", "cancel_scheduled_task",
