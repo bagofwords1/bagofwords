@@ -36,14 +36,20 @@ from app.models.metadata_indexing_job import MetadataIndexingJob
 from app.models.metadata_resource import MetadataResource
 from app.models.instruction import Instruction
 from app.errors.redact import redact_error
-from app.services.git_hardening import clone_protection_env, persist_learned_hosts, ssh_command, with_https_auth
+from app.services.git_hardening import (
+    clone_protection_env, is_git_certificate_error, persist_learned_hosts, ssh_command,
+    with_https_auth, with_tls_verification,
+)
 from app.schemas.git_repository_schema import (
     GitRepositoryCreate,
     GitRepositoryUpdate,
     GitRepositorySchema,
 )
 from app.core.telemetry import telemetry
-from app.core.egress import Policy, check_host, env_proxy_for, pinned_async_client, _literal_ip
+from app.core.egress import (
+    CERTIFICATE_ERROR_HINT, Policy, check_host, env_proxy_for, pinned_async_client, tls_kwargs,
+    verify_ssl_flag, _literal_ip,
+)
 from app.core.url_safety import UnsafeURLError, git_remote_host
 
 
@@ -72,7 +78,9 @@ class GitService:
             raise HTTPException(status_code=400, detail=redact_error(e))
 
     @classmethod
-    def _git_env(cls, repo_url: str, base_env: Optional[Dict[str, str]] = None) -> Dict[str, str]:
+    def _git_env(
+        cls, repo_url: str, base_env: Optional[Dict[str, str]] = None, *, verify_ssl: bool = True
+    ) -> Dict[str, str]:
         """Environment for ONE network git command against ``repo_url``.
 
         Runs the remote check again right before the command (a host can be
@@ -80,6 +88,9 @@ class GitService:
         libcurl to the address that was just validated
         (``http.curloptResolve`` via ``GIT_CONFIG_*``; git >= 2.37, older
         gits ignore it and keep the check). ssh remotes are checked only.
+
+        ``verify_ssl=False`` (the repository's Verify SSL switch) adds
+        ``http.sslVerify=false``; the host check and the pin still apply.
         """
         addrs = cls._check_remote(repo_url)
         env = dict(os.environ if base_env is None else base_env)
@@ -99,7 +110,22 @@ class GitService:
             env[f"GIT_CONFIG_KEY_{n}"] = "http.curloptResolve"
             env[f"GIT_CONFIG_VALUE_{n}"] = f"{host}:{port}:{ip_txt}"
             env["GIT_CONFIG_COUNT"] = str(n + 1)
-        return env
+        return with_tls_verification(env, verify_ssl_flag(verify_ssl))
+
+    @staticmethod
+    def _git_error(e: BaseException) -> str:
+        """User-facing text for a failed git operation: an untrusted
+        certificate becomes the Verify SSL hint, anything else is redacted."""
+        if isinstance(e, HTTPException):  # already user-facing (e.g. from clone_repository)
+            return str(e.detail)
+        if is_git_certificate_error(str(e)):
+            return CERTIFICATE_ERROR_HINT
+        return redact_error(e)
+
+    @staticmethod
+    def _repo_verify_ssl(repository: Any) -> bool:
+        """The repository's Verify SSL switch; anything unset means verify."""
+        return verify_ssl_flag(getattr(repository, "verify_ssl", True))
 
     @staticmethod
     def _clone_env(env: Dict[str, str], repo_url: str) -> Dict[str, str]:
@@ -207,7 +233,8 @@ class GitService:
                     remote_refs = await self._ls_remote_with_pat(
                         git_repo.repo_url,
                         git_repo.access_token,
-                        git_repo.access_token_username
+                        git_repo.access_token_username,
+                        verify_ssl=git_repo.verify_ssl,
                     )
                 elif git_repo.ssh_key:
                     remote_refs = await self._ls_remote_with_ssh(
@@ -216,7 +243,8 @@ class GitService:
                 else:
                     # Public repo - no auth
                     remote_refs = git.cmd.Git().ls_remote(
-                        git_repo.repo_url, env=self._git_env(git_repo.repo_url)
+                        git_repo.repo_url,
+                        env=self._git_env(git_repo.repo_url, verify_ssl=git_repo.verify_ssl),
                     )
 
                 # Parse ls-remote output ("<sha>\t<ref>" per line) into exact branch names
@@ -241,11 +269,11 @@ class GitService:
                 return {"success": True, "message": "Connection successful"}
 
         except git.GitCommandError as e:
-            raise HTTPException(status_code=400, detail=f"Git error: {redact_error(e)}")
+            raise HTTPException(status_code=400, detail=f"Git error: {self._git_error(e)}")
         except HTTPException:
             raise
         except Exception as e:
-            raise HTTPException(status_code=400, detail=f"Connection failed: {redact_error(e)}")
+            raise HTTPException(status_code=400, detail=f"Connection failed: {self._git_error(e)}")
 
     async def _ls_remote_with_ssh(self, repo_url: str, ssh_key: str) -> str:
         """List remote refs using SSH key."""
@@ -280,12 +308,15 @@ class GitService:
             persist_learned_hosts()
 
     async def _ls_remote_with_pat(
-        self, repo_url: str, access_token: str, username: Optional[str] = None
+        self, repo_url: str, access_token: str, username: Optional[str] = None,
+        *, verify_ssl: bool = True,
     ) -> str:
         """List remote refs using Personal Access Token (HTTPS)."""
         # Convert SSH URL to HTTPS if needed
         https_url = self._https_url(repo_url)
-        return git.cmd.Git().ls_remote(https_url, env=self._pat_env(https_url, access_token, username))
+        return git.cmd.Git().ls_remote(
+            https_url, env=self._pat_env(https_url, access_token, username, verify_ssl=verify_ssl)
+        )
 
     @staticmethod
     def _https_url(repo_url: str) -> str:
@@ -299,7 +330,10 @@ class GitService:
             return f"https://{ssh_match.group(1)}/{ssh_match.group(2)}"
         raise ValueError(f"Unsupported URL format: {repo_url}")
 
-    def _pat_env(self, https_url: str, access_token: str, username: Optional[str] = None) -> Dict[str, str]:
+    def _pat_env(
+        self, https_url: str, access_token: str, username: Optional[str] = None,
+        *, verify_ssl: bool = True,
+    ) -> Dict[str, str]:
         """Env for one git command authenticating with a PAT over HTTPS.
 
         The token goes in a per-command Authorization header (``GIT_CONFIG_*``)
@@ -308,7 +342,9 @@ class GitService:
         git from reading the bare token as a username (GitHub's convention;
         GitLab ignores the username for a token).
         """
-        return with_https_auth(self._git_env(https_url), username or 'x-access-token', access_token)
+        return with_https_auth(
+            self._git_env(https_url, verify_ssl=verify_ssl), username or 'x-access-token', access_token
+        )
 
     async def create_git_repository(
         self,
@@ -343,6 +379,7 @@ class GitService:
             default_load_mode=git_repo.default_load_mode,
             custom_host=git_repo.custom_host,
             write_enabled=git_repo.write_enabled,
+            verify_ssl=git_repo.verify_ssl,
             access_token_username=git_repo.access_token_username,
         )
 
@@ -393,6 +430,10 @@ class GitService:
         repository = await self._verify_repository(db, repository_id, organization)
 
         update_data = git_repo.dict(exclude_unset=True)
+        if "verify_ssl" in update_data and update_data["verify_ssl"] is None:
+            update_data.pop("verify_ssl")  # NOT NULL column: null means "leave as is"
+        if update_data.get("verify_ssl") is False:
+            logger.warning("git repository %s: TLS certificate verification turned off", repository_id)
         if update_data.get("repo_url"):
             self._check_remote(update_data["repo_url"])
 
@@ -718,7 +759,7 @@ class GitService:
         except Exception as e:
             repository.status = "failed"
             await db.commit()
-            raise HTTPException(status_code=500, detail=f"Failed to index repository: {redact_error(e)}")
+            raise HTTPException(status_code=500, detail=f"Failed to index repository: {self._git_error(e)}")
 
     async def clone_repository(
         self,
@@ -748,7 +789,10 @@ class GitService:
                     branch=target_branch,
                     depth=1,
                     env=self._clone_env(
-                        self._pat_env(https_url, pat, repository.access_token_username), https_url
+                        self._pat_env(
+                            https_url, pat, repository.access_token_username,
+                            verify_ssl=self._repo_verify_ssl(repository),
+                        ), https_url
                     ),
                     multi_options=["--single-branch", "--no-tags"]
                 )
@@ -766,7 +810,7 @@ class GitService:
 
                     os.chmod(ssh_key_path, 0o600)
 
-                    git_env = self._clone_env(self._git_env(repository.repo_url), repository.repo_url)
+                    git_env = self._clone_env(self._git_env(repository.repo_url, verify_ssl=self._repo_verify_ssl(repository)), repository.repo_url)
                     git_env["GIT_SSH_COMMAND"] = ssh_command(ssh_key_path)
 
                     repo = git.Repo.clone_from(
@@ -787,13 +831,13 @@ class GitService:
                     clone_dir,
                     branch=target_branch,
                     depth=1,
-                    env=self._clone_env(self._git_env(repository.repo_url), repository.repo_url),
+                    env=self._clone_env(self._git_env(repository.repo_url, verify_ssl=self._repo_verify_ssl(repository)), repository.repo_url),
                     multi_options=["--single-branch", "--no-tags"]
                 )
 
             return repo
         except git.GitCommandError as e:
-            raise HTTPException(status_code=500, detail=f"Failed to clone repository: {redact_error(e)}")
+            raise HTTPException(status_code=500, detail=f"Failed to clone repository: {self._git_error(e)}")
 
     async def get_indexing_job_status(
         self,
@@ -909,7 +953,7 @@ class GitService:
             raise
         except Exception as e:
             logger.error(f"Failed to sync branch '{branch}': {e}")
-            raise HTTPException(status_code=500, detail=f"Failed to sync branch: {redact_error(e)}")
+            raise HTTPException(status_code=500, detail=f"Failed to sync branch: {self._git_error(e)}")
 
     # ==================== Push Build (BOW -> Git) ====================
 
@@ -1036,7 +1080,7 @@ class GitService:
             raise
         except Exception as e:
             logger.error(f"Failed to push build {build_id}: {e}")
-            raise HTTPException(status_code=500, detail=f"Failed to push build: {redact_error(e)}")
+            raise HTTPException(status_code=500, detail=f"Failed to push build: {self._git_error(e)}")
         finally:
             shutil.rmtree(temp_dir, ignore_errors=True)
 
@@ -1051,7 +1095,10 @@ class GitService:
             return git.Repo.clone_from(
                 https_url, clone_dir, branch=target_branch,
                 env=self._clone_env(
-                    self._pat_env(https_url, pat, repository.access_token_username), https_url
+                    self._pat_env(
+                        https_url, pat, repository.access_token_username,
+                        verify_ssl=self._repo_verify_ssl(repository),
+                    ), https_url
                 ),
             )
         elif repository.has_ssh_key:
@@ -1067,7 +1114,7 @@ class GitService:
 
                 os.chmod(ssh_key_path, 0o600)
 
-                git_env = self._clone_env(self._git_env(repository.repo_url), repository.repo_url)
+                git_env = self._clone_env(self._git_env(repository.repo_url, verify_ssl=self._repo_verify_ssl(repository)), repository.repo_url)
                 git_env["GIT_SSH_COMMAND"] = ssh_command(ssh_key_path)
 
                 return git.Repo.clone_from(
@@ -1092,7 +1139,8 @@ class GitService:
             # per-command header. The host is re-checked (and re-pinned) here.
             push_url = next(repo.remote('origin').urls)
             env = self._pat_env(
-                push_url, repository.decrypt_access_token(), repository.access_token_username
+                push_url, repository.decrypt_access_token(), repository.access_token_username,
+                verify_ssl=self._repo_verify_ssl(repository),
             )
             repo.git.push('origin', branch_name, '--set-upstream', '--force', env=env)
         elif repository.has_ssh_key:
@@ -1108,7 +1156,7 @@ class GitService:
 
                 os.chmod(ssh_key_path, 0o600)
 
-                git_env = self._git_env(repository.repo_url)
+                git_env = self._git_env(repository.repo_url, verify_ssl=self._repo_verify_ssl(repository))
                 git_env["GIT_SSH_COMMAND"] = ssh_command(ssh_key_path)
 
                 repo.git.push('origin', branch_name, '--set-upstream', '--force', env=git_env)
@@ -1473,7 +1521,7 @@ class GitService:
         }
 
         # custom_host is admin-configured: validated + pinned per request.
-        async with pinned_async_client(Policy.ADMIN) as client:
+        async with pinned_async_client(Policy.ADMIN, **tls_kwargs(self._repo_verify_ssl(repository))) as client:
             response = await client.post(url, json=payload, headers=headers)
             if response.status_code == 201:
                 return response.json().get("html_url")
@@ -1515,7 +1563,7 @@ class GitService:
         }
 
         # custom_host is admin-configured: validated + pinned per request.
-        async with pinned_async_client(Policy.ADMIN) as client:
+        async with pinned_async_client(Policy.ADMIN, **tls_kwargs(self._repo_verify_ssl(repository))) as client:
             response = await client.post(url, json=payload, headers=headers)
             if response.status_code == 201:
                 return response.json().get("web_url")
@@ -1579,7 +1627,7 @@ class GitService:
             }
 
         # custom_host is admin-configured: validated + pinned per request.
-        async with pinned_async_client(Policy.ADMIN) as client:
+        async with pinned_async_client(Policy.ADMIN, **tls_kwargs(self._repo_verify_ssl(repository))) as client:
             response = await client.post(url, json=payload, headers=headers)
             if response.status_code in (200, 201):
                 data = response.json()

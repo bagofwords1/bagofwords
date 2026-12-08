@@ -146,6 +146,38 @@ def with_https_auth(env: Dict[str, str], username: str, secret: str) -> Dict[str
     return out
 
 
+def with_tls_verification(env: Dict[str, str], verify_ssl: bool = True) -> Dict[str, str]:
+    """``env`` for a repository's Verify SSL switch.
+
+    On: unchanged, so git keeps verifying against the deployment trust store
+    (``GIT_SSL_CAINFO`` / ``SSL_CERT_FILE``). Off: ``http.sslVerify=false`` as
+    command-scope config, which overrides any config file and is never written
+    to disk. Host checks and the address pin stay in force either way.
+    """
+    if verify_ssl:
+        return env
+    out = dict(env)
+    _append_config(out, "http.sslVerify", "false")
+    return out
+
+
+# libcurl / git wording for a failed certificate check (OpenSSL and GnuTLS builds).
+_GIT_CERT_ERROR_MARKERS = (
+    "SSL certificate problem",
+    "server certificate verification failed",
+    "certificate verify failed",
+    "unable to get local issuer certificate",
+    "self-signed certificate",
+    "self signed certificate",
+)
+
+
+def is_git_certificate_error(text: str) -> bool:
+    """True when git's error output says the server's TLS certificate was not trusted."""
+    low = (text or "").lower()
+    return any(m.lower() in low for m in _GIT_CERT_ERROR_MARKERS)
+
+
 # --- untrusted-content hardening (read-only clones) ---------------------------
 
 HARDENED_CONFIG: List[Tuple[str, str]] = [

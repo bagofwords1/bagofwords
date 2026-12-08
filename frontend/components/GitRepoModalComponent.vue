@@ -280,6 +280,23 @@
                             />
                         </div>
 
+                        <!-- Verify SSL -->
+                        <div class="flex items-start justify-between gap-3 py-2 border-t border-gray-100 dark:border-gray-800 pt-3">
+                            <div>
+                                <p class="text-sm text-gray-700 dark:text-gray-300">{{ $t('data.verifySslLabel') }}</p>
+                                <p class="text-xs text-ink-muted">{{ $t('data.verifySslHint') }}</p>
+                            </div>
+                            <UToggle
+                                color="blue"
+                                v-model="editSettings.verifySsl"
+                                size="sm"
+                                data-testid="git-verify-ssl-edit"
+                                :aria-label="$t('data.verifySslLabel')"
+                                :disabled="!canEditSettings"
+                                @change="updateSettings"
+                            />
+                        </div>
+
                         <!-- Read-only notice for non-admins -->
                         <div v-if="!canEditSettings" class="text-xs text-ink-muted italic">
                             Settings are read-only. Contact an admin to make changes.
@@ -412,6 +429,21 @@
                                 />
                                 <p class="text-xs text-ink-muted mt-1">Required for Bitbucket Cloud App Passwords.</p>
                             </div>
+                        </div>
+
+                        <!-- Verify SSL (self-hosted servers with an internal CA) -->
+                        <div class="flex items-start justify-between gap-3 py-2 border-t border-gray-100 dark:border-gray-800 pt-3">
+                            <div>
+                                <p class="text-sm text-gray-700 dark:text-gray-300">{{ $t('data.verifySslLabel') }}</p>
+                                <p class="text-xs text-ink-muted">{{ $t('data.verifySslHint') }}</p>
+                            </div>
+                            <UToggle
+                                color="blue"
+                                v-model="formData.verifySsl"
+                                size="sm"
+                                data-testid="git-verify-ssl-new"
+                                :aria-label="$t('data.verifySslLabel')"
+                            />
                         </div>
 
                     </div>
@@ -604,6 +636,7 @@ interface GitRepository {
     auto_publish?: boolean
     default_load_mode?: string
     write_enabled?: boolean
+    verify_ssl?: boolean
     has_ssh_key?: boolean
     has_access_token?: boolean
     can_push?: boolean
@@ -687,6 +720,7 @@ const formData = ref({
     autoPublish: true,
     defaultLoadMode: 'auto',
     writeEnabled: true,
+    verifySsl: true,
 })
 
 // Auth method toggle: 'ssh' or 'pat'
@@ -777,6 +811,7 @@ const editSettings = ref({
     autoPublish: false,
     defaultLoadMode: 'auto',
     writeEnabled: false,
+    verifySsl: true,
 })
 
 // Git repositories are an instruction source — connecting, syncing and
@@ -793,11 +828,13 @@ watch(connectedRepo, (repo) => {
             editSettings.value.autoPublish = formData.value.autoPublish
             editSettings.value.defaultLoadMode = formData.value.defaultLoadMode
             editSettings.value.writeEnabled = formData.value.writeEnabled
+            editSettings.value.verifySsl = formData.value.verifySsl
             justSaved.value = false
         } else {
             editSettings.value.autoPublish = repo.auto_publish ?? false
             editSettings.value.defaultLoadMode = repo.default_load_mode ?? 'auto'
             editSettings.value.writeEnabled = repo.write_enabled ?? false
+            editSettings.value.verifySsl = repo.verify_ssl ?? true
         }
     }
 }, { immediate: true })
@@ -837,6 +874,7 @@ watch(gitModalOpen, async (open) => {
                 autoPublish: true,
                 defaultLoadMode: 'auto',
                 writeEnabled: true,
+                verifySsl: true,
             }
         }
     } else {
@@ -897,6 +935,7 @@ function startNewConnection() {
         autoPublish: true,
         defaultLoadMode: 'auto',
         writeEnabled: true,
+        verifySsl: true,
     }
 }
 
@@ -963,6 +1002,7 @@ async function testAndProceed() {
                 ssh_key: authMethod.value === 'ssh' ? formData.value.privateKey : undefined,
                 access_token: authMethod.value === 'pat' ? formData.value.accessToken : undefined,
                 access_token_username: authMethod.value === 'pat' ? formData.value.accessTokenUsername : undefined,
+                verify_ssl: formData.value.verifySsl,
             }
         })
 
@@ -1020,6 +1060,7 @@ async function saveAndIndex() {
                 auto_publish: formData.value.autoPublish,
                 default_load_mode: formData.value.defaultLoadMode,
                 write_enabled: formData.value.writeEnabled,
+                verify_ssl: formData.value.verifySsl,
             }
         })
 
@@ -1060,6 +1101,7 @@ async function updateSettings() {
                 auto_publish: editSettings.value.autoPublish,
                 default_load_mode: editSettings.value.defaultLoadMode,
                 write_enabled: editSettings.value.writeEnabled,
+                verify_ssl: editSettings.value.verifySsl,
             }
         })
         toast.add({ title: 'Settings updated', color: 'green' })
