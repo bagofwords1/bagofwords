@@ -1970,6 +1970,24 @@
       "otherColumns": "{count} other columns",
       "usedTimes": "used {count}×",
       "score": "score {score}"
+    },
+    "subAgents": {
+      "runsCount": "{count} sub-agent run | {count} sub-agent runs",
+      "wave": "Wave {n} · {count} sub-agent | Wave {n} · {count} sub-agents",
+      "waveShort": "Wave {n}",
+      "turnN": "Turn {n}",
+      "run": "Sub-agent run",
+      "profile": "Profile",
+      "model": "Model",
+      "steps": "Steps",
+      "ended": "Ended",
+      "synthesized": "record filled in by runtime",
+      "goal": "Goal",
+      "context": "Context from the parent",
+      "record": "Record",
+      "fanIn": "Sub-agent results",
+      "fanInWave": "Sub-agent results · wave {n}",
+      "question": "Sub-agent question"
     }
   },
   "reportView": {
@@ -3088,6 +3106,20 @@
         "interrupted": "stopped",
         "running": "running",
         "pending": "queued"
+      },
+      "viewRun": "View full run",
+      "showCalls": "Show all {count} calls",
+      "hideCalls": "Hide calls",
+      "runPanel": {
+        "kicker": "Sub-agent run",
+        "goal": "Goal",
+        "context": "Context from the parent",
+        "thinking": "Thinking",
+        "result": "Result",
+        "noSteps": "No steps were recorded.",
+        "unavailable": "This run could not be loaded.",
+        "openTrace": "Open in trace",
+        "close": "Close"
       }
     },
     "readSubAgent": {

@@ -26,6 +26,10 @@
                         <div v-if="conversation" class="order-3 md:order-none w-full md:w-auto flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500 dark:text-gray-400" data-testid="trace-rollup">
                             <span>{{ conversation.total_turns }} {{ conversation.total_turns === 1 ? 'turn' : 'turns' }}</span>
                             <span v-if="conversation.failed_turns" class="text-red-500">{{ conversation.failed_turns }} failed</span>
+                            <span v-if="conversation.sub_agent_runs" class="inline-flex items-center gap-1 text-indigo-600 dark:text-indigo-300" data-testid="trace-rollup-sub-agents">
+                                <UIcon name="i-heroicons-user-group" class="w-3.5 h-3.5" />
+                                {{ $t('traceModal.subAgents.runsCount', { count: conversation.sub_agent_runs }, conversation.sub_agent_runs) }}
+                            </span>
                             <span v-if="conversation.negative_feedback_turns" class="text-amber-600">{{ conversation.negative_feedback_turns }} negative</span>
                             <span v-if="conversation.total_llm_tokens" class="inline-flex items-center gap-1" :title="$t('traceModal.llmUsageTooltip')">
                                 <UIcon name="i-heroicons-cpu-chip" class="w-3.5 h-3.5" />
@@ -92,12 +96,12 @@
                     <div v-else ref="railEl" class="relative flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-4 space-y-5">
                         <div v-for="(turn, i) in turns" :key="turn.completion_id || i"
                              :data-completion-id="turn.completion_id || ''"
-                             :class="['rounded-lg px-1.5 py-1.5 transition-colors', turn.completion_id === selectedCompletionId ? 'bg-blue-50/40 ring-1 ring-blue-100' : '']">
+                             :class="['rounded-lg px-1.5 py-1.5 transition-colors', turn.completion_id === selectedCompletionId ? 'bg-blue-50/40 ring-1 ring-blue-100' : (selectedParentTurn && selectedParentTurn.completion_id === turn.completion_id ? 'ring-1 ring-indigo-100 dark:ring-indigo-500/30' : '')]">
                             <!-- Machine turn (e.g. agent check-in): the prompt is the
                                  hidden trigger, not something the user typed. -->
                             <div v-if="turn.trigger_source" class="flex items-center gap-1.5 mb-1.5 text-2xs text-indigo-600 dark:text-indigo-300" :data-testid="`trace-machine-turn-${turn.trigger_source}`">
-                                <UIcon :name="turn.trigger_source === 'checkin' ? 'i-heroicons-arrow-path-rounded-square' : 'i-heroicons-bolt'" class="w-3.5 h-3.5" />
-                                <span class="font-medium">{{ turn.trigger_source === 'checkin' ? $t('traceModal.checkin.runTurn') : $t('traceModal.machineTurn', { source: turn.trigger_source }) }}</span>
+                                <UIcon :name="machineTurnIcon(turn)" class="w-3.5 h-3.5" />
+                                <span class="font-medium">{{ machineTurnLabel(turn) }}</span>
                             </div>
                             <!-- User bubble -->
                             <div class="flex justify-end mb-2">
@@ -130,6 +134,28 @@
                                         />
                                         <GenericTool v-else :tool-execution="block.tool_execution" />
                                     </div>
+                                </div>
+                                <!-- Sub-agents this turn launched, grouped by wave. Each
+                                     child is its own run; click opens its trace. -->
+                                <div v-for="wave in wavesForTurn(turn)" :key="wave.id" class="rounded-lg border border-indigo-100 dark:border-indigo-500/30 bg-indigo-50/30 dark:bg-indigo-500/5 px-2 py-1.5" :data-testid="`trace-sub-agent-wave-${wave.number}`">
+                                    <div class="flex items-center gap-1.5 px-1 pb-1 text-2xs font-medium text-indigo-700 dark:text-indigo-300">
+                                        <UIcon name="i-heroicons-user-group" class="w-3.5 h-3.5" />
+                                        <span>{{ $t('traceModal.subAgents.wave', { n: wave.number, count: wave.children.length }, wave.children.length) }}</span>
+                                    </div>
+                                    <button v-for="child in wave.children" :key="String(child.completion_id || child.agent_execution_id)" type="button"
+                                            data-testid="trace-sub-agent-row"
+                                            :data-completion-id="child.completion_id || ''"
+                                            :class="['w-full text-start flex items-center gap-1.5 rounded-md ps-3 pe-2 py-1 text-xs transition-colors border',
+                                                     child.completion_id === selectedCompletionId ? 'border-blue-300 bg-blue-50/70 dark:bg-blue-950/40' : 'border-transparent hover:bg-white/70 dark:hover:bg-gray-800/60']"
+                                            @click="selectTurn(child)">
+                                        <UIcon :name="getStatusIcon(childStatus(child))" :class="getStatusIconClass(childStatus(child))" />
+                                        <bdi class="truncate font-medium text-gray-800 dark:text-gray-200">{{ child.sub_agent?.title || '—' }}</bdi>
+                                        <span v-if="child.sub_agent?.outcome" :class="['flex-shrink-0 px-1.5 rounded text-2xs font-medium', outcomeChipClass(child.sub_agent.outcome)]">{{ $t(`tools.delegate.outcomes.${child.sub_agent.outcome}`, child.sub_agent.outcome) }}<template v-if="typeof child.sub_agent.confidence === 'number'"> · {{ Math.round(child.sub_agent.confidence * 100) }}%</template></span>
+                                        <span v-else class="flex-shrink-0 text-2xs text-ink-muted">{{ $t(`tools.delegate.status.${child.sub_agent?.status}`, child.sub_agent?.status || child.status) }}</span>
+                                        <span class="ms-auto flex-shrink-0 text-2xs text-ink-muted font-mono" dir="ltr">
+                                            <template v-if="child.sub_agent?.steps_used != null">{{ child.sub_agent.steps_used }}<template v-if="child.sub_agent?.max_steps">/{{ child.sub_agent.max_steps }}</template> · </template>{{ child.total_duration_ms != null ? formatDuration(child.total_duration_ms) : '—' }}
+                                        </span>
+                                    </button>
                                 </div>
                                 <!-- Turn meta -->
                                 <div class="flex items-center gap-1.5 ps-1 text-2xs text-ink-muted">
@@ -292,6 +318,49 @@
                     </div>
 
                     <div class="relative flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 md:p-5">
+                        <!-- Sub-agent run: where it sits in the conversation, what it
+                             was asked, its budget and how it ended. -->
+                        <template v-if="selectedTurn?.sub_agent">
+                            <nav class="mb-3 flex flex-wrap items-center gap-1 text-xs text-ink-muted" data-testid="trace-sub-agent-breadcrumb">
+                                <button v-if="selectedParentTurn" type="button" class="hover:text-blue-600 hover:underline" @click="selectTurn(selectedParentTurn)">{{ $t('traceModal.subAgents.turnN', { n: turnNumber(selectedParentTurn) }) }}</button>
+                                <UIcon name="i-heroicons-chevron-right-20-solid" class="w-3.5 h-3.5 rtl-flip" />
+                                <button v-if="selectedParentTurn" type="button" class="hover:text-blue-600 hover:underline inline-flex items-center gap-1" @click="openDelegateBlock(selectedTurn)">
+                                    <span class="font-mono">delegate</span><bdi class="font-medium text-gray-700 dark:text-gray-300">“{{ selectedTurn.sub_agent.title }}”</bdi>
+                                </button>
+                                <UIcon name="i-heroicons-chevron-right-20-solid" class="w-3.5 h-3.5 rtl-flip" />
+                                <span class="text-gray-900 dark:text-gray-100 font-medium">{{ $t('traceModal.subAgents.run') }}</span>
+                            </nav>
+                            <div class="mb-4 rounded-lg border border-indigo-100 dark:border-indigo-500/30 bg-indigo-50/40 dark:bg-indigo-500/5 px-3 py-2.5 space-y-2" data-testid="trace-sub-agent-card">
+                                <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                                    <UIcon name="i-heroicons-user-group" class="w-3.5 h-3.5 text-indigo-500" />
+                                    <bdi class="font-semibold text-gray-900 dark:text-gray-100">{{ selectedTurn.sub_agent.title }}</bdi>
+                                    <span v-if="selectedTurn.sub_agent.outcome" :class="['px-1.5 rounded text-2xs font-medium', outcomeChipClass(selectedTurn.sub_agent.outcome)]">{{ $t(`tools.delegate.outcomes.${selectedTurn.sub_agent.outcome}`, selectedTurn.sub_agent.outcome) }}<template v-if="typeof selectedTurn.sub_agent.confidence === 'number'"> · {{ Math.round(selectedTurn.sub_agent.confidence * 100) }}%</template></span>
+                                    <span class="px-1.5 rounded bg-white/70 dark:bg-gray-800 text-2xs text-ink-2">{{ $t('traceModal.subAgents.waveShort', { n: selectedTurn.sub_agent.wave_number || 1 }) }}</span>
+                                </div>
+                                <dl class="grid grid-cols-[auto,1fr] gap-x-3 gap-y-1 text-xs">
+                                    <dt class="text-ink-muted">{{ $t('traceModal.subAgents.profile') }}</dt><dd class="text-gray-800 dark:text-gray-200">{{ selectedTurn.sub_agent.profile }}</dd>
+                                    <template v-if="selectedTurn.sub_agent.model"><dt class="text-ink-muted">{{ $t('traceModal.subAgents.model') }}</dt><dd class="font-mono text-gray-800 dark:text-gray-200" dir="ltr">{{ selectedTurn.sub_agent.model }}</dd></template>
+                                    <dt class="text-ink-muted">{{ $t('traceModal.subAgents.steps') }}</dt><dd class="font-mono text-gray-800 dark:text-gray-200" dir="ltr">{{ selectedTurn.sub_agent.steps_used ?? '—' }}<template v-if="selectedTurn.sub_agent.max_steps"> / {{ selectedTurn.sub_agent.max_steps }}</template></dd>
+                                    <dt class="text-ink-muted">{{ $t('traceModal.subAgents.ended') }}</dt>
+                                    <dd class="text-gray-800 dark:text-gray-200">
+                                        {{ $t(`tools.delegate.status.${selectedTurn.sub_agent.status}`, selectedTurn.sub_agent.status) }}<template v-if="selectedTurn.sub_agent.exit_reason"> · <span class="font-mono">{{ selectedTurn.sub_agent.exit_reason }}</span></template>
+                                        <span v-if="selectedTurn.sub_agent.synthesized" class="ms-1 px-1.5 rounded bg-amber-100 dark:bg-amber-900/40 text-2xs text-amber-800 dark:text-amber-300" :title="$t('tools.delegate.synthesized')">{{ $t('traceModal.subAgents.synthesized') }}</span>
+                                    </dd>
+                                </dl>
+                                <div>
+                                    <div class="text-2xs uppercase tracking-wide text-ink-muted mb-0.5">{{ $t('traceModal.subAgents.goal') }}</div>
+                                    <p class="text-xs text-gray-800 dark:text-gray-200 whitespace-pre-wrap break-words" dir="auto">{{ selectedTurn.sub_agent.goal }}</p>
+                                </div>
+                                <details v-if="selectedTurn.sub_agent.context" class="text-xs">
+                                    <summary class="cursor-pointer text-2xs uppercase tracking-wide text-ink-muted">{{ $t('traceModal.subAgents.context') }}</summary>
+                                    <p class="mt-1 text-gray-700 dark:text-gray-300 whitespace-pre-wrap break-words" dir="auto">{{ selectedTurn.sub_agent.context }}</p>
+                                </details>
+                                <div v-if="selectedTurn.sub_agent.record" class="pt-1 border-t border-indigo-100 dark:border-indigo-500/30">
+                                    <div class="text-2xs uppercase tracking-wide text-ink-muted mb-1 mt-1.5">{{ $t('traceModal.subAgents.record') }}</div>
+                                    <SubAgentRecord :record="selectedTurn.sub_agent.record" />
+                                </div>
+                            </div>
+                        </template>
                         <!-- Check-in run: why the judge ran it, before the usual trace -->
                         <div v-if="selectedTurnCheckin" class="mb-4 rounded-lg border border-indigo-100 dark:border-indigo-500/30 bg-indigo-50/40 dark:bg-indigo-500/5 px-3 py-2.5" data-testid="trace-checkin-judge-panel">
                             <div class="flex items-center gap-1.5 text-xs font-medium text-gray-800 dark:text-gray-200">
@@ -706,6 +775,8 @@ import ReadInstructionTool from '../tools/ReadInstructionTool.vue'
 import DataSourceIcon from '../DataSourceIcon.vue'
 import Spinner from '../Spinner.vue'
 import CheckinTraceCard from './CheckinTraceCard.vue'
+import DelegateTool from '../tools/DelegateTool.vue'
+import SubAgentRecord from '../report/SubAgentRecord.vue'
 import type { CheckinTrace } from './CheckinTraceCard.vue'
 // Render load_mode via the shared label map — the UI calls 'intelligent' mode "Smart".
 const { getLoadModeLabel } = useInstructionHelpers()
@@ -924,6 +995,12 @@ interface ConversationTurn {
     created_at?: string | null
     trigger_source?: string | null
     checkin_id?: string | null
+    parent_agent_execution_id?: string | null
+    parent_tool_execution_id?: string | null
+    sub_agent?: Record<string, any> | null
+    sub_agent_wave_id?: string | null
+    completion_blocks?: any[]
+    memory?: any
 }
 
 interface ConversationTraceResponse {
@@ -940,6 +1017,7 @@ interface ConversationTraceResponse {
     turns: ConversationTurn[]
     checkins?: CheckinTrace[]
     hidden_turns?: number
+    sub_agent_runs?: number
 }
 
 interface Props {
@@ -996,8 +1074,98 @@ const cardUi = {
     header: { padding: 'px-4 py-3' },
 }
 const blocks = computed(() => traceData.value?.completion_blocks || [])
-const turns = computed(() => conversation.value?.turns || [])
-const selectedTurn = computed(() => turns.value.find(t => t.completion_id === selectedCompletionId.value) || null)
+// Sub-agent child runs are their own agent executions, but they belong to the
+// turn that launched them: the rail lists top-level turns only and nests each
+// child under its parent, grouped by wave (see wavesForTurn).
+const allTurns = computed<ConversationTurn[]>(() => conversation.value?.turns || [])
+const turns = computed(() => allTurns.value.filter(t => !t.parent_agent_execution_id))
+const selectedTurn = computed(() => allTurns.value.find(t => t.completion_id === selectedCompletionId.value) || null)
+const childrenByParent = computed(() => {
+    const out = new Map<string, ConversationTurn[]>()
+    for (const t of allTurns.value) {
+        if (!t.parent_agent_execution_id) continue
+        const k = String(t.parent_agent_execution_id)
+        if (!out.has(k)) out.set(k, [])
+        out.get(k)!.push(t)
+    }
+    return out
+})
+function wavesForTurn(turn: ConversationTurn) {
+    const kids = childrenByParent.value.get(String(turn.agent_execution_id || '')) || []
+    const byWave = new Map<string, { id: string, number: number, children: ConversationTurn[] }>()
+    for (const c of kids) {
+        const id = String(c.sub_agent?.wave_id || 'w')
+        if (!byWave.has(id)) byWave.set(id, { id, number: Number(c.sub_agent?.wave_number) || byWave.size + 1, children: [] })
+        byWave.get(id)!.children.push(c)
+    }
+    const waves = [...byWave.values()].sort((a, b) => a.number - b.number)
+    for (const w of waves) w.children.sort((a, b) => (Number(a.sub_agent?.wave_index) || 0) - (Number(b.sub_agent?.wave_index) || 0))
+    return waves
+}
+const selectedParentTurn = computed<ConversationTurn | null>(() => {
+    const pid = selectedTurn.value?.parent_agent_execution_id
+    return pid ? (allTurns.value.find(t => String(t.agent_execution_id) === String(pid)) || null) : null
+})
+function turnNumber(turn: ConversationTurn) { return turns.value.indexOf(turn) + 1 }
+function childStatus(child: ConversationTurn) {
+    const s = child.sub_agent?.status
+    if (s === 'finished') return 'success'
+    if (s === 'failed' || s === 'timed_out' || s === 'interrupted') return 'error'
+    if (s === 'running' || s === 'pending' || s === 'waiting') return 'in_progress'
+    return child.status
+}
+function outcomeChipClass(outcome: string) {
+    switch (outcome) {
+        case 'supported': case 'done': return 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300'
+        case 'inconclusive': case 'partial': return 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
+        case 'blocked': return 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300'
+        default: return 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300'
+    }
+}
+function waveNumberById(id?: string | null) {
+    if (!id) return null
+    for (const t of allTurns.value) if (t.sub_agent?.wave_id === id) return t.sub_agent?.wave_number || null
+    return null
+}
+function machineTurnIcon(turn: ConversationTurn) {
+    if (turn.trigger_source === 'checkin') return 'i-heroicons-arrow-path-rounded-square'
+    if (turn.trigger_source === 'sub_agent_wave') return 'i-heroicons-squares-2x2'
+    if (turn.trigger_source === 'sub_agent_message') return 'i-heroicons-chat-bubble-left-ellipsis'
+    return 'i-heroicons-bolt'
+}
+function machineTurnLabel(turn: ConversationTurn) {
+    switch (turn.trigger_source) {
+        case 'checkin': return t('traceModal.checkin.runTurn')
+        case 'sub_agent_wave': {
+            const n = waveNumberById(turn.sub_agent_wave_id)
+            return n ? t('traceModal.subAgents.fanInWave', { n }) : t('traceModal.subAgents.fanIn')
+        }
+        case 'sub_agent_message': return t('traceModal.subAgents.question')
+        default: return t('traceModal.machineTurn', { source: turn.trigger_source })
+    }
+}
+// The parent's delegate call that launched a child: select the parent turn
+// and that block.
+async function openDelegateBlock(child: ConversationTurn) {
+    const parent = allTurns.value.find(x => String(x.agent_execution_id) === String(child.parent_agent_execution_id))
+    if (!parent) return
+    const block = (parent.completion_blocks || []).find((b: any) => b.tool_execution?.id === child.parent_tool_execution_id)
+    if (block) await onChatBlockClick(parent, block)
+    else await selectTurn(parent)
+}
+// The delegate card's "View full run" inside the modal opens the child here.
+const subAgentBriefs = computed<Record<string, any>>(() => {
+    const out: Record<string, any> = {}
+    for (const c of allTurns.value) if (c.sub_agent?.sub_agent_id) out[c.sub_agent.sub_agent_id] = c.sub_agent
+    return out
+})
+provide('subAgents', {
+    byId: subAgentBriefs,
+    open: (id: string) => {
+        const child = allTurns.value.find(c => c.sub_agent?.sub_agent_id === id)
+        if (child) { selectTurn(child); mobilePane.value = 'detail' }
+    },
+})
 // Agent check-ins: cards hang off the turn that planned them; a check-in run
 // turn links back to its row for the judge's reason.
 const checkins = computed<CheckinTrace[]>(() => conversation.value?.checkins || [])
@@ -1169,7 +1337,7 @@ const fetchConversation = async () => {
             // Preselect: the completion the modal was opened on, else the last
             // turn that has a trace, else the last turn.
             const wanted = props.completionId
-                ? turns.value.find(t => t.completion_id === props.completionId)
+                ? allTurns.value.find(t => t.completion_id === props.completionId)
                 : null
             const fallback = [...turns.value].reverse().find(t => t.completion_id) || turns.value[turns.value.length - 1]
             const initial = wanted || fallback
@@ -1786,6 +1954,8 @@ function getToolComponent(toolName: string) {
             return SearchInstructionsTool
         case 'read_instruction':
             return ReadInstructionTool
+        case 'delegate':
+            return DelegateTool
         default:
             return null
     }

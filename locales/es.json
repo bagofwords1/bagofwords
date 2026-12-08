@@ -1929,6 +1929,24 @@
       "otherColumns": "{count} columnas más",
       "usedTimes": "usada {count}×",
       "score": "puntuación {score}"
+    },
+    "subAgents": {
+      "runsCount": "{count} ejecución de subagente | {count} ejecuciones de subagentes",
+      "wave": "Ola {n} · {count} subagente | Ola {n} · {count} subagentes",
+      "waveShort": "Ola {n}",
+      "turnN": "Turno {n}",
+      "run": "Ejecución del subagente",
+      "profile": "Perfil",
+      "model": "Modelo",
+      "steps": "Pasos",
+      "ended": "Terminó",
+      "synthesized": "registro completado por el sistema",
+      "goal": "Objetivo",
+      "context": "Contexto del agente principal",
+      "record": "Registro",
+      "fanIn": "Resultados de subagentes",
+      "fanInWave": "Resultados de subagentes · ola {n}",
+      "question": "Pregunta de un subagente"
     }
   },
   "reportView": {
@@ -3047,6 +3065,20 @@
         "interrupted": "detenida",
         "running": "en ejecución",
         "pending": "en cola"
+      },
+      "viewRun": "Ver ejecución completa",
+      "showCalls": "Mostrar las {count} llamadas",
+      "hideCalls": "Ocultar llamadas",
+      "runPanel": {
+        "kicker": "Ejecución del subagente",
+        "goal": "Objetivo",
+        "context": "Contexto del agente principal",
+        "thinking": "Razonamiento",
+        "result": "Resultado",
+        "noSteps": "No se registraron pasos.",
+        "unavailable": "No se pudo cargar esta ejecución.",
+        "openTrace": "Abrir en la traza",
+        "close": "Cerrar"
       }
     },
     "readSubAgent": {

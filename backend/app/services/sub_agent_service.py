@@ -995,6 +995,39 @@ class SubAgentService:
                            "content": note.content if include_report else (note.content or "")[:300]}
         return out
 
+    async def transcript(self, db, sub_agent_id: str, *, report_id: str, organization, current_user) -> Optional[Dict[str, Any]]:
+        """The child's full run: its goal prompt and its reply, in the exact
+        shape the report timeline returns completions (blocks with reasoning,
+        assistant text and tool executions with their results).
+
+        The child's completions are hidden from the timeline on purpose
+        (``visible_in_timeline``); the sub-agent row, scoped to this report,
+        is what authorizes reading them here. Loaded on demand only, so the
+        3-second card poll (``snapshot``) stays lean.
+        """
+        from app.ai.llm.pii.display import display_redaction
+        from app.dependencies import async_session_maker
+        from app.models.completion import Completion
+        from app.services.completion_service import CompletionService
+        row = await db.get(SubAgentRun, sub_agent_id)
+        if row is None or str(row.report_id) != str(report_id):
+            return None
+        ids = [i for i in (row.child_head_completion_id, row.child_completion_id) if i]
+        completions = []
+        if ids:
+            completions = (await db.execute(
+                select(Completion).where(Completion.id.in_(ids), Completion.report_id == str(report_id))
+                .order_by(Completion.created_at.asc())
+            )).scalars().all()
+        messages: List[Any] = []
+        if completions:
+            async with display_redaction(str(organization.id) if organization else None, async_session_maker):
+                messages, _, _, _ = await CompletionService()._assemble_v2_page(db, list(completions), organization, current_user)
+        brief = _run_brief(row)
+        brief.update({"goal": row.goal, "context": row.context, "wave_id": str(row.wave_id),
+                      "record": row.result_json, "envelope": row.envelope_json})
+        return {"sub_agent": brief, "completions": messages}
+
     async def list_for_report(self, db, report_id: str, *, limit_waves: int = 10) -> Dict[str, Any]:
         waves = (await db.execute(
             select(SubAgentWave).where(SubAgentWave.report_id == str(report_id))
