@@ -49,6 +49,10 @@ _OPEN: Tuple[Tuple[re.Pattern, Iterable[str]], ...] = tuple(
         (r"^/users/me/avatar$", _ANY),
         (r"^/users/avatar/", _READ),
         (r"^/invites/accept$", _ANY),
+        # Approving an OAuth client's consent screen (/authorize): signing in
+        # to an app or a shared chat assistant through it. The token it mints
+        # is gated like its owner.
+        (r"^/oauth/authorize$", ("POST",)),
         # What the shell needs to render at all.
         (r"^/organizations$", _READ),
         (r"^/organization/locale$", _READ),
