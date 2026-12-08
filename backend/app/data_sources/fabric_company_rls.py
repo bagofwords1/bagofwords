@@ -145,6 +145,27 @@ class DefaultRule(BaseModel):
         return self
 
 
+MAX_ROW_EXEMPTIONS = 100
+
+
+class RowExemption(BaseModel):
+    """A user, group or role that sees every row of every table the policy
+    filters by rows.
+
+    Matched by id only, never by name or email: a renamed group, or an
+    identity-provider group synced under the same name, must not inherit a
+    bypass. An id that no longer exists matches nobody, so a deleted principal
+    closes instead of opening.
+
+    Rows only. Column limits, hidden tables, tables without a rule and the
+    grant table apply to an exempt reader exactly as to anyone else, and the
+    reader still needs the verified identity every protected read needs.
+    """
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    principal_type: Literal["user", "group", "role"]
+    principal_id: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
+
+
 class CompanyPolicy(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     grants_table: TableName | None = None
@@ -154,11 +175,14 @@ class CompanyPolicy(BaseModel):
     source_column: Identifier | None = None
     tables: tuple[TableGrant, ...] = ()
     default_rule: DefaultRule | None = None
+    row_exemptions: Annotated[tuple[RowExemption, ...], Field(max_length=MAX_ROW_EXEMPTIONS)] = ()
 
     @model_validator(mode="after")
     def distinct_tables(self):
         if not self.tables and self.default_rule is None:
             raise ValueError("Add a rule for at least one table, or a default rule")
+        if len({(e.principal_type, e.principal_id) for e in self.row_exemptions}) != len(self.row_exemptions):
+            raise ValueError("Each exception must be listed once")
         names = [item.table.casefold() for item in self.tables]
         if len(set(names)) != len(names) or (self.grants_table or "").casefold() in names:
             raise ValueError("Each protected table must be distinct from the grant table")
@@ -176,6 +200,26 @@ class CompanyPolicy(BaseModel):
             if self.source_column and len({item.source for item in lookups}) != len(lookups):
                 raise ValueError("Each protected table requires its own source value")
         return self
+
+
+def row_exemption(policy: CompanyPolicy, identity: Identity | None) -> RowExemption | None:
+    """The exception that lets `identity` see every row, or None.
+
+    Only a resolved workspace member can match: an anonymous or system identity
+    (no user id) never does, whatever the list says.
+    """
+    exemptions = getattr(policy, "row_exemptions", ())
+    if not exemptions or identity is None or not identity.user_id:
+        return None
+    for exemption in exemptions:
+        pid = exemption.principal_id
+        if exemption.principal_type == "user" and pid == str(identity.user_id):
+            return exemption
+        if exemption.principal_type == "group" and pid in identity.group_ids:
+            return exemption
+        if exemption.principal_type == "role" and pid in identity.role_ids:
+            return exemption
+    return None
 
 
 TableStatus = Literal["rule", "default", "all_rows", "hidden", "excluded", "conflict", "lookup", "none"]
@@ -483,6 +527,8 @@ def explain_no_access(sql, policy, identity, dialect, has_grant):
         tree = sqlglot.parse_one(sql, read=dialect)
     except Exception:
         return
+    if row_exemption(policy, identity) is not None:
+        return
     rules = {_rule_key(r.table, dialect): r for r in policy.tables}
     for table in tree.find_all(exp.Table):
         key = table.name.lower() if dialect in FLAT_DIALECTS else f"{table.db}.{table.name}"
@@ -575,6 +621,11 @@ def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, iden
     if not grant_probe and preview_columns is None:
         _refuse_hidden_columns(tree, filters, employee, identity)
 
+    # An exempt reader's tables are read without a row filter; everything else
+    # (which tables, which columns) is decided above and below as for anyone.
+    # The grant probe answers "is there a grant row" and ignores exemptions:
+    # callers that need to know check `row_exemption` themselves.
+    exempt = not grant_probe and row_exemption(policy, identity) is not None
     values = {}
     binding_count = 0
 
@@ -639,7 +690,7 @@ def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, iden
         return table_expression(name, dialect)
 
     for ref, rule in filters:
-        key = exp.column(rule.company_column, table="r", quoted=True) if rule.company_column else None
+        key = exp.column(rule.company_column, table="r", quoted=True) if rule.company_column and not exempt else None
         if key is None:
             predicate = None
         elif rule.row_attribute:

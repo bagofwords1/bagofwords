@@ -88,7 +88,7 @@ class ProtectedSql(CatalogReaderGuard):
             if preview_columns is None and explains_no_access():
                 explain_no_access(sql, policy, identity, self.policy_dialect, self.has_company_grant)
             with self._read_session() as conn:
-                record_policy(policy, text)
+                record_policy(policy, text, identity)
                 result = self._execute_protected(conn, text, bindings)
                 columns = [field[0] for field in result.cursor.description]
                 return pd.DataFrame.from_records(result.fetchall(), columns=columns)

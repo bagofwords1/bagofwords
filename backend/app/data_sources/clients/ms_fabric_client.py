@@ -346,7 +346,7 @@ class MsFabricClient(CatalogReaderGuard, DataSourceClient):
             with self._session() as conn:
                 cursor = conn.cursor()
                 try:
-                    record_policy(policy, statement)
+                    record_policy(policy, statement, identity)
                     cursor.execute(statement, *bindings)
                     columns = [desc[0] for desc in cursor.description]
                     return pd.DataFrame.from_records(cursor.fetchall(), columns=columns)

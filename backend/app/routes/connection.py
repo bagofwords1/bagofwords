@@ -2699,6 +2699,10 @@ async def _preview_access_rules(db, connection, organization, current_user, poli
         raise HTTPException(status_code=403, detail="Sign in with the configured Entra tenant") from None
     if connection.auth_policy != "system_only":
         raise HTTPException(409, "A system-credential connection is required")
+    from app.data_sources.fabric_company_rls import row_exemption
+    # Rows are unfiltered for this reader when an exception names them, one of
+    # their groups or one of their roles. Column limits still apply.
+    exemption = row_exemption(policy, identity)
     await audit_service.log(db, organization_id=str(organization.id), user_id=str(current_user.id),
                             action="connection.access_policy.preview", resource_type="connection",
                             resource_id=str(connection.id), details={"member_id": str(reader.id), "table": table})
@@ -2721,7 +2725,7 @@ async def _preview_access_rules(db, connection, organization, current_user, poli
             result = json.loads(frame.to_json(orient="split", index=False, date_format="iso"))
             state = "rows"
             if frame.empty:
-                if rule.company_column is None:
+                if rule.company_column is None or exemption is not None:
                     state = "empty"
                 elif rule.row_attribute:
                     from app.data_sources.fast.rls import resolve_source
@@ -2753,7 +2757,8 @@ async def _preview_access_rules(db, connection, organization, current_user, poli
     checked_visible = checked_column in columns if checked_column else None
     return JSONResponse(content={**result, "access_status": state, "visible_column_count": visible_count,
                                  "row_count": row_count,
-                                 "checked_visible": checked_visible},
+                                 "checked_visible": checked_visible,
+                                 "row_exemption": exemption.model_dump(mode="json") if exemption else None},
                         headers={"Cache-Control": "no-store"})
 
 
