@@ -152,7 +152,8 @@
       "failed": "Vista previa no disponible: {reason}",
       "failedGeneric": "Vista previa no disponible. Revisa la regla y la conexión.",
       "adminOnly": "Para ver cambios sin publicar o a otras personas se necesita acceso de administrador completo.",
-      "hiddenTable": "Nadie puede leer esta tabla, así que no hay nada que previsualizar."
+      "hiddenTable": "Nadie puede leer esta tabla, así que no hay nada que previsualizar.",
+      "exempt": "Ve todas las filas: excepción para {type} {name}. Los límites de columnas siguen aplicándose."
     },
     "problems": {
       "tenant": "Introduce el ID de inquilino de Entra (un GUID).",
@@ -203,7 +204,10 @@
       "problemsTitle": "{count} tabla no se puede proteger tal como está configurada | {count} tablas no se pueden proteger tal como están configuradas",
       "hideProblems": "Ocultar estas tablas",
       "checkFailed": "No se pudieron comprobar las tablas: {reason}",
-      "defaultAdded": "Regla predeterminada añadida"
+      "defaultAdded": "Regla predeterminada añadida",
+      "exemptions": "Cambiaron las excepciones al filtro de filas",
+      "exemptionsList": "Todas las filas: {names}",
+      "exemptionsNone": "Sin excepciones: se filtra a todos"
     },
     "turnOff": {
       "title": "¿Desactivar las reglas de acceso?",
@@ -245,7 +249,25 @@
       "counts": "{filtered} filtradas · {all} con todas las filas · {hidden} ocultas · {own} con regla propia",
       "attention": "{count} requiere atención | {count} requieren atención"
     },
-    "introOnDefault": "Las reglas están activas. Cada tabla sigue su propia regla o la regla predeterminada; las tablas que ninguna cubre quedan ocultas."
+    "introOnDefault": "Las reglas están activas. Cada tabla sigue su propia regla o la regla predeterminada; las tablas que ninguna cubre quedan ocultas.",
+    "exemptions": {
+      "title": "Excepciones al filtro de filas",
+      "help": "Estas personas ven todas las filas de las tablas que filtra una regla. Los límites de columnas y las tablas ocultas se les siguen aplicando.",
+      "count": "Sin excepciones | {count} excepción | {count} excepciones",
+      "empty": "Sin excepciones. Cada persona ve solo las filas que su regla permite.",
+      "add": "Añadir un miembro, grupo o rol…",
+      "remove": "Quitar a {name} de las excepciones",
+      "typeUser": "Miembro",
+      "typeGroup": "Grupo",
+      "typeRole": "Rol",
+      "groupMembers": "Grupo · {count} miembro | Grupo · {count} miembros",
+      "roleLabel": "Rol",
+      "unknown": "{type} desconocido (¿eliminado?)",
+      "unknownHelp": "Esta excepción nombra algo que ya no existe en este espacio de trabajo. Quítala antes de publicar.",
+      "synced": "Sincronizado desde tu proveedor de identidad",
+      "syncedHelp": "Cualquier persona añadida a este grupo en tu proveedor de identidad verá todas las filas.",
+      "noMatch": "Nada coincide con «{term}»."
+    }
   },
   "world": {
     "tree": "Árbol",
