@@ -30,17 +30,44 @@ class ArtifactSettingsInput(BaseModel):
             "Publish again after editing the artifact to make the changes live."
         ),
     )
-    visibility: Optional[Literal["none", "internal", "public"]] = Field(
+    visibility: Optional[Literal["none", "shared", "internal", "public"]] = Field(
         default=None,
         description=(
             "Who can open the published link: 'none' (only you and the artifact's "
-            "editors), 'internal' (every member of the organization who signs in) or "
-            "'public' (anyone with the link, no sign-in). Sharing needs a published "
+            "editors), 'shared' (only the people named in share_with, plus anyone it "
+            "was already shared with), 'internal' (every member of the organization "
+            "who signs in) or 'public' (anyone with the link, no sign-in). Sharing needs a published "
             "version: pass publish=true in the same call if it has never been published. "
             "Only the owner can make an artifact public, and only if the organization "
             "allows public links. Choose 'public' only when the user explicitly asks for "
             "a public link or for anyone outside the organization to open it."
         ),
+    )
+    share_with: Optional[List[str]] = Field(
+        default=None,
+        max_length=20,
+        description=(
+            "Email addresses of organization members to give access to the link "
+            "(added to anyone it is already shared with; nobody loses access). Only "
+            "current members of the organization: an address outside it refuses the "
+            "whole call and nothing changes. On an artifact visible to nobody yet this "
+            "sets visibility 'shared'; on an 'internal' or 'public' one they can already "
+            "open it. Opening the link does not tell them: add notify_shared=true for that."
+        ),
+    )
+    notify_shared: Optional[bool] = Field(
+        default=None,
+        description=(
+            "true: email the people in share_with now (the product's 'X shared a "
+            "dashboard with you' email, with the link and your optional message) and "
+            "show them an in-app notice. Needs share_with and a published version. "
+            "Sent once, by this call; it is not a schedule."
+        ),
+    )
+    message: Optional[str] = Field(
+        default=None,
+        max_length=500,
+        description="A short personal note included in the notify_shared email.",
     )
     cron_schedule: Optional[str] = Field(
         default=None,
@@ -105,6 +132,16 @@ class ArtifactSettingsOutput(BaseModel):
             "The published link (absolute). Present once a version is published; who can "
             "open it depends on visibility."
         ),
+    )
+    shared_with: List[str] = Field(
+        default_factory=list,
+        description="Emails of the people the link is shared with by name (visibility 'shared').",
+    )
+    notified: List[str] = Field(
+        default_factory=list, description="Emails this call sent the share email to.",
+    )
+    notify_failed: List[str] = Field(
+        default_factory=list, description="Emails this call could not send the share email to.",
     )
     cron_schedule: Optional[str] = None
     notify_me: bool = Field(default=False, description="Whether you are emailed after each scheduled refresh.")

@@ -2802,7 +2802,11 @@
       "visibilityPublic": "כל מי שיש לו את הקישור",
       "visibilityInternal": "כל הארגון",
       "visibilityShared": "אנשים מסוימים",
-      "visibilityNone": "רק את/ה והעורכים"
+      "visibilityNone": "רק את/ה והעורכים",
+      "people": "אנשים",
+      "notified": "עודכנו",
+      "emailedPeople": "הקישור נשלח לאדם {n} | הקישור נשלח ל-{n} אנשים",
+      "emailFailed": "המייל לא נשלח"
     },
     "browser": {
       "acted": "בוצעה פעולה",

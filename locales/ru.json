@@ -2594,7 +2594,11 @@
       "visibilityPublic": "Все, у кого есть ссылка",
       "visibilityInternal": "Вся организация",
       "visibilityShared": "Отдельные люди",
-      "visibilityNone": "Только вы и редакторы"
+      "visibilityNone": "Только вы и редакторы",
+      "people": "Люди",
+      "notified": "Уведомлены",
+      "emailedPeople": "Ссылка отправлена {n} человеку | Ссылка отправлена {n} людям",
+      "emailFailed": "Письмо не отправлено"
     },
     "webFetch": {
       "errorOccurred": "Произошла ошибка",

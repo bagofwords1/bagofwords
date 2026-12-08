@@ -2594,7 +2594,11 @@
       "visibilityPublic": "Alla med länken",
       "visibilityInternal": "Hela organisationen",
       "visibilityShared": "Vissa personer",
-      "visibilityNone": "Bara du och redaktörer"
+      "visibilityNone": "Bara du och redaktörer",
+      "people": "Personer",
+      "notified": "Meddelade",
+      "emailedPeople": "Länken skickad till {n} person | Länken skickad till {n} personer",
+      "emailFailed": "E-post skickades inte"
     },
     "webFetch": {
       "errorOccurred": "Ett fel uppstod",

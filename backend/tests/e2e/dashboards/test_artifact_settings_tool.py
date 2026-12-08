@@ -201,3 +201,144 @@ def test_a_deck_cannot_be_scheduled(corpus, corpus_rows, test_client):
     out = _run(corpus, "owner", "conv_three_dash", {"artifact_id": aid, "cron_schedule": "0 8 * * 1"})
     assert out["success"] is False and out["error"]
     assert out["cron_schedule"] is None
+
+
+# ── share with named people, and tell them now ──────────────────────────────
+
+
+def _email(corpus, person):
+    return corpus.cast.people[person].email
+
+
+@pytest.fixture
+def mailed(monkeypatch):
+    """The share email at its boundary: what dispatch was asked to send. SMTP
+    counts as set up unless a test says otherwise (mailed["smtp"] = False)."""
+    from app.schemas.notification_schema import ChannelResult, NotifyResponse
+    from app.services import email_client_resolver
+    from app.services.notification_service import notification_service
+
+    out = {"dispatch": [], "smtp": True}
+
+    async def dispatch(**kwargs):
+        out["dispatch"].append(kwargs)
+        return NotifyResponse(dispatched=[ChannelResult(channel="email", status="sent",
+                                                        recipients=list(kwargs["recipients"]))])
+
+    async def available(*args, **kwargs):
+        return out["smtp"]
+
+    monkeypatch.setattr(notification_service, "dispatch", dispatch)
+    monkeypatch.setattr(email_client_resolver, "is_outbound_available", available)
+    return out
+
+
+def _opens(test_client, corpus, aid, person):
+    return test_client.get(f"/api/d/{aid}", headers=as_(corpus, person)).status_code == 200
+
+
+@pytest.mark.e2e
+def test_share_with_reaches_only_the_named_people_and_keeps_the_others(corpus, corpus_rows, test_client, mailed):
+    aid = own(corpus_rows, corpus, DASH)
+    publish(aid)
+    assert share(test_client, corpus, aid, "shared", users=["proj_viewer"]).status_code == 200
+    assert not _opens(test_client, corpus, aid, "direct_share")
+
+    out = _run(corpus, "owner", "conv_three_dash", {
+        "artifact_id": aid, "share_with": [_email(corpus, "direct_share").upper()]})
+
+    assert out["success"] is True, out
+    assert out["visibility"] == "shared"
+    assert sorted(out["shared_with"]) == sorted([_email(corpus, "direct_share"), _email(corpus, "proj_viewer")])
+    assert any(c.startswith("shared with") for c in out["changed"]), out["changed"]
+    assert _opens(test_client, corpus, aid, "direct_share")
+    assert _opens(test_client, corpus, aid, "proj_viewer"), "an earlier grant was dropped"
+    assert not _opens(test_client, corpus, aid, "member"), "'shared' opened the link to everyone"
+    assert mailed["dispatch"] == [], "sharing alone must not email anyone"
+
+
+@pytest.mark.e2e
+def test_an_address_outside_the_organization_changes_nothing(corpus, corpus_rows, test_client, mailed):
+    aid = own(corpus_rows, corpus, DASH)
+    out = _run(corpus, "owner", "conv_three_dash", {
+        "artifact_id": aid, "publish": True, "notify_shared": True,
+        "share_with": [_email(corpus, "direct_share"), _email(corpus, "other_org"), "someone@elsewhere.test"]})
+
+    assert out["success"] is False
+    assert _email(corpus, "other_org").lower() in out["error"] and "someone@elsewhere.test" in out["error"]
+    assert _email(corpus, "direct_share").lower() not in out["error"]
+    assert "was not published" in out["error"], "the agent must not claim it published"
+    # Checked before anything: not even the publish ran.
+    assert out["published"] is False and out["changed"] == []
+    assert _rows(corpus_rows, "SELECT id FROM artifact_releases WHERE artifact_id = :a", a=aid) == []
+    assert test_client.get(f"/api/artifacts/{aid}/sharing", headers=as_(corpus, "owner")).json()["visibility"] == "none"
+    assert mailed["dispatch"] == []
+
+
+@pytest.mark.e2e
+def test_notify_shared_emails_exactly_those_people_the_link(corpus, corpus_rows, test_client, mailed):
+    aid = own(corpus_rows, corpus, DASH)
+    out = _run(corpus, "owner", "conv_three_dash", {
+        "artifact_id": aid, "publish": True, "share_with": [_email(corpus, "direct_share")],
+        "notify_shared": True, "message": "This week's numbers."})
+    _keep_release_files(corpus_rows, aid)
+
+    assert out["success"] is True, out
+    (mail,) = mailed["dispatch"]
+    assert [r.lower() for r in mail["recipients"]] == [_email(corpus, "direct_share").lower()]
+    assert mail["share_url"].endswith(f"/d/{aid}") and mail["share_url"] == out["url"]
+    assert mail["message"] == "This week's numbers."
+    assert [c.value for c in mail["channels"]] == ["email"]
+    assert [r.lower() for r in out["notified"]] == [_email(corpus, "direct_share").lower()]
+    assert _opens(test_client, corpus, aid, "direct_share"), "emailed a link the recipient cannot open"
+    assert not _opens(test_client, corpus, aid, "member")
+
+
+@pytest.mark.e2e
+def test_notify_needs_named_people_and_a_published_version(corpus, corpus_rows, test_client, mailed):
+    aid = own(corpus_rows, corpus, DASH)
+    alone = _run(corpus, "owner", "conv_three_dash", {"artifact_id": aid, "notify_shared": True})
+    assert alone["success"] is False and "share_with" in alone["error"]
+
+    unpublished = _run(corpus, "owner", "conv_three_dash", {
+        "artifact_id": aid, "share_with": [_email(corpus, "direct_share")], "notify_shared": True})
+    assert unpublished["success"] is False and "publish" in unpublished["error"].lower()
+    assert unpublished["notified"] == []
+    assert mailed["dispatch"] == []
+
+
+@pytest.mark.e2e
+def test_without_email_set_up_the_sharing_stays_and_it_says_nobody_was_emailed(corpus, corpus_rows, test_client, mailed):
+    aid = own(corpus_rows, corpus, DASH)
+    publish(aid)
+    mailed["smtp"] = False
+    out = _run(corpus, "owner", "conv_three_dash", {
+        "artifact_id": aid, "share_with": [_email(corpus, "direct_share")], "notify_shared": True})
+    assert out["success"] is False and "nobody was emailed" in out["error"].lower()
+    assert out["notified"] == [] and mailed["dispatch"] == []
+    assert _opens(test_client, corpus, aid, "direct_share"), "the sharing before the email should stay"
+
+
+@pytest.mark.e2e
+def test_on_an_internal_link_share_with_keeps_it_internal(corpus, corpus_rows, test_client, mailed):
+    aid = own(corpus_rows, corpus, DASH)
+    publish(aid)
+    assert share(test_client, corpus, aid, "internal").status_code == 200
+    out = _run(corpus, "owner", "conv_three_dash", {
+        "artifact_id": aid, "share_with": [_email(corpus, "direct_share")], "notify_shared": True})
+    assert out["success"] is True, out
+    assert out["visibility"] == "internal", "naming one person narrowed an org-wide link"
+    assert _opens(test_client, corpus, aid, "member")
+    assert len(mailed["dispatch"]) == 1
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("person", ["member", "admin"])
+def test_without_the_capability_nobody_is_shared_with_or_emailed(corpus, corpus_rows, test_client, mailed, person):
+    aid = own(corpus_rows, corpus, DASH)
+    publish(aid)
+    out = _run(corpus, person, "conv_three_dash", {
+        "artifact_id": aid, "share_with": [_email(corpus, "direct_share")], "notify_shared": True})
+    assert out["success"] is False and out["error"]
+    assert not _opens(test_client, corpus, aid, "direct_share")
+    assert mailed["dispatch"] == []

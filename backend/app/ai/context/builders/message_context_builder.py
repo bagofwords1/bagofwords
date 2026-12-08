@@ -804,6 +804,10 @@ def _digest_artifact_settings_tool(tool_execution) -> str:
         parts.append(f"url: {rj.get('url')}")
     if rj.get('visibility'):
         parts.append(f"visibility: {rj.get('visibility')}")
+    if rj.get('shared_with'):
+        parts.append("shared with: " + ", ".join(str(e) for e in rj.get('shared_with')[:10]))
+    if rj.get('notified'):
+        parts.append("emailed link to: " + ", ".join(str(e) for e in rj.get('notified')[:10]))
     if rj.get('publish_status') and rj.get('publish_status') != 'ready':
         parts.append(f"publish: {rj.get('publish_status')}")
     if rj.get('cron_schedule'):

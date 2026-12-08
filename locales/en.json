@@ -2431,7 +2431,11 @@
       "visibilityPublic": "Anyone with the link",
       "visibilityInternal": "Everyone in the organization",
       "visibilityShared": "Specific people",
-      "visibilityNone": "Only you and editors"
+      "visibilityNone": "Only you and editors",
+      "people": "People",
+      "notified": "Told",
+      "emailedPeople": "Emailed the link to {n} person | Emailed the link to {n} people",
+      "emailFailed": "Email not sent"
     },
     "inspectData": {
       "inspecting": "Inspecting",

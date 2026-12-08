@@ -9,7 +9,9 @@
 // Env: BOW_ORIGIN (default http://localhost:3000), BOW_EMAIL / BOW_PASSWORD
 //      (the asker, default admin@example.com), READER_EMAIL / READER_PASSWORD
 //      (an org member, default member@example.com), BOW_LOCALE (default en),
-//      PROMPT (override the request), REPORT_ID (re-shoot an existing run).
+//      PROMPT (override the request), REPORT_ID (re-shoot an existing run),
+//      OUTSIDER_EMAIL (an org member NOT named in the share: must be refused;
+//      e.g. with PROMPT='... share it only with member@example.com ...').
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
@@ -21,6 +23,7 @@ const EMAIL = process.env.BOW_EMAIL || 'admin@example.com';
 const PASSWORD = process.env.BOW_PASSWORD || 'Password123!';
 const READER = process.env.READER_EMAIL || 'member@example.com';
 const READER_PW = process.env.READER_PASSWORD || 'Password123!';
+const OUTSIDER = process.env.OUTSIDER_EMAIL || '';
 const PROMPT = process.env.PROMPT || (LOCALE === 'he'
   ? 'בנה דשבורד קטן של 5 האמנים עם הכי הרבה שירים, פרסם אותו, שתף אותו עם כל הארגון, תזמן רענון בכל יום שני ב-8 בבוקר ושלח לי את הקישור במייל אחרי כל רענון.'
   : 'Build a small dashboard of the top 5 artists by number of tracks. Then publish it, share it with everyone in the organization, refresh it every Monday at 8am and email me the link after each refresh.');
@@ -144,7 +147,27 @@ if (url) {
   await reader.close();
 }
 
-writeFileSync(`${OUT}/${LOCALE}-result.json`, JSON.stringify({ reportId, url, cardText, paneLive, state, readerOk, pageErrors }, null, 2));
+// Someone the share did not name: the link must not open for them.
+let outsiderRefused = null;
+if (url && OUTSIDER) {
+  const other = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+  const op = await other.newPage();
+  await signIn(op, OUTSIDER, READER_PW);
+  await op.goto(`${BASE}${new URL(url).pathname}`);
+  await op.waitForTimeout(8000);
+  await op.screenshot({ path: shot('outsider-refused') });
+  const status = await op.evaluate(async (p) => {
+    const token = decodeURIComponent((document.cookie.match(/(?:^|; )auth\.token=([^;]*)/) || [])[1] || '');
+    const auth = token.startsWith('Bearer') ? token : `Bearer ${token}`;
+    const orgs = await (await fetch('/api/organizations', { headers: { Authorization: auth } })).json();
+    return (await fetch(`/api${p}`, { headers: { Authorization: auth, 'X-Organization-Id': orgs[0].id } })).status;
+  }, new URL(url).pathname);
+  outsiderRefused = status !== 200;
+  log('outsider', OUTSIDER, 'GET /api/d ->', status);
+  await other.close();
+}
+
+writeFileSync(`${OUT}/${LOCALE}-result.json`, JSON.stringify({ reportId, url, cardText, paneLive, state, readerOk, outsiderRefused, pageErrors }, null, 2));
 await context.close();
 await browser.close();
-log('done; readerOk =', readerOk);
+log('done; readerOk =', readerOk, 'outsiderRefused =', outsiderRefused);

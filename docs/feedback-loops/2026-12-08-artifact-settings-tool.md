@@ -120,3 +120,62 @@ so a backend restart keeps the stored LLM key.
 - The schedule label inside a chat card now follows the reply's language
   (`useCronLabel(t)`); before, a Hebrew app showed a Hebrew day inside an
   English card.
+
+## Round 2 — share with named people and tell them now
+
+**Ask.** "Set it public or with specific users, then email xyz." `send_email`
+only reaches the current user, so the tool itself had to carry both halves.
+
+**Design.**
+- `share_with: [emails]`: organization members only. An address outside the
+  organization refuses the whole call **before anything runs** (no publish, no
+  share, no email). The tool adds the people to whoever already has access and
+  removes nobody (existing view grants are merged before `set_sharing`). On a
+  link nobody else opens it sets `visibility='shared'`. An `internal` or
+  `public` link is never narrowed; the tool says those people can already open it.
+- `notify_shared: true` (+ optional `message`): the share window's Notify,
+  extracted from `POST /artifacts/{id}/notify` into
+  `services/dashboard_share_notify.notify_share` so the route and the tool share
+  one path. It needs a finished published version and outbound email. Its
+  checks (company-policy rows, SMTP) are the route's. The tool sends the link
+  only, with no PDF.
+- Outside-org emailing is **not** added; that is a product decision.
+
+**Loop A (deterministic).** 8 new cases in `test_artifact_settings_tool.py`:
+- only the named people open the link;
+- earlier grants are kept;
+- an outside address changes nothing;
+- the email goes to exactly those people with the `/d` link and the message;
+- notify needs names and a published version;
+- with no SMTP the sharing stays and the tool says nobody was emailed;
+- an internal link stays internal;
+- member/admin without the capability can do nothing.
+
+Mutation checks: dropping the grant merge, skipping the member check, and
+narrowing an internal link each fail a test.
+
+**Loop B (live, Claude Haiku 5.5, real UI, SMTP sink).**
+- "Build a small dashboard of the top 5 genres… publish it, share it only with
+  member@example.com and email them the link now with the note '…'". The model
+  made one `artifact_settings` call
+  `{publish, visibility:'shared', share_with:[member], notify_shared, message}`.
+  The sink received "Dashboard shared with you" for member with the note and
+  the `/d/{id}` link. member opens it; analyst@ (an org member who was not
+  named) gets 403 "You don't have access".
+- The same flow in Hebrew: the card shows the address unreversed in RTL (first
+  shot had it pinned left because of `dir=ltr` on the cell; now `<bdi>` per
+  address).
+- "…share it with partner@outside-company.test and email them": refused, and
+  no mail was sent. **Bug found:** the first refusal said only "nothing changed",
+  and the model told the user "I've published it" anyway. The refusal now spells
+  out "the artifact was not published, was not shared and nobody was emailed".
+  The rerun answer was "Nothing was published, shared, or emailed", followed by
+  the two real options (invite them, or a public link). This is pinned in the test.
+
+Evidence: `media/pr/claude-focused-babbage-xp3g0x/{en,he}-share-card.png`,
+`en-share-reader-opens-link.png`, `en-share-outsider-refused.png`,
+`en-share-not-a-member.png`.
+
+Regression: settings, sharing, publish, notify, public-sharing policy and
+scheduled-task authority, plus the new file: 77 passed, 1 skipped.
+`yarn build` passes.

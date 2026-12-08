@@ -35,6 +35,22 @@
             <span>{{ visibilityLabel }}</span>
           </dd>
 
+          <template v-if="sharedWith.length">
+            <dt class="text-ink-muted">{{ t('tools.artifactSettings.people') }}</dt>
+            <dd class="text-ink-2 min-w-0 break-words" data-testid="artifact-settings-people">
+              <template v-for="(person, i) in sharedWith" :key="person"><bdi>{{ person }}</bdi><span v-if="i < sharedWith.length - 1">, </span></template>
+            </dd>
+          </template>
+
+          <template v-if="notified.length || notifyFailed.length">
+            <dt class="text-ink-muted">{{ t('tools.artifactSettings.notified') }}</dt>
+            <dd class="text-ink-2 min-w-0 flex items-start gap-1" data-testid="artifact-settings-notified">
+              <Icon :name="notified.length ? 'heroicons-envelope' : 'heroicons-exclamation-triangle'" class="h-3.5 w-3.5 shrink-0 mt-0.5 text-ink-muted" aria-hidden="true" />
+              <span v-if="notified.length">{{ t('tools.artifactSettings.emailedPeople', notified.length) }}</span>
+              <span v-else class="text-ink-muted">{{ t('tools.artifactSettings.emailFailed') }}</span>
+            </dd>
+          </template>
+
           <dt class="text-ink-muted">{{ t('tools.artifactSettings.schedule') }}</dt>
           <dd class="text-ink-2 min-w-0">
             <template v-if="rj.cron_schedule">
@@ -92,6 +108,9 @@ const changedAnything = computed(() => (rj.value.changed || []).length > 0)
 const published = computed(() => !!rj.value.published)
 const displayTitle = computed(() => rj.value.title || t('tools.artifactSettings.artifact'))
 const notes = computed<string[]>(() => rj.value.notes || [])
+const sharedWith = computed<string[]>(() => rj.value.shared_with || [])
+const notified = computed<string[]>(() => rj.value.notified || [])
+const notifyFailed = computed<string[]>(() => rj.value.notify_failed || [])
 
 const statusLabel = computed(() => {
   if (rj.value.publish_status === 'publishing') return t('tools.artifactSettings.statusPublishing')

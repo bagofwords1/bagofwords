@@ -2802,7 +2802,11 @@
       "visibilityPublic": "Cualquiera con el enlace",
       "visibilityInternal": "Toda la organización",
       "visibilityShared": "Personas específicas",
-      "visibilityNone": "Solo tú y los editores"
+      "visibilityNone": "Solo tú y los editores",
+      "people": "Personas",
+      "notified": "Avisados",
+      "emailedPeople": "Enlace enviado a {n} persona | Enlace enviado a {n} personas",
+      "emailFailed": "Correo no enviado"
     },
     "browser": {
       "acted": "Interactuado",

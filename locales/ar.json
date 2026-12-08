@@ -2594,7 +2594,11 @@
       "visibilityPublic": "أي شخص لديه الرابط",
       "visibilityInternal": "كل أعضاء المؤسسة",
       "visibilityShared": "أشخاص محددون",
-      "visibilityNone": "أنت والمحررون فقط"
+      "visibilityNone": "أنت والمحررون فقط",
+      "people": "الأشخاص",
+      "notified": "تم الإبلاغ",
+      "emailedPeople": "أُرسل الرابط إلى {n} شخص | أُرسل الرابط إلى {n} أشخاص",
+      "emailFailed": "لم يُرسل البريد"
     },
     "webFetch": {
       "errorOccurred": "حدث خطأ",

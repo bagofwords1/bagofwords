@@ -2594,7 +2594,11 @@
       "visibilityPublic": "Chiunque abbia il link",
       "visibilityInternal": "Tutta l'organizzazione",
       "visibilityShared": "Persone specifiche",
-      "visibilityNone": "Solo tu e gli editor"
+      "visibilityNone": "Solo tu e gli editor",
+      "people": "Persone",
+      "notified": "Avvisati",
+      "emailedPeople": "Link inviato a {n} persona | Link inviato a {n} persone",
+      "emailFailed": "Email non inviata"
     },
     "webFetch": {
       "errorOccurred": "Si è verificato un errore",
