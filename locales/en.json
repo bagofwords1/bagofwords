@@ -7268,6 +7268,7 @@
     "dashboard.export_needs_run": "Run the dashboard first to export your data.",
     "dashboard.export_unavailable": "This export isn't available for this dashboard.",
     "dashboard.publish_in_progress": "This dashboard is already being published.",
+    "dashboard.refresh_in_progress": "This dashboard is already refreshing.",
     "dashboard.version_not_publishable": "Only a version that finished successfully can be published.",
     "dashboard.publish_public_monitoring": "This dashboard is public and uses monitoring data. Change its sharing before publishing.",
     "dashboard.publish_connection": "A connection this dashboard uses isn't working: {names}. Reconnect it and publish again.",
@@ -9986,7 +9987,14 @@
       "showMore": "Show more",
       "showError": "Show why it failed",
       "versionPublished": "Published",
-      "versionDraft": "Draft"
+      "versionDraft": "Draft",
+      "triggerRetry": "Automatic retry {n}",
+      "refreshNow": "Refresh published now",
+      "retryRefresh": "Retry refresh",
+      "started": "Refresh started. Readers see the new data once every query succeeds.",
+      "refreshFailed": "The refresh couldn't start.",
+      "retryWaiting": "Automatic retry {n} of {max} at {at}",
+      "skipNotPublished": "Not published"
     },
     "page": {
       "editInMyConversation": "Edit in my conversation",
@@ -10152,6 +10160,19 @@
       "runsAsCreator": "This dashboard runs with {creator}'s data access. Approving lets this person see what {creator} sees.",
       "approveTitle": "Approve access request",
       "confirmApprove": "Approve"
+    },
+    "freshness": {
+      "asOf": "Data as of {time}",
+      "never": "Not refreshed yet",
+      "failed": "Refresh failed",
+      "refreshing": "Refreshing…",
+      "title": "Published data",
+      "lastSuccess": "Last successful refresh: {time}",
+      "kept": "Readers keep seeing this data until every query of a refresh succeeds.",
+      "refreshNow": "Refresh now",
+      "retryNow": "Retry now",
+      "allRefreshes": "See every refresh",
+      "done": "Dashboard refreshed"
     }
   },
   "dashboardSettings": {
@@ -10255,6 +10276,14 @@
       "nobodyYet": "Nobody has opened it in that time yet: nothing is prepared until someone does.",
       "off": "Each reader signs in to the data. Your organization has turned off preparing dashboards with readers' sign-ins, so each reader's charts run when they open it.",
       "onOpen": "Each reader signs in to the data: their charts run when they open the dashboard."
+    },
+    "retry": {
+      "label": "If a scheduled refresh fails",
+      "none": "don't retry",
+      "times": "retry once | retry up to {n} times",
+      "after": "first after",
+      "minutes": "1 minute | {n} minutes",
+      "hint": "The wait doubles before each try. Failures that waiting won't fix, like an invalid query or an expired sign-in, aren't retried; you're told about them at once."
     }
   },
   "dashboardDelete": {

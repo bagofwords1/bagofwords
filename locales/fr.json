@@ -5772,6 +5772,7 @@
     "dashboard.export_needs_run": "Exécutez d'abord le tableau de bord pour exporter vos données.",
     "dashboard.export_unavailable": "Cet export n'est pas disponible pour ce tableau de bord.",
     "dashboard.publish_in_progress": "Ce tableau de bord est déjà en cours de publication.",
+    "dashboard.refresh_in_progress": "Ce tableau de bord est déjà en cours d'actualisation.",
     "dashboard.version_not_publishable": "Seule une version terminée avec succès peut être publiée.",
     "dashboard.publish_public_monitoring": "Ce tableau de bord est public et utilise des données de supervision. Modifiez son partage avant de le publier.",
     "dashboard.publish_connection": "Une connexion utilisée par ce tableau de bord ne fonctionne pas : {names}. Reconnectez-la et publiez à nouveau.",
@@ -8353,7 +8354,14 @@
       "showMore": "Afficher plus",
       "showError": "Voir pourquoi elle a échoué",
       "versionPublished": "Publiée",
-      "versionDraft": "Brouillon"
+      "versionDraft": "Brouillon",
+      "triggerRetry": "Nouvel essai automatique {n}",
+      "refreshNow": "Actualiser la version publiée",
+      "retryRefresh": "Réessayer l'actualisation",
+      "started": "Actualisation lancée. Les lecteurs verront les nouvelles données quand toutes les requêtes auront réussi.",
+      "refreshFailed": "L'actualisation n'a pas pu démarrer.",
+      "retryWaiting": "Nouvel essai automatique {n} sur {max} à {at}",
+      "skipNotPublished": "Non publié"
     },
     "page": {
       "editInMyConversation": "Modifier dans ma conversation",
@@ -8515,6 +8523,19 @@
       "runsAsCreator": "Ce tableau de bord s'exécute avec l'accès aux données de {creator}. L'approbation permet à cette personne de voir ce que voit {creator}.",
       "approveTitle": "Approuver la demande d'accès",
       "confirmApprove": "Approuver"
+    },
+    "freshness": {
+      "asOf": "Données au {time}",
+      "never": "Pas encore actualisé",
+      "failed": "Échec de l'actualisation",
+      "refreshing": "Actualisation…",
+      "title": "Données publiées",
+      "lastSuccess": "Dernière actualisation réussie : {time}",
+      "kept": "Les lecteurs continuent de voir ces données jusqu'à ce que toutes les requêtes d'une actualisation réussissent.",
+      "refreshNow": "Actualiser",
+      "retryNow": "Réessayer",
+      "allRefreshes": "Voir toutes les actualisations",
+      "done": "Tableau de bord actualisé"
     }
   },
   "dashboardSettings": {
@@ -8594,6 +8615,14 @@
       "viaProject": "Via le projet {name}",
       "projectMembers": "Membres du projet {name}",
       "projectMembersUnnamed": "Membres de son projet"
+    },
+    "retry": {
+      "label": "Si une actualisation planifiée échoue",
+      "none": "ne pas réessayer",
+      "times": "réessayer une fois | réessayer jusqu'à {n} fois",
+      "after": "la première après",
+      "minutes": "1 minute | {n} minutes",
+      "hint": "L'attente double avant chaque essai. Les échecs qu'attendre ne corrige pas, comme une requête invalide ou une connexion expirée, ne sont pas réessayés : vous êtes prévenu tout de suite."
     }
   },
   "dashboardStart": {

@@ -662,16 +662,20 @@ async def edit_dashboard(
 @requires_permission("publish_reports")
 async def refresh_dashboard(
     dashboard_id: str,
+    background: bool = False,
     current_user: User = Depends(current_user),
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization),
 ):
     """The owner's Refresh of the published dashboard: every copy runs again
-    with their credentials; all of the new rows are written, or none."""
+    with their credentials; all of the new rows are written, or none. The
+    schedule and any retry waiting stay. One at a time (409 while one
+    runs). `background`: answered at once with the run's history row
+    ("started"); the run goes on."""
     from app.services import dashboard_refresh
 
     artifact = await dashboard_settings_service.dashboard_for(db, dashboard_id, current_user, organization, dashboard_access.CAP_PUBLISH)
-    return await dashboard_refresh.owner_refresh(db, artifact, current_user, organization)
+    return await dashboard_refresh.owner_refresh(db, artifact, current_user, organization, background=background)
 
 
 @router.get("/artifacts/{dashboard_id}/settings", response_model=DashboardSettingsSchema)

@@ -4,6 +4,22 @@
          run that failed (or partly failed) the first error. Reads its own
          data; owner and editors only (the route checks). -->
     <div data-testid="history-refreshes">
+        <!-- The published release's refresh, on demand (the schedule stays),
+             and a retry that waits (dashboard_refresh_retry). Publishers only. -->
+        <div v-if="canRefresh && (published || retryText)" class="flex flex-wrap items-center justify-between gap-2 mb-3"
+            data-testid="history-refreshes-actions">
+            <p class="text-xs text-ink-muted flex items-center gap-1.5 min-w-0">
+                <template v-if="retryText">
+                    <Icon name="heroicons:clock" class="w-3.5 h-3.5 shrink-0" />
+                    <span data-testid="history-refreshes-retry-waiting">{{ retryText }}</span>
+                </template>
+            </p>
+            <UButton v-if="published" size="xs" color="gray" variant="soft" icon="i-heroicons-arrow-path"
+                :loading="starting || refreshing" :disabled="starting || refreshing"
+                data-testid="history-refreshes-refresh-now" @click="refreshNow()">
+                {{ refreshing ? $t('dashboardCollab.freshness.refreshing') : $t('dashboardCollab.refreshes.refreshNow') }}
+            </UButton>
+        </div>
         <div v-if="loading && !runs.length" class="flex items-center gap-2 py-10 justify-center text-sm text-ink-muted">
             <Spinner class="w-4 h-4" /> {{ $t('common.loading') }}
         </div>
@@ -65,6 +81,13 @@
                                     <div v-if="run.status === 'skipped' && run.skip_reason" class="text-xs text-ink-muted">
                                         {{ skipLabel(run.skip_reason) }}
                                     </div>
+                                    <!-- The newest published refresh failed: try it again now. -->
+                                    <UButton v-if="run.id === retryableRunId" size="2xs" color="red" variant="soft"
+                                        icon="i-heroicons-arrow-path" class="mt-1"
+                                        :loading="starting" :disabled="starting || refreshing"
+                                        data-testid="history-refresh-retry" @click="refreshNow()">
+                                        {{ $t('dashboardCollab.refreshes.retryRefresh') }}
+                                    </UButton>
                                 </td>
                             </tr>
                             <tr v-if="hasError(run) && isOpen(run)" :class="rowTint(run)">
@@ -110,10 +133,14 @@ import { failureToOpen } from '~/utils/dashboardList'
 // `expandFailure`: reached from "Refresh failing" -- the newest failed run
 // opens with its error once the first page lands (the published version's
 // first: the card's status is the published refresh's).
-const props = defineProps<{ dashboardId: string; active?: boolean; expandFailure?: boolean }>()
+// `canRefresh`: the reader may refresh the published dashboard (its
+// "publish" capability) -- Refresh now, Retry and the waiting retry.
+const props = defineProps<{ dashboardId: string; active?: boolean; expandFailure?: boolean; canRefresh?: boolean }>()
+const emit = defineEmits<{ (e: 'refreshed'): void }>()
 const { t } = useI18n()
 const { formatDateTime } = useFormatDate()
 const { getErrorMessage } = useErrorMessage()
+const toast = useToast()
 
 const PAGE = 20
 const runs = ref<any[]>([])
@@ -152,13 +179,79 @@ async function load(more = false) {
     }
 }
 
-watch(() => props.dashboardId, () => { runs.value = []; hasMore.value = false; nextBefore.value = null })
-watch(() => [props.dashboardId, props.active] as const, ([, active]) => { if (active !== false) load() }, { immediate: true })
+watch(() => props.dashboardId, () => { runs.value = []; hasMore.value = false; nextBefore.value = null; lastRun.value = null })
+watch(() => [props.dashboardId, props.active] as const, ([, active]) => {
+    if (active !== false) { load(); loadStatus() }
+}, { immediate: true })
+
+// ---- Refresh now / retry (the published release) ----
+// GET /artifacts/{id}/publish: whether it is published, and how its
+// refreshes stand (last_run: refreshing, a retry that waits).
+const published = ref(false)
+const lastRun = ref<any>(null)
+async function loadStatus() {
+    if (!props.canRefresh) return
+    const id = props.dashboardId
+    try {
+        const { data, error } = await useMyFetch(`/artifacts/${id}/publish`)
+        if (id !== props.dashboardId || error.value) return
+        const body = (data.value || {}) as any
+        published.value = !!body.published
+        lastRun.value = body.last_run || null
+    } catch { /* the list still shows */ }
+}
+watch(() => props.canRefresh, (can) => { if (can) loadStatus() })
+const refreshing = computed(() => !!lastRun.value?.refreshing || runs.value.some(r => r.status === 'running' && r.kind === 'published'))
+const retryText = computed(() => {
+    const r = lastRun.value
+    if (!r?.retry_at || !r.retry_attempt) return ''
+    return t('dashboardCollab.refreshes.retryWaiting', { n: r.retry_attempt, max: r.retry_max, at: formatDateTime(r.retry_at) })
+})
+// The run Retry sits on: the newest published refresh, when it failed and
+// nothing runs now.
+const retryableRunId = computed(() => {
+    if (!props.canRefresh || !published.value || refreshing.value) return null
+    const newest = runs.value.find(r => r.kind === 'published' && r.status !== 'skipped')
+    return newest && newest.status === 'failed' ? newest.id : null
+})
+const starting = ref(false)
+async function refreshNow() {
+    if (starting.value) return
+    starting.value = true
+    try {
+        const { error } = await useMyFetch(`/artifacts/${props.dashboardId}/refresh?background=true`, { method: 'POST' })
+        if (error.value) throw error.value
+        toast.add({ title: t('dashboardCollab.refreshes.started'), color: 'blue' })
+        await Promise.all([load(), loadStatus()])
+        follow()
+    } catch (e: any) {
+        toast.add({ title: t('dashboardCollab.refreshes.refreshFailed'), description: getErrorMessage(e), color: 'red' })
+        await Promise.all([load(), loadStatus()])
+    } finally {
+        starting.value = false
+    }
+}
+// While a refresh runs (this tab's or anyone's), the list follows it.
+let timer: ReturnType<typeof setTimeout> | null = null
+function follow() {
+    if (timer) clearTimeout(timer)
+    timer = setTimeout(async () => {
+        timer = null
+        if (props.active === false) return
+        const was = refreshing.value
+        await Promise.all([load(), loadStatus()])
+        if (refreshing.value) follow()
+        else if (was) emit('refreshed')
+    }, 3000)
+}
+watch(refreshing, (now) => { if (now && !timer) follow() })
+onBeforeUnmount(() => { if (timer) clearTimeout(timer) })
 
 function triggerLabel(run: any) {
     if (run.trigger === 'schedule') return t('dashboardCollab.refreshes.triggerSchedule')
     if (run.trigger === 'view') return t('dashboardCollab.refreshes.triggerView')
     if (run.trigger === 'share') return t('dashboardCollab.refreshes.triggerShare')
+    if (run.trigger === 'retry') return t('dashboardCollab.refreshes.triggerRetry', { n: run.attempt || 1 })
     return t('dashboardCollab.refreshes.triggerManual')
 }
 
@@ -198,7 +291,7 @@ function rowTint(run: any) {
 
 const SKIP_KEYS: Record<string, string> = {
     no_runner: 'skipNoRunner', publishing: 'skipPublishing', replaced: 'skipReplaced',
-    stopped: 'skipStopped', nothing_to_run: 'skipNothing',
+    stopped: 'skipStopped', nothing_to_run: 'skipNothing', not_published: 'skipNotPublished',
 }
 function skipLabel(reason: string) {
     return SKIP_KEYS[reason] ? t(`dashboardCollab.refreshes.${SKIP_KEYS[reason]}`) : reason

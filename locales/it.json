@@ -5772,6 +5772,7 @@
     "dashboard.export_needs_run": "Esegui prima la dashboard per esportare i tuoi dati.",
     "dashboard.export_unavailable": "Questa esportazione non è disponibile per questa dashboard.",
     "dashboard.publish_in_progress": "Questa dashboard è già in fase di pubblicazione.",
+    "dashboard.refresh_in_progress": "Questa dashboard è già in aggiornamento.",
     "dashboard.version_not_publishable": "Si può pubblicare solo una versione completata correttamente.",
     "dashboard.publish_public_monitoring": "Questa dashboard è pubblica e usa dati di monitoraggio. Modifica la condivisione prima di pubblicarla.",
     "dashboard.publish_connection": "Una connessione usata da questa dashboard non funziona: {names}. Ricollegala e pubblica di nuovo.",
@@ -8353,7 +8354,14 @@
       "showMore": "Mostra altro",
       "showError": "Mostra perché non è riuscito",
       "versionPublished": "Pubblicata",
-      "versionDraft": "Bozza"
+      "versionDraft": "Bozza",
+      "triggerRetry": "Nuovo tentativo automatico {n}",
+      "refreshNow": "Aggiorna ora la versione pubblicata",
+      "retryRefresh": "Riprova l'aggiornamento",
+      "started": "Aggiornamento avviato. I lettori vedranno i nuovi dati quando tutte le query saranno riuscite.",
+      "refreshFailed": "Impossibile avviare l'aggiornamento.",
+      "retryWaiting": "Nuovo tentativo automatico {n} di {max} alle {at}",
+      "skipNotPublished": "Non pubblicata"
     },
     "page": {
       "editInMyConversation": "Modifica nella mia conversazione",
@@ -8515,6 +8523,19 @@
       "runsAsCreator": "Questa dashboard viene eseguita con l'accesso ai dati di {creator}. L'approvazione consente a questa persona di vedere ciò che vede {creator}.",
       "approveTitle": "Approva richiesta di accesso",
       "confirmApprove": "Approva"
+    },
+    "freshness": {
+      "asOf": "Dati al {time}",
+      "never": "Non ancora aggiornata",
+      "failed": "Aggiornamento non riuscito",
+      "refreshing": "Aggiornamento…",
+      "title": "Dati pubblicati",
+      "lastSuccess": "Ultimo aggiornamento riuscito: {time}",
+      "kept": "I lettori continuano a vedere questi dati finché tutte le query di un aggiornamento non riescono.",
+      "refreshNow": "Aggiorna ora",
+      "retryNow": "Riprova ora",
+      "allRefreshes": "Vedi tutti gli aggiornamenti",
+      "done": "Dashboard aggiornata"
     }
   },
   "dashboardSettings": {
@@ -8594,6 +8615,14 @@
       "viaProject": "Tramite il progetto {name}",
       "projectMembers": "Membri del progetto {name}",
       "projectMembersUnnamed": "Membri del suo progetto"
+    },
+    "retry": {
+      "label": "Se un aggiornamento pianificato non riesce",
+      "none": "non riprovare",
+      "times": "riprova una volta | riprova fino a {n} volte",
+      "after": "la prima dopo",
+      "minutes": "1 minuto | {n} minuti",
+      "hint": "L'attesa raddoppia prima di ogni tentativo. Gli errori che l'attesa non risolve, come una query non valida o un accesso scaduto, non vengono ripetuti: ricevi subito un avviso."
     }
   },
   "dashboardStart": {

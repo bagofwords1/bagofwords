@@ -24,7 +24,9 @@ DEFAULTS = {"shared_run_identity": "viewer", "include_data_tab": True, "show_wid
             # The short blurb shown to readers on hover (dashdesc01).
             "description": None,
             # The corpus predates the default change. Keep its stored lookback.
-            "prerun_visited_within_days": 14}
+            "prerun_visited_within_days": 14,
+            # Retries of a failed scheduled refresh (refretry01, test_dashboard_refresh_retry.py).
+            "refresh_retries": 3, "refresh_retry_delay_minutes": 5}
 
 
 def _get(test_client, corpus, aid, by="owner"):
@@ -88,6 +90,8 @@ def test_each_setting_changes_alone_and_the_conversation_keeps_its_own(corpus, c
         # The hover blurb (dashdesc01): set, trimmed, then cleared with "".
         ({"description": "  Quarterly sales by region  "}, {"description": "Quarterly sales by region"}),
         ({"description": ""}, {"description": None}),
+        ({"refresh_retries": 0}, {"refresh_retries": 0}),
+        ({"refresh_retry_delay_minutes": 15}, {"refresh_retry_delay_minutes": 15}),
     ]
     want = dict(DEFAULTS)
     for body, change in steps:

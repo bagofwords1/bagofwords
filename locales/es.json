@@ -7191,6 +7191,7 @@
     "dashboard.export_needs_run": "Ejecuta primero el panel para exportar tus datos.",
     "dashboard.export_unavailable": "Esta exportación no está disponible para este panel.",
     "dashboard.publish_in_progress": "Este panel ya se está publicando.",
+    "dashboard.refresh_in_progress": "Este panel ya se está actualizando.",
     "dashboard.version_not_publishable": "Solo se puede publicar una versión que terminó correctamente.",
     "dashboard.publish_public_monitoring": "Este panel es público y usa datos de monitoreo. Cambia cómo se comparte antes de publicarlo.",
     "dashboard.publish_connection": "Una conexión que usa este panel no funciona: {names}. Vuelve a conectarla y publica de nuevo.",
@@ -9957,7 +9958,14 @@
       "showMore": "Mostrar más",
       "showError": "Ver por qué falló",
       "versionPublished": "Publicada",
-      "versionDraft": "Borrador"
+      "versionDraft": "Borrador",
+      "triggerRetry": "Reintento automático {n}",
+      "refreshNow": "Actualizar la versión publicada ahora",
+      "retryRefresh": "Reintentar actualización",
+      "started": "Actualización iniciada. Los lectores verán los datos nuevos cuando todas las consultas terminen bien.",
+      "refreshFailed": "No se pudo iniciar la actualización.",
+      "retryWaiting": "Reintento automático {n} de {max} a las {at}",
+      "skipNotPublished": "Sin publicar"
     },
     "page": {
       "editInMyConversation": "Editar en mi conversación",
@@ -10123,6 +10131,19 @@
       "runsAsCreator": "Este panel se ejecuta con el acceso a datos de {creator}. Al aprobar, esta persona verá lo que ve {creator}.",
       "approveTitle": "Aprobar solicitud de acceso",
       "confirmApprove": "Aprobar"
+    },
+    "freshness": {
+      "asOf": "Datos de {time}",
+      "never": "Aún sin actualizar",
+      "failed": "La actualización falló",
+      "refreshing": "Actualizando…",
+      "title": "Datos publicados",
+      "lastSuccess": "Última actualización correcta: {time}",
+      "kept": "Los lectores siguen viendo estos datos hasta que todas las consultas de una actualización terminen bien.",
+      "refreshNow": "Actualizar ahora",
+      "retryNow": "Reintentar ahora",
+      "allRefreshes": "Ver todas las actualizaciones",
+      "done": "Panel actualizado"
     }
   },
   "dashboardSettings": {
@@ -10226,6 +10247,14 @@
       "nobodyYet": "Nadie lo ha abierto en ese tiempo: no se prepara nada hasta que alguien lo abra.",
       "off": "Cada lector inicia sesión en los datos. Tu organización desactivó la preparación de paneles con el inicio de sesión de los lectores, así que los gráficos de cada lector se ejecutan al abrirlo.",
       "onOpen": "Cada lector inicia sesión en los datos: sus gráficos se ejecutan cuando abre el panel."
+    },
+    "retry": {
+      "label": "Si una actualización programada falla",
+      "none": "no reintentar",
+      "times": "reintentar una vez | reintentar hasta {n} veces",
+      "after": "la primera tras",
+      "minutes": "1 minuto | {n} minutos",
+      "hint": "La espera se duplica antes de cada intento. Los fallos que esperar no arregla, como una consulta no válida o un inicio de sesión vencido, no se reintentan: se te avisa enseguida."
     }
   },
   "dashboardDelete": {

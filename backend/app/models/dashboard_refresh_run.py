@@ -6,6 +6,7 @@ from app.models.base import BaseSchema
 TRIGGER_SCHEDULE = "schedule"  # the dashboard's schedule
 TRIGGER_VIEW = "view"          # someone opened it (refresh when opened)
 TRIGGER_MANUAL = "manual"      # a person's Refresh
+TRIGGER_RETRY = "retry"        # a scheduled run that failed, tried again (refretry01)
 
 # How it went. `running` until it ends; a row still running long after it
 # started reads as interrupted (dashboard_refresh_history).
@@ -62,6 +63,9 @@ class DashboardRefreshRun(BaseSchema):
     # charts (dashboard_prerun): how many people, and when its queued charts
     # stop waiting. steps_* then count charts across those people.
     people_total = Column(Integer, nullable=True)
+    # A retry of a scheduled run (refretry01): which try this is (1: the
+    # first retry); None for any other run.
+    attempt = Column(Integer, nullable=True)
     window_end_at = Column(DateTime, nullable=True)
     started_at = Column(DateTime, nullable=False)
     finished_at = Column(DateTime, nullable=True)
