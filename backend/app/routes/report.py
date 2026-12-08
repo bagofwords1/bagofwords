@@ -1290,6 +1290,26 @@ async def get_report_sub_agent(
     return snap
 
 
+@router.get("/reports/{report_id}/sub-agents/{sub_agent_id}/transcript", dependencies=[Depends(require_stored_company_content)])
+@requires_permission('view_reports', model=Report, owner_only=True, allow_public=True)
+async def get_report_sub_agent_transcript(
+    report_id: str,
+    sub_agent_id: str,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization)
+):
+    """The sub-agent's full run (goal prompt + reply with every block), in the
+    same completion shape as GET /reports/{id}/completions. Loaded on demand."""
+    from app.services.sub_agent_service import sub_agent_service
+    out = await sub_agent_service.transcript(
+        db, sub_agent_id, report_id=report_id, organization=organization, current_user=current_user,
+    )
+    if out is None:
+        raise HTTPException(status_code=404, detail="Sub-agent not found")
+    return out
+
+
 @router.post("/reports/{report_id}/sub-agents/{sub_agent_id}/stop")
 @requires_permission('view_reports', model=Report, owner_only=True)
 async def stop_report_sub_agent(

@@ -161,7 +161,10 @@ class ProtectedDuckDB(ProtectedSql):
                 if rule.company_column is None:
                     continue
                 key = family(rule.table, rule.company_column)
-                if rule.uses_grant_table and key != family(policy.grants_table, policy.company_column):
+                # Compared only when this statement joins the grant table: a reader
+                # exempt from row filters reads the table without it.
+                if (rule.uses_grant_table and policy.grants_table in schemas
+                        and key != family(policy.grants_table, policy.company_column)):
                     raise PolicyMappingError(f"The filter column on {rule.table} must match the type of "
                                              f"{policy.grants_table}.{policy.company_column}.")
             except PolicyMappingError as exc:

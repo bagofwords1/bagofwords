@@ -847,6 +847,10 @@
         "body": "أضافك {actor} إلى {agent}. يمكنك الآن التحدث مع هذا الوكيل واستكشاف بياناته.",
         "body_no_actor": "تمت إضافتك إلى {agent}. يمكنك الآن التحدث مع هذا الوكيل واستكشاف بياناته."
       },
+      "agent_ownership": {
+        "title": "جعلك {actor} مالكًا لـ {agent}",
+        "body": "يمكنك الآن إدارة {agent} وأعضائه وإعداداته."
+      },
       "scheduled_run": {
         "title": "تم تشغيل \"{report}\"",
         "body": "تم تشغيل تقريرك المجدول — {iterations} خطوات، {queries} استعلامات، {artifacts} مخرجات.",
@@ -2570,6 +2574,35 @@
       "sentPrefix": "أُرسل: {subject}",
       "subject": "الموضوع",
       "to": "إلى"
+    },
+    "artifactSettings": {
+      "publishing": "جارٍ نشر العنصر...",
+      "updating": "جارٍ تحديث إعدادات العنصر...",
+      "updated": "تم تحديث {title}",
+      "read": "تم التحقق من {title}",
+      "failed": "تعذّر تحديث إعدادات العنصر",
+      "artifact": "عنصر",
+      "copyLink": "نسخ الرابط",
+      "notPublished": "لا يوجد رابط بعد: غير منشور",
+      "status": "الحالة",
+      "version": "الإصدار {n}",
+      "access": "من يمكنه الفتح",
+      "schedule": "التحديث",
+      "emailsYou": "يرسل لك الرابط بالبريد",
+      "noSchedule": "غير مجدول",
+      "statusPublishing": "جارٍ النشر…",
+      "statusFailed": "فشل النشر",
+      "statusOutdated": "منشور · توجد تعديلات غير منشورة",
+      "statusPublished": "منشور",
+      "statusDraft": "مسودة",
+      "visibilityPublic": "أي شخص لديه الرابط",
+      "visibilityInternal": "كل أعضاء المؤسسة",
+      "visibilityShared": "أشخاص محددون",
+      "visibilityNone": "أنت والمحررون فقط",
+      "people": "الأشخاص",
+      "notified": "تم الإبلاغ",
+      "emailedPeople": "أُرسل الرابط إلى {n} شخص | أُرسل الرابط إلى {n} أشخاص",
+      "emailFailed": "لم يُرسل البريد"
     },
     "webFetch": {
       "errorOccurred": "حدث خطأ",
@@ -5772,6 +5805,7 @@
     "dashboard.export_needs_run": "شغّل لوحة المعلومات أولًا لتصدير بياناتك.",
     "dashboard.export_unavailable": "هذا التصدير غير متاح للوحة المعلومات هذه.",
     "dashboard.publish_in_progress": "يجري نشر لوحة المعلومات هذه بالفعل.",
+    "dashboard.refresh_in_progress": "لوحة المعلومات هذه قيد التحديث بالفعل.",
     "dashboard.version_not_publishable": "يمكن نشر الإصدار الذي اكتمل بنجاح فقط.",
     "dashboard.publish_public_monitoring": "لوحة المعلومات هذه عامة وتستخدم بيانات المراقبة. غيّر إعدادات المشاركة قبل النشر.",
     "dashboard.publish_connection": "أحد الاتصالات التي تستخدمها لوحة المعلومات هذه لا يعمل: {names}. أعد الاتصال به ثم انشر مرة أخرى.",
@@ -5849,6 +5883,8 @@
       "litellm_sync_failed": "فشلت المزامنة التلقائية بشكل غير متوقع."
     },
     "data_source.in_use": "الوكيل \"{agent}\" لا يزال قيد الاستخدام ({reference})، لذا لا يمكن حذفه. لم يُحذف أي شيء.",
+    "data_source.transfer_forbidden": "لا يمكن إلا لمالك الوكيل أو لمسؤول المؤسسة نقله.",
+    "data_source.transfer_invalid_target": "يجب أن يكون المالك الجديد عضوًا نشطًا في هذه المؤسسة.",
     "memory.disabled": "ذاكرة المستخدم متوقفة في هذه المؤسسة.",
     "memory.not_found": "إدخال الذاكرة هذا غير موجود.",
     "memory.text_required": "اكتب ما يجب تذكره.",
@@ -8353,7 +8389,14 @@
       "showMore": "عرض المزيد",
       "showError": "عرض سبب الفشل",
       "versionPublished": "منشور",
-      "versionDraft": "مسودة"
+      "versionDraft": "مسودة",
+      "triggerRetry": "إعادة محاولة تلقائية {n}",
+      "refreshNow": "حدّث النسخة المنشورة الآن",
+      "retryRefresh": "أعد محاولة التحديث",
+      "started": "بدأ التحديث. سيرى القرّاء البيانات الجديدة عند نجاح كل الاستعلامات.",
+      "refreshFailed": "تعذّر بدء التحديث.",
+      "retryWaiting": "إعادة المحاولة التلقائية {n} من {max} في {at}",
+      "skipNotPublished": "غير منشورة"
     },
     "page": {
       "editInMyConversation": "تحرير في محادثتي",
@@ -8515,6 +8558,19 @@
       "runsAsCreator": "تعمل هذه اللوحة بصلاحية الوصول إلى بيانات {creator}. الموافقة تتيح لهذا الشخص رؤية ما يراه {creator}.",
       "approveTitle": "الموافقة على طلب الوصول",
       "confirmApprove": "موافقة"
+    },
+    "freshness": {
+      "asOf": "البيانات حتى {time}",
+      "never": "لم يُحدَّث بعد",
+      "failed": "فشل التحديث",
+      "refreshing": "جارٍ التحديث…",
+      "title": "البيانات المنشورة",
+      "lastSuccess": "آخر تحديث ناجح: {time}",
+      "kept": "يستمر القرّاء في رؤية هذه البيانات حتى تنجح كل استعلامات التحديث.",
+      "refreshNow": "حدّث الآن",
+      "retryNow": "أعد المحاولة الآن",
+      "allRefreshes": "عرض كل التحديثات",
+      "done": "تم تحديث لوحة المعلومات"
     }
   },
   "dashboardSettings": {
@@ -8594,6 +8650,14 @@
       "viaProject": "عبر المشروع {name}",
       "projectMembers": "أعضاء المشروع {name}",
       "projectMembersUnnamed": "أعضاء مشروعها"
+    },
+    "retry": {
+      "label": "إذا فشل تحديث مجدول",
+      "none": "لا تُعد المحاولة",
+      "times": "أعد المحاولة مرة واحدة | أعد المحاولة حتى {n} مرات",
+      "after": "الأولى بعد",
+      "minutes": "دقيقة واحدة | {n} دقائق",
+      "hint": "تتضاعف مدة الانتظار قبل كل محاولة. الأخطاء التي لا يصلحها الانتظار، مثل استعلام غير صالح أو تسجيل دخول منتهٍ، لا تُعاد محاولتها؛ تُبلَّغ بها فورًا."
     }
   },
   "dashboardStart": {
@@ -8758,6 +8822,9 @@
     "manage": "يمكنه الإدارة",
     "custom": "وصول مخصص",
     "ownerHint": "يمكن للمالك إدارة هذا الوكيل دائمًا.",
+    "ownerBadge": "يملك هذا الوكيل",
+    "ownerLabel": "المالك",
+    "youLabel": "أنت",
     "editFor": "تعديل وصول {name}",
     "removeHint": "يزيل العضوية والأذونات الصريحة. قد يستمر الوصول العام أو عبر المجموعة أو المؤسسة.",
     "remove": "إزالة",
@@ -8797,7 +8864,28 @@
       "disabled": "حماية PII متوقفة في هذه المؤسسة.",
       "saved": "تم حفظ سياسة PII",
       "saveError": "تعذّر حفظ سياسة PII"
-    }
+    },
+    "transfer": {
+      "section": "نقل الملكية",
+      "owner": "المالك: {name}",
+      "formerMember": "عضو سابق",
+      "ownerLeft": "لم يعد المالك عضوًا في هذه المؤسسة. انقل الوكيل حتى يتولى أحد رعايته.",
+      "hint": "اجعل شخصًا آخر في مؤسستك مالكًا لهذا الوكيل.",
+      "open": "نقل الملكية",
+      "dialogTitle": "نقل {name}",
+      "newOwner": "المالك الجديد",
+      "pickPerson": "اختر شخصًا",
+      "effectNewOwner": "يحصل المالك الجديد على صلاحية «يمكنه الإدارة» ويظهر بصفته المالك.",
+      "effectKeepYou": "تحتفظ بصلاحية «يمكنه الإدارة». يمكن للمالك الجديد تغييرها أو إزالتها.",
+      "effectKeepOther": "يحتفظ {name} بصلاحية «يمكنه الإدارة». يمكن للمالك الجديد تغييرها أو إزالتها.",
+      "effectUnchanged": "لا يتغير الوصول عبر المجلدات والاتصالات.",
+      "confirm": "نقل الملكية",
+      "transferring": "جارٍ النقل…",
+      "done": "أصبح {name} مالك هذا الوكيل",
+      "failed": "تعذّر نقل الوكيل",
+      "noTargets": "لا يوجد شخص آخر في المؤسسة لنقل الملكية إليه."
+    },
+    "dangerZone": "منطقة الخطر"
   },
   "productUpdates": {
     "checkbox": "أرسل لي تحديثات المنتج",

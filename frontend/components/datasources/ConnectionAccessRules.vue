@@ -87,6 +87,59 @@
             </fieldset>
           </div>
 
+          <!-- Row filter exceptions: people who see every row (columns still limited) -->
+          <div class="mt-3 rounded-lg border border-line" data-testid="access-rules-exemptions">
+            <div class="flex items-start gap-3 px-4 py-3">
+              <UIcon name="i-heroicons-shield-check" class="mt-0.5 h-5 w-5 shrink-0 text-ink-muted" />
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-medium">{{ t('accessRules.exemptions.title') }}</span>
+                  <span v-if="draft.row_exemptions.length" class="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-300" data-testid="access-rules-exemptions-count">
+                    {{ t('accessRules.exemptions.count', { count: draft.row_exemptions.length }, draft.row_exemptions.length) }}
+                  </span>
+                </div>
+                <p class="mt-0.5 text-xs leading-relaxed text-ink-muted">{{ t('accessRules.exemptions.help') }}</p>
+              </div>
+            </div>
+            <div class="border-t border-line px-4 py-3">
+              <ul v-if="exemptionRows.length" class="space-y-1.5" :aria-label="t('accessRules.exemptions.title')">
+                <li v-for="row in exemptionRows" :key="row.key" class="flex items-center gap-3 rounded-md px-2 py-1.5 hover:bg-surface-subtle"
+                  :data-testid="`access-rules-exemption-${row.key}`">
+                  <UIcon :name="row.icon" class="h-4 w-4 shrink-0" :class="row.unknown ? 'text-red-600 dark:text-red-400' : 'text-ink-muted'" />
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate" :class="row.unknown ? 'text-red-700 dark:text-red-300' : 'font-medium'">{{ row.label }}</span>
+                    <span class="block truncate text-xs" :class="row.unknown ? 'text-red-600 dark:text-red-400' : 'text-ink-muted'">{{ row.detail }}</span>
+                  </span>
+                  <UTooltip v-if="row.synced" :text="t('accessRules.exemptions.syncedHelp')">
+                    <span class="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700 dark:bg-blue-950/40 dark:text-blue-300" data-testid="access-rules-exemption-synced">
+                      <UIcon name="i-heroicons-arrow-path" class="h-3 w-3" />{{ t('accessRules.exemptions.synced') }}
+                    </span>
+                  </UTooltip>
+                  <UButton v-if="canPublish" color="gray" variant="ghost" size="xs" icon="i-heroicons-x-mark"
+                    :aria-label="t('accessRules.exemptions.remove', { name: row.label })" :data-testid="`access-rules-exemption-remove-${row.key}`"
+                    @click="removeExemption(row.item)" />
+                </li>
+              </ul>
+              <p v-else class="text-xs text-ink-muted" data-testid="access-rules-exemptions-empty">{{ t('accessRules.exemptions.empty') }}</p>
+              <p v-if="unknownExemptions.length" class="mt-2 text-xs text-red-600 dark:text-red-400" role="alert">{{ t('accessRules.exemptions.unknownHelp') }}</p>
+              <p v-if="syncedExemptions.length" class="mt-2 flex items-start gap-1.5 text-xs text-amber-800 dark:text-amber-300" data-testid="access-rules-exemptions-synced-warning">
+                <UIcon name="i-heroicons-exclamation-triangle" class="mt-0.5 h-3.5 w-3.5 shrink-0" />{{ t('accessRules.exemptions.syncedHelp') }}
+              </p>
+              <USelectMenu v-if="canPublish" class="mt-3 max-w-md" :model-value="undefined" :options="exemptionOptions" searchable
+                :searchable-placeholder="t('accessRules.exemptions.add')" option-attribute="label" by="key"
+                :search-attributes="['label', 'detail']" :aria-label="t('accessRules.exemptions.add')"
+                data-testid="access-rules-exemptions-add" @update:model-value="addExemption">
+                <template #label><span class="truncate text-ink-muted">{{ t('accessRules.exemptions.add') }}</span></template>
+                <template #option="{ option }">
+                  <UIcon :name="option.icon" class="h-4 w-4 shrink-0 text-ink-muted" />
+                  <span class="min-w-0 flex-1 truncate">{{ option.label }}</span>
+                  <span class="shrink-0 text-xs text-ink-muted">{{ option.detail }}</span>
+                </template>
+                <template #option-empty="{ query }">{{ t('accessRules.exemptions.noMatch', { term: query }) }}</template>
+              </USelectMenu>
+            </div>
+          </div>
+
           <div class="mt-5 flex flex-wrap gap-2">
             <UInput v-model="search" class="min-w-48 flex-1" icon="i-heroicons-magnifying-glass" :placeholder="t('accessRules.search')" :aria-label="t('accessRules.search')" />
             <USelect v-model="filter" class="w-56" :options="filterOptions" :aria-label="t('accessRules.filter.label')" />
@@ -303,6 +356,10 @@
                     <div class="font-medium" data-testid="access-rules-preview-summary">{{ sample.row_count != null
                       ? t('accessRules.preview.summaryCount', { name: readerName, rows: sample.row_count.toLocaleString(), visible: sample.visible_column_count, total: tableColumns.length || sample.visible_column_count })
                       : t('accessRules.preview.summary', { name: readerName, rows: sample.data.length, visible: sample.visible_column_count, total: tableColumns.length || sample.visible_column_count }) }}</div>
+                    <div v-if="sample.row_exemption" class="mt-1 flex items-start gap-1.5 text-xs text-amber-800 dark:text-amber-300" data-testid="access-rules-preview-exemption">
+                      <UIcon name="i-heroicons-shield-check" class="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      <span>{{ t('accessRules.preview.exempt', { type: exemptionTypeLabel(sample.row_exemption.principal_type).toLowerCase(), name: exemptionName(sample.row_exemption) }) }}</span>
+                    </div>
                     <div v-if="sampleNote" class="mt-0.5 text-xs text-ink-2">{{ sampleNote }}</div>
                   </div>
                   <div v-if="sample.data.length" class="mt-2 overflow-x-auto rounded-lg border border-line bg-surface">
@@ -355,6 +412,12 @@
             <div v-if="change.kind !== 'removed'" class="text-ink-2">{{ summarize(ruleFor(draft, change.table), columnsCache[change.table] || []) }}</div>
           </li>
           <li v-if="changes.settings" class="px-3.5 py-2.5 text-ink-2">{{ t('accessRules.publish.settings') }}</li>
+          <li v-if="changes.exemptions" class="px-3.5 py-2.5" data-testid="access-rules-publish-exemptions">
+            <div class="font-medium">{{ t('accessRules.publish.exemptions') }}</div>
+            <div class="text-ink-2">{{ draft.row_exemptions.length
+              ? t('accessRules.publish.exemptionsList', { names: exemptionNamesText })
+              : t('accessRules.publish.exemptionsNone') }}</div>
+          </li>
           <li v-if="changes.defaultRule" class="px-3.5 py-2.5" data-testid="access-rules-publish-default">
             <div class="font-medium">{{ !draft.default_rule ? t('accessRules.publish.defaultRemoved') : live?.default_rule ? t('accessRules.publish.defaultChanged') : t('accessRules.publish.defaultAdded') }}</div>
             <div v-if="draft.default_rule" class="text-ink-2" dir="auto">{{ t('accessRules.summary.default', { column: defaultColumnsText }) }}</div>
@@ -411,8 +474,8 @@ import { useCan } from '~/composables/usePermissions'
 import {
   columnMatch, columnMode, defaultRuleProblems, emptyPolicy, isDirty, isEmptyPolicy, limitedColumns, lookupProblems,
   memberOptions, newRule, normalizePolicy, pendingChanges, policyProblems, rowMode, rowStatus, ruleFor, ruleProblems,
-  setTableHidden, splitValues, stable, withColumnAccess, withDefaultRule, withRowMode,
-  type AccessPolicy, type AccessRule, type ColumnMatch, type ColumnMode, type CoverageStatus, type RowMode, type TableStatus,
+  exemptionKey, setTableHidden, splitValues, stable, withColumnAccess, withDefaultRule, withExemption, withRowMode,
+  type AccessPolicy, type AccessRule, type ExemptionType, type RowExemption, type ColumnMatch, type ColumnMode, type CoverageStatus, type RowMode, type TableStatus,
 } from '~/utils/accessRules'
 
 const props = defineProps<{ connectionId: string, connectionName?: string }>()
@@ -434,7 +497,8 @@ type Coverage = {
   tables: CoverageRow[]
 }
 type CheckProblem = { table: string, message: string, origin?: string }
-type Sample = { columns: string[], data: unknown[][], access_status: string, visible_column_count: number, row_count?: number | null }
+type Sample = { columns: string[], data: unknown[][], access_status: string, visible_column_count: number, row_count?: number | null,
+  row_exemption?: RowExemption | null }
 
 const loading = ref(true)
 const loadFailed = ref(false)
@@ -735,7 +799,7 @@ function problemFor(field: string) {
 // ---------- preview ----------
 const self = '__me__'
 const reader = ref(self)
-const members = ref<{ email: string, name: string }[]>([])
+const members = ref<{ id: string, email: string, name: string }[]>([])
 const readerOptions = computed(() => [
   { value: self, label: t('accessRules.preview.me') + (signedInUser.value?.email ? ` (${signedInUser.value.email})` : '') },
   ...members.value
@@ -795,10 +859,13 @@ watch([selected, () => stable(draft.value), reader, () => selectedInfo.value?.st
 const dirty = computed(() => isDirty(draft.value, live.value))
 watch(dirty, value => emit('dirty', value), { immediate: true })
 const changes = computed(() => pendingChanges(draft.value, live.value))
-const changeCount = computed(() => changes.value.tables.length + (changes.value.settings ? 1 : 0) + (changes.value.defaultRule ? 1 : 0))
+const changeCount = computed(() => changes.value.tables.length + (changes.value.settings ? 1 : 0) + (changes.value.defaultRule ? 1 : 0)
+  + (changes.value.exemptions ? 1 : 0))
 const problems = computed(() => policyProblems(draft.value))
 const turningOffByRemoval = computed(() => !!live.value && isEmptyPolicy(draft.value))
-const canSubmit = computed(() => dirty.value && canPublish.value && !problems.value.length && (activationEnabled.value || turningOffByRemoval.value))
+// An exception naming a deleted principal would be refused on publish: fix it here first.
+const canSubmit = computed(() => dirty.value && canPublish.value && !problems.value.length && !unknownExemptions.value.length
+  && (activationEnabled.value || turningOffByRemoval.value))
 
 function serialize(policy: AccessPolicy) {
   return JSON.parse(JSON.stringify({ ...policy, tenant_id: policy.reader_source === 'entra' ? policy.tenant_id : null }))
@@ -897,22 +964,101 @@ async function load() {
     loading.value = false
   }
 }
+const membersLoaded = ref(false)
 async function loadMembers() {
   if (!canChooseMember.value || !organization.value?.id) return
-  const { data } = await useMyFetch('/organizations/' + organization.value.id + '/members')
+  const { data, error } = await useMyFetch('/organizations/' + organization.value.id + '/members')
   members.value = memberOptions(data.value)
+  membersLoaded.value = !error.value
 }
 
 // The workspace's group and role names, for column limits by group or role.
+type GroupRow = { id: string, name: string, member_count?: number, external_provider?: string | null }
+type RoleRow = { id: string, name: string }
 const groupNames = ref<string[] | null>(null)
 const roleNames = ref<string[] | null>(null)
+const groupRows = ref<GroupRow[] | null>(null)
+const roleRows = ref<RoleRow[] | null>(null)
 async function loadPrincipals() {
   if (!organization.value?.id) return
   const base = '/organizations/' + organization.value.id
   const [groups, roles] = await Promise.all([useMyFetch(base + '/groups'), useMyFetch(base + '/roles')])
-  const names = (rows: unknown) => Array.isArray(rows) ? [...new Set(rows.map((r: any) => String(r?.name || '')).filter(Boolean))].sort() : null
-  groupNames.value = groups.error.value ? null : names(groups.data.value)
-  roleNames.value = roles.error.value ? null : names(roles.data.value)
+  const rowsOf = (data: unknown) => Array.isArray(data) ? (data as any[]).filter(r => r?.id && r?.name) : null
+  groupRows.value = groups.error.value ? null : rowsOf(groups.data.value)
+  roleRows.value = roles.error.value ? null : rowsOf(roles.data.value)
+  const names = (rows: { name: string }[] | null) => rows ? [...new Set(rows.map(r => String(r.name)))].sort() : null
+  groupNames.value = names(groupRows.value)
+  roleNames.value = names(roleRows.value)
+}
+
+// ---------- row filter exceptions ----------
+const EXEMPTION_ICONS: Record<ExemptionType, string> = {
+  user: 'i-heroicons-user', group: 'i-heroicons-user-group', role: 'i-heroicons-identification',
+}
+function exemptionTypeLabel(type: ExemptionType) {
+  return t({ user: 'accessRules.exemptions.typeUser', group: 'accessRules.exemptions.typeGroup', role: 'accessRules.exemptions.typeRole' }[type])
+}
+// Lookups are null until their list loads (or when it can't be read): an
+// exception is only "unknown" once we know the list and it isn't in it.
+function lookupExemption(item: RowExemption): { name: string, detail: string, synced: boolean } | null | undefined {
+  if (item.principal_type === 'user') {
+    if (!canChooseMember.value || !membersLoaded.value) return undefined
+    const m = members.value.find(x => x.id === item.principal_id)
+    return m ? { name: m.name || m.email, detail: m.name ? m.email : exemptionTypeLabel('user'), synced: false } : null
+  }
+  if (item.principal_type === 'group') {
+    if (!groupRows.value) return undefined
+    const g = groupRows.value.find(x => x.id === item.principal_id)
+    return g ? { name: g.name, detail: t('accessRules.exemptions.groupMembers', { count: g.member_count ?? 0 }, g.member_count ?? 0), synced: !!g.external_provider } : null
+  }
+  if (!roleRows.value) return undefined
+  const r = roleRows.value.find(x => x.id === item.principal_id)
+  return r ? { name: r.name, detail: t('accessRules.exemptions.roleLabel'), synced: false } : null
+}
+function exemptionName(item: RowExemption) {
+  return lookupExemption(item)?.name || item.principal_id
+}
+const exemptionRows = computed(() => draft.value.row_exemptions.map((item) => {
+  const found = lookupExemption(item)
+  const unknown = found === null
+  return {
+    item, key: exemptionKey(item), icon: unknown ? 'i-heroicons-exclamation-circle' : EXEMPTION_ICONS[item.principal_type],
+    label: unknown ? t('accessRules.exemptions.unknown', { type: exemptionTypeLabel(item.principal_type).toLowerCase() }) : (found?.name || item.principal_id),
+    detail: unknown ? item.principal_id : (found?.detail || exemptionTypeLabel(item.principal_type)),
+    synced: !!found?.synced, unknown,
+  }
+}).sort((a, b) => EXEMPTION_ORDER.indexOf(a.item.principal_type) - EXEMPTION_ORDER.indexOf(b.item.principal_type)
+  || a.label.localeCompare(b.label, locale.value)))
+const EXEMPTION_ORDER: ExemptionType[] = ['user', 'group', 'role']
+const unknownExemptions = computed(() => exemptionRows.value.filter(r => r.unknown))
+const syncedExemptions = computed(() => exemptionRows.value.filter(r => r.synced))
+const exemptionNamesText = computed(() => {
+  const names = exemptionRows.value.map(r => r.label)
+  try { return new Intl.ListFormat(locale.value, { type: 'conjunction' }).format(names) } catch { return names.join(', ') }
+})
+const exemptionOptions = computed(() => {
+  const taken = new Set(draft.value.row_exemptions.map(exemptionKey))
+  const options: { key: string, item: RowExemption, label: string, detail: string, icon: string }[] = []
+  for (const g of groupRows.value || []) {
+    options.push({ key: 'group:' + g.id, item: { principal_type: 'group', principal_id: g.id }, label: g.name,
+      detail: t('accessRules.exemptions.groupMembers', { count: g.member_count ?? 0 }, g.member_count ?? 0), icon: EXEMPTION_ICONS.group })
+  }
+  for (const r of roleRows.value || []) {
+    options.push({ key: 'role:' + r.id, item: { principal_type: 'role', principal_id: r.id }, label: r.name,
+      detail: t('accessRules.exemptions.roleLabel'), icon: EXEMPTION_ICONS.role })
+  }
+  for (const m of members.value) {
+    if (!m.id) continue
+    options.push({ key: 'user:' + m.id, item: { principal_type: 'user', principal_id: m.id }, label: m.name || m.email,
+      detail: m.name ? m.email : exemptionTypeLabel('user'), icon: EXEMPTION_ICONS.user })
+  }
+  return options.filter(o => !taken.has(o.key))
+})
+function addExemption(option: { item: RowExemption } | null) {
+  if (option?.item) draft.value = withExemption(draft.value, option.item, true)
+}
+function removeExemption(item: RowExemption) {
+  draft.value = withExemption(draft.value, item, false)
 }
 function principalNames(source: string) {
   return source === 'groups' ? groupNames.value : source === 'roles' ? roleNames.value : null

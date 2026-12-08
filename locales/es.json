@@ -152,7 +152,8 @@
       "failed": "Vista previa no disponible: {reason}",
       "failedGeneric": "Vista previa no disponible. Revisa la regla y la conexión.",
       "adminOnly": "Para ver cambios sin publicar o a otras personas se necesita acceso de administrador completo.",
-      "hiddenTable": "Nadie puede leer esta tabla, así que no hay nada que previsualizar."
+      "hiddenTable": "Nadie puede leer esta tabla, así que no hay nada que previsualizar.",
+      "exempt": "Ve todas las filas: excepción para {type} {name}. Los límites de columnas siguen aplicándose."
     },
     "problems": {
       "tenant": "Introduce el ID de inquilino de Entra (un GUID).",
@@ -203,7 +204,10 @@
       "problemsTitle": "{count} tabla no se puede proteger tal como está configurada | {count} tablas no se pueden proteger tal como están configuradas",
       "hideProblems": "Ocultar estas tablas",
       "checkFailed": "No se pudieron comprobar las tablas: {reason}",
-      "defaultAdded": "Regla predeterminada añadida"
+      "defaultAdded": "Regla predeterminada añadida",
+      "exemptions": "Cambiaron las excepciones al filtro de filas",
+      "exemptionsList": "Todas las filas: {names}",
+      "exemptionsNone": "Sin excepciones: se filtra a todos"
     },
     "turnOff": {
       "title": "¿Desactivar las reglas de acceso?",
@@ -245,7 +249,25 @@
       "counts": "{filtered} filtradas · {all} con todas las filas · {hidden} ocultas · {own} con regla propia",
       "attention": "{count} requiere atención | {count} requieren atención"
     },
-    "introOnDefault": "Las reglas están activas. Cada tabla sigue su propia regla o la regla predeterminada; las tablas que ninguna cubre quedan ocultas."
+    "introOnDefault": "Las reglas están activas. Cada tabla sigue su propia regla o la regla predeterminada; las tablas que ninguna cubre quedan ocultas.",
+    "exemptions": {
+      "title": "Excepciones al filtro de filas",
+      "help": "Estas personas ven todas las filas de las tablas que filtra una regla. Los límites de columnas y las tablas ocultas se les siguen aplicando.",
+      "count": "Sin excepciones | {count} excepción | {count} excepciones",
+      "empty": "Sin excepciones. Cada persona ve solo las filas que su regla permite.",
+      "add": "Añadir un miembro, grupo o rol…",
+      "remove": "Quitar a {name} de las excepciones",
+      "typeUser": "Miembro",
+      "typeGroup": "Grupo",
+      "typeRole": "Rol",
+      "groupMembers": "Grupo · {count} miembro | Grupo · {count} miembros",
+      "roleLabel": "Rol",
+      "unknown": "{type} desconocido (¿eliminado?)",
+      "unknownHelp": "Esta excepción nombra algo que ya no existe en este espacio de trabajo. Quítala antes de publicar.",
+      "synced": "Sincronizado desde tu proveedor de identidad",
+      "syncedHelp": "Cualquier persona añadida a este grupo en tu proveedor de identidad verá todas las filas.",
+      "noMatch": "Nada coincide con «{term}»."
+    }
   },
   "world": {
     "tree": "Árbol",
@@ -916,6 +938,10 @@
         "title": "Te añadieron a {agent}",
         "body": "{actor} te añadió a {agent}. Ya puedes chatear con este agente y explorar sus datos.",
         "body_no_actor": "Te han añadido a {agent}. Ya puedes chatear con este agente y explorar sus datos."
+      },
+      "agent_ownership": {
+        "title": "{actor} te hizo propietario de {agent}",
+        "body": "Ahora puedes administrar {agent}, sus miembros y su configuración."
       },
       "scheduled_run": {
         "title": "\"{report}\" se ejecutó",
@@ -1903,6 +1929,24 @@
       "otherColumns": "{count} columnas más",
       "usedTimes": "usada {count}×",
       "score": "puntuación {score}"
+    },
+    "subAgents": {
+      "runsCount": "{count} ejecución de subagente | {count} ejecuciones de subagentes",
+      "wave": "Ola {n} · {count} subagente | Ola {n} · {count} subagentes",
+      "waveShort": "Ola {n}",
+      "turnN": "Turno {n}",
+      "run": "Ejecución del subagente",
+      "profile": "Perfil",
+      "model": "Modelo",
+      "steps": "Pasos",
+      "ended": "Terminó",
+      "synthesized": "registro completado por el sistema",
+      "goal": "Objetivo",
+      "context": "Contexto del agente principal",
+      "record": "Registro",
+      "fanIn": "Resultados de subagentes",
+      "fanInWave": "Resultados de subagentes · ola {n}",
+      "question": "Pregunta de un subagente"
     }
   },
   "reportView": {
@@ -2779,6 +2823,35 @@
       "subject": "Asunto",
       "to": "Para"
     },
+    "artifactSettings": {
+      "publishing": "Publicando artefacto...",
+      "updating": "Actualizando la configuración del artefacto...",
+      "updated": "Se actualizó {title}",
+      "read": "Se consultó {title}",
+      "failed": "No se pudo actualizar la configuración del artefacto",
+      "artifact": "Artefacto",
+      "copyLink": "Copiar enlace",
+      "notPublished": "Aún no hay enlace: no está publicado",
+      "status": "Estado",
+      "version": "v{n}",
+      "access": "Quién puede abrirlo",
+      "schedule": "Actualización",
+      "emailsYou": "te envía el enlace por correo",
+      "noSchedule": "Sin programar",
+      "statusPublishing": "Publicando…",
+      "statusFailed": "Error al publicar",
+      "statusOutdated": "Publicado · hay cambios sin publicar",
+      "statusPublished": "Publicado",
+      "statusDraft": "Borrador",
+      "visibilityPublic": "Cualquiera con el enlace",
+      "visibilityInternal": "Toda la organización",
+      "visibilityShared": "Personas específicas",
+      "visibilityNone": "Solo tú y los editores",
+      "people": "Personas",
+      "notified": "Avisados",
+      "emailedPeople": "Enlace enviado a {n} persona | Enlace enviado a {n} personas",
+      "emailFailed": "Correo no enviado"
+    },
     "browser": {
       "acted": "Interactuado",
       "acting": "Interactuando",
@@ -2992,6 +3065,20 @@
         "interrupted": "detenida",
         "running": "en ejecución",
         "pending": "en cola"
+      },
+      "viewRun": "Ver ejecución completa",
+      "showCalls": "Mostrar las {count} llamadas",
+      "hideCalls": "Ocultar llamadas",
+      "runPanel": {
+        "kicker": "Ejecución del subagente",
+        "goal": "Objetivo",
+        "context": "Contexto del agente principal",
+        "thinking": "Razonamiento",
+        "result": "Resultado",
+        "noSteps": "No se registraron pasos.",
+        "unavailable": "No se pudo cargar esta ejecución.",
+        "openTrace": "Abrir en la traza",
+        "close": "Cerrar"
       }
     },
     "readSubAgent": {
@@ -7191,6 +7278,7 @@
     "dashboard.export_needs_run": "Ejecuta primero el panel para exportar tus datos.",
     "dashboard.export_unavailable": "Esta exportación no está disponible para este panel.",
     "dashboard.publish_in_progress": "Este panel ya se está publicando.",
+    "dashboard.refresh_in_progress": "Este panel ya se está actualizando.",
     "dashboard.version_not_publishable": "Solo se puede publicar una versión que terminó correctamente.",
     "dashboard.publish_public_monitoring": "Este panel es público y usa datos de monitoreo. Cambia cómo se comparte antes de publicarlo.",
     "dashboard.publish_connection": "Una conexión que usa este panel no funciona: {names}. Vuelve a conectarla y publica de nuevo.",
@@ -7271,6 +7359,8 @@
       "litellm_sync_failed": "La sincronización automática falló de forma inesperada."
     },
     "data_source.in_use": "El agente \"{agent}\" todavía está en uso ({reference}), así que no se puede eliminar. No se eliminó nada.",
+    "data_source.transfer_forbidden": "Solo el propietario del agente o un administrador de la organización puede transferirlo.",
+    "data_source.transfer_invalid_target": "El nuevo propietario debe ser un miembro activo de esta organización.",
     "memory.disabled": "La memoria del usuario está desactivada en esta organización.",
     "memory.not_found": "Esa entrada de memoria no existe.",
     "memory.text_required": "Escribe lo que hay que recordar.",
@@ -9957,7 +10047,14 @@
       "showMore": "Mostrar más",
       "showError": "Ver por qué falló",
       "versionPublished": "Publicada",
-      "versionDraft": "Borrador"
+      "versionDraft": "Borrador",
+      "triggerRetry": "Reintento automático {n}",
+      "refreshNow": "Actualizar la versión publicada ahora",
+      "retryRefresh": "Reintentar actualización",
+      "started": "Actualización iniciada. Los lectores verán los datos nuevos cuando todas las consultas terminen bien.",
+      "refreshFailed": "No se pudo iniciar la actualización.",
+      "retryWaiting": "Reintento automático {n} de {max} a las {at}",
+      "skipNotPublished": "Sin publicar"
     },
     "page": {
       "editInMyConversation": "Editar en mi conversación",
@@ -10123,6 +10220,19 @@
       "runsAsCreator": "Este panel se ejecuta con el acceso a datos de {creator}. Al aprobar, esta persona verá lo que ve {creator}.",
       "approveTitle": "Aprobar solicitud de acceso",
       "confirmApprove": "Aprobar"
+    },
+    "freshness": {
+      "asOf": "Datos de {time}",
+      "never": "Aún sin actualizar",
+      "failed": "La actualización falló",
+      "refreshing": "Actualizando…",
+      "title": "Datos publicados",
+      "lastSuccess": "Última actualización correcta: {time}",
+      "kept": "Los lectores siguen viendo estos datos hasta que todas las consultas de una actualización terminen bien.",
+      "refreshNow": "Actualizar ahora",
+      "retryNow": "Reintentar ahora",
+      "allRefreshes": "Ver todas las actualizaciones",
+      "done": "Panel actualizado"
     }
   },
   "dashboardSettings": {
@@ -10226,6 +10336,14 @@
       "nobodyYet": "Nadie lo ha abierto en ese tiempo: no se prepara nada hasta que alguien lo abra.",
       "off": "Cada lector inicia sesión en los datos. Tu organización desactivó la preparación de paneles con el inicio de sesión de los lectores, así que los gráficos de cada lector se ejecutan al abrirlo.",
       "onOpen": "Cada lector inicia sesión en los datos: sus gráficos se ejecutan cuando abre el panel."
+    },
+    "retry": {
+      "label": "Si una actualización programada falla",
+      "none": "no reintentar",
+      "times": "reintentar una vez | reintentar hasta {n} veces",
+      "after": "la primera tras",
+      "minutes": "1 minuto | {n} minutos",
+      "hint": "La espera se duplica antes de cada intento. Los fallos que esperar no arregla, como una consulta no válida o un inicio de sesión vencido, no se reintentan: se te avisa enseguida."
     }
   },
   "dashboardDelete": {
@@ -10503,6 +10621,9 @@
     "manage": "Puede administrar",
     "custom": "Acceso personalizado",
     "ownerHint": "El propietario siempre puede administrar este agente.",
+    "ownerBadge": "Es propietario de este agente",
+    "ownerLabel": "Propietario",
+    "youLabel": "Tú",
     "editFor": "Editar acceso de {name}",
     "removeHint": "Elimina la membresía y los permisos explícitos. El acceso público, por grupo u organización puede seguir vigente.",
     "remove": "Eliminar",
@@ -10542,7 +10663,28 @@
       "disabled": "La protección de PII está desactivada en esta organización.",
       "saved": "Política de PII guardada",
       "saveError": "No se pudo guardar la política de PII"
-    }
+    },
+    "transfer": {
+      "section": "Transferir propiedad",
+      "owner": "Propietario: {name}",
+      "formerMember": "un exmiembro",
+      "ownerLeft": "El propietario ya no es miembro de esta organización. Transfiere el agente para que alguien se encargue de él.",
+      "hint": "Haz que otra persona de tu organización sea la propietaria de este agente.",
+      "open": "Transferir propiedad",
+      "dialogTitle": "Transferir {name}",
+      "newOwner": "Nuevo propietario",
+      "pickPerson": "Elige una persona",
+      "effectNewOwner": "El nuevo propietario obtiene el acceso Puede administrar y aparece como propietario.",
+      "effectKeepYou": "Conservas el acceso Puede administrar. El nuevo propietario puede cambiarlo o quitarlo.",
+      "effectKeepOther": "{name} conserva el acceso Puede administrar. El nuevo propietario puede cambiarlo o quitarlo.",
+      "effectUnchanged": "El acceso a través de carpetas y conexiones no cambia.",
+      "confirm": "Transferir propiedad",
+      "transferring": "Transfiriendo…",
+      "done": "{name} ahora es propietario de este agente",
+      "failed": "No se pudo transferir el agente",
+      "noTargets": "No hay nadie más en la organización a quien transferirlo."
+    },
+    "dangerZone": "Zona de peligro"
   },
   "productUpdates": {
     "checkbox": "Envíame novedades del producto",

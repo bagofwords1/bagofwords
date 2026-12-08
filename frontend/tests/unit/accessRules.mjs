@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import {
   columnMode, emptyPolicy, isDirty, isEmptyPolicy, limitedColumns, memberOptions, newRule, normalizePolicy, pendingChanges,
   policyProblems, rowMode, rowStatus, ruleProblems, setTableHidden, stable, tableStatus, withColumnAccess,
-  withDefaultRule, withRowMode,
+  withDefaultRule, withExemption, withRowMode,
 } from '../../utils/accessRules.ts'
 
 // Run: node --test tests/unit/accessRules.mjs
@@ -89,12 +89,12 @@ test('problems name the field to fix', () => {
 
 test('members come from the user record, not the invitation email', () => {
   const rows = [
-    { email: null, user: { email: 'b@example.com', name: 'Bea' } },
+    { email: null, user: { id: 'u-b', email: 'b@example.com', name: 'Bea' } },
     { email: 'pending@example.com', user: null },
-    { email: null, user: { email: 'a@example.com', name: 'Ann' } },
-    { email: null, user: { email: 'A@example.com', name: 'Ann again' } },
+    { email: null, user: { id: 'u-a', email: 'a@example.com', name: 'Ann' } },
+    { email: null, user: { id: 'u-a2', email: 'A@example.com', name: 'Ann again' } },
   ]
-  assert.deepEqual(memberOptions(rows), [{ email: 'a@example.com', name: 'Ann' }, { email: 'b@example.com', name: 'Bea' }])
+  assert.deepEqual(memberOptions(rows), [{ id: 'u-a', email: 'a@example.com', name: 'Ann' }, { id: 'u-b', email: 'b@example.com', name: 'Bea' }])
   assert.deepEqual(memberOptions({ items: [] }), [])
 })
 
@@ -127,7 +127,7 @@ test('a default rule change is a change to publish, separate from matching setti
   const live = withDefaultRule(grantPolicy([]), true)
   assert.ok(!isDirty(live, live))
   const changed = { ...live, default_rule: { ...live.default_rule, without_column: 'all_rows' } }
-  assert.deepEqual(pendingChanges(changed, live), { tables: [], settings: false, defaultRule: true })
+  assert.deepEqual(pendingChanges(changed, live), { tables: [], settings: false, defaultRule: true, exemptions: false })
   assert.ok(isDirty(changed, live))
   assert.ok(isDirty(withDefaultRule(grantPolicy([]), true), null))
 })
@@ -159,4 +159,27 @@ test('list rows show where access comes from once a default rule is on', () => {
   // Without a default rule the original statuses apply.
   const plain = grantPolicy([])
   assert.equal(rowStatus('costs', plain, null, { status: 'none' }), tableStatus('costs', plain, null))
+})
+
+test('row-filter exceptions are a change of their own and never mark tables unpublished', () => {
+  const live = grantPolicy([{ table: 'sales', company_column: 'company_id', source: null, row_attribute: null, columns: null }])
+  assert.equal(isDirty(live, live), false)
+  const group = { principal_type: 'group', principal_id: 'g-1' }
+  const user = { principal_type: 'user', principal_id: 'u-1' }
+  let draft = withExemption(live, group, true)
+  const changes = pendingChanges(draft, live)
+  assert.equal(changes.exemptions, true)
+  assert.deepEqual([changes.tables, changes.settings], [[], false])
+  assert.equal(isDirty(draft, live), true)
+  assert.equal(tableStatus('sales', draft, live), 'protected')
+  // Adding in another order, or twice, is the same list.
+  draft = withExemption(withExemption(draft, user, true), group, true)
+  const other = withExemption(withExemption(live, user, true), group, true)
+  assert.equal(stable(draft.row_exemptions), stable(other.row_exemptions))
+  assert.deepEqual(draft.row_exemptions.map(e => e.principal_type), ['user', 'group'])
+  // Removing every exception returns to the live policy.
+  draft = withExemption(withExemption(draft, user, false), group, false)
+  assert.equal(isDirty(draft, live), false)
+  // A live policy saved before exceptions existed has none.
+  assert.deepEqual(normalizePolicy({ ...live, row_exemptions: undefined }).row_exemptions, [])
 })

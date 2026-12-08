@@ -152,7 +152,8 @@
       "failed": "Preview unavailable: {reason}",
       "failedGeneric": "Preview unavailable. Check the rule and the connection.",
       "adminOnly": "Previewing unpublished changes or other people needs full admin access.",
-      "hiddenTable": "Nobody can read this table, so there is nothing to preview."
+      "hiddenTable": "Nobody can read this table, so there is nothing to preview.",
+      "exempt": "Sees every row: exception for {type} {name}. Column limits still apply."
     },
     "problems": {
       "tenant": "Enter the Entra tenant ID (a GUID).",
@@ -203,7 +204,10 @@
       "problemsTitle": "{count} table can't be protected as set up | {count} tables can't be protected as set up",
       "hideProblems": "Hide these tables",
       "checkFailed": "Could not check the tables: {reason}",
-      "defaultAdded": "Default rule added"
+      "defaultAdded": "Default rule added",
+      "exemptions": "Row filter exceptions changed",
+      "exemptionsList": "Every row: {names}",
+      "exemptionsNone": "No exceptions: everyone is filtered"
     },
     "turnOff": {
       "title": "Turn off access rules?",
@@ -245,7 +249,25 @@
       "counts": "{filtered} filtered · {all} all rows · {hidden} hidden · {own} with their own rule",
       "attention": "{count} needs attention | {count} need attention"
     },
-    "introOnDefault": "Rules are on. Each table follows its own rule or the default rule; tables neither covers are hidden."
+    "introOnDefault": "Rules are on. Each table follows its own rule or the default rule; tables neither covers are hidden.",
+    "exemptions": {
+      "title": "Row filter exceptions",
+      "help": "These people see every row in tables a rule filters. Column limits and hidden tables still apply to them.",
+      "count": "No exceptions | {count} exception | {count} exceptions",
+      "empty": "No exceptions. Everyone sees only the rows their rule allows.",
+      "add": "Add a member, group or role…",
+      "remove": "Remove {name} from the exceptions",
+      "typeUser": "Member",
+      "typeGroup": "Group",
+      "typeRole": "Role",
+      "groupMembers": "Group · {count} member | Group · {count} members",
+      "roleLabel": "Role",
+      "unknown": "Unknown {type} (deleted?)",
+      "unknownHelp": "This exception names something that no longer exists in this workspace. Remove it before publishing.",
+      "synced": "Synced from your identity provider",
+      "syncedHelp": "Anyone added to this group in your identity provider will see every row.",
+      "noMatch": "Nothing matches “{term}”."
+    }
   },
   "world": {
     "tree": "Tree",
@@ -948,6 +970,10 @@
         "title": "You were added to {agent}",
         "body": "{actor} added you to {agent}. You can now chat with this agent and explore its data.",
         "body_no_actor": "You've been added to {agent}. You can now chat with this agent and explore its data."
+      },
+      "agent_ownership": {
+        "title": "{actor} made you the owner of {agent}",
+        "body": "You can now manage {agent}, its members and its settings."
       },
       "scheduled_run": {
         "title": "\"{report}\" ran",
@@ -1944,6 +1970,24 @@
       "otherColumns": "{count} other columns",
       "usedTimes": "used {count}×",
       "score": "score {score}"
+    },
+    "subAgents": {
+      "runsCount": "{count} sub-agent run | {count} sub-agent runs",
+      "wave": "Wave {n} · {count} sub-agent | Wave {n} · {count} sub-agents",
+      "waveShort": "Wave {n}",
+      "turnN": "Turn {n}",
+      "run": "Sub-agent run",
+      "profile": "Profile",
+      "model": "Model",
+      "steps": "Steps",
+      "ended": "Ended",
+      "synthesized": "record filled in by runtime",
+      "goal": "Goal",
+      "context": "Context from the parent",
+      "record": "Record",
+      "fanIn": "Sub-agent results",
+      "fanInWave": "Sub-agent results · wave {n}",
+      "question": "Sub-agent question"
     }
   },
   "reportView": {
@@ -2407,6 +2451,35 @@
       "failed": "Failed to send email",
       "subject": "Subject",
       "to": "To"
+    },
+    "artifactSettings": {
+      "publishing": "Publishing artifact...",
+      "updating": "Updating artifact settings...",
+      "updated": "Updated {title}",
+      "read": "Checked {title}",
+      "failed": "Couldn't update artifact settings",
+      "artifact": "Artifact",
+      "copyLink": "Copy link",
+      "notPublished": "No link yet: not published",
+      "status": "Status",
+      "version": "v{n}",
+      "access": "Who can open",
+      "schedule": "Refresh",
+      "emailsYou": "emails you the link",
+      "noSchedule": "Not scheduled",
+      "statusPublishing": "Publishing…",
+      "statusFailed": "Publish failed",
+      "statusOutdated": "Published · newer edits not live",
+      "statusPublished": "Published",
+      "statusDraft": "Draft",
+      "visibilityPublic": "Anyone with the link",
+      "visibilityInternal": "Everyone in the organization",
+      "visibilityShared": "Specific people",
+      "visibilityNone": "Only you and editors",
+      "people": "People",
+      "notified": "Told",
+      "emailedPeople": "Emailed the link to {n} person | Emailed the link to {n} people",
+      "emailFailed": "Email not sent"
     },
     "inspectData": {
       "inspecting": "Inspecting",
@@ -3033,6 +3106,20 @@
         "interrupted": "stopped",
         "running": "running",
         "pending": "queued"
+      },
+      "viewRun": "View full run",
+      "showCalls": "Show all {count} calls",
+      "hideCalls": "Hide calls",
+      "runPanel": {
+        "kicker": "Sub-agent run",
+        "goal": "Goal",
+        "context": "Context from the parent",
+        "thinking": "Thinking",
+        "result": "Result",
+        "noSteps": "No steps were recorded.",
+        "unavailable": "This run could not be loaded.",
+        "openTrace": "Open in trace",
+        "close": "Close"
       }
     },
     "readSubAgent": {
@@ -7268,6 +7355,7 @@
     "dashboard.export_needs_run": "Run the dashboard first to export your data.",
     "dashboard.export_unavailable": "This export isn't available for this dashboard.",
     "dashboard.publish_in_progress": "This dashboard is already being published.",
+    "dashboard.refresh_in_progress": "This dashboard is already refreshing.",
     "dashboard.version_not_publishable": "Only a version that finished successfully can be published.",
     "dashboard.publish_public_monitoring": "This dashboard is public and uses monitoring data. Change its sharing before publishing.",
     "dashboard.publish_connection": "A connection this dashboard uses isn't working: {names}. Reconnect it and publish again.",
@@ -7346,6 +7434,8 @@
       "litellm_sync_failed": "The automatic sync failed unexpectedly."
     },
     "data_source.in_use": "Agent \"{agent}\" is still in use ({reference}), so it cannot be deleted. Nothing was deleted.",
+    "data_source.transfer_forbidden": "Only the agent's owner or an organization admin can transfer it.",
+    "data_source.transfer_invalid_target": "The new owner must be an active member of this organization.",
     "memory.disabled": "User memory is turned off for this organization.",
     "memory.not_found": "That memory entry doesn't exist.",
     "memory.text_required": "Write the thing to remember.",
@@ -9986,7 +10076,14 @@
       "showMore": "Show more",
       "showError": "Show why it failed",
       "versionPublished": "Published",
-      "versionDraft": "Draft"
+      "versionDraft": "Draft",
+      "triggerRetry": "Automatic retry {n}",
+      "refreshNow": "Refresh published now",
+      "retryRefresh": "Retry refresh",
+      "started": "Refresh started. Readers see the new data once every query succeeds.",
+      "refreshFailed": "The refresh couldn't start.",
+      "retryWaiting": "Automatic retry {n} of {max} at {at}",
+      "skipNotPublished": "Not published"
     },
     "page": {
       "editInMyConversation": "Edit in my conversation",
@@ -10152,6 +10249,19 @@
       "runsAsCreator": "This dashboard runs with {creator}'s data access. Approving lets this person see what {creator} sees.",
       "approveTitle": "Approve access request",
       "confirmApprove": "Approve"
+    },
+    "freshness": {
+      "asOf": "Data as of {time}",
+      "never": "Not refreshed yet",
+      "failed": "Refresh failed",
+      "refreshing": "Refreshing…",
+      "title": "Published data",
+      "lastSuccess": "Last successful refresh: {time}",
+      "kept": "Readers keep seeing this data until every query of a refresh succeeds.",
+      "refreshNow": "Refresh now",
+      "retryNow": "Retry now",
+      "allRefreshes": "See every refresh",
+      "done": "Dashboard refreshed"
     }
   },
   "dashboardSettings": {
@@ -10255,6 +10365,14 @@
       "nobodyYet": "Nobody has opened it in that time yet: nothing is prepared until someone does.",
       "off": "Each reader signs in to the data. Your organization has turned off preparing dashboards with readers' sign-ins, so each reader's charts run when they open it.",
       "onOpen": "Each reader signs in to the data: their charts run when they open the dashboard."
+    },
+    "retry": {
+      "label": "If a scheduled refresh fails",
+      "none": "don't retry",
+      "times": "retry once | retry up to {n} times",
+      "after": "first after",
+      "minutes": "1 minute | {n} minutes",
+      "hint": "The wait doubles before each try. Failures that waiting won't fix, like an invalid query or an expired sign-in, aren't retried; you're told about them at once."
     }
   },
   "dashboardDelete": {
@@ -10532,6 +10650,9 @@
     "manage": "Can manage",
     "custom": "Custom access",
     "ownerHint": "The owner can always manage this agent.",
+    "ownerBadge": "Owns this agent",
+    "ownerLabel": "Owner",
+    "youLabel": "You",
     "editFor": "Edit access for {name}",
     "removeHint": "Removes explicit membership and permissions. Public, group or organization access may still apply.",
     "remove": "Remove",
@@ -10571,7 +10692,28 @@
       "disabled": "PII protection is off for this organization.",
       "saved": "PII policy saved",
       "saveError": "Couldn't save the PII policy"
-    }
+    },
+    "transfer": {
+      "section": "Transfer ownership",
+      "owner": "Owner: {name}",
+      "formerMember": "a former member",
+      "ownerLeft": "The owner is no longer a member of this organization. Transfer the agent so someone can look after it.",
+      "hint": "Make someone else in your organization the owner of this agent.",
+      "open": "Transfer ownership",
+      "dialogTitle": "Transfer {name}",
+      "newOwner": "New owner",
+      "pickPerson": "Choose a person",
+      "effectNewOwner": "The new owner gets Can manage access and is shown as the owner.",
+      "effectKeepYou": "You keep Can manage access. The new owner can change or remove it.",
+      "effectKeepOther": "{name} keeps Can manage access. The new owner can change or remove it.",
+      "effectUnchanged": "Access through folders and connections doesn't change.",
+      "confirm": "Transfer ownership",
+      "transferring": "Transferring…",
+      "done": "{name} now owns this agent",
+      "failed": "Couldn't transfer the agent",
+      "noTargets": "There's no one else in the organization to transfer it to."
+    },
+    "dangerZone": "Danger zone"
   },
   "productUpdates": {
     "checkbox": "Send me product updates",

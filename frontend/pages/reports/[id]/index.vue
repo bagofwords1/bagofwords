@@ -1095,6 +1095,26 @@
 						@click.stop="closeBroadcastPanel"
 					/>
 				</button>
+				<!-- Only while a sub-agent's run is open from its delegate card. -->
+				<button
+					v-if="panelSubAgentId"
+					@click="rightPanelView = 'subAgent'"
+					class="flex items-center gap-1.5 ps-3 pe-2 py-1.5 text-xs font-medium rounded-lg transition-colors max-w-[220px]"
+					:class="rightPanelView === 'subAgent'
+						? 'text-gray-900 dark:text-white bg-gray-100 dark:bg-gray-800'
+						: 'text-ink-muted hover:text-ink-2'"
+					data-testid="sub-agent-panel-tab"
+				>
+					<Icon name="heroicons:user-group" class="w-3.5 h-3.5 shrink-0" />
+					<bdi class="truncate">{{ panelSubAgentTitle || $t('tools.delegate.label') }}</bdi>
+					<Icon
+						name="heroicons:x-mark"
+						class="w-3 h-3 shrink-0 hover:text-gray-700 dark:hover:text-gray-200"
+						:aria-label="$t('tools.delegate.runPanel.close')"
+						data-testid="sub-agent-panel-close"
+						@click.stop="closeSubAgentRunPanel"
+					/>
+				</button>
 				<!-- Only while a list is open from a submit card. -->
 				<button
 					v-if="panelList"
@@ -1218,6 +1238,16 @@
 			<div v-else-if="rightPanelView === 'broadcast' && panelBroadcastId && report?.id" class="h-full min-h-0 flex flex-col">
 				<ReportBroadcastPanel :report-id="report.id" :broadcast-id="panelBroadcastId" @close="closeBroadcastPanel" />
 			</div>
+			<div v-else-if="rightPanelView === 'subAgent' && panelSubAgentId" class="h-full min-h-0 flex flex-col">
+				<SubAgentRunPanel
+					:key="panelSubAgentId"
+					:report-id="report_id"
+					:sub-agent-id="panelSubAgentId"
+					:can-view-trace="canViewTrace"
+					@close="closeSubAgentRunPanel"
+					@open-trace="openTraceModal"
+				/>
+			</div>
 			<!-- A list opened from a submit_<list> card. The same grid as the
 			     agent's Lists page, embedded; rows the agent writes while it is
 			     open are merged in and flashed (see the watcher on listPaneSubmits). -->
@@ -1310,92 +1340,19 @@ import type { SourceItem } from '~/components/RunSourcesRow.vue'
 import { CHAT_VIZ_TEXT_PX } from '~/utils/chatVizText'
 import { useChatDisplay } from '~/composables/useChatDisplay'
 import PromptBoxV2 from '~/components/prompt/PromptBoxV2.vue'
-import CreateWidgetTool from '~/components/tools/CreateWidgetTool.vue'
-import CreateDataTool from '~/components/tools/CreateDataTool.vue'
-import CreateDashboardTool from '~/components/tools/CreateDashboardTool.vue'
+import { getToolComponent } from '~/utils/toolComponentRegistry'
 import CreateArtifactTool from '~/components/tools/CreateArtifactTool.vue'
-import ManageArtifactResourcesTool from '~/components/tools/ManageArtifactResourcesTool.vue'
-import ReadArtifactTool from '~/components/tools/ReadArtifactTool.vue'
-import ReadArtifactActivityTool from '~/components/tools/ReadArtifactActivityTool.vue'
-import ReadQueryTool from '~/components/tools/ReadQueryTool.vue'
-import RunQueryTool from '~/components/tools/RunQueryTool.vue'
-import AddParameterTool from '~/components/tools/AddParameterTool.vue'
-import SearchReportsTool from '~/components/tools/SearchReportsTool.vue'
-import ReadReportTool from '~/components/tools/ReadReportTool.vue'
-import EditArtifactTool from '~/components/tools/EditArtifactTool.vue'
-import CreateDocTool from '~/components/tools/CreateDocTool.vue'
-import EditDocTool from '~/components/tools/EditDocTool.vue'
-import CreateNoteTool from '~/components/tools/CreateNoteTool.vue'
-import SubmitListTool from '~/components/tools/SubmitListTool.vue'
-import EditNoteTool from '~/components/tools/EditNoteTool.vue'
-import MemoryTool from '~/components/tools/MemoryTool.vue'
-import RouteModelTool from '~/components/tools/RouteModelTool.vue'
-import DescribeTablesTool from '~/components/tools/DescribeTablesTool.vue'
 import DescribeEntityTool from '~/components/tools/DescribeEntityTool.vue'
-import ReadResourcesTool from '~/components/tools/ReadResourcesTool.vue'
 import InspectDataTool from '~/components/tools/InspectDataTool.vue'
 import MCPTool from '~/components/tools/MCPTool.vue'
 import WriteCsvTool from '~/components/tools/WriteCsvTool.vue'
-import WriteToExcelTool from '~/components/tools/WriteToExcelTool.vue'
-import WriteOfficeJsCodeTool from '~/components/tools/WriteOfficeJsCodeTool.vue'
-import ReadExcelRangeTool from '~/components/tools/ReadExcelRangeTool.vue'
-import ReadExcelAsCsvTool from '~/components/tools/ReadExcelAsCsvTool.vue'
-import SearchFilesTool from '~/components/tools/SearchFilesTool.vue'
-import GrepFilesTool from '~/components/tools/GrepFilesTool.vue'
-import ListFilesTool from '~/components/tools/ListFilesTool.vue'
-import ReadFileTool from '~/components/tools/ReadFileTool.vue'
-import GenerateImageTool from '~/components/tools/GenerateImageTool.vue'
-import AttachFileTool from '~/components/tools/AttachFileTool.vue'
-import RunInSandboxTool from '~/components/tools/RunInSandboxTool.vue'
-import SandboxTool from '~/components/tools/SandboxTool.vue'
 import InstructionSuggestions from '@/components/InstructionSuggestions.vue'
-import CreateInstructionTool from '~/components/tools/CreateInstructionTool.vue'
-import EditInstructionTool from '~/components/tools/EditInstructionTool.vue'
-import SendEmailTool from '~/components/tools/SendEmailTool.vue'
-import NotifyTool from '~/components/tools/NotifyTool.vue'
-import CreateScheduledTaskTool from '~/components/tools/CreateScheduledTaskTool.vue'
-import CancelScheduledTaskTool from '~/components/tools/CancelScheduledTaskTool.vue'
-import EditScheduledTaskTool from '~/components/tools/EditScheduledTaskTool.vue'
-import WebFetchTool from '~/components/tools/WebFetchTool.vue'
-import BrowserTool from '~/components/tools/BrowserTool.vue'
-import BrowserVisionTool from '~/components/tools/BrowserVisionTool.vue'
-import WebSearchTool from '~/components/tools/WebSearchTool.vue'
-import ClarifyTool from '~/components/tools/ClarifyTool.vue'
-import WaitTool from '~/components/tools/WaitTool.vue'
-import DelegateTool from '~/components/tools/DelegateTool.vue'
-import ReadSubAgentTool from '~/components/tools/ReadSubAgentTool.vue'
-import MessageSubAgentTool from '~/components/tools/MessageSubAgentTool.vue'
-import StopSubAgentTool from '~/components/tools/StopSubAgentTool.vue'
 import SubAgentWaveStrip from '~/components/report/SubAgentWaveStrip.vue'
-import SearchInstructionsTool from '~/components/tools/SearchInstructionsTool.vue'
-import ReadInstructionTool from '~/components/tools/ReadInstructionTool.vue'
-import CreatePromptTool from '~/components/tools/CreatePromptTool.vue'
-import EditPromptTool from '~/components/tools/EditPromptTool.vue'
-import SearchPromptsTool from '~/components/tools/SearchPromptsTool.vue'
-import ListConnectionsTool from '~/components/tools/ListConnectionsTool.vue'
-import GetConnectionTool from '~/components/tools/GetConnectionTool.vue'
-import CreateAgentTool from '~/components/tools/CreateAgentTool.vue'
-import CreateDemoDatasetTool from '~/components/tools/CreateDemoDatasetTool.vue'
-import CreateBroadcastTool from '~/components/tools/CreateBroadcastTool.vue'
-import RunBroadcastTool from '~/components/tools/RunBroadcastTool.vue'
+import SubAgentRunPanel from '~/components/report/SubAgentRunPanel.vue'
 import ReportBroadcastPanel from '~/components/report/ReportBroadcastPanel.vue'
 import BroadcastAttachment from '~/components/broadcast/BroadcastAttachment.vue'
-import ListSchemaTool from '~/components/tools/ListSchemaTool.vue'
-import DeleteListRowsTool from '~/components/tools/DeleteListRowsTool.vue'
-import SearchAgentsTool from '~/components/tools/SearchAgentsTool.vue'
-import RequestAgentSigninTool from '~/components/tools/RequestAgentSigninTool.vue'
-import SetReportAgentsTool from '~/components/tools/SetReportAgentsTool.vue'
-import SearchEvalsTool from '~/components/tools/SearchEvalsTool.vue'
-import CreateEvalTool from '~/components/tools/CreateEvalTool.vue'
-import RunEvalTool from '~/components/tools/RunEvalTool.vue'
-import EditEvalTool from '~/components/tools/EditEvalTool.vue'
-import GetEvalRunTool from '~/components/tools/GetEvalRunTool.vue'
-import GetEvalRunsTool from '~/components/tools/GetEvalRunsTool.vue'
-import StopEvalRunTool from '~/components/tools/StopEvalRunTool.vue'
-import CancelWaitTool from '~/components/tools/CancelWaitTool.vue'
 import InstructionModalComponent from '~/components/InstructionModalComponent.vue'
 import DataSourceIcon from '~/components/DataSourceIcon.vue'
-import ExecuteCodeTool from '~/components/tools/ExecuteCodeTool.vue'
 import ToolWidgetPreview from '~/components/tools/ToolWidgetPreview.vue'
 import ListRowsView from '~/components/lists/ListRowsView.vue'
 import SplitScreenLayout from '~/components/report/SplitScreenLayout.vue'
@@ -2410,7 +2367,7 @@ function syncSubAgentPolling() {
 		loadReportSummary().catch(() => {})
 	}
 }
-provide('subAgents', { byId: subAgentById, refresh: loadSubAgents })
+provide('subAgents', { byId: subAgentById, refresh: loadSubAgents, open: openSubAgentRunPanel })
 const stoppingWaveId = ref<string | null>(null)
 function wavesForMessage(m: any): any[] {
 	const sysId = m?.system_completion_id || m?.id
@@ -3416,7 +3373,7 @@ const prefillText = ref('')
 watch(() => report.value?.mode, (m) => { if (m) currentPromptMode.value = m === 'training' ? 'training' : 'chat' }, { immediate: true })
 
 // Right panel view mode
-const rightPanelView = ref<'artifact' | 'agent' | 'summary' | 'file' | 'data' | 'list' | 'broadcast'>('artifact')
+const rightPanelView = ref<'artifact' | 'agent' | 'summary' | 'file' | 'data' | 'list' | 'broadcast' | 'subAgent'>('artifact')
 
 // A document/image opened from a read_file card into the side panel. Transient
 // by nature — it exists only while a file is selected, which is why it gets a
@@ -3570,6 +3527,31 @@ function closeBroadcastPanel() {
 	if (rightPanelView.value !== 'broadcast') return
 	const back = broadcastPanelReturnView.value as any
 	rightPanelView.value = (back === 'data' && !panelData.value) || (back === 'file' && !panelFile.value) || (back === 'list' && !panelList.value) ? 'artifact' : back
+	if (openedSplit && isSplitScreen.value) toggleSplitScreen()
+}
+// Sub-agent run panel: a child's whole run, opened from its delegate card.
+const panelSubAgentId = ref<string | null>(null)
+const subAgentPanelReturnView = ref<string>('artifact')
+const subAgentPanelOpenedSplit = ref(false)
+const panelSubAgentTitle = computed(() => (panelSubAgentId.value && subAgentById.value[panelSubAgentId.value]?.title) || '')
+function openSubAgentRunPanel(id: string) {
+	if (!id) return
+	panelSubAgentId.value = id
+	if (isMobile.value) return
+	if (rightPanelView.value !== 'subAgent') subAgentPanelReturnView.value = rightPanelView.value
+	if (!isSplitScreen.value) {
+		subAgentPanelOpenedSplit.value = true
+		toggleSplitScreen()
+	}
+	rightPanelView.value = 'subAgent'
+}
+function closeSubAgentRunPanel() {
+	panelSubAgentId.value = null
+	const openedSplit = subAgentPanelOpenedSplit.value
+	subAgentPanelOpenedSplit.value = false
+	if (rightPanelView.value !== 'subAgent') return
+	const back = subAgentPanelReturnView.value as any
+	rightPanelView.value = (back === 'data' && !panelData.value) || (back === 'file' && !panelFile.value) || (back === 'list' && !panelList.value) || (back === 'broadcast' && !panelBroadcastId.value) ? 'artifact' : back
 	if (openedSplit && isSplitScreen.value) toggleSplitScreen()
 }
 function onBroadcastOpen(e: any) { const id = e?.detail?.id; if (id) openBroadcastPanelView(id) }
@@ -3757,205 +3739,6 @@ function hasCompletedContent(block: CompletionBlock): boolean {
 // carries the last 20 KB of each; this is the same order of size).
 const LIVE_OUTPUT_MAX_CHARS = 64 * 1024
 
-function getToolComponent(toolName: string) {
-	// Native per-list tools (submit_<list>) stream under their own name
-	// before the gateway rewrite to submit_list.
-	if (toolName?.startsWith('submit_')) return SubmitListTool
-	// Native MCP tools (mcp__<connection>__<tool>) and call_tool stream under
-	// their own name before the rewrite to execute_mcp.
-	if (toolName?.startsWith('mcp__')) return MCPTool
-	switch (toolName) {
-    // 'create_data_model' removed
-		case 'create_widget':
-			return CreateWidgetTool
-    case 'create_data':
-      return CreateDataTool
-			case 'describe_tables':
-				return DescribeTablesTool
-		case 'describe_entity':
-			return DescribeEntityTool
-		case 'create_and_execute_code':
-			return ExecuteCodeTool
-		case 'create_dashboard':
-			return CreateDashboardTool
-		case 'manage_artifact_resources':
-            return ManageArtifactResourcesTool
-        case 'create_artifact':
-			return CreateArtifactTool
-		case 'read_artifact':
-			return ReadArtifactTool
-		case 'read_artifact_activity':
-			return ReadArtifactActivityTool
-		case 'read_query':
-			return ReadQueryTool
-		case 'run_query':
-			return RunQueryTool
-		case 'add_parameter':
-			return AddParameterTool
-		case 'search_reports':
-			return SearchReportsTool
-		case 'read_report':
-			return ReadReportTool
-		case 'edit_artifact':
-			return EditArtifactTool
-		case 'create_doc':
-			return CreateDocTool
-		case 'edit_doc':
-			return EditDocTool
-		case 'create_note':
-			return CreateNoteTool
-		case 'submit_list':
-			return SubmitListTool
-		case 'edit_note':
-			return EditNoteTool
-		case 'create_memory':
-		case 'edit_memory':
-		case 'search_memory':
-			return MemoryTool
-		case 'route_model':
-			return RouteModelTool
-		case 'read_resources':
-			return ReadResourcesTool
-		case 'inspect_data':
-			return InspectDataTool
-		case 'search_mcps':
-		case 'search_tools':
-		case 'call_tool':
-		case 'execute_mcp':
-			return MCPTool
-		case 'write_csv':
-			return WriteCsvTool
-		case 'write_to_excel':
-			return WriteToExcelTool
-		case 'write_officejs_code':
-			return WriteOfficeJsCodeTool
-		case 'read_excel_range':
-			return ReadExcelRangeTool
-		case 'read_excel_as_csv':
-			return ReadExcelAsCsvTool
-		case 'search_files':
-		case 'search_email':
-		case 'search_chat_messages':
-		case 'search_notes':
-			return SearchFilesTool
-		case 'grep_files':
-		case 'grep_notes':
-			return GrepFilesTool
-		case 'list_files':
-		case 'list_emails':
-		case 'list_chat_messages':
-		case 'list_notes':
-			return ListFilesTool
-		case 'read_file':
-		case 'read_email':
-		case 'read_chat_thread':
-		case 'read_note':
-			return ReadFileTool
-		case 'generate_image':
-			return GenerateImageTool
-		case 'attach_file':
-			return AttachFileTool
-		case 'run_in_sandbox':
-			return RunInSandboxTool
-		case 'create_sandbox':
-		case 'sandbox_status':
-		case 'delete_sandbox':
-			return SandboxTool
-		case 'suggest_instructions':
-			return InstructionSuggestions
-		case 'create_instruction':
-			return CreateInstructionTool
-		case 'edit_instruction':
-			return EditInstructionTool
-		case 'send_email':
-			return SendEmailTool
-		case 'notify':
-			return NotifyTool
-		case 'create_scheduled_task':
-			return CreateScheduledTaskTool
-		case 'wait':
-			return WaitTool
-		case 'delegate':
-			return DelegateTool
-		case 'message_sub_agent':
-			return MessageSubAgentTool
-		case 'read_sub_agent':
-			return ReadSubAgentTool
-		case 'stop_sub_agent':
-			return StopSubAgentTool
-		case 'cancel_scheduled_task':
-			return CancelScheduledTaskTool
-		case 'edit_scheduled_task':
-			return EditScheduledTaskTool
-		case 'search_instructions':
-			return SearchInstructionsTool
-		case 'read_instruction':
-			return ReadInstructionTool
-		case 'create_prompt':
-			return CreatePromptTool
-		case 'edit_prompt':
-			return EditPromptTool
-		case 'search_prompts':
-			return SearchPromptsTool
-		case 'list_connections':
-			return ListConnectionsTool
-		case 'get_connection':
-			return GetConnectionTool
-		case 'create_agent':
-			return CreateAgentTool
-		case 'create_demo_dataset':
-			return CreateDemoDatasetTool
-		case 'create_broadcast':
-			return CreateBroadcastTool
-		case 'run_broadcast':
-			return RunBroadcastTool
-		case 'create_list':
-		case 'edit_list':
-			return ListSchemaTool
-		case 'delete_list_rows':
-			return DeleteListRowsTool
-		case 'search_agents':
-			return SearchAgentsTool
-		case 'request_agent_signin':
-			return RequestAgentSigninTool
-		case 'set_report_agents':
-			return SetReportAgentsTool
-		case 'search_evals':
-			return SearchEvalsTool
-		case 'create_eval':
-			return CreateEvalTool
-		case 'run_eval':
-			return RunEvalTool
-		case 'edit_eval':
-			return EditEvalTool
-		case 'get_eval_run':
-			return GetEvalRunTool
-		case 'get_eval_runs':
-			return GetEvalRunsTool
-		case 'stop_eval_run':
-			return StopEvalRunTool
-		case 'cancel_wait':
-			return CancelWaitTool
-		case 'execute_code':
-		case 'execute_sql':
-			return ExecuteCodeTool
-		case 'web_fetch':
-			return WebFetchTool
-		case 'web_search':
-			return WebSearchTool
-		case 'browser_navigate':
-		case 'browser_snapshot':
-		case 'browser_extract':
-		case 'browser_act':
-			return BrowserTool
-		case 'browser_vision':
-			return BrowserVisionTool
-		case 'clarify':
-			return ClarifyTool
-		default:
-			return GenericTool
-	}
-}
 
 function shouldUseToolComponent(toolExecution: ToolCall): boolean {
 	return getToolComponent(toolExecution.tool_name) !== null
@@ -4507,6 +4290,14 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 			detail: { report_id, artifact_id: artifactId, select: ownStream }
 		}))
 		void checkHasArtifacts()
+	}
+	// The agent changed an artifact's publish state, sharing or schedule: the
+	// pane's Publish / Share controls re-read it.
+	if (eventType === 'tool.finished' && payload.status === 'success' && payload.tool_name === 'artifact_settings' &&
+		(payload.result_json?.changed || []).length) {
+		window.dispatchEvent(new CustomEvent('artifact:settings-changed', {
+			detail: { report_id, artifact_id: payload.result_json?.artifact_id }
+		}))
 	}
 	// A document the viewer's own run just wrote opens in the side pane, the
 	// way a new dashboard does — otherwise it sits behind an "Open document"

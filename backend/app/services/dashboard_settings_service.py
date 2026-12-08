@@ -340,6 +340,8 @@ def get_settings(artifact) -> dict:
             "cron_schedule": artifact.cron_schedule,
             "refresh_on_view": bool(artifact.refresh_on_view),
             "prerun_visited_within_days": artifact.prerun_visited_within_days or 7,
+            "refresh_retries": artifact.refresh_retries if artifact.refresh_retries is not None else 3,
+            "refresh_retry_delay_minutes": artifact.refresh_retry_delay_minutes or 5,
             "notification_subscribers": artifact.notification_subscribers,
             "slug": artifact.slug,
             "notes": artifact.notes,
@@ -473,6 +475,16 @@ async def set_settings(db, artifact, changes: dict, *, current_user: User, organ
         artifact.refresh_on_view = bool(changes["refresh_on_view"])
     if changes.get("prerun_visited_within_days") is not None:
         artifact.prerun_visited_within_days = int(changes["prerun_visited_within_days"])
+    if changes.get("refresh_retries") is not None:
+        artifact.refresh_retries = int(changes["refresh_retries"])
+    if changes.get("refresh_retry_delay_minutes") is not None:
+        artifact.refresh_retry_delay_minutes = int(changes["refresh_retry_delay_minutes"])
+    # No retries, or no schedule: a retry still waiting is dropped with them.
+    drop_retry = (unschedule or artifact.refresh_retries == 0) and (
+        artifact.refresh_retry_at is not None or bool(artifact.refresh_retry_attempt))
+    if drop_retry:
+        from app.services.dashboard_refresh_retry import clear_on
+        clear_on(artifact)
     if changes.get("slug") is not None:
         from app.services.dashboard_slug import set_slug
 
@@ -503,6 +515,9 @@ async def set_settings(db, artifact, changes: dict, *, current_user: User, organ
         from app.services.dashboard_refresh import org_timezone, register_job
 
         register_job(str(artifact.id), artifact.cron_schedule, await org_timezone(db, artifact.organization_id))
+    if drop_retry:
+        from app.services.dashboard_refresh_retry import remove_job as remove_retry_job
+        remove_retry_job(str(artifact.id))
     await _audit(db, organization, current_user, artifact, "dashboard.settings_changed",
                  {k: v for k, v in changes.items() if v is not None})
     return get_settings(artifact)

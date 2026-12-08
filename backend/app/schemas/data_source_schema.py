@@ -122,6 +122,19 @@ class DataSourceMembershipCreate(BaseModel):
     config: Optional[Dict[str, Any]] = None
 
 
+class AgentOwnershipTransferIn(BaseModel):
+    """Who should own the agent next: an active member of the organization."""
+    user_id: str
+
+
+class AgentOwnershipTransferOut(BaseModel):
+    data_source_id: str
+    owner_user_id: str
+    previous_owner_user_id: Optional[str] = None
+    # False when the agent already belonged to ``owner_user_id``.
+    changed: bool
+
+
 class DataSourceUserStatus(BaseModel):
     has_user_credentials: bool
     auth_mode: Optional[str] = None

@@ -5898,6 +5898,16 @@ class GitRepoConfig(BaseModel):
         description="Optional comma-separated globs (e.g. src/**, docs/**/*.md). Empty = whole repository.",
         json_schema_extra={"ui:type": "string"},
     )
+    verify_ssl: bool = Field(
+        True,
+        title="Verify SSL",
+        description=(
+            "Verify the server's TLS certificate. Disable only for a self-hosted server whose "
+            "certificate comes from an internal CA the backend host does not trust; with it off, "
+            "the access token goes to a server whose identity is not checked."
+        ),
+        json_schema_extra={"ui:type": "boolean"},
+    )
     allow_secret_files: bool = Field(
         False,
         title="Allow secret-looking files",

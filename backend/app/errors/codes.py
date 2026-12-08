@@ -119,6 +119,7 @@ class ErrorCode(str, Enum):
     DASHBOARD_EXPORT_NEEDS_RUN = "dashboard.export_needs_run"
     DASHBOARD_EXPORT_UNAVAILABLE = "dashboard.export_unavailable"
     DASHBOARD_PUBLISH_IN_PROGRESS = "dashboard.publish_in_progress"
+    DASHBOARD_REFRESH_IN_PROGRESS = "dashboard.refresh_in_progress"
     DASHBOARD_VERSION_NOT_PUBLISHABLE = "dashboard.version_not_publishable"
     DASHBOARD_PUBLISH_PUBLIC_MONITORING = "dashboard.publish_public_monitoring"
     DASHBOARD_PUBLISH_CONNECTION = "dashboard.publish_connection"
@@ -189,6 +190,9 @@ class ErrorCode(str, Enum):
     SANDBOX_PACKAGE_INSTALL_FAILED = "sandbox.package_install_failed"
     DATA_SOURCE_NOT_FOUND = "data_source.not_found"
     DATA_SOURCE_IN_USE = "data_source.in_use"
+    # Handing an agent to a new owner (POST /data_sources/{id}/transfer)
+    DATA_SOURCE_TRANSFER_FORBIDDEN = "data_source.transfer_forbidden"
+    DATA_SOURCE_TRANSFER_INVALID_TARGET = "data_source.transfer_invalid_target"
     CONNECTION_NOT_FOUND = "connection.not_found"
     # A connection with live access rules tests only its saved settings
     CONNECTION_PROTECTED_TEST_SAVED_SETTINGS = "connection.protected_test_saved_settings"

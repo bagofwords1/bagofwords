@@ -273,7 +273,9 @@ class SqliteClient(ProtectedSql, DataSourceClient):
                     key_type = key_affinity(schema[rule.company_column])
                 except ValueError:
                     raise PolicyMappingError(f"The filter column on {rule.table} must hold integers or text.") from None
-                if rule.uses_grant_table and key_type != key_affinity(grants[policy.company_column]):
+                # Compared only when this statement joins the grant table: a reader
+                # exempt from row filters reads the table without it.
+                if rule.uses_grant_table and grants is not None and key_type != key_affinity(grants[policy.company_column]):
                     raise PolicyMappingError(f"The filter column on {rule.table} must match the type of {policy.grants_table}.{policy.company_column}.")
             except PolicyMappingError as exc:
                 fail(rule.table, str(exc))

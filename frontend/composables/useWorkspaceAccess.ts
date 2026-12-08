@@ -25,7 +25,7 @@ export function workspaceAccessOf(session: any, organizationId: string | null | 
 
 // The pages an app user may open. Everything else redirects to /apps.
 const APP_USER_PATHS = ['/apps', '/users/', '/d/', '/r/', '/c/', '/f/', '/print/', '/not_found', '/embed-signin',
-  '/artifact-preview/', '/i18n-smoke']
+  '/artifact-preview/', '/i18n-smoke', '/authorize']
 
 export function isAppUserPath(path: string): boolean {
   return APP_USER_PATHS.some(p => path === p || path.startsWith(p.endsWith('/') ? p : `${p}/`))

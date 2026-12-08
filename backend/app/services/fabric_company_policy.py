@@ -250,6 +250,44 @@ def coverage_counts(expansion: Expansion) -> dict:
     return counts
 
 
+async def check_row_exemptions(db, organization_id, policy) -> None:
+    """Every exception must name a member, group or role of this workspace.
+
+    Enforcement already fails closed on an id that matches nobody, so this is
+    for the administrator: a typo or a principal from another workspace should
+    be caught when publishing, not discovered when someone still sees filtered
+    rows. Raises PolicyMappingError (safe to show; it names no values).
+    """
+    from app.models.group import Group
+    from app.models.role import Role
+
+    wanted: dict[str, set[str]] = {}
+    for exemption in getattr(policy, "row_exemptions", ()):
+        wanted.setdefault(exemption.principal_type, set()).add(exemption.principal_id)
+    if not wanted:
+        return
+    org = str(organization_id)
+    found: dict[str, set[str]] = {}
+    if wanted.get("user"):
+        found["user"] = {str(v) for v in (await db.scalars(select(Membership.user_id).join(User, User.id == Membership.user_id).where(
+            Membership.organization_id == org, Membership.deleted_at.is_(None),
+            Membership.user_id.in_(sorted(wanted["user"]))))).all()}
+    if wanted.get("group"):
+        found["group"] = {str(v) for v in (await db.scalars(select(Group.id).where(
+            Group.organization_id == org, Group.deleted_at.is_(None), Group.id.in_(sorted(wanted["group"]))))).all()}
+    if wanted.get("role"):
+        found["role"] = {str(v) for v in (await db.scalars(select(Role.id).where(
+            (Role.organization_id == org) | Role.organization_id.is_(None), Role.deleted_at.is_(None),
+            Role.id.in_(sorted(wanted["role"]))))).all()}
+    labels = {"user": "member", "group": "group", "role": "role"}
+    for kind, ids in wanted.items():
+        missing = ids - found.get(kind, set())
+        if missing:
+            raise PolicyMappingError(
+                f"{len(missing)} {labels[kind]}{'s' if len(missing) > 1 else ''} in the row-filter exceptions "
+                "no longer exist in this workspace. Remove them and publish again.")
+
+
 async def policy_problems(db, connection, policy, actor) -> tuple[Expansion, list[dict]]:
     """Resolve `policy` against the catalog and check every resulting table on the
     live warehouse. Problems with the grant table, the reader identity or the
@@ -259,6 +297,7 @@ async def policy_problems(db, connection, policy, actor) -> tuple[Expansion, lis
     from app.services.connection_service import ConnectionService
 
     check_policy_names(policy, connection.type)
+    await check_row_exemptions(db, connection.organization_id, policy)
     await employee_for(db, connection.organization_id, actor, policy)
     expansion = await effective_policy(db, connection.id, connection.type, policy)
     client = await ConnectionService().construct_client(db, connection, actor)
@@ -329,7 +368,9 @@ async def activate_company_policy(db, organization, connection_id, expected, act
                             action="connection.company_policy.activated", resource_type="connection",
                             resource_id=str(connection.id),
                             details={"table_count": len(expansion.policy.tables), "rule_count": len(expected.tables),
-                                     "default_rule": expected.default_rule is not None}, commit=False)
+                                     "default_rule": expected.default_rule is not None,
+                                     "row_exemptions": [e.model_dump(mode="json") for e in expected.row_exemptions]},
+                            commit=False)
     await db.commit()
 
 

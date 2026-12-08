@@ -122,6 +122,10 @@
              overflow. Soft circular buttons so the cluster reads as controls and
              stays visible on light or colored dashboards (the old ghost ⋮ vanished). -->
         <div v-if="showTopBar && reportLoaded" class="absolute top-3 end-3 z-dropdown flex items-center gap-1.5">
+            <!-- The published data's freshness and Refresh now, for whoever may
+                 refresh it (refretry01). -->
+            <PublishedRefreshStatus v-if="source === 'dashboard' && hasCap('publish') && dashboardMeta?.id"
+                :dashboard-id="dashboardMeta.id" @refreshed="onPublishedRefreshed" />
             <UDropdown v-if="availableExports.length" :items="exportMenuItems" :popper="{ placement: 'bottom-end' }">
                 <UTooltip :text="t('exports.label')">
                     <UButton color="gray" variant="soft" icon="i-heroicons-arrow-down-tray"
@@ -370,6 +374,7 @@ import DocViewer from '~/components/dashboard/DocViewer.vue';
 import ViewerRunGate from '~/components/dashboard/ViewerRunGate.vue';
 import DashboardRunProgress from '~/components/dashboard/DashboardRunProgress.vue';
 import DashboardRunBar from '~/components/dashboard/DashboardRunBar.vue';
+import PublishedRefreshStatus from '~/components/dashboard/PublishedRefreshStatus.vue';
 import RunJobHistoryModal from '~/components/dashboard/RunJobHistoryModal.vue';
 import { vizRunStatuses } from '~/utils/vizRunStatus';
 import type { RunJob, RunTrigger } from '~/composables/useDashboardRunJobs';
@@ -2283,6 +2288,22 @@ async function autoRunForViewer() {
     if (!needsRun) return;
     autoRunTried.value = true;
     await handleRun();
+}
+
+// The owner refreshed the published rows (PublishedRefreshStatus): they
+// changed together, so the page loads them anew -- and, as after a refresh
+// on open, a reader whose own results it dropped runs again.
+async function onPublishedRefreshed(at: string | null) {
+    try {
+        await loadVisualizationData(artifact.value?.id);
+        deliverArtifactData();
+        if (at) report.value.last_run_at = at;
+        syncLastRefreshed();
+        autoRunTried.value = false;
+        await autoRunForViewer();
+    } catch (e) {
+        console.error('Reload after refresh failed:', e);
+    }
 }
 
 async function refreshOnView() {

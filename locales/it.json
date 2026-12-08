@@ -847,6 +847,10 @@
         "body": "{actor} ti ha aggiunto a {agent}. Ora puoi chattare con questo agente ed esplorare i suoi dati.",
         "body_no_actor": "Sei stato aggiunto a {agent}. Ora puoi chattare con questo agente ed esplorare i suoi dati."
       },
+      "agent_ownership": {
+        "title": "{actor} ti ha reso proprietario di {agent}",
+        "body": "Ora puoi gestire {agent}, i suoi membri e le sue impostazioni."
+      },
       "scheduled_run": {
         "title": "\"{report}\" è stato eseguito",
         "body": "Il tuo report pianificato è stato eseguito — {iterations} passaggi, {queries} query, {artifacts} artefatti.",
@@ -2570,6 +2574,35 @@
       "sentPrefix": "Inviata: {subject}",
       "subject": "Oggetto",
       "to": "A"
+    },
+    "artifactSettings": {
+      "publishing": "Pubblicazione dell'artefatto...",
+      "updating": "Aggiornamento delle impostazioni dell'artefatto...",
+      "updated": "{title} aggiornato",
+      "read": "{title} controllato",
+      "failed": "Impossibile aggiornare le impostazioni dell'artefatto",
+      "artifact": "Artefatto",
+      "copyLink": "Copia link",
+      "notPublished": "Nessun link: non pubblicato",
+      "status": "Stato",
+      "version": "v{n}",
+      "access": "Chi può aprirlo",
+      "schedule": "Aggiornamento",
+      "emailsYou": "ti invia il link via email",
+      "noSchedule": "Non pianificato",
+      "statusPublishing": "Pubblicazione…",
+      "statusFailed": "Pubblicazione non riuscita",
+      "statusOutdated": "Pubblicato · modifiche non pubblicate",
+      "statusPublished": "Pubblicato",
+      "statusDraft": "Bozza",
+      "visibilityPublic": "Chiunque abbia il link",
+      "visibilityInternal": "Tutta l'organizzazione",
+      "visibilityShared": "Persone specifiche",
+      "visibilityNone": "Solo tu e gli editor",
+      "people": "Persone",
+      "notified": "Avvisati",
+      "emailedPeople": "Link inviato a {n} persona | Link inviato a {n} persone",
+      "emailFailed": "Email non inviata"
     },
     "webFetch": {
       "errorOccurred": "Si è verificato un errore",
@@ -5772,6 +5805,7 @@
     "dashboard.export_needs_run": "Esegui prima la dashboard per esportare i tuoi dati.",
     "dashboard.export_unavailable": "Questa esportazione non è disponibile per questa dashboard.",
     "dashboard.publish_in_progress": "Questa dashboard è già in fase di pubblicazione.",
+    "dashboard.refresh_in_progress": "Questa dashboard è già in aggiornamento.",
     "dashboard.version_not_publishable": "Si può pubblicare solo una versione completata correttamente.",
     "dashboard.publish_public_monitoring": "Questa dashboard è pubblica e usa dati di monitoraggio. Modifica la condivisione prima di pubblicarla.",
     "dashboard.publish_connection": "Una connessione usata da questa dashboard non funziona: {names}. Ricollegala e pubblica di nuovo.",
@@ -5849,6 +5883,8 @@
       "litellm_sync_failed": "La sincronizzazione automatica non è riuscita in modo imprevisto."
     },
     "data_source.in_use": "L'agente \"{agent}\" è ancora in uso ({reference}), quindi non può essere eliminato. Non è stato eliminato nulla.",
+    "data_source.transfer_forbidden": "Solo il proprietario dell'agente o un amministratore dell'organizzazione può trasferirlo.",
+    "data_source.transfer_invalid_target": "Il nuovo proprietario deve essere un membro attivo di questa organizzazione.",
     "memory.disabled": "La memoria utente è disattivata in questa organizzazione.",
     "memory.not_found": "Questa voce di memoria non esiste.",
     "memory.text_required": "Scrivi cosa ricordare.",
@@ -8353,7 +8389,14 @@
       "showMore": "Mostra altro",
       "showError": "Mostra perché non è riuscito",
       "versionPublished": "Pubblicata",
-      "versionDraft": "Bozza"
+      "versionDraft": "Bozza",
+      "triggerRetry": "Nuovo tentativo automatico {n}",
+      "refreshNow": "Aggiorna ora la versione pubblicata",
+      "retryRefresh": "Riprova l'aggiornamento",
+      "started": "Aggiornamento avviato. I lettori vedranno i nuovi dati quando tutte le query saranno riuscite.",
+      "refreshFailed": "Impossibile avviare l'aggiornamento.",
+      "retryWaiting": "Nuovo tentativo automatico {n} di {max} alle {at}",
+      "skipNotPublished": "Non pubblicata"
     },
     "page": {
       "editInMyConversation": "Modifica nella mia conversazione",
@@ -8515,6 +8558,19 @@
       "runsAsCreator": "Questa dashboard viene eseguita con l'accesso ai dati di {creator}. L'approvazione consente a questa persona di vedere ciò che vede {creator}.",
       "approveTitle": "Approva richiesta di accesso",
       "confirmApprove": "Approva"
+    },
+    "freshness": {
+      "asOf": "Dati al {time}",
+      "never": "Non ancora aggiornata",
+      "failed": "Aggiornamento non riuscito",
+      "refreshing": "Aggiornamento…",
+      "title": "Dati pubblicati",
+      "lastSuccess": "Ultimo aggiornamento riuscito: {time}",
+      "kept": "I lettori continuano a vedere questi dati finché tutte le query di un aggiornamento non riescono.",
+      "refreshNow": "Aggiorna ora",
+      "retryNow": "Riprova ora",
+      "allRefreshes": "Vedi tutti gli aggiornamenti",
+      "done": "Dashboard aggiornata"
     }
   },
   "dashboardSettings": {
@@ -8594,6 +8650,14 @@
       "viaProject": "Tramite il progetto {name}",
       "projectMembers": "Membri del progetto {name}",
       "projectMembersUnnamed": "Membri del suo progetto"
+    },
+    "retry": {
+      "label": "Se un aggiornamento pianificato non riesce",
+      "none": "non riprovare",
+      "times": "riprova una volta | riprova fino a {n} volte",
+      "after": "la prima dopo",
+      "minutes": "1 minuto | {n} minuti",
+      "hint": "L'attesa raddoppia prima di ogni tentativo. Gli errori che l'attesa non risolve, come una query non valida o un accesso scaduto, non vengono ripetuti: ricevi subito un avviso."
     }
   },
   "dashboardStart": {
@@ -8758,6 +8822,9 @@
     "manage": "Può gestire",
     "custom": "Accesso personalizzato",
     "ownerHint": "Il proprietario può sempre gestire questo agente.",
+    "ownerBadge": "Proprietario di questo agente",
+    "ownerLabel": "Proprietario",
+    "youLabel": "Tu",
     "editFor": "Modifica accesso di {name}",
     "removeHint": "Rimuove iscrizione e permessi espliciti. L’accesso pubblico, di gruppo o dell’organizzazione può restare attivo.",
     "remove": "Rimuovi",
@@ -8797,7 +8864,28 @@
       "disabled": "La protezione PII è disattivata per questa organizzazione.",
       "saved": "Criterio PII salvato",
       "saveError": "Impossibile salvare il criterio PII"
-    }
+    },
+    "transfer": {
+      "section": "Trasferisci proprietà",
+      "owner": "Proprietario: {name}",
+      "formerMember": "un ex membro",
+      "ownerLeft": "Il proprietario non è più membro di questa organizzazione. Trasferisci l'agente perché qualcuno se ne occupi.",
+      "hint": "Rendi un'altra persona della tua organizzazione proprietaria di questo agente.",
+      "open": "Trasferisci proprietà",
+      "dialogTitle": "Trasferisci {name}",
+      "newOwner": "Nuovo proprietario",
+      "pickPerson": "Scegli una persona",
+      "effectNewOwner": "Il nuovo proprietario ottiene l'accesso «Può gestire» e viene indicato come proprietario.",
+      "effectKeepYou": "Mantieni l'accesso «Può gestire». Il nuovo proprietario può modificarlo o rimuoverlo.",
+      "effectKeepOther": "{name} mantiene l'accesso «Può gestire». Il nuovo proprietario può modificarlo o rimuoverlo.",
+      "effectUnchanged": "L'accesso tramite cartelle e connessioni non cambia.",
+      "confirm": "Trasferisci proprietà",
+      "transferring": "Trasferimento…",
+      "done": "{name} è ora proprietario di questo agente",
+      "failed": "Impossibile trasferire l'agente",
+      "noTargets": "Non c'è nessun altro nell'organizzazione a cui trasferirlo."
+    },
+    "dangerZone": "Zona pericolosa"
   },
   "productUpdates": {
     "checkbox": "Inviami gli aggiornamenti del prodotto",

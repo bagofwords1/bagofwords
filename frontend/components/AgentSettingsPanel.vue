@@ -111,8 +111,8 @@
                                 <div class="min-w-0">
                                     <div class="flex flex-wrap items-center gap-1.5">
                                         <span class="text-xs font-medium text-gray-900 dark:text-white">{{ principalDisplayName(m) }}</span>
-                                        <UBadge v-if="isSelf(m)" size="xs" color="blue" variant="subtle">You</UBadge>
-                                        <UBadge v-if="isOwnerPrincipal(m)" size="xs" color="amber" variant="subtle" title="Created this agent">Owner</UBadge>
+                                        <UBadge v-if="isSelf(m)" size="xs" color="blue" variant="subtle">{{ t('agentAccess.youLabel') }}</UBadge>
+                                        <UBadge v-if="isOwnerPrincipal(m)" size="xs" color="amber" variant="subtle" :title="t('agentAccess.ownerBadge')">{{ t('agentAccess.ownerLabel') }}</UBadge>
                                         <template v-if="m.principal_type === 'group'">
                                             <span class="text-2xs text-ink-muted">({{ groupMemberCount(m) }} {{ groupMemberCount(m) === 1 ? 'member' : 'members' }})</span>
                                             <button
@@ -184,7 +184,7 @@
                                     <div class="min-w-0">
                                         <div class="flex flex-wrap items-center gap-1.5">
                                             <span class="text-xs font-medium text-ink">{{ p.principal_name }}</span>
-                                            <UBadge v-if="isSelf(p)" size="xs" color="blue" variant="subtle">You</UBadge>
+                                            <UBadge v-if="isSelf(p)" size="xs" color="blue" variant="subtle">{{ t('agentAccess.youLabel') }}</UBadge>
                                             <template v-if="p.principal_type === 'group'">
                                                 <span class="text-2xs text-ink-muted">({{ groupMemberCount(p) }} {{ groupMemberCount(p) === 1 ? 'member' : 'members' }})</span>
                                                 <button
@@ -266,7 +266,27 @@
 
             <!-- Danger zone (last section, no border) -->
             <div v-if="canManageDs">
-                <div class="text-2xs font-semibold uppercase tracking-wider text-ink-muted mb-2">Danger zone</div>
+                <div class="text-2xs font-semibold uppercase tracking-wider text-ink-muted mb-2">{{ t('agentAccess.dangerZone') }}</div>
+                <!--
+                  Handing the agent to someone else. Only the owner and full
+                  admins may (the server enforces it too); another manager sees
+                  the owner in the members list but not this control.
+                -->
+                <div v-if="canTransfer" class="mb-5" data-testid="agent-transfer">
+                    <div class="text-xs font-medium text-ink">{{ t('agentAccess.transfer.section') }}</div>
+                    <p v-if="ownerUserId" class="text-2xs text-ink-muted mt-0.5" data-testid="agent-transfer-owner">
+                        {{ t('agentAccess.transfer.owner', { name: ownerDisplayName }) }}
+                    </p>
+                    <p v-if="ownerLeft" class="mt-1 text-2xs text-amber-700 dark:text-amber-300" data-testid="agent-transfer-owner-left">
+                        {{ t('agentAccess.transfer.ownerLeft') }}
+                    </p>
+                    <p class="text-2xs text-ink-muted mt-1 mb-2">{{ t('agentAccess.transfer.hint') }}</p>
+                    <UButton
+                        size="xs" color="white" icon="i-heroicons-arrows-right-left"
+                        data-testid="agent-transfer-open"
+                        @click="openTransfer"
+                    >{{ t('agentAccess.transfer.open') }}</UButton>
+                </div>
                 <p class="text-2xs text-ink-muted mb-2">Removing this agent will disconnect it from the data source. You can reconnect later.</p>
                 <button
                     @click="showDelete = true"
@@ -381,6 +401,57 @@
                     <button @click="saveAccess" :disabled="addDisabled || adding" class="h-8 px-3 rounded-lg bg-gray-900 text-white text-xs font-medium hover:bg-black disabled:opacity-50">
                         {{ adding ? t('agentAccess.saving') : editingMember ? t('agentAccess.save') : addButtonLabel }}
                     </button>
+                </div>
+            </div>
+        </UModal>
+
+        <!-- Transfer ownership -->
+        <UModal v-model="showTransfer" :ui="{ width: 'sm:max-w-md' }">
+            <div class="p-5" data-testid="agent-transfer-dialog">
+                <div class="text-sm font-medium text-ink">
+                    {{ t('agentAccess.transfer.dialogTitle', { name: integration?.name || t('agentAccess.thisAgent') }) }}
+                </div>
+                <label class="block text-2xs text-ink-muted mt-4 mb-1">{{ t('agentAccess.transfer.newOwner') }}</label>
+                <USelectMenu
+                    v-model="transferTo"
+                    :options="transferTargets"
+                    searchable
+                    value-attribute="id"
+                    option-attribute="label"
+                    :search-attributes="['label', 'sub']"
+                    :searchable-placeholder="t('agentAccess.transfer.pickPerson')"
+                    :disabled="!transferTargets.length"
+                    class="w-full"
+                    data-testid="agent-transfer-person"
+                >
+                    <template #label>
+                        <span class="truncate text-xs" :class="transferTo ? 'text-ink' : 'text-ink-subtle'">
+                            {{ transferTargets.find(o => o.id === transferTo)?.label || t('agentAccess.transfer.pickPerson') }}
+                        </span>
+                    </template>
+                    <template #option="{ option }">
+                        <UIcon name="i-heroicons-user" class="w-3.5 h-3.5 text-ink-muted shrink-0" />
+                        <span class="truncate">{{ option.label }}</span>
+                        <span v-if="option.sub" class="text-ink-muted truncate">{{ option.sub }}</span>
+                    </template>
+                </USelectMenu>
+                <p v-if="!transferTargets.length" class="mt-2 text-2xs text-ink-muted">{{ t('agentAccess.transfer.noTargets') }}</p>
+                <ul class="mt-4 space-y-1.5 ps-4 list-disc text-xs text-ink-2" data-testid="agent-transfer-effects">
+                    <li>{{ t('agentAccess.transfer.effectNewOwner') }}</li>
+                    <li v-if="ownerUserId && !ownerLeft">
+                        {{ isCurrentOwner ? t('agentAccess.transfer.effectKeepYou') : t('agentAccess.transfer.effectKeepOther', { name: ownerDisplayName }) }}
+                    </li>
+                    <li>{{ t('agentAccess.transfer.effectUnchanged') }}</li>
+                </ul>
+                <div class="flex justify-end gap-2 mt-5">
+                    <UButton color="white" :disabled="transferring" @click="showTransfer = false">{{ t('agentAccess.cancel') }}</UButton>
+                    <UButton
+                        color="black"
+                        :loading="transferring"
+                        :disabled="!transferTo"
+                        data-testid="agent-transfer-confirm"
+                        @click="confirmTransfer"
+                    >{{ transferring ? t('agentAccess.transfer.transferring') : t('agentAccess.transfer.confirm') }}</UButton>
                 </div>
             </div>
         </UModal>
@@ -528,10 +599,11 @@ const isMember = computed(() => members.value.some(m => isSelf(m)))
 //
 // Deliberately no owner branch: creating an agent writes owner_user_id and a
 // `manage` membership for the creator in the same breath (data_source_service
-// create_data_source), and owner_user_id is never reassigned afterwards — so an
-// owner is always a member and never reaches this notice. A branch for it could
-// only ever fire on an owner whose grant was removed out from under them, which
-// is a bug to fix at the Remove button, not a state to write copy for.
+// create_data_source), and a transfer (agent_ownership_service) does the same
+// for the new owner — so an owner is always a member and never reaches this
+// notice. A branch for it could only ever fire on an owner whose grant was
+// removed out from under them, which is a bug to fix at the Remove button, not
+// a state to write copy for.
 const authorityLabel = computed<string | null>(() => {
     if (isFullAdmin.value) return 'Viewing as org admin.'
     if (canManageDs.value) return 'Viewing as agent manager.'
@@ -656,6 +728,7 @@ const inheritedHidden = ref(false)
 
 // User/group/role lookup data
 const allUsers = ref<{ id: string; display_name: string; email?: string }[]>([])
+const usersLoaded = ref(false)
 const allGroups = ref<{ id: string; name: string; member_count: number }[]>([])
 const allRoles = ref<{ id: string; name: string }[]>([])
 const expandedGroups = ref<Set<string>>(new Set())
@@ -663,8 +736,8 @@ const groupMembers = ref<Record<string, { user_id: string; user_name: string; us
 
 // ── Load the agent detail itself ─────────────────────────────────────────
 
-async function fetchIntegration() {
-    loading.value = true
+async function fetchIntegration({ quiet = false }: { quiet?: boolean } = {}) {
+    if (!quiet) loading.value = true
     try {
         const { data, error } = await useMyFetch(`/data_sources/${props.agentId}`, { method: 'GET' })
         if (!error?.value) {
@@ -740,6 +813,7 @@ async function loadUsers() {
         display_name: u.display_name || u.name || u.email || 'User',
         email: u.email,
     }))
+    usersLoaded.value = true
 }
 
 async function loadGroups() {
@@ -875,6 +949,7 @@ const editingMember = ref<MemberGrant | null>(null)
 watch(() => props.agentId, () => {
     showAddModal.value = false
     editingMember.value = null
+    showTransfer.value = false
 })
 // Composite "<type>:<id>" keys so users and groups share one selector.
 const selectedPrincipals = ref<string[]>([])
@@ -1040,6 +1115,68 @@ async function addSelected() {
     } finally {
         adding.value = false
     }
+}
+
+// ── Transfer ownership ──────────────────────────────────────────────────
+// Open to the owner and to full admins, matching the server
+// (agent_ownership_service). The new owner gets a `manage` grant; the previous
+// owner keeps theirs; folder and connection access are untouched.
+
+const isCurrentOwner = computed(() => !!ownerUserId.value && ownerUserId.value === currentUserId.value)
+const canTransfer = computed(() => isCurrentOwner.value || isFullAdmin.value)
+const ownerMember = computed(() => allUsers.value.find(u => u.id === ownerUserId.value) || null)
+// The owner is no longer in the member directory: they left the organization.
+const ownerLeft = computed(() => !!ownerUserId.value && usersLoaded.value && !ownerMember.value)
+const ownerDisplayName = computed(() => {
+    if (ownerMember.value) return ownerMember.value.display_name
+    return t('agentAccess.transfer.formerMember')
+})
+
+const showTransfer = ref(false)
+const transferTo = ref<string>('')
+const transferring = ref(false)
+
+const transferTargets = computed(() =>
+    allUsers.value
+        .filter(u => u.id !== ownerUserId.value)
+        .map(u => ({ id: u.id, label: u.display_name, sub: u.email && u.email !== u.display_name ? u.email : '' }))
+)
+
+async function openTransfer() {
+    transferTo.value = ''
+    await loadUsers()
+    showTransfer.value = true
+}
+
+async function confirmTransfer() {
+    if (!transferTo.value || transferring.value) return
+    transferring.value = true
+    const target = transferTargets.value.find(o => o.id === transferTo.value)
+    const { error } = await useMyFetch(`/data_sources/${props.agentId}/transfer`, {
+        method: 'POST',
+        body: { user_id: transferTo.value },
+    })
+    transferring.value = false
+    if (error?.value) {
+        toast?.add?.({
+            title: t('agentAccess.transfer.failed'),
+            description: getErrorMessage(error.value, String(error.value)),
+            color: 'red',
+        })
+        // A refusal usually means this page is out of date: someone else
+        // changed the owner, or the person picked has left. Show what is true
+        // now, and close the dialog if this user may no longer transfer.
+        await Promise.all([fetchIntegration({ quiet: true }), loadMembers(), loadUsers()])
+        if (!canTransfer.value) showTransfer.value = false
+        else if (!transferTargets.value.some(o => o.id === transferTo.value)) transferTo.value = ''
+        return
+    }
+    showTransfer.value = false
+    toast?.add?.({ title: t('agentAccess.transfer.done', { name: target?.label || '' }) })
+    await Promise.all([fetchIntegration({ quiet: true }), loadMembers(), loadInherited()])
+    // Whose `manage` comes from ownership changed; re-resolve this user's rights.
+    await getSession({ force: true })
+    emit('updated')
 }
 
 // ── Data source CRUD ────────────────────────────────────────────────────

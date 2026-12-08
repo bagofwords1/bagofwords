@@ -32,8 +32,8 @@
       <p v-if="scopeLabel" class="text-chat-3 text-ink-muted" dir="auto" data-testid="delegate-scope"><Icon :name="scopeIsFolders ? 'heroicons-folder' : 'heroicons-circle-stack'" class="w-3 h-3 inline-block align-[-2px] me-1" /><bdi>{{ scopeLabel }}</bdi></p>
 
       <!-- Live: latest tool calls -->
-      <ul v-if="isLive && calls.length" class="space-y-0.5" data-testid="delegate-steps">
-        <li v-for="(c, i) in calls.slice(-6)" :key="i" class="flex items-center gap-1 text-chat-2">
+      <ul v-if="calls.length && (isLive || showAllCalls)" class="space-y-0.5" data-testid="delegate-steps">
+        <li v-for="(c, i) in (isLive && !showAllCalls ? calls.slice(-6) : calls)" :key="i" class="flex items-center gap-1 text-chat-2">
           <Spinner v-if="c.status === 'in_progress' || c.status === 'running'" class="w-2.5 h-2.5 text-blue-400 flex-shrink-0" />
           <Icon v-else :name="c.status === 'success' ? 'heroicons-check' : 'heroicons-x-mark'" class="w-3 h-3 flex-shrink-0" :class="c.status === 'success' ? 'text-green-500' : 'text-ink-muted'" />
           <span class="truncate" dir="auto" :title="c.summary || c.title">{{ c.title }}</span>
@@ -41,30 +41,26 @@
         </li>
       </ul>
       <p v-else-if="isLive" class="text-chat-2 text-ink-muted">{{ t('tools.delegate.noCallsYet') }}</p>
+      <button
+        v-if="calls.length && (!isLive || calls.length > 6)"
+        type="button"
+        class="text-chat-3 text-ink-muted hover:text-ink-2"
+        data-testid="delegate-toggle-calls"
+        @click.stop="showAllCalls = !showAllCalls"
+      >{{ showAllCalls ? t('tools.delegate.hideCalls') : t('tools.delegate.showCalls', { count: calls.length }) }}</button>
 
       <!-- Finished: the record -->
-      <template v-if="record">
-        <p v-if="record.summary" dir="auto" class="text-gray-700 dark:text-gray-300">{{ record.summary }}</p>
-        <div v-if="record.findings?.length">
-          <div class="text-chat-3 uppercase tracking-wide text-ink-muted mb-0.5">{{ t('tools.delegate.findings') }}</div>
-          <ul class="list-disc ms-4 space-y-0.5">
-            <li v-for="(f, i) in record.findings" :key="i"><bdi>{{ f.claim }}</bdi><span v-if="f.magnitude" class="text-ink-muted"> ({{ f.magnitude }})</span></li>
-          </ul>
-        </div>
-        <div v-if="record.ruled_out?.length">
-          <div class="text-chat-3 uppercase tracking-wide text-ink-muted mb-0.5">{{ t('tools.delegate.ruledOut') }}</div>
-          <ul class="list-disc ms-4 space-y-0.5"><li v-for="(r, i) in record.ruled_out" :key="i"><bdi>{{ r }}</bdi></li></ul>
-        </div>
-        <div v-if="record.caveats?.length">
-          <div class="text-chat-3 uppercase tracking-wide text-ink-muted mb-0.5">{{ t('tools.delegate.caveats') }}</div>
-          <ul class="list-disc ms-4 space-y-0.5"><li v-for="(c, i) in record.caveats" :key="i"><bdi>{{ c }}</bdi></li></ul>
-        </div>
-        <p v-if="record.unknown" class="text-amber-700 dark:text-amber-400"><span class="font-medium">{{ t('tools.delegate.unknown') }}:</span> <bdi>{{ record.unknown }}</bdi></p>
-        <div v-if="record.evidence?.length" class="flex flex-wrap gap-1">
-          <span v-for="(e, i) in record.evidence" :key="i" class="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-chat-3 text-ink-muted" :title="e.id">{{ e.kind }}<span v-if="e.label">: {{ e.label }}</span></span>
-        </div>
-        <p v-if="record.synthesized" class="text-chat-2 text-ink-muted italic">{{ t('tools.delegate.synthesized') }}</p>
-      </template>
+      <SubAgentRecord v-if="record" :record="record" />
+
+      <!-- The child's whole run (reasoning, every tool call and result) opens
+           in the report's side panel; the card stays a summary. -->
+      <button
+        v-if="subAgentId && subAgents?.open"
+        type="button"
+        class="inline-flex items-center gap-1 text-chat-2 text-blue-600 hover:text-blue-800 dark:text-blue-400"
+        data-testid="delegate-open-run"
+        @click.stop="subAgents.open(subAgentId)"
+      ><Icon name="heroicons-queue-list" class="w-3.5 h-3.5" /><span>{{ t('tools.delegate.viewRun') }}</span></button>
 
       <div v-if="detail?.messages?.length" class="space-y-2" data-testid="sub-agent-message-history">
         <div class="text-chat-3 uppercase tracking-wide text-ink-muted">{{ t('tools.messageSubAgent.messages') }}</div>
@@ -96,6 +92,7 @@ import ToolCallHeader from '~/components/tools/ToolCallHeader.vue'
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useResponseI18n } from '~/composables/useResponseI18n'
 import Spinner from '~/components/Spinner.vue'
+import SubAgentRecord from '~/components/report/SubAgentRecord.vue'
 
 const { t } = useResponseI18n()
 
@@ -130,6 +127,7 @@ function toggleExpanded() {
   toolHeaderExpanded.value = !toolHeaderExpanded.value
 }
 const stopping = ref(false)
+const showAllCalls = ref(false)
 const detail = ref<any>(null)
 const now = ref(Date.now())
 let tick: ReturnType<typeof setInterval> | null = null

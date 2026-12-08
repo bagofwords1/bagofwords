@@ -2179,6 +2179,15 @@ function onHistoryChanged() {
   publishKey.value += 1;
   loadDashboardMeta(true);
 }
+// The agent published, shared or scheduled a dashboard (artifact_settings):
+// the one on screen re-reads its publish state and sharing.
+function handleArtifactSettingsChanged(event: Event) {
+  const detail = (event as CustomEvent).detail || {};
+  if (detail.report_id && detail.report_id !== props.reportId) return;
+  const onScreen = selectedArtifact.value?.artifact_id;
+  if (detail.artifact_id && onScreen && detail.artifact_id !== onScreen) return;
+  onHistoryChanged();
+}
 
 // The owner deleted the dashboard from its settings: the conversation stays,
 // the pane goes on with whatever artifact is left (or none).
@@ -2869,6 +2878,7 @@ onMounted(async () => {
   window.addEventListener('message', handleIframeMessage);
   window.addEventListener('artifact:select', handleArtifactSelect);
   window.addEventListener('artifact:created', handleArtifactCreated);
+  window.addEventListener('artifact:settings-changed', handleArtifactSettingsChanged);
 
   // Honour an explicit open request before anything auto-selects. Seeding here
   // (not via the event) makes the choice independent of mount timing:
@@ -3059,6 +3069,7 @@ onUnmounted(() => {
   window.removeEventListener('message', handleIframeMessage);
   window.removeEventListener('artifact:select', handleArtifactSelect);
   window.removeEventListener('artifact:created', handleArtifactCreated);
+  window.removeEventListener('artifact:settings-changed', handleArtifactSettingsChanged);
   if (isPolishMode.value) exitPolishMode();
 });
 

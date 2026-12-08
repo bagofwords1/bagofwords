@@ -140,6 +140,9 @@ name is the Pydantic body there, so those rows have no IP/UA.)
 `.connection_linked` / `.connection_unlinked`, `.tool_overlay_updated` /
 `.tool_overlay_reset`, `.demo_installed`; plus `credentials.updated`
 (`user_data_source_credentials.py` PATCH — POST/DELETE were already audited).
+`data_source.ownership_transferred` (details `from_user_id`, `to_user_id`,
+`name`) is written by `agent_ownership_service.py` in the transfer's own
+transaction, so a refused transfer (seat cap) leaves no row.
 
 ### Agent / Eval YAML — `app/routes/agent_yaml.py`, `eval_yaml.py`
 `agent.applied`, `eval.applied` (logged only on a non-error, non-dry-run result).

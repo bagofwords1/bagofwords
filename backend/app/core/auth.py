@@ -493,6 +493,31 @@ class UserManager(BaseUserManager[User, str]):
                 return True
         return False
 
+    async def _create_domain_invites_if_orphaned(self, user: User, session: AsyncSession) -> set:
+        """Admit an existing account with no organization left the way a
+        first provider sign-in admits a newcomer: through the domain sign-up
+        policy.
+
+        Removing someone from the members list deletes their membership (and,
+        on a single-organization install, deactivates the account). Without
+        this, the person a domain policy would let in on a first sign-in was
+        locked out for good after a removal, because domain invites were only
+        made for brand-new accounts. The invite is claimed by
+        ``_attach_open_memberships``, which also reactivates the account.
+
+        An account that still belongs somewhere is left alone: a domain policy
+        does not pull existing members of one organization into another.
+        """
+        live = (await session.execute(
+            select(Membership.id).where(
+                Membership.user_id == user.id,
+                Membership.deleted_at.is_(None),
+            ).limit(1)
+        )).first()
+        if live is not None:
+            return set()
+        return await self._create_domain_invites(user.email, session)
+
     async def _create_domain_invites(self, email: str, session: AsyncSession) -> set:
         """For every org whose signup_policy admits this email's domain,
         create an open Membership invite if one doesn't already exist.
@@ -617,6 +642,9 @@ class UserManager(BaseUserManager[User, str]):
                     session.add(acc)
                     await session.commit()
                 if claim_invites:
+                    # Someone with no organization left (removed from the
+                    # members list) is admitted as a first sign-in would be.
+                    await self._create_domain_invites_if_orphaned(user, session)
                     # Invites issued after the account was created (or left
                     # pending by a registration through another org's link).
                     await self._attach_open_memberships(user, session)
@@ -656,6 +684,7 @@ class UserManager(BaseUserManager[User, str]):
                         user_id=user.id
                     )
                     session.add(oauth_account)
+                    await self._create_domain_invites_if_orphaned(user, session)
                     await self._attach_open_memberships(user, session)
                     await session.commit()
                 return user

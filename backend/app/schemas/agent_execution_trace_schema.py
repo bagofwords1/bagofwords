@@ -110,6 +110,15 @@ class ConversationTurnSchema(BaseModel):
     trigger_source: Optional[str] = None
     # For trigger_source='checkin': the agent_checkins row this run belongs to.
     checkin_id: Optional[str] = None
+    # Sub-agent child runs (trigger_source='sub_agent'): the parent run and
+    # the delegate tool call that launched it, plus the sub-agent's brief
+    # (title, profile, wave, outcome, status, exit reason). The modal nests
+    # these under the parent turn instead of listing them as turns.
+    parent_agent_execution_id: Optional[str] = None
+    parent_tool_execution_id: Optional[str] = None
+    sub_agent: Optional[Dict[str, Any]] = None
+    # Fan-in turns (trigger_source='sub_agent_wave'): the wave they collect.
+    sub_agent_wave_id: Optional[str] = None
 
     # Assistant side
     completion_id: Optional[str] = None  # system completion
@@ -188,8 +197,10 @@ class ConversationTraceResponse(BaseModel):
     user_name: Optional[str] = None
     user_email: Optional[str] = None
     external_platform: Optional[str] = None  # 'slack', 'teams', 'email'; null = web UI
+    # Top-level turns only: sub-agent child runs are counted separately.
     total_turns: int = 0
     failed_turns: int = 0
+    sub_agent_runs: int = 0
     negative_feedback_turns: int = 0
     # LLM usage roll-up aggregated from llm_usage_records for this report.
     # Counts only the turns' own work — the planner loop plus the tool calls it
