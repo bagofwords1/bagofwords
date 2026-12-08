@@ -43,6 +43,7 @@ MAX_CONCURRENT_SESSIONS = 3   # process-wide memory ceiling
 DEFAULT_VIEWPORT = {"width": 1280, "height": 900}
 DOWNLOAD_SETTLE_S = 1.5       # wait for a click to turn into a download
 DOWNLOAD_SAVE_TIMEOUT_S = 30  # cap on saving one batch of downloads
+PAGE_FETCH_WAIT_S = 45        # cap on waiting for a click's own API calls
 
 # Fields whose values must never reach a snapshot, screenshot, or observation.
 _SECRET_INPUT_SELECTOR = (
@@ -352,6 +353,12 @@ class BrowserSession:
         self.download_tasks: set = set()
         self._downloads_wired = False
         self._download_ctx: Optional[Dict[str, Any]] = None
+        # The page's own API calls in flight (fetch/XHR to an allowlisted
+        # URL): a portal that builds a file from an API response hands it
+        # over only once that call returns.
+        self.inflight_fetches: set = set()
+        # Files received and not yet written to the report: (name, bytes, mime).
+        self.received_files: List[tuple] = []
         self.scope = None
         self.preview = None
         self.frame = None
@@ -371,6 +378,9 @@ class BrowserSessionManager:
 
     def __init__(self):
         self._sessions: Dict[str, BrowserSession] = {}
+        # Ids of sessions that were closed (idle, revoked, report done). They
+        # stay dead: never re-pointed at another browser by the fallback below.
+        self._retired: set = set()
         self._lock = asyncio.Lock()
 
     async def _evict_idle(self):
@@ -384,6 +394,7 @@ class BrowserSessionManager:
         s = self._sessions.pop(session_id, None)
         if not s:
             return
+        self._retired.add(session_id)
         if s.preview:
             try:
                 await s.preview.close()
@@ -423,6 +434,15 @@ class BrowserSessionManager:
 
     def get(self, session_id: str, runtime_ctx=None, *, strict=False) -> Optional[BrowserSession]:
         s = self._sessions.get(session_id)
+        if s is None and runtime_ctx is not None and session_id not in self._retired:
+            # A model that names a session id it made up (or one from before a
+            # restart) means the browser it has open: when this scope has
+            # exactly one connector session, that is the one. A closed
+            # session's id is not made up: it stays closed.
+            scope = self.scope_for(runtime_ctx, internal=False)
+            own = [x for x in self._sessions.values() if not x.preview and x.scope is not None and x.scope == scope]
+            if len(own) == 1:
+                s = own[0]
         if s and s.scope is not None and (runtime_ctx is None or s.scope != self.scope_for(runtime_ctx, internal=s.preview is not None)):
             if strict:
                 raise PermissionError("This session cannot be used in the current scope")
@@ -575,15 +595,20 @@ class BrowserSessionManager:
         await s.context.route("**/*", handler)
 
     async def track_downloads(self, s: BrowserSession, runtime_ctx: Dict[str, Any]):
-        """Save every download in the session's browser into the report's file
-        store. Wired on the CONTEXT, not just the main page: sites commonly
-        deliver a PDF by opening it in a new tab (``window.open`` of a ``blob:``
-        URL or a ``target=_blank`` link), and headless Chromium turns that tab
-        into a download that a main-page listener never sees."""
+        """Capture every file the session's browser receives. Wired on the
+        CONTEXT, not just the main page: sites commonly deliver a PDF by
+        opening it in a new tab (``window.open`` of a ``blob:`` URL or a
+        ``target=_blank`` link), and headless Chromium turns that tab into a
+        download that a main-page listener never sees.
+
+        The listener only keeps the bytes. Writing them to the report happens
+        in collect_downloads, called by the browser tool that is running: a
+        portal can take half a minute to hand a file over, and a save that
+        lands after the tool returned must not share the agent's database
+        session with whatever runs next."""
         if not s.allow_downloads or s.context is None:
             return
-        # The handler reads the latest runtime_ctx, so a reused session saves
-        # into the current turn's completion.
+        # Saves go to the current turn's report and completion.
         s._download_ctx = runtime_ctx
         if s._downloads_wired:
             return
@@ -597,9 +622,7 @@ class BrowserSessionManager:
                 with open(path, "rb") as fh:
                     raw = fh.read()
                 fname = download.suggested_filename or "download"
-                db_file = await save_bytes(s._download_ctx, raw, fname, _guess_content_type(fname))
-                if db_file is not None:
-                    s.pending_downloads.append({"file_id": str(db_file.id), "filename": fname})
+                s.received_files.append((fname, raw, _guess_content_type(fname)))
             except Exception as e:
                 logger.warning("browser download capture failed: %s", e)
 
@@ -615,19 +638,78 @@ class BrowserSessionManager:
             wire(page)
         s.context.on("page", wire)
 
+        def on_request(request):
+            try:
+                if request.resource_type in ("fetch", "xhr") and url_matches_patterns(request.url, s.patterns):
+                    s.inflight_fetches.add(request)
+            except Exception:
+                pass
 
-async def settle_downloads(s: "BrowserSession", wait_s: float = DOWNLOAD_SETTLE_S) -> None:
-    """Give a just-triggered download a moment to start (a site may fetch the
-    file and build a ``blob:`` URL before handing it over), then wait for every
-    save in flight so the tool result lists the files it produced."""
+        def on_request_done(request):
+            s.inflight_fetches.discard(request)
+
+        s.context.on("request", on_request)
+        s.context.on("requestfinished", on_request_done)
+        s.context.on("requestfailed", on_request_done)
+
+
+# Module singleton.
+session_manager = BrowserSessionManager()
+
+
+def mark_action(s: "BrowserSession") -> set:
+    """Requests already in flight before an action; settle_downloads waits
+    only for the ones the action itself starts."""
+    return set(getattr(s, "inflight_fetches", None) or ())
+
+
+async def settle_downloads(s: "BrowserSession", wait_s: float = DOWNLOAD_SETTLE_S,
+                           before: Optional[set] = None) -> None:
+    """Let an action's file arrive before the tool reports. A click on
+    "download" commonly calls the site's API first and hands the file over
+    when that call returns -- seconds, or tens of seconds for a large PDF --
+    so wait (capped) for the requests the action started, then briefly for a
+    download to begin, then for its bytes."""
     if not getattr(s, "allow_downloads", False):
         return
-    deadline = time.monotonic() + wait_s
-    while not s.download_tasks and time.monotonic() < deadline:
+    start = time.monotonic()
+    hard_deadline = start + (PAGE_FETCH_WAIT_S if (wait_s > 0 and before is not None) else wait_s)
+    while time.monotonic() < hard_deadline:
+        if s.download_tasks or s.received_files:
+            break
+        # The site may first fetch a token (e.g. reCAPTCHA) and only then
+        # request the file, so keep watching for the whole short window and
+        # extend it while a request this action started is still loading.
+        loading = before is not None and bool(s.inflight_fetches - before)
+        if not loading and time.monotonic() - start >= wait_s:
+            break
         await asyncio.sleep(0.1)
     tasks = list(s.download_tasks)
     if tasks:
         await asyncio.wait(tasks, timeout=DOWNLOAD_SAVE_TIMEOUT_S)
+
+
+async def collect_downloads(s: "BrowserSession", runtime_ctx: Dict[str, Any]) -> List[dict]:
+    """Save the files received since the last browser tool reported (late
+    arrivals included) into the report, in this tool's own context, and add
+    them to s.pending_downloads. Returns the full list to report."""
+    while getattr(s, "received_files", None):
+        fname, raw, ctype = s.received_files.pop(0)
+        file_id = await save_download(runtime_ctx, raw, fname, ctype)
+        if file_id:
+            s.pending_downloads.append({"file_id": file_id, "filename": fname})
+    return s.pending_downloads
+
+
+def pending_file_request(s: "BrowserSession", before: Optional[set] = None) -> Optional[str]:
+    """URL of a request the action started that is still loading, if any."""
+    live = (getattr(s, "inflight_fetches", None) or set()) - (before or set())
+    for req in live:
+        try:
+            return req.url
+        except Exception:
+            continue
+    return None
 
 
 async def follow_new_tab(s: "BrowserSession", pages_before: List[Any]) -> Optional[str]:
@@ -696,10 +778,7 @@ async def _save_page_document(s: "BrowserSession", page) -> bool:
             name = name[:36]
         ext = mimetypes.guess_extension(ctype) or ""
         fname = name if (not ext or name.lower().endswith(ext)) else name + ext
-        db_file = await save_bytes(s._download_ctx, raw, fname, ctype)
-        if db_file is None:
-            return False
-        s.pending_downloads.append({"file_id": str(db_file.id), "filename": fname})
+        s.received_files.append((fname, raw, ctype))
         return True
     except Exception as e:
         logger.warning("browser: capture of displayed file failed: %s", e)
@@ -735,8 +814,7 @@ def is_download_navigation_error(exc: BaseException) -> bool:
     return "Download is starting" in str(exc)
 
 
-# Module singleton.
-session_manager = BrowserSessionManager()
+
 
 
 # ---------------------------------------------------------------------------
@@ -770,6 +848,50 @@ async def save_bytes(runtime_ctx: Dict[str, Any], data: bytes, filename: str, co
     except Exception as e:
         logger.warning("browser: save file failed: %s", e)
         return None
+
+
+_TABULAR_EXTS = {"csv", "tsv", "xlsx", "xls", "json"}
+
+
+async def save_download(runtime_ctx: Dict[str, Any], data: bytes, filename: str, content_type: str) -> Optional[str]:
+    """Persist a file the browser received as a report session file -- the
+    same kind a SharePoint / Drive read_file materializes: linked to the
+    report (so read_file, grep_files and attach_file resolve it in this very
+    turn) but agent-owned, so it stays out of the user's attachment tray until
+    the agent attaches it with attach_file. Returns the file id, or None."""
+    from app.ai.tools.implementations._file_tool_common import attach_drive_file_to_session
+
+    # The browser access check swaps ctx["report"] for a verified stub; the
+    # link has to land on the agent's own report object, which is what
+    # read_file and the tool catalog look at for the rest of the turn.
+    ctx = dict(runtime_ctx)
+    agent_report = runtime_ctx.get("agent_report")
+    report = runtime_ctx.get("report")
+    if agent_report is not None and str(getattr(agent_report, "id", "")) == str(getattr(report, "id", "")):
+        ctx["report"] = agent_report
+    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    try:
+        return await attach_drive_file_to_session(
+            ctx, filename=filename, content_bytes=data, mime_type=content_type,
+            source_kind="connector",
+            # Spreadsheets join the inspect_data roster; documents (PDF,
+            # Word...) are read with read_file, as SharePoint originals are.
+            analysis=ext in _TABULAR_EXTS,
+        )
+    except Exception as e:
+        logger.warning("browser: save download failed: %s", e)
+        return None
+
+
+def downloads_hint(downloads: Optional[List[dict]]) -> str:
+    """One line telling the model what it now holds and how to use it."""
+    if not downloads:
+        return ""
+    ids = ", ".join(f"{d['filename']} (file_id {d['file_id']})" for d in downloads)
+    return (f" Received and saved as a working file of this conversation (NOT yet attached "
+            f"to the report): {ids}. Read it with read_file(file_id=...), leaving "
+            f"connection_id empty. To attach it to the report for the user, call "
+            f"attach_file(file_ids=[...]) with no connection_id.")
 
 
 # ---------------------------------------------------------------------------
@@ -806,6 +928,46 @@ async def _restore_secret_inputs(page, saved_values):
         pass
 
 
+_INTERACTIVE_RE = re.compile(r"^\s*-\s+(button|checkbox|textbox|link|combobox|radio)\b")
+# The badge's own footer links are not something to act on.
+_BADGE_LINK_RE = re.compile(r'^\s*-\s+link\s+"(privacy|terms)"', re.I)
+
+
+def _collapse_passive_captcha_badges(snap: str) -> str:
+    """An invisible reCAPTCHA (v3 / invisible v2) embeds a 'protected by
+    reCAPTCHA' badge iframe on pages that are fully usable. In the raw tree it
+    reads like a wall, and agents stop at it instead of clicking the page's own
+    controls. Collapse an iframe whose whole subtree is that badge text (no
+    checkbox, button or link to act on) into one line that says what it is. A
+    real challenge has controls and is left untouched; detect_block still
+    reports a challenge page."""
+    lines = snap.splitlines()
+    out: List[str] = []
+    i = 0
+    while i < len(lines):
+        ln = lines[i]
+        m = re.match(r"^(\s*)-\s+iframe\b", ln)
+        if not m:
+            out.append(ln)
+            i += 1
+            continue
+        indent = len(m.group(1))
+        j = i + 1
+        while j < len(lines) and (len(lines[j]) - len(lines[j].lstrip(" "))) > indent:
+            j += 1
+        sub = lines[i + 1:j]
+        text = " ".join(sub)
+        if sub and re.search(r"protected by", text, re.I) and re.search(r"recaptcha", text, re.I) \
+                and not any(_INTERACTIVE_RE.match(x) and not _BADGE_LINK_RE.match(x) for x in sub):
+            ref = re.search(r"\[ref=[^\]]+\]", ln)
+            out.append(" " * indent + f"- iframe {ref.group(0) if ref else ''}: "
+                       "reCAPTCHA badge (passive; not a challenge, the page's controls work)")
+        else:
+            out.extend(lines[i:j])
+        i = j
+    return "\n".join(out)
+
+
 async def build_snapshot(page, *, full: bool = False, max_chars: int = 8000, root=None) -> Tuple[str, bool]:
     """Return (snapshot_text, truncated). Secret-shaped input values are blanked
     for the duration of the snapshot so they never appear in the tree."""
@@ -833,6 +995,8 @@ async def build_snapshot(page, *, full: bool = False, max_chars: int = 8000, roo
                 )
             except Exception:
                 pass
+
+    snap = _collapse_passive_captcha_badges(snap)
 
     if not full:
         # Drop pure structural containers with no accessible name to shrink the tree.

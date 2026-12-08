@@ -12,7 +12,9 @@ from app.ai.tools.implementations._browser_common import (
     NAV_TIMEOUT_MS,
     build_snapshot,
     capture_displayed_file,
+    collect_downloads,
     detect_block,
+    downloads_hint,
     get_browser_connection,
     is_download_navigation_error,
     session_manager,
@@ -32,8 +34,12 @@ class BrowserNavigateTool(Tool):
                 "new URL. The URL must be within the browser connection's allowlist. "
                 "Returns a session_id — pass it to browser_snapshot / browser_act / "
                 "browser_extract / browser_vision to keep working in the same page. "
-                "Downloaded files become report files you can then read with "
-                "inspect_data / read_excel_as_csv. To verify an internal data app, "
+                "Files the page hands over (a download, a PDF opened in a new tab, "
+                "a file URL) are saved to the conversation and listed under "
+                "'downloads' with a file_id: read a document (PDF, Word) with "
+                "read_file, a spreadsheet with inspect_data, and call attach_file "
+                "with those file_ids (no connection_id) to keep the file in the "
+                "report. To verify an internal data app, "
                 "pass artifact_id instead of url: this opens its real viewer and "
                 "parameter bridge without a browser connector. Returns initial "
                 "snapshot, declared parameters, and automatic runtime/query evidence. "
@@ -49,7 +55,7 @@ class BrowserNavigateTool(Tool):
             input_schema=BrowserNavigateInput.model_json_schema(),
             output_schema=BrowserOutput.model_json_schema(),
             requires_capability="browser",
-            timeout_seconds=NAV_TIMEOUT_MS // 1000 + 20,
+            timeout_seconds=NAV_TIMEOUT_MS // 1000 + 20 + 10,
             tags=["browser", "web", "navigate"],
         )
 
@@ -140,6 +146,7 @@ class BrowserNavigateTool(Tool):
                 return
             # The URL is a file (e.g. a PDF), not a page: it was downloaded.
             await settle_downloads(s)
+            await collect_downloads(s, runtime_ctx)
             if not s.pending_downloads:
                 msg = (
                     "The URL is a file download, but downloads are disabled for this browser connection."
@@ -153,13 +160,14 @@ class BrowserNavigateTool(Tool):
             yield ToolEndEvent(type="tool.end", payload={
                 "output": out.model_dump(),
                 "observation": {
-                    "summary": f"Downloaded {names} from {data.url}", "success": True,
+                    "summary": f"Downloaded {names} from {data.url}." + downloads_hint(s.pending_downloads), "success": True,
                     "url": data.url, "downloads": s.pending_downloads, "session_id": s.session_id,
                 },
             })
             return
         await settle_downloads(s, wait_s=0)
         await capture_displayed_file(s, s.page)
+        await collect_downloads(s, runtime_ctx)
 
         snap, truncated = await build_snapshot(s.page)
         blocked = await detect_block(s.page)
@@ -171,6 +179,7 @@ class BrowserNavigateTool(Tool):
             summary += f" ({status})"
         if blocked:
             summary += f" — blocked: {blocked}"
+        summary += downloads_hint(s.pending_downloads)
 
         out = BrowserOutput(
             success=True, session_id=s.session_id, url=cur_url, title=title,
