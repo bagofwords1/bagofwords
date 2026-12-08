@@ -41,6 +41,8 @@ ACTION_TIMEOUT_MS = 15_000
 SESSION_TTL_S = 600           # idle eviction
 MAX_CONCURRENT_SESSIONS = 3   # process-wide memory ceiling
 DEFAULT_VIEWPORT = {"width": 1280, "height": 900}
+DOWNLOAD_SETTLE_S = 1.5       # wait for a click to turn into a download
+DOWNLOAD_SAVE_TIMEOUT_S = 30  # cap on saving one batch of downloads
 
 # Fields whose values must never reach a snapshot, screenshot, or observation.
 _SECRET_INPUT_SELECTOR = (
@@ -134,6 +136,13 @@ def validate_url_pattern(pattern: str) -> Optional[str]:
         return "empty pattern"
     pattern = pattern.strip()
     parsed = urlparse(pattern)
+    if parsed.scheme in ("blob", "data"):
+        return (
+            f"{parsed.scheme}: URLs are temporary in-page links, not addresses to allow; "
+            "remove this entry. Files a page from an allowed URL hands over (blob: "
+            "downloads and PDFs opened in a new tab included) are saved when "
+            "'Allow downloads' is on"
+        )
     if parsed.scheme not in ("http", "https"):
         return "must start with http:// or https://"
     host = parsed.hostname or ""
@@ -338,6 +347,11 @@ class BrowserSession:
         self.last_used = time.monotonic()
         self._host_cache: Dict[Any, bool] = {}
         self.pending_downloads: List[dict] = []
+        # Saves still in flight (a download is written to the report's file
+        # store asynchronously); drained before a tool reports its result.
+        self.download_tasks: set = set()
+        self._downloads_wired = False
+        self._download_ctx: Optional[Dict[str, Any]] = None
         self.scope = None
         self.preview = None
         self.frame = None
@@ -561,9 +575,19 @@ class BrowserSessionManager:
         await s.context.route("**/*", handler)
 
     async def track_downloads(self, s: BrowserSession, runtime_ctx: Dict[str, Any]):
-        """Wire a download handler that saves files into the report's file store."""
-        if not s.allow_downloads:
+        """Save every download in the session's browser into the report's file
+        store. Wired on the CONTEXT, not just the main page: sites commonly
+        deliver a PDF by opening it in a new tab (``window.open`` of a ``blob:``
+        URL or a ``target=_blank`` link), and headless Chromium turns that tab
+        into a download that a main-page listener never sees."""
+        if not s.allow_downloads or s.context is None:
             return
+        # The handler reads the latest runtime_ctx, so a reused session saves
+        # into the current turn's completion.
+        s._download_ctx = runtime_ctx
+        if s._downloads_wired:
+            return
+        s._downloads_wired = True
 
         async def on_download(download):
             try:
@@ -573,13 +597,142 @@ class BrowserSessionManager:
                 with open(path, "rb") as fh:
                     raw = fh.read()
                 fname = download.suggested_filename or "download"
-                db_file = await save_bytes(runtime_ctx, raw, fname, _guess_content_type(fname))
+                db_file = await save_bytes(s._download_ctx, raw, fname, _guess_content_type(fname))
                 if db_file is not None:
                     s.pending_downloads.append({"file_id": str(db_file.id), "filename": fname})
             except Exception as e:
                 logger.warning("browser download capture failed: %s", e)
 
-        s.page.on("download", lambda d: asyncio.create_task(on_download(d)))
+        def on_download_event(download):
+            task = asyncio.create_task(on_download(download))
+            s.download_tasks.add(task)
+            task.add_done_callback(s.download_tasks.discard)
+
+        def wire(page):
+            page.on("download", on_download_event)
+
+        for page in s.context.pages:
+            wire(page)
+        s.context.on("page", wire)
+
+
+async def settle_downloads(s: "BrowserSession", wait_s: float = DOWNLOAD_SETTLE_S) -> None:
+    """Give a just-triggered download a moment to start (a site may fetch the
+    file and build a ``blob:`` URL before handing it over), then wait for every
+    save in flight so the tool result lists the files it produced."""
+    if not getattr(s, "allow_downloads", False):
+        return
+    deadline = time.monotonic() + wait_s
+    while not s.download_tasks and time.monotonic() < deadline:
+        await asyncio.sleep(0.1)
+    tasks = list(s.download_tasks)
+    if tasks:
+        await asyncio.wait(tasks, timeout=DOWNLOAD_SAVE_TIMEOUT_S)
+
+
+async def follow_new_tab(s: "BrowserSession", pages_before: List[Any]) -> Optional[str]:
+    """If the last action opened a new tab that holds a page, make it the
+    session's page (the agent otherwise keeps reading the old tab and never
+    sees what it opened) and return its URL. Tabs that only carried a download
+    are left blank by Chromium; close them."""
+    if s.context is None:
+        return None
+    opened = [p for p in s.context.pages if p not in pages_before]
+    followed = None
+    for page in opened:
+        url = page.url or ""
+        if url.startswith("blob:"):
+            # A full Chromium renders a blob PDF in a viewer tab instead of
+            # downloading it; the bytes are only readable from inside that tab.
+            await _save_blob_tab(s, page)
+            continue
+        if url.startswith(("http://", "https://")):
+            try:
+                await page.wait_for_load_state("domcontentloaded", timeout=ACTION_TIMEOUT_MS)
+            except Exception:
+                pass
+            if await capture_displayed_file(s, page):
+                try:
+                    await page.close()
+                except Exception:
+                    pass
+                continue
+            s.page = page
+            followed = page.url
+        elif url in ("", "about:blank"):
+            try:
+                await page.close()
+            except Exception:
+                pass
+    return followed
+
+
+_BLOB_READ_JS = """async (url) => {
+  const r = await fetch(url);
+  const b = await r.blob();
+  const buf = new Uint8Array(await b.arrayBuffer());
+  let bin = "";
+  for (let i = 0; i < buf.length; i += 0x8000) {
+    bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+  }
+  return {type: b.type || "", data: btoa(bin)};
+}"""
+
+
+async def _save_page_document(s: "BrowserSession", page) -> bool:
+    """Save the file a tab is displaying (re-fetched from inside the tab, so a
+    blob: URL and the page's cookies both work). True if a file was saved."""
+    if not s.allow_downloads or s._download_ctx is None:
+        return False
+    try:
+        import base64
+        got = await page.evaluate(_BLOB_READ_JS, page.url)
+        raw = base64.b64decode(got.get("data") or "")
+        if not raw:
+            return False
+        ctype = (got.get("type") or "").split(";")[0].strip() or "application/octet-stream"
+        name = urlparse(page.url).path.rsplit("/", 1)[-1] or "download"
+        if page.url.startswith("blob:"):
+            name = name[:36]
+        ext = mimetypes.guess_extension(ctype) or ""
+        fname = name if (not ext or name.lower().endswith(ext)) else name + ext
+        db_file = await save_bytes(s._download_ctx, raw, fname, ctype)
+        if db_file is None:
+            return False
+        s.pending_downloads.append({"file_id": str(db_file.id), "filename": fname})
+        return True
+    except Exception as e:
+        logger.warning("browser: capture of displayed file failed: %s", e)
+        return False
+
+
+async def _save_blob_tab(s: "BrowserSession", page) -> None:
+    try:
+        await _save_page_document(s, page)
+    finally:
+        try:
+            await page.close()
+        except Exception:
+            pass
+
+
+async def capture_displayed_file(s: "BrowserSession", page) -> bool:
+    """A full (non-headless-shell) Chromium shows a PDF in its built-in viewer
+    instead of downloading it, and the viewer has no accessibility tree for
+    the agent to read. When the tab holds a PDF, save it as a report file."""
+    try:
+        ctype = await page.evaluate("document.contentType")
+    except Exception:
+        return False
+    if (ctype or "").lower() != "application/pdf":
+        return False
+    return await _save_page_document(s, page)
+
+
+def is_download_navigation_error(exc: BaseException) -> bool:
+    """``page.goto`` raises this when the URL is a file (e.g. a PDF in headless
+    Chromium) rather than a page: the navigation became a download."""
+    return "Download is starting" in str(exc)
 
 
 # Module singleton.
