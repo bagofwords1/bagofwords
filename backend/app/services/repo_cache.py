@@ -36,7 +36,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, Iterator, List, Optional
 
-from app.services.git_hardening import basic_auth_header, hardened_args, hardened_env, with_https_auth
+from app.core.egress import CERTIFICATE_ERROR_HINT
+from app.services.git_hardening import (
+    basic_auth_header,
+    hardened_args,
+    hardened_env,
+    is_git_certificate_error,
+    with_https_auth,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -72,10 +79,15 @@ class RepoSpec:
     branch: Optional[str] = None   # None → the remote's default branch
     username: Optional[str] = None
     secret: Optional[str] = None   # token / API token / password
+    verify_ssl: bool = True        # the connection's Verify SSL switch
 
     def key(self) -> str:
         cred = hashlib.sha256(f"{self.username or ''}:{self.secret or ''}".encode()).hexdigest()
         raw = f"{self.url}\n{self.branch or ''}\n{cred}"
+        if not self.verify_ssl:
+            # A clone fetched without certificate checks is never served to a
+            # connection that verifies (and the other way round).
+            raw += "\ntls-unverified"
         return hashlib.sha256(raw.encode()).hexdigest()[:32]
 
 
@@ -94,12 +106,13 @@ def _redact(text: str, spec: Optional[RepoSpec]) -> str:
 
 def _git_env(spec: RepoSpec) -> Dict[str, str]:
     from fastapi import HTTPException
+
     from app.services.git_service import GitService
 
     try:
         # Re-validates the host (no metadata / private ranges unless allowed)
         # and pins libcurl to the address that was just checked.
-        base = GitService._git_env(spec.url)
+        base = GitService._git_env(spec.url, verify_ssl=spec.verify_ssl)
     except HTTPException as e:
         raise RepoCacheError(f"Repository host is not allowed: {e.detail}") from None
     env = hardened_env(base)
@@ -118,7 +131,10 @@ def _run(args: List[str], *, spec: RepoSpec, cwd: Optional[Path] = None, timeout
     except subprocess.TimeoutExpired:
         raise RepoCacheError(f"git {args[0]} timed out after {timeout}s") from None
     if proc.returncode != 0:
-        raise RepoCacheError(f"git {args[0]} failed: {_redact(proc.stderr or proc.stdout, spec)}")
+        output = proc.stderr or proc.stdout
+        if is_git_certificate_error(output):
+            raise RepoCacheError(f"git {args[0]} failed: {CERTIFICATE_ERROR_HINT}")
+        raise RepoCacheError(f"git {args[0]} failed: {_redact(output, spec)}")
     return proc.stdout
 
 
