@@ -5805,6 +5805,7 @@
     "dashboard.export_needs_run": "Führen Sie das Dashboard zuerst aus, um Ihre Daten zu exportieren.",
     "dashboard.export_unavailable": "Dieser Export ist für dieses Dashboard nicht verfügbar.",
     "dashboard.publish_in_progress": "Dieses Dashboard wird bereits veröffentlicht.",
+    "dashboard.refresh_in_progress": "Dieses Dashboard wird bereits aktualisiert.",
     "dashboard.version_not_publishable": "Nur eine erfolgreich abgeschlossene Version kann veröffentlicht werden.",
     "dashboard.publish_public_monitoring": "Dieses Dashboard ist öffentlich und nutzt Monitoring-Daten. Ändere die Freigabe vor dem Veröffentlichen.",
     "dashboard.publish_connection": "Eine Verbindung, die dieses Dashboard nutzt, funktioniert nicht: {names}. Verbinde sie neu und veröffentliche erneut.",
@@ -8388,7 +8389,14 @@
       "showMore": "Mehr anzeigen",
       "showError": "Grund anzeigen",
       "versionPublished": "Veröffentlicht",
-      "versionDraft": "Entwurf"
+      "versionDraft": "Entwurf",
+      "triggerRetry": "Automatischer Neuversuch {n}",
+      "refreshNow": "Veröffentlichte Version jetzt aktualisieren",
+      "retryRefresh": "Aktualisierung wiederholen",
+      "started": "Aktualisierung gestartet. Leser sehen die neuen Daten, sobald alle Abfragen erfolgreich sind.",
+      "refreshFailed": "Die Aktualisierung konnte nicht gestartet werden.",
+      "retryWaiting": "Automatischer Neuversuch {n} von {max} um {at}",
+      "skipNotPublished": "Nicht veröffentlicht"
     },
     "page": {
       "editInMyConversation": "In meiner Unterhaltung bearbeiten",
@@ -8550,6 +8558,19 @@
       "runsAsCreator": "Dieses Dashboard läuft mit dem Datenzugriff von {creator}. Beim Genehmigen sieht diese Person, was {creator} sieht.",
       "approveTitle": "Zugriffsanfrage genehmigen",
       "confirmApprove": "Genehmigen"
+    },
+    "freshness": {
+      "asOf": "Daten vom {time}",
+      "never": "Noch nicht aktualisiert",
+      "failed": "Aktualisierung fehlgeschlagen",
+      "refreshing": "Wird aktualisiert…",
+      "title": "Veröffentlichte Daten",
+      "lastSuccess": "Letzte erfolgreiche Aktualisierung: {time}",
+      "kept": "Leser sehen diese Daten, bis alle Abfragen einer Aktualisierung erfolgreich sind.",
+      "refreshNow": "Jetzt aktualisieren",
+      "retryNow": "Jetzt wiederholen",
+      "allRefreshes": "Alle Aktualisierungen anzeigen",
+      "done": "Dashboard aktualisiert"
     }
   },
   "dashboardSettings": {
@@ -8629,6 +8650,14 @@
       "viaProject": "Über das Projekt {name}",
       "projectMembers": "Mitglieder des Projekts {name}",
       "projectMembersUnnamed": "Mitglieder seines Projekts"
+    },
+    "retry": {
+      "label": "Wenn eine geplante Aktualisierung fehlschlägt",
+      "none": "nicht wiederholen",
+      "times": "einmal wiederholen | bis zu {n}-mal wiederholen",
+      "after": "zuerst nach",
+      "minutes": "1 Minute | {n} Minuten",
+      "hint": "Die Wartezeit verdoppelt sich vor jedem Versuch. Fehler, die Warten nicht behebt, etwa eine ungültige Abfrage oder eine abgelaufene Anmeldung, werden nicht wiederholt; Sie werden sofort informiert."
     }
   },
   "dashboardStart": {

@@ -5805,6 +5805,7 @@
     "dashboard.export_needs_run": "Execute o painel primeiro para exportar seus dados.",
     "dashboard.export_unavailable": "Esta exportação não está disponível para este painel.",
     "dashboard.publish_in_progress": "Este painel já está sendo publicado.",
+    "dashboard.refresh_in_progress": "Este painel já está sendo atualizado.",
     "dashboard.version_not_publishable": "Só é possível publicar uma versão concluída com sucesso.",
     "dashboard.publish_public_monitoring": "Este painel é público e usa dados de monitoramento. Altere o compartilhamento antes de publicar.",
     "dashboard.publish_connection": "Uma conexão usada por este painel não está funcionando: {names}. Reconecte-a e publique novamente.",
@@ -8388,7 +8389,14 @@
       "showMore": "Mostrar mais",
       "showError": "Ver por que falhou",
       "versionPublished": "Publicada",
-      "versionDraft": "Rascunho"
+      "versionDraft": "Rascunho",
+      "triggerRetry": "Nova tentativa automática {n}",
+      "refreshNow": "Atualizar a versão publicada agora",
+      "retryRefresh": "Tentar atualizar de novo",
+      "started": "Atualização iniciada. Os leitores verão os novos dados quando todas as consultas forem bem-sucedidas.",
+      "refreshFailed": "Não foi possível iniciar a atualização.",
+      "retryWaiting": "Nova tentativa automática {n} de {max} às {at}",
+      "skipNotPublished": "Não publicado"
     },
     "page": {
       "editInMyConversation": "Editar na minha conversa",
@@ -8550,6 +8558,19 @@
       "runsAsCreator": "Este painel é executado com o acesso aos dados de {creator}. Aprovar permite que esta pessoa veja o que {creator} vê.",
       "approveTitle": "Aprovar solicitação de acesso",
       "confirmApprove": "Aprovar"
+    },
+    "freshness": {
+      "asOf": "Dados de {time}",
+      "never": "Ainda não atualizado",
+      "failed": "A atualização falhou",
+      "refreshing": "Atualizando…",
+      "title": "Dados publicados",
+      "lastSuccess": "Última atualização bem-sucedida: {time}",
+      "kept": "Os leitores continuam vendo estes dados até que todas as consultas de uma atualização sejam bem-sucedidas.",
+      "refreshNow": "Atualizar agora",
+      "retryNow": "Tentar de novo agora",
+      "allRefreshes": "Ver todas as atualizações",
+      "done": "Painel atualizado"
     }
   },
   "dashboardSettings": {
@@ -8629,6 +8650,14 @@
       "viaProject": "Pelo projeto {name}",
       "projectMembers": "Membros do projeto {name}",
       "projectMembersUnnamed": "Membros do projeto"
+    },
+    "retry": {
+      "label": "Se uma atualização agendada falhar",
+      "none": "não tentar de novo",
+      "times": "tentar de novo uma vez | tentar de novo até {n} vezes",
+      "after": "a primeira após",
+      "minutes": "1 minuto | {n} minutos",
+      "hint": "A espera dobra antes de cada tentativa. Falhas que esperar não resolve, como uma consulta inválida ou um login expirado, não são repetidas; você é avisado na hora."
     }
   },
   "dashboardStart": {

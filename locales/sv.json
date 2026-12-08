@@ -5805,6 +5805,7 @@
     "dashboard.export_needs_run": "Kör instrumentpanelen först för att exportera dina data.",
     "dashboard.export_unavailable": "Den här exporten är inte tillgänglig för den här instrumentpanelen.",
     "dashboard.publish_in_progress": "Den här instrumentpanelen håller redan på att publiceras.",
+    "dashboard.refresh_in_progress": "Den här instrumentpanelen uppdateras redan.",
     "dashboard.version_not_publishable": "Bara en version som slutförts utan fel kan publiceras.",
     "dashboard.publish_public_monitoring": "Den här instrumentpanelen är offentlig och använder övervakningsdata. Ändra delningen innan du publicerar.",
     "dashboard.publish_connection": "En anslutning som den här instrumentpanelen använder fungerar inte: {names}. Anslut den igen och publicera på nytt.",
@@ -8388,7 +8389,14 @@
       "showMore": "Visa fler",
       "showError": "Visa varför den misslyckades",
       "versionPublished": "Publicerad",
-      "versionDraft": "Utkast"
+      "versionDraft": "Utkast",
+      "triggerRetry": "Automatiskt nytt försök {n}",
+      "refreshNow": "Uppdatera den publicerade nu",
+      "retryRefresh": "Försök uppdatera igen",
+      "started": "Uppdateringen har startat. Läsarna ser de nya uppgifterna när alla frågor har lyckats.",
+      "refreshFailed": "Uppdateringen kunde inte starta.",
+      "retryWaiting": "Automatiskt nytt försök {n} av {max} kl. {at}",
+      "skipNotPublished": "Inte publicerad"
     },
     "page": {
       "editInMyConversation": "Redigera i min konversation",
@@ -8550,6 +8558,19 @@
       "runsAsCreator": "Den här instrumentpanelen körs med {creator}s dataåtkomst. Att godkänna låter personen se det {creator} ser.",
       "approveTitle": "Godkänn åtkomstbegäran",
       "confirmApprove": "Godkänn"
+    },
+    "freshness": {
+      "asOf": "Data från {time}",
+      "never": "Inte uppdaterad än",
+      "failed": "Uppdateringen misslyckades",
+      "refreshing": "Uppdaterar…",
+      "title": "Publicerade data",
+      "lastSuccess": "Senaste lyckade uppdatering: {time}",
+      "kept": "Läsarna ser dessa data tills alla frågor i en uppdatering lyckas.",
+      "refreshNow": "Uppdatera nu",
+      "retryNow": "Försök igen nu",
+      "allRefreshes": "Visa alla uppdateringar",
+      "done": "Instrumentpanelen uppdaterad"
     }
   },
   "dashboardSettings": {
@@ -8629,6 +8650,14 @@
       "viaProject": "Via projektet {name}",
       "projectMembers": "Medlemmar i projektet {name}",
       "projectMembersUnnamed": "Medlemmar i projektet"
+    },
+    "retry": {
+      "label": "Om en schemalagd uppdatering misslyckas",
+      "none": "försök inte igen",
+      "times": "försök igen en gång | försök igen upp till {n} gånger",
+      "after": "första efter",
+      "minutes": "1 minut | {n} minuter",
+      "hint": "Väntetiden fördubblas före varje försök. Fel som väntan inte löser, som en ogiltig fråga eller en utgången inloggning, försöks inte igen; du meddelas direkt."
     }
   },
   "dashboardStart": {

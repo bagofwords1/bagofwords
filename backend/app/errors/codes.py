@@ -119,6 +119,7 @@ class ErrorCode(str, Enum):
     DASHBOARD_EXPORT_NEEDS_RUN = "dashboard.export_needs_run"
     DASHBOARD_EXPORT_UNAVAILABLE = "dashboard.export_unavailable"
     DASHBOARD_PUBLISH_IN_PROGRESS = "dashboard.publish_in_progress"
+    DASHBOARD_REFRESH_IN_PROGRESS = "dashboard.refresh_in_progress"
     DASHBOARD_VERSION_NOT_PUBLISHABLE = "dashboard.version_not_publishable"
     DASHBOARD_PUBLISH_PUBLIC_MONITORING = "dashboard.publish_public_monitoring"
     DASHBOARD_PUBLISH_CONNECTION = "dashboard.publish_connection"
