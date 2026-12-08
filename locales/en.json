@@ -152,7 +152,8 @@
       "failed": "Preview unavailable: {reason}",
       "failedGeneric": "Preview unavailable. Check the rule and the connection.",
       "adminOnly": "Previewing unpublished changes or other people needs full admin access.",
-      "hiddenTable": "Nobody can read this table, so there is nothing to preview."
+      "hiddenTable": "Nobody can read this table, so there is nothing to preview.",
+      "exempt": "Sees every row: exception for {type} {name}. Column limits still apply."
     },
     "problems": {
       "tenant": "Enter the Entra tenant ID (a GUID).",
@@ -203,7 +204,10 @@
       "problemsTitle": "{count} table can't be protected as set up | {count} tables can't be protected as set up",
       "hideProblems": "Hide these tables",
       "checkFailed": "Could not check the tables: {reason}",
-      "defaultAdded": "Default rule added"
+      "defaultAdded": "Default rule added",
+      "exemptions": "Row filter exceptions changed",
+      "exemptionsList": "Every row: {names}",
+      "exemptionsNone": "No exceptions: everyone is filtered"
     },
     "turnOff": {
       "title": "Turn off access rules?",
@@ -245,7 +249,25 @@
       "counts": "{filtered} filtered · {all} all rows · {hidden} hidden · {own} with their own rule",
       "attention": "{count} needs attention | {count} need attention"
     },
-    "introOnDefault": "Rules are on. Each table follows its own rule or the default rule; tables neither covers are hidden."
+    "introOnDefault": "Rules are on. Each table follows its own rule or the default rule; tables neither covers are hidden.",
+    "exemptions": {
+      "title": "Row filter exceptions",
+      "help": "These people see every row in tables a rule filters. Column limits and hidden tables still apply to them.",
+      "count": "No exceptions | {count} exception | {count} exceptions",
+      "empty": "No exceptions. Everyone sees only the rows their rule allows.",
+      "add": "Add a member, group or role…",
+      "remove": "Remove {name} from the exceptions",
+      "typeUser": "Member",
+      "typeGroup": "Group",
+      "typeRole": "Role",
+      "groupMembers": "Group · {count} member | Group · {count} members",
+      "roleLabel": "Role",
+      "unknown": "Unknown {type} (deleted?)",
+      "unknownHelp": "This exception names something that no longer exists in this workspace. Remove it before publishing.",
+      "synced": "Synced from your identity provider",
+      "syncedHelp": "Anyone added to this group in your identity provider will see every row.",
+      "noMatch": "Nothing matches “{term}”."
+    }
   },
   "world": {
     "tree": "Tree",
