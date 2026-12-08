@@ -1,5 +1,19 @@
 # Release Notes
 
+## Version 0.0.649 (December 8, 2026)
+- Added an artifact_settings tool so the agent can publish, share, schedule and email the link to a dashboard it built (#2068)
+- Added transferring an agent's ownership to another member, including agents whose owner left (#2064) — Agent settings → Transfer ownership
+- Added saving files a web page downloads in the browser tool as conversation files the agent can read and attach (#2069)
+- Added a Verify SSL switch to GitHub, GitLab and Bitbucket code connections and to instruction-sync Git repositories (#2067)
+- Added access-rule exceptions: named members, groups or roles read every row of row-filtered tables (#2070)
+- Added "View full run" for sub-agents, showing the child's full transcript in the side pane, and nested sub-agents in the console trace (#2071)
+- Added automatic retries for failed scheduled refreshes of published dashboards, a data-freshness note on the published page, and Retry now / Retry refresh buttons for the owner (#2073)
+- Added "+" on a folder's Instructions and Files rows in the agent tree (#2060)
+- Fixed removed members signing in again through SSO: the domain sign-up policy re-admits them, otherwise they are told the account is disabled (#2062)
+- Fixed app users being unable to sign in through OAuth clients (#2066)
+- Fixed access rules for quoted PostgreSQL table names containing percent signs (#2063)
+- Fixed a denial-of-service vulnerability in the API web framework (SNYK-PYTHON-FASTAPI-23787148) (#2057, #2065)
+
 ## Version 0.0.648 (December 7, 2026)
 - Fixed access rules for tables whose names have hyphens, spaces, leading digits or non-Latin letters, up to 256 characters (#2061)
 
