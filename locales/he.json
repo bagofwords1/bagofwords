@@ -1903,6 +1903,24 @@
       "otherColumns": "{count} עמודות נוספות",
       "usedTimes": "שימוש {count}×",
       "score": "ציון {score}"
+    },
+    "subAgents": {
+      "runsCount": "ריצת סוכן משנה אחת | {count} ריצות של סוכני משנה",
+      "wave": "גל {n} · סוכן משנה אחד | גל {n} · {count} סוכני משנה",
+      "waveShort": "גל {n}",
+      "turnN": "תור {n}",
+      "run": "ריצת סוכן משנה",
+      "profile": "פרופיל",
+      "model": "מודל",
+      "steps": "צעדים",
+      "ended": "הסתיים",
+      "synthesized": "הרשומה הושלמה על ידי המערכת",
+      "goal": "מטרה",
+      "context": "הקשר מהסוכן הראשי",
+      "record": "רשומה",
+      "fanIn": "תוצאות סוכני המשנה",
+      "fanInWave": "תוצאות סוכני המשנה · גל {n}",
+      "question": "שאלה מסוכן משנה"
     }
   },
   "reportView": {
@@ -2992,6 +3010,20 @@
         "interrupted": "נעצרה",
         "running": "רצה",
         "pending": "בתור"
+      },
+      "viewRun": "הצגת הריצה המלאה",
+      "showCalls": "הצגת כל {count} הקריאות",
+      "hideCalls": "הסתרת הקריאות",
+      "runPanel": {
+        "kicker": "ריצת סוכן משנה",
+        "goal": "מטרה",
+        "context": "הקשר מהסוכן הראשי",
+        "thinking": "חשיבה",
+        "result": "תוצאה",
+        "noSteps": "לא נרשמו צעדים.",
+        "unavailable": "לא ניתן לטעון את הריצה.",
+        "openTrace": "פתיחה במעקב",
+        "close": "סגירה"
       }
     },
     "readSubAgent": {

@@ -2400,6 +2400,8 @@ class ConsoleService:
                 AgentExecution.created_at.label('created_at'),
                 AgentExecution.user_id.label('ae_user_id'),
                 AgentExecution.memory_context_json.label('memory_context_json'),
+                AgentExecution.parent_agent_execution_id.label('parent_ae_id'),
+                AgentExecution.parent_tool_execution_id.label('parent_te_id'),
                 SystemCompletion.completion.label('assistant_completion'),
                 UserCompletion.id.label('user_completion_id'),
                 UserCompletion.prompt.label('user_prompt'),
@@ -2424,7 +2426,13 @@ class ConsoleService:
         hidden_turns = 0
         if visible_run_ids is not None:
             keep = {str(r) for r in visible_run_ids}
-            hidden_turns = sum(1 for r in rows if str(r.ae_id) not in keep)
+            # A sub-agent child is part of the run that launched it: whoever
+            # may see the parent run sees its children (rows are ascending,
+            # so a parent is always decided before its children).
+            for r in rows:
+                if r.parent_ae_id and str(r.parent_ae_id) in keep:
+                    keep.add(str(r.ae_id))
+            hidden_turns = sum(1 for r in rows if str(r.ae_id) not in keep and not r.parent_ae_id)
             rows = [r for r in rows if str(r.ae_id) in keep]
 
         ae_ids = [r.ae_id for r in rows]
@@ -2578,9 +2586,12 @@ class ConsoleService:
         checkin_by_run = {c.run_completion_id: c.id for c in checkins if c.run_completion_id}
         memory_by_ae = await self._turn_memory_sections(db, rows, ae_ids, viewer_id)
 
+        sub_agent_by_ae, wave_by_turn = await self._sub_agent_links(db, str(report.id), rows)
+
         turns: List[ConversationTurnSchema] = []
         failed_turns = 0
         negative_feedback_turns = 0
+        sub_agent_runs = 0
         for r in rows:
             counts = te_counts.get(str(r.ae_id), {'total': 0, 'success': 0, 'failed': 0})
             fb = feedback_map.get(str(r.completion_id), {'direction': 0, 'status': 'none', 'message': None})
@@ -2594,7 +2605,11 @@ class ConsoleService:
             # used to flip the whole turn to 'error', so a parent that launched
             # a wave and the one child that finished both read as failures.
             derived_status = r.ae_status or 'success'
-            if derived_status == 'error':
+            if r.parent_ae_id:
+                # A sub-agent child run: nested under its parent turn in the
+                # modal, counted on its own, never as a turn or a failed turn.
+                sub_agent_runs += 1
+            elif derived_status == 'error':
                 failed_turns += 1
             if fb['status'] == 'negative':
                 negative_feedback_turns += 1
@@ -2605,6 +2620,10 @@ class ConsoleService:
                 role=r.user_role or 'user',
                 trigger_source=r.trigger_source,
                 checkin_id=checkin_by_run.get(str(r.completion_id)) if r.completion_id else None,
+                parent_agent_execution_id=str(r.parent_ae_id) if r.parent_ae_id else None,
+                parent_tool_execution_id=str(r.parent_te_id) if r.parent_te_id else None,
+                sub_agent=sub_agent_by_ae.get(str(r.ae_id)),
+                sub_agent_wave_id=wave_by_turn.get(str(r.ae_id)),
                 completion_id=str(r.completion_id) if r.completion_id else None,
                 agent_execution_id=str(r.ae_id),
                 assistant_content=_clean_answer(r.assistant_completion)[:2000],
@@ -2680,8 +2699,9 @@ class ConsoleService:
             user_name=owner_name,
             user_email=owner_email,
             external_platform=external_platform,
-            total_turns=len(turns),
+            total_turns=len(turns) - sub_agent_runs,
             failed_turns=failed_turns,
+            sub_agent_runs=sub_agent_runs,
             negative_feedback_turns=negative_feedback_turns,
             total_llm_tokens=total_llm_tokens,
             total_llm_cost_usd=total_llm_cost_usd,
@@ -2689,6 +2709,58 @@ class ConsoleService:
             checkins=checkins,
             hidden_turns=hidden_turns,
         )
+
+    async def _sub_agent_links(self, db: AsyncSession, report_id: str, rows) -> tuple[dict, dict]:
+        """Sub-agent context for the conversation trace.
+
+        Returns (brief per child agent-execution id, wave id per fan-in turn's
+        agent-execution id). A brief carries what the modal shows for a child
+        run without a second request: title, profile, wave and its order,
+        goal, the context the parent passed, model, budget, status, exit
+        reason, the record and the envelope.
+        """
+        from app.models.sub_agent import SubAgentRun, SubAgentWave
+        child_ae_ids = [str(r.ae_id) for r in rows if r.parent_ae_id]
+        fan_in_rows = [r for r in rows if r.trigger_source == 'sub_agent_wave']
+        if not child_ae_ids and not fan_in_rows:
+            return {}, {}
+        waves = (await db.execute(
+            select(SubAgentWave).where(SubAgentWave.report_id == report_id).order_by(SubAgentWave.created_at.asc())
+        )).scalars().all()
+        wave_number = {str(w.id): i + 1 for i, w in enumerate(waves)}
+        briefs: dict = {}
+        if child_ae_ids:
+            runs = (await db.execute(
+                select(SubAgentRun).where(SubAgentRun.report_id == report_id, SubAgentRun.child_execution_id.in_(child_ae_ids))
+            )).scalars().all()
+            for run in runs:
+                rec = run.result_json or {}
+                briefs[str(run.child_execution_id)] = {
+                    "sub_agent_id": str(run.id), "title": run.title, "profile": run.profile,
+                    "wave_id": str(run.wave_id), "wave_number": wave_number.get(str(run.wave_id)),
+                    "wave_index": run.wave_index, "goal": run.goal, "context": run.context,
+                    "model": run.model_name, "steps_used": run.steps_used, "max_steps": run.max_steps,
+                    "status": run.status, "exit_reason": run.exit_reason,
+                    "outcome": rec.get("outcome"), "confidence": rec.get("confidence"),
+                    "synthesized": bool(rec.get("synthesized")),
+                    "record": run.result_json, "envelope": run.envelope_json,
+                    "report_note_id": run.report_note_id,
+                    "started_at": run.started_at.isoformat() if run.started_at else None,
+                    "finished_at": run.finished_at.isoformat() if run.finished_at else None,
+                }
+        # Fan-in turns: the wave whose fan-in event this turn answers; else
+        # the oldest fired wave not yet matched that fired before the turn.
+        wave_by_turn: dict = {}
+        by_fan_in = {str(w.fan_in_completion_id): w for w in waves if w.fan_in_completion_id}
+        used: set = set()
+        for r in fan_in_rows:
+            w = by_fan_in.get(str(r.user_completion_id)) if r.user_completion_id else None
+            if w is None:
+                w = next((x for x in waves if str(x.id) not in used and x.fired_at and r.created_at and x.fired_at <= r.created_at), None)
+            if w is not None:
+                used.add(str(w.id))
+                wave_by_turn[str(r.ae_id)] = str(w.id)
+        return briefs, wave_by_turn
 
     async def _report_checkins(self, db: AsyncSession, organization: Organization, report_id: str) -> list:
         """Every agent check-in row for the report, with planner/judge LLM usage
