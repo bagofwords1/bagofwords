@@ -20,6 +20,7 @@ from app.schemas.data_source_schema import DataSourceCreate, DataSourceBase, Dat
 from app.schemas.table_prompt_schema import TablePromptsResponse
 from app.schemas.metadata_indexing_job_schema import MetadataIndexingJobSchema
 from app.schemas.data_source_schema import DataSourceMembershipSchema, DataSourceInheritedAccess
+from app.schemas.data_source_schema import AgentOwnershipTransferIn, AgentOwnershipTransferOut
 from app.schemas.data_source_schema import ConnectorChatPreferenceUpdate, ConnectorChatPreference
 from app.schemas.agent_clone_schema import AgentCloneIn, AgentCloneOut
 from app.errors.redact import redact_error
@@ -649,6 +650,35 @@ async def remove_data_source_member(
     except Exception:
         pass
     return result
+
+
+@router.post("/data_sources/{data_source_id}/transfer", response_model=AgentOwnershipTransferOut)
+@requires_resource_permission('data_source', 'manage')
+async def transfer_data_source_ownership(
+    data_source_id: str,
+    payload: AgentOwnershipTransferIn,
+    http_request: Request,
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+    current_user: User = Depends(current_user)
+):
+    """Make another active member of the organization the agent's owner.
+
+    Open to the owner and to full admins (not to other managers); see
+    app/services/agent_ownership_service.py for what moves and what stays.
+    """
+    from app.services.agent_ownership_service import transfer_agent_ownership
+
+    result = await transfer_agent_ownership(
+        db, data_source_id=data_source_id, new_owner_id=payload.user_id,
+        actor=current_user, organization=organization, request=http_request,
+    )
+    return AgentOwnershipTransferOut(
+        data_source_id=str(result.data_source.id),
+        owner_user_id=result.owner_user_id,
+        previous_owner_user_id=result.previous_owner_user_id,
+        changed=result.changed,
+    )
 
 
 # ==================== Domain-Connection Routes ====================
