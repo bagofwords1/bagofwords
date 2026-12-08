@@ -755,21 +755,24 @@ class WriteFileOutput(BaseModel):
 
 
 class AttachFileInput(BaseModel):
-    connection_id: str = Field(
-        ...,
+    connection_id: Optional[str] = Field(
+        default="",
         description=(
             "UUID of the file source attached to this agent — the value from the "
             "`id=` attribute of the `<connection>` tag, NOT its display name "
-            "(Connection ID or the DataSource/agent ID)."
+            "(Connection ID or the DataSource/agent ID). LEAVE EMPTY to attach a "
+            "file already in this conversation (e.g. a browser download) by its "
+            "file_id."
         ),
     )
     file_ids: List[str] = Field(
         ...,
         description=(
-            "One or more file IDs (from list_files / search_files) to pull from "
-            "the connection and attach to the current report as durable files — "
-            "usable by inspect_data / create_data and downloadable. Pass several "
-            "to attach a whole set at once."
+            "One or more file IDs to attach to the current report as durable "
+            "files — usable by inspect_data / create_data and downloadable. With "
+            "a connection_id: ids from list_files / search_files. Without one: "
+            "file_ids of files in this conversation (a browser download's "
+            "file_id). Pass several to attach a whole set at once."
         ),
     )
     title: Optional[str] = _title_field()
@@ -785,7 +788,7 @@ class AttachedFile(BaseModel):
 
 class AttachFileOutput(BaseModel):
     success: bool
-    connection_id: str
+    connection_id: Optional[str] = ""
     attached_count: int = 0
     files: List[AttachedFile] = Field(default_factory=list)
     error: Optional[str] = None
