@@ -207,3 +207,28 @@ def test_pull_request_api_follows_the_switch(srv, provider, api_path, web_key):
     url = asyncio.run(service.create_pr(off, "BOW-1", "main", "Build 1"))
     assert url and url.endswith("/merge_requests/1")
     assert [unquote(p) for p in calls] == [unquote(api_path)]
+
+
+@pytest.mark.parametrize("stderr", [
+    # OpenSSL builds of libcurl
+    "fatal: unable to access 'https://h/r.git/': SSL certificate problem: self-signed certificate",
+    "fatal: unable to access 'https://h/r.git/': SSL certificate problem: unable to get local issuer certificate",
+    # GnuTLS builds
+    "fatal: unable to access 'https://h/r.git/': server certificate verification failed. CAfile: /x CRLfile: none",
+    # newer libcurl (seen on GitHub-hosted Ubuntu runners)
+    "fatal: unable to access 'https://h/r.git/': SSL certificate verification failed: certificate error, "
+    "no details available. (CAfile: /x CRLfile: none)",
+])
+def test_every_libcurl_certificate_wording_gets_the_hint(stderr):
+    from app.services.git_hardening import is_git_certificate_error
+    assert is_git_certificate_error(stderr)
+
+
+@pytest.mark.parametrize("stderr", [
+    "fatal: Authentication failed for 'https://h/r.git/'",
+    "fatal: repository 'https://h/r.git/' not found",
+    "fatal: unable to access 'https://h/r.git/': Could not resolve host: h",
+])
+def test_other_git_failures_are_not_reported_as_certificate_errors(stderr):
+    from app.services.git_hardening import is_git_certificate_error
+    assert not is_git_certificate_error(stderr)

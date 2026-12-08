@@ -161,10 +161,13 @@ def with_tls_verification(env: Dict[str, str], verify_ssl: bool = True) -> Dict[
     return out
 
 
-# libcurl / git wording for a failed certificate check (OpenSSL and GnuTLS builds).
+# libcurl / git wording for a failed certificate check. It differs by TLS
+# backend and version: OpenSSL ("SSL certificate problem: ..."), GnuTLS
+# ("server certificate verification failed. CAfile: ..."), newer libcurl
+# ("SSL certificate verification failed: certificate error, ...").
 _GIT_CERT_ERROR_MARKERS = (
     "SSL certificate problem",
-    "server certificate verification failed",
+    "certificate verification failed",
     "certificate verify failed",
     "unable to get local issuer certificate",
     "self-signed certificate",
