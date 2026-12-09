@@ -95,6 +95,41 @@ ignore:
           and v4 breaks the build (default export removed). Re-review on Nuxt 4
           upgrade.
         expires: 2026-12-21T00:00:00.000Z
+  # CVE-2026-147505 — Uncontrolled Recursion in diff (High, CVSS 8.7,
+  # CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H, CWE-674). diff.applyPatches()
+  # processes a multi-file patch with recursive synchronous callbacks, so a
+  # patch with thousands of file sections grows the call stack unboundedly and
+  # crashes with a RangeError. Pulled in ONLY as a dev/build-tooling transitive:
+  #   nuxt > @nuxt/devtools > @nuxt/devtools-wizard > diff
+  # @nuxt/devtools is the local development UI; devtools-wizard uses diff while
+  # scaffolding config on a developer's own machine. It is NOT part of the
+  # production runtime: `nuxt build`/`generate` emits `.output/`, which the prod
+  # image runs directly, and @nuxt/devtools / devtools-wizard / diff never ship
+  # in that artifact. The vulnerable sink (applyPatches on an attacker-supplied
+  # patch) is never reached from production request data — only the developer's
+  # own local inputs during `nuxt dev`. Impact is availability-only (C:N/I:N/
+  # A:H): a crash, no data exposure or integrity impact. NO fix is installable:
+  # every diff version is affected (semver '*', fixedIn []) — the upstream fix
+  # is merged to diff's master branch but not yet published, and the only
+  # Snyk-proposed remediation is the nuxt 4.7.0 major upgrade, which @nuxt/
+  # devtools-wizard's diff ^8.0.4 pin does not allow under nuxt 3. Accepted and
+  # time-boxed alongside the other nuxt-3 dev/build ignores; re-review on expiry
+  # and drop this entry once a fixed diff release ships or the Nuxt 4 upgrade
+  # lands.
+  SNYK-JS-DIFF-24169313:
+    - '*':
+        reason: >-
+          Dev/build-only transitive (nuxt dev via @nuxt/devtools >
+          @nuxt/devtools-wizard > diff); not in the production .output runtime.
+          Uncontrolled Recursion (CVE-2026-147505) in diff.applyPatches on a
+          crafted multi-file patch; the sink is reached only from a developer's
+          local inputs during `nuxt dev`, never from production request data.
+          Availability-only impact (C:N/I:N/A:H): a crash, recoverable, with no
+          data exposure. No fix installable — all diff versions are affected
+          (fixedIn []); the upstream fix is on master but unreleased, and the
+          nuxt 4.7.0 upgrade path is blocked by devtools-wizard's diff ^8.0.4
+          pin under nuxt 3. Deferred to the Nuxt 4 upgrade; re-review on expiry.
+        expires: 2026-12-21T00:00:00.000Z
   # Improper Verification of Cryptographic Signature in node-forge (CVSS 8.7).
   # Pulled in ONLY as a build/dev-tooling transitive:
   #   nuxt > @nuxt/cli > listhen > node-forge
