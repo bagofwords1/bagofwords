@@ -1,5 +1,8 @@
 # Release Notes
 
+## Version 0.0.650 (December 9, 2026)
+- Added Oracle materialized view comments as table descriptions when indexing (#2075)
+
 ## Version 0.0.649 (December 8, 2026)
 - Added an artifact_settings tool so the agent can publish, share, schedule and email the link to a dashboard it built (#2068)
 - Added transferring an agent's ownership to another member, including agents whose owner left (#2064) — Agent settings → Transfer ownership
