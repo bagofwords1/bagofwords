@@ -4739,6 +4739,17 @@ class QVDConfig(BaseModel):
         ),
         json_schema_extra={"ui:type": "textarea"}
     )
+    max_rows: Optional[int] = Field(
+        None,
+        ge=1,
+        title="Max Rows per File",
+        description=(
+            "Optional. Load only the first N rows of each QVD file larger than this, for files "
+            "too big to convert whole. Smaller files load in full. The agent is told which tables "
+            "are samples. Leave blank to load every row."
+        ),
+        json_schema_extra={"ui:type": "number"},
+    )
 
 
 # Power BI (.pbix) Files
