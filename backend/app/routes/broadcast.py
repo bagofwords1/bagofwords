@@ -17,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import current_user
+from app.core.path_safety import UnsafePathError, ensure_within
 from app.dependencies import get_async_db, get_current_organization
 from app.errors import AppError, ErrorCode
 from app.models.broadcast import (
@@ -25,7 +26,7 @@ from app.models.broadcast import (
 )
 from app.models.organization import Organization
 from app.models.user import User
-from app.services.broadcast_service import STALE_DATA, _cfg, broadcast_service as svc
+from app.services.broadcast_service import FILES_DIR, STALE_DATA, _cfg, broadcast_service as svc
 
 router = APIRouter(tags=["broadcasts"])
 
@@ -464,10 +465,20 @@ async def get_attachment(
 ):
     d = await svc.delivery_for_recipient(db, delivery_id, current_user, organization.id)
     atts = d.attachments or []
-    if index < 0 or index >= len(atts) or not os.path.exists(atts[index].get("path") or ""):
+    if index < 0 or index >= len(atts):
         raise AppError.not_found(ErrorCode.BROADCAST_NOT_FOUND, "Attachment not found.")
     a = atts[index]
-    return FileResponse(a["path"], filename=a["filename"],
+    # Defence in depth: the stored path is written under FILES_DIR/<delivery_id>/
+    # by _write_xlsx, but this record is semi-trusted (DB-sourced), so confine
+    # it to the broadcasts upload root before any filesystem access — a path
+    # that escaped the root would otherwise let this route read arbitrary files.
+    try:
+        safe_path = ensure_within(a.get("path") or "", [FILES_DIR])
+    except UnsafePathError:
+        raise AppError.not_found(ErrorCode.BROADCAST_NOT_FOUND, "Attachment not found.")
+    if not safe_path.is_file():
+        raise AppError.not_found(ErrorCode.BROADCAST_NOT_FOUND, "Attachment not found.")
+    return FileResponse(str(safe_path), filename=a["filename"],
                         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
