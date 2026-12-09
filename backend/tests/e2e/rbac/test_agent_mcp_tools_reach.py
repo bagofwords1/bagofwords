@@ -290,3 +290,53 @@ def test_a_failed_rebuild_keeps_the_tools_the_run_already_had(test_client, org, 
     assert len(planner.requests) >= 2
     assert _names(first["slug"]) <= planner.mcp_tools(0)
     assert _names(first["slug"]) <= planner.mcp_tools(1), planner.mcp_tools(1)
+
+
+def _make_personal_connector(ds_id):
+    """The person's own connector (per-user sign-in). Forced in the DB: the API
+    path that makes one needs a real per-user OAuth server."""
+    import asyncio
+
+    from sqlalchemy import select
+    from sqlalchemy.orm import selectinload
+
+    from app.dependencies import async_session_maker
+    from app.models.data_source import DataSource
+
+    async def _go():
+        async with async_session_maker() as s:
+            ds = (await s.execute(select(DataSource).options(selectinload(DataSource.connections))
+                                  .where(DataSource.id == ds_id))).scalars().first()
+            ds.kind = "connector"
+            for c in ds.connections:
+                c.auth_policy = "user_required"
+            await s.commit()
+    asyncio.run(_go())
+
+
+def test_a_folder_scoped_run_offers_the_persons_own_connector_tools(test_client, org, planner):
+    """A chat scoped to an agent folder gets the folder's agents' tools AND the
+    person's own connector tools, as a chat on a pinned agent or in Auto does.
+    An agent outside the folder stays out. Run by the connector's owner, who
+    needs no separate sign-in; another person gets it once signed in (the same
+    in every scope; the member path is covered by
+    test_connector_chat_toggle::test_personal_connectors_join_a_folder_scoped_run)."""
+    inside_conn, personal_conn, outside_conn = org["connection"](), org["connection"](), org["connection"]()
+    inside = _agent(test_client, org, [inside_conn])
+    _agent(test_client, org, [outside_conn])
+    personal = _agent(test_client, org, [personal_conn])
+    _make_personal_connector(personal)
+
+    folder = test_client.post("/api/folders", headers=org["h"], json={"name": f"Team {uuid.uuid4().hex[:5]}"})
+    assert folder.is_success, folder.text
+    folder_id = folder.json()["id"]
+    moved = test_client.put(f"/api/folders/items/agent/{inside}/placement", headers=org["h"], json={"parent_id": folder_id})
+    assert moved.is_success, moved.text
+
+    report_id, h = _report(test_client, org["admin"], org["org_id"], [], agent_folder_id=folder_id)
+    _ask(test_client, report_id, h)
+
+    offered = planner.mcp_tools(0)
+    assert _names(inside_conn["slug"]) <= offered, offered
+    assert _names(personal_conn["slug"]) <= offered, f"the person's own connector tools are missing: {offered}"
+    assert not _names(outside_conn["slug"]) & offered, "an agent outside the folder must stay out"

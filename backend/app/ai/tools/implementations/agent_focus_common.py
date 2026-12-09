@@ -323,6 +323,16 @@ async def resolve_run_agents(db, organization: Any, user: Any, report: Any,
         # with none of them, and the planner is told which ones to ask the
         # user to connect (AgentV2._signin_required_agents). Failing the
         # request instead hid the one thing the user could do about it.
+        # Like a pinned selection, the person's OWN connectors (mail, Teams,
+        # personal Drive, per-user MCP) join a folder scope too: they are that
+        # person's data, never part of a folder choice, and without them the
+        # run's catalog lost their tools. One placed in the folder already came
+        # in above; the ones switched off for chat stay out.
+        in_scope = {str(ds.id) for ds in agents}
+        agents += [
+            ds for ds in await accessible_agents(db, organization, user)
+            if str(ds.id) not in in_scope and _autojoin_personal(ds)
+        ]
     elif attached:
         # A pinned selection is used as pinned, MCP tools included, so pinning
         # still narrows what a run offers. The person's OWN connectors (mail,
