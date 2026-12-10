@@ -205,3 +205,55 @@ ignore:
           exists (affected [0.15.0,), incl. the latest 0.17.0). Re-review on expiry;
           drop and bump once a fixed curl-cffi ships.
         expires: 2026-12-21T00:00:00.000Z
+  # CVE-2026-120506 — Out-of-bounds Write in orjson (Critical, CVSS 4.0 9.3,
+  # CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H, CWE-787), disclosed 2026-12-08.
+  # The heap overflow is in orjson's Rust `NumpyF64Array::write`: it reserves only
+  # size_of::<f64>() (8 bytes) per element for the output buffer, but a float64 can
+  # render to as many as 24 bytes of JSON text, and no per-element capacity check
+  # runs (the upstream bounds checks are `debug_assert!`, compiled out of release
+  # wheels). So serializing a crafted NumPy float64 array sized to cross an
+  # allocation boundary overflows the heap. It is a SERIALIZE-only bug, reached
+  # ONLY through `orjson.dumps(<numpy float64 array>, option=OPT_SERIALIZE_NUMPY)`:
+  # without OPT_SERIALIZE_NUMPY orjson raises TypeError on a numpy value and never
+  # enters the numpy writer, and `orjson.loads` is not affected at all.
+  # NOT REACHABLE in this backend. The only two consumers of OPT_SERIALIZE_NUMPY in
+  # the whole dependency tree are (a) FastAPI's ORJSONResponse and (b) plotly's
+  # figure JSON serializer (plotly/io/_json.py), and BOTH are unused here:
+  #   - main.py:163 builds FastAPI() with no default_response_class, so the default
+  #     is Starlette's stdlib JSONResponse, and ORJSONResponse is imported/used
+  #     nowhere in backend/app. Row-heavy payloads go through app/core/json_response.py,
+  #     which calls orjson.dumps WITHOUT OPT_SERIALIZE_NUMPY and, on JSONEncodeError,
+  #     falls back to the stdlib writer — so even a stray numpy object raises and
+  #     falls back rather than reaching the numpy path.
+  #   - plotly is pulled in only by the verticapy connector and is never imported in
+  #     backend/app; DataFrame->JSON serialization uses pandas `.to_json()`, not
+  #     plotly/orjson.
+  # The app's own two orjson call sites never pass the numpy option: app/core/
+  # json_response.py (no option) and app/ee/encryption/types.py (OPT_NON_STR_KEYS;
+  # its `loads` reads app-written decrypted data, not the vulnerable path). trino
+  # uses orjson only for `json.loads` (deserialize); clickhouse_connect binds
+  # `orjson.dumps` with no option (a numpy value would TypeError). NO fix is
+  # installable: every orjson version is affected (semver '[0,]', fixedIn []); the
+  # latest 3.13.0 is still vulnerable and bumping there would also expose the
+  # sibling CVE-2026-120505 (3.12+), so orjson stays pinned >=3.11.0,<4 (lock
+  # 3.11.9). Accepted as not-reachable and time-boxed alongside the Dec cohort;
+  # re-review on expiry — drop and bump the moment a fixed orjson ships, and
+  # re-check reachability if the backend ever adopts ORJSONResponse or server-side
+  # plotly JSON serialization. Mirrored in the repo-root .snyk.
+  SNYK-PYTHON-ORJSON-24169316:
+    - '*':
+        reason: >-
+          Out-of-bounds Write (CVE-2026-120506, CWE-787) in orjson's
+          NumpyF64Array::write when serializing a NumPy float64 array. Serialize-
+          only, reached ONLY via orjson.dumps(<numpy f64 array>,
+          option=OPT_SERIALIZE_NUMPY). Not reachable here: the only two
+          OPT_SERIALIZE_NUMPY consumers in the tree are FastAPI's ORJSONResponse
+          (unused — main.py:163 sets no default_response_class, ORJSONResponse used
+          nowhere) and plotly's figure JSON (plotly not imported in backend/app;
+          DataFrame->JSON uses pandas .to_json). The app's own orjson calls
+          (app/core/json_response.py, app/ee/encryption/types.py) never pass the
+          numpy option and json_response.py falls back to the stdlib writer on
+          JSONEncodeError; trino uses orjson only for loads. No fix exists (all
+          versions affected, fixedIn []; 3.13.0 still vulnerable). Re-review on
+          expiry; drop and bump once a fixed orjson ships.
+        expires: 2026-12-21T00:00:00.000Z

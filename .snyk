@@ -130,24 +130,13 @@ ignore:
           nuxt 4.7.0 upgrade path is blocked by devtools-wizard's diff ^8.0.4
           pin under nuxt 3. Deferred to the Nuxt 4 upgrade; re-review on expiry.
         expires: 2026-12-21T00:00:00.000Z
-  # Improper Verification of Cryptographic Signature in node-forge (CVSS 8.7).
-  # Pulled in ONLY as a build/dev-tooling transitive:
-  #   nuxt > @nuxt/cli > listhen > node-forge
-  # listhen uses node-forge solely to mint a self-signed cert for the local
-  # `nuxt dev --https` server. node-forge is NOT part of the production runtime:
-  # `nuxt build` emits `.output/`, which the prod image runs directly, and the
-  # Nuxt CLI / listhen / node-forge never ship in that artifact. Every published
-  # node-forge version is flagged (semver: '*') and there is no upstream fix or
-  # patch available (fixedIn: []), so no upgrade can remediate it. Time-boxed so
-  # it is re-evaluated once an upstream fix lands or the dep chain drops it.
-  SNYK-JS-NODEFORGE-19635204:
-    - '*':
-        reason: >-
-          Dev/build-only transitive (nuxt dev CLI self-signed cert generation via
-          listhen); not present in the production .output runtime. No fixed
-          node-forge version exists (all versions affected, no patch). Re-review
-          on expiry.
-        expires: 2026-12-07T00:00:00.000Z
+  # NOTE: the SNYK-JS-NODEFORGE-19635204 ignore (Improper Verification of
+  # Cryptographic Signature in node-forge, High, CVSS 8.7) was removed on its
+  # 2026-12-07 expiry re-review. The dependency tree now resolves node-forge to
+  # 1.4.3, which Snyk no longer reports for that advisory, so the ignore matched
+  # nothing (the frontend scan reads 0 Open with it gone). The only node-forge
+  # finding left is SNYK-JS-NODEFORGE-23188830 (Medium), below the High/Critical
+  # sweep threshold. No ignore needed. Mirrors the frontend/.snyk removal.
   # Uncontrolled Recursion in braces (High). Reached ONLY through build-time
   # tooling, never the shipped browser bundle:
   #   @nuxt/ui > @nuxtjs/tailwindcss > tailwindcss > chokidar|fast-glob >
@@ -435,6 +424,51 @@ ignore:
           (verified), so the vulnerable 'safe' path is never used. No fixed version
           exists (affected [0.15.0,), incl. the latest 0.17.0). Re-review on expiry;
           drop and bump once a fixed curl-cffi ships.
+        expires: 2026-12-21T00:00:00.000Z
+  # CVE-2026-120506 — Out-of-bounds Write in orjson (Critical, CVSS 4.0 9.3,
+  # CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H, CWE-787), disclosed 2026-12-08.
+  # Heap overflow in orjson's Rust `NumpyF64Array::write`: it reserves only
+  # size_of::<f64>() (8 bytes) per element but a float64 can render to up to 24
+  # bytes of JSON text, with no per-element capacity check (the upstream bounds
+  # checks are `debug_assert!`, compiled out of release wheels), so serializing a
+  # crafted NumPy float64 array sized to cross an allocation boundary overflows the
+  # heap. SERIALIZE-only, reached ONLY via orjson.dumps(<numpy float64 array>,
+  # option=OPT_SERIALIZE_NUMPY): without that option orjson raises TypeError on a
+  # numpy value and never enters the numpy writer, and orjson.loads is unaffected.
+  # NOT REACHABLE in this backend: the only two OPT_SERIALIZE_NUMPY consumers in the
+  # whole tree are FastAPI's ORJSONResponse (unused — main.py:163 sets no
+  # default_response_class, so responses use Starlette's stdlib JSONResponse, and
+  # ORJSONResponse appears nowhere in backend/app; row-heavy payloads go through
+  # app/core/json_response.py, which calls orjson.dumps WITHOUT the numpy option and
+  # falls back to the stdlib writer on JSONEncodeError) and plotly's figure JSON
+  # (plotly is pulled in only by the verticapy connector and never imported in
+  # backend/app; DataFrame->JSON uses pandas `.to_json()`). The app's own orjson
+  # calls (app/core/json_response.py, app/ee/encryption/types.py — OPT_NON_STR_KEYS
+  # on dumps, loads on app-written decrypted data) never pass OPT_SERIALIZE_NUMPY;
+  # trino uses orjson only for json.loads; clickhouse_connect binds orjson.dumps
+  # with no option. No installable fix exists (all versions affected, semver '[0,]',
+  # fixedIn []; latest 3.13.0 still vulnerable and bumping there would also expose
+  # the sibling CVE-2026-120505 on 3.12+), so orjson stays pinned >=3.11.0,<4 (lock
+  # 3.11.9). Accepted as not-reachable and time-boxed with the Dec cohort; re-review
+  # on expiry — drop and bump the moment a fixed orjson ships, and re-check
+  # reachability if the backend ever adopts ORJSONResponse or server-side plotly
+  # JSON. Mirrored in backend/.snyk (the backend pip scan reads that file, not this
+  # one).
+  SNYK-PYTHON-ORJSON-24169316:
+    - '*':
+        reason: >-
+          Out-of-bounds Write (CVE-2026-120506, CWE-787) in orjson's
+          NumpyF64Array::write when serializing a NumPy float64 array. Serialize-
+          only, reached ONLY via orjson.dumps(<numpy f64 array>,
+          option=OPT_SERIALIZE_NUMPY). Not reachable here: the only two
+          OPT_SERIALIZE_NUMPY consumers in the tree are FastAPI's ORJSONResponse
+          (unused — main.py:163 sets no default_response_class, ORJSONResponse used
+          nowhere) and plotly's figure JSON (plotly not imported in backend/app;
+          DataFrame->JSON uses pandas .to_json). The app's own orjson calls never
+          pass the numpy option and json_response.py falls back to the stdlib writer
+          on JSONEncodeError; trino uses orjson only for loads. No fix exists (all
+          versions affected, fixedIn []; 3.13.0 still vulnerable). Re-review on
+          expiry; drop and bump once a fixed orjson ships.
         expires: 2026-12-21T00:00:00.000Z
 exclude:
   code:
