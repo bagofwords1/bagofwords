@@ -112,6 +112,65 @@ def _part_bytes() -> int:
     return value if value > 0 else 256 * 1024 * 1024
 
 
+def _parse_max_rows(value) -> Optional[int]:
+    """The connection's ``max_rows`` setting: None (load every row) when unset
+    or blank, else a whole number of at least 1. Anything else is a config
+    error, raised rather than ignored: an ignored cap would load the whole file,
+    which is what the setting exists to avoid."""
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        raise ValueError("max_rows must be a whole number of at least 1")
+    if isinstance(value, str):
+        text = value.strip().replace(",", "").replace("_", "")
+        if not text:
+            return None
+        if not text.isdigit():
+            raise ValueError("max_rows must be a whole number of at least 1")
+        value = int(text)
+    elif isinstance(value, float):
+        if not value.is_integer():
+            raise ValueError("max_rows must be a whole number of at least 1")
+        value = int(value)
+    elif not isinstance(value, int):
+        raise ValueError("max_rows must be a whole number of at least 1")
+    if value < 1:
+        raise ValueError("max_rows must be a whole number of at least 1")
+    return value
+
+
+# Header row counts by (path, mtime, size): the cache key of a capped
+# connection depends on whether a file has more rows than the cap, and the
+# query path builds that key for every file on every query.
+_RECORD_COUNTS: dict[tuple[str, int, int], int] = {}
+_RECORD_COUNTS_MAX = 4096
+
+
+def _record_count(abs_path: str) -> int:
+    st = os.stat(abs_path)
+    key = (abs_path, st.st_mtime_ns, st.st_size)
+    count = _RECORD_COUNTS.get(key)
+    if count is None:
+        count = QVDClient._read_qvd_record_count(abs_path)
+        if len(_RECORD_COUNTS) >= _RECORD_COUNTS_MAX:
+            _RECORD_COUNTS.clear()
+        _RECORD_COUNTS[key] = count
+    return count
+
+
+def _applied_cap(abs_path: str, max_rows: Optional[int]) -> Optional[int]:
+    """The cap that actually cuts this file: ``max_rows`` when the file has
+    more rows than that, else None (the file loads whole, under the same cache
+    as with no cap, so small files are never converted twice)."""
+    if max_rows is None:
+        return None
+    count = _record_count(abs_path)
+    return max_rows if count > max_rows else None
+
+
+_CACHE_NAME_RE = re.compile(r"^[0-9a-f]{16}_(\d+)_v(\d+)(?:_first(\d+))?\.parquet$")
+
+
 # Abandoned parts directories (a QVD that changed or a connection that was
 # removed before its conversion finished) are pruned after this long.
 _PARTS_MAX_AGE_S = 7 * 24 * 3600
@@ -258,12 +317,16 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
         patterns = _split_patterns((config or {}).get("file_paths"))
         return set(cls.capabilities) if _patterns_may_match_apps(patterns) else {Capability.QUERY}
 
-    def __init__(self, file_paths: str):
+    def __init__(self, file_paths: str, max_rows=None):
         """
         Args:
             file_paths: Newline-separated list of file paths or glob patterns.
                         e.g., "/data/*.qvd" or "/data/Sales.qvd\n/data/Products.qvd"
+            max_rows: Optional cap: a QVD with more rows than this loads only
+                      its first ``max_rows`` rows (in file order). Files at or
+                      under the cap load whole.
         """
+        self.max_rows: Optional[int] = _parse_max_rows(max_rows)
         self.file_paths_raw = file_paths or ""
         self.patterns: List[str] = [
             p.strip() for p in self.file_paths_raw.splitlines() if p.strip()
@@ -542,21 +605,44 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
         return dtype
 
     @staticmethod
-    def _cache_key(filepath: str) -> tuple[str, Path]:
-        """Return (file_hash, cache_path) for the given QVD file + its current mtime."""
+    def _cache_key(filepath: str, max_rows: Optional[int] = None) -> tuple[str, Path]:
+        """Return (file_hash, cache_path) for the given QVD file + its current mtime.
+
+        A file the cap cuts (more rows than `max_rows`) gets its own cache,
+        `<hash>_<mtime>_v<schema>_first<N>.parquet`, so the first-N rows and
+        the whole file are never served for each other. A file the cap does
+        not cut keeps the plain name.
+        """
         abs_path = os.path.realpath(filepath)
         file_hash = hashlib.sha256(abs_path.encode("utf-8")).hexdigest()[:16]
         mtime_ns = os.stat(abs_path).st_mtime_ns
-        return file_hash, _CACHE_DIR / f"{file_hash}_{mtime_ns}_v{_PARQUET_SCHEMA_VERSION}.parquet"
+        cap = _applied_cap(abs_path, max_rows)
+        suffix = f"_first{cap}" if cap is not None else ""
+        return file_hash, _CACHE_DIR / f"{file_hash}_{mtime_ns}_v{_PARQUET_SCHEMA_VERSION}{suffix}.parquet"
+
+    def _key(self, filepath: str) -> tuple[str, Path]:
+        """`_cache_key` under this connection's row cap."""
+        return self._cache_key(filepath, self.max_rows)
+
+    def _applied_cap(self, filepath: str) -> Optional[int]:
+        """The row cap that cuts this file, or None when it loads whole."""
+        return _applied_cap(os.path.realpath(filepath), self.max_rows)
 
     @staticmethod
-    def _find_any_parquet(file_hash: str) -> Path | None:
+    def _find_any_parquet(file_hash: str, cache_path: Optional[Path] = None) -> Path | None:
         """Return the newest complete parquet for this file hash, any mtime.
         Scoped to the current schema version so a stale (source changed) cache is
         still served, but a parquet written by an older converter schema is not.
+        With `cache_path`, only caches holding the same rows (the same
+        `_first<N>` cap, or none) qualify.
         """
+        suffix = ""
+        if cache_path is not None:
+            m = _CACHE_NAME_RE.match(cache_path.name)
+            if m and m.group(3):
+                suffix = f"_first{m.group(3)}"
         candidates = sorted(
-            _CACHE_DIR.glob(f"{file_hash}_*_v{_PARQUET_SCHEMA_VERSION}.parquet"),
+            _CACHE_DIR.glob(f"{file_hash}_*_v{_PARQUET_SCHEMA_VERSION}{suffix}.parquet"),
             key=lambda p: p.stat().st_mtime,
             reverse=True,
         )
@@ -565,7 +651,8 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
     @staticmethod
     def _parts_dir(cache_path: Path) -> Path:
         """Where the resumable parts for this cache file are kept until merged:
-        `<hash>_<mtime>_v<schema>.parts/`, so a changed source gets new parts."""
+        `<hash>_<mtime>_v<schema>[_first<N>].parts/`, so a changed source or
+        cap gets new parts."""
         return cache_path.with_suffix(".parts")
 
     # Machine-parseable progress line the Rust converter writes to stderr:
@@ -599,6 +686,7 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
         lock_fd: Optional[int] = None,
         parts_dir: Optional[Path] = None,
         saved_cb: Optional[Callable[[int, int], None]] = None,
+        max_rows: Optional[int] = None,
     ) -> str:
         """Run qvd2parquet as a child process, streaming its stderr so we can
         (a) forward row-level progress to `progress_cb(done_rows, total_rows)`
@@ -613,10 +701,15 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
         saved: once when the run starts (what an earlier attempt left) and
         after each part.
 
+        With `max_rows`, only the first `max_rows` rows are converted, and
+        progress totals count those rows.
+
         Returns the collected stderr text. Raises RuntimeError on non-zero exit
         or timeout, and IndexingCancelled when cancelled mid-convert.
         """
         cmd = [_QVD2PARQUET_BIN, filepath, str(tmp_path)]
+        if max_rows is not None:
+            cmd += ["--max-rows", str(int(max_rows))]
         if parts_dir is not None:
             cmd += ["--parts-dir", str(parts_dir), "--part-bytes", str(_part_bytes())]
         try:
@@ -735,8 +828,12 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
         them into the cache file at the end. An interrupted attempt (crash,
         cancel, timeout) leaves its parts, and the next attempt for the same
         source version continues from the first missing one.
+
+        A connection with a row cap converts only the first `max_rows` rows of
+        a file that has more, into that cap's own cache file.
         """
-        file_hash, cache_path = self._cache_key(filepath)
+        file_hash, cache_path = self._key(filepath)
+        cap = self._applied_cap(filepath)
         if _cached(cache_path):
             return cache_path
 
@@ -769,6 +866,7 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
                     "qvd_file": filepath,
                     "qvd_tmp": str(tmp_path),
                     "qvd_parts": str(parts_dir),
+                    "qvd_max_rows": cap,
                     "qvd_bin": _QVD2PARQUET_BIN,
                 },
             )
@@ -778,6 +876,7 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
             stderr = self.convert_to_parquet(
                 filepath, tmp_path, progress_cb=progress_cb, cancel_check=cancel_check,
                 lock_fd=lock_fd, parts_dir=parts_dir, saved_cb=saved_cb,
+                max_rows=cap,
             )
 
             try:
@@ -821,7 +920,7 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
         """Parse one QVD to Parquet under the pod-wide warmup semaphore."""
         sem = _get_warmup_semaphore()
         async with sem:
-            _, cache_path = self._cache_key(filepath)
+            _, cache_path = self._key(filepath)
             if await asyncio.to_thread(_cached, cache_path):
                 logger.debug(
                     "qvd.warm.already_fresh",
@@ -880,7 +979,7 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
         Deduplicates in-flight parses by (abspath, mtime) so concurrent callers
         share one parse task.
         """
-        _, cache_path = self._cache_key(filepath)
+        _, cache_path = self._key(filepath)
         if await asyncio.to_thread(_cached, cache_path):
             return cache_path
 
@@ -931,8 +1030,9 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
         t0 = time.perf_counter()
         logger.info("qvd.warm_all.start", extra={"qvd_files": len(files), "qvd_patterns": self.patterns})
 
-        # Pre-scan headers for a global row total so the bar reflects true work.
-        per_file_rows = [self._read_qvd_record_count(f) for f in files]
+        # Pre-scan headers for a global row total so the bar reflects true work:
+        # the rows each file will actually convert (its first `max_rows` when capped).
+        per_file_rows = [self._rows_to_load(f) for f in files]
         total_rows = sum(per_file_rows)
         reporter = make_reporter(progress_callback)
         # Fall back to file-count granularity when no header carried a row count.
@@ -999,11 +1099,23 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
                 total_bytes += os.path.getsize(f)
             except OSError:
                 pass
-        return {
+        stats = {
             "source_bytes": total_bytes,
             "file_count": len(files),
             "row_count": sum(self._read_qvd_record_count(f) for f in files),
         }
+        if self.max_rows is not None:
+            # Rows actually loaded: the first `max_rows` of each larger file.
+            stats["loaded_row_count"] = sum(self._rows_to_load(f) for f in files)
+            stats["sampled_file_count"] = sum(1 for f in files if self._applied_cap(f) is not None)
+        return stats
+
+    def _rows_to_load(self, filepath: str) -> int:
+        """Rows a conversion of this file keeps: its header row count, or the
+        cap when the cap cuts it."""
+        count = self._read_qvd_record_count(filepath)
+        cap = self._applied_cap(filepath)
+        return min(count, cap) if cap is not None else count
 
     @contextmanager
     def connect(self) -> Generator[duckdb.DuckDBPyConnection, None, None]:
@@ -1040,7 +1152,7 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
             not_ready: list[str] = []
             skipped = 0
             for filepath in files:
-                file_hash, fresh_path = self._cache_key(filepath)
+                file_hash, fresh_path = self._key(filepath)
                 if _cached(fresh_path):
                     parquet = fresh_path
                     logger.debug(
@@ -1048,7 +1160,7 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
                         extra={"qvd_file": filepath, "qvd_cache": str(parquet)},
                     )
                 else:
-                    parquet = self._find_any_parquet(file_hash)
+                    parquet = self._find_any_parquet(file_hash, fresh_path)
                     if parquet is None:
                         logger.warning(
                             "qvd.connect.file.miss",
@@ -1154,7 +1266,7 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
             table_name = self._safe_table_name(filepath, used)
             cols: List[TableColumn] = []
             try:
-                file_hash, cache_path = self._cache_key(filepath)
+                file_hash, cache_path = self._key(filepath)
                 if _cached(cache_path):
                     fields = self._describe_parquet(cache_path)
                     logger.debug(
@@ -1162,7 +1274,7 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
                         extra={"qvd_file": filepath, "qvd_fields": len(fields)},
                     )
                 else:
-                    stale = self._find_any_parquet(file_hash)
+                    stale = self._find_any_parquet(file_hash, cache_path)
                     if stale:
                         fields = self._describe_parquet(stale)
                         logger.debug(
@@ -1185,16 +1297,32 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
                     "qvd.schema.file.error",
                     extra={"qvd_file": filepath, "qvd_error": str(exc)},
                 )
+            metadata: dict = {"qvd": {"source_file": filepath}}
+            sample = self._sample_metadata(filepath)
+            if sample is not None:
+                # The table holds only the first rows of the file: the schema
+                # context tells the agent so (tables_schema_section, `qvd_sample`).
+                metadata["qvd_sample"] = sample
             tables.append(Table(
                 name=table_name,
                 columns=cols,
                 pks=[],
                 fks=[],
-                metadata_json={"qvd": {"source_file": filepath}}
+                metadata_json=metadata,
             ))
         reporter.done()
         logger.debug("qvd.schema.done", extra={"qvd_tables": len(tables)})
         return tables
+
+    def _sample_metadata(self, filepath: str) -> Optional[dict]:
+        """`{"kept_rows", "total_rows"}` when the row cap cuts this file, else None."""
+        try:
+            cap = self._applied_cap(filepath)
+        except OSError:
+            return None
+        if cap is None:
+            return None
+        return {"kept_rows": cap, "total_rows": self._read_qvd_record_count(filepath)}
 
     @discovery_progress
     def get_schemas(self, progress_callback: Optional[ProgressCallback] = None) -> List[Table]:
@@ -1227,7 +1355,7 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
                     total_bytes += os.path.getsize(f)
                 except OSError:
                     pass
-                _, cache_path = self._cache_key(f)
+                _, cache_path = self._key(f)
                 if cache_path.exists():
                     cached_parquets += 1
                 self._read_qvd_header(f)
@@ -1236,6 +1364,7 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
             message = f"Successfully verified {len(files)} QVD file(s)"
             if apps:
                 message += f" and found {len(apps)} Qlik app (.qvf) file(s), readable as app definitions"
+            sampled = [f for f in files if self._applied_cap(f) is not None]
             result = {
                 "success": True,
                 "message": message,
@@ -1246,15 +1375,29 @@ class QVDClient(ProtectedDuckDB, DataSourceClient):
                     "cached_parquets": cached_parquets,
                     "sample_files": [os.path.basename(f) for f in files[:5]],
                     "sample_apps": [os.path.basename(f) for f in apps[:5]],
+                    "max_rows": self.max_rows,
+                    "sampled_files": len(sampled),
                 },
             }
+            notes = []
             if apps:
                 # The connection test replaces this message with a table count;
                 # notes carry the apps over (connection_service).
-                result["notes"] = [
+                notes.append(
                     f"Also found {len(apps)} Qlik app (.qvf) file(s), readable as app "
                     "definitions with read_file and grep_files."
-                ]
+                )
+            if sampled:
+                sample_note = (
+                    f"{len(sampled)} QVD file(s) have more than {self.max_rows:,} rows: "
+                    f"only their first {self.max_rows:,} rows will be loaded."
+                )
+                notes.append(sample_note)
+                # Testing a saved connection shows this message as is (notes
+                # only reach the new-connection test, which replaces it).
+                result["message"] = f"{message}. {sample_note}"
+            if notes:
+                result["notes"] = notes
             return result
         except Exception as e:
             return {"success": False, "message": str(e), "details": {}}
@@ -1281,10 +1424,26 @@ SQL over the QVD tables (Qlik expressions such as Sum({{<Year={{2024}}>}} Sales)
 must be rewritten as SQL). A .qvf cannot be queried.
 """
 
+        sample_note = ""
+        if self.max_rows is not None:
+            used: set[str] = set()
+            cut = []
+            for f in files:
+                name = self._safe_table_name(f, used)
+                meta = self._sample_metadata(f)
+                if meta is not None:
+                    cut.append(f"{name} (first {meta['kept_rows']:,} of {meta['total_rows']:,} rows)")
+            if cut:
+                sample_note = f"""
+Sampled tables: {", ".join(cut)}.
+These hold only the first rows of their QVD file (file order), not all of
+its data: counts, sums and other totals over them cover the sample only.
+"""
+
         return f"""QVD files: {sample}
 
 You can query these files using SQL (DuckDB syntax).
-{apps_note}
+{sample_note}{apps_note}
 Examples:
 ```python
 df = client.execute_query("SELECT * FROM sales LIMIT 10")

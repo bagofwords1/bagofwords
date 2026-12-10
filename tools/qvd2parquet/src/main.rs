@@ -116,12 +116,13 @@ fn serial_to_time_micros(serial: f64) -> i64 {
 
 fn usage(prog: &str) -> ExitCode {
     eprintln!(
-        "usage: {prog} <input.qvd> <output.parquet> [--parts-dir <dir> [--part-bytes <n>]]\n\
+        "usage: {prog} <input.qvd> <output.parquet> [--max-rows <n>] [--parts-dir <dir> [--part-bytes <n>]]\n\
          \n\
          Without --parts-dir the QVD is converted in one pass. With it, rows are\n\
          first written as resumable parts of about --part-bytes each (default\n\
          {DEFAULT_PART_BYTES}) into <dir>, which a later run with the same\n\
-         arguments resumes from; the parts are then spliced into <output.parquet>."
+         arguments resumes from; the parts are then spliced into <output.parquet>.\n\
+         --max-rows keeps only the first <n> rows of the QVD (n >= 1)."
     );
     ExitCode::from(2)
 }
@@ -132,6 +133,7 @@ fn main() -> ExitCode {
     let mut positional: Vec<&str> = Vec::new();
     let mut parts_dir: Option<PathBuf> = None;
     let mut part_bytes: u64 = DEFAULT_PART_BYTES;
+    let mut max_rows: Option<usize> = None;
     let mut it = args.iter().skip(1);
     while let Some(arg) = it.next() {
         match arg.as_str() {
@@ -141,6 +143,10 @@ fn main() -> ExitCode {
             },
             "--part-bytes" => match it.next().and_then(|v| v.parse::<u64>().ok()) {
                 Some(v) if v > 0 => part_bytes = v,
+                _ => return usage(prog),
+            },
+            "--max-rows" => match it.next().and_then(|v| v.parse::<usize>().ok()) {
+                Some(v) if v > 0 => max_rows = Some(v),
                 _ => return usage(prog),
             },
             other if other.starts_with("--") => return usage(prog),
@@ -153,8 +159,8 @@ fn main() -> ExitCode {
     let (input, output) = (positional[0], positional[1]);
 
     let result = match &parts_dir {
-        None => run(input, output),
-        Some(dir) => run_resumable(input, output, dir, part_bytes),
+        None => run(input, output, max_rows),
+        Some(dir) => run_resumable(input, output, dir, part_bytes, max_rows),
     };
     match result {
         Ok(rows) => {
@@ -300,13 +306,23 @@ fn writer_props(key_value: Option<Vec<KeyValue>>) -> WriterProperties {
         .build()
 }
 
-/// Single-pass conversion: the whole QVD into one Parquet file.
-fn run(input: &str, output: &str) -> BoxResult<usize> {
+/// The rows a conversion keeps: the first `max_rows` of the file's
+/// `total_rows`, or all of them without a cap.
+fn row_limit(total_rows: usize, max_rows: Option<usize>) -> usize {
+    max_rows.map_or(total_rows, |m| m.min(total_rows))
+}
+
+/// Single-pass conversion: the whole QVD (or its first `max_rows` rows) into
+/// one Parquet file.
+fn run(input: &str, output: &str, max_rows: Option<usize>) -> BoxResult<usize> {
     let t0 = Instant::now();
     let mut reader = open_qvd_stream(input)?;
     let n_cols = reader.header.fields.len();
-    // Total rows from the QVD header — lets the caller render a real percentage
-    // instead of an indeterminate spinner. 0 if the header omitted it.
+    // The reader stops at `no_of_records`: lowering it keeps only the first
+    // rows, read exactly as an uncapped run reads them.
+    reader.header.no_of_records = row_limit(reader.header.no_of_records, max_rows);
+    // Rows to convert, from the QVD header — lets the caller render a real
+    // percentage instead of an indeterminate spinner. 0 if the header omitted it.
     let total_rows = reader.header.no_of_records;
     let (col_types, schema) = plan_columns(&reader);
 
@@ -365,17 +381,20 @@ struct SourceId {
     len: u64,
     mtime_ns: u128,
     total_rows: usize,
+    /// Rows this conversion keeps (`--max-rows`, else `total_rows`). Parts
+    /// written under one cap are never resumed under another.
+    row_limit: usize,
 }
 
 impl SourceId {
-    fn of(path: &str, total_rows: usize) -> std::io::Result<Self> {
+    fn of(path: &str, total_rows: usize, row_limit: usize) -> std::io::Result<Self> {
         let meta = std::fs::metadata(path)?;
         let mtime_ns = meta
             .modified()?
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_nanos())
             .unwrap_or(0);
-        Ok(SourceId { len: meta.len(), mtime_ns, total_rows })
+        Ok(SourceId { len: meta.len(), mtime_ns, total_rows, row_limit })
     }
 }
 
@@ -389,11 +408,12 @@ struct PartInfo {
 impl PartInfo {
     fn encode(&self) -> String {
         format!(
-            "format={};source_len={};source_mtime_ns={};total_rows={};start_row={};end_row={}",
+            "format={};source_len={};source_mtime_ns={};total_rows={};row_limit={};start_row={};end_row={}",
             PART_FORMAT,
             self.source.len,
             self.source.mtime_ns,
             self.source.total_rows,
+            self.source.row_limit,
             self.start_row,
             self.end_row
         )
@@ -408,11 +428,19 @@ impl PartInfo {
         if kv.get("format")?.parse::<u32>().ok()? != PART_FORMAT {
             return None;
         }
+        let total_rows: usize = kv.get("total_rows")?.parse().ok()?;
+        // Parts written before `--max-rows` existed carry no row_limit: they
+        // come from an uncapped run, which keeps every row.
+        let row_limit = match kv.get("row_limit") {
+            Some(v) => v.parse().ok()?,
+            None => total_rows,
+        };
         Some(PartInfo {
             source: SourceId {
                 len: kv.get("source_len")?.parse().ok()?,
                 mtime_ns: kv.get("source_mtime_ns")?.parse().ok()?,
-                total_rows: kv.get("total_rows")?.parse().ok()?,
+                total_rows,
+                row_limit,
             },
             start_row: kv.get("start_row")?.parse().ok()?,
             end_row: kv.get("end_row")?.parse().ok()?,
@@ -451,7 +479,7 @@ fn read_part(path: &Path, source: SourceId, schema: &Schema) -> Option<PartInfo>
             a.name() == b.name() && a.data_type() == b.data_type()
         });
     let rows_match = usize::try_from(fm.num_rows()).ok()? == info.end_row - info.start_row;
-    (info.source == source && fields_match && rows_match && info.end_row <= source.total_rows)
+    (info.source == source && fields_match && rows_match && info.end_row <= source.row_limit)
         .then_some(info)
 }
 
@@ -589,16 +617,26 @@ fn new_part_writer(
 }
 
 /// Convert the rows not yet covered by parts in `dir`, then splice all parts
-/// into `output`. Safe to re-run after any interruption.
-fn run_resumable(input: &str, output: &str, dir: &Path, part_bytes: u64) -> BoxResult<usize> {
+/// into `output`. Keeps only the first `max_rows` rows when given. Safe to
+/// re-run after any interruption.
+fn run_resumable(
+    input: &str,
+    output: &str,
+    dir: &Path,
+    part_bytes: u64,
+    max_rows: Option<usize>,
+) -> BoxResult<usize> {
     let t0 = Instant::now();
     std::fs::create_dir_all(dir)?;
 
     // Plan from a reader at row 0 (schema needs the full symbol tables only).
-    let (probe, total_rows) = open_qvd_at(input, 0)?;
+    let (probe, file_rows) = open_qvd_at(input, 0)?;
     let (col_types, schema) = plan_columns(&probe);
     drop(probe);
-    let source = SourceId::of(input, total_rows)?;
+    // From here on `total_rows` is the rows this run keeps, which is what the
+    // progress, resume and part lines report.
+    let total_rows = row_limit(file_rows, max_rows);
+    let source = SourceId::of(input, file_rows, total_rows)?;
 
     let (start_row, first_index) = reconcile_parts(dir, source, &schema)?;
     eprintln!("qvd2parquet: resume {} {} {}", start_row, first_index, total_rows);
@@ -607,6 +645,8 @@ fn run_resumable(input: &str, output: &str, dir: &Path, part_bytes: u64) -> BoxR
     let mut index = first_index;
     if start_row < total_rows || (total_rows == 0 && first_index == 0) {
         let (mut reader, _) = open_qvd_at(input, start_row)?;
+        // The reader counts from `start_row` and stops at `no_of_records`.
+        reader.header.no_of_records = total_rows - start_row;
         let mut part_start = start_row;
         let mut row = start_row;
         let mut current: Option<(ArrowWriter<File>, PathBuf)> = None;
@@ -813,12 +853,12 @@ mod tests {
         let dir = tempdir("same");
         let qvd = make_qvd(&dir, ROWS);
         let single = dir.join("single.parquet");
-        run(&qvd, single.to_str().unwrap()).unwrap();
+        run(&qvd, single.to_str().unwrap(), None).unwrap();
 
         // part_bytes = 1 closes a part after every chunk.
         let merged = dir.join("merged.parquet");
         let parts = dir.join("parts");
-        let rows = run_resumable(&qvd, merged.to_str().unwrap(), &parts, 1).unwrap();
+        let rows = run_resumable(&qvd, merged.to_str().unwrap(), &parts, 1, None).unwrap();
 
         assert_eq!(rows, ROWS);
         assert_eq!(parts_in(&parts).len(), 5, "one part per 65,536-row chunk");
@@ -835,7 +875,7 @@ mod tests {
         let dir = tempdir("one");
         let qvd = make_qvd(&dir, ROWS);
         let parts = dir.join("parts");
-        run_resumable(&qvd, dir.join("o.parquet").to_str().unwrap(), &parts, DEFAULT_PART_BYTES)
+        run_resumable(&qvd, dir.join("o.parquet").to_str().unwrap(), &parts, DEFAULT_PART_BYTES, None)
             .unwrap();
         assert_eq!(parts_in(&parts), vec!["part-00000.parquet"]);
     }
@@ -845,10 +885,10 @@ mod tests {
         let dir = tempdir("resume");
         let qvd = make_qvd(&dir, ROWS);
         let single = dir.join("single.parquet");
-        run(&qvd, single.to_str().unwrap()).unwrap();
+        run(&qvd, single.to_str().unwrap(), None).unwrap();
         let parts = dir.join("parts");
         let out = dir.join("out.parquet");
-        run_resumable(&qvd, out.to_str().unwrap(), &parts, 1).unwrap();
+        run_resumable(&qvd, out.to_str().unwrap(), &parts, 1, None).unwrap();
 
         // An interrupted run: parts 0-1 complete, part 2 torn, a temporary
         // file left behind, parts 3-4 never written.
@@ -860,10 +900,10 @@ mod tests {
         let kept: Vec<_> = (0..2).map(|i| std::fs::read(part_path(&parts, i)).unwrap()).collect();
 
         let schema = plan_columns(&open_qvd_at(&qvd, 0).unwrap().0).1;
-        let source = SourceId::of(&qvd, ROWS).unwrap();
+        let source = SourceId::of(&qvd, ROWS, ROWS).unwrap();
         assert_eq!(reconcile_parts(&parts, source, &schema).unwrap(), (2 * CHUNK_ROWS, 2));
 
-        run_resumable(&qvd, out.to_str().unwrap(), &parts, 1).unwrap();
+        run_resumable(&qvd, out.to_str().unwrap(), &parts, 1, None).unwrap();
         assert_eq!(read_rows(&out), read_rows(&single));
         for (i, bytes) in kept.iter().enumerate() {
             assert_eq!(&std::fs::read(part_path(&parts, i)).unwrap(), bytes, "part {i} was rewritten");
@@ -876,11 +916,11 @@ mod tests {
         let dir = tempdir("gap");
         let qvd = make_qvd(&dir, ROWS);
         let parts = dir.join("parts");
-        run_resumable(&qvd, dir.join("o.parquet").to_str().unwrap(), &parts, 1).unwrap();
+        run_resumable(&qvd, dir.join("o.parquet").to_str().unwrap(), &parts, 1, None).unwrap();
         std::fs::remove_file(part_path(&parts, 1)).unwrap();
 
         let schema = plan_columns(&open_qvd_at(&qvd, 0).unwrap().0).1;
-        let source = SourceId::of(&qvd, ROWS).unwrap();
+        let source = SourceId::of(&qvd, ROWS, ROWS).unwrap();
         assert_eq!(reconcile_parts(&parts, source, &schema).unwrap(), (CHUNK_ROWS, 1));
         assert_eq!(parts_in(&parts), vec!["part-00000.parquet"]);
     }
@@ -890,10 +930,10 @@ mod tests {
         let dir = tempdir("stale");
         let qvd = make_qvd(&dir, ROWS);
         let parts = dir.join("parts");
-        run_resumable(&qvd, dir.join("o.parquet").to_str().unwrap(), &parts, 1).unwrap();
+        run_resumable(&qvd, dir.join("o.parquet").to_str().unwrap(), &parts, 1, None).unwrap();
 
         let schema = plan_columns(&open_qvd_at(&qvd, 0).unwrap().0).1;
-        let mut changed = SourceId::of(&qvd, ROWS).unwrap();
+        let mut changed = SourceId::of(&qvd, ROWS, ROWS).unwrap();
         changed.mtime_ns += 1;
         assert_eq!(reconcile_parts(&parts, changed, &schema).unwrap(), (0, 0));
         assert!(parts_in(&parts).is_empty());
@@ -926,7 +966,7 @@ mod tests {
         let dir = tempdir("empty");
         let qvd = make_qvd(&dir, 0);
         let out = dir.join("o.parquet");
-        let rows = run_resumable(&qvd, out.to_str().unwrap(), &dir.join("parts"), 1).unwrap();
+        let rows = run_resumable(&qvd, out.to_str().unwrap(), &dir.join("parts"), 1, None).unwrap();
         assert_eq!(rows, 0);
         assert!(read_rows(&out).is_empty());
     }
@@ -934,13 +974,112 @@ mod tests {
     #[test]
     fn part_info_round_trips_and_rejects_other_formats() {
         let info = PartInfo {
-            source: SourceId { len: 10, mtime_ns: 1_700_000_000_123_456_789, total_rows: 99 },
+            source: SourceId { len: 10, mtime_ns: 1_700_000_000_123_456_789, total_rows: 99, row_limit: 42 },
             start_row: 5,
             end_row: 9,
         };
         assert_eq!(PartInfo::decode(&info.encode()), Some(info));
         assert_eq!(PartInfo::decode(&info.encode().replace("format=1", "format=2")), None);
         assert_eq!(PartInfo::decode("garbage"), None);
+    }
+
+    /// Caps around chunk boundaries, below and above the row count.
+    const CAPS: [usize; 7] = [1, CHUNK_ROWS - 1, CHUNK_ROWS, CHUNK_ROWS + 7, 3 * CHUNK_ROWS + 5, ROWS, ROWS + 1000];
+
+    #[test]
+    fn a_cap_keeps_exactly_the_first_rows_in_one_pass() {
+        let dir = tempdir("cap-run");
+        let qvd = make_qvd(&dir, ROWS);
+        let full = dir.join("full.parquet");
+        run(&qvd, full.to_str().unwrap(), None).unwrap();
+        let all = read_rows(&full);
+        for cap in CAPS {
+            let out = dir.join(format!("cap-{cap}.parquet"));
+            let rows = run(&qvd, out.to_str().unwrap(), Some(cap)).unwrap();
+            let want = cap.min(ROWS);
+            assert_eq!(rows, want, "cap {cap}");
+            assert_eq!(read_rows(&out), all[..want].to_vec(), "cap {cap}");
+        }
+    }
+
+    #[test]
+    fn a_cap_keeps_exactly_the_first_rows_across_parts() {
+        let dir = tempdir("cap-parts");
+        let qvd = make_qvd(&dir, ROWS);
+        let full = dir.join("full.parquet");
+        run(&qvd, full.to_str().unwrap(), None).unwrap();
+        let all = read_rows(&full);
+        for cap in CAPS {
+            let out = dir.join(format!("cap-{cap}.parquet"));
+            let parts = dir.join(format!("parts-{cap}"));
+            // part_bytes = 1 closes a part after every chunk.
+            let rows = run_resumable(&qvd, out.to_str().unwrap(), &parts, 1, Some(cap)).unwrap();
+            let want = cap.min(ROWS);
+            assert_eq!(rows, want, "cap {cap}");
+            assert_eq!(read_rows(&out), all[..want].to_vec(), "cap {cap}");
+            assert_eq!(parts_in(&parts).len(), want.div_ceil(CHUNK_ROWS), "cap {cap}");
+        }
+    }
+
+    #[test]
+    fn an_interrupted_capped_run_resumes_to_the_same_rows() {
+        let dir = tempdir("cap-resume");
+        let qvd = make_qvd(&dir, ROWS);
+        let cap = 3 * CHUNK_ROWS + 5;
+        let single = dir.join("single.parquet");
+        run(&qvd, single.to_str().unwrap(), Some(cap)).unwrap();
+        let parts = dir.join("parts");
+        let out = dir.join("out.parquet");
+        run_resumable(&qvd, out.to_str().unwrap(), &parts, 1, Some(cap)).unwrap();
+        // Lose the last two parts and the output, as a crash would.
+        std::fs::remove_file(part_path(&parts, 3)).unwrap();
+        std::fs::remove_file(part_path(&parts, 2)).unwrap();
+        std::fs::remove_file(&out).unwrap();
+
+        let schema = plan_columns(&open_qvd_at(&qvd, 0).unwrap().0).1;
+        let source = SourceId::of(&qvd, ROWS, cap).unwrap();
+        assert_eq!(reconcile_parts(&parts, source, &schema).unwrap(), (2 * CHUNK_ROWS, 2));
+
+        assert_eq!(run_resumable(&qvd, out.to_str().unwrap(), &parts, 1, Some(cap)).unwrap(), cap);
+        assert_eq!(read_rows(&out), read_rows(&single));
+    }
+
+    #[test]
+    fn parts_written_under_another_cap_are_not_resumed() {
+        let dir = tempdir("cap-other");
+        let qvd = make_qvd(&dir, ROWS);
+        let schema = plan_columns(&open_qvd_at(&qvd, 0).unwrap().0).1;
+        let parts = dir.join("parts");
+        let out = dir.join("o.parquet");
+        // Uncapped parts, then capped ones (and back): each change of cap
+        // starts over instead of splicing rows from the other run.
+        for (written, read) in [(None, Some(CHUNK_ROWS + 7)), (Some(CHUNK_ROWS + 7), None), (Some(10), Some(20))] {
+            let _ = std::fs::remove_dir_all(&parts);
+            run_resumable(&qvd, out.to_str().unwrap(), &parts, 1, written).unwrap();
+            let source = SourceId::of(&qvd, ROWS, row_limit(ROWS, read)).unwrap();
+            assert_eq!(reconcile_parts(&parts, source, &schema).unwrap(), (0, 0), "{written:?} -> {read:?}");
+            assert!(parts_in(&parts).is_empty());
+        }
+    }
+
+    #[test]
+    fn a_cap_at_or_above_the_row_count_resumes_uncapped_parts() {
+        // Such a cap keeps every row, so the parts are the same rows either way.
+        let dir = tempdir("cap-noop");
+        let qvd = make_qvd(&dir, ROWS);
+        let schema = plan_columns(&open_qvd_at(&qvd, 0).unwrap().0).1;
+        let parts = dir.join("parts");
+        run_resumable(&qvd, dir.join("o.parquet").to_str().unwrap(), &parts, 1, None).unwrap();
+        let source = SourceId::of(&qvd, ROWS, row_limit(ROWS, Some(ROWS + 1))).unwrap();
+        assert_eq!(reconcile_parts(&parts, source, &schema).unwrap(), (ROWS, 5));
+    }
+
+    #[test]
+    fn parts_from_before_caps_existed_read_as_uncapped() {
+        let legacy = "format=1;source_len=10;source_mtime_ns=7;total_rows=99;start_row=0;end_row=9";
+        let info = PartInfo::decode(legacy).unwrap();
+        assert_eq!(info.source.row_limit, 99);
+        assert_eq!(info.source.total_rows, 99);
     }
 
     fn ct(c: ColType) -> &'static str {

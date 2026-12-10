@@ -193,6 +193,10 @@ _TABLE_META_KEYS: dict[str, tuple[str, ...]] = {
     # is not persisted with the catalog, so this is the only place it renders.
     "qlik_sense_onprem": ("objectType", "sheetDescription"),
     "qlik_sense": ("objectType", "sheetDescription"),
+    # QVDClient with a row cap (`max_rows`): the table holds only the first
+    # `kept_rows` of the file's `total_rows`. Nothing in the name says so, and
+    # a total over a sample read as the full figure is a wrong answer.
+    "qvd_sample": ("kept_rows", "total_rows"),
 }
 
 
@@ -201,6 +205,12 @@ _TABLE_META_KEYS: dict[str, tuple[str, ...]] = {
 # writer (`client.description`); how to NAME things in the answer has to be
 # said where the planner reads the schema.
 _PRESENTATION_NOTES: dict[str, str] = {
+    "qvd_sample": (
+        "Tables with a <qvd_sample> entry (or kept_rows on their index item) hold only the "
+        "first kept_rows rows of their QVD file (in file order), out of total_rows. Counts, "
+        "sums, averages and date ranges computed over them describe that sample, not the "
+        "whole file: say so in the answer, and never present them as complete totals."
+    ),
     "priority_erp": (
         "Priority forms and columns have a technical name (ORDNAME, PORDERS) and a "
         "title (a column's description; the title attribute on a form's priority_erp "
@@ -1505,6 +1515,14 @@ class TablesSchemaContext(ContextSection):
                         attrs["instructions"] = str(int(getattr(t, 'referenced_instructions_count')))
                 except Exception:
                     pass
+                # A sampled table (QVD row cap) says so on its index line too:
+                # a table outside the rendered sample has no <qvd_sample> entry.
+                sample = (t.metadata_json or {}).get("qvd_sample") if isinstance(
+                    getattr(t, "metadata_json", None), dict) else None
+                if isinstance(sample, dict) and sample.get("kept_rows") is not None:
+                    attrs["kept_rows"] = str(sample.get("kept_rows"))
+                    if sample.get("total_rows") is not None:
+                        attrs["total_rows"] = str(sample.get("total_rows"))
                 # Emit self-closing <item .../> to avoid empty inner newlines
                 attrs_str = "".join(f' {k}="{xml_escape(str(v))}"' for k, v in attrs.items())
                 items_xml.append(f"<item{attrs_str}/>")
