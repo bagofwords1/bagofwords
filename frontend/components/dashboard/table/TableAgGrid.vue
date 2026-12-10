@@ -34,7 +34,7 @@
 import { toRefs, ref, watch, computed } from 'vue'
 import { useDashboardTheme } from '../composables/useDashboardTheme'
 import AgGridComponent from '../../AgGridComponent.vue'
-import { buildGridColumns } from '~/utils/gridColumns'
+import { buildGridColumns, tableColumnFormats } from '~/utils/gridColumns'
 
 const props = withDefaults(defineProps<{
   widget?: any
@@ -86,7 +86,9 @@ const rows = ref<any[]>([])
 const updateData = () => {
   try {
     const data = props.step?.data || {}
-    columns.value = Array.isArray(data.columns) ? buildGridColumns(data, tokens.value) : []
+    columns.value = Array.isArray(data.columns)
+      ? buildGridColumns(data, tokens.value, tableColumnFormats(props.view))
+      : []
     rows.value = Array.isArray(data.rows) ? data.rows : []
   } catch {
     columns.value = []
@@ -98,6 +100,7 @@ const updateData = () => {
 const gridStateKey = computed(() => (props.widget?.id ? `widget:${props.widget.id}` : ''))
 
 watch(() => props.step, updateData, { deep: true, immediate: true })
+watch(() => tableColumnFormats(props.view), updateData, { deep: true })
 // headerComponentParams embed theme colors — rebuild on a live color-mode flip
 watch(tokens, updateData)
 </script>

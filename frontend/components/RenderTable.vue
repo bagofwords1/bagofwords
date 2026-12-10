@@ -44,6 +44,9 @@ const props = withDefaults(defineProps<{
     reportOverrides?: Record<string, any> | null
     // false where the host has its own expand control
     expandable?: boolean
+    // Per-column number display stored on the table's view (see gridColumns.ts).
+    // Its own prop, not read from `view`: `view` also restyles the grid's theme.
+    columnFormats?: Record<string, any> | null
 }>(), { expandable: true })
 
 // Convert to refs
@@ -116,7 +119,7 @@ const rowData = ref([]);
 // Initial setup
 const updateData = () => {
     if (step.value?.data?.columns) {
-        columnDefs.value = buildGridColumns(step.value.data, tokens.value);
+        columnDefs.value = buildGridColumns(step.value.data, tokens.value, props.columnFormats);
     }
     if (step.value?.data?.rows) {
         rowData.value = step.value.data.rows;
@@ -135,6 +138,7 @@ const gridStateKey = computed(() => {
 // so a live color-mode flip must rebuild the column defs)
 watch(step, updateData, { deep: true, immediate: true });
 watch(tokens, updateData);
+watch(() => props.columnFormats, updateData, { deep: true });
 </script>
 
 <style>

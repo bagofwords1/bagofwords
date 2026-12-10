@@ -253,7 +253,7 @@
                 v-if="(showTabs && activeTab === 'table') || (!showTabs && isTableType)"
                 :class="tableHeightClass"
               >
-                <RenderTable :widget="widget" :step="{ ...(filteredStep || {}), data_model: { ...(effectiveStep?.data_model || {}), type: 'table' } } as any" :expandable="false" />
+                <RenderTable :widget="widget" :step="{ ...(filteredStep || {}), data_model: { ...(effectiveStep?.data_model || {}), type: 'table' } } as any" :expandable="false" :column-formats="tableColumnFormats(normalizedView)" />
               </div>
             </Transition>
 
@@ -504,6 +504,7 @@ import {
   type FilterGroup
 } from '~/composables/useSharedFilters'
 import { GRID_FILTER_BRIDGE, createReportFilterBridge } from '~/utils/valueFilter'
+import { tableColumnFormats } from '~/utils/gridColumns'
 
 interface ToolExecution {
   id: string
