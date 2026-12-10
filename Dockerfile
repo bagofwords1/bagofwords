@@ -279,12 +279,16 @@ RUN mkdir -p /app/certs && \
 # These paths match volume mounts in docker-compose.yaml; they must exist with
 # app-user ownership so Docker seeds named volumes with writable perms on first run.
 # OpenShift runs the container as an arbitrary UID whose only group is 0: giving
-# group 0 the owner's rights on /app and $HOME lets that UID write what the `app`
-# user writes (keys, logs, uploads, ~/.duckdb), while plain Docker still runs as `app`.
+# group 0 the owner's rights on $HOME and the runtime-writable folders lets that
+# UID write what the `app` user writes (keys, logs, uploads, sqlite db, ~/.duckdb),
+# while plain Docker still runs as `app`. Application code and the SPA stay
+# read-only for group 0, since the app runs model-written code.
 RUN mkdir -p /app/backend/uploads/files /app/backend/uploads/branding \
-             /app/backend/branding_uploads /app/backend/logs /app/backend/data && \
+             /app/backend/branding_uploads /app/backend/logs /app/backend/data \
+             /app/backend/db && \
     chown -R app:0 /app /home/app && \
-    chmod -R g=u /app /home/app
+    chmod -R g=u /home/app /app/backend/uploads /app/backend/branding_uploads \
+                 /app/backend/logs /app/backend/data /app/backend/db
 
 WORKDIR /app
 

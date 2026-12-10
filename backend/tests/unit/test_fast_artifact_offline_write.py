@@ -39,8 +39,23 @@ _ROUND_TRIP = textwrap.dedent(
 )
 
 
-def _installed_httpfs() -> Path:
-    """An httpfs binary for this DuckDB to seed the bundle from, or skip."""
+def _make_bundle(bundle: Path) -> None:
+    """Build a bundled extension dir the way the Dockerfile does: from a local
+    httpfs build when one exists, else by downloading it (CI has network; only
+    the code under test runs offline). Skip only if neither works."""
+    source = _local_httpfs()
+    seed = duckdb.connect()
+    try:
+        seed.execute(f"SET extension_directory = '{bundle}'")
+        seed.execute(f"INSTALL '{source}'" if source else "INSTALL httpfs")
+    except duckdb.Error as e:
+        pytest.skip(f"cannot obtain httpfs for this DuckDB to bundle: {e}")
+    finally:
+        seed.close()
+
+
+def _local_httpfs() -> Path | None:
+    """An httpfs binary for this DuckDB already on disk, if any."""
     candidates = []
     if os.environ.get("BOW_DUCKDB_EXTENSION_DIR"):
         candidates.append(Path(os.environ["BOW_DUCKDB_EXTENSION_DIR"]))
@@ -50,7 +65,7 @@ def _installed_httpfs() -> Path:
         f = base / f"v{duckdb.__version__}" / platform / "httpfs.duckdb_extension"
         if f.is_file():
             return f
-    pytest.skip("no local httpfs build for this DuckDB version to bundle")
+    return None
 
 
 def _offline_env(extension_dir: Path | None) -> dict:
@@ -78,12 +93,8 @@ def _round_trip(tmp_path: Path, env: dict, n: int) -> subprocess.CompletedProces
 
 @pytest.mark.parametrize("n", [1, 2500])
 def test_encrypted_artifact_writes_offline_with_bundled_httpfs(tmp_path, n):
-    source = _installed_httpfs()
     bundle = tmp_path / "duckdb_extensions"
-    seed = duckdb.connect()
-    seed.execute(f"SET extension_directory = '{bundle}'")
-    seed.execute(f"INSTALL '{source}'")
-    seed.close()
+    _make_bundle(bundle)
 
     result = _round_trip(tmp_path, _offline_env(bundle), n)
 
