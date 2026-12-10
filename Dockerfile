@@ -46,7 +46,7 @@ ARG INSTALL_PII_EXTRA=false
 RUN UV_PROJECT_ENVIRONMENT=/opt/venv uv sync --frozen --no-dev --no-install-project --extra kerberos \
     $( [ "$INSTALL_PII_EXTRA" = "true" ] && echo "--extra pii" )
 
-RUN mkdir -p /opt/duckdb_extensions && python -c "import duckdb; c=duckdb.connect(); c.execute(\"SET extension_directory='/opt/duckdb_extensions'\"); c.execute('INSTALL postgres')" \
+RUN mkdir -p /opt/duckdb_extensions && python -c "import duckdb; c=duckdb.connect(); c.execute(\"SET extension_directory='/opt/duckdb_extensions'\"); c.execute('INSTALL postgres'); c.execute('INSTALL httpfs')" \
     && chmod -R a+rX,go-w /opt/duckdb_extensions
 
 # pyspark is used only as a Spark Connect client (gRPC to a remote cluster), so

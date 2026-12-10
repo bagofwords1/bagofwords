@@ -73,14 +73,60 @@ def new_artifact_path(connection_id: str) -> Path:
     return artifact_dir(connection_id) / f"{uuid.uuid4().hex}.db"
 
 
+# Directory holding pre-installed DuckDB extensions (the Docker image ships
+# postgres and httpfs there), shared with postgresql_multi_engine.
+EXTENSION_DIR_ENV = "BOW_DUCKDB_EXTENSION_DIR"
+
+
+class CryptoExtensionUnavailable(duckdb.IOException):
+    """DuckDB's httpfs extension, which writing an encrypted artifact needs,
+    could not be loaded. Its message names the fix (air-gapped installs)."""
+
+
+def _load_write_crypto(con: duckdb.DuckDBPyConnection) -> None:
+    """Load httpfs, whose OpenSSL backs DuckDB's encrypted writes.
+
+    DuckDB's built-in crypto module can only decrypt: without httpfs, writing
+    an encrypted file fails with "read-only crypto module loaded". DuckDB
+    would download httpfs on first use, which an air-gapped install cannot.
+    Load it from BOW_DUCKDB_EXTENSION_DIR when set (the Docker image ships it
+    there), else whatever is installed for this user, and only then try to
+    download it.
+    """
+    extension_dir = os.environ.get(EXTENSION_DIR_ENV)
+    try:
+        if extension_dir:
+            literal = extension_dir.replace("'", "''")
+            con.execute(f"SET extension_directory = '{literal}'")
+            con.execute("SET autoinstall_known_extensions = false")
+            con.execute("LOAD httpfs")
+            return
+        try:
+            con.execute("LOAD httpfs")
+        except duckdb.Error:
+            con.execute("INSTALL httpfs")
+            con.execute("LOAD httpfs")
+    except duckdb.Error as exc:
+        logger.warning("fast.artifact.httpfs_unavailable", extra={"error": str(exc)})
+        raise CryptoExtensionUnavailable(
+            "The DuckDB httpfs extension is not available on this server, so cached tables cannot be "
+            "written (DuckDB needs it to write encrypted files). Use an image that bundles it, or point "
+            f"{EXTENSION_DIR_ENV} at a directory where it is installed."
+        ) from None
+
+
 def connect_encrypted(path: str | Path, key: str, read_only: bool = False):
     """Open an encrypted DuckDB database.
 
     The key is attached to an in-memory root connection and the artifact is
-    ATTACHed, because DuckDB takes ENCRYPTION_KEY as an ATTACH option.
+    ATTACHed, because DuckDB takes ENCRYPTION_KEY as an ATTACH option. A
+    writable connection first loads httpfs (see _load_write_crypto); reading
+    works with DuckDB's built-in crypto.
     """
     con = duckdb.connect(database=":memory:")
     try:
+        if not read_only:
+            _load_write_crypto(con)
         ro = ", READ_ONLY" if read_only else ""
         con.execute(
             f"ATTACH '{str(path)}' AS artifact (ENCRYPTION_KEY '{key}'{ro})"
