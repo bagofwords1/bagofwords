@@ -98,7 +98,9 @@ const URL_RE = /^https?:\/\/\S+$/i;
 const linkCellRenderer = (params: any) => {
   const value = params.value;
   if (typeof value !== 'string' || !URL_RE.test(value.trim())) {
-    return value ?? '';
+    // A column's valueFormatter (e.g. a table's requested number display)
+    // arrives as valueFormatted; a cellRenderer otherwise shows the raw value.
+    return params.valueFormatted ?? value ?? '';
   }
   const a = document.createElement('a');
   a.href = value.trim();
