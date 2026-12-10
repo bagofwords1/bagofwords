@@ -46,7 +46,11 @@ ARG INSTALL_PII_EXTRA=false
 RUN UV_PROJECT_ENVIRONMENT=/opt/venv uv sync --frozen --no-dev --no-install-project --extra kerberos \
     $( [ "$INSTALL_PII_EXTRA" = "true" ] && echo "--extra pii" )
 
-RUN mkdir -p /opt/duckdb_extensions && python -c "import duckdb; c=duckdb.connect(); c.execute(\"SET extension_directory='/opt/duckdb_extensions'\"); c.execute('INSTALL postgres')" \
+# httpfs carries DuckDB's OpenSSL crypto: without it DuckDB can read encrypted
+# databases but refuses to write them (custom/cached tables are encrypted
+# DuckDB files). Shipping it here means the app never downloads it into $HOME
+# at runtime, which fails air-gapped and under OpenShift's arbitrary UID.
+RUN mkdir -p /opt/duckdb_extensions && python -c "import duckdb; c=duckdb.connect(); c.execute(\"SET extension_directory='/opt/duckdb_extensions'\"); c.execute('INSTALL postgres'); c.execute('INSTALL httpfs')" \
     && chmod -R a+rX,go-w /opt/duckdb_extensions
 
 # pyspark is used only as a Spark Connect client (gRPC to a remote cluster), so
@@ -70,8 +74,11 @@ RUN rm -f /app/backend/db/app.db
 RUN TIKTOKEN_CACHE_DIR=/opt/tiktoken_cache python3 -c \
     "import tiktoken; tiktoken.get_encoding('cl100k_base'); tiktoken.get_encoding('o200k_base')"
 
-# Install Playwright browser (chromium only to save space)
-RUN playwright install chromium --with-deps
+# Install Playwright browser (chromium only to save space). Outside $HOME so any
+# runtime UID can read it (OpenShift runs pods as an arbitrary UID that cannot
+# enter /home/app).
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
+RUN playwright install chromium --with-deps && chmod -R a+rX,go-w /opt/ms-playwright
 
 FROM rust:1-slim-bookworm AS qvd2parquet-builder
 
@@ -244,8 +251,9 @@ COPY --from=qvd2parquet-builder /build/qvd2parquet/target/release/qvd2parquet /u
 COPY --from=backend-builder --chown=app:app /opt/tiktoken_cache /opt/tiktoken_cache
 ENV TIKTOKEN_CACHE_DIR=/opt/tiktoken_cache
 
-# Copy Playwright browser binaries from builder
-COPY --from=backend-builder --chown=app:app /root/.cache/ms-playwright /home/app/.cache/ms-playwright
+# Copy Playwright browser binaries from builder (world-readable, outside $HOME)
+COPY --from=backend-builder /opt/ms-playwright /opt/ms-playwright
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
 
 # Install Playwright system dependencies (runtime libs only, no browser download)
 RUN playwright install-deps chromium
@@ -270,9 +278,17 @@ RUN mkdir -p /app/certs && \
 # Create directories that the application needs to write to
 # These paths match volume mounts in docker-compose.yaml; they must exist with
 # app-user ownership so Docker seeds named volumes with writable perms on first run.
+# OpenShift runs the container as an arbitrary UID whose only group is 0: giving
+# group 0 the owner's rights on $HOME and the runtime-writable folders lets that
+# UID write what the `app` user writes (keys, logs, uploads, sqlite db, ~/.duckdb),
+# while plain Docker still runs as `app`. Application code and the SPA stay
+# read-only for group 0, since the app runs model-written code.
 RUN mkdir -p /app/backend/uploads/files /app/backend/uploads/branding \
-             /app/backend/branding_uploads /app/backend/logs /app/backend/data && \
-    chown -R app:app /app
+             /app/backend/branding_uploads /app/backend/logs /app/backend/data \
+             /app/backend/db && \
+    chown -R app:0 /app /home/app && \
+    chmod -R g=u /home/app /app/backend/uploads /app/backend/branding_uploads \
+                 /app/backend/logs /app/backend/data /app/backend/db
 
 WORKDIR /app
 

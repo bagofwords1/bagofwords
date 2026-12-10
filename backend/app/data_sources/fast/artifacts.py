@@ -73,6 +73,44 @@ def new_artifact_path(connection_id: str) -> Path:
     return artifact_dir(connection_id) / f"{uuid.uuid4().hex}.db"
 
 
+_EXTENSION_DIR_ENV = "BOW_DUCKDB_EXTENSION_DIR"
+
+
+def _bundled_httpfs_dir(con: duckdb.DuckDBPyConnection) -> Optional[str]:
+    """BOW_DUCKDB_EXTENSION_DIR when it holds httpfs for this DuckDB, else None."""
+    ext_dir = os.environ.get(_EXTENSION_DIR_ENV)
+    if not ext_dir:
+        return None
+    platform = con.execute("PRAGMA platform").fetchone()[0]
+    candidate = Path(ext_dir) / f"v{duckdb.__version__}" / platform / "httpfs.duckdb_extension"
+    return ext_dir if candidate.is_file() else None
+
+
+def _load_write_crypto(con: duckdb.DuckDBPyConnection) -> None:
+    """Load httpfs, which carries DuckDB's OpenSSL crypto. Without it DuckDB
+    reads encrypted files but refuses to write them ("read-only crypto module").
+
+    The Docker image ships httpfs in BOW_DUCKDB_EXTENSION_DIR so nothing is
+    downloaded into $HOME at runtime, which fails air-gapped and when $HOME is
+    not writable (OpenShift's arbitrary UID). Without a bundled copy, DuckDB's
+    own autoload/autoinstall on ATTACH stays in charge, as before.
+
+    Note: this points the whole connection's extension_directory at the
+    (read-only) bundle, so any other extension DuckDB tries to autoload on this
+    connection must be bundled too; it can no longer be downloaded. The loader
+    only runs core SQL here today; bundle new extensions in the Dockerfile.
+    """
+    ext_dir = _bundled_httpfs_dir(con)
+    if ext_dir is None:
+        return
+    try:
+        escaped = ext_dir.replace("'", "''")
+        con.execute(f"SET extension_directory = '{escaped}'")
+        con.execute("LOAD httpfs")
+    except duckdb.Error as e:
+        logger.warning("fast.artifact.httpfs_load_failed", extra={"error": str(e)})
+
+
 def connect_encrypted(path: str | Path, key: str, read_only: bool = False):
     """Open an encrypted DuckDB database.
 
@@ -81,6 +119,8 @@ def connect_encrypted(path: str | Path, key: str, read_only: bool = False):
     """
     con = duckdb.connect(database=":memory:")
     try:
+        if not read_only:
+            _load_write_crypto(con)
         ro = ", READ_ONLY" if read_only else ""
         con.execute(
             f"ATTACH '{str(path)}' AS artifact (ENCRYPTION_KEY '{key}'{ro})"
