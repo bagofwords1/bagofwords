@@ -4748,7 +4748,9 @@ class QVDConfig(BaseModel):
             "too big to convert whole. Smaller files load in full. The agent is told which tables "
             "are samples. Leave blank to load every row."
         ),
-        json_schema_extra={"ui:type": "number"},
+        # `minimum` again at the top level: Optional[int] puts the `ge=1` one
+        # inside `anyOf`, where the connection form does not look for it.
+        json_schema_extra={"ui:type": "number", "minimum": 1},
     )
 
 

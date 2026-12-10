@@ -169,15 +169,167 @@ def test_first_rows_and_whole_file_are_never_served_for_each_other(folder):
 
 
 @_needs_bin
-def test_changing_the_cap_converts_again_with_the_new_cap(folder):
+def test_changing_the_cap_converts_again_with_the_new_cap(folder, monkeypatch):
     _warm(_client(folder, max_rows=15_000))
     client = _client(folder, max_rows=40_000)
     _warm(client)
     assert _count(client, "orders") == 40_000
-    # One cache per source file: the previous cut is not kept around.
+    # The previous cut is dropped once no connection has used it for a while,
+    # leaving one cache per source file.
+    monkeypatch.setattr(qvd_client, "_OTHER_ROWS_GRACE_S", -1)
+    _warm(client)
+    assert _count(client, "orders") == 40_000
     orders = [p for p in qvd_client._CACHE_DIR.glob("*.parquet")
               if p.name.startswith(client._key(str(folder / "orders.qvd"))[0])]
     assert [p.name for p in orders] == [client._key(str(folder / "orders.qvd"))[1].name]
+
+
+@_needs_bin
+@pytest.mark.parametrize("caps", [(None, 15_000), (15_000, None), (15_000, 40_000), (None, 1, 149_999)])
+def test_connections_with_different_caps_on_one_file_keep_their_own_tables(folder, caps):
+    """Warming one connection never takes another connection's table away,
+    and never makes it convert the file again."""
+    clients = [_client(folder, max_rows=cap) for cap in caps]
+    orders = str(folder / "orders.qvd")
+    for client in clients:
+        _warm(client)
+    built = {i: (c._key(orders)[1], c._key(orders)[1].stat().st_ino) for i, c in enumerate(clients)}
+    for _round in range(2):
+        for client in clients:
+            _warm(client)
+            for i, (other, cap) in enumerate(zip(clients, caps)):
+                assert _count(other, "orders") == (cap or _BIG_ROWS), (caps, cap)
+                path, inode = built[i]
+                assert path.stat().st_ino == inode, "converted again"
+
+
+def _replace(target: Path, source: Path) -> None:
+    """Overwrite a QVD the way a reload does: new content, a later mtime."""
+    before = target.stat().st_mtime_ns
+    shutil.copy2(source, target)
+    os.utime(target, ns=(before + 5_000_000_000, before + 5_000_000_000))
+
+
+@_needs_bin
+@pytest.mark.parametrize("first,then,cap", [
+    (_SMALL, _BIG, 1_000),   # grows past the cap
+    (_BIG, _SMALL, 1_000),   # shrinks under it
+    (_SMALL, _BIG, 100),     # cut before and after
+])
+def test_a_reloaded_file_stays_queryable_until_it_is_converted_again(folder, first, then, cap):
+    """Whatever a reload does to the row count, the table keeps answering from
+    the previous conversion until the next warm replaces it."""
+    rows = {_SMALL: _SMALL_ROWS, _BIG: _BIG_ROWS}
+    shutil.copy2(first, folder / "orders.qvd")
+    client = _client(folder, max_rows=cap)
+    _warm(client)
+    before = min(cap, rows[first])
+    assert _count(client, "orders") == before
+
+    _replace(folder / "orders.qvd", then)
+    with client._open() as (_con, views, not_ready):
+        assert "orders" in views and "orders" not in not_ready
+    assert _count(client, "orders") == before  # the previous conversion, until warmed
+
+    _warm(client)
+    assert _count(client, "orders") == min(cap, rows[then])
+
+
+@_needs_bin
+@pytest.mark.parametrize("other_caps", [(100,), (50, None), (None, 100, 60)])
+def test_a_reloaded_file_is_served_from_this_connections_previous_rows(folder, other_caps):
+    """Other connections on the file, with smaller caps, must not lend their
+    cut to a connection that had the whole file before the reload."""
+    shutil.copy2(_SMALL, folder / "orders.qvd")
+    client = _client(folder, max_rows=1_000)  # 120 rows: loads whole
+    _warm(client)
+    for cap in other_caps:
+        _warm(_client(folder, max_rows=cap))
+    _replace(folder / "orders.qvd", _BIG)
+    assert _count(client, "orders") == _SMALL_ROWS
+    for cap in other_caps:
+        assert _count(_client(folder, max_rows=cap), "orders") == min(cap or _SMALL_ROWS, _SMALL_ROWS)
+
+
+@_needs_bin
+def test_sample_state_follows_the_file_after_a_reload(folder):
+    """What the catalog should say about a table changes when its file does:
+    the scheduled warmup compares this with the stored catalog."""
+    cap = 1_000
+    shutil.copy2(_SMALL, folder / "orders.qvd")
+    client = _client(folder, max_rows=cap)
+    _warm(client)
+    assert client.sample_state() == {"orders": None, "small": None}
+    _replace(folder / "orders.qvd", _BIG)
+    _warm(client)
+    assert client.sample_state() == {
+        "orders": {"kept_rows": cap, "total_rows": _BIG_ROWS}, "small": None,
+    }
+    assert {t.name: t.metadata_json.get("qvd_sample") for t in client.get_tables()} == client.sample_state()
+
+
+@_needs_bin
+@pytest.mark.parametrize("cap", [1, 15_000, 149_999, 150_000, 1_000_000])
+def test_a_file_with_no_readable_row_count_still_obeys_the_cap(folder, cap, monkeypatch):
+    """A header that gives no row count must not turn the cap off."""
+    monkeypatch.setattr(qvd_client, "_read_record_count", lambda _path: None)
+    client = _client(folder, max_rows=cap)
+    # Not converted yet: nobody knows whether the cap cuts it, so it is
+    # reported as a sample rather than as complete.
+    assert client.sample_state()["orders"] == {"kept_rows": cap}
+    _warm(client)
+    assert _count(client, "orders") == min(cap, _BIG_ROWS)
+    if cap > _BIG_ROWS:
+        # The conversion showed the whole file fits under the cap.
+        assert client.sample_state()["orders"] is None
+        assert "orders (" not in client.description
+    else:
+        assert client.sample_state()["orders"] == {"kept_rows": cap}
+        assert f"orders (at most the first {cap:,} rows)" in client.description
+
+
+@_needs_bin
+def test_a_failed_header_read_is_not_remembered_as_a_small_file(folder, monkeypatch):
+    """A read error on one call (a network share hiccup) must not make the
+    process treat the file as uncut from then on."""
+    client = _client(folder, max_rows=15_000)
+    orders = str(folder / "orders.qvd")
+    real_open = open
+
+    def failing_open(path, *args, **kwargs):
+        if str(path).endswith("orders.qvd"):
+            raise OSError(5, "Input/output error")
+        return real_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(qvd_client, "open", failing_open, raising=False)
+    with pytest.raises(OSError):
+        client._key(orders)
+    # The warm and the stats survive it: one file's failure, not the run's.
+    paths = _warm(client)
+    assert [p.name for p in paths] == [client._key(str(folder / "small.qvd"))[1].name]
+    assert client.index_stats()["file_count"] == 2
+
+    monkeypatch.setattr(qvd_client, "open", real_open, raising=False)
+    assert client._key(orders)[1].name.endswith("_first15000.parquet")
+    _warm(client)
+    assert _count(client, "orders") == 15_000
+
+
+@_needs_bin
+@pytest.mark.parametrize("cap", [None, 15_000])
+def test_a_file_that_vanishes_during_a_warm_fails_alone(folder, cap):
+    """A file deleted between the listing and its conversion (a Qlik reload
+    replacing it) costs that file only, with or without a cap."""
+    class Racing(QVDClient):
+        def _resolve_files(self):
+            return super()._resolve_files() + [str(folder / "gone.qvd")]
+
+    client = Racing(file_paths=str(folder / "*.qvd"), max_rows=cap)
+    paths = _warm(client)
+    assert len(paths) == 2
+    stats = client.index_stats()
+    assert stats["file_count"] == 3 and stats["row_count"] == _BIG_ROWS + _SMALL_ROWS
+    assert _count(_client(folder, max_rows=cap), "orders") == (cap or _BIG_ROWS)
 
 
 @_needs_bin
@@ -294,4 +446,6 @@ def test_connection_form_offers_the_cap():
 
     props = config_schema_for("qvd").model_json_schema()["properties"]
     assert "max_rows" in props
+    # The form reads the lower bound from the property itself.
+    assert props["max_rows"]["minimum"] == 1
     assert "max_rows" not in config_schema_for("qvd").model_json_schema().get("required", [])
