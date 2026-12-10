@@ -127,9 +127,9 @@ Screenshots: `media/pr/claude-nifty-darwin-wwp5go/`.
 - The rows kept are always the first N rows in file order. This is a head,
   not a random sample, which the agent note states. A random sample would
   need the whole index to be read.
-- Known limit: two connections on the *same* file with different caps share
-  one cache slot, one file per source. They would reconvert alternately.
-  This is not expected in practice; give them the same cap.
+- Two connections on the *same* file with different caps used to share one
+  cache slot and reconvert alternately. Fixed in the review follow-up
+  (`qvd-row-cap-followup.md`): each cap keeps its own cache.
 - Unrelated, seen during the loop. Each reproduces without this change:
   - `test_sharepoint_2010_client` separator tests fail in this sandbox
     (CA-bundle environment).

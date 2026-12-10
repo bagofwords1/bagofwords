@@ -495,11 +495,16 @@ def _athena_config_mode(config) -> tuple[bool, bool]:
 
 
 def _validate_connection_config(connection_type: str, config) -> None:
-    if connection_type not in ("aws_athena", "postgresql_multi") or not isinstance(config, dict):
+    if connection_type not in ("aws_athena", "postgresql_multi", "qvd") or not isinstance(config, dict):
         return
     from pydantic import ValidationError
-    from app.schemas.data_sources.configs import AWSAthenaConfig, PostgreSQLMultiConfig
-    config_class = {"aws_athena": AWSAthenaConfig, "postgresql_multi": PostgreSQLMultiConfig}[connection_type]
+    from app.schemas.data_sources.configs import AWSAthenaConfig, PostgreSQLMultiConfig, QVDConfig
+    config_class = {
+        "aws_athena": AWSAthenaConfig, "postgresql_multi": PostgreSQLMultiConfig,
+        # A stored row cap of 0 or 1.5 makes the client refuse to construct:
+        # every query, schema refresh and cache warmup of the connection fails.
+        "qvd": QVDConfig,
+    }[connection_type]
     try:
         config_class(**{k: v for k, v in config.items() if v is not None and v != ""})
     except ValidationError as e:
