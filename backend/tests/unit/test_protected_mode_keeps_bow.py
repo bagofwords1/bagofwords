@@ -5,6 +5,11 @@ the protected clients. The built-in BOW client is the one exception: it must
 stay reachable, or every BOW usage question asked in a folder that also holds
 a company-filtered source fails with KeyError. Every other unprotected client
 is still withheld, and the exception follows the client's type, not its key.
+
+A result is marked as BOW data (df.attrs["bow_source"]) only when the BOW
+client answered a query in that execution. The client is shared by every step
+of a run and its access only accumulates, so a later step that reads other
+sources must not inherit an earlier step's BOW reads.
 """
 from __future__ import annotations
 
@@ -17,12 +22,15 @@ from app.data_sources.clients.bow_client import BowClient
 
 
 class _StubBow(BowClient):
-    """A BowClient whose service boundary returns fixed rows."""
+    """A BowClient whose service boundary returns fixed rows. Like the real
+    client, each answered query adds to the access it has accumulated."""
 
     def __init__(self, rows):
         self._rows = rows
+        self._bow_access = None
 
     def execute_query(self, query=None, *args, **kwargs):
+        self._bow_access = {"version": 1, "source_id": "builtin:bow"}
         return pd.DataFrame(self._rows)
 
 
@@ -100,3 +108,25 @@ def test_without_a_protected_client_every_client_is_reachable():
     df, _, _ = _run(_reads("sales"), clients)
 
     assert df["v"].tolist() == [5]
+
+
+@pytest.mark.parametrize("company_filtered", [True, False])
+def test_a_step_that_reads_bow_is_marked_as_bow_data(company_filtered):
+    clients = {"bow": _StubBow({"n": [1]}), "finance": _Client({"amount": [1]}, company_filtered)}
+
+    df, _, _ = _run(_reads("bow"), clients)
+
+    assert df.attrs.get("bow_source")
+
+
+@pytest.mark.parametrize("company_filtered", [True, False])
+def test_a_later_step_that_skips_bow_is_not_marked_as_bow_data(company_filtered):
+    # One run: the BOW client is shared across its steps.
+    clients = {"bow": _StubBow({"n": [1]}), "finance": _Client({"amount": [1, 2]}, company_filtered)}
+    first, _, _ = _run(_reads("bow"), clients)
+    assert first.attrs.get("bow_source")
+
+    second, _, _ = _run(_reads("finance"), clients)
+
+    assert second["amount"].tolist() == [1, 2]
+    assert not second.attrs.get("bow_source")

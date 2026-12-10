@@ -2443,6 +2443,9 @@ class StreamingCodeExecutor:
             output_log = ""
             executed_queries: List[str] = captured_queries if captured_queries is not None else []
             _timings: List[dict] = captured_timings if captured_timings is not None else []
+            # This execution's own query records start here (the list may
+            # already hold an earlier attempt's).
+            _timings_start = len(_timings)
 
             # Wrap clients to capture all queries passed to execute_query
             _column_titles: Dict[str, Any] = {}
@@ -2502,7 +2505,16 @@ class StreamingCodeExecutor:
             # printed error still reaches the execution log.
             self._raise_if_query_errors_were_swallowed(df, _timings, span=span)
             if isinstance(df, pd.DataFrame):
-                bow_access = next((getattr(c, "_bow_access", None) for c in ds_clients.values() if getattr(c, "_bow_access", None)), None)
+                # The built-in BOW client is shared by every step of a run and
+                # its access only accumulates, so it marks this frame only when
+                # it answered a query in this execution: a step that read other
+                # sources must not inherit an earlier step's BOW reads.
+                from app.data_sources.clients.bow_client import BowClient
+                answered = {str(t.get("client_key")) for t in _timings[_timings_start:]
+                            if t.get("client_key") and not t.get("error")}
+                bow_access = next((getattr(c, "_bow_access", None) for key, c in ds_clients.items()
+                                   if getattr(c, "_bow_access", None)
+                                   and (str(key) in answered or not isinstance(c, BowClient))), None)
                 if not bow_access:
                     bow_access = next((frame.attrs.get("bow_source") for group in (loadables or {}).values() if isinstance(group, dict)
                                        for frame in group.values() if isinstance(frame, pd.DataFrame) and frame.attrs.get("bow_source")), None)
