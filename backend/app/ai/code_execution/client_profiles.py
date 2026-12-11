@@ -190,7 +190,7 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("elasticsearch_client", "ElasticsearchClient", f"{_JSON}, elasticsearch_client.py:1153"),
     _refused("opensearch_client", "OpenSearchClient", f"{_JSON}, opensearch_client.py:376"),
     _refused("brocade_client", "BrocadeClient", f"{_JSON}, brocade_client.py:448"),
-    _refused("appdynamics_client", "AppDynamicsClient", f"{_JSON}, appdynamics_client.py:458"),
+    _refused("appdynamics_client", "AppDynamicsClient", f"{_JSON}, appdynamics_client.py:461"),
     _refused("aria_operations_client", "AriaOperationsClient", f"{_JSON}, aria_operations_client.py:634"),
     _refused("azure_cost_client", "AzureCostClient", f"{_JSON}, azure_cost_client.py:698"),
     _refused("checkpoint_client", "CheckPointClient", f"{_JSON}, checkpoint_client.py:985"),
@@ -339,7 +339,7 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
     _exempt("elasticsearch_client", "ElasticsearchClient",
             f"{_SPEC}: index (no / ? #) to _search, or the SQL / ES|QL query APIs, elasticsearch_client.py:1222"),
     # A JSON spec or ids the client maps onto read requests it builds.
-    _exempt("appdynamics_client", "AppDynamicsClient", f"{_SPEC}: catalog tables to GETs, appdynamics_client.py:306"),
+    _exempt("appdynamics_client", "AppDynamicsClient", f"{_SPEC}: catalog tables to GETs, appdynamics_client.py:307"),
     _exempt("aria_operations_client", "AriaOperationsClient", f"{_SPEC}: table to a _q_ read handler, aria_operations_client.py:660"),
     _exempt("azure_cost_client", "AzureCostClient", f"{_SPEC}: Cost Management query / forecast APIs, azure_cost_client.py:728"),
     _exempt("brocade_client", "BrocadeClient", f"{_SPEC}: GET allow-list plus login / logout, brocade_client.py:161"),
