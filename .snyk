@@ -470,6 +470,53 @@ ignore:
           versions affected, fixedIn []; 3.13.0 still vulnerable). Re-review on
           expiry; drop and bump once a fixed orjson ships.
         expires: 2026-12-21T00:00:00.000Z
+  # CVE-2026-111186 — Heap-based Buffer Overflow in orjson (Critical, Snyk CVSS 4.0
+  # 9.2, CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N, CWE-122),
+  # disclosed 2026-12-10. DISTINCT from the sibling CVE-2026-120506 (numpy-only)
+  # ignored just above: this one is in orjson's DEFAULT compact serializer and
+  # needs NO option and NO numpy. orjson.dumps pre-allocates the output buffer from
+  # the length of a list/tuple; in a mixed array whose string elements are followed
+  # by numbers, the encoded strings can consume the space reserved for the trailing
+  # numbers, which release builds then write with no remaining-capacity check — so
+  # serializing a crafted flat array (strings then numbers, sized to cross an
+  # allocation boundary) overflows the heap. SERIALIZE-only; orjson.loads is
+  # unaffected. Impact VC:H/VI:H/VA:H: crash, disclosure of data from an earlier
+  # request in the emitted JSON, or — with a suitable heap layout — code execution.
+  # REACHABLE in this backend (unlike the numpy sibling): the default-serializer
+  # sink is app/core/json_response.py (orjson.dumps(data) for row-heavy API
+  # responses — the attacker-facing path) and the enterprise-gated
+  # app/ee/encryption/types.py write path (OPT_NON_STR_KEYS does not change the
+  # list/tuple buffer logic; off by default). clickhouse_connect binds orjson.dumps
+  # with no option; trino uses orjson only for loads (not affected). Accepted risk,
+  # NOT a non-reachability claim. Mitigating factors: AC:H/AT:P — needs a flat
+  # string-then-number array sized to cross a heap boundary (plus heap grooming for
+  # RCE), and BOW responses are predominantly JSON objects not such arrays; no known
+  # exploit. NO fix or workaround installable (all versions affected, fixedIn [];
+  # 3.13.0 still vulnerable), and orjson cannot be removed (transitive via trino and
+  # clickhouse_connect as well as a direct dep), so it stays pinned >=3.11.0,<4
+  # (lock 3.11.9). Time-boxed with the Dec cohort; re-review on expiry — drop and
+  # bump when a fixed orjson ships, and consider routing json_response.py off the
+  # default orjson.dumps path (its stdlib fallback already exists) if no fix lands.
+  # Mirrored in backend/.snyk (the backend pip scan reads that file, not this one).
+  SNYK-PYTHON-ORJSON-24223713:
+    - '*':
+        reason: >-
+          Heap-based Buffer Overflow (CVE-2026-111186, CWE-122) in orjson's DEFAULT
+          compact serializer (distinct from the numpy-only CVE-2026-120506 above;
+          needs no option, no numpy). orjson.dumps on a flat list/tuple whose
+          strings are followed by numbers can overwrite the buffer reserved for the
+          trailing numbers. Serialize-only; loads unaffected. Reachable here via
+          app/core/json_response.py (orjson.dumps(data) for row-heavy API responses)
+          and the enterprise-gated app/ee/encryption/types.py write path; this is
+          accepted risk, not a non-reachability claim. Mitigating factors: AC:H/AT:P
+          — needs a flat string-then-number array sized to cross a heap boundary
+          (plus heap grooming for RCE), and BOW responses are predominantly JSON
+          objects, not such arrays; no known exploit. No fix or workaround exists
+          (all versions affected, fixedIn []; 3.13.0 still vulnerable) and orjson
+          cannot be removed (transitive via trino and clickhouse_connect). Re-review
+          on expiry; drop and bump once a fixed orjson ships, and consider routing
+          json_response.py off the default orjson.dumps path if no fix lands.
+        expires: 2026-12-21T00:00:00.000Z
 exclude:
   code:
     - 'backend/tests'
