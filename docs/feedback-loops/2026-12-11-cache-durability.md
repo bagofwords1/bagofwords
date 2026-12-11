@@ -1,0 +1,143 @@
+# Cached-table refreshes as durable jobs — feedback loop
+
+Plan: `docs/design/custom-table-refresh-durability-plan.md` (see its "As built" section).
+Screenshots: `media/pr/claude-determined-dirac-y4arx7/`.
+
+## Root cause
+
+A refresh of a cached ("custom", `kind='bow'`) table ran inside the HTTP request
+or the scheduler tick that started it. Nothing outside that call knew it existed:
+
+- **Not stoppable.** There was no stop route and nothing that reached the query on the source.
+- **No log.** A run row had counts and one error string; a successful run had zero log lines.
+- **Not durable.** A worker that died mid-refresh left the run and the table saying
+  `running` with no end; nothing retried it.
+- **Blocking.** Creating a 10M-row table held the request for the whole load.
+
+Measured on the code before this change (same rig, PostgreSQL, 10,000,000 rows):
+
+| What | Before |
+|---|---|
+| Create a 10M-row table | request held for 63 s |
+| Log lines of a successful run | 0 |
+| `POST …/refresh/stop` | 404, no such route |
+| Workers killed 15 s into a refresh | 150 s later the run and table still say `running`; no retry |
+
+## The fix
+
+The run row (`custom_table_runs`) is now the job. `app/services/custom_table_jobs.py`
+runs it, at most two per worker, one per connection; a refresh request writes the
+row and returns. Each run carries its status, step, attempt, worker, heartbeat, an
+event log, a stop request and a next-retry time.
+
+- **Stop** — any worker accepts it; the worker that owns the run cancels the query on
+  the source and closes the run as `cancelled`, naming who stopped it. The previous
+  data keeps being served. If the source never answers the cancel, the run is closed
+  after 10 s anyway.
+- **Liveness** — the owner heartbeats; any worker's sweep closes a run whose owner
+  went quiet, with the step it was in.
+- **Retry** — after 1, 5 and 15 minutes, only for errors that can pass (lost
+  connection, dead worker, time limit, restart). Never after a person's Stop, a
+  rejected query, bad credentials or a limit refusal.
+- **Log and errors** — every step is logged with its time; a failure says which step
+  failed and gives the source's own words, without credentials.
+- **UI** — a Caching tab on the connection (status, rows, Refresh / Stop / Cancel
+  retry, run history with a copyable log); the table's own modal follows the run.
+
+## Loop A — deterministic (pytest)
+
+```
+cd backend
+TESTING=true BOW_DATABASE_URL=sqlite:///db/app.db .venv/bin/python -m pytest \
+  tests/unit/test_custom_table_jobs.py tests/unit/test_query_cancellation.py \
+  tests/e2e/rbac/test_custom_table_incremental_api.py -p no:cacheprovider -q
+```
+
+`test_custom_table_jobs.py` (34 tests) covers queueing, stop before and during a
+run, stop when the source never lets go, the time limit, stale-run reaping, which
+errors retry, the retry schedule and its end, and the log. The wider affected set
+(custom tables, row and column security, limits, artifact lifecycle, cancellation,
+SQL Server reader) ran green: **787 passed, 1 skipped**. Only the default SQLite
+test database was used; the `--db=postgres` leg was not run.
+
+## Loop B — live, 10,000,000 rows per engine
+
+Rig: backend as `uvicorn --workers 2` on a PostgreSQL app database, a PostgreSQL
+and a SQL Server source with a 10M-row `orders` table each, both reached through
+`tools/agent/cache_durability_proxy.py` (drops, stalls or refuses connections on
+command). Retry delays shortened to 15/30/45 s and the stale window to 45 s so the
+cases finish in minutes.
+
+```
+python tools/agent/cache_durability_seed.py          # 10M rows per engine
+python tools/agent/cache_durability_proxy.py …       # one per engine
+python tools/agent/cache_durability_setup.py         # data sources, limits
+python tools/agent/cache_durability_loop.py [--only a,b,c,d,e,r,t] [--engine postgres|mssql]
+node   tools/agent/cache_durability_ui.mjs "Shop 10M (Postgres)" <out_dir>
+python tools/agent/cache_durability_chat.py          # needs ANTHROPIC_API_KEY
+```
+
+| Case | PostgreSQL | SQL Server |
+|---|---|---|
+| A1 cache 10M rows; request returns at once; count, sum and max equal the source | pass — 67 s, request 0.08 s | pass — 130 s |
+| A2 incremental refresh reads only changed rows | pass (1,000 rows) | pass |
+| A3 over the row limit: refused, old data kept, not retried | pass | pass |
+| B1/B2 create and edit return at once; reads keep working during a refresh | pass | pass |
+| B3 six refreshes at once queue and all finish | pass | not run |
+| C1 Stop mid-load: ends in seconds, query gone from the source | pass (0.3–2.3 s) | pass |
+| C2 Stop sent to the other worker | pass | pass |
+| C3 Stop while the source is silent | pass (~6 s) | pass |
+| D1 connection dropped mid-load: failed "while loading rows", retry succeeds as attempt 2 | pass | pass |
+| D2 `kill -9` of the worker: closed by the other worker (~45–53 s), retried there, data right | pass | pass |
+| D3 query the source rejects: source's words shown, no retry | pass | pass |
+| D4 wrong password: no retry, password not shown | pass | pass |
+| D5 Stop calls off a waiting retry; source down throughout gives four attempts then stops; Refresh works once it is back | pass | pass |
+| E1/E2 the log has every step; no secret in logs or errors | pass | pass |
+| R1 graceful restart mid-refresh: recorded as interrupted, retried after restart | pass | not run |
+| T1 source silent past a 40 s time limit: run ends with "exceeded the 40s limit", retry succeeds | pass (69 s) | pass (78 s) |
+
+T1 ends about 30 s after the limit: 15 s grace, the cancel attempt, then the 10 s
+wait for the source to let go.
+
+**UI (Playwright, PostgreSQL): 19 of 19.** Caching tab present; 10M table listed;
+Refresh returns in under a second and shows "Loading rows · N rows so far"; Stop
+replaces Refresh; the open log grows live; Stop ends it in ~2 s and the row says
+who stopped it with its 10,000,000 rows intact; a dropped connection shows "Retry
+scheduled — trying again at …"; the retry can be cancelled; left alone it runs and
+the table is up to date; the table's modal shows the same step, rows and Stop;
+"New cached table" opens the editor on the connection; every button fits inside
+the modal. Hebrew (right-to-left) and SQL Server tours of the tab also pass.
+
+The first screenshots showed the tab's last column (the buttons) pushed outside
+the modal, which no assertion had caught. The table now has fixed columns and the
+loop checks that every button is inside the modal.
+
+**Chat (Claude 4.5 Haiku, real API): 12 of 12, both engines.** A count over the
+10M cached rows and a join of two cached tables match the source, with zero bytes
+read from the source while answering; the agent answers from the previous data
+while a refresh runs, after it is stopped, and while a table's refresh has failed
+and its source is down. Answers took 7–12 s.
+
+## What this proves
+
+A refresh of a 10M-row cached table on PostgreSQL and SQL Server can be started
+without waiting, watched, stopped from any worker, survives a dropped connection,
+a killed worker, a restart and a silent source by retrying on its own, says what
+went wrong and at which step, and never interrupts the agents reading the table.
+
+## Limits
+
+- Plan cases not run live: memory ceiling (A6), stopping a scheduler-started run
+  (C4), stop and retry of a chunked load (C5), a kill while queued (unit test
+  only), the full UI drive on SQL Server (tour only), the member's view (F6), and
+  chat cases G5–G7.
+- B3 and R1 ran on PostgreSQL only.
+- Stopping a PostgreSQL query now goes through a second short connection
+  (`pg_cancel_backend`), because the driver's own cancel froze the whole worker for
+  60 s when the source was silent. This path is shared with other query cancellation.
+- Once, after the first full SQL Server loop, a worker hung in "Waiting for
+  application shutdown" on a graceful stop and had to be killed. Two later attempts
+  to reproduce it shut down in 3–4 s. Cause unknown.
+- Status and error text from the server is English in every locale; the tab's own
+  labels are translated.
+- The frontend has no working lint configuration, so the new components were not linted.

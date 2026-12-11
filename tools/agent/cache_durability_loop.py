@@ -538,7 +538,7 @@ def group_t(e: Engine, big: dict) -> None:
     finally:
         e.proxy("drop")
     check(e.label, "T1 a source that goes silent: the run ends at the time limit and is retried",
-          bool(failed) and took < limit + 60 and "time limit" in (failed["error"] or "").lower()
+          bool(failed) and took < limit + 60 and "exceeded the" in (failed["error"] or "")
           and failed["next_retry_at"],
           f"ended after {took:.0f}s (limit {limit:.0f}s): {(failed or {}).get('error', '')[:220]!r}")
     after = e.settled(medium["id"], 300)

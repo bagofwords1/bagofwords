@@ -88,6 +88,18 @@ try {
   await tab.click();
   await row(BIG).waitFor({ timeout: 20000 });
   await page.waitForTimeout(500);
+  {
+    // Nothing in the tab may be pushed outside the modal: the buttons live in the last column.
+    const fits = await page.evaluate(() => {
+      const tab = document.querySelector('[data-testid="connection-caching"]');
+      const box = tab.parentElement.getBoundingClientRect();
+      return [...tab.querySelectorAll('button')].every((b) => {
+        const r = b.getBoundingClientRect();
+        return r.width === 0 || (r.left >= box.left - 1 && r.right <= box.right + 1);
+      });
+    });
+    check('every button of the tab is inside the modal', fits);
+  }
   await shot('02-caching-tab');
   if (locale === 'he' || locale === 'ar') {
     check('the page is right-to-left', (await page.evaluate(() => document.documentElement.dir)) === 'rtl');
@@ -181,8 +193,8 @@ try {
       /Stopped by/.test(await page.locator('[data-testid="cq-run-error"]').innerText().catch(() => ''))
       && await page.locator('[data-testid="cq-run-events"] li').count() > 2);
     await shot('08-table-modal-stopped', modal);
-    await page.keyboard.press('Escape');
-    await page.waitForTimeout(600);
+    await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await modal.waitFor({ state: 'detached', timeout: 10000 });
 
     // --- New cached table from the connection ----------------------------------
     await page.click('[data-testid="caching-new"]');

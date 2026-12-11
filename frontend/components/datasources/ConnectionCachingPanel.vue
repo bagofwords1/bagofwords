@@ -25,15 +25,15 @@
         {{ supported ? $t('connectionCaching.empty') : $t('connectionCaching.unsupported') }}
       </div>
       <div v-else class="mt-4 overflow-x-auto rounded-lg border border-line">
-        <table class="w-full text-xs" data-testid="caching-tables">
+        <table class="w-full table-fixed text-xs" data-testid="caching-tables">
           <thead class="bg-surface-subtle text-ink-muted">
             <tr>
               <th class="w-6 px-0 py-2" />
-              <th class="px-3 py-2 text-start font-medium">{{ $t('connectionCaching.colTable') }}</th>
+              <th class="w-[26%] px-3 py-2 text-start font-medium">{{ $t('connectionCaching.colTable') }}</th>
               <th class="px-3 py-2 text-start font-medium">{{ $t('connectionQueries.colStatus') }}</th>
-              <th class="px-3 py-2 text-end font-medium">{{ $t('connectionCaching.colRows') }}</th>
-              <th class="px-3 py-2 text-start font-medium">{{ $t('connectionCaching.colLastRefresh') }}</th>
-              <th class="px-3 py-2 text-end font-medium" />
+              <th class="w-24 px-3 py-2 text-end font-medium">{{ $t('connectionCaching.colRows') }}</th>
+              <th class="w-28 px-3 py-2 text-start font-medium">{{ $t('connectionCaching.colLastRefresh') }}</th>
+              <th class="w-40 px-3 py-2 text-end font-medium" />
             </tr>
           </thead>
           <tbody class="divide-y divide-line">
@@ -43,12 +43,12 @@
                   <UIcon :name="openTable === table.id ? 'i-heroicons-chevron-down' : 'i-heroicons-chevron-right'" class="h-3.5 w-3.5 rtl:-scale-x-100" :class="{ 'rtl:scale-x-100': openTable === table.id }" aria-hidden="true" />
                 </td>
                 <td class="px-3 py-2 align-top">
-                  <span class="block max-w-[14rem] truncate font-medium text-ink" dir="ltr" :title="table.name">{{ table.name }}</span>
-                  <span class="block max-w-[14rem] truncate text-2xs text-ink-muted">{{ scheduleLine(table) }}</span>
+                  <span class="block truncate font-medium text-ink" dir="ltr" :title="table.name">{{ table.name }}</span>
+                  <span class="block truncate text-2xs text-ink-muted">{{ scheduleLine(table) }}</span>
                 </td>
-                <td class="max-w-[18rem] px-3 py-2 align-top">
+                <td class="px-3 py-2 align-top">
                   <StatusChip :state="stateOf(table)" />
-                  <span v-if="statusLine(table)" class="mt-0.5 block truncate text-2xs" :class="stateOf(table) === 'error' ? 'text-red-600' : 'text-ink-muted'" :title="statusLine(table)" data-testid="caching-status-line">{{ statusLine(table) }}</span>
+                  <span v-if="statusLine(table)" dir="auto" class="mt-0.5 block truncate text-2xs" :class="stateOf(table) === 'error' ? 'text-red-600' : 'text-ink-muted'" :title="statusLine(table)" data-testid="caching-status-line">{{ statusLine(table) }}</span>
                 </td>
                 <td class="px-3 py-2 align-top text-end nums text-ink-2 whitespace-nowrap">
                   {{ Number(table.no_rows || 0).toLocaleString() }}

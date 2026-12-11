@@ -152,3 +152,28 @@ def test_run_history_needs_manage_connection(test_client, shop, invite_user_to_o
     for path in (f"{url}/runs", f"{url}/runs/{run_id}"):
         assert test_client.get(path, headers=mh).status_code == 403
     assert test_client.post(f"{url}/refresh", params={"full": True}, headers=mh).status_code == 403
+
+
+@pytest.mark.e2e
+def test_stopping_a_refresh_needs_manage_connection_and_says_when_there_was_nothing_to_stop(
+        test_client, shop, invite_user_to_org):
+    table = _create(test_client, shop).json()
+    url = f"{shop['base']}/{table['id']}/refresh/stop"
+    member = invite_user_to_org(org_id=shop["org_id"], admin_token=shop["token"])
+    assert test_client.post(url, headers=_headers(member["token"], shop["org_id"])).status_code == 403
+
+    idle = test_client.post(url, headers=shop["h"])
+    assert idle.status_code == 200, idle.text
+    assert idle.json() == {"stopped": False, "run": None}
+    assert test_client.post(f"{shop['base']}/{uuid.uuid4()}/refresh/stop", headers=shop["h"]).status_code == 404
+
+
+@pytest.mark.e2e
+def test_the_table_list_says_what_is_in_flight_and_the_run_carries_its_job_fields(test_client, shop):
+    table = _create(test_client, shop).json()
+    listed = next(t for t in test_client.get(shop["base"], headers=shop["h"]).json() if t["id"] == table["id"])
+    assert listed["active_run"] is None and listed["next_retry"] is None
+    run = test_client.get(f"{shop['base']}/{table['id']}/runs", headers=shop["h"]).json()["runs"][0]
+    assert (run["status"], run["attempt"], run["stop_requested"], run["next_retry_at"]) == ("success", 1, False, None)
+    detail = test_client.get(f"{shop['base']}/{table['id']}/runs/{run['id']}", headers=shop["h"]).json()
+    assert any("Done:" in e["message"] for e in detail["events"])

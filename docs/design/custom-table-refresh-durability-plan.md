@@ -269,3 +269,29 @@ record today's numbers and reproduce B–E as failures.
 | 5 | Run history retention | Keep today's 30 days |
 | 6 | Caching tab name | "Caching" |
 | 7 | "10m" means 10,000,000 rows per engine | Yes (assumed) |
+
+## As built
+
+All seven decisions were taken as recommended, except #2. Results and evidence:
+`docs/feedback-loops/2026-12-11-cache-durability.md`.
+
+Where the build differs from the plan above:
+
+- **No runner shared with indexing (decision 2).** Caching has its own runner,
+  `app/services/custom_table_jobs.py`: jobs are tasks on each worker's event loop,
+  gated to two per worker, with the run row in `custom_table_runs` as the job.
+  Indexing was left untouched.
+- **`wait=true`.** Create, edit and refresh return immediately by default; the
+  routes accept `wait=true` to hold the request until the run ends (used by tests).
+- **Stop is its own route:** `POST /connections/{id}/custom-queries/{cq_id}/refresh/stop`.
+  It also calls off a retry that is waiting.
+- **PostgreSQL cancel goes through a side connection** (`pg_cancel_backend`) in
+  `app/data_sources/query_cancellation.py`. The driver's own cancel froze the worker
+  when the source was silent.
+- **A run is closed even if the source never lets go.** Ten seconds after a stop or
+  the time limit (`BOW_CUSTOM_TABLE_LET_GO_S`) the run is recorded as ended; its
+  thread and connection are released whenever the source answers.
+- **Caching tab:** "New cached table" opens the editor on the connection with no
+  agent picker; the table is activated per agent as before.
+- **Test cases not run live** are listed under "Limits" in the feedback-loop doc.
+- **Not done:** version bump and changelog entry (left for release), docs.bow.ai update.
