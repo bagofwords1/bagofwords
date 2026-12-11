@@ -386,10 +386,27 @@ class TablePreviewService:
                 type=connection.type,
             )
 
+        from app.data_sources.tracked_call import concurrency_limit, run_tracked_call
+        from app.services.query_run_service import current_stop_event
+
         try:
             client = await self._client(db, connection, table, spec, current_user)
+            limit = await concurrency_limit(db, connection, client)
+            # One recorded query on the connection's history, holding one of
+            # its slots, that the user's Stop and a manager's kill both reach.
             sql, base_sql, cols, rows, sampled_from = await asyncio.to_thread(
-                self._sample, client, connection.type, spec, table
+                run_tracked_call,
+                client,
+                lambda: self._sample(client, connection.type, spec, table),
+                query_text=preview_sql(connection.type, table, PREVIEW_ROW_LIMIT),
+                source="table_preview",
+                connection_id=str(connection.id),
+                connection_name=connection.name,
+                user_id=str(current_user.id) if current_user is not None else None,
+                organization_id=str(connection.organization_id),
+                max_concurrent_queries=limit,
+                stop_event=current_stop_event(),
+                rows_of=lambda result: len(result[3]),
             )
         except (AppError, HTTPException):
             # Typed errors pass through — above all CredentialsRequiredError

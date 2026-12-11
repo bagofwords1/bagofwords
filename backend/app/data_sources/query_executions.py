@@ -106,7 +106,8 @@ FINAL_STATUSES = ("success", "error", "timeout", "busy", "cancelled", "stale")
 # the user is still there. Every other source (dashboard and report refreshes,
 # entity runs, evals, …) is a batch job: it may wait its whole query timeout,
 # as it did before the limit was app-wide, so a burst queues and finishes.
-INTERACTIVE_SOURCES = frozenset({"agent", "step_run", "viewer_refresh"})
+# Table and custom table previews are watched from their modal.
+INTERACTIVE_SOURCES = frozenset({"agent", "step_run", "viewer_refresh", "table_preview", "custom_query_preview"})
 
 
 def slot_wait_seconds(

@@ -34,9 +34,22 @@
         <div class="flex flex-wrap items-center gap-2 mt-2">
           <template v-if="canEdit">
             <UButton
+              v-if="run.active.value"
+              size="2xs"
+              color="red"
+              variant="soft"
+              icon="i-heroicons-stop"
+              :loading="run.stopping.value"
+              :title="t('queryRun.stopTitle')"
+              data-testid="table-preview-stop"
+              @click="run.stop()"
+            >
+              {{ run.stopping.value ? t('queryRun.stopping') : t('queryRun.stop') }}
+            </UButton>
+            <UButton
+              v-else
               size="2xs"
               icon="i-heroicons-play"
-              :loading="loading"
               :disabled="!sqlDraft.trim()"
               data-testid="table-preview-run"
               @click="runQuery"
@@ -74,9 +87,37 @@
           <span v-if="preview.sampled_from === 'storage' && !edited">· {{ t('tablePreview.storageNote') }}</span>
         </div>
 
-        <div v-if="loading && !preview" class="flex items-center justify-center gap-2 py-12 text-xs text-ink-muted">
-          <Spinner class="w-3.5 h-3.5" />
-          {{ t('tablePreview.loading') }}
+        <div
+          v-if="run.stopped.value && !loading"
+          class="flex items-center gap-1.5 text-xs text-ink-muted mb-1.5"
+          data-testid="table-preview-stopped"
+        >
+          <UIcon name="i-heroicons-stop-circle" class="w-3.5 h-3.5" />
+          {{ t('queryRun.stopped') }}
+        </div>
+
+        <!-- A source that does not answer: the run can be stopped from here
+             too (the editor's own Stop is hidden for read-only callers). -->
+        <div v-if="loading && !preview" class="flex flex-col items-center justify-center gap-3 py-12 text-xs text-ink-muted">
+          <span class="flex items-center gap-2">
+            <Spinner class="w-3.5 h-3.5" />
+            {{ t('tablePreview.loading') }}
+          </span>
+          <!-- Only where the toolbar above has no Stop of its own (read-only
+               preview): one Stop per run. -->
+          <UButton
+            v-if="run.active.value && !(sqlDraft !== null && canEdit)"
+            size="2xs"
+            color="gray"
+            variant="soft"
+            icon="i-heroicons-stop"
+            :loading="run.stopping.value"
+            :title="t('queryRun.stopTitle')"
+            data-testid="table-preview-loading-stop"
+            @click="run.stop()"
+          >
+            {{ run.stopping.value ? t('queryRun.stopping') : t('queryRun.stop') }}
+          </UButton>
         </div>
 
         <!-- Per-user connection and no personal sign-in yet: the rows are the
@@ -163,7 +204,6 @@
           <UButton
             size="2xs"
             icon="i-heroicons-play"
-            :loading="loading"
             :disabled="!(sqlDraft || '').trim()"
             data-testid="table-preview-idle-run"
             @click="runQuery"
@@ -202,6 +242,8 @@
 </template>
 
 <script setup lang="ts">
+import type { RunHandle } from '~/composables/useStoppableRun'
+
 type PreviewResponse = {
   table_id: string
   table_name: string
@@ -239,6 +281,8 @@ const emit = defineEmits<{
 
 const { t, locale } = useI18n()
 const { getErrorMessage } = useErrorMessage()
+// Run and Stop: a preview can wait minutes on a slow source.
+const run = useStoppableRun()
 
 const isOpen = computed({
   get: () => props.modelValue,
@@ -285,6 +329,15 @@ function begin(): number {
   return seq
 }
 
+// The run's request answered. Stopped: no error, the previous rows stay (the
+// "Stopped" line says they are not this query's). Returns whether it was.
+function stoppedRun(handle: RunHandle, err: any): boolean {
+  if (!run.end(handle, err)) return false
+  errorMessage.value = ''
+  needsSignIn.value = false
+  return true
+}
+
 function fail(seq: number, err: any) {
   if (seq !== requestSeq) return
   if (isSignInRequired(err)) needsSignIn.value = true
@@ -322,12 +375,13 @@ async function loadSql() {
 async function load() {
   if (!props.connectionId || !props.tableId) return
   const seq = begin()
+  const handle = run.begin()
   try {
     const { data, error } = await useMyFetch(
       `/connections/${props.connectionId}/tables/${props.tableId}/preview`,
-      { method: 'GET' },
+      { method: 'GET', ...handle.fetchOptions },
     )
-    if (seq !== requestSeq) return
+    if (stoppedRun(handle, error.value) || seq !== requestSeq) return
     if (error.value) {
       fail(seq, error.value)
       preview.value = null
@@ -338,7 +392,7 @@ async function load() {
       sqlDraft.value = preview.value.sql
     }
   } catch (e) {
-    fail(seq, e)
+    if (!stoppedRun(handle, e)) fail(seq, e)
   } finally {
     if (seq === requestSeq) loading.value = false
   }
@@ -351,12 +405,13 @@ async function runQuery() {
   if (!sql || loading.value) return
   if (!edited.value) return load()
   const seq = begin()
+  const handle = run.begin()
   try {
     const { data, error } = await useMyFetch(
       `/connections/${props.connectionId}/custom-queries/preview`,
-      { method: 'POST', body: { definition_sql: sql } },
+      { method: 'POST', body: { definition_sql: sql }, ...handle.fetchOptions },
     )
-    if (seq !== requestSeq) return
+    if (stoppedRun(handle, error.value) || seq !== requestSeq) return
     if (error.value) {
       fail(seq, error.value)
       preview.value = null
@@ -375,7 +430,7 @@ async function runQuery() {
       }
     }
   } catch (e) {
-    fail(seq, e)
+    if (!stoppedRun(handle, e)) fail(seq, e)
   } finally {
     if (seq === requestSeq) loading.value = false
   }
@@ -393,6 +448,8 @@ function resetQuery() {
 watch(
   () => [props.modelValue, props.connectionId, props.tableId] as const,
   ([open, connectionId, tableId]) => {
+    // Closed mid-run: nobody waits for the rows, so the source stops too.
+    if (!open) run.stop()
     if (!open || !connectionId || !tableId) return
     const key = `${connectionId}:${tableId}`
     // Keep whatever this table already has (its query, or a run's rows) so
@@ -403,6 +460,7 @@ watch(
     tableBaseSql.value = null
     sqlDraft.value = null
     preview.value = null
+    run.reset()
     // Only the query — no rows, no source hit — until the manager presses Run.
     loadSql()
   },

@@ -142,8 +142,16 @@
             <button v-if="editableCardSpecs.length && !readonly" @click.stop="runCardParams" :disabled="cardRunLoading"
               class="px-2 py-0.5 rounded border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 flex items-center gap-1"
               data-testid="card-param-run">
-              <Icon name="heroicons-play" class="w-3 h-3" />{{ cardRunLoading ? 'Running…' : 'Run' }}
+              <Icon name="heroicons-play" class="w-3 h-3" />{{ cardRunLoading ? t('queryRun.running') : t('queryRun.run') }}
             </button>
+            <UButton v-if="cardRun.active.value" size="2xs" color="red" variant="soft" icon="i-heroicons-stop"
+              :loading="cardRun.stopping.value" :title="t('queryRun.stopTitle')"
+              data-testid="card-param-stop" @click.stop="cardRun.stop()">
+              {{ cardRun.stopping.value ? t('queryRun.stopping') : t('queryRun.stop') }}
+            </UButton>
+            <span v-else-if="cardRun.stopped.value" class="text-2xs text-ink-muted" data-testid="card-param-stopped">
+              {{ t('queryRun.stopped') }}
+            </span>
             <span v-if="cardAppliedParams" class="text-2xs text-ink-muted" data-testid="card-applied">
               ran with {{ formatAppliedParams(cardAppliedParams) }}
             </span>
@@ -544,6 +552,8 @@ const canRunCustomCode = useCanRunCustomCode()
 const canViewCode = useCanViewCode()
 const { isExcel } = useExcel()
 const { t } = useResponseI18n()
+// The parameter re-run can be stopped while it runs.
+const cardRun = useStoppableRun()
 const toast = useToast()
 
 // Reactive state for collapsible behavior
@@ -709,9 +719,12 @@ async function runCardParams() {
       }
       params[s.name] = v
     }
+    const handle = cardRun.begin()
     const { data, error } = await useMyFetch(`/api/queries/${queryId.value}/run`, {
-      method: 'POST', body: { mode: 'viewer', params },
+      method: 'POST', body: { mode: 'viewer', params }, ...handle.fetchOptions,
     })
+    // Stopped: the card keeps the rows it had.
+    if (cardRun.end(handle, error.value)) return
     if (error.value) throw new Error((error.value as any)?.data?.detail || 'Run failed')
     const res: any = data.value
     if (res?.status === 'error') { cardRunError.value = res?.error || 'Run failed'; return }

@@ -75,8 +75,10 @@ export const useMyFetch: typeof useFetch = async (request, opts?) => {
   if (isClient) {
     try {
       const method = String((opts as any).method || 'GET').toUpperCase()
+      // A request that can be aborted (a stoppable run) never shares its
+      // call: aborting it would abort every caller waiting on the same one.
       const canDedupe =
-        method === 'GET' && typeof request === 'string' && !(opts as any).body
+        method === 'GET' && typeof request === 'string' && !(opts as any).body && !(opts as any).signal
       let data: any
       if (canDedupe) {
         const key = inflightGetKey(opts.headers.Authorization, orgResult?.id || '', request,
