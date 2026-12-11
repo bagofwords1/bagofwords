@@ -135,9 +135,12 @@ went wrong and at which step, and never interrupts the agents reading the table.
 - Stopping a PostgreSQL query now goes through a second short connection
   (`pg_cancel_backend`), because the driver's own cancel froze the whole worker for
   60 s when the source was silent. This path is shared with other query cancellation.
-- Once, after the first full SQL Server loop, a worker hung in "Waiting for
-  application shutdown" on a graceful stop and had to be killed. Two later attempts
-  to reproduce it shut down in 3–4 s. Cause unknown.
+- Twice a worker stayed in "Waiting for background tasks to complete" on a graceful
+  stop and had to be killed. A task dump traced it to the report-activity stream
+  (`app/streaming/report_activity_hub.py`): requests opened by a browser page stay
+  pending after the browser is gone. It happens after any browser session, with or
+  without a refresh, and never after the API-only loops or the chat loop. It predates
+  this change and is not fixed here.
 - Status and error text from the server is English in every locale; the tab's own
   labels are translated.
 - The frontend has no working lint configuration, so the new components were not linted.
