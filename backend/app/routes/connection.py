@@ -54,6 +54,7 @@ from app.schemas.connection_tool_schema import (
     BatchToolUpdate,
 )
 from app.schemas.custom_query_schema import (
+    CustomQueryStopResult,
     CustomQueryCreate,
     CustomQueryUpdate,
     CustomQueryClsUpdate,
@@ -1805,19 +1806,42 @@ async def list_custom_queries(
     await custom_query_service.ensure_enabled(db, organization)
     connection = await connection_service.get_connection(db, connection_id, organization)
     rows = await custom_query_service.list_custom_queries(db, str(connection.id))
-    # Only tables with a refresh in flight are looked up, so the common case
-    # (nothing running) costs no extra query.
-    busy = [r.id for r in rows if r.last_refresh_status in ("pending", "running")]
-    live = await custom_table_runs.live_progress(db, busy) if busy else {}
+    ids = [r.id for r in rows]
+    active = await custom_table_runs.active_runs(db, ids)
+    retries = await custom_table_runs.pending_retries(db, ids)
     return [
         CustomQuerySchema.from_model(
             r,
             await _active_agent_count(db, r.id),
             next_run_at=custom_query_service.next_run_at(str(r.id)),
-            refresh_progress=live.get(str(r.id)),
+            refresh_progress=_refresh_progress(active.get(str(r.id))),
+            active_run=active.get(str(r.id)),
+            next_retry=retries.get(str(r.id)),
         )
         for r in rows
     ]
+
+
+def _refresh_progress(run: Optional[dict]) -> Optional[dict]:
+    """How far a running refresh has got, in the shape the table list reads."""
+    if not run or run.get("status") != "running":
+        return None
+    return {"rows": run.get("rows") or 0, "source_rows": run.get("source_rows"),
+            "started_at": run["started_at"].isoformat() if run.get("started_at") else None,
+            "trigger": run.get("trigger")}
+
+
+async def _custom_query_schema(db: AsyncSession, cq) -> CustomQuerySchema:
+    """One table with its run in flight and any retry that is waiting."""
+    active = await custom_table_runs.active_runs(db, [cq.id])
+    retries = await custom_table_runs.pending_retries(db, [cq.id])
+    return CustomQuerySchema.from_model(
+        cq, await _active_agent_count(db, cq.id),
+        next_run_at=custom_query_service.next_run_at(str(cq.id)),
+        refresh_progress=_refresh_progress(active.get(str(cq.id))),
+        active_run=active.get(str(cq.id)),
+        next_retry=retries.get(str(cq.id)),
+    )
 
 
 @router.post("/{connection_id}/custom-queries/preview", response_model=CustomQueryPreviewResponse)
@@ -1926,6 +1950,7 @@ def _column_edits(payload):
 async def create_custom_query(
     connection_id: str,
     payload: CustomQueryCreate,
+    wait: bool = False,
     current_user: User = Depends(current_user),
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization)
@@ -1947,6 +1972,7 @@ async def create_custom_query(
         refresh_mode=payload.refresh_mode,
         refresh_config=payload.refresh_config.model_dump(exclude_unset=True) if payload.refresh_config else None,
         columns=_column_edits(payload),
+        wait=wait,
     )
     try:
         await audit_service.log(
@@ -1958,10 +1984,7 @@ async def create_custom_query(
         )
     except Exception:
         pass
-    return CustomQuerySchema.from_model(
-        cq, await _active_agent_count(db, cq.id),
-        next_run_at=custom_query_service.next_run_at(str(cq.id)),
-    )
+    return await _custom_query_schema(db, cq)
 
 
 @router.put("/{connection_id}/custom-queries/{cq_id}", response_model=CustomQuerySchema)
@@ -1970,6 +1993,7 @@ async def update_custom_query(
     connection_id: str,
     cq_id: str,
     payload: CustomQueryUpdate,
+    wait: bool = False,
     current_user: User = Depends(current_user),
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization)
@@ -1986,6 +2010,7 @@ async def update_custom_query(
         refresh_interval_minutes=payload.refresh_interval_minutes,
         refresh_at_time=payload.refresh_at_time,
         current_user=current_user,
+        wait=wait,
         organization_timezone=await custom_query_service._org_timezone(db, organization),
         refresh_mode=payload.refresh_mode,
         refresh_config=payload.refresh_config.model_dump(exclude_unset=True) if payload.refresh_config else None,
@@ -2001,10 +2026,7 @@ async def update_custom_query(
         )
     except Exception:
         pass
-    return CustomQuerySchema.from_model(
-        cq, await _active_agent_count(db, cq.id),
-        next_run_at=custom_query_service.next_run_at(str(cq.id)),
-    )
+    return await _custom_query_schema(db, cq)
 
 
 @router.post("/{connection_id}/custom-queries/{cq_id}/refresh", response_model=CustomQuerySchema)
@@ -2013,20 +2035,57 @@ async def refresh_custom_query(
     connection_id: str,
     cq_id: str,
     full: bool = False,
+    wait: bool = False,
     current_user: User = Depends(current_user),
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization)
 ):
     """Refresh now. `full=true` rebuilds an incremental table from scratch
-    instead of reading only what is new."""
+    instead of reading only what is new.
+
+    Returns at once with the refresh queued as a job (`active_run`); follow it
+    through the table list or its runs. `wait=true` runs it inside this
+    request instead and answers when it is done (400 with the error if it
+    fails), for scripts that want one call.
+    """
     await custom_query_service.ensure_enabled(db, organization)
     connection = await connection_service.get_connection(db, connection_id, organization)
     cq = await custom_query_service.get_custom_query(db, str(connection.id), cq_id)
-    cq = await custom_query_service.refresh(db, connection, cq, current_user=current_user, full=full)
-    return CustomQuerySchema.from_model(
-        cq, await _active_agent_count(db, cq.id),
-        next_run_at=custom_query_service.next_run_at(str(cq.id)),
-    )
+    if wait:
+        cq = await custom_query_service.refresh(db, connection, cq, current_user=current_user, full=full)
+    else:
+        await custom_query_service.submit(db, connection, cq, current_user=current_user, full=full)
+        await db.refresh(cq)
+    return await _custom_query_schema(db, cq)
+
+
+@router.post("/{connection_id}/custom-queries/{cq_id}/refresh/stop", response_model=CustomQueryStopResult)
+@requires_resource_permission('connection', 'manage_connection')
+async def stop_custom_query_refresh(
+    connection_id: str,
+    cq_id: str,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization)
+):
+    """Stop the table's refresh in flight, whichever worker runs it, or call
+    off a retry that is waiting. The previous data keeps being served."""
+    await custom_query_service.ensure_enabled(db, organization)
+    connection = await connection_service.get_connection(db, connection_id, organization)
+    cq = await custom_query_service.get_custom_query(db, str(connection.id), cq_id)
+    run = await custom_query_service.stop(db, cq, current_user=current_user)
+    if run is None:
+        return CustomQueryStopResult(stopped=False)
+    try:
+        await audit_service.log(
+            db, organization_id=str(organization.id), user_id=str(current_user.id),
+            action="connection.custom_query.refresh_stopped",
+            resource_type="connection", resource_id=str(connection.id),
+            details={"connection": connection.name, "name": cq.name, "run_id": run.get("id")},
+        )
+    except Exception:
+        pass
+    return CustomQueryStopResult(stopped=True, run=run)
 
 
 @router.get("/{connection_id}/custom-queries/{cq_id}/runs", response_model=CustomTableRunList)

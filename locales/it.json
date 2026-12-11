@@ -9057,6 +9057,67 @@
       "unknown": "—"
     }
   },
+  "connectionCaching": {
+    "tab": "Cache",
+    "headline": "{n} tabella in cache | {n} tabelle in cache",
+    "intro": "Tabelle di cui BOW conserva una copia locale, per rispondere alle domande senza interrogare questa connessione. Ogni aggiornamento viene eseguito come un processo sul server: può essere fermato, viene ritentato dopo un errore temporaneo e conserva un registro.",
+    "newTable": "Nuova tabella in cache",
+    "empty": "Questa connessione non ha ancora tabelle in cache.",
+    "unsupported": "Questo tipo di connessione non può essere messo in cache.",
+    "colTable": "Tabella",
+    "colRows": "Righe",
+    "colLastRefresh": "Ultimo aggiornamento",
+    "cancelRetry": "Annulla nuovo tentativo",
+    "refresh": "Aggiorna",
+    "edit": "Modifica",
+    "noRuns": "Nessun aggiornamento registrato finora.",
+    "retentionNote": "La cronologia degli aggiornamenti viene conservata per 30 giorni. Un aggiornamento non riuscito o fermato non sostituisce mai i dati già in cache.",
+    "attempt": "tentativo {n}",
+    "rowsSoFar": "{n} righe finora",
+    "retryAt": "Nuovo tentativo alle {time} (tentativo {n})",
+    "dailyAt": "Ogni giorno alle {time}",
+    "everyHours": "Ogni ora | Ogni {n} ore",
+    "everyMinutes": "Ogni minuto | Ogni {n} minuti",
+    "rowsCached": "{n} righe in cache",
+    "loadFailed": "Impossibile caricare le tabelle in cache.",
+    "refreshFailed": "Impossibile avviare l'aggiornamento.",
+    "ranOn": "Eseguito su",
+    "kind": "Tipo",
+    "rowsRead": "Righe lette",
+    "nextTry": "Prossimo tentativo",
+    "mode": {
+      "full": "Completo",
+      "incremental": "Solo righe nuove"
+    },
+    "phases": {
+      "queued": "In attesa del proprio turno",
+      "waiting": "In attesa di un altro aggiornamento di questa connessione",
+      "connecting": "Connessione all'origine",
+      "estimating": "Stima della query",
+      "querying": "In attesa della risposta dell'origine",
+      "loading": "Caricamento delle righe",
+      "publishing": "Pubblicazione dei nuovi dati"
+    },
+    "status": {
+      "running": "In esecuzione",
+      "stopping": "Arresto in corso",
+      "pending": "In coda",
+      "retrying": "Nuovo tentativo pianificato",
+      "partial": "In pausa",
+      "ok": "Aggiornata",
+      "error": "Non riuscito",
+      "cancelled": "Fermato",
+      "never": "Non caricata"
+    },
+    "trigger": {
+      "create": "Creazione",
+      "schedule": "Pianificazione",
+      "manual": "Manuale",
+      "definition": "Query modificata",
+      "resume": "Ripresa",
+      "retry": "Nuovo tentativo"
+    }
+  },
   "slackChannels": {
     "button": "Canali",
     "title": "Canali Slack di questo agente",

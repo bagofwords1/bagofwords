@@ -9057,6 +9057,67 @@
       "unknown": "—"
     }
   },
+  "connectionCaching": {
+    "tab": "Caching",
+    "headline": "{n} zwischengespeicherte Tabelle | {n} zwischengespeicherte Tabellen",
+    "intro": "Tabellen, von denen BOW eine lokale Kopie hält, damit Fragen ohne Abfrage dieser Verbindung beantwortet werden. Jede Aktualisierung läuft als Auftrag auf dem Server: Sie lässt sich stoppen, wird nach einem vorübergehenden Fehler wiederholt und führt ein Protokoll.",
+    "newTable": "Neue zwischengespeicherte Tabelle",
+    "empty": "Für diese Verbindung gibt es noch keine zwischengespeicherten Tabellen.",
+    "unsupported": "Dieser Verbindungstyp kann nicht zwischengespeichert werden.",
+    "colTable": "Tabelle",
+    "colRows": "Zeilen",
+    "colLastRefresh": "Zuletzt aktualisiert",
+    "cancelRetry": "Wiederholung abbrechen",
+    "refresh": "Aktualisieren",
+    "edit": "Bearbeiten",
+    "noRuns": "Noch keine Aktualisierungen aufgezeichnet.",
+    "retentionNote": "Der Aktualisierungsverlauf wird 30 Tage aufbewahrt. Eine fehlgeschlagene oder gestoppte Aktualisierung ersetzt nie die bereits zwischengespeicherten Daten.",
+    "attempt": "Versuch {n}",
+    "rowsSoFar": "bisher {n} Zeilen",
+    "retryAt": "Neuer Versuch um {time} (Versuch {n})",
+    "dailyAt": "Täglich um {time}",
+    "everyHours": "Jede Stunde | Alle {n} Stunden",
+    "everyMinutes": "Jede Minute | Alle {n} Minuten",
+    "rowsCached": "{n} Zeilen zwischengespeichert",
+    "loadFailed": "Die zwischengespeicherten Tabellen konnten nicht geladen werden.",
+    "refreshFailed": "Die Aktualisierung konnte nicht gestartet werden.",
+    "ranOn": "Ausgeführt auf",
+    "kind": "Art",
+    "rowsRead": "Gelesene Zeilen",
+    "nextTry": "Nächster Versuch",
+    "mode": {
+      "full": "Vollständig",
+      "incremental": "Nur neue Zeilen"
+    },
+    "phases": {
+      "queued": "Wartet, bis sie an der Reihe ist",
+      "waiting": "Wartet auf eine andere Aktualisierung dieser Verbindung",
+      "connecting": "Verbindung zur Quelle wird hergestellt",
+      "estimating": "Abfrage wird geschätzt",
+      "querying": "Wartet auf die Antwort der Quelle",
+      "loading": "Zeilen werden geladen",
+      "publishing": "Neue Daten werden veröffentlicht"
+    },
+    "status": {
+      "running": "Läuft",
+      "stopping": "Wird gestoppt",
+      "pending": "In Warteschlange",
+      "retrying": "Wiederholung geplant",
+      "partial": "Pausiert",
+      "ok": "Aktuell",
+      "error": "Fehlgeschlagen",
+      "cancelled": "Gestoppt",
+      "never": "Nicht geladen"
+    },
+    "trigger": {
+      "create": "Erstellt",
+      "schedule": "Zeitplan",
+      "manual": "Manuell",
+      "definition": "Abfrage geändert",
+      "resume": "Fortgesetzt",
+      "retry": "Wiederholung"
+    }
+  },
   "slackChannels": {
     "button": "Kanäle",
     "title": "Slack-Kanäle für diesen Agenten",

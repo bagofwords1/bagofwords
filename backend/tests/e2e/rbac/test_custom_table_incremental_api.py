@@ -9,6 +9,10 @@ import uuid
 
 import pytest
 
+# Refreshes are queued as jobs and the routes return at once; `wait=true`
+# runs them inside the request, which is what a test needs to read the result.
+WAIT = {"wait": True}
+
 
 def _headers(token, org_id):
     return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
@@ -46,7 +50,7 @@ def _change(shop, *statements):
 def _create(test_client, shop, **over):
     body = {"name": "orders_copy", "definition_sql": "SELECT * FROM orders", "refresh_mode": "merge",
             "refresh_config": {"cursor_column": "seq", "unique_key": ["id"], "lookback_units": 0}, **over}
-    return test_client.post(shop["base"], json=body, headers=shop["h"])
+    return test_client.post(shop["base"], json=body, headers=shop["h"], params=WAIT)
 
 
 @pytest.mark.e2e
@@ -65,12 +69,12 @@ def test_an_incremental_table_follows_the_source_and_keeps_its_history(test_clie
     _change(shop, "INSERT INTO orders VALUES (41, 'new', 41)",
             "UPDATE orders SET status = 'paid', seq = 42 WHERE id = 3",
             "DELETE FROM orders WHERE id = 10")
-    refreshed = test_client.post(f"{url}/refresh", headers=shop["h"])
+    refreshed = test_client.post(f"{url}/refresh", params=WAIT, headers=shop["h"])
     assert refreshed.status_code == 200, refreshed.text
     assert refreshed.json()["no_rows"] == 41, "an increment adds the new row and cannot see the deletion"
     assert refreshed.json()["checkpoint"]["value"] == "42"
 
-    rebuilt = test_client.post(f"{url}/refresh", params={"full": True}, headers=shop["h"])
+    rebuilt = test_client.post(f"{url}/refresh", params={"full": True, **WAIT}, headers=shop["h"])
     assert rebuilt.status_code == 200 and rebuilt.json()["no_rows"] == 40
 
     listing = test_client.get(f"{url}/runs", headers=shop["h"]).json()
@@ -125,13 +129,13 @@ def test_changing_settings_keeps_the_ones_not_sent_and_rebuilds_only_when_rows_c
     table = _create(test_client, shop).json()
     url = f"{shop['base']}/{table['id']}"
 
-    tuned = test_client.put(url, headers=shop["h"], json={"refresh_config": {"lookback_units": 5}})
+    tuned = test_client.put(url, headers=shop["h"], params=WAIT, json={"refresh_config": {"lookback_units": 5}})
     assert tuned.status_code == 200, tuned.text
     config = tuned.json()["refresh_config"]
     assert (config["lookback_units"], config["cursor_column"], config["unique_key"]) == (5, "seq", ["id"])
     assert len(test_client.get(f"{url}/runs", headers=shop["h"]).json()["runs"]) == 1
 
-    switched = test_client.put(url, headers=shop["h"], json={"refresh_mode": "full"})
+    switched = test_client.put(url, headers=shop["h"], params=WAIT, json={"refresh_mode": "full"})
     assert switched.status_code == 200, switched.text
     assert switched.json()["refresh_mode"] == "full" and switched.json()["checkpoint"] is None
     runs = test_client.get(f"{url}/runs", headers=shop["h"]).json()["runs"]

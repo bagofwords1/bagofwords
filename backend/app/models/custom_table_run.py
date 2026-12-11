@@ -1,6 +1,7 @@
 from sqlalchemy import (
     JSON,
     BigInteger,
+    Boolean,
     Column,
     DateTime,
     ForeignKey,
@@ -19,18 +20,22 @@ TRIGGER_SCHEDULE = "schedule"      # the table's refresh schedule
 TRIGGER_MANUAL = "manual"          # a person's Refresh
 TRIGGER_DEFINITION = "definition"  # the query or its refresh settings changed
 TRIGGER_RESUME = "resume"          # continuing a first load that paused
+TRIGGER_RETRY = "retry"            # trying again a refresh that failed
 
 # What kind of work it was.
 MODE_FULL = "full"                 # the whole table, rebuilt
 MODE_INCREMENTAL = "incremental"   # only the rows since the checkpoint
 
-# How it went. `running` until it ends; a row still running long after it
-# started reads as interrupted (custom_table_runs).
+# How it went. `pending` while it waits its turn, `running` until it ends. A
+# row that stops reporting is failed by the sweep (custom_table_jobs).
+STATUS_PENDING = "pending"
 STATUS_RUNNING = "running"
 STATUS_SUCCESS = "success"
 STATUS_PARTIAL = "partial"         # a first load paused part-way; it resumes
 STATUS_FAILED = "failed"
 STATUS_CANCELLED = "cancelled"
+
+ACTIVE_STATUSES = (STATUS_PENDING, STATUS_RUNNING)
 
 
 class CustomTableRun(BaseSchema):
@@ -49,6 +54,7 @@ class CustomTableRun(BaseSchema):
     __table_args__ = (
         PrimaryKeyConstraint("id", name="pk_custom_table_runs"),
         Index("ix_custom_table_runs_table_started", "connection_table_id", "started_at"),
+        Index("ix_custom_table_runs_status", "status"),
     )
 
     connection_table_id = Column(String(36), nullable=False)
@@ -86,3 +92,27 @@ class CustomTableRun(BaseSchema):
     # A short structured log: [{at, level, message}].
     events = Column(JSON, nullable=True)
     error = Column(Text, nullable=True)
+
+    # The run as a job (cqjobs01). The row is written before any work starts
+    # and is what every worker coordinates through: who runs it, whether it is
+    # still alive, whether someone asked for it to stop, and whether a failed
+    # one is tried again.
+    connection_id = Column(String(36), nullable=True)
+    force_full = Column(Boolean, nullable=False, default=False, server_default="0")
+    # Where the run is: queued, waiting, connecting, estimating, querying,
+    # loading, publishing. What the reaper and the error text name.
+    phase = Column(String(32), nullable=True)
+    # Last progress from the source. Not `updated_at`: the heartbeat bumps
+    # that while a run is alive but stuck.
+    last_activity_at = Column(DateTime, nullable=True)
+    worker_host = Column(String(255), nullable=True)
+    worker_pid = Column(Integer, nullable=True)
+    # Plain columns, like `connection_table_id`: read by id, never joined.
+    cancel_requested_at = Column(DateTime, nullable=True)
+    cancelled_by_user_id = Column(String(36), nullable=True)
+    # Retry: `attempt` counts the chain, `retry_of_run_id` names the run this
+    # one retries, `next_retry_at` on a failed run is when its retry starts
+    # (cleared by whichever worker starts it).
+    attempt = Column(Integer, nullable=False, default=1, server_default="1")
+    retry_of_run_id = Column(String(36), nullable=True)
+    next_retry_at = Column(DateTime, nullable=True)

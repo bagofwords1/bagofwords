@@ -180,9 +180,12 @@ def _cancel(sa_conn: Any, client: Any = None) -> str:
     if raw is None:
         return "unsupported: no driver connection"
 
-    if dialect in ("postgresql", "oracle"):
-        # Both drivers document cancel() as callable from another thread while
-        # the owning thread blocks in execute().
+    if dialect == "postgresql":
+        return _cancel_postgres(sa_conn, raw, client)
+
+    if dialect == "oracle":
+        # Documented as callable from another thread while the owning thread
+        # blocks in execute().
         raw.cancel()
         return f"cancelled ({dialect} cancel)"
 
@@ -273,6 +276,63 @@ def capture_identity(sa_conn: Any) -> None:
     except Exception as e:
         # Losing the SPID costs us cancellation, not correctness.
         logger.debug("Could not capture SQL Server SPID: %s", e)
+
+
+# How long the cancel request to a PostgreSQL server may take to connect.
+PG_CANCEL_CONNECT_SECONDS = 5
+
+
+def _cancel_postgres(sa_conn: Any, raw: Any, client: Any = None) -> str:
+    """Stop the statement `raw` is running, without freezing this process.
+
+    psycopg2's `connection.cancel()` is safe from another thread, but it
+    holds the interpreter lock for the whole request. Against a server that
+    has gone silent (a dropped route, a frozen host) that request blocks
+    until TCP gives up, and with it every thread of the worker: no requests
+    served, no heartbeats, and a supervisor that kills the worker as hung.
+    Measured: 60 s of a frozen process against a stalled proxy.
+
+    So the cancel is `pg_cancel_backend(pid)` on a short-lived side
+    connection, which releases the lock while it waits and gives up after
+    PG_CANCEL_CONNECT_SECONDS. Same effect on the server: the statement
+    aborts, the session survives. A role may always cancel its own backends.
+    A driver connection that cannot name its backend (a test double, another
+    driver) keeps the direct cancel.
+    """
+    try:
+        pid = int(raw.info.backend_pid)
+        url = sa_conn.engine.url
+    except Exception:
+        raw.cancel()
+        return "cancelled (postgresql cancel)"
+
+    import sqlalchemy
+    from sqlalchemy.pool import NullPool
+
+    side = None
+    try:
+        connect_args = {"connect_timeout": PG_CANCEL_CONNECT_SECONDS}
+        sslmode = getattr(client, "sslmode", None)
+        if isinstance(sslmode, str) and sslmode:
+            connect_args["sslmode"] = sslmode
+        side = sqlalchemy.create_engine(
+            url, poolclass=NullPool, connect_args=connect_args,
+        ).execution_options(isolation_level="AUTOCOMMIT")
+        with side.connect() as c:
+            c.exec_driver_sql(f"SET statement_timeout = {PG_CANCEL_CONNECT_SECONDS * 1000}")
+            c.exec_driver_sql(f"SELECT pg_cancel_backend({pid})")
+        return "cancelled (postgresql cancel)"
+    except Exception as e:
+        logger.warning("PostgreSQL cancel of backend %s failed: %s", pid, type(e).__name__)
+        if "timeout" in str(e).lower():
+            return "failed: the source did not answer the cancel request"
+        return f"failed: {type(e).__name__}"
+    finally:
+        if side is not None:
+            try:
+                side.dispose()
+            except Exception:
+                pass
 
 
 def _kill_via_side_connection(sa_conn: Any, statement: str, success: str, client: Any = None) -> str:

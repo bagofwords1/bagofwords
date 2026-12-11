@@ -335,3 +335,82 @@ def test_cancel_interrupts_a_running_duckdb_query_from_another_thread():
     assert result.startswith("cancelled")
     assert isinstance(outcome.get("error"), duckdb.InterruptException)
     assert qc.active_count() == 0
+
+
+# --------------------------------------------------------------------------
+# PostgreSQL: the cancel must not freeze the process
+# --------------------------------------------------------------------------
+# psycopg2's connection.cancel() holds the interpreter lock for the whole
+# request. Against a server that has gone silent that freezes every thread of
+# the worker (measured: 60 s against a stalled proxy; a supervisor kills the
+# worker as hung). A real connection is cancelled with pg_cancel_backend on a
+# side connection that gives up after a few seconds instead.
+
+class _PgRaw(FakeRaw):
+    """A driver connection that can name its backend, as psycopg2's does."""
+
+    class info:
+        backend_pid = 4242
+
+
+class _SideEngine:
+    def __init__(self, record, fail=None):
+        self.record, self.fail = record, fail
+
+    def execution_options(self, **options):
+        self.record["options"] = options
+        return self
+
+    def connect(self):
+        if self.fail:
+            raise self.fail
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def exec_driver_sql(self, sql):
+        self.record.setdefault("sql", []).append(sql)
+
+    def dispose(self):
+        self.record["disposed"] = True
+
+
+def _side(monkeypatch, fail=None):
+    import sqlalchemy
+
+    record = {}
+
+    def create_engine(url, **kwargs):
+        record["connect_args"] = kwargs.get("connect_args")
+        return _SideEngine(record, fail)
+
+    monkeypatch.setattr(sqlalchemy, "create_engine", create_engine)
+    return record
+
+
+def test_postgres_is_cancelled_on_a_side_connection_that_cannot_hang(monkeypatch):
+    record = _side(monkeypatch)
+    raw = _PgRaw()
+    client = type("Client", (), {"sslmode": "require"})()
+    with qc.track(client, FakeConn("postgresql", raw)):
+        outcome = qc.cancel_thread(client, threading.get_ident())
+    assert outcome == "cancelled (postgresql cancel)"
+    assert raw.cancelled == 0, "the lock-holding driver cancel is not used"
+    assert "SELECT pg_cancel_backend(4242)" in record["sql"]
+    assert record["connect_args"] == {"connect_timeout": qc.PG_CANCEL_CONNECT_SECONDS, "sslmode": "require"}
+    assert record["disposed"]
+
+
+def test_a_postgres_server_that_does_not_answer_the_cancel_is_reported_not_waited_for(monkeypatch):
+    _side(monkeypatch, fail=RuntimeError("connection to server failed: timeout expired"))
+    raw = _PgRaw()
+    client = object()
+    with qc.track(client, FakeConn("postgresql", raw)):
+        outcome = qc.cancel_thread(client, threading.get_ident())
+    assert outcome == "failed: the source did not answer the cancel request"
+    assert qc.cancellation_failed(outcome)
+    assert raw.cancelled == 0

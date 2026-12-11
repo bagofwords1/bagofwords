@@ -175,10 +175,13 @@ class Limits:
                 "the previous data is still being served."
             )
         if time.monotonic() > self.deadline:
-            raise ExtractionAborted(
+            error = ExtractionAborted(
                 f"Refresh exceeded the {self.max_seconds}s limit and was aborted; "
                 f"the previous data is still being served."
             )
+            # A slow or stalled source may answer in time on another try.
+            error.retryable = True
+            raise error
 
 
 def _q(name: str) -> str:
