@@ -31,6 +31,9 @@ So on timeout we also ask the source to stop. What "ask" means is per driver:
   * **Teradata** (teradatasql) — `connection.cancel()`, documented as callable
     from another thread while the owning thread blocks in execute(). The
     request aborts, the session survives.
+  * **SQLite** (sqlite3) — `connection.interrupt()`, documented as the way to
+    abort a query from another thread. The statement fails with
+    "interrupted"; the connection stays usable.
   * Everything else (Snowflake, …) — reported as unsupported. A client with
     no connection to register at all (Power BI's executeQueries is one HTTP
     call with no cancel) names why in `source_cancel_unsupported`.
@@ -49,6 +52,7 @@ of what happened instead of raising, and callers record it.
 """
 
 import logging
+import sqlite3
 import threading
 from contextlib import contextmanager, nullcontext
 from typing import Any, Dict, Optional, Tuple
@@ -174,11 +178,20 @@ def _cancel(sa_conn: Any, client: Any = None) -> str:
     if _is_duckdb(sa_conn):
         sa_conn.interrupt()
         return "cancelled (duckdb interrupt)"
+    if isinstance(sa_conn, sqlite3.Connection):
+        sa_conn.interrupt()
+        return "cancelled (sqlite interrupt)"
 
     dialect = _dialect_name(sa_conn)
     raw = _dbapi_connection(sa_conn)
     if raw is None:
         return "unsupported: no driver connection"
+
+    if dialect == "sqlite":
+        # Documented as the way to abort a query from another thread; the
+        # statement fails with "interrupted", the connection stays usable.
+        raw.interrupt()
+        return "cancelled (sqlite interrupt)"
 
     if dialect in ("postgresql", "oracle"):
         # Both drivers document cancel() as callable from another thread while

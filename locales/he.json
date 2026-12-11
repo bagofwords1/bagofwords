@@ -7520,7 +7520,9 @@
     "license.regular_seat_limit": "הגעת למגבלת המשתמשים הרגילים: הרישיון שלך מאפשר {limit}. הסר מישהו או פנה למכירות כדי להוסיף רישיונות.",
     "license.user_limit": "הגעת למגבלת המשתמשים ברישיון שלך ({limit}). פנה למכירות כדי להגדיל אותה.",
     "broadcast.disabled": "שידורים כבויים בארגון הזה.",
-    "broadcast.not_found": "השידור לא נמצא."
+    "broadcast.not_found": "השידור לא נמצא.",
+    "query.run_stopped": "השאילתה נעצרה.",
+    "query.run_invalid_id": "לא ניתן לזהות את ההרצה הזו."
   },
   "email": {
     "dashboardShare": {
@@ -10606,6 +10608,17 @@
     "subtitle": "שורות לדוגמה מ-{connection}, נקראות ישירות מהמקור.",
     "close": "סגירה",
     "button": "תצוגה מקדימה"
+  },
+  "queryRun": {
+    "run": "הרצה",
+    "running": "פועל…",
+    "save": "שמירה",
+    "saving": "שומר…",
+    "stop": "עצירה",
+    "stopping": "עוצר…",
+    "stopTitle": "עצירת השאילתה. היא מבוטלת במקור הנתונים.",
+    "stopped": "נעצר. השאילתה בוטלה.",
+    "noPreview": "עדיין אין תצוגה מקדימה."
   },
   "confluenceFileScope": {
     "allSpaces": "כל המרחבים שהזהות הזו יכולה לראות"
