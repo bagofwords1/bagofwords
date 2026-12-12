@@ -479,7 +479,9 @@ _STILL_RUNNING: Dict[Tuple[str, str], threading.Thread] = {}
 
 
 def _statement_digest(statement: str) -> str:
-    return hashlib.sha256(" ".join(statement.split()).encode("utf-8", "replace")).hexdigest()
+    # The exact text: whitespace inside a literal ('A  B' vs 'A B') makes a
+    # different statement, so nothing is normalized.
+    return hashlib.sha256(statement.encode("utf-8", "replace")).hexdigest()
 
 
 def _note_still_running(connection: str, statement: Any, thread: threading.Thread) -> None:
@@ -1531,7 +1533,9 @@ class QueryCapturingClientWrapper:
                         raise QueryStillRunningError()
                     cost_findings = query_cost.lint_client(self._original, checked)
                     if self._hold_heavy_queries and query_cost.blocking(cost_findings):
-                        raise QueryCostError(cost_findings)
+                        # The coder reads this text; with data hidden it
+                        # quotes no value the statement carries.
+                        raise QueryCostError(cost_findings, show_values=not self._hide_values_in_errors)
                 self._enforce_rate_limit(capture)
                 usage_event = self._consume_query_quota(capture)
                 # Hold a per-connection concurrency slot for the duration of
@@ -2442,6 +2446,12 @@ def _held_back_for_cost(timings: List[dict]) -> Optional[str]:
         if isinstance(timing, dict) and timing.get("error_type") == "query_cost":
             return str(timing.get("error_message") or timing.get("error") or "")
     return None
+
+
+def _has_terminal_timing(timings: List[dict]) -> bool:
+    """A query in this attempt ended with an error no retry may repeat (an
+    admin's cancellation, a refusal), whether or not the code caught it."""
+    return any(isinstance(t, dict) and t.get("terminal") for t in timings or [])
 
 
 def code_retries_setting(organization_settings, default: int = 2) -> int:
@@ -3446,8 +3456,9 @@ class StreamingCodeExecutor:
                 if _stop_requested(sigkill_event):
                     break
                 # The code caught the held-back query and returned something
-                # else: that result is missing the query's rows.
-                held = _held_back_for_cost(query_timings)
+                # else: that result is missing the query's rows. A terminal
+                # entry (an admin cancelled a later query) wins: no rewrite.
+                held = None if _has_terminal_timing(query_timings) else _held_back_for_cost(query_timings)
                 if held:
                     raise QueryCostError.from_message(held)
                 execution_ms = round((_time.monotonic() - _t_exec) * 1000.0, 1)
@@ -3513,7 +3524,11 @@ class StreamingCodeExecutor:
                 # client wrapper), so the attempt is not safely repeatable.
                 break
             except Exception as e:
-                held = _held_back_for_cost(query_timings)
+                # A terminal error or timing entry (an admin cancelled a query,
+                # even one the code ran after catching the cost refusal) ends
+                # the run before any rewrite: nothing is generated or sent again.
+                terminal = bool(getattr(e, "terminal_execution_error", False)) or _has_terminal_timing(query_timings)
+                held = None if terminal else _held_back_for_cost(query_timings)
                 if held and hold_heavy_queries:
                     # Nothing reached the source. The reason goes to the next
                     # attempt, which runs as written; not a failed retry.
@@ -3526,7 +3541,7 @@ class StreamingCodeExecutor:
                 code_and_error_messages.append((final_code, self._retry_feedback(e, msg)))
                 yield {"type": "stdout", "payload": msg}
                 retries += 1
-                if getattr(e, "terminal_execution_error", False):
+                if terminal:
                     break
                 if retries < max_retries:
                     yield {"type": "progress", "payload": {"stage": "retry", "attempt": retries, "timing": False}}
