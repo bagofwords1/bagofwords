@@ -5,6 +5,7 @@ from sqlalchemy.pool import NullPool
 from app.settings.config import settings
 from app.settings.db_auth import get_auth_provider
 from app.core.otel import instrument_db
+from app.core import db_idle_reaper
 import logging
 import os
 
@@ -78,18 +79,18 @@ def _idle_session_timeout_ms() -> int:
     """Server-side idle-session reaping, in ms. 0 (the default) disables it.
 
     A QueuePool never shrinks on its own: `pool_recycle` is applied lazily at
-    checkout and *replaces* a stale connection rather than closing it, and
-    SQLAlchemy has no idle-pool reaper. So once a burst has grown the pool to
-    `pool_size`, that many Postgres backends stay open for the life of the
-    worker. Measured here against a local PG16: after a 40-way burst the pool
-    sat at 20 open backends indefinitely under light traffic, with or without
-    `pool_use_lifo`.
+    checkout and *replaces* a stale connection rather than closing it. So once
+    a burst has grown the pool to `pool_size`, that many Postgres backends
+    would stay open for the life of the worker.
 
-    Letting the *server* close sessions idle past this timeout is what actually
-    drains it; `pool_pre_ping` (enabled below) then detects the closed socket at
-    next checkout and reconnects transparently. With the timeout at 5s and one
-    query/second of traffic, the same pool settled at 4 open backends under FIFO
-    checkout and 1 under LIFO.
+    The default answer to that is client-side and needs no server support:
+    `app/core/db_idle_reaper.py` closes pooled connections idle for longer than
+    BOW_DB_POOL_IDLE_TTL_S (300s unless set, 0 = off).
+
+    This setting is the older, server-side way to the same end and still
+    works alongside it: the *server* closes sessions idle past the timeout and
+    `pool_pre_ping` (enabled below) detects the closed socket at next checkout
+    and reconnects transparently.
 
     OFF BY DEFAULT because `idle_session_timeout` is PostgreSQL 14+, and an
     unrecognised GUC passed as a startup parameter makes *every* connection fail
@@ -149,6 +150,8 @@ def _attach_iam_auth_hook(engine, db_config):
 
 
 def create_database_engine():
+    """Build a new sync engine for the configured database. Every call returns
+    an engine of its own; long-lived callers want `get_shared_database_engine`."""
     if settings.TESTING:
         database_url = _get_test_database_url()
         # Normalize postgres URL variants
@@ -173,8 +176,36 @@ def create_database_engine():
     return engine
 
 
+# Process-wide sync engine. `dependencies.SessionLocal` and the APScheduler job
+# store each used to call `create_database_engine()` and get an engine of their
+# own, so every worker carried two sync pools (5 idle + 10 overflow apiece)
+# beside the async one. They now share this one; its geometry is SQLAlchemy's
+# default, unchanged.
+_sync_engine_singleton = None
+
+
+def get_shared_database_engine():
+    """The sync engine this process's long-lived users share.
+
+    Under TESTING each caller still gets its own engine, as before: tests
+    switch databases between runs and must not inherit a cached one.
+    """
+    if settings.TESTING:
+        return create_database_engine()
+    global _sync_engine_singleton
+    if _sync_engine_singleton is None:
+        engine = create_database_engine()
+        if engine.dialect.name == "postgresql":
+            # Close connections the pool holds but nobody uses (see
+            # db_idle_reaper). Only the shared engine is registered: one-off
+            # engines from `create_database_engine` belong to their caller.
+            db_idle_reaper.register(engine)
+        _sync_engine_singleton = engine
+    return _sync_engine_singleton
+
+
 def create_session_factory():
-    engine = create_database_engine()
+    engine = get_shared_database_engine()
     SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
     return SessionLocal
 
@@ -502,6 +533,10 @@ def _build_async_database_engine():
             )
             if db_config.uses_iam_auth:
                 _attach_async_iam_auth_hook(engine, db_config)
+            # Close connections the pool holds but nobody uses. On by default
+            # and independent of the server version, unlike
+            # `idle_session_timeout` above (see db_idle_reaper).
+            db_idle_reaper.register(engine)
         else:
             # SQLite: no connection pooling supported
             if "sqlite" in database_url:

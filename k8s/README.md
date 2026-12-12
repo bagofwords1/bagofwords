@@ -238,6 +238,11 @@ version:
 --set config.database.idleSessionTimeoutMs=600000   # 10 minutes; PostgreSQL 14+
 ```
 
+Whatever the server version, the app also closes its own pooled connections
+once they have been idle for `BOW_DB_POOL_IDLE_TTL_S` seconds (default `300`,
+`0` turns it off), so a quiet worker gives its connection slots back without
+this setting.
+
 ### Several organizations on one deployment
 
 One organization per department, everyone signing in through the same identity
