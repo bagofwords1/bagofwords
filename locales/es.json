@@ -10564,6 +10564,7 @@
     "moreToConnect": "Más para conectar",
     "moreToSignIn": "{n} conector más para iniciar sesión | {n} conectores más para iniciar sesión",
     "accountsToConnect": "{n} cuenta para conectar | {n} cuentas para conectar",
+    "unlocksAgents": "Desbloquea {n} agente | Desbloquea {n} agentes",
     "signOut": "Cerrar sesión",
     "remove": "Eliminar",
     "statusConnected": "Conectado",

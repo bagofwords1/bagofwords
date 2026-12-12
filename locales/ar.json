@@ -8742,6 +8742,7 @@
     "moreToConnect": "المزيد للربط",
     "moreToSignIn": "{n} موصل آخر يتطلب تسجيل الدخول | {n} موصلات أخرى تتطلب تسجيل الدخول",
     "accountsToConnect": "{n} حساب للربط | {n} حسابات للربط",
+    "unlocksAgents": "يفتح وكيلًا واحدًا | يفتح {n} وكلاء",
     "signOut": "تسجيل الخروج",
     "remove": "إزالة",
     "statusConnected": "متصل",

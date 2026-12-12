@@ -10593,6 +10593,7 @@
     "moreToConnect": "More to connect",
     "moreToSignIn": "{n} more connector to sign in to | {n} more connectors to sign in to",
     "accountsToConnect": "{n} account to connect | {n} accounts to connect",
+    "unlocksAgents": "Unlocks {n} agent | Unlocks {n} agents",
     "signOut": "Sign out",
     "remove": "Remove",
     "statusConnected": "Connected",

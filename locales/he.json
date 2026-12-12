@@ -10584,6 +10584,7 @@
     "moreToConnect": "עוד לחיבור",
     "moreToSignIn": "עוד מחבר אחד שדורש התחברות | עוד {n} מחברים שדורשים התחברות",
     "accountsToConnect": "חשבון אחד לחיבור | {n} חשבונות לחיבור",
+    "unlocksAgents": "פותח סוכן אחד | פותח {n} סוכנים",
     "signOut": "התנתקות",
     "remove": "הסרה",
     "statusConnected": "מחובר",
