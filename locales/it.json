@@ -8742,6 +8742,7 @@
     "moreToConnect": "Altri da collegare",
     "moreToSignIn": "{n} altro connettore a cui accedere | {n} altri connettori a cui accedere",
     "accountsToConnect": "{n} account da collegare | {n} account da collegare",
+    "unlocksAgents": "Sblocca {n} agente | Sblocca {n} agenti",
     "signOut": "Esci",
     "remove": "Rimuovi",
     "statusConnected": "Connesso",

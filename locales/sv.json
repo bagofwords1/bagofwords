@@ -8742,6 +8742,7 @@
     "moreToConnect": "Fler att ansluta",
     "moreToSignIn": "{n} anslutning till att logga in på | {n} anslutningar till att logga in på",
     "accountsToConnect": "{n} konto att ansluta | {n} konton att ansluta",
+    "unlocksAgents": "Låser upp {n} agent | Låser upp {n} agenter",
     "signOut": "Logga ut",
     "remove": "Ta bort",
     "statusConnected": "Ansluten",
