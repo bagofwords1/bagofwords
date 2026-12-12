@@ -1,7 +1,21 @@
 # Release Notes
 
 ## Version 0.0.650 (December 12, 2026)
+- Added Stop to the query editor, table preview, custom table preview and widget re-runs, cancelling the query at the source (#2087)
+- Added background refresh jobs for cached tables: stoppable, with a step-by-step log, failure reason and automatic retries (#2086)
+- Added updating an existing saved query from the Save Query dialog instead of always creating a new one (#2037)
+- Added number formats for tables on request, such as thousands separators, no decimals, currency or percent (#2084)
+- Added a query cost check that judges generated SQL before it runs on the source (#2058) — `enable_query_cost_check`, Settings → AI → Limits (off by default)
+- Added inviting several members at once from the Invite Member modal (#2076)
+- Added a Max Rows per File setting for QVD connections to load only the first N rows of oversized files (#2077, #2079)
+- Added indexing of Oracle materialized view comments as table descriptions (#2075)
 - Fixed idle database connections piling up until PostgreSQL refused new ones: pooled connections now close after 5 idle minutes (#2090) — `BOW_DB_POOL_IDLE_TTL_S`, `0` to turn off
+- Fixed AppDynamics queries for Browser (EUM) and Mobile apps by numeric application ID (#2088)
+- Fixed BOW usage questions failing in folders with a company-filtered data source (#2083)
+- Fixed "Back to Evals" on an eval run page returning to an empty agents screen (#2081)
+- Fixed the Docker image under OpenShift's arbitrary UID and without internet access (#2082)
+- Fixed broadcast attachment downloads reading files outside the uploads folder (#2074)
+- Fixed a glibc vulnerability in the Docker image (#2080)
 
 ## Version 0.0.649 (December 8, 2026)
 - Added an artifact_settings tool so the agent can publish, share, schedule and email the link to a dashboard it built (#2068)
