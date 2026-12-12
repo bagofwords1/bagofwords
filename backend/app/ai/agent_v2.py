@@ -554,6 +554,36 @@ from app.ai.context.transcript import (  # noqa: E402
 )
 
 
+def _agent_image_limit(agent) -> Optional[int]:
+    """Most images the agent's current model accepts per request (admin
+    setting or learned from the endpoint); None = no extra limit."""
+    from app.ai.llm.image_limit import effective_image_limit
+    return effective_image_limit(getattr(agent, "model", None))
+
+
+def _cap_legacy_images(recent: list, planner_input, user: list, tools: list, limit: int) -> tuple:
+    """Bound the legacy side channel to ``limit`` images (see
+    transcript.image_cap_plan): user images first, then tool images by whole
+    step, newest first. ``recent`` is the agent's step record
+    (``_recent_vision_images``). Notes the omission on the last observation so
+    the model knows a picture was there."""
+    from app.ai.context.transcript import image_cap_plan
+    from app.ai.llm.image_limit import omitted_image_marker
+
+    steps = [list(e.get("images") or []) for e in recent]
+    if sum(len(s) for s in steps) != len(tools):
+        steps = [[img] for img in tools]  # not from the step record: one unit each
+    newest_first = list(reversed(steps))
+    user_kept, plan = image_cap_plan(len(user), [len(s) for s in newest_first], limit, protected=0)
+    kept_tools = [img for step, keep in reversed(list(zip(newest_first, plan))) for img in step[:keep]]
+    kept_user = user[len(user) - user_kept:] if user_kept else []
+    omitted = len(user) + len(tools) - len(kept_user) - len(kept_tools)
+    observation = getattr(planner_input, "last_observation", None)
+    if omitted and isinstance(observation, dict):
+        observation["images_omitted"] = f"{omitted} x {omitted_image_marker(limit)}"
+    return kept_user, kept_tools
+
+
 
 
 # Numeric split of a tool's duration for the live chat (codegen, its reasoning,
@@ -2772,7 +2802,8 @@ class AgentV2:
         the provider side channel so they cannot move to the latest result.
         """
         rides_transcript = False
-        if tool_images:
+        limit = _agent_image_limit(self)
+        if tool_images or limit is not None:
             try:
                 from app.ai.agents.planner import transcript_bridge
                 rides_transcript = (
@@ -2781,7 +2812,15 @@ class AgentV2:
                 )
             except Exception:
                 rides_transcript = False
-        images = list(user_images or []) + ([] if rides_transcript else list(tool_images or []))
+        user = list(user_images or [])
+        tools = [] if rides_transcript else list(tool_images or [])
+        if limit is not None and not rides_transcript and len(user) + len(tools) > limit:
+            # Legacy channel: same rule as Transcript.apply_image_cap (the
+            # transcript path applies it in the prompt builder).
+            user, tools = _cap_legacy_images(
+                getattr(self, "_recent_vision_images", None) or [], planner_input, user, tools, limit
+            )
+        images = user + tools
         return images or None
 
     async def estimate_prompt_tokens(self) -> dict:
@@ -7145,6 +7184,7 @@ class AgentV2:
                             transcript=self.transcript,
                             provider_name=getattr(getattr(self.model, "provider", None), "provider_type", None),
                             context_window_tokens=getattr(self.model, "context_window_tokens", None),
+                            max_images_per_request=_agent_image_limit(self),
                             external_platform=self.platform,
                             tool_catalog=self.planner.tool_catalog,
                             forced_tools=self._forced_tools_next,

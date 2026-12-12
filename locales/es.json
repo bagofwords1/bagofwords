@@ -5148,6 +5148,8 @@
       "manageProvider": "Administrar proveedor",
       "smallDefaultTooltip": "Usado para LLM Judge, pruebas y otras tareas menores",
       "visionTooltip": "Indica si este modelo acepta imágenes como entrada. Controla lo que la aplicación envía al proveedor; no cambia la capacidad real del modelo.",
+      "maxImagesLabel": "Máximo de imágenes por solicitud",
+      "maxImagesPlaceholder": "Sin límite",
       "colContext": "Contexto",
       "contextTooltip": "Máximo de tokens (entrada + salida) que la aplicación presupuesta para este modelo. Redúcelo para ajustarlo a los límites del proveedor, por ejemplo, despliegues de Bedrock limitados a 100k.",
       "contextPlaceholder": "p. ej. 100000",

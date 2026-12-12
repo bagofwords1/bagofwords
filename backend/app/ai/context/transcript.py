@@ -73,6 +73,51 @@ def retained_prefix(sizes: list, *, protected: int, cap: int = MAX_RETAINED_IMAG
     return kept
 
 
+def image_cap_plan(
+    user_count: int,
+    tool_sizes: list,
+    limit: Optional[int],
+    *,
+    protected: int = 1,
+) -> tuple[int, list]:
+    """How many images one request keeps under a model's per-request limit.
+
+    ``user_count`` is the number of images the user attached for this turn;
+    ``tool_sizes`` the image counts of tool results (or legacy steps), newest
+    first. Returns ``(user images kept, images kept per tool unit)``.
+
+    No limit (``None``): user images all stay and tool images follow
+    ``retained_prefix`` unchanged — the 24-image rule.
+
+    With a limit N (self-hosted endpoints that accept only a few images):
+
+    * the user's own images come first — on a 1-image model the picture the
+      user is asking about wins over a render screenshot (the newest of them
+      if they alone exceed N);
+    * the rest of the budget, min(MAX_RETAINED_IMAGES, N - user images kept),
+      goes to tool images through ``retained_prefix`` — whole units, newest
+      first, no gaps. The "newest step always kept" protection cannot exceed
+      the endpoint's limit, so when the newest unit alone is larger than the
+      budget its first images up to the budget are kept instead.
+
+    Whatever is not kept is replaced by a text marker by the caller.
+    """
+    if limit is None:
+        keep = retained_prefix(tool_sizes, protected=protected)
+        return user_count, [n if i < keep else 0 for i, n in enumerate(tool_sizes)]
+    user_kept = min(user_count, limit)
+    budget = min(MAX_RETAINED_IMAGES, limit - user_kept)
+    kept = [0] * len(tool_sizes)
+    if budget <= 0 or not tool_sizes:
+        return user_kept, kept
+    keep = retained_prefix(tool_sizes, protected=0, cap=budget)
+    for i in range(keep):
+        kept[i] = tool_sizes[i]
+    if keep == 0:
+        kept[0] = min(tool_sizes[0], budget)
+    return user_kept, kept
+
+
 def _image_source(img: dict) -> dict:
     """Canonical image-block source: ``{"type": "base64"|"url", ...}``.
 
@@ -165,6 +210,42 @@ class Transcript:
         for p in units[keep:]:
             released += p.release_images()
         return released
+
+    def apply_image_cap(self, limit: Optional[int]) -> int:
+        """Bound this request to a model's per-request image limit.
+
+        Applied to a per-request copy (see transcript_bridge.build_transcript),
+        after retention and decay. See image_cap_plan for the rule: user
+        images first, then tool images newest first. Dropped user images
+        become a text marker; dropped tool images leave a note on their
+        result. ``None`` is a no-op. Returns the number of images removed.
+        """
+        if limit is None:
+            return 0
+        from app.ai.llm.image_limit import omitted_image_marker
+
+        user_slots = []  # (turn idx, part idx), newest first
+        units = []       # FULL results still carrying images, newest first
+        for ti in range(len(self.turns) - 1, -1, -1):
+            parts = self.turns[ti].parts
+            for pi in range(len(parts) - 1, -1, -1):
+                p = parts[pi]
+                if isinstance(p, ImagePart):
+                    user_slots.append((ti, pi))
+                elif isinstance(p, ToolResultPart) and p.images and p.tier is Tier.FULL:
+                    units.append(p)
+        user_kept, plan = image_cap_plan(
+            len(user_slots), [len(p.images) for p in units], limit, protected=0
+        )
+        removed = 0
+        for ti, pi in user_slots[user_kept:]:
+            self.turns[ti].parts[pi] = TextPart(text=omitted_image_marker(limit))
+            removed += 1
+        for p, keep in zip(units, plan):
+            if keep < len(p.images):
+                p.image_limit = limit
+                removed += p.release_images(keep=keep)
+        return removed
 
     def _newest_image_turn(self) -> int:
         """Index of the newest turn whose tool results carry images (-1 if none)."""

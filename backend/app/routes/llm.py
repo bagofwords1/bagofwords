@@ -453,6 +453,19 @@ async def set_model_temperature(
     as_manager = await _require_model_manage(db, current_user, organization, model_id, "llm_model.temperature")
     return await llm_service.set_temperature(db, organization, current_user, model_id, temperature)
 
+@router.post("/llm/models/{model_id}/set_max_images")
+@requires_permission('manage_llm', resource_scoped=True)
+async def set_model_max_images(
+    model_id: str,
+    limit: int | None = None,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization)
+):
+    """Set the most images the model accepts in one request (self-hosted endpoints). Omit to remove the limit."""
+    as_manager = await _require_model_manage(db, current_user, organization, model_id, "llm_model.max_images")
+    return await llm_service.set_max_images(db, organization, current_user, model_id, limit)
+
 @router.post("/llm/models/{model_id}/set_context_window")
 @requires_permission('manage_llm', resource_scoped=True)
 async def set_model_context_window(

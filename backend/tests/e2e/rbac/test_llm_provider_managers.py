@@ -179,6 +179,7 @@ def test_an_admin_turning_a_model_on_keeps_todays_behaviour(cast):
 @pytest.mark.parametrize("method,path,kw", [
     ("POST", "llm/models/{a0}/set_temperature?temperature=0.3", {}),
     ("POST", "llm/models/{a0}/set_context_window?tokens=64000", {}),
+    ("POST", "llm/models/{a0}/set_max_images?limit=1", {}),
     ("POST", "llm/models/{a0}/toggle_vision?enabled=true", {}),
     ("PATCH", "llm/models/{a0}", {"json": {"config": {"note": "x"}}}),
     ("POST", "llm/models/{a0}/routing_hint", {"json": {"hint": "Quick lookups"}}),

@@ -811,6 +811,10 @@ class LLM:
         # The model's own output limit, for adapters that raise max_tokens
         # at the deepest efforts (thinking shares that limit with the reply).
         self.client.max_output_tokens = getattr(self.model, "max_output_tokens", None)
+        # Admin-set images-per-request limit (self-hosted vLLM and the like);
+        # the OpenAI-compatible client caps each request to it.
+        from app.ai.llm.image_limit import configured_image_limit
+        self.client.max_images_per_request = configured_image_limit(self.model)
         if self.provider == LITELLM_PROVIDER_TYPE:
             self.client.wire = LITELLM_PROVIDER_TYPE
             self.client.litellm_meta = litellm_meta(model_config)

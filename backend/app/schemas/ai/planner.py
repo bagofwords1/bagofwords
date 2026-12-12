@@ -284,6 +284,9 @@ class PlannerInput(BaseModel):
     provider_name: Optional[str] = None
     # Model context window, used to size the transcript decay budget.
     context_window_tokens: Optional[int] = None
+    # Most images the model accepts in one request (self-hosted vLLM
+    # --limit-mm-per-prompt); None = no extra limit. See app.ai.llm.image_limit.
+    max_images_per_request: Optional[int] = None
 
     # Scheduled execution context
     scheduled_context: Optional[Dict[str, Any]] = None
