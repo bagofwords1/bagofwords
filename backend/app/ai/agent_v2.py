@@ -5212,6 +5212,15 @@ class AgentV2:
         """Auto-router escalation entry point (kept for RoutingController)."""
         self._apply_effective_model(model, cause="routing")
 
+    def _planner_capability_model_id(self) -> Optional[str]:
+        """Capability id of the model serving the planner now (selects the
+        per-family model notes in its system prompt)."""
+        from app.ai.llm.reasoning import capability_model_id
+        model = self.model
+        if model is None:
+            return None
+        return capability_model_id(getattr(model, "model_id", None), getattr(model, "config", None))
+
     def _routing_prompt_state(self) -> tuple:
         """(current_model_label, routing_state) for the planner's runtime head.
 
@@ -7170,6 +7179,7 @@ class AgentV2:
                             parallel_tools_enabled=self._tool_concurrency() > 1,
                             current_model=self._routing_prompt_state()[0],
                             routing_state=self._routing_prompt_state()[1],
+                            model_id=self._planner_capability_model_id(),
                         )
                         await self._apply_sub_agent_planner_input(planner_input, loop_index=loop_index, step_limit=step_limit)
                         if self.sigkill_event.is_set():
@@ -10240,6 +10250,7 @@ class AgentV2:
             user_memory=user_memory,
             memory_hint=self._memory_hint(),
             user_profile_attributes=user_profile_attributes,
+            model_id=self._planner_capability_model_id(),
         )
 
         from app.ai.context.context_hub import trim_context_to_budget

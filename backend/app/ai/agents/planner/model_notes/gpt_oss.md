@@ -1,0 +1,3 @@
+- Each turn either calls a tool or gives the final answer. Do not describe what you are about to do; do it.
+- Do not re-run a call whose result you already have. Use that result.
+- Before you say "all", "every", or give a total, check it against the query result.

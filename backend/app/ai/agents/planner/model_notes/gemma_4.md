@@ -1,0 +1,2 @@
+- Numbers in answers and dashboards come only from query results. Never add up or count rows yourself: a table you see may be cut at the row limit. If you need a total or a count, query it.
+- Reply in the language of the user's message.

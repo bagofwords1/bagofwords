@@ -32,10 +32,13 @@ logger = logging.getLogger(__name__)
 
 EXTRA_BODY_KEYS = ("top_k",)
 
-_FAMILIES: Tuple[Tuple[re.Pattern, Dict[str, float]], ...] = (
-    (re.compile(r"^gemma[-_ ]?4(?![\d.])"), {"temperature": 1.0, "top_p": 0.95, "top_k": 64}),
-    (re.compile(r"^gpt-oss(?:$|[-_:])"), {"temperature": 1.0, "top_p": 1.0}),
-    (re.compile(r"^(?:nvidia-)?nemotron[-_ ]?3\.5[-_ ]?super"), {"temperature": 1.0, "top_p": 0.95}),
+# (family name, pattern on the namespace-stripped lowercase id, sampling).
+# The single source of truth for which open-weight family a model id is in:
+# the planner's per-family model notes resolve through model_family() too.
+_FAMILIES: Tuple[Tuple[str, re.Pattern, Dict[str, float]], ...] = (
+    ("gemma-4", re.compile(r"^gemma[-_ ]?4(?![\d.])"), {"temperature": 1.0, "top_p": 0.95, "top_k": 64}),
+    ("gpt-oss", re.compile(r"^gpt-oss(?:$|[-_:])"), {"temperature": 1.0, "top_p": 1.0}),
+    ("nemotron-3.5-super", re.compile(r"^(?:nvidia-)?nemotron[-_ ]?3\.5[-_ ]?super"), {"temperature": 1.0, "top_p": 0.95}),
 )
 
 
@@ -43,13 +46,25 @@ def _family_key(model_id: Optional[str]) -> str:
     return (model_id or "").strip().lower().rsplit("/", 1)[-1]
 
 
+def _family(model_id: Optional[str]) -> Optional[Tuple[str, re.Pattern, Dict[str, float]]]:
+    key = _family_key(model_id)
+    for entry in _FAMILIES:
+        if entry[1].search(key):
+            return entry
+    return None
+
+
+def model_family(model_id: Optional[str]) -> Optional[str]:
+    """The open-weight family a model id belongs to ("gemma-4", "gpt-oss",
+    "nemotron-3.5-super"), else None. Claude and OpenAI's own models are None."""
+    entry = _family(model_id)
+    return entry[0] if entry else None
+
+
 def sampling_defaults(model_id: Optional[str]) -> Dict[str, float]:
     """The publisher's recommended sampling for this model's family, else {}."""
-    key = _family_key(model_id)
-    for pattern, params in _FAMILIES:
-        if pattern.search(key):
-            return dict(params)
-    return {}
+    entry = _family(model_id)
+    return dict(entry[2]) if entry else {}
 
 
 def apply_sampling_defaults(
