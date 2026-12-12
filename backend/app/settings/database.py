@@ -149,15 +149,18 @@ def _attach_iam_auth_hook(engine, db_config):
     )
 
 
-# Process-wide sync engine. `dependencies.SessionLocal` and the APScheduler job
-# store each used to call `create_database_engine()` and get an engine of their
-# own, so every worker carried two sync pools (5 idle + 10 overflow apiece)
-# beside the async one. They now share this one; its geometry is SQLAlchemy's
-# default, unchanged.
-_sync_engine_singleton = None
+def create_database_engine():
+    """Build a new sync engine for the configured database. Every call returns
+    an engine of its own; long-lived callers want `get_shared_database_engine`."""
+    if settings.TESTING:
+        database_url = _get_test_database_url()
+        # Normalize postgres URL variants
+        if "postgres" in database_url:
+            database_url = database_url.replace("postgres://", "postgresql://")
+            # NullPool for tests to avoid connection issues
+            return create_engine(database_url, poolclass=NullPool)
+        return create_engine(database_url)
 
-
-def _build_database_engine():
     database_url = _get_database_url()
     db_config = settings.bow_config.database
 
@@ -170,31 +173,39 @@ def _build_database_engine():
     # Instrument with OpenTelemetry
     instrument_db(engine, settings.bow_config.otel)
 
-    if engine.dialect.name == "postgresql":
-        # Close connections the pool holds but nobody uses (see db_idle_reaper).
-        db_idle_reaper.register(engine)
-
     return engine
 
 
-def create_database_engine():
-    if settings.TESTING:
-        database_url = _get_test_database_url()
-        # Normalize postgres URL variants
-        if "postgres" in database_url:
-            database_url = database_url.replace("postgres://", "postgresql://")
-            # NullPool for tests to avoid connection issues
-            return create_engine(database_url, poolclass=NullPool)
-        return create_engine(database_url)
+# Process-wide sync engine. `dependencies.SessionLocal` and the APScheduler job
+# store each used to call `create_database_engine()` and get an engine of their
+# own, so every worker carried two sync pools (5 idle + 10 overflow apiece)
+# beside the async one. They now share this one; its geometry is SQLAlchemy's
+# default, unchanged.
+_sync_engine_singleton = None
 
+
+def get_shared_database_engine():
+    """The sync engine this process's long-lived users share.
+
+    Under TESTING each caller still gets its own engine, as before: tests
+    switch databases between runs and must not inherit a cached one.
+    """
+    if settings.TESTING:
+        return create_database_engine()
     global _sync_engine_singleton
     if _sync_engine_singleton is None:
-        _sync_engine_singleton = _build_database_engine()
+        engine = create_database_engine()
+        if engine.dialect.name == "postgresql":
+            # Close connections the pool holds but nobody uses (see
+            # db_idle_reaper). Only the shared engine is registered: one-off
+            # engines from `create_database_engine` belong to their caller.
+            db_idle_reaper.register(engine)
+        _sync_engine_singleton = engine
     return _sync_engine_singleton
 
 
 def create_session_factory():
-    engine = create_database_engine()
+    engine = get_shared_database_engine()
     SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
     return SessionLocal
 
