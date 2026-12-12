@@ -2,6 +2,8 @@ import asyncio
 import json
 
 from app.ai.llm.clients.chat_effort import apply_chat_reasoning, create_chat_stream
+from app.ai.llm.reasoning import capability_model
+from app.ai.llm.sampling import apply_sampling_defaults, rejected_extension, without_extension
 from app.ai.llm.think_tags import StreamTextRouter
 from app.ai.llm.tool_schema import flatten_tool_schema
 from app.ai.llm.toolcall_args import parse_tool_call_arguments
@@ -10,6 +12,8 @@ import uuid
 from typing import AsyncGenerator, AsyncIterator, Any, Optional
 
 from urllib.parse import parse_qsl, urlsplit, urlunsplit
+
+import logging
 
 import httpx
 from openai import AsyncOpenAI, DefaultAsyncHttpxClient, DefaultHttpxClient, OpenAI
@@ -36,6 +40,8 @@ from app.ai.llm.types import (
     UsageEvent,
 )
 
+
+logger = logging.getLogger(__name__)
 
 
 def split_base_url_query(base_url: str) -> tuple[str, Optional[dict[str, str]]]:
@@ -99,6 +105,8 @@ class OpenAi(LLMClient):
     # Class-level default so instances created without __init__ (test doubles
     # built via __new__) still resolve the attribute.
     temperature: Optional[float] = None
+    # Sampling extensions (top_k) this endpoint rejected; never sent again.
+    _rejected_sampling: tuple = ()
 
     def __init__(
         self,
@@ -262,6 +270,28 @@ class OpenAi(LLMClient):
 
         return params
 
+    def _apply_sampling_defaults(self, model_id: str, request_kwargs: dict[str, Any]) -> list:
+        """The model family's recommended sampling, where the request sets none
+        (see app.ai.llm.sampling). Call after the reasoning parameters."""
+        return apply_sampling_defaults(
+            request_kwargs,
+            capability_model(self, model_id),
+            configured_temperature=self.temperature,
+            drop=self._rejected_sampling,
+        )
+
+    def _drop_rejected_sampling(self, exc: Exception, applied: list, request_kwargs: dict[str, Any]) -> Optional[dict]:
+        """A retry request without the sampling extension ``exc`` rejects, else None."""
+        name = rejected_extension(exc, applied)
+        if name is None:
+            return None
+        logger.warning(
+            "model=%s: endpoint rejected the %s sampling default; retrying without it",
+            request_kwargs.get("model"), name,
+        )
+        self._rejected_sampling = (*self._rejected_sampling, name)
+        return without_extension(request_kwargs, name)
+
     async def generate_image(
         self,
         model_id: str,
@@ -324,7 +354,14 @@ class OpenAi(LLMClient):
             self._mark_prompt_cache(params["messages"])
         if thinking is not None:
             apply_chat_reasoning(self, model_id, params, thinking)
-        chat_completion = self.client.chat.completions.create(**params)
+        applied = self._apply_sampling_defaults(model_id, params)
+        try:
+            chat_completion = self.client.chat.completions.create(**params)
+        except Exception as exc:
+            retry = self._drop_rejected_sampling(exc, applied, params)
+            if retry is None:
+                raise
+            chat_completion = self.client.chat.completions.create(**retry)
         usage = self._extract_usage(getattr(chat_completion, "usage", None))
         self._set_last_usage(usage)
         content = chat_completion.choices[0].message.content or ""
@@ -339,7 +376,14 @@ class OpenAi(LLMClient):
             params["max_completion_tokens"] = max_output_tokens
         if thinking is not None:
             apply_chat_reasoning(self, model_id, params, thinking)
-        stream = await client.chat.completions.create(**params)
+        applied = self._apply_sampling_defaults(model_id, params)
+        try:
+            stream = await client.chat.completions.create(**params)
+        except Exception as exc:
+            retry = self._drop_rejected_sampling(exc, applied, params)
+            if retry is None:
+                raise
+            stream = await client.chat.completions.create(**retry)
 
         prompt_tokens = 0
         completion_tokens = 0
@@ -604,6 +648,7 @@ class OpenAi(LLMClient):
                 request_kwargs["parallel_tool_calls"] = False
         self._mark_prompt_cache(oai_messages, request_kwargs.get("tools"))
         efforts = apply_chat_reasoning(self, model_id, request_kwargs, thinking)
+        sampling_applied = self._apply_sampling_defaults(model_id, request_kwargs)
         # Routes reasoning-field text and content into reasoning / visible
         # text, keeping <think> reasoning that leaks into content out of the
         # answer (see app.ai.llm.think_tags).
@@ -627,7 +672,13 @@ class OpenAi(LLMClient):
         final_usage = LLMUsage()
         stop_reason: str | None = None
 
-        stream = await create_chat_stream(self.async_client, request_kwargs, efforts)
+        try:
+            stream = await create_chat_stream(self.async_client, request_kwargs, efforts)
+        except Exception as exc:
+            retry = self._drop_rejected_sampling(exc, sampling_applied, request_kwargs)
+            if retry is None:
+                raise
+            stream = await create_chat_stream(self.async_client, retry, efforts)
         async for chunk in stream:
             # Usage arrives on the final chunk (stream_options include_usage)
             usage = self._extract_usage(getattr(chunk, "usage", None))
