@@ -17,11 +17,11 @@
           <span
             v-for="(ds, i) in pending.slice(0, 3)"
             :key="ds.id"
-            class="w-6 h-6 rounded-full bg-white ring-2 ring-white dark:ring-gray-900 shadow-[0_0_0_1px_rgba(229,231,235,1)] flex items-center justify-center"
+            class="w-6 h-6 rounded-full overflow-hidden bg-white border border-gray-200 dark:border-gray-600 flex items-center justify-center"
             :class="{ '-ms-2': i > 0 }"
             :style="{ zIndex: 3 - i }"
           >
-            <DataSourceIcon :type="ds.type" :connector-key="ds.connector_key" :icon-token="ds.icon_token" :icon="ds.icon" class="h-3.5 w-3.5" />
+            <DataSourceIcon :type="ds.type" :connector-key="ds.connector_key" :icon-token="ds.icon_token" :icon="ds.icon" class="h-3.5 w-3.5 max-w-[14px] object-contain" />
           </span>
         </span>
         {{ $t('connectors.accountsToConnect', { n: pending.length }, pending.length) }}
@@ -30,7 +30,7 @@
         <div class="w-[268px] py-1.5 text-start" data-testid="connector-strip-panel">
           <div class="px-3.5 pt-1.5 pb-1 text-2xs font-medium uppercase tracking-wide text-ink-muted">{{ $t('connectors.moreToConnect') }}</div>
           <div v-for="ds in pending" :key="ds.id" class="flex items-center gap-2.5 ps-3.5 pe-2.5 py-1.5 text-xs text-gray-800 dark:text-gray-200">
-            <DataSourceIcon :type="ds.type" :connector-key="ds.connector_key" :icon-token="ds.icon_token" :icon="ds.icon" class="h-4 w-4 shrink-0" />
+            <DataSourceIcon :type="ds.type" :connector-key="ds.connector_key" :icon-token="ds.icon_token" :icon="ds.icon" class="h-4 w-4 max-w-[16px] object-contain shrink-0" />
             <span class="flex-1 min-w-0 truncate"><bdi>{{ ds.name }}</bdi></span>
             <button type="button" :class="panelButton" :disabled="connectingId === ds.id" @click="connect(ds)">
               <Spinner v-if="connectingId === ds.id" class="w-3 h-3 animate-spin" />
@@ -51,7 +51,7 @@
         :class="statusOf(ds) === 'offline' ? 'border-red-200 dark:border-red-900' : 'border-gray-200 dark:border-gray-700'"
         :data-testid="`connector-strip-chip-${ds.id}`"
       >
-        <DataSourceIcon :type="ds.type" :connector-key="ds.connector_key" :icon-token="ds.icon_token" :icon="ds.icon" class="h-4 w-4 shrink-0" />
+        <DataSourceIcon :type="ds.type" :connector-key="ds.connector_key" :icon-token="ds.icon_token" :icon="ds.icon" class="h-4 w-4 max-w-[16px] object-contain shrink-0" />
         <bdi>{{ ds.name }}</bdi>
         <button type="button" :class="chipButton" :disabled="connectingId === ds.id" :data-testid="`connector-strip-signin-${ds.id}`" @click="connect(ds)">
           <Spinner v-if="connectingId === ds.id" class="w-3 h-3 animate-spin" />
@@ -70,11 +70,11 @@
             <span
               v-for="(ds, i) in split.stacked"
               :key="ds.id"
-              class="w-[26px] h-[26px] rounded-full bg-white ring-2 ring-white dark:ring-gray-900 shadow-[0_0_0_1px_rgba(229,231,235,1)] flex items-center justify-center"
+              class="w-[26px] h-[26px] rounded-full overflow-hidden bg-white border border-gray-200 dark:border-gray-600 flex items-center justify-center"
               :class="{ '-ms-2': i > 0 }"
               :style="{ zIndex: 3 - i }"
             >
-              <DataSourceIcon :type="ds.type" :connector-key="ds.connector_key" :icon-token="ds.icon_token" :icon="ds.icon" class="h-4 w-4" />
+              <DataSourceIcon :type="ds.type" :connector-key="ds.connector_key" :icon-token="ds.icon_token" :icon="ds.icon" class="h-4 w-4 max-w-[16px] object-contain" />
             </span>
           </span>
           <span v-if="split.more" class="tabular-nums">+{{ split.more }}</span>
@@ -83,7 +83,7 @@
           <div class="w-[268px] py-1.5 text-start" data-testid="connector-strip-panel">
             <div class="px-3.5 pt-1.5 pb-1 text-2xs font-medium uppercase tracking-wide text-ink-muted">{{ $t('connectors.moreToConnect') }}</div>
             <div v-for="ds in split.rest" :key="ds.id" class="flex items-center gap-2.5 ps-3.5 pe-2.5 py-1.5 text-xs text-gray-800 dark:text-gray-200">
-              <DataSourceIcon :type="ds.type" :connector-key="ds.connector_key" :icon-token="ds.icon_token" :icon="ds.icon" class="h-4 w-4 shrink-0" />
+              <DataSourceIcon :type="ds.type" :connector-key="ds.connector_key" :icon-token="ds.icon_token" :icon="ds.icon" class="h-4 w-4 max-w-[16px] object-contain shrink-0" />
               <span class="flex-1 min-w-0 truncate"><bdi>{{ ds.name }}</bdi></span>
               <button type="button" :class="panelButton" :disabled="connectingId === ds.id" @click="connect(ds)">
                 <Spinner v-if="connectingId === ds.id" class="w-3 h-3 animate-spin" />
