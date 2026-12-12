@@ -1066,10 +1066,10 @@ class Coder:
             </messages>
 
             - Past Observations:
-            <past_observations>{json.dumps(past_observations) if past_observations else '[]'}</past_observations>
+            <past_observations>{json.dumps(past_observations, default=str) if past_observations else '[]'}</past_observations>
 
             - Last Observation:
-            <last_observation>{json.dumps(last_observation) if last_observation else 'None'}</last_observation>
+            <last_observation>{json.dumps(last_observation, default=str) if last_observation else 'None'}</last_observation>
 
             - Previous code attempts for THIS request that FAILED (retry #{retries}; fix these errors, do not repeat them):
             <code_and_error_messages>

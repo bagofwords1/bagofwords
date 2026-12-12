@@ -991,6 +991,44 @@
         </p>
       </div>
 
+      <!-- Add to agents: a new table is a relation on the connection; this is
+           where the person saving it says which agents get it switched on,
+           instead of finding it inactive on each agent's Tables page later. -->
+      <div
+        v-if="!editing && agents.length"
+        data-testid="cq-agents"
+        class="mt-4 rounded-md border border-gray-200 dark:border-gray-800 px-3 py-2.5"
+      >
+        <div class="flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="text-xs font-medium text-gray-800 dark:text-gray-200">Add to agents</div>
+            <p class="text-2xs text-ink-muted mt-0.5">
+              {{ addToAgents
+                ? 'The table is switched on for the agents ticked below as soon as it is created.'
+                : 'The table is created switched off. Turn it on later from each agent\'s Tables page.' }}
+            </p>
+          </div>
+          <UToggle v-model="addToAgents" size="xs" color="blue" data-testid="cq-agents-toggle" />
+        </div>
+        <div v-if="addToAgents" class="mt-2">
+          <div class="flex flex-wrap gap-x-4 gap-y-1.5 max-h-24 overflow-y-auto">
+            <label
+              v-for="a in agents" :key="a.id"
+              class="flex items-center gap-1.5 text-xs text-gray-700 dark:text-gray-300 cursor-pointer"
+              :data-testid="`cq-agent-${a.id}`"
+            >
+              <input type="checkbox" :value="a.id" v-model="selectedAgentIds" class="rounded border-gray-300 dark:border-gray-700" />
+              <span class="truncate max-w-[14rem]">{{ a.name }}</span>
+            </label>
+          </div>
+          <div v-if="agents.length > 1" class="mt-1.5 flex items-center gap-3 text-2xs">
+            <button type="button" class="text-blue-600 dark:text-blue-400 hover:underline" data-testid="cq-agents-all" @click="selectedAgentIds = agents.map((a) => a.id)">Select all</button>
+            <button type="button" class="text-blue-600 dark:text-blue-400 hover:underline" data-testid="cq-agents-none" @click="selectedAgentIds = []">Clear</button>
+            <span class="text-ink-muted">{{ selectedAgentIds.length }} of {{ agents.length }} selected</span>
+          </div>
+        </div>
+      </div>
+
       <!-- Footer -->
       <div class="flex items-center justify-between mt-5 pt-4 border-t border-gray-100 dark:border-gray-800">
         <div class="text-2xs text-ink-muted">
@@ -1103,7 +1141,36 @@ watch(selectedConnectionId, (next, prev) => {
   previewError.value = ''
   targetDatasetId.value = ''
   loadTargets()
+  loadAgents()
 })
+
+// ---------------------------------------------------------------------------
+// Add to agents
+// ---------------------------------------------------------------------------
+// The agents on the chosen connection, and which of them get the new table
+// switched on. Opened from an agent: that agent is ticked. Opened from the
+// connection (no agent in hand): all of them are, since a table nobody has
+// switched on answers no question.
+const agents = ref<Array<{ id: string; name: string }>>([])
+const agentsLoaded = ref(false)
+const addToAgents = ref(true)
+const selectedAgentIds = ref<string[]>([])
+
+async function loadAgents() {
+  agents.value = []
+  agentsLoaded.value = false
+  addToAgents.value = true
+  selectedAgentIds.value = []
+  const connectionId = selectedConnectionId.value
+  if (editing.value || !connectionId) return
+  const { data, error } = await useMyFetch(`/connections/${connectionId}/custom-queries/agents`, { method: 'GET' })
+  if (error.value || connectionId !== selectedConnectionId.value) return
+  const rows = ((data.value as any[]) || []).map((a) => ({ id: String(a.id), name: a.name || 'Untitled agent' }))
+  agents.value = rows
+  agentsLoaded.value = true
+  const from = props.activateForDatasourceId ? String(props.activateForDatasourceId) : ''
+  selectedAgentIds.value = from && rows.some((a) => a.id === from) ? [from] : rows.map((a) => a.id)
+}
 
 // ---------------------------------------------------------------------------
 // Targets (Power BI semantic models)
@@ -1499,6 +1566,7 @@ watch(() => props.modelValue, (open) => {
   selectedConnectionId.value = props.cq?.connection_id || props.connectionId || (availableConnections.value[0]?.id || '')
   targetDatasetId.value = props.cq?.target?.datasetId || ''
   loadTargets()
+  loadAgents()
   if (props.cq) {
     form.name = props.cq.name || ''
     form.description = props.cq.description || ''
@@ -1873,9 +1941,12 @@ async function onSave() {
       // (the update route treats an omitted field as "keep").
       body.target = targetPayload() || {}
     }
-    if (!editing.value && props.activateForDatasourceId) {
-      // Enabled on the agent it was created from; every other agent on the
-      // connection gets it inactive, same as a regular table.
+    if (!editing.value && agentsLoaded.value) {
+      // The person's own choice under "Add to agents"; every other agent on
+      // the connection gets it inactive, same as a regular table.
+      body.activate_for_datasource_ids = addToAgents.value ? [...selectedAgentIds.value] : []
+    } else if (!editing.value && props.activateForDatasourceId) {
+      // The list could not be loaded: enabled on the agent it was created from.
       body.activate_for_datasource_id = props.activateForDatasourceId
     }
     const url = editing.value

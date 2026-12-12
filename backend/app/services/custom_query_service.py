@@ -1250,6 +1250,7 @@ class CustomQueryService:
         current_user: User = None,
         organization=None,
         activate_for_datasource_id: str = None,
+        activate_for_datasource_ids: list = None,
         target: dict = None,
         refresh_mode: str = None,
         refresh_config: dict = None,
@@ -1305,7 +1306,8 @@ class CustomQueryService:
                 # would fire until it noticed; activations would linger in contexts.
                 return cq
         await self._activate_for_agents(
-            db, connection, cq, activate_for_datasource_id=activate_for_datasource_id
+            db, connection, cq, activate_for_datasource_id=activate_for_datasource_id,
+            activate_for_datasource_ids=activate_for_datasource_ids,
         )
         self._schedule(connection.id, cq, timezone=await self._org_timezone(db, organization))
         if not wait:
@@ -1349,14 +1351,20 @@ class CustomQueryService:
     async def _activate_for_agents(
         self, db: AsyncSession, connection: Connection, cq: ConnectionTable,
         activate_for_datasource_id: str = None,
+        activate_for_datasource_ids: list = None,
     ) -> None:
         """Create a per-agent row for the relation, ACTIVE only where asked.
 
         Same model as regular tables: every agent gets a row, activation is the
-        admin's per-agent choice. Only the agent the query was created from is
-        switched on — enabling it everywhere would silently widen what other
-        agents can query, and a relation nobody asked for still costs context.
+        admin's per-agent choice. Only the agents named are switched on (the
+        one the query was created from, and those ticked under "Add to agents"
+        when it was saved) — enabling it everywhere unasked would silently
+        widen what other agents can query, and a relation nobody asked for
+        still costs context.
         """
+        wanted = {str(i) for i in (activate_for_datasource_ids or []) if i}
+        if activate_for_datasource_id is not None:
+            wanted.add(str(activate_for_datasource_id))
         existing = (
             await db.execute(
                 select(DataSourceTable).where(
@@ -1374,10 +1382,7 @@ class CustomQueryService:
                     name=cq.name,
                     datasource_id=str(ds.id),
                     connection_table_id=str(cq.id),
-                    is_active=(
-                        activate_for_datasource_id is not None
-                        and str(ds.id) == str(activate_for_datasource_id)
-                    ),
+                    is_active=str(ds.id) in wanted,
                     columns=cq.columns or [],
                     pks=[],
                     fks=[],

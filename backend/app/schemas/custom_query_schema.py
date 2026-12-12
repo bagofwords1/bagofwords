@@ -55,6 +55,10 @@ class CustomQueryCreate(BaseModel):
     # The agent it was created from — activated there only. Every other agent on
     # the connection gets an inactive row, same as a regular table.
     activate_for_datasource_id: Optional[str] = None
+    # The agents to switch the table on for, as chosen in the save dialog
+    # ("Add to agents"). Added to the one above; an agent that is not on the
+    # connection is ignored. Omitted or empty: no further agent.
+    activate_for_datasource_ids: Optional[List[str]] = None
     description: Optional[str] = None
     refresh_schedule_mode: str = "interval"   # 'interval' | 'time'
     refresh_interval_minutes: Optional[int] = 60
@@ -169,6 +173,13 @@ class CustomQueryPreviewRequest(BaseModel):
     refresh_schedule_mode: Optional[str] = None
     refresh_interval_minutes: Optional[int] = None
     refresh_at_time: Optional[str] = None
+
+
+class CustomQueryAgent(BaseModel):
+    """An agent on the connection that a custom table can be switched on for."""
+
+    id: str
+    name: str
 
 
 class CustomQueryFromResult(BaseModel):

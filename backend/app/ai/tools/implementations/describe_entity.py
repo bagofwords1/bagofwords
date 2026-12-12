@@ -38,6 +38,10 @@ def _llm_may_see_data(organization_settings) -> bool:
         return False
 
 
+# How many same-named entities are listed back when a name fits several.
+MAX_AMBIGUOUS = 8
+
+
 class DescribeEntityTool(Tool):
     """Tool to describe a catalog entity and optionally create a visualization from it."""
 
@@ -83,73 +87,53 @@ class DescribeEntityTool(Tool):
     def output_model(self) -> Type[BaseModel]:
         return DescribeEntityOutput
 
-    async def _find_entity(self, db, organization_id: str, name_or_id: str, viewer_id: Optional[str] = None) -> Optional[Entity]:
-        """Find entity by ID, title, or slug."""
+    async def _find_entities(self, db, organization_id: str, name_or_id: str, viewer_id: Optional[str] = None,
+                             attached_ids: Optional[set] = None) -> List[Entity]:
+        """Find the entity by ID, slug or title: one entity, none, or the
+        several the name fits equally well.
+
+        A title is not unique: two agents can each have an "Invoices list".
+        Entities of the agents attached to this conversation (`attached_ids`,
+        data source ids) win over the rest of the organization; when several
+        still match, all of them are returned for the caller to list, never
+        one picked arbitrarily.
+        """
         from sqlalchemy.orm import selectinload
 
-        # Try exact ID match first
-        result = await db.execute(
-            select(Entity)
-            .options(selectinload(Entity.data_sources))
-            .where(
-                Entity.id == name_or_id,
-                Entity.organization_id == organization_id,
-                offered_clause(Entity, viewer_id),
-                Entity.deleted_at == None,
-            )
-        )
-        entity = result.scalar_one_or_none()
-        if entity:
-            return entity
+        attached = {str(i) for i in (attached_ids or ())}
 
-        # Try slug exact match (case insensitive)
-        result = await db.execute(
-            select(Entity)
-            .options(selectinload(Entity.data_sources))
-            .where(
-                Entity.slug.ilike(name_or_id),
-                Entity.organization_id == organization_id,
-                offered_clause(Entity, viewer_id),
-                Entity.deleted_at == None,
+        async def matching(*conditions) -> List[Entity]:
+            result = await db.execute(
+                select(Entity)
+                .options(selectinload(Entity.data_sources))
+                .where(
+                    *conditions,
+                    Entity.organization_id == organization_id,
+                    offered_clause(Entity, viewer_id),
+                    Entity.deleted_at == None,
+                )
+                .order_by(Entity.updated_at.desc())
+                .limit(MAX_AMBIGUOUS + 1)
             )
-        )
-        entity = result.scalar_one_or_none()
-        if entity:
-            return entity
+            rows = list(result.scalars().all())
+            if attached and len(rows) > 1:
+                here = [e for e in rows if any(str(ds.id) in attached for ds in e.data_sources or [])]
+                rows = here or rows
+            return rows
 
-        # Try case-insensitive title match
-        result = await db.execute(
-            select(Entity)
-            .options(selectinload(Entity.data_sources))
-            .where(
-                Entity.title.ilike(name_or_id),
-                Entity.organization_id == organization_id,
-                offered_clause(Entity, viewer_id),
-                Entity.deleted_at == None,
-            )
-        )
-        entity = result.scalar_one_or_none()
-        if entity:
-            return entity
-
-        # Try fuzzy match on title/slug/description
         like_pattern = f"%{name_or_id}%"
-        result = await db.execute(
-            select(Entity)
-            .options(selectinload(Entity.data_sources))
-            .where(
-                or_(
-                    Entity.title.ilike(like_pattern),
-                    Entity.slug.ilike(like_pattern),
-                    Entity.description.ilike(like_pattern),
-                ),
-                Entity.organization_id == organization_id,
-                offered_clause(Entity, viewer_id),
-                Entity.deleted_at == None,
-            )
-            .limit(1)
+        tiers = (
+            (Entity.id == name_or_id,),                     # exact id
+            (Entity.slug.ilike(name_or_id),),               # slug, case-insensitive
+            (Entity.title.ilike(name_or_id),),              # title, case-insensitive
+            (or_(Entity.title.ilike(like_pattern), Entity.slug.ilike(like_pattern),
+                 Entity.description.ilike(like_pattern)),),  # fuzzy
         )
-        return result.scalar_one_or_none()
+        for conditions in tiers:
+            rows = await matching(*conditions)
+            if rows:
+                return rows
+        return []
 
     async def _check_user_access(self, db, entity: Entity, user) -> tuple[bool, str]:
         """Check if user has access to all data sources attached to the entity.
@@ -253,7 +237,38 @@ class DescribeEntityTool(Tool):
 
         # Find the entity
         _viewer = context_hub.user if context_hub else runtime_ctx.get("user")
-        entity = await self._find_entity(db, str(organization.id), data.name_or_id, getattr(_viewer, "id", None))
+        attached_ids = {str(ds.id) for ds in (getattr(context_hub, "data_sources", None) or [])}
+        matches = await self._find_entities(
+            db, str(organization.id), data.name_or_id, getattr(_viewer, "id", None), attached_ids)
+
+        if len(matches) > 1:
+            # Several entities carry this name: say which, so the next call
+            # names one by id instead of this one failing or guessing.
+            shown = matches[:MAX_AMBIGUOUS]
+            options = [
+                {"id": str(e.id), "title": e.title,
+                 "agents": [ds.name for ds in (e.data_sources or []) if ds.name]}
+                for e in shown
+            ]
+            listing = "; ".join(
+                f"{o['title']} (id={o['id']}" + (f", agent: {', '.join(o['agents'])}" if o["agents"] else "") + ")"
+                for o in options)
+            more = " (more exist; use a more specific name)" if len(matches) > MAX_AMBIGUOUS else ""
+            message = (f"{len(shown)} entities match '{data.name_or_id}'{more}. "
+                       f"Call describe_entity again with the id of the one you mean: {listing}")
+            yield ToolEndEvent(
+                type="tool.end",
+                payload={
+                    "output": DescribeEntityOutput(success=False, errors=[message]).model_dump(),
+                    "observation": {
+                        "summary": message,
+                        "error": {"type": "ambiguous", "message": message, "matches": options},
+                    },
+                },
+            )
+            return
+
+        entity = matches[0] if matches else None
 
         if not entity:
             yield ToolEndEvent(
