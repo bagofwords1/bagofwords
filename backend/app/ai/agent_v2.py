@@ -2585,6 +2585,7 @@ class AgentV2:
                 "title": artifact.title,
                 "mode": artifact.mode,
                 "version": artifact.version,
+                "ui_version": (artifact.content or {}).get("ui_version"),
                 # Open in the editor although a newer version exists: build on
                 # this one (edit_artifact allows it).
                 "newer_version": newer_version,

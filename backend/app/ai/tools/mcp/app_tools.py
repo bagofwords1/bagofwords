@@ -12,6 +12,7 @@ from sqlalchemy import select, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.services.artifact_ui import artifact_runtime
 from app.ai.tools.mcp.base import MCPTool
 from app.models.user import User
 from app.models.organization import Organization
@@ -302,7 +303,7 @@ class GetArtifactDataMCPTool(MCPTool):
                 "id": str(report.id) if report else str(artifact.report_id),
                 "title": report.title if report else "",
             },
-            "runtime": {"version": int(content.get("runtime_version") or 0)},
+            "runtime": artifact_runtime(content),
             "code": code,
             "mode": artifact.mode or "page",
             "visualizations": visualizations,
@@ -339,7 +340,7 @@ class GetArtifactDataMCPTool(MCPTool):
             })
         return {
             "report": {"id": str(artifact.id), "title": artifact.title or ""},
-            "runtime": {"version": int(content.get("runtime_version") or 0)},
+            "runtime": artifact_runtime(content),
             "code": content.get("code", ""),
             "mode": artifact.mode or "page",
             "visualizations": visualizations,

@@ -34,7 +34,8 @@ from app.services.artifact_service import finish_version, new_artifact, new_vers
 from app.models.visualization import Visualization
 from app.dependencies import async_session_maker
 from app.services.thumbnail_service import ThumbnailService
-from app.services.artifact_libs import get_inline_scripts
+from app.services.artifact_ui import artifact_runtime, new_pages_use_ui, page_versions
+from app.services.artifact_libs import get_inline_scripts, get_ui_script
 from app.ai.code_execution.pptx_executor import PptxCodeExecutor, PptxPreviewService
 from sqlalchemy import desc
 from app.ai.tools.implementations._sandbox_context import (
@@ -211,10 +212,32 @@ class CreateArtifactTool(Tool):
                     # cures. 2 s, a quarter of the readiness wait above, so a
                     # hung page falls back to the console warnings it logged.
                     try:
-                        boxes = await asyncio.wait_for(page.evaluate(
-                            "() => Array.from(document.querySelectorAll('[data-bow-chart-warning]'),"
-                            " e => [e.getAttribute('data-bow-chart-warning'), e.getAttribute('data-bow-chart-viz')])"
-                        ), timeout=2)
+                        boxes, layout = await asyncio.wait_for(page.evaluate("""() => {
+                          const boxes = Array.from(document.querySelectorAll('[data-bow-chart-warning]'),
+                            e => [e.getAttribute('data-bow-chart-warning'), e.getAttribute('data-bow-chart-viz')]);
+                          const notes = [];
+                          if (window.ARTIFACT_DATA?.runtime?.ui_version === 1) {
+                            if (typeof window.UI?.layoutNotes === 'function') notes.push(...window.UI.layoutNotes());
+                            const any = (sel, test) => Array.from(document.querySelectorAll(sel))
+                              .some(e => e.getClientRects().length && test(e));
+                            if (document.documentElement.scrollWidth > innerWidth + 1) notes.push('page');
+                            if (any('.bui-value', e => e.scrollWidth > e.clientWidth + 1 ||
+                                e.scrollHeight > e.clientHeight + 1)) notes.push('metric');
+                            if (any('[data-bow-chart] canvas', e => !e.clientWidth || !e.clientHeight)) notes.push('plot');
+                          }
+                          return [boxes, notes];
+                        }"""), timeout=2)
+                        hints = {
+                            "matrix": "The matrix scrolls inside a narrow column. Give it a full row.",
+                            "space": "A tall panel has little content. Shorten it or let the plot fill the panel.",
+                            "goal": "Progress requires numeric value and target. Format with the format prop.",
+                            "contrast": "Some text has low contrast against its background. Check text and surface colors.",
+                            "hierarchy": "Many metrics have equal emphasis. Consider grouping them around the key answer.",
+                            "page": "Page overflows horizontally. Stack narrow columns or scroll the table locally.",
+                            "metric": "A metric exceeds its box. Widen it or shorten the displayed number.",
+                            "plot": "A visible chart has zero area. Give its container a height and width.",
+                        }
+                        console_errors.extend("[ui-layout] " + hints[key] for key in hints if key in layout)
                         # Same form as the console warning: "[viz <id>]" keeps two
                         # vizzes with one title apart.
                         chart_boxes[0] = [CHART_ERROR_PREFIX + str(m) + (f" [viz {v}]" if v else "")
@@ -356,7 +379,7 @@ class CreateArtifactTool(Tool):
         # Page mode: Build self-contained HTML mirroring ArtifactFrame.vue's approach.
         # get_inline_scripts("page") already includes all vendored libs + artifact-globals.js
         # so we only need to inject ARTIFACT_DATA, the LLM code, and render-complete detection.
-        page_scripts = get_inline_scripts(mode="page")
+        page_scripts = get_inline_scripts(mode="page") + get_ui_script(artifact_data.get("runtime"))
         SC = '</' + 'script>'  # Avoid parser issues in this Python string too
 
         html = f"""<!DOCTYPE html>
@@ -451,15 +474,20 @@ class CreateArtifactTool(Tool):
     )
 
     @staticmethod
+    def stored_render_errors(errors: List[str]) -> List[str]:
+        """Layout suggestions belong to the current turn, never a later repair."""
+        return [e for e in (errors or []) if not e.startswith("[ui-layout] ")]
+
+    @staticmethod
     def fatal_render_errors(errors: List[str]) -> List[str]:
         """Errors that gate completion: thrown/uncaught exceptions, and charts
         that can't draw from their props (`[bow-chart] …`).
 
-        `[console.error]` entries are advisory — React dev builds log
+        Preview layout notes and `[console.error]` entries are advisory — React dev builds log
         non-fatal warnings through console.error, so they inform repair but
         never fail an otherwise working artifact.
         """
-        return [e for e in (errors or []) if not e.startswith("[console.error]")]
+        return [e for e in (errors or []) if not e.startswith(("[console.error]", "[ui-layout] "))]
 
     @staticmethod
     def chart_render_errors(errors: List[str]) -> List[str]:
@@ -979,7 +1007,15 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
                 type="tool.progress",
                 payload={"stage": "repairing_code", "attempt": attempts, "error_count": len(fatal) + len(wiring)},
             )
-            fixed = await self._fix_code(candidate, list(gating) + wiring, mode, runtime_ctx)
+            repair_errors = list(gating) + wiring
+            ui = (artifact_data.get("runtime") or {}).get("ui_version") == 1
+            if ui and "<script" in candidate and "</script>" not in candidate:
+                from app.ai.tools.implementations._artifact_refs import INCOMPLETE_PAGE_HINT
+                repair_errors.insert(0, INCOMPLETE_PAGE_HINT)
+            fixed = await self._fix_code(candidate, repair_errors, mode, runtime_ctx)
+            if ui and fixed:
+                from app.ai.tools.implementations._artifact_refs import normalize_page_code
+                fixed, _ = normalize_page_code(fixed, ui_version=1, previous_code=previous_code or "")
             if not fixed or fixed == candidate:
                 break
 
@@ -1520,6 +1556,11 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
                 )
 
         replace_content = dict(replace_source.content or {}) if replace_source is not None else {}
+        versions = page_versions(
+            ARTIFACT_RUNTIME_VERSION,
+            replace_content if replace_source is not None else None,
+            upgrade=data.upgrade_ui,
+        ) if data.mode == "page" else {"runtime_version": ARTIFACT_RUNTIME_VERSION}
 
         # Create artifact early with pending status so frontend can show it
         if replace_source is not None:
@@ -1623,10 +1664,13 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
             )
             if data.resources:
                 prompt += '\nDeclared resources (use these names and fields):\n' + json.dumps([r.model_dump() for r in data.resources])
+            if data.mode == "page" and versions.get("ui_version") == 1 and not prior_code:
+                from app.ai.agents.planner.artifact_ui_reference import page_example
+                prompt += page_example(data.prompt, viz_profiles)
             # Static reference goes in the system prompt so provider-side prompt
             # caching reuses it across artifact calls (page mode only — slides
             # keeps its single-prompt path).
-            system_prompt = self._build_page_system_prompt() if data.mode == "page" else None
+            system_prompt = self._build_page_system_prompt(ui=bool(versions.get("ui_version"))) if data.mode == "page" else None
 
             # Stream from LLM
             yield ToolProgressEvent(type="tool.progress", payload={"stage": "llm_generating"})
@@ -1701,7 +1745,9 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
         # so they also hold where no browser can render.
         if data.mode == "page":
             from app.ai.tools.implementations._artifact_refs import normalize_page_code
-            code, _repair_notes = normalize_page_code(code)
+            code, _repair_notes = normalize_page_code(
+                code, ui_version=versions.get("ui_version"), previous_code=prior_code,
+            )
             warnings.extend(_repair_notes)
 
         # ═══════════════════════════════════════════════════════════════════════
@@ -1806,8 +1852,7 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
                 # exercises the null-guard path in every artifact before it is
                 # persisted.
                 "current_user": None,
-                # New artifacts always run on the themed runtime.
-                "runtime": {"version": ARTIFACT_RUNTIME_VERSION},
+                "runtime": artifact_runtime(versions),
             }
             from types import SimpleNamespace
             from app.services.artifact_payload import collect_params
@@ -1825,6 +1870,9 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
             if planner_authored:
                 try:
                     parse_error = await parse_check_page_code(code)
+                    if parse_error and versions.get("ui_version") == 1 and "<script" in code and "</script>" not in code:
+                        from app.ai.tools.implementations._artifact_refs import INCOMPLETE_PAGE_HINT
+                        parse_error += " " + INCOMPLETE_PAGE_HINT
                 except ParseCheckUnavailable as exc:
                     from app.ai.tools.implementations._artifact_refs import file_reference_errors
                     missing = file_reference_errors(code, artifact_data)
@@ -1878,7 +1926,7 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
             "visualization_ids": included_viz_ids,
             # Stored rows are never rewritten; this stamp tells every host which
             # runtime generation (design system, className semantics) to apply.
-            "runtime_version": ARTIFACT_RUNTIME_VERSION,
+            **versions,
         }
 
         # Embedded files (generated images / uploaded images/PDFs) referenced by
@@ -1919,7 +1967,7 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
         # Persist screenshot and render errors for later retrieval (read_artifact)
         if screenshot_base64 or render_errors:
             artifact.screenshot_base64 = screenshot_base64
-            artifact.render_errors = render_errors or None
+            artifact.render_errors = self.stored_render_errors(render_errors) or None
 
         resource_artifact_version_id = str(artifact.id)
         try:
@@ -2196,6 +2244,7 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
                 summary_msg += f". Render validation passed after {repair_attempts} in-tool repair attempt(s)."
             else:
                 summary_msg += ". Render validation passed."
+            summary_msg += "".join(" " + e for e in render_errors if e.startswith("[ui-layout] "))
             console_warnings = [e for e in render_errors if e.startswith("[console.error]")]
             if console_warnings:
                 summary_msg += f" {len(console_warnings)} non-fatal console error(s) were logged."
@@ -2781,12 +2830,18 @@ prs.save(_pptx_output_path)
 
 Create a beautiful, varied presentation following these design principles. Each slide should look DIFFERENT from the others. Use visual elements, accent shapes, and thoughtful color choices:"""
 
-    def _build_page_system_prompt(self) -> str:
+    def _build_page_system_prompt(self, *, ui: bool | None = None) -> str:
         """Shared cacheable data-app guidance and runtime API contract."""
-        from app.ai.agents.planner.data_app_authoring import DATA_APP_AUTHORING
-
         from app.ai.agents.planner.artifact_sdk_reference import ARTIFACT_SDK_REFERENCE
-        return DATA_APP_AUTHORING + "\n\n" + SANDBOX_RUNTIME_PROMPT + "\n\n" + ARTIFACT_SDK_REFERENCE
+        from app.ai.agents.planner.artifact_ui_reference import UI_REFERENCE
+        from app.ai.agents.planner.data_app_authoring import CORRECTNESS, DATA_APP_AUTHORING, INTERACTIONS
+
+        if ui is None:
+            ui = new_pages_use_ui()
+        shared = (SANDBOX_RUNTIME_PROMPT, ARTIFACT_SDK_REFERENCE)
+        if ui:
+            return "\n\n".join((UI_REFERENCE, INTERACTIONS, CORRECTNESS, *shared))
+        return "\n\n".join((DATA_APP_AUTHORING, *shared))
 
     def _build_page_prompt(
         self,

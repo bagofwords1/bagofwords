@@ -1329,7 +1329,8 @@ let seededFrom: { visualizations: any[]; files: any[]; context: string } | null 
 // Read from content.runtime_version so a legacy row keeps its legacy look.
 function artifactRuntime() {
   const v = Number((selectedArtifact.value as any)?.content?.runtime_version || 0);
-  return { version: Number.isFinite(v) ? v : 0 };
+  const ui = (selectedArtifact.value as any)?.content?.ui_version;
+  return { version: Number.isFinite(v) ? v : 0, ...(ui != null ? { ui_version: ui } : {}) };
 }
 
 function paramsPayload() {

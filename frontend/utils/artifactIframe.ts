@@ -95,7 +95,7 @@ export interface ArtifactIframeData {
    * merge-semantics className; absent/0 keeps the legacy look so stored
    * artifacts never change appearance.
    */
-  runtime?: { version: number } | null;
+  runtime?: { version: number; ui_version?: number } | null;
 }
 
 export interface ArtifactIframeOptions {
@@ -172,7 +172,7 @@ export function artifactPageLibs(opts: { reactBuild?: 'production' | 'developmen
     libUrl('echarts-5.min.js'),
     libUrl('lucide.min.js'),
     ...(opts.pdf === false ? [] : [libUrl('pdf.min.js')]),
-    libUrl('artifact-globals.js', `v=${ARTIFACT_GLOBALS_VERSION}&revision=data-current-1`),
+    libUrl('artifact-globals.js', `v=${ARTIFACT_GLOBALS_VERSION}&revision=ui-2`),
     libUrl('artifact-sdk.js', 'v=6'),
   ];
 }
@@ -244,13 +244,16 @@ export function artifactLibPlan(opts: ArtifactIframeOptions): ArtifactLibPlan {
   const reactBuild = opts.reactBuild ?? 'production';
   const precompiledJs = usablePrecompiled(opts);
   const all = artifactPageLibs({ reactBuild, babel: false, pdf: false });
+  const body = all.slice(-2);
+  const ui = opts.data?.runtime?.ui_version;
+  if (ui === 1) body.push(libUrl('artifact-ui-v1.js', `revision=ui-2`));
   return {
     // Direct/global consumers need synchronous compatibility. Shared EChart
     // components can also request this library after the initial render.
     lazyCharts: !(/echarts|\bEChart\b/i.test(opts.code || '') ||
       /\b(?:window|self|globalThis|eval|Function|this)\b|defaultView|contentWindow/.test(opts.code || '')),
     head: all.slice(0, all.length - 2),
-    body: all.slice(all.length - 2),
+    body,
     babelSrc: precompiledJs ? null : libUrl('babel-standalone.min.js'),
     pdfSrc: needsPdf(opts) ? libUrl('pdf.min.js') : null,
     precompiledJs,
@@ -673,7 +676,7 @@ export function buildArtifactIframeHtml(opts: ArtifactIframeOptions): string {
     .filter((u) => inline[u] === undefined && (!plan.lazyCharts || !u.includes('echarts-')))
     .map((href) => `<link rel="preload" as="script" href="${href}">`).join('\n  ');
   const [tailwindSrc, tailwindCfgSrc, reactSrc, reactDomSrc, echartsSrc, lucideSrc] = plan.head;
-  const [globalsSrc, sdkSrc] = plan.body;
+  const [globalsSrc, sdkSrc, uiSrc] = plan.body;
 
   const dataAssignment = artifactDataAssignment(opts.data);
   // getRandomValues is available on plain-HTTP self-hosted installations too.
@@ -725,10 +728,11 @@ export function buildArtifactIframeHtml(opts: ArtifactIframeOptions): string {
   ${SC}
   <script>window.__BOW_OPTIONAL_LIBS__=${JSON.stringify({echarts: libUrl("echarts-5.min.js"), pdfjsLib: libUrl("pdf.min.js")})};${dataAssignment}window.__BOW_RUNTIME_NONCE__="${runtimeNonce}";window.__BOW_FIXTURE_MODE__=${!!opts.fixtureMode};${opts.showWidgetInfo === undefined ? '' : `window.__BOW_INFO=${!!opts.showWidgetInfo};`}${SC}
   ${tag(globalsSrc)}
-  ${tag(sdkSrc)}
+  ${tag(sdkSrc)}${uiSrc ? tag(uiSrc) : ''}
   ${anyInline ? `<script>try { delete window.__bowRunLib; } catch (e) {}${SC}` : ''}
 
-  <script>${polish}${errorBoundaryScript()}${SC}
+  <script>${polish}${errorBoundaryScript()}${opts.data?.runtime?.ui_version != null
+    ? "if (!window.UI) reportArtifactError('Artifact UI version unavailable');" : ''}${SC}
 
   ${plan.precompiledJs ? '' : opts.code}
 
