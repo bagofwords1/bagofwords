@@ -119,6 +119,21 @@ read from the source while answering; the agent answers from the previous data
 while a refresh runs, after it is stopped, and while a table's refresh has failed
 and its source is down. Answers took 7–12 s.
 
+**Chat (Gemma 4 31B on an OpenAI-compatible endpoint): 6 of 6, PostgreSQL.** The
+same loop with the organization's default model switched to
+`google/gemma-4-31B-it` served by vLLM (`tools/agent/setup_custom_llm.py`,
+provider type `custom`): the 10M-row count (2,500,000) and the two-table join
+(833,300) match the source with 0 connections and 0 bytes read from it; the
+count is still answered while a refresh is at 2,350,000 rows, after that refresh
+is stopped, and for a table whose refresh failed with the source down (75,000).
+Answers took 7–23 s. SQL Server was not rerun with this model.
+
+**Add to agents (save dialog): 7 of 7 in the browser, 6 API tests.** A new table
+lists the connection's agents with a toggle; the loop
+(`tools/agent/cache_add_to_agents_ui.mjs`) leaves one of three agents unticked,
+creates the table, and reads back through the API that it is switched on for the
+other two only.
+
 ## What this proves
 
 A refresh of a 10M-row cached table on PostgreSQL and SQL Server can be started

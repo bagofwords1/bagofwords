@@ -68,6 +68,7 @@ from app.schemas.custom_query_schema import (
     RlsPrincipal,
     CustomQueryCapability,
     CustomQueryFromResult,
+    CustomQueryAgent,
     CustomQueryProgress,
     CustomQueryTarget,
     CustomTableRunDetail,
@@ -1945,6 +1946,23 @@ def _column_edits(payload):
     return [c.model_dump(exclude_unset=True) for c in payload.columns]
 
 
+@router.get("/{connection_id}/custom-queries/agents", response_model=List[CustomQueryAgent])
+@requires_resource_permission('connection', 'manage_connection')
+async def list_custom_query_agents(
+    connection_id: str,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization)
+):
+    """The agents on this connection, for the "Add to agents" list of the
+    custom table save dialog."""
+    await custom_query_service.ensure_enabled(db, organization)
+    connection = await connection_service.get_connection(db, connection_id, organization)
+    agents = [CustomQueryAgent(id=str(ds.id), name=ds.name or "")
+              for ds in (connection.data_sources or []) if getattr(ds, "deleted_at", None) is None]
+    return sorted(agents, key=lambda a: a.name.lower())
+
+
 @router.post("/{connection_id}/custom-queries", response_model=CustomQuerySchema)
 @requires_resource_permission('connection', 'manage_connection')
 async def create_custom_query(
@@ -1968,6 +1986,7 @@ async def create_custom_query(
         current_user=current_user,
         organization=organization,
         activate_for_datasource_id=payload.activate_for_datasource_id,
+        activate_for_datasource_ids=payload.activate_for_datasource_ids,
         target=payload.target,
         refresh_mode=payload.refresh_mode,
         refresh_config=payload.refresh_config.model_dump(exclude_unset=True) if payload.refresh_config else None,
