@@ -671,6 +671,21 @@ class PlannerV3:
                     "stream_event_counts": event_type_counts,
                 },
             )
+        # A reply that carried reasoning but neither a tool call nor text is
+        # not an empty_response (the reasoning is real output), so nothing
+        # above records why it stopped. Log it: the stop reason is the only
+        # evidence when the agent later gives up with no_progress.
+        if (
+            final_decision.error is None
+            and not completed_actions
+            and not (final_decision.assistant_message or "").strip()
+            and (final_decision.reasoning_message or "").strip()
+        ):
+            logger.warning(
+                "[planner] reply had reasoning but no tool call or answer; "
+                "stop_reason=%s raw_stop_reason=%s completion_tokens=%s events=%s",
+                stop_reason, raw_stop_reason, final_completion_tokens, event_type_counts,
+            )
         yield PlannerDecisionEvent(type="planner.decision.final", data=final_decision)
 
     # ------------------------------------------------------------------
