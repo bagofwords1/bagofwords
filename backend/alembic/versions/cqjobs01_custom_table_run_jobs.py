@@ -30,6 +30,8 @@ depends_on: str | Sequence[str] | None = None
 
 TABLE = "custom_table_runs"
 INDEX = "ix_custom_table_runs_status"
+ACTIVE_INDEX = "uq_custom_table_runs_active"
+ACTIVE_WHERE = "status IN ('pending', 'running')"
 
 
 def _columns() -> set[str]:
@@ -53,6 +55,8 @@ def _new_columns() -> list:
         sa.Column("attempt", sa.Integer(), nullable=False, server_default="1"),
         sa.Column("retry_of_run_id", sa.String(36), nullable=True),
         sa.Column("next_retry_at", sa.DateTime(), nullable=True),
+        sa.Column("rerun_trigger", sa.String(20), nullable=True),
+        sa.Column("rerun_by_user_id", sa.String(36), nullable=True),
     ]
 
 
@@ -64,9 +68,28 @@ def upgrade() -> None:
                 batch.add_column(column)
     if INDEX not in _indexes():
         op.create_index(INDEX, TABLE, ["status"])
+    if ACTIVE_INDEX not in _indexes():
+        # Before this release a run whose server died stayed "running" for
+        # good, so a table may have several. Keep the newest of each table
+        # (the sweep closes it if it too is dead) and close the rest.
+        op.execute(sa.text(f"""
+            UPDATE {TABLE} SET status = 'failed',
+                error = 'Closed by an upgrade: this refresh never recorded how it ended.'
+            WHERE {ACTIVE_WHERE} AND EXISTS (
+                SELECT 1 FROM {TABLE} newer
+                WHERE newer.connection_table_id = {TABLE}.connection_table_id
+                  AND newer.status IN ('pending', 'running')
+                  AND (newer.started_at > {TABLE}.started_at
+                       OR (newer.started_at = {TABLE}.started_at AND newer.id > {TABLE}.id))
+            )
+        """))
+        op.create_index(ACTIVE_INDEX, TABLE, ["connection_table_id"], unique=True,
+                        sqlite_where=sa.text(ACTIVE_WHERE), postgresql_where=sa.text(ACTIVE_WHERE))
 
 
 def downgrade() -> None:
+    if ACTIVE_INDEX in _indexes():
+        op.drop_index(ACTIVE_INDEX, table_name=TABLE)
     if INDEX in _indexes():
         op.drop_index(INDEX, table_name=TABLE)
     have = _columns()

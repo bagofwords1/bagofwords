@@ -282,7 +282,14 @@ Where the build differs from the plan above:
   gated to two per worker, with the run row in `custom_table_runs` as the job.
   Indexing was left untouched.
 - **`wait=true`.** Create, edit and refresh return immediately by default; the
-  routes accept `wait=true` to hold the request until the run ends (used by tests).
+  routes accept `wait=true` to hold the request until the run ends. It is the same
+  managed job, awaited (`refresh_now`): its failure is raised to the caller and is
+  not retried.
+- **One run per table is enforced by the database** (unique index
+  `uq_custom_table_runs_active`), not only by a lookup.
+- **An edit during a refresh** stops the running refresh and records a follow-up run
+  of the new definition (`rerun_trigger`); a result loaded under the old definition
+  is never published.
 - **Stop is its own route:** `POST /connections/{id}/custom-queries/{cq_id}/refresh/stop`.
   It also calls off a retry that is waiting.
 - **PostgreSQL cancel goes through a side connection** (`pg_cancel_backend`) in

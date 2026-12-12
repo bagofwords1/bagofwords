@@ -38,6 +38,7 @@ from datetime import datetime, timedelta
 from typing import Optional
 
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 
 from app.models.connection import Connection
 from app.models.connection_table import KIND_BOW, ConnectionTable
@@ -48,6 +49,7 @@ from app.models.custom_table_run import (
     STATUS_PENDING,
     TRIGGER_RETRY,
     CustomTableRun,
+    STATUS_RUNNING,
 )
 from app.services import custom_table_runs as runs
 
@@ -93,6 +95,11 @@ _tasks: dict[str, asyncio.Task] = {}
 _live: dict[str, object] = {}
 _stops: dict[str, str] = {}
 _gates: dict[int, asyncio.Semaphore] = {}
+# What a job's refresh raised, kept until the caller that waits for it reads
+# it, and the service instance a job was submitted through (this process only).
+_outcomes: dict[str, BaseException] = {}
+_services: dict[str, object] = {}
+_closing = False
 _timers: set = set()
 
 
@@ -221,32 +228,83 @@ async def _active_run(db, table_id: str) -> Optional[CustomTableRun]:
 
 async def submit(db, connection: Connection, cq: ConnectionTable, *, trigger: str, full: bool = False,
                  user_id: Optional[str] = None, attempt: int = 1,
-                 retry_of_run_id: Optional[str] = None, retry: bool = True) -> dict:
+                 retry_of_run_id: Optional[str] = None, retry: bool = True,
+                 supersede: bool = False, service=None) -> dict:
     """Queue a refresh of `cq` and start it in this process; the run's summary.
 
-    One run per table: when one is queued or running already, that one is
-    returned and nothing new starts. A new run replaces any retry that was
-    waiting (it is that retry, started early).
+    One run per table, enforced by the database (a unique index over the
+    runs that are queued or running): when one exists already, that one is
+    returned with `already_running` and nothing new starts. A new run
+    replaces any retry that was waiting (it is that retry, started early).
+
+    `supersede` says the caller changed what the table holds. A run that is
+    still queued reads the table when it starts, so it is left alone; one
+    that is already running read the old definition, so it is told to stop
+    and a fresh run is recorded to follow it (`start_follow_up`).
     """
-    active = await _active_run(db, str(cq.id))
-    if active is not None:
-        return {**runs.summary(active), "already_running": True}
-    await db.execute(
-        update(CustomTableRun)
-        .where(CustomTableRun.connection_table_id == str(cq.id), CustomTableRun.next_retry_at.is_not(None))
-        .values(next_retry_at=None)
-    )
-    run = await runs.enqueue(
-        db, connection_table_id=str(cq.id), connection_id=str(connection.id),
-        organization_id=str(connection.organization_id), trigger=trigger, force_full=full,
-        triggered_by_user_id=user_id, attempt=attempt, retry_of_run_id=retry_of_run_id,
-    )
-    out = runs.summary(run)
+    # Read before anything can roll the session back and expire them.
+    table_id, connection_id = str(cq.id), str(connection.id)
+    organization_id = str(connection.organization_id)
+    active = await _active_run(db, table_id)
+    if active is None:
+        try:
+            await db.execute(
+                update(CustomTableRun)
+                .where(CustomTableRun.connection_table_id == table_id,
+                       CustomTableRun.next_retry_at.is_not(None))
+                .values(next_retry_at=None)
+                .execution_options(synchronize_session=False)
+            )
+            run = await runs.enqueue(
+                db, connection_table_id=table_id, connection_id=connection_id,
+                organization_id=organization_id, trigger=trigger, force_full=full,
+                triggered_by_user_id=user_id, attempt=attempt, retry_of_run_id=retry_of_run_id,
+            )
+            out = runs.summary(run)
+            run_id = str(run.id)
+            await db.commit()
+        except IntegrityError:
+            # Another worker queued this table between the lookup and the
+            # insert: its run is the one. Nothing of ours was written.
+            await db.rollback()
+            for row in (cq, connection):
+                with suppress(Exception):
+                    await db.refresh(row)
+            active = await _active_run(db, table_id)
+            if active is None:
+                raise
+        else:
+            if service is not None:
+                with _lock:
+                    _services[run_id] = service
+            _spawn(run_id, retry=retry)
+            logger.info("custom_table.job.queued", extra={"run_id": run_id, "custom_query": table_id,
+                                                         "trigger": trigger, "attempt": attempt})
+            return out
+    if supersede and active.status == STATUS_RUNNING:
+        await _supersede(db, active, trigger=trigger, user_id=user_id)
+    return {**runs.summary(active), "already_running": True}
+
+
+async def _supersede(db, active: CustomTableRun, *, trigger: str, user_id: Optional[str]) -> None:
+    """The running `active` read a definition that has since changed: record
+    that a fresh run must follow it, and stop it (its result would be
+    discarded at publication anyway)."""
+    run_id = str(active.id)
+    await db.refresh(active, with_for_update=True)
+    if active.status not in ACTIVE_STATUSES:
+        await db.rollback()
+        return
+    active.rerun_trigger = trigger
+    active.rerun_by_user_id = str(user_id) if user_id else None
+    if active.cancel_requested_at is None:
+        active.cancel_requested_at = datetime.utcnow()
+        active.events = runs.trim_events(list(active.events or []) + [
+            runs.event("The table's definition changed while this refresh ran: stopping it. "
+                       "A new refresh follows.", "warning")])
     await db.commit()
-    _spawn(str(run.id), retry=retry)
-    logger.info("custom_table.job.queued", extra={"run_id": str(run.id), "custom_query": str(cq.id),
-                                                 "trigger": trigger, "attempt": attempt})
-    return out
+    logger.info("custom_table.job.superseded", extra={"run_id": run_id})
+    stop_local(run_id, STOPPED_BY_PERSON)
 
 
 def _spawn(run_id: str, *, retry: bool = True) -> asyncio.Task:
@@ -260,8 +318,16 @@ def _spawn(run_id: str, *, retry: bool = True) -> asyncio.Task:
                 _tasks.pop(run_id, None)
             _stops.pop(run_id, None)
             _live.pop(run_id, None)
+            _services.pop(run_id, None)
         if not t.cancelled() and t.exception() is not None:
             logger.error("custom_table.job.crashed", extra={"run_id": run_id}, exc_info=t.exception())
+        if not _closing:
+            # A run recorded to follow this one (the definition changed under
+            # it) starts now; the sweep is the backstop.
+            with suppress(RuntimeError):
+                follow = asyncio.get_running_loop().create_task(start_follow_up(run_id))
+                _timers.add(follow)
+                follow.add_done_callback(_timers.discard)
 
     task.add_done_callback(done)
     return task
@@ -276,6 +342,29 @@ async def wait(run_id: str) -> None:
     if task is None:
         return
     await asyncio.wait({task})
+
+
+async def wait_ended(run_id: str) -> Optional[CustomTableRun]:
+    """Until the run `run_id` has ended, wherever it runs; its row then.
+    Here that is the job's task; on another worker the row is polled."""
+    from app.dependencies import async_session_maker
+
+    run_id = str(run_id)
+    await wait(run_id)
+    while True:
+        async with async_session_maker() as db:
+            row = await db.get(CustomTableRun, run_id)
+        if row is None or row.status not in ACTIVE_STATUSES:
+            return row
+        await asyncio.sleep(STOP_POLL_SECONDS)
+        await wait(run_id)
+
+
+def take_outcome(run_id: str) -> Optional[BaseException]:
+    """What the job `run_id` raised in this process, once (None: nothing, or
+    it ran elsewhere)."""
+    with _lock:
+        return _outcomes.pop(str(run_id), None)
 
 
 async def _execute(run_id: str, *, retry: bool) -> None:
@@ -308,11 +397,20 @@ async def _execute(run_id: str, *, retry: bool) -> None:
                     return
                 user = await db.get(User, run.triggered_by_user_id) if run.triggered_by_user_id else None
                 trigger, full, attempt = run.trigger, bool(run.force_full), int(run.attempt or 1)
-                with suppress(Exception):
-                    await custom_query_service.refresh(
+                with _lock:
+                    service = _services.get(run_id) or custom_query_service
+                try:
+                    await service.refresh(
                         db, connection, cq, current_user=user, trigger=trigger, full=full,
                         job={"run_id": run_id, "attempt": attempt, "retry": retry},
                     )
+                except Exception as e:
+                    # Recorded on the run by the refresh itself; kept for a
+                    # caller that waits for this job (`take_outcome`).
+                    with _lock:
+                        _outcomes[run_id] = e
+                        while len(_outcomes) > 256:
+                            _outcomes.pop(next(iter(_outcomes)))
     except asyncio.CancelledError:
         # Stopped (or the server is going down) before the refresh had a row
         # state of its own to close: while queued, or between two steps.
@@ -361,6 +459,9 @@ async def stopped_message(db, run: CustomTableRun) -> str:
 
         user = await db.get(User, run.cancelled_by_user_id)
         who = (user.name or user.email) if user is not None else None
+    if run.rerun_trigger and not who:
+        return ("Stopped: the table's definition changed while this refresh ran. "
+                "The previous data is still being served; a new refresh follows.")
     by = f" by {who}" if who else ""
     return f"Stopped{by}. The previous data is still being served."
 
@@ -550,15 +651,19 @@ async def _reap_if_stale(db, run: CustomTableRun) -> bool:
     run_id, was_queued, phase = str(run.id), run.status == STATUS_PENDING, run.phase
     stop_asked = run.cancel_requested_at is not None
     # The claim: only one worker's UPDATE matches a row that is still active
-    # and still silent.
-    claimed = await db.execute(
-        update(CustomTableRun)
-        .where(CustomTableRun.id == run_id, CustomTableRun.status.in_(ACTIVE_STATUSES),
-               CustomTableRun.updated_at == run.updated_at)
-        .values(updated_at=datetime.utcnow())
-        .execution_options(synchronize_session=False)
-    )
-    await db.commit()
+    # and still silent. In a session of its own: the caller's session keeps
+    # its rows (a commit or expiry there would strand whoever loaded them).
+    from app.dependencies import async_session_maker
+
+    async with async_session_maker() as own:
+        claimed = await own.execute(
+            update(CustomTableRun)
+            .where(CustomTableRun.id == run_id, CustomTableRun.status.in_(ACTIVE_STATUSES),
+                   CustomTableRun.updated_at == run.updated_at)
+            .values(updated_at=datetime.utcnow())
+            .execution_options(synchronize_session=False)
+        )
+        await own.commit()
     if claimed.rowcount != 1:
         return False
     if stop_asked:
@@ -577,7 +682,9 @@ async def _reap_if_stale(db, run: CustomTableRun) -> bool:
     # A slow-but-alive runner in this process must not publish under it.
     stop_local(run_id, STOPPED_BY_SWEEP)
     logger.warning("custom_table.job.reaped", extra={"run_id": run_id, "silent_s": round(silent)})
-    db.expire_all()
+    # Only this row changed under the caller's session.
+    with suppress(Exception):
+        await db.refresh(run)
     return True
 
 
@@ -615,8 +722,14 @@ async def sweep() -> dict:
                 select(CustomTableRun.id).where(CustomTableRun.next_retry_at.is_not(None),
                                                 CustomTableRun.next_retry_at <= datetime.utcnow())
             )).scalars().all()
+            follow = (await db.execute(
+                select(CustomTableRun.id).where(CustomTableRun.rerun_trigger.is_not(None),
+                                                CustomTableRun.status.not_in(ACTIVE_STATUSES))
+            )).scalars().all()
         for run_id in due:
             started += 1 if await start_due_retry(str(run_id)) else 0
+        for run_id in follow:
+            started += 1 if await start_follow_up(str(run_id)) else 0
     except Exception:
         logger.warning("custom_table.job.sweep_failed", exc_info=True)
     if reaped or started:
@@ -651,11 +764,16 @@ async def start_due_retry(run_id: str) -> bool:
             if connection is None or cq is None:
                 await db.commit()
                 return False
-            await submit(db, connection, cq, trigger=TRIGGER_RETRY, full=bool(failed.force_full),
-                         user_id=failed.triggered_by_user_id, attempt=int(failed.attempt or 1) + 1,
-                         retry_of_run_id=run_id)
-            # When another run of the table was already in flight nothing was
-            # queued; the claim still stands.
+            queued = await submit(db, connection, cq, trigger=TRIGGER_RETRY, full=bool(failed.force_full),
+                                  user_id=failed.triggered_by_user_id, attempt=int(failed.attempt or 1) + 1,
+                                  retry_of_run_id=run_id)
+            if queued.get("already_running"):
+                # Another run of the table is in flight: nothing was queued,
+                # and the claim still stands (it may have been rolled back
+                # with a lost race for the table, so it is made again).
+                await db.execute(
+                    update(CustomTableRun).where(CustomTableRun.id == run_id)
+                    .values(next_retry_at=None).execution_options(synchronize_session=False))
             await db.commit()
             return True
     except Exception:
@@ -663,17 +781,60 @@ async def start_due_retry(run_id: str) -> bool:
         return False
 
 
+async def start_follow_up(run_id: str) -> bool:
+    """Start the run recorded to follow the ended run `run_id` (the table's
+    definition changed while it ran), if nobody else has."""
+    from app.dependencies import async_session_maker
+
+    try:
+        async with async_session_maker() as db:
+            ended = await db.get(CustomTableRun, run_id)
+            if ended is None or not ended.rerun_trigger or ended.status in ACTIVE_STATUSES:
+                return False
+            trigger, user_id = ended.rerun_trigger, ended.rerun_by_user_id
+            table_id, connection_id = ended.connection_table_id, ended.connection_id
+            claim = (update(CustomTableRun)
+                     .where(CustomTableRun.id == run_id, CustomTableRun.rerun_trigger.is_not(None))
+                     .values(rerun_trigger=None).execution_options(synchronize_session=False))
+            if (await db.execute(claim)).rowcount != 1:
+                await db.rollback()
+                return False
+            connection = await db.get(Connection, connection_id) if connection_id else None
+            cq = (await db.execute(
+                select(ConnectionTable).where(ConnectionTable.id == table_id,
+                                              ConnectionTable.deleted_at.is_(None))
+            )).scalar_one_or_none()
+            if connection is None or cq is None:
+                await db.commit()
+                return False
+            queued = await submit(db, connection, cq, trigger=trigger, user_id=user_id)
+            if queued.get("already_running"):
+                # A run that started after the change reads the new
+                # definition (and is itself checked at publication).
+                await db.execute(claim)
+            await db.commit()
+            return not queued.get("already_running")
+    except Exception:
+        logger.warning("custom_table.job.follow_up_failed", extra={"run_id": run_id}, exc_info=True)
+        return False
+
+
 async def shutdown(timeout: float = 20.0) -> None:
     """Stop this process's jobs because the server is going down. Each one
     records that (a failure that is retried), which a killed process cannot."""
+    global _closing
+    _closing = True
     for timer in list(_timers):
         timer.cancel()
     with _lock:
         tasks = [t for t in _tasks.values() if not t.done()]
     for task in tasks:
         task.cancel()
-    if tasks:
-        await asyncio.wait(tasks, timeout=timeout)
+    try:
+        if tasks:
+            await asyncio.wait(tasks, timeout=timeout)
+    finally:
+        _closing = False
 
 
 def arm_retry(run_id: str, at: Optional[datetime]) -> None:

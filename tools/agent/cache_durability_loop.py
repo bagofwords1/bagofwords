@@ -466,10 +466,11 @@ def group_d(e: Engine, big: dict) -> None:
               bool(first) and bool(waiting) and out.get("stopped") and not e.table(small["id"]).get("next_retry")
               and e.runs(small["id"])[0]["id"] == first["id"],
               f"retry was due {waiting and waiting.get('at')}")
-        before = len(e.runs(small["id"]))
+        # By id, not by count: the run list is a page, so its length stops growing.
+        before = {r["id"] for r in e.runs(small["id"])}
         e.refresh(small["id"])
         after = e.settled(small["id"], 300)
-        chain = e.runs(small["id"])[: len(e.runs(small["id"])) - before]
+        chain = [r for r in e.runs(small["id"]) if r["id"] not in before]
         last = chain[0]
         check(e.label, "D5 source down throughout: four attempts, then it stops trying and says so",
               [r["attempt"] for r in reversed(chain)] == [1, 2, 3, 4] and all(r["status"] == "failed" for r in chain)

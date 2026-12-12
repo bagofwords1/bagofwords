@@ -281,19 +281,20 @@ async def test_a_stop_calls_off_a_retry_that_is_waiting(world):
     assert (await world.runs())[0].next_retry_at is None
 
 
-async def _abandon(world, *, status: str, phase: str, table_status: str) -> str:
+async def _abandon(world, *, status: str, phase: str, table_status: str, table_id: str = None) -> str:
     """A run whose worker died: its row and its table say it is in flight,
     and nothing has touched the row for longer than the stale window."""
+    table_id = table_id or world.ids.table
     async with async_session_maker() as db:
         connection = await db.get(Connection, world.ids.connection)
-        run = await runs.enqueue(db, connection_table_id=world.ids.table, connection_id=world.ids.connection,
+        run = await runs.enqueue(db, connection_table_id=table_id, connection_id=world.ids.connection,
                                  organization_id=str(connection.organization_id), trigger="schedule")
         run_id = str(run.id)
         await db.commit()
         long_ago = datetime.utcnow() - timedelta(seconds=jobs.STALE_AFTER_SECONDS + 60)
         await db.execute(update(CustomTableRun).where(CustomTableRun.id == run_id)
                          .values(status=status, phase=phase, updated_at=long_ago))
-        await db.execute(update(ConnectionTable).where(ConnectionTable.id == world.ids.table)
+        await db.execute(update(ConnectionTable).where(ConnectionTable.id == table_id)
                          .values(last_refresh_status=table_status))
         await db.commit()
     return run_id
@@ -422,6 +423,179 @@ async def test_a_direct_refresh_still_runs_to_the_end_and_is_never_retried(world
                                         await db.get(ConnectionTable, world.ids.table))
     (run,) = await world.settled(1)
     assert run.status == "failed" and run.next_retry_at is None
+
+
+# ── one run per table, whoever races ─────────────────────────────────────
+
+@pytest.mark.db
+@pytest.mark.asyncio
+async def test_two_workers_that_both_see_no_run_queue_only_one(world):
+    world.source.hold()
+    first = await world.submit()
+    await asyncio.to_thread(world.source.entered.wait, 10)
+
+    real, calls = jobs._active_run, []
+
+    async def lookup_before_the_other_commit(db, table_id):
+        calls.append(table_id)
+        return None if len(calls) == 1 else await real(db, table_id)
+
+    async with async_session_maker() as db:
+        connection = await db.get(Connection, world.ids.connection)
+        table = await db.get(ConnectionTable, world.ids.table)
+        with patch.object(jobs, "_active_run", lookup_before_the_other_commit):
+            second = await world.service.submit(db, connection, table)
+        # The caller's rows are still usable after the lost race.
+        assert table.name == "orders_copy" and str(connection.id) == world.ids.connection
+
+    assert second["id"] == first["id"] and second["already_running"] is True
+    world.source.release.set()
+    (run,) = await world.settled(1)
+    assert run.status == "success" and world.source.calls == 1
+
+
+@pytest.mark.db
+@pytest.mark.asyncio
+async def test_the_database_refuses_a_second_run_in_flight_for_a_table(world):
+    from sqlalchemy.exc import IntegrityError
+
+    await _abandon(world, status="running", phase="loading", table_status="running")
+    async with async_session_maker() as db:
+        connection = await db.get(Connection, world.ids.connection)
+        with pytest.raises(IntegrityError):
+            await runs.enqueue(db, connection_table_id=world.ids.table, connection_id=world.ids.connection,
+                               organization_id=str(connection.organization_id), trigger="manual")
+
+
+# ── an edit made while a refresh runs ────────────────────────────────────
+
+NARROWER = "SELECT * FROM orders WHERE id < 100"
+
+
+@pytest.mark.db
+@pytest.mark.asyncio
+async def test_an_edit_during_a_refresh_stops_it_and_a_refresh_of_the_new_query_follows(world):
+    world.source.hold()
+    await world.submit()
+    await asyncio.to_thread(world.source.entered.wait, 10)
+
+    async with async_session_maker() as db:
+        await world.service.update(db, await db.get(Connection, world.ids.connection),
+                                   await db.get(ConnectionTable, world.ids.table),
+                                   definition_sql=NARROWER, wait=False)
+    # The old run stops; only then does the source answer again.
+    deadline = asyncio.get_running_loop().time() + 10
+    while (await world.runs())[0].status in ("pending", "running"):
+        assert asyncio.get_running_loop().time() < deadline
+        await asyncio.sleep(0.02)
+    world.source.release.set()
+
+    old, new = await world.settled(2)
+    assert old.status == "cancelled" and "definition changed" in old.error
+    assert new.status == "success" and new.trigger == "definition" and new.row_count == 100
+    table = await world.table()
+    assert table.no_rows == 100 and table.last_refresh_status == "ok"
+
+
+@pytest.mark.db
+@pytest.mark.asyncio
+async def test_a_result_loaded_under_the_old_query_is_never_published_under_the_new_one(world):
+    """The backstop: an edit this run was never told about (it could not be
+    stopped in time) is caught when it comes to publish."""
+    world.source.hold()
+    await world.submit()
+    await asyncio.to_thread(world.source.entered.wait, 10)
+    async with async_session_maker() as db:
+        await db.execute(update(ConnectionTable).where(ConnectionTable.id == world.ids.table)
+                         .values(definition_sql=NARROWER))
+        await db.commit()
+    world.source.release.set()
+
+    old, new = await world.settled(2)
+    assert old.status == "cancelled" and "discarded" in old.error and old.row_count is None
+    assert new.status == "success" and new.trigger == "definition" and new.row_count == 100
+    table = await world.table()
+    assert table.no_rows == 100 and table.definition_sql == NARROWER
+
+
+# ── a refresh the caller waits for ───────────────────────────────────────
+
+async def _waited(world, **kwargs):
+    async with async_session_maker() as db:
+        return await world.service.refresh_now(db, await db.get(Connection, world.ids.connection),
+                                               await db.get(ConnectionTable, world.ids.table), **kwargs)
+
+
+@pytest.mark.db
+@pytest.mark.asyncio
+async def test_a_refresh_the_caller_waits_for_is_kept_alive_and_can_be_stopped(world):
+    from fastapi import HTTPException
+
+    world.source.hold()
+    with patch.object(jobs, "HEARTBEAT_SECONDS", 0.05):
+        waiting = asyncio.create_task(_waited(world))
+        await asyncio.to_thread(world.source.entered.wait, 10)
+        (run,) = await world.runs()
+        assert jobs.is_local(str(run.id))
+        await asyncio.sleep(0.4)
+        (later,) = await world.runs()
+        assert later.updated_at > run.updated_at          # reported alive while the source was silent
+        assert (await jobs.sweep())["reaped"] == 0
+        await world.stop()
+        with pytest.raises(HTTPException) as stopped:
+            await waiting
+    assert stopped.value.status_code == 409
+    (run,) = await world.settled(1)
+    assert run.status == "cancelled"
+
+
+@pytest.mark.db
+@pytest.mark.asyncio
+async def test_a_refresh_the_caller_waits_for_raises_its_failure_and_is_not_retried(world):
+    world.source.fail(ConnectionError("connection refused"))
+    with pytest.raises(Exception) as failed:
+        await _waited(world)
+    assert "connection refused" in str(getattr(failed.value, "detail", failed.value))
+    (run,) = await world.settled(1)
+    assert run.status == "failed" and run.next_retry_at is None
+
+    table = await _waited(world)
+    assert table.no_rows == ROWS and table.last_refresh_status == "ok"
+
+
+# ── reaping leaves the caller's session alone ────────────────────────────
+
+@pytest.mark.db
+@pytest.mark.asyncio
+async def test_a_refresh_asked_for_over_a_dead_run_starts_and_the_callers_rows_stay_loaded(world):
+    dead = await _abandon(world, status="running", phase="loading", table_status="running")
+    async with async_session_maker() as db:
+        connection = await db.get(Connection, world.ids.connection)
+        table = await db.get(ConnectionTable, world.ids.table)
+        queued = await world.service.submit(db, connection, table)
+        assert table.name == "orders_copy" and connection.name == "Source"
+    assert queued["id"] != dead and not queued.get("already_running")
+    rows = await world.settled(2)
+    assert {str(r.id): r.status for r in rows} == {dead: "failed", queued["id"]: "success"}
+
+
+@pytest.mark.db
+@pytest.mark.asyncio
+async def test_one_sweep_closes_every_dead_run(world):
+    async with async_session_maker() as db:
+        other = ConnectionTable(connection_id=world.ids.connection, name="orders_copy_2", kind=KIND_BOW,
+                                definition_sql="SELECT * FROM orders", columns=[], pks=[], fks=[])
+        db.add(other)
+        await db.commit()
+        other_id = str(other.id)
+    with patch.object(jobs, "MAX_ATTEMPTS", 1):          # no retries: count what the sweep closed
+        first = await _abandon(world, status="running", phase="loading", table_status="running")
+        second = await _abandon(world, status="running", phase="querying", table_status="running",
+                                table_id=other_id)
+        assert (await jobs.sweep())["reaped"] == 2
+    async with async_session_maker() as db:
+        for run_id in (first, second):
+            assert (await db.get(CustomTableRun, run_id)).status == "failed"
 
 
 # ── pure rules ───────────────────────────────────────────────────────────

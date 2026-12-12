@@ -125,6 +125,28 @@ without waiting, watched, stopped from any worker, survives a dropped connection
 a killed worker, a restart and a silent source by retrying on its own, says what
 went wrong and at which step, and never interrupts the agents reading the table.
 
+## After review
+
+A static review of the PR found four gaps; each has a fix and a regression test in
+`test_custom_table_jobs.py` (now 42 tests).
+
+| Finding | Fix |
+|---|---|
+| Two workers could both queue a run for one table | A unique index over the runs that are queued or running; the loser of the race returns the winner's run |
+| An edit made while a refresh ran was dropped, and the old result could be published under the new query | The running refresh is stopped and a run of the new definition follows it; publication is refused when the definition or name no longer matches what the run read |
+| A `wait=true` refresh had no heartbeat, so the sweep could fail and retry a healthy one | `wait=true` (refresh, create, edit) is now the same managed job, awaited; its failure is raised to the caller and not retried |
+| Reaping a dead run expired every row in the caller's session | The reap claims in a session of its own and touches only that row |
+
+Re-run after these changes: affected backend suites 1303 passed, 1 skipped, 1 failed
+(`test_connected_application_upgrade`, which fails the same way on `main`); the live
+PostgreSQL loop, groups A–E on two workers, all passed. Live on two workers: editing
+a table 150,000 rows into its refresh answered in 0.2 s, the old run ended "Stopped:
+the table's definition changed", and a `definition` run of the new query followed.
+
+The one "8 of 9" seen on a re-run of the failure group was the loop script, not the
+product: it counted new runs by the length of a paged list, which stops growing at
+20. It now compares run ids.
+
 ## Limits
 
 - Plan cases not run live: memory ceiling (A6), stopping a scheduler-started run

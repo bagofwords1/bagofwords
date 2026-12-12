@@ -44,6 +44,7 @@ from app.models.custom_table_run import (
     STATUS_CANCELLED,
     STATUS_FAILED,
     STATUS_PARTIAL,
+    STATUS_PENDING,
     STATUS_SUCCESS,
     TRIGGER_CREATE,
     TRIGGER_DEFINITION,
@@ -1276,7 +1277,7 @@ class CustomQueryService:
         # Materialize immediately so the relation is usable without waiting for
         # the first scheduled tick.
         if wait:
-            await self.refresh(db, connection, cq, current_user=current_user, trigger=TRIGGER_CREATE)
+            await self.refresh_now(db, connection, cq, current_user=current_user, trigger=TRIGGER_CREATE)
             if cq.deleted_at is not None:
                 # Deleted while the first refresh ran: a job for a soft-deleted row
                 # would fire until it noticed; activations would linger in contexts.
@@ -1434,11 +1435,13 @@ class CustomQueryService:
             if isinstance(c, dict) and c.get("acknowledge_drift")
         ]
         if sql_changed and wait:
-            await self.refresh(db, connection, cq, current_user=current_user,
-                               trigger=TRIGGER_DEFINITION)
+            await self.refresh_now(db, connection, cq, current_user=current_user,
+                                   trigger=TRIGGER_DEFINITION, supersede=True)
         elif sql_changed:
+            # A refresh already running read the old definition: it is
+            # stopped and a new one follows it, so this edit is not lost.
             await self.submit(db, connection, cq, current_user=current_user,
-                              trigger=TRIGGER_DEFINITION)
+                              trigger=TRIGGER_DEFINITION, supersede=True)
             await db.refresh(cq)
         if not sql_changed or reviewed:
             # Nothing was reloaded, but an edited column, a new schedule or a
@@ -1517,15 +1520,54 @@ class CustomQueryService:
 
     async def submit(self, db: AsyncSession, connection: Connection, cq: ConnectionTable,
                      current_user: User = None, *, trigger: str = TRIGGER_MANUAL,
-                     full: bool = False) -> dict:
+                     full: bool = False, supersede: bool = False, retry: bool = True) -> dict:
         """Queue a refresh as a job and return its run at once. One run per
-        table: a refresh already queued or running is returned instead."""
+        table: a refresh already queued or running is returned instead.
+        `supersede`: the table's definition just changed (see `jobs.submit`)."""
         from app.services import custom_table_jobs as jobs
 
         return await jobs.submit(
             db, connection, cq, trigger=trigger, full=full,
             user_id=str(current_user.id) if current_user is not None else None,
+            supersede=supersede, retry=retry, service=self,
         )
+
+    async def refresh_now(self, db: AsyncSession, connection: Connection, cq: ConnectionTable,
+                          current_user: User = None, *, trigger: str = TRIGGER_MANUAL,
+                          full: bool = False, supersede: bool = False) -> ConnectionTable:
+        """Refresh and answer when it is done: the same job a queued refresh
+        is (kept alive, stoppable, one per table), awaited. A failure is
+        raised to the caller as the refresh raised it, and is not retried
+        behind their back.
+
+        When a run of the table is in flight already, that one is awaited;
+        after a definition change (`supersede`) so is the run that follows it.
+        """
+        from app.services import custom_table_jobs as jobs
+
+        row, queued, sup = None, None, supersede
+        for _ in range(3):
+            queued = await self.submit(db, connection, cq, current_user=current_user,
+                                       trigger=trigger, full=full, supersede=sup, retry=False)
+            row = await jobs.wait_ended(queued["id"])
+            if not (sup and queued.get("already_running")):
+                break
+            if queued.get("status") == STATUS_PENDING and (row is None or row.status != STATUS_CANCELLED):
+                # It was still queued when the edit landed, so it read the
+                # table as it is now.
+                break
+            # That run read the old definition and was stopped; wait for the
+            # one that follows it (or start it).
+            sup = False
+        raised = jobs.take_outcome(queued["id"])
+        await db.refresh(cq)
+        if raised is not None:
+            raise raised
+        if row is not None and row.status == STATUS_FAILED:
+            raise HTTPException(status_code=400, detail=row.error or "The refresh failed.")
+        if row is not None and row.status == STATUS_CANCELLED and cq.deleted_at is None:
+            raise HTTPException(status_code=409, detail=row.error or "The refresh was stopped.")
+        return cq
 
     async def stop(self, db: AsyncSession, cq: ConnectionTable, current_user: User = None) -> Optional[dict]:
         """Stop the table's refresh in flight (from any worker), or call off
@@ -1552,8 +1594,9 @@ class CustomQueryService:
         only what is new (it changes nothing for a table that is always full).
 
         This is the work itself and returns when it is done. Requests and the
-        scheduler do not call it: they queue a job (`submit`), which calls it
-        with `job` — the run row it already wrote.
+        scheduler do not call it: they queue a job (`submit`, or `refresh_now`
+        to wait for it), which calls it with `job` — the run row it already
+        wrote. Called without one it is not kept alive or stoppable.
         """
         from app.services import custom_table_jobs as jobs
 
@@ -1617,6 +1660,41 @@ class CustomQueryService:
             except asyncio.CancelledError:
                 continue
         task.result()
+
+    def _definition_moved(self, run: "_Run", cq: ConnectionTable) -> bool:
+        """Whether the table no longer is what this run read: its query, its
+        target, the settings that decide its rows, or its name."""
+        now = incremental.definition_hash(
+            cq.definition_sql or "", self.target_of(cq), incremental.RefreshConfig.from_row(cq))
+        return now != run.definition_hash or cq.name != run.name
+
+    async def _discard_superseded(self, run: "_Run", res) -> None:
+        """The table's definition changed while this run loaded the old one:
+        its result is not published, and a run of the new definition follows."""
+        from app.models.custom_table_run import CustomTableRun
+
+        db, cq = run.db, run.cq
+        message = ("The table's definition changed while this refresh ran, so its result was "
+                   "discarded. The previous data is still being served; a new refresh follows.")
+        with suppress(Exception):
+            artifacts.delete_artifact(res.artifact_path)
+        try:
+            await db.rollback()
+            row = await db.get(CustomTableRun, run.run_id)
+            if row is not None and not row.rerun_trigger:
+                row.rerun_trigger = TRIGGER_DEFINITION
+                row.rerun_by_user_id = run.user_id
+            await db.refresh(cq)
+            if cq.deleted_at is None and cq.last_refresh_status == "running":
+                cq.last_refresh_status = "pending"
+            await db.commit()
+        except Exception:
+            logger.exception("custom_query.superseded_status.failed")
+        logger.info("custom_query.refresh.superseded_by_edit", extra={"custom_query": run.name})
+        run.note(message, "warning")
+        await runs.finish(run.run_id, status=STATUS_CANCELLED, error=message,
+                          events=run.take_events(), chunks=run.chunk_log(),
+                          rows_read=run.rows_read or None)
 
     async def _record_cancel(self, run: "_Run") -> None:
         """The run was cancelled part-way. Why decides how it ends: a person's
@@ -2358,6 +2436,9 @@ class CustomQueryService:
         # Read the row again first so edits made while this ran are seen.
         with suppress(Exception):
             await db.refresh(cq)
+        if cq.deleted_at is None and self._definition_moved(run, cq):
+            await self._discard_superseded(run, res)
+            return
         enriched = await self.describe_columns(
             db, run.connection, definition=cq.definition_sql or "", target=self.target_of(cq),
             columns=res.columns, previous=cq.columns, overrides=self.overrides_of(cq),
@@ -2374,6 +2455,10 @@ class CustomQueryService:
                 .where(
                     ConnectionTable.id == cq.id,
                     ConnectionTable.deleted_at.is_(None),
+                    # Still the query and name this run read (an edit
+                    # committed since the check above loses the swap).
+                    ConnectionTable.definition_sql == run.sql,
+                    ConnectionTable.name == run.name,
                 )
                 .values(
                     artifact_path=res.artifact_path,
@@ -2393,8 +2478,11 @@ class CustomQueryService:
             )
             if swap.rowcount != 1:
                 await db.rollback()
-                artifacts.delete_artifact(res.artifact_path)
                 await db.refresh(cq)
+                if cq.deleted_at is None:
+                    await self._discard_superseded(run, res)
+                    return
+                artifacts.delete_artifact(res.artifact_path)
                 logger.info(
                     "custom_query.refresh.superseded_by_delete",
                     extra={"custom_query": cq.name},

@@ -10,6 +10,7 @@ from sqlalchemy import (
     PrimaryKeyConstraint,
     String,
     Text,
+    text,
 )
 
 from app.models.base import BaseSchema
@@ -38,6 +39,10 @@ STATUS_CANCELLED = "cancelled"
 ACTIVE_STATUSES = (STATUS_PENDING, STATUS_RUNNING)
 
 
+# The runs that count as "in flight" for the one-per-table index.
+ACTIVE_WHERE = "status IN ('pending', 'running')"
+
+
 class CustomTableRun(BaseSchema):
     """One refresh of a custom table (migration cqruns01).
 
@@ -55,6 +60,10 @@ class CustomTableRun(BaseSchema):
         PrimaryKeyConstraint("id", name="pk_custom_table_runs"),
         Index("ix_custom_table_runs_table_started", "connection_table_id", "started_at"),
         Index("ix_custom_table_runs_status", "status"),
+        # One run of a table queued or running at a time: two workers that
+        # both see none cannot both queue one.
+        Index("uq_custom_table_runs_active", "connection_table_id", unique=True,
+              sqlite_where=text(ACTIVE_WHERE), postgresql_where=text(ACTIVE_WHERE)),
     )
 
     connection_table_id = Column(String(36), nullable=False)
@@ -116,3 +125,7 @@ class CustomTableRun(BaseSchema):
     attempt = Column(Integer, nullable=False, default=1, server_default="1")
     retry_of_run_id = Column(String(36), nullable=True)
     next_retry_at = Column(DateTime, nullable=True)
+    # Set on a run whose table's definition changed while it ran: when it
+    # ends, a fresh run with this trigger follows it (and who asked).
+    rerun_trigger = Column(String(20), nullable=True)
+    rerun_by_user_id = Column(String(36), nullable=True)

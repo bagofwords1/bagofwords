@@ -2052,7 +2052,7 @@ async def refresh_custom_query(
     connection = await connection_service.get_connection(db, connection_id, organization)
     cq = await custom_query_service.get_custom_query(db, str(connection.id), cq_id)
     if wait:
-        cq = await custom_query_service.refresh(db, connection, cq, current_user=current_user, full=full)
+        cq = await custom_query_service.refresh_now(db, connection, cq, current_user=current_user, full=full)
     else:
         await custom_query_service.submit(db, connection, cq, current_user=current_user, full=full)
         await db.refresh(cq)
