@@ -73,10 +73,12 @@ class SearchToolsTool(Tool):
         data = SearchToolsInput(**tool_input)
         yield ToolStartEvent(type="tool.start", payload={"title": data.title or "Searching tools"})
 
-        # Built-ins first: a query that matches both (an exact built-in name)
-        # should not have its answer pushed past the limit by MCP tools.
-        deferred = list(runtime_ctx.get("deferred_builtin_tools") or []) + list(
-            runtime_ctx.get("deferred_mcp_tools") or []
+        # MCP / API tools first: the deferred built-ins are already named in
+        # the prompt's <more_tools>, so they are usually searched by exact name
+        # (which _exact_first puts on top); a broad query must not push the
+        # user's own tools past the limit with built-ins.
+        deferred = list(runtime_ctx.get("deferred_mcp_tools") or []) + list(
+            runtime_ctx.get("deferred_builtin_tools") or []
         )
         entries = [_Entry(d) for d in deferred]
         matched = _exact_first(filter_tools_by_query(entries, data.query), data.query)

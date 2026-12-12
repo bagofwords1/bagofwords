@@ -220,6 +220,19 @@ def test_built_ins_and_mcp_tools_are_searched_together():
     assert "mcp__jira__issue_create" in names and "run_eval" in names
 
 
+def test_a_broad_search_keeps_the_users_own_tools_within_the_limit():
+    """Built-ins are named in <more_tools> already; a broad search must not
+    push an MCP tool past the limit with them. An exact built-in name still
+    comes first."""
+    mcp = [{"name": "mcp__jira__issue_create", "tool_name": "issue_create",
+            "description": "Create a Jira issue", "connection_name": "Jira",
+            "input_schema": {"type": "object", "properties": {}}}]
+    broad = [t["name"] for t in _search(None, builtin=TRAINING_ENTRIES, mcp=mcp, limit=1)["tools"]]
+    assert broad == ["mcp__jira__issue_create"]
+    exact = [t["name"] for t in _search("run_eval", builtin=TRAINING_ENTRIES, mcp=mcp, limit=1)["tools"]]
+    assert exact == ["run_eval"]
+
+
 # ---- conditional tools ------------------------------------------------------
 
 def test_conditional_tools_are_registered_and_never_always_deferred():

@@ -1,9 +1,10 @@
 """MCP tools past ``tools_max``: what the model is offered, and how it reaches the rest.
 
 Contract:
-  * under the cap every MCP tool on the run's agents is a native tool, and
-    neither ``search_tools``, ``call_tool`` nor the ``execute_mcp`` gateway is
-    offered;
+  * under the cap every MCP tool on the run's agents is a native tool: none
+    is behind search, and the ``execute_mcp`` gateway is not offered
+    (``search_tools`` / ``call_tool`` may still be offered for rarely used
+    built-in tools, see ``app/ai/tools/deferred_tools.py``);
   * past the cap the most used tools (last 30 days) are native, the rest are
     found with ``search_tools`` (full schema) and run with ``call_tool``, which
     goes through the same execution path;
@@ -178,7 +179,8 @@ def test_under_the_cap_every_tool_is_native_and_no_search_is_offered(test_client
     _ask(test_client, org["admin"], org["org_id"], [shared["ds_id"]])
     offered = planner.requests[0]
     assert planner.mcp_tools() == [_name(shared["slug"], t) for t in ("echo", "failing_tool", "get_records", "search_docs")]
-    assert not {"search_tools", "call_tool", "execute_mcp", "search_mcps"} & set(offered), offered
+    assert not {"execute_mcp", "search_mcps"} & set(offered), offered
+    assert 'deferred="true"' not in planner.texts[0].replace('\\"', '"'), "no MCP tool is behind search"
 
 
 def test_past_the_cap_the_rest_is_found_and_called_and_usage_decides_what_is_native(
@@ -388,9 +390,14 @@ def test_no_mcp_tool_is_offered_when_the_org_switches_mcp_tools_off(
         test_client, org, planner, update_organization_settings):
     update_organization_settings(config={"enable_mcp_tools": {"value": False}},
                                  user_token=org["admin"]["token"], org_id=org["org_id"])
-    _ask(test_client, org["admin"], org["org_id"], [org["agents"]["shared"]["ds_id"]])
+    shared = org["agents"]["shared"]
+    # search_tools may be offered for rarely used built-ins; it must find no MCP tool.
+    planner.queue = [("search_tools", {})]
+    client = _ask(test_client, org["admin"], org["org_id"], [shared["ds_id"]])
     offered = planner.requests[0]
-    assert planner.mcp_tools() == [] and not {"search_tools", "call_tool", "execute_mcp"} & set(offered), offered
+    assert planner.mcp_tools() == [] and "execute_mcp" not in offered, offered
+    assert not any("mcp__" in r for r in planner.results), planner.results
+    assert client._call_log == []
 
 
 def test_a_shared_artifact_viewer_chat_gets_no_mcp_tool_under_any_name(test_client, org, planner):
