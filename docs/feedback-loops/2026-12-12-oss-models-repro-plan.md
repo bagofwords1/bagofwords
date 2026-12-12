@@ -19,7 +19,7 @@ we build.
 | Claude Haiku 4.5 | control (current default) | Anthropic provider | the bar the others are measured against |
 | gpt-oss-120b | open-weight | Baseten Model APIs (OpenAI-compatible, hosted) | returns reasoning in `reasoning_content` |
 | Gemma 4 31B-it | open-weight | Baseten dedicated deployment, vLLM, 2× H100, scale-to-zero | returns reasoning in `reasoning`; thinking off by default, on via `chat_template_kwargs.enable_thinking` |
-| Qwen (variant TBD) | open-weight | Baseten dedicated deployment (vLLM), or another provider's hosted API | not on Baseten's Model APIs list as of 2026-12-12 (24 models, none Qwen) |
+| Nemotron 3.5 Super VL 120B-A12B | open-weight | Baseten Model APIs (OpenAI-compatible, hosted) | similar scale to gpt-oss-120b (mixture of experts, ~12B active); also takes images. Chosen instead of Qwen, which is not on Baseten's Model APIs |
 
 All open-weight models go through the existing OpenAI-compatible provider, **unchanged**: the
 point is to see how today's harness behaves. Deployment URLs and keys stay out of the repo.
@@ -144,7 +144,7 @@ compared side by side across models and languages.
 - **Where**: not committed. Screenshots stay in the session's working storage and are shared
   for review directly in the session; only the conclusions go into the results report.
 - **Review page**: a side-by-side gallery (rows = task and language, columns = Haiku, gpt-oss,
-  Qwen, Gemma 4) with each tile linked to its run, for the style review.
+  Nemotron, Gemma 4) with each tile linked to its run, for the style review.
 - **Style rubric** (scored per screenshot, 1–3 each): visual hierarchy; layout and alignment;
   chart choice fits the data; readability and density; consistency (one palette, units,
   number formats); RTL correctness for Hebrew.
@@ -175,12 +175,10 @@ compared side by side across models and languages.
 
 ## Open decisions
 
-- **Qwen variant**: which model and size (closest to Gemma 4 31B for a fair comparison), and the
-  matching vLLM tool-call parser. Needs a dedicated Baseten deployment.
 - **gpt-oss-20b**: include or not (not on Baseten's hosted list).
 - **Ollama**: in scope? Decides whether #7 and the local half of #8 are tested.
 - **Hebrew prompts**: native-speaker sign-off before the runs.
-- **Budget**: GPU-hours for the Gemma and Qwen deployments across both passes.
+- **Budget**: GPU-hours for the Gemma deployment, plus per-token cost for gpt-oss and Nemotron.
 
 ## Out of scope until results are in
 
