@@ -114,6 +114,42 @@ def test_an_agent_of_another_connection_is_not_given_the_table(test_client, shop
     assert name not in {t.get("name") for t in tables}
 
 
+@pytest.fixture
+def connection_manager(shop, invite_user_to_org, create_role, assign_role):
+    """Someone who manages connections but is not a member of any agent."""
+    member = invite_user_to_org(org_id=shop["org_id"], admin_token=shop["token"])
+    role = create_role(name=f"conn-{uuid.uuid4().hex[:6]}", permissions=["manage_connections"],
+                       user_token=shop["token"], org_id=shop["org_id"])
+    assert role.status_code == 200, role.json()
+    assigned = assign_role(role_id=role.json()["id"], principal_type="user", principal_id=member["user_id"],
+                           user_token=shop["token"], org_id=shop["org_id"])
+    assert assigned.status_code in (200, 201), assigned.json()
+    return _headers(member["token"], shop["org_id"])
+
+
+@pytest.mark.e2e
+def test_managing_the_connection_does_not_list_agents_one_does_not_manage(test_client, shop, connection_manager):
+    listed = test_client.get(f"{shop['base']}/agents", headers=connection_manager)
+    assert listed.status_code == 200, listed.text
+    assert listed.json() == [], "the agents here are private to their owner"
+
+
+@pytest.mark.e2e
+def test_a_table_cannot_be_switched_on_for_an_agent_one_does_not_manage(test_client, shop, connection_manager):
+    name = f"orders_copy_{uuid.uuid4().hex[:6]}"
+    refused = test_client.post(shop["base"], headers=connection_manager, params=WAIT, json={
+        "name": name, "definition_sql": "SELECT * FROM orders",
+        "activate_for_datasource_ids": [shop["agents"]["Finance"]["id"]]})
+    assert refused.status_code == 403, refused.text
+    assert name not in {t["name"] for t in test_client.get(shop["base"], headers=shop["h"]).json()}, \
+        "a refused request creates nothing"
+
+    created = test_client.post(shop["base"], headers=connection_manager, params=WAIT, json={
+        "name": name, "definition_sql": "SELECT * FROM orders", "activate_for_datasource_ids": []})
+    assert created.status_code == 200, created.text
+    assert _switched_on_for(test_client, shop, name) == set()
+
+
 @pytest.mark.e2e
 def test_someone_who_cannot_manage_the_connection_cannot_read_its_agents(test_client, shop, invite_user_to_org):
     member = invite_user_to_org(org_id=shop["org_id"], admin_token=shop["token"])

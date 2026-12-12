@@ -104,6 +104,7 @@ _gates: dict[int, tuple] = {}
 # it, and the service instance a job was submitted through (this process only).
 # Each job's turn (its slot in the gate) and the event its waiters wait on.
 _slots: dict[str, "_Slot"] = {}
+_tables: dict[str, str] = {}             # run id -> its table, for jobs of this process
 _ended: dict[str, asyncio.Event] = {}
 _outcomes: dict[str, BaseException] = {}
 _services: dict[str, object] = {}
@@ -368,6 +369,7 @@ def _spawn(run_id: str, *, retry: bool = True) -> asyncio.Task:
             if _ended.get(run_id) is ended:
                 _ended.pop(run_id, None)
             _stops.pop(run_id, None)
+            _tables.pop(run_id, None)
             _live.pop(run_id, None)
             _services.pop(run_id, None)
         if not t.cancelled() and t.exception() is not None:
@@ -426,6 +428,35 @@ def take_outcome(run_id: str) -> Optional[BaseException]:
         return _outcomes.pop(str(run_id), None)
 
 
+async def _after_earlier_job(run_id: str) -> None:
+    """Wait, without a turn, until no earlier job of the same table is left
+    in this process.
+
+    A run closed over a silent source (`let_go`) gave its turn back, but its
+    thread still holds the table's file until the source answers or the
+    connection dies. Its retry would take a turn and then wait for that file,
+    for hours, and with a turn per stuck table nothing else in this process
+    would refresh. So the retry waits here, where it costs no turn; it keeps
+    its heartbeat and can still be stopped."""
+    from app.dependencies import async_session_maker
+
+    async with async_session_maker() as db:
+        run = await db.get(CustomTableRun, run_id)
+        table_id = str(run.connection_table_id) if run is not None else None
+    if table_id is None:
+        return
+    with _lock:
+        _tables[run_id] = table_id
+        earlier = [task for other, task in _tasks.items()
+                   if other != run_id and _tables.get(other) == table_id and not task.done()]
+    if not earlier:
+        return
+    await runs.progress(run_id, phase="waiting", events=[runs.event(
+        "The previous refresh of this table is still held by its source; "
+        "waiting for it to let go before starting.", "warning")])
+    await asyncio.wait(earlier)
+
+
 async def _execute(run_id: str, *, retry: bool) -> None:
     """One job: wait for a turn, run the refresh, keep the row alive."""
     from app.dependencies import async_session_maker
@@ -435,6 +466,7 @@ async def _execute(run_id: str, *, retry: bool) -> None:
     watcher = asyncio.create_task(_watch(run_id))
     slot = None
     try:
+        await _after_earlier_job(run_id)
         gate = _gate()
         await gate.acquire()
         slot = _Slot(gate)
@@ -552,7 +584,7 @@ async def _finish_stopped(run_id: str) -> None:
         return          # ended meanwhile by whoever ran it: that ending stands
     async with async_session_maker() as db:
         table = await db.get(ConnectionTable, table_id)
-        if table is not None and table.deleted_at is None and table.last_refresh_status == "running":
+        if table is not None and table.deleted_at is None and table.last_refresh_status in ("running", "pending"):
             table.last_refresh_status = "cancelled"
             table.last_refresh_error = message
             await db.commit()

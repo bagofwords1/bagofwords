@@ -100,9 +100,11 @@ class DescribeEntityTool(Tool):
         """
         from sqlalchemy.orm import selectinload
 
+        from app.models.data_source import DataSource
+
         attached = {str(i) for i in (attached_ids or ())}
 
-        async def matching(*conditions) -> List[Entity]:
+        async def rows_for(conditions, limit: int) -> List[Entity]:
             result = await db.execute(
                 select(Entity)
                 .options(selectinload(Entity.data_sources))
@@ -112,25 +114,39 @@ class DescribeEntityTool(Tool):
                     offered_clause(Entity, viewer_id),
                     Entity.deleted_at == None,
                 )
-                .order_by(Entity.updated_at.desc())
-                .limit(MAX_AMBIGUOUS + 1)
+                .order_by(Entity.updated_at.desc(), Entity.id)
+                .limit(limit)
             )
-            rows = list(result.scalars().all())
-            if attached and len(rows) > 1:
-                here = [e for e in rows if any(str(ds.id) in attached for ds in e.data_sources or [])]
-                rows = here or rows
-            return rows
+            return list(result.scalars().all())
 
-        like_pattern = f"%{name_or_id}%"
-        tiers = (
-            (Entity.id == name_or_id,),                     # exact id
-            (Entity.slug.ilike(name_or_id),),               # slug, case-insensitive
-            (Entity.title.ilike(name_or_id),),              # title, case-insensitive
-            (or_(Entity.title.ilike(like_pattern), Entity.slug.ilike(like_pattern),
-                 Entity.description.ilike(like_pattern)),),  # fuzzy
-        )
-        for conditions in tiers:
+        async def matching(*conditions, limit: int = MAX_AMBIGUOUS + 1) -> List[Entity]:
+            # The conversation's own agents are asked first, in the query: a
+            # preference applied to the newest few rows would miss an entity
+            # of this conversation that is older than its namesakes.
+            if attached:
+                here = await rows_for(
+                    (*conditions, Entity.data_sources.any(DataSource.id.in_(attached))), limit)
+                if here:
+                    return here
+            return await rows_for(conditions, limit)
+
+        # A name given exactly (id, slug, title) that fits several entities is
+        # reported as ambiguous: any of them could be the one meant.
+        for conditions in (
+            (Entity.id == name_or_id,),
+            (Entity.slug.ilike(name_or_id),),
+            (Entity.title.ilike(name_or_id),),
+        ):
             rows = await matching(*conditions)
+            if rows:
+                return rows
+
+        # A loose name is a search, not a reference: the best match is
+        # returned (title before slug before description), as before, rather
+        # than a failure for every word that several descriptions mention.
+        like_pattern = f"%{name_or_id}%"
+        for column in (Entity.title, Entity.slug, Entity.description):
+            rows = await matching(column.ilike(like_pattern), limit=1)
             if rows:
                 return rows
         return []

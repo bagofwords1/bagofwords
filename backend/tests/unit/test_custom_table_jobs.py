@@ -214,6 +214,49 @@ async def test_a_stop_reaches_a_run_that_is_still_queued(world):
 
 @pytest.mark.db
 @pytest.mark.asyncio
+async def test_a_new_table_stopped_before_its_first_load_does_not_stay_pending(world):
+    """A table is created as "pending". Stopped while its first load is still
+    queued, it must say so, not look as if a load were on its way forever."""
+    async with async_session_maker() as db:
+        table = await db.get(ConnectionTable, world.ids.table)
+        table.last_refresh_status = "pending"
+        await db.commit()
+    with patch.object(jobs, "CONCURRENCY", 1), patch.dict(jobs._gates, clear=True):
+        gate = jobs._gate()
+        await gate.acquire()
+        try:
+            await world.submit()
+            stopped = await world.stop()
+        finally:
+            gate.release()
+    assert stopped["status"] == "cancelled"
+    table = await world.table()
+    assert table.last_refresh_status == "cancelled" and "Stopped" in table.last_refresh_error
+
+
+@pytest.mark.db
+@pytest.mark.asyncio
+async def test_a_run_that_has_ended_is_not_started_again(world):
+    """A queued job can be stopped, or failed by the sweep, while it waits
+    for the table's file. Reaching its start afterwards must not turn the
+    closed run back into a running one."""
+    await world.submit()
+    (done,) = await world.settled(1)
+    async with async_session_maker() as db:
+        row = await db.get(CustomTableRun, str(done.id))
+        row.status, row.error = "cancelled", "Stopped."
+        await db.commit()
+
+    began = await runs.start(connection_table_id=world.ids.table, organization_id=str(done.organization_id),
+                             trigger="manual", run_id=str(done.id))
+
+    assert began == runs.CLOSED
+    (after,) = await world.runs()
+    assert after.status == "cancelled" and after.error == "Stopped."
+
+
+@pytest.mark.db
+@pytest.mark.asyncio
 async def test_a_stop_with_nothing_in_flight_stops_nothing(world):
     assert await world.stop() is None
 
@@ -662,13 +705,96 @@ async def test_a_run_closed_over_a_silent_source_gives_its_turn_to_the_next_tabl
         await jobs.wait_gone(queued["id"])
 
 
+@pytest.mark.db
+@pytest.mark.asyncio
+async def test_a_retry_of_a_table_whose_source_went_silent_waits_without_taking_a_turn(world, tmp_path):
+    """The closed run's thread still holds the table's file. Its retry would
+    take a turn and wait for that file for as long as the dead connection
+    lasts; with one such table per turn, nothing else in the process would
+    refresh. The retry waits outside the turns instead."""
+    other = await _other_table(world, tmp_path)
+    world.source.hold(deaf=True)
+    with patch.object(jobs, "CONCURRENCY", 1):
+        with patch.object(service_module.extractor, "DEFAULT_MAX_SECONDS", 0.2), \
+                patch.object(service_module, "LIMIT_GRACE_SECONDS", 0.0), \
+                patch.object(service_module, "SOURCE_LET_GO_SECONDS", 0.2), \
+                patch.object(jobs, "_cancel_at_source", lambda live: None):
+            silent = await world.submit()
+            deadline = asyncio.get_running_loop().time() + 20
+            while True:                     # closed, and its retry queued
+                rows = await world.runs()
+                if len(rows) == 2 and rows[0].status == "failed":
+                    break
+                assert asyncio.get_running_loop().time() < deadline, [(r.status, r.phase) for r in rows]
+                await asyncio.sleep(0.02)
+        retry = rows[1]
+        assert jobs.is_local(silent["id"]), "the first run's thread is still held by the source"
+
+        world.source.open = True            # the other connection's source answers
+        async with async_session_maker() as db:
+            queued = await world.service.submit(db, await db.get(Connection, other.connection),
+                                                await db.get(ConnectionTable, other.table))
+        deadline = asyncio.get_running_loop().time() + 20
+        while True:
+            async with async_session_maker() as db:
+                run = await db.get(CustomTableRun, queued["id"])
+            if run.status not in ("pending", "running"):
+                break
+            assert asyncio.get_running_loop().time() < deadline, (run.status, run.phase)
+            await asyncio.sleep(0.02)
+        assert run.status == "success", "the only turn was not held by the waiting retry"
+        async with async_session_maker() as db:
+            waiting = await db.get(CustomTableRun, str(retry.id))
+        assert waiting.status == "pending" and "still held by its source" in _messages(waiting)
+
+        world.source.release.set()          # the dead connection finally times out
+        rows = await world.settled(2)
+        assert rows[1].status == "success", "the retry ran once the file was let go"
+        await jobs.wait_gone(silent["id"])
+        await jobs.wait_gone(str(retry.id))
+        await jobs.wait_gone(queued["id"])
+
+
 # ── the time limit ───────────────────────────────────────────────────────
+
+@pytest.mark.db
+@pytest.mark.asyncio
+async def test_time_spent_estimating_does_not_count_against_a_load_that_is_progressing(world):
+    """The loader's limit starts when the query is sent. The outer limit used
+    to start earlier, with the estimate, so a slow estimate followed by a load
+    inside its own limit was cancelled while its rows were arriving."""
+    import time as time_
+
+    real_estimate = service_module.extractor.estimate
+
+    def slow_estimate(*args, **kwargs):
+        time_.sleep(0.9)
+        return real_estimate(*args, **kwargs)
+
+    async def release_after(seconds: float):
+        await asyncio.to_thread(world.source.entered.wait, 10)
+        await asyncio.sleep(seconds)
+        world.source.release.set()
+
+    world.source.hold()
+    with patch.object(service_module.extractor, "DEFAULT_MAX_SECONDS", 1.2), \
+            patch.object(service_module, "LIMIT_GRACE_SECONDS", 0.0), \
+            patch.object(service_module.extractor, "estimate", slow_estimate), \
+            patch.object(jobs, "MAX_ATTEMPTS", 1):
+        await world.submit()
+        releasing = asyncio.create_task(release_after(0.6))     # 1.5 s after the start, 0.6 s after the send
+        (run,) = await world.settled(1)
+        await releasing
+    assert run.status == "success", run.error
+    assert (await world.table()).no_rows == ROWS
+
 
 def _limit_error(*, quiet_for: float, limit: int = 1800):
     import time as time_
 
     now = time_.monotonic()
-    run = SimpleNamespace(phase="loading", started=now - limit, last_rows_at=now - quiet_for)
+    run = SimpleNamespace(phase="loading", started=now - limit, last_rows_at=now - quiet_for,
+                          query_sent_at=None)
     with patch.object(service_module.extractor, "DEFAULT_MAX_SECONDS", limit):
         return CustomQueryService._over_limit(run)
 

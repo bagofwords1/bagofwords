@@ -383,6 +383,9 @@ class _Run:
         self.timed_out = False
         self.first_rows_noted = False
         self.last_rows_at = None            # time.monotonic() of the last batch
+        # When the current unit of work sent its query: the time limit runs
+        # from there, as the loader's own does, not from the estimate before.
+        self.query_sent_at: Optional[float] = None
         self.rows_noted = 0
         self.secrets: list = []
         self.started = time.monotonic()
@@ -448,6 +451,8 @@ class _Run:
         """Move to `phase`, with a line in the log when it is worth one."""
         self.phase = phase
         self.activity += 1
+        if phase == "querying" and self.query_sent_at is None:
+            self.query_sent_at = time.monotonic()
         if message:
             self.note(message)
 
@@ -1835,7 +1840,7 @@ class CustomQueryService:
         # silent (no row for SOURCE_STALLED_SECONDS, or half the limit): a
         # stalled connection may answer on another one. Once: a query that
         # is simply too slow to return its first row looks the same.
-        quiet = time.monotonic() - (run.last_rows_at or run.started)
+        quiet = time.monotonic() - (run.last_rows_at or run.query_sent_at or run.started)
         if quiet >= min(SOURCE_STALLED_SECONDS, extractor.DEFAULT_MAX_SECONDS / 2):
             error.retryable = True
             error.max_attempts = 2
@@ -1890,10 +1895,19 @@ class CustomQueryService:
         raises is reported as the limit, not as the cancellation.
         """
         limit = extractor.DEFAULT_MAX_SECONDS + LIMIT_GRACE_SECONDS
-        try:
-            return await asyncio.wait_for(asyncio.shield(task), timeout=limit)
-        except asyncio.TimeoutError:
-            pass
+        # The loader's limit starts when it sends the query, after it has
+        # estimated the result. This one must not end before that one: a load
+        # still inside the loader's limit would be cancelled while its rows
+        # were arriving. So it runs from the unit's start until the query is
+        # sent, and from that moment once it is.
+        began, run.query_sent_at = time.monotonic(), None
+        while True:
+            remaining = (run.query_sent_at or began) + limit - time.monotonic()
+            if remaining <= 0:
+                break
+            done, _ = await asyncio.wait({task}, timeout=remaining)
+            if done:
+                return task.result()
         from app.services import custom_table_jobs as jobs
 
         run.timed_out = True
@@ -2113,7 +2127,7 @@ class CustomQueryService:
             run.started_work = True
             # The run keeps its own id even if the history row cannot be
             # written: rows are stamped with it either way.
-            await runs.start(
+            began = await runs.start(
                 connection_table_id=str(cq.id), organization_id=str(connection.organization_id),
                 trigger=run.trigger,
                 mode=RUN_MODE_INCREMENTAL if decision == "increment" else RUN_MODE_FULL,
@@ -2121,6 +2135,19 @@ class CustomQueryService:
                 inputs={"connection_id": str(connection.id)},
                 run_id=run.run_id,
             )
+            if began == runs.CLOSED:
+                # Stopped, or failed by the sweep, while this job waited for
+                # the table's file: that ending stands and no work is done.
+                # The table goes back to what that ending left it as.
+                logger.info("custom_query.refresh.closed_before_start", extra={"custom_query": run.name})
+                from app.models.custom_table_run import CustomTableRun
+                closed = await db.get(CustomTableRun, run.run_id)
+                await db.refresh(cq)
+                if cq.last_refresh_status == "running":
+                    cq.last_refresh_status = "cancelled" if (closed and closed.status == "cancelled") else "error"
+                    cq.last_refresh_error = (closed.error if closed else None) or cq.last_refresh_error
+                    await db.commit()
+                return
             run.row_ready = True
 
             if decision == "single":

@@ -1946,6 +1946,20 @@ def _column_edits(payload):
     return [c.model_dump(exclude_unset=True) for c in payload.columns]
 
 
+async def _manageable_agent_ids(db, organization, user, connection) -> set:
+    """The agents on `connection` that `user` may manage.
+
+    Managing a connection does not make someone a manager of every agent
+    built on it: a private agent's tables are its owner's choice. Only these
+    agents are listed for, and can be given, a new custom table."""
+    from app.core.permission_resolver import get_ds_ids_with_permission
+
+    on_connection = {str(ds.id) for ds in (connection.data_sources or [])
+                     if getattr(ds, "deleted_at", None) is None}
+    everything, ids = await get_ds_ids_with_permission(db, str(user.id), str(organization.id), "manage")
+    return on_connection if everything else on_connection & {str(i) for i in ids}
+
+
 @router.get("/{connection_id}/custom-queries/agents", response_model=List[CustomQueryAgent])
 @requires_resource_permission('connection', 'manage_connection')
 async def list_custom_query_agents(
@@ -1958,8 +1972,9 @@ async def list_custom_query_agents(
     custom table save dialog."""
     await custom_query_service.ensure_enabled(db, organization)
     connection = await connection_service.get_connection(db, connection_id, organization)
+    manageable = await _manageable_agent_ids(db, organization, current_user, connection)
     agents = [CustomQueryAgent(id=str(ds.id), name=ds.name or "")
-              for ds in (connection.data_sources or []) if getattr(ds, "deleted_at", None) is None]
+              for ds in (connection.data_sources or []) if str(ds.id) in manageable]
     return sorted(agents, key=lambda a: a.name.lower())
 
 
@@ -1975,6 +1990,15 @@ async def create_custom_query(
 ):
     await custom_query_service.ensure_enabled(db, organization)
     connection = await connection_service.get_connection(db, connection_id, organization)
+    if payload.activate_for_datasource_ids:
+        # Agents of other connections are ignored (they never get the table);
+        # an agent on this one that the person does not manage is refused.
+        on_connection = {str(ds.id) for ds in (connection.data_sources or [])}
+        manageable = await _manageable_agent_ids(db, organization, current_user, connection)
+        if any(str(i) in on_connection and str(i) not in manageable
+               for i in payload.activate_for_datasource_ids):
+            raise HTTPException(status_code=403,
+                                detail="You can add the table only to agents you manage.")
     cq = await custom_query_service.create(
         db, connection,
         name=payload.name,
