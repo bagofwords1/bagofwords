@@ -1,7 +1,7 @@
 """query_runs: editor and preview runs a user can stop
 
 Revision ID: queryrun01
-Revises: refretry01
+Revises: cqjobs01
 Create Date: 2026-12-11
 
 One row per live run started from the query editor, a widget re-run, a table
@@ -19,7 +19,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "queryrun01"
-down_revision: str | None = "refretry01"
+down_revision: str | None = "cqjobs01"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
