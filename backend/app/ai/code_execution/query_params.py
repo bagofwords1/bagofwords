@@ -30,6 +30,7 @@ from urllib.parse import quote as url_quote, unquote as url_unquote
 from app.schemas.param_schema import (
     IDENTITY_ATTR_PREFIX,
     ParamSpec,
+    is_null_token,
 )
 
 
@@ -166,6 +167,8 @@ def _coerce_scalar(spec: ParamSpec, value: Any) -> Any:
 
 def coerce_param_value(spec: ParamSpec, value: Any) -> Any:
     """Validate + normalize one submitted value against its declaration."""
+    if is_null_token(value):
+        value = None
     if value is None:
         if spec.required and spec.default is None:
             raise ParamError(f"param '{spec.name}' is required")
