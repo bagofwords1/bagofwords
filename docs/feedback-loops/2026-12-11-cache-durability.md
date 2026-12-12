@@ -164,7 +164,9 @@ now 52 tests, `test_query_cancellation.py` 28).
 
 Re-run after these changes: affected backend suites 1340 passed, 1 skipped; live on
 PostgreSQL with two workers, the silent-source case (T1, 60 s limit) passed: the run
-closed after 87 s, was retried as "attempt 2 of 2" and the retry succeeded. Cancel checked against real PostgreSQL:
+closed after 87 s, was retried as "attempt 2 of 2" and the retry succeeded. The main
+loop (groups A–E and R, 10M rows, two workers) then passed 23 of 23; it ran on the
+first five fixes, before the load-budget one, which only its unit tests cover. Cancel checked against real PostgreSQL:
 direct and through a proxy the query ended in about 1 s; through a stalled proxy the
 cancel was reported unanswered after 5 s and the longest freeze of the process was
 0.05 s.
