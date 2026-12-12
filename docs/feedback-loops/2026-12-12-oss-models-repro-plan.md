@@ -54,49 +54,31 @@ static checks.
 
 ## Task suite
 
-Each task runs **3×** per model, so a single fluke is not a finding.
+10 tasks. Each runs **3×** per model, so a single fluke is not a finding.
 
-**Tier A — core analysis**
+| ID | Task | Main things it exercises |
+|---|---|---|
+| T1 | One-query question asked in Hebrew ("how many users signed up last week") | basic tool call, reply language |
+| T2 | Multi-step analysis that starts by inspecting three tables at once, then a join, a breakdown and a comparison | parallel calls, reasoning across steps (#1) |
+| T3 | Root-cause "why did revenue drop in March" (sub-agents off) | long tool loop, early stops (#4), reasoning across steps (#1) |
+| T4 | Ambiguous ask that should trigger `clarify` | calling the right tool instead of answering in text |
+| T5 | Error recovery: the first query fails on a wrong column | reading tool errors, not repeating the failing call |
+| T6 | Complex parameterized dashboard: several queries sharing server-side filters (date range + a dimension), filter options from a query (`options_source`), KPIs and charts | large code arguments, parameters, schemas (#5) |
+| T7 | Data app: interactive controls and drill-down through the `bow.*` SDK, checked in the real viewer | large code arguments, SDK use |
+| T8 | Edit an existing dashboard with `edit_artifact` find/replace ops | exact-match editing |
+| T9 | Reuse a saved parameterized query with new values (`run_query`), not rebuild it | following reuse hints in the context |
+| T10 | 4-turn follow-up conversation building on earlier results, ending with "add a region filter to the dashboard" (`add_parameter`) | conversation history, transcript growth, context window (#8) |
 
-| ID | Task |
-|---|---|
-| A1 | One-query question ("signups last week") |
-| A2 | Multi-step analysis: join, breakdown, comparison |
-| A3 | Root-cause "why did revenue drop in March", without sub-agents |
-| A4 | Same root-cause ask with sub-agents on (delegation and fan-in) |
-| A5 | Ambiguous ask that should trigger `clarify` |
-| A6 | A1/A2 asked in Hebrew (reply language, RTL) |
-| A7 | Error recovery: first query fails on a wrong column |
-| A8 | Parallel calls: inspect three tables in one step |
-
-**Tier B — builders** (hardest: the model writes all artifact code itself)
-
-| ID | Task |
-|---|---|
-| B1 | Complex parameterized dashboard: several queries sharing server-side filters (date range + a dimension), filter options from a query (`options_source`), KPIs and charts |
-| B2 | Data app: interactive controls and drill-down through the `bow.*` SDK, checked in the real viewer |
-| B3 | Add a filter to an existing dashboard (`add_parameter`, then wire the control) |
-| B4 | Edit an existing dashboard with `edit_artifact` find/replace ops |
-| B5 | Written report with `create_doc`: citations and embedded charts |
-| B6 | Reuse a saved parameterized query with new values (`run_query`), not rebuild it |
-
-**Tier C — breadth**
-
-| ID | Task |
-|---|---|
-| C1 | Questions over an uploaded CSV and a PDF |
-| C2 | An MCP tool call (if a connector is available in the dev org) |
-| C3 | Long multi-turn conversation that reaches transcript trimming |
-| C4 | Chat-channel formatting (Slack or WhatsApp) |
-| C5 | Training mode: propose a definition with `create_instruction` |
-| C6 | Web fetch / web search (if enabled) |
+Left out to keep the suite small; add back only if the results point at them: sub-agent
+delegation, written reports (`create_doc`), uploaded files, MCP tools, chat-channel formatting,
+training mode, web fetch/search.
 
 ## Scoring
 
 Per run:
 
 - **Outcome**: judge score, plus pass/fail against a written expected result per task.
-- **Builder pass** (Tier B) requires all of: render validation passed; filters/parameters change
+- **Builder pass** (T6–T8, T10) requires all of: render validation passed; filters/parameters change
   what the queries return; no failed SDK calls in the viewer evidence. The judge alone is not enough.
 - **Harness signals**: valid tool-call rate, leaked-markup count, early stops, wrong/missing
   arguments per tool, retries and circuit-breaker trips, steps to finish.
@@ -105,13 +87,11 @@ Per run:
 
 ## Run order and budget
 
-The full matrix is 20 tasks × 3 runs × 4 models ≈ 240 runs, and builder runs are long. So:
-
-1. **Pass 1**: Tier A + B1, B2, B4 on all four models (~130 runs), plus the #1 A/B on A2 and A3
-   for the three open-weight models with thinking on.
-2. **Pass 2**: the rest of Tier B and Tier C, only for models and areas where pass 1 shows trouble.
-3. Dedicated deployments are scale-to-zero; batch runs per model so each deployment wakes once
-   per session, and deactivate them between passes.
+- Main runs: 10 tasks × 3 runs × 4 models = **120 runs**.
+- Reasoning A/B (#1): T2 and T3 with thinking on, reasoning replayed by hand, × 3 runs × the
+  3 open-weight models = **18 runs**.
+- Dedicated deployments are scale-to-zero: batch runs per model so each deployment wakes once
+  per session, and deactivate them when the runs are done.
 
 ## Output and decision gate
 
