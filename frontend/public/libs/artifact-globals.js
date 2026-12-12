@@ -2205,7 +2205,10 @@ function _dtDetectDir(cols, rows) {
     var label = props.label || '';
     var rawOpts = props.options || [];
     var opts = rawOpts.map(function(o) { return typeof o === 'object' && o !== null ? { val: String(o.value), lbl: o.label || String(o.value) } : { val: String(o), lbl: String(o) }; });
-    var selected = (props.selected || []).map(String);
+    // Older saved code may pass one value directly or wrap an unset value in [null].
+    var rawSelected = props.selected;
+    var selected = (Array.isArray(rawSelected) ? rawSelected : [rawSelected])
+      .filter(function(v) { return v != null; }).map(String);
     var onChange = props.onChange || function() {};
     var single = props.single === true || props.multiple === false;
     var theme = props.className || FILTER_THEME;

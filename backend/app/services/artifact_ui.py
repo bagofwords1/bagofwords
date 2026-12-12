@@ -39,7 +39,7 @@ def prepare_browser_page(schema, request, response) -> None:
         response.headers.add_vary_header("Sec-Fetch-Dest")
         response.headers.add_vary_header("X-Artifact-UI")
         if request.headers.get("sec-fetch-dest") == "empty" and request.headers.get("x-artifact-ui") != "1":
-            prefix = '<script src="/libs/artifact-ui-v1.js?revision=ui-2"></script>\n'
+            prefix = '<script src="/libs/artifact-ui-v1.js?revision=ui-3"></script>\n'
             schema.content = {**content, "code": prefix + content["code"]}
             return
     attach_compiled(schema)

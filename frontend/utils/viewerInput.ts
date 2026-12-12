@@ -15,6 +15,12 @@ export function isOwnSuccess(viewerResult?: { status?: unknown, needs_input?: un
   return viewerResult?.status === 'success' && !awaitsViewerInput(viewerResult)
 }
 
+/** An older link or saved result may predate a move to multiple selection.
+ * Match the query runner's scalar-to-list rule. Null still means no filter. */
+export function restoreParamValue(spec: { type?: string }, value: unknown) {
+  return spec.type === 'list' && value != null && !Array.isArray(value) ? [value] : value
+}
+
 /** The values a filter run starts from, before the viewer changes any: for
  * each declared input, the first stored value a query declaring it was served
  * with (the step's applied_params, queries in order), else the first declared
@@ -32,13 +38,13 @@ export function seedParamValues(
     for (const spec of specs || []) {
       if (!seedable(spec) || has(spec.name)) continue
       const stored = appliedByQuery?.[qid]?.[spec.name]
-      if (stored !== null && stored !== undefined) seeded[spec.name] = stored
+      if (stored !== null && stored !== undefined) seeded[spec.name] = restoreParamValue(spec, stored)
     }
   }
   for (const specs of Object.values(specsByQuery || {})) {
     for (const spec of specs || []) {
       if (!seedable(spec) || has(spec.name)) continue
-      if (spec.default !== null && spec.default !== undefined) seeded[spec.name] = spec.default
+      if (spec.default !== null && spec.default !== undefined) seeded[spec.name] = restoreParamValue(spec, spec.default)
     }
   }
   return seeded

@@ -7,6 +7,8 @@ from app.services.artifact_ui import new_pages_use_ui
 UI_REFERENCE = """
 For new pages prefer UI v1. Preserve design, code and version on edits.
 Never use UI.* on an unversioned page unless explicitly upgrading on rebuild.
+FilterSelect takes selected as an array. Use single for scalar queries and submit the first value or null.
+For list queries submit every selected value, or null when cleared. Test edits with a saved selection.
 Keep JSX concise. Use direct literal UUIDs in vizById. Every chart needs viz. One setTheme(name, overrides?) before App.
 <script type="text/babel">
 setTheme("<chosen theme>")
