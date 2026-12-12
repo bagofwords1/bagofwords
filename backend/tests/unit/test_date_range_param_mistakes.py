@@ -123,3 +123,29 @@ def generate_df(ds_clients, excel_files, params, calendar_date_bounds):
 """
     df = run_job(SandboxJob(mode="data", code=code, params={"date_range": _PICKED})).df
     assert (df.loc[0, "start"], df.loc[0, "stop"]) == ("2024-06-01", "2024-07-01")
+
+
+# ---------------------------------------------------------------------------
+# The coder's instruction names the real param, not a placeholder
+# ---------------------------------------------------------------------------
+
+from app.ai.code_execution.query_params import calendar_bounds_call  # noqa: E402
+
+
+def test_instruction_names_the_declared_date_range_param():
+    specs = [ParamSpec(name="country"), ParamSpec(name="date_range", type="date_range")]
+    assert calendar_bounds_call(specs) == "calendar_date_bounds(params['date_range'])"
+
+
+def test_instruction_names_every_declared_date_range_param():
+    specs = [ParamSpec(name="ordered", type="date_range"), ParamSpec(name="shipped", type="date_range")]
+    call = calendar_bounds_call(specs)
+    assert "calendar_date_bounds(params['ordered'])" in call
+    assert "calendar_date_bounds(params['shipped'])" in call
+
+
+@pytest.mark.parametrize("specs", [[], None, [ParamSpec(name="country")]])
+def test_instruction_without_a_date_range_param_has_no_copyable_name(specs):
+    call = calendar_bounds_call(specs)
+    assert call.startswith("calendar_date_bounds(params[<")
+    assert "'" not in call

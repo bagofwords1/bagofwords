@@ -2173,7 +2173,10 @@ Do not use generic placeholders like "value" unless that is the actual column na
         resolved_default_params: dict = {}
         params_directive = ""
         if declared_param_specs:
-            from app.ai.code_execution.query_params import resolve_param_values as _resolve_pv
+            from app.ai.code_execution.query_params import (
+                calendar_bounds_call as _bounds_call,
+                resolve_param_values as _resolve_pv,
+            )
             _identity = None
             try:
                 _org = runtime_ctx.get("organization")
@@ -2221,7 +2224,7 @@ Do not use generic placeholders like "value" unless that is the actual column na
                 "6. date_range is None or {'from': ISO_value, 'to': ISO_value}; either bound may be absent. "
                 "NEVER read start/end or index it as a list. Calendar dates are YYYY-MM-DD. "
                 "For calendar-day filters add the injectable `calendar_date_bounds` argument to generate_df, "
-                "then start, stop = calendar_date_bounds(params['declared_name']). It returns an inclusive "
+                f"then start, stop = {_bounds_call(declared_param_specs)}. It returns an inclusive "
                 "start and EXCLUSIVE next-day stop, independently None for open bounds. "
                 "Bind (:start IS NULL OR column >= :start) AND (:stop IS NULL OR column < :stop). "
                 "Use the actual column type and dialect's casts if needed; do not truncate timestamp precision. "

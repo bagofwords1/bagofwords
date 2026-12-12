@@ -121,6 +121,15 @@ def bind_calendar_date_bounds(params: Optional[Dict[str, Any]]) -> Callable[[Any
     return bound
 
 
+def calendar_bounds_call(specs: Optional[List[Any]]) -> str:
+    """The `calendar_date_bounds(...)` call to show the coder, naming the
+    declared date_range params so the example can't be copied literally."""
+    names = [s.name for s in specs or [] if getattr(s, "type", None) == "date_range"]
+    if not names:
+        return "calendar_date_bounds(params[<your date_range param name>])"
+    return " or ".join(f"calendar_date_bounds(params[{n!r}])" for n in names)
+
+
 def date_range_issue(value: Any) -> str | None:
     """Diagnose range semantics without changing legacy query execution.
 
