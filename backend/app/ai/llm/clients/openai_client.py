@@ -600,8 +600,13 @@ class OpenAi(LLMClient):
         reasoning_text = ""
         reasoning_active = False
 
-        # tool_calls accumulator keyed by index: {id, minted, name, args_buffer}
-        open_calls: dict[int, dict] = {}
+        # tool_calls accumulator, one entry per call in arrival order:
+        # {id, minted, name, args_buffer}. ``slot_by_index`` maps a stream
+        # index to its CURRENT call: a server that reuses an index for a second
+        # call (a new, different id under the same index) starts a new entry
+        # instead of gluing both argument buffers into one unparsable call.
+        open_calls: list[dict] = []
+        slot_by_index: dict[int, int] = {}
         # Fallback id namespace for endpoints that return no tool-call ids.
         # Per-request, so the same index in a later turn never reuses an id an
         # earlier turn already put in the transcript.
@@ -662,7 +667,16 @@ class OpenAi(LLMClient):
             if delta.tool_calls:
                 for tc_delta in delta.tool_calls:
                     idx = tc_delta.index
-                    if idx not in open_calls:
+                    slot = slot_by_index.get(idx)
+                    current = open_calls[slot] if slot is not None else None
+                    if (current is not None and tc_delta.id and not current["minted"]
+                            and tc_delta.id != current["id"]):
+                        # Same index, different id: a second call. Some
+                        # OpenAI-compatible servers number every parallel call
+                        # 0; merging them lost the first call and broke the
+                        # second's JSON.
+                        current = None
+                    if current is None:
                         # First chunk for this tool call — emit start event.
                         # OpenAI itself always sends an id here, but this client
                         # also serves every OpenAI-COMPATIBLE endpoint (custom
@@ -676,16 +690,19 @@ class OpenAi(LLMClient):
                         # Mint one instead, scoped to this request so a bare
                         # counter can't collide across replayed turns — same
                         # approach google_client uses, Gemini issuing no ids
-                        # either.
-                        open_calls[idx] = {
-                            "id": tc_delta.id or f"{_call_prefix}_{idx}",
+                        # either. Minted ids count calls, not indexes, so a
+                        # reused index still gets a fresh id.
+                        current = {
+                            "id": tc_delta.id or f"{_call_prefix}_{len(open_calls)}",
                             "minted": not tc_delta.id,
                             "name": getattr(tc_delta.function, "name", "") or "",
                             "args_buffer": "",
                         }
+                        open_calls.append(current)
+                        slot_by_index[idx] = len(open_calls) - 1
                         yield ToolUseStartEvent(
-                            id=open_calls[idx]["id"],
-                            name=open_calls[idx]["name"],
+                            id=current["id"],
+                            name=current["name"],
                         )
                     else:
                         # Update id/name if they arrive late (some models stream
@@ -694,21 +711,21 @@ class OpenAi(LLMClient):
                         # under it, and planner_v3 keys action_id_index on that
                         # value — swapping mid-stream makes the complete event
                         # miss its own action.
-                        if tc_delta.id and not open_calls[idx]["minted"]:
-                            open_calls[idx]["id"] = tc_delta.id
+                        if tc_delta.id and not current["minted"]:
+                            current["id"] = tc_delta.id
                         if getattr(tc_delta.function, "name", None):
-                            open_calls[idx]["name"] = tc_delta.function.name
+                            current["name"] = tc_delta.function.name
 
                     fragment = getattr(tc_delta.function, "arguments", "") or ""
                     if fragment:
-                        open_calls[idx]["args_buffer"] += fragment
+                        current["args_buffer"] += fragment
                         yield ToolUseInputDeltaEvent(
-                            id=open_calls[idx]["id"],
+                            id=current["id"],
                             partial_json=fragment,
                         )
 
         # Emit complete events for all accumulated tool calls
-        for pending in open_calls.values():
+        for pending in open_calls:
             raw = pending["args_buffer"]
             parsed = parse_tool_call_arguments(raw, pending["name"])
             yield ToolUseCompleteEvent(
