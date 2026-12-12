@@ -2,7 +2,7 @@
 
 ## Version 0.0.650 (December 12, 2026)
 - Added dashboard components on by default for new dashboards, with saved data bindings kept through edits and previews (#2095)
-- Added GPT-6.3 Astra to the OpenAI models (#2098)
+- Added GPT-6.3 Astra to the OpenAI models, replacing GPT-6.2 Astra (#2098)
 - Changed Claude Haiku 5.5 to be the default small Anthropic model, and turned off GPT-6.1 and older OpenAI models and superseded Claude models by default (#2098)
 - Added a native GitLab connector with per-user OAuth sign-in and merge request review tools (#2094)
 - Added Stop to the query editor, table preview, custom table preview and widget re-runs, cancelling the query at the source (#2087)
