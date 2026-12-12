@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 from app.ai.llm.reasoning import (
     THINKING_TRIGGERS, _detect_thinking_trigger, _effort_to_thinking_config,
-    _resolve_reasoning_effort,
+    _resolve_reasoning_effort, lower_effort, tool_effort,
 )
 
 
@@ -3322,7 +3322,7 @@ class AgentV2:
                         "agent_files": getattr(self, "agent_files", None) or [],
                         "project_manager": self.project_manager,
                         "model": self.model,
-                        "reasoning_effort": getattr(self, "_reasoning_effort", None),
+                        "reasoning_effort": tool_effort(getattr(self, "_reasoning_effort", None)),
                         "small_model": self.small_model,
                         "routing_controller": self._routing_controller,
                         "sigkill_event": self.sigkill_event,
@@ -7702,6 +7702,26 @@ class AgentV2:
                                     except Exception:
                                         logger.warning("[agent] context overflow handling failed", exc_info=True)
 
+                                # Output limit reached mid-reply (thinking shares
+                                # max_tokens with the answer): the same request at
+                                # the same effort ends the same way, so the retry
+                                # below runs one level lower. Tools already run at
+                                # tool_effort(), so only the planner changes.
+                                # A classifier refusal behaves the same way: it
+                                # repeated on every same-effort retry observed and
+                                # did not occur one level lower.
+                                if err_code in ("output_limit", "refusal"):
+                                    _lowered = lower_effort(getattr(self, "_reasoning_effort", None))
+                                    if _lowered:
+                                        logger.warning(
+                                            "[agent] planner step ended with %s at effort=%s; retrying at %s",
+                                            err_code, getattr(self, "_reasoning_effort", None), _lowered,
+                                        )
+                                        self._reasoning_effort = _lowered
+                                        self._thinking_config = _effort_to_thinking_config(
+                                            _lowered, getattr(self.model, "model_id", None)
+                                        )
+
                                 # LLM fallback (EE): on an availability-class error,
                                 # swap to the next candidate in the org's fallback
                                 # order and re-run this planner turn on it, instead
@@ -8572,7 +8592,7 @@ class AgentV2:
                                         "agent_files": getattr(self, "agent_files", None) or [],
                                         "project_manager": self.project_manager,
                                         "model": self.model,
-                                        "reasoning_effort": getattr(self, "_reasoning_effort", None),
+                                        "reasoning_effort": tool_effort(getattr(self, "_reasoning_effort", None)),
                                         "small_model": self.small_model,
                                         "routing_controller": self._routing_controller,
                                         "sigkill_event": self.sigkill_event,

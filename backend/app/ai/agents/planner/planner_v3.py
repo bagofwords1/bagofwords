@@ -281,6 +281,9 @@ class PlannerV3:
         # when the model emits them out of order.
         completed_actions: list[Action] = []
         action_id_index: dict[str, int] = {}  # tool_use_id -> index in completed_actions
+        # Indexes in completed_actions still holding a ToolUseStart placeholder:
+        # a tool call whose arguments never finished streaming.
+        unfinished_actions: set[int] = set()
         input_buffers: dict[str, str] = {}  # tool_use_id -> accumulated partial input JSON
         record_counters: dict[str, _RecordCounter] = {}  # tool_use_id -> submit_<list> progress
         stop_reason: Optional[str] = None
@@ -350,6 +353,7 @@ class PlannerV3:
                         type="tool_call", name=evt.name, arguments={}, id=evt.id or None,
                     )
                     completed_actions.append(placeholder)
+                    unfinished_actions.add(len(completed_actions) - 1)
                     if evt.id:
                         action_id_index[evt.id] = len(completed_actions) - 1
                     yield PlannerDecisionEvent(
@@ -466,6 +470,7 @@ class PlannerV3:
                     idx = action_id_index.get(evt.id) if evt.id else None
                     if idx is not None and 0 <= idx < len(completed_actions):
                         completed_actions[idx] = finished
+                        unfinished_actions.discard(idx)
                     else:
                         # Best-effort: replace last placeholder with empty args + matching name
                         replaced = False
@@ -473,6 +478,7 @@ class PlannerV3:
                             a = completed_actions[i]
                             if a.name == evt.name and not a.arguments:
                                 completed_actions[i] = finished
+                                unfinished_actions.discard(i)
                                 replaced = True
                                 break
                         if not replaced:
@@ -602,6 +608,65 @@ class PlannerV3:
                 },
             )
 
+        # The model ran out of output before finishing its reply: max_tokens
+        # is shared by thinking, text and tool arguments, and at the deepest
+        # efforts thinking alone can use all of it. What came back is thinking
+        # with nothing after it, a cut-off answer, or a tool call whose
+        # arguments stop mid-JSON — none of it a turn to act on. Without this
+        # it reaches the agent as "no action" (or a tool call with partial
+        # arguments) and the identical request is replayed. A turn whose tool
+        # calls all completed is kept: the cut came after them.
+        if (
+            final_decision.error is None
+            and stop_reason == "max_tokens"
+            and (not completed_actions or unfinished_actions)
+            and not (sigkill_event is not None and sigkill_event.is_set())
+        ):
+            final_decision.analysis_complete = False
+            final_decision.error = PlannerError(
+                code="output_limit",
+                message=(
+                    "The model reached its output limit before finishing its reply"
+                    + (" (it was still thinking)" if not (final_decision.assistant_message or "").strip() and not completed_actions else "")
+                    + "; stop_reason=max_tokens"
+                ),
+                details={
+                    "stop_reason": stop_reason,
+                    "raw_stop_reason": raw_stop_reason,
+                    "completion_tokens": final_completion_tokens or completion_tokens,
+                    "stream_event_counts": event_type_counts,
+                },
+            )
+
+        # A safety classifier declined the request mid-reply (Anthropic
+        # stop_reason "refusal", normalized to "other" upstream). Nothing
+        # usable came back, and replaying the same request at the same effort
+        # was refused again every time it was observed, so name it instead of
+        # letting the agent count it as an anonymous no-action reply. The
+        # agent retries one effort level lower (see agent_v2).
+        if (
+            final_decision.error is None
+            and (raw_stop_reason or "").strip().lower() == "refusal"
+            and not completed_actions
+            and not (sigkill_event is not None and sigkill_event.is_set())
+        ):
+            final_decision.analysis_complete = False
+            final_decision.error = PlannerError(
+                code="refusal",
+                message=(
+                    "The model provider's safety classifier declined this step"
+                    + (f" ({', '.join(content_filter_categories)})" if content_filter_categories else "")
+                    + "; stop_reason=refusal"
+                ),
+                details={
+                    "stop_reason": stop_reason,
+                    "raw_stop_reason": raw_stop_reason,
+                    "refusal_categories": content_filter_categories,
+                    "completion_tokens": final_completion_tokens or completion_tokens,
+                    "stream_event_counts": event_type_counts,
+                },
+            )
+
         # A stream that produced NO semantic output — no text, no reasoning,
         # no tool call, no web search — is never a valid planner turn, whatever
         # the stop reason. Without this check it folds into a schema-valid,
@@ -634,6 +699,22 @@ class PlannerV3:
                     "raw_stop_reason": raw_stop_reason,
                     "stream_event_counts": event_type_counts,
                 },
+            )
+        # A reply that carried reasoning but neither a tool call nor text is
+        # not an empty_response (the reasoning is real output), so nothing
+        # above records why it stopped. Log it: the stop reason is the only
+        # evidence when the agent later gives up with no_progress.
+        if (
+            final_decision.error is None
+            and not completed_actions
+            and not (final_decision.assistant_message or "").strip()
+            and (final_decision.reasoning_message or "").strip()
+        ):
+            logger.warning(
+                "[planner] reply had reasoning but no tool call or answer; "
+                "stop_reason=%s raw_stop_reason=%s categories=%s completion_tokens=%s events=%s",
+                stop_reason, raw_stop_reason, content_filter_categories,
+                final_completion_tokens, event_type_counts,
             )
         yield PlannerDecisionEvent(type="planner.decision.final", data=final_decision)
 
