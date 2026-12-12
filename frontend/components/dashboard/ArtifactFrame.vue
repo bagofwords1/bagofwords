@@ -701,6 +701,7 @@ import { polishPromptPosition as computePolishPromptPosition, buildPolishPrompt 
 import { buildFixErrorPrompt } from '~/utils/fixErrorPrompt';
 import { newestVersionOf } from '~/utils/artifactVersionLatest';
 import { artifactRowCounts } from '~/utils/artifactRowCounts';
+import { restoreParamValue } from '~/utils/viewerInput';
 import { artifactFramePayload, postWithJsonFallback } from '~/utils/artifactFramePayload';
 import { viewingPath } from '~/utils/dashboardViewing';
 
@@ -3364,9 +3365,9 @@ async function fetchData(artifactId?: string, { inPlace = false }: { inPlace?: b
         for (const spec of specs as any[]) {
           if (spec.source === 'identity') continue;
           if (Object.prototype.hasOwnProperty.call(urlValues, spec.name)) {
-            nextValues[spec.name] = urlValues[spec.name];
+            nextValues[spec.name] = restoreParamValue(spec, urlValues[spec.name]);
           } else if (spec.default !== undefined && spec.default !== null) {
-            nextValues[spec.name] = spec.default;
+            nextValues[spec.name] = restoreParamValue(spec, spec.default);
           }
         }
       }

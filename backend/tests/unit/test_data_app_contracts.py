@@ -95,3 +95,14 @@ def test_identity_defaults_do_not_copy_the_snapshot_owners_value():
     )
     assert payload["values"]["department"] is None
     assert "private-team" not in str(payload)
+
+
+@pytest.mark.parametrize("value, expected", [
+    ("East", ["East"]), (0, [0]), (False, [False]), (None, None), ([], []), (["East", "West"], ["East", "West"]),
+])
+def test_list_filter_restores_saved_single_choice_in_edit_previews(value, expected):
+    spec = {"name": "region", "type": "list", "default": value}
+    for applied in ({}, {"region": value}):
+        payload = build_params_payload([{"parameters": [spec], "applied_params": applied}])
+        assert payload["values"]["region"] == expected
+        assert spec["default"] == value

@@ -379,6 +379,10 @@ def build_params_payload(visualizations: list[dict[str, Any]]) -> dict[str, Any]
                 entry["visualization_ids"].append(vid)
             if spec.source != "identity":
                 value = applied.get(spec.name, spec.default) if spec.source == "input" else spec.default
+                # An edit can turn a single choice into a list while the saved
+                # result still holds the previous scalar. Match viewer restoration.
+                if spec.type == "list" and value is not None and not isinstance(value, list):
+                    value = [value]
                 values.setdefault(spec.name, value)
             if spec.options:
                 options.setdefault(spec.name, _normalize_options(spec.options))
