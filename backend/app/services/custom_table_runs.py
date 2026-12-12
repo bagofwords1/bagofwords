@@ -127,15 +127,24 @@ def event(message: str, level: str = "info") -> dict:
     return {"at": datetime.utcnow().isoformat(timespec="seconds"), "level": level, "message": str(message)[:500]}
 
 
+# What `start` returns for a queued run that had ended before it began.
+CLOSED = "closed"
+
+
 async def start(*, connection_table_id: str, organization_id: str, trigger: str, mode: str = MODE_FULL,
                 triggered_by_user_id: str | None = None, inputs: dict | None = None,
                 run_id: str | None = None) -> str | None:
     """The row of a refresh that is starting; its id, or None when it could
     not be written. A run that was queued first (`enqueue`) already has its
-    row: that one is marked running and keeps what it recorded."""
+    row: that one is marked running and keeps what it recorded, unless it has
+    ended meanwhile: then `CLOSED`, and the caller does no work."""
     async def work(db):
-        queued = await db.get(CustomTableRun, run_id) if run_id else None
+        queued = await db.get(CustomTableRun, run_id, with_for_update=True) if run_id else None
         if queued is not None:
+            if queued.status not in ACTIVE_STATUSES:
+                # Closed while it waited for its turn or for the table's file
+                # (stopped, or failed by the sweep): that ending stands.
+                return CLOSED
             queued.status, queued.mode = STATUS_RUNNING, mode
             if queued.phase in (None, "queued", "waiting"):
                 queued.phase = "connecting"

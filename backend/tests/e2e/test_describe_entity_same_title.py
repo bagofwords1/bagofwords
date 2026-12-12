@@ -42,11 +42,12 @@ def admin(create_user, login_user, whoami):
     return {"token": token, "org_id": info["organizations"][0]["id"], "user_id": info["id"]}
 
 
-def _entity(test_client, admin, title, data_source_ids=()):
+def _entity(test_client, admin, title, data_source_ids=(), description=None):
     resp = test_client.post(
         "/api/entities",
         json={
             "type": "model", "title": title, "slug": f"inv-{uuid.uuid4().hex[:8]}", "code": CODE,
+            "description": description,
             "data": {"rows": [{"invoice": 1, "total": 10}], "columns": [{"field": "invoice"}, {"field": "total"}]},
             "status": "published", "data_source_ids": list(data_source_ids),
         },
@@ -130,3 +131,41 @@ def test_a_unique_name_still_resolves_by_title(test_client, admin):
 
     assert payload["output"]["success"], payload["output"]["errors"]
     assert payload["output"]["entity_id"] == only["id"]
+
+
+@pytest.mark.e2e
+def test_the_conversations_entity_wins_however_many_newer_namesakes_there_are(test_client, admin, create_data_source):
+    """More namesakes than the tool lists, all newer than the one that
+    belongs to this conversation's agent: it is still the one returned."""
+    from app.ai.tools.implementations.describe_entity import MAX_AMBIGUOUS
+
+    if not CHINOOK.exists():
+        pytest.skip(f"SQLite test database missing at {CHINOOK}")
+    title = f"Invoices list {uuid.uuid4().hex[:6]}"
+    agent = create_data_source(
+        name="Chinook", type="sqlite", config={"database": str(CHINOOK)}, credentials={},
+        user_token=admin["token"], org_id=admin["org_id"])
+    here = _entity(test_client, admin, title, data_source_ids=[agent["id"]])
+    for _ in range(MAX_AMBIGUOUS + 2):
+        _entity(test_client, admin, title)
+
+    payload = _describe(admin, title, attached=[agent["id"]])
+
+    assert payload["output"]["success"], payload["output"]["errors"]
+    assert payload["output"]["entity_id"] == here["id"]
+
+
+@pytest.mark.e2e
+def test_a_loose_name_returns_the_best_match_not_a_list(test_client, admin):
+    """A word that several entities mention is a search, not a reference to
+    one of them by name: it answers with the closest entity (its title before
+    a description), as it did before names could be ambiguous."""
+    word = f"revenue{uuid.uuid4().hex[:6]}"
+    _entity(test_client, admin, "Orders by region", description=f"Mentions {word} in passing")
+    titled = _entity(test_client, admin, f"Monthly {word} report")
+    _entity(test_client, admin, "Customers", description=f"Also about {word}")
+
+    payload = _describe(admin, word)
+
+    assert payload["output"]["success"], payload["output"]["errors"]
+    assert payload["output"]["entity_id"] == titled["id"]
