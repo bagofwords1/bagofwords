@@ -315,7 +315,7 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
             f"{_DISPATCH}: one Logical SQL SELECT as an exact str (a WITH reaching a SELECT); refused in code: "
             "EXECUTE, SELECT_PHYSICAL, PHYSICAL, CALL, AGGREGATES, any word starting with EVALUATE, "
             "'#' anywhere but at the start or after a space, a tab or a line end; "
-            "'@{' refused anywhere, oracle_bi_client.py:420"),
+            "'@{' refused anywhere, oracle_bi_client.py:666"),
     _exempt("opensearch_client", "OpenSearchClient",
             f"{_DISPATCH}: known envelope keys only (opensearch_client.py:395), an index to _search, "
             "or one parsed SQL SELECT before the SQL plugin, opensearch_client.py:438"),
