@@ -44,6 +44,7 @@ class Source:
         self.release.set()
         self.errors: list = []
         self.deaf = False
+        self.open = False           # later calls pass while an earlier one stays held
         self.calls = 0
 
     def hold(self, deaf: bool = False):
@@ -58,7 +59,8 @@ class Source:
         self.calls += 1
         self.entered.set()
         should_abort = kwargs.get("should_abort")
-        while not self.release.wait(0.01):
+        held = not self.open
+        while held and not self.release.wait(0.01):
             if not self.deaf and should_abort is not None and should_abort():
                 raise extractor.ExtractionAborted("Refresh was cancelled before it completed")
         if self.errors:
@@ -126,6 +128,7 @@ async def world(tmp_path, db_backend):
 
         yield SimpleNamespace(ids=ids, source=source, submit=submit, stop=stop, table=table_row,
                               runs=run_rows, settled=settled, service=service)
+        source.release.set()        # no thread outlives a test that failed half-way
         await jobs.shutdown(timeout=5)
 
 
@@ -387,7 +390,7 @@ async def test_a_stop_closes_the_run_even_when_the_source_never_lets_go(world):
         assert table.last_refresh_status == "cancelled" and table.artifact_path == served
 
         world.source.release.set()          # hours later, the connection times out
-        await jobs.wait(running["id"])
+        await jobs.wait_gone(running["id"])
     runs_ = await world.settled(2)
     assert [r.status for r in runs_] == ["success", "cancelled"], "what the thread did afterwards changes nothing"
     table = await world.table()
@@ -408,7 +411,7 @@ async def test_the_limit_closes_the_run_even_when_the_source_never_lets_go(world
         assert run.status == "failed" and "exceeded the" in run.error
         assert not world.source.release.is_set()
         world.source.release.set()
-        await jobs.wait(queued["id"])
+        await jobs.wait_gone(queued["id"])
     (run,) = await world.settled(1)
     assert run.status == "failed", "closed once; the thread ending later does not reopen or overwrite it"
 
@@ -596,6 +599,169 @@ async def test_one_sweep_closes_every_dead_run(world):
     async with async_session_maker() as db:
         for run_id in (first, second):
             assert (await db.get(CustomTableRun, run_id)).status == "failed"
+
+
+# ── a source gone silent does not hold up the other tables ──────────────
+
+async def _other_table(world, tmp_path) -> SimpleNamespace:
+    """A cached table on another connection of the same organization."""
+    database = tmp_path / "other.sqlite"
+    with closing(sqlite3.connect(database)) as db, db:
+        db.execute("CREATE TABLE orders (id INTEGER PRIMARY KEY)")
+        db.executemany("INSERT INTO orders VALUES (?)", [(i,) for i in range(ROWS)])
+    async with async_session_maker() as db:
+        first = await db.get(Connection, world.ids.connection)
+        connection = Connection(name="Other", type="sqlite", config={"database": str(database)},
+                                organization_id=first.organization_id)
+        db.add(connection)
+        await db.flush()
+        table = ConnectionTable(connection_id=connection.id, name="other_copy", kind=KIND_BOW,
+                                definition_sql="SELECT * FROM orders", columns=[], pks=[], fks=[])
+        db.add(table)
+        await db.commit()
+        return SimpleNamespace(connection=str(connection.id), table=str(table.id))
+
+
+@pytest.mark.db
+@pytest.mark.asyncio
+async def test_a_run_closed_over_a_silent_source_gives_its_turn_to_the_next_table(world, tmp_path):
+    """The thread a silent source holds can last hours. Its run is closed
+    after seconds, and from then on it must not count against the jobs this
+    process runs at a time, nor keep whoever waits for it."""
+    other = await _other_table(world, tmp_path)
+    world.source.hold(deaf=True)
+    with patch.object(jobs, "CONCURRENCY", 1), patch.object(jobs, "MAX_ATTEMPTS", 1):
+        with patch.object(service_module.extractor, "DEFAULT_MAX_SECONDS", 0.2), \
+                patch.object(service_module, "LIMIT_GRACE_SECONDS", 0.0), \
+                patch.object(service_module, "SOURCE_LET_GO_SECONDS", 0.2), \
+                patch.object(jobs, "_cancel_at_source", lambda live: None):
+            silent = await world.submit()
+            (closed,) = await world.settled(1)
+        assert closed.status == "failed" and "exceeded the" in closed.error
+        assert jobs.is_local(silent["id"]), "its thread is still held by the source"
+        await asyncio.wait_for(jobs.wait(silent["id"]), 5)          # a waiter is answered
+        assert (await asyncio.wait_for(jobs.wait_ended(silent["id"]), 5)).status == "failed"
+
+        world.source.open = True            # the other connection's source answers
+        async with async_session_maker() as db:
+            queued = await world.service.submit(db, await db.get(Connection, other.connection),
+                                                await db.get(ConnectionTable, other.table))
+        deadline = asyncio.get_running_loop().time() + 20
+        while True:
+            async with async_session_maker() as db:
+                run = await db.get(CustomTableRun, queued["id"])
+            if run.status not in ("pending", "running"):
+                break
+            assert asyncio.get_running_loop().time() < deadline, (run.status, run.phase)
+            await asyncio.sleep(0.02)
+        assert run.status == "success" and run.row_count == ROWS, "it had the only turn there is"
+        assert jobs.is_local(silent["id"])
+
+        world.source.release.set()
+        await jobs.wait_gone(silent["id"])
+        await jobs.wait_gone(queued["id"])
+
+
+# ── the time limit ───────────────────────────────────────────────────────
+
+def _limit_error(*, quiet_for: float, limit: int = 1800):
+    import time as time_
+
+    now = time_.monotonic()
+    run = SimpleNamespace(phase="loading", started=now - limit, last_rows_at=now - quiet_for)
+    with patch.object(service_module.extractor, "DEFAULT_MAX_SECONDS", limit):
+        return CustomQueryService._over_limit(run)
+
+
+def test_a_query_that_was_still_loading_at_the_limit_is_not_run_again():
+    """The same query meets the same limit: three more full scans of the
+    source would change nothing."""
+    error = _limit_error(quiet_for=2)
+    assert jobs.is_retryable(error) is False
+    assert jobs.plan_retry(1, error) == (None, None)
+
+
+def test_a_source_that_went_silent_before_the_limit_is_tried_once_more():
+    error = _limit_error(quiet_for=600)
+    when, note = jobs.plan_retry(1, error)
+    assert when is not None and "attempt 2 of 2" in note
+    when, note = jobs.plan_retry(2, error)
+    assert when is None and "no more automatic retries" in note
+
+
+def test_the_loaders_own_limit_is_not_retried():
+    import time as time_
+
+    from app.data_sources.fast import loader
+
+    limits = loader.Limits(max_rows=10, max_bytes=10, deadline=time_.monotonic() - 1, max_seconds=5)
+    with pytest.raises(extractor.ExtractionAborted) as over:
+        limits.check()
+    assert jobs.is_retryable(over.value) is False
+
+
+# ── a run ends once ──────────────────────────────────────────────────────
+
+@pytest.mark.db
+@pytest.mark.asyncio
+async def test_a_run_its_owner_finished_is_not_failed_by_a_late_sweep(world):
+    """A stalled (not dead) owner can finish its run after the sweep judged
+    it dead and before the sweep writes. The success stands: the table is
+    not set to failed and no retry is planned."""
+    await world.submit()
+    (done,) = await world.settled(1)
+    assert done.status == "success"
+
+    assert await jobs._fail_interrupted(str(done.id), "This refresh stopped reporting.") is False
+    (run,) = await world.runs()
+    assert run.status == "success" and run.error is None and run.next_retry_at is None
+    table = await world.table()
+    assert table.last_refresh_status == "ok" and table.no_rows == ROWS
+
+
+@pytest.mark.db
+@pytest.mark.asyncio
+async def test_a_run_the_sweep_failed_is_not_reopened_by_its_owner(world):
+    dead = await _abandon(world, status="running", phase="loading", table_status="running")
+    with patch.object(jobs, "MAX_ATTEMPTS", 1):
+        assert (await jobs.sweep())["reaped"] == 1
+    assert await runs.finish(dead, status="success", row_count=ROWS) is False
+    (run,) = await world.runs()
+    assert run.status == "failed" and run.row_count is None
+    assert "after the run was closed" in _messages(run)
+
+
+# ── a caller who waits is told what happened to their refresh ────────────
+
+@pytest.mark.db
+@pytest.mark.asyncio
+async def test_a_turn_left_to_another_server_is_not_an_error_and_not_a_stopped_run(world):
+    with patch.object(CustomQueryService, "_decide", lambda self, run: "defer"), \
+            patch.object(CustomQueryService, "_schedule_resume", lambda self, *a, **k: None):
+        table = await _waited(world)
+    assert table is not None
+    assert await world.runs() == [], "nothing ran here and nobody stopped anything"
+
+
+@pytest.mark.db
+@pytest.mark.asyncio
+async def test_a_caller_waiting_through_someone_elses_edit_gets_the_new_tables_refresh(world):
+    """Their run was discarded because another person changed the query
+    under it. Nobody stopped it: they are answered by the run that follows."""
+    world.source.hold()
+    waiting = asyncio.create_task(_waited(world))
+    await asyncio.to_thread(world.source.entered.wait, 10)
+    async with async_session_maker() as db:
+        await db.execute(update(ConnectionTable).where(ConnectionTable.id == world.ids.table)
+                         .values(definition_sql=NARROWER))
+        await db.commit()
+    world.source.release.set()
+
+    table = await asyncio.wait_for(waiting, 20)
+    assert table.no_rows == 100 and table.last_refresh_status == "ok"
+    old, new = await world.settled(2)
+    assert old.status == "cancelled" and "discarded" in old.error
+    assert new.status == "success" and new.row_count == 100
 
 
 # ── pure rules ───────────────────────────────────────────────────────────

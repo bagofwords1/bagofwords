@@ -179,8 +179,8 @@ class Limits:
                 f"Refresh exceeded the {self.max_seconds}s limit and was aborted; "
                 f"the previous data is still being served."
             )
-            # A slow or stalled source may answer in time on another try.
-            error.retryable = True
+            # Not retried: rows were arriving, so the same query meets the
+            # same limit again, at the cost of another long scan of the source.
             raise error
 
 

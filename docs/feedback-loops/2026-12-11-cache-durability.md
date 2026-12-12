@@ -37,8 +37,9 @@ event log, a stop request and a next-retry time.
 - **Liveness** — the owner heartbeats; any worker's sweep closes a run whose owner
   went quiet, with the step it was in.
 - **Retry** — after 1, 5 and 15 minutes, only for errors that can pass (lost
-  connection, dead worker, time limit, restart). Never after a person's Stop, a
-  rejected query, bad credentials or a limit refusal.
+  connection, dead worker, restart). Never after a person's Stop, a rejected query,
+  bad credentials or a limit. The time limit is retried once, and only when the
+  source had gone silent before it; a query that was still loading is not run again.
 - **Log and errors** — every step is logged with its time; a failure says which step
   failed and gives the source's own words, without credentials.
 - **UI** — a Caching tab on the connection (status, rows, Refresh / Stop / Cancel
@@ -147,6 +148,26 @@ The one "8 of 9" seen on a re-run of the failure group was the loop script, not 
 product: it counted new runs by the length of a paged list, which stops growing at
 20. It now compares run ids.
 
+## After the second review
+
+Five more findings, each with a fix and a regression test (`test_custom_table_jobs.py`
+now 50 tests, `test_query_cancellation.py` 28).
+
+| Finding | Fix |
+|---|---|
+| A run closed over a silent source kept its job slot until the driver gave up (hours); two of them stalled every other refresh in the worker, and a `wait=true` caller hung | Once the run is recorded as ended it gives its slot back and its waiters are answered; only the volume lock stays with the thread |
+| The time limit was retried: a query that is always too slow ran four times | A limit is not retried. One exception, once: the source had gone silent before the limit |
+| PostgreSQL cancel used `pg_cancel_backend(pid)` on a new connection: wrong backend behind a pooler, and it lacked the connection's other settings | Back to the cancel protocol the driver uses, sent through libpq without holding the interpreter lock, 5 s limit |
+| `wait=true` answered 409 "stopped" for runs nobody stopped | 409 only for a person's Stop. A turn left to another server is not an error and leaves no run; after someone else's edit the caller is answered by the run that follows |
+| A run its owner finished could be overwritten as failed by a late sweep (and retried) | A run ends once: the first ending stands, the table is left as that ending set it, no retry is planned |
+
+Re-run after these changes: affected backend suites 1340 passed, 1 skipped; live on
+PostgreSQL with two workers, the silent-source case (T1, 60 s limit) passed: the run
+closed after 87 s, was retried as "attempt 2 of 2" and the retry succeeded. Cancel checked against real PostgreSQL:
+direct and through a proxy the query ended in about 1 s; through a stalled proxy the
+cancel was reported unanswered after 5 s and the longest freeze of the process was
+0.05 s.
+
 ## Limits
 
 - Plan cases not run live: memory ceiling (A6), stopping a scheduler-started run
@@ -154,9 +175,11 @@ product: it counted new runs by the length of a paged list, which stops growing 
   only), the full UI drive on SQL Server (tour only), the member's view (F6), and
   chat cases G5–G7.
 - B3 and R1 ran on PostgreSQL only.
-- Stopping a PostgreSQL query now goes through a second short connection
-  (`pg_cancel_backend`), because the driver's own cancel froze the whole worker for
-  60 s when the source was silent. This path is shared with other query cancellation.
+- Stopping a PostgreSQL query sends the driver's own cancel request, but through
+  libpq directly with a 5 s limit, because psycopg2's `cancel()` froze the whole
+  worker for 60 s when the source was silent. Where psycopg2's libpq cannot be found
+  (not Linux), the driver's `cancel()` is used as before. This path is shared with
+  other query cancellation.
 - Twice a worker stayed in "Waiting for background tasks to complete" on a graceful
   stop and had to be killed. A task dump traced it to the report-activity stream
   (`app/streaming/report_activity_hub.py`): requests opened by a browser page stay

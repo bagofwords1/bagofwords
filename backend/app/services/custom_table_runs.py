@@ -243,16 +243,27 @@ async def progress(run_id: str | None, *, events: list | None = None, chunks: li
 
 
 async def finish(run_id: str | None, *, status: str, error: str | None = None,
-                 events: list | None = None, chunks: list | None = None, **fields) -> None:
-    """How the run `run_id` ended."""
+                 events: list | None = None, chunks: list | None = None, **fields) -> bool:
+    """How the run `run_id` ended. A run ends once: when the row is closed
+    already (its owner finished it while the sweep was failing it as dead, or
+    the other way round) the first ending stands, nothing is overwritten and
+    False is returned, so the caller does not act on an ending that is not
+    the run's (reset the table, arm a retry)."""
     if not run_id:
-        return
+        return False
 
     async def work(db):
-        # Locked: the Stop route on another worker appends to the same log.
+        # Locked: the Stop route on another worker appends to the same log,
+        # and so that of two endings only one finds the run still open.
         run = await db.get(CustomTableRun, run_id, with_for_update=True)
         if run is None:
-            return
+            return False
+        if run.status not in ACTIVE_STATUSES:
+            if status != run.status:
+                run.events = trim_events(list(run.events or []) + [event(
+                    f"Reported as {status} after the run was closed as {run.status}; "
+                    f"the first ending stands.", "warning")])
+            return False
         now = datetime.utcnow()
         run.status, run.error, run.finished_at = status, _clip(error, ERROR_LIMIT), now
         if run.started_at:
@@ -265,11 +276,30 @@ async def finish(run_id: str | None, *, status: str, error: str | None = None,
             if name == "rendered_query":
                 value = _clip(value, QUERY_LIMIT)
             setattr(run, name, value)
+        return True
+
+    try:
+        return bool(await _write(work))
+    except Exception:
+        logger.warning("Run history row %s not finished", run_id, exc_info=True)
+        return False
+
+
+async def discard(run_id: str | None) -> None:
+    """Remove a queued run that did nothing and decided nothing (its turn was
+    handed to another server). Only a run that is still open is removed."""
+    if not run_id:
+        return
+    from sqlalchemy import delete
+
+    async def work(db):
+        await db.execute(delete(CustomTableRun).where(
+            CustomTableRun.id == run_id, CustomTableRun.status.in_(ACTIVE_STATUSES)))
 
     try:
         await _write(work)
     except Exception:
-        logger.warning("Run history row %s not finished", run_id, exc_info=True)
+        logger.warning("Run history row %s not removed", run_id, exc_info=True)
 
 
 async def active_runs(db, connection_table_ids) -> dict:

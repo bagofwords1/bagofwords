@@ -10,9 +10,10 @@ query three times leaves three of them running.
 
 So on timeout we also ask the source to stop. What "ask" means is per driver:
 
-  * **Postgres** (psycopg2) — `connection.cancel()`. Documented as safe to call
-    from another thread; sends a cancel request on a side channel. The statement
-    aborts, the session survives.
+  * **Postgres** (psycopg2) — the cancel request `connection.cancel()` sends,
+    on a side channel; the statement aborts, the session survives. Sent
+    through libpq directly so that a silent server cannot freeze the process
+    (see `_cancel_postgres`).
   * **Oracle** (python-oracledb) — `connection.cancel()`, the OCI break. Same
     shape: statement aborts, session survives. This one matters most; Oracle
     forks a server process per session and an abandoned full scan pins it.
@@ -71,6 +72,7 @@ def track(client: Any, sa_conn: Any):
     somebody actually calls `cancel_thread`.
     """
     key = (id(client), threading.get_ident())
+    _capture_pg_cancel(sa_conn)
     with _lock:
         _active[key] = sa_conn
     try:
@@ -278,61 +280,155 @@ def capture_identity(sa_conn: Any) -> None:
         logger.debug("Could not capture SQL Server SPID: %s", e)
 
 
-# How long the cancel request to a PostgreSQL server may take to connect.
-PG_CANCEL_CONNECT_SECONDS = 5
+# How long the cancel request to a PostgreSQL server may take.
+PG_CANCEL_SECONDS = 5
+
+
+class _PgCancel:
+    """libpq's cancel handle for one PostgreSQL connection (`PQgetCancel`):
+    a private copy of the server's address and the backend's cancel key, valid
+    for as long as that backend lives and usable from any thread."""
+
+    def __init__(self, lib, handle):
+        self._lib, self._handle = lib, handle
+
+    def send(self) -> Tuple[bool, str]:
+        import ctypes
+
+        buffer = ctypes.create_string_buffer(256)
+        ok = self._lib.PQcancel(self._handle, buffer, len(buffer))
+        return bool(ok), buffer.value.decode("utf-8", "replace").strip()[:200]
+
+    def __del__(self):
+        try:
+            self._lib.PQfreeCancel(self._handle)
+        except Exception:
+            pass
+
+
+_libpq_lock = threading.Lock()
+_libpq_loaded: list = []          # [library or None] once looked for
+
+
+def _libpq():
+    """The libpq psycopg2 itself is linked to, for ctypes, or None.
+
+    It has to be that very library: a `PGconn` belongs to the libpq that made
+    it, and psycopg2-binary ships its own copy next to a system one. Found
+    among this process's mapped files (Linux); anywhere else, or when it
+    cannot be told apart, there is none and the driver's own cancel is used.
+    """
+    with _libpq_lock:
+        if _libpq_loaded:
+            return _libpq_loaded[0]
+        lib = None
+        try:
+            import ctypes
+            import re
+
+            import psycopg2  # noqa: F401  (maps its libpq)
+
+            paths = set()
+            with open("/proc/self/maps") as maps:
+                for line in maps:
+                    path = line.rstrip("\n").rpartition(" ")[2]
+                    if re.search(r"/libpq[^/]*\.so[^/]*$", path):
+                        paths.add(path)
+            if len(paths) > 1:
+                paths = {p for p in paths if "psycopg2" in p}
+            if len(paths) == 1:
+                lib = ctypes.CDLL(paths.pop())
+                lib.PQgetCancel.restype = ctypes.c_void_p
+                lib.PQgetCancel.argtypes = [ctypes.c_void_p]
+                lib.PQcancel.restype = ctypes.c_int
+                lib.PQcancel.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
+                lib.PQfreeCancel.restype = None
+                lib.PQfreeCancel.argtypes = [ctypes.c_void_p]
+                lib.PQbackendPID.restype = ctypes.c_int
+                lib.PQbackendPID.argtypes = [ctypes.c_void_p]
+        except Exception as e:
+            logger.debug("libpq not available for cancellation: %s", e)
+            lib = None
+        _libpq_loaded.append(lib)
+        return lib
+
+
+def _capture_pg_cancel(sa_conn: Any) -> None:
+    """Keep what a later cancel of this PostgreSQL connection needs, once per
+    physical connection, while its own thread holds it idle (`track`). Taken
+    now because the handle is read off the live `PGconn`, which another
+    thread must not touch; the handle itself is safe to use from anywhere.
+    Losing it costs nothing but the fallback to the driver's cancel."""
+    try:
+        if _dialect_name(sa_conn) != "postgresql":
+            return
+        info = sa_conn.info
+        if "bow_pg_cancel" in info:
+            return
+        info["bow_pg_cancel"] = None
+        raw = _dbapi_connection(sa_conn)
+        pointer, lib = getattr(raw, "pgconn_ptr", None), _libpq()
+        if not pointer or lib is None:
+            return
+        # The same library reads the same struct: it names the same backend.
+        if lib.PQbackendPID(pointer) != raw.info.backend_pid:
+            return
+        handle = lib.PQgetCancel(pointer)
+        if handle:
+            info["bow_pg_cancel"] = _PgCancel(lib, handle)
+    except Exception as e:
+        logger.debug("Could not keep a PostgreSQL cancel handle: %s", e)
 
 
 def _cancel_postgres(sa_conn: Any, raw: Any, client: Any = None) -> str:
     """Stop the statement `raw` is running, without freezing this process.
 
-    psycopg2's `connection.cancel()` is safe from another thread, but it
-    holds the interpreter lock for the whole request. Against a server that
-    has gone silent (a dropped route, a frozen host) that request blocks
-    until TCP gives up, and with it every thread of the worker: no requests
-    served, no heartbeats, and a supervisor that kills the worker as hung.
-    Measured: 60 s of a frozen process against a stalled proxy.
+    The request is PostgreSQL's cancel protocol, as psycopg2's
+    `connection.cancel()` sends it: to the address the connection itself
+    uses, naming its backend by the key the server (or the pooler in front of
+    it) handed out. So it reaches the right backend through pgbouncer and
+    pooled endpoints, and needs nothing the connection was opened with.
 
-    So the cancel is `pg_cancel_backend(pid)` on a short-lived side
-    connection, which releases the lock while it waits and gives up after
-    PG_CANCEL_CONNECT_SECONDS. Same effect on the server: the statement
-    aborts, the session survives. A role may always cancel its own backends.
-    A driver connection that cannot name its backend (a test double, another
-    driver) keeps the direct cancel.
+    What it is not is `connection.cancel()` itself. That call holds the
+    interpreter lock for the whole request; against a server that has gone
+    silent (a dropped route, a frozen host) the request blocks until TCP
+    gives up, and with it every thread of the worker: no requests served, no
+    heartbeats, and a supervisor that kills the worker as hung. Measured: 60 s
+    of a frozen process against a stalled proxy. The same libpq call made
+    through ctypes releases the lock, and is given PG_CANCEL_SECONDS: past
+    that the cancel is reported as unanswered and its thread is left to end
+    with the connection attempt.
+
+    A connection with no handle (another driver, a platform where psycopg2's
+    libpq cannot be found, a test double) keeps the driver's own cancel.
     """
     try:
-        pid = int(raw.info.backend_pid)
-        url = sa_conn.engine.url
+        handle = sa_conn.info.get("bow_pg_cancel")
     except Exception:
+        handle = None
+    if not isinstance(handle, _PgCancel):
         raw.cancel()
         return "cancelled (postgresql cancel)"
 
-    import sqlalchemy
-    from sqlalchemy.pool import NullPool
+    outcome: list = []
 
-    side = None
-    try:
-        connect_args = {"connect_timeout": PG_CANCEL_CONNECT_SECONDS}
-        sslmode = getattr(client, "sslmode", None)
-        if isinstance(sslmode, str) and sslmode:
-            connect_args["sslmode"] = sslmode
-        side = sqlalchemy.create_engine(
-            url, poolclass=NullPool, connect_args=connect_args,
-        ).execution_options(isolation_level="AUTOCOMMIT")
-        with side.connect() as c:
-            c.exec_driver_sql(f"SET statement_timeout = {PG_CANCEL_CONNECT_SECONDS * 1000}")
-            c.exec_driver_sql(f"SELECT pg_cancel_backend({pid})")
+    def send() -> None:
+        try:
+            outcome.append(handle.send())
+        except Exception as e:
+            outcome.append((False, type(e).__name__))
+
+    sender = threading.Thread(target=send, daemon=True, name="pg-cancel")
+    sender.start()
+    sender.join(PG_CANCEL_SECONDS)
+    if not outcome:
+        logger.warning("PostgreSQL cancel request not answered within %ss", PG_CANCEL_SECONDS)
+        return "failed: the source did not answer the cancel request"
+    ok, message = outcome[0]
+    if ok:
         return "cancelled (postgresql cancel)"
-    except Exception as e:
-        logger.warning("PostgreSQL cancel of backend %s failed: %s", pid, type(e).__name__)
-        if "timeout" in str(e).lower():
-            return "failed: the source did not answer the cancel request"
-        return f"failed: {type(e).__name__}"
-    finally:
-        if side is not None:
-            try:
-                side.dispose()
-            except Exception:
-                pass
+    logger.warning("PostgreSQL cancel request failed: %s", message)
+    return "failed: the cancel request could not be sent"
 
 
 def _kill_via_side_connection(sa_conn: Any, statement: str, success: str, client: Any = None) -> str:

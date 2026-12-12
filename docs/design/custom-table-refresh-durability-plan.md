@@ -292,12 +292,19 @@ Where the build differs from the plan above:
   is never published.
 - **Stop is its own route:** `POST /connections/{id}/custom-queries/{cq_id}/refresh/stop`.
   It also calls off a retry that is waiting.
-- **PostgreSQL cancel goes through a side connection** (`pg_cancel_backend`) in
-  `app/data_sources/query_cancellation.py`. The driver's own cancel froze the worker
-  when the source was silent.
+- **PostgreSQL cancel is the driver's cancel request, sent through libpq directly**
+  (`app/data_sources/query_cancellation.py`), with a 5 s limit. psycopg2's own
+  `cancel()` holds the interpreter lock and froze the worker when the source was
+  silent; a `pg_cancel_backend` on a side connection would miss behind a pooler.
 - **A run is closed even if the source never lets go.** Ten seconds after a stop or
   the time limit (`BOW_CUSTOM_TABLE_LET_GO_S`) the run is recorded as ended; its
-  thread and connection are released whenever the source answers.
+  thread and connection are released whenever the source answers. From then on it
+  no longer holds one of the worker's job slots, and a caller waiting for it is
+  answered.
+- **A limit is not retried.** The time limit is retried once, and only when the
+  source had gone silent before it.
+- **A run ends once.** The first ending recorded stands (owner or sweep).
+- **A turn left to another server** (the load's file lives there) leaves no run.
 - **Caching tab:** "New cached table" opens the editor on the connection with no
   agent picker; the table is activated per agent as before.
 - **Test cases not run live** are listed under "Limits" in the feedback-loop doc.

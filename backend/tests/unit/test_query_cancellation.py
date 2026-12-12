@@ -7,6 +7,7 @@ and — most importantly — that nothing here can raise, because a failed
 cancellation must never mask the timeout the caller is actually reporting.
 """
 
+import sys
 import threading
 import time
 
@@ -343,74 +344,94 @@ def test_cancel_interrupts_a_running_duckdb_query_from_another_thread():
 # psycopg2's connection.cancel() holds the interpreter lock for the whole
 # request. Against a server that has gone silent that freezes every thread of
 # the worker (measured: 60 s against a stalled proxy; a supervisor kills the
-# worker as hung). A real connection is cancelled with pg_cancel_backend on a
-# side connection that gives up after a few seconds instead.
+# worker as hung). So the same cancel request is sent through libpq directly,
+# which releases the lock, and is given a few seconds. It is still the cancel
+# protocol on the connection's own address and key: the only form a pooler
+# (pgbouncer, pooled endpoints) forwards to the right backend.
 
-class _PgRaw(FakeRaw):
-    """A driver connection that can name its backend, as psycopg2's does."""
+class _Libpq:
+    """Stands for libpq: records the cancel requests it is asked to send."""
 
-    class info:
-        backend_pid = 4242
+    def __init__(self, answer=1, hold=None):
+        self.answer, self.hold, self.sent, self.freed = answer, hold, [], []
 
+    def PQcancel(self, handle, buffer, size):
+        self.sent.append(handle)
+        if self.hold is not None:
+            self.hold.wait(10)
+        if not self.answer:
+            buffer.value = b"could not connect to server"
+        return self.answer
 
-class _SideEngine:
-    def __init__(self, record, fail=None):
-        self.record, self.fail = record, fail
-
-    def execution_options(self, **options):
-        self.record["options"] = options
-        return self
-
-    def connect(self):
-        if self.fail:
-            raise self.fail
-        return self
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-    def exec_driver_sql(self, sql):
-        self.record.setdefault("sql", []).append(sql)
-
-    def dispose(self):
-        self.record["disposed"] = True
+    def PQfreeCancel(self, handle):
+        self.freed.append(handle)
 
 
-def _side(monkeypatch, fail=None):
-    import sqlalchemy
+class _PgConn(FakeConn):
+    """A pooled PostgreSQL connection whose cancel handle was kept."""
 
-    record = {}
-
-    def create_engine(url, **kwargs):
-        record["connect_args"] = kwargs.get("connect_args")
-        return _SideEngine(record, fail)
-
-    monkeypatch.setattr(sqlalchemy, "create_engine", create_engine)
-    return record
+    def __init__(self, raw, lib):
+        super().__init__("postgresql", raw)
+        self.info = {"bow_pg_cancel": qc._PgCancel(lib, 4242)}
 
 
-def test_postgres_is_cancelled_on_a_side_connection_that_cannot_hang(monkeypatch):
-    record = _side(monkeypatch)
-    raw = _PgRaw()
-    client = type("Client", (), {"sslmode": "require"})()
-    with qc.track(client, FakeConn("postgresql", raw)):
+def test_postgres_is_cancelled_with_its_own_cancel_request_not_the_lock_holding_call():
+    lib, raw, client = _Libpq(), FakeRaw(), object()
+    with qc.track(client, _PgConn(raw, lib)):
         outcome = qc.cancel_thread(client, threading.get_ident())
     assert outcome == "cancelled (postgresql cancel)"
-    assert raw.cancelled == 0, "the lock-holding driver cancel is not used"
-    assert "SELECT pg_cancel_backend(4242)" in record["sql"]
-    assert record["connect_args"] == {"connect_timeout": qc.PG_CANCEL_CONNECT_SECONDS, "sslmode": "require"}
-    assert record["disposed"]
+    assert lib.sent == [4242], "the request names the connection's own backend key"
+    assert raw.cancelled == 0, "the driver call that holds the interpreter lock is not used"
 
 
 def test_a_postgres_server_that_does_not_answer_the_cancel_is_reported_not_waited_for(monkeypatch):
-    _side(monkeypatch, fail=RuntimeError("connection to server failed: timeout expired"))
-    raw = _PgRaw()
-    client = object()
-    with qc.track(client, FakeConn("postgresql", raw)):
-        outcome = qc.cancel_thread(client, threading.get_ident())
+    silent = threading.Event()
+    lib, raw, client = _Libpq(hold=silent), FakeRaw(), object()
+    monkeypatch.setattr(qc, "PG_CANCEL_SECONDS", 0.1)
+    try:
+        with qc.track(client, _PgConn(raw, lib)):
+            began = time.monotonic()
+            outcome = qc.cancel_thread(client, threading.get_ident())
+            waited = time.monotonic() - began
+    finally:
+        silent.set()
     assert outcome == "failed: the source did not answer the cancel request"
     assert qc.cancellation_failed(outcome)
+    assert waited < 5, "the caller is not kept for as long as the server stays silent"
     assert raw.cancelled == 0
+
+
+def test_a_postgres_cancel_request_that_cannot_be_sent_is_a_failure():
+    lib, client = _Libpq(answer=0), object()
+    with qc.track(client, _PgConn(FakeRaw(), lib)):
+        outcome = qc.cancel_thread(client, threading.get_ident())
+    assert outcome == "failed: the cancel request could not be sent"
+    assert qc.cancellation_failed(outcome)
+
+
+def test_a_postgres_connection_with_no_handle_keeps_the_drivers_cancel():
+    """Another platform, a driver that is not psycopg2: nothing was kept at
+    checkout, so the cancel is the driver's, as it was."""
+    raw, client = FakeRaw(), object()
+    conn = FakeConn("postgresql", raw)
+    conn.info = {}
+    with qc.track(client, conn):
+        assert conn.info == {"bow_pg_cancel": None}, "looked for once per connection"
+        outcome = qc.cancel_thread(client, threading.get_ident())
+    assert outcome == "cancelled (postgresql cancel)"
+    assert raw.cancelled == 1
+
+
+def test_the_cancel_handle_is_freed_with_its_connection():
+    lib = _Libpq()
+    handle = qc._PgCancel(lib, 7)
+    del handle
+    assert lib.freed == [7]
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="libpq is found among the mapped files on Linux")
+def test_the_libpq_psycopg2_uses_is_the_one_loaded():
+    pytest.importorskip("psycopg2")
+    lib = qc._libpq()
+    assert lib is not None
+    assert all(hasattr(lib, name) for name in ("PQgetCancel", "PQcancel", "PQfreeCancel", "PQbackendPID"))

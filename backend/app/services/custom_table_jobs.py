@@ -19,9 +19,10 @@ worker reads:
 - Liveness: the runner touches the row every HEARTBEAT_SECONDS, queued or
   running. A row silent for STALE_AFTER_SECONDS has no runner anywhere; the
   sweep fails it, says whether it ever started, and resets its table's status.
-- Retry: a failure that may pass (a lost connection, a timeout, a worker that
-  died) is tried again after a wait, MAX_ATTEMPTS in all. A refused query, a
-  limit, a configuration error or a person's Stop is never retried.
+- Retry: a failure that may pass (a lost connection, a worker that died) is
+  tried again after a wait, MAX_ATTEMPTS in all. A refused query, a limit, a
+  configuration error or a person's Stop is never retried. The one limit
+  that is, once: the time limit met by a source that had gone silent.
 
 Jobs run as tasks on the application's event loop (the blocking work is in
 threads, as before), not on indexing's background loop: the refresh and its
@@ -84,6 +85,10 @@ SWEEP_SECONDS = _env_seconds("BOW_CUSTOM_TABLE_SWEEP_S", 30.0)
 RETRY_DELAYS = _env_delays("BOW_CUSTOM_TABLE_RETRY_DELAYS_S", (60.0, 300.0, 900.0))
 MAX_ATTEMPTS = len(RETRY_DELAYS) + 1
 
+# A run's `rerun_trigger` once the run that follows it has been started: the
+# trigger stays readable (the run was replaced, nobody stopped it), marked.
+FOLLOWED = "~"
+
 STOPPED_BY_PERSON = "user"
 STOPPED_BY_SWEEP = "stale"
 
@@ -94,9 +99,12 @@ _lock = threading.Lock()
 _tasks: dict[str, asyncio.Task] = {}
 _live: dict[str, object] = {}
 _stops: dict[str, str] = {}
-_gates: dict[int, asyncio.Semaphore] = {}
+_gates: dict[int, tuple] = {}
 # What a job's refresh raised, kept until the caller that waits for it reads
 # it, and the service instance a job was submitted through (this process only).
+# Each job's turn (its slot in the gate) and the event its waiters wait on.
+_slots: dict[str, "_Slot"] = {}
+_ended: dict[str, asyncio.Event] = {}
 _outcomes: dict[str, BaseException] = {}
 _services: dict[str, object] = {}
 _closing = False
@@ -106,10 +114,43 @@ _timers: set = set()
 def _gate() -> asyncio.Semaphore:
     """This loop's concurrency gate (a semaphore belongs to one loop)."""
     loop = asyncio.get_running_loop()
-    gate = _gates.get(id(loop))
-    if gate is None:
-        gate = _gates[id(loop)] = asyncio.Semaphore(CONCURRENCY)
-    return gate
+    held = _gates.get(id(loop))
+    if held is None or held[0] is not loop:     # an id can be a closed loop's
+        held = _gates[id(loop)] = (loop, asyncio.Semaphore(CONCURRENCY))
+    return held[1]
+
+
+class _Slot:
+    """One job's turn in the gate, given back once."""
+
+    def __init__(self, gate: asyncio.Semaphore):
+        self._gate = gate
+
+    def release(self) -> None:
+        gate, self._gate = self._gate, None
+        if gate is not None:
+            gate.release()
+
+
+def let_go(run_id: str) -> None:
+    """The run `run_id` is closed, though its task is not over: it is waiting
+    for a thread that a silent source still holds, which can be hours. Give
+    its turn to the next job and stop keeping its waiters; the task keeps
+    only the locks that stop anything writing next to that thread. Called on
+    the event loop."""
+    run_id = str(run_id)
+    with _lock:
+        slot, ended = _slots.pop(run_id, None), _ended.get(run_id)
+    if slot is not None:
+        slot.release()
+    if ended is not None:
+        ended.set()
+
+
+def was_replaced(run) -> bool:
+    """Whether `run` ended because the table's definition changed under it
+    (a run of the new definition follows it), not because someone stopped it."""
+    return bool(getattr(run, "rerun_trigger", None))
 
 
 def register_live(run_id: str, run) -> None:
@@ -143,6 +184,8 @@ _PERMANENT = (
     "does not exist", "invalid object name", "invalid column name", "unknown column",
     "unknown table", "no such table", "no such column", "syntax error", "incorrect syntax",
     "undefined", "invalid identifier", "ora-00942", "ora-00904", "ora-01017",
+    # The source's own time limit: the same query meets it again.
+    "statement timeout", "maximum statement execution time",
 )
 # … and for "the connection, not the query".
 _TRANSIENT = (
@@ -202,12 +245,15 @@ def plan_retry(attempt: int, error: BaseException) -> tuple:
     is tried again (None: it is not) and the line that says so in its log."""
     if not is_retryable(error):
         return None, None
-    if attempt >= MAX_ATTEMPTS:
-        return None, (f"Attempt {attempt} of {MAX_ATTEMPTS} failed; no more automatic retries. "
+    # An error may allow fewer attempts than the rule (`max_attempts`): the
+    # time limit, which costs the source a long query each time.
+    attempts = max(1, min(MAX_ATTEMPTS, int(getattr(error, "max_attempts", MAX_ATTEMPTS))))
+    if attempt >= attempts:
+        return None, (f"Attempt {attempt} of {attempts} failed; no more automatic retries. "
                       f"It is tried again at the table's next scheduled refresh, or with Refresh.")
     delay = RETRY_DELAYS[attempt - 1]
     return (datetime.utcnow() + timedelta(seconds=delay),
-            f"Trying again in {_human(delay)} (attempt {attempt + 1} of {MAX_ATTEMPTS}).")
+            f"Trying again in {_human(delay)} (attempt {attempt + 1} of {attempts}).")
 
 
 # ── submitting ───────────────────────────────────────────────────────────
@@ -309,13 +355,18 @@ async def _supersede(db, active: CustomTableRun, *, trigger: str, user_id: Optio
 
 def _spawn(run_id: str, *, retry: bool = True) -> asyncio.Task:
     task = asyncio.get_running_loop().create_task(_execute(run_id, retry=retry), name=f"custom-table-{run_id}")
+    ended = asyncio.Event()
     with _lock:
         _tasks[run_id] = task
+        _ended[run_id] = ended
 
     def done(t: asyncio.Task) -> None:
+        ended.set()
         with _lock:
             if _tasks.get(run_id) is t:
                 _tasks.pop(run_id, None)
+            if _ended.get(run_id) is ended:
+                _ended.pop(run_id, None)
             _stops.pop(run_id, None)
             _live.pop(run_id, None)
             _services.pop(run_id, None)
@@ -336,12 +387,20 @@ def _spawn(run_id: str, *, retry: bool = True) -> asyncio.Task:
 async def wait(run_id: str) -> None:
     """Until the job `run_id` ends, when it lives in this process. A caller
     that is itself cancelled leaves the job running, and a job that was
-    stopped does not cancel its caller."""
+    stopped does not cancel its caller. A job whose run is closed while a
+    silent source still holds its thread has ended, for a waiter (`let_go`)."""
+    with _lock:
+        ended = _ended.get(str(run_id))
+    if ended is not None:
+        await ended.wait()
+
+
+async def wait_gone(run_id: str) -> None:
+    """Until the job's task itself is over, thread included."""
     with _lock:
         task = _tasks.get(str(run_id))
-    if task is None:
-        return
-    await asyncio.wait({task})
+    if task is not None:
+        await asyncio.wait({task})
 
 
 async def wait_ended(run_id: str) -> Optional[CustomTableRun]:
@@ -374,49 +433,60 @@ async def _execute(run_id: str, *, retry: bool) -> None:
     from app.services.custom_query_service import custom_query_service
 
     watcher = asyncio.create_task(_watch(run_id))
+    slot = None
     try:
-        async with _gate():
-            async with async_session_maker() as db:
-                run = await db.get(CustomTableRun, run_id)
-                if run is None or run.status != STATUS_PENDING:
-                    return          # stopped or reaped while it waited
-                if run.cancel_requested_at is not None:
-                    await _finish_stopped(run_id)
-                    return
-                connection = await db.get(Connection, run.connection_id)
-                cq = (await db.execute(
-                    select(ConnectionTable).where(
-                        ConnectionTable.id == run.connection_table_id,
-                        ConnectionTable.kind == KIND_BOW,
-                        ConnectionTable.deleted_at.is_(None),
-                    )
-                )).scalar_one_or_none()
-                if connection is None or cq is None:
-                    await runs.finish(run_id, status=STATUS_CANCELLED,
-                                      error="The table was deleted before its refresh started.")
-                    return
-                user = await db.get(User, run.triggered_by_user_id) if run.triggered_by_user_id else None
-                trigger, full, attempt = run.trigger, bool(run.force_full), int(run.attempt or 1)
+        gate = _gate()
+        await gate.acquire()
+        slot = _Slot(gate)
+        with _lock:
+            _slots[run_id] = slot
+        async with async_session_maker() as db:
+            run = await db.get(CustomTableRun, run_id)
+            if run is None or run.status != STATUS_PENDING:
+                return          # stopped or reaped while it waited
+            if run.cancel_requested_at is not None:
+                await _finish_stopped(run_id)
+                return
+            connection = await db.get(Connection, run.connection_id)
+            cq = (await db.execute(
+                select(ConnectionTable).where(
+                    ConnectionTable.id == run.connection_table_id,
+                    ConnectionTable.kind == KIND_BOW,
+                    ConnectionTable.deleted_at.is_(None),
+                )
+            )).scalar_one_or_none()
+            if connection is None or cq is None:
+                await runs.finish(run_id, status=STATUS_CANCELLED,
+                                  error="The table was deleted before its refresh started.")
+                return
+            user = await db.get(User, run.triggered_by_user_id) if run.triggered_by_user_id else None
+            trigger, full, attempt = run.trigger, bool(run.force_full), int(run.attempt or 1)
+            with _lock:
+                service = _services.get(run_id) or custom_query_service
+            try:
+                await service.refresh(
+                    db, connection, cq, current_user=user, trigger=trigger, full=full,
+                    job={"run_id": run_id, "attempt": attempt, "retry": retry},
+                )
+            except Exception as e:
+                # Recorded on the run by the refresh itself; kept for a
+                # caller that waits for this job (`take_outcome`).
                 with _lock:
-                    service = _services.get(run_id) or custom_query_service
-                try:
-                    await service.refresh(
-                        db, connection, cq, current_user=user, trigger=trigger, full=full,
-                        job={"run_id": run_id, "attempt": attempt, "retry": retry},
-                    )
-                except Exception as e:
-                    # Recorded on the run by the refresh itself; kept for a
-                    # caller that waits for this job (`take_outcome`).
-                    with _lock:
-                        _outcomes[run_id] = e
-                        while len(_outcomes) > 256:
-                            _outcomes.pop(next(iter(_outcomes)))
+                    if run_id not in _slots:
+                        return      # closed and let go long ago: nobody waits for it
+                    _outcomes[run_id] = e
+                    while len(_outcomes) > 256:
+                        _outcomes.pop(next(iter(_outcomes)))
     except asyncio.CancelledError:
         # Stopped (or the server is going down) before the refresh had a row
         # state of its own to close: while queued, or between two steps.
         await _drain(_close_if_open(run_id))
         raise
     finally:
+        if slot is not None:
+            with _lock:
+                _slots.pop(run_id, None)
+            slot.release()
         watcher.cancel()
         with suppress(asyncio.CancelledError, Exception):
             await watcher
@@ -476,37 +546,48 @@ async def _finish_stopped(run_id: str) -> None:
         if run is None or run.status not in ACTIVE_STATUSES:
             return
         message = await stopped_message(db, run)
-        table = await db.get(ConnectionTable, run.connection_table_id)
+        table_id = run.connection_table_id
+    if not await runs.finish(run_id, status=STATUS_CANCELLED, error=message,
+                             events=[runs.event(message, "warning")]):
+        return          # ended meanwhile by whoever ran it: that ending stands
+    async with async_session_maker() as db:
+        table = await db.get(ConnectionTable, table_id)
         if table is not None and table.deleted_at is None and table.last_refresh_status == "running":
             table.last_refresh_status = "cancelled"
             table.last_refresh_error = message
             await db.commit()
-    await runs.finish(run_id, status=STATUS_CANCELLED, error=message,
-                      events=[runs.event(message, "warning")])
 
 
 async def _fail_interrupted(run_id: str, message: str, *, retry_at: Optional[datetime] = None,
-                            note: Optional[str] = None) -> None:
-    """Fail a run whose runner is gone, and take its table out of "running"."""
+                            note: Optional[str] = None) -> bool:
+    """Fail a run whose runner is gone, and take its table out of "running".
+
+    False when the run had ended already: a runner that was only stalled may
+    finish its run between the sweep's claim and this write. Its ending
+    stands, the table is left as it set it and no retry is planned."""
     from app.dependencies import async_session_maker
 
     async with async_session_maker() as db:
         run = await db.get(CustomTableRun, run_id)
-        if run is None:
-            return
-        attempt = int(run.attempt or 1)
-        table = await db.get(ConnectionTable, run.connection_table_id)
-        if table is not None and table.deleted_at is None and table.last_refresh_status in ("running", "pending"):
-            table.last_refresh_status = "error"
-            table.last_refresh_error = message
-            await db.commit()
+        if run is None or run.status not in ACTIVE_STATUSES:
+            return False
+        attempt, table_id = int(run.attempt or 1), run.connection_table_id
     if retry_at is None and note is None:
         retry_at, note = plan_retry(attempt, ConnectionError(message))
     events = [runs.event(message, "error")]
     if note:
         events.append(runs.event(note, "warning"))
-    await runs.finish(run_id, status=STATUS_FAILED, error=message, events=events, next_retry_at=retry_at)
+    if not await runs.finish(run_id, status=STATUS_FAILED, error=message, events=events,
+                             next_retry_at=retry_at):
+        return False
+    async with async_session_maker() as db:
+        table = await db.get(ConnectionTable, table_id)
+        if table is not None and table.deleted_at is None and table.last_refresh_status in ("running", "pending"):
+            table.last_refresh_status = "error"
+            table.last_refresh_error = message
+            await db.commit()
     arm_retry(run_id, retry_at)
+    return True
 
 
 # ── watching a job from the process that runs it ─────────────────────────
@@ -666,6 +747,7 @@ async def _reap_if_stale(db, run: CustomTableRun) -> bool:
         await own.commit()
     if claimed.rowcount != 1:
         return False
+    closed = True
     if stop_asked:
         await _finish_stopped(run_id)
     else:
@@ -678,13 +760,16 @@ async def _reap_if_stale(db, run: CustomTableRun) -> bool:
             during = f" while {PHASE_LABELS.get(phase, phase)}" if phase else ""
             message = (f"This refresh stopped reporting for {minutes} minute(s){during}: the server running "
                        f"it most likely restarted or ran out of memory. The previous data is still being served.")
-        await _fail_interrupted(run_id, message)
-    # A slow-but-alive runner in this process must not publish under it.
-    stop_local(run_id, STOPPED_BY_SWEEP)
-    logger.warning("custom_table.job.reaped", extra={"run_id": run_id, "silent_s": round(silent)})
+        closed = await _fail_interrupted(run_id, message)
     # Only this row changed under the caller's session.
     with suppress(Exception):
         await db.refresh(run)
+    if not closed:
+        # Its runner was alive after all and ended it first.
+        return run.status not in ACTIVE_STATUSES
+    # A slow-but-alive runner in this process must not publish under it.
+    stop_local(run_id, STOPPED_BY_SWEEP)
+    logger.warning("custom_table.job.reaped", extra={"run_id": run_id, "silent_s": round(silent)})
     return True
 
 
@@ -724,6 +809,7 @@ async def sweep() -> dict:
             )).scalars().all()
             follow = (await db.execute(
                 select(CustomTableRun.id).where(CustomTableRun.rerun_trigger.is_not(None),
+                                                CustomTableRun.rerun_trigger.not_like(f"{FOLLOWED}%"),
                                                 CustomTableRun.status.not_in(ACTIVE_STATUSES))
             )).scalars().all()
         for run_id in due:
@@ -789,13 +875,14 @@ async def start_follow_up(run_id: str) -> bool:
     try:
         async with async_session_maker() as db:
             ended = await db.get(CustomTableRun, run_id)
-            if ended is None or not ended.rerun_trigger or ended.status in ACTIVE_STATUSES:
+            if (ended is None or not ended.rerun_trigger or ended.rerun_trigger.startswith(FOLLOWED)
+                    or ended.status in ACTIVE_STATUSES):
                 return False
             trigger, user_id = ended.rerun_trigger, ended.rerun_by_user_id
             table_id, connection_id = ended.connection_table_id, ended.connection_id
             claim = (update(CustomTableRun)
-                     .where(CustomTableRun.id == run_id, CustomTableRun.rerun_trigger.is_not(None))
-                     .values(rerun_trigger=None).execution_options(synchronize_session=False))
+                     .where(CustomTableRun.id == run_id, CustomTableRun.rerun_trigger == trigger)
+                     .values(rerun_trigger=FOLLOWED + trigger).execution_options(synchronize_session=False))
             if (await db.execute(claim)).rowcount != 1:
                 await db.rollback()
                 return False
