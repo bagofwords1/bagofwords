@@ -2,6 +2,7 @@ import asyncio
 import json
 
 from app.ai.llm.clients.chat_effort import apply_chat_reasoning, create_chat_stream
+from app.ai.llm.think_tags import StreamTextRouter
 from app.ai.llm.toolcall_args import parse_tool_call_arguments
 import os
 import uuid
@@ -597,8 +598,10 @@ class OpenAi(LLMClient):
                 request_kwargs["parallel_tool_calls"] = False
         self._mark_prompt_cache(oai_messages, request_kwargs.get("tools"))
         efforts = apply_chat_reasoning(self, model_id, request_kwargs, thinking)
-        reasoning_text = ""
-        reasoning_active = False
+        # Routes reasoning-field text and content into reasoning / visible
+        # text, keeping <think> reasoning that leaks into content out of the
+        # answer (see app.ai.llm.think_tags).
+        router = StreamTextRouter()
 
         # tool_calls accumulator, one entry per call in arrival order:
         # {id, minted, name, args_buffer}. ``slot_by_index`` maps a stream
@@ -650,21 +653,16 @@ class OpenAi(LLMClient):
             # actually supplied by the provider; never synthesize reasoning.
             reasoning = getattr(delta, "reasoning_content", None) or getattr(delta, "reasoning", None)
             if isinstance(reasoning, str) and reasoning:
-                if not reasoning_active:
-                    yield ReasoningStartEvent()
-                    reasoning_active = True
-                reasoning_text += reasoning
-                yield ReasoningDeltaEvent(text=reasoning)
-            if reasoning_active and (delta.content or delta.tool_calls):
-                yield ReasoningCompleteEvent(text=reasoning_text)
-                reasoning_active = False
-                reasoning_text = ""
-
+                for evt in router.reasoning_events(reasoning):
+                    yield evt
             if delta.content:
-                yield TextDeltaEvent(text=delta.content)
+                for evt in router.content_events(delta.content):
+                    yield evt
 
             # Tool call deltas
             if delta.tool_calls:
+                for evt in router.tool_call_events():
+                    yield evt
                 for tc_delta in delta.tool_calls:
                     idx = tc_delta.index
                     slot = slot_by_index.get(idx)
@@ -724,6 +722,9 @@ class OpenAi(LLMClient):
                             partial_json=fragment,
                         )
 
+        for evt in router.finish_events():
+            yield evt
+
         # Emit complete events for all accumulated tool calls
         for pending in open_calls:
             raw = pending["args_buffer"]
@@ -736,8 +737,6 @@ class OpenAi(LLMClient):
 
         # Map OpenAI finish_reason to our vocabulary
         _stop_map = {"stop": "end_turn", "tool_calls": "tool_use", "length": "max_tokens"}
-        if reasoning_active:
-            yield ReasoningCompleteEvent(text=reasoning_text)
         yield MessageStopEvent(
             stop_reason=_stop_map.get(stop_reason or "", "other"),
             raw_stop_reason=stop_reason,
