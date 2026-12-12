@@ -2844,7 +2844,18 @@
     "stepRequired": "Une étape est requise pour enregistrer",
     "publishedToast": "Requête publiée dans le catalogue",
     "suggestedToast": "Suggestion soumise pour révision",
-    "savedRunFailed": "Enregistrée, mais l'exécution de la requête a échoué"
+    "savedRunFailed": "Enregistrée, mais l'exécution de la requête a échoué",
+    "updateQuery": "Mettre à jour la requête enregistrée",
+    "targetRequired": "Choisissez la requête enregistrée à mettre à jour",
+    "removedColumns": "Colonnes qu'elle ne renvoie plus : {columns}",
+    "removedParams": "Paramètres qu'elle n'accepte plus : {params}",
+    "updateEntity": "Mettre à jour la requête",
+    "updatedToast": "Requête enregistrée mise à jour",
+    "replaceNote": "Remplace « {title} » par ce résultat. Cette action est irréversible.",
+    "editDetails": "Modifier les détails",
+    "nameHint": "Saisissez un nom pour enregistrer une nouvelle requête, ou choisissez une requête enregistrée pour la mettre à jour.",
+    "suggestionsHeading": "Mettre à jour une requête enregistrée",
+    "saveAsNewInstead": "Enregistrer comme nouvelle"
   },
   "mentionInput": {
     "placeholder": "Tapez {'@'} pour mentionner...",

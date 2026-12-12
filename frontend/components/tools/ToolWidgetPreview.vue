@@ -1815,6 +1815,19 @@ function onEditClick() {
   })
 }
 
+// A saved query can be re-pointed to a newer result (Save Query -> Update
+// existing). The result it came from is then no longer its source: offer
+// "Save Query" on that card again without waiting for a page load.
+function onEntityOverwritten(event: Event) {
+  const detail = (event as CustomEvent).detail || {}
+  const current = effectiveStep.value
+  if (!current?.created_entity_id || String(current.created_entity_id) !== String(detail.entity_id)) return
+  if (String(current.id) === String(detail.step_id)) return
+  stepOverride.value = { ...JSON.parse(JSON.stringify(current)), created_entity_id: null }
+}
+onMounted(() => window.addEventListener('entity:overwritten', onEntityOverwritten))
+onUnmounted(() => window.removeEventListener('entity:overwritten', onEntityOverwritten))
+
 async function handleEntitySaved() {
   openEntityModal.value = false
 

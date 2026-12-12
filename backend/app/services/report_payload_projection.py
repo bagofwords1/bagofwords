@@ -75,6 +75,34 @@ def _bounded_step_data(
     return data
 
 
+SAVED_QUERY_ID_ATTR = "_bow_created_entity_id"
+
+
+async def _attach_saved_query_ids(db: AsyncSession, steps: dict) -> None:
+    """Note on each Step the saved query made from it, for `created_entity_id`.
+
+    These Steps are loaded without relationships, so a result that was saved
+    used to come back from a page load with no link to its saved query, and
+    its card offered "Save Query" again. One indexed lookup for the page."""
+    if not steps:
+        return
+    from app.models.entity import Entity
+
+    try:
+        rows = await db.execute(
+            select(Entity.source_step_id, Entity.id)
+            .where(Entity.source_step_id.in_(list(steps)), Entity.deleted_at.is_(None))
+            .order_by(Entity.created_at.asc())
+            .execution_options(org_scope="system")  # scoped by the caller's Steps
+        )
+    except Exception:
+        return
+    for step_id, entity_id in rows.all():
+        step = steps.get(str(step_id))
+        if step is not None:
+            step.__dict__.setdefault(SAVED_QUERY_ID_ATTR, str(entity_id))
+
+
 async def hydrate_step_data_for_ui(
     db: AsyncSession,
     steps: Iterable[Step],
@@ -83,6 +111,7 @@ async def hydrate_step_data_for_ui(
 ) -> None:
     """Hydrate small Steps fully and large/legacy Steps as bounded previews."""
     unique = {str(step.id): step for step in steps}
+    await _attach_saved_query_ids(db, unique)
     full_ids: list[str] = []
     legacy_ids: list[str] = []
     for step_id, step in unique.items():

@@ -2844,7 +2844,18 @@
     "stepRequired": "Passaggio richiesto per salvare",
     "publishedToast": "Query pubblicata nel catalogo",
     "suggestedToast": "Suggerimento inviato per la revisione",
-    "savedRunFailed": "Salvata, ma l'esecuzione della query non è riuscita"
+    "savedRunFailed": "Salvata, ma l'esecuzione della query non è riuscita",
+    "updateQuery": "Aggiorna query salvata",
+    "targetRequired": "Scegli la query salvata da aggiornare",
+    "removedColumns": "Colonne che non restituisce più: {columns}",
+    "removedParams": "Parametri che non accetta più: {params}",
+    "updateEntity": "Aggiorna query",
+    "updatedToast": "Query salvata aggiornata",
+    "replaceNote": "Sostituisce \"{title}\" con questo risultato. L'operazione non può essere annullata.",
+    "editDetails": "Modifica dettagli",
+    "nameHint": "Digita un nome per salvare una nuova query oppure scegli una query salvata per aggiornarla.",
+    "suggestionsHeading": "Aggiorna una query salvata",
+    "saveAsNewInstead": "Salva come nuova"
   },
   "mentionInput": {
     "placeholder": "Digita {'@'} per menzionare...",
