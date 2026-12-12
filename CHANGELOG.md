@@ -1,5 +1,8 @@
 # Release Notes
 
+## Version 0.0.651 (December 12, 2026)
+- Changed the agent to load rarely used tools only when needed, cutting each request by about a fifth (#2103) — `BOW_DEFERRED_TOOLS=0` to turn off
+
 ## Version 0.0.650 (December 12, 2026)
 - Added dashboard components on by default for new dashboards, with saved data bindings kept through edits and previews (#2095)
 - Added GPT-6.3 Astra to the OpenAI models, replacing GPT-6.2 Astra (#2098)
