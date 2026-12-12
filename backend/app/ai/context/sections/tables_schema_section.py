@@ -822,7 +822,13 @@ class TablesSchemaContext(ContextSection):
             for conn_id, tools in groups.items():
                 tool_xmls = []
                 for t in tools:
-                    desc = xml_escape(t.description or "")
+                    # A deferred tool is only named here: search_tools returns
+                    # its full description and schema, so one line is enough.
+                    if getattr(t, "deferred", False):
+                        from app.ai.tools.deferred_tools import short_description
+                        desc = xml_escape(short_description(t.description))
+                    else:
+                        desc = xml_escape(t.description or "")
                     policy = getattr(t, 'policy', None)
                     policy_attr = ' deferred="true"' if getattr(t, "deferred", False) else ""
                     if policy and policy != "allow":

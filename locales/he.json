@@ -2351,6 +2351,7 @@
     },
     "mcp": {
       "searching": "מחפש כלי MCP…",
+      "searchingTools": "מחפש כלים…",
       "callingTool": "קורא ל-{name}…",
       "writingCsv": "כותב CSV…",
       "running": "מריץ כלי MCP…",

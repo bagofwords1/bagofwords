@@ -1,10 +1,11 @@
 """``call_tool``: call a tool found with ``search_tools``.
 
-The agent rewrites a ``call_tool`` for a known name into the equivalent
-``execute_mcp`` call before dispatch (``AgentV2._rewrite_native_mcp_action``),
-so policy, per-user identity, result files and audit run on the one MCP path.
-This implementation only runs when that rewrite found nothing: an unknown or
-out-of-scope name.
+The agent rewrites a ``call_tool`` for a known name before dispatch: a
+deferred built-in becomes that tool (``AgentV2._rewrite_deferred_builtin_action``),
+an MCP tool becomes the equivalent ``execute_mcp`` call
+(``AgentV2._rewrite_native_mcp_action``), so policy, permissions, audit and the
+UI run on the tool's own path. This implementation only runs when neither
+rewrite matched: an unknown or out-of-scope name.
 """
 from typing import Any, AsyncIterator, Dict, Type
 
@@ -22,9 +23,9 @@ class CallToolTool(Tool):
         return ToolMetadata(
             name="call_tool",
             description=(
-                "Call a tool that search_tools returned, by its exact name, with arguments "
-                "matching the input_schema it returned. Only for tools found with "
-                "search_tools: tools in your tool list are called directly by their own name."
+                "Call a tool that is not in your tool list (one named in <more_tools> or returned "
+                "by search_tools) by its exact name, with arguments matching the input_schema "
+                "search_tools returned. Tools in your tool list are called directly by their own name."
             ),
             category="both",
             version="1.0.0",

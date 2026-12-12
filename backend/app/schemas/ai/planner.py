@@ -18,6 +18,14 @@ class ToolDescriptor(BaseModel):
     is_active: Optional[bool] = True
     observation_policy: Optional[Literal["never", "on_trigger", "always"]] = None
     allowed_modes: Optional[List[str]] = None
+    summary: Optional[str] = None
+    # Kept out of the native tool list; listed in <more_tools> and reached with
+    # search_tools + call_tool (app.ai.tools.deferred_tools).
+    deferred: bool = False
+    # Native only once there is something for it to act on (an artifact, a
+    # note, a query...); deferred until then. Named with its condition in the
+    # system prompt either way (app.ai.tools.deferred_tools.CONDITIONAL).
+    conditional: bool = False
 
 
 class TokenUsage(BaseModel):

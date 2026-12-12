@@ -23,6 +23,7 @@ from app.ai.llm.types import Message, ToolSpec
 from app.ai.context.parts import TextPart as _TextPart
 from app.ai.prompt_language import language_directive_body, reply_language_reminder
 from app.schemas.ai.planner import PlannerInput, PlannerInputV3, ToolDescriptor
+from app.ai.tools.deferred_tools import CONDITIONAL, short_description
 
 from . import transcript_bridge
 from .transcript_bridge import transcript_budget_tokens
@@ -55,6 +56,10 @@ def _tool_specs_from_catalog(catalog: Optional[List[ToolDescriptor]]) -> List[To
     for t in catalog or []:
         if t.is_active is False:
             continue
+        # Deferred tools are listed by name in <more_tools> and loaded with
+        # search_tools; their definitions stay out of the tool list.
+        if getattr(t, "deferred", False):
+            continue
         schema = t.schema or {"type": "object", "properties": {}}
         # Anthropic requires top-level type=object
         if "type" not in schema:
@@ -64,6 +69,44 @@ def _tool_specs_from_catalog(catalog: Optional[List[ToolDescriptor]]) -> List[To
             description=t.description or "",
             input_schema=schema,
         ))
+    return out
+
+
+def _more_tools_text(catalog: Optional[List[ToolDescriptor]]) -> str:
+    """The tools that are not in the native tool list, for the system prompt.
+
+    - ``<more_tools>``: the always-deferred built-ins, one line each (name and
+      a short summary); search_tools returns the full definition.
+    - conditional tools (edit_artifact, read_query, ...): named with their
+      condition whether or not it holds yet, so this text does not change
+      when one joins the tool list mid-run.
+
+    Sorted by name so the prompt is byte-stable for caching.
+    """
+    active = [t for t in (catalog or []) if t.is_active is not False]
+    deferred = sorted(
+        (t for t in active if getattr(t, "deferred", False) and not getattr(t, "conditional", False)),
+        key=lambda t: t.name,
+    )
+    conditional = sorted((t for t in active if getattr(t, "conditional", False)), key=lambda t: t.name)
+    if not deferred and not conditional:
+        return ""
+    out = (
+        "- MORE TOOLS: tools not in your tool list are reached with search_tools (by name, a glob "
+        "like 'edit_*', or a regex) to get the input_schema, then call_tool(name=<that name>, "
+        "arguments=...). Never guess their arguments.\n"
+    )
+    if deferred:
+        lines = "\n".join(
+            f"- {t.name}: {short_description(t.description, getattr(t, 'summary', None))}" for t in deferred
+        )
+        out += f"<more_tools>\n{lines}\n</more_tools>\n"
+    if conditional:
+        conds = "; ".join(f"{t.name} once {CONDITIONAL[t.name]}" for t in conditional if t.name in CONDITIONAL)
+        out += (
+            f"- These join your tool list only when there is something for them to act on: {conds}. "
+            "Until then they are not needed; if one is, reach it with search_tools.\n"
+        )
     return out
 
 
@@ -593,7 +636,7 @@ OUTPUT PROTOCOL (native tool calling)
 - To finish, respond with text and no tool call — that text is your answer to the user.
 - Text before a tool call is OPTIONAL — default to calling tools silently. Write one short sentence only when it adds real signal: kicking off a multi-step plan, changing course after an error, or a finding that redirects the work. Tool `title` arguments, not chat narration, are the user's live progress line.
 - Prefer the smallest batch that produces observable progress.
-
+{_more_tools_text(planner_input.tool_catalog)}
 
 AGENT LOOP
 1) Read the goal and context: instructions, schemas, conversation, notes, past_observations, last_observation.

@@ -2493,6 +2493,7 @@
     },
     "mcp": {
       "searching": "Searching MCP tools…",
+      "searchingTools": "Searching tools…",
       "callingTool": "Calling {name}…",
       "writingCsv": "Writing CSV…",
       "running": "Running MCP tool…",
