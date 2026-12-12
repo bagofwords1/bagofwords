@@ -731,6 +731,47 @@ async def test_a_run_the_sweep_failed_is_not_reopened_by_its_owner(world):
     assert "after the run was closed" in _messages(run)
 
 
+# ── a chunked load's failure budget ──────────────────────────────────────
+
+async def _fail_a_chunked_load(world, *, attempt: int, error: BaseException, interrupted: bool = False) -> int:
+    """Record `error` for a run that was loading in windows; how many
+    failures the load has counted against it afterwards."""
+    async with async_session_maker() as db:
+        connection = await db.get(Connection, world.ids.connection)
+        table = await db.get(ConnectionTable, world.ids.table)
+        table.refresh_state = {"load": {"windows": [], "failures": 0}}
+        row = await runs.enqueue(db, connection_table_id=world.ids.table, connection_id=world.ids.connection,
+                                 organization_id=str(connection.organization_id), trigger="schedule",
+                                 attempt=attempt)
+        await db.commit()
+        run = SimpleNamespace(
+            db=db, cq=table, run_id=str(row.id), job={"retry": True}, attempt=attempt, load={"windows": []},
+            failure_recorded=False, timed_out=False, phase="loading", secrets=[], name=table.name,
+            rows_read=0, rendered_query=None, note=lambda *a, **k: None, take_events=lambda: [],
+            chunk_log=lambda: None)
+        with patch.object(jobs, "arm_retry", lambda *a, **k: None):
+            await world.service._record_failure(run, error, interrupted=interrupted)
+    return int((await world.table()).refresh_state["load"]["failures"])
+
+
+@pytest.mark.db
+@pytest.mark.asyncio
+async def test_a_failure_that_will_be_retried_does_not_count_against_a_chunked_load(world):
+    """Three counted failures discard every window already loaded. The
+    attempts of one short outage are one failure, counted when they end."""
+    dropped = ConnectionError("server closed the connection unexpectedly")
+    assert await _fail_a_chunked_load(world, attempt=1, error=dropped) == 0
+    assert await _fail_a_chunked_load(world, attempt=jobs.MAX_ATTEMPTS, error=dropped) == 1
+    assert await _fail_a_chunked_load(world, attempt=1, error=RuntimeError("syntax error at or near FROM")) == 1
+
+
+@pytest.mark.db
+@pytest.mark.asyncio
+async def test_a_server_restart_never_counts_against_a_chunked_load(world):
+    stopped = ConnectionError("The server stopped before this refresh could finish.")
+    assert await _fail_a_chunked_load(world, attempt=jobs.MAX_ATTEMPTS, error=stopped, interrupted=True) == 0
+
+
 # ── a caller who waits is told what happened to their refresh ────────────
 
 @pytest.mark.db

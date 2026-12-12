@@ -1717,7 +1717,8 @@ class CustomQueryService:
             return
         if run.job is not None and reason != jobs.STOPPED_BY_PERSON:
             await self._record_failure(
-                run, ConnectionError("The server stopped before this refresh could finish."))
+                run, ConnectionError("The server stopped before this refresh could finish."),
+                interrupted=True)
             return
         message, status = CANCELLED_REFRESH_ERROR, "error"
         try:
@@ -1757,7 +1758,10 @@ class CustomQueryService:
         text_ = re.sub(r"\s*\(Background on this error at: [^)]*\)", "", text_).strip()
         return f"Refresh failed{where}: {text_}"
 
-    async def _record_failure(self, run: "_Run", error: BaseException) -> None:
+    async def _record_failure(self, run: "_Run", error: BaseException, *,
+                              interrupted: bool = False) -> None:
+        """`interrupted`: the server itself stopped the run (a restart, a
+        deploy); nothing failed at the source."""
         db, cq = run.db, run.cq
         if run.failure_recorded:
             # Closed already, while waiting for a silent source to let go.
@@ -1782,9 +1786,14 @@ class CustomQueryService:
                 cq.last_refresh_status = "error"
                 cq.last_refresh_error = text_
                 state = cq.refresh_state if isinstance(cq.refresh_state, dict) else {}
-                if run.load is not None and isinstance(state.get("load"), dict):
+                if (run.load is not None and isinstance(state.get("load"), dict)
+                        and retry_at is None and not interrupted):
                     # Count it against the load, so one that cannot finish is
-                    # not retried on every tick forever.
+                    # not retried on every tick forever. Only a failure that
+                    # ends its chain of retries counts: the attempts of one
+                    # short outage, or a few deploys during a long first
+                    # load, would otherwise use the budget up in minutes and
+                    # throw away every window already loaded.
                     load = {**state["load"], "failures": int(state["load"].get("failures") or 0) + 1}
                     cq.refresh_state = {**state, "load": load}
                 await db.commit()

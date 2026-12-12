@@ -150,8 +150,8 @@ product: it counted new runs by the length of a paged list, which stops growing 
 
 ## After the second review
 
-Five more findings, each with a fix and a regression test (`test_custom_table_jobs.py`
-now 50 tests, `test_query_cancellation.py` 28).
+Six more findings, each with a fix and a regression test (`test_custom_table_jobs.py`
+now 52 tests, `test_query_cancellation.py` 28).
 
 | Finding | Fix |
 |---|---|
@@ -160,6 +160,7 @@ now 50 tests, `test_query_cancellation.py` 28).
 | PostgreSQL cancel used `pg_cancel_backend(pid)` on a new connection: wrong backend behind a pooler, and it lacked the connection's other settings | Back to the cancel protocol the driver uses, sent through libpq without holding the interpreter lock, 5 s limit |
 | `wait=true` answered 409 "stopped" for runs nobody stopped | 409 only for a person's Stop. A turn left to another server is not an error and leaves no run; after someone else's edit the caller is answered by the run that follows |
 | A run its owner finished could be overwritten as failed by a late sweep (and retried) | A run ends once: the first ending stands, the table is left as that ending set it, no retry is planned |
+| Automatic retries and server restarts used up a chunked load's three-failure budget in minutes, discarding the windows already loaded | Only a failure that ends its chain of retries counts against the load; a restart never does |
 
 Re-run after these changes: affected backend suites 1340 passed, 1 skipped; live on
 PostgreSQL with two workers, the silent-source case (T1, 60 s limit) passed: the run
