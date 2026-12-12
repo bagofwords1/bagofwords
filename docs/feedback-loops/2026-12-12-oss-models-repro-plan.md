@@ -6,8 +6,7 @@ evidence; what to build is decided only after it.
 ## Why
 
 A review of the planner prompt builder (`backend/app/ai/agents/planner/prompt_builder_v3.py`,
-`planner_v3.py`, `llm/clients/openai_client.py`) against other harnesses (opencode, Hermes
-Agent, OpenClaw, Goose, Aider, OpenHands, Codex CLI) produced a list of *suspected* problems
+`planner_v3.py`, `llm/clients/openai_client.py`) against common practice in open-source agent harnesses produced a list of *suspected* problems
 for open-weight models. All of them came from reading code. Some may not matter in practice
 (the first Gemma 4 smoke test already returned clean native tool calls), so we measure before
 we build.
