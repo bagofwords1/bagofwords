@@ -2,7 +2,7 @@
 
 from types import SimpleNamespace
 
-from app.ai.agents.planner.artifact_ui_reference import page_example, planner_example
+from app.ai.agents.planner.artifact_ui_reference import UI_REFERENCE, page_example, planner_example
 from app.ai.tools.implementations.create_artifact import CreateArtifactTool
 
 
@@ -43,7 +43,7 @@ def test_directions_respect_user_theme_and_schema():
     assert 'setTheme("meadow")' in page_example("A sales dashboard using Meadow")
     assert 'edition="display"' in page_example("Revenue dashboard for an office TV")
     assert "UI.monthChange" in page_example("Did revenue grow last month?")
-    assert "UI.monthChange" in page_example("Ingresos del mes pasado")
+    assert "UI.monthChange" in page_example("Crecimiento del mes pasado")
     categories = [{"columns": [{"field": "country"}, {"field": "revenue"}]}]
     assert "TrendChart" not in page_example("Sales dashboard", categories)
     categories[0]["columns"].append({"field": "posted_at", "dtype": "datetime"})
@@ -118,3 +118,51 @@ def test_truncated_script_feedback_rechecks_repair_and_respects_planner_budget(m
     assert result["clean"] and result["code"] == full and result["screenshot"] == "shot"
     repair.assert_awaited_once()
     assert INCOMPLETE_PAGE_HINT in repair.await_args.args[1]
+
+
+def test_new_page_default_rebuild_and_rollback(monkeypatch):
+    from app.services.artifact_ui import page_versions
+
+    monkeypatch.delenv("BOW_ARTIFACT_UI_V1", raising=False)
+    current = {"runtime_version": 11, "ui_version": 1}
+    assert page_versions(11, None) == current
+    assert page_versions(11, {}) == {"runtime_version": 11}
+    assert page_versions(11, {"runtime_version": 10}, upgrade=True) == current
+    monkeypatch.setenv("BOW_ARTIFACT_UI_V1", "0")
+    assert page_versions(11, None) == {"runtime_version": 11}
+    assert page_versions(11, {"runtime_version": 10}, upgrade=True) == {"runtime_version": 11}
+    assert page_versions(11, current) == current
+
+
+def test_planner_contract_follows_saved_ui_after_rollback(monkeypatch):
+    monkeypatch.delenv("BOW_ARTIFACT_UI_V1", raising=False)
+    request = SimpleNamespace(user_message="A support dashboard", active_artifact=None)
+    assert UI_REFERENCE in planner_example(request)
+    request.user_message = "Rename the title"
+    request.active_artifact = {"ui_version": 1}
+    monkeypatch.setenv("BOW_ARTIFACT_UI_V1", "0")
+    assert planner_example(request) == UI_REFERENCE
+
+
+def test_ambiguous_keywords_do_not_override_intent():
+    assert 'edition="monitor"' in page_example("Support tickets dashboard for last month")
+    assert 'edition="scorecard"' in page_example("Spend goals dashboard")
+    assert 'edition="monitor"' in page_example("Support tickets explorer with gaps")
+    assert page_example("Stock price dashboard") == ""
+    assert page_example("Mom asked for a dashboard") == ""
+
+
+def test_layout_hints_do_not_trigger_future_repairs():
+    hint = "[ui-layout] add space"
+    assert CreateArtifactTool.stored_render_errors([hint]) == []
+    assert CreateArtifactTool.stored_render_errors([hint, "broken"]) == ["broken"]
+
+
+def test_thumbnails_reject_unknown_zero_version(monkeypatch):
+    import pytest
+    from app.services import thumbnail_service
+
+    monkeypatch.setattr(thumbnail_service, "get_inline_scripts", lambda mode: "")
+    service = thumbnail_service.ThumbnailService()
+    with pytest.raises(FileNotFoundError, match="UI version unavailable"):
+        service._build_thumbnail_html("demo", None, None, "", [], ui_version=0)

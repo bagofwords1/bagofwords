@@ -435,7 +435,7 @@ class ThumbnailService:
             # Thumbnails are shared assets — always render anonymously so no
             # viewer's identity gets baked into an image other users see.
             "current_user": None,
-            "runtime": {"version": runtime_version or 0, **({"ui_version": ui_version} if ui_version else {})},
+            "runtime": {"version": runtime_version or 0, **({"ui_version": ui_version} if ui_version is not None else {})},
         }
         data_json = json.dumps(artifact_data, default=str)
 

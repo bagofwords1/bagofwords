@@ -3281,8 +3281,15 @@ function _dtDetectDir(cols, rows) {
               formatter:function(){return [props.referenceLabel,targetText].filter(Boolean).join('  ');}},
             data:[{yAxis:target}]
           };
-          opt.yAxis.max = function(range){return Math.max(range.max,target,0) || 1;};
-          opt.yAxis.min = function(range){return Math.min(range.min,target,0);};
+          var isBar = opt.series[0].type === 'bar';
+          opt.yAxis.max = function(range){
+            var high = Math.max(range.max, target);
+            return isBar ? Math.max(high, 0) : high;
+          };
+          opt.yAxis.min = function(range){
+            var low = Math.min(range.min, target);
+            return isBar ? Math.min(low, 0) : low;
+          };
         }
         if (kind === 'trend' && props.presentation === 'feature' && opt.series.length === 1) {
           var line = opt.series[0];

@@ -47,7 +47,7 @@ class CreateArtifactInput(BaseModel):
     mode: Literal["page", "slides"] = Field(default="page", description="Artifact mode: 'page' for data apps (including dashboards) or 'slides' for presentations")
     upgrade_ui: bool = Field(default=False, description=(
         "Only for an explicit user request to upgrade an existing page to UI v1 on a full rebuild. "
-        "Ordinary edits and rebuilds preserve its original appearance."
+        "Ordinary edits preserve both versions. Full rebuilds keep the UI selection and use the current runtime."
     ))
     replaces_artifact_id: Optional[str] = Field(default=None, description=(
         "REBUILD TARGET. When this call rebuilds/redesigns an EXISTING artifact from scratch "

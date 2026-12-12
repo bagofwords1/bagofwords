@@ -4,13 +4,16 @@ import os
 
 
 def new_pages_use_ui() -> bool:
-    return os.environ.get("BOW_ARTIFACT_UI_V1", "0") == "1"
+    return os.environ.get("BOW_ARTIFACT_UI_V1", "1") == "1"
 
 
 def page_versions(runtime_version: int, source: dict | None, *, upgrade: bool = False) -> dict:
-    """Keep even absent stamps on rebuild. Rollback affects new pages only."""
+    """Full rebuilds use the current runtime and preserve the saved UI selection."""
     if source is not None and not (upgrade and new_pages_use_ui()):
-        return {k: source[k] for k in ("runtime_version", "ui_version") if k in source}
+        versions = {"runtime_version": runtime_version}
+        if "ui_version" in source:
+            versions["ui_version"] = source["ui_version"]
+        return versions
     return {"runtime_version": runtime_version, **({"ui_version": 1} if new_pages_use_ui() else {})}
 
 

@@ -304,7 +304,10 @@ def test_page_ui_remains_pinned_across_rollout(
     report, _, _ = _make_report(create_report, create_user, login_user, whoami, "UI history")
     base = {"prompt": "build", "mode": "page", "code": PAGE_CODE,
             "visualization_ids": [_run(_seed_viz(report["id"]))]}
-    monkeypatch.setenv("BOW_ARTIFACT_UI_V1", str(int(enabled)))
+    if enabled:
+        monkeypatch.delenv("BOW_ARTIFACT_UI_V1", raising=False)
+    else:
+        monkeypatch.setenv("BOW_ARTIFACT_UI_V1", "0")
     first = _run(_run_create(report["id"], base))["output"]["artifact_id"]
     monkeypatch.setenv("BOW_ARTIFACT_UI_V1", str(int(not enabled)))
     second = _run(_run_create(report["id"], {**base, "replaces_artifact_id": first}))["output"]["artifact_id"]

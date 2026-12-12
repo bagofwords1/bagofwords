@@ -495,7 +495,7 @@ class EditArtifactTool(Tool):
         )
         if screenshot_b64 or render_errors:
             new_artifact.screenshot_base64 = screenshot_b64
-            new_artifact.render_errors = render_errors or None
+            new_artifact.render_errors = self._create_tool.stored_render_errors(render_errors) or None
         db.add(new_artifact)
         await db.commit()
 

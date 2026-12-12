@@ -15,11 +15,11 @@ run=$(mktemp -d)
   cd backend &&
   TESTING=true BOW_PARITY_DIR="$run" .venv/bin/python -m pytest --db=sqlite -q tests/e2e/test_artifact_legacy_parity.py
 ) &&
-PARITY_MAIN=origin/main PARITY_BASE=HEAD node frontend/tests/unit/artifactLegacyParity.mjs "$run"
+PARITY_MAIN=origin/main PARITY_BASE=HEAD node frontend/tests/replay/artifactLegacyParity.mjs "$run"
 ```
 
 Without the output directory the backend samples three edits and checks thumbnail equality. With it, nine synthetic layouts each receive five edits. The browser compares the originals at 1440, 768 and 390 pixels, exercises the edited pages and opens their standalone exports. Inspect any mismatched captures in the temporary directory. The table case permits limited rounding differences. A nonvisual edit must preserve the draft image exactly and the published image must match.
 
 ## Rollout
 
-`BOW_ARTIFACT_UI_V1=1` enables the component library for new pages and explicit upgrades. Ordinary edits preserve the stored version fields, including their absence. Turn the flag off to stop new opt-ins. Keep the versioned assets available so previously saved pages still render. See `backend/app/services/artifact_ui.py` for the version selection rules.
+New dashboards use UI v1 by default. Ordinary edits preserve the saved runtime and component versions, including absent fields. A full rebuild uses the current rendering runtime and retains the saved component version unless an upgrade is requested. Set `BOW_ARTIFACT_UI_V1=0` to disable new usage and upgrades. Keep the versioned assets available for existing pages. See `backend/app/services/artifact_ui.py` for the version selection rules.

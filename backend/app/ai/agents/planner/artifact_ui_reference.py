@@ -99,14 +99,15 @@ If delta is null, state why. Never substitute an earlier month.""",
 _RULES = (
     ("display", r"wallboard|office tv|across the room|big screen|kiosk|pantalla grande|מסך גדול"),
     ("illustrated", r"mountains?|montaña|הרים"),
-    ("inventory", r"inventor(?:y|io)|catalog(?:ue)?|explorer|searchable|stock|מלאי"),
+    ("inventory", r"inventor(?:y|io)|catalog(?:ue)?|stock levels?|stock on hand|מלאי"),
     ("cohort", r"cohorts?|retention|sticking around|heat ?map|cohortes?|מפת חום"),
     ("funnel", r"funnels?|checkout|losing .*shoppers|drop[- ]?off|embudo|משפך"),
-    ("sparse", r"gaps?|missing (?:data|months|values)|sparse|last month|month[- ]over[- ]month|mom|mes pasado|חודש שעבר"),
-    ("target", r"budget|(?:target|reference|goal) line|spend(?:ing)?|marketing money|presupuesto|תקציב"),
+    ("sparse", r"(?:data|monthly|time series) gaps?|missing (?:data|months|values)|sparse|month[- ]over[- ]month|(?:grow|growth|change|compare|vs) (?:to |from )?last month|(?:crecimiento|cambio) del mes pasado"),
+    ("target", r"budget|(?:target|reference|goal) line|marketing money|presupuesto|תקציב"),
     ("goals", r"targets?|goals?|attainment|bookings|on track|objetivos?|יעדים"),
     ("operations", r"operations|tickets?|queues?|support|standup|soporte|תפעול"),
     ("brief", r"investors?|one[- ]pager|year[- ]end|annual report|inversores|משקיעים"),
+    ("target", r"spend(?:ing)?"),
     ("analysis", r"revenue|sales|finance|ventas|ingresos|מכירות|הכנסות"),
 )
 # Theme and layout are independent. A named customer theme overrides the
@@ -162,9 +163,12 @@ def page_example(request: str, profiles=()) -> str:
 
 
 def planner_example(planner_input) -> str:
-    if not new_pages_use_ui() or getattr(planner_input, "active_artifact", None):
+    active = getattr(planner_input, "active_artifact", None)
+    if active:
+        return UI_REFERENCE if active.get("ui_version") == 1 else ""
+    if not new_pages_use_ui():
         return ""
     ask = planner_input.user_message or ""
     if not re.search(r"\b(?:dashboard|report|artifact|explorer|tablero|informe|דשבורד|דוח|one[- ]pager|wallboard|office tv|standup)\b", ask, re.I):
         return ""
-    return page_example(ask)
+    return UI_REFERENCE + "\n" + page_example(ask)

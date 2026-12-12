@@ -172,7 +172,7 @@ export function artifactPageLibs(opts: { reactBuild?: 'production' | 'developmen
     libUrl('echarts-5.min.js'),
     libUrl('lucide.min.js'),
     ...(opts.pdf === false ? [] : [libUrl('pdf.min.js')]),
-    libUrl('artifact-globals.js', `v=${ARTIFACT_GLOBALS_VERSION}&revision=ui-1`),
+    libUrl('artifact-globals.js', `v=${ARTIFACT_GLOBALS_VERSION}&revision=ui-2`),
     libUrl('artifact-sdk.js', 'v=6'),
   ];
 }
@@ -246,7 +246,7 @@ export function artifactLibPlan(opts: ArtifactIframeOptions): ArtifactLibPlan {
   const all = artifactPageLibs({ reactBuild, babel: false, pdf: false });
   const body = all.slice(-2);
   const ui = opts.data?.runtime?.ui_version;
-  if (ui === 1) body.push(libUrl('artifact-ui-v1.js'));
+  if (ui === 1) body.push(libUrl('artifact-ui-v1.js', `revision=ui-2`));
   return {
     // Direct/global consumers need synchronous compatibility. Shared EChart
     // components can also request this library after the initial render.

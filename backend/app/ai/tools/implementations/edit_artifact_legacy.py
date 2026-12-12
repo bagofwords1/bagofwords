@@ -1139,7 +1139,7 @@ Re-emit corrected SEARCH/REPLACE blocks for the SAME edit. Copy SEARCH text exac
 
         # Feed the edited version's known render errors forward so a repair
         # edit sees the exact failure instead of a planner paraphrase.
-        prev_render_errors = list(getattr(artifact, "render_errors", None) or [])
+        prev_render_errors = self._create_tool.stored_render_errors(getattr(artifact, "render_errors", None) or [])
 
         # Identity vocabulary (page mode): same section create_artifact injects.
         identity_context = ""
@@ -1609,7 +1609,7 @@ Re-emit corrected SEARCH/REPLACE blocks for the SAME edit. Copy SEARCH text exac
         # screenshot and (non-fatal) console errors captured during validation.
         if screenshot_base64 or render_errors:
             new_artifact.screenshot_base64 = screenshot_base64
-            new_artifact.render_errors = render_errors or None
+            new_artifact.render_errors = self._create_tool.stored_render_errors(render_errors) or None
         db.add(new_artifact)
         await db.commit()
         await db.refresh(new_artifact)

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import ts from 'typescript';
 import { chromium } from 'playwright';
-import { CHROME_PATH } from './support/chromium.mjs';
+import { CHROME_PATH } from '../unit/support/chromium.mjs';
 
 const [dir, start = '0', end = '45'] = process.argv.slice(2);
 assert.ok(

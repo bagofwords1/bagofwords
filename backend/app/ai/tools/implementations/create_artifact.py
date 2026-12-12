@@ -474,6 +474,11 @@ class CreateArtifactTool(Tool):
     )
 
     @staticmethod
+    def stored_render_errors(errors: List[str]) -> List[str]:
+        """Layout suggestions belong to the current turn, never a later repair."""
+        return [e for e in (errors or []) if not e.startswith("[ui-layout] ")]
+
+    @staticmethod
     def fatal_render_errors(errors: List[str]) -> List[str]:
         """Errors that gate completion: thrown/uncaught exceptions, and charts
         that can't draw from their props (`[bow-chart] …`).
@@ -1962,7 +1967,7 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
         # Persist screenshot and render errors for later retrieval (read_artifact)
         if screenshot_base64 or render_errors:
             artifact.screenshot_base64 = screenshot_base64
-            artifact.render_errors = render_errors or None
+            artifact.render_errors = self.stored_render_errors(render_errors) or None
 
         resource_artifact_version_id = str(artifact.id)
         try:

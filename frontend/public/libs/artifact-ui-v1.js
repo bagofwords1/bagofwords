@@ -1,4 +1,4 @@
-// Opt-in, versioned page components. Loaded after artifact-globals in a fresh iframe.
+// Versioned components for new pages. Loaded after artifact-globals in a fresh iframe.
 // CSS stays inside the kit. Shared charts, controls and provenance retain their own APIs.
 (function () {
   'use strict';

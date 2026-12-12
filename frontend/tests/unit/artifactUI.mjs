@@ -195,6 +195,22 @@ try {
     assert.equal(await compositions.locator('output').innerText(),'B');
     assert.deepEqual(consoleErrors,[]);
     console.log('PASS full-width flex layout, distributions, keyboard selection and bar fallbacks');
+    const references = await mount(`<script type="text/babel">
+      const series = [{x:"Jan",n:980},{x:"Feb",n:1020}];
+      ReactDOM.createRoot(document.getElementById("root")).render(<div>
+        {["line","area","bar"].map(kind=><TrendChart key={kind} rows={series}
+          x="x" y="n" kind={kind} reference={1000}/>)}
+      </div>)
+    </script>`, {version:11,ui_version:1});
+    await references.waitForFunction(()=>document.querySelectorAll("[_echarts_instance_]").length===3);
+    assert.deepEqual(await references.evaluate(()=>Array.from(document.querySelectorAll("[_echarts_instance_]"),node=>{
+      const axis = window.echarts.getInstanceByDom(node).getOption().yAxis[0];
+      return [axis.min({min:980}),axis.max({max:1020}),axis.min({min:1010}),axis.max({max:990})];
+    })), [[980,1020,1000,1000],[980,1020,1000,1000],[0,1020,0,1000]]);
+    const revisions = await references.evaluate(()=>Array.from(document.scripts)
+      .filter(s=>/artifact-(globals|ui-v1)\.js/.test(s.src)).map(s=>new URL(s.src).searchParams.get('revision')));
+    assert.ok(revisions.length===2 && revisions[0] && revisions[0]===revisions[1]);
+    console.log('PASS reference line bounds and paired asset revisions');
     const patterns = await mount(`<script type="text/babel">
       setTheme('signal')
       const rows=[{stage:'First',w1:0,w2:null},{stage:'Second',w1:.82,w2:.55}]
