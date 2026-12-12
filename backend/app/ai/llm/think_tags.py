@@ -45,12 +45,21 @@ HOLD_CHARS = 400
 # on Nemotron 3.5 Super). They get a longer window.
 THINK_TEMPLATE_HOLD_CHARS = 4000
 _THINK_TEMPLATE_FAMILIES = re.compile(r"nemotron|qwen|deepseek|glm|minimax")
+# Families whose reasoning format has no ``<think>`` tag at all (gpt-oss
+# reasons in harmony channels, Gemma 4 in its own thought channel; Claude and
+# OpenAI's GPT models never put reasoning in the content). A bare ``</think>``
+# from them is not a leak, so their answer streams from the first character.
+_NO_THINK_TAG_FAMILIES = re.compile(r"^(?:gpt-oss|gemma[-_ ]?4(?![\d.])|claude|gpt-[45])")
 
 
 def think_hold_chars(model_id: Optional[str]) -> int:
     """The hold window for a model (its capability id, any gateway namespace)."""
     key = (model_id or "").strip().lower().rsplit("/", 1)[-1]
-    return THINK_TEMPLATE_HOLD_CHARS if _THINK_TEMPLATE_FAMILIES.search(key) else HOLD_CHARS
+    if _THINK_TEMPLATE_FAMILIES.search(key):
+        return THINK_TEMPLATE_HOLD_CHARS
+    if _NO_THINK_TAG_FAMILIES.search(key):
+        return 0
+    return HOLD_CHARS
 
 
 def _partial_tag_suffix(text: str, tags: Tuple[str, ...]) -> int:

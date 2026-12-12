@@ -13,8 +13,9 @@ Contract, whatever way the chunks split the tags:
   (with or without a reasoning field) and text inside ``<think>...</think>``
   arrive as reasoning, not text;
 - past that bounded window the answer streams as it comes, also after a
-  reasoning field (gpt-oss, Gemma send their reasoning there and never write
-  ``</think>``), and text already shown is never turned into reasoning;
+  reasoning field, and text already shown is never turned into reasoning;
+- families whose reasoning has no ``<think>`` tag (gpt-oss, Gemma 4 send it in
+  the reasoning field) stream their answer from the first character;
 - text with no tags is delivered unchanged.
 """
 from types import SimpleNamespace as NS
@@ -148,6 +149,19 @@ async def test_answer_streams_before_the_response_ends(model, with_reasoning):
     # and the rest arrives in many deltas, not one block at the end.
     assert first_text_at < len(chunks) // 2
     assert sum(isinstance(e, TextDeltaEvent) for _, e in events) > len(content) // 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("model", ["openai/gpt-oss-120b", "gpt-oss-20b", "google/gemma-4-31B-it"])
+async def test_a_short_answer_streams_at_once_for_models_without_think_tags(model):
+    parts = ["Brazil ", "leads with ", "$190.10, ", "then Canada."]
+    events = await _run_timed(
+        [_chunk(reasoning="Sum the totals by country.")] + [_chunk(content=p) for p in parts] + [_chunk(finish="stop")],
+        model,
+    )
+    texts = [(sent, e.text) for sent, e in events if isinstance(e, TextDeltaEvent)]
+    # Each piece leaves as soon as it arrives (chunk 1 is the reasoning).
+    assert texts == [(i + 2, p) for i, p in enumerate(parts)]
 
 
 @pytest.mark.asyncio
