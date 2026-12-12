@@ -19,7 +19,7 @@ we build.
 | Claude Haiku 4.5 | control (current default) | Anthropic provider | the bar the others are measured against |
 | gpt-oss-120b | open-weight | Baseten Model APIs (OpenAI-compatible, hosted) | returns reasoning in `reasoning_content` |
 | Gemma 4 31B-it | open-weight | Baseten dedicated deployment, vLLM, 2× H100, scale-to-zero | returns reasoning in `reasoning`; thinking off by default, on via `chat_template_kwargs.enable_thinking` |
-| Qwen (variant TBD) | open-weight | Baseten dedicated deployment, vLLM | not on Baseten's hosted list; needs its own deployment (see open decisions) |
+| Qwen (variant TBD) | open-weight | Baseten dedicated deployment (vLLM), or another provider's hosted API | not on Baseten's Model APIs list as of 2026-12-12 (24 models, none Qwen) |
 
 All open-weight models go through the existing OpenAI-compatible provider, **unchanged**: the
 point is to see how today's harness behaves. Deployment URLs and keys stay out of the repo.
@@ -141,9 +141,8 @@ compared side by side across models and languages.
   viewport, `deviceScaleFactor: 2`, same theme for every run. One extra 390×844 mobile shot of
   the first run per model/task.
 - **Naming**: `<task>-<lang>-<model>-run<n>.png`, e.g. `T6-he-gemma4-run2.png`.
-- **Where**: the full set goes in `docs/feedback-loops/2026-12-xx-oss-models-repro/screenshots/`
-  only if it stays small; otherwise kept outside git (a shared folder), with one contact sheet
-  per task and language committed next to the results report (one tile per model, run 1).
+- **Where**: not committed. Screenshots stay in the session's working storage and are shared
+  for review directly in the session; only the conclusions go into the results report.
 - **Review page**: a side-by-side gallery (rows = task and language, columns = Haiku, gpt-oss,
   Qwen, Gemma 4) with each tile linked to its run, for the style review.
 - **Style rubric** (scored per screenshot, 1–3 each): visual hierarchy; layout and alignment;
@@ -168,7 +167,7 @@ compared side by side across models and languages.
   confirmed / not, frequency, severity, per-model breakdown, evidence (dump excerpts, run ids).
 - A per-model scorecard against Haiku: task outcomes, builder passes, harness signals, cost,
   English vs Hebrew, and style rubric scores.
-- The screenshot gallery and contact sheets.
+- The screenshot gallery, shared in the session (not committed).
 - Confirmed bugs filed as GitHub issues per `.claude/templates/issue_schema.md`.
 - **Then** decide what to build, ranked by measured impact. Candidate directions (not committed):
   per-model settings table, reasoning replay, schema cleanup, leaked-call conversion, early-stop
@@ -180,7 +179,6 @@ compared side by side across models and languages.
   matching vLLM tool-call parser. Needs a dedicated Baseten deployment.
 - **gpt-oss-20b**: include or not (not on Baseten's hosted list).
 - **Ollama**: in scope? Decides whether #7 and the local half of #8 are tested.
-- **Screenshots**: commit the full set, or keep it outside git and commit only contact sheets.
 - **Hebrew prompts**: native-speaker sign-off before the runs.
 - **Budget**: GPU-hours for the Gemma and Qwen deployments across both passes.
 
