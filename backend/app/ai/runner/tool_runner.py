@@ -79,6 +79,22 @@ def _note_chart_edit(runtime_ctx, arguments) -> None:
     except Exception:
         pass
 
+
+def _plain_errors(ve: PydValidationError) -> list:
+    """A validation error's details as plain JSON values.
+
+    `ve.errors()` keeps the exception a validator raised as an object (under
+    `ctx.error`). The details travel on with the observation, into context
+    snapshots and into prompts that are written as JSON, where an exception
+    object fails the whole step ("Object of type ValueError is not JSON
+    serializable"), long after the call that was rejected.
+    """
+    try:
+        return json.loads(ve.json(include_url=False))
+    except Exception:
+        return [{"loc": [str(p) for p in err.get("loc", ())], "msg": str(err.get("msg", "")),
+                 "type": str(err.get("type", ""))} for err in ve.errors()]
+
 class ToolRunner:
     """Executes a tool with retries, timeouts, and structured observations.
 
@@ -253,7 +269,7 @@ class ToolRunner:
             )
 
             # Build detailed error message
-            error_details = ve.errors()
+            error_details = _plain_errors(ve)
             field_errors = [f"{'.'.join(map(str, err['loc']))}: {err['msg']}" for err in error_details]
             error_message = f"Validation failed: {'; '.join(field_errors)}"
 
@@ -389,7 +405,7 @@ class ToolRunner:
                         # Validate using the tool-declared output model
                         tool.output_model(**last_output)
                     except PydValidationError as ve:
-                        error_details = ve.errors()
+                        error_details = _plain_errors(ve)
                         field_errors = [f"{'.'.join(map(str, err['loc']))}: {err['msg']}" for err in error_details]
                         return {
                             "summary": f"Tool '{tool.name}' produced invalid output",
