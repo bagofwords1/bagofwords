@@ -202,3 +202,42 @@ def test_complete_tool_calls_survive_a_late_output_limit():
 ])
 def test_ordinary_stops_are_not_output_limit_errors(events, reason):
     assert _final(events + _stop(reason, output_tokens=120)).error is None
+
+
+# ── a classifier refusal is a typed planner error too ─────────────────────
+
+def _refusal(categories=()):
+    return [MessageStopEvent(stop_reason="other", raw_stop_reason="refusal",
+                             content_filter_categories=list(categories)),
+            UsageEvent(input_tokens=900, output_tokens=2351)]
+
+
+@pytest.mark.parametrize("events", [
+    [ReasoningDeltaEvent(text="Weighing a fourth candidate…")],  # the shape seen live
+    [],
+    [TextDeltaEvent(text="The top cohort is")],
+], ids=["thinking only", "nothing", "partial text"])
+def test_reply_ended_by_a_refusal_is_an_error_naming_the_classifier(events):
+    final = _final(events + _refusal(["reasoning_extraction"]))
+    assert final.error is not None and final.error.code == "refusal"
+    assert final.analysis_complete is False
+    assert "reasoning_extraction" in final.error.message
+    assert (final.error.details or {}).get("refusal_categories") == ["reasoning_extraction"]
+
+
+def test_refusal_without_a_category_is_still_a_refusal_error():
+    final = _final([ReasoningDeltaEvent(text="hm")] + _refusal())
+    assert final.error is not None and final.error.code == "refusal"
+
+
+@pytest.mark.parametrize("delta,expected", [
+    (SimpleNamespace(stop_details={"category": "reasoning_extraction"}), ["reasoning_extraction"]),
+    (SimpleNamespace(stop_details=SimpleNamespace(category="cyber")), ["cyber"]),
+    # The pinned SDK predates stop_details: it arrives as an extra field.
+    (SimpleNamespace(model_extra={"stop_details": {"category": "bio"}}), ["bio"]),
+    (SimpleNamespace(stop_details=None, model_extra={}), []),
+    (SimpleNamespace(), []),
+])
+def test_anthropic_refusal_category_is_read_from_stop_details(delta, expected):
+    from app.ai.llm.clients.anthropic_client import _refusal_categories
+    assert _refusal_categories(delta) == expected
