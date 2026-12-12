@@ -28,6 +28,7 @@ from . import transcript_bridge
 from .transcript_bridge import transcript_budget_tokens
 from .prompt_builder import PromptBuilder
 from .prompt_blocks import NO_OVERFIT_BLOCK
+from .model_notes import model_notes_block
 
 # The meaning of the per-step <response_presentation locale="…"/> marker. It
 # lives in the system prompt because the marker itself rides in a user-role
@@ -647,7 +648,7 @@ EXAMPLES (sources are published by default → most asks proceed with a stated a
 {builder_example_text}"""
         from app.ai.agents.planner.artifact_authoring import build_artifact_authoring_reference
         system += "\n\n" + build_artifact_authoring_reference()
-        return system
+        return system + model_notes_block(getattr(planner_input, "model_id", None))
 
     # Delivery surfaces that turn a `{{cite:<id>}}` marker into something a
     # reader can use. "" is the web report (clickable source chips).
@@ -1441,7 +1442,7 @@ EXAMPLES (sources are published by default → most asks proceed with a stated a
             f"{addendum}\n\n"
             "LANGUAGE\n"
             f"{language_text}"
-        )
+        ) + model_notes_block(getattr(planner_input, "model_id", None))
 
     @staticmethod
     def _build_knowledge_system(planner_input: PlannerInput) -> str:

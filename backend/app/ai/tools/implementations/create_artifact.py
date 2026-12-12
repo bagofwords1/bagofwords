@@ -1819,12 +1819,12 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
             if included_files:
                 artifact_data["files"] = await self._build_file_datauris(db, included_files)
 
-            from app.ai.tools.implementations._artifact_parse import ParseCheckUnavailable, parse_check_page_code
+            from app.ai.tools.implementations._artifact_parse import ParseCheckUnavailable, parse_check_with_quote_repair
             validation_unavailable = False
             parse_error = None
             if planner_authored:
                 try:
-                    parse_error = await parse_check_page_code(code)
+                    code, parse_error = await parse_check_with_quote_repair(code)
                 except ParseCheckUnavailable as exc:
                     from app.ai.tools.implementations._artifact_refs import file_reference_errors
                     missing = file_reference_errors(code, artifact_data)
@@ -1857,7 +1857,7 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
                 # Check the exact candidate that would become the completed version.
                 if render_clean and not planner_authored:
                     try:
-                        parse_error = await parse_check_page_code(code)
+                        code, parse_error = await parse_check_with_quote_repair(code)
                     except ParseCheckUnavailable as exc:
                         validation_unavailable = True
                         parse_error = str(exc)

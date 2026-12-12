@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.services.artifact_payload import row_count_fields
-from app.ai.tools.implementations._artifact_parse import ParseCheckUnavailable, parse_check_page_code
+from app.ai.tools.implementations._artifact_parse import ParseCheckUnavailable, parse_check_with_quote_repair
 from app.ai.tools.mcp.base import MCPTool
 from app.errors.redact import describe_for_log
 from app.ai.tools.mcp.context import build_rich_context
@@ -212,7 +212,7 @@ class CreateArtifactMCPTool(MCPTool):
 
         if input_data.mode == "page":
             try:
-                diagnostic = await parse_check_page_code(code)
+                code, diagnostic = await parse_check_with_quote_repair(code)
             except ParseCheckUnavailable as exc:
                 diagnostic = str(exc)
             if diagnostic:
