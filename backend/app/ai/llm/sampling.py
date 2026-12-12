@@ -10,9 +10,10 @@ model publishers state the settings their models are meant to run with:
 * gpt-oss — temperature 1.0, top_p 1.0 (OpenAI, gpt-oss model card)
 * Nemotron 3.5 Super — temperature 1.0, top_p 0.95 (NVIDIA, model card)
 
-They are applied only to requests that set none of these themselves: an
-admin's temperature (model or provider setting) and the admin's raw request
-fields always win. ``top_k`` is not part of the OpenAI API; it goes in the
+They are applied only to the agent's tool-streaming requests
+(``inference_stream_v2``), never to one-shot calls such as titles or judges,
+and only where the request sets none of these itself: an admin's temperature
+(model or provider setting) and the admin's raw request fields always win. ``top_k`` is not part of the OpenAI API; it goes in the
 request body as an extension (vLLM and SGLang read it) and is dropped, for
 the rest of the client's life, if the endpoint rejects it.
 

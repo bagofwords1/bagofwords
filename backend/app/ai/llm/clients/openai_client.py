@@ -372,14 +372,10 @@ class OpenAi(LLMClient):
             self._mark_prompt_cache(params["messages"])
         if thinking is not None:
             apply_chat_reasoning(self, model_id, params, thinking)
-        applied = self._apply_sampling_defaults(model_id, params)
-        try:
-            chat_completion = self.client.chat.completions.create(**params)
-        except Exception as exc:
-            retry = self._drop_rejected_sampling(exc, applied, params)
-            if retry is None:
-                raise
-            chat_completion = self.client.chat.completions.create(**retry)
+        # No family sampling defaults here: one-shot calls (titles, judges,
+        # summaries) keep the endpoint's own sampling. They are for the agent's
+        # tool-streaming turns (inference_stream_v2).
+        chat_completion = self.client.chat.completions.create(**params)
         usage = self._extract_usage(getattr(chat_completion, "usage", None))
         self._set_last_usage(usage)
         content = chat_completion.choices[0].message.content or ""
@@ -394,14 +390,8 @@ class OpenAi(LLMClient):
             params["max_completion_tokens"] = max_output_tokens
         if thinking is not None:
             apply_chat_reasoning(self, model_id, params, thinking)
-        applied = self._apply_sampling_defaults(model_id, params)
-        try:
-            stream = await client.chat.completions.create(**params)
-        except Exception as exc:
-            retry = self._drop_rejected_sampling(exc, applied, params)
-            if retry is None:
-                raise
-            stream = await client.chat.completions.create(**retry)
+        # No family sampling defaults here either (see inference).
+        stream = await client.chat.completions.create(**params)
 
         prompt_tokens = 0
         completion_tokens = 0

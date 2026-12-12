@@ -9,10 +9,12 @@ defaults to. Contract:
   request fields win;
 - other models (Claude, OpenAI's own, Llama, ...) get no sampling parameter;
 - an endpoint that rejects ``top_k`` gets the request again without it, and
-  never sees it again from that client.
+  never sees it again from that client;
+- only the agent's tool-streaming requests get them: one-shot calls (titles,
+  judges) keep the endpoint's sampling.
 """
 from types import SimpleNamespace as NS
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -117,3 +119,28 @@ async def test_other_errors_are_not_retried():
         async for _ in client.inference_stream_v2("google/gemma-4-31B-it", [Message(role="user", content="hi")]):
             pass
     assert client.async_client.chat.completions.create.call_count == 1
+
+
+def _sync_completion():
+    return NS(usage=None, choices=[NS(message=NS(content="ok"))])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("model_id", ["google/gemma-4-31B-it", "openai/gpt-oss-120b", "nemotron-3.5-super"])
+async def test_one_shot_calls_get_no_family_sampling(model_id):
+    client = _client()
+    client.client.chat.completions.create = MagicMock(side_effect=lambda **kw: _sync_completion())
+    client.inference(model_id, "Title for this chat")
+    (sync_params,) = [c.kwargs for c in client.client.chat.completions.create.call_args_list]
+
+    client.async_client.chat.completions.create = AsyncMock(side_effect=lambda **kw: _empty())
+    async for _ in client.inference_stream(model_id, "Judge this answer"):
+        pass
+    (stream_params,) = [c.kwargs for c in client.async_client.chat.completions.create.call_args_list]
+
+    assert _sampling(sync_params) == {} and _sampling(stream_params) == {}
+    # An admin's temperature still reaches them.
+    admin = _client(temperature=0.3)
+    admin.client.chat.completions.create = MagicMock(side_effect=lambda **kw: _sync_completion())
+    admin.inference(model_id, "Title")
+    assert _sampling(admin.client.chat.completions.create.call_args.kwargs) == {"temperature": 0.3}
