@@ -312,6 +312,85 @@ def _restore_split_members(arguments: Dict[str, Any], fields: set) -> Tuple[Dict
     return out, restored
 
 
+# The same damage when the swallowed member's value is long free text (a
+# create_artifact ``prompt``) and the model wrote the members before it as
+# ``key="value"``. The parser then read the text itself as ``key: value``
+# pairs, splitting it at every ``": "`` and ``", "``, until the string's real
+# end — a value ending in the delimiter, or a key ``<text><|"|>,<real key>``:
+#
+#   code:<|"|>...</script>\n```,mode="page",prompt:1. Users: sales team, ...
+#   -> {"code": "...</script>\n```,mode=\"page\",prompt:",
+#       "1. Users": "sales team", "top genres...\n2. Surface": "...",
+#       "...\n6. States": "loading, empty.<|\"|>", "title": "Sales"}      (or)
+#       "...\n- Visuals": "slate theme", "corporate layout.<|\"|>,title": "Sales"}
+#
+# The text is rejoined with the separators the parser consumed (written back
+# as ": " and ", "), the inline members are restored, and the fields after it
+# are kept. Every restored key must be a field of the tool and no fragment may
+# be one, so ordinary arguments never match.
+_INLINE_MEMBER = r"""\s*,\s*[A-Za-z_]\w*\s*[:=]\s*(?:"[^"\n]*"|'[^'\n]*'|[\w.\-]+)"""
+_SPLIT_TEXT_TAIL_RE = re.compile(
+    r"(?:(?:```|`|</code>)\s*)?((?:" + _INLINE_MEMBER + r")*)\s*,+\s*([A-Za-z_]\w*)\s*:\s*$"
+)
+_INLINE_MEMBER_RE = re.compile(
+    r"""\s*,\s*([A-Za-z_]\w*)\s*[:=]\s*(?:"([^"\n]*)"|'([^'\n]*)'|([\w.\-]+))"""
+)
+_TAIL_WINDOW = 2000
+
+
+def _restore_split_text(arguments: Dict[str, Any], fields: set) -> Tuple[Dict[str, Any], list]:
+    items = list(arguments.items())
+    for i, (owner, value) in enumerate(items):
+        if not isinstance(value, str) or owner not in fields:
+            continue
+        offset = max(0, len(value) - _TAIL_WINDOW)
+        match = _SPLIT_TEXT_TAIL_RE.search(value, offset)
+        if not match:
+            continue
+        lost_key = match.group(2)
+        inline = [
+            (m.group(1), next(g for g in m.groups()[1:] if g is not None))
+            for m in _INLINE_MEMBER_RE.finditer(match.group(1) or "")
+        ]
+        restored_keys = [k for k, _ in inline] + [lost_key]
+        if any(k not in fields for k in restored_keys) or len(set(restored_keys)) != len(restored_keys):
+            continue
+
+        parts: list = []
+        remaining: Optional[list] = None
+        for j in range(i + 1, len(items)):
+            key, frag = items[j]
+            if not isinstance(key, str):
+                break
+            if _LEAK_SPLIT in key:
+                text, real_key = key.rsplit(_LEAK_SPLIT, 1)
+                parts.append(text)
+                remaining = [(real_key.strip(), frag)] + items[j + 1:]
+                break
+            if key in fields or not isinstance(frag, str):
+                break
+            if frag.endswith(STRING_DELIMITER):
+                parts.append(f"{key}: {frag[: -len(STRING_DELIMITER)]}")
+                remaining = items[j + 1:]
+                break
+            parts.append(f"{key}: {frag}")
+        if remaining is None or not parts:
+            continue
+
+        out: Dict[str, Any] = dict(items[:i])
+        out[owner] = value[: match.start()]
+        for key, val in inline + [(lost_key, ", ".join(parts))] + remaining:
+            if key in out or not key:
+                return arguments, []
+            out[key] = val
+        if any(STRING_DELIMITER in k for k in out) or any(
+            isinstance(v, str) and v.endswith(STRING_DELIMITER) for v in out.values()
+        ):
+            return arguments, []
+        return out, restored_keys
+    return arguments, []
+
+
 def repair_mangled_arguments(
     arguments: Dict[str, Any], input_schema: Optional[Dict[str, Any]]
 ) -> Tuple[Dict[str, Any], list]:
@@ -328,6 +407,12 @@ def repair_mangled_arguments(
     repaired: list = []
     if any(isinstance(k, str) and STRING_DELIMITER in k for k in arguments):
         arguments, restored = _restore_split_members(arguments, set(props))
+        repaired += restored
+    if not repaired and any(
+        isinstance(k, str) and STRING_DELIMITER in k or isinstance(v, str) and v.endswith(STRING_DELIMITER)
+        for k, v in arguments.items()
+    ):
+        arguments, restored = _restore_split_text(arguments, set(props))
         repaired += restored
 
     unquoted: Dict[str, Any] = {}
