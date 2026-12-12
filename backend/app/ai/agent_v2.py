@@ -805,6 +805,7 @@ from app.data_sources.query_tag import set_query_tag_scope, reset_query_tag_scop
 from app.data_sources import query_executions as _query_executions
 from app.ai.agents.planner.run_efficiency import RunEfficiency, enabled as run_efficiency_enabled
 from app.ai.agents.planner.loop_guard import LoopGuard, REPEAT_BLOCK_AT
+from app.ai.agents.planner.tool_name_repair import closest_tool_names, resolve_tool_name
 from app.ai.llm.header_injection import (
     QuestionAgents,
     agent_ids_from_tool_input,
@@ -3257,7 +3258,8 @@ class AgentV2:
                         pass
 
                 for _h_action_index, action in enumerate(actions_list):
-                    tool_name = action.name
+                    tool_name = self._repair_tool_name(action.name, [t.name for t in knowledge_tool_catalog])
+                    action.name = tool_name
                     tool_input = action.arguments or {}
                     observation = None  # per-action; aggregated after the batch
                     tool_execution = _harness_intents.get(_h_action_index)
@@ -8233,6 +8235,13 @@ class AgentV2:
                                 tool_name = action.name
                                 tool_input = action.arguments
                                 tool_execution = _prestarted_tool_executions.get(tool_index)
+                                # A miscased or wrapped name ("functions.create_data",
+                                # "Create_Data<|channel|>…") that names exactly one
+                                # offered tool runs as that tool. The action is renamed
+                                # too, so the transcript replays the real name.
+                                _repaired_name = self._repair_tool_name(tool_name)
+                                if _repaired_name != tool_name:
+                                    action.name = tool_name = _repaired_name
 
                                 # A natively-registered MCP tool is rewritten into the
                                 # equivalent execute_mcp call before anything else runs.
@@ -11013,6 +11022,42 @@ class AgentV2:
 
     # How many callable MCP names an unknown-tool refusal lists.
     _UNKNOWN_TOOL_SUGGESTIONS = 25
+    # How many near names an unknown-tool refusal lists.
+    _UNKNOWN_TOOL_CLOSEST = 5
+
+    def _offered_tool_names(self) -> list:
+        """Names this run may call: the planner's catalog without switched-off
+        tools or, for a sub-agent, tools outside its profile."""
+        names = [getattr(t, "name", None) for t in (getattr(self.planner, "tool_catalog", None) or [])]
+        names += sorted(getattr(self, "_native_mcp_names", None) or ())
+        disabled = getattr(self, "_disabled_tools", None) or frozenset()
+        allowed = getattr(self, "_sub_agent_allowed_tools", None) if getattr(self, "_is_sub_agent", False) else None
+        return [
+            n for n in dict.fromkeys(names)
+            if n and n not in disabled and (
+                allowed is None or n in allowed or (n.startswith("mcp__") and "execute_mcp" in allowed))
+        ]
+
+    def _repair_tool_name(self, tool_name, offered=None):
+        """The offered tool a mangled name unambiguously means, else the name
+        unchanged (it then fails resolution with suggestions). A name the
+        registry knows is never rewritten: its own checks (switched off, plan
+        type, sub-agent profile) decide."""
+        if not isinstance(tool_name, str):
+            return tool_name
+        offered = self._offered_tool_names() if offered is None else list(offered)
+        if tool_name in offered:
+            return tool_name
+        try:
+            if self.registry.get_metadata(tool_name) is not None:
+                return tool_name
+        except Exception:
+            pass
+        resolution = resolve_tool_name(tool_name, offered)
+        if resolution.name and resolution.name != tool_name:
+            logger.warning("[agent] repaired tool name %r -> %s", tool_name, resolution.name)
+            return resolution.name
+        return tool_name
 
     def _unknown_tool_observation(self, tool_name: str) -> dict:
         """Refusal for a tool name the run does not have.
@@ -11027,6 +11072,18 @@ class AgentV2:
             "error": {"code": "unknown_tool", "message": f"'{name}' is not a tool in this conversation"},
         }
         if not name.startswith("mcp__"):
+            # Name the real tools it is closest to (several matching equally
+            # are listed, never picked between), so the next step can call one.
+            offered = self._offered_tool_names()
+            ambiguous = resolve_tool_name(name, offered).candidates
+            closest = ambiguous or closest_tool_names(name, offered, self._UNKNOWN_TOOL_CLOSEST)
+            if closest:
+                observation["closest_tools"] = closest
+                observation["error"]["message"] += (
+                    f". It matches several tools; call exactly one of: {', '.join(closest)}."
+                    if ambiguous else
+                    f". Did you mean: {', '.join(closest)}? Use the exact tool name."
+                )
             return observation
         native = sorted(getattr(self, "_native_mcp_names", None) or ())
         deferred = bool(getattr(self, "_deferred_mcp_tools", None))

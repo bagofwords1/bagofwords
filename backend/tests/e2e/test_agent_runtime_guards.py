@@ -1,9 +1,13 @@
-"""Runtime guards in the real agent loop, for models that misbehave in it.
+"""Two runtime guards in the real agent loop, for models that misbehave in it.
 
 1. Loop guard: a model that keeps re-issuing a call whose result it already
    has (same arguments, re-titled) does not get it executed again: the third
    equivalent call is refused, the next one ends the turn. Different calls,
    however many, all run.
+2. Tool-name repair: a call whose name is the offered tool wrapped in noise
+   (``functions.create_memory``) runs as that tool and is replayed under its
+   real name; a typo or a switched-off tool is not run, and the refusal names
+   the closest real tools.
 
 Only the LLM boundary is scripted; routes, the agent loop, the tools and the
 database run real.
@@ -43,6 +47,10 @@ def _blocks(messages, kind) -> list:
 
 def _tool_results(messages) -> list:
     return _blocks(messages, "tool_result")
+
+
+def _tool_use_names(messages) -> list:
+    return [b.get("name") for b in _blocks(messages, "tool_use")]
 
 
 def _scripted(calls, seen: list):
@@ -151,3 +159,40 @@ def test_distinct_calls_all_run_however_many_there_are(test_client, member, monk
     runs = [ok for name, ok in asyncio.run(_executions(member["report"]["id"])) if name == "search_memory"]
     assert runs == [True] * 5, runs
     assert "repeated_call_refused" not in json.dumps(_tool_results(seen[-1]["messages"]), ensure_ascii=False)
+
+
+# ── Tool-name repair ────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("sent", ["functions.create_memory", "Create_Memory", "create_memory<|channel|>commentary"])
+def test_a_wrapped_tool_name_runs_as_the_tool_it_names(test_client, member, monkeypatch, sent):
+    fact = f"Owns the {uuid.uuid4().hex[:6]} migration"
+    seen = _run(test_client, member, monkeypatch, [(sent, {"text": fact, "tags": ["migration"], "title": "Noting it"})],
+                prompt="Remember this about me.")
+
+    entries = test_client.get("/api/users/me/memory", headers=member["h"]).json()["entries"]
+    assert [e["text"] for e in entries] == [fact], entries
+    assert ("create_memory", True) in asyncio.run(_executions(member["report"]["id"]))
+    # The next step replays the call under the real name, never the mangled one.
+    assert _tool_use_names(seen[-1]["messages"]) == ["create_memory"]
+
+
+def test_a_misspelled_tool_name_is_not_guessed_and_the_refusal_names_the_tool(test_client, member, monkeypatch):
+    seen = _run(test_client, member, monkeypatch, [("create_memry", {"text": "Likes tea", "tags": ["tea"], "title": "Noting"})],
+                prompt="Remember this about me.")
+
+    entries = test_client.get("/api/users/me/memory", headers=member["h"]).json()["entries"]
+    assert entries == [], entries
+    refusal = _last_result_text(seen)
+    assert "unknown_tool" in refusal and "create_memory" in refusal, refusal
+
+
+def test_a_wrapped_name_of_a_switched_off_tool_is_not_run(test_client, member, monkeypatch):
+    rid = member["report"]["id"]
+    r = test_client.put(f"/api/reports/{rid}", headers=member["h"], json={"tools": {"clarify": False}})
+    assert r.status_code == 200, r.text
+    seen = _run(test_client, member, monkeypatch,
+                [("functions.clarify", {"questions": [{"text": "Which year?", "options": ["2025", "2026"]}]})])
+
+    assert not any(name == "clarify" for name, _ in asyncio.run(_executions(rid)))
+    refusal = _last_result_text(seen)
+    assert "unknown_tool" in refusal, refusal
