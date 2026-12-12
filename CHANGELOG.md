@@ -1,6 +1,7 @@
 # Release Notes
 
 ## Version 0.0.650 (December 12, 2026)
+- Added a native GitLab connector with per-user OAuth sign-in and merge request review tools (#2094)
 - Added Stop to the query editor, table preview, custom table preview and widget re-runs, cancelling the query at the source (#2087)
 - Added background refresh jobs for cached tables: stoppable, with a step-by-step log, failure reason and automatic retries (#2086)
 - Added choosing which agents a new cached table is added to (#2086)
