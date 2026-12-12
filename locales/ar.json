@@ -2844,7 +2844,18 @@
     "stepRequired": "الخطوة مطلوبة للحفظ",
     "publishedToast": "تم نشر الاستعلام في الكتالوج",
     "suggestedToast": "تم إرسال الاقتراح للمراجعة",
-    "savedRunFailed": "تم الحفظ، لكن تعذّر تشغيل الاستعلام"
+    "savedRunFailed": "تم الحفظ، لكن تعذّر تشغيل الاستعلام",
+    "updateQuery": "تحديث الاستعلام المحفوظ",
+    "targetRequired": "اختر الاستعلام المحفوظ المراد تحديثه",
+    "removedColumns": "أعمدة لم يعد يُرجعها: {columns}",
+    "removedParams": "معاملات لم يعد يقبلها: {params}",
+    "updateEntity": "تحديث الاستعلام",
+    "updatedToast": "تم تحديث الاستعلام المحفوظ",
+    "replaceNote": "يستبدل \"{title}\" بهذه النتيجة. لا يمكن التراجع عن ذلك.",
+    "editDetails": "تعديل التفاصيل",
+    "nameHint": "اكتب اسمًا لحفظ استعلام جديد، أو اختر استعلامًا محفوظًا لتحديثه.",
+    "suggestionsHeading": "تحديث استعلام محفوظ",
+    "saveAsNewInstead": "الحفظ كاستعلام جديد"
   },
   "mentionInput": {
     "placeholder": "اكتب {'@'} للإشارة...",
