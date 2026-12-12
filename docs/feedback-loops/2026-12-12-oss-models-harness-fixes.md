@@ -60,7 +60,7 @@ model-code errors (artifact parse/render), which these fixes do not target.
 | Claude Haiku (control), before | 8 | 0 | 7 | 4 | 54 s |
 | Claude Haiku (control), after | 8 | 0 | 5 | 3 | 50 s |
 | gpt-oss-120b, before (T4, T6, T7) | 5 | 0 | 3 | 4 | 286 s |
-| gpt-oss-120b, after | see results section below | | | | |
+| gpt-oss-120b, after | 5 | 0 | 2 | 8 | 338 s |
 
 Gemma per task:
 
@@ -73,6 +73,22 @@ Gemma per task:
 - **T6 HE, T7, T11**: the remaining failures are model code: JSX with a Hebrew `"` inside an
   attribute (`title="סה\"כ הכנסות"`) or a geresh inside a single-quoted string, and chart
   contract errors (`TrendChart needs one row per time and asset`).
+
+gpt-oss: no rejected calls before or after, so fixes 1–2 had nothing to fix there. Dashboards
+built in 1 of 4 builder runs after vs 2 of 4 before, and duplicates went from 4 to 8. The
+dumps show the repeats are separate planner iterations with distinct server call ids (the model
+re-issues `describe_entity` / `create_data` with the same arguments after each result), not
+calls split or merged by the stream (fix 4). That is the repeat-call problem phase B and the
+separate loop guard target. The one dashboard (T6 HE) shows the correct $2,329. With one run
+per variant the builder difference is within noise. The sampling defaults it now receives
+(temperature 1.0, top_p 1.0) equal the OpenAI-compatible API defaults.
+
+Control-model check: the post-fix EN T6 run ended in a clarify instead of a dashboard. None of
+the phase A changes can reach that run: schema flattening, the think-tag router, the call-index
+fix and the sampling defaults live only in the OpenAI-compatible client; the planner-side
+repair and coercion return the arguments unchanged unless they log a change, and the backend log
+has no repair or coercion line for the control runs. Two reruns of EN T6 both built a dashboard
+(67–78 s; one shows the correct $2,329). Model variance, not a regression.
 
 Where the improvement came from: in the live runs the model itself sent `bar_chart`, boolean
 `allow_other` and `text` once it saw flattened schemas. The coercion and alias layer logged no
