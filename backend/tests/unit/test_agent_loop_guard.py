@@ -5,14 +5,15 @@ turn, sometimes re-titled or reworded (the generated SQL was identical), and a
 ping-pong between two calls. The contract:
 
 * a call equivalent to ones that already succeeded this turn — labels and
-  spelling noise aside — is refused before it runs from its REPEAT_BLOCK_AT-th
+  spelling noise in its prose aside — is refused before it runs from its REPEAT_BLOCK_AT-th
   occurrence, and an A-B-A-B alternation is refused on its fourth step;
 * a create_data call that produced a query already produced twice this turn,
   as the same kind of view, gets a warning on its result (one query shown as
   several different widgets is not a repeat);
 * the intervention after that ends the turn with a user-facing answer;
 * retries after a failure, re-runs after something changed, polling tools and
-  genuinely different requests are never refused.
+  genuinely different requests are never refused; SQL, code, filter values
+  and identifiers that differ only in case are different requests.
 """
 import pytest
 
@@ -62,7 +63,7 @@ def test_relabelled_and_respelled_calls_count_as_the_same_request():
     guard = LoopGuard()
     variants = [
         {"title": "Revenue by genre", "interpreted_prompt": "Total revenue per genre, top 10.", "visualization_type": "bar_chart"},
-        {"title": "הכנסות לפי ז’אנר", "interpreted_prompt": "  total REVENUE per   genre, top 10", "visualization_type": "Bar_Chart"},
+        {"title": "הכנסות לפי ז’אנר", "interpreted_prompt": "  total REVENUE per   genre, top 10", "visualization_type": "bar_chart"},
         {"title": "Genre revenue v3", "interpreted_prompt": "Total revenue per genre, top 10", "visualization_type": "bar_chart",
          "parameters": None},
     ]
@@ -76,6 +77,22 @@ def test_different_requests_are_never_refused():
     for genre_limit in range(1, 3 * REPEAT_BLOCK_AT):
         args = {"title": "Revenue by genre", "interpreted_prompt": f"Total revenue per genre, top {genre_limit}"}
         assert _ok(guard, "create_data", args) is None
+
+
+@pytest.mark.parametrize("tool,make", [
+    ("create_data", lambda v: {"interpreted_prompt": "Revenue for one country",
+                               "parameters": [{"name": "country", "type": "string", "default": v}]}),
+    ("inspect_data", lambda v: {"user_prompt": "Preview the orders", "code": f"df[df.status == '{v}'].head()"}),
+    ("execute_sql", lambda v: {"sql": f"SELECT * FROM orders WHERE platform = '{v}'"}),
+    ("describe_tables", lambda v: {"tables": [v]}),
+])
+def test_values_that_differ_only_in_case_are_different_calls(tool, make):
+    guard = LoopGuard()
+    for value in ["web", "Web", "WEB", "wEb"]:
+        assert _ok(guard, tool, make(value)) is None
+    # The very same value is still a repeat.
+    assert _ok(guard, tool, make("web")) is None
+    assert _refused(_ok(guard, tool, make("web")))
 
 
 def test_a_retry_after_a_failure_is_not_a_repeat():
@@ -150,8 +167,8 @@ def test_the_same_produced_query_under_different_wording_is_flagged():
     for i, prompt in enumerate(prompts[:SAME_QUERY_WARN_AT]):
         args = {"title": f"t{i}", "interpreted_prompt": prompt}
         assert guard.check("create_data", args) is None
-        # Whitespace and case of the generated SQL vary between generations.
-        produced = sql if i % 2 == 0 else "  " + sql.lower().replace(" ", "\n    ")
+        # Whitespace of the generated SQL varies between generations.
+        produced = sql if i % 2 == 0 else "  " + sql.replace(" ", "\n    ")
         results.append(guard.record("create_data", args, {"summary": "ok"}, _query_output(produced)))
     assert results[:-1] == [None] * (SAME_QUERY_WARN_AT - 1)
     assert results[-1] and results[-1].get("repeat_warning")
@@ -180,7 +197,7 @@ def test_one_query_behind_several_different_widgets_is_not_flagged(where):
 
 def test_the_same_query_with_other_parameter_values_is_not_flagged():
     guard = LoopGuard()
-    for country in ["Brazil", "Canada", "France", "Germany", "USA"]:
+    for country in ["Brazil", "Canada", "France", "brazil", "BRAZIL"]:
         sql = f"SELECT SUM(Total) FROM Invoice WHERE BillingCountry = '{country}'"
         args = {"interpreted_prompt": "revenue for the selected country", "params": {"country": country}}
         assert guard.check("create_data", args) is None

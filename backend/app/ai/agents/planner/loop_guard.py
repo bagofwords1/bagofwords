@@ -8,9 +8,12 @@ artifact build). The older breaker in ``agent_v2`` only catches *consecutive*,
 front of dispatch and closes the gaps:
 
 * **Equivalent, not identical, arguments.** Arguments are compared after
-  normalisation: cosmetic fields (``title``, ``reason``…) are dropped and text is
-  case-, quote- and whitespace-folded, so ``"Revenue by Genre"`` re-titled
-  ``"Revenue by genre"`` is the same call.
+  normalisation: cosmetic fields (``title``, ``reason``…) are dropped and prose
+  fields (``prompt``, ``description``, ``question``…) are case-, quote-,
+  whitespace- and trailing-punctuation-folded, so ``"Revenue by Genre."``
+  reworded ``"revenue by genre"`` is the same call. Everything else (SQL, code,
+  filter values, identifiers) is compared exactly but for whitespace:
+  ``country = 'brazil'`` and ``country = 'Brazil'`` are different calls.
 * **Same produced query.** A ``create_data`` call that generates the exact SQL
   an earlier call of this turn generated, shown as the same kind of view, is a
   repeat even when its prompt was worded differently (the request text is
@@ -82,6 +85,15 @@ COSMETIC_ARGS = frozenset({
     "title", "reason", "rationale", "explanation", "reasoning", "thought", "thoughts",
 })
 
+# Free-form request text: its case, quotes and final punctuation carry no
+# meaning for what the call does. Strings anywhere else are compared exactly
+# (whitespace aside): in SQL, code, filter values and identifiers, case is data.
+PROSE_ARGS = frozenset({
+    "prompt", "interpreted_prompt", "user_prompt", "description", "question",
+    "text", "message", "instruction", "instructions", "goal", "task", "request",
+    "summary", "claim", "note", "label",
+})
+
 _QUOTES = str.maketrans({
     "‘": "'", "’": "'", "‚": "'", "‛": "'", "`": "'", "׳": "'", "´": "'",
     "“": '"', "”": '"', "„": '"', "״": '"',
@@ -94,11 +106,17 @@ def _is_exempt(tool_name: str) -> bool:
 
 
 def _norm_text(value: str) -> str:
+    """Prose: case, quote style, spacing and final punctuation folded."""
     text = unicodedata.normalize("NFKC", value).translate(_QUOTES).casefold()
     return _WS.sub(" ", text).strip().rstrip(".;:!?").strip()
 
 
-def _normalize(value: Any, top_level: bool = False) -> Any:
+def _norm_exact(value: str) -> str:
+    """Code, SQL, values, identifiers: only whitespace runs folded."""
+    return _WS.sub(" ", value).strip()
+
+
+def _normalize(value: Any, top_level: bool = False, prose: bool = False) -> Any:
     if hasattr(value, "model_dump"):
         value = value.model_dump()
     if isinstance(value, dict):
@@ -108,15 +126,15 @@ def _normalize(value: Any, top_level: bool = False) -> Any:
                 continue
             if str(key).startswith("_"):  # server-owned metadata, not model intent
                 continue
-            norm = _normalize(val)
+            norm = _normalize(val, prose=str(key) in PROSE_ARGS)
             if norm in (None, "", [], {}):
                 continue  # an omitted optional and an explicit empty are the same call
             out[str(key)] = norm
         return out
     if isinstance(value, (list, tuple)):
-        return [_normalize(v) for v in value]
+        return [_normalize(v, prose=prose) for v in value]
     if isinstance(value, str):
-        return _norm_text(value)
+        return _norm_text(value) if prose else _norm_exact(value)
     return value
 
 
@@ -161,12 +179,12 @@ def produced_query_key(tool_name: str, tool_output: Any, tool_input: Any = None)
         return None
     queries = tool_output.get("executed_queries")
     if isinstance(queries, list) and any(isinstance(q, str) and q.strip() for q in queries):
-        basis = [_WS.sub(" ", q).strip().casefold() for q in queries if isinstance(q, str)]
+        basis = [_norm_exact(q) for q in queries if isinstance(q, str)]
     else:
         code = tool_output.get("code")
         if not isinstance(code, str) or not code.strip():
             return None
-        basis = [_WS.sub(" ", code).strip()]
+        basis = [_norm_exact(code)]
     return f"create_data#query:{_digest([basis, _view_kind(tool_input, tool_output)])}"
 
 
