@@ -9,10 +9,13 @@ read a paragraph of planning plus the tag as the answer.
 
 Contract, whatever way the chunks split the tags:
 - visible text never contains ``<think>`` / ``</think>``;
-- text before a bare ``</think>`` and inside ``<think>...</think>`` arrives as
-  reasoning, not text, when the response reasons;
-- text with no tags is delivered unchanged, and a response that never reasons
-  streams it as it comes.
+- text before a bare ``</think>`` that arrives within the opening hold window
+  (with or without a reasoning field) and text inside ``<think>...</think>``
+  arrive as reasoning, not text;
+- past that bounded window the answer streams as it comes, also after a
+  reasoning field (gpt-oss, Gemma send their reasoning there and never write
+  ``</think>``), and text already shown is never turned into reasoning;
+- text with no tags is delivered unchanged.
 """
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock
@@ -42,18 +45,26 @@ def _split(text, size):
     return [text[i:i + size] for i in range(0, len(text), size)]
 
 
-async def _run(chunks):
+async def _run_timed(chunks, model="m"):
+    """Events paired with how many chunks the endpoint had sent when each came out."""
     client = OpenAi(api_key="k", base_url="https://compat.example/v1")
+    sent = 0
 
     async def stream():
+        nonlocal sent
         for c in chunks:
+            sent += 1
             yield c
 
     client.async_client.chat.completions.create = AsyncMock(side_effect=lambda **kw: stream())
-    events = [e async for e in client.inference_stream_v2("m", [Message(role="user", content="hi")])]
+    events = [(sent, e) async for e in client.inference_stream_v2(model, [Message(role="user", content="hi")])]
     await client.async_client.close()
     client.client.close()
     return events
+
+
+async def _run(chunks, model="m"):
+    return [e for _, e in await _run_timed(chunks, model)]
 
 
 def _text(events):
@@ -119,8 +130,59 @@ async def test_text_without_tags_is_unchanged(answer):
         assert _text(events) == answer
 
 
+# A long answer: well past any hold window, in small chunks.
+LONG_ANSWER = " ".join(f"Row {i}: revenue grew {i % 17}% over the prior period." for i in range(60))
+
+
 @pytest.mark.asyncio
-async def test_text_streams_as_it_comes_when_the_response_does_not_reason():
-    parts = ["Revenue ", "grew ", "12%."]
-    events = await _run([_chunk(content=p) for p in parts] + [_chunk(finish="stop")])
-    assert [e.text for e in events if isinstance(e, TextDeltaEvent)] == parts
+@pytest.mark.parametrize("model", ["openai/gpt-oss-120b", "google/gemma-4-31B-it", "m"])
+@pytest.mark.parametrize("with_reasoning", [False, True])
+async def test_answer_streams_before_the_response_ends(model, with_reasoning):
+    content = [_chunk(content=p) for p in _split(LONG_ANSWER, 8)]
+    chunks = ([_chunk(reasoning="The user wants growth per row.")] if with_reasoning else []) + content + [_chunk(finish="stop")]
+    events = await _run_timed(chunks, model)
+
+    assert _text([e for _, e in events]) == LONG_ANSWER
+    first_text_at = next(sent for sent, e in events if isinstance(e, TextDeltaEvent))
+    # The first visible text leaves while most of the answer is still to come,
+    # and the rest arrives in many deltas, not one block at the end.
+    assert first_text_at < len(chunks) // 2
+    assert sum(isinstance(e, TextDeltaEvent) for _, e in events) > len(content) // 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("size", [1, 5, 1000])
+async def test_bare_close_tag_without_reasoning_field_moves_the_leak_to_reasoning(size):
+    body = PLAN + "</think>" + ANSWER
+    events = await _run([_chunk(content=p) for p in _split(body, size)] + [_chunk(finish="stop")])
+
+    assert _text(events) == ANSWER
+    assert _reasoning(events) == PLAN
+
+
+@pytest.mark.asyncio
+async def test_long_leak_is_caught_for_think_template_models():
+    # The live Nemotron leak was ~3.2k characters of planning before </think>.
+    plan = (PLAN + "\n\n") * 25
+    events = await _run(
+        [_chunk(reasoning="Short reasoning. ")]
+        + [_chunk(content=p) for p in _split(plan + "</think>" + ANSWER, 16)]
+        + [_chunk(finish="stop")],
+        model="nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B",
+    )
+    assert _text(events) == ANSWER
+    assert plan in _reasoning(events)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("with_reasoning", [False, True])
+async def test_close_tag_inside_a_streamed_answer_keeps_the_answer(with_reasoning):
+    # The answer itself mentions the tag, after it has started streaming.
+    tail = " Models close their reasoning with </think> before answering."
+    chunks = ([_chunk(reasoning="Explain the tags.")] if with_reasoning else []) + [
+        _chunk(content=p) for p in _split(LONG_ANSWER + tail, 9)
+    ] + [_chunk(finish="stop")]
+    events = await _run(chunks)
+
+    assert _text(events) == LONG_ANSWER + tail.replace("</think>", "")
+    assert _reasoning(events) == ("Explain the tags." if with_reasoning else "")

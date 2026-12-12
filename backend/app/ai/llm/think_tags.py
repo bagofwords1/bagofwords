@@ -12,10 +12,17 @@ planning, tag included, as the answer.
 ``ThinkTagSplitter`` splits streamed content into visible text and reasoning.
 Tags may arrive split across chunks (``</th`` + ``ink>``), so a trailing
 fragment that could still become a tag is held until the next chunk.
+
+A bare ``</think>`` only says what came before it once it arrives, so
+``StreamTextRouter`` holds the opening of the content for a bounded number of
+characters (``think_hold_chars``) and streams normally after that. A leak is
+caught when its ``</think>`` falls inside that window; text already shown is
+never taken back.
 """
 from __future__ import annotations
 
-from typing import List, Tuple
+import re
+from typing import List, Optional, Tuple
 
 OPEN_TAG = "<think>"
 CLOSE_TAG = "</think>"
@@ -27,6 +34,23 @@ THINK_END = "think_end"  # an explicit block just closed
 LEAK_END = "leak_end"    # a </think> with no opening tag: the text before it was reasoning
 
 Segment = Tuple[str, str]
+
+# How much of a response's opening content is held while a bare ``</think>``
+# could still turn it into reasoning. Small by default: most models never
+# write the tag, and every held character delays the first visible one.
+HOLD_CHARS = 400
+# Families whose chat template opens ``<think>`` inside the prompt, so a
+# server-side reasoning parser that slips leaves the whole reasoning in the
+# content, ending in a bare ``</think>`` (a 3.2k-character leak was seen live
+# on Nemotron 3.5 Super). They get a longer window.
+THINK_TEMPLATE_HOLD_CHARS = 4000
+_THINK_TEMPLATE_FAMILIES = re.compile(r"nemotron|qwen|deepseek|glm|minimax")
+
+
+def think_hold_chars(model_id: Optional[str]) -> int:
+    """The hold window for a model (its capability id, any gateway namespace)."""
+    key = (model_id or "").strip().lower().rsplit("/", 1)[-1]
+    return THINK_TEMPLATE_HOLD_CHARS if _THINK_TEMPLATE_FAMILIES.search(key) else HOLD_CHARS
 
 
 def _partial_tag_suffix(text: str, tags: Tuple[str, ...]) -> int:
@@ -94,20 +118,21 @@ class StreamTextRouter:
 
     * Reasoning-field text and explicit ``<think>`` blocks become reasoning
       events.
-    * Once the response has produced reasoning, visible text is held back
-      until it is known to be the answer: a bare ``</think>`` turns everything
-      held so far into reasoning (the leak), while a tool call, the end of an
-      explicit block or the end of the stream releases it as text. Responses
-      that never reason stream their text straight through, as before.
+    * The first ``hold_chars`` characters of visible text are held: a bare
+      ``</think>`` arriving while they are held turns them into reasoning (the
+      leak), with or without a reasoning field. Past the window, a tool call,
+      the end of an explicit block or the end of the stream, held text is
+      released as the answer and later text streams as it comes. A bare
+      ``</think>`` after that is dropped; released text stays the answer.
 
     The ``*_events`` methods return the events to emit, in order.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, hold_chars: int = HOLD_CHARS) -> None:
         self._splitter = ThinkTagSplitter()
+        self._hold_chars = max(0, int(hold_chars))
         self._held = ""
         self._released = False
-        self._reasoning_seen = False
         self._active = False
         self._reasoning_text = ""
 
@@ -121,7 +146,6 @@ class StreamTextRouter:
         if not self._active:
             out.append(ReasoningStartEvent())
             self._active = True
-        self._reasoning_seen = True
         self._reasoning_text += text
         out.append(ReasoningDeltaEvent(text=text))
         return out
@@ -140,13 +164,17 @@ class StreamTextRouter:
 
         if not text:
             return []
-        if self._reasoning_seen and not self._released:
+        if not self._released:
             self._held += text
-            return []
+            if len(self._held) < self._hold_chars:
+                return []
+            # Past the window a leak is no longer plausible: this is the answer.
+            return self.release_events()
         return self._close_reasoning() + [TextDeltaEvent(text=text)]
 
     def release_events(self) -> list:
-        """Held text is the answer after all (a tool call follows, or the stream ended)."""
+        """Held text is the answer after all (window passed, a tool call follows,
+        an explicit block closed, or the stream ended)."""
         from app.ai.llm.types import TextDeltaEvent
 
         self._released = True
@@ -177,11 +205,14 @@ class StreamTextRouter:
             if kind == REASONING:
                 out += self._reason(text)
             elif kind == THINK_END:
-                self._released = True
+                out += self.release_events()
             elif kind == LEAK_END:
-                held, self._held = self._held, ""
-                out += self._reason(held)
-                self._released = True
+                # Only text still held can be the leak; once text has been
+                # shown as the answer, a later bare tag is just dropped.
+                if not self._released:
+                    held, self._held = self._held, ""
+                    out += self._reason(held)
+                    self._released = True
             else:
                 out += self._visible(text)
         return out

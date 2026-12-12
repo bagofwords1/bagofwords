@@ -4,7 +4,7 @@ import json
 from app.ai.llm.clients.chat_effort import apply_chat_reasoning, create_chat_stream
 from app.ai.llm.reasoning import capability_model
 from app.ai.llm.sampling import apply_sampling_defaults, rejected_extension, without_extension
-from app.ai.llm.think_tags import StreamTextRouter
+from app.ai.llm.think_tags import StreamTextRouter, think_hold_chars
 from app.ai.llm.tool_schema import flatten_tool_schema
 from app.ai.llm.toolcall_args import parse_tool_call_arguments
 import os
@@ -652,7 +652,7 @@ class OpenAi(LLMClient):
         # Routes reasoning-field text and content into reasoning / visible
         # text, keeping <think> reasoning that leaks into content out of the
         # answer (see app.ai.llm.think_tags).
-        router = StreamTextRouter()
+        router = StreamTextRouter(hold_chars=think_hold_chars(capability_model(self, model_id)))
 
         # tool_calls accumulator, one entry per call in arrival order:
         # {id, minted, name, args_buffer}. ``slot_by_index`` maps a stream
