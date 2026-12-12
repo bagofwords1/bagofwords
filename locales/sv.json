@@ -9068,6 +9068,67 @@
       "unknown": "—"
     }
   },
+  "connectionCaching": {
+    "tab": "Cachning",
+    "headline": "{n} cachad tabell | {n} cachade tabeller",
+    "intro": "Tabeller som BOW behåller en lokal kopia av, så att frågor besvaras utan att den här anslutningen anropas. Varje uppdatering körs som ett jobb på servern: den kan stoppas, körs om efter ett tillfälligt fel och för en logg.",
+    "newTable": "Ny cachad tabell",
+    "empty": "Inga cachade tabeller på den här anslutningen än.",
+    "unsupported": "Den här anslutningstypen kan inte cachas.",
+    "colTable": "Tabell",
+    "colRows": "Rader",
+    "colLastRefresh": "Senast uppdaterad",
+    "cancelRetry": "Avbryt nytt försök",
+    "refresh": "Uppdatera",
+    "edit": "Redigera",
+    "noRuns": "Inga uppdateringar har registrerats än.",
+    "retentionNote": "Uppdateringshistoriken sparas i 30 dagar. En misslyckad eller stoppad uppdatering ersätter aldrig de data som redan är cachade.",
+    "attempt": "försök {n}",
+    "rowsSoFar": "{n} rader hittills",
+    "retryAt": "Nytt försök kl. {time} (försök {n})",
+    "dailyAt": "Dagligen kl. {time}",
+    "everyHours": "Varje timme | Var {n}:e timme",
+    "everyMinutes": "Varje minut | Var {n}:e minut",
+    "rowsCached": "{n} rader cachade",
+    "loadFailed": "Det gick inte att läsa in de cachade tabellerna.",
+    "refreshFailed": "Det gick inte att starta uppdateringen.",
+    "ranOn": "Kördes på",
+    "kind": "Typ",
+    "rowsRead": "Lästa rader",
+    "nextTry": "Nästa försök",
+    "mode": {
+      "full": "Fullständig",
+      "incremental": "Endast nya rader"
+    },
+    "phases": {
+      "queued": "Väntar på sin tur",
+      "waiting": "Väntar på en annan uppdatering av den här anslutningen",
+      "connecting": "Ansluter till källan",
+      "estimating": "Uppskattar frågan",
+      "querying": "Väntar på svar från källan",
+      "loading": "Läser in rader",
+      "publishing": "Publicerar nya data"
+    },
+    "status": {
+      "running": "Körs",
+      "stopping": "Stoppar",
+      "pending": "I kö",
+      "retrying": "Nytt försök planerat",
+      "partial": "Pausad",
+      "ok": "Aktuell",
+      "error": "Misslyckades",
+      "cancelled": "Stoppad",
+      "never": "Inte inläst"
+    },
+    "trigger": {
+      "create": "Skapad",
+      "schedule": "Schema",
+      "manual": "Manuell",
+      "definition": "Frågan ändrad",
+      "resume": "Fortsatt",
+      "retry": "Nytt försök"
+    }
+  },
   "slackChannels": {
     "button": "Kanaler",
     "title": "Slack-kanaler för den här agenten",

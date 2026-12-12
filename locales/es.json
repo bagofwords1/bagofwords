@@ -10859,6 +10859,67 @@
       "unknown": "—"
     }
   },
+  "connectionCaching": {
+    "tab": "Caché",
+    "headline": "{n} tabla en caché | {n} tablas en caché",
+    "intro": "Tablas de las que BOW guarda una copia local, para responder preguntas sin consultar esta conexión. Cada actualización se ejecuta como un trabajo en el servidor: se puede detener, se reintenta tras un fallo temporal y guarda un registro.",
+    "newTable": "Nueva tabla en caché",
+    "empty": "Esta conexión aún no tiene tablas en caché.",
+    "unsupported": "Este tipo de conexión no admite caché.",
+    "colTable": "Tabla",
+    "colRows": "Filas",
+    "colLastRefresh": "Última actualización",
+    "cancelRetry": "Cancelar reintento",
+    "refresh": "Actualizar",
+    "edit": "Editar",
+    "noRuns": "Aún no hay actualizaciones registradas.",
+    "retentionNote": "El historial de actualizaciones se conserva 30 días. Una actualización fallida o detenida nunca reemplaza los datos ya guardados.",
+    "attempt": "intento {n}",
+    "rowsSoFar": "{n} filas hasta ahora",
+    "retryAt": "Nuevo intento a las {time} (intento {n})",
+    "dailyAt": "Cada día a las {time}",
+    "everyHours": "Cada hora | Cada {n} horas",
+    "everyMinutes": "Cada minuto | Cada {n} minutos",
+    "rowsCached": "{n} filas en caché",
+    "loadFailed": "No se pudieron cargar las tablas en caché.",
+    "refreshFailed": "No se pudo iniciar la actualización.",
+    "ranOn": "Se ejecutó en",
+    "kind": "Tipo",
+    "rowsRead": "Filas leídas",
+    "nextTry": "Próximo intento",
+    "mode": {
+      "full": "Completa",
+      "incremental": "Solo filas nuevas"
+    },
+    "phases": {
+      "queued": "Esperando su turno",
+      "waiting": "Esperando otra actualización de esta conexión",
+      "connecting": "Conectando con el origen",
+      "estimating": "Estimando la consulta",
+      "querying": "Esperando la respuesta del origen",
+      "loading": "Cargando filas",
+      "publishing": "Publicando los datos nuevos"
+    },
+    "status": {
+      "running": "En ejecución",
+      "stopping": "Deteniendo",
+      "pending": "En cola",
+      "retrying": "Reintento programado",
+      "partial": "En pausa",
+      "ok": "Al día",
+      "error": "Falló",
+      "cancelled": "Detenida",
+      "never": "Sin cargar"
+    },
+    "trigger": {
+      "create": "Creación",
+      "schedule": "Programación",
+      "manual": "Manual",
+      "definition": "Consulta modificada",
+      "resume": "Continuación",
+      "retry": "Reintento"
+    }
+  },
   "slackChannels": {
     "button": "Canales",
     "title": "Canales de Slack de este agente",

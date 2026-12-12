@@ -772,6 +772,22 @@ async def startup_event():
         except Exception as e:
             logger.error(f"Failed to schedule custom table run history purge job: {e}")
 
+    # Custom table refresh jobs: fail the runs whose worker is gone and start
+    # the retries that are due (custom_table_jobs). Every worker runs it; each
+    # step claims its row, so nothing is done twice.
+    try:
+        import asyncio as _asyncio
+        from app.services import custom_table_jobs
+
+        async def _custom_table_sweep_loop():
+            while True:
+                await custom_table_jobs.sweep()
+                await _asyncio.sleep(custom_table_jobs.SWEEP_SECONDS)
+
+        app.state.custom_table_sweep_task = _asyncio.create_task(_custom_table_sweep_loop())
+    except Exception as e:
+        logger.error(f"Failed to start custom table job sweep: {e}")
+
     # Connection query history (query_executions): stamp rows whose worker
     # died as stale (their lease already stopped them holding a slot), and
     # drop finished history past its retention.
@@ -1206,6 +1222,16 @@ Starting server with configuration:
 @app.on_event("shutdown")
 async def shutdown_event():
     await stop_tool_audit_worker()
+    sweep_task = getattr(app.state, "custom_table_sweep_task", None)
+    if sweep_task is not None:
+        sweep_task.cancel()
+    try:
+        # Refreshes in flight record that the server stopped (and are retried
+        # once it is back) instead of being left "running".
+        from app.services import custom_table_jobs
+        await custom_table_jobs.shutdown()
+    except Exception:
+        logger.exception("custom table jobs did not shut down cleanly")
     dashboard_jobs_task = getattr(app.state, "dashboard_jobs_task", None)
     if dashboard_jobs_task is not None:
         dashboard_jobs_task.cancel()

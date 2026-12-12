@@ -188,7 +188,9 @@ def test_progress_reports_one_table_by_name(test_client, world):
     assert before.status_code == 200, before.text
     assert before.json()["exists"] is False
 
-    created = test_client.post(world["base"], headers=h,
+    # wait=true: the first load runs inside the request (it is a queued job
+    # otherwise), so the progress read below sees a loaded table.
+    created = test_client.post(world["base"], headers=h, params={"wait": True},
                                json={"name": "orders_copy", "definition_sql": "SELECT * FROM orders"})
     assert created.status_code == 200, created.text
 

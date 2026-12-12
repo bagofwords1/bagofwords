@@ -10888,6 +10888,67 @@
       "unknown": "—"
     }
   },
+  "connectionCaching": {
+    "tab": "Caching",
+    "headline": "{n} cached table | {n} cached tables",
+    "intro": "Tables BOW keeps a local copy of, so questions are answered without querying this connection. Each refresh runs as a job on the server: it can be stopped, is retried after a temporary failure, and keeps a log.",
+    "newTable": "New cached table",
+    "empty": "No cached tables on this connection yet.",
+    "unsupported": "This connection type cannot be cached.",
+    "colTable": "Table",
+    "colRows": "Rows",
+    "colLastRefresh": "Last refreshed",
+    "cancelRetry": "Cancel retry",
+    "refresh": "Refresh",
+    "edit": "Edit",
+    "noRuns": "No refreshes recorded yet.",
+    "retentionNote": "Refresh history is kept for 30 days. A failed or stopped refresh never replaces the data already cached.",
+    "attempt": "attempt {n}",
+    "rowsSoFar": "{n} rows so far",
+    "retryAt": "Trying again at {time} (attempt {n})",
+    "dailyAt": "Daily at {time}",
+    "everyHours": "Every hour | Every {n} hours",
+    "everyMinutes": "Every minute | Every {n} minutes",
+    "rowsCached": "{n} rows cached",
+    "loadFailed": "Could not load the cached tables.",
+    "refreshFailed": "Could not start the refresh.",
+    "ranOn": "Ran on",
+    "kind": "Kind",
+    "rowsRead": "Rows read",
+    "nextTry": "Next try",
+    "mode": {
+      "full": "Full",
+      "incremental": "New rows only"
+    },
+    "phases": {
+      "queued": "Waiting for its turn",
+      "waiting": "Waiting for another refresh of this connection",
+      "connecting": "Connecting to the source",
+      "estimating": "Estimating the query",
+      "querying": "Waiting for the source to answer",
+      "loading": "Loading rows",
+      "publishing": "Publishing the new data"
+    },
+    "status": {
+      "running": "Running",
+      "stopping": "Stopping",
+      "pending": "Queued",
+      "retrying": "Retry scheduled",
+      "partial": "Paused",
+      "ok": "Up to date",
+      "error": "Failed",
+      "cancelled": "Stopped",
+      "never": "Not loaded"
+    },
+    "trigger": {
+      "create": "Created",
+      "schedule": "Schedule",
+      "manual": "Manual",
+      "definition": "Query changed",
+      "resume": "Continued",
+      "retry": "Retry"
+    }
+  },
   "slackChannels": {
     "button": "Channels",
     "title": "Slack channels for this agent",

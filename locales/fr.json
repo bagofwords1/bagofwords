@@ -9068,6 +9068,67 @@
       "unknown": "—"
     }
   },
+  "connectionCaching": {
+    "tab": "Cache",
+    "headline": "{n} table en cache | {n} tables en cache",
+    "intro": "Tables dont BOW conserve une copie locale, pour répondre aux questions sans interroger cette connexion. Chaque actualisation s'exécute comme une tâche sur le serveur : elle peut être arrêtée, est relancée après une panne temporaire et conserve un journal.",
+    "newTable": "Nouvelle table en cache",
+    "empty": "Aucune table en cache sur cette connexion pour l'instant.",
+    "unsupported": "Ce type de connexion ne peut pas être mis en cache.",
+    "colTable": "Table",
+    "colRows": "Lignes",
+    "colLastRefresh": "Dernière actualisation",
+    "cancelRetry": "Annuler la relance",
+    "refresh": "Actualiser",
+    "edit": "Modifier",
+    "noRuns": "Aucune actualisation enregistrée pour l'instant.",
+    "retentionNote": "L'historique des actualisations est conservé 30 jours. Une actualisation échouée ou arrêtée ne remplace jamais les données déjà en cache.",
+    "attempt": "tentative {n}",
+    "rowsSoFar": "{n} lignes jusqu'ici",
+    "retryAt": "Nouvelle tentative à {time} (tentative {n})",
+    "dailyAt": "Chaque jour à {time}",
+    "everyHours": "Toutes les heures | Toutes les {n} heures",
+    "everyMinutes": "Toutes les minutes | Toutes les {n} minutes",
+    "rowsCached": "{n} lignes en cache",
+    "loadFailed": "Impossible de charger les tables en cache.",
+    "refreshFailed": "Impossible de lancer l'actualisation.",
+    "ranOn": "Exécutée sur",
+    "kind": "Type",
+    "rowsRead": "Lignes lues",
+    "nextTry": "Prochaine tentative",
+    "mode": {
+      "full": "Complète",
+      "incremental": "Nouvelles lignes uniquement"
+    },
+    "phases": {
+      "queued": "En attente de son tour",
+      "waiting": "En attente d'une autre actualisation de cette connexion",
+      "connecting": "Connexion à la source",
+      "estimating": "Estimation de la requête",
+      "querying": "En attente de la réponse de la source",
+      "loading": "Chargement des lignes",
+      "publishing": "Publication des nouvelles données"
+    },
+    "status": {
+      "running": "En cours",
+      "stopping": "Arrêt en cours",
+      "pending": "En file d'attente",
+      "retrying": "Relance planifiée",
+      "partial": "En pause",
+      "ok": "À jour",
+      "error": "Échec",
+      "cancelled": "Arrêtée",
+      "never": "Non chargée"
+    },
+    "trigger": {
+      "create": "Création",
+      "schedule": "Planification",
+      "manual": "Manuel",
+      "definition": "Requête modifiée",
+      "resume": "Reprise",
+      "retry": "Relance"
+    }
+  },
   "slackChannels": {
     "button": "Canaux",
     "title": "Canaux Slack de cet agent",
