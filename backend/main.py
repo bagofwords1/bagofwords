@@ -1038,6 +1038,14 @@ async def startup_event():
     # above — those are the ones that fanned out to N workers.
     scheduler.start()
 
+    # Close app-database connections the pools hold but nobody uses. Per
+    # worker: each one has its own pools.
+    try:
+        from app.core import db_idle_reaper
+        db_idle_reaper.start()
+    except Exception as e:
+        logger.error(f"Failed to start the database idle reaper: {e}")
+
     # Per-tile chart runs: every worker claims jobs (dashboard_run_jobs).
     try:
         from app.services.dashboard_run_jobs import runner as _run_job_runner
@@ -1254,6 +1262,11 @@ async def shutdown_event():
     try:
         from app.services.dashboard_run_jobs import runner as _run_job_runner
         await _run_job_runner.stop()
+    except Exception:
+        pass
+    try:
+        from app.core import db_idle_reaper
+        await db_idle_reaper.stop()
     except Exception:
         pass
     scheduler.shutdown()
