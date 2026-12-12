@@ -187,6 +187,13 @@ class PromptBuilderV3:
                 stats["before"], stats["after"], budget,
                 stats["digested"], stats["dropped"], stats.get("images_released", 0),
             )
+        # The model's per-request image limit, applied after retention and
+        # decay so what is left is what the endpoint accepts.
+        image_limit = getattr(planner_input, "max_images_per_request", None)
+        if image_limit is not None:
+            omitted = t.apply_image_cap(image_limit)
+            if omitted:
+                logger.info("[transcript] %d image(s) omitted (model limit %d per request)", omitted, image_limit)
         logger.info(
             "[transcript] request est_tokens=%d images=%d turns=%d",
             t.tokens(), t.image_count(), len(t.turns),

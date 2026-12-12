@@ -19,6 +19,14 @@ import httpx
 from openai import AsyncOpenAI, DefaultAsyncHttpxClient, DefaultHttpxClient, OpenAI
 
 from app.ai.llm.header_injection import IdentityHeaders, httpx_identity_hooks
+from app.ai.llm.image_limit import (
+    cap_openai_images,
+    count_openai_images,
+    image_limit_from_error,
+    learned_image_limit,
+    min_limit,
+    remember_image_limit,
+)
 
 from app.ai.llm.clients.base import LLMClient
 from app.ai.llm.types import (
@@ -125,6 +133,10 @@ class OpenAi(LLMClient):
     temperature: Optional[float] = None
     # Sampling extensions (top_k) this endpoint rejected; never sent again.
     _rejected_sampling: tuple = ()
+    # Admin-set images-per-request limit (LLMModel.config, set by the LLM
+    # facade). Combined with the limit learned from the endpoint's own 400
+    # (app.ai.llm.image_limit); None = no extra limit.
+    max_images_per_request: Optional[int] = None
 
     def __init__(
         self,
@@ -246,6 +258,22 @@ class OpenAi(LLMClient):
         # Everything before the final message is settled for this request.
         if len(messages) > 2 and messages[-2].get("role") != "system":
             mark(messages[-2], {"type": "ephemeral"})
+
+    def _cap_request_images(self, model_id: str, messages: list[dict]) -> None:
+        """Up-front cap: min(configured limit, limit learned from a 400)."""
+        cap_openai_images(messages, min_limit(self.max_images_per_request, learned_image_limit(model_id)))
+
+    @staticmethod
+    def _image_limit_retry(model_id: str, exc: Exception, messages: list[dict]) -> bool:
+        """After a 400 saying the request carried too many images: learn the
+        limit, trim ``messages`` (in place) to the newest N and return True so
+        the caller retries ONCE. Any other error -> False (re-raise)."""
+        limit = image_limit_from_error(exc)
+        if limit is None or count_openai_images(messages) <= limit:
+            return False
+        remember_image_limit(model_id, limit)
+        cap_openai_images(messages, limit)
+        return True
 
     def _build_chat_params(
         self,
@@ -375,7 +403,13 @@ class OpenAi(LLMClient):
         # No family sampling defaults here: one-shot calls (titles, judges,
         # summaries) keep the endpoint's own sampling. They are for the agent's
         # tool-streaming turns (inference_stream_v2).
-        chat_completion = self.client.chat.completions.create(**params)
+        self._cap_request_images(model_id, params["messages"])
+        try:
+            chat_completion = self.client.chat.completions.create(**params)
+        except Exception as exc:
+            if not self._image_limit_retry(model_id, exc, params["messages"]):
+                raise
+            chat_completion = self.client.chat.completions.create(**params)
         usage = self._extract_usage(getattr(chat_completion, "usage", None))
         self._set_last_usage(usage)
         content = chat_completion.choices[0].message.content or ""
@@ -391,7 +425,13 @@ class OpenAi(LLMClient):
         if thinking is not None:
             apply_chat_reasoning(self, model_id, params, thinking)
         # No family sampling defaults here either (see inference).
-        stream = await client.chat.completions.create(**params)
+        self._cap_request_images(model_id, params["messages"])
+        try:
+            stream = await client.chat.completions.create(**params)
+        except Exception as exc:
+            if not self._image_limit_retry(model_id, exc, params["messages"]):
+                raise
+            stream = await client.chat.completions.create(**params)
 
         prompt_tokens = 0
         completion_tokens = 0
@@ -624,6 +664,7 @@ class OpenAi(LLMClient):
         oai_messages.extend(self._translate_messages(messages))
         if images:
             self._attach_images(oai_messages, images)
+        self._cap_request_images(model_id, oai_messages)
 
         request_kwargs: dict[str, Any] = {
             "model": model_id,
@@ -683,10 +724,14 @@ class OpenAi(LLMClient):
         try:
             stream = await create_chat_stream(self.async_client, request_kwargs, efforts)
         except Exception as exc:
-            retry = self._drop_rejected_sampling(exc, sampling_applied, request_kwargs)
-            if retry is None:
-                raise
-            stream = await create_chat_stream(self.async_client, retry, efforts)
+            if self._image_limit_retry(model_id, exc, oai_messages):
+                # One retry with the images trimmed; a second failure surfaces.
+                stream = await create_chat_stream(self.async_client, request_kwargs, efforts)
+            else:
+                retry = self._drop_rejected_sampling(exc, sampling_applied, request_kwargs)
+                if retry is None:
+                    raise
+                stream = await create_chat_stream(self.async_client, retry, efforts)
         async for chunk in stream:
             # Usage arrives on the final chunk (stream_options include_usage)
             usage = self._extract_usage(getattr(chunk, "usage", None))
