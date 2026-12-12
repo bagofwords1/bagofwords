@@ -134,6 +134,7 @@ class ExchangeCalendarMixin:
             calendar=label,
             sensitivity=item.get("sensitivity"),
             categories=list(item.get("categories") or []),
+            people_text=item.get("people_text") or "",
         )
 
     def action_list_calendar_events(self, after=None, before=None, time_zone=None, query=None, mailbox=None,

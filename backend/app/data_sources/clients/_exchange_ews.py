@@ -581,6 +581,9 @@ _CALENDAR_FIELDS = (
     "item:Subject", "calendar:Start", "calendar:End", "calendar:IsAllDayEvent", "calendar:Location",
     "calendar:Organizer", "calendar:LegacyFreeBusyStatus", "calendar:IsCancelled", "calendar:IsMeeting",
     "calendar:MyResponseType", "calendar:CalendarItemType", "calendar:IsRecurring",
+    # Attendee display names: a CalendarView cannot return the attendee lists,
+    # so these are what a listing's search matches people by.
+    "item:DisplayTo", "item:DisplayCc",
 )
 #: Extras newer servers serve; dropped when a server refuses them.
 _CALENDAR_FIELDS_OPTIONAL = ("item:WebClientReadFormQueryString",)
@@ -702,6 +705,8 @@ def parse_calendar_item(node: ET.Element) -> Dict[str, Any]:
         "body_type": (body.get("BodyType") or "Text") if body is not None else None,
         "sensitivity": (node.findtext(_t("Sensitivity")) or "").strip() or None,
         "categories": categories,
+        "people_text": "; ".join(t for t in ((node.findtext(_t("DisplayTo")) or "").strip(),
+                                             (node.findtext(_t("DisplayCc")) or "").strip()) if t),
         "attendees": (_attendees(node, "RequiredAttendees", "required")
                       + _attendees(node, "OptionalAttendees", "optional")
                       + _attendees(node, "Resources", "resource")),

@@ -252,6 +252,9 @@ class RawEvent:
     calendar: Optional[str] = None
     sensitivity: Optional[str] = None
     categories: List[str] = field(default_factory=list)
+    #: Attendee names as one string, for searching when the attendee list
+    #: itself is not available (an Exchange listing).
+    people_text: str = ""
 
 
 def event_row(ev: RawEvent, zone: ZoneInfo) -> Dict[str, Any]:
@@ -329,7 +332,7 @@ def matches(ev: RawEvent, query: Optional[str]) -> bool:
         return True
     people = [ev.organizer] if ev.organizer else []
     people += ev.attendees
-    hay = " ".join([ev.subject or "", ev.location or "", ev.calendar or "",
+    hay = " ".join([ev.subject or "", ev.location or "", ev.calendar or "", ev.people_text or "",
                     *(f"{p.name} {p.address}" for p in people)]).lower()
     return all(w in hay for w in words)
 

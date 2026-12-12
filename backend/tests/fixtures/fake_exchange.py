@@ -436,6 +436,12 @@ class FakeExchange:
             parts.append(f'<t:Body BodyType="Text">{escape(event.body)}</t:Body>')
         if "item:Categories" in fields:
             parts.append("<t:Categories/>")
+        # Display strings: attendee names only, "; "-separated, as Exchange
+        # fills them; a listing may ask for these though not for the lists.
+        if "item:DisplayCc" in fields and event.optional:
+            parts.append(f"<t:DisplayCc>{escape('; '.join(n for n, _, _ in event.optional))}</t:DisplayCc>")
+        if "item:DisplayTo" in fields and event.required:
+            parts.append(f"<t:DisplayTo>{escape('; '.join(n for n, _, _ in event.required))}</t:DisplayTo>")
         if "item:WebClientReadFormQueryString" in fields and self.web_link_base:
             link = f"{self.web_link_base}?ItemID={event.id[:24]}&exvsurl=1&viewmodel=CalendarItem"
             parts.append(f"<t:WebClientReadFormQueryString>{escape(link)}</t:WebClientReadFormQueryString>")
