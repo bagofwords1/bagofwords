@@ -22,7 +22,7 @@ import re
 import time
 from typing import AsyncIterator, Callable, List, Optional
 
-from app.ai.llm.toolcall_args import repair_mangled_arguments
+from app.ai.llm.toolcall_args import coerce_arguments_to_schema, repair_mangled_arguments
 
 logger = logging.getLogger(__name__)
 
@@ -221,13 +221,25 @@ class PlannerV3:
             repaired, fields = repair_mangled_arguments(arguments, schema)
         except Exception:
             logger.debug("tool-call argument repair failed for %r", tool_name, exc_info=True)
-            return arguments
+            repaired, fields = arguments, []
         if fields:
             logger.warning(
                 "tool-call arguments for %r repaired (a string was quoted without the "
                 "model's delimiter): %s", tool_name, ", ".join(fields),
             )
-        return repaired
+        # Near-miss shapes (a list sent as its JSON text, "true" for a
+        # boolean, "bar" for "bar_chart"): fixed against the schema so the
+        # call runs instead of bouncing off validation for a retry.
+        try:
+            coerced, paths = coerce_arguments_to_schema(repaired, schema)
+        except Exception:
+            logger.debug("tool-call argument coercion failed for %r", tool_name, exc_info=True)
+            return repaired
+        if paths:
+            logger.warning(
+                "tool-call arguments for %r coerced to the schema: %s", tool_name, ", ".join(paths),
+            )
+        return coerced
 
     async def execute(
         self,

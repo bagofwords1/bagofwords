@@ -341,3 +341,157 @@ def repair_mangled_arguments(
         arguments = {**arguments, **unquoted}
         repaired += list(unquoted)
     return arguments, repaired
+
+
+# ---------------------------------------------------------------------------
+# Near-miss argument shapes, fixed against the tool's schema
+# ---------------------------------------------------------------------------
+# Models that read a tool schema loosely send values of the right content in a
+# shape validation refuses outright. Seen live on Gemma 4, gpt-oss and
+# Nemotron, each costing a rejected call and a retry (often the same shape
+# again):
+#
+#   a list as its JSON text      edits: "[{\"find\": ...}]"
+#   a list as Python text        visualization_ids: "['3f2a...']"
+#   a list as one line or bullets ruled_out: "- a\n- b"   (list of strings)
+#   a boolean as text            allow_other: "true"
+#   a fixed choice abbreviated   visualization_type: "bar"  (choices: bar_chart, ...)
+#
+# Each rule fires only where the schema leaves no doubt: the field does not
+# accept a string as such, the text parses to exactly the expected container,
+# and an abbreviated choice names exactly one allowed value. Anything else is
+# left for validation to report.
+_BULLET_RE = re.compile(r"^\s*(?:[-*•]|\d{1,2}[.)])\s+")
+
+
+def _types(schema: Dict[str, Any]) -> set:
+    t = schema.get("type")
+    if isinstance(t, str):
+        return {t}
+    if isinstance(t, list):
+        return {x for x in t if isinstance(x, str)}
+    return set()
+
+
+def _free_string(schema: Dict[str, Any]) -> bool:
+    """Whether any string at all is a valid value (no fixed choices)."""
+    if "string" in _types(schema) and "enum" not in schema and "const" not in schema:
+        return True
+    return any(
+        isinstance(b, dict) and _free_string(b)
+        for key in ("anyOf", "oneOf") for b in (schema.get(key) or [])
+    )
+
+
+def _accepts_string(schema: Dict[str, Any]) -> bool:
+    if "string" in _types(schema) or "enum" in schema or "const" in schema:
+        return True
+    return any(
+        isinstance(b, dict) and _accepts_string(b)
+        for key in ("anyOf", "oneOf") for b in (schema.get(key) or [])
+    )
+
+
+def _parse_container(text: str, kind: type) -> Any:
+    stripped = text.strip()
+    opener, closer = ("[", "]") if kind is list else ("{", "}")
+    if not (stripped.startswith(opener) and stripped.endswith(closer)):
+        return None
+    for parse in (json.loads, ast.literal_eval):
+        try:
+            value = parse(stripped)
+        except Exception:
+            continue
+        if isinstance(value, kind):
+            return value
+    return None
+
+
+def _string_list(text: str) -> Optional[list]:
+    lines = [line for line in text.splitlines() if line.strip()]
+    if not lines:
+        return None
+    if len(lines) > 1 and all(_BULLET_RE.match(line) for line in lines):
+        return [_BULLET_RE.sub("", line, count=1).strip() for line in lines]
+    return [text.strip()]
+
+
+def _norm_choice(value: str) -> str:
+    return re.sub(r"[\s\-]+", "_", value.strip().lower())
+
+
+def _choice_alias(value: str, choices: set) -> Optional[str]:
+    """The one allowed choice ``value`` abbreviates or mis-cases, else None."""
+    norm = _norm_choice(value)
+    if not norm:
+        return None
+    exact = [c for c in choices if _norm_choice(c) == norm]
+    if len(exact) == 1:
+        return exact[0]
+    prefixed = [c for c in choices if _norm_choice(c).startswith(norm + "_")]
+    return prefixed[0] if len(prefixed) == 1 else None
+
+
+def _coerce(value: Any, schema: Any, path: str, changed: list) -> Any:
+    if not isinstance(schema, dict):
+        return value
+    types = _types(schema)
+
+    if isinstance(value, str):
+        choices = _schema_choices(schema)
+        if choices and value not in choices and not _free_string(schema):
+            alias = _choice_alias(value, choices)
+            if alias is not None:
+                changed.append(path)
+                return alias
+            return value
+        if _accepts_string(schema):
+            return value
+        if "array" in types:
+            parsed = _parse_container(value, list)
+            if parsed is None and _types(schema.get("items") or {}) == {"string"}:
+                parsed = _string_list(value)
+            if parsed is not None:
+                changed.append(path)
+                return _coerce(parsed, schema, path, [])
+            return value
+        if "object" in types:
+            parsed = _parse_container(value, dict)
+            if parsed is not None:
+                changed.append(path)
+                return _coerce(parsed, schema, path, [])
+            return value
+        if types == {"boolean"} and value.strip().lower() in ("true", "false"):
+            changed.append(path)
+            return value.strip().lower() == "true"
+        return value
+
+    if isinstance(value, list) and isinstance(schema.get("items"), dict):
+        return [_coerce(item, schema["items"], f"{path}.{i}", changed) for i, item in enumerate(value)]
+
+    if isinstance(value, dict) and isinstance(schema.get("properties"), dict):
+        props = schema["properties"]
+        return {k: _coerce(v, props.get(k), f"{path}.{k}" if path else k, changed) for k, v in value.items()}
+
+    return value
+
+
+def coerce_arguments_to_schema(
+    arguments: Dict[str, Any], input_schema: Optional[Dict[str, Any]]
+) -> Tuple[Dict[str, Any], list]:
+    """Fix near-miss argument shapes (see above) against the tool's JSON schema.
+
+    Returns ``(arguments, paths)``: ``paths`` names every value changed
+    (``edits``, ``questions.0.allow_other``), and is empty — with
+    ``arguments`` returned as given — when nothing needed fixing.
+    """
+    from app.ai.llm.tool_schema import flatten_tool_schema
+
+    if not isinstance(arguments, dict) or not isinstance(input_schema, dict) or arguments.get(UNPARSABLE_KEY):
+        return arguments, []
+    schema = flatten_tool_schema(input_schema)
+    changed: list = []
+    coerced = _coerce(arguments, schema, "", changed)
+    if not changed:
+        return arguments, []
+    return coerced, changed

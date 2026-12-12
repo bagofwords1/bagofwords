@@ -3,6 +3,7 @@ import json
 
 from app.ai.llm.clients.chat_effort import apply_chat_reasoning, create_chat_stream
 from app.ai.llm.think_tags import StreamTextRouter
+from app.ai.llm.tool_schema import flatten_tool_schema
 from app.ai.llm.toolcall_args import parse_tool_call_arguments
 import os
 import uuid
@@ -510,13 +511,18 @@ class OpenAi(LLMClient):
 
     @staticmethod
     def _translate_tools(tools: list[ToolSpec]) -> list[dict]:
+        # Flattened ($refs inlined, nullable unions collapsed): this client
+        # serves every OpenAI-compatible endpoint, and the chat templates of
+        # open-weight models behind them render the schema into the prompt
+        # without resolving either construct. Same contract, so endpoints that
+        # do resolve them (OpenAI, gateways in front of Claude) are unaffected.
         return [
             {
                 "type": "function",
                 "function": {
                     "name": t.name,
                     "description": t.description,
-                    "parameters": t.input_schema,
+                    "parameters": flatten_tool_schema(t.input_schema),
                 },
             }
             for t in tools
