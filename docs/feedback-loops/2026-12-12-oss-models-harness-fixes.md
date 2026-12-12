@@ -166,13 +166,34 @@ never taken back once shown.
 - The artifact render check was unavailable in this sandbox: the installed Chromium build does not
   match the Playwright version. Dashboards were saved without it.
 
-## Phase B plan: reasoning replay A/B (not started)
+## Round 3: quote repair, model notes, date-range parameters
 
-1. From the planner dumps, take mid-turn requests (after at least one tool call) for multi-step
-   tasks (T2, T3, T6).
-2. Build each chain without a trailing user turn, two arms: as today (no reasoning on earlier
-   assistant tool-call messages) vs the model's own reasoning replayed on those messages.
-3. Send each arm several times to Gemma 4 with thinking on; score repeated tool calls, failed
-   calls, and whether the next call is the right one.
-4. Only if the replay arm is clearly better: add replay to the OpenAI-compatible client behind a
-   per-provider setting, then rerun the subset on Gemma and confirm the control model is unchanged.
+| Problem | Fix | Commit |
+|---|---|---|
+| Dashboard code fails to parse when a word contains a quote mark (Hebrew abbreviations such as `סה"כ`, English `Don't`); backslash escapes do not work in JSX attribute values, and the repair loop wrote the same code again | Only when the parse check fails: take Babel's error position, swap the plain quote there for its typographic form (`״` `׳` next to Hebrew letters, otherwise `’` `”`), re-parse, at most 5 times; keep the result only if it parses. Code that parses is never changed. `_artifact_parse.parse_check_with_quote_repair`, used by every create/edit path | `746a31e09` |
+| Same | One line in the `create_artifact` / `edit_artifact` code-field descriptions: text containing `'` or `"` goes in a template literal | `9595d69e9` |
+| gpt-oss narrates and repeats calls; Gemma 4 sums rows itself after the row limit cut the table | Short per-family notes appended to the system prompt (`planner/model_notes/`), chosen by `sampling.model_family`; only gpt-oss and Gemma 4 have notes, every other model gets a byte-identical prompt. Off switch: `features.model_notes` | `8cb49f18e` |
+| A date-range filter failed in a loop: one model passed the parameter's name to `calendar_date_bounds`, another declared `"default": "null"` as a string | `"null"`/`"None"` defaults and values mean no value; the injected helper also accepts a declared parameter's name; the coder instruction names the real parameter; the error says what it received | `a2aa69b3a`, `be7b797cb`, `58b86c19e`, `059575a25` |
+
+Unit tests: `test_artifact_quote_repair.py` (13, real Gemma excerpts as fixtures),
+`test_artifact_code_quote_guidance.py` (2), `test_model_notes.py` (36),
+`test_date_range_param_mistakes.py` (34). Each fix has tests that fail without it.
+
+Not verified live: how often the quote repair fires, and whether the notes change gpt-oss or Gemma
+behaviour. The notes are kept only if a live A/B shows they help.
+
+## Phase B: reasoning replay A/B (done, not adopted)
+
+Four mid-turn Gemma 4 chains (T2, T3, T6 EN, T6 HE), 6 samples per arm, thinking on, publisher
+sampling. Arm A sends earlier assistant tool calls without reasoning (as today); arm B replays the
+model's own reasoning on them (the chat template consumed it: +680 to +1,470 prompt tokens).
+
+| Arm | Repeated calls | Invalid calls | Next call correct | Mean prompt tokens |
+|---|---|---|---|---|
+| A, no replay | 0 | 8 / 29 | 15 / 24 | 51,994 |
+| B, replay | 0 | 6 / 25 | 17 / 24 | 52,960 |
+
+No repeats in either arm, and the correctness difference is within run-to-run variance
+(Fisher p = 0.76). Replay is not implemented. The T6 EN invalid calls were the Gemma long-text
+split, which the request went around because it called the endpoint directly; the existing
+`_restore_split_text` repair recovers the text in all 12 of them.
