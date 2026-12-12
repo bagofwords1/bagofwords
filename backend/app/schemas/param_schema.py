@@ -35,6 +35,15 @@ IDENTITY_ATTR_PREFIX = "viewer.profile_attributes."
 
 _NAME_RE = r"^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
 
+# Strings that mean "no value": a default or submitted value spelled as one of
+# these is the "All" path, the same as JSON null. The empty string is not one:
+# it is a real value (a required param may default to "").
+NULL_TOKENS = frozenset({"null", "None", "none"})
+
+
+def is_null_token(value: Any) -> bool:
+    return isinstance(value, str) and value.strip() in NULL_TOKENS
+
 
 class ParamOptionsSource(BaseModel):
     """Another query's column as this param's option list (filter space).
@@ -65,6 +74,11 @@ class ParamSpec(BaseModel):
     options_source: Optional[ParamOptionsSource] = None
     # When true, submitted values must be in options/options_source values.
     strict_options: bool = False
+
+    @field_validator("default")
+    @classmethod
+    def _null_token_default(cls, v):
+        return None if is_null_token(v) else v
 
     @field_validator("identity_binding")
     @classmethod

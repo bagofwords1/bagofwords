@@ -293,10 +293,10 @@ def invoke_generate_df(
     working unchanged. `params` is always a dict (possibly empty) when the
     function asks for it, so `params.get(...)` never explodes.
     """
-    from app.ai.code_execution.query_params import calendar_date_bounds
+    from app.ai.code_execution.query_params import bind_calendar_date_bounds
 
     injectables = {
-        "calendar_date_bounds": calendar_date_bounds,
+        "calendar_date_bounds": bind_calendar_date_bounds(params),
         "http": http_client,
         "load_step": load_step,
         "load_entity": load_entity,
