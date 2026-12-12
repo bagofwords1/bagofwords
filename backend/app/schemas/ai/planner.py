@@ -243,6 +243,12 @@ class PlannerInput(BaseModel):
     #     (may route back down if the remaining work is clearly simple).
     current_model: Optional[str] = None
     routing_state: Optional[str] = None
+    # Capability model id of the model serving this iteration (the admin's
+    # "behaves like" model, else a LiteLLM alias's underlying model, else the
+    # model id). Selects the per-family <model_notes> at the end of the system
+    # prompt; it depends only on the model, so each model keeps one cache
+    # lineage. None = no notes.
+    model_id: Optional[str] = None
 
     # Sub-agents (docs/design/sub-agents.md). Parent side: whether `delegate` is
     # in the catalog and the org's posture, plus the rendered <sub_agents>
@@ -278,6 +284,9 @@ class PlannerInput(BaseModel):
     provider_name: Optional[str] = None
     # Model context window, used to size the transcript decay budget.
     context_window_tokens: Optional[int] = None
+    # Most images the model accepts in one request (self-hosted vLLM
+    # --limit-mm-per-prompt); None = no extra limit. See app.ai.llm.image_limit.
+    max_images_per_request: Optional[int] = None
 
     # Scheduled execution context
     scheduled_context: Optional[Dict[str, Any]] = None

@@ -37,6 +37,8 @@ class CreateArtifactInput(BaseModel):
         "For mode='page': the complete `<script type=\"text/babel\">...</script>` JSX per the "
         "ARTIFACT AUTHORING REFERENCE: id-keyed data access via vizById, custom React/CSS or "
         "optional design-kit components, and useParams() for declared backend query parameters. "
+        "Text containing ' or \" goes in a template literal, e.g. title={`…`}; "
+        "backslash escapes do not work in JSX attribute values. "
         "For mode='slides': the complete python-pptx script (must call prs.save(_pptx_output_path)). "
         "The tool applies the deterministic contracts (viz references, params wiring) and render-validates "
         "ONCE — on failure it returns the exact errors and persists nothing; fix the code and call again. "

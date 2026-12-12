@@ -370,9 +370,9 @@ class EditArtifactTool(Tool):
                 )
                 return
         else:
-            from app.ai.tools.implementations._artifact_parse import ParseCheckUnavailable, parse_check_page_code
+            from app.ai.tools.implementations._artifact_parse import ParseCheckUnavailable, parse_check_with_quote_repair
             try:
-                _parse_err = await parse_check_page_code(new_code)
+                new_code, _parse_err = await parse_check_with_quote_repair(new_code)
             except ParseCheckUnavailable as exc:
                 yield self._fail(artifact, "validation_unavailable", str(exc),
                                  {"remediation": "Restore the server JSX compiler and retry the edit."})

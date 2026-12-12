@@ -3,7 +3,20 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+
+def _rename_key(data: Any, wrong: str, right: str) -> Any:
+    """Accept ``wrong`` as the name of ``right`` when ``right`` is absent.
+
+    For field names models reliably guess wrong on nested records (seen live on
+    open-weight models: ``evidence_id`` for ``evidence_ref``, ``type`` for
+    ``kind``); with ``extra="forbid"`` the guess otherwise fails the whole call.
+    """
+    if isinstance(data, dict) and wrong in data and right not in data:
+        data = dict(data)
+        data[right] = data.pop(wrong)
+    return data
 
 
 def _null_if_blank(v):
@@ -85,12 +98,27 @@ class Finding(BaseModel):
     evidence_ref: Optional[str] = Field(None, max_length=120, description="An id from `evidence` this claim rests on.")
     magnitude: Optional[str] = Field(None, max_length=120, description="The number that matters, with its unit and window.")
 
+    @model_validator(mode="before")
+    @classmethod
+    def _aliases(cls, data: Any) -> Any:
+        return _rename_key(data, "evidence_id", "evidence_ref")
+
 
 class Evidence(BaseModel):
     model_config = ConfigDict(extra="forbid")
     kind: Literal["step", "query", "viz", "file", "note", "mcp", "table"]
     id: str = Field(..., min_length=1, max_length=200)
     label: str = Field("", max_length=200)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _aliases(cls, data: Any) -> Any:
+        data = _rename_key(data, "type", "kind")
+        if isinstance(data, dict) and isinstance(data.get("kind"), str):
+            # "viz" is this schema's short name for a visualization.
+            if data["kind"].strip().lower() in ("visualization", "visualisation"):
+                data = {**data, "kind": "viz"}
+        return data
 
 
 class FinishSubtaskInput(BaseModel):

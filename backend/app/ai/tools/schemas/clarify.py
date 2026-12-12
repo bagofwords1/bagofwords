@@ -1,5 +1,5 @@
-from typing import Optional
-from pydantic import BaseModel, Field
+from typing import Any, Optional
+from pydantic import BaseModel, Field, model_validator
 
 
 class ClarifyQuestion(BaseModel):
@@ -32,6 +32,15 @@ class ClarifyQuestion(BaseModel):
             "Ignored for free-form questions. Defaults to single choice."
         ),
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _question_as_text(cls, data: Any) -> Any:
+        # Models asking a question name its field "question" (seen live on
+        # Gemma 4, every T4 run): accept it as `text` when `text` is absent.
+        if isinstance(data, dict) and "text" not in data and isinstance(data.get("question"), str):
+            data = {**{k: v for k, v in data.items() if k != "question"}, "text": data["question"]}
+        return data
 
 
 class ClarifyInput(BaseModel):
