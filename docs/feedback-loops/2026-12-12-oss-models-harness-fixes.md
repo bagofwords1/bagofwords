@@ -22,9 +22,12 @@ arguments it could have accepted.
 | 4 | Two parallel calls merged when a server reuses `index` 0 | `open_calls` keyed by `index` only (`openai_client.py:665` before) | a new distinct `id` under a used index starts a new call; minted ids stay unique | `a17d44eb` |
 | 5 | No sampling defaults for open models | nothing sent unless the admin set it | `app/ai/llm/sampling.py`: publisher defaults for Gemma 4 (T 1.0, top_p 0.95, top_k 64), gpt-oss (T 1.0, top_p 1.0), Nemotron 3.5 Super (T 1.0, top_p 0.95); only keys the request does not set, admin temperature wins, `top_k` via `extra_body`, one retry without it if the endpoint rejects it | `9cdc6038` |
 
-Not affected: the Anthropic, Bedrock, Gemini and OpenAI Responses clients (#1 coercion and #2 run
-in the planner for every provider, but they only change arguments that would otherwise fail
-validation).
+Not affected: the Anthropic, Bedrock, Gemini and OpenAI Responses clients. #1 coercion and #2 run
+in the planner for every provider. As first shipped, coercion applied its rules wherever they
+matched, so on a schema the rules only partly read it could rewrite arguments that were already
+valid. Since round 2 (`f949c6c5`) it validates against the tool's JSON schema first, returns valid
+arguments unchanged, and keeps a fix only when it leaves fewer schema errors. #2 acts only on keys
+and values that show the parser's delimiter damage.
 
 ## Loop A: unit tests
 
@@ -108,8 +111,10 @@ The split-text repair fired twice (`create_artifact` `mode` and `prompt`). Gemma
 - **Hebrew request, English answer** once (Gemma T6 HE run 1), and the viewer showed a v1 artifact
   with "Script error" while the reply said nothing was saved.
 - **Row cap hides data in charts** (Gemma T7 HE: only August shown).
-- The think-leak fallback when no reasoning arrived before a bare `</think>` cannot retract text
-  already streamed; only the tag is dropped. The legacy `inference_stream` path has no splitter.
+- ~~A bare `</think>` with no reasoning field before it was not caught~~: fixed in round 2
+  (`1ea6e0cf`) for a `</think>` that arrives within the hold window. A leak longer than the
+  window still streams; only the tag is dropped, because text already shown is never taken back.
+  The legacy `inference_stream` path has no splitter.
 
 ## Not verified
 
@@ -117,6 +122,49 @@ The split-text repair fired twice (`create_artifact` `mode` and `prompt`). Gemma
   the observed stream shape.
 - Whether hosted Model APIs accept `top_k` (gpt-oss and Nemotron get no `top_k`; Gemma's
   deployment accepted it).
+
+## Round 2: code-review fixes
+
+| # | Finding | Fix | Commit | Test (fails without the fix) |
+|---|---|---|---|---|
+| 1 | After any reasoning delta, all answer text was held until `</think>`, a tool call or the end; gpt-oss and Gemma never send `</think>`, so their answer appeared only at the end | `think_tags.StreamTextRouter` holds only the first `hold_chars` of content (400; 4000 for `<think>`-template families such as Nemotron and Qwen; 0 for gpt-oss, Gemma 4, Claude and GPT, which have no think tag) and then streams | `1ea6e0cf`, `bde84ed1` | `test_openai_compatible_think_leak.py::test_answer_streams_before_the_response_ends`, `::test_a_short_answer_streams_at_once_for_models_without_think_tags` |
+| 2 | A bare `</think>` with no reasoning field streamed the planning, with only the tag stripped | the same window applies with or without a reasoning field | `1ea6e0cf` | `::test_bare_close_tag_without_reasoning_field_moves_the_leak_to_reasoning` |
+| 7 | A literal `</think>` in a real answer turned the answer before it into reasoning | only text still held can become reasoning; after release the tag is dropped | `1ea6e0cf` | `::test_close_tag_inside_a_streamed_answer_keeps_the_answer` |
+| 3 | A dashboard with KPI, bar, table and line widgets on one query got REPEATED RESULT, then its turn ended | the produced-query key includes the view kind (rendered data model type, else `visualization_type`) | `d4804f49` | `test_agent_loop_guard.py::test_one_query_behind_several_different_widgets_is_not_flagged` |
+| 8 | The loop guard casefolded every string, so `'web'` and `'Web'` filters were the same call | case, quotes and final punctuation are folded only for prose fields; SQL, code, values and identifiers are compared exactly apart from whitespace | `9c36b1c5` | `::test_values_that_differ_only_in_case_are_different_calls` |
+| 4 | Coercion ran for every provider and could rewrite valid arguments | validate against the JSON schema first; coerce only on failure; keep the fix only when it leaves fewer errors | `f949c6c5` | `test_toolcall_near_miss_arguments.py::test_arguments_that_satisfy_the_schema_are_never_rewritten` |
+| 5 | A call without an id followed by a second call on index 0 merged into `{...}{...}` | a new id or name closes a minted-id call whose arguments already parse as a complete object | `6fdc2af9` | `test_openai_compatible_tool_call_index.py::test_a_call_without_an_id_is_closed_by_the_next_call_on_its_index` |
+| 6 | Family sampling defaults (T 1.0) reached one-shot calls such as titles and judges | applied only in `inference_stream_v2` | `175f9010` | `test_open_model_sampling_defaults.py::test_one_shot_calls_get_no_family_sampling` |
+
+Trade-off (#1/#2): a leak longer than the window (the 3.2k-character Nemotron one fits in 4000,
+but an unknown model's 1k leak does not fit in 400) streams, and only its tag is dropped. Text is
+never taken back once shown.
+
+### Live, round 2 (1 run each of T1, T4, T6 EN, T6 HE, T7 EN)
+
+| Model | Runs | Rejected | Failed | Duplicates | Mean time | Final answer streaming |
+|---|---|---|---|---|---|---|
+| Gemma 4 31B | 5 | 0 | 5 | 2 | 95 s | 21–203 text events per answer; first visible text 0.8–12.8 s before the stream ends; 93–95% of dashboard-answer text arrived more than 1 s before the end |
+| gpt-oss-120b | 5 | 0 | 3 | 3 | 198 s | 5–27 text events per answer, but the hosted endpoint generates the whole answer in under 0.5 s, so it is on screen at once |
+| Claude Haiku 5.5 (control) | 5 | 0 | 3 | 0 | 46 s | 32–162 events, as before |
+
+- **Streaming, before vs after.** An intermediate build with a 400-character window for every model
+  still delivered gpt-oss's 333-character T1 answer and Gemma's 218-character one as one event at
+  the end of the stream. That led to the zero window for families that have no think tag (`bde84ed1`).
+- **Dashboards with several widgets on one query** were not cut off: no REPEATED RESULT warning
+  and no refused call in any of the 15 runs. Eight of the nine dashboard runs saved a dashboard
+  (gpt-oss T7 did not; 2 duplicate calls).
+- **Guards:** no `loop guard refused`, `repaired tool name`, coercion or split-text repair log line
+  fired in these runs.
+- **Failures** are all known classes. Gemma and gpt-oss T6 EN sent a `date_range` default as a
+  string (`ParamError`); this also happened in the baseline runs before phase A. Gemma T6 HE had
+  the Hebrew-quote JSX parse error. The other failures were `edit_artifact`, `add_parameter` and
+  `create_memory` errors that the model recovered from.
+- **Against phase A:** 0 rejected calls on every model, and no `</think>` in any output. Gemma's
+  mean time is lower, but the task mix differs (no T7 HE or T11), so that is not a like-for-like
+  comparison.
+- The artifact render check was unavailable in this sandbox: the installed Chromium build does not
+  match the Playwright version. Dashboards were saved without it.
 
 ## Phase B plan: reasoning replay A/B (not started)
 
