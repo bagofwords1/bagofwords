@@ -804,6 +804,7 @@ from app.ai.llm.usage_attribution import set_usage_attribution, reset_usage_attr
 from app.data_sources.query_tag import set_query_tag_scope, reset_query_tag_scope
 from app.data_sources import query_executions as _query_executions
 from app.ai.agents.planner.run_efficiency import RunEfficiency, enabled as run_efficiency_enabled
+from app.ai.agents.planner.loop_guard import LoopGuard, REPEAT_BLOCK_AT
 from app.ai.llm.header_injection import (
     QuestionAgents,
     agent_ids_from_tool_input,
@@ -6777,6 +6778,14 @@ class AgentV2:
             # Training mode needs more headroom — iterative create_data calls are expected
             successful_tool_actions = []
             max_repeated_successes = 10 if self.mode == "training" else 2
+            # Refuses a call whose result the planner already has (equivalent
+            # arguments, the same produced query, or an A-B-A-B ping-pong) before
+            # it runs, and ends the turn if the model keeps at it. The breaker
+            # above only sees consecutive identical calls after they ran.
+            loop_guard = LoopGuard(
+                block_at=max(REPEAT_BLOCK_AT, max_repeated_successes + 1),
+                is_sub_agent=bool(self._is_sub_agent),
+            )
 
             # Cost cap on artifact generations per turn (each create/edit is a
             # full LLM code generation + validation renders). This is the ONLY
@@ -8334,6 +8343,15 @@ class AgentV2:
                                             "error": {"code": "resolve_error", "message": "switched off for this conversation"},
                                         })
 
+                                # A call equivalent to ones that already succeeded
+                                # this turn is answered from what the planner has,
+                                # not run again (see loop_guard).
+                                _loop_refusal = loop_guard.check(tool_name, tool_input)
+                                if _loop_refusal is not None:
+                                    logger.warning("[agent] loop guard refused %s: %s", tool_name,
+                                                   (_loop_refusal.get("error") or {}).get("code"))
+                                    return await _refuse_before_dispatch(_loop_refusal)
+
                                 # Artifact budget is enforced BEFORE execution: an
                                 # over-budget call must not run (each one is a full
                                 # artifact LLM generation). Refusals escalate like
@@ -9153,6 +9171,19 @@ class AgentV2:
                                             "analysis_complete": True,
                                             "final_answer": repeated_call_final_answer(_tn, max_repeated_successes)
                                         })
+
+                                    # Count it for the loop guard; a create_data call
+                                    # that produced a query this turn already ran
+                                    # twice gets a warning, a further repeat ends the
+                                    # turn.
+                                    if isinstance(_obs, dict) and not _obs.get("analysis_complete"):
+                                        _lg = loop_guard.record(_tn, _ti_args, _obs, _o.get("tool_output"))
+                                        if _lg:
+                                            if _lg.get("repeat_warning") and _obs.get("repeat_warning"):
+                                                _lg["repeat_warning"] = f"{_obs['repeat_warning']} {_lg['repeat_warning']}"
+                                            _obs.update(_lg)
+                                            if _lg.get("analysis_complete"):
+                                                analysis_done = True
 
                                     # Count executed artifact generations toward the
                                     # per-turn cost cap (enforced pre-execution above).
