@@ -154,6 +154,18 @@ def get_inline_fonts_style() -> str:
     return f"<style>{_inline_fonts_css_cached(str(css_path), css_path.stat().st_mtime)}</style>"
 
 
+def get_ui_script(runtime: dict | None) -> str:
+    """Include only the pinned UI bundle. Never build a filename from input."""
+    version = (runtime or {}).get("ui_version")
+    if version is None:
+        return ""
+    directory = _find_libs_dir()
+    if version != 1 or not directory:
+        raise FileNotFoundError("Artifact UI version unavailable")
+    path = directory / "artifact-ui-v1.js"
+    return f"<script>{_read_file_cached(str(path), path.stat().st_mtime)}</script>"
+
+
 def get_inline_scripts(mode: str = "page") -> str:
     """Return inline <script> tags with vendored JS library contents.
 

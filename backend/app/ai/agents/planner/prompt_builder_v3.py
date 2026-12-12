@@ -1167,6 +1167,9 @@ EXAMPLES (sources are published by default → most asks proceed with a stated a
         # — the whole transcript behind it — on each edit, forcing the next call
         # to re-write hundreds of thousands of tokens. Here it costs only its
         # own size, uncached.
+        from app.ai.agents.planner.artifact_ui_reference import planner_example
+        if example := planner_example(planner_input):
+            parts.append(example)
         parts.append(PromptBuilder._render_current_artifact(planner_input.active_artifact))
         # Conversation history belongs here, not in the "static" block. It is
         # rebuilt every iteration and GROWS during a run — the agent's own
@@ -1315,6 +1318,9 @@ EXAMPLES (sources are published by default → most asks proceed with a stated a
         parts.append(
             f"  {planner_input.messages_context if planner_input.messages_context else 'No detailed conversation history available'}"
         )
+        from app.ai.agents.planner.artifact_ui_reference import planner_example
+        if example := planner_example(planner_input):
+            parts.append(example)
         parts.append(f"  {PromptBuilder._render_current_artifact(planner_input.active_artifact)}")
         # Agent notes (per-report scratchpad) — placed late (near past_observations
         # / last_observation) so they stay in-attention. Framed as the agent's own

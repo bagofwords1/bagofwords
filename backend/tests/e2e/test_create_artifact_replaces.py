@@ -295,3 +295,80 @@ def test_resource_rebuild_preserves_definitions_data_and_sdk_metadata(
     rejected = _run(_run_create(report['id'], {'prompt':'Rebuild','code':PAGE_CODE,'replaces_artifact_id':saved['id'],'resources':changed}))
     assert not rejected['output'].get('success')
     assert test_client.get(base+'/resources',headers=headers).json()['items'][0]['permissions']['read']['audience'] != 'public'
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_page_ui_remains_pinned_across_rollout(
+    create_report, create_user, login_user, whoami, test_client, stub_render_validation, monkeypatch, enabled
+):
+    report, _, _ = _make_report(create_report, create_user, login_user, whoami, "UI history")
+    base = {"prompt": "build", "mode": "page", "code": PAGE_CODE,
+            "visualization_ids": [_run(_seed_viz(report["id"]))]}
+    monkeypatch.setenv("BOW_ARTIFACT_UI_V1", str(int(enabled)))
+    first = _run(_run_create(report["id"], base))["output"]["artifact_id"]
+    monkeypatch.setenv("BOW_ARTIFACT_UI_V1", str(int(not enabled)))
+    second = _run(_run_create(report["id"], {**base, "replaces_artifact_id": first}))["output"]["artifact_id"]
+
+    async def read(version_id):
+        from app.services.artifact_service import ArtifactService
+        from app.services.artifact_payload import collect_artifact_payload
+        async with async_session_maker() as db:
+            row = await ArtifactService().get(db, version_id)
+            return row.content, await collect_artifact_payload(db, row)
+
+    if not enabled:
+        upgraded = _run(_run_create(report["id"], {**base, "replaces_artifact_id": second, "upgrade_ui": True}))
+        _, new_payload = _run(read(upgraded["output"]["artifact_id"]))
+        assert new_payload["runtime"]["ui_version"] == 1
+
+    for version in (first, second):
+        content, payload = _run(read(version))
+        assert content.get("ui_version") == (1 if enabled else None)
+        assert payload["runtime"].get("ui_version") == content.get("ui_version")
+
+
+@pytest.mark.e2e
+def test_ui_page_can_be_edited_and_exported_after_rollback(
+    create_report, create_user, login_user, whoami, test_client, monkeypatch, tmp_path,
+):
+    from tests.e2e.test_html_export_offline import BROWSER_AVAILABLE, _export, _open_offline
+    if not BROWSER_AVAILABLE:
+        pytest.skip("Requires vendored libraries and Chromium")
+    from playwright.async_api import async_playwright
+    from tests.e2e.test_edit_artifact_chart_viz import _edit
+
+    report, _, _ = _make_report(create_report, create_user, login_user, whoami, "UI lifecycle")
+    viz_id = _run(_seed_viz(report["id"]))
+    code = '''<script type="text/babel">
+setTheme('ledger');
+function App() {
+  const v = vizById("VIZ_ID");
+  return <UI.Dashboard title="Annual report">
+    <UI.MetricGroup><UI.Metric label="Revenue" viz={v} value={v.rows[0].revenue}/></UI.MetricGroup>
+  </UI.Dashboard>
+}
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>'''.replace("VIZ_ID", viz_id)
+    monkeypatch.setenv("BOW_ARTIFACT_UI_V1", "1")
+    created = _run(_run_create(report["id"], {
+        "prompt": "review", "mode": "page", "code": code, "visualization_ids": [viz_id],
+    }))
+    assert created["output"].get("render_checked"), created["observation"]
+    original = created["output"]["artifact_id"]
+    monkeypatch.setenv("BOW_ARTIFACT_UI_V1", "0")
+    edited = _edit(report["id"], original, "Annual report", "Revised report")
+    assert edited["output"].get("success"), edited["observation"]
+    assert edited["output"]["render_checked"]
+
+    async def check():
+        async with async_playwright() as pw:
+            for version, title in [(original, "Annual report"), (edited["output"]["artifact_id"], "Revised report")]:
+                browser, ctx = await _open_offline(pw, await _export(version), tmp_path)
+                try:
+                    assert await ctx.page.locator("h1").inner_text() == title
+                    assert "10" in await ctx.page.inner_text("#root")
+                    assert not ctx.blocked
+                    assert not ctx.console_errors
+                finally:
+                    await browser.close()
+    _run(check())

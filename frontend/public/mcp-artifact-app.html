@@ -400,11 +400,22 @@
 
           await new Promise(function(resolve, reject) {
             var script = document.createElement('script');
-            script.src = '/libs/artifact-globals.js?v=11&revision=data-current-1';
+            script.src = '/libs/artifact-globals.js?v=11&revision=ui-1';
             script.onload = resolve;
             script.onerror = function() { reject(new Error('Artifact runtime could not load')); };
             document.head.appendChild(script);
           });
+
+          if (data.runtime && data.runtime.ui_version != null) {
+            if (data.runtime.ui_version !== 1) throw new Error('Artifact UI version unavailable');
+            await new Promise(function(resolve, reject) {
+              var script = document.createElement('script');
+              script.src = '/libs/artifact-ui-v1.js';
+              script.onload = resolve;
+              script.onerror = function() { reject(new Error('Artifact UI could not load')); };
+              document.head.appendChild(script);
+            });
+          }
 
           // Inject the LLM-generated artifact code
           if (data.code) {

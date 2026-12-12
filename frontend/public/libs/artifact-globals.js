@@ -255,6 +255,11 @@
     for (var i = 0; i < both.length; i++) {
       if (o[both[i]] != null) { base.light[both[i]] = o[both[i]]; base.dark[both[i]] = o[both[i]]; }
     }
+    // A single brand accent carries through to the lead series unless the
+    // author supplied a chart palette. Keep the original v11 palettes intact.
+    if (window.ARTIFACT_DATA?.runtime?.ui_version === 1 && o.accent && !o.chart) {
+      base.light.chart[0] = base.dark.chart[0] = o.accent;
+    }
     var lightOnly = ['bg', 'surface', 'surface2', 'line', 'line2', 'ink', 'ink2', 'ink3'];
     for (var j = 0; j < lightOnly.length; j++) if (o[lightOnly[j]] != null) base.light[lightOnly[j]] = o[lightOnly[j]];
     if (o.light) for (var a in o.light) base.light[a] = o.light[a];
@@ -3245,6 +3250,62 @@ function _dtDetectDir(cols, rows) {
       var built;
       try { built = kind === 'rank' ? _buildRank(props, theme, lang, rtl) : _buildTrend(props, theme, lang); }
       catch (e) { built = { error: (kind === 'rank' ? 'RankChart' : 'TrendChart') + ' could not draw: ' + (e && e.message ? e.message : String(e)) }; }
+      // The new kit places plots side by side. ECharts containLabel reserves
+      // space for axes only, so reserve the formatted series label separately.
+      if (window.ARTIFACT_DATA?.runtime?.ui_version === 1 && built.option) {
+        var opt = built.option;
+        if (kind === 'trend' && opt.series.length === 1 && opt.series[0].endLabel) {
+          var points = opt.series[0].data.filter(function(v) { return v != null; });
+          var text = opt.series[0].endLabel.formatter({value: points[points.length - 1]});
+          opt.grid.right = Math.max(56, text.length * 8 + 16);
+          opt.series[0].endLabel.color = theme.colors.ink2;
+        }
+        if (kind === 'rank') {
+          opt.xAxis.splitLine = {show:false};
+          opt.series[0].barMaxWidth = 14;
+          opt.series[0].labelLayout = function(p) {
+            return {x:rtl ? '1%' : '99%', align:rtl ? 'left' : 'right',
+              y:p.rect.y + p.rect.height / 2, verticalAlign:'middle'};
+          };
+          opt.series[0].showBackground = true;
+          opt.series[0].backgroundStyle = {color:theme.colors.surface2, borderRadius:3};
+        }
+        if (kind === 'trend' && Number.isFinite(props.reference) && opt.series.length === 1) {
+          var target = props.reference;
+          var targetText = opt.yAxis.axisLabel.formatter(target);
+          opt.series[0].markLine = {
+            silent:true, symbol:'none', animation:false,
+            lineStyle:{color:theme.colors.ink2,type:'dashed',width:1.5},
+            label:{position:'insideStartTop',color:theme.colors.ink,
+              backgroundColor:theme.colors.surface,padding:[3,5],borderRadius:3,
+              formatter:function(){return [props.referenceLabel,targetText].filter(Boolean).join('  ');}},
+            data:[{yAxis:target}]
+          };
+          opt.yAxis.max = function(range){return Math.max(range.max,target,0) || 1;};
+          opt.yAxis.min = function(range){return Math.min(range.min,target,0);};
+        }
+        if (kind === 'trend' && props.presentation === 'feature' && opt.series.length === 1) {
+          var line = opt.series[0];
+          var ink = line.itemStyle?.color || theme.colors.accent;
+          opt.yAxis.splitLine = {lineStyle:{type:'dashed',color:theme.colors.line}};
+          opt.xAxis.axisLabel.margin = 14;
+          var dates = opt.xAxis.data;
+          if (dates.length && dates.every(function(d) {return /[a-z]{3} \d{4}$/i.test(d) && d.slice(-4) === dates[0].slice(-4);})) {
+            opt.xAxis.axisLabel.formatter = function(d) { return d.slice(0,-5); };
+          }
+          if (line.type === 'bar') {
+            line.barWidth = '65%';
+            line.itemStyle.borderRadius = [5,5,0,0];
+          } else {
+            line.lineStyle.width = 3;
+            if (line.markPoint) line.markPoint.symbolSize = 10;
+            if (line.areaStyle) line.areaStyle = {opacity:0.42,color:{type:'linear',x:0,y:0,x2:0,y2:1,
+              colorStops:[{offset:0,color:ink},{offset:1,color:/^#[a-f0-9]{6}$/i.test(ink) ? ink+'00' : 'transparent'}]}};
+          }
+        }
+        opt.yAxis.axisLabel.color = theme.colors.ink2;
+        opt.xAxis.axisLabel.color = theme.colors.ink2;
+      }
       builtRef.current = built;
       // A chart whose props can't draw names itself by its viz. The render
       // check counts the warning boxes on screen by data-bow-chart-warning
@@ -3265,7 +3326,15 @@ function _dtDetectDir(cols, rows) {
       } else if (built.empty) {
         body = h('div', { key: 'empty', className: 'flex items-center justify-center text-sm text-ink-3', style: { height: Math.min(height, 160) } }, built.noData);
       } else {
-        body = h(window.EChart, { key: 'chart', option: built.option, height: height,
+        var mix = kind === 'rank' && window.ARTIFACT_DATA?.runtime?.ui_version === 1 && window.UI?.Mix &&
+          built.option.series[0].data.every(function(d){return d.value >= 0;}) &&
+          (props.presentation === 'list' || (
+            (props.presentation === 'mix' || props.presentation === 'ring') && !built.caption &&
+            rows.every(function(r){return r && _chNum(r[props.value]) != null && _chNum(r[props.value]) >= 0;}) &&
+            built.option.series[0].data.some(function(d){return d.value > 0;})
+          ));
+        body = mix ? h(window.UI.Mix,{key:'mix',built:built,props:props,lang:lang}) :
+          h(window.EChart, { key: 'chart', option: built.option, height: height,
           onClick: function(p) { var f = clickRef.current, b = builtRef.current; if (f && b && b.click) f(b.click(p)); } });
       }
       return h('div', { ref: ref, className: 'relative' + (props.className ? ' ' + props.className : ''), style: props.style, 'data-bow-chart': kind, 'data-bow-run-viz': vizId || undefined, dir: rtl ? 'rtl' : undefined }, [
