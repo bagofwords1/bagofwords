@@ -5133,6 +5133,26 @@ class OracleBIConfig(BaseModel):
         description="HTTP timeout for SOAP calls.",
         json_schema_extra={"ui:type": "number"},
     )
+    subject_areas: Optional[str] = Field(
+        None,
+        title="Subject Areas",
+        description=(
+            "Optional comma-separated subject area names to index. Leave empty for every subject area "
+            "the account can see. Narrows the catalog only: it is not an access control."
+        ),
+        json_schema_extra={"ui:type": "string"},
+    )
+    api_version: Optional[str] = Field(
+        None,
+        title="Web Services Version",
+        description=(
+            "Version of the BI Web Services WSDL to speak (default v12). Set it when the instance does not "
+            "serve v12: see which versions answer at /analytics-ws/saw.dll/wsdl/<version> (older OBIEE "
+            "releases document v6 and v7)."
+        ),
+        pattern=r"^[vV]\d{1,2}$",
+        json_schema_extra={"ui:type": "string"},
+    )
 
 
 # Infor OLAP (Infor d/EPM OLAP / Infor BI — XMLA Provider)
