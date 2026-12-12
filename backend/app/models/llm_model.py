@@ -30,8 +30,8 @@ LLM_MODEL_DETAILS = [
     },
     {
         # https://developers.openai.com/api/docs/models/gpt-6.3-astra
-        # Same rates and window as GPT-6.2 Astra. Not the default: it costs 4x
-        # Sol, so moving an org onto it is the admin's call.
+        # Replaces GPT-6.2 Astra at the same rates and window. Not the default:
+        # it costs 4x Sol, so moving an org onto it is the admin's call.
         "name": "GPT-6.3 Astra",
         "model_id": "gpt-6.3-astra",
         "provider_type": "openai",
@@ -50,7 +50,7 @@ LLM_MODEL_DETAILS = [
         "model_id": "gpt-6.2-astra",
         "provider_type": "openai",
         "is_preset": True,
-        "is_enabled": True,
+        "is_enabled": False,
         "is_default": False,
         "supports_vision": True,
         "context_window_tokens": 1050000,
