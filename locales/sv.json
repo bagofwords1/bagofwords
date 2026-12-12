@@ -5141,6 +5141,7 @@
     "credentialsSet": "Uppgifter sparade",
     "change": "Ändra",
     "requireUserAuth": "Kräv användarautentisering",
+    "signInOnlyHint": "Varje användare loggar in med sitt eget konto. Agenten agerar med användarens behörigheter.",
     "oauthCredentialsOptional": "OAuth-uppgifter (valfritt)",
     "oauthCredentialsHint": "Behövs bara om användarinloggningen använder en annan appregistrering än tjänstens huvudkonto ovan.",
     "useLlmToLearn": "Använd LLM för att lära känna datakällan",
@@ -5393,6 +5394,7 @@
     "catAll": "Alla",
     "catBi": "BI och analys",
     "catDatabases": "Databaser och datalager",
+    "catDev": "Utvecklarverktyg",
     "catFiles": "Filer och objektlagring",
     "catInfra": "Infrastruktur",
     "catServices": "Tjänster",
@@ -9254,6 +9256,7 @@
     "lockHint": "Låst: agenter och användare kan göra den striktare, aldrig mildare.",
     "needsScope": "Kräver {scope}",
     "missingScopes": "Din inloggning saknar {scopes}. En administratör beviljar det i Entra-appregistreringen; logga sedan in igen.",
+    "missingScopesSignIn": "Din inloggning saknar {scopes}, som de aktiverade åtgärderna behöver. Logga in igen för att bevilja det.",
     "grantAccess": "Logga in igen",
     "builtinReadHint": "Alltid tillgängliga: läsning ändrar aldrig något.",
     "effect": {

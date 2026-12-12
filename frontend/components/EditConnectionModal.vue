@@ -124,8 +124,8 @@ const { t, locale } = useI18n()
 const canSeeQueries = computed(() => !!props.connection?.id && useCan('manage_connection', { type: 'connection', id: String(props.connection.id) }))
 const activeTab = ref<'settings' | 'indexing' | 'tools' | 'queries' | 'company'>('settings')
 // Connection types whose tools an admin manages here: tool providers and
-// built-in connectors with write actions (Outlook, Teams).
-const TOOL_TYPES = ['mcp', 'custom_api', 'remote_ssh', 'remote_smb', 'outlook_mail', 'teams_messages']
+// built-in connectors with native actions (Outlook, Teams, GitLab).
+const TOOL_TYPES = ['mcp', 'custom_api', 'remote_ssh', 'remote_smb', 'outlook_mail', 'teams_messages', 'gitlab']
 const hasTools = computed(() => TOOL_TYPES.includes(props.connection?.type))
 const supportsAccessRules = computed(() => ['ms_fabric', 'mssql', 'oracledb', 'postgresql', 'sqlite', 'duckdb', 'qvd'].includes(String(props.connection?.type).toLowerCase()))
 const tabs = computed(() => [

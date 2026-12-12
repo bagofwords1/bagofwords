@@ -20,6 +20,15 @@ def test_basic_name_shape():
     assert parse_native_tool_name(name) == name
 
 
+def test_connection_name_never_carries_the_separator():
+    """Seen live: "GitLab (internal)" sanitized to "GitLab__internal", and the
+    approval card, which splits on "__", showed the tool as
+    "internal__comment_on_merge_request"."""
+    name = build_tool_name("GitLab (internal)", "comment_on_merge_request", set())
+    assert name == "mcp__GitLab_internal__comment_on_merge_request"
+    assert name.split("__")[2:] == ["comment_on_merge_request"]
+
+
 def test_non_native_names_are_not_claimed():
     assert parse_native_tool_name("create_data") is None
     assert parse_native_tool_name(None) is None

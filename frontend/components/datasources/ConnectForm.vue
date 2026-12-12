@@ -6,7 +6,7 @@
         <span class="text-sm text-gray-800 dark:text-gray-200">{{ selectedTitle }}</span>
       </div>
 
-      <fieldset :disabled="readOnly" :inert="readOnly || undefined" data-testid="connection-settings-fields">
+      <fieldset class="min-w-0" :disabled="readOnly" :inert="readOnly || undefined" data-testid="connection-settings-fields">
       <form ref="formElement" @submit.prevent="onSubmit" :class="embedded ? 'connection-fields' : 'space-y-3'">
         <div v-if="props.allowNameEdit !== false" class="connection-section p-3 rounded border border-gray-200 dark:border-gray-700 dark:bg-gray-800/40">
           <label for="connection-name" class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1 block">{{ $t('data.connectionName') }}</label>
@@ -131,6 +131,7 @@
             </template>
           </div>
 
+          <p v-if="signInOnly && (isCreateMode || isCreateConnectionOnly || isConnectionEdit)" class="text-xs text-ink-muted mb-2 mt-4" data-testid="sign-in-only-hint">{{ $t('data.signInOnlyHint') }}</p>
           <div v-if="showRequireUserAuth && (isCreateMode || isCreateConnectionOnly || isConnectionEdit)" class="connection-auth-toggle flex items-center gap-2 mb-2 mt-4">
             <UToggle color="blue" v-model="require_user_auth" @change="clearTestResult()" />
             <span class="text-xs text-gray-700 dark:text-gray-300">{{ $t('data.requireUserAuth') }}</span>
@@ -391,8 +392,16 @@ const typeOptions = computed(() => available_ds.value || [])
 // system service-account token) — `supports_user_auth` from the fields
 // response; missing (older backend) means "don't hide".
 const typeSupportsUserAuth = computed(() => fields.value?.supports_user_auth !== false)
-const showRequireUserAuth = computed(() => (props.showRequireUserAuthToggle !== false) && isLicensed.value && typeSupportsUserAuth.value)
+// An auth method only users can sign in through (GitLab's OAuth application)
+// makes the connection per-user by construction: no toggle, always on. The
+// backend enforces the same rule whatever the form sends.
+const signInOnly = computed(() => !!selectedAuth.value && (fields.value?.sign_in_only_auth || []).includes(selectedAuth.value))
+const showRequireUserAuth = computed(() => (props.showRequireUserAuthToggle !== false) && isLicensed.value && typeSupportsUserAuth.value && !signInOnly.value)
 watch(typeSupportsUserAuth, (ok) => { if (!ok) require_user_auth.value = false })
+watch(signInOnly, (on, was) => {
+  if (on) require_user_auth.value = true
+  else if (was) require_user_auth.value = Boolean(props.initialRequireUserAuth)
+}, { immediate: true })
 
 // Preserve catalog fallback to English, then use the schema's readable label
 // when the backend knows a field that this frontend catalog does not yet know.

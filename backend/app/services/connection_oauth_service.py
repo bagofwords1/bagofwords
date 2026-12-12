@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import time
+import weakref
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Tuple
 from urllib.parse import urlencode, urlsplit, urlunsplit
@@ -260,6 +261,40 @@ def get_oauth_params(connection: Connection) -> dict:
             # endpoint: a self-hosted server's identity provider usually has a
             # certificate from the same internal CA.
             "verify_ssl": _connection_config(connection).get("verify_ssl", True),
+        }
+
+    if conn_type == "gitlab":
+        # GitLab is its own OAuth server, on the customer's instance (also
+        # self-managed and air-gapped): {instance}/oauth/authorize and
+        # /oauth/token, relative URL root kept. The admin registers the
+        # application in GitLab (Admin area > Applications) and saves its id
+        # and secret as the connection's system credentials.
+        from app.data_sources.clients.gitlab_client import normalize_instance_url
+        cfg = _connection_config(connection)
+        instance_url = normalize_instance_url(cfg.get("instance_url") or "https://gitlab.com")
+        client_id = creds.get("client_id")
+        if not client_id:
+            raise ValueError(
+                f"Connection {connection.id} has no GitLab OAuth application. Register one in GitLab "
+                "(Admin area > Applications) and save its Application ID and Secret on the connection."
+            )
+        # read_api for the read tools; `api` joins only once a write tool
+        # (comment, approve, open MR/issue) is turned on (config.action_scopes,
+        # kept by ConnectionService._refresh_action_scopes). read_user lets the
+        # sign-in check who signed in.
+        scopes = ["read_api", "read_user"]
+        for extra in (cfg.get("action_scopes") or []):
+            if isinstance(extra, str) and extra not in scopes:
+                scopes.append(extra)
+        return {
+            "authorize_url": f"{instance_url}/oauth/authorize",
+            "token_url": f"{instance_url}/oauth/token",
+            "client_id": client_id,
+            "client_secret": creds.get("client_secret"),
+            "scopes": " ".join(scopes),
+            "token_endpoint_auth_method": "client_secret_post" if creds.get("client_secret") else "none",
+            "provider_name": "gitlab",
+            "verify_ssl": cfg.get("verify_ssl", True),
         }
 
     if conn_type == "servicenow":
@@ -1288,24 +1323,7 @@ async def maybe_refresh_oauth_credentials(
 
     if cred_row.auth_mode != "oauth":
         return creds
-
-    expires_at_str = creds.get("expires_at")
-    if not expires_at_str:
-        return creds
-
-    try:
-        expires_at = datetime.fromisoformat(expires_at_str)
-    except (ValueError, TypeError):
-        return creds
-
-    now = datetime.now(timezone.utc)
-    # Ensure timezone-aware comparison
-    if expires_at.tzinfo is None:
-        expires_at = expires_at.replace(tzinfo=timezone.utc)
-    if now.tzinfo is None:
-        now = now.replace(tzinfo=timezone.utc)
-    # Refresh if token expires within 5 minutes
-    if expires_at > now + timedelta(minutes=5):
+    if not _needs_refresh(creds):
         return creds
 
     refresh_token = creds.get("refresh_token")
@@ -1313,17 +1331,67 @@ async def maybe_refresh_oauth_credentials(
         logger.warning(f"OAuth token expired for connection {connection.id} but no refresh_token available")
         return creds
 
+    # Providers that rotate refresh tokens (GitLab, X, …) revoke the old one on
+    # every refresh, so two refreshes of one sign-in must not race: the loser
+    # would send a revoked token and leave the user signed out. One refresh
+    # per sign-in at a time in this process; then look at the row again — a
+    # refresh that just finished (here or in another worker) already holds
+    # fresh tokens.
+    async with _refresh_lock(str(cred_row.id)):
+        try:
+            await db.refresh(cred_row)
+            creds = cred_row.decrypt_credentials()
+        except Exception:
+            pass
+        if not _needs_refresh(creds):
+            return creds
+        refresh_token = creds.get("refresh_token") or refresh_token
+        try:
+            oauth_params = get_oauth_params(connection)
+            new_tokens = await refresh_access_token(oauth_params, refresh_token)
+            # Update stored credentials
+            cred_row.encrypt_credentials(new_tokens)
+            cred_row.expires_at = parse_expires_at(new_tokens.get("expires_at"))
+            db.add(cred_row)
+            await db.commit()
+            await db.refresh(cred_row)
+            logger.info(f"OAuth token refreshed for connection {connection.id}")
+            return new_tokens
+        except Exception as e:
+            logger.error(f"Failed to refresh OAuth token for connection {connection.id}: {e}")
+            # Another worker may have rotated the token meanwhile: its fresh
+            # tokens are in the row now, and the one we sent was revoked.
+            try:
+                await db.rollback()
+                await db.refresh(cred_row)
+                latest = cred_row.decrypt_credentials()
+                if latest.get("refresh_token") != refresh_token and not _needs_refresh(latest):
+                    return latest
+            except Exception:
+                pass
+            return creds
+
+
+_REFRESH_LOCKS: "weakref.WeakValueDictionary[str, asyncio.Lock]" = weakref.WeakValueDictionary()
+
+
+def _refresh_lock(key: str) -> "asyncio.Lock":
+    lock = _REFRESH_LOCKS.get(key)
+    if lock is None:
+        lock = asyncio.Lock()
+        _REFRESH_LOCKS[key] = lock
+    return lock
+
+
+def _needs_refresh(creds: dict) -> bool:
+    """True when the access token expires within five minutes (unknown expiry: no)."""
+    expires_at_str = (creds or {}).get("expires_at")
+    if not expires_at_str:
+        return False
     try:
-        oauth_params = get_oauth_params(connection)
-        new_tokens = await refresh_access_token(oauth_params, refresh_token)
-        # Update stored credentials
-        cred_row.encrypt_credentials(new_tokens)
-        cred_row.expires_at = parse_expires_at(new_tokens.get("expires_at"))
-        db.add(cred_row)
-        await db.commit()
-        await db.refresh(cred_row)
-        logger.info(f"OAuth token refreshed for connection {connection.id}")
-        return new_tokens
-    except Exception as e:
-        logger.error(f"Failed to refresh OAuth token for connection {connection.id}: {e}")
-        return creds
+        expires_at = datetime.fromisoformat(expires_at_str)
+    except (ValueError, TypeError):
+        return False
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    return expires_at <= datetime.now(timezone.utc) + timedelta(minutes=5)

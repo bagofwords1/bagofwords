@@ -95,7 +95,10 @@ def build_tool_name(connection_slug: str, tool_name: str, taken: set) -> str:
     otherwise duplicate one already issued — a stable suffix, so the same tool
     keeps the same name across runs (important for prompt caching).
     """
-    conn = sanitize(connection_slug)[:20].strip("_") or "conn"
+    # "__" is the separator: a connection named "GitLab (internal)" must not
+    # become "GitLab__internal", or every reader that splits the name on "__"
+    # takes "internal__comment_on_merge_request" for the tool.
+    conn = re.sub(r"_+", "_", sanitize(connection_slug))[:20].strip("_") or "conn"
     tool = sanitize(tool_name)
     base = f"{_PREFIX}{conn}__{tool}"
 

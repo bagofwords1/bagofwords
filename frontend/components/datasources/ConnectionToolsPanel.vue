@@ -12,7 +12,7 @@
       class="rounded border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-xs text-amber-800 dark:text-amber-300 space-y-1.5"
       data-testid="connection-tools-missing-scopes"
     >
-      <p>{{ t('connectionTools.missingScopes', { scopes: missingForEnabled.join(', ') }) }}</p>
+      <p>{{ t(missingScopesKey, { scopes: missingForEnabled.join(', ') }) }}</p>
       <button
         v-if="canSignIn"
         type="button"
@@ -149,6 +149,13 @@ const busy = reactive<Record<string, boolean>>({})
 const permissions = ref<{ known: boolean; missing: Record<string, string[]> }>({ known: false, missing: {} })
 const signingIn = ref(false)
 
+// Where the missing permission is granted differs by provider: Microsoft
+// needs an admin in Entra; GitLab asks for it on the next sign-in.
+const MISSING_SCOPES_KEY: Record<string, string> = {
+  gitlab: 'connectionTools.missingScopesSignIn',
+}
+const missingScopesKey = computed(() => MISSING_SCOPES_KEY[props.connectionType || ''] || 'connectionTools.missingScopes')
+
 const builtinReads = computed(() => BUILTIN_READS[props.connectionType || ''] || [])
 
 // A built-in connector already lists its always-on reads above, so a second
@@ -195,7 +202,8 @@ async function load() {
 }
 
 async function loadPermissions() {
-  if (!BUILTIN_READS[props.connectionType || '']) return
+  // Only native actions declare scopes; MCP tools have nothing to check.
+  if (!BUILTIN_READS[props.connectionType || ''] && !tools.value.some(x => x.source === 'native')) return
   const { data } = await useMyFetch(`/connections/${props.connectionId}/tools/permissions`, { method: 'GET' })
   if (data.value) permissions.value = data.value as any
 }
