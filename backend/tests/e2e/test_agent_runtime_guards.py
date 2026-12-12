@@ -137,9 +137,11 @@ def _last_result_text(seen) -> str:
 # ── Loop guard ──────────────────────────────────────────────────────────────
 
 def test_a_call_repeated_under_new_titles_is_refused_then_the_turn_ends(test_client, member, monkeypatch):
+    # Only whitespace differs between the queries: a query's case is data, not
+    # prose, so a differently cased query would count as a new call.
     query = f"churn {uuid.uuid4().hex[:4]}"
     calls = [("search_memory", {"query": q, "title": f"Looking up ({i})"})
-             for i, q in enumerate([query, query.upper(), f"  {query} ", query, query, query])]
+             for i, q in enumerate([query, f"  {query} ", f"{query}\t", query, query, query])]
     seen = _run(test_client, member, monkeypatch, calls)
 
     runs = [ok for name, ok in asyncio.run(_executions(member["report"]["id"])) if name == "search_memory"]
