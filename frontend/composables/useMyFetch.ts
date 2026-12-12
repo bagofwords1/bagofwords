@@ -79,6 +79,13 @@ export const useMyFetch: typeof useFetch = async (request, opts?) => {
         method === 'GET' && typeof request === 'string' && !(opts as any).body
       let data: any
       if (canDedupe) {
+        // Older tabs need the server to include the component script in page HTML.
+        const path = request.split('?')[0].replace(/^\/api\//, '/')
+        if (/^\/artifacts\/(?:[^/]+|report\/[^/]+\/latest)$/.test(path) ||
+            /^\/r\/[^/]+\/artifacts\/[^/]+$/.test(path) ||
+            /^\/d\/[^/]+\/(?:draft\/)?content$/.test(path)) {
+          opts.headers['X-Artifact-UI'] = '1'
+        }
         const key = inflightGetKey(opts.headers.Authorization, orgResult?.id || '', request,
           (opts as any).query ?? (opts as any).params)
         let inflight = inflightGets.get(key)

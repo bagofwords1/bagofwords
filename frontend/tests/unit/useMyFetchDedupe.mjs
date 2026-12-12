@@ -42,7 +42,7 @@ function loadUseMyFetch(embed) {
     useEmbedCredential: () => embed,
     useFetch: () => { throw new Error('useFetch is the server path; this is the client') },
     // Never answers: the first call stays in flight while the second is made.
-    $fetch: (request, opts) => { sent.push({ request, authorization: opts.headers.Authorization }); return new Promise(() => {}) },
+    $fetch: (request, opts) => { sent.push({ request, authorization: opts.headers.Authorization, ui: opts.headers['X-Artifact-UI'] }); return new Promise(() => {}) },
   }
   const exports = {}
   new Function('exports', ...Object.keys(stubs), compiled)(exports, ...Object.values(stubs))
@@ -69,3 +69,11 @@ const viewer = (name) => ({ token: `bow_embed_${name}`, organizationId: 'org', h
   assert.equal(sent.length, 1, 'the same viewer\'s identical GETs share one call')
 }
 console.log('PASS: useMyFetch shares an in-flight GET with the same sender only')
+
+{
+  const { useMyFetch, sent } = loadUseMyFetch(ref(null))
+  for (const path of ['/api/artifacts/report/demo/latest', '/api/artifacts/v', '/api/r/demo/artifacts/v',
+    '/d/demo/content', '/api/d/demo/draft/content?version=1', '/api/d/demo/queries']) useMyFetch(path)
+  await settle()
+  assert.deepEqual(sent.map(call => call.ui), ['1', '1', '1', '1', '1', undefined])
+}

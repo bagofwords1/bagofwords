@@ -41,6 +41,13 @@ def test_one_chart_older_runtimes_and_kpis_defined_elsewhere_pass():
     assert focal_point_errors(kpis_below, V11) == []
 
 
+def test_metric_group_alone_is_not_an_answer():
+    data = {"runtime": {"version": 11, "ui_version": 1}}
+    assert focal_point_errors(page("<UI.MetricGroup/>"), data)
+    assert not focal_point_errors(page('<UI.Feature label="Sales" value={total}/>'), data)
+    assert not focal_point_errors(page('<UI.Metric\n label="Sales" value={total}/>'), data)
+
+
 def test_the_note_is_given_once_per_turn():
     _artifact_refs._LAYOUT_NOTED.clear()
     assert len(focal_point_errors(page(), V11, once_key="turn-1")) == 1

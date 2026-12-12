@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.dependencies import get_db, get_async_db, release_request_db
 from app.dependencies import get_current_organization
@@ -868,6 +868,8 @@ async def get_public_artifacts(
 
 @router.get("/r/{report_id}/artifacts/{artifact_id}", response_model=ArtifactSchema)
 async def get_public_artifact(
+    request: Request,
+    response: Response,
     report_id: str,
     artifact_id: str,
     db: AsyncSession = Depends(get_async_db),
@@ -875,8 +877,8 @@ async def get_public_artifact(
 ):
     """Get a specific artifact for a shared report."""
     schema = await report_service.get_public_artifact(db, report_id, artifact_id, user=user)
-    from app.services.artifact_precompile import attach_compiled
-    attach_compiled(schema)
+    from app.services.artifact_ui import prepare_browser_page
+    prepare_browser_page(schema, request, response)
     return schema
 
 

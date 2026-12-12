@@ -8,7 +8,7 @@ inlined as data URIs.
 
 This lives in one place on purpose. The visualization ORDERING in particular is
 load-bearing and easy to get subtly wrong (see the comment on
-`_ordered_visualizations`); a second, drifting copy of it would produce exports
+`ordered_visualizations`); a second, drifting copy of it would produce exports
 where every chart binds to the wrong data while still looking plausible.
 """
 
@@ -17,6 +17,8 @@ from typing import Any, Optional
 
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
+
+from app.services.artifact_ui import artifact_runtime
 
 logger = logging.getLogger(__name__)
 
@@ -100,7 +102,7 @@ async def _resolve_rows(db, step, report, viewer) -> tuple[dict, bool]:
     return resolution.data or {}, resolution.withheld
 
 
-def _ordered_visualizations(artifact, visualizations: list) -> list:
+def ordered_visualizations(artifact, visualizations: list) -> list:
     """Order a report's visualizations the way the artifact's code indexes them.
 
     Dashboard code addresses visualizations BY INDEX (viz[0], viz[1], ...), and
@@ -116,10 +118,14 @@ def _ordered_visualizations(artifact, visualizations: list) -> list:
     if not viz_ids:
         return visualizations
 
-    viz_by_id = {str(v.id): v for v in visualizations}
+    # Thumbnail renderers also use this after assembling their payload dicts.
+    def key(v):
+        return str(v["id"] if isinstance(v, dict) else v.id)
+
+    viz_by_id = {key(v): v for v in visualizations}
     ordered = [viz_by_id[vid] for vid in viz_ids if vid in viz_by_id]
     ordered_id_set = set(viz_ids)
-    ordered.extend(v for v in visualizations if str(v.id) not in ordered_id_set)
+    ordered.extend(v for v in visualizations if key(v) not in ordered_id_set)
     return ordered
 
 
@@ -148,7 +154,7 @@ async def _viz_steps(db, artifact) -> list[tuple[Any, Any, Any]]:
         )
     )
     viz_result = await db.execute(viz_stmt)
-    visualizations = _ordered_visualizations(artifact, list(viz_result.scalars().all()))
+    visualizations = ordered_visualizations(artifact, list(viz_result.scalars().all()))
 
     out: list[tuple[Any, Any, Any]] = []
     for viz in visualizations:
@@ -331,7 +337,7 @@ async def collect_artifact_payload(db, artifact, *, viewer: Any = UNSCOPED) -> O
         "current_user": None,
         # Which sandbox runtime generation to render with (themed kit at >= 11;
         # absent on rows created before it → legacy look and semantics).
-        "runtime": {"version": int((artifact.content or {}).get("runtime_version") or 0)},
+        "runtime": artifact_runtime(artifact.content),
         "params": await collect_params(db, artifact, visualizations=visualizations, viewer=viewer),
     }
 

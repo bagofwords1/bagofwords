@@ -539,6 +539,7 @@ class ReadArtifactTool(Tool):
             "visualization_profiles": viz_profiles,  # columns, sample rows (gated by allow_llm_see_data), data model
             "version": artifact.version,
             "runtime_environment": SANDBOX_RUNTIME_OBSERVATION,
+            "ui_version": content.get("ui_version"),
         }
         observation["resource_artifact_id"] = str(artifact.artifact_id)
         import os

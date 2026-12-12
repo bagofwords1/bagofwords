@@ -835,6 +835,8 @@ async def _audit_export(db, artifact, user, fmt, request, *, step=None, row_coun
 
 @router.get("/d/{ref}/content")
 async def get_published_content(
+    request: Request,
+    response: Response,
     ref: str,
     db: AsyncSession = Depends(get_async_db),
     user: User | None = Depends(viewer_optional),
@@ -842,20 +844,21 @@ async def get_published_content(
     artifact, release = await dashboard_access.open_published(db, ref, user, viewer_layout=True)
     if release.viewer_layout:
         return _reader_response({"mode": "doc", "content": {"markdown": release.viewer_layout["markdown"], "visualization_ids": [v["viz"] for v in release.viewer_layout["charts"]]}})
-    return _with_compiled({"mode": artifact.mode, "content": release.content or {}})
+    return _with_compiled({"mode": artifact.mode, "content": release.content or {}}, request, response)
 
 
-def _with_compiled(body: dict) -> dict:
+def _with_compiled(body: dict, request: Request, response: Response) -> dict:
     """compiled_js / compiled_js_key for the page's code, as the artifact read
     routes carry them (app.services.artifact_precompile): derived only from
     the code this reader already gets; absent on a cache miss."""
     from types import SimpleNamespace
 
-    from app.services.artifact_precompile import attach_compiled
+    from app.services.artifact_ui import prepare_browser_page
 
     holder = SimpleNamespace(mode=body.get("mode"), content=body.get("content"),
                              compiled_js=None, compiled_js_key=None)
-    attach_compiled(holder)
+    prepare_browser_page(holder, request, response)
+    body["content"] = holder.content
     if holder.compiled_js:
         body["compiled_js"] = holder.compiled_js
         body["compiled_js_key"] = holder.compiled_js_key
@@ -1439,6 +1442,8 @@ async def _draft(db, ref, user, *, version: int | None = None, draft: str | None
 
 @router.get("/d/{ref}/draft/content")
 async def get_draft_content(
+    request: Request,
+    response: Response,
     ref: str,
     version: int | None = Query(None, ge=1),
     draft: str | None = Query(None, max_length=120),
@@ -1452,7 +1457,7 @@ async def get_draft_content(
         return _reader_response({"mode": "doc", "version_id": str(version.id), "content": {"markdown": plan["markdown"], "visualization_ids": [v["viz"] for v in plan["charts"]]}})
     if version is None:
         raise dashboard_data.not_found()
-    return _with_compiled({"mode": artifact.mode, "version_id": str(version.id), "content": version.content or {}})
+    return _with_compiled({"mode": artifact.mode, "version_id": str(version.id), "content": version.content or {}}, request, response)
 
 
 @router.get("/d/{ref}/draft/queries")

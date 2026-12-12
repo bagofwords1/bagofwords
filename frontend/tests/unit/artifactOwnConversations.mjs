@@ -37,3 +37,5 @@ const versionDoc = iframe.slice(iframe.lastIndexOf('/**', iframe.indexOf('export
 assert.match(versionDoc, /revision=/, 'the version comment points at the revision token');
 assert.match(shell, /<!--[^>]*revision=[^>]*-->/, 'the MCP shell comment mentions the revision token');
 console.log(`PASS: both globals URLs carry revision=${revision} and ARTIFACT_GLOBALS_VERSION stays 11`);
+assert.ok(iframe.includes("libUrl('artifact-ui-v1.js', `revision=" + revision + "`)"), 'iframe UI and globals share a revision');
+assert.ok(shell.includes(`'/libs/artifact-ui-v1.js?revision=${revision}'`), 'embedded UI and globals share a revision');
