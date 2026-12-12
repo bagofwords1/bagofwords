@@ -101,6 +101,26 @@ def calendar_date_bounds(value: Any) -> tuple[str | None, str | None]:
     return start, exclusive_end
 
 
+def bind_calendar_date_bounds(params: Optional[Dict[str, Any]]) -> Callable[[Any], tuple[str | None, str | None]]:
+    """`calendar_date_bounds` for one run, as generated code receives it.
+
+    Code sometimes passes a declared parameter's NAME
+    (`calendar_date_bounds('date_range')`) instead of its value; a str that
+    names one of this run's params reads that param's value. Anything else
+    behaves exactly like `calendar_date_bounds`.
+    """
+    run_params = dict(params or {})
+
+    def bound(value: Any) -> tuple[str | None, str | None]:
+        if isinstance(value, str) and value in run_params:
+            value = run_params[value]
+        return calendar_date_bounds(value)
+
+    bound.__name__ = bound.__qualname__ = "calendar_date_bounds"
+    bound.__doc__ = calendar_date_bounds.__doc__
+    return bound
+
+
 def date_range_issue(value: Any) -> str | None:
     """Diagnose range semantics without changing legacy query execution.
 

@@ -61,3 +61,65 @@ def test_real_defaults_are_kept():
 def test_required_param_given_null_string_is_still_missing():
     with pytest.raises(ParamError, match="required"):
         coerce_param_value(ParamSpec(name="country", required=True), "null")
+
+
+# ---------------------------------------------------------------------------
+# calendar_date_bounds as generated code receives it
+# ---------------------------------------------------------------------------
+
+from app.ai.code_execution.sandbox.namespace import invoke_generate_df  # noqa: E402
+
+_PICKED = {"from": "2024-06-01", "to": "2024-06-30"}
+
+
+def _bounds_in_generated_code(params, arg):
+    """Run generated code that calls the injected helper with `arg`."""
+    def generate_df(ds_clients, excel_files, params, calendar_date_bounds):
+        return calendar_date_bounds(arg(params))
+    return invoke_generate_df(generate_df, {}, [], None, params=params)
+
+
+def test_helper_given_the_param_name_reads_that_params_value():
+    # The exact call a model wrote: the name, not params['date_range'].
+    assert _bounds_in_generated_code({"date_range": _PICKED}, lambda p: "date_range") == ("2024-06-01", "2024-07-01")
+
+
+def test_helper_given_the_param_name_with_nothing_picked_is_all():
+    assert _bounds_in_generated_code({"date_range": None}, lambda p: "date_range") == (None, None)
+
+
+def test_helper_name_lookup_works_for_any_declared_param_name():
+    assert _bounds_in_generated_code({"window": {"from": "2024-01-31"}}, lambda p: "window") == ("2024-01-31", None)
+
+
+@pytest.mark.parametrize(("value", "expected"), [
+    (_PICKED, ("2024-06-01", "2024-07-01")),
+    ({"to": "2024-02-29"}, (None, "2024-03-01")),
+    (None, (None, None)),
+])
+def test_helper_given_the_value_is_unchanged(value, expected):
+    assert _bounds_in_generated_code({"date_range": value}, lambda p: p["date_range"]) == expected
+
+
+def test_helper_given_a_string_that_is_not_a_param_name_still_fails():
+    with pytest.raises(ParamError):
+        _bounds_in_generated_code({"date_range": _PICKED}, lambda p: "window")
+
+
+def test_helper_without_params_still_fails_on_a_name():
+    def generate_df(ds_clients, excel_files, calendar_date_bounds):
+        return calendar_date_bounds("date_range")
+    with pytest.raises(ParamError):
+        invoke_generate_df(generate_df, {}, [], None)
+
+
+def test_helper_name_lookup_inside_the_sandbox():
+    from app.ai.code_execution.sandbox.runner import SandboxJob, run_job
+
+    code = """
+def generate_df(ds_clients, excel_files, params, calendar_date_bounds):
+    start, stop = calendar_date_bounds('date_range')
+    return pd.DataFrame({'start': [start], 'stop': [stop]})
+"""
+    df = run_job(SandboxJob(mode="data", code=code, params={"date_range": _PICKED})).df
+    assert (df.loc[0, "start"], df.loc[0, "stop"]) == ("2024-06-01", "2024-07-01")
