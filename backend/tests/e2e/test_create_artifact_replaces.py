@@ -375,3 +375,56 @@ ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
                 finally:
                     await browser.close()
     _run(check())
+
+
+def test_first_open_across_client_versions(
+    create_report, create_user, login_user, whoami, test_client, stub_render_validation, monkeypatch,
+):
+    import json
+    import os
+    from pathlib import Path
+
+    from tests.e2e.dashboards.dashboard_setup import publish
+
+    report, token, org = _make_report(create_report, create_user, login_user, whoami, "First open")
+    monkeypatch.setenv("BOW_ARTIFACT_UI_V1", "1")
+    code = """<script type="text/babel">
+setTheme("ledger");
+ReactDOM.createRoot(document.getElementById("root")).render(
+  <UI.Dashboard title="Quarterly overview" eyebrow="Sales">
+    <UI.MetricGroup>
+      <UI.Metric label="Revenue" value="$42,600"/>
+      <UI.Metric label="Orders" value="710"/>
+      <UI.Metric label="Average order" value="$60"/>
+    </UI.MetricGroup>
+  </UI.Dashboard>
+);
+</script>"""
+    result = _run(_run_create(report["id"], {"prompt": "Quarterly overview", "mode": "page", "code": code}))
+    vid = result["output"]["artifact_id"]
+    headers = {"Authorization": "Bearer " + token, "X-Organization-Id": org}
+    browser = {**headers, "Sec-Fetch-Dest": "empty"}
+    aid = result["output"]["resource_artifact_id"]
+    publish(aid)
+    for path in (
+        f"/api/artifacts/report/{report['id']}/latest", f"/api/artifacts/{vid}",
+        f"/api/d/{aid}/draft/content", f"/api/d/{aid}/content",
+    ):
+        responses = [test_client.get(path, headers=h) for h in (
+            browser, {**browser, "X-Artifact-UI": "1"}, headers,
+        )]
+        assert all(r.status_code == 200 for r in responses)
+        old, current, raw = (r.json() for r in responses)
+        if (folder := os.getenv("BOW_FIRST_OPEN")) and path.endswith("/latest"):
+            for name, page in (("old", old), ("current", current)):
+                payload = {k: page.get(k) for k in ("compiled_js", "compiled_js_key")}
+                payload["code"] = page["content"]["code"]
+                (Path(folder) / f"{name}.json").write_text(json.dumps(payload))
+        assert current["content"] == raw["content"]
+        assert current["content"]["ui_version"] == 1
+        assert old["content"]["code"].endswith(current["content"]["code"])
+        assert old["content"]["code"] != current["content"]["code"]
+        assert not old.get("compiled_js")
+        for response in responses:
+            assert "X-Artifact-UI" in response.headers["vary"]
+            assert "Sec-Fetch-Dest" in response.headers["vary"]

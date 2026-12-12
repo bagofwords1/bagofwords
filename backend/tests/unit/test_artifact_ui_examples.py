@@ -166,3 +166,29 @@ def test_thumbnails_reject_unknown_zero_version(monkeypatch):
     service = thumbnail_service.ThumbnailService()
     with pytest.raises(FileNotFoundError, match="UI version unavailable"):
         service._build_thumbnail_html("demo", None, None, "", [], ui_version=0)
+
+
+def test_browser_bridge_preserves_legacy_source_and_current_precompile(monkeypatch):
+    from starlette.responses import Response
+    from app.services import artifact_precompile
+    from app.services.artifact_ui import prepare_browser_page
+
+    monkeypatch.setenv("BOW_ARTIFACT_PRECOMPILE", "1")
+    monkeypatch.setattr(artifact_precompile, "get_cached", lambda code: "compiled")
+    code = '<script type="text/babel">render()</script>'
+    original = {"code": code, "ui_version": 1}
+    for content, headers, needs_script in [
+        ({"code": code}, {"sec-fetch-dest": "empty"}, False),
+        (original, {}, False),
+        (original, {"sec-fetch-dest": "empty", "x-artifact-ui": "1"}, False),
+        (original, {"sec-fetch-dest": "empty"}, True),
+    ]:
+        page = SimpleNamespace(mode="page", content=content, compiled_js=None)
+        prepare_browser_page(page, SimpleNamespace(headers=headers), Response())
+        if needs_script:
+            assert page.compiled_js is None
+            assert page.content["code"].startswith('<script src="/libs/artifact-ui-v1.js?')
+        else:
+            assert page.compiled_js == "compiled"
+            assert page.content["code"] == code
+        assert content["code"] == code
