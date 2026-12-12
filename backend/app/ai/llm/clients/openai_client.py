@@ -101,6 +101,24 @@ def pinned_openai_http_clients(http_kwargs: dict[str, Any], sync_hooks=None, asy
     )
 
 
+def _starts_new_call(current: dict, tc_delta: Any) -> bool:
+    """Whether a tool-call delta under an index already in use begins another call.
+
+    A different real id always does. A call whose id was minted (the server
+    sent none) cannot be told apart by id, so a new id or a name starts another
+    call once the open call's arguments already form a complete JSON object:
+    a later delta of the same call brings only argument text.
+    """
+    if current["minted"]:
+        if not (tc_delta.id or getattr(tc_delta.function, "name", None)):
+            return False
+        try:
+            return isinstance(json.loads(current["args_buffer"]), dict)
+        except (TypeError, ValueError):
+            return False
+    return bool(tc_delta.id) and tc_delta.id != current["id"]
+
+
 class OpenAi(LLMClient):
     # Class-level default so instances created without __init__ (test doubles
     # built via __new__) still resolve the attribute.
@@ -724,12 +742,10 @@ class OpenAi(LLMClient):
                     idx = tc_delta.index
                     slot = slot_by_index.get(idx)
                     current = open_calls[slot] if slot is not None else None
-                    if (current is not None and tc_delta.id and not current["minted"]
-                            and tc_delta.id != current["id"]):
-                        # Same index, different id: a second call. Some
-                        # OpenAI-compatible servers number every parallel call
-                        # 0; merging them lost the first call and broke the
-                        # second's JSON.
+                    if current is not None and _starts_new_call(current, tc_delta):
+                        # Same index, but a second call. Some OpenAI-compatible
+                        # servers number every parallel call 0; merging them
+                        # lost the first call and broke the second's JSON.
                         current = None
                     if current is None:
                         # First chunk for this tool call — emit start event.

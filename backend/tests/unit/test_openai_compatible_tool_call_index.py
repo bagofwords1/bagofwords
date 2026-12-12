@@ -8,7 +8,9 @@ the merged buffer (``{...}{...}``) failed to parse.
 
 Contract: every distinct call id produces its own complete tool call, with its
 own arguments, whatever indexes the server put on the deltas; deltas without
-an id (continuations) still belong to the call that index last started.
+an id (continuations) still belong to the call that index last started. A call
+the server gave no id is closed by a delta that names a call (new id or tool
+name) once its arguments are complete.
 """
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock
@@ -106,3 +108,30 @@ async def test_calls_without_ids_get_distinct_minted_ids():
     done = _completed(events)
     assert [inp for _, _, inp in done] == [{"title": "A"}, {"title": "B"}]
     assert len({cid for cid, _, _ in done}) == 2 and all(cid for cid, _, _ in done)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("second_id, second_name", [("call_b", "create_data"), ("call_b", None), (None, "clarify")])
+async def test_a_call_without_an_id_is_closed_by_the_next_call_on_its_index(second_id, second_name):
+    events = await _run([
+        _chunk([_tc(0, None, "create_data", '{"title": ')]),
+        _chunk([_tc(0, None, None, '"A"}')]),
+        _chunk([_tc(0, second_id, second_name, '{"title": "B"}')]),
+        _chunk(finish="tool_calls"),
+    ])
+
+    done = _completed(events)
+    assert [inp for _, _, inp in done] == [{"title": "A"}, {"title": "B"}]
+    assert done[0][1] == "create_data" and done[1][1] == (second_name or "")
+    assert len({cid for cid, _, _ in done}) == 2
+
+
+@pytest.mark.asyncio
+async def test_a_name_while_arguments_are_incomplete_continues_the_call():
+    events = await _run([
+        _chunk([_tc(0, None, None, '{"title": ')]),
+        _chunk([_tc(0, None, "create_data", '"A"}')]),
+        _chunk(finish="tool_calls"),
+    ])
+
+    assert [(name, inp) for _, name, inp in _completed(events)] == [("create_data", {"title": "A"})]
