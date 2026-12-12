@@ -66,8 +66,9 @@ test.describe.serial('Member Flow', () => {
     await expect(page.getByRole('heading', { name: 'Invite Member' }))
       .toBeVisible({ timeout: 5000 });
 
-    // Fill in email
-    await page.getByPlaceholder('member@example.com').fill(member.email);
+    // Fill in email. The field takes several addresses as chips (d6cb5912);
+    // a typed address is committed on submit, so typing one is enough.
+    await page.getByPlaceholder('name@example.com').fill(member.email);
 
     // Role dropdown should already be set to "Member" (default)
 

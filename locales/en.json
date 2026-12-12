@@ -6618,6 +6618,7 @@
     "catBi": "BI & analytics",
     "catInfra": "Infrastructure",
     "catServices": "Services",
+    "catDev": "Developer tools",
     "catFiles": "Files & object store",
     "customSection": "Custom Connectors",
     "customSectionHint": "Connect any MCP server or REST API",
@@ -6755,6 +6756,7 @@
     "credentialsSet": "Credentials set",
     "change": "Change",
     "requireUserAuth": "Require user authentication",
+    "signInOnlyHint": "Each user signs in with their own account. The agent acts with their permissions.",
     "oauthCredentialsOptional": "OAuth Credentials (optional)",
     "oauthCredentialsHint": "Only needed if user sign-in uses a different app registration than the service principal above.",
     "useLlmToLearn": "Use LLM to learn data source",
@@ -11101,6 +11103,7 @@
     "lockHint": "Locked: agents and users can make this stricter, never looser.",
     "needsScope": "Needs {scope}",
     "missingScopes": "Your sign-in doesn't include {scopes}. An admin grants it in the Entra app registration; then sign in again.",
+    "missingScopesSignIn": "Your sign-in doesn't include {scopes}, which the switched-on actions need. Sign in again to grant it.",
     "grantAccess": "Sign in again",
     "builtinReadHint": "Always available: reading never changes anything.",
     "effect": {

@@ -198,6 +198,9 @@ from app.schemas.data_sources.configs import (
     GitRepoConfig,
     GitTokenCredentials,
     BitbucketTokenCredentials,
+    GitLabConfig,
+    GitLabOAuthAppCredentials,
+    GitLabTokenCredentials,
     GitPublicCredentials,
     # Amazon S3
     S3Config,
@@ -3203,6 +3206,82 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
         client_path="app.data_sources.clients.remote_server_client.RemoteSMBClient",
         version="beta", is_connection=False, data_shape="tools", catalog_ownership="none",
     ),
+    # One GitLab instance (gitlab.com or self-managed, air-gapped included) as a
+    # set of built-in tools across many projects: code, merge requests and
+    # review, issues, pipelines. Native actions (gitlab_client.GITLAB_ACTIONS):
+    # reads start on, writes start off and ask. Per-user sign-in uses an OAuth
+    # application on the customer's own instance (no DCR: GitLab gives
+    # dynamically registered clients the `mcp` scope only).
+    "gitlab": DataSourceRegistryEntry(
+        type="gitlab",
+        category="dev",
+        title="GitLab",
+        description=(
+            "Work across your GitLab projects: read code, review merge requests, comment, approve, track issues "
+            "and pipelines. GitLab.com or self-managed, including air-gapped. Each user signs in with GitLab, or "
+            "use an access token."
+        ),
+        setup_guide=[
+            SetupStep(
+                title="Create an OAuth application in GitLab",
+                body=(
+                    "As a GitLab administrator open Admin area > Applications > Add new application (or, without "
+                    "admin rights, a group's Settings > Applications). Name it Bag of Words, paste this redirect "
+                    "URI, tick Trusted (users skip the consent screen) and Confidential, and select the scopes "
+                    "api, read_api and read_user. Users sign in with read_api until a write tool is turned on."
+                ),
+                code=SETUP_GUIDE_REDIRECT_URI,
+                language="text",
+            ),
+            SetupStep(
+                title="Copy the application ID and secret",
+                body=(
+                    "Save the application, then copy its Application ID and Secret into the fields below. "
+                    "Enter your GitLab address as the GitLab URL. Self-managed GitLab with a certificate from an "
+                    "internal authority: add that authority to the Bag of Words server's trust store."
+                ),
+            ),
+            SetupStep(
+                title="Or use an access token",
+                body=(
+                    "Choose Access token to connect with a service-account, group, project or personal access token "
+                    "instead (scope read_api for read-only, api to also comment and approve). The connection then "
+                    "acts as that account for everyone."
+                ),
+            ),
+        ],
+        config_schema=GitLabConfig,
+        credentials_auth=AuthOptions(
+            default="oauth_app",
+            by_auth={
+                "oauth_app": AuthVariant(
+                    title="Sign in with GitLab (OAuth application)",
+                    schema=GitLabOAuthAppCredentials,
+                    scopes=["system"],
+                    description="Each user signs in with GitLab and works with their own GitLab permissions.",
+                ),
+                "token": AuthVariant(
+                    title="Access token",
+                    schema=GitLabTokenCredentials,
+                    scopes=["system", "user"],
+                    description="One service-account, group, project or personal access token.",
+                ),
+                "oauth": AuthVariant(
+                    title="Sign in with GitLab",
+                    schema=OAuthDelegatedCredentials,
+                    scopes=["user"],
+                ),
+            },
+        ),
+        client_path="app.data_sources.clients.gitlab_client.GitLabClient",
+        version="beta",
+        is_connection=False,
+        data_shape="tools",
+        catalog_ownership="none",
+        # Signed in per user it is each person's own GitLab (a connector);
+        # with a shared token it is the org's curated source (an agent).
+        personal_connector=True,
+    ),
     "custom_api": DataSourceRegistryEntry(
         type="custom_api",
         category="custom",
@@ -3378,7 +3457,7 @@ MCP_PRESETS: List[McpPreset] = [
     # challenge (verified live 2026-10). A group owner (gitlab.com) or instance
     # admin (self-managed) must allow MCP access first, or the server answers
     # 404 after sign-in. Self-managed: https://<host>/api/v4/mcp (18.6+).
-    McpPreset(key="gitlab", title="GitLab", server_url="https://gitlab.com/api/v4/mcp",
+    McpPreset(key="gitlab", title="GitLab MCP server", server_url="https://gitlab.com/api/v4/mcp",
               allowed_auth=["dcr", "bearer"], category="dev", sample_tools=_TOOLS_GITLAB,
               description=(
                   "Issues, merge requests, pipelines and repository files from GitLab "
@@ -3404,7 +3483,7 @@ MCP_PRESETS: List[McpPreset] = [
                   token_url="https://github.com/login/oauth/access_token",
                   scopes="read:user, repo, read:org",
               ),
-              description="Repos, issues and PRs (needs a GitHub OAuth app)."),
+              category="dev", description="Repos, issues and PRs (needs a GitHub OAuth app)."),
     # HubSpot's hosted CRM MCP server. No DCR — its AS metadata advertises no
     # registration_endpoint (live probe 2026-09) — so the admin registers a
     # HubSpot app, like github above. server_url is the bare ORIGIN: HubSpot

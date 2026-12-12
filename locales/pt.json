@@ -5141,6 +5141,7 @@
     "credentialsSet": "Credenciais definidas",
     "change": "Alterar",
     "requireUserAuth": "Exigir autenticação do usuário",
+    "signInOnlyHint": "Cada usuário entra com a própria conta. O agente age com as permissões dele.",
     "oauthCredentialsOptional": "Credenciais OAuth (opcional)",
     "oauthCredentialsHint": "Necessário apenas se o login do usuário usar um registro de aplicativo diferente do principal de serviço acima.",
     "useLlmToLearn": "Usar LLM para aprender a fonte de dados",
@@ -5393,6 +5394,7 @@
     "catAll": "Todos",
     "catBi": "BI e analytics",
     "catDatabases": "Bancos de dados e warehouses",
+    "catDev": "Ferramentas de desenvolvimento",
     "catFiles": "Arquivos e armazenamento de objetos",
     "catInfra": "Infraestrutura",
     "catServices": "Serviços",
@@ -9254,6 +9256,7 @@
     "lockHint": "Bloqueada: agentes e usuários podem deixá-la mais restrita, nunca mais permissiva.",
     "needsScope": "Requer {scope}",
     "missingScopes": "Seu login não inclui {scopes}. Um administrador concede isso no registro do aplicativo no Entra; depois, entre novamente.",
+    "missingScopesSignIn": "Seu login não inclui {scopes}, necessário para as ações ativadas. Entre novamente para concedê-lo.",
     "grantAccess": "Entrar novamente",
     "builtinReadHint": "Sempre disponíveis: ler nunca altera nada.",
     "effect": {

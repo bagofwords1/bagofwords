@@ -5141,6 +5141,7 @@
     "credentialsSet": "Zugangsdaten hinterlegt",
     "change": "Ändern",
     "requireUserAuth": "Benutzerauthentifizierung erforderlich",
+    "signInOnlyHint": "Jeder Benutzer meldet sich mit seinem eigenen Konto an. Der Agent handelt mit dessen Berechtigungen.",
     "oauthCredentialsOptional": "OAuth-Zugangsdaten (optional)",
     "oauthCredentialsHint": "Nur nötig, wenn die Benutzeranmeldung eine andere App-Registrierung als der obige Dienstprinzipal verwendet.",
     "useLlmToLearn": "LLM zum Kennenlernen der Datenquelle verwenden",
@@ -5393,6 +5394,7 @@
     "catAll": "Alle",
     "catBi": "BI & Analytics",
     "catDatabases": "Datenbanken & Warehouses",
+    "catDev": "Entwicklertools",
     "catFiles": "Dateien & Objektspeicher",
     "catInfra": "Infrastruktur",
     "catServices": "Dienste",
@@ -9254,6 +9256,7 @@
     "lockHint": "Gesperrt: Agenten und Benutzer können sie strenger, aber nie lockerer machen.",
     "needsScope": "Benötigt {scope}",
     "missingScopes": "Ihre Anmeldung enthält {scopes} nicht. Ein Admin erteilt es in der Entra-App-Registrierung; melden Sie sich danach erneut an.",
+    "missingScopesSignIn": "Ihre Anmeldung enthält {scopes} nicht, das die aktivierten Aktionen benötigen. Melden Sie sich erneut an, um es zu erteilen.",
     "grantAccess": "Erneut anmelden",
     "builtinReadHint": "Immer verfügbar: Lesen ändert nie etwas.",
     "effect": {
