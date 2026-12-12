@@ -55,6 +55,10 @@ class CustomQueryCreate(BaseModel):
     # The agent it was created from — activated there only. Every other agent on
     # the connection gets an inactive row, same as a regular table.
     activate_for_datasource_id: Optional[str] = None
+    # The agents to switch the table on for, as chosen in the save dialog
+    # ("Add to agents"). Added to the one above; an agent that is not on the
+    # connection is ignored. Omitted or empty: no further agent.
+    activate_for_datasource_ids: Optional[List[str]] = None
     description: Optional[str] = None
     refresh_schedule_mode: str = "interval"   # 'interval' | 'time'
     refresh_interval_minutes: Optional[int] = 60
@@ -169,6 +173,13 @@ class CustomQueryPreviewRequest(BaseModel):
     refresh_schedule_mode: Optional[str] = None
     refresh_interval_minutes: Optional[int] = None
     refresh_at_time: Optional[str] = None
+
+
+class CustomQueryAgent(BaseModel):
+    """An agent on the connection that a custom table can be switched on for."""
+
+    id: str
+    name: str
 
 
 class CustomQueryFromResult(BaseModel):
@@ -288,13 +299,19 @@ class CustomQuerySchema(BaseModel):
     # "trigger"}. `source_rows` is None until the source has been counted.
     # Set by the list route only; absent when nothing is running.
     refresh_progress: Optional[dict] = None
+    # The refresh in flight, queued or running: the run's summary plus "rows"
+    # and "source_rows". What a Stop acts on. Absent when there is none.
+    active_run: Optional[dict] = None
+    # A failed refresh that will be tried again: {"at", "attempt"}.
+    next_retry: Optional[dict] = None
 
     class Config:
         from_attributes = True
 
     @classmethod
     def from_model(cls, cq, active_agent_count: int = 0, next_run_at=None,
-                   refresh_progress: Optional[dict] = None) -> "CustomQuerySchema":
+                   refresh_progress: Optional[dict] = None, active_run: Optional[dict] = None,
+                   next_retry: Optional[dict] = None) -> "CustomQuerySchema":
         meta = cq.metadata_json if isinstance(getattr(cq, "metadata_json", None), dict) else {}
         target = meta.get("target") if isinstance(meta.get("target"), dict) else None
         state = getattr(cq, "refresh_state", None)
@@ -346,6 +363,8 @@ class CustomQuerySchema(BaseModel):
             last_full_refresh_at=state.get("last_full_refresh_at"),
             load_progress=progress,
             refresh_progress=refresh_progress,
+            active_run=active_run,
+            next_retry=next_retry,
         )
 
 
@@ -372,6 +391,22 @@ class CustomTableRunSummary(BaseModel):
     triggered_by: Optional[dict] = None
     chunks_total: Optional[int] = None
     chunks_done: Optional[int] = None
+    # The run as a job: where it is, which try it is, when a failed one is
+    # tried again, and whether a Stop was asked for.
+    phase: Optional[str] = None
+    attempt: int = 1
+    retry_of_run_id: Optional[str] = None
+    next_retry_at: Optional[Any] = None
+    stop_requested: bool = False
+    last_activity_at: Optional[Any] = None
+    worker: Optional[str] = None
+
+
+class CustomQueryStopResult(BaseModel):
+    """What a Stop did: the run it stopped (or the retry it called off)."""
+
+    stopped: bool = False
+    run: Optional[CustomTableRunSummary] = None
 
 
 class CustomTableRunList(BaseModel):

@@ -33,6 +33,11 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-bow}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bowpassword}
       POSTGRES_DB: ${POSTGRES_DB:-bagofwords}
+    # The app can open up to 55 connections per worker under load (40 async +
+    # 15 sync) and runs up to 4 workers, so stock PostgreSQL's 100 slots are
+    # not enough: a burst ends in "too many clients already". Idle ones are
+    # closed again after BOW_DB_POOL_IDLE_TTL_S (see the app service).
+    command: ["postgres", "-c", "max_connections=${POSTGRES_MAX_CONNECTIONS:-300}"]
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -68,6 +73,15 @@ services:
       - ENVIRONMENT=production
       # Database configuration
       - BOW_DATABASE_URL=postgresql://${POSTGRES_USER:-bow}:${POSTGRES_PASSWORD:-bowpassword}@postgres:5432/${POSTGRES_DB:-bagofwords}
+      # Database connection pool (optional), per worker. Workers default to
+      # half the CPUs, at most 4 (UVICORN_WORKERS). Keep
+      # (BOW_DB_POOL_SIZE + BOW_DB_MAX_OVERFLOW + 15) x workers under the
+      # server's max_connections. Pooled connections idle for longer than
+      # BOW_DB_POOL_IDLE_TTL_S seconds are closed (default 300, 0 = never).
+      # - UVICORN_WORKERS=${UVICORN_WORKERS:-}
+      # - BOW_DB_POOL_SIZE=${BOW_DB_POOL_SIZE:-20}
+      # - BOW_DB_MAX_OVERFLOW=${BOW_DB_MAX_OVERFLOW:-20}
+      # - BOW_DB_POOL_IDLE_TTL_S=${BOW_DB_POOL_IDLE_TTL_S:-300}
       # Encryption key
       - BOW_ENCRYPTION_KEY=${BOW_ENCRYPTION_KEY:-}
       # Enterprise license key (optional). An admin can also paste a key in

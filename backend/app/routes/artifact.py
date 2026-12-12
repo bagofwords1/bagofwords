@@ -4,7 +4,7 @@ import re
 from collections import defaultdict as _defaultdict
 from typing import List, Dict, Any, Optional
 from io import BytesIO
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel as PydanticBaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -48,7 +48,7 @@ from app.services.pptx_export_service import PptxExportService
 logger = logging.getLogger(__name__)
 
 
-from app.services.artifact_precompile import attach_compiled
+from app.services.artifact_ui import prepare_browser_page
 
 from app.routes.company_content import require_stored_company_content
 
@@ -338,6 +338,8 @@ async def _attach_allow_popups(db: AsyncSession, version, schema: ArtifactSchema
 @router.get("/{artifact_id}", dependencies=[Depends(require_stored_company_content)], response_model=ArtifactSchema)
 @requires_permission('view_reports', model=ArtifactModel, owner_only=True, allow_public=True)
 async def get_artifact(
+    request: Request,
+    response: Response,
     artifact_id: str,
     current_user: User = Depends(current_user_dep),
     organization: Organization = Depends(get_current_organization),
@@ -348,7 +350,7 @@ async def get_artifact(
     if not artifact:
         raise AppError.not_found(ErrorCode.ARTIFACT_NOT_FOUND, "Artifact not found")
     schema = ArtifactSchema.model_validate(artifact)
-    attach_compiled(schema)
+    prepare_browser_page(schema, request, response)
     await _attach_allow_popups(db, artifact, schema)
     return schema
 
@@ -373,6 +375,8 @@ async def list_artifacts_by_report(
 @router.get("/report/{report_id}/latest", dependencies=[Depends(require_stored_company_content)], response_model=ArtifactSchema)
 @requires_permission('view_reports', model=ReportModel, owner_only=True, allow_public=True)
 async def get_latest_artifact(
+    request: Request,
+    response: Response,
     report_id: str,
     current_user: User = Depends(current_user_dep),
     organization: Organization = Depends(get_current_organization),
@@ -383,7 +387,7 @@ async def get_latest_artifact(
     if not artifact:
         raise HTTPException(status_code=404, detail="No artifacts found for this report")
     schema = ArtifactSchema.model_validate(artifact)
-    attach_compiled(schema)
+    prepare_browser_page(schema, request, response)
     await _attach_allow_popups(db, artifact, schema)
     return schema
 

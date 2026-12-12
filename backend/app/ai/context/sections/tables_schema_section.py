@@ -149,7 +149,8 @@ def _render_powerbi_cloud_metadata_xml(t: PromptTable) -> str:
 #     the second segment of `name`, so it's derivable
 #   - splunk EVENT tables write index/sourcetype into `description` (flat
 #     metadata, no namespace — nothing rendered); oracle_bi and
-#     sap_datasphere put their qualifier in `name`
+#     sap_datasphere put their qualifier in `name` (oracle_bi's ids are the
+#     names Logical SQL takes; only its captions render, below)
 _TABLE_META_KEYS: dict[str, tuple[str, ...]] = {
     # TableauClient.execute_query(datasource_luid, ...) — LUID is a REQUIRED
     # positional the agent must supply; `name` is "{project}/{datasource}".
@@ -193,6 +194,11 @@ _TABLE_META_KEYS: dict[str, tuple[str, ...]] = {
     # is not persisted with the catalog, so this is the only place it renders.
     "qlik_sense_onprem": ("objectType", "sheetDescription"),
     "qlik_sense": ("objectType", "sheetDescription"),
+    # OracleBIClient names a table by what Logical SQL takes. Oracle BI shows
+    # users a caption instead, which can differ (a localized or renamed
+    # label); the client sets these only then, so the agent can match the
+    # user's word to the table without writing the caption in a query.
+    "oracle_bi": ("caption", "subjectAreaCaption"),
     # QVDClient with a row cap (`max_rows`): the table holds only the first
     # `kept_rows` of the file's `total_rows`. Nothing in the name says so, and
     # a total over a sample read as the full figure is a wrong answer.

@@ -13,8 +13,8 @@ import httpx
 BASE = os.environ.get("BOW_BASE_URL", "http://localhost:8000")
 EMAIL = os.environ.get("BOW_ADMIN_EMAIL", "admin@example.com")
 PASSWORD = os.environ.get("BOW_ADMIN_PASSWORD", "Password123!")
-MODEL_ID = os.environ.get("OPENAI_MODEL_ID", "gpt-5.6-luna")
-MODEL_NAME = os.environ.get("OPENAI_MODEL_NAME", "GPT-5.6 Luna")
+MODEL_ID = os.environ.get("OPENAI_MODEL_ID", "gpt-6-luna")
+MODEL_NAME = os.environ.get("OPENAI_MODEL_NAME", "GPT-6 Luna")
 
 key = os.environ.get("OPENAI_API_KEY")
 if not key:

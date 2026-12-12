@@ -2,6 +2,10 @@ import asyncio
 import json
 
 from app.ai.llm.clients.chat_effort import apply_chat_reasoning, create_chat_stream
+from app.ai.llm.reasoning import capability_model
+from app.ai.llm.sampling import apply_sampling_defaults, rejected_extension, without_extension
+from app.ai.llm.think_tags import StreamTextRouter, think_hold_chars
+from app.ai.llm.tool_schema import flatten_tool_schema
 from app.ai.llm.toolcall_args import parse_tool_call_arguments
 import os
 import uuid
@@ -9,10 +13,20 @@ from typing import AsyncGenerator, AsyncIterator, Any, Optional
 
 from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
+import logging
+
 import httpx
 from openai import AsyncOpenAI, DefaultAsyncHttpxClient, DefaultHttpxClient, OpenAI
 
 from app.ai.llm.header_injection import IdentityHeaders, httpx_identity_hooks
+from app.ai.llm.image_limit import (
+    cap_openai_images,
+    count_openai_images,
+    image_limit_from_error,
+    learned_image_limit,
+    min_limit,
+    remember_image_limit,
+)
 
 from app.ai.llm.clients.base import LLMClient
 from app.ai.llm.types import (
@@ -34,6 +48,8 @@ from app.ai.llm.types import (
     UsageEvent,
 )
 
+
+logger = logging.getLogger(__name__)
 
 
 def split_base_url_query(base_url: str) -> tuple[str, Optional[dict[str, str]]]:
@@ -93,10 +109,34 @@ def pinned_openai_http_clients(http_kwargs: dict[str, Any], sync_hooks=None, asy
     )
 
 
+def _starts_new_call(current: dict, tc_delta: Any) -> bool:
+    """Whether a tool-call delta under an index already in use begins another call.
+
+    A different real id always does. A call whose id was minted (the server
+    sent none) cannot be told apart by id, so a new id or a name starts another
+    call once the open call's arguments already form a complete JSON object:
+    a later delta of the same call brings only argument text.
+    """
+    if current["minted"]:
+        if not (tc_delta.id or getattr(tc_delta.function, "name", None)):
+            return False
+        try:
+            return isinstance(json.loads(current["args_buffer"]), dict)
+        except (TypeError, ValueError):
+            return False
+    return bool(tc_delta.id) and tc_delta.id != current["id"]
+
+
 class OpenAi(LLMClient):
     # Class-level default so instances created without __init__ (test doubles
     # built via __new__) still resolve the attribute.
     temperature: Optional[float] = None
+    # Sampling extensions (top_k) this endpoint rejected; never sent again.
+    _rejected_sampling: tuple = ()
+    # Admin-set images-per-request limit (LLMModel.config, set by the LLM
+    # facade). Combined with the limit learned from the endpoint's own 400
+    # (app.ai.llm.image_limit); None = no extra limit.
+    max_images_per_request: Optional[int] = None
 
     def __init__(
         self,
@@ -219,6 +259,22 @@ class OpenAi(LLMClient):
         if len(messages) > 2 and messages[-2].get("role") != "system":
             mark(messages[-2], {"type": "ephemeral"})
 
+    def _cap_request_images(self, model_id: str, messages: list[dict]) -> None:
+        """Up-front cap: min(configured limit, limit learned from a 400)."""
+        cap_openai_images(messages, min_limit(self.max_images_per_request, learned_image_limit(model_id)))
+
+    @staticmethod
+    def _image_limit_retry(model_id: str, exc: Exception, messages: list[dict]) -> bool:
+        """After a 400 saying the request carried too many images: learn the
+        limit, trim ``messages`` (in place) to the newest N and return True so
+        the caller retries ONCE. Any other error -> False (re-raise)."""
+        limit = image_limit_from_error(exc)
+        if limit is None or count_openai_images(messages) <= limit:
+            return False
+        remember_image_limit(model_id, limit)
+        cap_openai_images(messages, limit)
+        return True
+
     def _build_chat_params(
         self,
         model_id: str,
@@ -259,6 +315,28 @@ class OpenAi(LLMClient):
             params["reasoning_effort"] = "medium"
 
         return params
+
+    def _apply_sampling_defaults(self, model_id: str, request_kwargs: dict[str, Any]) -> list:
+        """The model family's recommended sampling, where the request sets none
+        (see app.ai.llm.sampling). Call after the reasoning parameters."""
+        return apply_sampling_defaults(
+            request_kwargs,
+            capability_model(self, model_id),
+            configured_temperature=self.temperature,
+            drop=self._rejected_sampling,
+        )
+
+    def _drop_rejected_sampling(self, exc: Exception, applied: list, request_kwargs: dict[str, Any]) -> Optional[dict]:
+        """A retry request without the sampling extension ``exc`` rejects, else None."""
+        name = rejected_extension(exc, applied)
+        if name is None:
+            return None
+        logger.warning(
+            "model=%s: endpoint rejected the %s sampling default; retrying without it",
+            request_kwargs.get("model"), name,
+        )
+        self._rejected_sampling = (*self._rejected_sampling, name)
+        return without_extension(request_kwargs, name)
 
     async def generate_image(
         self,
@@ -322,7 +400,16 @@ class OpenAi(LLMClient):
             self._mark_prompt_cache(params["messages"])
         if thinking is not None:
             apply_chat_reasoning(self, model_id, params, thinking)
-        chat_completion = self.client.chat.completions.create(**params)
+        # No family sampling defaults here: one-shot calls (titles, judges,
+        # summaries) keep the endpoint's own sampling. They are for the agent's
+        # tool-streaming turns (inference_stream_v2).
+        self._cap_request_images(model_id, params["messages"])
+        try:
+            chat_completion = self.client.chat.completions.create(**params)
+        except Exception as exc:
+            if not self._image_limit_retry(model_id, exc, params["messages"]):
+                raise
+            chat_completion = self.client.chat.completions.create(**params)
         usage = self._extract_usage(getattr(chat_completion, "usage", None))
         self._set_last_usage(usage)
         content = chat_completion.choices[0].message.content or ""
@@ -337,7 +424,14 @@ class OpenAi(LLMClient):
             params["max_completion_tokens"] = max_output_tokens
         if thinking is not None:
             apply_chat_reasoning(self, model_id, params, thinking)
-        stream = await client.chat.completions.create(**params)
+        # No family sampling defaults here either (see inference).
+        self._cap_request_images(model_id, params["messages"])
+        try:
+            stream = await client.chat.completions.create(**params)
+        except Exception as exc:
+            if not self._image_limit_retry(model_id, exc, params["messages"]):
+                raise
+            stream = await client.chat.completions.create(**params)
 
         prompt_tokens = 0
         completion_tokens = 0
@@ -509,13 +603,18 @@ class OpenAi(LLMClient):
 
     @staticmethod
     def _translate_tools(tools: list[ToolSpec]) -> list[dict]:
+        # Flattened ($refs inlined, nullable unions collapsed): this client
+        # serves every OpenAI-compatible endpoint, and the chat templates of
+        # open-weight models behind them render the schema into the prompt
+        # without resolving either construct. Same contract, so endpoints that
+        # do resolve them (OpenAI, gateways in front of Claude) are unaffected.
         return [
             {
                 "type": "function",
                 "function": {
                     "name": t.name,
                     "description": t.description,
-                    "parameters": t.input_schema,
+                    "parameters": flatten_tool_schema(t.input_schema),
                 },
             }
             for t in tools
@@ -565,6 +664,7 @@ class OpenAi(LLMClient):
         oai_messages.extend(self._translate_messages(messages))
         if images:
             self._attach_images(oai_messages, images)
+        self._cap_request_images(model_id, oai_messages)
 
         request_kwargs: dict[str, Any] = {
             "model": model_id,
@@ -597,11 +697,19 @@ class OpenAi(LLMClient):
                 request_kwargs["parallel_tool_calls"] = False
         self._mark_prompt_cache(oai_messages, request_kwargs.get("tools"))
         efforts = apply_chat_reasoning(self, model_id, request_kwargs, thinking)
-        reasoning_text = ""
-        reasoning_active = False
+        sampling_applied = self._apply_sampling_defaults(model_id, request_kwargs)
+        # Routes reasoning-field text and content into reasoning / visible
+        # text, keeping <think> reasoning that leaks into content out of the
+        # answer (see app.ai.llm.think_tags).
+        router = StreamTextRouter(hold_chars=think_hold_chars(capability_model(self, model_id)))
 
-        # tool_calls accumulator keyed by index: {id, minted, name, args_buffer}
-        open_calls: dict[int, dict] = {}
+        # tool_calls accumulator, one entry per call in arrival order:
+        # {id, minted, name, args_buffer}. ``slot_by_index`` maps a stream
+        # index to its CURRENT call: a server that reuses an index for a second
+        # call (a new, different id under the same index) starts a new entry
+        # instead of gluing both argument buffers into one unparsable call.
+        open_calls: list[dict] = []
+        slot_by_index: dict[int, int] = {}
         # Fallback id namespace for endpoints that return no tool-call ids.
         # Per-request, so the same index in a later turn never reuses an id an
         # earlier turn already put in the transcript.
@@ -613,7 +721,17 @@ class OpenAi(LLMClient):
         final_usage = LLMUsage()
         stop_reason: str | None = None
 
-        stream = await create_chat_stream(self.async_client, request_kwargs, efforts)
+        try:
+            stream = await create_chat_stream(self.async_client, request_kwargs, efforts)
+        except Exception as exc:
+            if self._image_limit_retry(model_id, exc, oai_messages):
+                # One retry with the images trimmed; a second failure surfaces.
+                stream = await create_chat_stream(self.async_client, request_kwargs, efforts)
+            else:
+                retry = self._drop_rejected_sampling(exc, sampling_applied, request_kwargs)
+                if retry is None:
+                    raise
+                stream = await create_chat_stream(self.async_client, retry, efforts)
         async for chunk in stream:
             # Usage arrives on the final chunk (stream_options include_usage)
             usage = self._extract_usage(getattr(chunk, "usage", None))
@@ -645,24 +763,26 @@ class OpenAi(LLMClient):
             # actually supplied by the provider; never synthesize reasoning.
             reasoning = getattr(delta, "reasoning_content", None) or getattr(delta, "reasoning", None)
             if isinstance(reasoning, str) and reasoning:
-                if not reasoning_active:
-                    yield ReasoningStartEvent()
-                    reasoning_active = True
-                reasoning_text += reasoning
-                yield ReasoningDeltaEvent(text=reasoning)
-            if reasoning_active and (delta.content or delta.tool_calls):
-                yield ReasoningCompleteEvent(text=reasoning_text)
-                reasoning_active = False
-                reasoning_text = ""
-
+                for evt in router.reasoning_events(reasoning):
+                    yield evt
             if delta.content:
-                yield TextDeltaEvent(text=delta.content)
+                for evt in router.content_events(delta.content):
+                    yield evt
 
             # Tool call deltas
             if delta.tool_calls:
+                for evt in router.tool_call_events():
+                    yield evt
                 for tc_delta in delta.tool_calls:
                     idx = tc_delta.index
-                    if idx not in open_calls:
+                    slot = slot_by_index.get(idx)
+                    current = open_calls[slot] if slot is not None else None
+                    if current is not None and _starts_new_call(current, tc_delta):
+                        # Same index, but a second call. Some OpenAI-compatible
+                        # servers number every parallel call 0; merging them
+                        # lost the first call and broke the second's JSON.
+                        current = None
+                    if current is None:
                         # First chunk for this tool call — emit start event.
                         # OpenAI itself always sends an id here, but this client
                         # also serves every OpenAI-COMPATIBLE endpoint (custom
@@ -676,16 +796,19 @@ class OpenAi(LLMClient):
                         # Mint one instead, scoped to this request so a bare
                         # counter can't collide across replayed turns — same
                         # approach google_client uses, Gemini issuing no ids
-                        # either.
-                        open_calls[idx] = {
-                            "id": tc_delta.id or f"{_call_prefix}_{idx}",
+                        # either. Minted ids count calls, not indexes, so a
+                        # reused index still gets a fresh id.
+                        current = {
+                            "id": tc_delta.id or f"{_call_prefix}_{len(open_calls)}",
                             "minted": not tc_delta.id,
                             "name": getattr(tc_delta.function, "name", "") or "",
                             "args_buffer": "",
                         }
+                        open_calls.append(current)
+                        slot_by_index[idx] = len(open_calls) - 1
                         yield ToolUseStartEvent(
-                            id=open_calls[idx]["id"],
-                            name=open_calls[idx]["name"],
+                            id=current["id"],
+                            name=current["name"],
                         )
                     else:
                         # Update id/name if they arrive late (some models stream
@@ -694,21 +817,24 @@ class OpenAi(LLMClient):
                         # under it, and planner_v3 keys action_id_index on that
                         # value — swapping mid-stream makes the complete event
                         # miss its own action.
-                        if tc_delta.id and not open_calls[idx]["minted"]:
-                            open_calls[idx]["id"] = tc_delta.id
+                        if tc_delta.id and not current["minted"]:
+                            current["id"] = tc_delta.id
                         if getattr(tc_delta.function, "name", None):
-                            open_calls[idx]["name"] = tc_delta.function.name
+                            current["name"] = tc_delta.function.name
 
                     fragment = getattr(tc_delta.function, "arguments", "") or ""
                     if fragment:
-                        open_calls[idx]["args_buffer"] += fragment
+                        current["args_buffer"] += fragment
                         yield ToolUseInputDeltaEvent(
-                            id=open_calls[idx]["id"],
+                            id=current["id"],
                             partial_json=fragment,
                         )
 
+        for evt in router.finish_events():
+            yield evt
+
         # Emit complete events for all accumulated tool calls
-        for pending in open_calls.values():
+        for pending in open_calls:
             raw = pending["args_buffer"]
             parsed = parse_tool_call_arguments(raw, pending["name"])
             yield ToolUseCompleteEvent(
@@ -719,8 +845,6 @@ class OpenAi(LLMClient):
 
         # Map OpenAI finish_reason to our vocabulary
         _stop_map = {"stop": "end_turn", "tool_calls": "tool_use", "length": "max_tokens"}
-        if reasoning_active:
-            yield ReasoningCompleteEvent(text=reasoning_text)
         yield MessageStopEvent(
             stop_reason=_stop_map.get(stop_reason or "", "other"),
             raw_stop_reason=stop_reason,

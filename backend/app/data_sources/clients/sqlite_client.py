@@ -15,6 +15,7 @@ from pydantic import ValidationError
 
 from app.ai.prompt_formatters import Table, TableColumn, TableFormatter
 from app.data_sources.clients.progress import IndexingCancelled
+from app.data_sources.query_cancellation import track
 from app.data_sources.clients.base import DataSourceClient
 from app.data_sources.clients._protected_sql import ProtectedSql
 from app.data_sources.fabric_company_rls import PolicyMappingError, require_policy_columns
@@ -119,7 +120,7 @@ class SqliteClient(ProtectedSql, DataSourceClient):
                 "handle opens a different, empty database."
             )
         self._check_file()
-        with get_engine(self.sqlite_uri).connect() as conn:
+        with get_engine(self.sqlite_uri).connect() as conn, track(self, conn):
             yield conn
 
     def check_config_paths(self) -> None:
@@ -178,7 +179,10 @@ class SqliteClient(ProtectedSql, DataSourceClient):
         try:
             conn = self._open()
             conn.row_factory = sqlite3.Row
-            yield conn
+            # Registered so a timed-out, killed or stopped query can be
+            # interrupted from another thread (query_cancellation).
+            with track(self, conn):
+                yield conn
         except IndexingCancelled:
             # A stop is control flow, not a driver error: wrapping it made a
             # stopped crawl look like a failed one.

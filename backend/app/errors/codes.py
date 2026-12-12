@@ -299,6 +299,9 @@ class ErrorCode(str, Enum):
     # Data execution
     QUERY_TIMEOUT = "query.timeout"
     QUERY_FAILED_SILENTLY = "query.failed_silently"
+    # A run the user stopped (POST /api/query-runs/{id}/stop)
+    QUERY_RUN_STOPPED = "query.run_stopped"
+    QUERY_RUN_INVALID_ID = "query.run_invalid_id"
 
     # Remote shell permissions
     SHELL_RULES_TOOL_REQUIRED = "shell_rules.tool_required"

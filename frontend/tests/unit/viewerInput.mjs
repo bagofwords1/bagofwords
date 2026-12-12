@@ -158,3 +158,16 @@ console.log('PASS: a wait for input never counts as the reader\'s own successful
   assert.deepEqual(runParams, { customer_id: 14, region: 'EMEA' }, 'E8: the run sends both inputs')
   console.log('PASS: the view seeds once, at mount, from the values it was served (E8)')
 }
+
+{
+  const specs = { q: [
+    { name: 'region', type: 'list' }, { name: 'zero', type: 'list', default: 0 },
+    { name: 'flag', type: 'list', default: false }, { name: 'range', type: 'date_range' },
+    { name: 'multi', type: 'list' }, { name: 'empty', type: 'list' },
+  ] }
+  const stored = { q: { region: 'East', range: ['a','b'], multi: ['East','West'], empty: [] } }
+  assert.deepEqual(viewerInput.seedParamValues(specs, stored), {
+    region: ['East'], zero: [0], flag: [false], range: ['a','b'], multi: ['East','West'], empty: [],
+  })
+  assert.equal(stored.q.region, 'East')
+}

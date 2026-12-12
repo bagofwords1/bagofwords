@@ -344,6 +344,16 @@ def single_query_of(result_json, connection_id: str) -> Optional[str]:
 # How often a one-shot load writes its row count to its run row. Frequent
 # enough to read as live, rare enough to be noise next to the load itself.
 PROGRESS_INTERVAL_SECONDS = 1.0
+# A line in the run's log every this many rows of a load.
+ROWS_PER_LOG_LINE = 1_000_000
+# How long past its own limit a unit of work is given to notice and stop
+# before the run asks the source to cancel the query.
+LIMIT_GRACE_SECONDS = 15.0
+# How long a thread told to stop may take before its run is closed without it
+# (see `_thread_end`).
+SOURCE_LET_GO_SECONDS = float(os.environ.get("BOW_CUSTOM_TABLE_LET_GO_S") or 10.0)
+# No row for this long when the time limit is met: the source went silent.
+SOURCE_STALLED_SECONDS = 300.0
 
 
 class _Run:
@@ -353,12 +363,31 @@ class _Run:
     touch the ORM row.
     """
 
-    def __init__(self, *, db, connection, cq, trigger, force_full, user_id, current_user):
+    def __init__(self, *, db, connection, cq, trigger, force_full, user_id, current_user, job=None):
         self.db, self.connection, self.cq = db, connection, cq
         self.trigger, self.force_full = trigger, force_full
         self.user_id, self.current_user = user_id, current_user
-        self.run_id: Optional[str] = loader.new_run_id()
+        # A run started as a job (custom_table_jobs) already has its row:
+        # `{"run_id", "attempt", "retry"}`. Without one this is a direct call
+        # and the row is written when work starts.
+        self.job: Optional[dict] = job
+        self.run_id: Optional[str] = (job or {}).get("run_id") or loader.new_run_id()
+        self.attempt = int((job or {}).get("attempt") or 1)
+        self.row_ready = job is not None
         self.abort = threading.Event()
+        # Where the run is (custom_table_jobs.PHASE_LABELS), the thread doing
+        # its blocking work, and when the source last gave it anything.
+        self.phase: Optional[str] = "queued" if job else None
+        self.thread_ident: Optional[int] = None
+        self.activity = 0
+        self.timed_out = False
+        self.first_rows_noted = False
+        self.last_rows_at = None            # time.monotonic() of the last batch
+        # When the current unit of work sent its query: the time limit runs
+        # from there, as the loader's own does, not from the estimate before.
+        self.query_sent_at: Optional[float] = None
+        self.rows_noted = 0
+        self.secrets: list = []
         self.started = time.monotonic()
         self.client = None
         self.load: Optional[dict] = None
@@ -376,6 +405,7 @@ class _Run:
         # already been written back.
         self.started_work = False
         self.cancel_recorded = False
+        self.failure_recorded = False
         self._events: list = []
 
     def snapshot(self) -> None:
@@ -416,6 +446,27 @@ class _Run:
 
     def note(self, message: str, level: str = "info") -> None:
         self._events.append(runs.event(message, level))
+
+    def enter(self, phase: str, message: Optional[str] = None) -> None:
+        """Move to `phase`, with a line in the log when it is worth one."""
+        self.phase = phase
+        self.activity += 1
+        if phase == "querying" and self.query_sent_at is None:
+            self.query_sent_at = time.monotonic()
+        if message:
+            self.note(message)
+
+    def on_rows(self, total: int) -> None:
+        """Called by the loader (worker thread) as batches arrive."""
+        self.activity += 1
+        self.last_rows_at = time.monotonic()
+        self.phase = "loading"
+        if not self.first_rows_noted:
+            self.first_rows_noted = True
+            self.note("First rows received from the source.")
+        if total - self.rows_noted >= ROWS_PER_LOG_LINE:
+            self.rows_noted = total - total % ROWS_PER_LOG_LINE
+            self.note(f"Loaded {total:,} rows so far.")
 
     def take_events(self) -> list:
         events, self._events = self._events, []
@@ -969,8 +1020,27 @@ class CustomQueryService:
             )
             return est, cols, rows
 
+        from app.data_sources.tracked_call import concurrency_limit, run_tracked_call
+        from app.services.query_run_service import current_stop_event
+
+        limit = await concurrency_limit(db, connection, client)
         try:
-            est, cols, rows = await asyncio.to_thread(_run)
+            # One recorded query on the connection's history, holding one of
+            # its slots, that the user's Stop and a manager's kill both reach.
+            est, cols, rows = await asyncio.to_thread(
+                run_tracked_call,
+                client,
+                _run,
+                query_text=definition_sql,
+                source="custom_query_preview",
+                connection_id=str(connection.id),
+                connection_name=connection.name,
+                user_id=str(current_user.id) if current_user is not None else None,
+                organization_id=str(connection.organization_id),
+                max_concurrent_queries=limit,
+                stop_event=current_stop_event(),
+                rows_of=lambda result: len(result[2]),
+            )
         except HTTPException:
             raise
         except Exception as e:
@@ -1185,11 +1255,16 @@ class CustomQueryService:
         current_user: User = None,
         organization=None,
         activate_for_datasource_id: str = None,
+        activate_for_datasource_ids: list = None,
         target: dict = None,
         refresh_mode: str = None,
         refresh_config: dict = None,
         columns: list = None,
+        wait: bool = True,
     ) -> ConnectionTable:
+        """Create the table and load it. `wait=False` queues the first load
+        as a job and returns at once (what the routes do); the default loads
+        it before returning."""
         self.ensure_accelerable(connection)
         name = self.validate_name(name)
         await self._ensure_name_free(db, connection.id, name)
@@ -1229,15 +1304,22 @@ class CustomQueryService:
 
         # Materialize immediately so the relation is usable without waiting for
         # the first scheduled tick.
-        await self.refresh(db, connection, cq, current_user=current_user, trigger=TRIGGER_CREATE)
-        if cq.deleted_at is not None:
-            # Deleted while the first refresh ran: a job for a soft-deleted row
-            # would fire until it noticed; activations would linger in contexts.
-            return cq
+        if wait:
+            await self.refresh_now(db, connection, cq, current_user=current_user, trigger=TRIGGER_CREATE)
+            if cq.deleted_at is not None:
+                # Deleted while the first refresh ran: a job for a soft-deleted row
+                # would fire until it noticed; activations would linger in contexts.
+                return cq
         await self._activate_for_agents(
-            db, connection, cq, activate_for_datasource_id=activate_for_datasource_id
+            db, connection, cq, activate_for_datasource_id=activate_for_datasource_id,
+            activate_for_datasource_ids=activate_for_datasource_ids,
         )
         self._schedule(connection.id, cq, timezone=await self._org_timezone(db, organization))
+        if not wait:
+            # Activated and scheduled first: neither depends on the rows, and
+            # an unloaded table is absent from every session until it has them.
+            await self.submit(db, connection, cq, current_user=current_user, trigger=TRIGGER_CREATE)
+            await db.refresh(cq)
 
         try:
             await telemetry.capture(
@@ -1274,14 +1356,20 @@ class CustomQueryService:
     async def _activate_for_agents(
         self, db: AsyncSession, connection: Connection, cq: ConnectionTable,
         activate_for_datasource_id: str = None,
+        activate_for_datasource_ids: list = None,
     ) -> None:
         """Create a per-agent row for the relation, ACTIVE only where asked.
 
         Same model as regular tables: every agent gets a row, activation is the
-        admin's per-agent choice. Only the agent the query was created from is
-        switched on — enabling it everywhere would silently widen what other
-        agents can query, and a relation nobody asked for still costs context.
+        admin's per-agent choice. Only the agents named are switched on (the
+        one the query was created from, and those ticked under "Add to agents"
+        when it was saved) — enabling it everywhere unasked would silently
+        widen what other agents can query, and a relation nobody asked for
+        still costs context.
         """
+        wanted = {str(i) for i in (activate_for_datasource_ids or []) if i}
+        if activate_for_datasource_id is not None:
+            wanted.add(str(activate_for_datasource_id))
         existing = (
             await db.execute(
                 select(DataSourceTable).where(
@@ -1299,10 +1387,7 @@ class CustomQueryService:
                     name=cq.name,
                     datasource_id=str(ds.id),
                     connection_table_id=str(cq.id),
-                    is_active=(
-                        activate_for_datasource_id is not None
-                        and str(ds.id) == str(activate_for_datasource_id)
-                    ),
+                    is_active=str(ds.id) in wanted,
                     columns=cq.columns or [],
                     pks=[],
                     fks=[],
@@ -1329,6 +1414,7 @@ class CustomQueryService:
         refresh_mode: str = None,
         refresh_config: dict = None,
         columns: list = None,
+        wait: bool = True,
     ) -> ConnectionTable:
         sql_changed = False
         before = incremental.RefreshConfig.from_row(cq)
@@ -1380,9 +1466,15 @@ class CustomQueryService:
             c.get("name") for c in columns or []
             if isinstance(c, dict) and c.get("acknowledge_drift")
         ]
-        if sql_changed:
-            await self.refresh(db, connection, cq, current_user=current_user,
-                               trigger=TRIGGER_DEFINITION)
+        if sql_changed and wait:
+            await self.refresh_now(db, connection, cq, current_user=current_user,
+                                   trigger=TRIGGER_DEFINITION, supersede=True)
+        elif sql_changed:
+            # A refresh already running read the old definition: it is
+            # stopped and a new one follows it, so this edit is not lost.
+            await self.submit(db, connection, cq, current_user=current_user,
+                              trigger=TRIGGER_DEFINITION, supersede=True)
+            await db.refresh(cq)
         if not sql_changed or reviewed:
             # Nothing was reloaded, but an edited column, a new schedule or a
             # reviewed drift flag all change what the table says about itself.
@@ -1458,6 +1550,69 @@ class CustomQueryService:
     # artifact directory, and given up between the windows of a load so a
     # sibling table is not kept waiting behind a long first load.
 
+    async def submit(self, db: AsyncSession, connection: Connection, cq: ConnectionTable,
+                     current_user: User = None, *, trigger: str = TRIGGER_MANUAL,
+                     full: bool = False, supersede: bool = False, retry: bool = True) -> dict:
+        """Queue a refresh as a job and return its run at once. One run per
+        table: a refresh already queued or running is returned instead.
+        `supersede`: the table's definition just changed (see `jobs.submit`)."""
+        from app.services import custom_table_jobs as jobs
+
+        return await jobs.submit(
+            db, connection, cq, trigger=trigger, full=full,
+            user_id=str(current_user.id) if current_user is not None else None,
+            supersede=supersede, retry=retry, service=self,
+        )
+
+    async def refresh_now(self, db: AsyncSession, connection: Connection, cq: ConnectionTable,
+                          current_user: User = None, *, trigger: str = TRIGGER_MANUAL,
+                          full: bool = False, supersede: bool = False) -> ConnectionTable:
+        """Refresh and answer when it is done: the same job a queued refresh
+        is (kept alive, stoppable, one per table), awaited. A failure is
+        raised to the caller as the refresh raised it, and is not retried
+        behind their back.
+
+        When a run of the table is in flight already, that one is awaited;
+        after a definition change (`supersede`) so is the run that follows it.
+        """
+        from app.services import custom_table_jobs as jobs
+
+        row, queued, sup = None, None, supersede
+        for _ in range(4):
+            queued = await self.submit(db, connection, cq, current_user=current_user,
+                                       trigger=trigger, full=full, supersede=sup, retry=False)
+            row = await jobs.wait_ended(queued["id"])
+            if not (row is not None and row.status == STATUS_CANCELLED and jobs.was_replaced(row)):
+                break
+            # The table's definition changed under that run (this caller's
+            # edit, or someone else's): nobody stopped it, and the run of the
+            # new definition is the answer. Wait for it, or start it.
+            jobs.take_outcome(queued["id"])
+            sup = False
+        raised = jobs.take_outcome(queued["id"])
+        await db.refresh(cq)
+        if raised is not None:
+            raise raised
+        if row is None or cq.deleted_at is not None:
+            # No run to speak of: the table was deleted, or its turn was left
+            # to the server that holds its load.
+            return cq
+        if row.status == STATUS_FAILED:
+            raise HTTPException(status_code=400, detail=row.error or "The refresh failed.")
+        if row.status == STATUS_CANCELLED and (
+                jobs.was_replaced(row) or row.cancelled_by_user_id or row.cancel_requested_at is not None):
+            # Stopped by a person (or replaced, again and again, by edits).
+            raise HTTPException(status_code=409, detail=row.error or "The refresh was stopped.")
+        return cq
+
+    async def stop(self, db: AsyncSession, cq: ConnectionTable, current_user: User = None) -> Optional[dict]:
+        """Stop the table's refresh in flight (from any worker), or call off
+        a retry that is waiting. None when there was nothing to stop."""
+        from app.services import custom_table_jobs as jobs
+
+        return await jobs.request_stop(
+            db, cq, user_id=str(current_user.id) if current_user is not None else None)
+
     async def refresh(
         self,
         db: AsyncSession,
@@ -1467,17 +1622,44 @@ class CustomQueryService:
         *,
         trigger: str = TRIGGER_MANUAL,
         full: bool = False,
+        job: dict = None,
     ) -> ConnectionTable:
         """Bring the artifact up to date. A failure keeps the previous one serving.
 
         `full` rebuilds an incremental table from scratch instead of reading
         only what is new (it changes nothing for a table that is always full).
+
+        This is the work itself and returns when it is done. Requests and the
+        scheduler do not call it: they queue a job (`submit`, or `refresh_now`
+        to wait for it), which calls it with `job` — the run row it already
+        wrote. Called without one it is not kept alive or stoppable.
         """
+        from app.services import custom_table_jobs as jobs
+
         run = _Run(
             db=db, connection=connection, cq=cq, trigger=trigger, force_full=full,
             user_id=str(current_user.id) if current_user is not None else None,
-            current_user=current_user,
+            current_user=current_user, job=job,
         )
+        # Read now: a failed refresh rolls the session back and expires it.
+        with suppress(Exception):
+            run.secrets = self.connection_service._error_secrets(connection)
+        if job is not None:
+            jobs.register_live(run.run_id, run)
+        reporter = asyncio.create_task(self._report(run))
+        try:
+            await self._refresh(run)
+        finally:
+            reporter.cancel()
+            with suppress(asyncio.CancelledError, Exception):
+                await reporter
+            jobs.forget_live(run.run_id)
+        return cq
+
+    async def _refresh(self, run: "_Run") -> None:
+        connection, cq = run.connection, run.cq
+        if run.job is not None:
+            run.enter("waiting")
         async with artifacts.table_lock(connection.id, cq.id):
             try:
                 await self._drive(run)
@@ -1494,16 +1676,15 @@ class CustomQueryService:
                 raise HTTPException(status_code=400, detail=str(e))
             except _SourceError as e:
                 await self._record_failure(run, e.__cause__ or e)
-                raise HTTPException(status_code=400, detail=str(e.__cause__ or e))
+                raise HTTPException(status_code=400, detail=self._failure_text(run, e.__cause__ or e))
             except BaseException as e:
                 # Not the source: a storage failure around the swap. The row's
                 # own state is whatever the failed transaction left, so only
                 # the history is closed here and the error propagates as is.
-                if not run.published:
-                    await runs.finish(run.run_id, status=STATUS_FAILED, error=str(e),
-                                      events=run.take_events())
+                if not run.published and not run.failure_recorded:
+                    await runs.finish(run.run_id, status=STATUS_FAILED,
+                                      error=self._failure_text(run, e), events=run.take_events())
                 raise
-        return cq
 
     @staticmethod
     async def _drain(coro) -> None:
@@ -1516,32 +1697,132 @@ class CustomQueryService:
                 continue
         task.result()
 
+    def _definition_moved(self, run: "_Run", cq: ConnectionTable) -> bool:
+        """Whether the table no longer is what this run read: its query, its
+        target, the settings that decide its rows, or its name."""
+        now = incremental.definition_hash(
+            cq.definition_sql or "", self.target_of(cq), incremental.RefreshConfig.from_row(cq))
+        return now != run.definition_hash or cq.name != run.name
+
+    async def _discard_superseded(self, run: "_Run", res) -> None:
+        """The table's definition changed while this run loaded the old one:
+        its result is not published, and a run of the new definition follows."""
+        from app.models.custom_table_run import CustomTableRun
+
+        db, cq = run.db, run.cq
+        message = ("The table's definition changed while this refresh ran, so its result was "
+                   "discarded. The previous data is still being served; a new refresh follows.")
+        with suppress(Exception):
+            artifacts.delete_artifact(res.artifact_path)
+        try:
+            await db.rollback()
+            row = await db.get(CustomTableRun, run.run_id)
+            if row is not None and not row.rerun_trigger:
+                row.rerun_trigger = TRIGGER_DEFINITION
+                row.rerun_by_user_id = run.user_id
+            await db.refresh(cq)
+            if cq.deleted_at is None and cq.last_refresh_status == "running":
+                cq.last_refresh_status = "pending"
+            await db.commit()
+        except Exception:
+            logger.exception("custom_query.superseded_status.failed")
+        logger.info("custom_query.refresh.superseded_by_edit", extra={"custom_query": run.name})
+        run.note(message, "warning")
+        await runs.finish(run.run_id, status=STATUS_CANCELLED, error=message,
+                          events=run.take_events(), chunks=run.chunk_log(),
+                          rows_read=run.rows_read or None)
+
     async def _record_cancel(self, run: "_Run") -> None:
+        """The run was cancelled part-way. Why decides how it ends: a person's
+        Stop is `cancelled` and stays stopped; a job cancelled by anything
+        else (the server going down) is a failure that is tried again; a
+        direct call cancelled with its request ends as it always did."""
+        from app.services import custom_table_jobs as jobs
+
         run.cancel_recorded = True
+        reason = jobs.stop_reason(run.run_id)
+        if run.job is not None and reason == jobs.STOPPED_BY_SWEEP:
+            # Already failed by the sweep, which also reset the table.
+            return
+        if run.job is not None and reason != jobs.STOPPED_BY_PERSON:
+            await self._record_failure(
+                run, ConnectionError("The server stopped before this refresh could finish."),
+                interrupted=True)
+            return
+        message, status = CANCELLED_REFRESH_ERROR, "error"
         try:
             await run.db.rollback()
+            if run.job is not None:
+                from app.models.custom_table_run import CustomTableRun
+
+                row = await run.db.get(CustomTableRun, run.run_id)
+                if row is not None:
+                    await run.db.refresh(row)
+                    message, status = await jobs.stopped_message(run.db, row), "cancelled"
             await run.db.refresh(run.cq)
             if run.cq.deleted_at is None:
-                run.cq.last_refresh_status = "error"
-                run.cq.last_refresh_error = CANCELLED_REFRESH_ERROR
+                run.cq.last_refresh_status = status
+                run.cq.last_refresh_error = message
                 await run.db.commit()
         except Exception:
             logger.exception("custom_query.cancelled_status.failed")
-        await runs.finish(run.run_id, status=STATUS_CANCELLED, error=CANCELLED_REFRESH_ERROR,
-                          events=run.take_events(), chunks=run.chunk_log())
+        run.note(message, "warning")
+        await runs.finish(run.run_id, status=STATUS_CANCELLED, error=message,
+                          events=run.take_events(), chunks=run.chunk_log(), rows_read=run.rows_read or None)
 
-    async def _record_failure(self, run: "_Run", error: BaseException) -> None:
+    @staticmethod
+    def _failure_text(run: "_Run", error: BaseException) -> str:
+        """The error as the admin reads it. Our own refusals and limits are
+        already written for them. Anything a source raised says where the
+        refresh was, what kind of error it is and what caused it, with the
+        connection's secrets masked."""
+        if isinstance(error, _PASS_THROUGH):
+            return str(error)[:2000]
+        from app.errors.redact import user_facing_error
+        from app.services.custom_table_jobs import PHASE_LABELS
+
+        where = f" while {PHASE_LABELS[run.phase]}" if run.phase in PHASE_LABELS else ""
+        text_ = user_facing_error(error, run.secrets, max_len=1500)
+        # SQLAlchemy's pointer to its own documentation says nothing to an admin.
+        text_ = re.sub(r"\s*\(Background on this error at: [^)]*\)", "", text_).strip()
+        return f"Refresh failed{where}: {text_}"
+
+    async def _record_failure(self, run: "_Run", error: BaseException, *,
+                              interrupted: bool = False) -> None:
+        """`interrupted`: the server itself stopped the run (a restart, a
+        deploy); nothing failed at the source."""
         db, cq = run.db, run.cq
+        if run.failure_recorded:
+            # Closed already, while waiting for a silent source to let go.
+            return
+        run.failure_recorded = True
+        if run.timed_out and not isinstance(error, extractor.ExtractionAborted):
+            # The source was told to stop because the run was over its limit:
+            # what it raised then is the cancellation, not the cause.
+            error = self._over_limit(run)
+        text_ = self._failure_text(run, error)
+        retry_at = None
+        if run.job is not None and run.job.get("retry", True):
+            from app.services import custom_table_jobs as jobs
+
+            retry_at, retry_note = jobs.plan_retry(run.attempt, error)
+        else:
+            retry_note = None
         try:
             await db.rollback()
             await db.refresh(cq)
             if cq.deleted_at is None:
                 cq.last_refresh_status = "error"
-                cq.last_refresh_error = str(error)[:2000]
+                cq.last_refresh_error = text_
                 state = cq.refresh_state if isinstance(cq.refresh_state, dict) else {}
-                if run.load is not None and isinstance(state.get("load"), dict):
+                if (run.load is not None and isinstance(state.get("load"), dict)
+                        and retry_at is None and not interrupted):
                     # Count it against the load, so one that cannot finish is
-                    # not retried on every tick forever.
+                    # not retried on every tick forever. Only a failure that
+                    # ends its chain of retries counts: the attempts of one
+                    # short outage, or a few deploys during a long first
+                    # load, would otherwise use the budget up in minutes and
+                    # throw away every window already loaded.
                     load = {**state["load"], "failures": int(state["load"].get("failures") or 0) + 1}
                     cq.refresh_state = {**state, "load": load}
                 await db.commit()
@@ -1549,12 +1830,40 @@ class CustomQueryService:
             logger.exception("custom_query.failure_status.failed")
         logger.error(
             "custom_query.refresh.failed",
-            extra={"custom_query": cq.name, "error": str(error)},
+            extra={"custom_query": run.name if hasattr(run, "name") else None, "run_id": run.run_id,
+                   "phase": run.phase, "attempt": run.attempt, "error": text_,
+                   "retry_at": retry_at.isoformat() if retry_at else None},
         )
+        run.note(text_, "error")
+        if retry_note:
+            run.note(retry_note, "warning")
         # What the failed run sent (or tried to), when it got that far.
         sent = {"rendered_query": run.rendered_query} if run.rendered_query else {}
-        await runs.finish(run.run_id, status=STATUS_FAILED, error=str(error),
-                          events=run.take_events(), chunks=run.chunk_log(), **sent)
+        closed = await runs.finish(run.run_id, status=STATUS_FAILED, error=text_,
+                                   events=run.take_events(), chunks=run.chunk_log(),
+                                   rows_read=run.rows_read or None, next_retry_at=retry_at, **sent)
+        if closed and retry_at is not None:
+            jobs.arm_retry(run.run_id, retry_at)
+
+    @staticmethod
+    def _over_limit(run: "_Run") -> extractor.ExtractionAborted:
+        from app.services.custom_table_jobs import PHASE_LABELS
+
+        where = f" while {PHASE_LABELS[run.phase]}" if run.phase in PHASE_LABELS else ""
+        error = extractor.ExtractionAborted(
+            f"Refresh exceeded the {extractor.DEFAULT_MAX_SECONDS}s limit{where} and was stopped; "
+            f"the previous data is still being served."
+        )
+        # A limit is not retried: the same query meets it again, and each try
+        # is a long scan of the source. Except when the source had gone
+        # silent (no row for SOURCE_STALLED_SECONDS, or half the limit): a
+        # stalled connection may answer on another one. Once: a query that
+        # is simply too slow to return its first row looks the same.
+        quiet = time.monotonic() - (run.last_rows_at or run.query_sent_at or run.started)
+        if quiet >= min(SOURCE_STALLED_SECONDS, extractor.DEFAULT_MAX_SECONDS / 2):
+            error.retryable = True
+            error.max_attempts = 2
+        return error
 
     async def _in_thread(self, run: "_Run", work):
         """Run one unit of blocking work without letting go of the volume.
@@ -1565,55 +1874,128 @@ class CustomQueryService:
         many more times the request is cancelled meanwhile, and only then does
         the cancellation continue upward.
         """
-        task = asyncio.create_task(asyncio.to_thread(work))
+        def tracked():
+            # Named so a Stop, or the limit below, can cancel this thread's
+            # query on the source (query_cancellation is keyed by thread).
+            run.thread_ident = threading.get_ident()
+            try:
+                return work()
+            finally:
+                run.thread_ident = None
+
+        task = asyncio.create_task(asyncio.to_thread(tracked))
         try:
-            return await asyncio.shield(task)
+            return await self._within_limit(run, task)
         except asyncio.CancelledError:
             run.abort.set()
 
             async def finish_cancelled():
                 try:
-                    result = await task
+                    result = await self._thread_end(run, task, lambda: self._record_cancel(run))
                     # It finished anyway: its file was never published.
                     artifacts.delete_artifact(getattr(result, "artifact_path", None))
                 except Exception:
                     logger.info("custom_query.refresh.cancelled")
                 finally:
-                    await self._record_cancel(run)
+                    if not run.cancel_recorded:
+                        await self._record_cancel(run)
 
             await self._drain(finish_cancelled())
             raise
 
-    async def _reporting_progress(self, run: "_Run", work):
-        """Await `work` (a one-shot load) while writing how far it has got to
-        its run row, so anyone watching the table sees rows arrive instead of
-        a spinner. A one-shot load is one blocking call; without this its run
-        row says nothing between "started" and "finished".
+    async def _within_limit(self, run: "_Run", task: asyncio.Task):
+        """Await one unit of work, and stop it at the source when it runs past
+        its limit.
 
-        Written through the run history's own session, like every other
-        progress note, and only when something moved. Failing to write is
-        never the load's problem.
+        The loader checks the limit between batches, which a query that never
+        returns its first row never reaches: that one ran for as long as the
+        source cared to. Past the limit (plus a grace for the loader to notice
+        by itself) the source is asked to cancel, and what the thread then
+        raises is reported as the limit, not as the cancellation.
         """
-        async def report():
-            last = None
-            while True:
-                await asyncio.sleep(PROGRESS_INTERVAL_SECONDS)
-                now = (run.rows_read, run.source_rows)
-                if now == last:
-                    continue
-                last = now
-                await runs.progress(
-                    run.run_id, rows_read=run.rows_read,
-                    inputs={"connection_id": run.connection_id, "source_rows": run.source_rows},
-                )
+        limit = extractor.DEFAULT_MAX_SECONDS + LIMIT_GRACE_SECONDS
+        # The loader's limit starts when it sends the query, after it has
+        # estimated the result. This one must not end before that one: a load
+        # still inside the loader's limit would be cancelled while its rows
+        # were arriving. So it runs from the unit's start until the query is
+        # sent, and from that moment once it is.
+        began, run.query_sent_at = time.monotonic(), None
+        while True:
+            remaining = (run.query_sent_at or began) + limit - time.monotonic()
+            if remaining <= 0:
+                break
+            done, _ = await asyncio.wait({task}, timeout=remaining)
+            if done:
+                return task.result()
+        from app.services import custom_table_jobs as jobs
 
-        reporter = asyncio.create_task(report())
+        run.timed_out = True
+        run.abort.set()
+        run.note(f"Over the {extractor.DEFAULT_MAX_SECONDS}s limit; asking the source to stop the query.",
+                 "warning")
+        await asyncio.to_thread(jobs._cancel_at_source, run)
         try:
-            return await work
-        finally:
-            reporter.cancel()
-            with suppress(asyncio.CancelledError, Exception):
-                await reporter
+            await self._thread_end(run, task, lambda: self._record_failure(run, self._over_limit(run)))
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            pass
+        else:
+            # It finished after all: its file was never published.
+            with suppress(Exception):
+                artifacts.delete_artifact(getattr(task.result(), "artifact_path", None))
+        raise self._over_limit(run)
+
+    async def _thread_end(self, run: "_Run", task: asyncio.Task, record):
+        """Wait for work that was told to stop, and return what it returns.
+
+        A source that has gone silent (a dropped route, a frozen server) never
+        answers the cancel, and its driver keeps the thread until the
+        connection times out, which can be hours. The run is not left
+        "running" for that long: after a short grace it is recorded as ended
+        (`record`) and gives its turn back (`jobs.let_go`), so other tables'
+        refreshes start and a caller waiting for this one is answered. Only
+        the wait continues, still holding the volume so nothing else writes
+        next to the thread.
+        """
+        done, _ = await asyncio.wait({task}, timeout=SOURCE_LET_GO_SECONDS)
+        if not done:
+            run.note("The source has not answered the request to stop. The refresh is closed here; "
+                     "its connection is released when the source lets go.", "warning")
+            logger.warning("custom_query.refresh.source_silent", extra={"run_id": run.run_id})
+            await record()
+            if run.job is not None:
+                # The run is closed: it stops counting against the jobs this
+                # process runs at a time, and whoever waits for it is told.
+                from app.services import custom_table_jobs as jobs
+
+                jobs.let_go(run.run_id)
+        return await asyncio.shield(task)
+
+    async def _report(self, run: "_Run") -> None:
+        """Write what the run has to say to its row while it runs: new log
+        lines, its phase and how many rows it has, about once a second and
+        only when something moved. So the log is there if the process dies,
+        and anyone watching sees rows arrive instead of a spinner.
+
+        Through the run history's own session, like every other progress
+        write. Failing to write is never the refresh's problem.
+        """
+        last = None
+        while True:
+            await asyncio.sleep(PROGRESS_INTERVAL_SECONDS)
+            if not run.row_ready:
+                continue
+            now = (run.phase, run.rows_read, run.source_rows, run.activity, len(run._events))
+            if now == last:
+                continue
+            last = now
+            fields = {"phase": run.phase}
+            if run.rows_read:
+                fields["rows_read"] = run.rows_read
+            if run.source_rows is not None:
+                fields["inputs"] = {"connection_id": str(run.connection.id), "source_rows": run.source_rows}
+            await runs.progress(run.run_id, events=run.take_events(), **fields)
 
     def _decide(self, run: "_Run") -> str:
         """Which shape of work this refresh is, with the reason logged."""
@@ -1731,7 +2113,11 @@ class CustomQueryService:
             # anything off it.
             await db.refresh(cq)
             if cq.deleted_at is not None:
+                if run.job is not None:
+                    await runs.finish(run.run_id, status=STATUS_CANCELLED,
+                                      error="The table was deleted before its refresh started.")
                 return
+            run.enter("connecting", "Connecting to the source.")
             run.client = await self.connection_service.construct_client(
                 db, connection, run.current_user
             )
@@ -1744,6 +2130,12 @@ class CustomQueryService:
             if decision == "defer":
                 # Another replica holds this load's file; hand the turn back.
                 self._schedule_resume(str(connection.id), str(cq.id), delay_seconds=30)
+                # Nothing ran here and nobody stopped anything: the queued
+                # run is removed rather than kept as a refresh that was
+                # "stopped" (one for every resume tried on the wrong server).
+                logger.info("custom_query.refresh.deferred", extra={"custom_query": run.name})
+                if run.job is not None:
+                    await runs.discard(run.run_id)
                 return
 
             # Mark the row only once work actually starts: a request cancelled
@@ -1754,7 +2146,7 @@ class CustomQueryService:
             run.started_work = True
             # The run keeps its own id even if the history row cannot be
             # written: rows are stamped with it either way.
-            await runs.start(
+            began = await runs.start(
                 connection_table_id=str(cq.id), organization_id=str(connection.organization_id),
                 trigger=run.trigger,
                 mode=RUN_MODE_INCREMENTAL if decision == "increment" else RUN_MODE_FULL,
@@ -1762,10 +2154,23 @@ class CustomQueryService:
                 inputs={"connection_id": str(connection.id)},
                 run_id=run.run_id,
             )
+            if began == runs.CLOSED:
+                # Stopped, or failed by the sweep, while this job waited for
+                # the table's file: that ending stands and no work is done.
+                # The table goes back to what that ending left it as.
+                logger.info("custom_query.refresh.closed_before_start", extra={"custom_query": run.name})
+                from app.models.custom_table_run import CustomTableRun
+                closed = await db.get(CustomTableRun, run.run_id)
+                await db.refresh(cq)
+                if cq.last_refresh_status == "running":
+                    cq.last_refresh_status = "cancelled" if (closed and closed.status == "cancelled") else "error"
+                    cq.last_refresh_error = (closed.error if closed else None) or cq.last_refresh_error
+                    await db.commit()
+                return
+            run.row_ready = True
 
             if decision == "single":
-                outcome = await self._reporting_progress(
-                    run, self._in_thread(run, lambda: self._work_single(run)))
+                outcome = await self._in_thread(run, lambda: self._work_single(run))
                 await self._publish(run, outcome, full=True)
                 return
 
@@ -1815,6 +2220,7 @@ class CustomQueryService:
                 rows, _sent = await self._in_thread(run, lambda i=index: self._work_window(run, i))
                 window = load["windows"][index]
                 window["status"], window["rows"] = "done", rows
+                run.note(f"Window {index + 1} of {len(load['windows'])} loaded: {rows:,} rows.")
                 load["updated_at"] = datetime.utcnow().isoformat(timespec="seconds")
                 load["failures"] = 0
                 load["rows"] = int(load.get("rows") or 0) + rows
@@ -1881,19 +2287,24 @@ class CustomQueryService:
             max_rows=run.limits.max_rows, max_bytes=run.limits.max_bytes,
             deadline=time.monotonic() + extractor.DEFAULT_MAX_SECONDS,
             should_abort=run.abort.is_set, max_seconds=extractor.DEFAULT_MAX_SECONDS,
+            on_rows=run.on_rows,
         )
 
     def _work_single(self, run: "_Run"):
         def on_rows(total: int) -> None:
             run.rows_read = total
+            run.on_rows(total)
 
         try:
+            run.enter("estimating")
             est = extractor.estimate(run.client, run.sql)
+            run.note(self._estimate_line(est))
             self._check_budget(est, run.limits)
             run.source_rows = int(est.rows) if est.rows else None
             # Only text that passed the checks is recorded: the text the
             # extraction sends (the guard returns the same text every time).
             _src, run.rendered_query = extractor.checked_source(run.client, run.sql)
+            run.enter("querying", "Query sent to the source; waiting for the first rows.")
             result = extractor.extract_to_artifact(
                 run.client, run.sql, run.name, run.connection_id,
                 max_rows=run.limits.max_rows, max_bytes=run.limits.max_bytes,
@@ -1906,6 +2317,14 @@ class CustomQueryService:
             raise
         except Exception as e:
             raise _SourceError(str(e)) from e
+
+    @staticmethod
+    def _estimate_line(est) -> str:
+        rows, size = getattr(est, "rows", None), getattr(est, "total_bytes", None)
+        if not rows:
+            return "The source gave no estimate for this query."
+        line = f"The source estimates {int(rows):,} rows"
+        return line + (f", about {size / (1024 ** 2):,.0f} MB." if size else ".")
 
     def _render(self, run: "_Run", window: incremental.Window) -> str:
         return incremental.render(run.client, run.sql, run.config.cursor_column, run.cursor_kind, window)
@@ -1922,6 +2341,7 @@ class CustomQueryService:
         """Size a load from scratch and cut it into windows. Moves no rows."""
         config = run.config
         try:
+            run.enter("estimating", "Sizing the load.")
             start = incremental.parse_initial(run.cursor_kind, config.initial_value) \
                 if config.initial_value else None
             whole = incremental.Window(lo=start, hi=None, include_nulls=run.wrapped and start is not None)
@@ -2016,6 +2436,7 @@ class CustomQueryService:
             # Once checked and before the send: the run records the last
             # window it sent, whether or not that window loads.
             run.rendered_query = checked
+            run.enter("querying", f"Window {index + 1} of {len(load['windows'])}: query sent to the source.")
             rows = loader.load_window(
                 src, checked, load["path"],
                 artifacts.decrypt_key(load["key_enc"]), run.name, run.run_id, self._limits(run),
@@ -2046,12 +2467,15 @@ class CustomQueryService:
         run.window_from = window.lo
         try:
             rendered = self._render(run, window)
+            run.enter("estimating")
             est = extractor.estimate(run.client, rendered)
+            run.note(self._estimate_line(est))
             self._check_budget(est, run.limits)
             src, checked = self._checked_source(run, rendered)
             # Once checked and before the send, so a failed increment records
             # the text it sent and a refused one records nothing.
             run.rendered_query = checked
+            run.enter("querying", "Query for the rows since the last refresh sent to the source.")
             return loader.apply_increment(
                 src, checked, run.previous_path, run.previous_key,
                 run.name, run.connection_id, run.run_id, run.config, window, self._limits(run),
@@ -2089,6 +2513,7 @@ class CustomQueryService:
 
     async def _publish(self, run: "_Run", res, *, full: bool) -> None:
         db, cq = run.db, run.cq
+        run.enter("publishing", "Publishing the new data.")
         old_path = cq.artifact_path
         new_state = self._next_state(run, res, full)
         # Describe the columns from the catalog as it is now: a reworded
@@ -2096,6 +2521,9 @@ class CustomQueryService:
         # Read the row again first so edits made while this ran are seen.
         with suppress(Exception):
             await db.refresh(cq)
+        if cq.deleted_at is None and self._definition_moved(run, cq):
+            await self._discard_superseded(run, res)
+            return
         enriched = await self.describe_columns(
             db, run.connection, definition=cq.definition_sql or "", target=self.target_of(cq),
             columns=res.columns, previous=cq.columns, overrides=self.overrides_of(cq),
@@ -2112,6 +2540,10 @@ class CustomQueryService:
                 .where(
                     ConnectionTable.id == cq.id,
                     ConnectionTable.deleted_at.is_(None),
+                    # Still the query and name this run read (an edit
+                    # committed since the check above loses the swap).
+                    ConnectionTable.definition_sql == run.sql,
+                    ConnectionTable.name == run.name,
                 )
                 .values(
                     artifact_path=res.artifact_path,
@@ -2131,8 +2563,11 @@ class CustomQueryService:
             )
             if swap.rowcount != 1:
                 await db.rollback()
-                artifacts.delete_artifact(res.artifact_path)
                 await db.refresh(cq)
+                if cq.deleted_at is None:
+                    await self._discard_superseded(run, res)
+                    return
+                artifacts.delete_artifact(res.artifact_path)
                 logger.info(
                     "custom_query.refresh.superseded_by_delete",
                     extra={"custom_query": cq.name},
@@ -2161,8 +2596,11 @@ class CustomQueryService:
 
         for text_ in res.notes:
             run.note(text_, "warning")
+        run.note(f"Done: {int(res.row_count or 0):,} rows in the table, "
+                 f"{int(res.artifact_bytes or 0) / (1024 ** 2):,.1f} MB, in {run.elapsed_ms() / 1000:,.1f}s.")
         await runs.finish(
             run.run_id, status=STATUS_SUCCESS, events=run.take_events(), chunks=run.chunk_log(),
+            phase="done",
             rows_read=res.rows_read, rows_inserted=res.rows_inserted,
             rows_updated=res.rows_updated, rows_deleted=res.rows_deleted,
             row_count=res.row_count, artifact_bytes=res.artifact_bytes,
@@ -2250,7 +2688,14 @@ class CustomQueryService:
                 self._unschedule(cq_id)
                 return
             try:
-                await self.refresh(db, conn, cq, trigger=trigger)
+                # Queued like any other refresh: it can be stopped, is watched
+                # and is retried. A table already refreshing keeps its run.
+                from app.services import custom_table_jobs as jobs
+
+                queued = await self.submit(db, conn, cq, trigger=trigger)
+                # The scheduler's call ends when the refresh does, as it
+                # always has; the job itself does not depend on this wait.
+                await jobs.wait(queued["id"])
             except Exception as e:
                 logger.error(
                     "custom_query.scheduled_refresh.failed",

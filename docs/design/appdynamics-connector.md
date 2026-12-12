@@ -138,7 +138,7 @@ explicit `metric_browse` escape hatch if the agent needs to discover a path.
 | Included | Excluded (and why) |
 |---|---|
 | APM topology, BTs, metrics, events, violations, snapshots (all above) | Analytics/ADQL — separate Events Service host + license |
-| | EUM / Browser & Mobile RUM — separate license, separate metric namespaces (paths still reachable via `metric_data` if licensed) |
+| | EUM / Browser & Mobile RUM as dedicated tables — separate license and metric namespaces. Their metrics ARE reachable through `metric_data` / `metric_browse` by the app's **numeric ID**: `/rest/applications` lists APM apps only, so an unlisted numeric ID is passed to the Controller as-is (see `docs/feedback-loops/2026-12-11-appdynamics-eum-app-ids.md`) |
 | | Database Visibility (`/controller/rest/databases`) — only if the bank licenses DBmon; add later as `databases`/`db_servers` tables (open question below) |
 | | Dashboards, policies, actions, config CRUD — write/admin surface, out of scope for a read-only connector |
 
@@ -148,7 +148,7 @@ Query spec (what `execute_query` would accept), mirroring Zabbix's
 ```json
 {
   "table": "metric_data",
-  "application": "payments-prod",          // name or id; omitted for `applications`
+  "application": "payments-prod",          // APM name or id, or a Browser/Mobile app's numeric id; omitted for `applications`
   "metric_path": "Business Transaction Performance|*|*|Average Response Time (ms)",
   "duration_in_mins": 60,                   // or start_time/end_time (epoch ms)
   "rollup": false,

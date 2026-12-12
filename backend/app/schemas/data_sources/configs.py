@@ -5133,6 +5133,26 @@ class OracleBIConfig(BaseModel):
         description="HTTP timeout for SOAP calls.",
         json_schema_extra={"ui:type": "number"},
     )
+    subject_areas: Optional[str] = Field(
+        None,
+        title="Subject Areas",
+        description=(
+            "Optional comma-separated subject area names to index. Leave empty for every subject area "
+            "the account can see. Narrows the catalog only: it is not an access control."
+        ),
+        json_schema_extra={"ui:type": "string"},
+    )
+    api_version: Optional[str] = Field(
+        None,
+        title="Web Services Version",
+        description=(
+            "Version of the BI Web Services WSDL to speak (default v12). Set it when the instance does not "
+            "serve v12: see which versions answer at /analytics-ws/saw.dll/wsdl/<version> (older OBIEE "
+            "releases document v6 and v7)."
+        ),
+        pattern=r"^[vV]\d{1,2}$",
+        json_schema_extra={"ui:type": "string"},
+    )
 
 
 # Infor OLAP (Infor d/EPM OLAP / Infor BI — XMLA Provider)
@@ -5971,7 +5991,94 @@ class GitPublicCredentials(BaseModel):
         extra = "allow"
 
 
+class GitLabConfig(BaseModel):
+    """One GitLab instance and, optionally, the groups and projects agents may use.
+
+    The connector calls only this instance's REST API (v4), so it works on an
+    air-gapped self-managed GitLab as on gitlab.com.
+    """
+    instance_url: str = Field(
+        "https://gitlab.com",
+        title="GitLab URL",
+        description=(
+            "Address of your GitLab, e.g. https://gitlab.example.com (include the path if GitLab runs under one, "
+            "such as https://example.com/gitlab). Leave https://gitlab.com for GitLab.com."
+        ),
+        json_schema_extra={"ui:type": "string"},
+    )
+    groups: Optional[str] = Field(
+        None,
+        title="Groups",
+        description=(
+            "Optional comma-separated group paths (e.g. analytics, platform/data). Their projects and subgroups "
+            "are in scope. Leave Groups and Projects empty to allow every project the signed-in identity can access."
+        ),
+        json_schema_extra={"ui:type": "string"},
+    )
+    projects: Optional[str] = Field(
+        None,
+        title="Projects",
+        description="Optional comma-separated project paths (e.g. analytics/dbt/warehouse-models), in addition to Groups.",
+        json_schema_extra={"ui:type": "string"},
+    )
+    verify_ssl: bool = Field(
+        True,
+        title="Verify SSL",
+        description=(
+            "Verify GitLab's TLS certificate. For a certificate from an internal certificate authority, add that "
+            "authority to the Bag of Words server's trust store instead of turning this off; with it off, tokens "
+            "go to a server whose identity is not checked."
+        ),
+        json_schema_extra={"ui:type": "boolean", "ui:advanced": True},
+    )
+    include_archived: bool = Field(
+        False,
+        title="Include archived projects",
+        description="List archived projects too.",
+        json_schema_extra={"ui:type": "boolean", "ui:advanced": True},
+    )
+
+    @field_validator("instance_url")
+    @classmethod
+    def _instance_url(cls, v):
+        from app.data_sources.clients.gitlab_client import normalize_instance_url
+        return normalize_instance_url(v)
+
+
+class GitLabOAuthAppCredentials(BaseModel):
+    """An OAuth application registered on the GitLab instance: each user signs in
+    with GitLab and the agent acts with that user's own permissions."""
+    client_id: str = Field(
+        ...,
+        title="Application ID",
+        description="The Application ID GitLab shows for the OAuth application.",
+        json_schema_extra={"ui:type": "string"},
+    )
+    client_secret: str = Field(
+        ...,
+        title="Secret",
+        description="The application's secret. GitLab shows it once, when the application is created.",
+        json_schema_extra={"ui:type": "password"},
+    )
+
+
+class GitLabTokenCredentials(BaseModel):
+    """A GitLab access token: personal, project, group or service account."""
+    token: str = Field(
+        ...,
+        title="Access token",
+        description=(
+            "A personal, group, project or service-account access token. Scope read_api for read-only tools; "
+            "api to also comment, approve and open merge requests and issues."
+        ),
+        json_schema_extra={"ui:type": "password"},
+    )
+
+
 __all__ = [
+    "GitLabConfig",
+    "GitLabOAuthAppCredentials",
+    "GitLabTokenCredentials",
     "GitRepoConfig",
     "GitTokenCredentials",
     "BitbucketTokenCredentials",

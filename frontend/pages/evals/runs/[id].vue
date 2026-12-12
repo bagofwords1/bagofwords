@@ -20,9 +20,10 @@ const route = useRoute()
 const runId = computed(() => String(route.params.id || ''))
 // Honors ?back=<internal path> so deep links opened from an agent's Evals
 // panel return there. Only same-app absolute paths — a "//host" or external
-// value must not win.
+// value must not win. Without one, EvalRunDetail returns to the Evals view
+// that owns the run's suite.
 const backTo = computed(() => {
   const b = route.query.back
-  return (typeof b === 'string' && b.startsWith('/') && !b.startsWith('//')) ? b : '/agents'
+  return (typeof b === 'string' && b.startsWith('/') && !b.startsWith('//')) ? b : undefined
 })
 </script>

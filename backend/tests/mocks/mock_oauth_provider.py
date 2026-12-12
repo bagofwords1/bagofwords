@@ -64,6 +64,15 @@ class MockOAuthProvider:
             "scopes": "useraccount",
             "provider_name": "servicenow",
         },
+        "gitlab": {
+            # Real endpoints are the connection's instance ({instance_url}/oauth/...).
+            "authorize_url": "https://mock-gitlab.test/oauth/authorize",
+            "token_url": "https://mock-gitlab.test/oauth/token",
+            "client_id": "mock_gitlab_client_id",
+            "client_secret": "mock_gitlab_client_secret",
+            "scopes": "read_api read_user",
+            "provider_name": "gitlab",
+        },
     }
 
     def __init__(self):

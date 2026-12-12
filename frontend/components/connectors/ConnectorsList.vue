@@ -60,9 +60,13 @@
 import DataSourceIcon from '~/components/DataSourceIcon.vue'
 import Spinner from '~/components/Spinner.vue'
 
+// The rows come from the parent menu, which loads them (and refreshes them on
+// open): a useConnectors() of this component's own would never be loaded.
+const props = defineProps<{ connectors: any[] }>()
 const emit = defineEmits<{ (e: 'browse'): void, (e: 'credentials', ds: any): void }>()
 const { t } = useI18n()
-const { connectors, connectorStatus, setChatEnabled } = useConnectors()
+const { connectorStatus, setChatEnabled } = useConnectors()
+const connectors = computed(() => props.connectors || [])
 const { connectingId, startConnect } = useDataSourceConnect()
 
 const statusOf = (ds: any) => connectorStatus(ds)

@@ -37,6 +37,8 @@ class CreateArtifactInput(BaseModel):
         "For mode='page': the complete `<script type=\"text/babel\">...</script>` JSX per the "
         "ARTIFACT AUTHORING REFERENCE: id-keyed data access via vizById, custom React/CSS or "
         "optional design-kit components, and useParams() for declared backend query parameters. "
+        "Text containing ' or \" goes in a template literal, e.g. title={`…`}; "
+        "backslash escapes do not work in JSX attribute values. "
         "For mode='slides': the complete python-pptx script (must call prs.save(_pptx_output_path)). "
         "The tool applies the deterministic contracts (viz references, params wiring) and render-validates "
         "ONCE — on failure it returns the exact errors and persists nothing; fix the code and call again. "
@@ -45,6 +47,10 @@ class CreateArtifactInput(BaseModel):
     ))
     title: Optional[str] = Field(None, description="Title for the artifact, make it concise and descriptive for end users. Should be in the same language as the user/prompt. Must be viewer-agnostic: never a person's name/email or a possessive built from one ('Yochay's Catalog' -> 'Album Catalog') — artifacts are shared, and per-viewer personalization happens inside the artifact via current_user, not in its title.")
     mode: Literal["page", "slides"] = Field(default="page", description="Artifact mode: 'page' for data apps (including dashboards) or 'slides' for presentations")
+    upgrade_ui: bool = Field(default=False, description=(
+        "Only for an explicit user request to upgrade an existing page to UI v1 on a full rebuild. "
+        "Ordinary edits preserve both versions. Full rebuilds keep the UI selection and use the current runtime."
+    ))
     replaces_artifact_id: Optional[str] = Field(default=None, description=(
         "REBUILD TARGET. When this call rebuilds/redesigns an EXISTING artifact from scratch "
         "(Step A cases (b)/(c)), pass `<current_artifact>.<artifact_id>` — the result is saved "

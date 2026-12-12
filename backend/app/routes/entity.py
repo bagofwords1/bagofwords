@@ -18,6 +18,8 @@ from app.schemas.entity_schema import (
     EntitySchema,
     EntityListSchema,
     EntityFromStepCreate,
+    EntityFromStepOverwrite,
+    EntityOverwriteTargets,
     EntityRunPayload,
     EntityPreviewPayload,
     EntityCodePreviewPayload,
@@ -258,6 +260,53 @@ async def _resolve_create_tier(db, user, organization, ds_ids: List[str]) -> boo
         detail="A query without an agent is org-wide and needs 'manage_entities'. "
                "Attach it to an agent you can access to suggest it for review.",
     )
+
+
+async def _authorize_entity_edit(db, existing, new_ds_ids, user, organization) -> bool:
+    """The body checks for editing a saved query, shared by PUT and by the
+    overwrite from a step. Raises 403 unless the caller may edit `existing`
+    and attach it to `new_ds_ids` (None = agents unchanged).
+
+    Returns ``resource_authorized``: the caller holds per-agent
+    `create_entities` on every agent the query is attached to, which gives
+    them an admin's field control in the service."""
+    is_owner_unapproved = (
+        str(existing.owner_id) == str(user.id)
+        and existing.global_status != 'approved'
+    )
+    existing_ds_ids = [str(ds.id) for ds in (existing.data_sources or [])]
+    resource_authorized = (
+        await _holds_create_entities(db, user, organization, existing_ds_ids)
+        if existing_ds_ids else False
+    )
+    if existing_ds_ids and not resource_authorized:
+        if is_owner_unapproved:
+            await _require_ds_access(db, user, organization, existing_ds_ids)
+        else:
+            await check_resource_permissions(
+                db, str(user.id), str(organization.id),
+                "data_source", existing_ds_ids, "create_entities",
+            )
+    # `is not None`: an empty list is falsy, so a truthiness check let a
+    # per-agent author clear the scope and turn their entity into a global one,
+    # bypassing the /entities/global gate.
+    if new_ds_ids is not None:
+        if new_ds_ids:
+            if is_owner_unapproved and not resource_authorized:
+                await _require_ds_access(db, user, organization, new_ds_ids)
+            else:
+                await check_resource_permissions(
+                    db, str(user.id), str(organization.id),
+                    "data_source", new_ds_ids, "create_entities",
+                )
+        elif existing_ds_ids or not is_owner_unapproved:
+            # An empty scope IS org-wide scope. The owner allowance covers
+            # editing a draft, not promoting it to every agent: clearing the
+            # scope needs the same `manage_entities` as /entities/global.
+            await require_org_permission(
+                db, str(user.id), str(organization.id), "manage_entities",
+            )
+    return resource_authorized
 
 
 def _validate_declared_params(payload) -> None:
@@ -504,42 +553,8 @@ async def update_entity(
         raise AppError.not_found(ErrorCode.ENTITY_NOT_FOUND, "Entity not found")
     if _sends_new_code(payload.code, existing.code):
         await require_run_custom_code(db, current_user, organization)
-    is_owner_unapproved = (
-        str(existing.owner_id) == str(current_user.id)
-        and existing.global_status != 'approved'
-    )
-    existing_ds_ids = [str(ds.id) for ds in (existing.data_sources or [])]
-    resource_authorized = (
-        await _holds_create_entities(db, current_user, organization, existing_ds_ids)
-        if existing_ds_ids else False
-    )
-    if existing_ds_ids and not resource_authorized:
-        if is_owner_unapproved:
-            await _require_ds_access(db, current_user, organization, existing_ds_ids)
-        else:
-            await check_resource_permissions(
-                db, str(current_user.id), str(organization.id),
-                "data_source", existing_ds_ids, "create_entities",
-            )
-    # `is not None`: an empty list is falsy, so a truthiness check let a
-    # per-agent author clear the scope and turn their entity into a global one,
-    # bypassing the /entities/global gate.
-    if payload.data_source_ids is not None:
-        if payload.data_source_ids:
-            if is_owner_unapproved and not resource_authorized:
-                await _require_ds_access(db, current_user, organization, payload.data_source_ids)
-            else:
-                await check_resource_permissions(
-                    db, str(current_user.id), str(organization.id),
-                    "data_source", payload.data_source_ids, "create_entities",
-                )
-        elif existing_ds_ids or not is_owner_unapproved:
-            # An empty scope IS org-wide scope. The owner allowance covers
-            # editing a draft, not promoting it to every agent: clearing the
-            # scope needs the same `manage_entities` as /entities/global.
-            await require_org_permission(
-                db, str(current_user.id), str(organization.id), "manage_entities",
-            )
+    resource_authorized = await _authorize_entity_edit(
+        db, existing, payload.data_source_ids, current_user, organization)
     _validate_declared_params(payload)
     entity = await service.update_entity(
         db, entity_id, payload, organization, current_user,
@@ -596,6 +611,78 @@ async def suggested_data_sources_for_step(
     back as an explicit choice and linked them all."""
     await _require_step_report_view(db, step_id, current_user, organization)
     return {"data_source_ids": await service.step_report_data_source_ids(db, step_id, organization)}
+
+
+@router.get("/from_step/{step_id}/overwrite_targets", response_model=EntityOverwriteTargets)
+@requires_permission('create_reports')
+async def overwrite_targets_for_step(
+    step_id: str,
+    q: Optional[str] = Query(None, max_length=200),
+    limit: int = Query(50, ge=1, le=200),
+    db: AsyncSession = Depends(get_async_db),
+    current_user: User = Depends(current_user),
+    organization: Organization = Depends(get_current_organization),
+):
+    """The saved queries the caller may overwrite with this step - the Save
+    Query dialog's "Update existing" picker - and the one to offer first
+    (`suggested_entity_id`). Only queries the caller may edit are listed; the
+    overwrite route checks again."""
+    await _require_step_report_view(db, step_id, current_user, organization)
+    try:
+        found = await service.list_overwrite_targets(
+            db, step_id, current_user, organization, q=q, limit=limit)
+    except ValueError:
+        # A step that cannot be saved has nothing to overwrite.
+        return EntityOverwriteTargets()
+    return EntityOverwriteTargets(
+        targets=[EntityListSchema.model_validate(e) for e in found["targets"]],
+        suggested_entity_id=found["suggested_entity_id"],
+        suggested_reason=found["suggested_reason"],
+    )
+
+
+@router.put("/{entity_id}/from_step/{step_id}", response_model=EntitySchema)
+@requires_permission(['manage_entities', 'create_entities'], model=Entity, resource_scoped=True)
+async def overwrite_entity_from_step(
+    entity_id: str,
+    step_id: str,
+    payload: EntityFromStepOverwrite,
+    db: AsyncSession = Depends(get_async_db),
+    current_user: User = Depends(current_user),
+    organization: Organization = Depends(get_current_organization),
+):
+    """Overwrite an existing saved query with a successful step: the Save
+    Query dialog's "Update existing".
+
+    The caller must be allowed to EDIT the query, by the same rules as PUT
+    (org `manage_entities`; per-agent `create_entities` on every attached
+    agent; or its owner while it is not approved), and to read the step's
+    report, as for saving a new query from it. The query keeps its id, slug,
+    owner and status; its code, parameters and result become the step's."""
+    existing = await service.get_entity(db, entity_id, organization, current_user)
+    if not existing:
+        raise AppError.not_found(ErrorCode.ENTITY_NOT_FOUND, "Entity not found")
+    new_ds_ids = None
+    if payload.data_source_ids is not None:
+        new_ds_ids = [str(i) for i in payload.data_source_ids if i]
+    resource_authorized = await _authorize_entity_edit(
+        db, existing, new_ds_ids, current_user, organization)
+    # The step's code and rows belong to its report (see create_entity_from_step).
+    await _require_step_report_view(db, step_id, current_user, organization)
+    try:
+        entity = await service.overwrite_entity_from_step(
+            db, entity_id, step_id, current_user, organization,
+            type_override=payload.type,
+            title_override=payload.title,
+            description_override=payload.description,
+            data_source_ids_override=new_ds_ids,
+            resource_authorized=resource_authorized,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if not entity:
+        raise AppError.not_found(ErrorCode.ENTITY_NOT_FOUND, "Entity not found")
+    return await _entity_schema(db, entity, current_user)
 
 
 @router.post("/from_step/{step_id}", response_model=EntitySchema)

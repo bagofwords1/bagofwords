@@ -20,7 +20,7 @@
         <Icon name="heroicons-chevron-down" class="w-4 h-4 text-ink-muted transition-transform" :class="{ 'rotate-180': expanded }" />
       </button>
       <div v-if="expanded" class="text-xs ps-4 pb-1" data-testid="connectors-panel">
-        <ConnectorsList @browse="emit('done'); showBrowse = true" @credentials="(ds) => { emit('done'); openCredentials(ds) }" />
+        <ConnectorsList :connectors="connectors" @browse="emit('done'); showBrowse = true" @credentials="(ds) => { emit('done'); openCredentials(ds) }" />
       </div>
     </template>
     <UPopover v-else v-model:open="menuOpen" :popper="{ strategy: 'absolute', placement: 'bottom-start', offset: [0, 8] }">
@@ -43,7 +43,7 @@
       <template #panel="{ close }">
         <div class="text-xs text-start w-[280px] rounded-xl py-1" data-testid="connectors-panel">
           <div class="px-3 pt-2 pb-1 text-2xs font-medium uppercase tracking-wide text-ink-muted">{{ $t('connectors.title') }}</div>
-          <ConnectorsList @browse="close(); menuOpen = false; showBrowse = true" @credentials="openCredentials" />
+          <ConnectorsList :connectors="connectors" @browse="close(); menuOpen = false; showBrowse = true" @credentials="openCredentials" />
         </div>
       </template>
     </UPopover>

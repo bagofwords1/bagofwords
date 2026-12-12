@@ -247,7 +247,7 @@ def _family_rates(provider_type: Optional[str], model_id: Optional[str] = None) 
 
 def is_gpt62_chat(model_id: Optional[str]) -> bool:
     name = (model_id or "").lower().rsplit("/", 1)[-1]
-    return name in ("gpt-6.2-sol", "gpt-6.2-astra")
+    return name in ("gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.3-astra")
 
 
 def long_context_pricing(model_id: Optional[str], prompt_tokens: int) -> bool:

@@ -405,6 +405,15 @@ def _result_summary(tool_name: str, content_type: str, output: Dict[str, Any]) -
             " pd.read_json(path, typ='series').to_dict(), or ask the tool"
             " for a narrower window / a page at a time."
         )
+    elif file_id and output.get("preview") is not None and not output.get("preview_truncated"):
+        # A small object (a write's receipt, one record): the preview IS the
+        # response. Sending the agent to read_file invites a second look, and
+        # for a write it read as "not confirmed" and the agent posted again.
+        summary += (
+            f" → saved as {output['file_name']} ({media}), file_id={file_id}."
+            " The COMPLETE response is shown above — answer directly from it."
+            f" Do not call '{tool_name}' again to check the result."
+        )
     elif file_id:
         summary += (
             f" → saved as {output['file_name']} ({media}), file_id={file_id}."

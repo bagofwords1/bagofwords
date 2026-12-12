@@ -163,13 +163,13 @@ def create_anthropic_provider_and_models(test_client):
                 "credentials": {"api_key": str(anthropic_api_key)},
                 "models": [
                     {
-                        "model_id": "claude-opus-5",
-                        "name": "Claude Opus 5",
+                        "model_id": "claude-opus-5-5",
+                        "name": "Claude Opus 5.5",
                         "is_custom": False,
                     },
                     {
-                        "model_id": "claude-haiku-4-5-20251001",
-                        "name": "Claude 4.5 Haiku",
+                        "model_id": "claude-haiku-5-5",
+                        "name": "Claude Haiku 5.5",
                         "is_custom": False,
                     },
                 ],
@@ -214,18 +214,8 @@ def create_llm_provider_and_models(test_client):
                    "credentials": credentials,
                    "models": [
                        {
-                           "model_id": "gpt-5.6-sol",
-                           "name": "GPT-5.6 Sol",
-                           "is_custom": False
-                       },
-                       {
                            "model_id": "gpt-6.2-sol",
                            "name": "GPT-6.2 Sol",
-                           "is_custom": False
-                       },
-                       {
-                           "model_id": "gpt-5.6-terra",
-                           "name": "GPT-5.6 Terra",
                            "is_custom": False
                        },
                        {
@@ -262,13 +252,13 @@ def create_openai_provider_with_base_url(test_client):
                 },
                 "models": [
                        {
-                           "model_id": "gpt-5.6-sol",
-                           "name": "GPT-5.6 Sol",
+                           "model_id": "gpt-6.2-sol",
+                           "name": "GPT-6.2 Sol",
                            "is_custom": False
                        },
                        {
-                           "model_id": "gpt-5.6-luna",
-                           "name": "GPT-5.6 Luna",
+                           "model_id": "gpt-6-luna",
+                           "name": "GPT-6 Luna",
                            "is_custom": False
                        }
                 ]

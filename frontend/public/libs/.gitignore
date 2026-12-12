@@ -3,6 +3,7 @@
 # Do not commit the actual JS files to the repository.
 *.js
 !artifact-globals.js
+!artifact-ui-v1.js
 !artifact-offline-host.js
 !artifact-tailwind.js
 # Vendored fonts (+ the generated @font-face sheet) are downloaded too.

@@ -185,6 +185,14 @@ class ConnectorActionsMixin:
         token = getattr(self, "access_token", None)
         return scopes_in_token(token)
 
+    def missing_scopes_message(self, missing: List[str]) -> str:
+        """What the agent is told when the sign-in lacks an action's scope."""
+        return (
+            f"The connection's Microsoft sign-in does not include {', '.join(missing)}. "
+            "An admin must grant it in the Entra app registration, then the user signs in again "
+            "from the connection's Tools tab."
+        )
+
     def call_tool(self, tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         action = self.action_by_name(tool_name)
         if action is None:
@@ -195,11 +203,7 @@ class ConnectorActionsMixin:
                 self._token()
             missing = missing_scopes(action, self.granted_scopes())
             if missing:
-                raise ActionError(
-                    f"The connection's Microsoft sign-in does not include {', '.join(missing)}. "
-                    "An admin must grant it in the Entra app registration, then the user signs in again "
-                    "from the connection's Tools tab."
-                )
+                raise ActionError(self.missing_scopes_message(missing))
             data = getattr(self, action.handler)(**(arguments or {}))
             return {"success": True, "data": data,
                     "content_type": "text" if isinstance(data, str) else "json", "error": None}
@@ -221,7 +225,7 @@ def client_actions(client_cls) -> Sequence[ConnectorAction]:
 
 # Kept explicit (not discovered by importing every client): adding actions to a
 # connector means adding its type here, next to the client change.
-_ACTION_TYPES_HINT = {"outlook_mail", "teams_messages"}
+_ACTION_TYPES_HINT = {"outlook_mail", "teams_messages", "gitlab"}
 
 
 def actions_for_type(conn_type: str) -> Sequence[ConnectorAction]:
@@ -231,12 +235,20 @@ def actions_for_type(conn_type: str) -> Sequence[ConnectorAction]:
     if conn_type == "teams_messages":
         from app.data_sources.clients.graph_teams_client import GraphTeamsClient
         return client_actions(GraphTeamsClient)
+    if conn_type == "gitlab":
+        from app.data_sources.clients.gitlab_client import GitLabClient
+        return client_actions(GitLabClient)
     return ()
 
 
 NATIVE_ACTION_TYPES = frozenset(_ACTION_TYPES_HINT)
 
+# Tool providers whose whole tool list is these built-in actions (defined in
+# code, no discovery call): their rows are kept by sync_native_actions, so the
+# tools exist — reads on, writes off — before anyone signs in.
+NATIVE_TOOL_PROVIDER_TYPES = frozenset({"gitlab"})
+
 # Connection types whose ConnectionTool rows the agent may call through
 # execute_mcp: external tool providers plus built-in connectors with actions.
-TOOL_PROVIDER_TYPES = ("mcp", "custom_api", "remote_ssh", "remote_smb")
-CALLABLE_TOOL_CONNECTION_TYPES = TOOL_PROVIDER_TYPES + tuple(sorted(NATIVE_ACTION_TYPES))
+TOOL_PROVIDER_TYPES = ("mcp", "custom_api", "remote_ssh", "remote_smb", "gitlab")
+CALLABLE_TOOL_CONNECTION_TYPES = TOOL_PROVIDER_TYPES + tuple(sorted(NATIVE_ACTION_TYPES - set(TOOL_PROVIDER_TYPES)))

@@ -9,7 +9,7 @@
           <Icon name="heroicons-arrow-left" class="w-3.5 h-3.5" />
           {{ $t('common.back') }}
         </button>
-        <NuxtLink v-else :to="backTo || '/agents'" class="inline-flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">
+        <NuxtLink v-else :to="backTo || evalsHome" class="inline-flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">
           <Icon name="heroicons-arrow-left" class="w-3.5 h-3.5" />
           {{ $t('evals.run.back') }}
         </NuxtLink>
@@ -244,6 +244,19 @@ const suiteId = computed<string>(() => {
   return String(raw).split(',')[0].trim()
 })
 
+// Where "Back to Evals" lands when the caller passed no explicit backTo: the
+// Evals view that owns this run's suite — the folder, the agent, or the
+// org-wide (global) evals. The org-wide /evals page is gone, so a bare
+// '/agents' dropped the reader at the explorer root with no Evals open.
+const suiteHome = ref<{ folderId: string, agentId: string } | null>(null)
+const evalsHome = computed<string>(() => {
+  const h = suiteHome.value
+  if (!h) return '/agents'
+  if (h.folderId) return `/agents/folders/${h.folderId}`
+  if (h.agentId) return `/agents/${h.agentId}/evals`
+  return '/agents/global-evals'
+})
+
 const isRowExpanded = (resultId: string) => !!openRows.value[resultId]
 const toggleRow = (resultId: string) => { openRows.value[resultId] = !openRows.value[resultId] }
 
@@ -325,7 +338,9 @@ const load = async () => {
     const sid = suiteId.value
     if (sid) {
       const suiteRes: any = await useMyFetch(`/api/tests/suites/${sid}`)
-      suiteName.value = suiteRes?.data?.value?.name || ''
+      const suite = suiteRes?.data?.value
+      suiteName.value = suite?.name || ''
+      if (suite) suiteHome.value = { folderId: String(suite.owner_folder_id || ''), agentId: String(suite.data_source_id || '') }
     }
     const caseFetches = results.value.map(r => useMyFetch<TestCase>(`/api/tests/cases/${r.case_id}`))
     const caseResponses = await Promise.all(caseFetches)

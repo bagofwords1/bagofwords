@@ -91,6 +91,11 @@
               @openInstructions="showInstructionsModal = true"
           />
       </div>
+      <!-- Connectors this person still has to sign in to, before the starters:
+           the AI can't use one until they do. -->
+      <div class="w-full max-w-chat mx-auto px-1 relative z-10">
+        <ConnectorsSignInStrip />
+      </div>
       <!-- Starter questions align to the composer's edges, not the page's. -->
       <div class="w-full max-w-chat mx-auto mt-0 space-x-3 space-y-3" v-if="resolvedDataSources">
         <DataSourceQuestionsHome
@@ -182,6 +187,7 @@ import { useExcel } from '~/composables/useExcel';
 import { onMounted, nextTick } from 'vue';
 import Spinner from '@/components/Spinner.vue'
 import PromptBoxV2 from '~/components/prompt/PromptBoxV2.vue';
+import ConnectorsSignInStrip from '~/components/connectors/ConnectorsSignInStrip.vue';
 import McpModal from '~/components/McpModal.vue';
 import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue';
 import ReportAgentPanel from '~/components/report/ReportAgentPanel.vue';

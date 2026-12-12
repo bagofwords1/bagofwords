@@ -470,6 +470,54 @@ ignore:
           versions affected, fixedIn []; 3.13.0 still vulnerable). Re-review on
           expiry; drop and bump once a fixed orjson ships.
         expires: 2026-12-21T00:00:00.000Z
+  # CVE-2026-111186 — Heap-based Buffer Overflow in orjson (Critical, CVSS 4.0
+  # 9.2, CWE-122), disclosed 2026-12-10 (Trail of Bits). UNLIKE the NumPy-only
+  # sibling above (CVE-2026-120506), this lives in orjson's DEFAULT compact
+  # serializer and needs no option: orjson.dumps() pre-allocates the output
+  # buffer from a list/tuple's length, but encoded strings can consume the
+  # capacity reserved for later numeric elements and release builds skip the
+  # per-number capacity recheck, so serializing a mixed array of strings
+  # FOLLOWED BY numbers can overflow the heap (crash, disclosure of adjacent
+  # heap from an earlier request, or — with a groomed heap — RCE).
+  # REACHABLE here — this is an ACCEPTED RISK, not a false positive: query-result
+  # rows are typed List[List[Any]] (backend/app/schemas/custom_query_schema.py:131,
+  # :225; connection_schema.py:246), i.e. arrays whose string columns precede
+  # numeric columns — exactly the vulnerable shape — and they reach two
+  # orjson.dumps sinks: backend/app/core/json_response.py:49 (row-heavy HTTP
+  # responses for dashboards and runs) and backend/app/ee/encryption/types.py:117
+  # (encrypted Step.data writes). Partial mitigating context (not a full defense):
+  # the array bytes originate from the org's OWN authenticated/configured data
+  # sources, not anonymous public request bodies, and an RCE needs attacker-chosen
+  # string bytes plus a groomed heap — but organic data can still crash the
+  # process or leak adjacent heap, a cross-request disclosure risk in multi-tenant
+  # deployments. NO installable fix: every orjson version is affected (semver
+  # '[0,]', fixedIn []); 3.13.0 is still vulnerable and bumping there also exposes
+  # the sibling orjson CVEs, so orjson stays pinned >=3.11.0,<4 (lock 3.11.9). Both
+  # sinks already carry a stdlib-json fallback, so routing them off the orjson
+  # compact writer is the available mitigation — but it regresses the deliberately
+  # orjson-optimized hot paths (encrypted writes guarded by
+  # backend/tests/unit/test_encrypted_json_perf.py), a perf tradeoff the
+  # maintainers should own. Flagged for that decision in the accompanying PR and
+  # time-boxed with the Dec cohort; re-review on expiry and drop/bump the moment a
+  # fixed orjson ships. Mirrored in backend/.snyk (the backend pip scan reads that
+  # file, not this one).
+  SNYK-PYTHON-ORJSON-24223713:
+    - '*':
+        reason: >-
+          Heap-based Buffer Overflow (CVE-2026-111186, CWE-122) in orjson's
+          DEFAULT compact serializer: orjson.dumps() on a mixed array of strings
+          followed by numbers can overflow the output buffer (crash, cross-
+          request heap disclosure, potential RCE). REACHABLE here — accepted
+          risk, not a false positive: List[List[Any]] query rows
+          (custom_query_schema.py:131/:225, connection_schema.py:246) reach
+          orjson.dumps at app/core/json_response.py:49 and
+          app/ee/encryption/types.py:117. Context: the data comes from the org's
+          own authenticated data sources, not anonymous input. No fix exists (all
+          versions affected, fixedIn []; 3.13.0 still vulnerable). Mitigation
+          (route both sinks to the stdlib writer) regresses orjson-optimized hot
+          paths and is left to a maintainer decision in the PR. Re-review on
+          expiry; drop and bump once a fixed orjson ships.
+        expires: 2026-12-21T00:00:00.000Z
 exclude:
   code:
     - 'backend/tests'

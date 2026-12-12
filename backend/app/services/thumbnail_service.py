@@ -6,8 +6,8 @@ import logging
 from pathlib import Path
 from typing import Optional
 
-from app.services.artifact_libs import get_inline_scripts
-from app.services.artifact_payload import row_count_fields
+from app.services.artifact_libs import get_inline_scripts, get_ui_script
+from app.services.artifact_payload import ordered_visualizations, row_count_fields
 
 logger = logging.getLogger(__name__)
 
@@ -262,7 +262,7 @@ class ThumbnailService:
                 viz_stmt = (
                     select(Visualization)
                     .options(selectinload(Visualization.query))
-                    .where(Visualization.report_id == report_id)
+                    .where(Visualization.report_id == report_id, Visualization.deleted_at.is_(None))
                 )
                 viz_result = await db.execute(viz_stmt)
                 visualizations = viz_result.scalars().all()
@@ -303,9 +303,10 @@ class ThumbnailService:
                     report_title=report.title,
                     report_theme=report.theme_name,
                     artifact_code=artifact_code,
-                    visualizations=viz_data,
+                    visualizations=ordered_visualizations(artifact, viz_data),
                     mode=artifact.mode or "page",
                     runtime_version=int((artifact.content or {}).get("runtime_version") or 0),
+                    ui_version=(artifact.content or {}).get("ui_version"),
                 )
 
                 # Delete old thumbnail if exists
@@ -391,9 +392,10 @@ class ThumbnailService:
                     report_title=artifact.title,
                     report_theme=release.theme_name,
                     artifact_code=content.get("code", ""),
-                    visualizations=viz_data,
+                    visualizations=ordered_visualizations(release, viz_data),
                     mode="page",
                     runtime_version=int(content.get("runtime_version") or 0),
+                    ui_version=content.get("ui_version"),
                 )
                 self.delete_thumbnail(stem)
                 thumbnail_path = await self.generate_thumbnail(artifact_id=stem, html_content=html_content,
@@ -420,6 +422,7 @@ class ThumbnailService:
         visualizations: list,
         mode: str = "page",
         runtime_version: int = 0,
+        ui_version: int | None = None,
     ) -> str:
         """Build HTML for thumbnail screenshot."""
         artifact_data = {
@@ -432,12 +435,12 @@ class ThumbnailService:
             # Thumbnails are shared assets — always render anonymously so no
             # viewer's identity gets baked into an image other users see.
             "current_user": None,
-            "runtime": {"version": runtime_version or 0},
+            "runtime": {"version": runtime_version or 0, **({"ui_version": ui_version} if ui_version is not None else {})},
         }
         data_json = json.dumps(artifact_data, default=str)
 
         slides_scripts = get_inline_scripts(mode="slides")
-        page_scripts = get_inline_scripts(mode="page")
+        page_scripts = get_inline_scripts(mode="page") + get_ui_script(artifact_data.get("runtime"))
 
         if mode == "slides":
             return f"""<!DOCTYPE html>

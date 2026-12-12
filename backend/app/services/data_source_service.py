@@ -861,6 +861,16 @@ class DataSourceService:
             data_source_dict.pop("allowed_user_auth_modes", None)
         else:
             # === Mode 1: Create new connection ===
+            # A sign-in-only OAuth application (GitLab) is per-user whatever
+            # the toggle said — same rule as ConnectionService.create_connection.
+            from app.services.connection_service import _sign_in_only_policy, normalize_connection_config
+            config = normalize_connection_config(data_source_dict.get("type"), config)
+            config, auth_policy, _modes = _sign_in_only_policy(
+                data_source_dict.get("type"), config, auth_policy,
+                data_source_dict.get("allowed_user_auth_modes"),
+            )
+            data_source_dict["allowed_user_auth_modes"] = _modes
+            data_source_dict["auth_policy"] = auth_policy
             # Validate connection and schema access BEFORE saving (for system_only auth)
             if auth_policy == "system_only":
                 validation_result = await self.test_new_data_source_connection(
@@ -2201,6 +2211,7 @@ class DataSourceService:
             # Resolve schemas via registry
             config_schema = config_schema_for(data_source_type)
             from app.schemas.data_source_registry import credentials_schema_for, get_entry, supports_user_auth
+            from app.services.connection_service import sign_in_only_auth
             entry = get_entry(data_source_type)
             # Filter auth variants by policy if provided (system_only vs user_required)
             from app.schemas.data_source_registry import auth_variant_enabled
@@ -2272,6 +2283,10 @@ class DataSourceService:
                 # False when no variant has the `user` scope: the form hides the
                 # "Require user authentication" toggle (nothing to require).
                 "supports_user_auth": supports_user_auth(data_source_type),
+                # Auth variants whose connections are per-user by construction
+                # (an OAuth application only users sign in through): the form
+                # shows them as "each user signs in", without the toggle.
+                "sign_in_only_auth": sorted(sign_in_only_auth(data_source_type)),
             }
         except Exception as e:
             raise ValueError(f"Schema not found for {data_source_type}: {str(e)}")

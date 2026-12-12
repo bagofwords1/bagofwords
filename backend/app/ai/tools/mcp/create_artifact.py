@@ -8,8 +8,9 @@ from sqlalchemy import select, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.services.artifact_ui import new_pages_use_ui, page_versions
 from app.services.artifact_payload import row_count_fields
-from app.ai.tools.implementations._artifact_parse import ParseCheckUnavailable, parse_check_page_code
+from app.ai.tools.implementations._artifact_parse import ParseCheckUnavailable, parse_check_with_quote_repair
 from app.ai.tools.mcp.base import MCPTool
 from app.errors.redact import describe_for_log
 from app.ai.tools.mcp.context import build_rich_context
@@ -211,8 +212,11 @@ class CreateArtifactMCPTool(MCPTool):
         included_viz_ids = [v["id"] for v in visualizations]
 
         if input_data.mode == "page":
+            if new_pages_use_ui():
+                from app.ai.tools.implementations._artifact_refs import normalize_page_code
+                code, _ = normalize_page_code(code, ui_version=1)
             try:
-                diagnostic = await parse_check_page_code(code)
+                code, diagnostic = await parse_check_with_quote_repair(code)
             except ParseCheckUnavailable as exc:
                 diagnostic = str(exc)
             if diagnostic:
@@ -230,7 +234,7 @@ class CreateArtifactMCPTool(MCPTool):
             mode=input_data.mode,
             title=input_data.title or "Dashboard",
             content={"code": code, "visualization_ids": included_viz_ids,
-                     **({"runtime_version": ARTIFACT_RUNTIME_VERSION} if input_data.mode == "page" else {})},
+                     **(page_versions(ARTIFACT_RUNTIME_VERSION, None) if input_data.mode == "page" else {})},
             generation_prompt=input_data.prompt,
         )
         await db.commit()
@@ -376,6 +380,9 @@ class CreateArtifactMCPTool(MCPTool):
         # The static reference moved to the system prompt for the agent path;
         # this sync MCP path sends a single prompt, so prepend it here.
         if mode == "page":
+            if new_pages_use_ui():
+                from app.ai.agents.planner.artifact_ui_reference import page_example
+                base_prompt += page_example(user_prompt, viz_profiles)
             base_prompt = artifact_tool._build_page_system_prompt() + "\n\n" + base_prompt
 
         # Add selection guidance at the beginning of the design request section
