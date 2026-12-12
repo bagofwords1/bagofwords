@@ -1,5 +1,10 @@
 # Release Notes
 
+## Version 0.0.651 (December 12, 2026)
+- Added Starburst and Trino to the connectors whose custom tables can be cached, with a cost estimate before the query runs and Stop cancelling it on the cluster (#2099)
+- Added per-user database sign-ins to the home page's sign-in strip, ranked by how many agents each sign-in unlocks (#2100)
+- Fixed the sign-in strip's list on phones opening upward under the prompt box (#2100)
+
 ## Version 0.0.650 (December 12, 2026)
 - Added dashboard components on by default for new dashboards, with saved data bindings kept through edits and previews (#2095)
 - Added GPT-6.3 Astra to the OpenAI models, replacing GPT-6.2 Astra (#2098)
