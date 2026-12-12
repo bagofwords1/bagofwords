@@ -229,7 +229,8 @@ class PlannerV3:
             )
         # Near-miss shapes (a list sent as its JSON text, "true" for a
         # boolean, "bar" for "bar_chart"): fixed against the schema so the
-        # call runs instead of bouncing off validation for a retry.
+        # call runs instead of bouncing off validation for a retry. Runs for
+        # every provider, but only arguments that fail the schema are touched.
         try:
             coerced, paths = coerce_arguments_to_schema(repaired, schema)
         except Exception:

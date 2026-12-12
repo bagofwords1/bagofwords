@@ -11,7 +11,8 @@ Contract: a value whose meaning the schema leaves no doubt about validates
 against the tool's real input model after ``coerce_arguments_to_schema`` (and
 the model's own aliases); a value that is genuinely wrong — an unknown choice,
 an ambiguous abbreviation, text that is not the expected container — is left
-as sent and still fails validation.
+as sent and still fails validation. Arguments that already satisfy the schema
+are never rewritten, whatever provider sent them and whatever they look like.
 """
 import pytest
 from pydantic import ValidationError
@@ -125,6 +126,28 @@ def test_boolean_text_other_than_true_false_is_not_rewritten(sent):
 def test_valid_arguments_are_returned_untouched():
     args = _create_data(visualization_type="bar_chart")
     fixed, paths = coerce_arguments_to_schema(args, CreateDataInput.model_json_schema())
+    assert fixed is args and paths == []
+
+
+# Schemas the near-miss rules only partly read: a fixed choice OR any value a
+# pattern allows (common in MCP tool schemas), a list OR a bullet-style text.
+OPEN_SCHEMAS = {
+    "type": "object",
+    "properties": {
+        "chart": {"anyOf": [{"enum": ["bar_chart", "line_chart"]}, {"pattern": "^[a-z]+$"}]},
+        "steps": {"anyOf": [{"type": "array", "items": {"type": "string"}}, {"pattern": "^- "}]},
+        "notes": {"type": "string"},
+    },
+}
+
+
+@pytest.mark.parametrize("args", [
+    {"chart": "bar", "notes": "- revenue by month\n- top 10 genres"},
+    {"chart": "line_chart", "steps": ["- load\n- chart"], "notes": "[1, 2]"},
+    {"chart": "pie", "steps": "- load\n- chart"},
+])
+def test_arguments_that_satisfy_the_schema_are_never_rewritten(args):
+    fixed, paths = coerce_arguments_to_schema(args, OPEN_SCHEMAS)
     assert fixed is args and paths == []
 
 

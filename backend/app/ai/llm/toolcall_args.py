@@ -561,10 +561,25 @@ def _coerce(value: Any, schema: Any, path: str, changed: list) -> Any:
     return value
 
 
+def _schema_error_count(arguments: Dict[str, Any], input_schema: Dict[str, Any]) -> Optional[int]:
+    """How many ways ``arguments`` break the JSON schema; None when it cannot be checked."""
+    try:
+        from jsonschema.validators import validator_for
+
+        validator = validator_for(input_schema)(input_schema)
+        return sum(1 for _ in validator.iter_errors(arguments))
+    except Exception:
+        return None
+
+
 def coerce_arguments_to_schema(
     arguments: Dict[str, Any], input_schema: Optional[Dict[str, Any]]
 ) -> Tuple[Dict[str, Any], list]:
     """Fix near-miss argument shapes (see above) against the tool's JSON schema.
+
+    Only arguments that fail the schema are touched: valid arguments, from any
+    provider, are returned as given. A fix is kept only when it leaves fewer
+    schema errors than the arguments had.
 
     Returns ``(arguments, paths)``: ``paths`` names every value changed
     (``edits``, ``questions.0.allow_other``), and is empty — with
@@ -574,9 +589,16 @@ def coerce_arguments_to_schema(
 
     if not isinstance(arguments, dict) or not isinstance(input_schema, dict) or arguments.get(UNPARSABLE_KEY):
         return arguments, []
+    errors_before = _schema_error_count(arguments, input_schema)
+    if errors_before == 0:
+        return arguments, []
     schema = flatten_tool_schema(input_schema)
     changed: list = []
     coerced = _coerce(arguments, schema, "", changed)
     if not changed:
         return arguments, []
+    if errors_before is not None:
+        errors_after = _schema_error_count(coerced, input_schema)
+        if errors_after is not None and errors_after >= errors_before:
+            return arguments, []
     return coerced, changed
