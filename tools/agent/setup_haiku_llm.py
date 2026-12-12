@@ -13,7 +13,7 @@ import httpx
 BASE = os.environ.get("BOW_BASE_URL", "http://localhost:8000")
 EMAIL = os.environ.get("BOW_ADMIN_EMAIL", "admin@example.com")
 PASSWORD = os.environ.get("BOW_ADMIN_PASSWORD", "Password123!")
-MODEL_ID = os.environ.get("HAIKU_MODEL_ID", "claude-haiku-4-5-20251001")
+MODEL_ID = os.environ.get("HAIKU_MODEL_ID", "claude-haiku-5-5")
 
 key = os.environ.get("ANTHROPIC_API_KEY")
 if not key:
@@ -58,9 +58,9 @@ if existing:
     print("reusing model", mid)
 else:
     r = c.post("/api/llm/models", json={
-        "provider_id": pid, "name": "Claude Haiku 4.5", "model_id": MODEL_ID,
+        "provider_id": pid, "name": "Claude Haiku 5.5", "model_id": MODEL_ID,
         "is_default": True, "is_small_default": True,
-        "context_window_tokens": 200000, "max_output_tokens": 8192,
+        "context_window_tokens": 1000000, "max_output_tokens": 128000,
     }, headers=H)
     if r.status_code not in (200, 201):
         sys.exit(f"create model failed: {r.status_code} {r.text}")
