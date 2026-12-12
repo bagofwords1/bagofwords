@@ -145,7 +145,8 @@ _CATALOG = {
             ("metricId", "int"), ("metricName", "str"), ("metricPath", "str"),
             ("frequency", "str"), ("startTimeInMillis", "int"),
             ("value", "float"), ("min", "float"), ("max", "float"),
-            ("sum", "float"), ("count", "int"), ("application_name", "str"),
+            ("sum", "float"), ("count", "int"),
+            ("application_id", "int"), ("application_name", "str"),
         ],
         "fks": [],
         "desc": ("Time-series metric datapoints. Query with a metric_path (wildcards '*' "
@@ -343,9 +344,11 @@ class AppDynamicsClient(DataSourceClient):
                     "such as Applications & Dashboards Viewer."
                 )
             if resp.status_code == 404:
+                detail = (resp.text or "").strip()[:300] or "(empty response body)"
                 raise RuntimeError(
-                    f"AppDynamics resource not found (404) at /controller/{path}: "
-                    "check the Controller URL and that the application exists."
+                    f"AppDynamics resource not found (404) at /controller/{path}. "
+                    f"Controller response: {detail} — check the Controller URL "
+                    "and that the application ID exists."
                 )
             if resp.status_code == 429:
                 raise RuntimeError(
@@ -500,6 +503,7 @@ class AppDynamicsClient(DataSourceClient):
             for app in apps:
                 params = {"metric-path": spec.get("metric_path") or ""}
                 for row in (self._get(f"rest/applications/{app['id']}/metrics", params) or []):
+                    row["application_id"] = app["id"]
                     row["application_name"] = app["name"]
                     rows.append(row)
             return pd.DataFrame(rows[:limit])
@@ -528,6 +532,7 @@ class AppDynamicsClient(DataSourceClient):
                         "metricName": series.get("metricName"),
                         "metricPath": series.get("metricPath"),
                         "frequency": series.get("frequency"),
+                        "application_id": app["id"],
                         "application_name": app["name"],
                     }
                     for v in values:
@@ -587,18 +592,45 @@ class AppDynamicsClient(DataSourceClient):
 
     def _resolve_apps(self, application) -> List[dict]:
         """Resolve the spec's `application` (name or id) to app dicts; when
-        omitted, span every visible application (the all-services case)."""
+        omitted, span every visible application (the all-services case).
+
+        `/rest/applications` lists APM business applications only. Browser
+        (EUM) and Mobile apps are separate controller applications that the
+        list never returns, yet their numeric IDs work on the per-application
+        endpoints (`metric-data`, `metrics`). So a listed id or name resolves
+        through the list, and an unlisted numeric ID goes to the controller
+        as-is: the controller, not the APM list, decides whether it exists.
+        """
         apps = self._list_applications()
         if application in (None, "", "*", "all"):
             return apps
-        wanted = str(application)
+        wanted = str(application).strip()
         for app in apps:
             if str(app.get("id")) == wanted or app.get("name") == wanted:
                 return [app]
+        app_id = self._numeric_app_id(application)
+        if app_id is not None:
+            return [{"id": app_id, "name": str(app_id)}]
+        names = ", ".join(a["name"] for a in apps[:SUMMARY_APP_LIMIT])
+        more = f" (+{len(apps) - SUMMARY_APP_LIMIT} more)" if len(apps) > SUMMARY_APP_LIMIT else ""
         raise ValueError(
-            f"AppDynamics application '{application}' not found. Visible: "
-            f"{', '.join(a['name'] for a in apps[:25])}"
+            f"AppDynamics application '{application}' not found among the "
+            f"{len(apps)} APM applications visible: {names or '(none)'}{more}. "
+            "Browser (EUM) and Mobile apps are not in that list: pass their "
+            "numeric application ID instead of a name."
         )
+
+    @staticmethod
+    def _numeric_app_id(application) -> int | None:
+        """A positive integer application ID (int or digit string), else None."""
+        if isinstance(application, bool):
+            return None
+        if isinstance(application, int):
+            return application if application > 0 else None
+        text = str(application).strip()
+        if text.isascii() and text.isdigit() and int(text) > 0:
+            return int(text)
+        return None
 
     def _time_params(self, spec: dict) -> Dict[str, str]:
         start = spec.get("start_time")
@@ -702,7 +734,10 @@ class AppDynamicsClient(DataSourceClient):
           the metric tree.
         - `application` (optional): app name or id. OMIT it to span every
           visible application (use this for estate-wide questions and the
-          full service map).
+          full service map). The `applications` table lists APM business
+          applications only; Browser (EUM) and Mobile apps are not in it, so
+          query those by their NUMERIC application ID (a name will not
+          resolve). Spanning all applications never includes them.
         - Time ranges: `duration_in_mins` (default 60, relative to now) or
           `start_time`/`end_time` in EPOCH MILLISECONDS. Timestamps in
           results (eventTime, startTimeInMillis, ...) are epoch millis:
@@ -729,6 +764,9 @@ class AppDynamicsClient(DataSourceClient):
           - `Overall Application Performance|<tier>|External Calls|<edge>|<metric>` —
             per-dependency traffic (edge weights for the service map)
           - `Application Infrastructure Performance|<tier>|Hardware Resources|CPU|%Busy`
+          - Browser (EUM) apps: `End User Experience|...`; Mobile apps:
+            `Mobile|...` — query these with the app's numeric ID and use
+            `metric_browse` to discover the branches under each root.
         - `rollup=true` → one aggregated row per metric; `rollup=false` →
           the time series.
         - Use `metric_browse` with a partial `metric_path` to discover what
