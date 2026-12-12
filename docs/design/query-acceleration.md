@@ -145,7 +145,7 @@ setting there (`backend/app/data_sources/fast/limits.py`):
 |---|---|---|---|
 | `custom_table_max_rows` | 5,000,000 | 1,000 to 100,000,000 | rows in one table (estimate, mid-load, increment) |
 | `custom_table_max_gb` | 2 | 1 to 64 | estimated result bytes and the artifact on disk |
-| `custom_table_max_scan_gb` | 100 | 1 to 10,240 | bytes the source reads per refresh (BigQuery, Snowflake); also BigQuery's `maximum_bytes_billed` |
+| `custom_table_max_scan_gb` | 100 | 1 to 10,240 | bytes the source reads per refresh (BigQuery, Snowflake, Starburst/Trino); also BigQuery's `maximum_bytes_billed` |
 | `custom_table_max_requests` | 512 | 16 to 10,000 | requests per extraction on paged sources (Power BI, Analysis Services, BusinessObjects, PostHog, Priority ERP) |
 
 A write outside the range is refused (400) and a stored value is clamped on
