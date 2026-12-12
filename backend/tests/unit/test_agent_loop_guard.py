@@ -7,8 +7,9 @@ ping-pong between two calls. The contract:
 * a call equivalent to ones that already succeeded this turn — labels and
   spelling noise aside — is refused before it runs from its REPEAT_BLOCK_AT-th
   occurrence, and an A-B-A-B alternation is refused on its fourth step;
-* a create_data call that produced a query already produced twice this turn
-  gets a warning on its result;
+* a create_data call that produced a query already produced twice this turn,
+  as the same kind of view, gets a warning on its result (one query shown as
+  several different widgets is not a repeat);
 * the intervention after that ends the turn with a user-facing answer;
 * retries after a failure, re-runs after something changed, polling tools and
   genuinely different requests are never refused.
@@ -158,6 +159,23 @@ def test_the_same_produced_query_under_different_wording_is_flagged():
     # Producing it yet again ends the turn.
     again = guard.record("create_data", {"interpreted_prompt": "once more"}, {"summary": "ok"}, _query_output(sql))
     assert _ends_turn(again)
+
+
+@pytest.mark.parametrize("where", ["input", "output"])
+def test_one_query_behind_several_different_widgets_is_not_flagged(where):
+    # A dashboard: KPI, bar, table and line chart, all over the same query.
+    guard = LoopGuard()
+    sql = "SELECT strftime('%Y-%m', InvoiceDate) AS month, BillingCountry, SUM(Total) AS revenue FROM Invoice GROUP BY 1, 2"
+    for kind in ["metric_card", "bar_chart", "table", "line_chart"]:
+        args = {"title": f"Revenue {kind}", "interpreted_prompt": f"Revenue by month and country as a {kind}"}
+        output = _query_output(sql)
+        if where == "input":
+            args["visualization_type"] = kind
+        else:
+            output["data_model"] = {"type": kind}
+        assert guard.check("create_data", args) is None
+        assert guard.record("create_data", args, {"summary": "ok"}, output) is None
+    assert guard.interventions == 0
 
 
 def test_the_same_query_with_other_parameter_values_is_not_flagged():

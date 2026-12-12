@@ -12,8 +12,11 @@ front of dispatch and closes the gaps:
   case-, quote- and whitespace-folded, so ``"Revenue by Genre"`` re-titled
   ``"Revenue by genre"`` is the same call.
 * **Same produced query.** A ``create_data`` call that generates the exact SQL
-  an earlier call of this turn generated is a repeat even when its prompt was
-  worded differently (the request text is free-form; the query is what ran).
+  an earlier call of this turn generated, shown as the same kind of view, is a
+  repeat even when its prompt was worded differently (the request text is
+  free-form; the query and its view are what came out). A dashboard that shows
+  one query as a KPI, a bar chart, a table and a line chart is four widgets,
+  not a loop.
 * **Not only consecutive.** Occurrences are counted across the turn, and an
   ``A, B, A, B`` ping-pong between two calls is caught on its fourth step.
 
@@ -130,10 +133,30 @@ def call_key(tool_name: str, tool_input: Any) -> str:
     return f"{tool_name}:{_digest(_normalize(tool_input or {}, top_level=True))}"
 
 
-def produced_query_key(tool_name: str, tool_output: Any) -> Optional[str]:
+def _as_dict(value: Any) -> dict:
+    if hasattr(value, "model_dump"):
+        value = value.model_dump()
+    return value if isinstance(value, dict) else {}
+
+
+def _view_kind(tool_input: Any, tool_output: dict) -> str:
+    """The kind of view a create_data call produced: the rendered data model's
+    type, else the requested visualization_type, else a table (the default)."""
+    for candidate in (
+        _as_dict(tool_output.get("data_model")).get("type"),
+        _as_dict(tool_output.get("view")).get("type"),
+        _as_dict(tool_input).get("visualization_type"),
+    ):
+        if isinstance(candidate, str) and candidate.strip():
+            return candidate.strip().casefold()
+    return "table"
+
+
+def produced_query_key(tool_name: str, tool_output: Any, tool_input: Any = None) -> Optional[str]:
     """For create_data: the queries the call actually ran (parameter values
-    included), or its generated code when no query was captured. None for
-    other tools or when there is nothing to compare."""
+    included), or its generated code when no query was captured, together
+    with the kind of view it produced. None for other tools or when there is
+    nothing to compare."""
     if tool_name != "create_data" or not isinstance(tool_output, dict):
         return None
     queries = tool_output.get("executed_queries")
@@ -144,7 +167,7 @@ def produced_query_key(tool_name: str, tool_output: Any) -> Optional[str]:
         if not isinstance(code, str) or not code.strip():
             return None
         basis = [_WS.sub(" ", code).strip()]
-    return f"create_data#query:{_digest(basis)}"
+    return f"create_data#query:{_digest([basis, _view_kind(tool_input, tool_output)])}"
 
 
 def _pointer(tool_name: str, tool_input: Any, observation: Any, tool_output: Any) -> str:
@@ -239,7 +262,7 @@ class LoopGuard:
         self._first.setdefault(key, pointer)
         self._sequence.append(key)
 
-        qkey = produced_query_key(tool_name, tool_output)
+        qkey = produced_query_key(tool_name, tool_output, tool_input)
         if qkey is None:
             return None
         self._counts[qkey] = self._counts.get(qkey, 0) + 1
@@ -250,7 +273,7 @@ class LoopGuard:
         return self._intervene(
             tool_name,
             warning=(
-                f"REPEATED RESULT: this {tool_name} call produced exactly the same query as "
+                f"REPEATED RESULT: this {tool_name} call produced exactly the same query and view as "
                 f"{times - 1} earlier call(s) this turn (first: {self._first[qkey]}), so its result "
                 "is the same. Rewording the request is not producing anything new. Use the result you "
                 "already have, or state precisely what must differ (columns, grouping, filters) — "
