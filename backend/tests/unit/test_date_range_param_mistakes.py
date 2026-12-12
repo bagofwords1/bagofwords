@@ -149,3 +149,33 @@ def test_instruction_without_a_date_range_param_has_no_copyable_name(specs):
     call = calendar_bounds_call(specs)
     assert call.startswith("calendar_date_bounds(params[<")
     assert "'" not in call
+
+
+# ---------------------------------------------------------------------------
+# The error says what was received, so the code can be corrected
+# ---------------------------------------------------------------------------
+
+def test_name_passed_as_value_error_shows_it_and_how_to_fix_it():
+    with pytest.raises(ParamError) as exc:
+        calendar_date_bounds("date_range")
+    assert str(exc.value) == (
+        "param 'date_range': expected {'from': 'YYYY-MM-DD', 'to': 'YYYY-MM-DD'} or null; "
+        "got the string 'date_range'. Pass params['date_range'], not the name."
+    )
+
+
+@pytest.mark.parametrize("value", ["2024-01-01..2024-01-31", ["2024-01-01", "2024-01-31"], {"start": "2024-01-01"}])
+def test_wrong_shape_error_shows_the_received_value(value):
+    with pytest.raises(ParamError) as exc:
+        coerce_param_value(ParamSpec(name="window", type="date_range"), value)
+    message = str(exc.value)
+    assert message.startswith("param 'window': expected {'from': 'YYYY-MM-DD', 'to': 'YYYY-MM-DD'} or null; got ")
+    assert repr(value) in message
+    assert "not the name" not in message
+
+
+def test_wrong_shape_error_truncates_long_values():
+    with pytest.raises(ParamError) as exc:
+        calendar_date_bounds("x" * 500)
+    assert "x" * 61 not in str(exc.value)
+    assert len(str(exc.value)) < 250

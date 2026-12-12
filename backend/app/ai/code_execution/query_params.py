@@ -194,6 +194,18 @@ def _coerce_scalar(spec: ParamSpec, value: Any) -> Any:
     return value
 
 
+def _date_range_shape_error(name: str, value: Any) -> str:
+    """Say what a date_range received, so the caller can correct it."""
+    shown = repr(value)
+    if len(shown) > 60:
+        shown = shown[:57] + "..."
+    got = f"the string {shown}" if isinstance(value, str) else f"{type(value).__name__} {shown}"
+    msg = f"param '{name}': expected {{'from': 'YYYY-MM-DD', 'to': 'YYYY-MM-DD'}} or null; got {got}."
+    if isinstance(value, str) and re.match(r"^[a-zA-Z_][a-zA-Z0-9_]{0,63}$", value):
+        msg += f" Pass params[{value!r}], not the name."
+    return msg
+
+
 def coerce_param_value(spec: ParamSpec, value: Any) -> Any:
     """Validate + normalize one submitted value against its declaration."""
     if is_null_token(value):
@@ -210,9 +222,7 @@ def coerce_param_value(spec: ParamSpec, value: Any) -> Any:
         ]
     if spec.type == "date_range":
         if not isinstance(value, dict) or not ("from" in value or "to" in value):
-            raise ParamError(
-                f"param '{spec.name}': date_range must be an object with 'from'/'to'"
-            )
+            raise ParamError(_date_range_shape_error(spec.name, value))
         # This also executes existing saved queries: retain their wire contract.
         # UI metadata is discarded and valid bounds keep their original order
         # and conventions. Semantic checks belong to the opt-in calendar helper
