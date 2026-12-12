@@ -295,6 +295,7 @@ LLM_MODEL_DETAILS = [
         "is_default": False,
         "supports_vision": True,
         "context_window_tokens": 1000000,
+        "max_output_tokens": 128000,
         "input_cost_per_million_tokens_usd": 10.00,
         "output_cost_per_million_tokens_usd": 50.00
     },
@@ -333,6 +334,7 @@ LLM_MODEL_DETAILS = [
         "is_default": False,
         "supports_vision": True,
         "context_window_tokens": 1000000,
+        "max_output_tokens": 128000,
         "input_cost_per_million_tokens_usd": 2.00,
         "output_cost_per_million_tokens_usd": 10.00
     },
@@ -381,6 +383,7 @@ LLM_MODEL_DETAILS = [
         "is_default": False,
         "supports_vision": True,
         "context_window_tokens": 1000000,
+        "max_output_tokens": 128000,
         "input_cost_per_million_tokens_usd": 5.00,
         "output_cost_per_million_tokens_usd": 25.00
     },
@@ -414,6 +417,7 @@ LLM_MODEL_DETAILS = [
         "is_default": False,
         "supports_vision": True,
         "context_window_tokens": 200000,
+        "max_output_tokens": 64000,
         "input_cost_per_million_tokens_usd": 1,
         "output_cost_per_million_tokens_usd": 5.00
     },

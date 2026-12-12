@@ -281,6 +281,9 @@ class PlannerV3:
         # when the model emits them out of order.
         completed_actions: list[Action] = []
         action_id_index: dict[str, int] = {}  # tool_use_id -> index in completed_actions
+        # Indexes in completed_actions still holding a ToolUseStart placeholder:
+        # a tool call whose arguments never finished streaming.
+        unfinished_actions: set[int] = set()
         input_buffers: dict[str, str] = {}  # tool_use_id -> accumulated partial input JSON
         record_counters: dict[str, _RecordCounter] = {}  # tool_use_id -> submit_<list> progress
         stop_reason: Optional[str] = None
@@ -350,6 +353,7 @@ class PlannerV3:
                         type="tool_call", name=evt.name, arguments={}, id=evt.id or None,
                     )
                     completed_actions.append(placeholder)
+                    unfinished_actions.add(len(completed_actions) - 1)
                     if evt.id:
                         action_id_index[evt.id] = len(completed_actions) - 1
                     yield PlannerDecisionEvent(
@@ -466,6 +470,7 @@ class PlannerV3:
                     idx = action_id_index.get(evt.id) if evt.id else None
                     if idx is not None and 0 <= idx < len(completed_actions):
                         completed_actions[idx] = finished
+                        unfinished_actions.discard(idx)
                     else:
                         # Best-effort: replace last placeholder with empty args + matching name
                         replaced = False
@@ -473,6 +478,7 @@ class PlannerV3:
                             a = completed_actions[i]
                             if a.name == evt.name and not a.arguments:
                                 completed_actions[i] = finished
+                                unfinished_actions.discard(i)
                                 replaced = True
                                 break
                         if not replaced:
@@ -599,6 +605,36 @@ class PlannerV3:
                     "stop_reason": stop_reason,
                     "raw_stop_reason": raw_stop_reason,
                     "content_filter_categories": content_filter_categories,
+                },
+            )
+
+        # The model ran out of output before finishing its reply: max_tokens
+        # is shared by thinking, text and tool arguments, and at the deepest
+        # efforts thinking alone can use all of it. What came back is thinking
+        # with nothing after it, a cut-off answer, or a tool call whose
+        # arguments stop mid-JSON — none of it a turn to act on. Without this
+        # it reaches the agent as "no action" (or a tool call with partial
+        # arguments) and the identical request is replayed. A turn whose tool
+        # calls all completed is kept: the cut came after them.
+        if (
+            final_decision.error is None
+            and stop_reason == "max_tokens"
+            and (not completed_actions or unfinished_actions)
+            and not (sigkill_event is not None and sigkill_event.is_set())
+        ):
+            final_decision.analysis_complete = False
+            final_decision.error = PlannerError(
+                code="output_limit",
+                message=(
+                    "The model reached its output limit before finishing its reply"
+                    + (" (it was still thinking)" if not (final_decision.assistant_message or "").strip() and not completed_actions else "")
+                    + "; stop_reason=max_tokens"
+                ),
+                details={
+                    "stop_reason": stop_reason,
+                    "raw_stop_reason": raw_stop_reason,
+                    "completion_tokens": final_completion_tokens or completion_tokens,
+                    "stream_event_counts": event_type_counts,
                 },
             )
 

@@ -57,6 +57,53 @@ def _effort_to_thinking_config(effort: Optional[str], model_id: Optional[str]) -
     return {"type": "enabled", "budget_tokens": THINKING_BUDGETS[e], "effort": e}
 
 
+# The strongest effort a tool's own model calls (code generation, artifact
+# writing) run at. The user's level is for the planner, which reasons about
+# the analysis; a tool call is a narrow task inside a fixed runner timeout
+# (TimeoutPolicy in agent_v2), and at xhigh/max one such call was measured
+# spending its whole output limit on thinking and outliving that timeout.
+TOOL_EFFORT_CEILING = "high"
+
+# max_tokens for an adaptive-thinking request above "high". Thinking shares the
+# output limit with the reply, so at these levels the default limit can be
+# spent before any tool call or text is written. Bounded by the model's own
+# output limit where the catalog knows it.
+DEEP_EFFORT_MAX_TOKENS = 64000
+_DEEP_EFFORTS = ("xhigh", "max")
+
+
+def tool_effort(effort: Optional[str]) -> Optional[str]:
+    """The effort a tool's own model calls run at for a turn's effort."""
+    if not effort:
+        return effort
+    return TOOL_EFFORT_CEILING if str(effort).lower() in _DEEP_EFFORTS else effort
+
+
+def lower_effort(effort: Optional[str]) -> Optional[str]:
+    """The next effort down for a retry after the model ran out of output
+    while thinking; None when there is nothing lower to try.
+
+    xhigh and max both drop to "high": on a model without xhigh, clamp_effort
+    would snap an "xhigh" retry straight back up to max.
+    """
+    e = str(effort or "").lower()
+    if e in _DEEP_EFFORTS:
+        return "high"
+    steps = ("low", "medium", "high")
+    if e in steps and steps.index(e) > 0:
+        return steps[steps.index(e) - 1]
+    return None
+
+
+def deep_effort_max_tokens(effort: Optional[str], model_max_output_tokens: Optional[int]) -> Optional[int]:
+    """max_tokens for an adaptive request at this effort, or None to keep the
+    client's default."""
+    if str(effort or "").lower() not in _DEEP_EFFORTS:
+        return None
+    cap = int(model_max_output_tokens or 0)
+    return min(DEEP_EFFORT_MAX_TOKENS, cap) if cap > 0 else DEEP_EFFORT_MAX_TOKENS
+
+
 def _detect_thinking_trigger(prompt_text: Optional[str]) -> bool:
     if not prompt_text:
         return False

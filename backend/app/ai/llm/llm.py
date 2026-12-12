@@ -808,6 +808,9 @@ class LLM:
             self.client.reasoning_model_id = model_config["reasoning_model_id"]
         self.client.reasoning_mode = _mode
         self.client.reasoning_params = reasoning_params(model_config)
+        # The model's own output limit, for adapters that raise max_tokens
+        # at the deepest efforts (thinking shares that limit with the reply).
+        self.client.max_output_tokens = getattr(self.model, "max_output_tokens", None)
         if self.provider == LITELLM_PROVIDER_TYPE:
             self.client.wire = LITELLM_PROVIDER_TYPE
             self.client.litellm_meta = litellm_meta(model_config)

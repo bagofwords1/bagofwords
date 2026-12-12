@@ -2,7 +2,7 @@ import json
 
 from app.ai.llm.reasoning import (
     claude_off_params, selected_effort, _effort_to_thinking_config,
-    capability_model as _capability_model, clamp_effort, client_mode, efforts_for_client,
+    capability_model as _capability_model, clamp_effort, client_mode, deep_effort_max_tokens, efforts_for_client,
     merge_raw_params, raw_params_for,
 )
 from app.ai.llm.toolcall_args import parse_tool_call_arguments
@@ -207,7 +207,7 @@ class Anthropic(LLMClient):
         content.append({"type": "text", "text": prompt.strip()})
         return content
 
-    def _apply_reasoning(self, model_id, request_kwargs, thinking):
+    def _apply_reasoning(self, model_id, request_kwargs, thinking, streaming=False):
         # Extended thinking. The installed Anthropic SDK (<=0.40.0) doesn't
         # expose `thinking` as a top-level kwarg, but the API server does
         # accept it — pass via `extra_body` so it's appended to the request
@@ -261,6 +261,14 @@ class Anthropic(LLMClient):
             budget = int((extra_body.get("thinking") or {}).get("budget_tokens") or 0)
             if budget and request_kwargs.get("max_tokens", 0) <= budget:
                 request_kwargs["max_tokens"] = budget + 4096
+            # Adaptive thinking shares max_tokens with the reply. Above "high"
+            # the default limit can be used up before a tool call or any text
+            # is written, so those levels get more room. Streaming only: a
+            # one-shot request that large would outlive the HTTP timeout.
+            if streaming and t.get("type") == "adaptive":
+                deep = deep_effort_max_tokens(effort, getattr(self, "max_output_tokens", None))
+                if deep and request_kwargs.get("max_tokens", 0) < deep:
+                    request_kwargs["max_tokens"] = deep
 
 
     def inference(self, model_id: str, prompt: str, images: Optional[list[ImageInput]] = None,
@@ -308,7 +316,7 @@ class Anthropic(LLMClient):
             kwargs["temperature"] = self.temperature
         client = self.async_client.with_options(max_retries=0) if max_output_tokens is not None else self.async_client
         kwargs["max_tokens"] = min(self.max_tokens, max_output_tokens) if max_output_tokens is not None else self.max_tokens
-        self._apply_reasoning(model_id, kwargs, thinking)
+        self._apply_reasoning(model_id, kwargs, thinking, streaming=True)
         if max_output_tokens is not None:
             kwargs["max_tokens"] = min(kwargs["max_tokens"], max_output_tokens)
         stream = await client.messages.create(
@@ -545,7 +553,7 @@ class Anthropic(LLMClient):
         if _accepts_temperature(model_id):
             request_kwargs["temperature"] = self.temperature
 
-        self._apply_reasoning(model_id, request_kwargs, thinking)
+        self._apply_reasoning(model_id, request_kwargs, thinking, streaming=True)
 
         # Prompt caching. Historically only system + tools were marked, so
         # everything in `messages` — the static context (instructions, schemas,
