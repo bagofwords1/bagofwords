@@ -3,8 +3,22 @@
 Speaks the read operations of the EWS SOAP protocol against a small mailbox
 model, so the mail connector can be exercised end to end at the HTTP boundary
 without an Exchange server. It evaluates what the connector asks for (folder
-scope, paging, unread / received restrictions, keyword queries) rather than
-returning canned answers, so a wrong request produces a wrong result.
+scope, paging, unread / received restrictions, keyword queries, calendar
+windows, free/busy windows) rather than returning canned answers, so a wrong
+request produces a wrong result.
+
+Calendar behaviour modelled on the documented server's:
+
+- a ``CalendarView`` FindItem returns the occurrences overlapping
+  [StartDate, EndDate), earliest first, at most MaxEntriesReturned of them
+  (``IncludesLastItemInRange="false"`` when more exist); it cannot be combined
+  with a restriction, a sort or a query, and it refuses properties a FindItem
+  cannot return (attendee lists, the body);
+- all-day events are stored as midnight to midnight in the organizer's zone,
+  reported in UTC (so they start the evening before for a zone east of UTC);
+- ``GetUserAvailability`` answers one FreeBusyResponse per mailbox, in request
+  order, in the request's time zone, with an error for an address it cannot
+  resolve or whose free/busy the caller may not see.
 
 ``FakeExchange.handle(body)`` is transport-free: unit tests call it from a
 patched ``requests.Session.post``; ``tools/agent/mock_exchange_server.py``
@@ -24,7 +38,7 @@ T = "http://schemas.microsoft.com/exchange/services/2006/types"
 M = "http://schemas.microsoft.com/exchange/services/2006/messages"
 E = "http://schemas.microsoft.com/exchange/services/2006/errors"
 
-READ_OPERATIONS = {"GetFolder", "FindFolder", "FindItem", "GetItem"}
+READ_OPERATIONS = {"GetFolder", "FindFolder", "FindItem", "GetItem", "GetUserAvailability"}
 _ROLES = {
     "inbox": "Inbox", "sentitems": "Sent Items", "deleteditems": "Deleted Items",
     "drafts": "Drafts", "junkemail": "Junk Email",
@@ -56,6 +70,25 @@ class Message:
 
 
 @dataclass
+class CalendarEvent:
+    subject: str
+    start: str  # ISO-8601 UTC, e.g. 2026-10-05T06:00:00Z
+    end: str
+    organizer: Tuple[str, str] = ("Dana Levi", "dana@example.com")
+    required: List[Tuple[str, str, str]] = field(default_factory=list)  # (name, address, ResponseType)
+    optional: List[Tuple[str, str, str]] = field(default_factory=list)
+    location: str = ""
+    body: str = ""
+    free_busy: str = "Busy"         # Free | Tentative | Busy | OOF | WorkingElsewhere
+    my_response: str = "Organizer"  # Organizer | Accept | Tentative | Decline | NoResponseReceived
+    all_day: bool = False
+    cancelled: bool = False
+    item_type: str = "Single"       # Single | Occurrence | Exception
+    online_url: Optional[str] = None
+    id: str = ""
+
+
+@dataclass
 class Folder:
     id: str
     name: str
@@ -75,7 +108,8 @@ class Mailbox:
         self.folders: Dict[str, Folder] = {}
         for role, name in _ROLES.items():
             self.add_folder((localized or {}).get(role, name), role=role)
-        self.add_folder("Calendar", kind="CalendarFolder", folder_class="IPF.Appointment")
+        self.add_folder("Calendar", kind="CalendarFolder", folder_class="IPF.Appointment", role="calendar")
+        self.events: List[CalendarEvent] = []
         self.add_folder("Contacts", kind="ContactsFolder", folder_class="IPF.Contact")
 
     def _new_id(self, name: str) -> str:
@@ -107,6 +141,12 @@ class Mailbox:
         message.id = "AAMkAD" + base64.b64encode(raw).decode()
         folder.messages.append(message)
         return message
+
+    def add_event(self, event: CalendarEvent) -> CalendarEvent:
+        raw = f"{self.key}|cal|{len(self.events)}|{event.subject}".encode()
+        event.id = "AAMkADcal" + base64.b64encode(raw).decode()
+        self.events.append(event)
+        return event
 
     def descendants(self, folder_id: str) -> List[Folder]:
         out, frontier = [], [folder_id]
@@ -145,6 +185,10 @@ class FakeExchange:
         self.web_link_base: Optional[str] = "https://mail.example.com/owa/"
         #: Server-side cap on a page, as a real server applies.
         self.max_page = 1000
+        #: Free/busy of people with no mailbox modelled here: address -> [(start, end, BusyType)].
+        self.directory: Dict[str, List[Tuple[str, str, str]]] = {}
+        #: Addresses whose free/busy this identity may not see.
+        self.no_free_busy_access: set = set()
         #: Every operation name received, in order.
         self.operations: List[str] = []
         self.requests: List[ET.Element] = []
@@ -190,7 +234,7 @@ class FakeExchange:
             if mailbox.key in self.inbox_only:
                 raise _Refused("ErrorAccessDenied")
             return mailbox, mailbox.root_id
-        if name in _ROLES:
+        if name in _ROLES or name == "calendar":
             if mailbox.key in self.inbox_only and name != "inbox":
                 raise _Refused("ErrorFolderNotFound")
             return mailbox, mailbox.by_role(name).id
@@ -260,11 +304,14 @@ class FakeExchange:
         if self.busy_requests > 0:
             self.busy_requests -= 1
             return 500, _fault("ErrorServerBusy", back_off_ms=self.busy_back_off_ms)
-        if name not in READ_OPERATIONS:
+        if name not in READ_OPERATIONS and name != "GetUserAvailabilityRequest":
             return 500, _fault("ErrorInvalidRequest")
         version = envelope.find(f"{{{S}}}Header/{_t('RequestServerVersion')}")
         if version is None or not version.get("Version"):
             return 500, _fault("ErrorInvalidServerVersion")
+        if name == "GetUserAvailabilityRequest":
+            self.operations[-1] = "GetUserAvailability"
+            return self._GetUserAvailability(operation)
         messages = getattr(self, f"_{name}")(operation)
         return 200, _envelope(name, messages)
 
@@ -304,6 +351,8 @@ class FakeExchange:
 
     def _FindItem(self, operation: ET.Element) -> List[str]:
         fields = self._fields(operation, "ItemShape")
+        if operation.find(_m("CalendarView")) is not None:
+            return self._calendar_view(operation, fields)
         if self.reject_listing_extras and {"item:Preview", "item:WebClientReadFormQueryString"} & set(fields):
             return [_error("FindItem", "ErrorInvalidPropertyRequest")]
         view = operation.find(_m("IndexedPageItemView"))
@@ -342,6 +391,14 @@ class FakeExchange:
         out = []
         for node in operation.find(_m("ItemIds")):
             wanted = node.get("Id")
+            event = self._find_event(wanted)
+            if event is not None:
+                if self.reject_listing_extras and {"item:WebClientReadFormQueryString",
+                                                   "calendar:JoinOnlineMeetingUrl"} & set(fields):
+                    out.append(_error("GetItem", "ErrorInvalidPropertyRequest"))
+                else:
+                    out.append(_ok("GetItem", f"<m:Items>{self._event_xml(event, fields)}</m:Items>"))
+                continue
             hit = None
             for mailbox in self._all_mailboxes():
                 if mailbox.key in self.denied:
@@ -356,6 +413,140 @@ class FakeExchange:
                 continue
             out.append(_ok("GetItem", f"<m:Items>{self._item_xml(hit[0], hit[1], fields, body_type=body_type)}</m:Items>"))
         return out
+
+
+    # -------------------------------------------------------------- calendar
+
+    def _find_event(self, wanted: str) -> Optional[CalendarEvent]:
+        for mailbox in self._all_mailboxes():
+            if mailbox.key in self.denied:
+                continue
+            for event in mailbox.events:
+                if event.id == wanted:
+                    return event
+        return None
+
+    def _event_xml(self, event: CalendarEvent, fields: List[str]) -> str:
+        parts = [f'<t:ItemId Id="{escape(event.id)}" ChangeKey="DwAAAA=="/>']
+        if "item:Subject" in fields:
+            parts.append(f"<t:Subject>{escape(event.subject)}</t:Subject>")
+        if "item:Sensitivity" in fields:
+            parts.append("<t:Sensitivity>Normal</t:Sensitivity>")
+        if "item:Body" in fields:
+            parts.append(f'<t:Body BodyType="Text">{escape(event.body)}</t:Body>')
+        if "item:Categories" in fields:
+            parts.append("<t:Categories/>")
+        if "item:WebClientReadFormQueryString" in fields and self.web_link_base:
+            link = f"{self.web_link_base}?ItemID={event.id[:24]}&exvsurl=1&viewmodel=CalendarItem"
+            parts.append(f"<t:WebClientReadFormQueryString>{escape(link)}</t:WebClientReadFormQueryString>")
+        if "calendar:Start" in fields:
+            parts.append(f"<t:Start>{event.start}</t:Start>")
+        if "calendar:End" in fields:
+            parts.append(f"<t:End>{event.end}</t:End>")
+        if "calendar:IsAllDayEvent" in fields:
+            parts.append(f"<t:IsAllDayEvent>{str(event.all_day).lower()}</t:IsAllDayEvent>")
+        if "calendar:LegacyFreeBusyStatus" in fields:
+            parts.append(f"<t:LegacyFreeBusyStatus>{event.free_busy}</t:LegacyFreeBusyStatus>")
+        if "calendar:Location" in fields and event.location:
+            parts.append(f"<t:Location>{escape(event.location)}</t:Location>")
+        if "calendar:IsMeeting" in fields:
+            parts.append(f"<t:IsMeeting>{str(bool(event.required or event.optional)).lower()}</t:IsMeeting>")
+        if "calendar:IsCancelled" in fields:
+            parts.append(f"<t:IsCancelled>{str(event.cancelled).lower()}</t:IsCancelled>")
+        if "calendar:IsRecurring" in fields:
+            parts.append(f"<t:IsRecurring>{str(event.item_type != 'Single').lower()}</t:IsRecurring>")
+        if "calendar:CalendarItemType" in fields:
+            parts.append(f"<t:CalendarItemType>{event.item_type}</t:CalendarItemType>")
+        if "calendar:MyResponseType" in fields:
+            parts.append(f"<t:MyResponseType>{event.my_response}</t:MyResponseType>")
+        if "calendar:Organizer" in fields:
+            # Listings carry the name only, like a message's From.
+            address = event.organizer[1] if "item:Body" in fields else None
+            parts.append(f"<t:Organizer>{_box(event.organizer[0], address)}</t:Organizer>")
+        for tag, people in (("RequiredAttendees", event.required), ("OptionalAttendees", event.optional)):
+            if f"calendar:{tag}" in fields and people:
+                parts.append(f"<t:{tag}>" + "".join(
+                    f"<t:Attendee>{_box(n, a)}<t:ResponseType>{r}</t:ResponseType></t:Attendee>"
+                    for n, a, r in people) + f"</t:{tag}>")
+        if "calendar:JoinOnlineMeetingUrl" in fields and event.online_url:
+            parts.append(f"<t:JoinOnlineMeetingUrl>{escape(event.online_url)}</t:JoinOnlineMeetingUrl>")
+        return f"<t:CalendarItem>{''.join(parts)}</t:CalendarItem>"
+
+    def _calendar_view(self, operation: ET.Element, fields: List[str]) -> List[str]:
+        not_in_find = {"item:Body", "calendar:RequiredAttendees", "calendar:OptionalAttendees", "calendar:Resources"}
+        if not_in_find & set(fields):
+            return [_error("FindItem", "ErrorInvalidPropertyRequest")]
+        if self.reject_listing_extras and {"item:WebClientReadFormQueryString"} & set(fields):
+            return [_error("FindItem", "ErrorInvalidPropertyRequest")]
+        if any(operation.find(_m(tag)) is not None for tag in ("Restriction", "SortOrder", "QueryString")):
+            return [_error("FindItem", "ErrorInvalidOperation")]
+        view = operation.find(_m("CalendarView"))
+        start, end = view.get("StartDate"), view.get("EndDate")
+        size = int(view.get("MaxEntriesReturned") or 1000)
+        out = []
+        for node in operation.find(_m("ParentFolderIds")):
+            try:
+                mailbox, folder_id = self._resolve_parent(node)
+                _, folder = self._folder(folder_id)
+            except _Refused as refusal:
+                out.append(_error("FindItem", refusal.code))
+                continue
+            if folder.kind != "CalendarFolder":
+                out.append(_error("FindItem", "ErrorInvalidOperation"))
+                continue
+            rows = sorted((e for e in mailbox.events if e.start < end and e.end > start),
+                          key=lambda e: (e.start, e.id))
+            page = rows[:size]
+            last = len(page) >= len(rows)
+            out.append(_ok("FindItem", (
+                f'<m:RootFolder TotalItemsInView="{len(page)}" IncludesLastItemInRange="{str(last).lower()}">'
+                "<t:Items>" + "".join(self._event_xml(e, fields) for e in page) + "</t:Items></m:RootFolder>")))
+        return out
+
+    def _busy_of(self, address: str, start: str, end: str):
+        key = address.lower()
+        if key in self.no_free_busy_access:
+            raise _Refused("ErrorNoFreeBusyAccess")
+        if key in self.shared:
+            return [(e.start, e.end, e.free_busy) for e in self.shared[key].events
+                    if not e.cancelled and e.start < end and e.end > start]
+        if key in self.directory:
+            return [(s, e, b) for s, e, b in self.directory[key] if s < end and e > start]
+        raise _Refused("ErrorMailRecipientNotFound")
+
+    def _GetUserAvailability(self, operation: ET.Element) -> Tuple[int, bytes]:
+        zone = operation.find(_t("TimeZone"))
+        if zone is None or (zone.findtext(_t("Bias")) or "").strip() != "0":
+            # This fake answers in UTC only; any other zone would shift every time.
+            return 500, _fault("ErrorInvalidRequest")
+        window = operation.find(f"{_t('FreeBusyViewOptions')}/{_t('TimeWindow')}")
+        start = window.findtext(_t("StartTime")) + "Z"
+        end = window.findtext(_t("EndTime")) + "Z"
+        responses = []
+        for data in operation.find(_m("MailboxDataArray")):
+            address = data.findtext(f"{_t('Email')}/{_t('Address')}") or ""
+            try:
+                busy = self._busy_of(address, start, end)
+            except _Refused as refusal:
+                responses.append(
+                    '<FreeBusyResponse><ResponseMessage ResponseClass="Error">'
+                    f"<MessageText>The request failed.</MessageText><ResponseCode>{refusal.code}</ResponseCode>"
+                    "</ResponseMessage><FreeBusyView><FreeBusyViewType>None</FreeBusyViewType></FreeBusyView>"
+                    "</FreeBusyResponse>")
+                continue
+            events = "".join(
+                f"<CalendarEvent><StartTime>{s[:-1]}</StartTime><EndTime>{e[:-1]}</EndTime>"
+                f"<BusyType>{b}</BusyType></CalendarEvent>" for s, e, b in sorted(busy))
+            responses.append(
+                '<FreeBusyResponse><ResponseMessage ResponseClass="Success"><ResponseCode>NoError</ResponseCode>'
+                "</ResponseMessage><FreeBusyView><FreeBusyViewType xmlns=\"" + T + "\">FreeBusy</FreeBusyViewType>"
+                f'<CalendarEventArray xmlns="{T}">{events}</CalendarEventArray></FreeBusyView></FreeBusyResponse>')
+        body = (
+            f'<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="{S}"><s:Body>'
+            f'<GetUserAvailabilityResponse xmlns="{M}"><FreeBusyResponseArray>'
+            + "".join(responses) + "</FreeBusyResponseArray></GetUserAvailabilityResponse></s:Body></s:Envelope>"
+        ).encode()
+        return 200, body
 
 
 class _Refused(Exception):

@@ -9353,7 +9353,11 @@
         "hint": "Exclui ou bloqueia coisas. Sempre pergunta antes."
       }
     },
-    "builtinBadge": "Integrada"
+    "builtinBadge": "Integrada",
+    "optInReadNoScopes": {
+      "title": "Leitura, desativada até ser ativada",
+      "hint": "Não altera nada. Desativada até que um administrador da conexão a ative."
+    }
   },
   "cachedColumns": {
     "title": "Colunas",

@@ -9,6 +9,9 @@ the client advertises distinct mail capabilities:
   search_email -> Graph $search (KQL) over the mailbox or one folder, paged
   read_email   -> the message rendered as plain text (headers + link + body)
 
+Calendar tools (list / read / find times, create / update / respond / cancel)
+ride on the same sign-in as connector actions; see ``outlook_calendar``.
+
 The shared execution layer still materializes message bodies as session files
 when needed, but the planner and the user see email vocabulary throughout.
 """
@@ -30,6 +33,7 @@ from app.data_sources.clients.connector_actions import (
     ConnectorActionsMixin,
 )
 from app.data_sources.clients.graph_drive_client import GRAPH_BASE, GraphDriveClient, graph_write
+from app.data_sources.clients.outlook_calendar import OUTLOOK_CALENDAR_ACTIONS, OutlookCalendarMixin
 from app.data_sources.clients.mail_common import (
     clamp_mail_results,
     decode_cursor,
@@ -196,7 +200,7 @@ OUTLOOK_ACTIONS = (
 
 
 
-class GraphMailClient(ConnectorActionsMixin, GraphDriveClient):
+class GraphMailClient(ConnectorActionsMixin, OutlookCalendarMixin, GraphDriveClient):
     """Outlook/Exchange mail over Microsoft Graph, shaped as a file source.
 
     Declares the MAIL capabilities (not the file ones) so the agent surfaces the
@@ -209,7 +213,7 @@ class GraphMailClient(ConnectorActionsMixin, GraphDriveClient):
     """
 
     capabilities = {Capability.LIST_EMAILS, Capability.READ_EMAIL, Capability.SEARCH_EMAILS}
-    actions = OUTLOOK_ACTIONS
+    actions = OUTLOOK_ACTIONS + OUTLOOK_CALENDAR_ACTIONS
 
     def __init__(self, *args, **kwargs):
         kwargs.setdefault("mode", "outlook_mail")

@@ -1642,7 +1642,7 @@ class OnedriveClient(GraphDriveClient):
 
 
 def graph_write(client: "GraphDriveClient", method: str, path: str,
-                body: Optional[Any] = None) -> dict:
+                body: Optional[Any] = None, headers: Optional[Dict[str, str]] = None) -> dict:
     """One Graph write (POST / PATCH), sent exactly once.
 
     No retry of any kind — not on a transport error, not on a 5xx, not on a
@@ -1653,7 +1653,7 @@ def graph_write(client: "GraphDriveClient", method: str, path: str,
     """
     from app.data_sources.clients.connector_actions import ActionError
 
-    resp = client._request(method, path, json_body=body, max_attempts=1)
+    resp = client._request(method, path, json_body=body, max_attempts=1, headers=headers)
     if resp.status_code >= 400:
         detail = ""
         try:
