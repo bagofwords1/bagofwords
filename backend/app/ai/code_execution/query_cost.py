@@ -60,6 +60,14 @@ class Finding:
     code: str
     severity: str
     message: str
+    # The same finding without anything the statement carries as a value (a
+    # literal, an expression with its arguments), for an organization that
+    # keeps data from the LLM: the statement may hold values an earlier query
+    # returned. Names only functions, columns and CTEs.
+    private_message: str | None = None
+
+    def text(self, show_values: bool = True) -> str:
+        return self.message if show_values or self.private_message is None else self.private_message
 
 
 class QueryCostError(Exception):
@@ -69,9 +77,9 @@ class QueryCostError(Exception):
     the next attempt without counting it against the retry budget.
     """
 
-    def __init__(self, findings: Iterable[Finding], message: str | None = None):
+    def __init__(self, findings: Iterable[Finding], message: str | None = None, *, show_values: bool = True):
         self.findings = list(findings)
-        super().__init__(message if message is not None else feedback(self.findings))
+        super().__init__(message if message is not None else feedback(self.findings, show_values=show_values))
 
     @classmethod
     def from_message(cls, message: str) -> QueryCostError:
@@ -111,19 +119,20 @@ def blocking(findings: Iterable[Finding]) -> list[Finding]:
     return [f for f in findings if f.severity == HEAVY]
 
 
-def feedback(findings: Iterable[Finding]) -> str:
-    """What the coder's next attempt reads."""
+def feedback(findings: Iterable[Finding], show_values: bool = True) -> str:
+    """What the coder's next attempt reads. With `show_values` off ("Allow LLM
+    to see data" off) no finding quotes a value from the statement."""
     findings = list(findings)
     lines = [
         "Query not sent: its shape would put heavy load on the source database. "
         "Rewrite it so that none of these remain (split the work into several smaller "
         "queries and combine them in pandas when one statement cannot avoid them):"
     ]
-    lines += [f"- {f.message}" for f in findings if f.severity == HEAVY]
+    lines += [f"- {f.text(show_values)}" for f in findings if f.severity == HEAVY]
     advisory = [f for f in findings if f.severity == ADVISORY]
     if advisory:
         lines.append("Also check:")
-        lines += [f"- {f.message}" for f in advisory]
+        lines += [f"- {f.text(show_values)}" for f in advisory]
     return "\n".join(lines)
 
 
@@ -177,10 +186,11 @@ def _names(items: list[str]) -> str:
 
 def _cte_is_cheap(body, exp) -> bool:
     """One table, filtered: reading it twice is two index seeks, not a plan
-    problem. Anything that joins, sorts, groups or nests is not cheap."""
+    problem. Anything that joins, sorts, groups or nests is not cheap: an
+    ORDER BY (with TOP or not) sorts the table again at every reference."""
     if not isinstance(body, exp.Select):
         return False
-    if body.args.get("joins") or body.args.get("group") or body.args.get("distinct"):
+    if any(body.args.get(k) for k in ("joins", "group", "distinct", "order")):
         return False
     if any(True for _ in body.find_all(exp.AggFunc, exp.Window)):
         return False
@@ -308,6 +318,23 @@ def _wraps_column(node, exp, dialect: str, *, casts: bool) -> bool:
     return False
 
 
+def _value_free(node, exp, dialect: str) -> str:
+    """`node` (a wrapped column) as its function and the columns it reads,
+    without its other arguments: `COALESCE on a.name`, never the fallback."""
+    while isinstance(node, exp.Paren):
+        node = node.this
+    if isinstance(node, exp.Collate):
+        kind = "COLLATE"
+    elif isinstance(node, (exp.Cast, exp.TryCast)):
+        kind = "CAST"
+    elif isinstance(node, exp.Anonymous):
+        kind = str(node.name).upper()
+    else:
+        kind = node.sql_name()
+    columns = sorted({c.sql(dialect=dialect) for c in node.find_all(exp.Column)})
+    return f"{kind} on {', '.join(columns)}"
+
+
 def _conjuncts(condition, exp):
     if isinstance(condition, exp.And):
         yield from _conjuncts(condition.left, exp)
@@ -319,7 +346,7 @@ def _conjuncts(condition, exp):
 
 
 def _wrapped_join_keys(tree, exp, dialect: str) -> list[Finding]:
-    wrapped = []
+    wrapped, shapes = [], []
     for join in tree.find_all(exp.Join):
         for term in _conjuncts(join.args.get("on"), exp):
             if not isinstance(term, exp.EQ):
@@ -327,19 +354,23 @@ def _wrapped_join_keys(tree, exp, dialect: str) -> list[Finding]:
             for side in (term.left, term.right):
                 if _wraps_column(side, exp, dialect, casts=True):
                     wrapped.append(side.sql(dialect=dialect))
+                    shapes.append(_value_free(side, exp, dialect))
     if not wrapped:
         return []
+    advice = (
+        "The engine can no longer use the column's index and scans the table for every join. Join on "
+        "the bare columns; to map a code to a label from a small lookup table, fetch the lookup in its "
+        "own small query and map it in pandas."
+    )
     return [Finding(
         "function_on_join_key", HEAVY,
-        f"Function, cast or COLLATE on a join key: {_names(wrapped)}. The engine can no longer use "
-        "the column's index and scans the table for every join. Join on the bare columns; to map a "
-        "code to a label from a small lookup table, fetch the lookup in its own small query and "
-        "map it in pandas.",
+        f"Function, cast or COLLATE on a join key: {_names(wrapped)}. {advice}",
+        f"Function, cast or COLLATE on a join key: {_names(shapes)}. {advice}",
     )]
 
 
 def _wrapped_filter_columns(tree, exp, dialect: str) -> list[Finding]:
-    wrapped = []
+    wrapped, shapes = [], []
     comparisons = (exp.EQ, exp.NEQ, exp.GT, exp.GTE, exp.LT, exp.LTE, exp.In, exp.Between, exp.Like)
     for where in tree.find_all(exp.Where):
         for term in _conjuncts(where.this, exp):
@@ -353,12 +384,17 @@ def _wrapped_filter_columns(tree, exp, dialect: str) -> list[Finding]:
                 continue
             if _wraps_column(subject, exp, dialect, casts=False):
                 wrapped.append(subject.sql(dialect=dialect))
+                shapes.append(_value_free(subject, exp, dialect))
     if not wrapped:
         return []
+    advice = (
+        "Compare the bare column with a computed range instead (e.g. `col >= start AND col < end`) "
+        "so an index can be used."
+    )
     return [Finding(
         "function_on_filter_column", ADVISORY,
-        f"Function or COLLATE on a filtered column: {_names(wrapped)}. Compare the bare column "
-        "with a computed range instead (e.g. `col >= start AND col < end`) so an index can be used.",
+        f"Function or COLLATE on a filtered column: {_names(wrapped)}. {advice}",
+        f"Function or COLLATE on a filtered column: {_names(shapes)}. {advice}",
     )]
 
 
@@ -379,11 +415,15 @@ def _date_literals(tree, exp) -> list[Finding]:
             continue
         for literal in term.find_all(exp.Literal):
             if literal.is_string and _ISO_DATE.match(literal.this or ""):
+                advice = (
+                    "in a filter: this code is saved and re-run, so a relative ask must be computed at "
+                    "run time (see the Time filters rules). Keep a literal only when the user named "
+                    "that fixed date."
+                )
                 return [Finding(
                     "date_literal", ADVISORY,
-                    f"Literal date '{literal.this}' in a filter: this code is saved and re-run, so a "
-                    "relative ask must be computed at run time (see the Time filters rules). Keep a "
-                    "literal only when the user named that fixed date.",
+                    f"Literal date '{literal.this}' {advice}",
+                    f"Literal date {advice}",
                 )]
     return []
 

@@ -80,6 +80,15 @@ def test_single_reads_and_cheap_ctes_are_not_flagged(sql):
     assert "repeated_cte" not in _codes(sql, "tsql")
 
 
+def test_an_ordered_cte_read_twice_is_not_cheap():
+    # One table, no filter, but every reference sorts it again.
+    sql = (
+        "WITH s AS (SELECT TOP 100 id FROM sales ORDER BY amount DESC) "
+        "SELECT id FROM s UNION ALL SELECT id FROM s"
+    )
+    assert "repeated_cte" in _codes(sql, "tsql", HEAVY)
+
+
 @pytest.mark.parametrize("dialect", ["tsql", "postgres", "mysql", "oracle"])
 def test_correlated_subquery_in_select_list_is_heavy(dialect):
     sql = "SELECT c.id, (SELECT MAX(o.total) FROM orders o WHERE o.customer_id = c.id) AS top FROM customers c"
@@ -163,6 +172,26 @@ def test_the_same_request_written_cheaply_passes():
     assert query_cost.blocking(lint(sql, "tsql")) == []
 
 
+def test_findings_have_a_form_without_the_values_in_the_statement():
+    """With "Allow LLM to see data" off the coder reads no value the statement
+    carries (it may come from an earlier query): functions, columns and CTE
+    names only."""
+    sql = (
+        "SELECT a.id FROM a JOIN b ON COALESCE(a.name, 'private cell') = b.name "
+        "WHERE ISNULL(a.code, 'secret code') = 'X' AND a.created >= '2031-03-09'"
+    )
+    findings = lint(sql, "tsql")
+    assert {"function_on_join_key", "function_on_filter_column", "date_literal"} <= {f.code for f in findings}
+    shown = query_cost.feedback(findings)
+    assert "private cell" in shown and "2031-03-09" in shown
+    hidden = query_cost.feedback(findings, show_values=False)
+    for value in ("private cell", "secret code", "2031-03-09"):
+        assert value not in hidden
+    # sqlglot reads T-SQL ISNULL as COALESCE.
+    assert "COALESCE on a.name" in hidden and "COALESCE on a.code" in hidden
+    assert str(QueryCostError(findings, show_values=False)) == hidden
+
+
 def test_feedback_tells_the_coder_what_to_change():
     text = query_cost.feedback(lint((GOLDEN / "tsql_reread_cte_xml_concat.sql").read_text(), "tsql"))
     assert "not sent" in text.lower()
@@ -220,14 +249,18 @@ class _Value:
 
 
 class _Settings:
-    """Organization settings with the "Query cost check" switch set."""
+    """Organization settings with the "Query cost check" and "Allow LLM to
+    see data" switches set."""
 
-    def __init__(self, cost_check=True):
+    def __init__(self, cost_check=True, see_data=True):
         self.cost_check = cost_check
+        self.see_data = see_data
 
     def get_config(self, key, default=None):
         if key == query_cost.SETTING:
             return _Value(self.cost_check)
+        if key == "allow_llm_see_data":
+            return _Value(self.see_data)
         return default
 
 
@@ -373,9 +406,9 @@ def test_statement_still_running_after_a_timeout_is_not_sent_again():
     try:
         with pytest.raises(QueryTimeoutError):
             wrapper.execute_query(sql)
-        # Same statement, spelled with different whitespace, same connection.
+        # Same statement, same connection.
         with pytest.raises(QueryStillRunningError):
-            wrapper.execute_query("SELECT id\n  FROM big_table")
+            wrapper.execute_query(sql)
         assert timings[-1]["error_type"] == "still_running"
         assert len(client.sent) == 1
         # A different statement is unaffected.
@@ -391,6 +424,18 @@ def test_statement_still_running_after_a_timeout_is_not_sent_again():
         deadline.wait(0.01)
     wrapper.execute_query(sql)
     assert client.sent[-1] == sql
+
+
+def test_whitespace_inside_a_literal_makes_a_different_statement():
+    client = _Blocking()
+    wrapper, _timings = _wrapper(client, query_timeout_seconds=1)
+    try:
+        with pytest.raises(QueryTimeoutError):
+            wrapper.execute_query("SELECT id FROM t WHERE name = 'A  B'")
+        wrapper.execute_query("SELECT id FROM t WHERE name = 'A B'")
+        assert client.sent[-1] == "SELECT id FROM t WHERE name = 'A B'"
+    finally:
+        client.release.set()
 
 
 def test_a_timed_out_statement_may_be_sent_again_with_the_setting_off():
@@ -424,7 +469,7 @@ def _code(sql, guarded=False):
     return f"def generate_df(ds_clients, excel_files):\n    return {call}\n"
 
 
-def _run_loop(codes, client, retries=2, cost_check=True):
+def _run_loop(codes, client, retries=2, cost_check=True, see_data=True, events_out=None):
     calls = []
 
     async def _gen(**kwargs):
@@ -433,7 +478,7 @@ def _run_loop(codes, client, retries=2, cost_check=True):
 
     async def go():
         return [ev async for ev in StreamingCodeExecutor(
-            organization_settings=_Settings(cost_check)).generate_and_execute_stream_v2(
+            organization_settings=_Settings(cost_check, see_data)).generate_and_execute_stream_v2(
             request=CodeGenRequest(context=CodeGenContext(user_prompt="x", schemas_excerpt=""), retries=retries),
             ds_clients={"crm": client},
             excel_files=[],
@@ -441,6 +486,8 @@ def _run_loop(codes, client, retries=2, cost_check=True):
         )]
 
     events = asyncio.run(go())
+    if events_out is not None:
+        events_out.extend(events)
     return calls, next(e["payload"] for e in events if e["type"] == "done")
 
 
@@ -478,3 +525,62 @@ def test_the_loop_sends_a_heavy_query_as_written_with_the_setting_off():
     assert client.sent == [HEAVY_SQL]
     assert done["errors"] == [] and len(done["df"]) == 1
     assert "cost_findings" not in done["query_timings"][0]
+
+
+def test_the_rewrite_request_quotes_no_runtime_value_when_data_is_hidden():
+    # The join's fallback value comes from an earlier query's rows.
+    client = _Mssql(pd.DataFrame({"name": ["private cell"], "x": [1]}))
+    leaky = (
+        "def generate_df(ds_clients, excel_files):\n"
+        "    v = ds_clients['crm'].execute_query('SELECT TOP 1 name FROM people')['name'][0]\n"
+        "    return ds_clients['crm'].execute_query(\n"
+        "        f\"SELECT a.id FROM a JOIN b ON COALESCE(a.name, '{v}') = b.name\")\n"
+    )
+    events = []
+    calls, done = _run_loop([leaky, _code(LIGHT_SQL)], client, see_data=False, events_out=events)
+    assert len(calls) == 2
+    _failed_code, reason = calls[1][-1]
+    assert "COALESCE on a.name" in reason
+    assert "private cell" not in reason
+    stdout = [str(e["payload"]) for e in events if e["type"] == "stdout"]
+    assert stdout and not any("private cell" in text for text in stdout)
+    assert done["errors"] == []
+
+
+class _Cancelling(_Mssql):
+    """An admin cancels every statement that reaches the source."""
+
+    def execute_query(self, query, *args, **kwargs):
+        from app.data_sources.query_executions import QueryKilledError
+
+        self.sent.append(query)
+        raise QueryKilledError(cancellation="cancelled")
+
+
+@pytest.mark.parametrize("swallow_cancel", [False, True], ids=["cancel escapes", "code catches the cancel"])
+def test_an_admin_cancellation_after_a_held_query_ends_the_run(swallow_cancel):
+    """The code catches the cost refusal and runs a fallback that an admin
+    cancels: the run ends there, with no rewrite and nothing sent again."""
+    fallback = f'ds_clients["crm"].execute_query("""{LIGHT_SQL}""")'
+    if swallow_cancel:
+        fallback_block = (
+            "        try:\n"
+            f"            return {fallback}\n"
+            "        except Exception:\n"
+            "            return pd.DataFrame({'x': [0]})\n"
+        )
+    else:
+        fallback_block = f"        return {fallback}\n"
+    code = (
+        "def generate_df(ds_clients, excel_files):\n"
+        "    import pandas as pd\n"
+        "    try:\n"
+        f'        return ds_clients["crm"].execute_query("""{HEAVY_SQL}""")\n'
+        "    except Exception:\n"
+        + fallback_block
+    )
+    client = _Cancelling()
+    calls, done = _run_loop([code, _code(LIGHT_SQL)], client)
+    assert len(calls) == 1
+    assert client.sent == [LIGHT_SQL]
+    assert done["errors"] and done["df"] is None
