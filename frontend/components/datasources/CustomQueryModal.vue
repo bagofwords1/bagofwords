@@ -171,7 +171,26 @@
             <UIcon v-else name="heroicons-play" class="w-3.5 h-3.5" />
             Run preview
           </button>
+          <UButton
+            v-if="previewRun.active.value"
+            size="xs"
+            color="red"
+            variant="soft"
+            icon="i-heroicons-stop"
+            :loading="previewRun.stopping.value"
+            :title="t('queryRun.stopTitle')"
+            data-testid="cq-stop-preview"
+            @click="previewRun.stop()"
+          >
+            {{ previewRun.stopping.value ? t('queryRun.stopping') : t('queryRun.stop') }}
+          </UButton>
           <span class="text-2xs text-ink-muted">Preview is limited to {{ ROW_LIMIT }} rows.</span>
+        </div>
+
+        <div v-if="previewRun.stopped.value && !previewing" data-testid="cq-preview-stopped"
+             class="mt-3 flex items-center gap-1.5 text-xs text-ink-muted">
+          <UIcon name="i-heroicons-stop-circle" class="w-3.5 h-3.5" />
+          {{ t('queryRun.stopped') }}
         </div>
 
         <!-- preview error -->
@@ -1154,6 +1173,8 @@ const deleting = ref(false)
 const refreshingNow = ref(false)
 const preview = ref<any>(null)
 const previewError = ref('')
+// Run preview can wait minutes on a slow source: it can be stopped.
+const previewRun = useStoppableRun()
 
 // ---------------------------------------------------------------------------
 // What the columns mean
@@ -1452,13 +1473,19 @@ const canSave = computed(() =>
 )
 
 watch(() => props.modelValue, (open) => {
-  if (!open) { stopFollowingRuns(); return }
+  if (!open) {
+    stopFollowingRuns()
+    // Closed mid-preview: nobody waits for the rows, so the source stops too.
+    previewRun.stop()
+    return
+  }
   runs.value = []
   selectedRun.value = null
   if (props.cq?.id) nextTick(() => loadRuns(true).then(followRuns))
   tab.value = 'query'
   preview.value = null
   previewError.value = ''
+  previewRun.reset()
   columnEdits.value = editsFromColumns(props.cq?.columns || [])
   reviewedDrift.value = new Set()
   generatedDescription.value = ''
@@ -1769,11 +1796,13 @@ async function runPreview() {
   previewing.value = true
   previewError.value = ''
   preview.value = null
+  const handle = previewRun.begin()
   try {
     const { data, error } = await useMyFetch(
       `/connections/${activeConnection.value.id}/custom-queries/preview`,
       {
         method: 'POST',
+        ...handle.fetchOptions,
         body: {
           definition_sql: form.definition_sql,
           target: targetPayload(),
@@ -1784,6 +1813,7 @@ async function runPreview() {
         },
       },
     )
+    if (previewRun.end(handle, error.value)) return
     if (error.value) {
       previewError.value = error.value?.data?.detail || 'Query failed'
     } else {
@@ -1791,7 +1821,7 @@ async function runPreview() {
       suggestDescription((data.value as any)?.suggested_description)
     }
   } catch (e: any) {
-    previewError.value = e?.message || String(e)
+    if (!previewRun.end(handle, e)) previewError.value = e?.message || String(e)
   } finally {
     previewing.value = false
   }

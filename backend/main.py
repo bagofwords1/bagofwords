@@ -350,6 +350,8 @@ app.include_router(_broadcast_routes.router, prefix="/api")
 app.include_router(prompt_routes.router, prefix="/api")
 app.include_router(test.router, prefix="/api")
 app.include_router(query.router, prefix="/api")
+from app.routes import query_run as _query_run_routes  # noqa: E402
+app.include_router(_query_run_routes.router, prefix="/api")
 app.include_router(visualization.router, prefix="/api")
 app.include_router(entity.router, prefix="/api")
 app.include_router(completion.router)
@@ -815,7 +817,19 @@ async def startup_event():
                 max_instances=1,
                 misfire_grace_time=3600,
             )
-            logger.info("Scheduled jobs: query_executions stale sweep (1 min) and history purge (daily)")
+            from app.services.query_run_service import run_orphan_purge
+            scheduler.add_job(
+                run_orphan_purge,
+                trigger="interval",
+                hours=1,
+                id="query_runs_orphan_purge",
+                replace_existing=True,
+                coalesce=True,
+                max_instances=1,
+                misfire_grace_time=3600,
+            )
+            logger.info("Scheduled jobs: query_executions stale sweep (1 min) and history purge (daily), "
+                        "query_runs orphan purge (hourly)")
         except Exception as e:
             logger.error(f"Failed to schedule query history jobs: {e}")
 

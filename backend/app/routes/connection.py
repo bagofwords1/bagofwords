@@ -13,6 +13,8 @@ from sqlalchemy import select, func
 from typing import Dict, List, Optional
 
 from app.ee.audit.service import audit_service
+from app.routes.query_run import query_run_id
+from app.services import query_run_service
 from app.dependencies import get_async_db, release_request_db
 from app.models.user import User
 from app.core.auth import current_user
@@ -1755,16 +1757,21 @@ async def preview_connection_table(
     table_id: str,
     current_user: User = Depends(current_user),
     db: AsyncSession = Depends(get_async_db),
-    organization: Organization = Depends(get_current_organization)
+    organization: Organization = Depends(get_current_organization),
+    run_id: Optional[str] = Depends(query_run_id),
 ):
     """Sample rows from one introspected table, for connection managers.
 
     The query is built server-side from the catalog row (quoted for the
-    source's dialect) — the caller only names which table.
+    source's dialect) — the caller only names which table. With
+    ``X-Query-Run-Id`` the caller can stop it (``/api/query-runs/{id}/stop``).
     """
     connection = await connection_service.get_connection(db, connection_id, organization)
     table = await table_preview_service.get_table(db, connection, table_id)
-    result = await table_preview_service.preview(db, connection, table, current_user)
+    result = await query_run_service.run(
+        run_id, lambda: table_preview_service.preview(db, connection, table, current_user),
+        user_id=str(current_user.id), organization_id=str(organization.id), kind="table_preview",
+    )
     try:
         # Reading source rows is data access, not configuration: record it.
         await audit_service.log(
@@ -1851,17 +1858,23 @@ async def preview_custom_query(
     payload: CustomQueryPreviewRequest,
     current_user: User = Depends(current_user),
     db: AsyncSession = Depends(get_async_db),
-    organization: Organization = Depends(get_current_organization)
+    organization: Organization = Depends(get_current_organization),
+    run_id: Optional[str] = Depends(query_run_id),
 ):
     """Run the admin's SQL bounded to 100 rows, plus an estimate of what
-    materializing it unbounded would cost."""
+    materializing it unbounded would cost. With ``X-Query-Run-Id`` the caller
+    can stop it (``/api/query-runs/{id}/stop``)."""
     await custom_query_service.ensure_enabled(db, organization)
     connection = await connection_service.get_connection(db, connection_id, organization)
-    return await custom_query_service.preview(
-        db, connection, payload.definition_sql, current_user, target=payload.target,
-        refresh_config=payload.refresh_config.model_dump() if payload.refresh_config else None,
-        schedule=payload.model_dump(
-            include={"refresh_schedule_mode", "refresh_interval_minutes", "refresh_at_time"}),
+    return await query_run_service.run(
+        run_id,
+        lambda: custom_query_service.preview(
+            db, connection, payload.definition_sql, current_user, target=payload.target,
+            refresh_config=payload.refresh_config.model_dump() if payload.refresh_config else None,
+            schedule=payload.model_dump(
+                include={"refresh_schedule_mode", "refresh_interval_minutes", "refresh_at_time"}),
+        ),
+        user_id=str(current_user.id), organization_id=str(organization.id), kind="custom_query_preview",
     )
 
 

@@ -7535,7 +7535,9 @@
     "license.regular_seat_limit": "Se alcanzó el límite de usuarios estándar: tu licencia permite {limit}. Quita a alguien o contacta con ventas para añadir licencias.",
     "license.user_limit": "Se alcanzó el límite de usuarios de tu licencia ({limit}). Contacta con ventas para ampliarlo.",
     "broadcast.disabled": "Los comunicados están desactivados para esta organización.",
-    "broadcast.not_found": "Comunicado no encontrado."
+    "broadcast.not_found": "Comunicado no encontrado.",
+    "query.run_stopped": "La consulta se detuvo.",
+    "query.run_invalid_id": "No se pudo identificar esta ejecución."
   },
   "email": {
     "dashboardShare": {
@@ -10601,6 +10603,17 @@
     "subtitle": "Filas de ejemplo de {connection}, leídas en vivo desde el origen.",
     "close": "Cerrar",
     "button": "Vista previa"
+  },
+  "queryRun": {
+    "run": "Ejecutar",
+    "running": "Ejecutando…",
+    "save": "Guardar",
+    "saving": "Guardando…",
+    "stop": "Detener",
+    "stopping": "Deteniendo…",
+    "stopTitle": "Detener esta consulta. Se cancela en el origen.",
+    "stopped": "Detenida. La consulta se canceló.",
+    "noPreview": "Todavía no hay vista previa."
   },
   "confluenceFileScope": {
     "allSpaces": "Todos los espacios que esta identidad puede ver"

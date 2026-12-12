@@ -1015,8 +1015,27 @@ class CustomQueryService:
             )
             return est, cols, rows
 
+        from app.data_sources.tracked_call import concurrency_limit, run_tracked_call
+        from app.services.query_run_service import current_stop_event
+
+        limit = await concurrency_limit(db, connection, client)
         try:
-            est, cols, rows = await asyncio.to_thread(_run)
+            # One recorded query on the connection's history, holding one of
+            # its slots, that the user's Stop and a manager's kill both reach.
+            est, cols, rows = await asyncio.to_thread(
+                run_tracked_call,
+                client,
+                _run,
+                query_text=definition_sql,
+                source="custom_query_preview",
+                connection_id=str(connection.id),
+                connection_name=connection.name,
+                user_id=str(current_user.id) if current_user is not None else None,
+                organization_id=str(connection.organization_id),
+                max_concurrent_queries=limit,
+                stop_event=current_stop_event(),
+                rows_of=lambda result: len(result[2]),
+            )
         except HTTPException:
             raise
         except Exception as e:

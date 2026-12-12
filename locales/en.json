@@ -7610,7 +7610,9 @@
     "license.regular_seat_limit": "Regular seat limit reached: your license allows {limit} Regular users. Remove someone, or contact sales to add seats.",
     "license.user_limit": "User limit reached for your license ({limit}). Contact sales to increase your seat count.",
     "broadcast.disabled": "Broadcasts are turned off for this organization.",
-    "broadcast.not_found": "Broadcast not found."
+    "broadcast.not_found": "Broadcast not found.",
+    "query.run_stopped": "The query was stopped.",
+    "query.run_invalid_id": "This run could not be identified."
   },
   "email": {
     "dashboardShare": {
@@ -10630,6 +10632,17 @@
     "subtitle": "Sample rows from {connection}, read live from the source.",
     "close": "Close",
     "button": "Preview"
+  },
+  "queryRun": {
+    "run": "Run",
+    "running": "Running…",
+    "save": "Save",
+    "saving": "Saving…",
+    "stop": "Stop",
+    "stopping": "Stopping…",
+    "stopTitle": "Stop this query. It is cancelled at the source.",
+    "stopped": "Stopped. The query was cancelled.",
+    "noPreview": "No preview yet."
   },
   "confluenceFileScope": {
     "allSpaces": "Every space this identity can see"
