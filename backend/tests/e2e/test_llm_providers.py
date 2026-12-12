@@ -275,6 +275,8 @@ def test_preset_openai_sync_migrates_to_gpt_56_models(test_client, create_user, 
     assert by_model_id["gpt-6.1-terra"]["is_default"] is False
     assert by_model_id["gpt-6.2-astra"]["is_enabled"] is True
     assert by_model_id["gpt-6.2-astra"]["is_default"] is False
+    assert by_model_id["gpt-6.3-astra"]["is_enabled"] is True
+    assert by_model_id["gpt-6.3-astra"]["is_default"] is False
 
     assert by_model_id["gpt-6-sol"]["is_enabled"] is True
     assert by_model_id["gpt-6-sol"]["is_default"] is False

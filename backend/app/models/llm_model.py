@@ -29,6 +29,22 @@ LLM_MODEL_DETAILS = [
         "output_cost_per_million_tokens_usd": 10.00
     },
     {
+        # https://developers.openai.com/api/docs/models/gpt-6.3-astra
+        # Same rates and window as GPT-6.2 Astra. Not the default: it costs 4x
+        # Sol, so moving an org onto it is the admin's call.
+        "name": "GPT-6.3 Astra",
+        "model_id": "gpt-6.3-astra",
+        "provider_type": "openai",
+        "is_preset": True,
+        "is_enabled": True,
+        "is_default": False,
+        "supports_vision": True,
+        "context_window_tokens": 1050000,
+        "max_output_tokens": 128000,
+        "input_cost_per_million_tokens_usd": 8.00,
+        "output_cost_per_million_tokens_usd": 40.00
+    },
+    {
         # https://developers.openai.com/api/docs/models/gpt-6.2-astra
         "name": "GPT-6.2 Astra",
         "model_id": "gpt-6.2-astra",
