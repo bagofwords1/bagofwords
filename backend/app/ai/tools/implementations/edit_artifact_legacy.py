@@ -27,6 +27,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import lazyload, selectinload
 
 from app.services.artifact_payload import row_count_fields
+from app.services.artifact_ui import artifact_runtime
 from app.ai.tools.base import Tool
 from app.ai.tools.metadata import ToolMetadata
 from app.ai.tools.schemas import (
@@ -1138,7 +1139,7 @@ Re-emit corrected SEARCH/REPLACE blocks for the SAME edit. Copy SEARCH text exac
 
         # Feed the edited version's known render errors forward so a repair
         # edit sees the exact failure instead of a planner paraphrase.
-        prev_render_errors = list(getattr(artifact, "render_errors", None) or [])
+        prev_render_errors = self._create_tool.stored_render_errors(getattr(artifact, "render_errors", None) or [])
 
         # Identity vocabulary (page mode): same section create_artifact injects.
         identity_context = ""
@@ -1166,6 +1167,9 @@ Re-emit corrected SEARCH/REPLACE blocks for the SAME edit. Copy SEARCH text exac
         # Static reference goes in the system prompt (cached provider-side);
         # slides keeps its single-prompt path.
         system_prompt = self._build_edit_system_prompt() if artifact.mode == "page" else None
+        if system_prompt and content.get("ui_version") == 1:
+            from app.ai.agents.planner.artifact_ui_reference import UI_REFERENCE
+            system_prompt += "\n" + UI_REFERENCE
 
         # Attach the broken version's screenshot when this edit is a repair —
         # gated on privacy + vision like every other screenshot attachment.
@@ -1378,6 +1382,7 @@ Re-emit corrected SEARCH/REPLACE blocks for the SAME edit. Copy SEARCH text exac
 
         if artifact.mode == "page":
             page_artifact_data = {
+                "runtime": artifact_runtime(content),
                 "report": {
                     "id": str(report.id) if report else None,
                     "title": getattr(report, "title", None) if report else None,
@@ -1587,11 +1592,11 @@ Re-emit corrected SEARCH/REPLACE blocks for the SAME edit. Copy SEARCH text exac
             artifact,
             user_id=str(user.id) if user else None,
             title=new_title,
-            content=(
-                {"code": new_code, "visualization_ids": included_viz_ids, "files": merged_files}
-                if merged_files
-                else {"code": new_code, "visualization_ids": included_viz_ids}
-            ),
+            content={
+                "code": new_code, "visualization_ids": included_viz_ids,
+                **({"files": merged_files} if merged_files else {}),
+                **{k: content[k] for k in ("runtime_version", "ui_version") if k in content},
+            },
         )
         # The accumulated spec names the version that was actually minted —
         # the factory owns the number, so it is read back, never predicted.
@@ -1604,7 +1609,7 @@ Re-emit corrected SEARCH/REPLACE blocks for the SAME edit. Copy SEARCH text exac
         # screenshot and (non-fatal) console errors captured during validation.
         if screenshot_base64 or render_errors:
             new_artifact.screenshot_base64 = screenshot_base64
-            new_artifact.render_errors = render_errors or None
+            new_artifact.render_errors = self._create_tool.stored_render_errors(render_errors) or None
         db.add(new_artifact)
         await db.commit()
         await db.refresh(new_artifact)

@@ -154,6 +154,7 @@ export const DATA_SOURCE_CATEGORIES: { key: string; label: string }[] = [
   { key: 'bi', label: 'data.catBi' },
   { key: 'infra', label: 'data.catInfra' },
   { key: 'services', label: 'data.catServices' },
+  { key: 'dev', label: 'data.catDev' },
   { key: 'files', label: 'data.catFiles' },
   { key: 'custom', label: 'data.catCustom' },
 ]

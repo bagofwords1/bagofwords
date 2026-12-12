@@ -35,7 +35,7 @@ from typing import Any, Dict, Optional
 from urllib.parse import urlsplit, urlunsplit
 
 from app.core.render_guard import RenderEgressProxy, RendererPolicy, guard_page_requests
-from app.services.artifact_libs import get_inline_scripts
+from app.services.artifact_libs import get_inline_scripts, get_ui_script
 from app.services.jsx_transpile import json_for_script
 from app.services.artifact_payload import UNSCOPED
 
@@ -1150,7 +1150,7 @@ class ReportPdfService:
         # libs after it would be lost and the rest parsed as HTML).
         data_json = json_for_script(artifact_data)
 
-        page_scripts = get_inline_scripts(mode="page")
+        page_scripts = get_inline_scripts(mode="page") + get_ui_script(artifact_data.get("runtime"))
 
         # ARTIFACT_DATA goes in BEFORE the libs: artifact-globals.js decides at
         # load time, from ARTIFACT_DATA.runtime.version, whether to draw with

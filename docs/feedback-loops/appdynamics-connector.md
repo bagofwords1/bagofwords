@@ -129,5 +129,5 @@ cd tools/appdynamics && uv run --project ../../backend python mock_controller.py
 # creds: admin / Secret123! (account customer1), OAuth bow_api / OauthSecret456!,
 # empty-world: emptyuser / Empty123!
 cd backend && BOW_DATABASE_URL='sqlite:///db/app.db' uv run --extra dev \
-  pytest tests/unit/test_appdynamics_client.py -q     # 24 tests
+  pytest tests/unit/test_appdynamics_client.py -q     # 24 tests then; 36 since the EUM app-ID fix (2026-12-11-appdynamics-eum-app-ids.md)
 ```

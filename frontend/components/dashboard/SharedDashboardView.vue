@@ -1750,7 +1750,8 @@ const srcdocSeed = shallowRef<any>(null);
 
 function artifactRuntime() {
     const v = Number(artifact.value?.content?.runtime_version || 0);
-    return { version: Number.isFinite(v) ? v : 0 };
+    const ui = (artifact.value as any)?.content?.ui_version;
+    return { version: Number.isFinite(v) ? v : 0, ...(ui != null ? { ui_version: ui } : {}) };
 }
 
 function paramsPayload() {

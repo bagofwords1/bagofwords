@@ -192,6 +192,17 @@ def _preview_step_data(raw: Any) -> Dict[str, Any]:
     return redact_grid_display(_cap_row_container(raw))
 
 
+def _saved_query_id(step: Step) -> Optional[str]:
+    """The saved query made from this Step, when it is known without IO: noted
+    by the report payload's batch lookup, or already loaded with the Step."""
+    state = getattr(step, "__dict__", {})
+    noted = state.get("_bow_created_entity_id")
+    if noted:
+        return str(noted)
+    entity = state.get("created_entity")
+    return str(entity.id) if entity is not None and getattr(entity, "deleted_at", None) is None else None
+
+
 def step_data_for_ui(step: Step) -> Dict[str, Any]:
     """Return a Step preview without loading a deferred full snapshot."""
     try:
@@ -406,6 +417,7 @@ def serialize_block_v2_sync(
                 **created_step.__dict__,
                 "data_model": getattr(created_step, "data_model", None) or {},
                 "data": step_data_for_ui(created_step),
+                "created_entity_id": _saved_query_id(created_step),
             }
             created_step_schema = StepSchema.model_validate(step_dict)
 

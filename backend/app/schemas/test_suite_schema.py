@@ -23,6 +23,8 @@ class TestSuiteSchema(BaseModel):
     # it decides where the suite renders and where new cases default, and does
     # not constrain what a case inside may target.
     data_source_id: Optional[str] = None
+    # The folder that owns this suite, when it lives in a folder's Evals.
+    owner_folder_id: Optional[str] = None
     created_at: UTCDatetime
     updated_at: UTCDatetime
 

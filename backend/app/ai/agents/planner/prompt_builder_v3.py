@@ -28,6 +28,7 @@ from . import transcript_bridge
 from .transcript_bridge import transcript_budget_tokens
 from .prompt_builder import PromptBuilder
 from .prompt_blocks import NO_OVERFIT_BLOCK
+from .model_notes import model_notes_block
 
 # The meaning of the per-step <response_presentation locale="…"/> marker. It
 # lives in the system prompt because the marker itself rides in a user-role
@@ -186,6 +187,13 @@ class PromptBuilderV3:
                 stats["before"], stats["after"], budget,
                 stats["digested"], stats["dropped"], stats.get("images_released", 0),
             )
+        # The model's per-request image limit, applied after retention and
+        # decay so what is left is what the endpoint accepts.
+        image_limit = getattr(planner_input, "max_images_per_request", None)
+        if image_limit is not None:
+            omitted = t.apply_image_cap(image_limit)
+            if omitted:
+                logger.info("[transcript] %d image(s) omitted (model limit %d per request)", omitted, image_limit)
         logger.info(
             "[transcript] request est_tokens=%d images=%d turns=%d",
             t.tokens(), t.image_count(), len(t.turns),
@@ -647,7 +655,7 @@ EXAMPLES (sources are published by default → most asks proceed with a stated a
 {builder_example_text}"""
         from app.ai.agents.planner.artifact_authoring import build_artifact_authoring_reference
         system += "\n\n" + build_artifact_authoring_reference()
-        return system
+        return system + model_notes_block(getattr(planner_input, "model_id", None))
 
     # Delivery surfaces that turn a `{{cite:<id>}}` marker into something a
     # reader can use. "" is the web report (clickable source chips).
@@ -1167,6 +1175,9 @@ EXAMPLES (sources are published by default → most asks proceed with a stated a
         # — the whole transcript behind it — on each edit, forcing the next call
         # to re-write hundreds of thousands of tokens. Here it costs only its
         # own size, uncached.
+        from app.ai.agents.planner.artifact_ui_reference import planner_example
+        if example := planner_example(planner_input):
+            parts.append(example)
         parts.append(PromptBuilder._render_current_artifact(planner_input.active_artifact))
         # Conversation history belongs here, not in the "static" block. It is
         # rebuilt every iteration and GROWS during a run — the agent's own
@@ -1315,6 +1326,9 @@ EXAMPLES (sources are published by default → most asks proceed with a stated a
         parts.append(
             f"  {planner_input.messages_context if planner_input.messages_context else 'No detailed conversation history available'}"
         )
+        from app.ai.agents.planner.artifact_ui_reference import planner_example
+        if example := planner_example(planner_input):
+            parts.append(example)
         parts.append(f"  {PromptBuilder._render_current_artifact(planner_input.active_artifact)}")
         # Agent notes (per-report scratchpad) — placed late (near past_observations
         # / last_observation) so they stay in-attention. Framed as the agent's own
@@ -1441,7 +1455,7 @@ EXAMPLES (sources are published by default → most asks proceed with a stated a
             f"{addendum}\n\n"
             "LANGUAGE\n"
             f"{language_text}"
-        )
+        ) + model_notes_block(getattr(planner_input, "model_id", None))
 
     @staticmethod
     def _build_knowledge_system(planner_input: PlannerInput) -> str:

@@ -1,0 +1,20 @@
+{
+  "label": "before",
+  "surfaces": {
+    "table-preview": {
+      "stop_buttons_visible": 0,
+      "still_running_after_3s": true,
+      "still_running_after_close": true
+    },
+    "custom-query-preview": {
+      "stop_buttons_visible": 0,
+      "still_running_after_3s": true,
+      "still_running_after_close": true
+    },
+    "query-editor": {
+      "stop_buttons_visible": 0,
+      "still_running_after_3s": true,
+      "still_running_after_close": true
+    }
+  }
+}

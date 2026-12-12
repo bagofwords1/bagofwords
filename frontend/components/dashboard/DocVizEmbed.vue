@@ -62,7 +62,7 @@
           <tbody>
             <tr v-for="(row, ri) in paperRows" :key="ri">
               <td v-for="col in paperColumns" :key="col.field" :class="{ 'is-num': col.numeric }">
-                {{ formatCell(row[col.field]) }}
+                {{ col.format ? col.format(row[col.field]) : formatCell(row[col.field]) }}
               </td>
             </tr>
           </tbody>
@@ -70,7 +70,7 @@
         <!-- RenderTable/AgGrid is h-full, so the container MUST have an
              explicit height or the grid collapses to 0px. -->
         <div v-else :style="{ height: tableHeight }">
-          <RenderTable :widget="widgetShim" :step="tableStepShim" />
+          <RenderTable :widget="widgetShim" :step="tableStepShim" :column-formats="columnFormats" />
         </div>
       </div>
       <figcaption v-if="caption" class="mt-1.5 text-center text-2xs text-ink-muted">
@@ -86,6 +86,7 @@ import RenderVisual from '~/components/RenderVisual.vue'
 import RenderTable from '~/components/RenderTable.vue'
 import RenderCount from '~/components/RenderCount.vue'
 import Spinner from '~/components/Spinner.vue'
+import { tableColumnFormats, columnValueFormatter } from '~/utils/gridColumns'
 
 // Shape produced by ArtifactFrame.fetchData / public share hydration
 interface DocViz {
@@ -137,6 +138,10 @@ const tableStepShim = computed(() => ({
   data_model: { ...(props.viz?.dataModel || {}), type: 'table' },
 }))
 
+// Per-column number display the user asked for (create_data column_formats);
+// the same formats drive the live grid and the paper table.
+const columnFormats = computed(() => tableColumnFormats(props.viz?.view))
+
 // ---- Paper table -----------------------------------------------------------
 // Columns come from the step's own column list; a column whose values are
 // numeric is right-aligned, the one bit of formatting a data table cannot do
@@ -148,10 +153,14 @@ const paperColumns = computed(() => {
   const fields = columns.length
     ? columns.map((c: any) => ({ field: c.field, label: c.headerName || c.field }))
     : Object.keys(paperRows.value[0] || {}).map(f => ({ field: f, label: f }))
-  return fields.map(f => ({
-    ...f,
-    numeric: paperRows.value.some(r => typeof r?.[f.field] === 'number'),
-  }))
+  return fields.map(f => {
+    const format = columnValueFormatter(columnFormats.value?.[f.field])
+    return {
+      ...f,
+      numeric: !!format || paperRows.value.some(r => typeof r?.[f.field] === 'number'),
+      format,
+    }
+  })
 })
 
 function formatCell(value: any): string {

@@ -247,6 +247,130 @@ def sanitize_display_options(d: Any) -> Optional[Dict[str, str]]:
     return out or None
 
 
+_COLUMN_FORMATS = {"number", "currency", "percent"}
+_MAX_COLUMN_DECIMALS = 6
+
+
+def _sanitize_column_format(spec: Any) -> Optional[Dict[str, Any]]:
+    """One column's display spec, reduced to safe values (or None)."""
+    if not isinstance(spec, dict):
+        return None
+    out: Dict[str, Any] = {}
+    fmt = str(spec.get("format") or "").strip().lower()
+    cur = spec.get("currency")
+    if isinstance(cur, str) and _CURRENCY_CODE_RE.match(cur.strip()):
+        out["currency"] = cur.strip().upper()
+        if fmt not in _COLUMN_FORMATS:
+            fmt = "currency"  # a currency code implies currency formatting
+    out["format"] = fmt if fmt in _COLUMN_FORMATS else "number"
+    if out["format"] != "currency":
+        out.pop("currency", None)
+    dec = spec.get("decimals")
+    if isinstance(dec, str) and dec.strip().isdigit():
+        dec = int(dec.strip())
+    if isinstance(dec, (int, float)) and not isinstance(dec, bool) and float(dec).is_integer():
+        out["decimals"] = max(0, min(_MAX_COLUMN_DECIMALS, int(dec)))
+    grouping = spec.get("grouping")
+    if isinstance(grouping, bool) and grouping is False:
+        out["grouping"] = False
+    return out
+
+
+_NUMERIC_DTYPE_RE = re.compile(r"^(u?int|float|decimal)\d*$", re.IGNORECASE)
+_NAME_NOISE_RE = re.compile(r"[\W_]+", re.UNICODE)
+
+
+def _norm_col_name(name: str) -> str:
+    return _NAME_NOISE_RE.sub("", name).lower()
+
+
+def sanitize_column_formats(
+    raw: Any,
+    columns: List[Dict[str, Any]],
+    column_info: Optional[Dict[str, Any]] = None,
+) -> tuple[Dict[str, Dict[str, Any]], List[str]]:
+    """Validate a table's requested per-column number display.
+
+    The planner names columns BEFORE the code that names them runs, so keys
+    are matched leniently:
+      - ``"*"`` applies to every numeric column (the common "the numbers in
+        the table" ask); a named column overrides it;
+      - a field or (possibly localized) header, case-insensitively;
+      - else a key whose letters are contained in exactly one column name (or
+        contain it) — "revenue" → "Total Revenue". Ambiguous → unknown.
+    The result is keyed by field, which is what the cells are keyed by.
+    Returns ``(formats, unknown_keys)`` — unknown keys are reported back to the
+    model instead of silently disappearing.
+    """
+    if not isinstance(raw, dict) or not raw:
+        return {}, []
+    by_name: Dict[str, str] = {}
+    names_by_field: Dict[str, set] = {}
+    for c in columns or []:
+        if not isinstance(c, dict) or not c.get("field"):
+            continue
+        field = str(c["field"])
+        names = {field}
+        if c.get("headerName"):
+            names.add(str(c["headerName"]))
+        for n in names:
+            by_name.setdefault(n, field)
+            by_name.setdefault(n.lower(), field)
+        names_by_field[field] = {_norm_col_name(n) for n in names if _norm_col_name(n)}
+
+    def resolve(name: str) -> Optional[str]:
+        field = by_name.get(name) or by_name.get(name.lower())
+        if field:
+            return field
+        key = _norm_col_name(name)
+        if not key:
+            return None
+        hits = [
+            f for f, norms in names_by_field.items()
+            if any(key in n or n in key for n in norms)
+        ]
+        return hits[0] if len(hits) == 1 else None
+
+    formats: Dict[str, Dict[str, Any]] = {}
+    unknown: List[str] = []
+    wildcard = None
+    for key, spec in raw.items():
+        name = str(key).strip()
+        clean = _sanitize_column_format(spec)
+        if name == "*":
+            wildcard = clean
+            continue
+        field = resolve(name)
+        if not field:
+            unknown.append(name)
+        elif clean:
+            formats[field] = clean
+    if wildcard:
+        info = column_info or {}
+        for field in names_by_field:
+            dtype = (info.get(field) or {}).get("dtype") if isinstance(info.get(field), dict) else None
+            if field not in formats and isinstance(dtype, str) and _NUMERIC_DTYPE_RE.match(dtype):
+                formats[field] = dict(wildcard)
+    return formats, unknown
+
+
+COLUMN_FORMATS_CODE_DIRECTIVE = (
+    "\n\nNUMBER DISPLAY (takes precedence over any formatting wording above): the table "
+    "applies thousands separators, decimal places, currency and percent when it renders. "
+    "Keep every numeric column a raw numeric dtype (int/float) — never turn numbers into "
+    "strings (no f\"{x:,}\", no format(), no currency symbols) and never round only for display."
+)
+
+
+def apply_table_column_formats(view_payload: Optional[Dict[str, Any]], formats: Dict[str, Dict[str, Any]]) -> None:
+    """Attach per-column formats to a table's stored view (in place)."""
+    if not formats or not isinstance(view_payload, dict):
+        return
+    view = view_payload.get("view")
+    if isinstance(view, dict) and view.get("type") == "table":
+        view["columnFormats"] = formats
+
+
 def finalize_inferred_data_model(
     fallback_type: str,
     inferred_dm: Optional[Dict[str, Any]],
@@ -1774,7 +1898,7 @@ Do not use generic placeholders like "value" unless that is the actual column na
     def metadata(self) -> ToolMetadata:
         return ToolMetadata(
             name="create_data",
-            description="Generate code from prompt and execute to return a data result as table or chart. Use this when you want to generate a tracked insight, or you have enough information to generate a widget. Call create_data for 1 insight at a time; independent insights may be requested as parallel calls in one response. Shape the output to the ask: scalar questions get a scalar ('how many' → COUNT), 'top N' → N rows, lists → the fields the user cares about. For row-returning queries include identity columns (primary/natural keys) so drill-downs don't need re-queries, and reuse the identity/dimension columns of related prior queries so results align across steps. Reuse over rebuild: when the data already exists in a prior step from this report (see <available_steps>) — especially when the user refers to it by name or asks to extend/modify a previous result — prefer create_data here, which loads that data via load_step instead of writing SQL from scratch. When a published entity in <entities> already answers the ask as-is or with different parameter values, call describe_entity (should_create=True, params={...}) instead — it materializes the saved query without generating code; use create_data with load_entity only when the entity's rows must be transformed or combined with other data. Results are re-executed verbatim later (dashboard refresh, scheduled runs), so describe time windows RELATIVELY in your prompts — 'the latest day in the data', 'last 7 days at run time' — never as resolved literal dates, unless the user explicitly named a fixed date. Queries are subject to a per-connection timeout.",
+            description="Generate code from prompt and execute to return a data result as table or chart. Use this when you want to generate a tracked insight, or you have enough information to generate a widget. Call create_data for 1 insight at a time; independent insights may be requested as parallel calls in one response. Shape the output to the ask: scalar questions get a scalar ('how many' → COUNT), 'top N' → N rows, lists → the fields the user cares about. For row-returning queries include identity columns (primary/natural keys) so drill-downs don't need re-queries, and reuse the identity/dimension columns of related prior queries so results align across steps. Reuse over rebuild: when the data already exists in a prior step from this report (see <available_steps>) — especially when the user refers to it by name or asks to extend/modify a previous result — prefer create_data here, which loads that data via load_step instead of writing SQL from scratch. When a published entity in <entities> already answers the ask as-is or with different parameter values, call describe_entity (should_create=True, params={...}) instead — it materializes the saved query without generating code; use create_data with load_entity only when the entity's rows must be transformed or combined with other data. Results are re-executed verbatim later (dashboard refresh, scheduled runs), so describe time windows RELATIVELY in your prompts — 'the latest day in the data', 'last 7 days at run time' — never as resolved literal dates, unless the user explicitly named a fixed date. Queries are subject to a per-connection timeout. When the user says how a table's numbers should look (thousands separators, digits after the decimal point, currency, percent), pass column_formats — the table applies it; never format numbers in the code.",
             category="action",
             version="1.0.0",
             input_schema=CreateDataInput.model_json_schema(),
@@ -1953,6 +2077,14 @@ Do not use generic placeholders like "value" unless that is the actual column na
         # Sandbox helpers the org allows (Sandbox settings). Web fetch or a
         # browser in code makes a URL task a valid "no tables, no files" case.
         sandbox_helpers, helpers_directive = await self._build_sandbox_helpers(runtime_ctx, organization_settings)
+        # Requested number display is applied by the table (column_formats).
+        # Seen live: the planner also echoed "format numbers with thousands
+        # separators" into interpreted_prompt and the code returned
+        # f"{x:,}" strings — text cells that the format can't touch and that
+        # sort as text. Tables carry no numeric data contract of their own
+        # (Coder._build_viz_directive is empty for them), so state it here.
+        if data.column_formats:
+            helpers_directive = (helpers_directive or "") + COLUMN_FORMATS_CODE_DIRECTIVE
         web_fetch_enabled = False
         try:
             from app.ai.code_execution.sandbox_helpers import sandbox_settings as _sb_settings
@@ -2173,7 +2305,10 @@ Do not use generic placeholders like "value" unless that is the actual column na
         resolved_default_params: dict = {}
         params_directive = ""
         if declared_param_specs:
-            from app.ai.code_execution.query_params import resolve_param_values as _resolve_pv
+            from app.ai.code_execution.query_params import (
+                calendar_bounds_call as _bounds_call,
+                resolve_param_values as _resolve_pv,
+            )
             _identity = None
             try:
                 _org = runtime_ctx.get("organization")
@@ -2221,7 +2356,7 @@ Do not use generic placeholders like "value" unless that is the actual column na
                 "6. date_range is None or {'from': ISO_value, 'to': ISO_value}; either bound may be absent. "
                 "NEVER read start/end or index it as a list. Calendar dates are YYYY-MM-DD. "
                 "For calendar-day filters add the injectable `calendar_date_bounds` argument to generate_df, "
-                "then start, stop = calendar_date_bounds(params['declared_name']). It returns an inclusive "
+                f"then start, stop = {_bounds_call(declared_param_specs)}. It returns an inclusive "
                 "start and EXCLUSIVE next-day stop, independently None for open bounds. "
                 "Bind (:start IS NULL OR column >= :start) AND (:stop IS NULL OR column < :stop). "
                 "Use the actual column type and dialect's casts if needed; do not truncate timestamp precision. "
@@ -2546,6 +2681,16 @@ Do not use generic placeholders like "value" unless that is the actual column na
         if spec_meta.get("demoted"):
             run_span.set_attribute("viz.demoted", str(spec_meta.get("demoted")))
 
+        # Per-column number display the user asked for (tables only). Applied
+        # to the stored view; unknown column names go back to the model.
+        column_formats, unknown_format_cols = sanitize_column_formats(
+            data.column_formats, formatted.get("columns") or [],
+            (formatted.get("info") or {}).get("column_info"),
+        )
+        is_table = str(final_dm.get("type") or "") == "table"
+        if is_table:
+            apply_table_column_formats(view_payload, column_formats)
+
         row_count = info.get("total_rows", len(formatted.get("rows", [])))
         column_names = [
             str(c.get("field") or c.get("headerName"))
@@ -2570,6 +2715,17 @@ Do not use generic placeholders like "value" unless that is the actual column na
                 summary_parts.append(f"chart: {dm_type}")
         except Exception:
             pass
+        if data.column_formats:
+            if not is_table:
+                summary_parts.append("column_formats ignored: they apply to tables only")
+            else:
+                if column_formats:
+                    summary_parts.append(f"number display set for: {', '.join(column_formats)}")
+                if unknown_format_cols:
+                    summary_parts.append(
+                        f"column_formats skipped unknown columns: {', '.join(unknown_format_cols)} "
+                        "(use the result's column names)"
+                    )
         result_summary = "; ".join(summary_parts) + "."
 
         observation = CreateDataTool.build_success_observation(

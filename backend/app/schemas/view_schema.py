@@ -263,6 +263,11 @@ class TableView(BaseView):
     sortBy: Optional[str] = None
     sortOrder: Literal["asc", "desc"] = "asc"
     pageSize: int = 50
+    # Per-column number display the user asked for ("commas, no decimals"):
+    # {column: {format: number|currency|percent, decimals: 0-6, currency, grouping}}.
+    # Presentation only: cells stay raw numbers, so sort/filter/export are
+    # unchanged. Absent = plain numbers, as before.
+    columnFormats: Optional[Dict[str, Dict[str, Any]]] = None
 
 
 ChartView = Annotated[

@@ -1926,6 +1926,60 @@ class LLMService:
 
         return {"success": True, "temperature": temperature}
 
+    async def set_max_images(
+        self,
+        db: AsyncSession,
+        organization: Organization,
+        current_user: User,
+        model_id: str,
+        limit: int | None,
+    ):
+        """Set (or clear) the most images the model accepts in one request.
+
+        Stored on ``LLMModel.config['max_images_per_request']`` (merged, other
+        keys kept). None removes the limit. Self-hosted endpoints such as vLLM
+        reject requests over their ``--limit-mm-per-prompt``; the agent keeps
+        the newest images within this limit (see app.ai.llm.image_limit).
+        """
+        if limit is not None and limit <= 0:
+            raise HTTPException(status_code=400, detail="Max images per request must be a positive number")
+
+        model = await db.execute(
+            select(LLMModel).join(LLMProvider).filter(
+                LLMModel.id == model_id,
+                LLMProvider.organization_id == organization.id,
+            )
+        )
+        model = model.scalar_one_or_none()
+        if not model:
+            raise HTTPException(status_code=404, detail="Model not found")
+
+        from app.ai.llm.image_limit import CONFIG_KEY
+        cfg = dict(model.config or {})
+        if limit is not None:
+            cfg[CONFIG_KEY] = int(limit)
+        else:
+            cfg.pop(CONFIG_KEY, None)
+        # Reassign (not mutate) so SQLAlchemy detects the JSON change.
+        model.config = cfg
+        await db.commit()
+
+        logger.info(
+            "LLM model max images set: id=%s, model_id=%s, max_images_per_request=%s, org_id=%s",
+            model.id, model.model_id, limit, organization.id,
+        )
+        try:
+            await audit_service.log(
+                db=db, organization_id=str(organization.id),
+                action="llm_model.max_images_set", user_id=str(current_user.id),
+                resource_type="llm_model", resource_id=str(model.id),
+                details={"model_id": model.model_id, "max_images_per_request": limit},
+            )
+        except Exception:
+            pass
+
+        return {"success": True, "max_images_per_request": limit}
+
     async def set_context_window(
         self,
         db: AsyncSession,

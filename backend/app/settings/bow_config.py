@@ -67,6 +67,9 @@ class FeatureFlags(BaseModel):
     # Every per-engine SQL text rule refuses, on every connection, instead of
     # only where `app/ai/code_execution/text_rules.py` says so.
     sql_text_rules_enforced: bool = False
+    # Short per-family notes (gpt-oss, Gemma 4) appended to the planner's
+    # system prompt; see app/ai/agents/planner/model_notes. Other models get none.
+    model_notes: bool = True
 
 class OTELConfig(BaseModel):
     model_config = ConfigDict(

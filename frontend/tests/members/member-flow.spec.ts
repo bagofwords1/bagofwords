@@ -66,8 +66,11 @@ test.describe.serial('Member Flow', () => {
     await expect(page.getByRole('heading', { name: 'Invite Member' }))
       .toBeVisible({ timeout: 5000 });
 
-    // Fill in email
-    await page.getByPlaceholder('member@example.com').fill(member.email);
+    // Type the email; Enter turns it into a chip (InviteEmailsInput, #2076)
+    const emailDraft = page.getByTestId('invite-emails-input').locator('input');
+    await emailDraft.fill(member.email);
+    await emailDraft.press('Enter');
+    await expect(page.getByTestId(`invite-email-chip-${member.email}`)).toBeVisible({ timeout: 5000 });
 
     // Role dropdown should already be set to "Member" (default)
 

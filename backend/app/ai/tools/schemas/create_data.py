@@ -1,3 +1,5 @@
+import json
+
 from pydantic.json_schema import SkipJsonSchema
 from typing import Dict, Any, Optional, List, Literal
 from pydantic import BaseModel, Field, field_validator
@@ -46,7 +48,9 @@ class CreateDataInput(BaseModel):
     "Time windows: express them RELATIVELY ('the latest day in the data', 'last 7 days at run time', "
     "'this month'), never resolved into literal dates — the generated code is re-executed verbatim on "
     "dashboard refresh and scheduled runs, so a resolved date goes permanently stale. Name a literal "
-    "date only when the user explicitly fixed one.")
+    "date only when the user explicitly fixed one. "
+    "Leave number display (thousands separators, decimal places, currency symbols) out of it: "
+    "that goes in column_formats.")
 
     tables_by_source: Optional[List[TablesBySource]] = Field(
         default=None,
@@ -109,10 +113,50 @@ class CreateDataInput(BaseModel):
         ),
     )
 
+    column_formats: Optional[Dict[str, Dict[str, Any]]] = Field(
+        default=None,
+        description=(
+            "Tables only: how numeric columns are DISPLAYED. Set it ONLY when the user "
+            "asked how numbers should look (thousands separators, digits after the "
+            "decimal point, currency, percent); omit it otherwise and the table shows "
+            "plain numbers. Keys: \"*\" = every numeric column (use it when the ask is "
+            "about the table's numbers in general); otherwise a column name — the code "
+            "that names columns hasn't run yet, so name it as in interpreted_prompt "
+            "(a key contained in one column's name matches it; a named column "
+            "overrides \"*\"). Each value is {format, decimals, currency, grouping}: "
+            "format = \"number\" | \"currency\" | \"percent\" (percent means the value is "
+            "already a percentage: 12.5 → 12.5%); decimals = digits after the decimal "
+            "point, 0-6 (0 = whole numbers); currency = ISO-4217 code when format is "
+            "currency; grouping = thousands separators, default true. Example — "
+            "'commas, no decimals': {\"*\": {\"format\": \"number\", \"decimals\": 0}}; "
+            "'revenue in shekels': {\"revenue\": {\"format\": \"currency\", \"currency\": \"ILS\"}}. "
+            "The data stays raw numeric: never format numbers inside the query or "
+            "code to achieve this."
+        ),
+    )
+
     @field_validator("tables_by_source", "source_file_ids", mode="before")
     @classmethod
     def _coerce_list_arguments(cls, value):
         return coerce_json_list(value)
+
+    @field_validator("column_formats", mode="before")
+    @classmethod
+    def _coerce_column_formats(cls, value):
+        # Presentation only: a malformed value must never fail the query, so
+        # anything that isn't an object (or its JSON text) is dropped here and
+        # each entry is validated later by sanitize_column_formats.
+        if isinstance(value, str):
+            text = value.strip()
+            if not text:
+                return None
+            try:
+                value = json.loads(text)
+            except ValueError:
+                return None
+        if not isinstance(value, dict):
+            return None
+        return {str(k): v for k, v in value.items() if isinstance(v, dict)} or None
 
 
 class CreateDataOutput(BaseModel):

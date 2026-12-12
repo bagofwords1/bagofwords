@@ -3343,7 +3343,18 @@
     "parametersHeading": "Parámetros",
     "parametersBody": "Se guardan con la consulta. Quien cargue esta entidad puede pasar sus propios valores; los parámetros de identidad siempre se vinculan al usuario que la ve. La comprobación del filtro de identidad es una salvaguarda; para un aislamiento estricto usa seguridad a nivel de fila en la base de datos o credenciales por usuario.",
     "paramIdentity": "según el usuario",
-    "paramAll": "= Todos"
+    "paramAll": "= Todos",
+    "updateQuery": "Actualizar consulta guardada",
+    "targetRequired": "Elige la consulta guardada que quieres actualizar",
+    "removedColumns": "Columnas que ya no devuelve: {columns}",
+    "removedParams": "Parámetros que ya no acepta: {params}",
+    "updateEntity": "Actualizar consulta",
+    "updatedToast": "Consulta guardada actualizada",
+    "replaceNote": "Reemplaza «{title}» por este resultado. No se puede deshacer.",
+    "editDetails": "Editar detalles",
+    "nameHint": "Escribe un nombre para guardar una consulta nueva o elige una guardada para actualizarla.",
+    "suggestionsHeading": "Actualizar una consulta guardada",
+    "saveAsNewInstead": "Guardar como nueva"
   },
   "mentionInput": {
     "placeholder": "Escribe {'@'} para mencionar...",
@@ -4766,6 +4777,10 @@
           "name": "Consultas simultáneas por conexión",
           "description": "Cuántas consultas del agente pueden ejecutarse a la vez contra una misma conexión, sumando todos los workers y réplicas. Lo que exceda ese límite espera turno en lugar de fallar. Conviene bajarlo para fuentes on-premise delicadas (Oracle, SQL Server) que no toleran análisis en paralelo. La configuración de una conexión puede sobrescribirlo con su propio valor de 'max_concurrent_queries'."
         },
+        "enable_query_cost_check": {
+          "name": "Comprobación del coste de las consultas",
+          "description": "Revisa el SQL que escribe el agente en busca de formas que cargan mucho tu base de datos (una CTE que el motor vuelve a ejecutar en cada referencia, una subconsulta correlacionada por fila, funciones sobre las claves de un join) antes de enviarlo. La primera consulta pesada de una petición se retiene una vez y se reescribe, y el agente recibe reglas de coste para cada motor de base de datos. Una consulta que agotó el tiempo de espera y sigue ejecutándose en la base de datos no se envía por segunda vez. Los paneles guardados y las ejecuciones programadas nunca se retienen por su coste."
+        },
         "top_k_schema": {
           "name": "Top K de esquemas",
           "description": "Número de esquemas que el agente toma como muestra de la fuente de datos"
@@ -5133,6 +5148,8 @@
       "manageProvider": "Administrar proveedor",
       "smallDefaultTooltip": "Usado para LLM Judge, pruebas y otras tareas menores",
       "visionTooltip": "Indica si este modelo acepta imágenes como entrada. Controla lo que la aplicación envía al proveedor; no cambia la capacidad real del modelo.",
+      "maxImagesLabel": "Máximo de imágenes por solicitud",
+      "maxImagesPlaceholder": "Sin límite",
       "colContext": "Contexto",
       "contextTooltip": "Máximo de tokens (entrada + salida) que la aplicación presupuesta para este modelo. Redúcelo para ajustarlo a los límites del proveedor, por ejemplo, despliegues de Bedrock limitados a 100k.",
       "contextPlaceholder": "p. ej. 100000",
@@ -6596,6 +6613,7 @@
     "catBi": "BI y analítica",
     "catInfra": "Infraestructura",
     "catServices": "Servicios",
+    "catDev": "Herramientas de desarrollo",
     "catFiles": "Archivos y almacén de objetos",
     "customSection": "Conectores personalizados",
     "customSectionHint": "Conecta cualquier servidor MCP o API REST",
@@ -6668,6 +6686,7 @@
     "credentialsSet": "Credenciales guardadas",
     "change": "Cambiar",
     "requireUserAuth": "Requerir autenticación del usuario",
+    "signInOnlyHint": "Cada usuario inicia sesión con su propia cuenta. El agente actúa con sus permisos.",
     "oauthCredentialsOptional": "Credenciales OAuth (opcional)",
     "oauthCredentialsHint": "Solo es necesario si el inicio de sesión del usuario usa un registro de aplicación distinto del principal de servicio anterior.",
     "useLlmToLearn": "Usar LLM para conocer la fuente de datos",
@@ -7520,7 +7539,9 @@
     "license.regular_seat_limit": "Se alcanzó el límite de usuarios estándar: tu licencia permite {limit}. Quita a alguien o contacta con ventas para añadir licencias.",
     "license.user_limit": "Se alcanzó el límite de usuarios de tu licencia ({limit}). Contacta con ventas para ampliarlo.",
     "broadcast.disabled": "Los comunicados están desactivados para esta organización.",
-    "broadcast.not_found": "Comunicado no encontrado."
+    "broadcast.not_found": "Comunicado no encontrado.",
+    "query.run_stopped": "La consulta se detuvo.",
+    "query.run_invalid_id": "No se pudo identificar esta ejecución."
   },
   "email": {
     "dashboardShare": {
@@ -10539,6 +10560,10 @@
     "search": "Buscar conectores…",
     "noResults": "Ningún conector coincide con “{q}”.",
     "signIn": "Iniciar sesión",
+    "notNow": "Ahora no",
+    "moreToConnect": "Más para conectar",
+    "moreToSignIn": "{n} conector más para iniciar sesión | {n} conectores más para iniciar sesión",
+    "accountsToConnect": "{n} cuenta para conectar | {n} cuentas para conectar",
     "signOut": "Cerrar sesión",
     "remove": "Eliminar",
     "statusConnected": "Conectado",
@@ -10586,6 +10611,17 @@
     "subtitle": "Filas de ejemplo de {connection}, leídas en vivo desde el origen.",
     "close": "Cerrar",
     "button": "Vista previa"
+  },
+  "queryRun": {
+    "run": "Ejecutar",
+    "running": "Ejecutando…",
+    "save": "Guardar",
+    "saving": "Guardando…",
+    "stop": "Detener",
+    "stopping": "Deteniendo…",
+    "stopTitle": "Detener esta consulta. Se cancela en el origen.",
+    "stopped": "Detenida. La consulta se canceló.",
+    "noPreview": "Todavía no hay vista previa."
   },
   "confluenceFileScope": {
     "allSpaces": "Todos los espacios que esta identidad puede ver"
@@ -10844,6 +10880,67 @@
       "unknown": "—"
     }
   },
+  "connectionCaching": {
+    "tab": "Caché",
+    "headline": "{n} tabla en caché | {n} tablas en caché",
+    "intro": "Tablas de las que BOW guarda una copia local, para responder preguntas sin consultar esta conexión. Cada actualización se ejecuta como un trabajo en el servidor: se puede detener, se reintenta tras un fallo temporal y guarda un registro.",
+    "newTable": "Nueva tabla en caché",
+    "empty": "Esta conexión aún no tiene tablas en caché.",
+    "unsupported": "Este tipo de conexión no admite caché.",
+    "colTable": "Tabla",
+    "colRows": "Filas",
+    "colLastRefresh": "Última actualización",
+    "cancelRetry": "Cancelar reintento",
+    "refresh": "Actualizar",
+    "edit": "Editar",
+    "noRuns": "Aún no hay actualizaciones registradas.",
+    "retentionNote": "El historial de actualizaciones se conserva 30 días. Una actualización fallida o detenida nunca reemplaza los datos ya guardados.",
+    "attempt": "intento {n}",
+    "rowsSoFar": "{n} filas hasta ahora",
+    "retryAt": "Nuevo intento a las {time} (intento {n})",
+    "dailyAt": "Cada día a las {time}",
+    "everyHours": "Cada hora | Cada {n} horas",
+    "everyMinutes": "Cada minuto | Cada {n} minutos",
+    "rowsCached": "{n} filas en caché",
+    "loadFailed": "No se pudieron cargar las tablas en caché.",
+    "refreshFailed": "No se pudo iniciar la actualización.",
+    "ranOn": "Se ejecutó en",
+    "kind": "Tipo",
+    "rowsRead": "Filas leídas",
+    "nextTry": "Próximo intento",
+    "mode": {
+      "full": "Completa",
+      "incremental": "Solo filas nuevas"
+    },
+    "phases": {
+      "queued": "Esperando su turno",
+      "waiting": "Esperando otra actualización de esta conexión",
+      "connecting": "Conectando con el origen",
+      "estimating": "Estimando la consulta",
+      "querying": "Esperando la respuesta del origen",
+      "loading": "Cargando filas",
+      "publishing": "Publicando los datos nuevos"
+    },
+    "status": {
+      "running": "En ejecución",
+      "stopping": "Deteniendo",
+      "pending": "En cola",
+      "retrying": "Reintento programado",
+      "partial": "En pausa",
+      "ok": "Al día",
+      "error": "Falló",
+      "cancelled": "Detenida",
+      "never": "Sin cargar"
+    },
+    "trigger": {
+      "create": "Creación",
+      "schedule": "Programación",
+      "manual": "Manual",
+      "definition": "Consulta modificada",
+      "resume": "Continuación",
+      "retry": "Reintento"
+    }
+  },
   "slackChannels": {
     "button": "Canales",
     "title": "Canales de Slack de este agente",
@@ -11072,6 +11169,7 @@
     "lockHint": "Bloqueada: los agentes y usuarios pueden hacerla más estricta, nunca más permisiva.",
     "needsScope": "Requiere {scope}",
     "missingScopes": "Tu inicio de sesión no incluye {scopes}. Un administrador lo concede en el registro de la aplicación de Entra; después, vuelve a iniciar sesión.",
+    "missingScopesSignIn": "Tu inicio de sesión no incluye {scopes}, que necesitan las acciones activadas. Vuelve a iniciar sesión para concederlo.",
     "grantAccess": "Volver a iniciar sesión",
     "builtinReadHint": "Siempre disponibles: leer nunca cambia nada.",
     "effect": {

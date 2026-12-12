@@ -3384,7 +3384,18 @@
     "parametersHeading": "Parameters",
     "parametersBody": "Saved with the query. Anyone loading this entity can pass their own values; identity parameters always bind to the viewer. The identity filter check is a guardrail; for strict isolation use database row-level security or per-user credentials.",
     "paramIdentity": "scoped to viewer",
-    "paramAll": "= All"
+    "paramAll": "= All",
+    "updateQuery": "Update Saved Query",
+    "targetRequired": "Choose the saved query to update",
+    "removedColumns": "Columns it no longer returns: {columns}",
+    "removedParams": "Parameters it no longer accepts: {params}",
+    "updateEntity": "Update Query",
+    "updatedToast": "Saved query updated",
+    "replaceNote": "Replaces \"{title}\" with this result. This can't be undone.",
+    "editDetails": "Edit details",
+    "nameHint": "Type a name to save a new query, or pick a saved query to update it.",
+    "suggestionsHeading": "Update a saved query",
+    "saveAsNewInstead": "Save as new instead"
   },
   "mentionInput": {
     "placeholder": "Type {'@'} to mention...",
@@ -4896,6 +4907,10 @@
           "name": "Concurrent queries per connection",
           "description": "How many queries BOW may run against one connection at the same time, across all workers and replicas. A burst above this waits its turn rather than failing. Lower it for fragile on-prem sources (Oracle, SQL Server) that cannot take parallel scans. A connection's config can override this with its own 'max_concurrent_queries' value."
         },
+        "enable_query_cost_check": {
+          "name": "Query cost check",
+          "description": "Check the SQL the agent writes for shapes that are heavy on your database (a CTE the engine runs again at every reference, a correlated subquery per row, functions on join keys) before it is sent. The first heavy query in a request is held back once and rewritten, and the agent is given cost rules for each database engine. A query that timed out and is still running on the database is not sent a second time. Saved dashboards and scheduled runs are never held back for cost."
+        },
         "top_k_schema": {
           "name": "Top K schema",
           "description": "The number of schema to sample from the data source in the Agent"
@@ -5264,6 +5279,8 @@
       "manageProvider": "Provider Settings",
       "smallDefaultTooltip": "Used for LLM Judge, tests, and other small tasks",
       "visionTooltip": "Whether this model accepts image inputs. Controls what the app sends to the provider — it does not change the model's real capability.",
+      "maxImagesLabel": "Max images per request",
+      "maxImagesPlaceholder": "No limit",
       "imageGenTooltip": "Whether this model generates images (e.g. gpt-image-2.5-sunburst). Enables it for the generate_image tool and to embed generated images in artifacts. Image models are excluded from the chat model picker and can't be a default.",
       "colContext": "Context",
       "contextTooltip": "Maximum tokens (prompt + output) the app budgets for this model. Lower it to match provider limits — for example Bedrock deployments capped at 100k.",
@@ -6618,6 +6635,7 @@
     "catBi": "BI & analytics",
     "catInfra": "Infrastructure",
     "catServices": "Services",
+    "catDev": "Developer tools",
     "catFiles": "Files & object store",
     "customSection": "Custom Connectors",
     "customSectionHint": "Connect any MCP server or REST API",
@@ -6755,6 +6773,7 @@
     "credentialsSet": "Credentials set",
     "change": "Change",
     "requireUserAuth": "Require user authentication",
+    "signInOnlyHint": "Each user signs in with their own account. The agent acts with their permissions.",
     "oauthCredentialsOptional": "OAuth Credentials (optional)",
     "oauthCredentialsHint": "Only needed if user sign-in uses a different app registration than the service principal above.",
     "useLlmToLearn": "Use LLM to learn data source",
@@ -7595,7 +7614,9 @@
     "license.regular_seat_limit": "Regular seat limit reached: your license allows {limit} Regular users. Remove someone, or contact sales to add seats.",
     "license.user_limit": "User limit reached for your license ({limit}). Contact sales to increase your seat count.",
     "broadcast.disabled": "Broadcasts are turned off for this organization.",
-    "broadcast.not_found": "Broadcast not found."
+    "broadcast.not_found": "Broadcast not found.",
+    "query.run_stopped": "The query was stopped.",
+    "query.run_invalid_id": "This run could not be identified."
   },
   "email": {
     "dashboardShare": {
@@ -10568,6 +10589,10 @@
     "search": "Search connectors…",
     "noResults": "No connectors match “{q}”.",
     "signIn": "Sign in",
+    "notNow": "Not now",
+    "moreToConnect": "More to connect",
+    "moreToSignIn": "{n} more connector to sign in to | {n} more connectors to sign in to",
+    "accountsToConnect": "{n} account to connect | {n} accounts to connect",
     "signOut": "Sign out",
     "remove": "Remove",
     "statusConnected": "Connected",
@@ -10615,6 +10640,17 @@
     "subtitle": "Sample rows from {connection}, read live from the source.",
     "close": "Close",
     "button": "Preview"
+  },
+  "queryRun": {
+    "run": "Run",
+    "running": "Running…",
+    "save": "Save",
+    "saving": "Saving…",
+    "stop": "Stop",
+    "stopping": "Stopping…",
+    "stopTitle": "Stop this query. It is cancelled at the source.",
+    "stopped": "Stopped. The query was cancelled.",
+    "noPreview": "No preview yet."
   },
   "confluenceFileScope": {
     "allSpaces": "Every space this identity can see"
@@ -10873,6 +10909,67 @@
       "unknown": "—"
     }
   },
+  "connectionCaching": {
+    "tab": "Caching",
+    "headline": "{n} cached table | {n} cached tables",
+    "intro": "Tables BOW keeps a local copy of, so questions are answered without querying this connection. Each refresh runs as a job on the server: it can be stopped, is retried after a temporary failure, and keeps a log.",
+    "newTable": "New cached table",
+    "empty": "No cached tables on this connection yet.",
+    "unsupported": "This connection type cannot be cached.",
+    "colTable": "Table",
+    "colRows": "Rows",
+    "colLastRefresh": "Last refreshed",
+    "cancelRetry": "Cancel retry",
+    "refresh": "Refresh",
+    "edit": "Edit",
+    "noRuns": "No refreshes recorded yet.",
+    "retentionNote": "Refresh history is kept for 30 days. A failed or stopped refresh never replaces the data already cached.",
+    "attempt": "attempt {n}",
+    "rowsSoFar": "{n} rows so far",
+    "retryAt": "Trying again at {time} (attempt {n})",
+    "dailyAt": "Daily at {time}",
+    "everyHours": "Every hour | Every {n} hours",
+    "everyMinutes": "Every minute | Every {n} minutes",
+    "rowsCached": "{n} rows cached",
+    "loadFailed": "Could not load the cached tables.",
+    "refreshFailed": "Could not start the refresh.",
+    "ranOn": "Ran on",
+    "kind": "Kind",
+    "rowsRead": "Rows read",
+    "nextTry": "Next try",
+    "mode": {
+      "full": "Full",
+      "incremental": "New rows only"
+    },
+    "phases": {
+      "queued": "Waiting for its turn",
+      "waiting": "Waiting for another refresh of this connection",
+      "connecting": "Connecting to the source",
+      "estimating": "Estimating the query",
+      "querying": "Waiting for the source to answer",
+      "loading": "Loading rows",
+      "publishing": "Publishing the new data"
+    },
+    "status": {
+      "running": "Running",
+      "stopping": "Stopping",
+      "pending": "Queued",
+      "retrying": "Retry scheduled",
+      "partial": "Paused",
+      "ok": "Up to date",
+      "error": "Failed",
+      "cancelled": "Stopped",
+      "never": "Not loaded"
+    },
+    "trigger": {
+      "create": "Created",
+      "schedule": "Schedule",
+      "manual": "Manual",
+      "definition": "Query changed",
+      "resume": "Continued",
+      "retry": "Retry"
+    }
+  },
   "slackChannels": {
     "button": "Channels",
     "title": "Slack channels for this agent",
@@ -11101,6 +11198,7 @@
     "lockHint": "Locked: agents and users can make this stricter, never looser.",
     "needsScope": "Needs {scope}",
     "missingScopes": "Your sign-in doesn't include {scopes}. An admin grants it in the Entra app registration; then sign in again.",
+    "missingScopesSignIn": "Your sign-in doesn't include {scopes}, which the switched-on actions need. Sign in again to grant it.",
     "grantAccess": "Sign in again",
     "builtinReadHint": "Always available: reading never changes anything.",
     "effect": {

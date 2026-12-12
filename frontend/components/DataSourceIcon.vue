@@ -145,6 +145,8 @@ const iconPath = computed(() => {
         // Code connections reuse the provider brand assets.
         github_repo: 'github.svg',
         gitlab_repo: 'gitlab.svg',
+        // Native GitLab connector (instance-level tools).
+        gitlab: 'gitlab.svg',
         bitbucket_repo: 'bitbucket.svg',
         // Same brand asset as the monday MCP preset (CONNECTOR_ICON_FILE above).
         monday: 'monday.svg',

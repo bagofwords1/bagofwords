@@ -37,12 +37,17 @@ export function connectorIsUsable(ds: any): boolean {
   return s === 'connected' || s === 'shared' || s === 'service_account'
 }
 
+// Module-level so every caller shares one list (mirrors useActiveAgents.ts).
+// The connectors menu, its row list and the Browse modal are separate
+// components: with a list per call, only the one that called load() was ever
+// filled, and the popover's rows rendered empty.
+const connectors = ref<any[]>([])
+const loading = ref(false)
+
 export function useConnectors() {
   const { fetchActiveAgents } = useActiveAgents()
   const toast = useToast()
   const { t } = useI18n()
-  const connectors = ref<any[]>([])
-  const loading = ref(false)
 
   async function load(opts: { force?: boolean } = {}) {
     loading.value = true

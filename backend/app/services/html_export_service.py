@@ -25,6 +25,7 @@ from typing import Any
 from app.services.artifact_libs import (
     get_export_vendor_scripts,
     get_globals_script,
+    get_ui_script,
     get_offline_host_script,
     read_pdf_worker_source,
 )
@@ -193,7 +194,7 @@ async def build_standalone_html(db, artifact, *, viewer: Any = UNSCOPED) -> str:
     try:
         include_pdf = _has_pdf(payload.get("files") or [])
         vendor_scripts = get_export_vendor_scripts(include_pdf=include_pdf)
-        globals_script = get_globals_script()
+        globals_script = get_globals_script() + get_ui_script(payload.get("runtime"))
         offline_host_script = get_offline_host_script()
         pdf_worker_script = _pdf_worker_script() if include_pdf else ""
     except FileNotFoundError as e:

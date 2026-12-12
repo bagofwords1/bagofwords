@@ -142,8 +142,16 @@
             <button v-if="editableCardSpecs.length && !readonly" @click.stop="runCardParams" :disabled="cardRunLoading"
               class="px-2 py-0.5 rounded border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 flex items-center gap-1"
               data-testid="card-param-run">
-              <Icon name="heroicons-play" class="w-3 h-3" />{{ cardRunLoading ? 'Running…' : 'Run' }}
+              <Icon name="heroicons-play" class="w-3 h-3" />{{ cardRunLoading ? t('queryRun.running') : t('queryRun.run') }}
             </button>
+            <UButton v-if="cardRun.active.value" size="2xs" color="red" variant="soft" icon="i-heroicons-stop"
+              :loading="cardRun.stopping.value" :title="t('queryRun.stopTitle')"
+              data-testid="card-param-stop" @click.stop="cardRun.stop()">
+              {{ cardRun.stopping.value ? t('queryRun.stopping') : t('queryRun.stop') }}
+            </UButton>
+            <span v-else-if="cardRun.stopped.value" class="text-2xs text-ink-muted" data-testid="card-param-stopped">
+              {{ t('queryRun.stopped') }}
+            </span>
             <span v-if="cardAppliedParams" class="text-2xs text-ink-muted" data-testid="card-applied">
               ran with {{ formatAppliedParams(cardAppliedParams) }}
             </span>
@@ -253,7 +261,7 @@
                 v-if="(showTabs && activeTab === 'table') || (!showTabs && isTableType)"
                 :class="tableHeightClass"
               >
-                <RenderTable :widget="widget" :step="{ ...(filteredStep || {}), data_model: { ...(effectiveStep?.data_model || {}), type: 'table' } } as any" :expandable="false" />
+                <RenderTable :widget="widget" :step="{ ...(filteredStep || {}), data_model: { ...(effectiveStep?.data_model || {}), type: 'table' } } as any" :expandable="false" :column-formats="tableColumnFormats(normalizedView)" />
               </div>
             </Transition>
 
@@ -504,6 +512,7 @@ import {
   type FilterGroup
 } from '~/composables/useSharedFilters'
 import { GRID_FILTER_BRIDGE, createReportFilterBridge } from '~/utils/valueFilter'
+import { tableColumnFormats } from '~/utils/gridColumns'
 
 interface ToolExecution {
   id: string
@@ -544,6 +553,8 @@ const canRunCustomCode = useCanRunCustomCode()
 const canViewCode = useCanViewCode()
 const { isExcel } = useExcel()
 const { t } = useResponseI18n()
+// The parameter re-run can be stopped while it runs.
+const cardRun = useStoppableRun()
 const toast = useToast()
 
 // Reactive state for collapsible behavior
@@ -709,9 +720,12 @@ async function runCardParams() {
       }
       params[s.name] = v
     }
+    const handle = cardRun.begin()
     const { data, error } = await useMyFetch(`/api/queries/${queryId.value}/run`, {
-      method: 'POST', body: { mode: 'viewer', params },
+      method: 'POST', body: { mode: 'viewer', params }, ...handle.fetchOptions,
     })
+    // Stopped: the card keeps the rows it had.
+    if (cardRun.end(handle, error.value)) return
     if (error.value) throw new Error((error.value as any)?.data?.detail || 'Run failed')
     const res: any = data.value
     if (res?.status === 'error') { cardRunError.value = res?.error || 'Run failed'; return }
@@ -1814,6 +1828,19 @@ function onEditClick() {
     title: widgetTitle.value
   })
 }
+
+// A saved query can be re-pointed to a newer result (Save Query -> Update
+// existing). The result it came from is then no longer its source: offer
+// "Save Query" on that card again without waiting for a page load.
+function onEntityOverwritten(event: Event) {
+  const detail = (event as CustomEvent).detail || {}
+  const current = effectiveStep.value
+  if (!current?.created_entity_id || String(current.created_entity_id) !== String(detail.entity_id)) return
+  if (String(current.id) === String(detail.step_id)) return
+  stepOverride.value = { ...JSON.parse(JSON.stringify(current)), created_entity_id: null }
+}
+onMounted(() => window.addEventListener('entity:overwritten', onEntityOverwritten))
+onUnmounted(() => window.removeEventListener('entity:overwritten', onEntityOverwritten))
 
 async function handleEntitySaved() {
   openEntityModal.value = false

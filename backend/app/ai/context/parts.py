@@ -116,6 +116,9 @@ class ToolResultPart:
     # so the model reads the gap as "elided, re-read if needed", not as a
     # failed read.
     images_released: int = 0
+    # Set when images were removed because the model accepts only this many
+    # per request (Transcript.apply_image_cap); the note then says so.
+    image_limit: Optional[int] = None
     # Cached sum of image_tokens() over ``images``; reset whenever the list
     # changes. The budget is recomputed on every planner call.
     _image_cost: Optional[int] = field(default=None, repr=False)
@@ -190,6 +193,12 @@ class ToolResultPart:
         Without it a read whose pages vanished looks like a read that returned
         nothing, and the model either reports a failure or guesses.
         """
+        if self.image_limit is not None:
+            return (
+                f"[{self.images_released} earlier image(s) from this result omitted: "
+                f"this model accepts at most {self.image_limit} per request; the "
+                f"call itself completed.]"
+            )
         if self.tool_name == "read_file":
             how = "call read_file again with the same file_id and page_range"
         else:

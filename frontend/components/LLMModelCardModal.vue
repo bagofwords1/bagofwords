@@ -78,6 +78,18 @@
                     </UTooltip>
                     <UToggle v-model="visionDraft" data-testid="card-vision-toggle" />
                 </div>
+                <!-- Images per request (self-hosted endpoints such as vLLM
+                     reject requests over their limit). Empty = no limit. -->
+                <div v-if="visionDraft && !isDecision" class="flex items-center justify-between py-2.5">
+                    <span class="text-sm text-gray-700 dark:text-gray-300">{{ $t('settings.llms.maxImagesLabel') }}</span>
+                    <input
+                        v-model="maxImagesDraft"
+                        type="number" min="1" step="1"
+                        :placeholder="$t('settings.llms.maxImagesPlaceholder')"
+                        data-testid="card-max-images-input"
+                        class="border border-gray-300 dark:border-gray-600 dark:bg-gray-800 rounded px-2 py-1 w-36 text-sm text-end focus:outline-none focus:border-blue-500"
+                    />
+                </div>
                 <!-- Image generation. Disabled for default models: the backend would
                      silently strip the default flags (image models can't be defaults),
                      leaving the org without a default model. Not for decision models. -->
@@ -267,6 +279,8 @@ const contextDraft = ref<number | null>(null);
 // String draft so "" (provider default) stays distinct from 0 (an explicit,
 // valid temperature).
 const temperatureDraft = ref<string>('');
+// Empty = no images-per-request limit (LLMModel.config.max_images_per_request).
+const maxImagesDraft = ref<string>('');
 const costInDraft = ref<number | null>(null);
 const costOutDraft = ref<number | null>(null);
 const confirmingDelete = ref(false);
@@ -310,6 +324,7 @@ const syncDrafts = () => {
     imageGenDraft.value = !!props.model?.supports_image_generation;
     contextDraft.value = props.model?.context_window_tokens ?? null;
     temperatureDraft.value = props.model?.config?.temperature != null ? String(props.model.config.temperature) : '';
+    maxImagesDraft.value = props.model?.config?.max_images_per_request != null ? String(props.model.config.max_images_per_request) : '';
     costInDraft.value = props.model?.input_cost_per_million_tokens_usd ?? null;
     costOutDraft.value = props.model?.output_cost_per_million_tokens_usd ?? null;
 };
@@ -331,6 +346,7 @@ const isDirty = computed(() => {
         || imageGenDraft.value !== !!props.model.supports_image_generation
         || norm(contextDraft.value) !== norm(props.model.context_window_tokens)
         || norm(temperatureDraft.value) !== norm(props.model.config?.temperature)
+        || norm(maxImagesDraft.value) !== norm(props.model.config?.max_images_per_request)
         || norm(costInDraft.value) !== norm(props.model.input_cost_per_million_tokens_usd)
         || norm(costOutDraft.value) !== norm(props.model.output_cost_per_million_tokens_usd)
         || !!reasoningRef.value?.isDirty
@@ -393,6 +409,12 @@ const save = async () => {
         fail('Temperature must be between 0 and 2');
         return;
     }
+    const maxImages = norm(maxImagesDraft.value);
+    const maxImagesChanged = maxImages !== norm(model.config?.max_images_per_request);
+    if (maxImagesChanged && maxImages != null && (!Number.isInteger(maxImages) || maxImages < 1)) {
+        fail('Max images per request must be a positive whole number');
+        return;
+    }
     const inC = norm(costInDraft.value), outC = norm(costOutDraft.value);
     const pricingChanged = inC !== norm(model.input_cost_per_million_tokens_usd) || outC !== norm(model.output_cost_per_million_tokens_usd);
     if (pricingChanged && ((inC != null && inC < 0) || (outC != null && outC < 0))) {
@@ -452,6 +474,13 @@ const save = async () => {
                 method: 'POST', ...(temp != null ? { query: { temperature: temp } } : {})
             });
             if (response.status.value !== 'success') { fail('Could not update temperature'); return; }
+        }
+        if (maxImagesChanged) {
+            // Empty draft clears the limit (no query param).
+            const response = await useMyFetch(`/llm/models/${model.id}/set_max_images`, {
+                method: 'POST', ...(maxImages != null ? { query: { limit: maxImages } } : {})
+            });
+            if (response.status.value !== 'success') { fail('Could not update max images per request'); return; }
         }
         if (pricingChanged) {
             const response = await useMyFetch(`/llm/models/${model.id}/pricing`, {
