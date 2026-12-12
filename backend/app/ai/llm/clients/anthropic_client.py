@@ -43,6 +43,21 @@ _STOP_REASON_MAP = {
     "stop_sequence": "stop_sequence",
 }
 
+def _refusal_categories(delta) -> list[str]:
+    """Category a safety classifier gave for a `refusal` stop (stop_details.category).
+
+    The pinned SDK predates stop_details, so it arrives as an extra field.
+    """
+    details = getattr(delta, "stop_details", None)
+    if details is None:
+        details = (getattr(delta, "model_extra", None) or {}).get("stop_details")
+    if isinstance(details, dict):
+        category = details.get("category")
+    else:
+        category = getattr(details, "category", None)
+    return [str(category)] if category else []
+
+
 # Model families that reject sampling parameters (temperature/top_p/top_k)
 # with a 400. Sonnet 5 / Opus 5 / Opus 5.5 / Opus 4.7 / Opus 4.8 / Fable 5 removed them
 # from the API — prompting is the steering mechanism there. Older models (4.6
@@ -745,6 +760,7 @@ class Anthropic(LLMClient):
                     yield MessageStopEvent(
                         stop_reason=_STOP_REASON_MAP.get(stop_reason, "other"),
                         raw_stop_reason=stop_reason,
+                        content_filter_categories=_refusal_categories(delta) if stop_reason == "refusal" else [],
                     )
                 continue
 

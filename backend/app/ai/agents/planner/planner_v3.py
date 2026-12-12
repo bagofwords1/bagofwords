@@ -683,8 +683,9 @@ class PlannerV3:
         ):
             logger.warning(
                 "[planner] reply had reasoning but no tool call or answer; "
-                "stop_reason=%s raw_stop_reason=%s completion_tokens=%s events=%s",
-                stop_reason, raw_stop_reason, final_completion_tokens, event_type_counts,
+                "stop_reason=%s raw_stop_reason=%s categories=%s completion_tokens=%s events=%s",
+                stop_reason, raw_stop_reason, content_filter_categories,
+                final_completion_tokens, event_type_counts,
             )
         yield PlannerDecisionEvent(type="planner.decision.final", data=final_decision)
 
