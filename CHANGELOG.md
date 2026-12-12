@@ -1,5 +1,8 @@
 # Release Notes
 
+## Version 0.0.650 (December 12, 2026)
+- Fixed idle database connections piling up until PostgreSQL refused new ones: pooled connections now close after 5 idle minutes (#2090) — `BOW_DB_POOL_IDLE_TTL_S`, `0` to turn off
+
 ## Version 0.0.649 (December 8, 2026)
 - Added an artifact_settings tool so the agent can publish, share, schedule and email the link to a dashboard it built (#2068)
 - Added transferring an agent's ownership to another member, including agents whose owner left (#2064) — Agent settings → Transfer ownership
