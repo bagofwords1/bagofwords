@@ -4766,6 +4766,10 @@
           "name": "Consultas simultáneas por conexión",
           "description": "Cuántas consultas del agente pueden ejecutarse a la vez contra una misma conexión, sumando todos los workers y réplicas. Lo que exceda ese límite espera turno en lugar de fallar. Conviene bajarlo para fuentes on-premise delicadas (Oracle, SQL Server) que no toleran análisis en paralelo. La configuración de una conexión puede sobrescribirlo con su propio valor de 'max_concurrent_queries'."
         },
+        "enable_query_cost_check": {
+          "name": "Comprobación del coste de las consultas",
+          "description": "Revisa el SQL que escribe el agente en busca de formas que cargan mucho tu base de datos (una CTE que el motor vuelve a ejecutar en cada referencia, una subconsulta correlacionada por fila, funciones sobre las claves de un join) antes de enviarlo. La primera consulta pesada de una petición se retiene una vez y se reescribe, y el agente recibe reglas de coste para cada motor de base de datos. Una consulta que agotó el tiempo de espera y sigue ejecutándose en la base de datos no se envía por segunda vez. Los paneles guardados y las ejecuciones programadas nunca se retienen por su coste."
+        },
         "top_k_schema": {
           "name": "Top K de esquemas",
           "description": "Número de esquemas que el agente toma como muestra de la fuente de datos"
