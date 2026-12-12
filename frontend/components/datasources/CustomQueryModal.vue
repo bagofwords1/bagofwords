@@ -523,7 +523,7 @@
                     :class="selectedRun?.id === r.id ? 'bg-blue-50 dark:bg-blue-900/20' : ''"
                     @click="openRun(r)">
                   <td class="px-2 py-1.5 whitespace-nowrap text-gray-700 dark:text-gray-300">{{ when(r.started_at) }}</td>
-                  <td class="px-2 py-1.5 text-gray-700 dark:text-gray-300">{{ triggerLabel(r.trigger) }}</td>
+                  <td class="px-2 py-1.5 text-gray-700 dark:text-gray-300">{{ triggerLabel(r.trigger) }}<span v-if="r.attempt > 1" class="text-ink-muted"> · attempt {{ r.attempt }}</span></td>
                   <td class="px-2 py-1.5 text-gray-700 dark:text-gray-300">{{ r.mode === 'incremental' ? 'New rows' : 'Full' }}</td>
                   <td class="px-2 py-1.5">
                     <span class="px-1.5 py-0.5 rounded" :class="statusClass(r.status)">{{ statusLabel(r) }}</span>
@@ -554,6 +554,12 @@
                 <div>Changed: <b>{{ num(selectedRun.rows_updated) }}</b></div>
                 <div>Removed: <b>{{ num(selectedRun.rows_deleted) }}</b></div>
                 <div>Size: <b>{{ humanBytes(selectedRun.artifact_bytes) }}</b></div>
+                <div v-if="isActiveRun(selectedRun) && selectedRun.phase" data-testid="cq-run-phase">Step: <b>{{ phaseLabel(selectedRun.phase) }}</b></div>
+                <div v-if="selectedRun.attempt > 1">Attempt: <b>{{ selectedRun.attempt }}</b></div>
+                <div v-if="selectedRun.worker" class="col-span-2">Ran on: <b>{{ selectedRun.worker }}</b></div>
+                <div v-if="selectedRun.next_retry_at" class="col-span-2 text-amber-700 dark:text-amber-400" data-testid="cq-run-retry">
+                  Will be tried again at <b>{{ when(selectedRun.next_retry_at) }}</b>
+                </div>
                 <div v-if="selectedRun.window_from" class="col-span-2">Read from: <b>{{ cursorText(selectedRun.window_from) }}</b></div>
                 <div v-if="selectedRun.window_to" class="col-span-2">Loaded up to: <b>{{ cursorText(selectedRun.window_to) }}</b></div>
               </div>
@@ -567,8 +573,14 @@
                 </div>
               </div>
               <div v-if="selectedRun.events?.length" data-testid="cq-run-events">
-                <div class="text-2xs font-medium mb-1">Log</div>
-                <ul class="text-2xs space-y-0.5 max-h-32 overflow-auto">
+                <div class="flex items-center gap-2 mb-1">
+                  <span class="text-2xs font-medium me-auto">Log ({{ selectedRun.events.length }})</span>
+                  <button class="rounded border border-gray-300 dark:border-gray-700 px-1.5 py-0.5 text-2xs hover:bg-gray-50 dark:hover:bg-gray-800/50"
+                          data-testid="cq-run-log-copy" @click="copyRunLog">{{ logCopied ? 'Copied' : 'Copy' }}</button>
+                  <button class="rounded border border-gray-300 dark:border-gray-700 px-1.5 py-0.5 text-2xs hover:bg-gray-50 dark:hover:bg-gray-800/50"
+                          data-testid="cq-run-log-download" @click="downloadRunLog">Download</button>
+                </div>
+                <ul class="text-2xs space-y-0.5 max-h-48 overflow-auto" dir="ltr">
                   <li v-for="(e, i) in selectedRun.events" :key="i"
                       :class="e.level === 'warning' ? 'text-amber-700 dark:text-amber-400' : e.level === 'error' ? 'text-red-600' : ''">
                     <span class="text-ink-muted font-mono">{{ (e.at || '').slice(11, 19) }}</span> {{ e.message }}
@@ -932,34 +944,70 @@
         </div>
       </div>
 
-      <!-- First load of a new table: rows arriving from the source. Starts at
-           zero (the row is created before the source is asked anything) and
-           fills as batches land; a source that cannot be counted shows the
-           running row total with no fraction. -->
+      <!-- A refresh in flight, or a failed one waiting to be tried again.
+           The work runs on the server: this window can be closed. -->
       <div
-        v-if="saving && !editing"
-        data-testid="cq-save-progress"
-        :data-pct="savePct === null ? '' : savePct"
-        class="mt-4 rounded-md border border-blue-200 dark:border-blue-900 bg-blue-50/60 dark:bg-blue-900/20 px-3 py-2.5"
+        v-if="editing && (activeRun || nextRetryAt)"
+        data-testid="cq-active-run"
+        :data-status="activeRun ? activeRun.status : 'retry-waiting'"
+        class="mt-4 rounded-md border px-3 py-2.5"
+        :class="activeRun ? 'border-blue-200 dark:border-blue-900 bg-blue-50/60 dark:bg-blue-900/20' : 'border-amber-200 dark:border-amber-900 bg-amber-50/60 dark:bg-amber-900/20'"
       >
-        <div class="flex items-center justify-between text-xs text-blue-900 dark:text-blue-200">
-          <span class="font-medium" data-testid="cq-save-progress-label">{{ saveProgressLabel }}</span>
-          <span v-if="savePct !== null" class="tabular-nums" data-testid="cq-save-progress-pct">{{ savePct }}%</span>
+        <div class="flex items-center justify-between gap-3 text-xs" :class="activeRun ? 'text-blue-900 dark:text-blue-200' : 'text-amber-900 dark:text-amber-200'">
+          <span class="min-w-0 font-medium" data-testid="cq-active-run-label">{{ activeRunLabel }}</span>
+          <button
+            data-testid="cq-stop"
+            class="flex shrink-0 items-center gap-1.5 rounded-md border border-red-300 dark:border-red-800 px-2.5 py-1 text-xs text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/30 disabled:opacity-50"
+            :disabled="stopping" @click="onStop"
+          >
+            <Spinner v-if="stopping" class="w-3.5 h-3.5" />
+            <UIcon v-else name="heroicons-stop-circle" class="w-3.5 h-3.5" />
+            {{ stopping ? 'Stopping…' : (activeRun ? 'Stop' : 'Cancel retry') }}
+          </button>
         </div>
-        <div
-          class="mt-2 h-1.5 w-full rounded-full bg-blue-100 dark:bg-blue-950 overflow-hidden"
-          role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="savePct ?? undefined"
-        >
-          <div
-            data-testid="cq-save-progress-bar"
-            class="h-full rounded-full bg-blue-600 transition-all duration-500"
-            :class="{ 'animate-pulse': savePct === null && !!saveProgress }"
-            :style="{ width: (savePct === null ? (saveProgress ? 100 : 0) : savePct) + '%' }"
-          ></div>
-        </div>
-        <p class="mt-1.5 text-2xs text-blue-800/80 dark:text-blue-300/80">
-          Reading from <span class="font-medium">{{ activeConnectionName }}</span>. Keep this window open until it finishes.
+        <p class="mt-1 text-2xs" :class="activeRun ? 'text-blue-800/80 dark:text-blue-300/80' : 'text-amber-800/80 dark:text-amber-300/80'">
+          {{ activeRun
+            ? 'Runs on the server: you can close this window. The previous data is served until it finishes.'
+            : 'The previous data is still being served.' }}
         </p>
+      </div>
+
+      <!-- Add to agents: a new table is a relation on the connection; this is
+           where the person saving it says which agents get it switched on,
+           instead of finding it inactive on each agent's Tables page later. -->
+      <div
+        v-if="!editing && agents.length"
+        data-testid="cq-agents"
+        class="mt-4 rounded-md border border-gray-200 dark:border-gray-800 px-3 py-2.5"
+      >
+        <div class="flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="text-xs font-medium text-gray-800 dark:text-gray-200">Add to agents</div>
+            <p class="text-2xs text-ink-muted mt-0.5">
+              {{ addToAgents
+                ? 'The table is switched on for the agents ticked below as soon as it is created.'
+                : 'The table is created switched off. Turn it on later from each agent\'s Tables page.' }}
+            </p>
+          </div>
+          <UToggle v-model="addToAgents" size="xs" color="blue" data-testid="cq-agents-toggle" />
+        </div>
+        <div v-if="addToAgents" class="mt-2">
+          <div class="flex flex-wrap gap-x-4 gap-y-1.5 max-h-24 overflow-y-auto">
+            <label
+              v-for="a in agents" :key="a.id"
+              class="flex items-center gap-1.5 text-xs text-gray-700 dark:text-gray-300 cursor-pointer"
+              :data-testid="`cq-agent-${a.id}`"
+            >
+              <input type="checkbox" :value="a.id" v-model="selectedAgentIds" class="rounded border-gray-300 dark:border-gray-700" />
+              <span class="truncate max-w-[14rem]">{{ a.name }}</span>
+            </label>
+          </div>
+          <div v-if="agents.length > 1" class="mt-1.5 flex items-center gap-3 text-2xs">
+            <button type="button" class="text-blue-600 dark:text-blue-400 hover:underline" data-testid="cq-agents-all" @click="selectedAgentIds = agents.map((a) => a.id)">Select all</button>
+            <button type="button" class="text-blue-600 dark:text-blue-400 hover:underline" data-testid="cq-agents-none" @click="selectedAgentIds = []">Clear</button>
+            <span class="text-ink-muted">{{ selectedAgentIds.length }} of {{ agents.length }} selected</span>
+          </div>
+        </div>
       </div>
 
       <!-- Footer -->
@@ -973,7 +1021,7 @@
             v-if="editing"
             data-testid="cq-refresh-now"
             class="flex items-center gap-1.5 border border-gray-300 dark:border-gray-700 rounded-md px-3 py-1.5 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800/50 disabled:opacity-50"
-            :disabled="refreshingNow" @click="onRefreshNow(false)"
+            :disabled="refreshingNow || !!activeRun" @click="onRefreshNow(false)"
           >
             <Spinner v-if="refreshingNow" class="w-3.5 h-3.5" />
             <UIcon v-else name="heroicons-arrow-path" class="w-3.5 h-3.5" />
@@ -984,7 +1032,7 @@
             data-testid="cq-full-refresh"
             title="Rebuild the whole table from the source: picks up deleted rows and changes older than the lookback"
             class="flex items-center gap-1.5 border border-gray-300 dark:border-gray-700 rounded-md px-3 py-1.5 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800/50 disabled:opacity-50"
-            :disabled="refreshingNow" @click="onRefreshNow(true)"
+            :disabled="refreshingNow || !!activeRun" @click="onRefreshNow(true)"
           >
             <UIcon name="heroicons-arrow-path-rounded-square" class="w-3.5 h-3.5" />
             Full refresh
@@ -1074,7 +1122,36 @@ watch(selectedConnectionId, (next, prev) => {
   previewError.value = ''
   targetDatasetId.value = ''
   loadTargets()
+  loadAgents()
 })
+
+// ---------------------------------------------------------------------------
+// Add to agents
+// ---------------------------------------------------------------------------
+// The agents on the chosen connection, and which of them get the new table
+// switched on. Opened from an agent: that agent is ticked. Opened from the
+// connection (no agent in hand): all of them are, since a table nobody has
+// switched on answers no question.
+const agents = ref<Array<{ id: string; name: string }>>([])
+const agentsLoaded = ref(false)
+const addToAgents = ref(true)
+const selectedAgentIds = ref<string[]>([])
+
+async function loadAgents() {
+  agents.value = []
+  agentsLoaded.value = false
+  addToAgents.value = true
+  selectedAgentIds.value = []
+  const connectionId = selectedConnectionId.value
+  if (editing.value || !connectionId) return
+  const { data, error } = await useMyFetch(`/connections/${connectionId}/custom-queries/agents`, { method: 'GET' })
+  if (error.value || connectionId !== selectedConnectionId.value) return
+  const rows = ((data.value as any[]) || []).map((a) => ({ id: String(a.id), name: a.name || 'Untitled agent' }))
+  agents.value = rows
+  agentsLoaded.value = true
+  const from = props.activateForDatasourceId ? String(props.activateForDatasourceId) : ''
+  selectedAgentIds.value = from && rows.some((a) => a.id === from) ? [from] : rows.map((a) => a.id)
+}
 
 // ---------------------------------------------------------------------------
 // Targets (Power BI semantic models)
@@ -1290,6 +1367,105 @@ async function loadRuns(reset: boolean) {
   }
 }
 
+// --- The refresh in flight ---------------------------------------------------
+// A refresh is a job on the server. The modal follows the table's newest run
+// while it is queued or running, so Stop and the log are live.
+const stopping = ref(false)
+const logCopied = ref(false)
+let runsTimer: ReturnType<typeof setTimeout> | null = null
+
+function isActiveRun(r: any) { return !!r && (r.status === 'pending' || r.status === 'running') }
+const activeRun = computed<any | null>(() => (isActiveRun(runs.value[0]) ? runs.value[0] : null))
+const nextRetryAt = computed<string | null>(() => (!activeRun.value && runs.value[0]?.next_retry_at) || null)
+
+const PHASES: Record<string, string> = {
+  queued: 'Waiting for its turn',
+  waiting: 'Waiting for another refresh of this connection',
+  connecting: 'Connecting to the source',
+  estimating: 'Estimating the query',
+  querying: 'Waiting for the source to answer',
+  loading: 'Loading rows',
+  publishing: 'Publishing the new data',
+}
+function phaseLabel(phase: string) { return PHASES[phase] || phase }
+
+const activeRunLabel = computed(() => {
+  const r = activeRun.value
+  if (!r) return nextRetryAt.value ? `The last refresh failed. Trying again at ${when(nextRetryAt.value)}` : ''
+  if (r.stop_requested) return 'Stopping…'
+  const attempt = r.attempt > 1 ? ` (attempt ${r.attempt})` : ''
+  const rows = r.rows_read ? ` — ${Number(r.rows_read).toLocaleString()} rows so far` : ''
+  return `${phaseLabel(r.phase || (r.status === 'pending' ? 'queued' : 'connecting'))}${attempt}${rows}`
+})
+
+function stopFollowingRuns() {
+  if (runsTimer) clearTimeout(runsTimer)
+  runsTimer = null
+}
+function followRuns() {
+  stopFollowingRuns()
+  if (!isOpen.value || !editing.value) return
+  // Quick while something runs; slow otherwise, so a retry or a scheduled
+  // refresh that starts by itself still shows up.
+  runsTimer = setTimeout(async () => {
+    const wasActive = !!activeRun.value
+    await loadRuns(true)
+    if (wasActive && !activeRun.value) emit('saved')
+    followRuns()
+  }, activeRun.value ? 1500 : (nextRetryAt.value ? 5000 : 20000))
+}
+
+async function onStop() {
+  if (stopping.value) return
+  stopping.value = true
+  try {
+    const { error } = await useMyFetch(
+      `/connections/${activeConnection.value.id}/custom-queries/${props.cq.id}/refresh/stop`, { method: 'POST' })
+    if (error.value) {
+      toast.add({ title: 'Could not stop the refresh', description: error.value?.data?.detail || 'Failed', color: 'red' })
+      return
+    }
+    await loadRuns(true)
+    emit('saved')
+  } finally {
+    stopping.value = false
+    followRuns()
+  }
+}
+
+function runLogText(run: any): string {
+  const head = [
+    `${props.cq?.name || ''} — run ${run.id}`,
+    `Status: ${run.status}`,
+    `Trigger: ${triggerLabel(run.trigger)}${run.attempt > 1 ? ` (attempt ${run.attempt})` : ''}`,
+    `Started: ${run.started_at || ''}`,
+    `Ended: ${run.finished_at || ''}`,
+  ]
+  if (run.worker) head.push(`Ran on: ${run.worker}`)
+  if (run.error) head.push(`Error: ${run.error}`)
+  const lines = (run.events || []).map((e: any) => `${e.at || ''}\t${String(e.level || 'info').toUpperCase()}\t${e.message}`)
+  return [...head, '', ...lines, ''].join('\n')
+}
+async function copyRunLog() {
+  if (!selectedRun.value) return
+  try {
+    await navigator.clipboard.writeText(runLogText(selectedRun.value))
+    logCopied.value = true
+    setTimeout(() => { logCopied.value = false }, 1500)
+  } catch { /* clipboard unavailable */ }
+}
+function downloadRunLog() {
+  if (!selectedRun.value) return
+  const url = URL.createObjectURL(new Blob([runLogText(selectedRun.value)], { type: 'text/plain;charset=utf-8' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `cache-refresh-${selectedRun.value.id}.log`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 async function openRun(run: any) {
   selectedRun.value = run
   const { data, error } = await useMyFetch(
@@ -1308,16 +1484,17 @@ function took(ms: any) {
 }
 function num(v: any) { return v == null ? '—' : Number(v).toLocaleString() }
 function triggerLabel(t: string) {
-  return ({ create: 'Created', schedule: 'Schedule', manual: 'Manual', definition: 'Query changed', resume: 'Continued' } as any)[t] || t
+  return ({ create: 'Created', schedule: 'Schedule', manual: 'Manual', definition: 'Query changed', resume: 'Continued', retry: 'Retry' } as any)[t] || t
 }
 function statusLabel(r: any) {
   if (r.status === 'partial') return r.chunks_total ? `Paused ${r.chunks_done}/${r.chunks_total}` : 'Paused'
-  return ({ success: 'OK', failed: 'Failed', running: 'Running', cancelled: 'Cancelled', interrupted: 'Interrupted' } as any)[r.status] || r.status
+  if (r.status === 'running' && r.stop_requested) return 'Stopping'
+  return ({ success: 'OK', failed: 'Failed', pending: 'Queued', running: 'Running', cancelled: 'Stopped', interrupted: 'Interrupted' } as any)[r.status] || r.status
 }
 function statusClass(status: string) {
   if (status === 'success') return 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300'
   if (status === 'failed' || status === 'interrupted') return 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300'
-  if (status === 'running' || status === 'partial') return 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
+  if (status === 'running' || status === 'partial' || status === 'pending') return 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
   return 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300'
 }
 // A typed cursor value ({kind, value, tz}) as text. Epoch-millisecond numbers
@@ -1342,7 +1519,10 @@ const canSave = computed(() =>
 )
 
 watch(() => props.modelValue, (open) => {
-  if (!open) return
+  if (!open) { stopFollowingRuns(); return }
+  runs.value = []
+  selectedRun.value = null
+  if (props.cq?.id) nextTick(() => loadRuns(true).then(followRuns))
   tab.value = 'query'
   preview.value = null
   previewError.value = ''
@@ -1359,6 +1539,7 @@ watch(() => props.modelValue, (open) => {
   selectedConnectionId.value = props.cq?.connection_id || props.connectionId || (availableConnections.value[0]?.id || '')
   targetDatasetId.value = props.cq?.target?.datasetId || ''
   loadTargets()
+  loadAgents()
   if (props.cq) {
     form.name = props.cq.name || ''
     form.description = props.cq.description || ''
@@ -1684,53 +1865,6 @@ async function runPreview() {
   }
 }
 
-// --- First-load progress ----------------------------------------------------
-// Creating a table answers only when its first load has finished, which for a
-// large result is minutes of one pending request. The row exists from the
-// start, so the list route can say how many rows have landed meanwhile.
-const saveProgress = ref<{ rows: number; source_rows: number | null } | null>(null)
-let saveProgressTimer: ReturnType<typeof setInterval> | null = null
-let saveProgressBusy = false
-
-const savePct = computed<number | null>(() => {
-  const p = saveProgress.value
-  if (!p) return 0
-  if (!p.source_rows) return p.rows > 0 ? null : 0
-  // Never 100 before the request itself returns: the file is still being
-  // sealed and published after the last row arrives.
-  return Math.max(0, Math.min(99, Math.floor((p.rows / p.source_rows) * 100)))
-})
-
-const saveProgressLabel = computed(() => {
-  const p = saveProgress.value
-  if (!p) return 'Starting…'
-  if (p.source_rows) {
-    if (p.rows >= p.source_rows) return `Finishing — ${p.rows.toLocaleString()} rows read`
-    return `Caching ${p.rows.toLocaleString()} of ${p.source_rows.toLocaleString()} rows`
-  }
-  return p.rows > 0 ? `Caching — ${p.rows.toLocaleString()} rows so far` : 'Counting rows at the source…'
-})
-
-async function pollSaveProgress(connectionId: string, name: string) {
-  if (saveProgressBusy) return
-  saveProgressBusy = true
-  try {
-    const row = await customTableNamed(connectionId, name)
-    if (!row) return
-    const live = row.refresh_progress
-    const load = row.load_progress
-    if (live) {
-      saveProgress.value = { rows: Number(live.rows || 0), source_rows: live.source_rows ? Number(live.source_rows) : null }
-    } else if (load) {
-      saveProgress.value = { rows: Number(load.rows || 0), source_rows: load.source_rows ? Number(load.source_rows) : null }
-    }
-  } catch {
-    /* progress is a courtesy: the save itself reports success or failure */
-  } finally {
-    saveProgressBusy = false
-  }
-}
-
 // A create that failed during its first load leaves the table behind (with
 // the error on it) so it can be fixed and retried; a create refused before
 // that (bad name, name taken) leaves nothing.
@@ -1748,18 +1882,7 @@ async function customTableNamed(connectionId: string, name: string): Promise<any
   }
 }
 
-function startSaveProgress(connectionId: string, name: string) {
-  stopSaveProgress()
-  saveProgress.value = null
-  saveProgressTimer = setInterval(() => { pollSaveProgress(connectionId, name) }, 1000)
-}
-
-function stopSaveProgress() {
-  if (saveProgressTimer) clearInterval(saveProgressTimer)
-  saveProgressTimer = null
-}
-
-onBeforeUnmount(stopSaveProgress)
+onBeforeUnmount(stopFollowingRuns)
 
 async function onSave() {
   saving.value = true
@@ -1768,7 +1891,6 @@ async function onSave() {
   let existedBefore = false
   if (!editing.value) {
     existedBefore = !!(await customTableNamed(String(activeConnection.value.id), form.name.trim()))
-    startSaveProgress(String(activeConnection.value.id), form.name.trim())
   }
   try {
     const body: any = {
@@ -1789,9 +1911,12 @@ async function onSave() {
       // (the update route treats an omitted field as "keep").
       body.target = targetPayload() || {}
     }
-    if (!editing.value && props.activateForDatasourceId) {
-      // Enabled on the agent it was created from; every other agent on the
-      // connection gets it inactive, same as a regular table.
+    if (!editing.value && agentsLoaded.value) {
+      // The person's own choice under "Add to agents"; every other agent on
+      // the connection gets it inactive, same as a regular table.
+      body.activate_for_datasource_ids = addToAgents.value ? [...selectedAgentIds.value] : []
+    } else if (!editing.value && props.activateForDatasourceId) {
+      // The list could not be loaded: enabled on the agent it was created from.
       body.activate_for_datasource_id = props.activateForDatasourceId
     }
     const url = editing.value
@@ -1820,15 +1945,17 @@ async function onSave() {
       return
     }
     const saved: any = data.value
+    // The save answers at once; the data is loaded by a job on the server.
     toast.add({
-      title: editing.value ? 'Custom table updated' : 'Custom table cached',
-      description: `${saved.name} — ${(saved.no_rows || 0).toLocaleString()} rows cached locally`,
+      title: editing.value ? 'Custom table updated' : 'Custom table created',
+      description: saved.active_run
+        ? `${saved.name} is being cached in the background. Follow it under Runs, or in the connection's Caching tab.`
+        : `${saved.name} — ${(saved.no_rows || 0).toLocaleString()} rows cached locally`,
       color: 'green',
     })
     emit('saved')
     close()
   } finally {
-    stopSaveProgress()
     saving.value = false
   }
 }
@@ -1845,19 +1972,16 @@ async function onRefreshNow(full = false) {
       return
     }
     const r: any = data.value
-    if (r.load_progress) {
-      toast.add({
-        title: 'Loading in chunks',
-        description: `${r.load_progress.windows_done} of ${r.load_progress.windows_total} done — it continues on its own`,
-        color: 'amber',
-      })
-    } else {
-      toast.add({ title: full ? 'Rebuilt in full' : 'Refreshed', description: `${(r.no_rows || 0).toLocaleString()} rows in ${r.last_refresh_ms} ms`, color: 'green' })
-    }
+    toast.add({
+      title: r?.active_run?.already_running ? 'A refresh is already running' : (full ? 'Full refresh started' : 'Refresh started'),
+      description: 'It runs on the server. The previous data is served until it finishes.',
+      color: 'blue',
+    })
     emit('saved')
   } finally {
     refreshingNow.value = false
-    if (tab.value === 'runs') loadRuns(true)
+    await loadRuns(true)
+    followRuns()
   }
 }
 

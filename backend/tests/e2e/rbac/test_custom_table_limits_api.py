@@ -12,6 +12,9 @@ import pytest
 
 from app.data_sources.fast import limits as fast_limits
 
+# Refreshes are queued as jobs and the routes return at once; `wait=true`
+# runs them inside the request, which is what a test needs to read the result.
+WAIT = {"wait": True}
 ROW_FLOOR = fast_limits.SETTINGS["custom_table_max_rows"].low
 
 
@@ -87,13 +90,13 @@ def test_only_someone_who_manages_settings_can_move_a_limit(test_client, shop, i
 def test_a_lowered_row_limit_refuses_a_table_the_default_would_load(test_client, shop, body):
     _fill(shop["db_path"], shop["rows"] + 1, ROW_FLOOR + 300)
     assert _set(test_client, shop, custom_table_max_rows=ROW_FLOOR).status_code == 200
-    refused = test_client.post(shop["base"], json=body, headers=shop["h"])
+    refused = test_client.post(shop["base"], json=body, headers=shop["h"], params=WAIT)
     assert refused.status_code == 400, refused.text
     assert f"{ROW_FLOOR:,}" in refused.json()["detail"], "the message names the limit in force"
 
     assert _set(test_client, shop, custom_table_max_rows=ROW_FLOOR * 2).status_code == 200
     body = {**body, "name": "orders_again"}
-    loaded = test_client.post(shop["base"], json=body, headers=shop["h"])
+    loaded = test_client.post(shop["base"], json=body, headers=shop["h"], params=WAIT)
     assert loaded.status_code == 200, loaded.text
     assert loaded.json()["no_rows"] == ROW_FLOOR + 300
 
@@ -103,12 +106,12 @@ def test_a_lowered_row_limit_refuses_a_table_the_default_would_load(test_client,
                          ids=["refresh", "increment", "rebuild"])
 def test_a_refresh_over_the_row_limit_fails_and_keeps_the_previous_rows(test_client, shop, body, params):
     assert _set(test_client, shop, custom_table_max_rows=ROW_FLOOR).status_code == 200
-    created = test_client.post(shop["base"], json=body, headers=shop["h"])
+    created = test_client.post(shop["base"], json=body, headers=shop["h"], params=WAIT)
     assert created.status_code == 200, created.text
     url = f"{shop['base']}/{created.json()['id']}"
 
     _fill(shop["db_path"], shop["rows"] + 1, ROW_FLOOR + 300)
-    over = test_client.post(f"{url}/refresh", params=params, headers=shop["h"])
+    over = test_client.post(f"{url}/refresh", params={**params, **WAIT}, headers=shop["h"])
     assert over.status_code == 400, over.text
     table = next(t for t in test_client.get(shop["base"], headers=shop["h"]).json()
                  if t["id"] == created.json()["id"])
@@ -116,6 +119,6 @@ def test_a_refresh_over_the_row_limit_fails_and_keeps_the_previous_rows(test_cli
     assert table["last_refresh_status"] == "error"
 
     assert _set(test_client, shop, custom_table_max_rows=ROW_FLOOR * 2).status_code == 200
-    raised = test_client.post(f"{url}/refresh", params=params, headers=shop["h"])
+    raised = test_client.post(f"{url}/refresh", params={**params, **WAIT}, headers=shop["h"])
     assert raised.status_code == 200, raised.text
     assert raised.json()["no_rows"] == ROW_FLOOR + 300

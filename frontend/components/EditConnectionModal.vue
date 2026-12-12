@@ -28,6 +28,9 @@
       <div v-if="activeTab === 'queries' && canSeeQueries" class="min-h-0 overflow-y-auto -mx-5 border-t border-gray-100 dark:border-gray-800 px-6 py-6 md:px-8 md:max-h-[70vh]" role="tabpanel">
         <ConnectionQueriesPanel :connection-id="connection.id" :active="open && activeTab === 'queries'" />
       </div>
+      <div v-else-if="activeTab === 'caching' && canSeeQueries" class="min-h-0 overflow-y-auto -mx-5 border-t border-gray-100 dark:border-gray-800 px-6 py-6 md:px-8 md:max-h-[70vh]" role="tabpanel">
+        <ConnectionCachingPanel :connection-id="String(connection.id)" :connection-name="connection.name" :connection-type="connection.type" :active="open && activeTab === 'caching'" />
+      </div>
       <div v-else-if="activeTab === 'indexing' && canSeeQueries" class="min-h-0 overflow-y-auto -mx-5 border-t border-gray-100 dark:border-gray-800 px-6 py-6 md:px-8 md:max-h-[70vh]" role="tabpanel">
         <ConnectionIndexingPanel :connection-id="String(connection.id)" :connection-name="connection.name" :active="open && activeTab === 'indexing'" :personal="personalManagement" :disabled="needsPersonalSignIn" @changed="poll()" />
       </div>
@@ -95,6 +98,7 @@
 import ConnectionAccessRules from '~/components/datasources/ConnectionAccessRules.vue'
 import ConnectForm from '~/components/datasources/ConnectForm.vue'
 import ConnectionIndexingPanel from '~/components/datasources/ConnectionIndexingPanel.vue'
+import ConnectionCachingPanel from '~/components/datasources/ConnectionCachingPanel.vue'
 import ConnectionQueriesPanel from '~/components/datasources/ConnectionQueriesPanel.vue'
 import ConnectionToolsPanel from '~/components/datasources/ConnectionToolsPanel.vue'
 import { useCan } from '~/composables/usePermissions'
@@ -122,7 +126,9 @@ const { t, locale } = useI18n()
 // The Queries tab lists every query BOW sends to this connection and lets the
 // viewer kill one: connection managers only (the API enforces the same).
 const canSeeQueries = computed(() => !!props.connection?.id && useCan('manage_connection', { type: 'connection', id: String(props.connection.id) }))
-const activeTab = ref<'settings' | 'indexing' | 'tools' | 'queries' | 'company'>('settings')
+const activeTab = ref<'settings' | 'indexing' | 'caching' | 'tools' | 'queries' | 'company'>('settings')
+// Caching (custom tables) is an organization setting; the tab lists them and their refresh jobs.
+const { isCustomQueriesEnabled: cachingEnabled } = useOrgSettings()
 // Connection types whose tools an admin manages here: tool providers and
 // built-in connectors with write actions (Outlook, Teams).
 const TOOL_TYPES = ['mcp', 'custom_api', 'remote_ssh', 'remote_smb', 'outlook_mail', 'teams_messages']
@@ -133,6 +139,7 @@ const tabs = computed(() => [
   ...(supportsAccessRules.value ? [{ key: 'company' as const, label: t('accessRules.tab') }] : []),
   ...(hasTools.value ? [{ key: 'tools' as const, label: t('connectionTools.tab') }] : []),
   { key: 'indexing' as const, label: t('connectionIndexing.tab') },
+  ...(cachingEnabled.value && canSeeQueries.value ? [{ key: 'caching' as const, label: t('connectionCaching.tab') }] : []),
   { key: 'queries' as const, label: t('connectionQueries.tabQueries') },
 ])
 const accessMounted = ref(false)
