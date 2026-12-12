@@ -10,6 +10,7 @@
 - Added inviting several members at once from the Invite Member modal (#2076)
 - Added a Max Rows per File setting for QVD connections to load only the first N rows of oversized files (#2077, #2079)
 - Added indexing of Oracle materialized view comments as table descriptions (#2075)
+- Fixed Max-effort Claude turns stalling on the output limit; a cut-off or classifier-refused step retries one effort level lower (#2093)
 - Fixed idle database connections piling up until PostgreSQL refused new ones: pooled connections now close after 5 idle minutes (#2090) — `BOW_DB_POOL_IDLE_TTL_S`, `0` to turn off
 - Fixed AppDynamics queries for Browser (EUM) and Mobile apps by numeric application ID (#2088)
 - Fixed the prompt box's connectors popover listing no connectors and hiding their Sign in button (#2092)
