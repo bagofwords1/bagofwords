@@ -295,3 +295,26 @@ def test_failed_materialization_never_claims_a_file():
     s = _result_summary("x", "tabular", {"materialization_error": "disk full", "row_count": 3})
     assert "could NOT be saved" in s
     assert "do not assume a file exists" in s
+
+
+def test_small_object_result_is_complete_and_not_re_called():
+    """A write's receipt fits whole: the agent is told it has everything, not
+    sent to read_file. A "go inspect it" here made the agent post a
+    merge-request comment a second time to check the first had landed."""
+    s = _result_summary("comment_on_merge_request", "json", {
+        "file_id": "f3", "file_name": "comment_on_merge_request.json", "media": "json",
+        "preview": {"posted": True, "note_id": 7, "web_url": "https://gitlab.example/x"},
+        "preview_truncated": False,
+    })
+    assert "COMPLETE response is shown above" in s
+    assert "Do not call 'comment_on_merge_request' again" in s
+    assert "read_file" not in s
+
+
+def test_cut_object_result_still_points_at_the_file():
+    s = _result_summary("get_report", "json", {
+        "file_id": "f4", "file_name": "get_report.json", "media": "json",
+        "preview": '{"a": "xxxx… [truncated, 90000 total chars]', "preview_truncated": True,
+    })
+    assert "read_file(file_id='f4')" in s
+    assert "COMPLETE" not in s

@@ -130,8 +130,8 @@ const activeTab = ref<'settings' | 'indexing' | 'caching' | 'tools' | 'queries' 
 // Caching (custom tables) is an organization setting; the tab lists them and their refresh jobs.
 const { isCustomQueriesEnabled: cachingEnabled } = useOrgSettings()
 // Connection types whose tools an admin manages here: tool providers and
-// built-in connectors with write actions (Outlook, Teams).
-const TOOL_TYPES = ['mcp', 'custom_api', 'remote_ssh', 'remote_smb', 'outlook_mail', 'teams_messages']
+// built-in connectors with native actions (Outlook, Teams, GitLab).
+const TOOL_TYPES = ['mcp', 'custom_api', 'remote_ssh', 'remote_smb', 'outlook_mail', 'teams_messages', 'gitlab']
 const hasTools = computed(() => TOOL_TYPES.includes(props.connection?.type))
 const supportsAccessRules = computed(() => ['ms_fabric', 'mssql', 'oracledb', 'postgresql', 'sqlite', 'duckdb', 'qvd'].includes(String(props.connection?.type).toLowerCase()))
 const tabs = computed(() => [

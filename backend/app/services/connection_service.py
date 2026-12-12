@@ -69,7 +69,7 @@ def _table_columns(table) -> list:
 
 
 # Config keys that name the host a tool-provider connection talks to.
-_TOOL_PROVIDER_URL_KEYS = {"mcp": ("server_url",), "custom_api": ("base_url",)}
+_TOOL_PROVIDER_URL_KEYS = {"mcp": ("server_url",), "custom_api": ("base_url",), "gitlab": ("instance_url",)}
 
 
 def _check_tool_provider_url(conn_type: str, config) -> None:
@@ -494,16 +494,40 @@ def _athena_config_mode(config) -> tuple[bool, bool]:
     )
 
 
+def normalize_connection_config(connection_type: str, config):
+    """The config as it should be stored, or a 400 when it cannot be.
+
+    GitLab: the instance URL is stored in one form (scheme, no trailing slash,
+    no /api/v4, relative URL root kept), which the OAuth endpoints, the API
+    base and the egress check are all built from. A URL with credentials or a
+    query string is refused rather than stored.
+    """
+    if connection_type != "gitlab" or not isinstance(config, (dict, str)):
+        return config
+    cfg = json.loads(config) if isinstance(config, str) else dict(config)
+    if cfg.get("instance_url") is None:
+        return config
+    from app.data_sources.clients.gitlab_client import normalize_instance_url
+    try:
+        cfg["instance_url"] = normalize_instance_url(cfg["instance_url"])
+    except ValueError as e:
+        raise AppError.bad_request(
+            ErrorCode.CONNECTION_CONFIG_INVALID, f"instance_url: {e}", detail=f"instance_url: {e}",
+        )
+    return json.dumps(cfg) if isinstance(config, str) else cfg
+
+
 def _validate_connection_config(connection_type: str, config) -> None:
-    if connection_type not in ("aws_athena", "postgresql_multi", "qvd") or not isinstance(config, dict):
+    if connection_type not in ("aws_athena", "postgresql_multi", "qvd", "gitlab") or not isinstance(config, dict):
         return
     from pydantic import ValidationError
-    from app.schemas.data_sources.configs import AWSAthenaConfig, PostgreSQLMultiConfig, QVDConfig
+    from app.schemas.data_sources.configs import AWSAthenaConfig, GitLabConfig, PostgreSQLMultiConfig, QVDConfig
     config_class = {
         "aws_athena": AWSAthenaConfig, "postgresql_multi": PostgreSQLMultiConfig,
         # A stored row cap of 0 or 1.5 makes the client refuse to construct:
         # every query, schema refresh and cache warmup of the connection fails.
         "qvd": QVDConfig,
+        "gitlab": GitLabConfig,
     }[connection_type]
     try:
         config_class(**{k: v for k, v in config.items() if v is not None and v != ""})
@@ -637,6 +661,12 @@ def default_user_auth_modes(conn_type: str, config: dict, credentials: dict) -> 
     from app.services.connection_oauth_service import ENTRA_OBO_CONNECTION_TYPES
     if conn_type in ENTRA_OBO_CONNECTION_TYPES:
         return ["oauth"]
+    if conn_type in _SIGN_IN_ONLY_OAUTH_APP_TYPES:
+        # An OAuth application means users sign in with it; an access token
+        # under per-user auth means each user brings their own token.
+        from app.schemas.data_source_registry import get_entry
+        auth_type = (config or {}).get("auth_type") or get_entry(conn_type).credentials_auth.default
+        return ["oauth"] if auth_type == "oauth_app" else None
     if conn_type in ("servicenow", "snowflake", "bigquery", "monday") and (credentials or {}).get("oauth_client_id"):
         # Admin supplied an OAuth app/security integration → per-user auth
         # means OAuth sign-in (Fabric-style). Without one, modes stay unset so
@@ -753,6 +783,41 @@ def _require_datasphere_authorize_url(conn_type, config, allowed_user_auth_modes
         )
 
 
+# Connection types whose system "oauth_app" variant is only an OAuth client
+# registered on the provider: it cannot authenticate a call itself, so the
+# connection only works with each user signing in.
+_SIGN_IN_ONLY_OAUTH_APP_TYPES = frozenset({"gitlab"})
+
+
+def sign_in_only_auth(conn_type) -> frozenset:
+    """Auth variants of ``conn_type`` that make a connection per-user."""
+    return frozenset({"oauth_app"}) if conn_type in _SIGN_IN_ONLY_OAUTH_APP_TYPES else frozenset()
+
+
+def _sign_in_only_policy(conn_type, config, auth_policy, allowed_user_auth_modes):
+    """(config, auth_policy, modes) for a connection configured with an OAuth
+    application that only users can sign in through (GitLab).
+
+    Such a connection is per-user by construction, whatever the form's "require
+    user authentication" toggle (license-gated in the UI) said: saving it as
+    shared would store an OAuth client nobody can call GitLab with. The auth
+    method is written into the config so every path that asks "does this
+    connection need a user?" (tool discovery, tests) sees it.
+    """
+    if conn_type not in _SIGN_IN_ONLY_OAUTH_APP_TYPES:
+        return config, auth_policy, allowed_user_auth_modes
+    cfg = json.loads(config) if isinstance(config, str) else dict(config or {})
+    from app.schemas.data_source_registry import get_entry
+    auth_type = cfg.get("auth_type") or get_entry(conn_type).credentials_auth.default
+    if auth_type != "oauth_app":
+        return config, auth_policy, allowed_user_auth_modes
+    cfg["auth_type"] = "oauth_app"
+    modes = list(allowed_user_auth_modes or [])
+    if "oauth" not in modes:
+        modes.append("oauth")
+    return cfg, "user_required", modes
+
+
 def _check_mcp_forwarding(conn_type: Optional[str], config: Any) -> None:
     """400 on a malformed MCP forwarding block (dynamic params) before saving."""
     if conn_type != "mcp" or not isinstance(config, dict):
@@ -785,6 +850,10 @@ class ConnectionService:
         member_bindings: Optional[dict] = None,
     ) -> Connection:
         """Create a new connection with validation."""
+        config = normalize_connection_config(type, config)
+        config, auth_policy, allowed_user_auth_modes = _sign_in_only_policy(
+            type, config, auth_policy, allowed_user_auth_modes
+        )
         _reject_unsafe_oauth_urls(config, credentials)
         _require_datasphere_authorize_url(type, config, allowed_user_auth_modes)
         _reject_unsafe_google_keys(credentials)
@@ -894,7 +963,8 @@ class ConnectionService:
         # For user_required, the saved admin creds still drive the initial
         # catalog; runtime queries flow through per-user OBO tokens separately.
         if type in self._TOOL_PROVIDER_TYPES:
-            if auth_policy == "system_only":
+            from app.data_sources.clients.connector_actions import NATIVE_TOOL_PROVIDER_TYPES
+            if auth_policy == "system_only" or type in NATIVE_TOOL_PROVIDER_TYPES:
                 await self.refresh_tools(db=db, connection=connection)
         elif not self._is_per_user_catalog(type, config):
             # Kick off background indexing for any shared-catalog source. Don't
@@ -1037,8 +1107,26 @@ class ConnectionService:
             ).values(updated_at=datetime.utcnow()))
             if reserved.rowcount != 1:
                 raise HTTPException(409, "Reload the connection before updating it")
+        if updates.get("config") is not None:
+            updates["config"] = normalize_connection_config(connection.type, updates["config"])
         _validate_connection_config(connection.type, updates.get("config"))
         _reject_athena_mode_switch(connection, updates.get("config"))
+
+        if connection.type in _SIGN_IN_ONLY_OAUTH_APP_TYPES and (
+            "config" in updates or "auth_policy" in updates or "allowed_user_auth_modes" in updates
+        ):
+            current_cfg = json.loads(connection.config) if isinstance(connection.config, str) else (connection.config or {})
+            target_cfg = updates.get("config") if updates.get("config") is not None else current_cfg
+            cfg, policy, modes = _sign_in_only_policy(
+                connection.type, target_cfg,
+                updates.get("auth_policy") or connection.auth_policy,
+                updates.get("allowed_user_auth_modes") or connection.allowed_user_auth_modes,
+            )
+            if policy == "user_required":
+                if "config" in updates:
+                    updates["config"] = cfg
+                updates["auth_policy"] = policy
+                updates["allowed_user_auth_modes"] = modes
 
         if "config" in updates or "allowed_user_auth_modes" in updates:
             _require_datasphere_authorize_url(
@@ -1271,7 +1359,8 @@ class ConnectionService:
             # Schema refresh is backgrounded; tool refresh stays synchronous.
             if connection_changed:
                 if connection.type in self._TOOL_PROVIDER_TYPES:
-                    if connection.auth_policy == "system_only":
+                    from app.data_sources.clients.connector_actions import NATIVE_TOOL_PROVIDER_TYPES
+                    if connection.auth_policy == "system_only" or connection.type in NATIVE_TOOL_PROVIDER_TYPES:
                         await self.refresh_tools(db=db, connection=connection)
                 elif not self._is_per_user_catalog(connection.type, connection.config):
                     # See create_connection: index shared-catalog sources
@@ -1659,6 +1748,21 @@ class ConnectionService:
                     return result
                 from app.errors.redact import connection_secrets
                 return self._safe_status(connection_status, connection_secrets(config, credentials))
+
+            # Built-in tool providers (GitLab): the tools are defined in code, so
+            # the client's own check (who it connects as, which version) is the
+            # whole answer; a tool count would only echo the code back.
+            from app.data_sources.clients.connector_actions import NATIVE_TOOL_PROVIDER_TYPES
+            if data_source_type in NATIVE_TOOL_PROVIDER_TYPES:
+                result = {
+                    "success": True,
+                    "message": connection_status.get("message") or "Connected successfully.",
+                    "connectivity": True,
+                    "schema_access": True,
+                }
+                if (config or {}).get("auth_type") in ("oauth_app", "dcr"):
+                    result["requires_user_auth"] = True
+                return result
 
             # For tool providers (MCP/API), list tools instead of schema access
             if data_source_type in self._TOOL_PROVIDER_TYPES:
@@ -3753,6 +3857,19 @@ class ConnectionService:
                 status_code=400,
                 detail=f"Connection type '{connection.type}' does not support tool discovery",
             )
+
+        # Built-in tool providers (GitLab) define their tools in code: keep the
+        # rows in step with it — no network, no sign-in needed — so an admin
+        # can set policies before anyone connects, and reads work at once.
+        from app.data_sources.clients.connector_actions import NATIVE_TOOL_PROVIDER_TYPES
+        if connection.type in NATIVE_TOOL_PROVIDER_TYPES:
+            self.last_tools_awaiting_sign_in = False
+            await self.sync_native_actions(db, connection)
+            connection.last_synced_at = datetime.utcnow()
+            await db.commit()
+            return (await db.execute(
+                select(ConnectionTool).filter(ConnectionTool.connection_id == str(connection.id))
+            )).scalars().all()
 
         # No user in context and nothing to authenticate with: a per-user OAuth
         # connector (DCR / admin OAuth app) stores an OAuth client, not a token,

@@ -5152,6 +5152,7 @@
     "credentialsSet": "Identifiants enregistrés",
     "change": "Modifier",
     "requireUserAuth": "Exiger l'authentification de l'utilisateur",
+    "signInOnlyHint": "Chaque utilisateur se connecte avec son propre compte. L'agent agit avec ses autorisations.",
     "oauthCredentialsOptional": "Identifiants OAuth (facultatif)",
     "oauthCredentialsHint": "Nécessaire uniquement si la connexion utilisateur utilise un enregistrement d'application différent du principal de service ci-dessus.",
     "useLlmToLearn": "Utiliser le LLM pour apprendre la source de données",
@@ -5404,6 +5405,7 @@
     "catAll": "Tout",
     "catBi": "BI et analytique",
     "catDatabases": "Bases de données et entrepôts",
+    "catDev": "Outils de développement",
     "catFiles": "Fichiers et stockage objet",
     "catInfra": "Infrastructure",
     "catServices": "Services",
@@ -9326,6 +9328,7 @@
     "lockHint": "Verrouillée : les agents et utilisateurs peuvent la rendre plus stricte, jamais moins.",
     "needsScope": "Nécessite {scope}",
     "missingScopes": "Votre connexion n'inclut pas {scopes}. Un administrateur l'accorde dans l'inscription d'application Entra, puis reconnectez-vous.",
+    "missingScopesSignIn": "Votre connexion n'inclut pas {scopes}, nécessaire aux actions activées. Reconnectez-vous pour l'accorder.",
     "grantAccess": "Se reconnecter",
     "builtinReadHint": "Toujours disponibles : la lecture ne modifie jamais rien.",
     "effect": {

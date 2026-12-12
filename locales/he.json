@@ -6611,6 +6611,7 @@
     "catBi": "BI ואנליטיקה",
     "catInfra": "תשתית",
     "catServices": "שירותים",
+    "catDev": "כלי פיתוח",
     "catFiles": "קבצים ואחסון אובייקטים",
     "customSection": "מחברים מותאמים אישית",
     "customSectionHint": "התחבר לכל שרת MCP או REST API",
@@ -6683,6 +6684,7 @@
     "credentialsSet": "פרטי הגישה הוגדרו",
     "change": "שינוי",
     "requireUserAuth": "דרישת אימות משתמש",
+    "signInOnlyHint": "כל משתמש מתחבר עם החשבון שלו. הסוכן פועל בהרשאות שלו.",
     "oauthCredentialsOptional": "פרטי OAuth (אופציונלי)",
     "oauthCredentialsHint": "נדרש רק אם כניסת המשתמש משתמשת ברישום אפליקציה שונה מחשבון השירות שלמעלה.",
     "useLlmToLearn": "שימוש ב-LLM ללימוד מקור הנתונים",
@@ -11181,6 +11183,7 @@
     "lockHint": "נעול: סוכנים ומשתמשים יכולים להחמיר, אבל לא להקל.",
     "needsScope": "דורש {scope}",
     "missingScopes": "ההתחברות שלך לא כוללת את {scopes}. מנהל מעניק אותן ברישום האפליקציה ב-Entra, ואז מתחברים שוב.",
+    "missingScopesSignIn": "ההתחברות שלך לא כוללת את {scopes}, שהפעולות שהופעלו צריכות. התחבר שוב כדי להעניק את ההרשאה.",
     "grantAccess": "התחברות מחדש",
     "builtinReadHint": "זמינים תמיד: קריאה אף פעם לא משנה דבר.",
     "effect": {

@@ -6611,6 +6611,7 @@
     "catBi": "BI y analítica",
     "catInfra": "Infraestructura",
     "catServices": "Servicios",
+    "catDev": "Herramientas de desarrollo",
     "catFiles": "Archivos y almacén de objetos",
     "customSection": "Conectores personalizados",
     "customSectionHint": "Conecta cualquier servidor MCP o API REST",
@@ -6683,6 +6684,7 @@
     "credentialsSet": "Credenciales guardadas",
     "change": "Cambiar",
     "requireUserAuth": "Requerir autenticación del usuario",
+    "signInOnlyHint": "Cada usuario inicia sesión con su propia cuenta. El agente actúa con sus permisos.",
     "oauthCredentialsOptional": "Credenciales OAuth (opcional)",
     "oauthCredentialsHint": "Solo es necesario si el inicio de sesión del usuario usa un registro de aplicación distinto del principal de servicio anterior.",
     "useLlmToLearn": "Usar LLM para conocer la fuente de datos",
@@ -11161,6 +11163,7 @@
     "lockHint": "Bloqueada: los agentes y usuarios pueden hacerla más estricta, nunca más permisiva.",
     "needsScope": "Requiere {scope}",
     "missingScopes": "Tu inicio de sesión no incluye {scopes}. Un administrador lo concede en el registro de la aplicación de Entra; después, vuelve a iniciar sesión.",
+    "missingScopesSignIn": "Tu inicio de sesión no incluye {scopes}, que necesitan las acciones activadas. Vuelve a iniciar sesión para concederlo.",
     "grantAccess": "Volver a iniciar sesión",
     "builtinReadHint": "Siempre disponibles: leer nunca cambia nada.",
     "effect": {
