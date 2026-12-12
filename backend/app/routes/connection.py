@@ -1990,13 +1990,15 @@ async def create_custom_query(
 ):
     await custom_query_service.ensure_enabled(db, organization)
     connection = await connection_service.get_connection(db, connection_id, organization)
-    if payload.activate_for_datasource_ids:
+    asked = [i for i in (payload.activate_for_datasource_ids or []) if i]
+    if payload.activate_for_datasource_id:
+        asked.append(payload.activate_for_datasource_id)
+    if asked:
         # Agents of other connections are ignored (they never get the table);
         # an agent on this one that the person does not manage is refused.
         on_connection = {str(ds.id) for ds in (connection.data_sources or [])}
         manageable = await _manageable_agent_ids(db, organization, current_user, connection)
-        if any(str(i) in on_connection and str(i) not in manageable
-               for i in payload.activate_for_datasource_ids):
+        if any(str(i) in on_connection and str(i) not in manageable for i in asked):
             raise HTTPException(status_code=403,
                                 detail="You can add the table only to agents you manage.")
     cq = await custom_query_service.create(

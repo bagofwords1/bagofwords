@@ -141,6 +141,10 @@ def test_a_table_cannot_be_switched_on_for_an_agent_one_does_not_manage(test_cli
         "name": name, "definition_sql": "SELECT * FROM orders",
         "activate_for_datasource_ids": [shop["agents"]["Finance"]["id"]]})
     assert refused.status_code == 403, refused.text
+    refused = test_client.post(shop["base"], headers=connection_manager, params=WAIT, json={
+        "name": name, "definition_sql": "SELECT * FROM orders",
+        "activate_for_datasource_id": shop["agents"]["Finance"]["id"]})
+    assert refused.status_code == 403, "the agent it was created from is checked the same way"
     assert name not in {t["name"] for t in test_client.get(shop["base"], headers=shop["h"]).json()}, \
         "a refused request creates nothing"
 
