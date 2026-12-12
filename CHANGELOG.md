@@ -3,6 +3,7 @@
 ## Version 0.0.650 (December 12, 2026)
 - Added Stop to the query editor, table preview, custom table preview and widget re-runs, cancelling the query at the source (#2087)
 - Added background refresh jobs for cached tables: stoppable, with a step-by-step log, failure reason and automatic retries (#2086)
+- Added choosing which agents a new cached table is added to (#2086)
 - Added updating an existing saved query from the Save Query dialog instead of always creating a new one (#2037)
 - Added number formats for tables on request, such as thousands separators, no decimals, currency or percent (#2084)
 - Added a query cost check that judges generated SQL before it runs on the source (#2058) — `enable_query_cost_check`, Settings → AI → Limits (off by default)
