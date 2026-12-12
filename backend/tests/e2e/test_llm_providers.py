@@ -267,13 +267,13 @@ def test_preset_openai_sync_migrates_to_gpt_56_models(test_client, create_user, 
     assert by_model_id["gpt-6-astra"]["is_default"] is False
 
     # GPT-6.2 Sol takes the default; GPT-6 Luna takes the small default from
-    # GPT-5.6 Luna. The Astras arrive enabled without taking the default:
+    # GPT-5.6 Luna. GPT-6.3 Astra arrives enabled without taking the default:
     # adding a model must not move an org onto a pricier one behind its back.
     assert by_model_id["gpt-5.6-terra"]["is_enabled"] is False
     assert by_model_id["gpt-5.6-terra"]["is_default"] is False
     assert by_model_id["gpt-6.2-sol"]["is_default"] is True
     assert by_model_id["gpt-6.1-terra"]["is_default"] is False
-    assert by_model_id["gpt-6.2-astra"]["is_enabled"] is True
+    assert by_model_id["gpt-6.2-astra"]["is_enabled"] is False
     assert by_model_id["gpt-6.2-astra"]["is_default"] is False
     assert by_model_id["gpt-6.3-astra"]["is_enabled"] is True
     assert by_model_id["gpt-6.3-astra"]["is_default"] is False
