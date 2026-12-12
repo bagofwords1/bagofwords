@@ -7707,12 +7707,15 @@ class AgentV2:
                                 # the same effort ends the same way, so the retry
                                 # below runs one level lower. Tools already run at
                                 # tool_effort(), so only the planner changes.
-                                if err_code == "output_limit":
+                                # A classifier refusal behaves the same way: it
+                                # repeated on every same-effort retry observed and
+                                # did not occur one level lower.
+                                if err_code in ("output_limit", "refusal"):
                                     _lowered = lower_effort(getattr(self, "_reasoning_effort", None))
                                     if _lowered:
                                         logger.warning(
-                                            "[agent] planner hit its output limit at effort=%s; retrying at %s",
-                                            getattr(self, "_reasoning_effort", None), _lowered,
+                                            "[agent] planner step ended with %s at effort=%s; retrying at %s",
+                                            err_code, getattr(self, "_reasoning_effort", None), _lowered,
                                         )
                                         self._reasoning_effort = _lowered
                                         self._thinking_config = _effort_to_thinking_config(

@@ -638,6 +638,35 @@ class PlannerV3:
                 },
             )
 
+        # A safety classifier declined the request mid-reply (Anthropic
+        # stop_reason "refusal", normalized to "other" upstream). Nothing
+        # usable came back, and replaying the same request at the same effort
+        # was refused again every time it was observed, so name it instead of
+        # letting the agent count it as an anonymous no-action reply. The
+        # agent retries one effort level lower (see agent_v2).
+        if (
+            final_decision.error is None
+            and (raw_stop_reason or "").strip().lower() == "refusal"
+            and not completed_actions
+            and not (sigkill_event is not None and sigkill_event.is_set())
+        ):
+            final_decision.analysis_complete = False
+            final_decision.error = PlannerError(
+                code="refusal",
+                message=(
+                    "The model provider's safety classifier declined this step"
+                    + (f" ({', '.join(content_filter_categories)})" if content_filter_categories else "")
+                    + "; stop_reason=refusal"
+                ),
+                details={
+                    "stop_reason": stop_reason,
+                    "raw_stop_reason": raw_stop_reason,
+                    "refusal_categories": content_filter_categories,
+                    "completion_tokens": final_completion_tokens or completion_tokens,
+                    "stream_event_counts": event_type_counts,
+                },
+            )
+
         # A stream that produced NO semantic output — no text, no reasoning,
         # no tool call, no web search — is never a valid planner turn, whatever
         # the stop reason. Without this check it folds into a schema-valid,
