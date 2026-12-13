@@ -7160,7 +7160,9 @@
       "tableExcludeTitle": "Table Exclude Pattern",
       "tableExcludeDescription": "Optional regular expression; tables whose name matches are not indexed, e.g. ^day_\\d{'{'}2{'}'}. Changing it removes newly excluded tables and the agent's selection of them on the next index.",
       "unifyTablesTitle": "Unify tables across databases",
-      "unifyTablesDescription": "Join same-named tables across the matching databases into one table with a tenant_db column. Can't be changed after the connection is created."
+      "unifyTablesDescription": "Join same-named tables across the matching databases into one table with a tenant_db column. Can't be changed after the connection is created.",
+      "includeInformationSchemaTitle": "Index information schema",
+      "includeInformationSchemaDescription": "Also index information_schema (schemata, tables, columns) so the agent can answer questions about the catalog itself. It lists every database the AWS role can see, not only the ones above. Not available with unified tables."
     },
     "postgresqlMulti": {
       "databasesTitle": "Databases",

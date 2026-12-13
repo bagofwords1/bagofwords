@@ -7083,7 +7083,9 @@
       "tableExcludeTitle": "תבנית להחרגת טבלאות",
       "tableExcludeDescription": "ביטוי רגולרי אופציונלי; טבלאות ששמן תואם אינן מאונדקסות, למשל ^day_\\d{'{'}2{'}'}. שינויו מסיר באינדוקס הבא את הטבלאות שהוחרגו ואת בחירתן אצל הסוכן.",
       "unifyTablesTitle": "איחוד טבלאות בין מסדי נתונים",
-      "unifyTablesDescription": "מצרף טבלאות בעלות שם זהה מכל מסדי הנתונים התואמים לטבלה אחת עם עמודת tenant_db. לא ניתן לשנות לאחר יצירת החיבור."
+      "unifyTablesDescription": "מצרף טבלאות בעלות שם זהה מכל מסדי הנתונים התואמים לטבלה אחת עם עמודת tenant_db. לא ניתן לשנות לאחר יצירת החיבור.",
+      "includeInformationSchemaTitle": "אינדוקס סכמת המידע",
+      "includeInformationSchemaDescription": "מאנדקס גם את information_schema (schemata, tables, columns) כדי שהסוכן יוכל לענות על שאלות על הקטלוג עצמו. היא מציגה כל מסד נתונים שתפקיד ה-AWS יכול לראות, לא רק את אלה שלמעלה. לא זמין עם טבלאות מאוחדות."
     },
     "postgresqlMulti": {
       "databasesTitle": "מסדי נתונים",

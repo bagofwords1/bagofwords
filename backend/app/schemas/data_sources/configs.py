@@ -1866,7 +1866,7 @@ def parse_athena_database_spec(spec) -> tuple[list[str], list[str], bool]:
 
 
 def athena_unify_tables_enabled(value) -> bool:
-    """Read `unify_tables` the way `AWSAthenaConfig` validates it.
+    """Read `unify_tables` (or another boolean setting) the way `AWSAthenaConfig` validates it.
 
     The stored config is the raw request body, so this must accept exactly the
     spellings pydantic's `bool` accepts (1, "yes", "on", ...), or a connection
@@ -1918,6 +1918,13 @@ class AWSAthenaConfig(BaseModel):
         json_schema_extra={"ui:type": "boolean", "ui:titleKey": "data.athena.unifyTablesTitle",
                            "ui:descriptionKey": "data.athena.unifyTablesDescription"},
     )
+    include_information_schema: bool = Field(
+        False,
+        title="Index information schema",
+        description="Also index information_schema (schemata, tables, columns) so the agent can answer questions about the catalog itself. It lists every database the AWS role can see, not only the ones above. Not available with unified tables.",
+        json_schema_extra={"ui:type": "boolean", "ui:titleKey": "data.athena.includeInformationSchemaTitle",
+                           "ui:descriptionKey": "data.athena.includeInformationSchemaDescription"},
+    )
 
     @field_validator("table_exclude_pattern")
     @classmethod
@@ -1934,6 +1941,10 @@ class AWSAthenaConfig(BaseModel):
             raise ValueError("database needs at least one database name or pattern, not only !-exclusions")
         if multi and self.data_source != "AwsDataCatalog":
             raise ValueError("data_source must be AwsDataCatalog when database lists several databases or patterns")
+        if self.include_information_schema and self.unify_tables:
+            # information_schema names every tenant database; a unified
+            # connection only ever shows tenants through tenant_db.
+            raise ValueError("include_information_schema is not available when unify_tables is on")
         return self
 
 
