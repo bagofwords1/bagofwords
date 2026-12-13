@@ -112,7 +112,7 @@ _CATALOG = {
             ("kind", "str"), ("display_name", "str"),
             ("controller_application_id", "int"), ("container_name", "str"),
             ("mobile_app_id", "int"), ("platform", "str"), ("package_name", "str"),
-            ("discovery_status", "str"),
+            ("discovery_status", "str"), ("coverage", "str"),
         ],
         "fks": [],
         "desc": ("Browser (EUM) and Mobile applications — the ones `applications` never lists. "
@@ -121,7 +121,10 @@ _CATALOG = {
                  "controller_application_id is the ID to pass as `application` to metric_browse "
                  "and metric_data; for Mobile it is the CONTAINER's ID, shared by its builds. "
                  "mobile_app_id only tells builds apart — never query with it. "
-                 "discovery_status is 'ok' unless part of the inventory could not be read."),
+                 "coverage is 'complete' only when the whole inventory was read; otherwise it is "
+                 "'partial' on every row and each part that could not be read in full has a row "
+                 "with kind='coverage_gap' (no IDs; display_name names the part, discovery_status "
+                 "says why). Those rows are not apps."),
     },
     "tiers": {
         "pk": "id",
@@ -553,17 +556,17 @@ class AppDynamicsClient(DataSourceClient):
 
     def test_connection(self):
         """Controller, EUM discovery and Analytics are checked and reported
-        separately. The Controller decides reachability; EUM discovery is
-        best-effort and only ever adds a note; Analytics, when the admin
-        enabled it, must work for the test to pass.
+        separately. The Controller alone decides success: EUM discovery and
+        Analytics are optional capabilities whose state is reported in
+        `capabilities` and in the message, so an Events Service outage never
+        marks a connection with working Controller queries as down.
 
-        One exception: Analytics enabled with every setting present except
-        the API key is reported as `no_key` without failing. The key is a
-        credential, and on a per-user connection a member who has none must
-        still pass as connected for Controller queries. Whether the shared
-        (system) credentials may go without a key is the service's call —
-        it knows the credential scope, this client does not (see
-        `connection_service._require_appdynamics_system_key`)."""
+        Analytics states: `disabled`, `ok`, `no_key` (enabled, everything set
+        but the API key — normal for a member of a per-user connection who
+        has none), `incomplete`, or a failure category with `detail`. Setup
+        and edits treat a non-working Analytics as a failed test; that rule
+        lives in `connection_service._require_appdynamics_analytics`, which
+        knows the credential scope this client does not."""
         try:
             apps = self._get("rest/applications") or []
         except Exception as e:
@@ -620,15 +623,15 @@ class AppDynamicsClient(DataSourceClient):
                 capabilities["analytics"] = {"status": "incomplete"}
                 failure = str(e)
             if failure:
-                # The admin asked for Analytics and it does not work: that is
-                # not a passing test, even though the Controller is fine.
-                result["success"] = False
-                message = (
-                    f"{message}. Analytics (ADQL) check failed: {failure} "
-                    "Fix the Analytics settings, or turn Analytics off to save a Controller-only connection."
+                # Reported, not fatal: the Controller answered, so Controller
+                # queries work and this connection stays healthy. Whether a
+                # broken Analytics blocks a save is the service's call (setup
+                # and edits are strict; ongoing health follows the Controller).
+                capabilities["analytics"]["detail"] = failure
+                notes.append(
+                    f"Analytics (ADQL) is not working: {failure} "
+                    "Controller queries are unaffected."
                 )
-                result["message"] = message
-                return result
         result["message"] = message.rstrip(".") + ". " + " ".join(notes)
         return result
 
@@ -922,7 +925,7 @@ class AppDynamicsClient(DataSourceClient):
                 + ". This says nothing about whether such apps exist. Numeric application IDs "
                 "you already know still work with metric_browse and metric_data."
             )
-        df = pd.DataFrame(inventory.rows[:limit], columns=list(eum.COLUMNS))
+        df = pd.DataFrame(inventory.table_rows()[:limit], columns=list(eum.COLUMNS))
         df.attrs["discovery"] = inventory.status_rows()
         return df
 
@@ -1131,11 +1134,16 @@ class AppDynamicsClient(DataSourceClient):
           the other.
         - An app that is listed but returns no series has NO DATA for the
           window: report that, not zero, and not a permission problem.
-        - `discovery_status` other than 'ok', or an error from
-          `eum_applications`, means the inventory is incomplete:
-          `{"table": "eum_discovery_status"}` says which part (denied,
-          unsupported, malformed, unavailable). Say what is missing; do not
-          conclude that no such apps exist. Known numeric IDs still work.
+        - `coverage` other than 'complete', or an error from
+          `eum_applications`, means the inventory is incomplete — even when
+          every app row looks fine or there are no app rows at all. Rows
+          with kind='coverage_gap' name the part that is missing and why
+          (denied, unsupported, malformed, unavailable, partial); they are
+          not apps: exclude them from counts and never query their IDs.
+          `{"table": "eum_discovery_status"}` has the same per part. Any
+          total over a partial inventory is a partial total: say so and say
+          what is missing; do not conclude that no such apps exist. Known
+          numeric IDs still work.
         - Time ranges: `duration_in_mins` (default 60, relative to now) or
           `start_time`/`end_time` in EPOCH MILLISECONDS. Timestamps in
           results (eventTime, startTimeInMillis, ...) are epoch millis:
@@ -1207,8 +1215,10 @@ class AppDynamicsClient(DataSourceClient):
           against the other. Apps with no events in the window are simply
           absent, so an ADQL result is never the list of monitored apps —
           that is `eum_applications`.
-        - `df.attrs["truncated"]` is True when more rows matched than were
-          returned.
+        - One query returns at most 1,000 rows, whatever `limit` asks for.
+          `df.attrs["truncated"]` is True when more rows may have matched
+          than were returned (including any full page): aggregate in ADQL or
+          narrow the window instead of treating such a result as complete.
         """
 
 

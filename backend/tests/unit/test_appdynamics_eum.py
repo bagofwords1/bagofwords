@@ -342,6 +342,77 @@ def test_wrong_shape_is_malformed(transport, clock):
         c.execute_query({"table": "eum_applications"})
 
 
+# ── coverage: an incomplete inventory never looks complete ────────────────────
+
+def _gaps(df) -> dict:
+    gaps = df[df["kind"] == "coverage_gap"]
+    assert gaps["controller_application_id"].isna().all(), "a gap row is not an app and has no ID"
+    return dict(zip(gaps["display_name"], gaps["discovery_status"]))
+
+
+def test_a_missing_collection_is_not_an_empty_one(transport, clock):
+    install_controller(transport, greenhouse())
+    # The Browser collection is absent (not empty), and no Mobile app exists.
+    transport.get(ALL_TYPES_URL, {"mobileAppContainers": []})
+    transport.get(MOBILE_URL, [])
+    transport.get(BROWSER_FALLBACK_URL, Response({"e": 1}, status=404))
+    c = _client()
+    df = c.execute_query({"table": "eum_applications"})
+    status = _status(c)
+    assert status["browser_applications"] == "malformed"
+    assert status["mobile_containers"] == "empty" and status["mobile_children"] == "empty"
+    # No app rows at all, and the answer still says it is not the whole picture.
+    assert len(df[df["kind"] != "coverage_gap"]) == 0
+    assert _gaps(df) == {"browser_applications": "malformed"}
+    assert set(df["coverage"]) == {"partial"}
+    assert "incomplete" in c.test_connection()["message"]
+
+
+def test_entries_without_ids_do_not_read_as_no_apps(transport, clock):
+    install_controller(transport, greenhouse())
+    transport.get(ALL_TYPES_URL, {
+        "eumWebApplications": [{"name": "Canopy Viewer"}, {"id": "n/a", "name": "Seed Catalog"}],
+        "mobileAppContainers": [{"id": 9301, "name": "Sprout"}, {"name": "Vent"}],
+    })
+    transport.get(BROWSER_FALLBACK_URL, Response({"e": 1}, status=404))
+    c = _client()
+    df = c.execute_query({"table": "eum_applications"})
+    status = _status(c)
+    # Browser: entries existed and none could be read. Mobile: one could.
+    assert status["browser_applications"] == "malformed"
+    assert status["mobile_containers"] == "partial"
+    assert len(df[df["kind"] == "browser"]) == 0
+    assert set(df[df["kind"] == "mobile"]["controller_application_id"]) >= {9301}
+    assert _gaps(df).keys() >= {"browser_applications", "mobile_containers"}
+    assert set(df["coverage"]) == {"partial"}
+
+
+def test_browser_rows_from_the_fallback_do_not_hide_a_denied_mobile_inventory(transport, clock):
+    install_controller(transport, greenhouse())
+    denied = Response({"e": "no"}, status=403)
+    transport.get(ALL_TYPES_URL, denied)
+    transport.get(MOBILE_URL, denied)
+    transport.get(BROWSER_FALLBACK_URL, [{"id": 8201, "name": "Canopy Viewer"}])
+    c = _client()
+    df = c.execute_query({"table": "eum_applications"})
+    assert list(df[df["kind"] == "browser"]["controller_application_id"]) == [8201]
+    assert len(df[df["kind"] == "mobile"]) == 0
+    # The only app row is a perfectly good one; coverage is what says "partial".
+    assert set(df["coverage"]) == {"partial"}
+    assert _gaps(df) == {"browser_applications": "partial", "mobile_containers": "denied",
+                         "mobile_children": "denied"}
+    # Gap rows come first, so a row limit cannot cut them off.
+    limited = c.execute_query({"table": "eum_applications", "limit": 3})
+    assert set(limited["kind"]) == {"coverage_gap"}
+
+
+def test_a_fully_read_inventory_is_complete_with_no_gap_rows(transport, clock):
+    install_controller(transport, greenhouse())
+    df = _client().execute_query({"table": "eum_applications"})
+    assert set(df["coverage"]) == {"complete"}
+    assert "coverage_gap" not in set(df["kind"])
+
+
 # ── cache ────────────────────────────────────────────────────────────────────
 
 def test_inventory_is_reused_within_the_ttl_and_refetched_after(transport, clock):

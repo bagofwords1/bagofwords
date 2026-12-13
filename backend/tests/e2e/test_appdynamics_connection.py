@@ -251,7 +251,9 @@ def test_analytics_lifecycle_save_reopen_rotate_move_disable_reconnect(
     rotated = "rotated-analytics-key"
     sim.analytics_keys = {rotated}
     stale = probe()
-    assert stale["success"] is False and "authentication" in stale["message"].lower()
+    # A health check, not a save: the Controller still answers, so the
+    # connection is healthy and Analytics is reported as the part that is not.
+    assert stale["success"] is True and _analytics_status(stale) == "authentication", stale
     assert put({"credentials": {"analytics_api_key": rotated}}).status_code == 200
     result = probe()
     assert result["success"] is True, result
@@ -287,6 +289,72 @@ def test_analytics_lifecycle_save_reopen_rotate_move_disable_reconnect(
     assert {"browser_records", "mobile_snapshots"} <= tables()
     assert not _leaks(get_connection(connection_id=conn["id"], user_token=token, org_id=org),
                       KEY, rotated, PASSWORD)
+
+
+def _apm_rows(connection_id):
+    """A Controller query through the client the app builds for this connection."""
+    from app.dependencies import async_session_maker
+    from app.models.connection import Connection
+    from app.services.connection_service import ConnectionService
+
+    async def go():
+        async with async_session_maker() as db:
+            client = await ConnectionService().construct_client(db, await db.get(Connection, connection_id), None)
+            return await client.aexecute_query({"table": "applications"})
+
+    return asyncio.run(go())
+
+
+def test_an_analytics_outage_does_not_take_controller_queries_down(
+    appd, create_user, login_user, whoami, create_connection, get_connection,
+    test_connection_connectivity, wait_for_connection_indexing, monkeypatch,
+):
+    # The default is three failed probes in a row; pinned so the test says it.
+    monkeypatch.setenv("BOW_CONN_DEACTIVATE_AFTER_FAILURES", "3")
+    sim = appd["sim"]
+    token, org, _ = _admin(create_user, login_user, whoami)
+    conn = create_connection(name="AppD outage", type="appdynamics", config=_with_analytics(appd),
+                             credentials=_userpass(analytics_api_key=KEY), user_token=token, org_id=org)
+    wait_for_connection_indexing(connection_id=conn["id"], user_token=token, org_id=org)
+
+    def probe():
+        return test_connection_connectivity(connection_id=conn["id"], user_token=token, org_id=org)
+
+    assert _analytics_status(probe()) == "ok"
+
+    # The Events Service starts refusing the key; the Controller is untouched.
+    sim.analytics_keys = set()
+    for _ in range(4):
+        result = probe()
+        assert result["success"] is True, result
+        assert _analytics_status(result) == "authentication"
+        assert "Analytics (ADQL) is not working" in result["message"]
+    saved = get_connection(connection_id=conn["id"], user_token=token, org_id=org)
+    assert saved["is_active"] is True, "an Analytics outage deactivated a connection whose Controller works"
+    assert len(_apm_rows(conn["id"])) == 2
+
+    # Recovery: the warning goes away on the next check.
+    sim.analytics_keys = {KEY}
+    result = probe()
+    assert result["success"] is True and _analytics_status(result) == "ok"
+    assert "not working" not in result["message"]
+
+
+def test_a_controller_outage_still_deactivates_the_connection(
+    appd, create_user, login_user, whoami, create_connection, get_connection,
+    test_connection_connectivity, wait_for_connection_indexing, monkeypatch,
+):
+    # The other side of the rule above: Controller health is what counts.
+    monkeypatch.setenv("BOW_CONN_DEACTIVATE_AFTER_FAILURES", "3")
+    token, org, _ = _admin(create_user, login_user, whoami)
+    conn = create_connection(name="AppD down", type="appdynamics", config=_with_analytics(appd),
+                             credentials=_userpass(analytics_api_key=KEY), user_token=token, org_id=org)
+    wait_for_connection_indexing(connection_id=conn["id"], user_token=token, org_id=org)
+    appd["sim"].users = {}
+    for _ in range(3):
+        result = test_connection_connectivity(connection_id=conn["id"], user_token=token, org_id=org)
+        assert result["success"] is False
+    assert get_connection(connection_id=conn["id"], user_token=token, org_id=org)["is_active"] is False
 
 
 def test_each_member_uses_their_own_analytics_key(
