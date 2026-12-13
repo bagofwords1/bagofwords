@@ -395,6 +395,11 @@ def test_facets_count_values_within_the_query(test_client, world):
     assert facets("platform") == {"web": 6, "slack": 1}
     assert facets("user")[world["owner"]["name"]] == 5
     assert facets("user", prefix=world["member"]["name"][:12].lower()) == {world["member"]["name"]: 2}
+    # Typed text matches anywhere in the value, any case, not only at its start.
+    assert facets("user", prefix=world["member"]["name"][-6:-1].upper()) == {world["member"]["name"]: 2}
+    assert facets("provider", prefix="thropi") == {"anthropic": 1}
+    assert facets("status", prefix="rro") == {"error": 2}
+    assert facets("tool.action", prefix="_mdx") == {"execute_mdx": 1}
     assert facets("tool") == {"create_data": 4, "describe_tables": 1, "search_reports": 1}
     assert facets("tool.status", q="tool:create_data") == {"success": 3, "error": 1}
     assert facets("tool.action", prefix="execute_m") == {"execute_mdx": 1}
