@@ -134,13 +134,23 @@ suites (connected applications, Entra exchange, OAuth app/MCP/multi-org,
 schema drift, embed identity) pass; the migration-history harness replays
 `idjag01` after `connapps01` (`tests/fixtures/dashboard_corpus/alembic_at.py`).
 
+## Review follow-ups
+
+| Finding | Fix | Proof |
+|---|---|---|
+| Okta/OIDC matching used `sub`, sign-in stores `uid_claim` (e.g. `oid`) | `_provider_subject` matches on the provider's `uid_claim`. An assertion without that claim is not matched on `sub` in its place: only the email fallback can apply. | `test_idp_issuer_matches_on_the_claim_sso_sign_in_stores` (distinct `oid`/`sub`, no email fallback); fails on the previous code |
+| A trust edit revoked both Entra and ID-JAG tokens | Revocation filters on `exchange_context`: an ID-JAG edit revokes ID-JAG tokens only, an Entra edit everything else it did before | `test_editing_one_trust_setting_keeps_the_other_grants_tokens`, both directions; fails on the previous code |
+| The modal kept only the first Claude issuer and re-sent the list on every save | One row per Claude organization (add/remove); all round-trip | `test_several_claude_organizations_round_trip_and_survive_unrelated_edits` (API); live Playwright: added a 2nd org, saved, made an unrelated edit, both stored |
+| Sign-out warning hidden when turning access off | Warning moved outside the enabled block, with its own wording for turning off | Live Playwright: visible on disable, gone on re-enable (`media/pr/ai-vigilant-davinci-p06u69/review_disable_warning.png`) |
+| `OAuthIdJagReplay` not in the org-scope inventory | Classified `GLOBAL` (spent assertion-id hashes, read by no API) | `tests/unit/test_org_scope_inventory.py` |
+
 ## Not covered / open
 
 - **Postgres** was not run here (no Docker); CI runs it.
 - **Real Okta and real Claude** were not available. Two facts come from
   documentation, not observation: that Okta's ID-JAG `sub` equals the Okta
-  user id BOW stores at SSO sign-in (the email-domain fallback covers a
-  mismatch), and that Claude's issuer publishes its keys through
+  user id BOW stores at SSO sign-in (BOW matches on the provider's
+  `uid_claim`, as sign-in does; the email-domain fallback covers a mismatch), and that Claude's issuer publishes its keys through
   `<issuer>/.well-known/openid-configuration` (Claude's connector docs say so).
 - **Okta registration:** for Okta to issue ID-JAGs for BOW, BOW must be a
   Cross App Access resource app in Okta (via the Okta Integration Network, or a

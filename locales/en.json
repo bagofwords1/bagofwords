@@ -4330,6 +4330,9 @@
           "emaClientIdAfterSave": "Shown after you save",
           "emaMembersOnly": "Only existing, active members of this organization are connected; nobody is created. Tokens last one hour and are not refreshed.",
           "emaChangeRevokes": "Saving this change signs out everyone connected through enterprise-managed access; the assistant reconnects them automatically.",
+          "emaAddClaudeIssuer": "Add another Claude organization",
+          "emaRemoveClaudeIssuer": "Remove this Claude organization",
+          "emaDisableRevokes": "Saving turns off enterprise-managed access and signs out everyone connected through it.",
           "emaBadge": "Auto-connect"
         },
         "excel": {
