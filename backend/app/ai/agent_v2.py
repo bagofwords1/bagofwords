@@ -8472,21 +8472,6 @@ class AgentV2:
                                             "error": {"code": "resolve_error", "message": "not available in this workspace"},
                                         })
 
-                                # Compact and slim keep the artifact authoring guide
-                                # out of the system prompt until it is needed: the
-                                # first create_artifact call of the run builds
-                                # nothing, the guide joins the system prompt from the
-                                # next step on, and the model calls again with code
-                                # written against it.
-                                if self._authoring_guide_due(tool_name):
-                                    self._authoring_guide_shown = True
-                                    from app.ai.context_profiles import authoring_guide_observation
-                                    logger.info("[agent] authoring guide delivered on first %s (profile %s)",
-                                                tool_name, self._context_profile)
-                                    # Not an error: the step reads "authoring guide
-                                    # loaded", and the model is told plainly to call
-                                    # again (a failure here made weaker models give up).
-                                    return await _refuse_before_dispatch(authoring_guide_observation(), _success=True)
 
                                 # A call equivalent to ones that already succeeded
                                 # this turn is answered from what the planner has,
@@ -8869,6 +8854,25 @@ class AgentV2:
                                     for payload in (tool_output, observation):
                                         if isinstance(payload, dict):
                                             payload["verification_group_id"] = tool_input["_verification_group_id"]
+
+                                # Compact and slim carry only the artifact essentials.
+                                # A failed build or edit loads the full authoring
+                                # reference into the system prompt for the rest of
+                                # the run, and the failure says so; a first build
+                                # that validates never pays for it.
+                                if (
+                                    isinstance(observation, dict)
+                                    and not observation.get("stopped")
+                                    and _observation_failed(observation)
+                                    and self._authoring_guide_due(tool_name)
+                                ):
+                                    from app.ai.context_profiles import with_authoring_guide_note
+                                    self._authoring_guide_shown = True
+                                    observation = with_authoring_guide_note(observation)
+                                    if isinstance(tool_result, dict) and "observation" in tool_result:
+                                        tool_result["observation"] = observation
+                                    logger.info("[agent] authoring reference loaded after a failed %s (profile %s)",
+                                                tool_name, self._context_profile)
 
                                 # Handle tool outputs and manage widget/step state. Writes
                                 # go through _writes_session(), so the shared-session lock
@@ -11092,13 +11096,13 @@ class AgentV2:
             return Shaping(profile=REGULAR)
 
     def _authoring_guide_due(self, tool_name: str) -> bool:
-        """The first create_artifact of the turn in compact/slim, while the
-        system prompt does not carry the authoring guide."""
-        from app.ai.context_profiles import GUIDE_TOOLS, guide_on_first_use
+        """An artifact build or edit in compact/slim while the system prompt
+        carries only the artifact essentials: a failure loads the reference."""
+        from app.ai.context_profiles import GUIDE_TOOLS, guide_on_failure
         return (
             tool_name in GUIDE_TOOLS
             and not getattr(self, "_authoring_guide_shown", False)
-            and guide_on_first_use(self._prompt_context_profile())
+            and guide_on_failure(self._prompt_context_profile())
         )
 
     def _prompt_context_profile(self) -> str:

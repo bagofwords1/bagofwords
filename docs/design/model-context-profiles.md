@@ -40,8 +40,8 @@ the preloaded columns per table (40 and 20).
 | Sub-agent tools | full | full | off (no delegation) |
 | Conditional tools | as before | join when their condition holds | join when their condition holds |
 | Parameter descriptions (non-core tools) | full | 2 sentences / 280 chars | 1 sentence / 160 chars, no `examples` |
-| System prompt | full | full, without the artifact authoring guide | short prompt |
-| Artifact authoring guide | in the prompt | joins the prompt after the first `create_artifact` of a run | same as compact |
+| System prompt | full | full, with the artifact essentials in place of the authoring guide | short prompt, with the artifact essentials |
+| Artifact authoring guide | in the prompt | essentials (~1.6K tokens); the full guide joins after a failed build or edit | same as compact |
 | Preloaded columns per table | org setting | ≤ 40 | ≤ 20 |
 
 Estimated fixed size per call, with every built-in tool (an upper bound:
@@ -50,8 +50,8 @@ connection tools only appear with their connection):
 | Profile | System | Tools | Total | Tools sent in full |
 |---|---|---|---|---|
 | Regular | ~16.7K | ~61.6K | ~78K | 75 |
-| Compact | ~6.6K | ~39.7K | ~46K | 54 |
-| Slim | ~3.8K | ~11.0K | ~15K | 9 (plus the search gateway) |
+| Compact | ~8.1K | ~39.7K | ~48K | 54 |
+| Slim | ~5.4K | ~11.0K | ~16K | 9 (plus the search gateway) |
 
 The AI settings page shows the same estimates, computed for the org's own
 overrides.
@@ -99,26 +99,37 @@ communication (actual values, row counts, citations, no internal ids) and the
 trust rule for tool output. A unit test asserts the critical rules are in
 every profile's prompt, in chat and training mode.
 
-### The authoring guide on first use
+### Artifact essentials, and the full guide on failure
 
-Compact and slim leave the ~11K-token artifact authoring guide out of the
-system prompt until it is needed. The prompt says so in one line. The first
-`create_artifact` call of a run does not build. It returns a short successful
-step ("The ARTIFACT AUTHORING REFERENCE is now in your system prompt. Nothing
-was built or saved… call create_artifact again now"), and from the next step
-on the system prompt carries the guide (`PlannerInput.authoring_guide_loaded`).
-The model then calls again with code written against it. Edits are not gated.
-A chat that never builds an artifact never pays for the guide.
+Compact and slim carry the **artifact essentials** in place of the ~11K-token
+artifact authoring guide. That is about 1.6K tokens: the page skeleton and UI
+v1 building blocks, the sandbox runtime rules (no imports, hook order), data
+access by viz id, server-side parameters (the params contract the validator
+enforces), and provenance. The essentials are cut from the guide itself
+(`artifact_authoring.build_artifact_essentials`), so the two cannot drift;
+a unit test fails if a section heading they are cut at disappears.
 
-Two earlier versions failed on gpt-oss, and the current shape is what fixed
-them:
+The first `create_artifact` is a normal build. A model that writes valid code
+is done in one call. When a `create_artifact` or `edit_artifact` call fails,
+the full guide replaces the essentials in the system prompt for the rest of the
+run (`PlannerInput.authoring_guide_loaded`). The failure tells the model
+so: "Nothing was saved. The full ARTIFACT AUTHORING REFERENCE is now in your
+system prompt: fix exactly what the error names, using it, and call the tool
+again." Slim also keeps regular's rule that a failed build saved nothing and
+must be fixed and called again.
 
-- The guide returned as a refused call. gpt-oss read it as a failure,
-  abandoned the dashboard and answered with code. Users would also have seen
-  a red failed step. The step is now a success.
-- The guide returned inside the tool result. gpt-oss treated it as data and
-  again answered with a Python function. Instructions are followed from the
-  system prompt, where regular carries them, so the guide now goes there.
+Three earlier shapes failed in live runs:
+
+- **The guide returned by a refused first call.** gpt-oss read the refusal
+  as a failure, abandoned the dashboard and answered with code. Users would
+  also have seen a red failed step.
+- **The guide returned by a successful first call that built nothing.**
+  gpt-oss never made the second call.
+- **The guide loaded into the system prompt by a first call that built
+  nothing.** gpt-oss still never made the second call, so the round trip
+  itself was the problem.
+
+The build-first shape has no round trip on the happy path.
 
 ### The searchable-tool list
 

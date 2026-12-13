@@ -422,26 +422,25 @@ def column_cap(profile: str) -> Optional[int]:
 # In compact and slim the authoring guide is not in the system prompt. The
 # first create_artifact call of a turn returns it instead of building (nothing
 # is saved); the model then calls again with code written against it.
-GUIDE_TOOLS = frozenset({"create_artifact"})
+# Compact and slim carry the artifact essentials (skeleton, data access,
+# parameters, provenance) instead of the ~11K-token authoring reference. The
+# first build is a normal build; when a build or edit fails, the reference
+# joins the system prompt for the rest of the run (agent_v2,
+# PlannerInput.authoring_guide_loaded).
+GUIDE_TOOLS = frozenset({"create_artifact", "edit_artifact"})
 
 
-def guide_on_first_use(profile: Optional[str]) -> bool:
+def guide_on_failure(profile: Optional[str]) -> bool:
     return profile in (SLIM, COMPACT)
 
 
-def authoring_guide_observation() -> dict:
-    """What the first create_artifact call of a run returns in compact and
-    slim. Nothing is built or saved; from the next step on the system prompt
-    carries the authoring guide (PlannerInput.authoring_guide_loaded), where
-    models follow it the way they do in regular. Not an error: weaker models
-    gave up on a failed step, and a guide inside a tool result was read as
-    data, not as instructions."""
-    return {
-        "status": "authoring_guide_loaded",
-        "summary": (
-            "The ARTIFACT AUTHORING REFERENCE is now in your system prompt. Nothing was built "
-            "or saved. Next step: call create_artifact again now, with the complete code "
-            "written against that reference."
-        ),
-        "next_step": "create_artifact",
-    }
+AUTHORING_GUIDE_LOADED_NOTE = (
+    "Nothing was saved. The full ARTIFACT AUTHORING REFERENCE is now in your system "
+    "prompt: fix exactly what the error names, using it, and call the tool again."
+)
+
+
+def with_authoring_guide_note(observation: dict) -> dict:
+    """A failed artifact build/edit, told that the reference is now loaded."""
+    summary = (observation.get("summary") or "").rstrip()
+    return {**observation, "summary": f"{summary} {AUTHORING_GUIDE_LOADED_NOTE}".strip()}

@@ -49,26 +49,34 @@ logger = logging.getLogger(__name__)
 # Slim lists many tools in <more_tools>: one short line each.
 SLIM_MORE_TOOLS_SUMMARY = 70
 
-# Compact and slim (app.ai.context_profiles): the artifact authoring guide
-# (components, data access, slides, edit ops, reading the validation
-# screenshot) joins the system prompt only once it is needed. The first
-# create_artifact call of a run builds nothing; from the next step on the
-# prompt carries the guide (PlannerInput.authoring_guide_loaded).
-AUTHORING_GUIDE_ON_USE = (
-    "ARTIFACT AUTHORING GUIDE\n"
-    "- The full guide for writing artifact code (components, data access, slides, edit-op rules, "
-    "reading the validation screenshot) is not in this prompt yet. Your first create_artifact call "
-    "builds nothing and adds the guide here; then call create_artifact again with the complete code "
-    "written against it. Do not mention this step to the user."
+# Compact and slim (app.ai.context_profiles) carry the artifact essentials
+# (page skeleton, data access, parameters, provenance) instead of the full
+# authoring reference. The reference joins the system prompt once a
+# create_artifact or edit_artifact call fails (PlannerInput.authoring_guide_loaded).
+AUTHORING_GUIDE_ON_FAILURE = (
+    "These essentials cover a first build. The full ARTIFACT AUTHORING REFERENCE (design kit, every "
+    "component and chart, slides, edit-op rules, reading the validation screenshot) replaces them in "
+    "this prompt if a create_artifact or edit_artifact call fails."
 )
 
 
 def _authoring_guide_text(planner_input) -> str:
-    """Compact and slim: the pointer until the guide is loaded, then the guide."""
-    if getattr(planner_input, "authoring_guide_loaded", False):
-        from app.ai.agents.planner.artifact_authoring import build_artifact_authoring_reference
+    """Compact and slim: the essentials until a build fails, then the reference."""
+    from app.ai.agents.planner.artifact_authoring import (
+        build_artifact_authoring_reference,
+        build_artifact_essentials,
+    )
+    essentials = build_artifact_essentials()
+    if getattr(planner_input, "authoring_guide_loaded", False) or not essentials:
         return build_artifact_authoring_reference()
-    return AUTHORING_GUIDE_ON_USE
+    return essentials + "\n" + AUTHORING_GUIDE_ON_FAILURE
+
+
+def _authoring_guide_name(planner_input) -> str:
+    from app.ai.agents.planner.artifact_authoring import build_artifact_essentials
+    if getattr(planner_input, "authoring_guide_loaded", False) or not build_artifact_essentials():
+        return "ARTIFACT AUTHORING REFERENCE"
+    return "ARTIFACT ESSENTIALS"
 
 # PII scope (app.ai.llm.pii.context): of the planner's context attributes, only
 # uploaded file text is data; the others are platform context left as is.
@@ -656,9 +664,9 @@ class PromptBuilderV3:
 
         # Context profile (app.ai.context_profiles). Regular renders the full
         # prompt below, unchanged. Slim renders a short prompt that keeps every
-        # rule results depend on. Compact renders the full prompt without the
-        # artifact authoring guide, which joins once the first create_artifact
-        # call has loaded it.
+        # rule results depend on. Compact renders the full prompt with the
+        # artifact essentials in place of the authoring reference, which joins
+        # once an artifact build or edit fails.
         profile = getattr(planner_input, "context_profile", None) or "regular"
         if profile == "slim":
             return PromptBuilderV3._build_slim_system(
@@ -673,14 +681,10 @@ class PromptBuilderV3:
                 language_text=language_text,
                 citation_rule_text=citation_rule_text,
                 citation_id_exception=citation_id_exception,
-            ) + (
-                # Once loaded, the authoring guide follows the slim prompt.
-                "\n\n" + _authoring_guide_text(planner_input)
-                if getattr(planner_input, "authoring_guide_loaded", False) else ""
-            ) + model_notes_block(getattr(planner_input, "model_id", None))
-        if profile == "compact" and not getattr(planner_input, "authoring_guide_loaded", False):
+            ) + "\n\n" + _authoring_guide_text(planner_input) + model_notes_block(getattr(planner_input, "model_id", None))
+        if profile == "compact":
             builder_sections_text = builder_sections_text.replace(
-                "(see ARTIFACT AUTHORING REFERENCE)", "(see ARTIFACT AUTHORING GUIDE)")
+                "(see ARTIFACT AUTHORING REFERENCE)", f"(see {_authoring_guide_name(planner_input)})")
 
         # NOTE: do NOT embed wall-clock time in the system prompt — it would
         # invalidate Anthropic's prompt cache on every call. The current date
@@ -809,9 +813,9 @@ EXAMPLES (sources are published by default → most asks proceed with a stated a
         directives = directives_text.strip()
         directives = f"{directives}\n" if directives else ""
         guide_pointer = (
-            "Write artifact code against the ARTIFACT AUTHORING REFERENCE at the end of this prompt."
-            if getattr(planner_input, "authoring_guide_loaded", False)
-            else AUTHORING_GUIDE_ON_USE.split("\n", 1)[1][2:]
+            f"Write artifact code against the {_authoring_guide_name(planner_input)} at the end of this "
+            "prompt. create_artifact and edit_artifact validate before saving: on a failure nothing was "
+            "saved, so fix exactly what the error names and call again."
         )
         return f"""SYSTEM
 Mode: {mode_label}

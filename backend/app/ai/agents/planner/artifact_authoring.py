@@ -115,3 +115,41 @@ legibility and visible states. If a material issue is visible, make at most one
 focused aesthetic edit with purpose="visual_refinement" per user request. Do not redesign an existing
 dashboard on an ordinary edit. Without a screenshot, skip aesthetic review; use verification_hint for interaction checks.
 """.strip()
+
+
+# The parts of the reference a first build cannot pass validation without:
+# the page skeleton, no imports and hook order, data access by viz id, server-side parameters
+# (the params contract), and provenance. Sliced from the reference itself so
+# the two never drift; a unit test asserts every slice is found.
+_ESSENTIAL_SECTIONS = (
+    # The page skeleton and the UI v1 building blocks.
+    ("For new pages prefer UI v1.", "\nCONNECTED INTERACTIONS"),
+    ("SANDBOX RUNTIME", "OPTIONAL DESIGN KIT"),
+    ("DATA ACCESS:", "VIEWER IDENTITY:"),
+    ("PROVENANCE (required", "\nCHARTS:"),
+)
+
+
+@lru_cache(maxsize=1)
+def build_artifact_essentials() -> str:
+    """The compact/slim stand-in for the reference (app.ai.context_profiles):
+    what a first create_artifact needs to pass validation. The full reference
+    joins the system prompt once a build fails. Empty if a slice is missing,
+    so a reworded reference never sends half a section."""
+    reference = build_artifact_authoring_reference()
+    parts = []
+    for start, end in _ESSENTIAL_SECTIONS:
+        i = reference.find(start)
+        j = reference.find(end, i + 1) if i >= 0 else -1
+        if i < 0 or j < 0:
+            return ""
+        part = reference[i:j].strip()
+        # Drop the ═══ rule under a section heading.
+        part = "\n".join(l for l in part.splitlines() if not set(l.strip()) <= {"═"} or not l.strip())
+        parts.append(part)
+    return (
+        "ARTIFACT ESSENTIALS — YOU write the artifact source\n"
+        + "\n\n".join(parts)
+        + "\n\nThemes for setTheme: ledger, nocturne, atelier, signal, meadow, slate, sunset, graphite "
+        "(or leave setTheme out for the default)."
+    )

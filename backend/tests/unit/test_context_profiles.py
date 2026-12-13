@@ -274,24 +274,55 @@ def test_every_profile_keeps_the_critical_rules(profile, mode):
 
 
 @pytest.mark.parametrize("profile", [cp.SLIM, cp.COMPACT])
-def test_the_authoring_guide_comes_with_the_first_create_artifact(profile):
-    from app.ai.agents.planner.artifact_authoring import build_artifact_authoring_reference
+def test_essentials_first_and_the_reference_after_a_failed_build(profile):
+    from app.ai.agents.planner.artifact_authoring import (
+        build_artifact_authoring_reference,
+        build_artifact_essentials,
+    )
     reference = build_artifact_authoring_reference()
+    essentials = build_artifact_essentials()
     _, before = _render(profile)
     _, after = _render(profile, guide_loaded=True)
     _, regular = _render(cp.REGULAR)
-    note = cp.authoring_guide_observation()
-    assert cp.guide_on_first_use(profile) and not cp.guide_on_first_use(cp.REGULAR)
-    # Not an error, and short: the guide itself goes into the system prompt,
-    # where models follow it as instructions rather than read it as data.
-    assert "error" not in note and note["next_step"] == "create_artifact"
-    assert len(json.dumps(note)) < 600
+    assert cp.guide_on_failure(profile) and not cp.guide_on_failure(cp.REGULAR)
+    assert {"create_artifact", "edit_artifact"} <= cp.GUIDE_TOOLS
+    # A first build needs the skeleton, data access, the params contract and
+    # provenance: the essentials carry them; the reference waits for a failure.
+    assert essentials and essentials in before.system
     assert reference[:200] not in before.system
-    assert reference in after.system and reference[:200] in regular.system
-    assert "not in this prompt yet" in before.system
-    assert "not in this prompt yet" not in after.system
-    # Loading the guide changes nothing but the guide.
+    for marker in ("createRoot", "vizById", "useParams", "setParam", "PROVENANCE", "never import"):
+        assert marker.lower() in essentials.lower(), marker
+    assert len(essentials) < len(reference) / 4
+    # After a failure the reference replaces the essentials.
+    assert reference in after.system and "ARTIFACT ESSENTIALS" not in after.system
+    assert reference[:200] in regular.system
     assert after.tools == before.tools
+
+
+def test_essentials_are_cut_from_the_reference():
+    """Sliced, not copied: a reworded reference cannot leave stale essentials."""
+    from app.ai.agents.planner.artifact_authoring import (
+        _ESSENTIAL_SECTIONS,
+        build_artifact_authoring_reference,
+    )
+    reference = build_artifact_authoring_reference()
+    for start, end in _ESSENTIAL_SECTIONS:
+        i = reference.find(start)
+        assert i >= 0 and reference.find(end, i + 1) > i, start
+
+
+def test_a_failed_build_says_the_reference_is_loaded():
+    failed = {"summary": "Artifact 'Sales' failed render validation.", "error": {"code": "validation", "message": "x"}}
+    noted = cp.with_authoring_guide_note(failed)
+    assert noted["error"] == failed["error"]
+    assert noted["summary"].startswith(failed["summary"])
+    assert "ARTIFACT AUTHORING REFERENCE is now in your system prompt" in noted["summary"]
+    assert "Nothing was saved" in noted["summary"]
+
+
+def test_slim_keeps_the_fix_and_retry_rule_for_artifacts():
+    _, built = _render(cp.SLIM)
+    assert "fix exactly what the error names and call again" in built.system
 
 
 def test_the_guide_flag_does_not_change_regular():
@@ -331,3 +362,22 @@ def test_sub_agent_tools_are_never_searchable():
     slim = cp.shape_tools(names, profile=cp.SLIM, mode="chat")
     assert not (cp.SUB_AGENT_TOOLS & (compact.deferred | compact.off))
     assert cp.SUB_AGENT_TOOLS <= slim.off
+
+
+@pytest.mark.parametrize("profile,tool,shown,due", [
+    (cp.SLIM, "create_artifact", False, True),
+    (cp.COMPACT, "edit_artifact", False, True),
+    (cp.SLIM, "create_artifact", True, False),   # loaded once per run
+    (cp.REGULAR, "create_artifact", False, False),  # regular always has it
+    (cp.SLIM, "create_data", False, False),
+])
+def test_which_failures_load_the_reference(profile, tool, shown, due):
+    from app.ai.agent_v2 import AgentV2
+
+    class _Agent:
+        _authoring_guide_due = AgentV2._authoring_guide_due
+        _authoring_guide_shown = shown
+        def _prompt_context_profile(self):
+            return profile
+
+    assert _Agent()._authoring_guide_due(tool) is due
