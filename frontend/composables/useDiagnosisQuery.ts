@@ -106,7 +106,7 @@ function decodeRange(s: string | undefined): TimeRange {
   const m = /^(\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?)\.\.(\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?)$/.exec(s)
   if (m) {
     const start = new Date(m[1].length > 10 ? m[1] + ':00' : m[1] + 'T00:00:00')
-    const end = new Date(m[2].length > 10 ? m[2] + ':00' : m[2] + 'T23:59:59.999')
+    const end = new Date(m[2].length > 10 ? m[2] + ':59.999' : m[2] + 'T23:59:59.999')
     if (!isNaN(start.getTime()) && !isNaN(end.getTime()) && end > start) return { preset: 'custom', start, end }
   }
   return rangeForPreset('30d')
