@@ -2717,7 +2717,7 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
         type="outlook_mail",
         category="services",
         title="Outlook Mail",
-        description="Read and search your Outlook / Microsoft 365 email — messages become available to the agent to search and read.",
+        description="Read and search your Outlook / Microsoft 365 email — messages become available to the agent to search and read. Calendar tools (list events, find meeting times, create and answer invitations) can be turned on per connection.",
         setup_guide=[
             SetupStep(
                 title="Register an app in Microsoft Entra",
@@ -2731,7 +2731,7 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
             ),
             SetupStep(
                 title="Grant Microsoft Graph permissions",
-                body="In API permissions > Add a permission > Microsoft Graph > Delegated permissions, add Mail.Read, User.Read, offline_access, openid and profile. To let agents move, draft or send email, also add Mail.ReadWrite and Mail.Send. Then click \"Grant admin consent\" so users are not asked to approve the app. Use Delegated permissions only, not Application permissions: the connector reads only the signed-in user's mailbox.",
+                body="In API permissions > Add a permission > Microsoft Graph > Delegated permissions, add Mail.Read, User.Read, offline_access, openid and profile. To let agents move, draft or send email, also add Mail.ReadWrite and Mail.Send. To let agents read the calendar and find meeting times, add Calendars.Read; to let them create, change, answer or cancel events, add Calendars.ReadWrite. Then click \"Grant admin consent\" so users are not asked to approve the app. Use Delegated permissions only, not Application permissions: the connector reads only the signed-in user's mailbox.",
             ),
             SetupStep(
                 title="Create a client secret",
@@ -2767,7 +2767,7 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
         type="exchange_onprem",
         category="services",
         title="Exchange Server (on-prem)",
-        description="Read and search mail on your own Exchange server, including shared team mailboxes, using NTLM or Kerberos. No cloud tenant or app registration required.",
+        description="Read and search mail on your own Exchange server, including shared team mailboxes, using NTLM or Kerberos. Calendar reads (events, free/busy) can be turned on per connection. No cloud tenant or app registration required.",
         config_schema=ExchangeOnpremConfig,
         credentials_auth=AuthOptions(default="ntlm", by_auth={
             "ntlm": AuthVariant(title="Windows credentials (NTLM)", schema=ExchangeOnpremNtlmCredentials, scopes=["system", "user"]),

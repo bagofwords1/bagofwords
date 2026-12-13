@@ -156,7 +156,10 @@ def _run(test_client, h, ds_ids, planner, queue):
 
 
 @pytest.mark.parametrize("conn_type, expected", [
-    ("outlook_mail", {"flag_email": "modify", "move_email": "modify", "create_draft": "modify", "send_email": "external"}),
+    ("outlook_mail", {"flag_email": "modify", "move_email": "modify", "create_draft": "modify", "send_email": "external",
+                      "list_calendar_events": "read", "read_calendar_event": "read", "find_meeting_times": "read",
+                      "create_calendar_event": "external", "update_calendar_event": "external",
+                      "respond_to_calendar_event": "external", "cancel_calendar_event": "destructive"}),
     ("teams_messages", {"post_message": "external", "send_chat_message": "external",
                         "list_meetings": "read", "read_meeting_transcript": "read"}),
 ])

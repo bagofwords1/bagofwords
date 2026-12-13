@@ -9354,7 +9354,11 @@
         "hint": "Löscht oder sperrt. Fragt immer zuerst."
       }
     },
-    "builtinBadge": "Integriert"
+    "builtinBadge": "Integriert",
+    "optInReadNoScopes": {
+      "title": "Lesen, aus bis zur Aktivierung",
+      "hint": "Ändert nichts. Aus, bis ein Admin der Verbindung es einschaltet."
+    }
   },
   "cachedColumns": {
     "title": "Spalten",

@@ -9354,7 +9354,11 @@
         "hint": "Raderar eller låser. Frågar alltid först."
       }
     },
-    "builtinBadge": "Inbyggd"
+    "builtinBadge": "Inbyggd",
+    "optInReadNoScopes": {
+      "title": "Läsning, av tills den slås på",
+      "hint": "Ändrar ingenting. Av tills en administratör för anslutningen slår på den."
+    }
   },
   "cachedColumns": {
     "title": "Kolumner",
