@@ -2878,9 +2878,12 @@ class ConnectionService:
             # sign-in via get_user_data_source_schema. Skip cleanly.
             from app.schemas.data_source_registry import get_entry, requires_no_credentials
             try:
-                from app.schemas.data_source_registry import connection_catalog_ownership
+                from app.schemas.data_source_registry import connection_catalog_ownership, has_shared_mail_index
                 get_entry(connection.type)  # unknown type → ValueError, fall through
-                if connection_catalog_ownership(connection) == "per_user":
+                # A mailbox connection with a search index is the exception:
+                # its index holds one shared mailbox for everyone, so it is
+                # built here like any shared catalog.
+                if connection_catalog_ownership(connection) == "per_user" and not has_shared_mail_index(connection):
                     logger.info(
                         f"refresh_schema: connection {connection.id} has per-user catalog "
                         "ownership — admin-side indexing skipped; per-user catalogs are "
@@ -2957,6 +2960,7 @@ class ConnectionService:
             client = await self.construct_client(db, connection, index_user, catalog_only=True)
             if defer_file_conversion:
                 client.defer_file_conversion = True
+            self._mark_index_identity(client, connection)
 
             # Load the existing catalog up front: it powers BOTH the upsert diff
             # below AND incremental indexing — file-source clients whose
@@ -3028,6 +3032,22 @@ class ConnectionService:
                     prior_catalog=prior_catalog,
                     **_extra,
                 )
+                if (
+                    section_sink is not None and index_user is None
+                    and not getattr(client, "catalog_identity_available", True)
+                ):
+                    # The connection's own identity may not open the indexed
+                    # mailbox (delegated-only app). The index is still shared:
+                    # build it with the sign-in of the person who asked for
+                    # this run, who is checked by the mail server like anyone.
+                    stand_in = await self._mail_index_stand_in(db, connection, current_user)
+                    if stand_in is not None:
+                        client = await self.construct_client(db, connection, stand_in, catalog_only=True)
+                        self._mark_index_identity(client, connection)
+                        fresh_tables = await client.aget_schemas(
+                            progress_callback=progress_callback, section_sink=section_sink,
+                        )
+                        index_user = stand_in
             finally:
                 await keepalive.stop()
                 if section_sink is not None:
@@ -3035,7 +3055,11 @@ class ConnectionService:
             from app.data_sources.clients.discovery import require_complete_discovery
             fresh_tables = require_complete_discovery(client, fresh_tables)
             self.pending_file_conversions = defer_file_conversion and getattr(client, "pending_file_conversions", False)
+            self.last_index_identity_missing = False
             if not getattr(client, "catalog_identity_available", True):
+                # Told to the run's log by the indexer: nothing was read, and
+                # nothing stored was touched.
+                self.last_index_identity_missing = section_sink is not None
                 return []
             # Parts of the catalog the client could not read on this run (a
             # BI app that was busy or mid-reload) and entry types it could not
@@ -3111,7 +3135,15 @@ class ConnectionService:
             if section_sink is not None:
                 # Only a complete crawl as the connection's own identity may
                 # remove index entries for files it did not see.
-                self.last_fulltext_stats = await section_sink.finish(prune=authoritative)
+                # A mailbox index names its mailboxes: whoever can open one
+                # sees all of it, so their complete crawl may prune too (the
+                # client marks the run truncated when it saw only part).
+                shared_scope = bool(getattr(client, "fulltext_scope_is_shared", False)) and getattr(
+                    client, "catalog_identity_available", True)
+                self.last_fulltext_stats = await section_sink.finish(prune=authoritative or shared_scope)
+                run = getattr(client, "last_index_run", None)
+                if isinstance(run, dict):
+                    self.last_fulltext_stats.update({k: run[k] for k in ("seen", "failed") if k in run})
                 logger.info(
                     "refresh_schema: full-text index for connection %s — %s",
                     connection.id, self.last_fulltext_stats,
@@ -3916,6 +3948,57 @@ class ConnectionService:
         return tool_provider_types()
 
     @staticmethod
+    def _mark_index_identity(client, connection) -> None:
+        """Tell a mail client whether its own mailbox may go in the shared
+        index: only when everyone reads through the connection's one account."""
+        if hasattr(client, "index_own_mailbox"):
+            client.index_own_mailbox = getattr(connection, "auth_policy", None) == "system_only"
+
+    async def _mail_index_stand_in(self, db: AsyncSession, connection: Connection, current_user):
+        """The user whose sign-in builds a mailbox index when the connection's
+        own identity cannot open the mailbox, or None.
+
+        The person who asked for the run, else whoever last asked for one. Only
+        someone with a saved sign-in on this connection qualifies.
+        """
+        from app.models.connection_indexing import ConnectionIndexing
+        from app.models.user import User
+        from app.models.user_connection_credentials import UserConnectionCredentials
+        from app.schemas.data_source_registry import has_shared_mail_index
+
+        if not has_shared_mail_index(connection) or not self._is_per_user_identity_type(connection):
+            return None
+        candidates = [str(current_user.id)] if current_user is not None else []
+        rows = (await db.execute(
+            select(ConnectionIndexing.triggered_by_user_id)
+            .where(
+                ConnectionIndexing.connection_id == str(connection.id),
+                ConnectionIndexing.triggered_by_user_id.isnot(None),
+            )
+            .order_by(ConnectionIndexing.created_at.desc())
+            .limit(20)
+        )).scalars().all()
+        candidates += [str(r) for r in rows if r]
+        for user_id in dict.fromkeys(candidates):
+            has = (await db.execute(
+                select(UserConnectionCredentials.id).where(
+                    UserConnectionCredentials.connection_id == str(connection.id),
+                    UserConnectionCredentials.user_id == user_id,
+                    UserConnectionCredentials.is_active == True,  # noqa: E712
+                ).limit(1)
+            )).scalar_one_or_none()
+            if has is not None:
+                user = await db.get(User, user_id)
+                if user is not None:
+                    return user
+        return None
+
+    @staticmethod
+    def _is_per_user_identity_type(connection) -> bool:
+        from app.schemas.data_source_registry import catalog_ownership_for
+        return catalog_ownership_for(connection.type, connection.config) == "per_user"
+
+    @staticmethod
     def _is_per_user_catalog(connection_type: str, config=None) -> bool:
         """True for sources whose catalog is owned per-user (OneDrive, personal
         Drive). These have no admin-side catalog to index — each user's catalog
@@ -3927,7 +4010,11 @@ class ConnectionService:
             get_entry(connection_type)
         except ValueError:
             return False
-        return catalog_ownership_for(connection_type, config) == "per_user"
+        if catalog_ownership_for(connection_type, config) != "per_user":
+            return False
+        # A mailbox with a search index has a shared index to build.
+        from app.schemas.data_source_registry import has_shared_mail_index_for
+        return not has_shared_mail_index_for(connection_type, config)
 
     async def sync_native_actions(self, db: AsyncSession, connection: Connection) -> bool:
         """Make a built-in connector's write actions exist as tool rows.

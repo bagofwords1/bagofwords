@@ -1491,6 +1491,13 @@ class SchemaContextBuilder:
                 # user's own sign-in. The tool surface alone cannot tell.
                 from app.data_sources.clients.exchange_onprem_client import planner_scope_note as _mail_note
                 note = _mail_note(cfg, getattr(c, "auth_policy", None) == "user_required")
+            if c.type == "outlook_mail":
+                # A named shared mailbox is not the asking user's own mail.
+                from app.data_sources.clients.graph_mail_client import planner_scope_note as _outlook_note
+                note = _outlook_note(cfg) or None
+            if c.type in ("outlook_mail", "exchange_onprem"):
+                from app.schemas.data_source_registry import has_shared_mail_index_for
+                index_mode = "fulltext" if has_shared_mail_index_for(c.type, cfg) else "none"
             try:
                 cap = int(cfg.get("max_catalog_objects") or 0)
             except (TypeError, ValueError):

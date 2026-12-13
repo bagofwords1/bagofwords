@@ -678,7 +678,10 @@ def test_reading_renders_headers_link_and_plain_text(exchange):
     assert "From: Dana Levi <dana@example.com>" in header
     assert "To: Finance Team <finance@example.com>, cfo@example.com" in header
     assert "Cc: Noa Cohen <noa@example.com>" in header
-    assert "Attachments: budget.xlsx, notes.pdf" in header
+    # Each attached file is named with the id that opens it.
+    for position, name in enumerate(["budget.xlsx", "notes.pdf"]):
+        line = next(row for row in header.splitlines() if name in row)
+        assert f"#att:{position}:{name}" in line
     assert "Link: https://" in header and f"Date: {stamp(0.5)}" in header
     assert body == "Approved.\nSee the attached sheet."
 

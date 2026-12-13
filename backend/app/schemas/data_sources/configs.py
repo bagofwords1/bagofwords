@@ -3485,6 +3485,78 @@ class SharePointOnpremListsConfig(BaseModel):
 
 
 # Exchange Server (on-premises) mail — read-only, over Exchange Web Services.
+# Search index of a mailbox (Outlook Mail, Exchange Server). Off by default:
+# mail is then listed, searched and read live.
+def _mail_index_field(scope: str, description_key: str):
+    return Field(
+        "none",
+        title="Search index",
+        description=(
+            f"What BOW keeps a searchable copy of, for {scope}. "
+            "'None' searches the mail server live every time. "
+            "'Emails' indexes every message's subject, sender, recipients and text. "
+            "'Emails and attachments' also indexes the text inside attached files "
+            "(PDF, Word, Excel, PowerPoint, text), so a question can be answered from a file "
+            "someone sent. The index is shared by everyone who uses this connection."
+        ),
+        json_schema_extra={
+            "ui:type": "select",
+            "ui:integration": True,
+            "enum": ["none", "emails", "attachments"],
+            "ui:enumLabels": {
+                "none": "None (live only)",
+                "emails": "Emails",
+                "attachments": "Emails and attachments",
+            },
+            "ui:titleKey": "data.mailIndex.indexTitle",
+            "ui:descriptionKey": description_key,
+            "ui:enumLabelKeys": {
+                "none": "data.mailIndex.none",
+                "emails": "data.mailIndex.emails",
+                "attachments": "data.mailIndex.attachments",
+            },
+        },
+    )
+
+
+def _mail_lookback_field():
+    return Field(
+        365, ge=1, le=3650,
+        title="Index mail from the last (days)",
+        description="How far back the search index goes. Older mail stays reachable through live search.",
+        json_schema_extra={
+            "ui:type": "number", "ui:integration": True,
+            "ui:titleKey": "data.mailIndex.lookbackTitle",
+            "ui:descriptionKey": "data.mailIndex.lookbackDescription",
+        },
+    )
+
+
+def _mail_folders_field():
+    return Field(
+        None,
+        title="Folders to index",
+        description=(
+            "Optional. Folder paths to index, separated by commas, e.g. Inbox, Inbox/Orders. "
+            "Subfolders are included. Leave empty for the whole mailbox. Deleted Items, Junk, "
+            "Drafts and Outbox are never indexed."
+        ),
+        json_schema_extra={
+            "ui:type": "string", "ui:integration": True,
+            "ui:titleKey": "data.mailIndex.foldersTitle",
+            "ui:descriptionKey": "data.mailIndex.foldersDescription",
+        },
+    )
+
+
+def _check_mail_index(value):
+    from app.data_sources.clients.mail_index import MAIL_INDEX_MODES
+    mode = str(value or "none").strip().lower()
+    if mode not in MAIL_INDEX_MODES:
+        raise ValueError("Search index must be one of: none, emails, attachments.")
+    return mode
+
+
 class ExchangeOnpremConfig(BaseModel):
     ews_url: str = Field(
         ...,
@@ -3517,12 +3589,21 @@ class ExchangeOnpremConfig(BaseModel):
         json_schema_extra={"ui:type": "boolean", "ui:titleKey": "data.exchangeOnprem.ownTitle",
                            "ui:descriptionKey": "data.exchangeOnprem.ownDescription"},
     )
+    mail_index: str = _mail_index_field(
+        "the shared mailboxes listed above (and the account's own mailbox when the "
+        "connection signs in with one service account)",
+        "data.mailIndex.indexDescriptionExchange",
+    )
+    index_lookback_days: int = _mail_lookback_field()
+    index_folders: Optional[str] = _mail_folders_field()
     allow_http: bool = Field(False, title="Allow HTTP (test labs only)", description="Allow unencrypted HTTP for an isolated lab. Use HTTPS with a trusted certificate for customer deployments.", json_schema_extra={"ui:type": "boolean"})
     verify_ssl: bool = Field(True, title="Verify SSL",
         description=("Verify the server TLS certificate. Disable only for internal CAs the backend host does not trust; "
                      "prefer adding the CA to the deployment trust store, since with this off the Windows sign-in "
                      "goes to a server whose identity is not checked."),
         json_schema_extra={"ui:type": "boolean"})
+
+    _mail_index_value = field_validator("mail_index", mode="before")(lambda cls, v: _check_mail_index(v))
 
     @model_validator(mode="after")
     def check_mailboxes(self):
@@ -4484,11 +4565,55 @@ class OneNoteConfig(BaseModel):
 
 
 class OutlookMailConfig(BaseModel):
-    """Outlook Mail needs no admin-side configuration — each user's OAuth token
-    determines which mailbox is read, and messages are always searched live (the
-    mail client keeps no catalog). Kept separate from `OneDriveConfig` so the
-    drive-catalog knobs don't show up on the mail form."""
-    pass
+    """Outlook Mail. With nothing set, each user's sign-in decides which
+    mailbox is read (their own) and mail is always searched live. Naming a
+    shared mailbox makes the connection read that one mailbox for everyone,
+    and only then can a search index be kept: an index is shared by everyone
+    on the connection, so a person's own mailbox is never indexed. Kept
+    separate from `OneDriveConfig` so the drive-catalog knobs don't show up on
+    the mail form."""
+    mailbox: Optional[str] = Field(
+        None,
+        title="Shared mailbox",
+        description=(
+            "Optional. Address of a shared or team mailbox, e.g. support@example.com. "
+            "Everyone who uses this connection then reads this mailbox instead of their own; "
+            "Microsoft 365 still decides who may open it. Leave empty for each person's own mailbox."
+        ),
+        json_schema_extra={
+            "ui:type": "string", "ui:integration": True,
+            "ui:titleKey": "data.outlookMail.mailboxTitle",
+            "ui:descriptionKey": "data.outlookMail.mailboxDescription",
+        },
+    )
+    mail_index: str = _mail_index_field(
+        "the shared mailbox above (a person's own mailbox is never indexed)",
+        "data.mailIndex.indexDescriptionOutlook",
+    )
+    index_lookback_days: int = _mail_lookback_field()
+    index_folders: Optional[str] = _mail_folders_field()
+
+    _mail_index_value = field_validator("mail_index", mode="before")(lambda cls, v: _check_mail_index(v))
+
+    @field_validator("mailbox", mode="before")
+    @classmethod
+    def _mailbox_address(cls, value):
+        if value is None or not str(value).strip():
+            return None
+        from app.data_sources.clients.graph_mail_client import normalize_mailbox
+        address = normalize_mailbox(value)
+        if not address:
+            raise ValueError("Shared mailbox must be one email address, e.g. support@example.com.")
+        return address
+
+    @model_validator(mode="after")
+    def _index_needs_mailbox(self):
+        if self.mail_index != "none" and not self.mailbox:
+            raise ValueError(
+                "A search index needs a shared mailbox: name one above, or set the search index to None. "
+                "A person's own mailbox is never indexed."
+            )
+        return self
 
 
 class TeamsMessagesConfig(BaseModel):

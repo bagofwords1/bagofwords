@@ -1408,7 +1408,9 @@ class ConnectionIndexingService:
                 # nothing to index admin-side — each user's catalog is fetched
                 # when they sign in. Complete the run with an honest explanation
                 # instead of a "Discovered 0 tables" that reads as broken.
-                if not is_tool_provider and catalog_ownership == "per_user":
+                from app.schemas.data_source_registry import has_shared_mail_index
+                mail_index_run = has_shared_mail_index(connection)
+                if not is_tool_provider and catalog_ownership == "per_user" and not mail_index_run:
                     fresh = await db.get(ConnectionIndexing, indexing_id)
                     if fresh is None:
                         return
@@ -1677,6 +1679,10 @@ class ConnectionIndexingService:
                 fresh.finished_at = datetime.utcnow()
                 fresh.error = None
                 item_count = len(items) if items else 0
+                # A mailbox has no catalog of its own: what the run indexed is
+                # the messages now in its search index.
+                if mail_index_run and getattr(svc, "last_fulltext_stats", None):
+                    item_count = int(svc.last_fulltext_stats.get("files") or 0)
                 elapsed_s = round(time.perf_counter() - start, 3)
                 count_key = "tool_count" if is_tool_provider else "table_count"
                 # Datasets/tables that were found but could not be introspected
@@ -1731,7 +1737,7 @@ class ConnectionIndexingService:
                 )
                 if fulltext_stats:
                     _by = fulltext_stats.get("by_status") or {}
-                    _notes = [f"{fulltext_stats.get('files', 0)} files, "
+                    _notes = [f"{fulltext_stats.get('files', 0)} {'messages' if mail_index_run else 'files'}, "
                               f"{fulltext_stats.get('sections', 0)} sections"]
                     if fulltext_stats.get("written") or fulltext_stats.get("reused"):
                         _notes.append(f"{fulltext_stats.get('written', 0)} read, "
@@ -1745,7 +1751,15 @@ class ConnectionIndexingService:
                             _notes.append(f"{_by[_k]} {_label}")
                     await _append_event(
                         "info", _state_snapshot()["phase"],
-                        "Full-text index: " + "; ".join(_notes),
+                        ("Mail search index: " if mail_index_run else "Full-text index: ") + "; ".join(_notes),
+                    )
+                elif mail_index_run and getattr(svc, "last_index_identity_missing", False):
+                    await _append_event(
+                        "warn", _state_snapshot()["phase"],
+                        "Mail search index not updated: the mailbox could not be opened with the "
+                        "connection's own identity, and no one who has pressed Reindex has a saved "
+                        "sign-in on this connection. The index was left as it is. Sign in to the "
+                        "connection and press Reindex.",
                     )
                 if unreadable:
                     not_found, skipped, not_readable = split_unreadable(unreadable)

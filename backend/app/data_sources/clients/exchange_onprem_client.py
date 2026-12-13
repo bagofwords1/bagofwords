@@ -10,7 +10,10 @@ see ``exchange_calendar``) once a connection admin turns them on.
 Every request runs as the configured identity and Exchange enforces its
 permissions. The connector only decides which mailboxes it asks for: the
 identity's own mailbox, plus any shared mailboxes named in the connection.
-Nothing is indexed or copied; mail is always read live.
+Mail is read live. A connection admin can also turn on a search index for the
+mail everyone on the connection reads the same way (``mail_index``): the shared
+mailboxes, and the service account's own mailbox when the connection signs in
+as one account. A person's own mailbox is never indexed.
 """
 from __future__ import annotations
 
@@ -20,6 +23,9 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import urlsplit
 
 from app.data_sources.clients import _exchange_ews as ews
+from app.data_sources.clients import mail_index
+from app.data_sources.clients import mail_index as _mail_index
+from app.data_sources.clients._file_source_common import INDEX_FULLTEXT, INDEX_NONE
 from app.data_sources.clients._exchange_ews import ACCESS_CODES, EwsTransport, ExchangeError
 from app.data_sources.clients._windows_auth_session import WindowsAuthSessions
 from app.data_sources.clients.base import Capability, DataSourceClient
@@ -59,6 +65,10 @@ _ALIASES = {
 }
 # A mailbox-wide search leaves these out, as a mail client's search does.
 _NOT_SEARCHED = ("deleteditems", "junkemail")
+# Never part of the search index: what was thrown away, and what was not sent yet.
+_NOT_INDEXED = ("deleteditems", "junkemail", "drafts")
+# How the index names the identity's own mailbox (it has no address here).
+OWN_MAILBOX = "own"
 # A mailbox-wide listing answers "what came in": it also leaves out what the
 # owner wrote. Name any of these folders to list it.
 _NOT_LISTED = ("deleteditems", "junkemail", "sentitems", "drafts")
@@ -109,8 +119,11 @@ def planner_scope_note(config: Optional[dict], per_user: bool) -> str:
     except ValueError:
         shared = []
     own = config.get("include_own_mailbox", True) not in (False, "false", "False", 0)
+    mode = mail_index.mail_index_mode(config)
+    indexed = mode != mail_index.MAIL_INDEX_NONE and bool(shared or (own and not per_user))
+    live = "live" if indexed else "live; nothing is indexed"
     if per_user:
-        parts = ["Each user reads with their own Windows sign-in, live; nothing is indexed."]
+        parts = [f"Each user reads with their own Windows sign-in, {live}."]
         if own:
             parts.append("The default mailbox is the asking user's own mailbox.")
         if shared:
@@ -118,7 +131,7 @@ def planner_scope_note(config: Optional[dict], per_user: bool) -> str:
                          + " — a user only sees the ones their account may open.")
     else:
         parts = [
-            "Everyone reads through one shared service account, live; nothing is indexed. "
+            f"Everyone reads through one shared service account, {live}. "
             "This is NOT the asking user's personal mailbox — name a mailbox by its address, "
             "never as \"your inbox\" or \"your mail\"."
         ]
@@ -127,6 +140,14 @@ def planner_scope_note(config: Optional[dict], per_user: bool) -> str:
             parts.append("Team mailboxes on this connection: " + ", ".join(shared) + "." + default)
         if own:
             parts.append("The service account's own mailbox is the default.")
+    if indexed:
+        what = ("messages AND the text inside their attachments are" if mode == mail_index.MAIL_INDEX_ATTACHMENTS
+                else "messages (subject, people, text, attachment names; not attachment contents) are")
+        scope = "The shared mailboxes'" if per_user or not own else "These mailboxes'"
+        parts.append(
+            f"{scope} {what} indexed: search_email answers from the index and says where the words were found."
+            + (" A person's own mailbox is not indexed; it is searched live." if per_user and own else "")
+        )
     parts.append("An empty count here does NOT mean no mail.")
     return " ".join(parts)
 
@@ -137,6 +158,9 @@ class ExchangeOnpremClient(ConnectorActionsMixin, ExchangeCalendarMixin, DataSou
 
     capabilities = {Capability.LIST_EMAILS, Capability.READ_EMAIL, Capability.SEARCH_EMAILS}
     actions = EXCHANGE_CALENDAR_ACTIONS
+    # A plain attribute (the base class has a read-only property): an index
+    # run sets it False when it could open none of the indexed mailboxes.
+    catalog_identity_available = True
 
     def __init__(
         self,
@@ -149,6 +173,9 @@ class ExchangeOnpremClient(ConnectorActionsMixin, ExchangeCalendarMixin, DataSou
         include_own_mailbox: bool = True,
         allow_http: bool = False,
         verify_ssl: bool = True,
+        mail_index: Any = None,
+        index_lookback_days: Any = None,
+        index_folders: Any = None,
         **kwargs,
     ):
         self.ews_url = normalize_ews_url(ews_url, bool(allow_http))
@@ -169,6 +196,18 @@ class ExchangeOnpremClient(ConnectorActionsMixin, ExchangeCalendarMixin, DataSou
         self._walk_truncated = False
         self._rich_listing = True
         self._batch_search = True
+        self.mail_index = _mail_index.normalize_mail_index(mail_index)
+        self.index_mode = INDEX_FULLTEXT if self.mail_index != _mail_index.MAIL_INDEX_NONE else INDEX_NONE
+        self.index_lookback_days = _mail_index.lookback_days(index_lookback_days)
+        self.index_folders = [f.strip().strip("/") for f in re.split(r"[,\n]", str(index_folders or "")) if f.strip()]
+        # The identity's own mailbox belongs in the shared index only when
+        # that identity is the connection's one service account. Set by the
+        # caller that knows the connection (indexing run, search tool); off
+        # until then, so one person's mailbox is never indexed by accident.
+        self.index_own_mailbox = False
+        # False after a crawl that could open none of the indexed mailboxes:
+        # the stored index is then left exactly as it is.
+        self.catalog_identity_available = True
 
     @property
     def description(self) -> str:
@@ -764,6 +803,32 @@ class ExchangeOnpremClient(ConnectorActionsMixin, ExchangeCalendarMixin, DataSou
     def search_files(self, query: str, max_results: Optional[int] = None, **_) -> List[dict]:
         return self.search_messages(query, max_results=max_results)["items"]
 
+    def read_message_bytes(self, file_id: str):
+        """The message as RFC 822 bytes, attachments included.
+
+        An attachment id (``<message id>#att:<n>:<name>``) is resolved against
+        these bytes, so an attachment is only ever reached through a message
+        this identity can read.
+        """
+        message = self._ews.call(ews.get_item_mime(str(file_id)))[0]
+        return ews.parse_mime(ews.ensure_success(message)), "message.eml", "message/rfc822"
+
+    def _attachment_listing(self, file_id: str) -> List[str]:
+        """Lines naming a message's attached files with the ids that open them."""
+        from app.data_sources.clients._email_text import attachment_id, email_attachments, parse_email_bytes
+        mime, _name, _mime = self.read_message_bytes(file_id)
+        msg = parse_email_bytes(mime, "message.eml")
+        if msg is None:
+            return []
+        files = [a for a in email_attachments(msg) if _mail_index.is_real_attachment(a)]
+        if not files:
+            return []
+        lines = [f"Attachments ({len(files)}) — open one with read_email and its file_id:"]
+        for a in files:
+            size = f"{a.size / 1024:.1f} KB" if a.size >= 1024 else f"{a.size} B"
+            lines.append(f"  [{a.index}] {a.name} ({size}) — file_id: {attachment_id(str(file_id), a.index, a.name)}")
+        return lines
+
     def read_file(self, file_id: str, **_) -> Any:
         message = self._ews.call(ews.get_item(str(file_id)))[0]
         m = ews.parse_message(ews.ensure_success(message))
@@ -777,13 +842,128 @@ class ExchangeOnpremClient(ConnectorActionsMixin, ExchangeCalendarMixin, DataSou
         if m["cc"]:
             header += f"Cc: {', '.join(m['cc'])}\n"
         header += f"Date: {m['received'] or ''}\n"
-        if m["attachments"]:
-            header += f"Attachments: {', '.join(m['attachments'])}\n"
         # Omitted when the server serves none, so the model never cites an
         # empty link as if it were a real one.
         if m["web_url"]:
             header += f"Link: {m['web_url']}\n"
+        if m["attachments"]:
+            # Listed with the ids that open them, before the body so a long
+            # message cannot push them out of what the model reads. If the
+            # files cannot be listed, the names still are.
+            try:
+                listing = self._attachment_listing(str(file_id))
+            except Exception:
+                listing = []
+            header += ("\n".join(listing) if listing else f"Attachments: {', '.join(m['attachments'])}") + "\n"
         return header + "\n" + body
+
+    # ---------------------------------------------------------------- index
+
+    def _mailbox_key(self, mailbox: Optional[str]) -> str:
+        """How the index names a mailbox: its address, or ``own``."""
+        return str(mailbox).lower() if mailbox else OWN_MAILBOX
+
+    def _indexed_mailboxes(self) -> List[Optional[str]]:
+        """The mailboxes the shared index may hold."""
+        if self.mail_index == _mail_index.MAIL_INDEX_NONE:
+            return []
+        return [m for m in self._mailboxes if m is not None or self.index_own_mailbox]
+
+    def indexed_mailboxes_readable(self) -> set:
+        """Index names of the indexed mailboxes this identity can open now.
+
+        A search answered from the index must not show a caller mail they
+        could not read live, so the tool checks before it uses the index.
+        """
+        wanted = self._indexed_mailboxes()
+        if not wanted:
+            return set()
+        try:
+            open_labels = {row["mailbox"] for row in self.list_mail_folders()}
+        except Exception:
+            return set()
+        return {self._mailbox_key(m) for m in wanted if self._label(m) in open_labels}
+
+    def mailbox_key_of_folder(self, row: Optional[dict]) -> Optional[str]:
+        """The index name of the mailbox a resolved folder belongs to."""
+        if not row:
+            return None
+        for mailbox in self._mailboxes:
+            if self._label(mailbox) == row.get("mailbox"):
+                return self._mailbox_key(mailbox)
+        return None
+
+    def _index_folders_of(self, mailbox: Optional[str]) -> List[dict]:
+        label = self._label(mailbox)
+        folders = [f for f in self.list_mail_folders() if f["mailbox"] == label]
+        skipped = [f["path"] for f in folders if f["well_known"] in _NOT_INDEXED]
+
+        def relative(path: str) -> str:
+            return path[len(label) + 1:] if label and path.startswith(label + "/") else path
+
+        def under(path: str, roots) -> bool:
+            low = path.lower()
+            return any(low == r.lower() or low.startswith(r.lower() + "/") for r in roots)
+
+        return [
+            f for f in folders
+            if f["total_count"] != 0
+            and not under(f["path"], skipped)
+            and (not self.index_folders or under(relative(f["path"]), self.index_folders)
+                 or under(f["path"], self.index_folders))
+        ]
+
+    def _index_listing(self):
+        """Every message of the indexed mailboxes inside the lookback window,
+        folder by folder and newest first within each, as index listing rows."""
+        since = _ews_time(_mail_index.lookback_start(self.index_lookback_days))
+        for mailbox in self._indexed_mailboxes():
+            label = self._label(mailbox)
+            if not any(row["mailbox"] == label for row in self.list_mail_folders()):
+                continue  # not reachable with this identity
+            key = self._mailbox_key(mailbox)
+            for folder in self._index_folders_of(mailbox):
+                offset = 0
+                while True:
+                    page = self._find([folder["id"]], offset=offset, page_size=_PAGE_SIZE, received_after=since)[0]
+                    if page["error"]:
+                        if page["error"] in ACCESS_CODES:
+                            # Not visible to this identity: that says nothing
+                            # about the mail, so nothing may be removed.
+                            self._index_incomplete = True
+                            break
+                        raise ews.error_for(page["error"])
+                    for raw in page["items"]:
+                        yield {
+                            "id": raw.get("id"),
+                            "subject": raw.get("subject") or "",
+                            "from": raw.get("from") or "",
+                            "received": raw.get("received"),
+                            "size": raw.get("size"),
+                            "folder": folder["path"],
+                            "mailbox": key,
+                            "web_url": raw.get("web_url"),
+                            "has_attachments": bool(raw.get("has_attachments")),
+                        }
+                    offset += len(page["items"])
+                    if page["last"] or not page["items"]:
+                        break
+
+    def _index_entry(self, item: dict):
+        """Fetch one message and build its index entry."""
+        if self.mail_index == _mail_index.MAIL_INDEX_ATTACHMENTS and item.get("has_attachments"):
+            mime, _name, _mime = self.read_message_bytes(item["id"])
+            return _mail_index.message_sections(mime, item, self.mail_index)
+        # Text only: no attachment is downloaded that will not be indexed.
+        m = ews.parse_message(ews.ensure_success(self._ews.call(ews.get_item(str(item["id"])))[0]))
+        body = m["body"]
+        if m["body_type"].lower() == "html":
+            body = strip_html(body)
+        # A full read carries the sender's address; the listing only the name.
+        entry = {**item, "from": m.get("from") or item.get("from") or ""}
+        return _mail_index.sections_from_parts(
+            entry, body=body, recipients=[*m["to"], *m["cc"]], attachment_names=m["attachments"],
+        )
 
     # ------------------------------------------------- connection lifecycle
 
@@ -813,15 +993,43 @@ class ExchangeOnpremClient(ConnectorActionsMixin, ExchangeCalendarMixin, DataSou
             )
         return {"success": True, "message": message}
 
-    # Mailboxes are always read live; they never create catalog rows.
+    # A mailbox never creates catalog rows. With the search index on, a
+    # refresh brings the index up to date; reads stay live either way.
     @discovery_progress
-    def get_schemas(self, *args, progress_callback=None, **kwargs) -> List:
+    def get_schemas(self, *args, progress_callback=None, section_sink=None, **kwargs) -> List:
+        self.catalog_identity_available = True
+        if section_sink is None or not self._indexed_mailboxes():
+            return []
+        from app.data_sources.clients.progress import make_reporter
+        self._folders = None
+        self._index_incomplete = False
+        wanted = {self._mailbox_key(m) for m in self._indexed_mailboxes()}
+        readable = self.indexed_mailboxes_readable()
+        if not readable:
+            # No indexed mailbox opens for this identity. That says nothing
+            # about the mail in them: keep the index as it is.
+            self.catalog_identity_available = False
+            return []
+        reporter = make_reporter(progress_callback)
+        reporter.phase("indexing mail")
+        self.last_index_run = _mail_index.crawl(
+            sink=section_sink, mode=self.mail_index, messages=self._index_listing(),
+            build=self._index_entry, reporter=reporter,
+        )
+        if readable != wanted or self._index_incomplete or self._is_partial(None):
+            # Part of the scope was not read on this run (a mailbox this
+            # identity cannot open, a folder tree cut at the limit). What the
+            # index holds from there must stay.
+            section_sink.walk_truncated = True
         return []
 
     def get_schema(self, table_name: str):
         return None
 
     def prompt_schema(self) -> str:
+        if self.mail_index != _mail_index.MAIL_INDEX_NONE:
+            return ("Exchange Server mail is read live with the connection's Windows identity; "
+                    "its shared mailboxes are also searchable through the connection's search index.")
         return "Exchange Server mail is searched and read live with the connection's Windows identity."
 
     def execute_query(self, query: Optional[str] = None, table_name: Optional[str] = None, **kwargs):

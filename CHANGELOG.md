@@ -5,6 +5,8 @@
 - Added auto-connect of organization members to the BOW MCP server from Claude, through the organization's identity provider or Claude organization (#2112) — OAuth app → Enterprise-managed access
 - Added automatic discovery of AppDynamics Browser and Mobile apps, and optional read-only Analytics (ADQL) queries over their events (#2111)
 - Added opt-in indexing of Athena's information_schema (#2104) — Index information schema on the connection; not available with unified tables
+- Added a search index for shared mailboxes on Outlook and Exchange Server, for emails only or emails and the text of their attachments (#2113) — Search index, in the connection's settings (off by default)
+- Added reading an email's attachments by id from `read_email`, and a `source` choice (index, live or both) on `search_email` (#2113)
 - Fixed Diagnosis filter value search finding only values that start with the typed text (#2105)
 - Fixed slow Monitoring pages in organizations with many agent-folder conversations (#2109)
 - Fixed suite runs failing on eval folders that hold only drafts: the run button is hidden and the error names the drafts (#2107)
