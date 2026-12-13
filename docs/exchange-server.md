@@ -24,8 +24,9 @@ The agent gets three tools: `list_emails`, `search_email` and `read_email`.
   account). The agent can then answer from the text of an attached PDF, Word,
   Excel or PowerPoint file. A person's own mailbox is never indexed; Deleted
   Items, Junk, Drafts and Outbox are skipped; and a search only returns
-  mailboxes the asking account can open. Mail newer than the last index run is
-  still found, because search tops the index up live.
+  messages the asking account can open right now, checked folder by folder on
+  the server. Mail newer than the last index run, and a person's own mailbox,
+  are still found, because search tops the index up live.
 - **Permission-true.** Every request runs as the configured Windows account and
   Exchange enforces that account's rights. The connector never widens access.
 
@@ -107,7 +108,10 @@ There is no autodiscovery: enter the server URL.
 - **Search with no folder** covers every mailbox on the connection. Deleted and
   junk mail is left out unless named.
 - Search takes keywords and the usual `from:` / `subject:` terms, `OR`, and
-  quoted phrases. Unread and date filters can be combined with it.
+  quoted phrases. Unread and date filters can be combined with it. With a
+  search index, plain words and quoted phrases are answered from the index;
+  a query with `from:`, `subject:`, `OR` or other operators is answered by
+  Exchange, which enforces them.
 - Folder names follow the mailbox's own language. `inbox`, `sent`, `drafts`,
   `deleted` and `junk` are always understood, whatever the server language.
 - Results are paged. The agent is told when a result is incomplete and how to

@@ -18,8 +18,10 @@ What the index promises, one test per promise:
   window and thrown-away mail is never in it;
 - `source` chooses index, mail server, or both, and the default also finds
   mail that arrived after the last run;
-- nobody is shown indexed mail from a mailbox they cannot open, and a
-  person's own mailbox is never indexed.
+- nobody is shown indexed mail they cannot open right now, mailbox by
+  mailbox and folder by folder, and a person's own mailbox is never indexed
+  but is still searched;
+- a query with operators the index cannot enforce is answered by the server.
 """
 from __future__ import annotations
 
@@ -339,6 +341,89 @@ def test_indexed_mail_of_a_mailbox_the_identity_cannot_open_is_not_shown(mail):
     mail.server.denied.add(SUPPORT.lower())
     after = mail.search("dashboard")
     assert "Customer cannot log in" not in _subjects(after)
+
+
+def test_a_delegate_with_one_folder_is_not_shown_indexed_mail_from_the_others(mail):
+    """Exchange grants access folder by folder. The index is built by an
+    identity that sees the whole shared mailbox; a caller who was only given
+    its Inbox must get nothing about mail filed elsewhere in it."""
+    support = mail.server.shared[SUPPORT.lower()]
+    support.add_folder("Board")
+    support.add("Board", _mail("Board minutes", body="tealheron acquisition price"))
+    support.add("Inbox", _mail("Agenda for the call", body="tealheron call on Tuesday"))
+    mail.connect("emails")
+    assert set(_subjects(mail.search("tealheron", source="index"))) == {"Board minutes", "Agenda for the call"}
+
+    # The same search by an identity that holds the Inbox only.
+    mail.server.inbox_only.add(SUPPORT.lower())
+    for source in ("index", "auto"):
+        out = mail.search("tealheron", source=source)
+        assert _subjects(out) == ["Agenda for the call"], source
+        assert "acquisition" not in str(out)
+        assert "Board minutes" not in str(out)
+
+
+def test_a_folder_closed_after_the_index_run_is_not_shown(mail):
+    support = mail.server.shared[SUPPORT.lower()]
+    mail.connect("emails")
+    assert "Outage in billing" in _subjects(mail.search("billing", source="index"))
+    mail.server.hidden_folders.add(support.by_path("Inbox/Escalations").id)
+    assert "Outage in billing" not in str(mail.search("billing", source="index"))
+    assert "Outage in billing" not in str(mail.search("billing"))
+
+
+def test_when_access_cannot_be_checked_the_search_goes_live(mail, monkeypatch):
+    from app.data_sources.clients.exchange_onprem_client import ExchangeOnpremClient
+
+    mail.connect("emails")
+
+    def unsure(self, ids):
+        raise ValueError("the server did not say")
+
+    monkeypatch.setattr(ExchangeOnpremClient, "readable_message_ids", unsure)
+    out = mail.search("dashboard")
+    assert out["source"] == "live" and "Customer cannot log in" in _subjects(out)
+    assert mail.search("dashboard", source="index")["success"] is False
+
+
+def test_operators_are_answered_by_the_mail_server_not_the_index(mail):
+    """`from:alice` must not return a message from someone else that only
+    mentions Alice, which is what a plain-word index would do."""
+    mail.server.own.add("Inbox", _mail("Report for the board", body="quillfinch report, thanks Alice",
+                                       sender=("Bob Stone", "bob@example.com")))
+    mail.server.own.add("Inbox", _mail("Quillfinch numbers", body="quillfinch report attached",
+                                       sender=("Alice Reed", "alice@example.com")))
+    mail.connect("emails")
+    assert set(_subjects(mail.search("alice quillfinch", source="index"))) == {
+        "Report for the board", "Quillfinch numbers"}
+
+    out = mail.search("from:alice quillfinch")
+    assert out["source"] == "live" and _subjects(out) == ["Quillfinch numbers"]
+    for query in ("from:alice quillfinch", "alice AND quillfinch", "alice OR quillfinch"):
+        refused = mail.search(query, source="index")
+        assert refused["success"] is False, query
+        assert mail.search(query)["source"] == "live", query
+
+
+def test_older_mail_in_an_unindexed_mailbox_is_found_next_to_indexed_hits(mail):
+    """With per-user sign-in the shared mailboxes are indexed and the
+    person's own mailbox is searched live. A hit in the index must not cut
+    the live search down to mail newer than the index."""
+    support = mail.server.shared[SUPPORT.lower()]
+    mail.server.own.add("Inbox", _mail("My own note", body="rosefinch budget draft", days_ago=20))
+    support.add("Inbox", _mail("Team request", body="rosefinch budget request", days_ago=15))
+    mail.connect("emails", auth_policy="user_required")
+    assert "My own note" not in mail.indexed() and "Team request" in mail.indexed()
+
+    out = mail.search("rosefinch")
+    assert set(_subjects(out)) == {"My own note", "Team request"}
+    assert out["source"] == "index+live"
+    # Asking for the index alone says what it leaves out.
+    only = mail.search("rosefinch", source="index")
+    assert _subjects(only) == ["Team request"] and "own mailbox" in str(only)
+    # A folder of the unindexed mailbox is searched live.
+    mine = mail.search("rosefinch", folder_id="Inbox")
+    assert _subjects(mine) == ["My own note"] and mine["source"] == "live"
 
 
 def test_a_persons_own_mailbox_is_never_indexed(mail):

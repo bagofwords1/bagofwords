@@ -434,7 +434,14 @@ class FakeExchange:
             for mailbox in self._all_mailboxes():
                 if mailbox.key in self.denied:
                     continue
+                visible = None
+                if mailbox.key in self.inbox_only:
+                    # Folder-level sharing: nothing outside the Inbox subtree opens.
+                    inbox = mailbox.by_role("inbox").id
+                    visible = {inbox, *(f.id for f in mailbox.descendants(inbox))}
                 for folder in mailbox.folders.values():
+                    if visible is not None and folder.id not in visible:
+                        continue
                     for message in folder.messages:
                         if message.id == wanted and folder.id not in self.hidden_folders:
                             hit = (message, folder)

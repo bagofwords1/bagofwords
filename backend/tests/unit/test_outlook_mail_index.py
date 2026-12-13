@@ -54,6 +54,8 @@ class FakeGraph:
         self.refuse: int | None = None
         #: Folder roles the caller cannot see (folder-level sharing).
         self.hidden: set = set()
+        #: Answer a read of one message with a server error.
+        self.unwell = False
 
     def add(self, mid, subject, body, *, folder="f-inbox", days_ago=1.0, files=None):
         self.messages.append({"id": mid, "subject": subject, "body": body, "parentFolderId": folder,
@@ -98,6 +100,11 @@ class FakeGraph:
             row = next((r for r in self.messages if r["id"] == m.group(1)), None)
             if row is None:
                 return httpx.Response(404, json={"error": {"code": "ErrorItemNotFound"}})
+            role = next(role for fid, _n, role in self.FOLDERS if fid == row["parentFolderId"])
+            if role in self.hidden:
+                return httpx.Response(403, json={"error": {"code": "ErrorAccessDenied"}})
+            if self.unwell:
+                return httpx.Response(500, json={"error": {"code": "InternalServerError"}})
             if m.group(2) == "/$value":
                 return httpx.Response(200, content=_mime(row["subject"], row["body"], row["files"]))
             if m.group(2) == "/attachments":
@@ -259,6 +266,27 @@ def test_someone_who_sees_only_some_folders_adds_but_never_removes(graph):
     assert sink.walk_truncated is True, "a partial view of the mailbox must not prune the index"
 
 
+def test_each_hit_is_checked_under_the_callers_identity_folder_by_folder(graph):
+    """Opening the mailbox's Inbox says nothing about a message in another
+    folder: someone given the Inbox only must not be told Sent Items mail is
+    theirs to read, even though the mailbox itself still counts as readable."""
+    full = _client(graph, mailbox=SHARED, mail_index="emails")
+    assert full.readable_message_ids(["m1", "m2", "m6", "gone"]) == {"m1", "m2", "m6"}
+
+    graph.hidden = {"sentitems"}
+    delegate = _client(graph, mailbox=SHARED, mail_index="emails")
+    assert delegate.indexed_mailboxes_readable() == {SHARED.lower()}
+    assert delegate.readable_message_ids(["m1", "m2", "m6"]) == {"m1", "m2"}
+    assert delegate.readable_message_ids([]) == set()
+
+
+def test_an_answer_that_is_neither_yes_nor_no_is_not_taken_as_yes(graph):
+    graph.unwell = True
+    client = _client(graph, mailbox=SHARED, mail_index="emails")
+    with pytest.raises(ValueError):
+        client.readable_message_ids(["m1"])
+
+
 def test_a_full_view_of_the_mailbox_may_prune(graph):
     client = _client(graph, mailbox=SHARED, mail_index="emails")
     sink = Sink()
@@ -348,16 +376,26 @@ def test_quote_stripping_never_empties_a_message():
 
 
 @pytest.mark.parametrize("query,expected", [
-    ("from:dana invoice", "dana invoice"),
-    ('subject:"main engine" OR breakdown', '"main engine" breakdown'),
     ("PO-48213", "PO-48213"),
+    ('"main engine" breakdown', '"main engine" breakdown'),
+    ("(pallet delivery)", "pallet delivery"),
+    # Ordinary text that only looks like an operator.
+    ("see https://example.com/a at 12:30", "see https://example.com/a at 12:30"),
+    ("re-order form", "re-order form"),
+    ("or and not", "or and not"),
 ])
-def test_field_prefixes_become_plain_words_for_the_index(query, expected):
+def test_plain_words_and_phrases_are_the_index_query(query, expected):
     assert mail_index.index_query(query) == expected
 
 
-@pytest.mark.parametrize("query", ["is:unread budget", "hasattachments:true", "budget NOT draft", "budget -draft"])
-def test_a_query_about_state_the_index_does_not_hold_is_left_to_the_server(query):
+@pytest.mark.parametrize("query", [
+    # The index matches words anywhere in a message: it cannot promise who
+    # sent it or where the word stands, nor either-or.
+    "from:alice subject:report", "from:dana invoice", 'subject:"main engine" breakdown', "to:ops budget",
+    "alice AND report", "invoice OR receipt", "(invoice OR receipt) acme",
+    "is:unread budget", "hasattachments:true", "budget NOT draft", "NOT draft", "budget -draft",
+])
+def test_a_query_with_operators_is_left_to_the_server(query):
     assert mail_index.index_query(query) is None
 
 
