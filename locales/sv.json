@@ -5911,6 +5911,7 @@
     "memory.looks_like_rule": "Det är en regel för hur AI:n ska svara – lägg till den i dina anpassade instruktioner. Minnet sparar fakta om dig.",
     "memory.full": "Minnet är fullt. Radera några poster först.",
     "memory.not_active": "Den posten har redan ändrats eller glömts.",
+    "test_suite.no_active_cases": "Sviten har inga aktiva testfall ({drafts} utkast). Aktivera dem för att köra sviten.",
     "audit_stream.not_found": "Loggströmmen hittades inte.",
     "audit_stream.invalid_destination": "Okänt mål för strömmen.",
     "audit_stream.missing_field": "Ett obligatoriskt fält saknas: {field}.",

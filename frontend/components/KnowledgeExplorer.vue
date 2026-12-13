@@ -1900,6 +1900,7 @@ const deleteSuite = (scope: string, suite: any) => openDirModal('delete', scope,
 // the Evals panel for this scope, the same place a single-case run lands.
 const runningSuiteId = ref('')
 const pendingRunId = ref('')
+const { getErrorMessage } = useErrorMessage()
 async function runSuite(scope: string, suite: any) {
   if (runningSuiteId.value) return
   runningSuiteId.value = String(suite.id)
@@ -1912,8 +1913,7 @@ async function runSuite(scope: string, suite: any) {
     if (scope === 'global') openGlobalEvals()
     else openPanel('evals', scope)
   } catch (e: any) {
-    const detail = e?.data?.detail || e?.response?._data?.detail
-    toast.add({ title: t('agentsPage.runSuiteFailed'), description: typeof detail === 'string' ? detail : undefined, color: 'red' })
+    toast.add({ title: t('agentsPage.runSuiteFailed'), description: getErrorMessage(e), color: 'red' })
   } finally {
     runningSuiteId.value = ''
   }
@@ -4622,9 +4622,10 @@ const SuiteNode = defineComponent({
           addable: props.canManage,
           renamable: props.canManage,
           deletable: props.canManage,
-          // Only offered when there is something to run — a play button on an
-          // empty folder can only produce a 400.
-          runnable: props.canManage && cases.length > 0,
+          // Only offered when there is something to run. A suite run takes
+          // active cases only (drafts and archived are skipped server-side),
+          // so a folder of drafts gets no play button — it could only 400.
+          runnable: props.canManage && cases.some((c: any) => c.status === 'active'),
           running: runningSuiteId.value === String(props.suite.id),
           dropActive: active(),
           open: isOpen(key()),

@@ -5911,6 +5911,7 @@
     "memory.looks_like_rule": "C'est une règle sur la façon de répondre : ajoutez-la à vos instructions personnalisées. La mémoire garde des faits vous concernant.",
     "memory.full": "La mémoire est pleine. Supprimez d'abord des entrées.",
     "memory.not_active": "Cette entrée a déjà été modifiée ou oubliée.",
+    "test_suite.no_active_cases": "Cette suite ne contient aucun cas de test actif ({drafts} brouillons). Activez-les pour exécuter la suite.",
     "audit_stream.not_found": "Flux de journaux introuvable.",
     "audit_stream.invalid_destination": "Destination de flux inconnue.",
     "audit_stream.missing_field": "Un champ obligatoire est manquant : {field}.",

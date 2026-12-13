@@ -5911,6 +5911,7 @@
     "memory.looks_like_rule": "Questa è una regola su come rispondere: aggiungila alle tue istruzioni personalizzate. La memoria conserva fatti su di te.",
     "memory.full": "La memoria è piena. Elimina prima alcune voci.",
     "memory.not_active": "Questa voce è già stata modificata o dimenticata.",
+    "test_suite.no_active_cases": "Questa suite non ha casi di test attivi ({drafts} bozze). Attivali per eseguire la suite.",
     "audit_stream.not_found": "Flusso di log non trovato.",
     "audit_stream.invalid_destination": "Destinazione del flusso sconosciuta.",
     "audit_stream.missing_field": "Manca un campo obbligatorio: {field}.",
