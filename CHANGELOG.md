@@ -1,5 +1,9 @@
 # Release Notes
 
+## Version 0.0.652 (December 13, 2026)
+- Added a search index for shared mailboxes on Outlook and Exchange Server, for emails only or emails and the text of their attachments — Search index, in the connection's settings (off by default)
+- Added reading an email's attachments by id from `read_email`, and a `source` choice (index, live or both) on `search_email`
+
 ## Version 0.0.651 (December 13, 2026)
 - Added Starburst and Trino to the connectors whose custom tables can be cached, with a cost estimate before the query runs and Stop cancelling it on the cluster (#2099)
 - Added calendar tools to Outlook and Exchange Server: list and read events, find meeting times, and on Outlook create, change, answer and cancel events (#2102) — off until an admin turns them on in the connection's Tools tab
