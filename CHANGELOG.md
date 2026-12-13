@@ -1,6 +1,6 @@
 # Release Notes
 
-## Version 0.0.651 (December 12, 2026)
+## Version 0.0.651 (December 13, 2026)
 - Added Starburst and Trino to the connectors whose custom tables can be cached, with a cost estimate before the query runs and Stop cancelling it on the cluster (#2099)
 - Added calendar tools to Outlook and Exchange Server: list and read events, find meeting times, and on Outlook create, change, answer and cancel events (#2102) — off until an admin turns them on in the connection's Tools tab
 - Added per-user database sign-ins to the home page's sign-in strip, ranked by how many agents each sign-in unlocks (#2100)
