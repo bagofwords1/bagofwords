@@ -1150,6 +1150,23 @@ class MecmConfig(BaseModel):
 
 
 # AppDynamics (Cisco / Splunk AppDynamics)
+# The Analytics (ADQL) key is a credential, not configuration: it is stored
+# encrypted with the rest of the credentials and, on a per-user connection,
+# each user brings their own. It is optional on every sign-in method and only
+# shown while Analytics is enabled in the configuration.
+def _appdynamics_analytics_key_field():
+    return Field(
+        None,
+        title="Analytics API Key",
+        description="Key from Analytics → Configuration → API Keys with query permission for the event types to read. Sent only to the Events Service URL.",
+        json_schema_extra={
+            "ui:type": "password",
+            "ui:showWhen": {"analytics_enabled": True},
+            "ui:titleKey": "data.appdynamics.analyticsApiKeyTitle",
+        },
+    )
+
+
 class AppDynamicsUserPassCredentials(BaseModel):
     username: str = Field(
         ...,
@@ -1158,6 +1175,7 @@ class AppDynamicsUserPassCredentials(BaseModel):
         json_schema_extra={"ui:type": "string"},
     )
     password: str = Field(..., title="Password", description="", json_schema_extra={"ui:type": "password"})
+    analytics_api_key: Optional[str] = _appdynamics_analytics_key_field()
 
 
 class AppDynamicsApiClientCredentials(BaseModel):
@@ -1173,6 +1191,7 @@ class AppDynamicsApiClientCredentials(BaseModel):
         description="The API Client's secret. Short-lived OAuth tokens are fetched and refreshed automatically.",
         json_schema_extra={"ui:type": "password"},
     )
+    analytics_api_key: Optional[str] = _appdynamics_analytics_key_field()
 
 
 class AppDynamicsConfig(BaseModel):
@@ -1194,6 +1213,65 @@ class AppDynamicsConfig(BaseModel):
         description="Verify the controller's TLS certificate. Disable only for self-signed or private-CA certs on trusted networks (e.g. on-prem controllers).",
         json_schema_extra={"ui:type": "boolean"},
     )
+    # Analytics is a separate service with its own address, account name and
+    # key. Off by default: a connection saved before these fields existed
+    # validates and behaves exactly as it did.
+    analytics_enabled: bool = Field(
+        False,
+        title="Enable Analytics (ADQL)",
+        description="Optional. Query recorded Browser and Mobile events with ADQL through the Analytics Events Service. Controller metrics work without it.",
+        json_schema_extra={
+            "ui:type": "boolean", "ui:order": 10,
+            "ui:titleKey": "data.appdynamics.analyticsEnabledTitle",
+            "ui:descriptionKey": "data.appdynamics.analyticsEnabledDescription",
+        },
+    )
+    events_service_url: Optional[str] = Field(
+        None,
+        title="Events Service URL",
+        description="e.g. https://analytics.api.appdynamics.com (SaaS) or https://events.acme.com:9080 (on-prem).",
+        json_schema_extra={
+            "ui:type": "string", "ui:order": 11, "ui:showWhen": {"analytics_enabled": True},
+            "ui:titleKey": "data.appdynamics.eventsServiceUrlTitle",
+            "ui:descriptionKey": "data.appdynamics.eventsServiceUrlDescription",
+        },
+    )
+    analytics_account_name: Optional[str] = Field(
+        None,
+        title="Global Account Name",
+        description="The Analytics account identifier (License → Account → Global Account Name). It usually differs from the Account Name above and can be the EUM account name.",
+        json_schema_extra={
+            "ui:type": "string", "ui:order": 12, "ui:showWhen": {"analytics_enabled": True},
+            "ui:titleKey": "data.appdynamics.analyticsAccountNameTitle",
+            "ui:descriptionKey": "data.appdynamics.analyticsAccountNameDescription",
+        },
+    )
+    eum_discovery: bool = Field(
+        True,
+        title="Discover Browser and Mobile apps",
+        description="List Browser (EUM) and Mobile apps automatically through the Controller's UI routes. Turn off if your Controller does not allow it; apps stay queryable by numeric ID.",
+        json_schema_extra={
+            "ui:type": "boolean", "ui:advanced": True, "ui:order": 20,
+            "ui:titleKey": "data.appdynamics.eumDiscoveryTitle",
+            "ui:descriptionKey": "data.appdynamics.eumDiscoveryDescription",
+        },
+    )
+
+    @model_validator(mode="after")
+    def _analytics_settings_complete(self):
+        if not self.analytics_enabled:
+            return self
+        from app.data_sources.clients.appdynamics_events import normalize_events_url
+
+        if not (self.events_service_url or "").strip():
+            raise ValueError("Events Service URL is required when Analytics is enabled.")
+        try:
+            normalize_events_url(self.events_service_url)
+        except ValueError as e:
+            raise ValueError(str(e))
+        if not (self.analytics_account_name or "").strip():
+            raise ValueError("Global Account Name is required when Analytics is enabled.")
+        return self
 
 
 # CrowdStrike Falcon
