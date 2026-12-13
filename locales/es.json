@@ -7083,7 +7083,9 @@
       "tableExcludeTitle": "Patrón de exclusión de tablas",
       "tableExcludeDescription": "Expresión regular opcional; las tablas cuyo nombre coincida no se indexan, p. ej. ^day_\\d{'{'}2{'}'}. Al cambiarla, en la siguiente indexación se eliminan las tablas recién excluidas y su selección en el agente.",
       "unifyTablesTitle": "Unificar tablas entre bases de datos",
-      "unifyTablesDescription": "Une las tablas con el mismo nombre de las bases de datos coincidentes en una sola tabla con una columna tenant_db. No se puede cambiar después de crear la conexión."
+      "unifyTablesDescription": "Une las tablas con el mismo nombre de las bases de datos coincidentes en una sola tabla con una columna tenant_db. No se puede cambiar después de crear la conexión.",
+      "includeInformationSchemaTitle": "Indexar el esquema de información",
+      "includeInformationSchemaDescription": "Indexa también information_schema (schemata, tables, columns) para que el agente pueda responder preguntas sobre el propio catálogo. Muestra todas las bases de datos que el rol de AWS puede ver, no solo las indicadas arriba. No disponible con tablas unificadas."
     },
     "postgresqlMulti": {
       "databasesTitle": "Bases de datos",

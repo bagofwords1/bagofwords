@@ -5596,7 +5596,9 @@
       "tableExcludeTitle": "Table Exclude Pattern",
       "tableExcludeDescription": "Optional regular expression; tables whose name matches are not indexed, e.g. ^day_\\d{'{'}2{'}'}. Changing it removes newly excluded tables and the agent's selection of them on the next index.",
       "unifyTablesTitle": "توحيد الجداول عبر قواعد البيانات",
-      "unifyTablesDescription": "ادمج الجداول المتطابقة الاسم من قواعد البيانات المطابقة في جدول واحد مع عمود tenant_db. لا يمكن تغيير ذلك بعد إنشاء الاتصال."
+      "unifyTablesDescription": "ادمج الجداول المتطابقة الاسم من قواعد البيانات المطابقة في جدول واحد مع عمود tenant_db. لا يمكن تغيير ذلك بعد إنشاء الاتصال.",
+      "includeInformationSchemaTitle": "فهرسة مخطط المعلومات",
+      "includeInformationSchemaDescription": "فهرس أيضًا information_schema (schemata, tables, columns) ليتمكن الوكيل من الإجابة عن الأسئلة المتعلقة بالكتالوج نفسه. يعرض كل قاعدة بيانات يستطيع دور AWS رؤيتها، وليس فقط المذكورة أعلاه. غير متاح مع الجداول الموحّدة."
     },
     "postgresqlMulti": {
       "databasesTitle": "قواعد البيانات",

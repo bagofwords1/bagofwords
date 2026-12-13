@@ -5596,7 +5596,9 @@
       "tableExcludeTitle": "Table Exclude Pattern",
       "tableExcludeDescription": "Optional regular expression; tables whose name matches are not indexed, e.g. ^day_\\d{'{'}2{'}'}. Changing it removes newly excluded tables and the agent's selection of them on the next index.",
       "unifyTablesTitle": "Объединять таблицы из разных баз данных",
-      "unifyTablesDescription": "Объединяет таблицы с одинаковыми именами из подходящих баз данных в одну таблицу со столбцом tenant_db. Нельзя изменить после создания подключения."
+      "unifyTablesDescription": "Объединяет таблицы с одинаковыми именами из подходящих баз данных в одну таблицу со столбцом tenant_db. Нельзя изменить после создания подключения.",
+      "includeInformationSchemaTitle": "Индексировать информационную схему",
+      "includeInformationSchemaDescription": "Также индексирует information_schema (schemata, tables, columns), чтобы агент мог отвечать на вопросы о самом каталоге. В ней перечислены все базы данных, видимые роли AWS, а не только указанные выше. Недоступно при объединении таблиц."
     },
     "postgresqlMulti": {
       "databasesTitle": "Базы данных",

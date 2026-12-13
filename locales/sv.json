@@ -5596,7 +5596,9 @@
       "tableExcludeTitle": "Table Exclude Pattern",
       "tableExcludeDescription": "Optional regular expression; tables whose name matches are not indexed, e.g. ^day_\\d{'{'}2{'}'}. Changing it removes newly excluded tables and the agent's selection of them on the next index.",
       "unifyTablesTitle": "Förena tabeller över databaser",
-      "unifyTablesDescription": "Slår ihop tabeller med samma namn från de matchande databaserna till en tabell med kolumnen tenant_db. Kan inte ändras efter att anslutningen har skapats."
+      "unifyTablesDescription": "Slår ihop tabeller med samma namn från de matchande databaserna till en tabell med kolumnen tenant_db. Kan inte ändras efter att anslutningen har skapats.",
+      "includeInformationSchemaTitle": "Indexera informationsschemat",
+      "includeInformationSchemaDescription": "Indexerar även information_schema (schemata, tables, columns) så att agenten kan svara på frågor om själva katalogen. Det listar alla databaser som AWS-rollen kan se, inte bara de ovan. Inte tillgängligt med förenade tabeller."
     },
     "postgresqlMulti": {
       "databasesTitle": "Databaser",
