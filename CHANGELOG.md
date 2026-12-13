@@ -1,5 +1,10 @@
 # Release Notes
 
+## Version 0.0.652 (December 13, 2026)
+- Added a refresh button and Last 15 minutes / hour / 4 hours ranges to Diagnosis, with a time of day in the custom range and minute bars in the chart (#2106)
+- Fixed Diagnosis filter value search finding only values that start with the typed text (#2105)
+- Fixed slow Monitoring pages in organizations with many agent-folder conversations (#2109)
+
 ## Version 0.0.651 (December 13, 2026)
 - Added Starburst and Trino to the connectors whose custom tables can be cached, with a cost estimate before the query runs and Stop cancelling it on the cluster (#2099)
 - Added calendar tools to Outlook and Exchange Server: list and read events, find meeting times, and on Outlook create, change, answer and cancel events (#2102) — off until an admin turns them on in the connection's Tools tab
