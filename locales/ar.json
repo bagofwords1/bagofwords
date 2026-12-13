@@ -5600,6 +5600,17 @@
       "includeInformationSchemaTitle": "فهرسة مخطط المعلومات",
       "includeInformationSchemaDescription": "فهرس أيضًا information_schema (schemata, tables, columns) ليتمكن الوكيل من الإجابة عن الأسئلة المتعلقة بالكتالوج نفسه. يعرض كل قاعدة بيانات يستطيع دور AWS رؤيتها، وليس فقط المذكورة أعلاه. غير متاح مع الجداول الموحّدة."
     },
+    "appdynamics": {
+      "analyticsEnabledTitle": "تفعيل Analytics (ADQL)",
+      "analyticsEnabledDescription": "استعلم عن بيانات أحداث Browser و Mobile عبر Events Service. له عنوان ومفتاح API خاصان به، منفصلان عن تسجيل الدخول إلى Controller.",
+      "eventsServiceUrlTitle": "عنوان URL لـ Events Service",
+      "eventsServiceUrlDescription": "مثال: https://analytics.api.appdynamics.com (SaaS) أو https://events.acme.com:9080 (محلي).",
+      "analyticsAccountNameTitle": "اسم الحساب العام",
+      "analyticsAccountNameDescription": "معرّف حساب Analytics (License → Account → Global Account Name). يختلف عادةً عن اسم الحساب أعلاه.",
+      "analyticsApiKeyTitle": "مفتاح API لـ Analytics",
+      "eumDiscoveryTitle": "اكتشاف تطبيقات Browser و Mobile",
+      "eumDiscoveryDescription": "عرض تطبيقات Browser (EUM) و Mobile تلقائيًا عبر Controller. أوقفه إذا كان Controller لا يسمح بذلك؛ تبقى التطبيقات قابلة للاستعلام بالمعرّف الرقمي."
+    },
     "postgresqlMulti": {
       "databasesTitle": "قواعد البيانات",
       "databasesDescription": "أسماء قواعد بيانات وأنماط glob واستثناءات تبدأ بـ !، مفصولة بفواصل، مثل tenant_*, !tenant_test. المطابقة حساسة لحالة الأحرف. تُدمج كل قواعد البيانات المطابقة في مجموعة واحدة من الجداول مع عمود tenant_db.",

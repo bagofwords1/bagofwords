@@ -2879,6 +2879,13 @@ class DataSourceService:
             connection_status = await client.atest_connection()
             if not connection_status.get("success"):
                 return connection_status
+            if payload.get("auth_policy") != "user_required":
+                # Shared credentials: AppDynamics Analytics enabled without a
+                # key is a failed test, not a note.
+                from app.services.connection_service import _require_appdynamics_system_key
+                keyless = _require_appdynamics_system_key(data_source_type, connection_status)
+                if keyless is not connection_status:
+                    return {**keyless, "schema_access": False, "table_count": 0}
 
             # Tool-provider connectors (mcp / custom_api) expose tools, not a
             # tabular schema — connectivity (which lists tools) is the only

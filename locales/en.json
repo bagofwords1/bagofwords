@@ -7164,6 +7164,17 @@
       "includeInformationSchemaTitle": "Index information schema",
       "includeInformationSchemaDescription": "Also index information_schema (schemata, tables, columns) so the agent can answer questions about the catalog itself. It lists every database the AWS role can see, not only the ones above. Not available with unified tables."
     },
+    "appdynamics": {
+      "analyticsEnabledTitle": "Enable Analytics (ADQL)",
+      "analyticsEnabledDescription": "Query Browser and Mobile event data through the Events Service. It has its own address and API key, separate from the Controller login.",
+      "eventsServiceUrlTitle": "Events Service URL",
+      "eventsServiceUrlDescription": "e.g. https://analytics.api.appdynamics.com (SaaS) or https://events.acme.com:9080 (on-prem).",
+      "analyticsAccountNameTitle": "Global Account Name",
+      "analyticsAccountNameDescription": "The Analytics account identifier (License → Account → Global Account Name). It usually differs from the Account Name above.",
+      "analyticsApiKeyTitle": "Analytics API Key",
+      "eumDiscoveryTitle": "Discover Browser and Mobile apps",
+      "eumDiscoveryDescription": "List Browser (EUM) and Mobile apps automatically through the Controller. Turn off if your Controller does not allow it; apps stay queryable by numeric ID."
+    },
     "postgresqlMulti": {
       "databasesTitle": "Databases",
       "databasesDescription": "Comma-separated database names, globs and !-exclusions, e.g. tenant_*, !tenant_test. Matching is case-sensitive. Every matching database is unified into one set of tables with a tenant_db column.",

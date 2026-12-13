@@ -52,6 +52,11 @@ def _azure_cost_request(client):
     client._session().get("https://management.azure.com/subscriptions", timeout=5)
 
 
+def _adql_query(client):
+    """The Events Service client has one operation: a query."""
+    client.query("SELECT count(*) FROM browser_records", 0, 1, 1)
+
+
 def _client(module, cls):
     def build(**kwargs):
         mod = __import__(f"app.data_sources.clients.{module}", fromlist=[cls])
@@ -80,6 +85,8 @@ CASES = [
     ("aria_operations", lambda u: _client("aria_operations_client", "AriaOperationsClient")(url=u, username="u", password="p")),
     ("dremio", lambda u: _client("dremio_client", "DremioClient")(url=u, token="t")),
     ("appdynamics", lambda u: _client("appdynamics_client", "AppDynamicsClient")(controller_url=u, username="u", password="p", account_name="a")),
+    # The optional Analytics Events Service: a second origin with its own session.
+    ("appdynamics_events", lambda u: _client("appdynamics_events", "AppDynamicsEventsClient")(events_service_url=u, account_name="a", api_key="k"), _adql_query),
     ("spectrum", lambda u: _client("spectrum_client", "SpectrumClient")(url=u, username="u", password="p")),
     ("timbr", lambda u: _client("timbr_client", "TimbrClient")(host=u, ontology="o", api_key="k")),
     ("timbr_a2a", lambda u: _client("timbr_a2a_client", "TimbrA2aClient")(host=u, ontology="o", api_key="k")),

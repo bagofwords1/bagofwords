@@ -5600,6 +5600,17 @@
       "includeInformationSchemaTitle": "Индексировать информационную схему",
       "includeInformationSchemaDescription": "Также индексирует information_schema (schemata, tables, columns), чтобы агент мог отвечать на вопросы о самом каталоге. В ней перечислены все базы данных, видимые роли AWS, а не только указанные выше. Недоступно при объединении таблиц."
     },
+    "appdynamics": {
+      "analyticsEnabledTitle": "Включить Analytics (ADQL)",
+      "analyticsEnabledDescription": "Запросы к данным событий Browser и Mobile через Events Service. У него свой адрес и свой ключ API, отдельные от входа в Controller.",
+      "eventsServiceUrlTitle": "URL Events Service",
+      "eventsServiceUrlDescription": "например, https://analytics.api.appdynamics.com (SaaS) или https://events.acme.com:9080 (локальная установка).",
+      "analyticsAccountNameTitle": "Глобальное имя учётной записи",
+      "analyticsAccountNameDescription": "Идентификатор учётной записи Analytics (License → Account → Global Account Name). Обычно отличается от имени учётной записи выше.",
+      "analyticsApiKeyTitle": "Ключ API Analytics",
+      "eumDiscoveryTitle": "Обнаруживать приложения Browser и Mobile",
+      "eumDiscoveryDescription": "Автоматически показывать приложения Browser (EUM) и Mobile через Controller. Отключите, если ваш Controller этого не допускает; приложения по-прежнему можно запрашивать по числовому ID."
+    },
     "postgresqlMulti": {
       "databasesTitle": "Базы данных",
       "databasesDescription": "Имена баз данных, glob-шаблоны и исключения с !, через запятую, например tenant_*, !tenant_test. Сопоставление учитывает регистр. Все подходящие базы данных объединяются в один набор таблиц со столбцом tenant_db.",

@@ -5600,6 +5600,17 @@
       "includeInformationSchemaTitle": "Indexer le schéma d'information",
       "includeInformationSchemaDescription": "Indexe aussi information_schema (schemata, tables, columns) pour que l'agent puisse répondre aux questions sur le catalogue lui-même. Il répertorie toutes les bases de données visibles par le rôle AWS, pas seulement celles ci-dessus. Indisponible avec les tables unifiées."
     },
+    "appdynamics": {
+      "analyticsEnabledTitle": "Activer Analytics (ADQL)",
+      "analyticsEnabledDescription": "Interrogez les données d'événements Browser et Mobile via l'Events Service. Il possède sa propre adresse et sa propre clé d'API, distinctes de la connexion au Controller.",
+      "eventsServiceUrlTitle": "URL de l'Events Service",
+      "eventsServiceUrlDescription": "p. ex. https://analytics.api.appdynamics.com (SaaS) ou https://events.acme.com:9080 (sur site).",
+      "analyticsAccountNameTitle": "Nom de compte global",
+      "analyticsAccountNameDescription": "L'identifiant du compte Analytics (License → Account → Global Account Name). Il diffère généralement du nom de compte ci-dessus.",
+      "analyticsApiKeyTitle": "Clé d'API Analytics",
+      "eumDiscoveryTitle": "Détecter les applications Browser et Mobile",
+      "eumDiscoveryDescription": "Liste automatiquement les applications Browser (EUM) et Mobile via le Controller. Désactivez si votre Controller ne le permet pas ; les applications restent interrogeables par ID numérique."
+    },
     "postgresqlMulti": {
       "databasesTitle": "Bases de données",
       "databasesDescription": "Noms de bases de données, motifs glob et exclusions avec !, séparés par des virgules, p. ex. tenant_*, !tenant_test. La correspondance respecte la casse. Toutes les bases de données correspondantes sont réunies en un seul ensemble de tables avec une colonne tenant_db.",

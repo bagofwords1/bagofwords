@@ -5600,6 +5600,17 @@
       "includeInformationSchemaTitle": "Indicizza lo schema informativo",
       "includeInformationSchemaDescription": "Indicizza anche information_schema (schemata, tables, columns) affinché l'agente possa rispondere a domande sul catalogo stesso. Elenca tutti i database visibili al ruolo AWS, non solo quelli indicati sopra. Non disponibile con le tabelle unificate."
     },
+    "appdynamics": {
+      "analyticsEnabledTitle": "Abilita Analytics (ADQL)",
+      "analyticsEnabledDescription": "Interroga i dati degli eventi Browser e Mobile tramite l'Events Service. Ha un proprio indirizzo e una propria chiave API, separati dall'accesso al Controller.",
+      "eventsServiceUrlTitle": "URL dell'Events Service",
+      "eventsServiceUrlDescription": "ad es. https://analytics.api.appdynamics.com (SaaS) o https://events.acme.com:9080 (on-premise).",
+      "analyticsAccountNameTitle": "Nome account globale",
+      "analyticsAccountNameDescription": "L'identificativo dell'account Analytics (License → Account → Global Account Name). Di solito è diverso dal nome account qui sopra.",
+      "analyticsApiKeyTitle": "Chiave API di Analytics",
+      "eumDiscoveryTitle": "Rileva le app Browser e Mobile",
+      "eumDiscoveryDescription": "Elenca automaticamente le app Browser (EUM) e Mobile tramite il Controller. Disattiva se il tuo Controller non lo consente; le app restano interrogabili tramite ID numerico."
+    },
     "postgresqlMulti": {
       "databasesTitle": "Database",
       "databasesDescription": "Nomi di database, pattern glob ed esclusioni con !, separati da virgole, ad es. tenant_*, !tenant_test. La corrispondenza distingue maiuscole e minuscole. Tutti i database corrispondenti vengono uniti in un unico insieme di tabelle con una colonna tenant_db.",
