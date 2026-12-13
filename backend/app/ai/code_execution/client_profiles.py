@@ -227,7 +227,7 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("slack_messages_client", "SlackMessagesClient",
              "Slack search text with no declared renderer, slack_messages_client.py:1202"),
     _refused("exchange_onprem_client", "ExchangeOnpremClient",
-             "mail search text with no declared renderer, exchange_onprem_client.py:1035"),
+             "mail search text with no declared renderer, exchange_onprem_client.py:1074"),
     _refused("network_dir_client", "NetworkDirClient",
              f"{_FILE}, or DuckDB SQL over the indexed file tables with no declared renderer, network_dir_client.py:1250"),
     _refused("git_repo_client", "GitHubRepoClient", f"{_FILE}, inherited from network_dir_client.py:1250"),
@@ -397,10 +397,10 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
             "each request a GET to a read method the client names, the agent's text only in the query "
             "string, slack_messages_client.py:339"),
     _exempt("exchange_onprem_client", "ExchangeOnpremClient",
-            f"{_SPEC}: message id read with GetItem (exchange_onprem_client.py:833) or a mail search with "
-            "FindItem (exchange_onprem_client.py:458); the client builds no other operation than GetFolder, "
+            f"{_SPEC}: message id read with GetItem (exchange_onprem_client.py:840) or a mail search with "
+            "FindItem (exchange_onprem_client.py:465); the client builds no other operation than GetFolder, "
             "FindFolder, FindItem, GetItem and GetUserAvailability (_exchange_ews; the calendar tools run "
-            "through call_tool, not execute_query), exchange_onprem_client.py:1035"),
+            "through call_tool, not execute_query), exchange_onprem_client.py:1074"),
     # S3, Google Cloud Storage and Azure Blob: one object read by its key.
     _exempt("_object_store_common", "ObjectStoreClient",
             f"{_SPEC}: object key or JSON file spec read with read_file, _object_store_common.py:867"),

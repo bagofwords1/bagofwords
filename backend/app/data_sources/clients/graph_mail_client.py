@@ -673,6 +673,39 @@ class GraphMailClient(ConnectorActionsMixin, OutlookCalendarMixin, GraphDriveCli
         self._index_readable = readable
         return readable
 
+    def readable_message_ids(self, message_ids) -> set:
+        """The ids among ``message_ids`` this identity can open right now.
+
+        Access to a shared mailbox can be granted folder by folder, so opening
+        its Inbox says nothing about a message elsewhere in it. The index may
+        have been built by an identity that sees more than the caller, so every
+        hit is asked for under the caller's own identity before it is shown.
+        Raises when Graph could not say; the caller then searches live.
+        """
+        from concurrent.futures import ThreadPoolExecutor
+
+        ids = list(dict.fromkeys(str(i) for i in message_ids if i))
+
+        def can_open(message_id: str) -> bool:
+            try:
+                self._get(self._message_path(message_id) + "?$select=id")
+                return True
+            except GraphHTTPError as exc:
+                if exc.status_code in (403, 404):
+                    return False
+                raise
+
+        if not ids:
+            return set()
+        # Graph serves at most four requests at a time for one mailbox.
+        with ThreadPoolExecutor(max_workers=min(4, len(ids))) as pool:
+            answers = list(pool.map(can_open, ids))
+        return {message_id for message_id, ok in zip(ids, answers) if ok}
+
+    def unindexed_mailbox_scopes(self) -> List[str]:
+        """The connection reads one mailbox, and that is the indexed one."""
+        return []
+
     def _index_folder_scope(self) -> tuple:
         """(folder path by id, ids to leave out, ids to keep or None for all)."""
         folders = self.list_mail_folders()

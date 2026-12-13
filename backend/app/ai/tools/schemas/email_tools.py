@@ -65,9 +65,11 @@ class SearchEmailsInput(_MailFilterFields):
         description=(
             "Where to search. `auto` (default): the connection's search index when it has one "
             "(every word of each message and, when indexed, of its attachments; ranked), plus the "
-            "mail server for anything newer than the index; the mail server alone when there is no "
-            "index. `index`: only the index — fails when the connection has none. `live`: only the "
-            "mail server, e.g. for provider operators (`is:`, `hasattachments:`) or unread state."
+            "mail server for anything newer than the index and for mailboxes the index does not hold; "
+            "the mail server alone when there is no index or the query uses operators (`from:`, "
+            "`subject:`, `is:`, AND, OR, NOT). `index`: only the index, plain words and quoted phrases "
+            "only — fails when the connection has none or the query uses operators. `live`: only the "
+            "mail server, e.g. for unread state."
         ),
     )
     query: str = Field(
@@ -104,5 +106,5 @@ class ListEmailsOutput(BaseModel):
 class SearchEmailsOutput(ListEmailsOutput):
     query: str = ""
     source: Optional[str] = Field(
-        None, description="What answered: `index`, `live`, or `index+live` (index plus mail newer than it).")
+        None, description="What answered: `index`, `live`, or `index+live` (index plus live results for mail newer than it or outside it).")
     indexed_at: Optional[str] = Field(None, description="When the search index was last updated (UTC), if it was used.")

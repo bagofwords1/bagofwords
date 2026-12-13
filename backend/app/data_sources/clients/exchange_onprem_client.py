@@ -69,6 +69,11 @@ _NOT_SEARCHED = ("deleteditems", "junkemail")
 _NOT_INDEXED = ("deleteditems", "junkemail", "drafts")
 # How the index names the identity's own mailbox (it has no address here).
 OWN_MAILBOX = "own"
+# GetItem answers that mean "this caller cannot open this item" (no right on
+# its folder, or it is gone). Any other error leaves the question open.
+_NOT_READABLE_CODES = frozenset({"ErrorAccessDenied", "ErrorItemNotFound", "ErrorFolderNotFound"})
+# Ids asked about in one GetItem when search hits are checked.
+_PROBE_BATCH = 50
 # A mailbox-wide listing answers "what came in": it also leaves out what the
 # owner wrote. Name any of these folders to list it.
 _NOT_LISTED = ("deleteditems", "junkemail", "sentitems", "drafts")
@@ -401,6 +406,8 @@ class ExchangeOnpremClient(ConnectorActionsMixin, ExchangeCalendarMixin, DataSou
         low = wanted.lower()
         if low.startswith(_MAILBOX_ID_PREFIX):
             low = low[len(_MAILBOX_ID_PREFIX):]
+        if wanted.lower() == _MAILBOX_ID_PREFIX + OWN_MAILBOX and self.include_own_mailbox:
+            return self._mailbox_scope(self._label(None), OWN_MAILBOX)
         for address in self.shared_mailboxes:
             if address.lower() == low:
                 label = self._label(address)
@@ -883,6 +890,38 @@ class ExchangeOnpremClient(ConnectorActionsMixin, ExchangeCalendarMixin, DataSou
         except Exception:
             return set()
         return {self._mailbox_key(m) for m in wanted if self._label(m) in open_labels}
+
+    def readable_message_ids(self, message_ids) -> set:
+        """The ids among ``message_ids`` this identity can open right now.
+
+        Exchange grants access folder by folder, so being able to open a
+        mailbox says nothing about one message in it. The index may have been
+        built by an identity that sees more than the caller, so every hit is
+        asked for under the caller's own identity before it is shown. Raises
+        when the server could not say; the caller then searches live.
+        """
+        ids = list(dict.fromkeys(str(i) for i in message_ids if i))
+        readable: set = set()
+        for start in range(0, len(ids), _PROBE_BATCH):
+            chunk = ids[start:start + _PROBE_BATCH]
+            answers = self._ews.call(ews.probe_items(chunk))
+            if len(answers) != len(chunk):
+                raise ews.ExchangeError("Unexpected", "Exchange did not answer for every message asked about.")
+            for item_id, answer in zip(chunk, answers):
+                code = ews.response_code(answer)
+                if code is None:
+                    readable.add(item_id)
+                elif code not in _NOT_READABLE_CODES:
+                    raise ews.error_for(code)
+        return readable
+
+    def unindexed_mailbox_scopes(self) -> List[str]:
+        """Folder ids that search, live, each whole mailbox on this connection
+        the index does not hold (a person's own mailbox is never indexed)."""
+        if self.mail_index == _mail_index.MAIL_INDEX_NONE:
+            return []
+        return [_MAILBOX_ID_PREFIX + (m or OWN_MAILBOX) for m in self._mailboxes
+                if m not in self._indexed_mailboxes()]
 
     def mailbox_key_of_folder(self, row: Optional[dict]) -> Optional[str]:
         """The index name of the mailbox a resolved folder belongs to."""

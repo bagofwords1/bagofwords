@@ -456,6 +456,17 @@ def get_item(item_id: str) -> ET.Element:
     return op
 
 
+def probe_items(item_ids: Sequence[str]) -> ET.Element:
+    """GetItem for several ids at once, asking for nothing but the id: the
+    answer says, id by id, whether the caller can open that item."""
+    op = ET.Element(_m("GetItem"))
+    ET.SubElement(ET.SubElement(op, _m("ItemShape")), _t("BaseShape")).text = "IdOnly"
+    ids = ET.SubElement(op, _m("ItemIds"))
+    for item_id in item_ids:
+        ET.SubElement(ids, _t("ItemId"), {"Id": str(item_id)})
+    return op
+
+
 def get_item_mime(item_id: str) -> ET.Element:
     """One message as RFC 822 (headers, text and attached files in one piece)."""
     op = ET.Element(_m("GetItem"))

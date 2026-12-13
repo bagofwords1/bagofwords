@@ -513,36 +513,32 @@ def entry_from_hit(file_id: str, meta: Dict[str, Any], sections: List[Tuple[str,
 
 # ------------------------------------------------------------------- queries
 
-# Field prefixes whose value is in the index anyway (the name section holds
-# subject, people and attachment names): the prefix is dropped, the words kept.
-_PLAIN_PREFIXES = ("from", "to", "cc", "subject", "body", "attachment", "attachments", "filename", "participants")
+# `word:` that is part of ordinary text, not a search operator.
+_NOT_OPERATORS = ("http", "https", "mailto")
 _OPERATOR_RE = re.compile(r"(?<![\w@.])([A-Za-z]{2,16}):(?=\S)")
+INDEX_QUERY_REFUSAL = (
+    "the query uses search operators (`from:`, `subject:`, `is:`, AND, OR, NOT, `-word`) that the "
+    "search index cannot enforce: it matches plain words and quoted phrases."
+)
 
 
 def index_query(query: str) -> Optional[str]:
     """A mail search query as plain words for the index, or None when it
     asks for something only the mail server can answer.
 
-    ``from:dana invoice`` becomes ``dana invoice``. A query that filters on
-    state the index does not hold (``is:unread``, ``hasattachments:true``,
-    ``in:spam``) or excludes words (``NOT``, ``-word``) is left to the server.
+    The index matches words anywhere in a message, so it cannot keep a
+    promise such as ``from:dana`` (a message from someone else that mentions
+    Dana would match) or ``invoice OR receipt``. Any field operator
+    (``from:``, ``subject:``, ``is:unread``, ``hasattachments:true``), any
+    boolean operator (``AND``, ``OR``, ``NOT``) and any exclusion (``-word``)
+    is left to the server. Plain words and quoted phrases are the index's.
     """
     text = str(query or "")
-    unsupported = False
-
-    def swap(match: "re.Match") -> str:
-        nonlocal unsupported
-        if match.group(1).lower() in _PLAIN_PREFIXES:
-            return ""
+    for match in _OPERATOR_RE.finditer(text):
         # "http:" and times like "12:30" are not operators; anything else is.
-        if match.group(1).lower() in ("http", "https", "mailto"):
-            return match.group(0)
-        unsupported = True
-        return match.group(0)
-
-    text = _OPERATOR_RE.sub(swap, text)
-    if unsupported or re.search(r"(^|\s)(NOT\s|-\w)", text):
+        if match.group(1).lower() not in _NOT_OPERATORS:
+            return None
+    if re.search(r"(^|[\s(])(AND|OR|NOT)(?=[\s)]|$)", text) or re.search(r"(^|[\s(])-\w", text):
         return None
-    text = re.sub(r"\b(AND|OR)\b", " ", text)
     text = " ".join(text.replace("(", " ").replace(")", " ").split())
     return text or None

@@ -42,8 +42,19 @@ Rules that decide what is indexed:
   indexes the listed shared mailboxes, and the account's own mailbox only when
   the connection signs in with one service account.
 - Deleted Items, Junk, Drafts and Outbox are never indexed.
-- A search over the index returns only mailboxes the asking identity can open
-  right now; the mail server is asked, not the index.
+- A search over the index returns only messages the asking identity can open
+  right now. Exchange and Microsoft 365 grant access folder by folder, and the
+  index may have been built by an identity that sees more of a mailbox than
+  the caller, so every hit is asked for on the mail server under the caller's
+  own identity before anything about it is returned. When the server cannot
+  say, the search is answered live instead.
+- The index answers plain words and quoted phrases. A query with operators it
+  cannot enforce (`from:`, `subject:`, `is:`, `AND`, `OR`, `NOT`, `-word`)
+  goes to the mail server in the default mode and is refused with
+  `source="index"`.
+- Mailboxes the index does not hold (a person's own mailbox next to indexed
+  shared ones) are searched live over the whole range asked for and merged
+  with the index hits.
 - A partial view never removes anything: a run that could not see every folder
   does not prune.
 
@@ -126,6 +137,11 @@ Attached to the pull request, not committed.
 ## Known limits
 
 - Search over the index is keyword ranking, not semantic search.
+- Checking each hit costs one extra request per search on Exchange Server
+  (one GetItem naming every hit) and one small request per hit on Microsoft
+  365, at most four at a time.
+- Mail older than the index window, in an indexed mailbox, is not added to a
+  default search that already has index hits; `source="live"` reaches it.
 - Outlook without the Application permission refreshes the index with one
   manager's sign-in; a scheduled refresh stops working when that sign-in
   expires, and the run log says so.

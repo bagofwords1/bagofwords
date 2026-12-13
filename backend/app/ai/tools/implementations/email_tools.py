@@ -345,10 +345,12 @@ class SearchEmailsTool(_MailboxTool):
                 "list_emails with received_after — keyword searches miss messages "
                 "that don't use the keyword. Open one with `read_email`. "
                 "When the connection keeps a SEARCH INDEX (its schema entry says so), "
-                "the default `source=auto` answers from it: plain words are matched "
-                "against every message and, where indexed, the text inside attached "
-                "files (PDF, Word, Excel, ...), ranked, and each hit says where it "
-                "matched — for an attachment, with the file_id to pass to `read_email`. "
+                "the default `source=auto` answers from it for PLAIN WORDS and quoted "
+                "phrases: they are matched against every message and, where indexed, the "
+                "text inside attached files (PDF, Word, Excel, ...), ranked, and each hit "
+                "says where it matched — for an attachment, with the file_id to pass to "
+                "`read_email`. A query with operators (`from:`, `subject:`, AND, OR, NOT) "
+                "is answered by the mail server instead, which enforces them. "
                 "Use source=\"live\" to ask the mail server instead, source=\"index\" "
                 "for the index alone."
             ),
@@ -416,21 +418,36 @@ class SearchEmailsTool(_MailboxTool):
             return {**result, "source": "live",
                     "note": " ".join(x for x in (result.get("note"), f"Searched live: {why_not}") if x)}
         if data.source == "index":
+            if found.pop("unindexed_scopes", None):
+                found["note"] += (" A person's own mailbox is not in the index: leave `source` out "
+                                  "to search it as well.")
             return found
 
         # auto: the index knows nothing newer than its last run. Ask the mail
         # server for that stretch only and put what it finds first.
         fresh: list = []
         newer_failed = False
+        known = {e.get("id") for e in found["items"]}
         if found.get("indexed_at"):
             try:
                 live = await self._live(client, data, received_after=_later(found["indexed_at"], data.received_after),
                                         cursor=None)
-                known = {e.get("id") for e in found["items"]}
                 fresh = [e for e in (live.get("items") or []) if e.get("id") not in known]
             except Exception:
                 newer_failed = True
-        if not found["items"] and not fresh:
+        # Mailboxes the index does not hold (a person's own mailbox next to
+        # indexed shared ones) are searched live over the whole range asked
+        # for: the index timestamp says nothing about them.
+        elsewhere: list = []
+        elsewhere_failed = False
+        for scope in found.pop("unindexed_scopes", []):
+            try:
+                live = await self._live(client, data, folder=scope, cursor=None)
+                seen = known | {e.get("id") for e in fresh + elsewhere}
+                elsewhere += [e for e in (live.get("items") or []) if e.get("id") not in seen]
+            except Exception:
+                elsewhere_failed = True
+        if not found["items"] and not fresh and not elsewhere:
             # Nothing in the index: a keyword index can miss what the server's
             # own search finds (other word forms, mail older than the index).
             result = await self._live(client, data)
@@ -442,8 +459,13 @@ class SearchEmailsTool(_MailboxTool):
             note += f" {len(fresh)} message(s) newer than the index were found live and are listed first."
         elif newer_failed:
             note += " Mail newer than the index could not be checked live."
-        items = (fresh + found["items"])[: data.max_results]
-        return {**found, "items": items, "note": note, "source": "index+live" if fresh else "index"}
+        if elsewhere:
+            note += (f" {len(elsewhere)} message(s) from mailboxes the index does not hold were found live "
+                     "and are mixed in.")
+        elif elsewhere_failed:
+            note += " Mailboxes the index does not hold could not be searched live."
+        items = (fresh + _interleave(found["items"], elsewhere))[: data.max_results]
+        return {**found, "items": items, "note": note, "source": "index+live" if fresh or elsewhere else "index"}
 
     async def _index_search(self, client, conn, data, runtime_ctx):
         """(result, None) from the search index, or (None, why it cannot answer)."""
@@ -456,7 +478,7 @@ class SearchEmailsTool(_MailboxTool):
 
         words = mail_index.index_query(data.query)
         if words is None:
-            return None, "the query uses operators the search index does not hold (it matches plain words)."
+            return None, mail_index.INDEX_QUERY_REFUSAL
         db = runtime_ctx.get("db")
         if db is None:
             return None, "the search index is not reachable from here."
@@ -472,10 +494,17 @@ class SearchEmailsTool(_MailboxTool):
 
         folder_row = None
         only_mailbox = None
+        unindexed_scopes: list = []
         if data.folder_id:
             folder_row = await asyncio.to_thread(client.resolve_mail_folder, data.folder_id)
+            folder_mailbox = (client.mailbox_key_of_folder(folder_row)
+                              if hasattr(client, "mailbox_key_of_folder") else None)
+            if folder_mailbox is not None and folder_mailbox not in readable:
+                return None, "this folder is in a mailbox the search index does not hold."
             if folder_row.get("whole_mailbox"):
-                only_mailbox = client.mailbox_key_of_folder(folder_row)
+                only_mailbox = folder_mailbox
+        elif hasattr(client, "unindexed_mailbox_scopes"):
+            unindexed_scopes = list(client.unindexed_mailbox_scopes())
         after, before = parse_mail_datetime(data.received_after), parse_mail_datetime(data.received_before)
         bounds = SearchFilter(
             date_from=after.replace(tzinfo=None) if after else None,
@@ -494,9 +523,27 @@ class SearchEmailsTool(_MailboxTool):
                 return bool(want) and (have == want or have.startswith(want + "/"))
             return True
 
+        # The index may have been built by an identity that sees more of a
+        # mailbox than the caller (access is granted folder by folder). Every
+        # hit is asked for under the caller's own identity before anything
+        # about it is returned; when the server cannot say, search live.
+        candidates = [h for h in hits if in_scope(h.meta or {})]
+        probe = getattr(client, "readable_message_ids", None)
+        if candidates and probe is None:
+            return None, "access to the indexed messages could not be confirmed for this account."
+        kept: list = []
+        for start in range(0, len(candidates), data.max_results):
+            if len(kept) >= data.max_results:
+                break
+            chunk = candidates[start:start + data.max_results]
+            try:
+                allowed = await asyncio.to_thread(probe, [h.file_id for h in chunk])
+            except Exception:
+                return None, "access to the indexed messages could not be confirmed for this account."
+            kept += [h for h in chunk if h.file_id in allowed]
         items = [
             mail_index.entry_from_hit(h.file_id, h.meta, [(x.kind, x.loc) for x in h.sections], h.status)
-            for h in hits if in_scope(h.meta or {})
+            for h in kept
         ][: data.max_results]
         last = await _index_updated_at(db, str(conn.id)) or stats.get("last_indexed_at")
         indexed_at = last.replace(microsecond=0).isoformat() + "Z" if last is not None else None
@@ -509,6 +556,7 @@ class SearchEmailsTool(_MailboxTool):
         return {
             "items": items, "next_cursor": None, "folder": folder_row, "note": note,
             "partial": False, "ranked": True, "source": "index", "indexed_at": indexed_at,
+            "unindexed_scopes": unindexed_scopes,
         }, None
 
 
@@ -530,6 +578,14 @@ async def _index_updated_at(db, connection_id: str):
         if isinstance(stats, dict) and stats.get("fulltext"):
             return started or created
     return None
+
+
+def _interleave(first: list, second: list) -> list:
+    """Both lists in turn, so cutting the result short drops neither source."""
+    out: list = []
+    for i in range(max(len(first), len(second))):
+        out += first[i:i + 1] + second[i:i + 1]
+    return out
 
 
 def _later(indexed_at: str, received_after: Optional[str]) -> str:

@@ -398,6 +398,7 @@ _INHERITS_EXEMPTION: dict[tuple[str, str], tuple[str, frozenset[str], str]] = {
                    "_index_listing", "_message_path", "_root", "catalog_identity_available", "description",
                    "fulltext_scope_is_shared", "index_folders", "index_lookback_days", "index_mode",
                    "indexed_mailboxes_readable", "mail_index", "mailbox", "read_message_bytes",
+                   "readable_message_ids", "unindexed_mailbox_scopes",
                    # Calendar actions (OutlookCalendarMixin): connection tools run through call_tool.
                    "_cal_error", "_cal_get", "_calendar", "_calendars", "_eid", "_event", "_graph_time",
                    "_invitees", "_me_address", "_person", "_raw_event", "_text_body", "_written",
@@ -407,8 +408,8 @@ _INHERITS_EXEMPTION: dict[tuple[str, str], tuple[str, frozenset[str], str]] = {
         "__init__ presets the mode and stores the shared-mailbox and index settings "
         "(graph_mail_client.py:275), read_file reads one message by GET (graph_mail_client.py:618), "
         "get_schemas returns no tables and, with the index on, lists the shared mailbox's messages "
-        "by GET for the search index (graph_mail_client.py:757); the write actions "
-        "(graph_mail_client.py:876, graph_mail_client.py:929) and the calendar actions mixed in "
+        "by GET for the search index (graph_mail_client.py:790); the write actions "
+        "(graph_mail_client.py:909, graph_mail_client.py:962) and the calendar actions mixed in "
         "at graph_mail_client.py:250 are connection tools run through call_tool, never through "
         "execute_query"),
     (f"{_C}.graph_teams_client", "GraphTeamsClient"): (
