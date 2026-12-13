@@ -422,7 +422,14 @@ class DiagnosisService:
         start, end = _utc_naive(p.start), _utc_naive(p.end)
         span = end - start
         off = int(p.tz_offset_minutes or 0)
-        if span <= timedelta(days=2):
+        # Short ranges ("last 15 minutes / hour / 4 hours") get minute bars,
+        # one minute each up to about an hour and a half, five past that.
+        step_minutes = None
+        if span <= timedelta(minutes=100):
+            gran, step, step_minutes = "minute", timedelta(minutes=1), 1
+        elif span <= timedelta(hours=8):
+            gran, step, step_minutes = "minute", timedelta(minutes=5), 5
+        elif span <= timedelta(days=2):
             gran, step = "hour", timedelta(hours=1)
         elif span <= timedelta(days=92):
             gran, step = "day", timedelta(days=1)
@@ -438,10 +445,10 @@ class DiagnosisService:
         # Bucket by local calendar hour/day/month; weeks are folded from days below.
         if dialect == "postgresql":
             shifted = AE.created_at + func.make_interval(0, 0, 0, 0, 0, off)
-            fmt = {"hour": "YYYY-MM-DD\"T\"HH24", "month": "YYYY-MM"}.get(gran, "YYYY-MM-DD")
+            fmt = {"minute": "YYYY-MM-DD\"T\"HH24:MI", "hour": "YYYY-MM-DD\"T\"HH24", "month": "YYYY-MM"}.get(gran, "YYYY-MM-DD")
             bucket = func.to_char(shifted, fmt)
         else:
-            fmt = {"hour": "%Y-%m-%dT%H", "month": "%Y-%m"}.get(gran, "%Y-%m-%d")
+            fmt = {"minute": "%Y-%m-%dT%H:%M", "hour": "%Y-%m-%dT%H", "month": "%Y-%m"}.get(gran, "%Y-%m-%d")
             bucket = func.strftime(fmt, AE.created_at, f"{off} minutes")
 
         matched_case = case((q_clause, 1), else_=0) if q_clause is not None else literal(1)
@@ -461,7 +468,12 @@ class DiagnosisService:
         # Fill every step in the range with zeros, in local time.
         local_start = start + timedelta(minutes=off)
         local_end = end + timedelta(minutes=off)
-        if gran == "hour":
+        if gran == "minute":
+            cur = local_start.replace(second=0, microsecond=0)
+            cur -= timedelta(minutes=cur.minute % step_minutes)
+            key = lambda d: d.strftime("%Y-%m-%dT%H:%M")  # noqa: E731
+            iso = key
+        elif gran == "hour":
             cur = local_start.replace(minute=0, second=0, microsecond=0)
             key = lambda d: d.strftime("%Y-%m-%dT%H")  # noqa: E731
             iso = lambda d: d.strftime("%Y-%m-%dT%H:00")  # noqa: E731
@@ -480,11 +492,13 @@ class DiagnosisService:
                 v = rows.get(key(cur), (0, 0, 0))
                 buckets.append({"bucket": iso(cur), "total": v[0], "matched": v[1], "matched_errors": v[2]})
                 cur = (cur.replace(day=28) + timedelta(days=4)).replace(day=1)
-        elif gran == "week":
+        elif gran in ("week", "minute"):
+            # Fold the SQL's days into weeks, and its minutes into steps.
+            parts = [timedelta(minutes=i) for i in range(step_minutes)] if gran == "minute" else [timedelta(days=i) for i in range(7)]
             while cur <= local_end and len(buckets) < MAX_BUCKETS:
                 t = m = e = 0
-                for i in range(7):
-                    v = rows.get(key(cur + timedelta(days=i)))
+                for part in parts:
+                    v = rows.get(key(cur + part))
                     if v:
                         t += v[0]; m += v[1]; e += v[2]
                 buckets.append({"bucket": iso(cur), "total": t, "matched": m, "matched_errors": e})
@@ -494,7 +508,10 @@ class DiagnosisService:
                 v = rows.get(key(cur), (0, 0, 0))
                 buckets.append({"bucket": iso(cur), "total": v[0], "matched": v[1], "matched_errors": v[2]})
                 cur += step
-        return {"granularity": gran, "buckets": buckets}
+        out = {"granularity": gran, "buckets": buckets}
+        if step_minutes:
+            out["step_minutes"] = step_minutes
+        return out
 
     # -- tools strip ---------------------------------------------------
     async def _tools(self, db, base, q_clause) -> List[Dict[str, Any]]:
