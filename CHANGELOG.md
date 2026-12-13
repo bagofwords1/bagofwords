@@ -1,7 +1,7 @@
 # Release Notes
 
 ## Version 0.0.652 (December 13, 2026)
-- Changed the agent to load rarely used tools only when needed, cutting each request by about a fifth (#2103) — `BOW_DEFERRED_TOOLS=0` to turn off
+- Added a "Defer rarely used tools" AI setting that loads rarely used tools only when needed, cutting each request by about a fifth (#2103) — off by default; turn it on in AI settings, Tools
 
 ## Version 0.0.651 (December 13, 2026)
 - Added Starburst and Trino to the connectors whose custom tables can be cached, with a cost estimate before the query runs and Stop cancelling it on the cluster (#2099)

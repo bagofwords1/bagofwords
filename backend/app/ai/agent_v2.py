@@ -10999,10 +10999,19 @@ class AgentV2:
         )
 
     def _deferral_scope(self) -> dict:
-        """The run facts deferral depends on (mode and kind of run)."""
-        from app.ai.tools.deferred_tools import is_automated_turn
+        """The run facts deferral depends on (org setting, mode and kind of run).
+
+        The org setting is read once per run and kept, so the tool list stays
+        the same for every step of a run even if an admin flips it meanwhile.
+        """
+        from app.ai.tools.deferred_tools import builtin_deferral_enabled, is_automated_turn
         from app.services.conversation_surface import is_app_conversation
+        enabled = getattr(self, "_builtin_deferral_enabled", None)
+        if enabled is None:
+            enabled = builtin_deferral_enabled(getattr(self, "organization_settings", None))
+            self._builtin_deferral_enabled = enabled
         return dict(
+            enabled=enabled,
             automated=is_automated_turn(self.head_completion),
             sub_agent=bool(self._is_sub_agent),
             app_conversation=is_app_conversation(getattr(self, "platform_context", None)),

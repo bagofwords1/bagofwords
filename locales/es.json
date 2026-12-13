@@ -4818,6 +4818,10 @@
           "name": "Máximo de herramientas",
           "description": "Cuántas herramientas externas de MCP / API personalizada recibe el agente como herramientas propias en una ejecución. Por encima de este número se conservan las más usadas y el resto sigue disponible mediante la búsqueda de herramientas, para que un catálogo muy grande no llene cada solicitud con definiciones de herramientas."
         },
+        "defer_builtin_tools": {
+          "name": "Diferir herramientas poco usadas",
+          "description": "Envía al modelo solo el nombre de las herramientas integradas poco usadas (programación, correo, difusiones, creación de evaluaciones y prompts); el agente busca una con la búsqueda de herramientas la primera vez que la necesita. Cada solicitud es más pequeña, a cambio de un paso más cuando se usa una de estas herramientas. No cambia las herramientas de MCP / API personalizada (ver Máximo de herramientas)."
+        },
         "mcp_create_data_preview_rows": {
           "name": "Filas de vista previa de datos MCP",
           "description": "Cuántas filas de resultado devuelve create_data a un cliente MCP externo (Claude, Cursor, etc.) en su respuesta. El resultado completo siempre se guarda en el informe; esto solo decide cuánto recibe directamente el modelo del cliente. Un cliente puede pedir menos filas, nunca más. También limitado por 'Limitar el número de filas'. Restringido a 1-10000."

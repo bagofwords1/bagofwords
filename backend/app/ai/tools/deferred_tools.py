@@ -1,5 +1,8 @@
 """Built-in tools kept out of the native tool list, reached with ``search_tools``.
 
+Off unless the organization turns on ``defer_builtin_tools`` (AI settings);
+``BOW_DEFERRED_TOOLS`` (0/1) overrides that for the whole server.
+
 Every tool in the planner's catalog is sent to the model as a full definition
 (description + JSON schema) on every turn. Most runs never touch a long tail
 of them: scheduling, email, broadcasts, sharing, image generation and, in
@@ -106,19 +109,45 @@ def is_automated_turn(head_completion) -> bool:
     )
 
 
+_ENV_OFF = ("0", "false", "no", "off")
+_ENV_ON = ("1", "true", "yes", "on")
+
+
+def builtin_deferral_enabled(organization_settings=None) -> bool:
+    """Whether this organization defers built-in tools at all.
+
+    ``BOW_DEFERRED_TOOLS`` (0/1) decides for the whole server when set, for
+    rollback and A/B comparison. Otherwise the org's ``defer_builtin_tools``
+    setting decides; it is off by default.
+    """
+    env = os.environ.get("BOW_DEFERRED_TOOLS", "").strip().lower()
+    if env in _ENV_OFF:
+        return False
+    if env in _ENV_ON:
+        return True
+    if organization_settings is None:
+        return False
+    try:
+        cfg = organization_settings.get_config("defer_builtin_tools")
+    except Exception:
+        return False
+    return bool(getattr(cfg, "value", cfg) or False)
+
+
 def deferred_tool_names(
     mode: Optional[str],
     *,
+    enabled: bool = True,
     automated: bool = False,
     sub_agent: bool = False,
     app_conversation: bool = False,
 ) -> FrozenSet[str]:
     """The built-in tool names to defer for a run of this kind.
 
-    ``BOW_DEFERRED_TOOLS=0`` turns deferral off (every tool native), for
-    rollback and A/B comparison.
+    ``enabled`` is :func:`builtin_deferral_enabled` for the run's
+    organization; False defers nothing (every tool native).
     """
-    if os.environ.get("BOW_DEFERRED_TOOLS", "1").strip().lower() in ("0", "false", "no", "off"):
+    if not enabled:
         return frozenset()
     if automated or sub_agent or (mode or "chat") in ("subagent", "knowledge"):
         return frozenset()
@@ -135,6 +164,7 @@ def deferred_tool_names(
 def conditional_tool_names(
     mode: Optional[str],
     *,
+    enabled: bool = True,
     automated: bool = False,
     sub_agent: bool = False,
     app_conversation: bool = False,
@@ -144,8 +174,8 @@ def conditional_tool_names(
     Same scope as :func:`deferred_tool_names`. An app conversation is about
     an app that exists, so edit_artifact is always native there.
     """
-    if not deferred_tool_names(mode, automated=automated, sub_agent=sub_agent,
-                               app_conversation=app_conversation):
+    if not deferred_tool_names(mode, enabled=enabled, automated=automated,
+                               sub_agent=sub_agent, app_conversation=app_conversation):
         return frozenset()
     names = set(CONDITIONAL)
     if app_conversation:

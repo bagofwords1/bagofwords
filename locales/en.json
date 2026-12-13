@@ -4948,6 +4948,10 @@
           "name": "Tools max",
           "description": "How many external MCP / custom API tools are given to the agent as its own tools in one run. Past this number, the most used tools are kept and the rest stay reachable through tool search, so a very large catalog cannot fill every request with tool definitions."
         },
+        "defer_builtin_tools": {
+          "name": "Defer rarely used tools",
+          "description": "Send rarely used built-in tools (scheduling, email, broadcasts, eval and prompt authoring) to the model only by name; the agent looks one up with tool search the first time it needs it. Makes every request smaller, at the cost of one extra step when such a tool is used. Does not change MCP / custom API tools (see Tools max)."
+        },
         "mcp_create_data_preview_rows": {
           "name": "MCP data preview rows",
           "description": "How many result rows create_data returns to an external MCP client (Claude, Cursor, etc.) in its response. The full result is always saved in the report; this only decides how much the client's model receives inline. A client may ask for fewer rows, never more. Also bounded by 'Limit row count'. Clamped to 1-10000."

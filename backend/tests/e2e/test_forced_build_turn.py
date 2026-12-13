@@ -172,15 +172,25 @@ def _says(turn, text):
 
 # --- the forced step -------------------------------------------------------
 
+@pytest.mark.parametrize("defer_builtin_tools,build_tools", [
+    # The default: every build tool is offered.
+    (False, ["clarify", "create_artifact", "edit_artifact"]),
+    # The org defers rarely used tools: edit_artifact joins only once a page
+    # exists (deferred_tools.CONDITIONAL), so a new report is offered the
+    # build tools the model can use.
+    (True, ["clarify", "create_artifact"]),
+])
 def test_a_page_ask_answered_in_text_gets_one_build_only_call_and_the_page_is_built(
-    test_client, env, provider, stub_render,
+    defer_builtin_tools, build_tools, test_client, env, provider, stub_render,
+    update_organization_settings, monkeypatch,
 ):
+    monkeypatch.delenv("BOW_DEFERRED_TOOLS", raising=False)
+    update_organization_settings(config={"defer_builtin_tools": {"value": defer_builtin_tools}},
+                                 user_token=env["token"], org_id=env["org_id"])
     provider.script = [("text", "The dashboard is built: revenue was flat."), _page_call(), ("text", "Done.")]
     report_id, turn = _ask(test_client, env, "Build a dashboard of revenue by month.")
 
-    # edit_artifact joins only once a page exists (deferred_tools.CONDITIONAL);
-    # on a new report the forced call offers the build tools the model can use.
-    assert provider.restricted_calls() == [["clarify", "create_artifact"]]
+    assert provider.restricted_calls() == [build_tools]
     assert provider.offered[0][1] is False, "the first call is not forced"
     assert len(_saved_pages(test_client, env, report_id)) == 1, "the forced call built the page"
     assert turn["status"] != "error", turn
@@ -388,8 +398,7 @@ def test_the_forced_call_uses_the_tool_choice_the_model_accepts(
 
     assert len(api.requests) >= 2, "no forced call reached the provider"
     forced = api.forced_request()
-    # edit_artifact joins only once a page exists (deferred_tools.CONDITIONAL).
-    assert sorted(t["name"] for t in forced["tools"]) == ["clarify", "create_artifact"]
+    assert sorted(t["name"] for t in forced["tools"]) == ["clarify", "create_artifact", "edit_artifact"]
     # No tool_choice in the request is the API's default, "auto".
     sent = ((forced.get("extra_body") or {}).get("tool_choice") or {"type": "auto"})["type"]
     assert sent == tool_choice
