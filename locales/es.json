@@ -7085,6 +7085,17 @@
       "unifyTablesTitle": "Unificar tablas entre bases de datos",
       "unifyTablesDescription": "Une las tablas con el mismo nombre de las bases de datos coincidentes en una sola tabla con una columna tenant_db. No se puede cambiar después de crear la conexión."
     },
+    "appdynamics": {
+      "analyticsEnabledTitle": "Activar Analytics (ADQL)",
+      "analyticsEnabledDescription": "Consulta los datos de eventos de Browser y Mobile a través del Events Service. Tiene su propia dirección y clave de API, independientes del inicio de sesión del Controller.",
+      "eventsServiceUrlTitle": "URL del Events Service",
+      "eventsServiceUrlDescription": "p. ej. https://analytics.api.appdynamics.com (SaaS) o https://events.acme.com:9080 (local).",
+      "analyticsAccountNameTitle": "Nombre de cuenta global",
+      "analyticsAccountNameDescription": "El identificador de la cuenta de Analytics (License → Account → Global Account Name). Suele ser distinto del nombre de cuenta de arriba.",
+      "analyticsApiKeyTitle": "Clave de API de Analytics",
+      "eumDiscoveryTitle": "Descubrir aplicaciones Browser y Mobile",
+      "eumDiscoveryDescription": "Lista automáticamente las aplicaciones Browser (EUM) y Mobile a través del Controller. Desactívalo si tu Controller no lo permite; las aplicaciones se pueden seguir consultando por ID numérico."
+    },
     "postgresqlMulti": {
       "databasesTitle": "Bases de datos",
       "databasesDescription": "Nombres de bases de datos, patrones glob y exclusiones con !, separados por comas, p. ej. tenant_*, !tenant_test. La coincidencia distingue mayúsculas y minúsculas. Todas las bases de datos que coincidan se unifican en un único conjunto de tablas con una columna tenant_db.",

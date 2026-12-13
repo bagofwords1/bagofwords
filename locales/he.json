@@ -7085,6 +7085,17 @@
       "unifyTablesTitle": "איחוד טבלאות בין מסדי נתונים",
       "unifyTablesDescription": "מצרף טבלאות בעלות שם זהה מכל מסדי הנתונים התואמים לטבלה אחת עם עמודת tenant_db. לא ניתן לשנות לאחר יצירת החיבור."
     },
+    "appdynamics": {
+      "analyticsEnabledTitle": "הפעלת Analytics (ADQL)",
+      "analyticsEnabledDescription": "שאילתות על נתוני אירועים של Browser ו-Mobile דרך ה-Events Service. יש לו כתובת ומפתח API משלו, נפרדים מההתחברות ל-Controller.",
+      "eventsServiceUrlTitle": "כתובת ה-Events Service",
+      "eventsServiceUrlDescription": "למשל https://analytics.api.appdynamics.com (SaaS) או https://events.acme.com:9080 (התקנה מקומית).",
+      "analyticsAccountNameTitle": "שם החשבון הגלובלי",
+      "analyticsAccountNameDescription": "מזהה חשבון ה-Analytics (License → Account → Global Account Name). בדרך כלל שונה משם החשבון שלמעלה.",
+      "analyticsApiKeyTitle": "מפתח API של Analytics",
+      "eumDiscoveryTitle": "גילוי אפליקציות Browser ו-Mobile",
+      "eumDiscoveryDescription": "הצגה אוטומטית של אפליקציות Browser (EUM) ו-Mobile דרך ה-Controller. כבו אם ה-Controller שלכם אינו מאפשר זאת; עדיין אפשר לשאול על אפליקציות לפי מזהה מספרי."
+    },
     "postgresqlMulti": {
       "databasesTitle": "מסדי נתונים",
       "databasesDescription": "שמות מסדי נתונים, תבניות glob והחרגות עם !, מופרדים בפסיקים, למשל tenant_*, !tenant_test. ההתאמה רגישה לאותיות גדולות וקטנות. כל מסדי הנתונים התואמים מאוחדים לקבוצה אחת של טבלאות עם עמודה tenant_db.",

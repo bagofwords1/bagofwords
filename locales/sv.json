@@ -5598,6 +5598,17 @@
       "unifyTablesTitle": "Förena tabeller över databaser",
       "unifyTablesDescription": "Slår ihop tabeller med samma namn från de matchande databaserna till en tabell med kolumnen tenant_db. Kan inte ändras efter att anslutningen har skapats."
     },
+    "appdynamics": {
+      "analyticsEnabledTitle": "Aktivera Analytics (ADQL)",
+      "analyticsEnabledDescription": "Ställ frågor mot händelsedata för Browser och Mobile via Events Service. Den har en egen adress och API-nyckel, skilda från Controller-inloggningen.",
+      "eventsServiceUrlTitle": "URL till Events Service",
+      "eventsServiceUrlDescription": "t.ex. https://analytics.api.appdynamics.com (SaaS) eller https://events.acme.com:9080 (lokalt).",
+      "analyticsAccountNameTitle": "Globalt kontonamn",
+      "analyticsAccountNameDescription": "Analytics-kontots identifierare (License → Account → Global Account Name). Den skiljer sig oftast från kontonamnet ovan.",
+      "analyticsApiKeyTitle": "API-nyckel för Analytics",
+      "eumDiscoveryTitle": "Upptäck Browser- och Mobile-appar",
+      "eumDiscoveryDescription": "Lista Browser- (EUM) och Mobile-appar automatiskt via Controller. Stäng av om din Controller inte tillåter det; appar kan fortfarande frågas med numeriskt ID."
+    },
     "postgresqlMulti": {
       "databasesTitle": "Databaser",
       "databasesDescription": "Kommaseparerade databasnamn, glob-mönster och !-undantag, t.ex. tenant_*, !tenant_test. Matchningen är skiftlägeskänslig. Alla matchande databaser slås samman till en uppsättning tabeller med en kolumn tenant_db.",
