@@ -18,6 +18,9 @@ Both failure modes are quiet, which is exactly why they get asserted per
 dialect here rather than "it didn't crash".
 """
 
+import json
+from contextlib import contextmanager
+
 import pytest
 
 from app.data_sources.fast import sql_dialect
@@ -150,6 +153,7 @@ MARKED_QUERY = "SELECT ':x' AS a, '%' AS b FROM orders"
     (sql_dialect.explain_mssql, [FakeResult(), FakeResult(scalar=None), FakeResult()]),
     (sql_dialect.explain_oracle, [FakeResult(), FakeResult(first=None), FakeResult()]),
     (sql_dialect.explain_snowflake, [FakeResult(scalar="{}")]),
+    (sql_dialect.explain_trino, [FakeResult(scalar="{}")]),
 ])
 def test_every_explain_helper_sends_the_query_text_without_parameter_processing(explain, replies):
     conn = FakeConn(replies)
@@ -280,6 +284,94 @@ def test_oracle_survives_a_plan_table_with_no_row():
 
 
 # --------------------------------------------------------------------------
+# Trino / Starburst — EXPLAIN (TYPE IO, FORMAT JSON)
+# --------------------------------------------------------------------------
+
+def _io_plan(output=None, inputs=()):
+    """The shape `EXPLAIN (TYPE IO, FORMAT JSON)` returns, NaN as Trino writes it."""
+    plan = {"inputTableColumnInfos": [
+        {"table": {"catalog": "hive", "schemaTable": {"schema": "web", "table": f"t{i}"}},
+         "estimate": {"outputRowCount": "NaN" if size == "NaN" else 1.0,
+                      "outputSizeInBytes": size, "cpuCost": "NaN",
+                      "maxMemory": 0.0, "networkCost": 0.0}}
+        for i, size in enumerate(inputs)
+    ]}
+    if output is not None:
+        rows, size = output
+        plan["estimate"] = {"outputRowCount": rows, "outputSizeInBytes": size,
+                            "cpuCost": "NaN", "maxMemory": "NaN", "networkCost": "NaN"}
+    return json.dumps(plan)
+
+
+def test_trino_asks_for_the_io_plan_as_json():
+    conn = FakeConn([FakeResult(scalar=_io_plan((10.0, 1000.0), [5000.0]))])
+    sql_dialect.explain_trino(conn, "SELECT * FROM orders;")
+    assert conn.sent[0][0] == "EXPLAIN (TYPE IO, FORMAT JSON) SELECT * FROM orders"
+
+
+def test_trino_reads_result_size_and_scan_cost_apart():
+    """A rollup over a big table: few rows out, many bytes read. The bytes
+    read are the cost, never the result size."""
+    conn = FakeConn([FakeResult(scalar=_io_plan((12.0, 480.0), [3e9, 1e9]))])
+    est = sql_dialect.explain_trino(conn, "SELECT region, sum(x) FROM a JOIN b USING (k) GROUP BY 1")
+    assert est.rows == 12
+    assert est.width_bytes == 40
+    assert est.total_bytes == 480
+    assert est.scan_bytes == 4_000_000_000
+    assert est.note == ""
+
+
+def test_trino_without_statistics_reports_nothing_rather_than_zero():
+    """A Hive table nobody ANALYZEd: every estimate is NaN. That is "unknown",
+    and must not be read as a free, empty query."""
+    conn = FakeConn([FakeResult(scalar=_io_plan(("NaN", "NaN"), ["NaN"]))])
+    est = sql_dialect.explain_trino(conn, "SELECT * FROM hive.web.clicks")
+    assert est.rows is None and est.total_bytes is None and est.scan_bytes is None
+    assert "statistics" in est.note
+
+
+def test_trino_one_table_without_statistics_leaves_the_scan_unknown():
+    conn = FakeConn([FakeResult(scalar=_io_plan((5.0, 50.0), [1e6, "NaN"]))])
+    est = sql_dialect.explain_trino(conn, "SELECT 1")
+    assert est.rows == 5
+    assert est.scan_bytes is None
+
+
+def test_trino_reads_a_bare_nan_too():
+    raw = '{"estimate": {"outputRowCount": NaN, "outputSizeInBytes": NaN}, "inputTableColumnInfos": []}'
+    est = sql_dialect.explain_trino(FakeConn([FakeResult(scalar=raw)]), "SELECT 1")
+    assert est.rows is None
+
+
+def test_a_trino_plan_with_no_estimate_is_unsupported_not_an_error():
+    from app.data_sources.fast.sources import SqlAlchemySource
+
+    class Client:
+        @contextmanager
+        def connect(self):
+            yield FakeConn([FakeResult(scalar=_io_plan(("NaN", "NaN"), ["NaN"]))])
+
+    est = SqlAlchemySource(Client(), "trino").estimate("SELECT * FROM hive.web.clicks")
+    assert est.supported is False
+    assert "statistics" in est.note
+
+
+def test_starburst_and_trino_are_cacheable_like_snowflake_and_sql_server():
+    from app.data_sources.clients.trino_client import TrinoClient
+    from app.data_sources.fast.sources import SqlAlchemySource, source_for
+    from app.schemas.data_source_registry import resolve_client_class
+    from app.services.custom_query_service import ACCELERABLE_TYPES, is_accelerable_type
+
+    for conn_type in ("starburst", "trino"):
+        assert conn_type in ACCELERABLE_TYPES
+        assert is_accelerable_type(conn_type)
+        assert resolve_client_class(conn_type) is TrinoClient
+    source = source_for(TrinoClient.__new__(TrinoClient))
+    assert isinstance(source, SqlAlchemySource) and source.dialect == "trino"
+    assert sql_dialect.bounded_sql("SELECT 1", 5, "trino") == ("SELECT * FROM (SELECT 1) bow_sub LIMIT 5", True)
+
+
+# --------------------------------------------------------------------------
 # How the extractor consumes them
 # --------------------------------------------------------------------------
 
@@ -298,6 +390,8 @@ def test_every_accelerable_type_has_an_explainer():
         "sqlite": "sqlite",
         "snowflake": "snowflake",
         "ms_fabric": "mssql",     # Fabric speaks T-SQL
+        "trino": "trino",
+        "starburst": "trino",     # Starburst is Trino: one client, one dialect
     }
     # BigQuery, Sybase, PostHog, Power BI and ClickHouse do not go through the SQL dialect table at
     # all — each has a native extraction source instead. Assert that explicitly

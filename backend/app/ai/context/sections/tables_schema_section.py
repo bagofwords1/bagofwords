@@ -5,6 +5,15 @@ from app.schemas.data_source_schema import DataSourceSummarySchema
 from app.ai.prompt_formatters import Table as PromptTable
 from app.data_sources.routines import is_routine, routine_kind, routine_meta
 
+# Mailbox connections whose calendar tools a connection admin may turn on
+# (Outlook, Exchange Server). Mail search never covers the calendar, so the
+# planner is pointed at the calendar tools for schedule questions.
+_CALENDAR_USAGE = (
+    " Meetings, schedules and availability are NOT in mail search: when this connection "
+    "offers list_calendar_events / read_calendar_event / find_meeting_times, use them "
+    "(pass the user's IANA time_zone when known) and cite the event's link."
+)
+
 
 # Schema usage tracking models for context snapshots
 class ColumnUsageItem(BaseModel):
@@ -978,7 +987,7 @@ class TablesSchemaContext(ContextSection):
                     "whole default mailbox, with a mailbox address as the folder it covers "
                     "that mailbox · read_email to open one. A non-default mailbox's "
                     "folders are prefixed with its address. Cite the message's Link: URL "
-                    "when one is shown."
+                    "when one is shown." + _CALENDAR_USAGE
                 ))
                 attrs = {"name": fs.name, "type": fs.type, "kind": "mailbox"}
                 if fs.connection_id:
@@ -1050,7 +1059,7 @@ class TablesSchemaContext(ContextSection):
                     "usage",
                     "search_email to find messages (keywords, sender) · list_emails to "
                     "browse a folder or time window · read_email to open one. Cite the "
-                    "message's Link: URL."
+                    "message's Link: URL." + (_CALENDAR_USAGE if fs.type == "outlook_mail" else "")
                 ))
                 attrs = {"name": fs.name, "type": fs.type, "kind": "mailbox"}
                 if fs.connection_id:

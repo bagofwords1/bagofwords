@@ -8742,6 +8742,7 @@
     "moreToConnect": "Fler att ansluta",
     "moreToSignIn": "{n} anslutning till att logga in på | {n} anslutningar till att logga in på",
     "accountsToConnect": "{n} konto att ansluta | {n} konton att ansluta",
+    "unlocksAgents": "Låser upp {n} agent | Låser upp {n} agenter",
     "signOut": "Logga ut",
     "remove": "Ta bort",
     "statusConnected": "Ansluten",
@@ -9353,7 +9354,11 @@
         "hint": "Raderar eller låser. Frågar alltid först."
       }
     },
-    "builtinBadge": "Inbyggd"
+    "builtinBadge": "Inbyggd",
+    "optInReadNoScopes": {
+      "title": "Läsning, av tills den slås på",
+      "hint": "Ändrar ingenting. Av tills en administratör för anslutningen slår på den."
+    }
   },
   "cachedColumns": {
     "title": "Kolumner",

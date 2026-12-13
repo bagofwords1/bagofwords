@@ -10565,6 +10565,7 @@
     "moreToConnect": "Más para conectar",
     "moreToSignIn": "{n} conector más para iniciar sesión | {n} conectores más para iniciar sesión",
     "accountsToConnect": "{n} cuenta para conectar | {n} cuentas para conectar",
+    "unlocksAgents": "Desbloquea {n} agente | Desbloquea {n} agentes",
     "signOut": "Cerrar sesión",
     "remove": "Eliminar",
     "statusConnected": "Conectado",
@@ -11195,6 +11196,10 @@
     "optInRead": {
       "title": "Lectura que se activa",
       "hint": "No cambia nada, pero necesita permisos adicionales: al activarla, se piden en el próximo inicio de sesión."
+    },
+    "optInReadNoScopes": {
+      "title": "Lectura que se activa",
+      "hint": "No cambia nada. Desactivada hasta que un administrador de la conexión la active."
     }
   },
   "cachedColumns": {

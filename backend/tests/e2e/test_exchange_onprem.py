@@ -3,6 +3,7 @@ import uuid
 
 import pytest
 
+from tests.fixtures.fake_exchange import READ_OPERATIONS
 from tests.unit.test_exchange_onprem_client import SUPPORT, URL, exchange  # noqa: F401  (fixture)
 
 CONFIG = {"ews_url": URL, "shared_mailboxes": SUPPORT}
@@ -236,3 +237,34 @@ def test_personal_mail_is_a_connector_and_a_team_inbox_is_an_agent(
     assert listed.status_code == 200, listed.text
     kinds = {row["name"]: row["kind"] for row in listed.json()}
     assert kinds == {"Personal mail": "connector", "Team inbox": "agent"}
+
+
+@pytest.mark.e2e
+def test_calendar_tools_are_listed_off_and_read_only(exchange, test_client, create_user, login_user, whoami,
+                                                     create_connection):
+    admin = create_user()
+    token = login_user(admin["email"], admin["password"])
+    org = whoami(token)["organizations"][0]["id"]
+    headers = _headers(token, org)
+    conn = create_connection(name="Exchange calendar", type="exchange_onprem", config=CONFIG,
+                             credentials={"username": "CORP\\reader", "password": "test-only"},
+                             user_token=token, org_id=org)
+    tools = test_client.get(f"/api/connections/{conn['id']}/tools", headers=headers)
+    assert tools.status_code == 200, tools.text
+    native = {t["name"]: t for t in tools.json() if t["source"] == "native"}
+    assert {n: t["effect"] for n, t in native.items()} == {
+        "list_calendar_events": "read", "read_calendar_event": "read", "find_meeting_times": "read"}
+    assert all(t["is_enabled"] is False for t in native.values()), "calendar access is opt-in"
+
+    member = _member(test_client, create_user, login_user, headers, org)
+    tool = native["list_calendar_events"]
+    refused = test_client.put(f"/api/connections/{conn['id']}/tools/{tool['id']}", headers=member,
+                              json={"is_enabled": True})
+    assert refused.status_code in (403, 404), refused.text
+    enabled = test_client.put(f"/api/connections/{conn['id']}/tools/{tool['id']}", headers=headers,
+                              json={"is_enabled": True})
+    assert enabled.status_code == 200, enabled.text
+    again = {t["name"]: t for t in test_client.get(f"/api/connections/{conn['id']}/tools", headers=headers).json()}
+    assert again["list_calendar_events"]["is_enabled"] is True
+    assert again["find_meeting_times"]["is_enabled"] is False
+    assert set(exchange.operations) <= READ_OPERATIONS

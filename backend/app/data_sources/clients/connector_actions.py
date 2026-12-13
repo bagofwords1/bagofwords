@@ -225,7 +225,7 @@ def client_actions(client_cls) -> Sequence[ConnectorAction]:
 
 # Kept explicit (not discovered by importing every client): adding actions to a
 # connector means adding its type here, next to the client change.
-_ACTION_TYPES_HINT = {"outlook_mail", "teams_messages", "gitlab"}
+_ACTION_TYPES_HINT = {"outlook_mail", "teams_messages", "gitlab", "exchange_onprem"}
 
 
 def actions_for_type(conn_type: str) -> Sequence[ConnectorAction]:
@@ -238,6 +238,9 @@ def actions_for_type(conn_type: str) -> Sequence[ConnectorAction]:
     if conn_type == "gitlab":
         from app.data_sources.clients.gitlab_client import GitLabClient
         return client_actions(GitLabClient)
+    if conn_type == "exchange_onprem":
+        from app.data_sources.clients.exchange_onprem_client import ExchangeOnpremClient
+        return client_actions(ExchangeOnpremClient)
     return ()
 
 

@@ -139,7 +139,11 @@ const ALLOWED: Record<string, string[]> = {
 const BUILTIN_READS: Record<string, string[]> = {
   outlook_mail: ['list_emails', 'search_email', 'read_email'],
   teams_messages: ['list_chat_messages', 'search_chat_messages', 'read_chat_thread'],
+  exchange_onprem: ['list_emails', 'search_email', 'read_email'],
 }
+// Built-in connectors whose opt-in reads need no extra sign-in permission
+// (Windows sign-in: nothing to grant), so the hint must not promise one.
+const NO_SCOPE_TYPES = ['exchange_onprem']
 
 const tools = ref<Tool[]>([])
 const loading = ref(false)
@@ -162,7 +166,11 @@ const builtinReads = computed(() => BUILTIN_READS[props.connectionType || ''] ||
 // "Read" heading would look like the same thing twice: its read actions are
 // the opt-in ones (they need extra sign-in permissions).
 function groupText(effect: string, part: 'title' | 'hint') {
-  if (effect === 'read' && builtinReads.value.length) return t(`connectionTools.optInRead.${part}`)
+  if (effect === 'read' && builtinReads.value.length) {
+    return NO_SCOPE_TYPES.includes(props.connectionType || '')
+      ? t(`connectionTools.optInReadNoScopes.${part}`)
+      : t(`connectionTools.optInRead.${part}`)
+  }
   return t(`connectionTools.effect.${effect}.${part}`)
 }
 function allowedPolicies(effect?: string | null) {

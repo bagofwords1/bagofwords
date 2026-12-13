@@ -403,7 +403,8 @@ class TrinoClient(DataSourceClient):
     # Trino: '' only (sqlglot trino).
     sql_literal_style = "standard"
 
-    # The custom-query extractor bounds rows with LIMIT for this dialect.
+    # The custom-query extractor bounds rows with LIMIT and estimates cost with
+    # EXPLAIN (TYPE IO) for this dialect (fast/sql_dialect.py).
     EXTRACTION_DIALECT = "trino"
 
     # Rendered into codegen prompts (<connection_clients>) so generated queries
@@ -698,6 +699,36 @@ class TrinoClient(DataSourceClient):
             conn.close()
         # NB: no engine.dispose() — the engine is pooled and shared
         # (engine_pool). conn.close() above returns the connection.
+
+    @contextmanager
+    def extraction_connect(self) -> Generator[sqlalchemy.engine.base.Connection, None, None]:
+        """`connect()` for the custom-table extractor, with its query cancellable.
+
+        The extractor runs its statement through SQLAlchemy, not through
+        `execute_query`, so nothing parked the driver cursor where
+        `query_cancellation` looks for it and a Stop, a time limit or an early
+        end to a preview left the query running on the cluster. A listener
+        parks each cursor on the connection as it is used, exactly as
+        `execute_query` does by hand, and takes it off when the extraction is
+        done with the connection.
+        """
+        from sqlalchemy import event
+
+        def park(_conn, cursor, *_args):
+            _conn.info["bow_trino_cursor"] = cursor
+
+        with self.connect() as conn:
+            event.listen(conn, "before_cursor_execute", park)
+            try:
+                yield conn
+            finally:
+                for step in (lambda: event.remove(conn, "before_cursor_execute", park),
+                             lambda: conn.info.pop("bow_trino_cursor", None)):
+                    try:
+                        step()
+                    except Exception:
+                        # An abandoned preview invalidates the connection.
+                        pass
 
     # ------------------------------------------------------------------
     # Queries
