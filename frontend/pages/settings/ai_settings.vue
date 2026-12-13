@@ -102,6 +102,14 @@
                                 :disabled="!configFeatures.tool_permission_mode.editable || configFeatures.tool_permission_mode.state === 'locked'"
                                 @updated="(f: any) => { configFeatures.tool_permission_mode = f }"
                             />
+                            <!-- Context profile and per-tool availability: one setting -->
+                            <ContextProfileSetting
+                                v-else-if="key === 'context_profile'"
+                                :feature="configFeatures.context_profile"
+                                :overrides-feature="configFeatures.context_tool_overrides"
+                                :disabled="!configFeatures.context_profile.editable || configFeatures.context_profile.state === 'locked'"
+                                @updated="(k: string, f: any) => { configFeatures[k] = f }"
+                            />
                             <AiSettingRow
                                 v-else
                                 :setting-key="key"
@@ -204,6 +212,7 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useToast } from '#imports'
 import AiSettingRow from '~/components/settings/AiSettingRow.vue'
 import ToolPermissionModeSetting from '~/components/settings/ToolPermissionModeSetting.vue'
+import ContextProfileSetting from '~/components/settings/ContextProfileSetting.vue'
 import SettingsLoading from '~/components/settings/SettingsLoading.vue'
 import SettingsEmpty from '~/components/settings/SettingsEmpty.vue'
 
@@ -316,7 +325,7 @@ const SECTIONS: { id: string, keys: string[] }[] = [
     // What generated code (create_data) may do beyond querying. All off by default.
     { id: 'sandbox', keys: ['enable_sandbox_web_fetch', 'enable_sandbox_browser', 'enable_sandbox_lists', 'enable_load_step', 'enable_ml_training'] },
     { id: 'learning', keys: ['enable_user_memory', 'suggest_instructions', 'enable_llm_judgement', 'auto_suggest_evals', 'enable_agent_dreaming', 'enable_agent_checkins'] },
-    { id: 'tools', keys: ['enable_mcp_tools', 'tools_max', 'defer_builtin_tools', 'tool_permission_mode'] },
+    { id: 'tools', keys: ['context_profile', 'enable_mcp_tools', 'tools_max', 'defer_builtin_tools', 'tool_permission_mode'] },
     { id: 'sub_agents', keys: ['enable_sub_agents', 'sub_agent_posture', 'sub_agent_max_steps', 'sub_agent_max_tokens', 'sub_agent_deadline_minutes', 'sub_agent_concurrency', 'sub_agent_max_per_wave', 'sub_agent_model', 'sub_agent_allow_model_override'] },
     { id: 'limits', keys: ['limit_row_count', 'mcp_create_data_preview_rows', 'agent_max_steps', 'agent_loop_retries', 'limit_code_retries', 'ai_tool_concurrency', 'query_timeout_seconds', 'max_concurrent_queries_per_connection', 'enable_query_cost_check', 'max_instructions_in_context', 'smart_instructions_on_demand', 'top_k_schema', 'top_k_schema_columns', 'top_k_metadata_resources', 'agent_roster_top_k'] },
     // One message to many people, each with their own numbers (broadcasts).
@@ -371,6 +380,10 @@ const MANAGED_ELSEWHERE = new Set(['model_routing', 'model_routing_decision', 'l
 // promise a control it does not provide.
 const HIDDEN = new Set(['enable_file_upload'])
 
+// Settings rendered inside another setting's control (ContextProfileSetting
+// shows the per-tool overrides under the profile).
+const RENDERED_WITH = new Set(['context_tool_overrides'])
+
 const configFeatures = ref<Record<string, Feature>>({})
 watch(retentionLicensed, applyRetentionLock)
 
@@ -378,7 +391,7 @@ interface Section { id: string, keys: string[], total: number, on: number, boole
 
 const visibleSections = computed<Section[]>(() => {
     const cfg = configFeatures.value
-    const placed = new Set<string>([...MANAGED_ELSEWHERE, ...HIDDEN, ...Object.keys(FEATURE_PARENT)])
+    const placed = new Set<string>([...MANAGED_ELSEWHERE, ...HIDDEN, ...RENDERED_WITH, ...Object.keys(FEATURE_PARENT)])
     const groups = SECTIONS.map(s => ({ id: s.id, keys: s.keys.filter(k => cfg[k]) }))
     for (const g of groups) g.keys.forEach(k => placed.add(k))
     const other = Object.keys(cfg).filter(k => !placed.has(k))

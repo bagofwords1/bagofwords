@@ -4785,7 +4785,7 @@
         },
         "tools": {
           "title": "Tools & MCP",
-          "description": "External MCP servers and custom API tools"
+          "description": "Which tools the AI gets, how much context they use, and external MCP servers"
         },
         "limits": {
           "title": "Limits",
@@ -5227,6 +5227,14 @@
         "broadcast_require_source_access": {
           "name": "Recipients need data access",
           "description": "Only send to members who can use the report's agents."
+        },
+        "context_profile": {
+          "name": "Context profile",
+          "description": "How much fixed prompt every model is sent: which tools go in full, which the agent looks up when needed, and how long the system prompt is."
+        },
+        "context_tool_overrides": {
+          "name": "Tool availability",
+          "description": "Override single built-in tools on top of the context profile."
         }
       },
       "retention": {
@@ -5263,6 +5271,40 @@
         },
         "judgeModelLoadFailed": "Couldn't load the decision models.",
         "judgeModelRetry": "Retry"
+      },
+      "contextProfile": {
+        "title": "Context profile",
+        "description": "How much fixed prompt the agent sends with every call. Smaller profiles send fewer tools in full and a shorter system prompt, which helps open-weight and small-context models; the agent looks up the other tools when it needs them. Critical rules (instructions, grounding, clarifying, citations) are in every profile.",
+        "tokens": "~{n} tokens",
+        "hints": {
+          "auto": "Picks by each model's context window: Slim below {slim}, Compact below {compact}, else Regular.",
+          "slim": "Core tools only; others on search. Short prompt. For small or local models.",
+          "compact": "Most tools in full, rare ones on search. Shorter prompt and tool descriptions.",
+          "regular": "Every tool in full and the full system prompt."
+        },
+        "modelNote": "A model's own setting on the LLM page wins over this one.",
+        "toolsTitle": "Customize tools",
+        "toolsDescription": "Default follows the profile. Always on sends a tool in full to every model; Off means no model can use it. Core tools cannot be switched off. Sizes are estimated tokens per call.",
+        "overrideCount": "{n} customized",
+        "noOverrides": "Following the profile",
+        "searchTools": "Filter tools",
+        "loadFailed": "Could not load the tool list.",
+        "colTool": "Tool",
+        "colSize": "Size",
+        "colAvailability": "Availability",
+        "core": "Core",
+        "lockedTooltip": "A core tool: it cannot be switched off.",
+        "states": {
+          "native": "Sent in full",
+          "searchable": "On search",
+          "conditional": "Joins when needed",
+          "off": "Off"
+        },
+        "overrides": {
+          "default": "Default",
+          "always": "Always on",
+          "off": "Off"
+        }
       }
     },
     "llms": {
@@ -5545,6 +5587,17 @@
         "banner": "You manage {providers}. Defaults, model access, prices and the Auto router are set by an admin.",
         "priceAdminOnly": "Only an admin can change prices.",
         "restricted": "Restricted: only people an admin gives access can use it."
+      },
+      "contextProfile": {
+        "title": "Context profile",
+        "tooltip": "How much fixed prompt this model is sent: how many tools in full and how long the system prompt is. Smaller profiles suit models with small context windows or weaker tool calling.",
+        "auto": "Auto",
+        "slim": "Slim",
+        "compact": "Compact",
+        "regular": "Regular",
+        "autoFromOrg": "Auto uses {profile} (organization setting)",
+        "autoFromWindow": "Auto uses {profile} (from the context window)",
+        "saveError": "Could not update the context profile"
       }
     },
     "licensePage": {

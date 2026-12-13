@@ -80,6 +80,7 @@ CONDITIONAL = {
     "edit_doc": "a doc exists in this conversation",
     "edit_note": "a note exists in this conversation",
     "read_query": "a query exists in this conversation (after create_data)",
+    "run_query": "a query exists in this conversation (after create_data)",
     "describe_entity": "the conversation's agents have saved queries",
 }
 

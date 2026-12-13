@@ -1203,7 +1203,19 @@ class SchemaContextBuilder:
                     tables=tables[:top_k] if top_k else tables))
         return TablesSchemaContext(data_sources=sections)
 
+    # Upper bound set by the run's context profile (app.ai.context_profiles):
+    # slim and compact show fewer columns of a wide table in full. None = the
+    # org setting alone decides.
+    column_budget_cap: Optional[int] = None
+
     def _column_budget(self) -> int:
+        budget = self._org_column_budget()
+        cap = self.column_budget_cap
+        if isinstance(cap, int) and cap > 0 and budget > cap:
+            return cap
+        return budget
+
+    def _org_column_budget(self) -> int:
         from app.ai.context.column_ranking import DEFAULT_COLUMN_BUDGET
         try:
             if self.organization_settings is not None:

@@ -332,6 +332,7 @@ class _Agent:
     _deferred_builtin_tools = AgentV2._deferred_builtin_tools
     _deferred_builtin_entries = AgentV2._deferred_builtin_entries
     _rewrite_deferred_builtin_action = AgentV2._rewrite_deferred_builtin_action
+    _context_shaping = AgentV2._context_shaping
 
     def __init__(self, catalog, *, mode="chat", head=None, disabled=(), sub_agent=False,
                  org_deferral=True):

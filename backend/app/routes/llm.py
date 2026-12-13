@@ -466,6 +466,32 @@ async def set_model_max_images(
     as_manager = await _require_model_manage(db, current_user, organization, model_id, "llm_model.max_images")
     return await llm_service.set_max_images(db, organization, current_user, model_id, limit)
 
+@router.post("/llm/models/{model_id}/set_context_profile")
+@requires_permission('manage_llm', resource_scoped=True)
+async def set_model_context_profile(
+    model_id: str,
+    profile: str = "auto",
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization)
+):
+    """Set how much fixed prompt this model is sent: auto (the organization's
+    setting), slim, compact or regular. See app/ai/context_profiles.py."""
+    as_manager = await _require_model_manage(db, current_user, organization, model_id, "llm_model.context_profile")
+    return await llm_service.set_context_profile(db, organization, current_user, model_id, profile)
+
+@router.get("/llm/models/{model_id}/context_profile")
+@requires_permission('manage_llm', resource_scoped=True)
+async def get_model_context_profile(
+    model_id: str,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization)
+):
+    """The model's setting and the profile it resolves to (and why)."""
+    as_manager = await _require_model_manage(db, current_user, organization, model_id, "llm_model.context_profile")
+    return await llm_service.get_context_profile(db, organization, model_id)
+
 @router.post("/llm/models/{model_id}/set_context_window")
 @requires_permission('manage_llm', resource_scoped=True)
 async def set_model_context_window(

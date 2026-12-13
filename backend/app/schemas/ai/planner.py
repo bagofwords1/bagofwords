@@ -295,6 +295,9 @@ class PlannerInput(BaseModel):
     # Most images the model accepts in one request (self-hosted vLLM
     # --limit-mm-per-prompt); None = no extra limit. See app.ai.llm.image_limit.
     max_images_per_request: Optional[int] = None
+    # Context profile (app.ai.context_profiles): slim | compact | regular.
+    # Decides the system prompt's length; None renders the regular prompt.
+    context_profile: Optional[str] = None
 
     # Scheduled execution context
     scheduled_context: Optional[Dict[str, Any]] = None

@@ -462,6 +462,15 @@ class OrganizationSettingsConfig(BaseModel):
     # broadcasts, eval authoring...) leave the native tool list and are found
     # with search_tools; see app/ai/tools/deferred_tools.py.
     defer_builtin_tools: FeatureConfig = FeatureConfig(value=False, name="Defer rarely used tools", description="Send rarely used built-in tools (scheduling, email, broadcasts, eval and prompt authoring) to the model only by name; the agent looks one up with tool search the first time it needs it. Makes every request smaller, at the cost of one extra step when such a tool is used. Does not change MCP / custom API tools (see Tools max).", is_lab=False, editable=True)
+    # How much fixed prompt (system prompt + tool definitions) each call sends;
+    # see app/ai/context_profiles.py. "auto" picks by the model's context
+    # window; a model's own setting (LLM page) wins over this one.
+    context_profile: FeatureConfig = FeatureConfig(value="auto", name="Context profile", description="How much fixed instruction text and how many full tool definitions the agent sends to the model on every call. Slim keeps only the core tools and a short system prompt, for small or self-hosted models; Compact makes rarely used tools searchable and loads the dashboard authoring guide only when a dashboard is built; Regular sends everything. Auto picks by the model's context window (Slim under 48K tokens, Compact under 100K, Regular otherwise). A model's own setting on the LLM page wins.", is_lab=False, editable=True)
+    # Per-tool overrides on top of the profile: {tool_name: "always" | "off"}.
+    # "always" sends the tool in full on every model; "off" means no model can
+    # use it. Core tools cannot be switched off. Validated in
+    # app/services/context_profile_service.py.
+    context_tool_overrides: FeatureConfig = FeatureConfig(value={}, name="Tool availability", description="Override single built-in tools on top of the context profile: Always on sends a tool in full to every model, Off means no model can use it. Default follows the profile.", is_lab=False, editable=True)
     mcp_create_data_preview_rows: FeatureConfig = FeatureConfig(value=1000, name="MCP data preview rows", description="How many result rows create_data returns to an external MCP client (Claude, Cursor, etc.) in its response. The full result is always saved in the report; this only decides how much the client's model receives inline. A client may ask for fewer rows, never more. Also bounded by 'Limit row count'. Clamped to 1-10000.", is_lab=False, editable=True)
     enable_web_fetch: FeatureConfig = FeatureConfig(value=False, name="Web Fetch", description="Allow the agent to fetch the contents of public HTTP and HTTPS URLs. Only text-like responses are returned and large bodies are truncated.", is_lab=False, editable=True)
     # ── Sandbox: what generated code (create_data) may do beyond querying.

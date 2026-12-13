@@ -920,6 +920,11 @@ class AgentV2:
     # Tools the report switched off (report.tools). Assigned while the catalog
     # is built in __init__; the default keeps any earlier reader safe.
     _disabled_tools: frozenset = frozenset()
+    # Context profile of the run (app.ai.context_profiles); set in setup.
+    _context_profile: str = "regular"
+    _context_overrides: dict = {}
+    _context_off_tools: frozenset = frozenset()
+    _authoring_guide_shown: bool = False
     _report_opt_outs: dict = {}
     # Agents needing the user's sign-in (see _signin_required_agents).
     # Assigned in __init__; the defaults keep any earlier reader safe.
@@ -1358,6 +1363,21 @@ class AgentV2:
             build_id=build_id,
             mode=self._instruction_mode,
         )
+        # Context profile (app.ai.context_profiles): how much fixed prompt this
+        # run sends — which tools are sent in full, searchable or off, and how
+        # long the system prompt and parameter descriptions are. Read once, so
+        # every step of the run sends the same prompt (prompt caching).
+        from app.ai import context_profiles as _context_profiles
+        self._context_profile = _context_profiles.resolve_profile(self.model, self.organization_settings)
+        self._context_overrides = _context_profiles.org_overrides(self.organization_settings)
+        self._context_off_tools = frozenset()
+        self._authoring_guide_shown = False
+        _column_cap = _context_profiles.column_cap(self._context_profile)
+        if _column_cap:
+            try:
+                self.context_hub.schema_builder.column_budget_cap = _column_cap
+            except Exception:
+                logger.debug("[agent] could not cap schema columns for the context profile", exc_info=True)
         # Enhanced registry with metadata-driven filtering
         self.registry = ToolRegistry()
 
@@ -1463,6 +1483,11 @@ class AgentV2:
         # leave one turn on a mix of old and new settings. Every turn on the
         # report (sub-agents, fan-in, wakes, steers) reads the same report.
         self._disabled_tools = report_disabled_tools(self.report)
+        # Tools the organization turned Off, or the context profile leaves out
+        # (slim: extended tools). Same treatment as a conversation's disabled
+        # tools — out of the catalog, refused if called — without the
+        # "switched off for this conversation" line in the prompt.
+        self._context_off_tools = self._context_shaping([t['name'] for t in all_catalog_dicts]).off
         self._report_opt_outs = {
             key: getattr(self.report, key, None) for key in ("follow_ups", "suggest_instructions")
         }
@@ -1482,6 +1507,7 @@ class AgentV2:
                  or (getattr(self.report, 'report_type', 'regular') == 'artifact_chat'
                      and is_app_conversation(self.platform_context)))
             and "delegate" not in self._disabled_tools
+            and "delegate" not in self._context_off_tools
         )
         if not self._sub_agents_enabled:
             all_catalog_dicts = [t for t in all_catalog_dicts if t['name'] not in ('delegate', 'read_sub_agent', 'stop_sub_agent')]
@@ -1496,6 +1522,8 @@ class AgentV2:
         # their gateway (execute_mcp / submit_list) at registration.
         if self._disabled_tools:
             all_catalog_dicts = [t for t in all_catalog_dicts if t['name'] not in self._disabled_tools]
+        if self._context_off_tools:
+            all_catalog_dicts = [t for t in all_catalog_dicts if t['name'] not in self._context_off_tools]
 
         # Remove duplicates (for tools with category="both")
         seen_tools = set()
@@ -7197,6 +7225,7 @@ class AgentV2:
                             provider_name=getattr(getattr(self.model, "provider", None), "provider_type", None),
                             context_window_tokens=getattr(self.model, "context_window_tokens", None),
                             max_images_per_request=_agent_image_limit(self),
+                            context_profile=self._prompt_context_profile(),
                             external_platform=self.platform,
                             tool_catalog=self.planner.tool_catalog,
                             forced_tools=self._forced_tools_next,
@@ -7210,7 +7239,7 @@ class AgentV2:
                             can_view_code=await self._code_visible_for_run(),
                             disabled_tools=sorted(self._disabled_tools),
                             mcp_tools_enabled=bool(getattr(self.organization_settings.get_config("enable_mcp_tools"), "value", False)) and "execute_mcp" not in self._disabled_tools,
-                            web_fetch_enabled=bool(getattr(self.organization_settings.get_config("enable_web_fetch"), "value", False)) and "web_fetch" not in self._disabled_tools,
+                            web_fetch_enabled=bool(getattr(self.organization_settings.get_config("enable_web_fetch"), "value", False)) and "web_fetch" not in self._disabled_tools and "web_fetch" not in self._context_off_tools,
                             **self._sandbox_planner_flags(),
                             ml_training_enabled=ml_training_settings(self.organization_settings)[0],
                             notes_enabled=getattr(self, "_notes_enabled", False),
@@ -8363,8 +8392,9 @@ class AgentV2:
                                     tool_execution.tool_name = tool_name
                                     tool_execution.arguments_json = tool_input
 
-                                async def _refuse_before_dispatch(_observation: dict):
-                                    """Close a staged intent that policy/validation refused."""
+                                async def _refuse_before_dispatch(_observation: dict, _success: bool = False):
+                                    """Close a staged intent that policy/validation refused
+                                    (or, with _success, one answered without running)."""
                                     if tool_execution is not None:
                                         async with self._tool_db_lock:
                                             self.project_manager._configure_finished_tool_execution(
@@ -8376,7 +8406,7 @@ class AgentV2:
                                                     if isinstance(_observation.get("error"), dict)
                                                     else None
                                                 ),
-                                                success=False,
+                                                success=_success,
                                                 observation=_observation,
                                             )
                                             await self.project_manager.commit_tool_and_attach_block(
@@ -8435,6 +8465,26 @@ class AgentV2:
                                             "summary": f"Tool '{tool_name}' is switched off for this conversation; continue without it and say what you could not do.",
                                             "error": {"code": "resolve_error", "message": "switched off for this conversation"},
                                         })
+                                if tool_name in self._context_off_tools:
+                                    return await _refuse_before_dispatch({
+                                            "summary": f"Tool '{tool_name}' is not available in this workspace; continue without it and say what you could not do.",
+                                            "error": {"code": "resolve_error", "message": "not available in this workspace"},
+                                        })
+
+                                # Compact and slim keep the artifact authoring guide
+                                # out of the system prompt: the first create_artifact
+                                # call of the turn returns it instead of building
+                                # (nothing is saved), and the model calls again with
+                                # code written against it.
+                                if self._authoring_guide_due(tool_name):
+                                    self._authoring_guide_shown = True
+                                    from app.ai.context_profiles import authoring_guide_observation
+                                    logger.info("[agent] authoring guide delivered on first %s (profile %s)",
+                                                tool_name, self._context_profile)
+                                    # Not an error: the step reads "authoring guide
+                                    # loaded", and the model is told plainly to call
+                                    # again (a failure here made weaker models give up).
+                                    return await _refuse_before_dispatch(authoring_guide_observation(), _success=True)
 
                                 # A call equivalent to ones that already succeeded
                                 # this turn is answered from what the planner has,
@@ -10304,6 +10354,7 @@ class AgentV2:
             external_platform=self.platform,
             tool_catalog=self.planner.tool_catalog,
             mode=self.mode,
+            context_profile=self._prompt_context_profile(),
             citations_enabled=not self._request_disables("citations"),
             active_artifact=active_artifact,
             limit_row_count=int(self.organization_settings.get_config("limit_row_count").value) if self.organization_settings.get_config("limit_row_count") and self.organization_settings.get_config("limit_row_count").value else None,
@@ -10311,7 +10362,7 @@ class AgentV2:
             can_view_code=await self._code_visible_for_run(),
             disabled_tools=sorted(self._disabled_tools),
             mcp_tools_enabled=bool(getattr(self.organization_settings.get_config("enable_mcp_tools"), "value", False)) and "execute_mcp" not in self._disabled_tools,
-            web_fetch_enabled=bool(getattr(self.organization_settings.get_config("enable_web_fetch"), "value", False)) and "web_fetch" not in self._disabled_tools,
+            web_fetch_enabled=bool(getattr(self.organization_settings.get_config("enable_web_fetch"), "value", False)) and "web_fetch" not in self._disabled_tools and "web_fetch" not in self._context_off_tools,
             **self._sandbox_planner_flags(),
             ml_training_enabled=ml_training_settings(self.organization_settings)[0],
             notes_enabled=_notes_on,
@@ -10653,7 +10704,7 @@ class AgentV2:
         sb = sandbox_settings(self.organization_settings)
         routing = getattr(self, "_list_tool_routing", None) or {}
         return {
-            "sandbox_web_fetch_enabled": sb.web_fetch and "web_fetch" not in self._disabled_tools,
+            "sandbox_web_fetch_enabled": sb.web_fetch and "web_fetch" not in self._disabled_tools and "web_fetch" not in self._context_off_tools,
             "sandbox_browser_enabled": sb.browser and get_browser_connection({"report": self.report}) is not None,
             "sandbox_lists_enabled": sb.lists and bool(routing),
         }
@@ -11017,6 +11068,47 @@ class AgentV2:
             app_conversation=is_app_conversation(getattr(self, "platform_context", None)),
         )
 
+    def _context_shaping(self, names):
+        """The run's context profile applied to these tool names: which are
+        searchable, conditional or off (app.ai.context_profiles.shape_tools)."""
+        from app.ai.context_profiles import REGULAR, Shaping, shape_tools
+        scope = self._deferral_scope()
+        try:
+            return shape_tools(
+                names,
+                profile=getattr(self, "_context_profile", None) or REGULAR,
+                mode=self.mode,
+                overrides=getattr(self, "_context_overrides", None) or {},
+                legacy_defer_enabled=scope["enabled"],
+                automated=scope["automated"],
+                sub_agent=scope["sub_agent"],
+                app_conversation=scope["app_conversation"],
+            )
+        except Exception:
+            logger.warning("[agent] context profile shaping failed; sending every tool", exc_info=True)
+            return Shaping(profile=REGULAR)
+
+    def _authoring_guide_due(self, tool_name: str) -> bool:
+        """The first create_artifact of the turn in compact/slim, while the
+        system prompt does not carry the authoring guide."""
+        from app.ai.context_profiles import GUIDE_TOOLS, guide_on_first_use
+        return (
+            tool_name in GUIDE_TOOLS
+            and not getattr(self, "_authoring_guide_shown", False)
+            and guide_on_first_use(self._prompt_context_profile())
+        )
+
+    def _prompt_context_profile(self) -> str:
+        """The profile the system prompt is rendered with. Sub-agents,
+        knowledge mode and automated turns keep the regular prompt."""
+        from app.ai.context_profiles import REGULAR
+        from app.ai.tools.deferred_tools import is_automated_turn
+        if self._is_sub_agent or self.mode in ("subagent", "knowledge"):
+            return REGULAR
+        if is_automated_turn(self.head_completion):
+            return REGULAR
+        return getattr(self, "_context_profile", None) or REGULAR
+
     def _apply_builtin_tool_deferral(self) -> None:
         """Mark the run's rarely used built-in tools deferred.
 
@@ -11032,16 +11124,14 @@ class AgentV2:
 
         See app.ai.tools.deferred_tools for what is deferred and why.
         """
-        from app.ai.tools.deferred_tools import (
-            GATEWAY_TOOLS, conditional_tool_names, deferred_tool_names, mark_deferred,
-        )
+        from app.ai.tools.deferred_tools import GATEWAY_TOOLS, mark_deferred
 
         catalog = list(self.planner.tool_catalog or [])
         names, conditional = frozenset(), frozenset()
+        held = getattr(self, "_capability_tool_candidates", None) or []
         if isinstance(self.planner, PlannerV3):
-            scope = self._deferral_scope()
-            names = deferred_tool_names(self.mode, **scope)
-            conditional = conditional_tool_names(self.mode, **scope)
+            shaping = self._context_shaping([t.name for t in catalog + list(held)])
+            names, conditional = shaping.deferred, shaping.conditional
         gateway = dict(getattr(self, "_mcp_gateway_tools", None) or {})
         gateway.update({t.name: t for t in catalog if t.name in GATEWAY_TOOLS})
         disabled = getattr(self, "_disabled_tools", None) or frozenset()
@@ -11049,7 +11139,6 @@ class AgentV2:
         if not all(g in available for g in GATEWAY_TOOLS):
             names, conditional = frozenset(), frozenset()
         unmet = set(getattr(self, "_unmet_conditional_tools", None) or ()) & conditional
-        held = getattr(self, "_capability_tool_candidates", None) or []
         for t in catalog + list(held):
             try:
                 t.conditional = t.name in conditional
@@ -11096,14 +11185,14 @@ class AgentV2:
                         Note.report_id == report_id, Note.deleted_at.is_(None)))))
                 if not found:
                     unmet.add("edit_note")
-            if "read_query" in names:
+            if names & {"read_query", "run_query"}:
                 found = False
                 if report_id:
                     from app.models.visualization import Visualization
                     found = bool(await self.db.scalar(select(exists().where(
                         Visualization.report_id == report_id, Visualization.deleted_at.is_(None)))))
                 if not found:
-                    unmet.add("read_query")
+                    unmet |= names & {"read_query", "run_query"}
             if "describe_entity" in names:
                 # The run's agents: the report's own, or in auto mode every
                 # agent the user can access, as describe_entity searches.
@@ -11129,11 +11218,10 @@ class AgentV2:
 
     async def _init_conditional_tools(self) -> None:
         """Check the conditional tools once, before the first planner call."""
-        from app.ai.tools.deferred_tools import conditional_tool_names
         names = frozenset()
-        if isinstance(self.planner, PlannerV3):
-            names = conditional_tool_names(self.mode, **self._deferral_scope())
         present = {t.name for t in (self.planner.tool_catalog or [])}
+        if isinstance(self.planner, PlannerV3):
+            names = self._context_shaping(present).conditional
         self._unmet_conditional_tools = await self._unmet_conditions(names & present)
 
     async def _refresh_conditional_tools(self) -> None:

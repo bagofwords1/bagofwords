@@ -375,6 +375,13 @@ class OrganizationSettingsService:
                         stored_value = stored.get('value') if isinstance(stored, dict) else None
                         normalized = await validate_routing_decision_update(db, organization, stored_value, incoming)
                         value_update = {'value': normalized}
+                    # Context profile and per-tool overrides (app/ai/context_profiles.py).
+                    if key in ('context_profile', 'context_tool_overrides'):
+                        from app.services.context_profile_service import validate_settings_update as _validate_cp
+                        incoming = value_update.get('value') if isinstance(value_update, dict) else value_update
+                        stored = current_config.get(key)
+                        stored_value = stored.get('value') if isinstance(stored, dict) else None
+                        value_update = {'value': _validate_cp(key, stored_value, incoming)}
                     # Tool permission mode: normalized and merged over the stored
                     # value; a judge decision model must be an enabled decision model.
                     if key == 'tool_permission_mode':

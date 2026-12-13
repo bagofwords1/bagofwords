@@ -157,6 +157,24 @@
                         />
                     </div>
                 </div>
+                <!-- Context profile (backend/app/ai/context_profiles.py): how much
+                     fixed prompt this model is sent. Auto follows the
+                     organization's AI setting, or the context window. -->
+                <div v-if="!isDecision" class="py-2.5" data-testid="card-context-profile">
+                    <div class="flex items-center justify-between gap-3">
+                        <UTooltip :text="$t('settings.llms.contextProfile.tooltip')">
+                            <span class="text-sm text-gray-700 dark:text-gray-300 underline decoration-dotted decoration-gray-300 underline-offset-2">{{ $t('settings.llms.contextProfile.title') }}</span>
+                        </UTooltip>
+                        <USelect
+                            v-model="profileDraft"
+                            :options="profileOptions"
+                            size="xs"
+                            class="w-36"
+                            data-testid="card-context-profile-select"
+                        />
+                    </div>
+                    <p v-if="profileHint" class="mt-1 text-xs text-gray-500 dark:text-gray-400 text-end" data-testid="card-context-profile-hint">{{ profileHint }}</p>
+                </div>
                 <!-- Temperature. Deliberately tri-state: empty = no temperature
                      parameter is sent and the provider's default applies. The
                      input must never be pre-filled with a number — saving an
@@ -289,6 +307,32 @@ const saving = ref(false);
 const reasoningRef = ref<any>(null);
 const decisionRef = ref<any>(null);
 const isDecision = computed(() => props.model?.model_kind === 'decision');
+// Context profile: the model's own choice (config.context_profile, absent =
+// auto) and, for auto, what it resolves to right now.
+const PROFILE_CHOICES = ['auto', 'slim', 'compact', 'regular'] as const;
+const profileDraft = ref<string>('auto');
+const resolvedProfile = ref<{ choice: string; profile: string; source: string } | null>(null);
+const modelProfileChoice = () => {
+    const v = props.model?.config?.context_profile;
+    return typeof v === 'string' && (PROFILE_CHOICES as readonly string[]).includes(v) ? v : 'auto';
+};
+const profileOptions = computed(() => PROFILE_CHOICES.map(value => ({
+    value, label: t(`settings.llms.contextProfile.${value}`),
+})));
+const profileHint = computed(() => {
+    const r = resolvedProfile.value;
+    if (profileDraft.value !== 'auto' || !r || r.choice !== 'auto') return '';
+    const profile = t(`settings.llms.contextProfile.${r.profile}`);
+    return r.source === 'organization'
+        ? t('settings.llms.contextProfile.autoFromOrg', { profile })
+        : t('settings.llms.contextProfile.autoFromWindow', { profile });
+});
+const loadResolvedProfile = async () => {
+    resolvedProfile.value = null;
+    if (!props.model?.id || isDecision.value) return;
+    const response = await useMyFetch(`/llm/models/${props.model.id}/context_profile`, { method: 'GET' });
+    if (response.status.value === 'success') resolvedProfile.value = response.data.value as any;
+};
 
 const deleteBlocked = computed(() => !!props.model && (props.model.is_default || props.model.is_small_default));
 
@@ -327,12 +371,14 @@ const syncDrafts = () => {
     maxImagesDraft.value = props.model?.config?.max_images_per_request != null ? String(props.model.config.max_images_per_request) : '';
     costInDraft.value = props.model?.input_cost_per_million_tokens_usd ?? null;
     costOutDraft.value = props.model?.output_cost_per_million_tokens_usd ?? null;
+    profileDraft.value = modelProfileChoice();
 };
 
 watch(() => [props.modelValue, props.model?.id], () => {
     if (props.modelValue) {
         syncDrafts();
         confirmingDelete.value = false;
+        loadResolvedProfile();
     }
 }, { immediate: true });
 
@@ -349,6 +395,7 @@ const isDirty = computed(() => {
         || norm(maxImagesDraft.value) !== norm(props.model.config?.max_images_per_request)
         || norm(costInDraft.value) !== norm(props.model.input_cost_per_million_tokens_usd)
         || norm(costOutDraft.value) !== norm(props.model.output_cost_per_million_tokens_usd)
+        || (!isDecision.value && profileDraft.value !== modelProfileChoice())
         || !!reasoningRef.value?.isDirty
         || !!decisionRef.value?.isDirty;
 });
@@ -488,6 +535,12 @@ const save = async () => {
                 body: { input_cost_per_million_tokens_usd: inC, output_cost_per_million_tokens_usd: outC },
             });
             if (response.status.value !== 'success') { fail('Could not update pricing'); return; }
+        }
+        if (!isDecision.value && profileDraft.value !== modelProfileChoice()) {
+            const response = await useMyFetch(`/llm/models/${model.id}/set_context_profile`, {
+                method: 'POST', query: { profile: profileDraft.value }
+            });
+            if (response.status.value !== 'success') { fail(t('settings.llms.contextProfile.saveError')); return; }
         }
         const reasoningError = await reasoningRef.value?.save?.();
         if (reasoningError) { fail(reasoningError); return; }
