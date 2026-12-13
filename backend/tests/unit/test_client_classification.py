@@ -393,17 +393,23 @@ _INHERITS_EXEMPTION: dict[tuple[str, str], tuple[str, frozenset[str], str]] = {
                    "_mid", "acall_tool", "action_by_name", "action_create_draft", "action_flag_email",
                    "action_move_email", "action_send_email", "action_tools", "actions", "call_tool",
                    "granted_scopes", "missing_scopes_message",
+                   # Shared-mailbox setting and its optional search index: settings, and reads by GET.
+                   "_attachment_listing", "_has_mail_identity", "_index_entry", "_index_folder_scope",
+                   "_index_listing", "_message_path", "_root", "catalog_identity_available", "description",
+                   "fulltext_scope_is_shared", "index_folders", "index_lookback_days", "index_mode",
+                   "indexed_mailboxes_readable", "mail_index", "mailbox", "read_message_bytes",
                    # Calendar actions (OutlookCalendarMixin): connection tools run through call_tool.
                    "_cal_error", "_cal_get", "_calendar", "_calendars", "_eid", "_event", "_graph_time",
                    "_invitees", "_me_address", "_person", "_raw_event", "_text_body", "_written",
                    "action_cancel_calendar_event", "action_create_calendar_event", "action_find_meeting_times",
                    "action_list_calendar_events", "action_read_calendar_event",
                    "action_respond_to_calendar_event", "action_update_calendar_event"}),
-        "__init__ presets the mode (graph_mail_client.py:218), "
-        "read_file reads one message by GET (graph_mail_client.py:490), "
-        "get_schemas returns no tables (graph_mail_client.py:519); the write actions "
-        "(graph_mail_client.py:582, graph_mail_client.py:635) and the calendar actions mixed in "
-        "at graph_mail_client.py:203 are connection tools run through call_tool, never through "
+        "__init__ presets the mode and stores the shared-mailbox and index settings "
+        "(graph_mail_client.py:275), read_file reads one message by GET (graph_mail_client.py:618), "
+        "get_schemas returns no tables and, with the index on, lists the shared mailbox's messages "
+        "by GET for the search index (graph_mail_client.py:757); the write actions "
+        "(graph_mail_client.py:876, graph_mail_client.py:929) and the calendar actions mixed in "
+        "at graph_mail_client.py:250 are connection tools run through call_tool, never through "
         "execute_query"),
     (f"{_C}.graph_teams_client", "GraphTeamsClient"): (
         "GraphDriveClient",
