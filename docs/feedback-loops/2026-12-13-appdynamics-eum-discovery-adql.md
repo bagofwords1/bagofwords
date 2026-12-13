@@ -17,7 +17,7 @@ unavailable or switched off.
 | Code | `backend/app/data_sources/clients/appdynamics_eum.py` | `backend/app/data_sources/clients/appdynamics_events.py` |
 
 Wiring for both is in `appdynamics_client.py`; the key-handling rules are in
-`connection_service.py` (`_rebind_appdynamics_analytics_key`, `_require_appdynamics_system_key`).
+`connection_service.py` (`_rebind_appdynamics_analytics_key`, `_require_appdynamics_analytics`).
 
 ### Behaviour worth knowing
 
@@ -26,8 +26,14 @@ Wiring for both is in `appdynamics_client.py`; the key-handling rules are in
 - Discovery is cached 30 s per client (one connection + identity), dropped on refresh, and
   failures are never cached. A partial inventory is returned with a per-capability status
   (`ok / empty / partial / denied / unsupported / malformed / unavailable / disabled`).
+- An incomplete inventory never looks complete: every row carries `coverage`
+  (`complete` / `partial`), and each part that was not read in full has its own
+  `kind='coverage_gap'` row (first, so a row limit cannot hide it) — also when there are no
+  app rows at all. A missing collection is `malformed`, not `empty`; entries without a
+  usable ID make their part `partial` (or `malformed` when none could be read).
 - ADQL: one `SELECT` over `browser_records` or `mobile_snapshots`, no `;`, no `SINCE/UNTIL`
-  (the window comes from `start_time`/`end_time`, max 90 days), limit ≤ 10,000, response
+  (the window comes from `start_time`/`end_time`, max 90 days), limit ≤ 1,000 (the Events API's
+  ceiling for a single query; a full page is reported as possibly cut short), response
   ≤ 32 MiB, redirects refused, no retry. Errors surface as categories
   (`authentication`, `authorization`, `rate_limited`, `unavailable`, `redirect`, `too_large`,
   `invalid_query`, `malformed`, `query_error`), never upstream bodies.
@@ -35,8 +41,12 @@ Wiring for both is in `appdynamics_client.py`; the key-handling rules are in
   - Events Service origin (scheme, host, port) changed → the saved key must be entered again
     (400 naming the field); members' own keys for that connection are dropped.
   - Analytics turned off → the shared key is removed; Controller credentials are untouched.
-  - Shared credentials + Analytics on + no key → test and save are refused, with
+  - Setup and edits are strict: Analytics on and not working (no key on shared
+    credentials, wrong key, incomplete settings) → test and save are refused, with
     `connectivity: true` so the Controller result is still reported.
+  - Ongoing health follows the Controller only: the health check of a saved connection
+    reports a failing Analytics in `capabilities.analytics` and in the message, and never
+    counts it as a failed probe, so an Events Service outage cannot deactivate the connection.
   - Per-user connection: each member's stored credentials replace the shared ones entirely,
     so a member without a key gets `analytics: no_key` and no Events request is made.
 
@@ -45,10 +55,12 @@ Wiring for both is in `appdynamics_client.py`; the key-handling rules are in
 | Gate | Baseline (before) | Observed (after) |
 |---|---|---|
 | A1 capability probe | `PASS existing APM inventory` / `FAIL missing query types: eum_applications, adql` | all three `PASS` |
-| A2 unit regression (`test_appdynamics_client.py`, `test_appdynamics_eum.py`, `test_appdynamics_adql.py`) | 124 failed, 41 passed (failures are capability errors, not import errors) | 165 passed |
-| A3 route-level (`tests/e2e/test_appdynamics_connection.py`, 10 tests) | file did not exist | 10 passed, twice in a row |
+| A2 unit regression (`test_appdynamics_client.py`, `test_appdynamics_eum.py`, `test_appdynamics_adql.py`) | 124 failed, 41 passed (failures are capability errors, not import errors) | 171 passed |
+| A3 route-level (`tests/e2e/test_appdynamics_connection.py`, 12 tests) | file did not exist | 12 passed |
 | Mutation: `_rebind_appdynamics_analytics_key` made a no-op | — | lifecycle + per-member tests fail |
-| Mutation: `_require_appdynamics_system_key` made a no-op | — | missing-key + lifecycle tests fail |
+| Mutation: strict Analytics rule for setup/edits made a no-op (before review) | — | missing-key + lifecycle tests fail |
+| Mutation: client fails the probe on an Analytics error (the pre-review behaviour) | — | the outage e2e test fails |
+| Review regression tests run against the pre-review clients | — | 11 fail (coverage, limit, health) |
 | Read-only guard + egress matrix (`test_client_classification.py`, `test_connector_egress.py`) | 2 failures (QVD line citation; trino rows missing from the matrix) | the same 2 failures, nothing new; the new `appdynamics_events` rows pass |
 | UI evidence | `media/pr/appdynamics-eum-adql/before-form-{en,es,he}.png` | `after-*.png` (default, Analytics on in en/es/he, keyboard focus, narrow en/he) and `flow-connect-with-analytics.gif` |
 

@@ -37,7 +37,9 @@ import requests
 from app.core.egress import pinned_session
 
 HTTP_TIMEOUT = 60                    # seconds; one query, no retry
-MAX_QUERY_LIMIT = 10_000             # the API's own ceiling for a single (non-scroll) query
+# The Events API returns at most 1,000 results for a single query (10,000 is
+# the ceiling for its multi-query form, which this client never sends).
+MAX_QUERY_LIMIT = 1_000
 MAX_RESPONSE_BYTES = 32 * 1024 * 1024
 MAX_RANGE_MS = 90 * 24 * 3600 * 1000
 MAX_QUERY_CHARS = 10_000
@@ -268,7 +270,10 @@ def decode_response(payload: object, limit: int) -> EventsResult:
     columns = _columns(fields)
     rows: List[list] = []
     _flatten(fields, payload["results"], [], rows, limit + 1)
-    truncated = bool(payload.get("moreData")) or len(rows) > limit
+    # A full page may be a capped one: without `moreData` there is no way to
+    # tell "exactly `limit` results" from "the first `limit` of more", so a
+    # full page is reported as possibly cut short rather than as complete.
+    truncated = bool(payload.get("moreData")) or len(rows) >= limit
     return EventsResult(columns=columns, rows=rows[:limit], truncated=truncated)
 
 

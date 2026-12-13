@@ -574,26 +574,35 @@ def _appdynamics_analytics_target(config) -> Optional[str]:
     return events_origin(config.get("events_service_url"))
 
 
-def _require_appdynamics_system_key(connection_type: str, status: dict) -> dict:
-    """A passing AppDynamics test whose only gap is the Analytics key, as the
-    failure it is for shared credentials: Analytics was asked for and cannot
-    run. `connectivity` stays true — the Controller part did pass, which is
-    what lets a per-user connection (each member brings a key) still be saved.
+def _require_appdynamics_analytics(connection_type: str, status: dict, require_key: bool = True) -> dict:
+    """Setup and edits are strict about Analytics: a passing AppDynamics test
+    whose Analytics was asked for and does not work becomes the failure it is
+    for someone about to save it. `connectivity` stays true — the Controller
+    part did pass. Ongoing health checks of a saved connection do not come
+    through here: there the Controller decides, and Analytics is a note.
+
+    `require_key=False` is for credentials that may legitimately have no
+    Analytics key (a member of a per-user connection, or the shared login of
+    one): `no_key` then passes, any other Analytics failure still does not.
     """
     if connection_type != "appdynamics" or not isinstance(status, dict) or not status.get("success"):
         return status
-    analytics = ((status.get("capabilities") or {}).get("analytics") or {}).get("status")
-    if analytics != "no_key":
+    analytics = (status.get("capabilities") or {}).get("analytics") or {}
+    state = analytics.get("status")
+    if state in (None, "ok", "disabled") or (state == "no_key" and not require_key):
         return status
-    return {
-        **status,
-        "success": False,
-        "connectivity": True,
-        "message": (
+    if state == "no_key":
+        message = (
             "Analytics API Key: required when Analytics (ADQL) is enabled. Enter the key, "
             "or turn Analytics off to save a Controller-only connection."
-        ),
-    }
+        )
+    else:
+        message = (
+            f"The Controller connected, but the Analytics (ADQL) check failed: "
+            f"{analytics.get('detail') or state} "
+            "Fix the Analytics settings, or turn Analytics off to save a Controller-only connection."
+        )
+    return {**status, "success": False, "connectivity": True, "message": message}
 
 
 async def _rebind_appdynamics_analytics_key(
@@ -1877,9 +1886,8 @@ class ConnectionService:
 
             # These are the shared credentials: Analytics enabled without a
             # key is a failed test here, not a note.
-            keyless = connection_status
-            if shared_credentials:
-                keyless = _require_appdynamics_system_key(data_source_type, connection_status)
+            keyless = _require_appdynamics_analytics(
+                data_source_type, connection_status, require_key=shared_credentials)
             if keyless is not connection_status:
                 return {**keyless, "schema_access": False}
 
@@ -2026,12 +2034,10 @@ class ConnectionService:
                                     user_id=getattr(current_user, "id", None)):
                 connection_status = await client.atest_connection()
 
-            # Shared credentials that queries will run on: an edit that turns
-            # Analytics on without a key must not test green. (A per-user
-            # connection is left alone — its members bring their own keys.)
-            if connection.auth_policy == "system_only" and getattr(self, "last_credential_identity", "system") == "system":
-                connection_status = _require_appdynamics_system_key(connection.type, connection_status)
-
+            # No Analytics strictness here: this is the health check of a
+            # saved connection (it feeds is_active and the down alerts), and
+            # an Events Service outage must not take Controller queries down
+            # with it. The client reports Analytics in the message instead.
             success = bool(connection_status.get("success")) if isinstance(connection_status, dict) else bool(connection_status)
 
             connection_status = self._safe_status(connection_status, secrets)

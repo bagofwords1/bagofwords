@@ -103,11 +103,12 @@ def test_incomplete_settings_are_named_and_send_nothing(transport, clock, missin
         # A credential, not configuration: on a per-user connection a member
         # without a key is still connected. The service decides whether the
         # shared credentials may go without one (see the e2e test).
-        assert result["success"] is True
         assert result["capabilities"]["analytics"]["status"] == "no_key"
     else:
-        assert result["success"] is False
         assert result["capabilities"]["analytics"]["status"] == "incomplete"
+    # The Controller answered: this client is healthy for Controller queries.
+    # Refusing to SAVE such settings is the service's rule (see the e2e test).
+    assert result["success"] is True
     assert not transport.to(EVENTS)
 
 
@@ -344,16 +345,29 @@ def test_unbounded_or_inverted_windows_send_nothing(transport, clock, window):
     assert not transport.calls
 
 
-def test_limit_is_capped(transport, clock):
-    from app.data_sources.clients.appdynamics_events import MAX_QUERY_LIMIT
-
+def test_no_more_than_a_single_query_allows_is_ever_requested(transport, clock):
+    # 1,000 is the Events API's documented ceiling for a single query, written
+    # out here so a change to the client's constant has to change this too.
     transport.post(EVENTS_QUERY_URL, _envelope(["a"], [[str(i)] for i in range(5)]))
     c = _analytics_client()
-    c.execute_query(_adql(BROWSER_QUERY, limit=10**9))
-    assert int(transport.calls[-1].params["limit"]) == MAX_QUERY_LIMIT
+    for asked in (10**9, 10_000, 1_001):
+        c.execute_query(_adql(BROWSER_QUERY, limit=asked))
+        assert int(transport.calls[-1].params["limit"]) == 1000
+    c.execute_query(_adql(BROWSER_QUERY, limit=250))
+    assert int(transport.calls[-1].params["limit"]) == 250
     df = c.execute_query(_adql(BROWSER_QUERY, limit=2))
     assert len(df) == 2, "rows beyond the requested limit are dropped even if the service sends them"
     assert df.attrs["truncated"] is True
+
+
+@pytest.mark.parametrize("returned,truncated", [(1000, True), (999, False)])
+def test_a_page_the_service_capped_is_reported_as_cut_short(transport, clock, returned, truncated):
+    # Asked for more than one query can return: the service answers with a
+    # full page and no `moreData`. That is not known to be everything.
+    transport.post(EVENTS_QUERY_URL, _envelope(["a"], [[str(i)] for i in range(returned)]))
+    df = _analytics_client().execute_query(_adql(BROWSER_QUERY, limit=5000))
+    assert len(df) == returned
+    assert df.attrs["truncated"] is truncated
 
 
 # ── scope ────────────────────────────────────────────────────────────────────
@@ -451,14 +465,18 @@ def test_connection_test_reports_analytics_independently(transport, clock):
 
 
 @pytest.mark.parametrize("status,category", [(401, "authentication"), (403, "authorization"), (503, "unavailable")])
-def test_failed_analytics_fails_the_test_but_not_the_controller(transport, clock, status, category):
+def test_failed_analytics_is_reported_without_failing_the_controller(transport, clock, status, category):
     install_controller(transport, greenhouse())
     transport.post(EVENTS_QUERY_URL, Response({"message": f"nope {ANALYTICS_KEY}"}, status=status))
     c = _analytics_client()
     result = c.test_connection()
-    assert result["success"] is False, "enabled Analytics that does not work is not a passing test"
-    assert category in result["message"].lower() and ANALYTICS_KEY not in result["message"]
+    # This result feeds the connection's health: an Events Service problem
+    # must not read as "the connection is down".
+    assert result["success"] is True and result["connectivity"] is True
     assert result["capabilities"]["controller"]["status"] == "ok"
-    assert result["capabilities"]["analytics"]["status"] != "ok"
+    analytics = result["capabilities"]["analytics"]
+    assert analytics["status"] == category
+    assert analytics["detail"] and ANALYTICS_KEY not in json.dumps(result)
+    assert "not working" in result["message"] and "Controller queries are unaffected" in result["message"]
     # Controller queries keep working on the very same client.
     assert len(c.execute_query({"table": "tiers"})) == 2

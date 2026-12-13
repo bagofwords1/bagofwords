@@ -48,8 +48,12 @@ CAPABILITIES = ("browser_applications", "mobile_containers", "mobile_children")
 
 COLUMNS = (
     "kind", "display_name", "controller_application_id", "container_name",
-    "mobile_app_id", "platform", "package_name", "discovery_status",
+    "mobile_app_id", "platform", "package_name", "discovery_status", "coverage",
 )
+# `coverage` is the same on every row of one answer: COMPLETE only when every
+# part of the inventory was read in full. A part that was not gets a row of
+# its own (kind GAP, no IDs), so an answer with no apps in it still says so.
+COMPLETE, GAP = "complete", "coverage_gap"
 
 _WHY = {
     DENIED: "the Controller refused this identity",
@@ -88,6 +92,16 @@ class Inventory:
     def usable(self) -> bool:
         return any(c.status in (OK, EMPTY, PARTIAL) for c in self.capabilities.values())
 
+    def table_rows(self) -> List[dict]:
+        """The rows of `eum_applications`: one per part that could not be read
+        in full (first, so a row limit never hides them), then the apps."""
+        coverage = COMPLETE if self.complete else PARTIAL
+        gaps = [
+            {**_row(GAP, name, None, status=cap.status), "package_name": cap.detail or _WHY.get(cap.status)}
+            for name, cap in self.capabilities.items() if cap.status not in (OK, EMPTY)
+        ]
+        return [{**row, "coverage": coverage} for row in gaps + self.rows]
+
     def status_rows(self) -> List[dict]:
         return [
             {"capability": name, "status": cap.status, "count": cap.count,
@@ -123,46 +137,71 @@ def _text(value) -> Optional[str]:
     return value.strip() if isinstance(value, str) and value.strip() else None
 
 
-def _named_apps(items, id_keys=("id",)) -> Optional[Dict[int, Optional[str]]]:
-    """`[{id, name}, ...]` as `{id: name}`, first entry per ID. None when
-    `items` is not a list. Entries without a usable ID are skipped: an ID is
-    the only thing a row is good for."""
+def _named_apps(items, id_keys=("id",)) -> Optional[Tuple[Dict[int, Optional[str]], int]]:
+    """`[{id, name}, ...]` as `({id: name}, unusable)`, first entry per ID.
+    None when `items` is not a list. An entry without a usable ID cannot be a
+    row (the ID is all a row is good for) but it is counted: a list that
+    held apps we could not read is not an empty list."""
     if not isinstance(items, list):
         return None
     out: Dict[int, Optional[str]] = {}
+    unusable = 0
     for item in items:
-        if not isinstance(item, dict):
-            continue
-        app_id = next((i for i in (_positive_int(item.get(k)) for k in id_keys) if i), None)
-        if app_id is None or app_id in out:
-            continue
-        out[app_id] = _text(item.get("name"))
-    return out
+        app_id = None
+        if isinstance(item, dict):
+            app_id = next((i for i in (_positive_int(item.get(k)) for k in id_keys) if i), None)
+        if app_id is None:
+            unusable += 1
+        elif app_id not in out:
+            out[app_id] = _text(item.get("name"))
+    return out, unusable
 
 
-def _children_by_parent(items) -> Optional[Dict[int, Dict[int, dict]]]:
+def _children_by_parent(items) -> Optional[Tuple[Dict[int, Dict[int, dict]], int]]:
     """`[{applicationId, children: [{mobileAppId, platform, name}]}]` as
-    `{parent_id: {mobile_app_id: child}}`. Repeated parents are merged and a
-    repeated child is kept once, so nothing is ever counted twice."""
+    `({parent_id: {mobile_app_id: child}}, unusable)`. Repeated parents are
+    merged and a repeated child is kept once, so nothing is ever counted
+    twice. `unusable` counts containers and children that had no usable ID,
+    and child lists that were not lists."""
     if not isinstance(items, list):
         return None
     out: Dict[int, Dict[int, dict]] = {}
+    unusable = 0
     for item in items:
-        if not isinstance(item, dict):
-            continue
-        parent = _positive_int(item.get("applicationId"))
+        parent = _positive_int(item.get("applicationId")) if isinstance(item, dict) else None
         if parent is None:
+            unusable += 1
             continue
         children = out.setdefault(parent, {})
         raw = item.get("children")
-        for child in raw if isinstance(raw, list) else []:
-            if not isinstance(child, dict):
-                continue
-            child_id = _positive_int(child.get("mobileAppId"))
-            if child_id is None or child_id in children:
-                continue
-            children[child_id] = {"platform": _text(child.get("platform")), "package_name": _text(child.get("name"))}
-    return out
+        if raw is None:
+            continue
+        if not isinstance(raw, list):
+            unusable += 1
+            continue
+        for child in raw:
+            child_id = _positive_int(child.get("mobileAppId")) if isinstance(child, dict) else None
+            if child_id is None:
+                unusable += 1
+            elif child_id not in children:
+                children[child_id] = {"platform": _text(child.get("platform")), "package_name": _text(child.get("name"))}
+    return out, unusable
+
+
+def _read(parsed, count, source) -> Tuple[Optional[dict], Capability]:
+    """A parsed collection as (items, capability). A list is only `ok` or
+    `empty` when every entry in it was usable; otherwise the usable ones are
+    kept and the part is `partial`, or `malformed` when none were."""
+    if parsed is None:
+        return None, Capability(MALFORMED, 0, source, _WHY[MALFORMED])
+    items, unusable = parsed
+    n = count(items)
+    if not unusable:
+        return items, Capability(OK if n else EMPTY, n, source)
+    detail = f"{unusable} entr{'y' if unusable == 1 else 'ies'} had no usable ID and could not be listed"
+    if not n:
+        return None, Capability(MALFORMED, 0, source, detail)
+    return items, Capability(PARTIAL, n, source, detail)
 
 
 def _row(kind, name, app_id, *, container=None, child_id=None, platform=None, package=None, status=OK) -> dict:
@@ -180,49 +219,42 @@ def discover(fetch: Fetch) -> Inventory:
 
     status, payload = fetch(ALL_TYPES_PATH, None)
     browser = containers = None
+    if status == OK and not isinstance(payload, dict):
+        status = MALFORMED
     if status == OK:
-        if not isinstance(payload, dict) or not ({"eumWebApplications", "mobileAppContainers"} & set(payload)):
-            status = MALFORMED
-        else:
-            browser = _named_apps(payload.get("eumWebApplications", []))
-            containers = _named_apps(payload.get("mobileAppContainers", []))
-
-    if browser is not None:
-        caps["browser_applications"] = Capability(OK if browser else EMPTY, len(browser), "all_types")
+        # Each collection is judged on its own: a missing key is not an
+        # empty list, and one readable collection does not vouch for the other.
+        browser, caps["browser_applications"] = _read(
+            _named_apps(payload.get("eumWebApplications")), len, "all_types")
+        containers, caps["mobile_containers"] = _read(
+            _named_apps(payload.get("mobileAppContainers")), len, "all_types")
     else:
+        caps["browser_applications"] = Capability(status, 0, "all_types", _WHY.get(status, ""))
+        caps["mobile_containers"] = Capability(status, 0, "all_types", _WHY.get(status, ""))
+
+    if browser is None:
         # The Browser-only route is a compatibility fallback. It lists apps
-        # by activity in a time range, so it can only ever be "partial".
+        # by activity in a time range, so it can only ever be "partial". When
+        # it does not work either, the main route's failure stays reported.
         fb_status, fb_payload = fetch(BROWSER_FALLBACK_PATH, {"time-range": TIME_RANGE})
-        browser_fb = _named_apps(fb_payload, id_keys=("id", "applicationId")) if fb_status == OK else None
-        if browser_fb is not None:
-            browser = browser_fb
+        parsed = _named_apps(fb_payload, id_keys=("id", "applicationId")) if fb_status == OK else None
+        if parsed is not None and (parsed[0] or not parsed[1]):
+            browser = parsed[0]
             caps["browser_applications"] = Capability(
                 PARTIAL, len(browser), "browser_fallback",
                 "Fallback route: lists apps active in the last hour only; apps without traffic are missing.",
             )
-        else:
-            failed = status if status != OK else MALFORMED
-            # Report the main route's failure; the fallback only adds "and
-            # that did not work either".
-            caps["browser_applications"] = Capability(failed, 0, "all_types", _WHY.get(failed, ""))
-
-    if containers is not None:
-        caps["mobile_containers"] = Capability(OK if containers else EMPTY, len(containers), "all_types")
-    else:
-        failed = status if status != OK else MALFORMED
-        caps["mobile_containers"] = Capability(failed, 0, "all_types", _WHY.get(failed, ""))
 
     for app_id, name in (browser or {}).items():
         rows.append(_row("browser", name, app_id))
 
     m_status, m_payload = fetch(MOBILE_PATH, {"time-range": TIME_RANGE})
-    children = _children_by_parent(m_payload) if m_status == OK else None
-    if m_status == OK and children is None:
-        m_status = MALFORMED
-    if children is not None:
-        n = sum(len(c) for c in children.values())
-        caps["mobile_children"] = Capability(OK if n else EMPTY, n, "mobile")
+    if m_status == OK:
+        children, caps["mobile_children"] = _read(
+            _children_by_parent(m_payload), lambda c: sum(len(k) for k in c.values()), "mobile")
+        m_status = caps["mobile_children"].status
     else:
+        children = None
         caps["mobile_children"] = Capability(m_status, 0, "mobile", _WHY.get(m_status, ""))
 
     known = containers or {}
