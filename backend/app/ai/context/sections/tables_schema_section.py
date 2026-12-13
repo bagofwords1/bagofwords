@@ -8,6 +8,16 @@ from app.data_sources.routines import is_routine, routine_kind, routine_meta
 # Mailbox connections whose calendar tools a connection admin may turn on
 # (Outlook, Exchange Server). Mail search never covers the calendar, so the
 # planner is pointed at the calendar tools for schedule questions.
+# Appended to a mailbox's usage when the connection keeps a search index.
+_MAIL_INDEX_USAGE = (
+    " This mailbox has a SEARCH INDEX: search_email answers from it by default, matching ANY "
+    "words in a message or (when attachments are indexed) inside an attached file, ranked — "
+    "use plain distinctive words, names, numbers and IDs, not from:/subject: operators. Each hit "
+    "says where it matched; when that is an attachment, open it with read_email and the "
+    "attachment's file_id (page_range / sheet as shown) and answer from the file, naming it. "
+    "source=\"live\" asks the mail server directly (mail from the last minutes, unread state, "
+    "provider operators); source=\"index\" never falls back."
+)
 _CALENDAR_USAGE = (
     " Meetings, schedules and availability are NOT in mail search: when this connection "
     "offers list_calendar_events / read_calendar_event / find_meeting_times, use them "
@@ -987,7 +997,8 @@ class TablesSchemaContext(ContextSection):
                     "whole default mailbox, with a mailbox address as the folder it covers "
                     "that mailbox · read_email to open one. A non-default mailbox's "
                     "folders are prefixed with its address. Cite the message's Link: URL "
-                    "when one is shown." + _CALENDAR_USAGE
+                    "when one is shown." + (_MAIL_INDEX_USAGE if fs.index_mode == "fulltext" else "")
+                    + _CALENDAR_USAGE
                 ))
                 attrs = {"name": fs.name, "type": fs.type, "kind": "mailbox"}
                 if fs.connection_id:
@@ -1052,14 +1063,17 @@ class TablesSchemaContext(ContextSection):
                 # list_emails / read_email (Graph/Gmail mail clients).
                 inner.append(xml_tag(
                     "auth",
-                    "per-user — the signed-in user's own mailbox, read live. Nothing "
-                    "is indexed, so an empty count here does NOT mean no mail."
+                    xml_escape(fs.note) + " An empty count here does NOT mean no mail." if fs.note else (
+                        "per-user — the signed-in user's own mailbox, read live. Nothing "
+                        "is indexed, so an empty count here does NOT mean no mail."
+                    )
                 ))
                 inner.append(xml_tag(
                     "usage",
                     "search_email to find messages (keywords, sender) · list_emails to "
                     "browse a folder or time window · read_email to open one. Cite the "
-                    "message's Link: URL." + (_CALENDAR_USAGE if fs.type == "outlook_mail" else "")
+                    "message's Link: URL." + (_MAIL_INDEX_USAGE if fs.index_mode == "fulltext" else "")
+                    + (_CALENDAR_USAGE if fs.type == "outlook_mail" else "")
                 ))
                 attrs = {"name": fs.name, "type": fs.type, "kind": "mailbox"}
                 if fs.connection_id:

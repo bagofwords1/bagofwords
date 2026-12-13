@@ -1150,6 +1150,23 @@ class MecmConfig(BaseModel):
 
 
 # AppDynamics (Cisco / Splunk AppDynamics)
+# The Analytics (ADQL) key is a credential, not configuration: it is stored
+# encrypted with the rest of the credentials and, on a per-user connection,
+# each user brings their own. It is optional on every sign-in method and only
+# shown while Analytics is enabled in the configuration.
+def _appdynamics_analytics_key_field():
+    return Field(
+        None,
+        title="Analytics API Key",
+        description="Key from Analytics → Configuration → API Keys with query permission for the event types to read. Sent only to the Events Service URL.",
+        json_schema_extra={
+            "ui:type": "password",
+            "ui:showWhen": {"analytics_enabled": True},
+            "ui:titleKey": "data.appdynamics.analyticsApiKeyTitle",
+        },
+    )
+
+
 class AppDynamicsUserPassCredentials(BaseModel):
     username: str = Field(
         ...,
@@ -1158,6 +1175,7 @@ class AppDynamicsUserPassCredentials(BaseModel):
         json_schema_extra={"ui:type": "string"},
     )
     password: str = Field(..., title="Password", description="", json_schema_extra={"ui:type": "password"})
+    analytics_api_key: Optional[str] = _appdynamics_analytics_key_field()
 
 
 class AppDynamicsApiClientCredentials(BaseModel):
@@ -1173,6 +1191,7 @@ class AppDynamicsApiClientCredentials(BaseModel):
         description="The API Client's secret. Short-lived OAuth tokens are fetched and refreshed automatically.",
         json_schema_extra={"ui:type": "password"},
     )
+    analytics_api_key: Optional[str] = _appdynamics_analytics_key_field()
 
 
 class AppDynamicsConfig(BaseModel):
@@ -1194,6 +1213,65 @@ class AppDynamicsConfig(BaseModel):
         description="Verify the controller's TLS certificate. Disable only for self-signed or private-CA certs on trusted networks (e.g. on-prem controllers).",
         json_schema_extra={"ui:type": "boolean"},
     )
+    # Analytics is a separate service with its own address, account name and
+    # key. Off by default: a connection saved before these fields existed
+    # validates and behaves exactly as it did.
+    analytics_enabled: bool = Field(
+        False,
+        title="Enable Analytics (ADQL)",
+        description="Optional. Query recorded Browser and Mobile events with ADQL through the Analytics Events Service. Controller metrics work without it.",
+        json_schema_extra={
+            "ui:type": "boolean", "ui:order": 10,
+            "ui:titleKey": "data.appdynamics.analyticsEnabledTitle",
+            "ui:descriptionKey": "data.appdynamics.analyticsEnabledDescription",
+        },
+    )
+    events_service_url: Optional[str] = Field(
+        None,
+        title="Events Service URL",
+        description="e.g. https://analytics.api.appdynamics.com (SaaS) or https://events.acme.com:9080 (on-prem).",
+        json_schema_extra={
+            "ui:type": "string", "ui:order": 11, "ui:showWhen": {"analytics_enabled": True},
+            "ui:titleKey": "data.appdynamics.eventsServiceUrlTitle",
+            "ui:descriptionKey": "data.appdynamics.eventsServiceUrlDescription",
+        },
+    )
+    analytics_account_name: Optional[str] = Field(
+        None,
+        title="Global Account Name",
+        description="The Analytics account identifier (License → Account → Global Account Name). It usually differs from the Account Name above and can be the EUM account name.",
+        json_schema_extra={
+            "ui:type": "string", "ui:order": 12, "ui:showWhen": {"analytics_enabled": True},
+            "ui:titleKey": "data.appdynamics.analyticsAccountNameTitle",
+            "ui:descriptionKey": "data.appdynamics.analyticsAccountNameDescription",
+        },
+    )
+    eum_discovery: bool = Field(
+        True,
+        title="Discover Browser and Mobile apps",
+        description="List Browser (EUM) and Mobile apps automatically through the Controller's UI routes. Turn off if your Controller does not allow it; apps stay queryable by numeric ID.",
+        json_schema_extra={
+            "ui:type": "boolean", "ui:advanced": True, "ui:order": 20,
+            "ui:titleKey": "data.appdynamics.eumDiscoveryTitle",
+            "ui:descriptionKey": "data.appdynamics.eumDiscoveryDescription",
+        },
+    )
+
+    @model_validator(mode="after")
+    def _analytics_settings_complete(self):
+        if not self.analytics_enabled:
+            return self
+        from app.data_sources.clients.appdynamics_events import normalize_events_url
+
+        if not (self.events_service_url or "").strip():
+            raise ValueError("Events Service URL is required when Analytics is enabled.")
+        try:
+            normalize_events_url(self.events_service_url)
+        except ValueError as e:
+            raise ValueError(str(e))
+        if not (self.analytics_account_name or "").strip():
+            raise ValueError("Global Account Name is required when Analytics is enabled.")
+        return self
 
 
 # CrowdStrike Falcon
@@ -1866,7 +1944,7 @@ def parse_athena_database_spec(spec) -> tuple[list[str], list[str], bool]:
 
 
 def athena_unify_tables_enabled(value) -> bool:
-    """Read `unify_tables` the way `AWSAthenaConfig` validates it.
+    """Read `unify_tables` (or another boolean setting) the way `AWSAthenaConfig` validates it.
 
     The stored config is the raw request body, so this must accept exactly the
     spellings pydantic's `bool` accepts (1, "yes", "on", ...), or a connection
@@ -1918,6 +1996,13 @@ class AWSAthenaConfig(BaseModel):
         json_schema_extra={"ui:type": "boolean", "ui:titleKey": "data.athena.unifyTablesTitle",
                            "ui:descriptionKey": "data.athena.unifyTablesDescription"},
     )
+    include_information_schema: bool = Field(
+        False,
+        title="Index information schema",
+        description="Also index information_schema (schemata, tables, columns) so the agent can answer questions about the catalog itself. It lists every database the AWS role can see, not only the ones above. Not available with unified tables.",
+        json_schema_extra={"ui:type": "boolean", "ui:titleKey": "data.athena.includeInformationSchemaTitle",
+                           "ui:descriptionKey": "data.athena.includeInformationSchemaDescription"},
+    )
 
     @field_validator("table_exclude_pattern")
     @classmethod
@@ -1934,6 +2019,10 @@ class AWSAthenaConfig(BaseModel):
             raise ValueError("database needs at least one database name or pattern, not only !-exclusions")
         if multi and self.data_source != "AwsDataCatalog":
             raise ValueError("data_source must be AwsDataCatalog when database lists several databases or patterns")
+        if self.include_information_schema and self.unify_tables:
+            # information_schema names every tenant database; a unified
+            # connection only ever shows tenants through tenant_db.
+            raise ValueError("include_information_schema is not available when unify_tables is on")
         return self
 
 
@@ -3396,6 +3485,78 @@ class SharePointOnpremListsConfig(BaseModel):
 
 
 # Exchange Server (on-premises) mail — read-only, over Exchange Web Services.
+# Search index of a mailbox (Outlook Mail, Exchange Server). Off by default:
+# mail is then listed, searched and read live.
+def _mail_index_field(scope: str, description_key: str):
+    return Field(
+        "none",
+        title="Search index",
+        description=(
+            f"What BOW keeps a searchable copy of, for {scope}. "
+            "'None' searches the mail server live every time. "
+            "'Emails' indexes every message's subject, sender, recipients and text. "
+            "'Emails and attachments' also indexes the text inside attached files "
+            "(PDF, Word, Excel, PowerPoint, text), so a question can be answered from a file "
+            "someone sent. The index is shared by everyone who uses this connection."
+        ),
+        json_schema_extra={
+            "ui:type": "select",
+            "ui:integration": True,
+            "enum": ["none", "emails", "attachments"],
+            "ui:enumLabels": {
+                "none": "None (live only)",
+                "emails": "Emails",
+                "attachments": "Emails and attachments",
+            },
+            "ui:titleKey": "data.mailIndex.indexTitle",
+            "ui:descriptionKey": description_key,
+            "ui:enumLabelKeys": {
+                "none": "data.mailIndex.none",
+                "emails": "data.mailIndex.emails",
+                "attachments": "data.mailIndex.attachments",
+            },
+        },
+    )
+
+
+def _mail_lookback_field():
+    return Field(
+        365, ge=1, le=3650,
+        title="Index mail from the last (days)",
+        description="How far back the search index goes. Older mail stays reachable through live search.",
+        json_schema_extra={
+            "ui:type": "number", "ui:integration": True,
+            "ui:titleKey": "data.mailIndex.lookbackTitle",
+            "ui:descriptionKey": "data.mailIndex.lookbackDescription",
+        },
+    )
+
+
+def _mail_folders_field():
+    return Field(
+        None,
+        title="Folders to index",
+        description=(
+            "Optional. Folder paths to index, separated by commas, e.g. Inbox, Inbox/Orders. "
+            "Subfolders are included. Leave empty for the whole mailbox. Deleted Items, Junk, "
+            "Drafts and Outbox are never indexed."
+        ),
+        json_schema_extra={
+            "ui:type": "string", "ui:integration": True,
+            "ui:titleKey": "data.mailIndex.foldersTitle",
+            "ui:descriptionKey": "data.mailIndex.foldersDescription",
+        },
+    )
+
+
+def _check_mail_index(value):
+    from app.data_sources.clients.mail_index import MAIL_INDEX_MODES
+    mode = str(value or "none").strip().lower()
+    if mode not in MAIL_INDEX_MODES:
+        raise ValueError("Search index must be one of: none, emails, attachments.")
+    return mode
+
+
 class ExchangeOnpremConfig(BaseModel):
     ews_url: str = Field(
         ...,
@@ -3428,12 +3589,21 @@ class ExchangeOnpremConfig(BaseModel):
         json_schema_extra={"ui:type": "boolean", "ui:titleKey": "data.exchangeOnprem.ownTitle",
                            "ui:descriptionKey": "data.exchangeOnprem.ownDescription"},
     )
+    mail_index: str = _mail_index_field(
+        "the shared mailboxes listed above (and the account's own mailbox when the "
+        "connection signs in with one service account)",
+        "data.mailIndex.indexDescriptionExchange",
+    )
+    index_lookback_days: int = _mail_lookback_field()
+    index_folders: Optional[str] = _mail_folders_field()
     allow_http: bool = Field(False, title="Allow HTTP (test labs only)", description="Allow unencrypted HTTP for an isolated lab. Use HTTPS with a trusted certificate for customer deployments.", json_schema_extra={"ui:type": "boolean"})
     verify_ssl: bool = Field(True, title="Verify SSL",
         description=("Verify the server TLS certificate. Disable only for internal CAs the backend host does not trust; "
                      "prefer adding the CA to the deployment trust store, since with this off the Windows sign-in "
                      "goes to a server whose identity is not checked."),
         json_schema_extra={"ui:type": "boolean"})
+
+    _mail_index_value = field_validator("mail_index", mode="before")(lambda cls, v: _check_mail_index(v))
 
     @model_validator(mode="after")
     def check_mailboxes(self):
@@ -4395,11 +4565,55 @@ class OneNoteConfig(BaseModel):
 
 
 class OutlookMailConfig(BaseModel):
-    """Outlook Mail needs no admin-side configuration — each user's OAuth token
-    determines which mailbox is read, and messages are always searched live (the
-    mail client keeps no catalog). Kept separate from `OneDriveConfig` so the
-    drive-catalog knobs don't show up on the mail form."""
-    pass
+    """Outlook Mail. With nothing set, each user's sign-in decides which
+    mailbox is read (their own) and mail is always searched live. Naming a
+    shared mailbox makes the connection read that one mailbox for everyone,
+    and only then can a search index be kept: an index is shared by everyone
+    on the connection, so a person's own mailbox is never indexed. Kept
+    separate from `OneDriveConfig` so the drive-catalog knobs don't show up on
+    the mail form."""
+    mailbox: Optional[str] = Field(
+        None,
+        title="Shared mailbox",
+        description=(
+            "Optional. Address of a shared or team mailbox, e.g. support@example.com. "
+            "Everyone who uses this connection then reads this mailbox instead of their own; "
+            "Microsoft 365 still decides who may open it. Leave empty for each person's own mailbox."
+        ),
+        json_schema_extra={
+            "ui:type": "string", "ui:integration": True,
+            "ui:titleKey": "data.outlookMail.mailboxTitle",
+            "ui:descriptionKey": "data.outlookMail.mailboxDescription",
+        },
+    )
+    mail_index: str = _mail_index_field(
+        "the shared mailbox above (a person's own mailbox is never indexed)",
+        "data.mailIndex.indexDescriptionOutlook",
+    )
+    index_lookback_days: int = _mail_lookback_field()
+    index_folders: Optional[str] = _mail_folders_field()
+
+    _mail_index_value = field_validator("mail_index", mode="before")(lambda cls, v: _check_mail_index(v))
+
+    @field_validator("mailbox", mode="before")
+    @classmethod
+    def _mailbox_address(cls, value):
+        if value is None or not str(value).strip():
+            return None
+        from app.data_sources.clients.graph_mail_client import normalize_mailbox
+        address = normalize_mailbox(value)
+        if not address:
+            raise ValueError("Shared mailbox must be one email address, e.g. support@example.com.")
+        return address
+
+    @model_validator(mode="after")
+    def _index_needs_mailbox(self):
+        if self.mail_index != "none" and not self.mailbox:
+            raise ValueError(
+                "A search index needs a shared mailbox: name one above, or set the search index to None. "
+                "A person's own mailbox is never indexed."
+            )
+        return self
 
 
 class TeamsMessagesConfig(BaseModel):

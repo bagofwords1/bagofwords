@@ -434,6 +434,10 @@ class UserDataSourceCredentialsService:
             await acheck_connection_params(ds_type, {**(config or {}), **creds})
             client = ClientClass(**params)
             res = await client.atest_connection()
+            # A member entering an Analytics key that does not work is told so
+            # here; having no key at all is fine.
+            from app.services.connection_service import _require_appdynamics_analytics
+            res = _require_appdynamics_analytics(ds_type, res, require_key=False)
             success = bool(res.get("success")) if isinstance(res, dict) else bool(res)
             return {"success": success, "message": (res.get("message") if isinstance(res, dict) else None)}
         except Exception as e:

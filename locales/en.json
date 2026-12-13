@@ -4309,7 +4309,32 @@
           "entraTenant": "Tenant ID",
           "entraAudience": "BOW API audience (v1 tokens)",
           "entraScope": "Required scope",
-          "entraRequirements": "New users join automatically with a valid invitation or an enabled domain signup policy. Tokens last at most one hour. Redirect URIs are optional for exchange-only apps."
+          "entraRequirements": "New users join automatically with a valid invitation or an enabled domain signup policy. Tokens last at most one hour. Redirect URIs are optional for exchange-only apps.",
+          "emaTitle": "Enterprise-managed access (auto-connect)",
+          "emaHelp": "Let an AI assistant such as Claude connect your members to the MCP tools without a per-person consent screen. Your identity provider or the assistant’s organization vouches for each person.",
+          "emaNeedsMcp": "Select MCP tools above: enterprise-managed access opens the MCP surface only.",
+          "emaIdpHeading": "Your identity provider",
+          "emaNoIdp": "No single sign-on provider is configured. An administrator adds one (for example Okta) to the deployment’s sign-in settings.",
+          "emaTrustIdp": "Trust assertions signed by {name}",
+          "emaIdpDomains": "Also match by email for these domains (optional)",
+          "emaIdpDomainsHelp": "People are matched by the account they signed in to Bag of Words with. List your domains to also match members who have not signed in through this provider yet.",
+          "emaDomainsPlaceholder": "acme.com, acme.co.uk",
+          "emaClaudeHeading": "Claude organization",
+          "emaTrustClaude": "Trust assertions signed by your Claude organization",
+          "emaClaudeIssuer": "Claude issuer URL",
+          "emaClaudeIssuerHelp": "Copy it from your Claude organization’s connector settings. Each Claude organization has its own issuer.",
+          "emaClaudeDomains": "Email domains to accept",
+          "emaClaudeDomainsHelp": "Claude only confirms Claude organization membership, so people are matched by email and only for the domains you list.",
+          "emaReference": "Values for the assistant’s connector settings",
+          "emaAudience": "Authorization server (audience)",
+          "emaResource": "MCP server (resource)",
+          "emaClientIdAfterSave": "Shown after you save",
+          "emaMembersOnly": "Only existing, active members of this organization are connected; nobody is created. Tokens last one hour and are not refreshed.",
+          "emaChangeRevokes": "Saving this change signs out everyone connected through enterprise-managed access; the assistant reconnects them automatically.",
+          "emaAddClaudeIssuer": "Add another Claude organization",
+          "emaRemoveClaudeIssuer": "Remove this Claude organization",
+          "emaDisableRevokes": "Saving turns off enterprise-managed access and signs out everyone connected through it.",
+          "emaBadge": "Auto-connect"
         },
         "excel": {
           "title": "Excel Add-in",
@@ -7132,7 +7157,11 @@
         },
         {
           "title": "Grant Microsoft Graph permissions",
-          "body": "In API permissions > Add a permission > Microsoft Graph > Delegated permissions, add Mail.Read, User.Read, offline_access, openid and profile. To let agents move, draft or send email, also add Mail.ReadWrite and Mail.Send. Then click \"Grant admin consent\" so users are not asked to approve the app. Use Delegated permissions only, not Application permissions: the connector reads only the signed-in user's mailbox."
+          "body": "In API permissions > Add a permission > Microsoft Graph > Delegated permissions, add Mail.Read, User.Read, offline_access, openid and profile. To let agents move, draft or send email, also add Mail.ReadWrite and Mail.Send. Then click \"Grant admin consent\" so users are not asked to approve the app. With Delegated permissions only, the connector reads only the signed-in user's mailbox."
+        },
+        {
+          "title": "Optional: a shared mailbox and its search index",
+          "body": "To read one shared or team mailbox for everyone, enter its address under Shared mailbox and add the Delegated permission Mail.Read.Shared (and Mail.ReadWrite.Shared / Mail.Send.Shared for the write actions); Microsoft 365 still only lets people in who have access to that mailbox. A search index can then be turned on for it, for emails only or for emails and the text of their attachments. With Delegated permissions the index is refreshed with the sign-in of the admin who last pressed Reindex. To refresh it on a schedule without anyone's sign-in, also add the Application permission Mail.Read and limit it to that mailbox with an application access policy in Exchange Online."
         },
         {
           "title": "Create a client secret",
@@ -7213,12 +7242,43 @@
       "ownTitle": "Include the account's own mailbox",
       "ownDescription": "Turn off when signing in with a service account whose own mailbox is not relevant. The first shared mailbox then becomes the default."
     },
+    "mailIndex": {
+      "sectionTitle": "Shared mailbox and search index",
+      "indexTitle": "Search index",
+      "indexDescriptionExchange": "What BOW keeps a searchable copy of, for the shared mailboxes listed above (and the account's own mailbox when the connection signs in with one service account). \"None\" searches the mail server live every time. \"Emails\" indexes every message's subject, sender, recipients and text. \"Emails and attachments\" also indexes the text inside attached files (PDF, Word, Excel, PowerPoint, text), so a question can be answered from a file someone sent. The index is shared by everyone who uses this connection.",
+      "indexDescriptionOutlook": "What BOW keeps a searchable copy of, for the shared mailbox above (a person's own mailbox is never indexed). \"None\" searches Microsoft 365 live every time. \"Emails\" indexes every message's subject, sender, recipients and text. \"Emails and attachments\" also indexes the text inside attached files (PDF, Word, Excel, PowerPoint, text), so a question can be answered from a file someone sent. The index is shared by everyone who uses this connection.",
+      "none": "None (live only)",
+      "emails": "Emails",
+      "attachments": "Emails and attachments",
+      "lookbackTitle": "Index mail from the last (days)",
+      "lookbackDescription": "How far back the search index goes. Older mail stays reachable through live search.",
+      "foldersTitle": "Folders to index",
+      "foldersDescription": "Optional. Folder paths to index, separated by commas, e.g. Inbox, Inbox/Orders. Subfolders are included. Leave empty for the whole mailbox. Deleted Items, Junk, Drafts and Outbox are never indexed.",
+      "needsMailbox": "A search index needs a shared mailbox. Enter its address above, or set the search index to None."
+    },
+    "outlookMail": {
+      "mailboxTitle": "Shared mailbox",
+      "mailboxDescription": "Optional. Address of a shared or team mailbox, e.g. support{'@'}example.com. Everyone who uses this connection then reads this mailbox instead of their own; Microsoft 365 still decides who may open it. Leave empty for each person's own mailbox."
+    },
     "athena": {
       "databaseDescription": "One Glue database name, or a comma-separated list of names, globs and !-exclusions to index several, e.g. *_db, !billing_db, analytics_history. With several, tables are named database.table.",
       "tableExcludeTitle": "Table Exclude Pattern",
       "tableExcludeDescription": "Optional regular expression; tables whose name matches are not indexed, e.g. ^day_\\d{'{'}2{'}'}. Changing it removes newly excluded tables and the agent's selection of them on the next index.",
       "unifyTablesTitle": "Unify tables across databases",
-      "unifyTablesDescription": "Join same-named tables across the matching databases into one table with a tenant_db column. Can't be changed after the connection is created."
+      "unifyTablesDescription": "Join same-named tables across the matching databases into one table with a tenant_db column. Can't be changed after the connection is created.",
+      "includeInformationSchemaTitle": "Index information schema",
+      "includeInformationSchemaDescription": "Also index information_schema (schemata, tables, columns) so the agent can answer questions about the catalog itself. It lists every database the AWS role can see, not only the ones above. Not available with unified tables."
+    },
+    "appdynamics": {
+      "analyticsEnabledTitle": "Enable Analytics (ADQL)",
+      "analyticsEnabledDescription": "Query Browser and Mobile event data through the Events Service. It has its own address and API key, separate from the Controller login.",
+      "eventsServiceUrlTitle": "Events Service URL",
+      "eventsServiceUrlDescription": "e.g. https://analytics.api.appdynamics.com (SaaS) or https://events.acme.com:9080 (on-prem).",
+      "analyticsAccountNameTitle": "Global Account Name",
+      "analyticsAccountNameDescription": "The Analytics account identifier (License → Account → Global Account Name). It usually differs from the Account Name above.",
+      "analyticsApiKeyTitle": "Analytics API Key",
+      "eumDiscoveryTitle": "Discover Browser and Mobile apps",
+      "eumDiscoveryDescription": "List Browser (EUM) and Mobile apps automatically through the Controller. Turn off if your Controller does not allow it; apps stay queryable by numeric ID."
     },
     "postgresqlMulti": {
       "databasesTitle": "Databases",
@@ -7539,6 +7599,7 @@
     "memory.looks_like_rule": "That's a rule for how to answer — add it to your custom instructions. Memory keeps facts about you.",
     "memory.full": "Memory is full. Delete some entries first.",
     "memory.not_active": "That entry was already changed or forgotten.",
+    "test_suite.no_active_cases": "No active test cases in this suite ({drafts} drafts). Activate them to run the suite.",
     "audit_stream.not_found": "Audit log stream not found.",
     "audit_stream.invalid_destination": "Unknown log stream destination.",
     "audit_stream.missing_field": "A required field is missing: {field}.",
@@ -8602,11 +8663,19 @@
       "chip_expensive": "Expensive",
       "chip_retried": "Retried",
       "rangeAll": "All time",
+      "range15m": "Last 15 minutes",
+      "range1h": "Last hour",
+      "range4h": "Last 4 hours",
       "range24h": "Last 24 hours",
       "range7d": "Last 7 days",
       "range30d": "Last 30 days",
       "range90d": "Last 90 days",
       "rangeCustom": "Custom range",
+      "customFrom": "From",
+      "customTo": "To",
+      "customApply": "Apply",
+      "customInvalid": "The end must be after the start.",
+      "refresh": "Refresh",
       "matchLine": "{n} runs match",
       "summaryLine": "of {total} in {range} · {errors} errors · p50 {p50} · {cost} · {users} users",
       "legendMatched": "Matched",

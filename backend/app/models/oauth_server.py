@@ -25,6 +25,9 @@ class OAuthClient(ApplicationConfiguration, Base):
     redirect_uris = Column(Text, nullable=False)  # JSON array of allowed redirect URIs
     scopes = Column(String(255), nullable=False)
     entra_exchange = Column(JSON, nullable=True)
+    # Enterprise-managed authorization (ID-JAG): {"issuers": [...]}; see
+    # app/services/id_jag_grant.py. NULL = the grant is refused for this client.
+    id_jag = Column(JSON, nullable=True)
     trusted = Column(Boolean, nullable=False, default=False, server_default="false")
 
 
@@ -65,3 +68,11 @@ class OAuthAccessToken(BaseSchema):
 
     user = relationship("User")
     organization = relationship("Organization")
+
+
+class OAuthIdJagReplay(Base):
+    """Spent ID-JAG assertions: each (issuer, jti) is accepted once until it expires."""
+    __tablename__ = "oauth_id_jag_replay"
+
+    key_hash = Column(String(64), primary_key=True)  # SHA-256 of issuer + jti
+    expires_at = Column(DateTime, nullable=False, index=True)

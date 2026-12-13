@@ -4188,7 +4188,32 @@
           "entraTenant": "ID de inquilino",
           "entraAudience": "Audiencia de la API de BOW (tokens v1)",
           "entraScope": "Ámbito requerido",
-          "entraRequirements": "Los usuarios nuevos se incorporan automáticamente con una invitación válida o una política de registro por dominio. Los tokens duran hasta una hora. Las URI de redirección son opcionales para aplicaciones que solo intercambian tokens."
+          "entraRequirements": "Los usuarios nuevos se incorporan automáticamente con una invitación válida o una política de registro por dominio. Los tokens duran hasta una hora. Las URI de redirección son opcionales para aplicaciones que solo intercambian tokens.",
+          "emaTitle": "Acceso gestionado por la empresa (conexión automática)",
+          "emaHelp": "Permite que un asistente de IA como Claude conecte a tus miembros con las herramientas MCP sin una pantalla de consentimiento por persona. Tu proveedor de identidad o la organización del asistente avala a cada persona.",
+          "emaNeedsMcp": "Selecciona Herramientas MCP arriba: el acceso gestionado por la empresa solo abre la superficie MCP.",
+          "emaIdpHeading": "Tu proveedor de identidad",
+          "emaNoIdp": "No hay ningún proveedor de inicio de sesión único configurado. Un administrador puede añadir uno (por ejemplo, Okta) en la configuración de inicio de sesión de la instalación.",
+          "emaTrustIdp": "Confiar en las aserciones firmadas por {name}",
+          "emaIdpDomains": "Buscar también por correo en estos dominios (opcional)",
+          "emaIdpDomainsHelp": "Las personas se identifican por la cuenta con la que iniciaron sesión en Bag of Words. Indica tus dominios para identificar también a miembros que aún no han iniciado sesión con este proveedor.",
+          "emaDomainsPlaceholder": "acme.com, acme.es",
+          "emaClaudeHeading": "Organización de Claude",
+          "emaTrustClaude": "Confiar en las aserciones firmadas por tu organización de Claude",
+          "emaClaudeIssuer": "URL del emisor de Claude",
+          "emaClaudeIssuerHelp": "Cópiala de la configuración de conectores de tu organización de Claude. Cada organización de Claude tiene su propio emisor.",
+          "emaClaudeDomains": "Dominios de correo aceptados",
+          "emaClaudeDomainsHelp": "Claude solo confirma la pertenencia a la organización de Claude, así que las personas se identifican por correo y solo en los dominios que indiques.",
+          "emaReference": "Valores para la configuración del conector del asistente",
+          "emaAudience": "Servidor de autorización (audiencia)",
+          "emaResource": "Servidor MCP (recurso)",
+          "emaClientIdAfterSave": "Se muestra después de guardar",
+          "emaMembersOnly": "Solo se conectan miembros activos existentes de esta organización; no se crea a nadie. Los tokens duran una hora y no se renuevan.",
+          "emaChangeRevokes": "Al guardar este cambio se cierra la sesión de todas las personas conectadas mediante acceso gestionado por la empresa; el asistente las vuelve a conectar automáticamente.",
+          "emaAddClaudeIssuer": "Agregar otra organización de Claude",
+          "emaRemoveClaudeIssuer": "Quitar esta organización de Claude",
+          "emaDisableRevokes": "Al guardar se desactiva el acceso administrado por la empresa y se cierra la sesión de todas las personas conectadas a través de él.",
+          "emaBadge": "Conexión automática"
         },
         "excel": {
           "title": "Complemento de Excel",
@@ -7055,7 +7080,11 @@
         },
         {
           "title": "Concede permisos de Microsoft Graph",
-          "body": "En API permissions > Add a permission > Microsoft Graph > Delegated permissions, agrega Mail.Read, User.Read, offline_access, openid y profile. Para que los agentes puedan mover, redactar o enviar correo, agrega también Mail.ReadWrite y Mail.Send. Después haz clic en \"Grant admin consent\" para que no se pida a los usuarios que aprueben la aplicación. Usa solo permisos Delegated, no Application: el conector solo lee el buzón del usuario que inició sesión."
+          "body": "En API permissions > Add a permission > Microsoft Graph > Delegated permissions, agrega Mail.Read, User.Read, offline_access, openid y profile. Para que los agentes puedan mover, redactar o enviar correo, agrega también Mail.ReadWrite y Mail.Send. Después haz clic en \"Grant admin consent\" para que no se pida a los usuarios que aprueben la aplicación. Con solo permisos Delegated, el conector lee únicamente el buzón del usuario que inició sesión."
+        },
+        {
+          "title": "Opcional: un buzón compartido y su índice de búsqueda",
+          "body": "Para leer un buzón compartido o de equipo para todos, escribe su dirección en Buzón compartido y agrega el permiso Delegated Mail.Read.Shared (y Mail.ReadWrite.Shared / Mail.Send.Shared para las acciones de escritura); Microsoft 365 sigue permitiendo el acceso solo a quienes ya tienen acceso a ese buzón. Después puedes activar un índice de búsqueda para él, solo de correos o de correos y el texto de sus archivos adjuntos. Con permisos Delegated, el índice se actualiza con el inicio de sesión del administrador que pulsó Reindexar por última vez. Para actualizarlo de forma programada sin el inicio de sesión de nadie, agrega también el permiso Application Mail.Read y limítalo a ese buzón con una directiva de acceso de aplicaciones en Exchange Online."
         },
         {
           "title": "Crea un secreto de cliente",
@@ -7136,12 +7165,43 @@
       "ownTitle": "Incluir el buzón propio de la cuenta",
       "ownDescription": "Desactívalo al iniciar sesión con una cuenta de servicio cuyo buzón propio no es relevante. El primer buzón compartido pasa a ser el predeterminado."
     },
+    "mailIndex": {
+      "sectionTitle": "Buzón compartido e índice de búsqueda",
+      "indexTitle": "Índice de búsqueda",
+      "indexDescriptionExchange": "De qué guarda BOW una copia que se puede buscar, para los buzones compartidos indicados arriba (y el buzón propio de la cuenta cuando la conexión inicia sesión con una única cuenta de servicio). \"Ninguno\" busca en el servidor de correo en vivo cada vez. \"Correos\" indexa el asunto, el remitente, los destinatarios y el texto de cada mensaje. \"Correos y archivos adjuntos\" indexa además el texto de los archivos adjuntos (PDF, Word, Excel, PowerPoint, texto), para poder responder una pregunta a partir de un archivo que alguien envió. Todos los que usan esta conexión comparten el índice.",
+      "indexDescriptionOutlook": "De qué guarda BOW una copia que se puede buscar, para el buzón compartido de arriba (el buzón propio de una persona nunca se indexa). \"Ninguno\" busca en Microsoft 365 en vivo cada vez. \"Correos\" indexa el asunto, el remitente, los destinatarios y el texto de cada mensaje. \"Correos y archivos adjuntos\" indexa además el texto de los archivos adjuntos (PDF, Word, Excel, PowerPoint, texto), para poder responder una pregunta a partir de un archivo que alguien envió. Todos los que usan esta conexión comparten el índice.",
+      "none": "Ninguno (solo en vivo)",
+      "emails": "Correos",
+      "attachments": "Correos y archivos adjuntos",
+      "lookbackTitle": "Indexar el correo de los últimos (días)",
+      "lookbackDescription": "Hasta cuándo se remonta el índice de búsqueda. El correo más antiguo sigue disponible con la búsqueda en vivo.",
+      "foldersTitle": "Carpetas que se indexan",
+      "foldersDescription": "Opcional. Rutas de las carpetas que se indexan, separadas por comas, p. ej. Inbox, Inbox/Orders. Se incluyen las subcarpetas. Déjalo vacío para todo el buzón. Elementos eliminados, Correo no deseado, Borradores y Bandeja de salida nunca se indexan.",
+      "needsMailbox": "Un índice de búsqueda necesita un buzón compartido. Escribe su dirección arriba o elige Ninguno como índice de búsqueda."
+    },
+    "outlookMail": {
+      "mailboxTitle": "Buzón compartido",
+      "mailboxDescription": "Opcional. Dirección de un buzón compartido o de equipo, p. ej. support{'@'}example.com. Todos los que usan esta conexión leen entonces ese buzón en lugar del suyo; Microsoft 365 sigue decidiendo quién puede abrirlo. Déjalo vacío para usar el buzón propio de cada persona."
+    },
     "athena": {
       "databaseDescription": "Un nombre de base de datos de Glue, o una lista separada por comas de nombres, patrones glob y exclusiones con !, para indexar varias, p. ej. *_db, !billing_db, analytics_history. Con varias, las tablas se llaman base_de_datos.tabla.",
       "tableExcludeTitle": "Patrón de exclusión de tablas",
       "tableExcludeDescription": "Expresión regular opcional; las tablas cuyo nombre coincida no se indexan, p. ej. ^day_\\d{'{'}2{'}'}. Al cambiarla, en la siguiente indexación se eliminan las tablas recién excluidas y su selección en el agente.",
       "unifyTablesTitle": "Unificar tablas entre bases de datos",
-      "unifyTablesDescription": "Une las tablas con el mismo nombre de las bases de datos coincidentes en una sola tabla con una columna tenant_db. No se puede cambiar después de crear la conexión."
+      "unifyTablesDescription": "Une las tablas con el mismo nombre de las bases de datos coincidentes en una sola tabla con una columna tenant_db. No se puede cambiar después de crear la conexión.",
+      "includeInformationSchemaTitle": "Indexar el esquema de información",
+      "includeInformationSchemaDescription": "Indexa también information_schema (schemata, tables, columns) para que el agente pueda responder preguntas sobre el propio catálogo. Muestra todas las bases de datos que el rol de AWS puede ver, no solo las indicadas arriba. No disponible con tablas unificadas."
+    },
+    "appdynamics": {
+      "analyticsEnabledTitle": "Activar Analytics (ADQL)",
+      "analyticsEnabledDescription": "Consulta los datos de eventos de Browser y Mobile a través del Events Service. Tiene su propia dirección y clave de API, independientes del inicio de sesión del Controller.",
+      "eventsServiceUrlTitle": "URL del Events Service",
+      "eventsServiceUrlDescription": "p. ej. https://analytics.api.appdynamics.com (SaaS) o https://events.acme.com:9080 (local).",
+      "analyticsAccountNameTitle": "Nombre de cuenta global",
+      "analyticsAccountNameDescription": "El identificador de la cuenta de Analytics (License → Account → Global Account Name). Suele ser distinto del nombre de cuenta de arriba.",
+      "analyticsApiKeyTitle": "Clave de API de Analytics",
+      "eumDiscoveryTitle": "Descubrir aplicaciones Browser y Mobile",
+      "eumDiscoveryDescription": "Lista automáticamente las aplicaciones Browser (EUM) y Mobile a través del Controller. Desactívalo si tu Controller no lo permite; las aplicaciones se pueden seguir consultando por ID numérico."
     },
     "postgresqlMulti": {
       "databasesTitle": "Bases de datos",
@@ -7464,6 +7524,7 @@
     "memory.looks_like_rule": "Eso es una regla sobre cómo responder: añádela a tus instrucciones personalizadas. La memoria guarda hechos sobre ti.",
     "memory.full": "La memoria está llena. Borra algunas entradas primero.",
     "memory.not_active": "Esa entrada ya se cambió o se olvidó.",
+    "test_suite.no_active_cases": "Esta suite no tiene casos de prueba activos ({drafts} borradores). Actívalos para ejecutar la suite.",
     "audit_stream.not_found": "No se encontró el flujo de registros.",
     "audit_stream.invalid_destination": "Destino de flujo desconocido.",
     "audit_stream.missing_field": "Falta un campo obligatorio: {field}.",
@@ -8496,11 +8557,19 @@
       "chip_expensive": "Caras",
       "chip_retried": "Reintentadas",
       "rangeAll": "Todo el tiempo",
+      "range15m": "Últimos 15 minutos",
+      "range1h": "Última hora",
+      "range4h": "Últimas 4 horas",
       "range24h": "Últimas 24 horas",
       "range7d": "Últimos 7 días",
       "range30d": "Últimos 30 días",
       "range90d": "Últimos 90 días",
       "rangeCustom": "Rango personalizado",
+      "customFrom": "Desde",
+      "customTo": "Hasta",
+      "customApply": "Aplicar",
+      "customInvalid": "El final debe ser posterior al inicio.",
+      "refresh": "Actualizar",
       "matchLine": "{n} ejecuciones coinciden",
       "summaryLine": "de {total} en {range} · {errors} errores · p50 {p50} · {cost} · {users} usuarios",
       "legendMatched": "Coincidentes",

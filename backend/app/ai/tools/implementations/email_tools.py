@@ -45,6 +45,8 @@ from .read_file import ReadFileTool
 #: Preview characters rendered per row in the observation. Graph's bodyPreview
 #: is 255 chars; this keeps a full page of rows inside one observation.
 _OBS_PREVIEW_CHARS = 180
+#: Places a search-index hit names per message in the observation.
+_OBS_MATCHES = 4
 
 
 def _email_row(e: dict) -> str:
@@ -62,6 +64,12 @@ def _email_row(e: dict) -> str:
         if len(preview) > _OBS_PREVIEW_CHARS:
             preview = preview[: _OBS_PREVIEW_CHARS - 1] + "…"
         row += f"\n    {preview}"
+    if e.get("matches"):
+        # A hit from the search index: where the words are. An attachment
+        # match carries the id that opens that file.
+        from app.data_sources.clients.mail_index import match_label
+        labels = list(dict.fromkeys(match_label(m) for m in e["matches"]))
+        row += "\n    matched in: " + "; ".join(labels[:_OBS_MATCHES])
     return row
 
 
@@ -88,7 +96,7 @@ class _MailboxTool(Tool):
     _required_capability: Capability
     _operation_name: str
 
-    def _call(self, client, data) -> Any:  # pragma: no cover - overridden
+    def _call(self, client, data, runtime_ctx) -> Any:  # pragma: no cover - overridden
         raise NotImplementedError
 
     def _scope(self, data, folder: Optional[dict]) -> str:
@@ -126,7 +134,7 @@ class _MailboxTool(Tool):
             yield self._fail(data, err)
             return
         try:
-            result = await self._call(client, data)
+            result = await self._call(client, data, runtime_ctx)
         except Exception as e:
             cname = getattr(getattr(client, "_bow_connection", None), "name", "") or ""
             yield self._fail(data, friendly_tool_error(self._operation_name, cname, e))
@@ -163,6 +171,7 @@ class _MailboxTool(Tool):
             sender=f.get("sender") or f.get("from"),
             web_url=f.get("web_url"),
             preview=f.get("preview"), is_read=f.get("is_read"), folder=f.get("folder"),
+            matches=f.get("matches"), index_status=f.get("index_status"),
         ).model_dump() for f in result.get("items") or []]
         folder = _folder_entry(result.get("folder"))
         cursor = result.get("next_cursor")
@@ -182,6 +191,9 @@ class _MailboxTool(Tool):
             # The source could not cover its whole scope: an exhausted cursor is
             # the end of what was read, not of what exists.
             summary += ". No more messages in the part that was read."
+        elif result.get("ranked"):
+            # A ranked index answer is the best matches, never "all of them".
+            summary += "."
         else:
             summary += ". Complete: these are all the matching messages."
         if result.get("note"):
@@ -201,6 +213,9 @@ class _MailboxTool(Tool):
         }
         if getattr(data, "query", None) is not None:
             output["query"] = data.query
+        if result.get("source"):
+            output["source"] = result["source"]
+            output["indexed_at"] = result.get("indexed_at")
         return ToolEndEvent(type="tool.end", payload={"output": output, "observation": observation})
 
 
@@ -252,7 +267,7 @@ class ListEmailsTool(_MailboxTool):
     def _verb(self, data) -> str:
         return "Listed"
 
-    async def _call(self, client, data) -> Dict[str, Any]:
+    async def _call(self, client, data, runtime_ctx) -> Dict[str, Any]:
         import asyncio
         if data.list_folders:
             folders = await asyncio.to_thread(client.list_mail_folders)
@@ -291,7 +306,11 @@ class ReadEmailTool(ReadFileTool):
                 "text, so you can quote and analyse it directly — cite the "
                 "`Link:` URL when pointing the user at the message, never the "
                 "opaque id. USE THIS — not read_file — to open a message "
-                "surfaced by list_emails / search_email."
+                "surfaced by list_emails / search_email. An Outlook or Exchange "
+                "message with attached files lists them with a file_id each "
+                "(`<message id>#att:<n>:<name>`): pass that file_id here to read "
+                "the attachment itself (PDF, Word, Excel, ... — `page_range` and "
+                "`sheet` work as in read_file)."
             ),
             category="research",
             input_schema=ReadFileInput.model_json_schema(),
@@ -324,7 +343,16 @@ class SearchEmailsTool(_MailboxTool):
                 "body preview. Paged like list_emails: follow the cursor until none "
                 "is returned. To cover EVERY message in a window, prefer "
                 "list_emails with received_after — keyword searches miss messages "
-                "that don't use the keyword. Open one with `read_email`."
+                "that don't use the keyword. Open one with `read_email`. "
+                "When the connection keeps a SEARCH INDEX (its schema entry says so), "
+                "the default `source=auto` answers from it for PLAIN WORDS and quoted "
+                "phrases: they are matched against every message and, where indexed, the "
+                "text inside attached files (PDF, Word, Excel, ...), ranked, and each hit "
+                "says where it matched — for an attachment, with the file_id to pass to "
+                "`read_email`. A query with operators (`from:`, `subject:`, AND, OR, NOT) "
+                "is answered by the mail server instead, which enforces them. "
+                "Use source=\"live\" to ask the mail server instead, source=\"index\" "
+                "for the index alone."
             ),
             category="research",
             input_schema=SearchEmailsInput.model_json_schema(),
@@ -349,11 +377,224 @@ class SearchEmailsTool(_MailboxTool):
     def _verb(self, data) -> str:
         return f"Search {data.query!r} found"
 
-    async def _call(self, client, data) -> Dict[str, Any]:
+    async def _live(self, client, data, **overrides) -> Dict[str, Any]:
         import asyncio
-        return await asyncio.to_thread(
-            client.search_messages, data.query,
+        kwargs = dict(
             folder=data.folder_id, unread_only=data.unread_only,
             received_after=data.received_after, received_before=data.received_before,
             max_results=data.max_results, cursor=data.cursor,
         )
+        kwargs.update(overrides)
+        return await asyncio.to_thread(client.search_messages, data.query, **kwargs)
+
+    async def _call(self, client, data, runtime_ctx) -> Dict[str, Any]:
+        """Answer from the connection's search index, the mail server, or both.
+
+        The index is used only for mail the caller can open right now (the
+        client is asked), and never for what it does not hold: read state, a
+        continued live page, provider operators.
+        """
+        from app.schemas.data_source_registry import has_shared_mail_index
+
+        conn = getattr(client, "_bow_connection", None)
+        indexed = conn is not None and has_shared_mail_index(conn)
+        if data.source == "index":
+            if not indexed:
+                raise ValueError(
+                    "This mailbox connection has no search index. Search it live: leave `source` out.")
+            if data.unread_only:
+                raise ValueError(
+                    "The search index does not record whether a message was read. "
+                    "Use source=\"live\" with unread_only.")
+        if not indexed or data.source == "live" or data.cursor or data.unread_only:
+            result = await self._live(client, data)
+            return {**result, "source": "live"} if indexed else result
+
+        found, why_not = await self._index_search(client, conn, data, runtime_ctx)
+        if found is None:
+            if data.source == "index":
+                raise ValueError(why_not)
+            result = await self._live(client, data)
+            return {**result, "source": "live",
+                    "note": " ".join(x for x in (result.get("note"), f"Searched live: {why_not}") if x)}
+        if data.source == "index":
+            if found.pop("unindexed_scopes", None):
+                found["note"] += (" A person's own mailbox is not in the index: leave `source` out "
+                                  "to search it as well.")
+            return found
+
+        # auto: the index knows nothing newer than its last run. Ask the mail
+        # server for that stretch only and put what it finds first.
+        fresh: list = []
+        newer_failed = False
+        known = {e.get("id") for e in found["items"]}
+        if found.get("indexed_at"):
+            try:
+                live = await self._live(client, data, received_after=_later(found["indexed_at"], data.received_after),
+                                        cursor=None)
+                fresh = [e for e in (live.get("items") or []) if e.get("id") not in known]
+            except Exception:
+                newer_failed = True
+        # Mailboxes the index does not hold (a person's own mailbox next to
+        # indexed shared ones) are searched live over the whole range asked
+        # for: the index timestamp says nothing about them.
+        elsewhere: list = []
+        elsewhere_failed = False
+        for scope in found.pop("unindexed_scopes", []):
+            try:
+                live = await self._live(client, data, folder=scope, cursor=None)
+                seen = known | {e.get("id") for e in fresh + elsewhere}
+                elsewhere += [e for e in (live.get("items") or []) if e.get("id") not in seen]
+            except Exception:
+                elsewhere_failed = True
+        if not found["items"] and not fresh and not elsewhere:
+            # Nothing in the index: a keyword index can miss what the server's
+            # own search finds (other word forms, mail older than the index).
+            result = await self._live(client, data)
+            return {**result, "source": "live",
+                    "note": " ".join(x for x in (result.get("note"),
+                                                 "The search index had no match; these are the mail server's results.") if x)}
+        note = found["note"]
+        if fresh:
+            note += f" {len(fresh)} message(s) newer than the index were found live and are listed first."
+        elif newer_failed:
+            note += " Mail newer than the index could not be checked live."
+        if elsewhere:
+            note += (f" {len(elsewhere)} message(s) from mailboxes the index does not hold were found live "
+                     "and are mixed in.")
+        elif elsewhere_failed:
+            note += " Mailboxes the index does not hold could not be searched live."
+        items = (fresh + _interleave(found["items"], elsewhere))[: data.max_results]
+        return {**found, "items": items, "note": note, "source": "index+live" if fresh or elsewhere else "index"}
+
+    async def _index_search(self, client, conn, data, runtime_ctx):
+        """(result, None) from the search index, or (None, why it cannot answer)."""
+        import asyncio
+
+        from app.data_sources.clients import mail_index
+        from app.data_sources.clients._fulltext import parse_query
+        from app.data_sources.clients.mail_common import parse_mail_datetime
+        from app.services.file_index_store import FileIndexStore, SearchFilter
+
+        words = mail_index.index_query(data.query)
+        if words is None:
+            return None, mail_index.INDEX_QUERY_REFUSAL
+        db = runtime_ctx.get("db")
+        if db is None:
+            return None, "the search index is not reachable from here."
+        store = FileIndexStore(db)
+        stats = await store.stats(str(conn.id))
+        if not stats.get("files"):
+            return None, "the search index has not been built yet (an admin can press Reindex on the connection)."
+        if hasattr(client, "index_own_mailbox"):
+            client.index_own_mailbox = getattr(conn, "auth_policy", None) == "system_only"
+        readable = await asyncio.to_thread(client.indexed_mailboxes_readable)
+        if not readable:
+            return None, "this account cannot open the indexed mailbox."
+
+        folder_row = None
+        only_mailbox = None
+        unindexed_scopes: list = []
+        if data.folder_id:
+            folder_row = await asyncio.to_thread(client.resolve_mail_folder, data.folder_id)
+            folder_mailbox = (client.mailbox_key_of_folder(folder_row)
+                              if hasattr(client, "mailbox_key_of_folder") else None)
+            if folder_mailbox is not None and folder_mailbox not in readable:
+                return None, "this folder is in a mailbox the search index does not hold."
+            if folder_row.get("whole_mailbox"):
+                only_mailbox = folder_mailbox
+        elif hasattr(client, "unindexed_mailbox_scopes"):
+            unindexed_scopes = list(client.unindexed_mailbox_scopes())
+        after, before = parse_mail_datetime(data.received_after), parse_mail_datetime(data.received_before)
+        bounds = SearchFilter(
+            date_from=after.replace(tzinfo=None) if after else None,
+            date_to=before.replace(tzinfo=None) if before else None,
+        )
+        # Folder and mailbox are checked on the hits, so ask for more than is wanted.
+        hits = await store.search(str(conn.id), parse_query(words), limit=min(data.max_results * 4, 200), where=bounds)
+
+        def in_scope(meta: dict) -> bool:
+            box = str(meta.get("mailbox") or "").lower()
+            if box not in readable or (only_mailbox and box != only_mailbox):
+                return False
+            if folder_row is not None and not folder_row.get("whole_mailbox"):
+                want = str(folder_row.get("path") or "").lower()
+                have = str(meta.get("folder") or "").lower()
+                return bool(want) and (have == want or have.startswith(want + "/"))
+            return True
+
+        # The index may have been built by an identity that sees more of a
+        # mailbox than the caller (access is granted folder by folder). Every
+        # hit is asked for under the caller's own identity before anything
+        # about it is returned; when the server cannot say, search live.
+        candidates = [h for h in hits if in_scope(h.meta or {})]
+        probe = getattr(client, "readable_message_ids", None)
+        if candidates and probe is None:
+            return None, "access to the indexed messages could not be confirmed for this account."
+        kept: list = []
+        for start in range(0, len(candidates), data.max_results):
+            if len(kept) >= data.max_results:
+                break
+            chunk = candidates[start:start + data.max_results]
+            try:
+                allowed = await asyncio.to_thread(probe, [h.file_id for h in chunk])
+            except Exception:
+                return None, "access to the indexed messages could not be confirmed for this account."
+            kept += [h for h in chunk if h.file_id in allowed]
+        items = [
+            mail_index.entry_from_hit(h.file_id, h.meta, [(x.kind, x.loc) for x in h.sections], h.status)
+            for h in kept
+        ][: data.max_results]
+        last = await _index_updated_at(db, str(conn.id)) or stats.get("last_indexed_at")
+        indexed_at = last.replace(microsecond=0).isoformat() + "Z" if last is not None else None
+        note = (
+            f"From the search index ({stats['files']} message(s) indexed"
+            + (f", last updated {indexed_at}" if indexed_at else "") + "): best matches first, "
+            "not every message that mentions a word. An attachment match is opened with read_email "
+            "and the attachment's file_id."
+        )
+        return {
+            "items": items, "next_cursor": None, "folder": folder_row, "note": note,
+            "partial": False, "ranked": True, "source": "index", "indexed_at": indexed_at,
+            "unindexed_scopes": unindexed_scopes,
+        }, None
+
+
+async def _index_updated_at(db, connection_id: str):
+    """When the last run that brought the search index up to date started
+    (naive UTC), or None. Mail received after it may not be indexed; a run
+    that could not open the mailbox does not count."""
+    from sqlalchemy import select
+
+    from app.models.connection_indexing import ConnectionIndexing, ConnectionIndexingStatus
+    rows = (await db.execute(
+        select(ConnectionIndexing.started_at, ConnectionIndexing.created_at, ConnectionIndexing.stats_json).where(
+            ConnectionIndexing.connection_id == connection_id,
+            ConnectionIndexing.user_id.is_(None),
+            ConnectionIndexing.status == ConnectionIndexingStatus.COMPLETED.value,
+        ).order_by(ConnectionIndexing.finished_at.desc()).limit(10)
+    )).all()
+    for started, created, stats in rows:
+        if isinstance(stats, dict) and stats.get("fulltext"):
+            return started or created
+    return None
+
+
+def _interleave(first: list, second: list) -> list:
+    """Both lists in turn, so cutting the result short drops neither source."""
+    out: list = []
+    for i in range(max(len(first), len(second))):
+        out += first[i:i + 1] + second[i:i + 1]
+    return out
+
+
+def _later(indexed_at: str, received_after: Optional[str]) -> str:
+    """The later of the index's last update and the caller's own lower bound."""
+    from app.data_sources.clients.mail_common import parse_mail_datetime
+    try:
+        floor = parse_mail_datetime(received_after)
+    except ValueError:
+        floor = None
+    index_time = parse_mail_datetime(indexed_at)
+    moment = max(floor, index_time) if floor else index_time
+    return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
