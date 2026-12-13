@@ -2017,6 +2017,13 @@ class ConnectionService:
         # then even reading an attribute of `connection` raises.
         secrets = self._error_secrets(connection, config_overrides, credential_overrides)
 
+        # Unsaved AppDynamics settings are a rehearsal of Save, not a health
+        # check: they get Save's strictness about Analytics, and whatever they
+        # show says nothing about the saved connection, so it is not recorded.
+        rehearsal = connection.type == "appdynamics" and bool(config_overrides or credential_overrides)
+        if rehearsal:
+            persist = False
+
         t0 = _time.perf_counter()
         try:
             # A probe needs the connection, never rows: on a protected
@@ -2034,10 +2041,15 @@ class ConnectionService:
                                     user_id=getattr(current_user, "id", None)):
                 connection_status = await client.atest_connection()
 
-            # No Analytics strictness here: this is the health check of a
-            # saved connection (it feeds is_active and the down alerts), and
-            # an Events Service outage must not take Controller queries down
-            # with it. The client reports Analytics in the message instead.
+            # No Analytics strictness for the saved settings: this is the
+            # health check of a saved connection (it feeds is_active and the
+            # down alerts), and an Events Service outage must not take
+            # Controller queries down with it. The client reports Analytics
+            # in the message instead.
+            if rehearsal:
+                connection_status = _require_appdynamics_analytics(
+                    connection.type, connection_status,
+                    require_key=connection.auth_policy != "user_required")
             success = bool(connection_status.get("success")) if isinstance(connection_status, dict) else bool(connection_status)
 
             connection_status = self._safe_status(connection_status, secrets)

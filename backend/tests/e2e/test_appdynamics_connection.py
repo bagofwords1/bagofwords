@@ -291,6 +291,55 @@ def test_analytics_lifecycle_save_reopen_rotate_move_disable_reconnect(
                       KEY, rotated, PASSWORD)
 
 
+def test_an_edited_analytics_key_is_tested_as_save_will_judge_it(
+    appd, test_client, create_user, login_user, whoami, create_connection, get_connection,
+    test_connection_connectivity, wait_for_connection_indexing,
+):
+    sim = appd["sim"]
+    token, org, headers = _admin(create_user, login_user, whoami)
+    conn = create_connection(name="AppD edit", type="appdynamics", config=_with_analytics(appd),
+                             credentials=_userpass(analytics_api_key=KEY), user_token=token, org_id=org)
+    wait_for_connection_indexing(connection_id=conn["id"], user_token=token, org_id=org)
+
+    def health():
+        saved = get_connection(connection_id=conn["id"], user_token=token, org_id=org)
+        return {k: saved.get(k) for k in ("is_active", "last_connection_status", "last_connection_checked_at")}
+
+    def probe():
+        sim.reset_logs()
+        return test_connection_connectivity(connection_id=conn["id"], user_token=token, org_id=org)
+
+    assert _analytics_status(probe()) == "ok"
+    before = health()
+
+    # The edit form's Test button: the saved connection, with the unsaved key.
+    edit = {"config": _with_analytics(appd), "credentials": {"analytics_api_key": "not-the-key"}}
+    sim.reset_logs()
+    tested = test_client.post(f"/api/connections/{conn['id']}/test", json=edit, headers=headers).json()
+    assert set(_keys_sent(sim)) == {"not-the-key"}
+    assert tested["success"] is False, tested
+    assert tested.get("connectivity") is True, "the Controller part passed and must say so"
+    assert "authentication" in tested["message"].lower()
+    assert not _leaks(tested, "not-the-key", KEY, PASSWORD)
+
+    # Save agrees with Test.
+    saved = test_client.put(f"/api/connections/{conn['id']}", json=edit, headers=headers)
+    assert saved.status_code == 400, saved.text
+    assert not _leaks(saved.json(), "not-the-key", KEY, PASSWORD)
+
+    # Neither touched the saved connection: same health, same working key.
+    assert health() == before
+    result = probe()
+    assert result["success"] is True and _analytics_status(result) == "ok", result
+    assert set(_keys_sent(sim)) == {KEY}
+
+    # A working replacement passes the same Test.
+    sim.analytics_keys = {KEY, "second-key"}
+    edit["credentials"]["analytics_api_key"] = "second-key"
+    tested = test_client.post(f"/api/connections/{conn['id']}/test", json=edit, headers=headers).json()
+    assert tested["success"] is True and _analytics_status(tested) == "ok", tested
+
+
 def _apm_rows(connection_id):
     """A Controller query through the client the app builds for this connection."""
     from app.dependencies import async_session_maker
