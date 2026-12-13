@@ -2,8 +2,13 @@
 
 ## Version 0.0.652 (December 13, 2026)
 - Added a refresh button and Last 15 minutes / hour / 4 hours ranges to Diagnosis, with a time of day in the custom range and minute bars in the chart (#2106)
+- Added auto-connect of organization members to the BOW MCP server from Claude, through the organization's identity provider or Claude organization (#2112) — OAuth app → Enterprise-managed access
+- Added automatic discovery of AppDynamics Browser and Mobile apps, and optional read-only Analytics (ADQL) queries over their events (#2111)
+- Added opt-in indexing of Athena's information_schema (#2104) — Index information schema on the connection; not available with unified tables
 - Fixed Diagnosis filter value search finding only values that start with the typed text (#2105)
 - Fixed slow Monitoring pages in organizations with many agent-folder conversations (#2109)
+- Fixed suite runs failing on eval folders that hold only drafts: the run button is hidden and the error names the drafts (#2107)
+- Fixed builds failing on self-hosted models that reject a required tool call, such as gpt-oss on vLLM (#2108)
 
 ## Version 0.0.651 (December 13, 2026)
 - Added Starburst and Trino to the connectors whose custom tables can be cached, with a cost estimate before the query runs and Stop cancelling it on the cluster (#2099)
