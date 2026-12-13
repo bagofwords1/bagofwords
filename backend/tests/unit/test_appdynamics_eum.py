@@ -23,6 +23,7 @@ import requests
 
 from app.data_sources.clients.appdynamics_client import AppDynamicsClient
 from tests.unit.appdynamics_synthetic import (  # noqa: F401  (fixtures)
+    BrowserApp, Estate,
     ALL_TYPES_URL, APPS_URL, BROWSER_FALLBACK_URL, CONTROLLER, ESTATES, HOUR_END_MS,
     HOUR_START_MS, MOBILE_URL, PAGE_PATH, TOKEN_URL, Queue, Response, all_types_payload,
     channel_totals, clock, greenhouse, install_controller, mobile_payload, transport,
@@ -411,6 +412,45 @@ def test_a_fully_read_inventory_is_complete_with_no_gap_rows(transport, clock):
     df = _client().execute_query({"table": "eum_applications"})
     assert set(df["coverage"]) == {"complete"}
     assert "coverage_gap" not in set(df["kind"])
+
+
+
+def _browser_only(count: int) -> Estate:
+    return Estate(apm=[], mobile=[],
+                  browser=[BrowserApp(20_000 + i, f"Site {i:04d}") for i in range(count)])
+
+
+@pytest.mark.parametrize("apps, spec_limit, rows", [(501, None, 500), (3, 2, 2)])
+def test_apps_left_out_by_the_row_limit_are_reported_not_hidden(transport, clock, apps, spec_limit, rows):
+    install_controller(transport, _browser_only(apps))
+    spec = {"table": "eum_applications"}
+    if spec_limit:
+        spec["limit"] = spec_limit
+    df = _client().execute_query(spec)
+
+    assert len(df) == rows
+    assert set(df["coverage"]) == {"partial"}
+    assert set(df["total_apps"]) == {apps}
+    first = df.iloc[0]
+    assert (first["kind"], first["display_name"], first["discovery_status"]) == (
+        "coverage_gap", "row_limit", "truncated")
+    # The row says what limit would fit them all, and that limit does.
+    assert f"limit {apps}" in first["package_name"]
+    assert len(df[df["kind"] == "browser"]) == rows - 1
+
+    retry = _client().execute_query({**spec, "limit": apps})
+    assert len(retry) == apps
+    assert set(retry["coverage"]) == {"complete"}
+    assert set(retry["kind"]) == {"browser"}
+
+
+def test_an_inventory_that_exactly_fits_the_limit_is_complete(transport, clock):
+    install_controller(transport, _browser_only(500))
+    df = _client().execute_query({"table": "eum_applications"})
+    assert len(df) == 500
+    assert set(df["coverage"]) == {"complete"}
+    assert set(df["kind"]) == {"browser"}
+    assert set(df["total_apps"]) == {500}
 
 
 # ── cache ────────────────────────────────────────────────────────────────────

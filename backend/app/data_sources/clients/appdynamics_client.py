@@ -113,6 +113,7 @@ _CATALOG = {
             ("controller_application_id", "int"), ("container_name", "str"),
             ("mobile_app_id", "int"), ("platform", "str"), ("package_name", "str"),
             ("discovery_status", "str"), ("coverage", "str"),
+            ("total_apps", "int"),
         ],
         "fks": [],
         "desc": ("Browser (EUM) and Mobile applications — the ones `applications` never lists. "
@@ -124,7 +125,10 @@ _CATALOG = {
                  "coverage is 'complete' only when the whole inventory was read; otherwise it is "
                  "'partial' on every row and each part that could not be read in full has a row "
                  "with kind='coverage_gap' (no IDs; display_name names the part, discovery_status "
-                 "says why). Those rows are not apps."),
+                 "says why). Those rows are not apps. "
+                 "total_apps is how many apps the inventory holds, on every row: when the row "
+                 "limit leaves some out, coverage is 'partial' and the first row is a "
+                 "coverage_gap named 'row_limit' (discovery_status='truncated')."),
     },
     "tiers": {
         "pk": "id",
@@ -925,7 +929,7 @@ class AppDynamicsClient(DataSourceClient):
                 + ". This says nothing about whether such apps exist. Numeric application IDs "
                 "you already know still work with metric_browse and metric_data."
             )
-        df = pd.DataFrame(inventory.table_rows()[:limit], columns=list(eum.COLUMNS))
+        df = pd.DataFrame(inventory.table_rows(limit), columns=list(eum.COLUMNS))
         df.attrs["discovery"] = inventory.status_rows()
         return df
 
@@ -1140,6 +1144,10 @@ class AppDynamicsClient(DataSourceClient):
           with kind='coverage_gap' name the part that is missing and why
           (denied, unsupported, malformed, unavailable, partial); they are
           not apps: exclude them from counts and never query their IDs.
+          A gap named 'row_limit' (discovery_status 'truncated') means the
+          row limit left apps out: `total_apps` on every row is how many
+          there are, so query again with a `limit` above it (the row says
+          which) before totalling anything.
           `{"table": "eum_discovery_status"}` has the same per part. Any
           total over a partial inventory is a partial total: say so and say
           what is missing; do not conclude that no such apps exist. Known

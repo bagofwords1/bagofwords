@@ -49,11 +49,16 @@ CAPABILITIES = ("browser_applications", "mobile_containers", "mobile_children")
 COLUMNS = (
     "kind", "display_name", "controller_application_id", "container_name",
     "mobile_app_id", "platform", "package_name", "discovery_status", "coverage",
+    "total_apps",
 )
 # `coverage` is the same on every row of one answer: COMPLETE only when every
 # part of the inventory was read in full. A part that was not gets a row of
 # its own (kind GAP, no IDs), so an answer with no apps in it still says so.
 COMPLETE, GAP = "complete", "coverage_gap"
+# When the row limit leaves apps out, the answer says so the same way: a GAP
+# row named ROW_LIMIT with status TRUNCATED. `total_apps` is how many apps
+# the inventory holds, on every row, so a caller knows what limit fits them.
+ROW_LIMIT, TRUNCATED = "row_limit", "truncated"
 
 _WHY = {
     DENIED: "the Controller refused this identity",
@@ -92,15 +97,30 @@ class Inventory:
     def usable(self) -> bool:
         return any(c.status in (OK, EMPTY, PARTIAL) for c in self.capabilities.values())
 
-    def table_rows(self) -> List[dict]:
+    def table_rows(self, limit: Optional[int] = None) -> List[dict]:
         """The rows of `eum_applications`: one per part that could not be read
-        in full (first, so a row limit never hides them), then the apps."""
-        coverage = COMPLETE if self.complete else PARTIAL
+        in full (first, so a row limit never hides them), then the apps.
+
+        At most `limit` rows. When that leaves apps out, the first row says
+        so and coverage is partial: a cut inventory is not a complete one.
+        """
         gaps = [
             {**_row(GAP, name, None, status=cap.status), "package_name": cap.detail or _WHY.get(cap.status)}
             for name, cap in self.capabilities.items() if cap.status not in (OK, EMPTY)
         ]
-        return [{**row, "coverage": coverage} for row in gaps + self.rows]
+        apps, total = self.rows, len(self.rows)
+        cut = limit is not None and len(gaps) + total > limit
+        if cut:
+            apps = apps[:max(limit - len(gaps) - 1, 0)]
+            fits = total + len(gaps)
+            gaps.insert(0, {
+                **_row(GAP, ROW_LIMIT, None, status=TRUNCATED),
+                "package_name": (f"{len(apps)} of {total} apps returned: the row limit left the rest out. "
+                                 f"Query again with limit {fits} or more to get them all."),
+            })
+        coverage = COMPLETE if self.complete and not cut else PARTIAL
+        rows = [{**row, "coverage": coverage, "total_apps": total} for row in gaps + apps]
+        return rows if limit is None else rows[:limit]
 
     def status_rows(self) -> List[dict]:
         return [
