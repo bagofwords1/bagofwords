@@ -8742,6 +8742,7 @@
     "moreToConnect": "Altri da collegare",
     "moreToSignIn": "{n} altro connettore a cui accedere | {n} altri connettori a cui accedere",
     "accountsToConnect": "{n} account da collegare | {n} account da collegare",
+    "unlocksAgents": "Sblocca {n} agente | Sblocca {n} agenti",
     "signOut": "Esci",
     "remove": "Rimuovi",
     "statusConnected": "Connesso",
@@ -9353,7 +9354,11 @@
         "hint": "Elimina o blocca. Chiede sempre prima."
       }
     },
-    "builtinBadge": "Integrato"
+    "builtinBadge": "Integrato",
+    "optInReadNoScopes": {
+      "title": "Lettura, disattivata finché non viene attivata",
+      "hint": "Non modifica nulla. Disattivata finché un amministratore della connessione non la attiva."
+    }
   },
   "cachedColumns": {
     "title": "Colonne",

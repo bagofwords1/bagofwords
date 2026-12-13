@@ -65,7 +65,7 @@ logger = logging.getLogger(__name__)
 # (`fast/sources.py`) and is unit-tested; only the first group has been run
 # against a live server end to end.
 #
-# The unverified two are why this still ships behind `enable_custom_queries`.
+# The unverified types are why this still ships behind `enable_custom_queries`.
 # Fabric speaks T-SQL through an Entra token, so it borrows the SQL Server
 # dialect without ever having proven that Fabric's SQL analytics endpoint
 # supports SHOWPLAN_XML or permits KILL — and its SQL port is unreachable from
@@ -120,10 +120,18 @@ logger = logging.getLogger(__name__)
 # answers it), designed from Priority's public REST documentation and tested
 # against a fake endpoint only. Not run against a live server, so in neither
 # set.
+#
+# Starburst (Galaxy and Enterprise) and Trino share one client and get the
+# Snowflake / SQL Server treatment: SQLAlchemy extraction bounded with LIMIT, a
+# pre-flight estimate from `EXPLAIN (TYPE IO, FORMAT JSON)` (result rows and
+# size plus the bytes each table read costs), and Stop cancelling the query on
+# the coordinator through the driver cursor the client parks on the
+# connection. Tested against fakes only — no cluster was reachable — so they
+# sit with the unverified types until a run against a live one.
 VERIFIED_TYPES = {"postgresql", "mariadb", "mysql", "sqlite", "snowflake",
                   "bigquery", "mssql", "oracledb", "posthog", "powerbi",
                   "clickhouse"}
-UNVERIFIED_TYPES = {"ms_fabric", "sybase"}
+UNVERIFIED_TYPES = {"ms_fabric", "sybase", "starburst", "trino"}
 # Connectors whose query is a JSON request with a time window rather than SQL
 # (fast/sources.py RequestSource). A client opts in by declaring
 # INCREMENTAL_WINDOW. Aria Operations was run against the repo's mock Suite

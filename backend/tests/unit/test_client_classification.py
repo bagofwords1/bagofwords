@@ -392,12 +392,19 @@ _INHERITS_EXEMPTION: dict[tuple[str, str], tuple[str, frozenset[str], str]] = {
                    # Write actions (ConnectorActionsMixin): connection tools run through call_tool.
                    "_mid", "acall_tool", "action_by_name", "action_create_draft", "action_flag_email",
                    "action_move_email", "action_send_email", "action_tools", "actions", "call_tool",
-                   "granted_scopes", "missing_scopes_message"}),
-        "__init__ presets the mode (graph_mail_client.py:214), "
-        "read_file reads one message by GET (graph_mail_client.py:486), "
-        "get_schemas returns no tables (graph_mail_client.py:515); the write actions "
-        "(graph_mail_client.py:578, graph_mail_client.py:631) are connection tools run through "
-        "call_tool, never through execute_query"),
+                   "granted_scopes", "missing_scopes_message",
+                   # Calendar actions (OutlookCalendarMixin): connection tools run through call_tool.
+                   "_cal_error", "_cal_get", "_calendar", "_calendars", "_eid", "_event", "_graph_time",
+                   "_invitees", "_me_address", "_person", "_raw_event", "_text_body", "_written",
+                   "action_cancel_calendar_event", "action_create_calendar_event", "action_find_meeting_times",
+                   "action_list_calendar_events", "action_read_calendar_event",
+                   "action_respond_to_calendar_event", "action_update_calendar_event"}),
+        "__init__ presets the mode (graph_mail_client.py:218), "
+        "read_file reads one message by GET (graph_mail_client.py:490), "
+        "get_schemas returns no tables (graph_mail_client.py:519); the write actions "
+        "(graph_mail_client.py:582, graph_mail_client.py:635) and the calendar actions mixed in "
+        "at graph_mail_client.py:203 are connection tools run through call_tool, never through "
+        "execute_query"),
     (f"{_C}.graph_teams_client", "GraphTeamsClient"): (
         "GraphDriveClient",
         frozenset({"__init__", "_annotate_chat", "_annotate_thread", "_channel_base", "_channel_threads", "_chat_row",

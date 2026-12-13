@@ -24,6 +24,7 @@ asserting "it didn't crash".
 """
 
 import logging
+import math
 import re
 import uuid
 from typing import TYPE_CHECKING, Tuple
@@ -321,8 +322,70 @@ def explain_snowflake(conn, sql: str) -> "Estimate":
     )
 
 
+def _finite(value):
+    """A plan estimate as a float, or None when the planner had none.
+
+    Trino writes an unknown estimate as NaN — as the string "NaN" in its
+    JSON, or a bare NaN that `json.loads` reads as a float."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def explain_trino(conn, sql: str) -> "Estimate":
+    """Result-size and scan estimate from `EXPLAIN (TYPE IO, FORMAT JSON)`.
+
+    Trino and Starburst report both halves. The top-level `estimate` is the
+    query's output — `outputRowCount` and `outputSizeInBytes` — and each entry
+    of `inputTableColumnInfos` carries the estimate for one table read, after
+    the predicates pushed into it, so their sizes summed are the scan cost.
+
+    Either may be NaN: a connector without table statistics (a Hive table
+    nobody has ANALYZEd, most JDBC catalogs) gives the planner nothing to go
+    on. A missing half is left empty rather than guessed at, and with both
+    missing the estimate reports itself unsupported and the hard caps apply.
+    Asking needs no more than the right to run the query: EXPLAIN IO plans the
+    statement without executing it.
+    """
+    import json as _json
+
+    raw = _exact(conn, f"EXPLAIN (TYPE IO, FORMAT JSON) {strip_trailing_semicolon(sql)}").scalar()
+    plan = _json.loads(raw) if isinstance(raw, (str, bytes)) else (raw or {})
+    output = plan.get("estimate") or {}
+    rows = _finite(output.get("outputRowCount"))
+    size = _finite(output.get("outputSizeInBytes"))
+
+    scanned = None
+    for table in plan.get("inputTableColumnInfos") or []:
+        read = _finite((table.get("estimate") or {}).get("outputSizeInBytes"))
+        if read is None:
+            # One table without statistics makes the total unknown, not small.
+            scanned = None
+            break
+        scanned = (scanned or 0.0) + read
+
+    rows = int(rows) if rows is not None else None
+    width = max(math.ceil(size / rows), 1) if (rows and size is not None) else None
+    notes = []
+    if rows is None:
+        notes.append("no output row estimate (the catalog has no table statistics)")
+    elif width is None:
+        notes.append("row width unavailable in the plan")
+    if scanned is None:
+        notes.append("no scan estimate for every table read")
+    return _estimate(
+        rows=rows,
+        width_bytes=width,
+        scan_bytes=int(scanned) if scanned is not None else None,
+        note="; ".join(notes),
+    )
+
+
 EXPLAINERS = {
     "snowflake": explain_snowflake,
+    "trino": explain_trino,
     "sqlite": explain_sqlite,
     "postgresql": explain_postgresql,
     "mysql": explain_mysql,

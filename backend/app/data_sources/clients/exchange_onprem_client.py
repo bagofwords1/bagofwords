@@ -1,9 +1,11 @@
-"""Read-only mail connector for on-premises Exchange Server.
+"""Read-only mail and calendar connector for on-premises Exchange Server.
 
 Reads mailboxes through Exchange Web Services with Windows authentication
 (NTLM or Kerberos) — no cloud tenant or app registration involved. The client
 advertises only the mail capabilities, so the agent is offered ``list_emails``
-/ ``search_email`` / ``read_email`` and nothing else.
+/ ``search_email`` / ``read_email``, plus the calendar reads
+(``list_calendar_events`` / ``read_calendar_event`` / ``find_meeting_times``,
+see ``exchange_calendar``) once a connection admin turns them on.
 
 Every request runs as the configured identity and Exchange enforces its
 permissions. The connector only decides which mailboxes it asks for: the
@@ -21,6 +23,8 @@ from app.data_sources.clients import _exchange_ews as ews
 from app.data_sources.clients._exchange_ews import ACCESS_CODES, EwsTransport, ExchangeError
 from app.data_sources.clients._windows_auth_session import WindowsAuthSessions
 from app.data_sources.clients.base import Capability, DataSourceClient
+from app.data_sources.clients.connector_actions import ConnectorActionsMixin
+from app.data_sources.clients.exchange_calendar import EXCHANGE_CALENDAR_ACTIONS, ExchangeCalendarMixin
 from app.data_sources.clients.mail_common import (
     clamp_mail_results,
     decode_cursor,
@@ -127,10 +131,12 @@ def planner_scope_note(config: Optional[dict], per_user: bool) -> str:
     return " ".join(parts)
 
 
-class ExchangeOnpremClient(DataSourceClient):
-    """Exchange Server mailboxes, shaped for the mail agent tools."""
+class ExchangeOnpremClient(ConnectorActionsMixin, ExchangeCalendarMixin, DataSourceClient):
+    """Exchange Server mailboxes, shaped for the mail agent tools; their
+    calendars are read through the calendar actions."""
 
     capabilities = {Capability.LIST_EMAILS, Capability.READ_EMAIL, Capability.SEARCH_EMAILS}
+    actions = EXCHANGE_CALENDAR_ACTIONS
 
     def __init__(
         self,
@@ -166,7 +172,7 @@ class ExchangeOnpremClient(DataSourceClient):
 
     @property
     def description(self) -> str:
-        return "Exchange Server mailbox (read-only)"
+        return "Exchange Server mailbox and calendar (read-only)"
 
     @property
     def is_document_based(self) -> bool:

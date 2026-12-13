@@ -91,6 +91,9 @@ class FakeM365:
         self.channel_posts["chan-alerts"].append(self._chat_msg("Morning: 3 new high-severity detections overnight.", "u-lee", "Lee Ops"))
         from tests.mocks.fake_teams_meetings import FakeMeetings
         self.meetings = FakeMeetings(self._need)
+        #: Plug in ``tests.mocks.fake_outlook_calendar.FakeCalendar`` to serve
+        #: the Outlook calendar (it then takes /me/calendarView over).
+        self.calendar = None
 
     # ------------------------------------------------------------ helpers
 
@@ -202,6 +205,8 @@ class FakeM365:
     # ----------------------------------------------------------- graph
 
     def _graph(self, request, method, path, q, body) -> httpx.Response:  # noqa: C901 - a router
+        if self.calendar is not None and self.calendar.handles(path):
+            return self.calendar(request)
         if self.meetings.handles(path):
             return self.meetings(request)
         if path == "/me":

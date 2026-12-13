@@ -92,8 +92,9 @@
           />
       </div>
       <!-- Connectors this person still has to sign in to, before the starters:
-           the AI can't use one until they do. -->
-      <div class="w-full max-w-chat mx-auto px-1 relative z-10">
+           the AI can't use one until they do. z-[15]: its lists open over
+           what follows, but under the prompt box's own menus (z-20). -->
+      <div class="w-full max-w-chat mx-auto px-1 relative z-[15]">
         <ConnectorsSignInStrip />
       </div>
       <!-- Starter questions align to the composer's edges, not the page's. -->

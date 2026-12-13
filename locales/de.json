@@ -8742,6 +8742,7 @@
     "moreToConnect": "Weitere verbinden",
     "moreToSignIn": "{n} weiterer Connector zum Anmelden | {n} weitere Connectors zum Anmelden",
     "accountsToConnect": "{n} Konto zu verbinden | {n} Konten zu verbinden",
+    "unlocksAgents": "Schaltet {n} Agenten frei | Schaltet {n} Agenten frei",
     "signOut": "Abmelden",
     "remove": "Entfernen",
     "statusConnected": "Verbunden",
@@ -9353,7 +9354,11 @@
         "hint": "Löscht oder sperrt. Fragt immer zuerst."
       }
     },
-    "builtinBadge": "Integriert"
+    "builtinBadge": "Integriert",
+    "optInReadNoScopes": {
+      "title": "Lesen, aus bis zur Aktivierung",
+      "hint": "Ändert nichts. Aus, bis ein Admin der Verbindung es einschaltet."
+    }
   },
   "cachedColumns": {
     "title": "Spalten",

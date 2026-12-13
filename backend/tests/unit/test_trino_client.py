@@ -252,6 +252,30 @@ class TestExecuteQuery:
         assert _cancel(conn).startswith("unsupported")
 
 
+    def test_extraction_parks_its_cursor_so_a_stop_reaches_the_cluster(self, monkeypatch):
+        """The custom-table extractor runs SQL through SQLAlchemy, not
+        execute_query; its cursor must be parked all the same, or a Stop
+        leaves the query running on the coordinator."""
+        import sqlalchemy
+
+        engine = sqlalchemy.create_engine("sqlite://")
+        seen = []
+
+        @contextmanager
+        def fake_connect(self):
+            with engine.connect() as conn:
+                yield conn
+
+        monkeypatch.setattr(TrinoClient, "connect", fake_connect)
+        with _client().extraction_connect() as conn:
+            assert "bow_trino_cursor" not in conn.info
+            conn.exec_driver_sql("SELECT 1").fetchall()
+            seen.append(conn.info.get("bow_trino_cursor"))
+            info = conn.info
+        assert seen[0] is not None
+        assert "bow_trino_cursor" not in info
+
+
 # ---------- discovery ---------- #
 #
 # Discovery reads one schema per statement, on driver cursors, several at a

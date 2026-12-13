@@ -548,10 +548,10 @@ async function loadAllTools() {
   }
 }
 
-// Outlook / Teams actions are defined by BOW, not discovered from a server:
-// nothing to refresh.
+// Outlook / Teams / Exchange actions are defined by BOW, not discovered from
+// a server: nothing to refresh.
 function isBuiltinActions(conn: any): boolean {
-  return ['outlook_mail', 'teams_messages'].includes(conn?.type)
+  return ['outlook_mail', 'teams_messages', 'exchange_onprem'].includes(conn?.type)
 }
 
 async function refreshTools(connectionId: string) {
