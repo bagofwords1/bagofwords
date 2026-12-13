@@ -19,7 +19,7 @@ It is customer content all the same and is removed with the connection.
 """
 from datetime import datetime
 
-from sqlalchemy import BigInteger, Column, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import BigInteger, Column, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 
 from app.models.base import Base
 
@@ -34,6 +34,7 @@ class FileIndexFile(Base):
     __tablename__ = "file_index_files"
     __table_args__ = (
         UniqueConstraint("connection_id", "file_key", name="uq_file_index_files_conn_key"),
+        Index("ix_file_index_files_conn_doc_date", "connection_id", "doc_date"),
     )
 
     id = Column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)
@@ -56,6 +57,9 @@ class FileIndexFile(Base):
     # skipped on a later run ({"keywords": [...], "content_hash": "..."}), so a
     # resumed run does not re-read a file just to rebuild its catalog row.
     meta = Column(Text, nullable=True)
+    # The entry's own date, when it has one a search can be limited to: a
+    # message's received time (naive UTC). NULL for files.
+    doc_date = Column(DateTime, nullable=True)
     indexed_at = Column(DateTime, nullable=False, default=datetime.utcnow)
 
 

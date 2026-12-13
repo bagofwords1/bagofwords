@@ -75,3 +75,25 @@ def test_a_started_run_is_listed_once(test_client, org_with_main_build):
     _assert_run_on_build(response, ctx["build"])
     runs = test_client.get(f"/api/tests/runs?suite_id={ctx['suite']['id']}", headers=ctx["headers"]).json()
     assert [r["id"] for r in runs] == [response.json()["id"]]
+
+
+@pytest.mark.e2e
+def test_a_suite_of_only_drafts_says_its_cases_are_drafts(test_client, org_with_main_build, create_test_case):
+    # Suite runs take active cases only. A folder holding nothing but drafts
+    # used to answer "No test cases found", which read as a bug next to a
+    # folder visibly listing them; the error now names the drafts.
+    ctx = org_with_main_build
+    suite_id = ctx["suite"]["id"]
+    token = ctx["headers"]["Authorization"].removeprefix("Bearer ")
+    org_id = ctx["headers"]["X-Organization-Id"]
+    second = create_test_case(suite_id=suite_id, name="Another case", user_token=token, org_id=org_id)
+    for case_id in (ctx["case"]["id"], second["id"]):
+        res = test_client.patch(f"/api/tests/cases/{case_id}/status", json={"status": "draft"}, headers=ctx["headers"])
+        assert res.status_code == 200, res.text
+
+    response = test_client.post(f"/api/tests/suites/{suite_id}/runs", headers=ctx["headers"])
+
+    assert response.status_code == 400, response.text
+    body = response.json()
+    assert body["error_code"] == "test_suite.no_active_cases"
+    assert body["params"] == {"drafts": 2}

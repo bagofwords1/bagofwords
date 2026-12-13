@@ -6,7 +6,7 @@ over a busy inbox is wrong if it silently stops at the first page.
 """
 from __future__ import annotations
 
-from typing import List, Optional
+from typing import List, Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -60,6 +60,18 @@ class ListEmailsInput(_MailFilterFields):
 
 
 class SearchEmailsInput(_MailFilterFields):
+    source: Literal["auto", "index", "live"] = Field(
+        "auto",
+        description=(
+            "Where to search. `auto` (default): the connection's search index when it has one "
+            "(every word of each message and, when indexed, of its attachments; ranked), plus the "
+            "mail server for anything newer than the index and for mailboxes the index does not hold; "
+            "the mail server alone when there is no index or the query uses operators (`from:`, "
+            "`subject:`, `is:`, AND, OR, NOT). `index`: only the index, plain words and quoted phrases "
+            "only — fails when the connection has none or the query uses operators. `live`: only the "
+            "mail server, e.g. for unread state."
+        ),
+    )
     query: str = Field(
         ...,
         description=(
@@ -93,3 +105,6 @@ class ListEmailsOutput(BaseModel):
 
 class SearchEmailsOutput(ListEmailsOutput):
     query: str = ""
+    source: Optional[str] = Field(
+        None, description="What answered: `index`, `live`, or `index+live` (index plus live results for mail newer than it or outside it).")
+    indexed_at: Optional[str] = Field(None, description="When the search index was last updated (UTC), if it was used.")

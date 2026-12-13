@@ -409,6 +409,15 @@ function schemaTranslation(key?: string): string | undefined {
   return key && (te(key) || te(key, 'en')) ? t(key) : undefined
 }
 
+// `ui:showWhen: {config_field: value}` — a field that only applies while
+// another setting has that value (AppDynamics Analytics settings appear once
+// Analytics is switched on). Works for config and credential fields alike.
+function shownByConfig(field: any): boolean {
+  const when = field?.['ui:showWhen']
+  if (!when || typeof when !== 'object') return true
+  return Object.entries(when).every(([key, expected]) => (formData.config[key] ?? false) === expected)
+}
+
 const configFields = computed(() => {
   if (!fields.value?.config?.properties) return [] as any[]
   return Object.entries(fields.value.config.properties)
@@ -419,6 +428,7 @@ const configFields = computed(() => {
     }))
     // Hide fields explicitly marked ui:hidden (e.g. deprecated/back-compat).
     .filter((f: any) => !(f['ui:hidden'] === true))
+    .filter(shownByConfig)
     .sort((a: any, b: any) => (a['ui:order'] ?? 0) - (b['ui:order'] ?? 0))
 })
 
@@ -460,14 +470,33 @@ const credentialFields = computed(() => {
   const active = byAuth && selectedAuth.value ? byAuth[selectedAuth.value] : null
   const credsSchema = active || fields.value?.credentials
   if (!credsSchema?.properties) return [] as any[]
-  return Object.entries(credsSchema.properties).map(([field_name, schema]: any) => ({ field_name, ...schema }))
+  return Object.entries(credsSchema.properties).map(([field_name, schema]: any) => ({
+    field_name, ...schema,
+    title: schemaTranslation(schema['ui:titleKey']) ?? schema.title,
+  }))
 })
 
 // Core credential fields (exclude oauth_* fields). A field marked ui:hidden is
 // a fixed marker the auth method carries (e.g. "use the server's identity"):
 // it is still sent with its schema default, there is just nothing to edit.
 const coreCredentialFields = computed(() => {
-  return credentialFields.value.filter((f: any) => !f.field_name.startsWith('oauth_') && f['ui:hidden'] !== true)
+  return credentialFields.value.filter((f: any) => !f.field_name.startsWith('oauth_') && f['ui:hidden'] !== true && shownByConfig(f))
+})
+
+// A credential that belongs to a switched-off setting is not sent: clear what
+// was typed when its field goes away. When one appears on a saved connection,
+// open the credentials for editing — the locked view would show a mask for a
+// secret that was never entered.
+const gatedAtLoad = ref<string[]>([])
+const gatedCredentialNames = computed(() => credentialFields.value
+  .filter((f: any) => f['ui:showWhen'] && shownByConfig(f)).map((f: any) => f.field_name).join(','))
+watch(gatedCredentialNames, (now, before) => {
+  const visible = new Set(now ? now.split(',') : [])
+  for (const field of credentialFields.value) {
+    if (field['ui:showWhen'] && !visible.has(field.field_name)) delete (formData.credentials as any)[field.field_name]
+  }
+  const appeared = [...visible].some(name => !(before || '').split(',').includes(name))
+  if (appeared && credentialsLocked.value && ![...visible].every(name => gatedAtLoad.value.includes(name))) unlockCredentials()
 })
 
 // One line of help for auth methods that are set up outside this form. The
@@ -594,6 +623,7 @@ async function fetchFields() {
         initJsonFields()
         formData.credentials = { ...formData.credentials, ...(iv.credentials_meta || {}), ...(iv.credentials || {}) }
         savedCredentialValues.value = { ...formData.credentials }
+        gatedAtLoad.value = gatedCredentialNames.value ? gatedCredentialNames.value.split(',') : []
         testedSettings.value = settingsSignature()
         savedSettings.value = testedSettings.value
         connectionTestPassed.value = true

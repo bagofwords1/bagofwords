@@ -812,6 +812,9 @@ _TYPE_DESTINATION_KEYS = {
     "couchbase": ("connection_string",),
     "iceberg": ("uri", "s3_endpoint", "oauth2_server_uri"),
     "azure_blob": ("account_url",),
+    # The optional Analytics Events Service: a second destination next to the
+    # Controller, and the one an API key is sent to.
+    "appdynamics": ("events_service_url",),
 }
 
 

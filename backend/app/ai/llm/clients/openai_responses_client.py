@@ -6,7 +6,7 @@ from app.ai.llm.reasoning import (
     capability_model, clamp_effort, client_mode, client_reasons, efforts_for_client,
     merge_raw_params, off_effort_for_client, raw_params_for, selected_effort, supports_openai_summary,
 )
-from app.ai.llm.clients.openai_client import OpenAi
+from app.ai.llm.clients.openai_client import OpenAi, rejects_forced_tool_choice
 from app.ai.llm.clients.chat_effort import apply_chat_reasoning
 from app.ai.llm.toolcall_args import parse_tool_call_arguments
 import os
@@ -432,7 +432,7 @@ class OpenAIResponsesClient(LLMClient):
             request_tools.append(web_tool)
         if request_tools:
             request_kwargs["tools"] = request_tools
-            if require_tool:
+            if require_tool and not getattr(self, "_rejects_required_tool_choice", False):
                 request_kwargs["tool_choice"] = "required"
             # Only constrain parallelism for our function tools; the server-side
             # web_search tool is unaffected.
@@ -477,7 +477,16 @@ class OpenAIResponsesClient(LLMClient):
                     f"Responses: use the gateway's URL for a newer API version as the endpoint."
                 )
             request_kwargs["extra_query"] = {"api-version": self._azure_responses_api_version}
-        stream = await self.async_client.responses.create(**request_kwargs)
+        try:
+            stream = await self.async_client.responses.create(**request_kwargs)
+        except Exception as exc:
+            if not rejects_forced_tool_choice(exc, request_kwargs):
+                raise
+            # Endpoint only takes "auto"/"none" (vLLM + gpt-oss/Harmony): resend
+            # with the default choice and stop forcing on this client.
+            self._rejects_required_tool_choice = True
+            request_kwargs.pop("tool_choice", None)
+            stream = await self.async_client.responses.create(**request_kwargs)
         async for event in stream:
             etype = getattr(event, "type", None)
 

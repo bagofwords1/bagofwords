@@ -348,6 +348,18 @@ def test_histogram_buckets_reflect_the_range_and_the_query(runs, world):
     short = _ok(runs("", start=_iso(NOW - timedelta(days=1, hours=2)), end=_iso(NOW)))
     assert short["histogram"]["granularity"] == "hour"
     assert sum(b["total"] for b in short["histogram"]["buckets"]) == short["total_in_range"] == 1
+    # Minute buckets for "last hour"-sized ranges, five-minute ones up to 8 hours
+    hour = _ok(runs("", start=_iso(NOW - timedelta(days=1, minutes=30)), end=_iso(NOW - timedelta(days=1) + timedelta(minutes=30))))
+    assert hour["histogram"]["granularity"] == "minute"
+    assert hour["histogram"]["step_minutes"] == 1
+    assert len(hour["histogram"]["buckets"]) == 61
+    assert sum(b["total"] for b in hour["histogram"]["buckets"]) == hour["total_in_range"] == 1
+    four = _ok(runs("", start=_iso(NOW - timedelta(days=1, hours=2)), end=_iso(NOW - timedelta(days=1) + timedelta(hours=2))))
+    assert four["histogram"]["granularity"] == "minute"
+    assert four["histogram"]["step_minutes"] == 5
+    assert 48 <= len(four["histogram"]["buckets"]) <= 49
+    assert all(int(b["bucket"][-2:]) % 5 == 0 for b in four["histogram"]["buckets"])
+    assert sum(b["total"] for b in four["histogram"]["buckets"]) == four["total_in_range"] == 1
     # Weekly buckets for a long range still cover every run
     long = _ok(runs("", start=_iso(NOW - timedelta(days=200)), end=_iso(NOW + timedelta(days=1))))
     assert long["histogram"]["granularity"] == "week"
@@ -395,6 +407,11 @@ def test_facets_count_values_within_the_query(test_client, world):
     assert facets("platform") == {"web": 6, "slack": 1}
     assert facets("user")[world["owner"]["name"]] == 5
     assert facets("user", prefix=world["member"]["name"][:12].lower()) == {world["member"]["name"]: 2}
+    # Typed text matches anywhere in the value, any case, not only at its start.
+    assert facets("user", prefix=world["member"]["name"][-6:-1].upper()) == {world["member"]["name"]: 2}
+    assert facets("provider", prefix="thropi") == {"anthropic": 1}
+    assert facets("status", prefix="rro") == {"error": 2}
+    assert facets("tool.action", prefix="_mdx") == {"execute_mdx": 1}
     assert facets("tool") == {"create_data": 4, "describe_tables": 1, "search_reports": 1}
     assert facets("tool.status", q="tool:create_data") == {"success": 3, "error": 1}
     assert facets("tool.action", prefix="execute_m") == {"execute_mdx": 1}

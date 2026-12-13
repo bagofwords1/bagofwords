@@ -258,6 +258,12 @@ class ErrorCode(str, Enum):
     MEMORY_FULL = "memory.full"
     MEMORY_NOT_ACTIVE = "memory.not_active"
 
+    # Evals
+    # A suite run found no active cases. Suite runs skip drafts and archived
+    # cases by design; ``drafts`` says how many drafts are waiting to be
+    # activated so the user isn't told an obviously non-empty suite is empty.
+    TEST_SUITE_NO_ACTIVE_CASES = "test_suite.no_active_cases"
+
     # Conflicts
     RESOURCE_CONFLICT = "resource.conflict"
     DUPLICATE_RESOURCE = "resource.duplicate"

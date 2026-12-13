@@ -26,6 +26,7 @@ from app.errors import AppError
 from app.models.organization import Organization
 from app.models.user import User
 from app.services import entra_token_exchange as entra_exchange
+from app.services import id_jag_grant
 from app.services.oauth_server_service import OAuthServerService
 
 logger = logging.getLogger(__name__)
@@ -77,7 +78,8 @@ async def authorization_server_metadata(request: Request):
         "authorization_endpoint": f"{base}/authorize",
         "token_endpoint": f"{base}/api/oauth/token",
         "response_types_supported": ["code"],
-        "grant_types_supported": ["authorization_code", "refresh_token", entra_exchange.GRANT],
+        "grant_types_supported": ["authorization_code", "refresh_token", entra_exchange.GRANT, id_jag_grant.GRANT],
+        "authorization_grant_profiles_supported": [id_jag_grant.GRANT_PROFILE],
         "code_challenge_methods_supported": ["S256"],
         "token_endpoint_auth_methods_supported": ["client_secret_post", "none"],
         "scopes_supported": list(SUPPORTED_SCOPES),
@@ -236,6 +238,7 @@ async def authorize_approve(
 
 @router.post("/token")
 async def token_endpoint(
+    request: Request,
     grant_type: str = Form(...),
     code: Optional[str] = Form(None),
     redirect_uri: Optional[str] = Form(None),
@@ -250,13 +253,34 @@ async def token_endpoint(
     audience: Optional[str] = Form(None),
     resource: Optional[str] = Form(None),
     scope: Optional[str] = Form(None),
+    assertion: Optional[str] = Form(None),
     db: AsyncSession = Depends(get_async_db),
 ):
     """OAuth token endpoint.
 
-    Supports authorization_code, refresh_token, and opt-in Entra token exchange.
+    Supports authorization_code, refresh_token, opt-in Entra token exchange,
+    and opt-in enterprise-managed authorization (ID-JAG JWT bearer grant).
     """
     service = OAuthServerService()
+
+    if grant_type == id_jag_grant.GRANT:
+        headers = {"Cache-Control": "no-store", "Pragma": "no-cache"}
+        if not assertion:
+            return JSONResponse({"error": "invalid_request", "error_description": "Missing assertion"},
+                                status_code=400, headers=headers)
+        base = _base_url(request)
+        try:
+            result = await id_jag_grant.redeem(
+                db, service, client_id=client_id, client_secret=client_secret, assertion=assertion,
+                scope=scope, resource=resource, as_issuer=base, mcp_resource=f"{base}/api/mcp")
+            return JSONResponse(result, headers=headers)
+        except id_jag_grant.GrantError as exc:
+            await db.rollback()
+            logger.info("ID-JAG grant refused: client_id=%s error=%s", client_id, exc.error)
+            if exc.status == 503:
+                headers["Retry-After"] = "5"
+            return JSONResponse({"error": exc.error, "error_description": exc.description},
+                                status_code=exc.status, headers=headers)
 
     if grant_type == entra_exchange.GRANT:
         headers = {"Cache-Control": "no-store", "Pragma": "no-cache"}
@@ -342,6 +366,24 @@ async def entra_providers(
     return entra_exchange.provider_options()
 
 
+@router.get("/id-jag-providers")
+@requires_permission("manage_settings")
+async def id_jag_providers(
+    current_user: User = Depends(current_user),
+    organization: Organization = Depends(get_current_organization),
+    db: AsyncSession = Depends(get_async_db),
+):
+    """Sign-in providers an application may trust as ID-JAG issuers."""
+    return {"providers": id_jag_grant.provider_options(), "claude_issuer_prefix": id_jag_grant.CLAUDE_ISSUER_PREFIX}
+
+
+def _id_jag_config(body):
+    try:
+        return id_jag_grant.validate_settings(body.get("id_jag"))
+    except (ValueError, TypeError, KeyError, AttributeError) as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid enterprise-managed access configuration: {exc}") from None
+
+
 def _exchange_config(body):
     try:
         return entra_exchange.validate_settings(body.get("entra_exchange"))
@@ -383,7 +425,11 @@ async def create_client(
         raise HTTPException(status_code=400, detail="trusted must be a boolean")
 
     exchange_config = _exchange_config(body)
-    redirect_uris = _validate_redirect_uris(body.get("redirect_uris"), allow_empty=bool(exchange_config),
+    id_jag_config = _id_jag_config(body)
+    if id_jag_config and "mcp" not in scopes.split():
+        raise HTTPException(status_code=400, detail="Enterprise-managed access needs the mcp scope")
+    redirect_uris = _validate_redirect_uris(body.get("redirect_uris"),
+                                           allow_empty=bool(exchange_config or id_jag_config),
                                            request_origin=request_http_origin(request))
 
     service = OAuthServerService()
@@ -396,12 +442,15 @@ async def create_client(
         trusted=trusted,
         entra_exchange=exchange_config,
         application_id=body.get("application_id"),
+        id_jag=id_jag_config,
     )
     try:
         await audit_service.log(
             db=db, organization_id=organization.id, action="oauth_client.created",
             user_id=current_user.id, resource_type="oauth_client", resource_id=client.get("id"),
-            details={"name": name, "client_id": client.get("client_id"), "scopes": scopes, "entra_exchange_enabled": bool(exchange_config)},
+            details={"name": name, "client_id": client.get("client_id"), "scopes": scopes,
+                     "entra_exchange_enabled": bool(exchange_config),
+                     "id_jag_issuers": [i["issuer"] for i in (id_jag_config or {}).get("issuers", [])]},
             request=request,
         )
     except Exception:
@@ -468,20 +517,26 @@ async def update_client(
     if not existing:
         raise HTTPException(status_code=404, detail="Client not found")
     effective_exchange = exchange_config if "entra_exchange" in body else existing.entra_exchange
-    redirect_uris = _validate_redirect_uris(body.get("redirect_uris"), allow_empty=bool(effective_exchange),
+    id_jag_config = _id_jag_config(body) if "id_jag" in body else None
+    effective_id_jag = id_jag_config if "id_jag" in body else existing.id_jag
+    redirect_uris = _validate_redirect_uris(body.get("redirect_uris"),
+                                           allow_empty=bool(effective_exchange or effective_id_jag),
                                            request_origin=request_http_origin(request))
-    if not effective_exchange and redirect_uris is None:
+    if not effective_exchange and not effective_id_jag and redirect_uris is None:
         import json
         if not json.loads(existing.redirect_uris):
             raise HTTPException(status_code=400, detail="Add a redirect URI before disabling token exchange")
 
     scopes = _validate_scopes(body.get("scopes")) if "scopes" in body else None
+    if effective_id_jag and "mcp" not in (scopes or existing.scopes or "").split():
+        raise HTTPException(status_code=400, detail="Enterprise-managed access needs the mcp scope")
 
     trusted = body.get("trusted") if "trusted" in body else None
     if trusted is not None and not isinstance(trusted, bool):
         raise HTTPException(status_code=400, detail="trusted must be a boolean")
 
-    if name is None and redirect_uris is None and scopes is None and trusted is None and "entra_exchange" not in body:
+    if (name is None and redirect_uris is None and scopes is None and trusted is None
+            and "entra_exchange" not in body and "id_jag" not in body):
         raise HTTPException(status_code=400, detail="Nothing to update")
 
     service = OAuthServerService()
@@ -495,6 +550,8 @@ async def update_client(
         trusted=trusted,
         entra_exchange=exchange_config,
         update_entra_exchange="entra_exchange" in body,
+        id_jag=id_jag_config,
+        update_id_jag="id_jag" in body,
     )
     if not updated:
         raise HTTPException(status_code=404, detail="Client not found")
@@ -506,6 +563,7 @@ async def update_client(
                 "name": name,
                 "redirect_uris_changed": redirect_uris is not None,
                 "entra_exchange_changed": "entra_exchange" in body,
+                "id_jag_changed": "id_jag" in body,
                 "scopes": scopes,
                 "trusted": trusted,
             },
