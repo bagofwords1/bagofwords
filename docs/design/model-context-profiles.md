@@ -118,6 +118,10 @@ system prompt: fix exactly what the error names, using it, and call the tool
 again." Slim also keeps regular's rule that a failed build saved nothing and
 must be fixed and called again.
 
+Loading the guide changes the system prompt once in that run, so the next call
+writes the prompt cache again. A run whose first build validates never pays
+that cost.
+
 Three earlier shapes failed in live runs:
 
 - **The guide returned by a refused first call.** gpt-oss read the refusal
