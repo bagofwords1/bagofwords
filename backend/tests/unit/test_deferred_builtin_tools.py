@@ -5,7 +5,7 @@ The contract (app.ai.tools.deferred_tools):
   by name in <more_tools>;
 - search_tools finds them (words, glob, regex) with their full schema;
 - call_tool(name=<deferred tool>) runs that tool under its own name;
-- off unless the org turns on defer_builtin_tools (BOW_DEFERRED_TOOLS overrides);
+- off unless the org turns on defer_builtin_tools;
 - automated runs, sub-agents and knowledge mode defer nothing;
 - nothing is deferred when the gateway (search_tools + call_tool) is missing.
 """
@@ -100,9 +100,8 @@ class _Settings:
         return SimpleNamespace(value=self._value)
 
 
-def test_the_org_setting_is_off_by_default(monkeypatch):
+def test_the_org_setting_is_off_by_default():
     from app.schemas.organization_settings_schema import OrganizationSettingsConfig
-    monkeypatch.delenv("BOW_DEFERRED_TOOLS", raising=False)
     default = OrganizationSettingsConfig().defer_builtin_tools
     assert default.value is False and default.editable and not default.is_lab
     assert builtin_deferral_enabled(None) is False
@@ -111,19 +110,8 @@ def test_the_org_setting_is_off_by_default(monkeypatch):
 
 
 @pytest.mark.parametrize("org_value", [True, False])
-def test_the_org_setting_decides_when_the_env_is_unset(monkeypatch, org_value):
-    monkeypatch.delenv("BOW_DEFERRED_TOOLS", raising=False)
+def test_the_org_setting_decides(org_value):
     assert builtin_deferral_enabled(_Settings(org_value)) is org_value
-
-
-@pytest.mark.parametrize("env,expected", [
-    ("0", False), ("false", False), ("off", False),
-    ("1", True), ("true", True), ("on", True),
-])
-@pytest.mark.parametrize("org_value", [True, False])
-def test_the_env_switch_overrides_every_org(monkeypatch, env, expected, org_value):
-    monkeypatch.setenv("BOW_DEFERRED_TOOLS", env)
-    assert builtin_deferral_enabled(_Settings(org_value)) is expected
 
 
 def test_app_conversation_keeps_its_activity_log_native():
@@ -371,8 +359,7 @@ def test_agent_defers_and_offers_the_gateway_when_mcp_did_not():
     assert {e["name"] for e in agent._deferred_builtin_entries()} == deferred
 
 
-def test_agent_of_an_org_with_deferral_off_sends_every_tool(monkeypatch):
-    monkeypatch.delenv("BOW_DEFERRED_TOOLS", raising=False)
+def test_agent_of_an_org_with_deferral_off_sends_every_tool():
     agent = _Agent(_catalog("chat"), org_deferral=False)
     agent._unmet_conditional_tools = set(CONDITIONAL)
     agent._apply_builtin_tool_deferral()
@@ -383,9 +370,8 @@ def test_agent_of_an_org_with_deferral_off_sends_every_tool(monkeypatch):
     assert "<more_tools>" not in PromptBuilderV3.build(_planner_input(catalog)).system
 
 
-def test_the_org_setting_is_read_once_per_run(monkeypatch):
+def test_the_org_setting_is_read_once_per_run():
     """An admin flipping the setting mid-run does not change that run's tools."""
-    monkeypatch.delenv("BOW_DEFERRED_TOOLS", raising=False)
     agent = _Agent(_catalog("chat"), org_deferral=True)
     agent._apply_builtin_tool_deferral()
     first = set(agent._deferred_builtin_tools())

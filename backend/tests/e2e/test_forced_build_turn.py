@@ -182,9 +182,8 @@ def _says(turn, text):
 ])
 def test_a_page_ask_answered_in_text_gets_one_build_only_call_and_the_page_is_built(
     defer_builtin_tools, build_tools, test_client, env, provider, stub_render,
-    update_organization_settings, monkeypatch,
+    update_organization_settings,
 ):
-    monkeypatch.delenv("BOW_DEFERRED_TOOLS", raising=False)
     update_organization_settings(config={"defer_builtin_tools": {"value": defer_builtin_tools}},
                                  user_token=env["token"], org_id=env["org_id"])
     provider.script = [("text", "The dashboard is built: revenue was flat."), _page_call(), ("text", "Done.")]

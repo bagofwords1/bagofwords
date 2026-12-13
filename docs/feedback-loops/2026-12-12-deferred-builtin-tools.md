@@ -20,8 +20,7 @@ caching.
   - Nothing is deferred for scheduled, webhook, wait or sub-agent runs, or in knowledge
     mode. Those runs have no person to wait on a search and use a narrow tool set.
   - Off unless the org turns on the `defer_builtin_tools` AI setting (added later, see
-    `2026-12-13-defer-builtin-tools-setting.md`). `BOW_DEFERRED_TOOLS` (0/1) overrides the
-    setting for the whole server.
+    `2026-12-13-defer-builtin-tools-setting.md`). There is no server-wide env switch.
 - **Catalog** — `ToolDescriptor.deferred` / `.conditional` (`app/schemas/ai/planner.py`). A
   deferred tool stays in the catalog, so every existing "is this tool offered" check is
   unchanged. `_tool_specs_from_catalog` (`prompt_builder_v3.py:61`) leaves it out of the
@@ -80,7 +79,7 @@ key comes from an environment variable only.
 
 ```bash
 python tools/agent/deferred_tools_live.py --scenario all --label after
-BOW_DEFERRED_TOOLS=0 (restart backend; or turn the org setting off) ; python tools/agent/deferred_tools_live.py --scenario all --label before
+(turn the org setting off) ; python tools/agent/deferred_tools_live.py --scenario all --label before
 python tools/agent/deferred_tools_ab_summary.py
 ```
 

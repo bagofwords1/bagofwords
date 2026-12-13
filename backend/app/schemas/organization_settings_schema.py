@@ -460,8 +460,7 @@ class OrganizationSettingsConfig(BaseModel):
     tools_max: FeatureConfig = FeatureConfig(value=50, name="Tools max", description="How many external MCP / custom API tools are given to the agent as its own tools in one run. Past this number, the most used tools are kept and the rest stay reachable through tool search, so a very large catalog cannot fill every request with tool definitions.", is_lab=True, editable=True)
     # Off by default. On: rarely used built-in tools (scheduling, email,
     # broadcasts, eval authoring...) leave the native tool list and are found
-    # with search_tools; see app/ai/tools/deferred_tools.py. BOW_DEFERRED_TOOLS
-    # (0/1) overrides it for the whole server.
+    # with search_tools; see app/ai/tools/deferred_tools.py.
     defer_builtin_tools: FeatureConfig = FeatureConfig(value=False, name="Defer rarely used tools", description="Send rarely used built-in tools (scheduling, email, broadcasts, eval and prompt authoring) to the model only by name; the agent looks one up with tool search the first time it needs it. Makes every request smaller, at the cost of one extra step when such a tool is used. Does not change MCP / custom API tools (see Tools max).", is_lab=False, editable=True)
     mcp_create_data_preview_rows: FeatureConfig = FeatureConfig(value=1000, name="MCP data preview rows", description="How many result rows create_data returns to an external MCP client (Claude, Cursor, etc.) in its response. The full result is always saved in the report; this only decides how much the client's model receives inline. A client may ask for fewer rows, never more. Also bounded by 'Limit row count'. Clamped to 1-10000.", is_lab=False, editable=True)
     enable_web_fetch: FeatureConfig = FeatureConfig(value=False, name="Web Fetch", description="Allow the agent to fetch the contents of public HTTP and HTTPS URLs. Only text-like responses are returned and large bodies are truncated.", is_lab=False, editable=True)

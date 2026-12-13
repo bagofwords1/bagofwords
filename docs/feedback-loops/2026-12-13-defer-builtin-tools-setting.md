@@ -3,8 +3,8 @@
 PR #2103 defers rarely used built-in tools behind `search_tools`, on for every org, with only
 a server-wide env kill switch (`BOW_DEFERRED_TOOLS=0`). The ask: make it an organization AI
 setting, **off by default**, and not a lab feature. This loop checks that the setting exists
-with those defaults, that it decides what the planner is offered, and that the env switch
-still wins for the whole server.
+with those defaults and that it decides what the planner is offered. A follow-up removed
+the env switch: the org setting is the only control.
 
 ## Design (validated)
 
@@ -14,9 +14,8 @@ still wins for the whole server.
   `locales/{en,es,he}.json`.
 - **Resolver** — `builtin_deferral_enabled(organization_settings)` in
   `backend/app/ai/tools/deferred_tools.py`:
-  1. `BOW_DEFERRED_TOOLS` set to `0/false/no/off` → off, `1/true/yes/on` → on, for every org;
-  2. otherwise the org's `defer_builtin_tools`;
-  3. otherwise (no settings, unreadable) → off.
+  1. the org's `defer_builtin_tools`;
+  2. otherwise (no settings, unreadable) → off.
 - **Policy** — `deferred_tool_names(..., enabled=...)` / `conditional_tool_names(..., enabled=...)`
   return nothing when `enabled` is False. The lists themselves are unchanged.
 - **Agent** — `AgentV2._deferral_scope` reads the setting **once per run** and keeps it
@@ -58,9 +57,9 @@ tests/unit/test_deferred_builtin_tools.py   67 passed
 e2e (4 files above)                          47 passed
 ```
 
-New unit tests: default is off and not lab; the org setting decides when the env is unset;
-the env switch overrides every org (both directions); an org with the setting off sends every
-tool with no `<more_tools>` block; the setting is read once per run.
+New unit tests: default is off and not lab; the org setting decides; an org with the setting
+off sends every tool with no `<more_tools>` block; the setting is read once per run. (The env
+switch tests were removed with the env switch.)
 
 Environment note: on a fresh sandbox `tests/e2e/test_forced_build_turn.py` fails (pages are
 not saved) until `scripts/download-vendor-libs.sh` has run; this is the same with and

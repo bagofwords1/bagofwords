@@ -1,7 +1,6 @@
 """Built-in tools kept out of the native tool list, reached with ``search_tools``.
 
-Off unless the organization turns on ``defer_builtin_tools`` (AI settings);
-``BOW_DEFERRED_TOOLS`` (0/1) overrides that for the whole server.
+Off unless the organization turns on ``defer_builtin_tools`` (AI settings).
 
 Every tool in the planner's catalog is sent to the model as a full definition
 (description + JSON schema) on every turn. Most runs never touch a long tail
@@ -37,7 +36,6 @@ Not deferred:
 
 from __future__ import annotations
 
-import os
 import re
 from typing import FrozenSet, Iterable, Optional
 
@@ -109,22 +107,12 @@ def is_automated_turn(head_completion) -> bool:
     )
 
 
-_ENV_OFF = ("0", "false", "no", "off")
-_ENV_ON = ("1", "true", "yes", "on")
-
-
 def builtin_deferral_enabled(organization_settings=None) -> bool:
     """Whether this organization defers built-in tools at all.
 
-    ``BOW_DEFERRED_TOOLS`` (0/1) decides for the whole server when set, for
-    rollback and A/B comparison. Otherwise the org's ``defer_builtin_tools``
-    setting decides; it is off by default.
+    The org's ``defer_builtin_tools`` setting decides; it is off by default,
+    and off when the settings cannot be read.
     """
-    env = os.environ.get("BOW_DEFERRED_TOOLS", "").strip().lower()
-    if env in _ENV_OFF:
-        return False
-    if env in _ENV_ON:
-        return True
     if organization_settings is None:
         return False
     try:
