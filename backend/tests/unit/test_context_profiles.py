@@ -55,7 +55,7 @@ def _model(window=None, profile=None):
     return SimpleNamespace(config=cfg, context_window_tokens=window)
 
 
-def _render(profile, mode="chat", overrides=None, catalog=None):
+def _render(profile, mode="chat", overrides=None, catalog=None, guide_loaded=False):
     catalog = [t.model_copy() for t in (catalog or _catalog(mode))]
     names = [t.name for t in catalog]
     shaping = cp.shape_tools(names, profile=profile, mode=mode, overrides=overrides)
@@ -68,6 +68,7 @@ def _render(profile, mode="chat", overrides=None, catalog=None):
         user_message="How many orders last week?", organization_name="Acme",
         organization_ai_analyst_name="Ana", tool_catalog=catalog, mode=mode,
         context_profile=None if profile == cp.REGULAR else profile,
+        authoring_guide_loaded=guide_loaded,
     )
     return shaping, PromptBuilderV3.build(pi)
 
@@ -139,10 +140,11 @@ def test_each_profile_is_smaller_than_the_one_above(mode):
 @pytest.mark.parametrize("profile", [cp.SLIM, cp.COMPACT])
 @pytest.mark.parametrize("mode", ["chat", "training"])
 def test_core_tools_are_always_sent_in_full(profile, mode):
-    _, built = _render(profile, mode)
+    shaping, built = _render(profile, mode)
     sent = {t["name"] for t in built.tools}
     present = {t.name for t in _catalog(mode)}
-    core = {n for n in present if cp.tool_tier(n, mode=mode) == "core"}
+    # A conditional core tool (describe_entity) joins once its condition holds.
+    core = {n for n in present if cp.tool_tier(n, mode=mode) == "core"} - shaping.conditional
     assert core and core <= sent
 
 
@@ -273,15 +275,41 @@ def test_every_profile_keeps_the_critical_rules(profile, mode):
 
 @pytest.mark.parametrize("profile", [cp.SLIM, cp.COMPACT])
 def test_the_authoring_guide_comes_with_the_first_create_artifact(profile):
-    _, built = _render(profile)
+    from app.ai.agents.planner.artifact_authoring import build_artifact_authoring_reference
+    reference = build_artifact_authoring_reference()
+    _, before = _render(profile)
+    _, after = _render(profile, guide_loaded=True)
     _, regular = _render(cp.REGULAR)
-    guide = cp.authoring_guide_observation()
+    note = cp.authoring_guide_observation()
     assert cp.guide_on_first_use(profile) and not cp.guide_on_first_use(cp.REGULAR)
-    assert "error" not in guide and guide["next_step"] == "create_artifact"
-    assert len(guide["authoring_guide"]) > 1000
-    # Shown once, on use: not in the smaller profiles' system prompt.
-    assert guide["authoring_guide"][:200] not in built.system
-    assert guide["authoring_guide"][:200] in regular.system
+    # Not an error, and short: the guide itself goes into the system prompt,
+    # where models follow it as instructions rather than read it as data.
+    assert "error" not in note and note["next_step"] == "create_artifact"
+    assert len(json.dumps(note)) < 600
+    assert reference[:200] not in before.system
+    assert reference in after.system and reference[:200] in regular.system
+    assert "not in this prompt yet" in before.system
+    assert "not in this prompt yet" not in after.system
+    # Loading the guide changes nothing but the guide.
+    assert after.tools == before.tools
+
+
+def test_the_guide_flag_does_not_change_regular():
+    _, plain = _render(cp.REGULAR)
+    _, flagged = _render(cp.REGULAR, guide_loaded=True)
+    assert plain.system == flagged.system
+
+
+def test_describe_entity_is_core_and_joins_when_entities_exist():
+    """describe_entity is core (full schema, never searchable) yet stays out
+    of the list until the run's agents have saved entities to describe."""
+    assert cp.tool_tier("describe_entity") == "core"
+    assert "describe_entity" in cp.FULL_SCHEMA_TOOLS
+    names = [t.name for t in _catalog()]
+    for profile in (cp.SLIM, cp.COMPACT):
+        shaping = cp.shape_tools(names, profile=profile, mode="chat")
+        assert "describe_entity" in shaping.conditional
+        assert "describe_entity" not in shaping.deferred | shaping.off
 
 
 @pytest.mark.parametrize("profile", [cp.SLIM, cp.COMPACT])

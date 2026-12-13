@@ -64,6 +64,7 @@ AUTO_COMPACT_BELOW = 100_000
 # way to read the org's instructions and skills, and the dashboard builder.
 CORE_TOOLS = frozenset({
     "create_data",
+    "describe_entity",
     "describe_tables",
     "inspect_data",
     "clarify",
@@ -429,16 +430,18 @@ def guide_on_first_use(profile: Optional[str]) -> bool:
 
 
 def authoring_guide_observation() -> dict:
-    """What the first create_artifact call of a turn returns in compact and
-    slim: the authoring guide, and a plain next step. Not an error: the step
-    succeeded at loading the guide; nothing was built or saved."""
-    from app.ai.agents.planner.artifact_authoring import build_artifact_authoring_reference
+    """What the first create_artifact call of a run returns in compact and
+    slim. Nothing is built or saved; from the next step on the system prompt
+    carries the authoring guide (PlannerInput.authoring_guide_loaded), where
+    models follow it the way they do in regular. Not an error: weaker models
+    gave up on a failed step, and a guide inside a tool result was read as
+    data, not as instructions."""
     return {
         "status": "authoring_guide_loaded",
         "summary": (
-            "Authoring guide loaded. The artifact is NOT built yet and nothing was saved. "
-            "Next step: call create_artifact again now, with the complete code written against this guide."
+            "The ARTIFACT AUTHORING REFERENCE is now in your system prompt. Nothing was built "
+            "or saved. Next step: call create_artifact again now, with the complete code "
+            "written against that reference."
         ),
         "next_step": "create_artifact",
-        "authoring_guide": build_artifact_authoring_reference(),
     }

@@ -41,7 +41,7 @@ the preloaded columns per table (40 and 20).
 | Conditional tools | as before | join when their condition holds | join when their condition holds |
 | Parameter descriptions (non-core tools) | full | 2 sentences / 280 chars | 1 sentence / 160 chars, no `examples` |
 | System prompt | full | full, without the artifact authoring guide | short prompt |
-| Artifact authoring guide | in the prompt | returned by the first `create_artifact` of a turn | same as compact |
+| Artifact authoring guide | in the prompt | joins the prompt after the first `create_artifact` of a run | same as compact |
 | Preloaded columns per table | org setting | ≤ 40 | ≤ 20 |
 
 Estimated fixed size per call, with every built-in tool (an upper bound:
@@ -66,8 +66,8 @@ conditional tools (it needs a query to exist, like `read_query`).
 
 | Tier | Tools |
 |---|---|
-| **Core** (full in every profile, schemas never shortened) | `create_data`, `describe_tables`, `inspect_data`, `clarify`, `read_instruction`, `search_instructions`, `create_artifact`, `search_agents`, `set_report_agents`. Training mode adds `create_instruction`, `edit_instruction`, `create_eval`, `search_evals`. An app's own conversation adds `read_artifact`, `edit_artifact`, `read_artifact_activity`. |
-| **Conditional** | From `deferred_tools.CONDITIONAL`: `edit_artifact` (an artifact exists), `read_query` and `run_query` (a query exists), `describe_entity`, `edit_doc`, `edit_note`. |
+| **Core** (full in every profile, schemas never shortened) | `create_data`, `describe_entity` (once its condition holds, see below), `describe_tables`, `inspect_data`, `clarify`, `read_instruction`, `search_instructions`, `create_artifact`, `search_agents`, `set_report_agents`. Training mode adds `create_instruction`, `edit_instruction`, `create_eval`, `search_evals`. An app's own conversation adds `read_artifact`, `edit_artifact`, `read_artifact_activity`. |
+| **Conditional** | From `deferred_tools.CONDITIONAL`: `edit_artifact` (an artifact exists), `read_query` and `run_query` (a query exists), `describe_entity` (the run's agents have saved entities), `edit_doc`, `edit_note`. The condition decides first: a conditional core tool (`describe_entity`) joins in full when it holds and has nothing to act on until then. |
 | **Extended** | Scheduling, `wait`/`cancel_wait`, `send_email`, broadcasts, `artifact_settings`, `manage_artifact_resources`, `generate_image`, `write_csv`, `request_agent_signin`, `delete_list_rows`, `read_artifact_activity`, sub-agent tools. |
 | **Standard** | Everything else built in. A new tool lands here, so it is never hidden by default. |
 | **Never shaped** | `search_tools`, `call_tool`, `execute_mcp`, `submit_list`, and every `mcp__*`, `browser_*`, `submit_*` tool. Their availability is decided where they are added (MCP: Tools max). |
@@ -102,15 +102,32 @@ every profile's prompt, in chat and training mode.
 ### The authoring guide on first use
 
 Compact and slim leave the ~11K-token artifact authoring guide out of the
-system prompt. The first `create_artifact` call of a turn does not build: it
-returns the guide as a successful step ("Authoring guide loaded. The artifact
-is NOT built yet… call create_artifact again now"), and the model calls again
-with code written against it. Edits are not gated.
+system prompt until it is needed. The prompt says so in one line. The first
+`create_artifact` call of a run does not build. It returns a short successful
+step ("The ARTIFACT AUTHORING REFERENCE is now in your system prompt. Nothing
+was built or saved… call create_artifact again now"), and from the next step
+on the system prompt carries the guide (`PlannerInput.authoring_guide_loaded`).
+The model then calls again with code written against it. Edits are not gated.
+A chat that never builds an artifact never pays for the guide.
 
-The step is recorded as a success, not an error. The first version returned it
-as a refused call, and gpt-oss read the refusal as a failure: it abandoned the
-dashboard and answered with code. Users would also have seen a red failed
-step.
+Two earlier versions failed on gpt-oss, and the current shape is what fixed
+them:
+
+- The guide returned as a refused call. gpt-oss read it as a failure,
+  abandoned the dashboard and answered with code. Users would also have seen
+  a red failed step. The step is now a success.
+- The guide returned inside the tool result. gpt-oss treated it as data and
+  again answered with a Python function. Instructions are followed from the
+  system prompt, where regular carries them, so the guide now goes there.
+
+### The searchable-tool list
+
+Compact and slim list every searchable tool in `<more_tools>`: its name and a
+one-line summary (70 characters in slim, without a leading "Purpose:" label).
+The rule above the list says to fetch a tool's input schema with
+`search_tools` (by name, a glob such as `edit_*`, or a regex) and run it with
+`call_tool`. Off tools are not listed, because they cannot be called.
+Conditional tools are named with their condition instead.
 
 ## Choosing a profile
 

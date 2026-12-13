@@ -15,6 +15,7 @@ from __future__ import annotations
 import html
 import json
 import logging
+import re
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -50,15 +51,24 @@ SLIM_MORE_TOOLS_SUMMARY = 70
 
 # Compact and slim (app.ai.context_profiles): the artifact authoring guide
 # (components, data access, slides, edit ops, reading the validation
-# screenshot) is not in the system prompt. The first create_artifact call of a
-# turn returns it instead of building; nothing is saved by that call.
+# screenshot) joins the system prompt only once it is needed. The first
+# create_artifact call of a run builds nothing; from the next step on the
+# prompt carries the guide (PlannerInput.authoring_guide_loaded).
 AUTHORING_GUIDE_ON_USE = (
     "ARTIFACT AUTHORING GUIDE\n"
     "- The full guide for writing artifact code (components, data access, slides, edit-op rules, "
-    "reading the validation screenshot) is not repeated here. Your first create_artifact call in a turn "
-    "returns it instead of building — nothing is saved — then call create_artifact again with the "
-    "complete code written against it. Do not mention this step to the user."
+    "reading the validation screenshot) is not in this prompt yet. Your first create_artifact call "
+    "builds nothing and adds the guide here; then call create_artifact again with the complete code "
+    "written against it. Do not mention this step to the user."
 )
+
+
+def _authoring_guide_text(planner_input) -> str:
+    """Compact and slim: the pointer until the guide is loaded, then the guide."""
+    if getattr(planner_input, "authoring_guide_loaded", False):
+        from app.ai.agents.planner.artifact_authoring import build_artifact_authoring_reference
+        return build_artifact_authoring_reference()
+    return AUTHORING_GUIDE_ON_USE
 
 # PII scope (app.ai.llm.pii.context): of the planner's context attributes, only
 # uploaded file text is data; the others are platform context left as is.
@@ -123,6 +133,9 @@ def _more_tools_text(catalog: Optional[List[ToolDescriptor]], summary_limit: Opt
     if deferred:
         def _line(t):
             text = short_description(t.description, getattr(t, 'summary', None))
+            if summary_limit:
+                # One short line: drop a leading "Purpose:" label.
+                text = re.sub(r"^\s*purpose:\s*", "", text, flags=re.I)
             if summary_limit and len(text) > summary_limit:
                 text = text[:summary_limit].rsplit(" ", 1)[0].rstrip(",;:—-") + "…"
             return f"- {t.name}: {text}"
@@ -644,7 +657,8 @@ class PromptBuilderV3:
         # Context profile (app.ai.context_profiles). Regular renders the full
         # prompt below, unchanged. Slim renders a short prompt that keeps every
         # rule results depend on. Compact renders the full prompt without the
-        # artifact authoring guide, which the first create_artifact call returns.
+        # artifact authoring guide, which joins once the first create_artifact
+        # call has loaded it.
         profile = getattr(planner_input, "context_profile", None) or "regular"
         if profile == "slim":
             return PromptBuilderV3._build_slim_system(
@@ -659,8 +673,12 @@ class PromptBuilderV3:
                 language_text=language_text,
                 citation_rule_text=citation_rule_text,
                 citation_id_exception=citation_id_exception,
+            ) + (
+                # Once loaded, the authoring guide follows the slim prompt.
+                "\n\n" + _authoring_guide_text(planner_input)
+                if getattr(planner_input, "authoring_guide_loaded", False) else ""
             ) + model_notes_block(getattr(planner_input, "model_id", None))
-        if profile == "compact":
+        if profile == "compact" and not getattr(planner_input, "authoring_guide_loaded", False):
             builder_sections_text = builder_sections_text.replace(
                 "(see ARTIFACT AUTHORING REFERENCE)", "(see ARTIFACT AUTHORING GUIDE)")
 
@@ -748,7 +766,7 @@ EXAMPLES (sources are published by default → most asks proceed with a stated a
 - "Hi" → text only: "Hi! What would you like to look into today?"
 {builder_example_text}"""
         if profile == "compact":
-            system += "\n\n" + AUTHORING_GUIDE_ON_USE
+            system += "\n\n" + _authoring_guide_text(planner_input)
         else:
             from app.ai.agents.planner.artifact_authoring import build_artifact_authoring_reference
             system += "\n\n" + build_artifact_authoring_reference()
@@ -790,6 +808,11 @@ EXAMPLES (sources are published by default → most asks proceed with a stated a
         )
         directives = directives_text.strip()
         directives = f"{directives}\n" if directives else ""
+        guide_pointer = (
+            "Write artifact code against the ARTIFACT AUTHORING REFERENCE at the end of this prompt."
+            if getattr(planner_input, "authoring_guide_loaded", False)
+            else AUTHORING_GUIDE_ON_USE.split("\n", 1)[1][2:]
+        )
         return f"""SYSTEM
 Mode: {mode_label}
 {training_mode_text}
@@ -833,7 +856,7 @@ ERROR HANDLING
 DASHBOARDS
 - Reuse the visualizations already in this conversation when they cover the ask; otherwise build ONE wide table with create_data first and derive the cards and charts from it in the artifact. Viewer filters are query parameters (add_parameter on an existing query).
 - create_artifact builds a new artifact; edit_artifact (find/replace ops) is the only way to change one. Change an artifact only when the user asks for a change; answer questions in text.
-- {AUTHORING_GUIDE_ON_USE.split(chr(10), 1)[1][2:]}
+- {guide_pointer}
 - A written report, memo or analysis document → create_doc, with a citation for every number.
 
 LANGUAGE

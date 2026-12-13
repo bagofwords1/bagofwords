@@ -298,6 +298,9 @@ class PlannerInput(BaseModel):
     # Context profile (app.ai.context_profiles): slim | compact | regular.
     # Decides the system prompt's length; None renders the regular prompt.
     context_profile: Optional[str] = None
+    # Compact/slim: set once the run's first create_artifact has loaded the
+    # artifact authoring guide; the system prompt then carries it in full.
+    authoring_guide_loaded: bool = False
 
     # Scheduled execution context
     scheduled_context: Optional[Dict[str, Any]] = None

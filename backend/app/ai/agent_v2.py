@@ -7226,6 +7226,7 @@ class AgentV2:
                             context_window_tokens=getattr(self.model, "context_window_tokens", None),
                             max_images_per_request=_agent_image_limit(self),
                             context_profile=self._prompt_context_profile(),
+                            authoring_guide_loaded=bool(getattr(self, "_authoring_guide_shown", False)),
                             external_platform=self.platform,
                             tool_catalog=self.planner.tool_catalog,
                             forced_tools=self._forced_tools_next,
@@ -8472,10 +8473,11 @@ class AgentV2:
                                         })
 
                                 # Compact and slim keep the artifact authoring guide
-                                # out of the system prompt: the first create_artifact
-                                # call of the turn returns it instead of building
-                                # (nothing is saved), and the model calls again with
-                                # code written against it.
+                                # out of the system prompt until it is needed: the
+                                # first create_artifact call of the run builds
+                                # nothing, the guide joins the system prompt from the
+                                # next step on, and the model calls again with code
+                                # written against it.
                                 if self._authoring_guide_due(tool_name):
                                     self._authoring_guide_shown = True
                                     from app.ai.context_profiles import authoring_guide_observation
@@ -10355,6 +10357,7 @@ class AgentV2:
             tool_catalog=self.planner.tool_catalog,
             mode=self.mode,
             context_profile=self._prompt_context_profile(),
+            authoring_guide_loaded=bool(getattr(self, "_authoring_guide_shown", False)),
             citations_enabled=not self._request_disables("citations"),
             active_artifact=active_artifact,
             limit_row_count=int(self.organization_settings.get_config("limit_row_count").value) if self.organization_settings.get_config("limit_row_count") and self.organization_settings.get_config("limit_row_count").value else None,
