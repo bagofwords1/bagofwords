@@ -328,14 +328,36 @@ async def _user_by_email(db, email, domains):
     return rows[0] if len(rows) == 1 else None
 
 
+def _provider_subject(claims, entry):
+    """The account id SSO sign-in stored for this person, or None.
+
+    Sign-in stores the provider's ``uid_claim`` (``sub`` by default; ``oid``
+    for some Entra setups). The assertion is matched on the same claim. An
+    assertion without it cannot be matched on ``sub`` instead: the stored ids
+    are values of the other claim, so only the email fallback can apply.
+    """
+    cfg = _provider(entry["provider"])
+    uid_claim = (getattr(cfg, "uid_claim", None) or "sub") if cfg else "sub"
+    value = claims.get(uid_claim)
+    if value is None or isinstance(value, (dict, list, bool)) or str(value) == "":
+        if uid_claim != "sub":
+            logger.info(
+                "ID-JAG assertion has no %s claim, the account id provider %s stores",
+                uid_claim, entry["provider"],
+            )
+        return None
+    return str(value)
+
+
 async def resolve_user(db, claims, entry):
     """The BOW user an assertion names, or None."""
     if entry["type"] == "oidc_provider":
-        account = (
+        subject = _provider_subject(claims, entry)
+        account = subject and (
             await db.execute(
                 select(OAuthAccount.user_id).where(
                     OAuthAccount.oauth_name == entry["provider"],
-                    OAuthAccount.account_id == str(claims["sub"]),
+                    OAuthAccount.account_id == subject,
                 )
             )
         ).scalars().first()

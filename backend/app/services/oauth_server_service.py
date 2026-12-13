@@ -202,13 +202,25 @@ class OAuthServerService:
             client.id_jag = id_jag
         if exchange_changed or id_jag_changed:
             # Tokens minted from an external assertion follow the trust setting
-            # they were minted under; a change revokes them (they have no
-            # refresh token, so the refresh_token_hash filter picks exactly them).
-            await db.execute(update(OAuthAccessToken).where(
+            # they were minted under, and have no refresh token. A change
+            # revokes only the tokens of the grant whose setting changed: an
+            # application can trust both, and editing one must not sign out
+            # the people connected through the other.
+            minted = (await db.execute(select(
+                OAuthAccessToken.id, OAuthAccessToken.exchange_context,
+            ).where(
                 OAuthAccessToken.client_id == client.client_id,
                 OAuthAccessToken.refresh_token_hash.is_(None),
                 OAuthAccessToken.deleted_at.is_(None),
-            ).values(deleted_at=datetime.utcnow()))
+            ))).all()
+            revoke = [
+                token_id for token_id, context in minted
+                if (id_jag_changed if "id_jag" in (context or {}) else exchange_changed)
+            ]
+            if revoke:
+                await db.execute(update(OAuthAccessToken).where(
+                    OAuthAccessToken.id.in_(revoke),
+                ).values(deleted_at=datetime.utcnow()))
         if scopes_changed:
             now = datetime.utcnow()
             # A scope edit changes the client's security boundary. Revoke both

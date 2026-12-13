@@ -110,7 +110,7 @@ GLOBAL: FrozenSet[str] = frozenset({
     "InstanceSettings",
     "LoginExchangeCode",  # one-time sign-in code for a global user account
     "OAuthAccount",   # sign-in identity of a global user account
-    "OAuthIdJagReplay",  # spent ID-JAG assertions, keyed by hash(issuer, jti); checked by the token endpoint, read by no API
+    "OAuthIdJagReplay",  # hashes of spent identity-assertion ids, keyed by issuer; read by no API
     "PendingBlobDelete",  # storage paths of already-deleted files, retried by the nightly job; read by no API
     "SAMLRequest",    # sign-in state, before any organization is known
     "User",           # one account, a membership per organization

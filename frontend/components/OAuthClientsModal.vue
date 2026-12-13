@@ -262,17 +262,46 @@
               <div class="space-y-2 rounded-lg bg-surface-subtle p-3">
                 <span class="block text-xs font-medium uppercase tracking-wide text-ink-muted">{{ $t('settings.integrations.channels.oauth.emaClaudeHeading') }}</span>
                 <UCheckbox v-model="formEmaClaude" :label="$t('settings.integrations.channels.oauth.emaTrustClaude')" />
-                <div v-if="formEmaClaude" class="space-y-2 ps-6">
-                  <label class="block text-xs text-ink-2">
-                    {{ $t('settings.integrations.channels.oauth.emaClaudeIssuer') }}
-                    <UInput v-model="formEmaClaudeIssuer" dir="ltr" size="sm" class="mt-1" :placeholder="`${claudeIssuerPrefix}…`" />
-                  </label>
-                  <p class="text-xs leading-5 text-ink-muted">{{ $t('settings.integrations.channels.oauth.emaClaudeIssuerHelp') }}</p>
-                  <label class="block text-xs text-ink-2">
-                    {{ $t('settings.integrations.channels.oauth.emaClaudeDomains') }}
-                    <UInput v-model="formEmaClaudeDomains" dir="ltr" size="sm" class="mt-1" :placeholder="$t('settings.integrations.channels.oauth.emaDomainsPlaceholder')" />
-                  </label>
-                  <p class="text-xs leading-5 text-ink-muted">{{ $t('settings.integrations.channels.oauth.emaClaudeDomainsHelp') }}</p>
+                <div v-if="formEmaClaude" class="space-y-3 ps-6">
+                  <div
+                    v-for="(entry, index) in formEmaClaudeIssuers"
+                    :key="index"
+                    class="space-y-2"
+                    :class="index > 0 ? 'border-t border-line pt-3' : ''"
+                    data-testid="ema-claude-issuer"
+                  >
+                    <div class="flex items-end gap-2">
+                      <label class="block min-w-0 flex-1 text-xs text-ink-2">
+                        {{ $t('settings.integrations.channels.oauth.emaClaudeIssuer') }}
+                        <UInput v-model="entry.issuer" dir="ltr" size="sm" class="mt-1" :placeholder="`${claudeIssuerPrefix}…`" />
+                      </label>
+                      <UButton
+                        v-if="formEmaClaudeIssuers.length > 1"
+                        color="gray"
+                        variant="ghost"
+                        size="xs"
+                        icon="i-heroicons-trash"
+                        :aria-label="$t('settings.integrations.channels.oauth.emaRemoveClaudeIssuer')"
+                        @click="formEmaClaudeIssuers.splice(index, 1)"
+                      />
+                    </div>
+                    <p v-if="index === 0" class="text-xs leading-5 text-ink-muted">{{ $t('settings.integrations.channels.oauth.emaClaudeIssuerHelp') }}</p>
+                    <label class="block text-xs text-ink-2">
+                      {{ $t('settings.integrations.channels.oauth.emaClaudeDomains') }}
+                      <UInput v-model="entry.domains" dir="ltr" size="sm" class="mt-1" :placeholder="$t('settings.integrations.channels.oauth.emaDomainsPlaceholder')" />
+                    </label>
+                    <p v-if="index === 0" class="text-xs leading-5 text-ink-muted">{{ $t('settings.integrations.channels.oauth.emaClaudeDomainsHelp') }}</p>
+                  </div>
+                  <UButton
+                    v-if="formEmaClaudeIssuers.length < maxClaudeIssuers"
+                    color="gray"
+                    variant="ghost"
+                    size="xs"
+                    icon="i-heroicons-plus"
+                    @click="formEmaClaudeIssuers.push({ issuer: '', domains: '' })"
+                  >
+                    {{ $t('settings.integrations.channels.oauth.emaAddClaudeIssuer') }}
+                  </UButton>
                 </div>
               </div>
 
@@ -287,10 +316,13 @@
                 </div>
               </div>
               <p class="text-xs leading-5 text-ink-muted">{{ $t('settings.integrations.channels.oauth.emaMembersOnly') }}</p>
-              <p v-if="formMode === 'edit' && emaChanged" class="text-xs leading-5 text-amber-700 dark:text-amber-300">
-                {{ $t('settings.integrations.channels.oauth.emaChangeRevokes') }}
-              </p>
             </template>
+            <!-- Outside the enabled block: turning the setting off signs people out too. -->
+            <p v-if="formMode === 'edit' && emaChanged" class="text-xs leading-5 text-amber-700 dark:text-amber-300" data-testid="ema-change-warning">
+              {{ formEmaEnabled
+                ? $t('settings.integrations.channels.oauth.emaChangeRevokes')
+                : $t('settings.integrations.channels.oauth.emaDisableRevokes') }}
+            </p>
           </fieldset>
 
           <label class="flex items-start justify-between gap-4 rounded-lg border border-gray-200 p-3 dark:border-gray-700">
@@ -453,8 +485,9 @@ const formEmaEnabled = ref(false)
 const formEmaIdps = ref<string[]>([])
 const formEmaIdpDomains = ref<Record<string, string>>({})
 const formEmaClaude = ref(false)
-const formEmaClaudeIssuer = ref('')
-const formEmaClaudeDomains = ref('')
+// Every Claude organization the application trusts (one issuer each).
+const formEmaClaudeIssuers = ref<{ issuer: string; domains: string }[]>([{ issuer: '', domains: '' }])
+const maxClaudeIssuers = 10
 const parseDomains = (value?: string) => (value || '').split(/[\s,]+/).map(d => d.trim().replace(/^@/, '').toLowerCase()).filter(Boolean)
 function toggleEmaIdp(name: string, on: boolean) {
   formEmaIdps.value = on ? [...new Set([...formEmaIdps.value, name])] : formEmaIdps.value.filter(n => n !== name)
@@ -465,7 +498,9 @@ const emaPayload = computed(() => {
     type: 'oidc_provider', provider: name, email_domains: parseDomains(formEmaIdpDomains.value[name]),
   }))
   if (formEmaClaude.value) {
-    issuers.push({ type: 'claude', issuer: formEmaClaudeIssuer.value.trim(), email_domains: parseDomains(formEmaClaudeDomains.value) })
+    for (const entry of formEmaClaudeIssuers.value) {
+      issuers.push({ type: 'claude', issuer: entry.issuer.trim(), email_domains: parseDomains(entry.domains) })
+    }
   }
   return { issuers }
 })
@@ -474,9 +509,14 @@ const emaValid = computed(() => {
   if (!payload) return true
   if (!payload.issuers.length || !formScopes.value.includes('mcp')) return false
   if (!formEmaClaude.value) return true
-  const issuer = formEmaClaudeIssuer.value.trim()
-  const rest = issuer.startsWith(claudeIssuerPrefix.value) ? issuer.slice(claudeIssuerPrefix.value.length) : ''
-  return Boolean(rest && !/[/?#\s]/.test(rest) && parseDomains(formEmaClaudeDomains.value).length)
+  const seen = new Set<string>()
+  return formEmaClaudeIssuers.value.every(({ issuer: raw, domains }) => {
+    const issuer = raw.trim()
+    const rest = issuer.startsWith(claudeIssuerPrefix.value) ? issuer.slice(claudeIssuerPrefix.value.length) : ''
+    if (!rest || /[/?#\s]/.test(rest) || !parseDomains(domains).length || seen.has(issuer)) return false
+    seen.add(issuer)
+    return true
+  })
 })
 // Order-insensitive fingerprint of a trust setting (the server normalizes domains and order).
 const emaFingerprint = (config?: { issuers: EmaIssuer[] } | null) => config
@@ -583,13 +623,14 @@ function openCreate() {
 function setEmaForm(config?: { issuers: EmaIssuer[] } | null) {
   const issuers = config?.issuers || []
   const idps = issuers.filter(i => i.type === 'oidc_provider')
-  const claude = issuers.find(i => i.type === 'claude')
+  const claude = issuers.filter(i => i.type === 'claude')
   formEmaEnabled.value = Boolean(config)
   formEmaIdps.value = idps.map(i => i.provider || '')
   formEmaIdpDomains.value = Object.fromEntries(idps.map(i => [i.provider || '', (i.email_domains || []).join(', ')]))
-  formEmaClaude.value = Boolean(claude)
-  formEmaClaudeIssuer.value = claude?.issuer || ''
-  formEmaClaudeDomains.value = (claude?.email_domains || []).join(', ')
+  formEmaClaude.value = claude.length > 0
+  formEmaClaudeIssuers.value = claude.length
+    ? claude.map(i => ({ issuer: i.issuer || '', domains: (i.email_domains || []).join(', ') }))
+    : [{ issuer: '', domains: '' }]
 }
 
 function openEdit(client: OAuthClient) {

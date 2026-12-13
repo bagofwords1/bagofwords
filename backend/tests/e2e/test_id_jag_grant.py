@@ -334,3 +334,111 @@ def test_only_settings_managers_configure_trust(test_client, issuers, workspace)
     listing = test_client.get("/api/oauth/id-jag-providers", headers=ws["headers"]).json()
     assert [p["name"] for p in listing["providers"]] == [issuers["provider"].name]
     assert listing["claude_issuer_prefix"] == CLAUDE_PREFIX
+
+
+@pytest.mark.e2e
+def test_idp_issuer_matches_on_the_claim_sso_sign_in_stores(test_client, issuers, workspace):
+    # A provider configured with uid_claim=oid stores the oid at sign-in, not
+    # the sub. The assertion must be matched on the same claim, with no email
+    # fallback to hide a mismatch.
+    ws = workspace
+    issuers["provider"].uid_claim = "oid"
+    oid, sub = str(uuid.uuid4()), "pairwise-" + uuid.uuid4().hex[:10]
+    link_okta(issuers["provider"], ws["member"]["id"], ws["member"]["email"], oid)
+
+    response = redeem(test_client, ws, issuers["sign"]("okta", **claims_for(ws, sub=sub, oid=oid)))
+    assert response.status_code == 200, response.text
+    assert mcp_status(test_client, response.json()["access_token"]) == 200
+
+    # Without the stored claim, the sub is not matched in its place, even when
+    # it happens to equal a stored oid.
+    for claims in ({"sub": sub}, {"sub": oid}):
+        refused = redeem(test_client, ws, issuers["sign"]("okta", **claims_for(ws, **claims)))
+        assert refused.json()["error"] == "access_denied"
+    # Nor is another person's oid accepted.
+    other = issuers["sign"]("okta", **claims_for(ws, sub=sub, oid=str(uuid.uuid4())))
+    assert redeem(test_client, ws, other).json()["error"] == "access_denied"
+
+
+@pytest.mark.e2e
+def test_editing_one_trust_setting_keeps_the_other_grants_tokens(test_client, issuers, workspace, monkeypatch):
+    # An application can trust both an Entra token exchange and ID-JAG issuers.
+    # Editing one revokes only the tokens that grant minted.
+    from datetime import datetime, timedelta
+
+    from sqlalchemy import select
+
+    from app.models.oauth_server import OAuthAccessToken, OAuthClient
+    from app.services.oauth_server_service import _hash
+
+    ws = workspace
+    tenant, audience = str(uuid.uuid4()), str(uuid.uuid4())
+    entra = OIDCProvider(name="entra-" + uuid.uuid4().hex[:6], enabled=True,
+                         issuer=f"https://login.microsoftonline.com/{tenant}/v2.0", client_id=audience,
+                         client_secret="synthetic", scopes=["openid", f"api://{audience}/access_as_user"])
+    monkeypatch.setattr(settings.bow_config, "oidc_providers", [issuers["provider"], entra])
+    url = f"/api/oauth/clients/{ws['app']['id']}"
+    edit = test_client.patch(url, headers=ws["headers"], json={
+        "entra_exchange": {"provider": entra.name, "external_client_id": str(uuid.uuid4())}})
+    assert edit.status_code == 200, edit.text
+
+    def entra_token():
+        # An Entra-exchanged token, as the RFC 8693 exchange stores it.
+        async def add():
+            async with async_session_maker() as db:
+                app = await db.scalar(select(OAuthClient).where(OAuthClient.client_id == ws["app"]["client_id"]))
+                raw = "bow_at_" + secrets.token_urlsafe(24)
+                db.add(OAuthAccessToken(token_hash=_hash(raw), client_id=app.client_id, user_id=ws["member"]["id"],
+                                        organization_id=ws["org_id"], scope="mcp", exchange_context=app.entra_exchange,
+                                        expires_at=datetime.utcnow() + timedelta(hours=1)))
+                await db.commit()
+                return raw
+        return asyncio.run(add())
+
+    def revoked(raw):
+        async def read():
+            async with async_session_maker() as db:
+                row = await db.scalar(select(OAuthAccessToken).where(OAuthAccessToken.token_hash == _hash(raw)))
+                return row.deleted_at is not None
+        return asyncio.run(read())
+
+    def id_jag_token():
+        response = redeem(test_client, ws, issuers["sign"]("claude", **claims_for(ws, sub="s", email=ws["member"]["email"])))
+        assert response.status_code == 200, response.text
+        return response.json()["access_token"]
+
+    claude_token, exchanged = id_jag_token(), entra_token()
+    edit = test_client.patch(url, headers=ws["headers"], json={"id_jag": {"issuers": [
+        {"type": "claude", "issuer": issuers["claude_issuer"], "email_domains": [ws["domain"], "other.example.com"]}]}})
+    assert edit.status_code == 200, edit.text
+    assert revoked(claude_token) and not revoked(exchanged)
+
+    claude_token = id_jag_token()
+    edit = test_client.patch(url, headers=ws["headers"], json={
+        "entra_exchange": {"provider": entra.name, "external_client_id": str(uuid.uuid4())}})
+    assert edit.status_code == 200, edit.text
+    assert revoked(exchanged) and not revoked(claude_token)
+    assert mcp_status(test_client, claude_token) == 200
+
+
+@pytest.mark.e2e
+def test_several_claude_organizations_round_trip_and_survive_unrelated_edits(test_client, issuers, workspace):
+    ws = workspace
+    url = f"/api/oauth/clients/{ws['app']['id']}"
+    second = f"{CLAUDE_PREFIX}iss_{uuid.uuid4().hex[:12]}"
+    trust = {"issuers": [
+        {"type": "claude", "issuer": issuers["claude_issuer"], "email_domains": [ws["domain"]]},
+        {"type": "claude", "issuer": second, "email_domains": ["subsidiary.example.com"]},
+    ]}
+    assert test_client.patch(url, headers=ws["headers"], json={"id_jag": trust}).status_code == 200
+    token = redeem(test_client, ws, issuers["sign"]("claude", **claims_for(ws, sub="s", email=ws["member"]["email"])))
+    assert token.status_code == 200, token.text
+
+    renamed = test_client.patch(url, headers=ws["headers"], json={"name": "Claude (renamed)"})
+    assert renamed.status_code == 200, renamed.text
+    listed = next(c for c in test_client.get("/api/oauth/clients", headers=ws["headers"]).json()
+                  if c["id"] == ws["app"]["id"])
+    assert listed["name"] == "Claude (renamed)"
+    assert [i["issuer"] for i in listed["id_jag"]["issuers"]] == [issuers["claude_issuer"], second]
+    assert [i["email_domains"] for i in listed["id_jag"]["issuers"]] == [[ws["domain"]], ["subsidiary.example.com"]]
+    assert mcp_status(test_client, token.json()["access_token"]) == 200

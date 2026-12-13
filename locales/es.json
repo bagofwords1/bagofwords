@@ -4209,6 +4209,9 @@
           "emaClientIdAfterSave": "Se muestra después de guardar",
           "emaMembersOnly": "Solo se conectan miembros activos existentes de esta organización; no se crea a nadie. Los tokens duran una hora y no se renuevan.",
           "emaChangeRevokes": "Al guardar este cambio se cierra la sesión de todas las personas conectadas mediante acceso gestionado por la empresa; el asistente las vuelve a conectar automáticamente.",
+          "emaAddClaudeIssuer": "Agregar otra organización de Claude",
+          "emaRemoveClaudeIssuer": "Quitar esta organización de Claude",
+          "emaDisableRevokes": "Al guardar se desactiva el acceso administrado por la empresa y se cierra la sesión de todas las personas conectadas a través de él.",
           "emaBadge": "Conexión automática"
         },
         "excel": {
