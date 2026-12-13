@@ -135,7 +135,7 @@ The client mirrors `GraphMailClient` so `email_tools.py` needs no change.
 | `list_messages(folder, unread_only, received_after, received_before, max_results, cursor)` | Returns `{items, next_cursor, folder, note}`, newest first, filtered server-side. |
 | `search_messages(query, …same filters…)` | Keyword search, same return shape. |
 | `read_file(message_id)` | `Subject / From / To / Date / Link` header block plus the plain-text body — the same rendering as the other mail clients. |
-| `get_schemas()` | Returns `[]`. Mail is always read live; nothing is indexed or copied. |
+| `get_schemas(section_sink=None)` | Returns `[]`: mail has no catalog. With the Search index setting on, it also writes each message of the indexed mailboxes to the full-text sink (see `docs/feedback-loops/mail-search-index.md`); with it off nothing is indexed or copied. |
 | `test_connection()` | Authenticates, opens the Inbox of each mailbox on the connection, and reports the message count of each and which mailboxes were not reachable. Fails only when no mailbox can be opened. |
 
 **Folder addressing across mailboxes.** Paths in the primary mailbox are

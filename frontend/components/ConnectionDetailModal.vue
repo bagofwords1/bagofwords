@@ -102,7 +102,7 @@
       <!-- Settings | Tools for built-in connectors with write actions (Outlook, Teams). -->
       <div v-if="integrationHasActions" class="flex gap-5 mb-4 border-b border-gray-100 dark:border-gray-800" role="tablist" data-testid="integration-modal-tabs">
         <button
-          v-for="tab in ['settings', 'tools']"
+          v-for="tab in integrationTabs"
           :key="tab"
           type="button"
           role="tab"
@@ -110,8 +110,8 @@
           class="relative -mb-px pb-2 text-sm border-b-2 transition-colors"
           :class="integrationTab === tab ? 'border-blue-500 text-ink font-medium' : 'border-transparent text-ink-muted hover:text-ink'"
           :data-testid="`connection-tab-${tab}`"
-          @click="integrationTab = tab as 'settings' | 'tools'"
-        >{{ tab === 'tools' ? $t('connectionTools.tab') : $t('connectionQueries.tabSettings') }}</button>
+          @click="integrationTab = tab"
+        >{{ tab === 'tools' ? $t('connectionTools.tab') : tab === 'index' ? $t('data.mailIndex.indexTitle') : $t('connectionQueries.tabSettings') }}</button>
       </div>
       <div v-if="integrationHasActions && integrationTab === 'tools'" class="max-h-[70vh] overflow-y-auto" role="tabpanel">
         <ConnectionToolsPanel
@@ -120,6 +120,14 @@
           :active="showIntegrationEditModal && integrationTab === 'tools'"
           :can-manage="canUpdateDataSource"
           :can-sign-in="connection?.allowed_user_auth_modes?.includes('oauth')"
+        />
+      </div>
+      <!-- A mailbox with a search index: where it stands, Reindex, run history. -->
+      <div v-else-if="integrationHasActions && integrationTab === 'index'" class="max-h-[70vh] overflow-y-auto" role="tabpanel">
+        <ConnectionIndexingPanel
+          :connection-id="String(connection.id)"
+          :connection-name="connection.name"
+          :active="showIntegrationEditModal && integrationTab === 'index'"
         />
       </div>
       <IntegrationConnectionForm
@@ -152,6 +160,7 @@ import AddMCPModal from '~/components/AddMCPModal.vue'
 import AddCustomAPIModal from '~/components/AddCustomAPIModal.vue'
 import IntegrationConnectionForm from '~/components/IntegrationConnectionForm.vue'
 import ConnectionToolsPanel from '~/components/datasources/ConnectionToolsPanel.vue'
+import ConnectionIndexingPanel from '~/components/datasources/ConnectionIndexingPanel.vue'
 import { useCan } from '~/composables/usePermissions'
 import { getEffectiveStatus, statusDotClass, statusLabelKey, isIndexingActive, stopConnectionIndexing, type ConnectionIndexing } from '~/composables/useConnectionStatus'
 import { useEnterprise } from '~/ee/composables/useEnterprise'
@@ -265,7 +274,14 @@ const _INTEGRATION_TYPES = [
 const isIntegrationManaged = computed(() => _INTEGRATION_TYPES.includes(props.connection?.type))
 // Built-in connectors whose write actions an admin manages on a Tools tab.
 const integrationHasActions = computed(() => ['outlook_mail', 'teams_messages'].includes(props.connection?.type))
-const integrationTab = ref<'settings' | 'tools'>('settings')
+type IntegrationTab = 'settings' | 'tools' | 'index'
+const integrationTab = ref<IntegrationTab>('settings')
+// The index tab exists only while the mailbox keeps a shared search index.
+const hasMailIndex = computed(() => {
+  const mode = connectionDetails.value?.config?.mail_index
+  return canUpdateDataSource.value && !!mode && mode !== 'none'
+})
+const integrationTabs = computed<IntegrationTab[]>(() => hasMailIndex.value ? ['settings', 'tools', 'index'] : ['settings', 'tools'])
 watch(() => showIntegrationEditModal.value, (v) => { if (v) integrationTab.value = 'settings' })
 
 // Registry data_shape carried on the connection payload — drives which count
@@ -531,6 +547,12 @@ async function openEdit() {
   }
   if (isIntegrationManaged.value) {
     showIntegrationEditModal.value = true
+    // The saved settings decide which tabs the modal has (a search index).
+    if (integrationHasActions.value) {
+      const id = props.connection.id
+      const { data } = await useMyFetch(`/connections/${id}`, { method: 'GET' })
+      if (data.value && props.connection?.id === id) connectionDetails.value = data.value
+    }
     return
   }
 

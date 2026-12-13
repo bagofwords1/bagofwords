@@ -6997,7 +6997,11 @@
         },
         {
           "title": "Concede permisos de Microsoft Graph",
-          "body": "En API permissions > Add a permission > Microsoft Graph > Delegated permissions, agrega Mail.Read, User.Read, offline_access, openid y profile. Para que los agentes puedan mover, redactar o enviar correo, agrega también Mail.ReadWrite y Mail.Send. Después haz clic en \"Grant admin consent\" para que no se pida a los usuarios que aprueben la aplicación. Usa solo permisos Delegated, no Application: el conector solo lee el buzón del usuario que inició sesión."
+          "body": "En API permissions > Add a permission > Microsoft Graph > Delegated permissions, agrega Mail.Read, User.Read, offline_access, openid y profile. Para que los agentes puedan mover, redactar o enviar correo, agrega también Mail.ReadWrite y Mail.Send. Después haz clic en \"Grant admin consent\" para que no se pida a los usuarios que aprueben la aplicación. Con solo permisos Delegated, el conector lee únicamente el buzón del usuario que inició sesión."
+        },
+        {
+          "title": "Opcional: un buzón compartido y su índice de búsqueda",
+          "body": "Para leer un buzón compartido o de equipo para todos, escribe su dirección en Buzón compartido y agrega el permiso Delegated Mail.Read.Shared (y Mail.ReadWrite.Shared / Mail.Send.Shared para las acciones de escritura); Microsoft 365 sigue permitiendo el acceso solo a quienes ya tienen acceso a ese buzón. Después puedes activar un índice de búsqueda para él, solo de correos o de correos y el texto de sus archivos adjuntos. Con permisos Delegated, el índice se actualiza con el inicio de sesión del administrador que pulsó Reindexar por última vez. Para actualizarlo de forma programada sin el inicio de sesión de nadie, agrega también el permiso Application Mail.Read y limítalo a ese buzón con una directiva de acceso de aplicaciones en Exchange Online."
         },
         {
           "title": "Crea un secreto de cliente",
@@ -7077,6 +7081,24 @@
       "sharedDescription": "Opcional. Direcciones de buzones compartidos o de equipo que se incluirán, separadas por comas, p. ej. support{'@'}example.com, sales{'@'}example.com. Exchange decide quién puede abrir cada uno: cada persona solo ve los buzones a los que su cuenta ya tiene acceso.",
       "ownTitle": "Incluir el buzón propio de la cuenta",
       "ownDescription": "Desactívalo al iniciar sesión con una cuenta de servicio cuyo buzón propio no es relevante. El primer buzón compartido pasa a ser el predeterminado."
+    },
+    "mailIndex": {
+      "sectionTitle": "Buzón compartido e índice de búsqueda",
+      "indexTitle": "Índice de búsqueda",
+      "indexDescriptionExchange": "De qué guarda BOW una copia que se puede buscar, para los buzones compartidos indicados arriba (y el buzón propio de la cuenta cuando la conexión inicia sesión con una única cuenta de servicio). \"Ninguno\" busca en el servidor de correo en vivo cada vez. \"Correos\" indexa el asunto, el remitente, los destinatarios y el texto de cada mensaje. \"Correos y archivos adjuntos\" indexa además el texto de los archivos adjuntos (PDF, Word, Excel, PowerPoint, texto), para poder responder una pregunta a partir de un archivo que alguien envió. Todos los que usan esta conexión comparten el índice.",
+      "indexDescriptionOutlook": "De qué guarda BOW una copia que se puede buscar, para el buzón compartido de arriba (el buzón propio de una persona nunca se indexa). \"Ninguno\" busca en Microsoft 365 en vivo cada vez. \"Correos\" indexa el asunto, el remitente, los destinatarios y el texto de cada mensaje. \"Correos y archivos adjuntos\" indexa además el texto de los archivos adjuntos (PDF, Word, Excel, PowerPoint, texto), para poder responder una pregunta a partir de un archivo que alguien envió. Todos los que usan esta conexión comparten el índice.",
+      "none": "Ninguno (solo en vivo)",
+      "emails": "Correos",
+      "attachments": "Correos y archivos adjuntos",
+      "lookbackTitle": "Indexar el correo de los últimos (días)",
+      "lookbackDescription": "Hasta cuándo se remonta el índice de búsqueda. El correo más antiguo sigue disponible con la búsqueda en vivo.",
+      "foldersTitle": "Carpetas que se indexan",
+      "foldersDescription": "Opcional. Rutas de las carpetas que se indexan, separadas por comas, p. ej. Inbox, Inbox/Orders. Se incluyen las subcarpetas. Déjalo vacío para todo el buzón. Elementos eliminados, Correo no deseado, Borradores y Bandeja de salida nunca se indexan.",
+      "needsMailbox": "Un índice de búsqueda necesita un buzón compartido. Escribe su dirección arriba o elige Ninguno como índice de búsqueda."
+    },
+    "outlookMail": {
+      "mailboxTitle": "Buzón compartido",
+      "mailboxDescription": "Opcional. Dirección de un buzón compartido o de equipo, p. ej. support{'@'}example.com. Todos los que usan esta conexión leen entonces ese buzón en lugar del suyo; Microsoft 365 sigue decidiendo quién puede abrirlo. Déjalo vacío para usar el buzón propio de cada persona."
     },
     "athena": {
       "databaseDescription": "Un nombre de base de datos de Glue, o una lista separada por comas de nombres, patrones glob y exclusiones con !, para indexar varias, p. ej. *_db, !billing_db, analytics_history. Con varias, las tablas se llaman base_de_datos.tabla.",

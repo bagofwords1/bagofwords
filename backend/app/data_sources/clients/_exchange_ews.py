@@ -340,9 +340,13 @@ def folder_id(value: str) -> ET.Element:
     return ET.Element(_t("FolderId"), {"Id": value})
 
 
-def _shape(parent: ET.Element, tag: str, fields: Sequence[str], *, body_type: Optional[str] = None) -> None:
+def _shape(parent: ET.Element, tag: str, fields: Sequence[str], *, body_type: Optional[str] = None,
+           mime: bool = False) -> None:
     shape = ET.SubElement(parent, _m(tag))
     ET.SubElement(shape, _t("BaseShape")).text = "IdOnly"
+    if mime:
+        # The schema fixes the order: IncludeMimeContent follows BaseShape.
+        ET.SubElement(shape, _t("IncludeMimeContent")).text = "true"
     if body_type:
         ET.SubElement(shape, _t("BodyType")).text = body_type
     extra = ET.SubElement(shape, _t("AdditionalProperties"))
@@ -452,6 +456,32 @@ def get_item(item_id: str) -> ET.Element:
     return op
 
 
+def get_item_mime(item_id: str) -> ET.Element:
+    """One message as RFC 822 (headers, text and attached files in one piece)."""
+    op = ET.Element(_m("GetItem"))
+    _shape(op, "ItemShape", ("item:Subject",), mime=True)
+    ET.SubElement(ET.SubElement(op, _m("ItemIds")), _t("ItemId"), {"Id": item_id})
+    return op
+
+
+def parse_mime(message: ET.Element) -> bytes:
+    """The RFC 822 bytes of a ``get_item_mime`` answer."""
+    import base64
+    import binascii
+
+    holder = message.find(_m("Items"))
+    node = holder[0] if holder is not None and len(holder) else None
+    if node is None:
+        raise error_for("ErrorItemNotFound")
+    content = node.findtext(_t("MimeContent"))
+    if not content:
+        raise ExchangeError("NoMimeContent", "Exchange did not return this message's content.")
+    try:
+        return base64.b64decode(content)
+    except (binascii.Error, ValueError):
+        raise ExchangeError("BadResponse", "Exchange returned an incomplete answer. Try again.")
+
+
 # -------------------------------------------------------------- response parts
 
 def _int(value: Optional[str]) -> Optional[int]:
@@ -534,6 +564,7 @@ def parse_item(node: ET.Element) -> Dict[str, Any]:
         "received": node.findtext(_t("DateTimeReceived")) or node.findtext(_t("DateTimeSent")),
         "parent_id": parent.get("Id") if parent is not None else None,
         "size": _int(node.findtext(_t("Size"))),
+        "has_attachments": (node.findtext(_t("HasAttachments")) or "").strip().lower() == "true",
         "from": mailbox_label(node.find(_t("From"))),
         "is_read": None if read is None else read.strip().lower() == "true",
         "preview": node.findtext(_t("Preview")),

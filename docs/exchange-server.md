@@ -15,9 +15,17 @@ The agent gets three tools: `list_emails`, `search_email` and `read_email`.
 
 - **Read-only.** The connector cannot send, move, flag or delete anything. It
   only issues folder and message read requests.
-- **Live.** Nothing is indexed or copied into BOW. Every list, search and read
-  goes to Exchange at that moment, so results are always current and there is
-  no schedule to configure.
+- **Live by default.** With the Search index setting on None, nothing is
+  indexed or copied into BOW: every list, search and read goes to Exchange at
+  that moment.
+- **Optional search index.** Set Search index to Emails, or Emails and
+  attachments, to keep a searchable copy of the shared mailboxes (and of the
+  account's own mailbox when the connection signs in with one service
+  account). The agent can then answer from the text of an attached PDF, Word,
+  Excel or PowerPoint file. A person's own mailbox is never indexed; Deleted
+  Items, Junk, Drafts and Outbox are skipped; and a search only returns
+  mailboxes the asking account can open. Mail newer than the last index run is
+  still found, because search tops the index up live.
 - **Permission-true.** Every request runs as the configured Windows account and
   Exchange enforces that account's rights. The connector never widens access.
 

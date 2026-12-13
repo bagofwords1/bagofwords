@@ -7074,7 +7074,11 @@
         },
         {
           "title": "Grant Microsoft Graph permissions",
-          "body": "In API permissions > Add a permission > Microsoft Graph > Delegated permissions, add Mail.Read, User.Read, offline_access, openid and profile. To let agents move, draft or send email, also add Mail.ReadWrite and Mail.Send. Then click \"Grant admin consent\" so users are not asked to approve the app. Use Delegated permissions only, not Application permissions: the connector reads only the signed-in user's mailbox."
+          "body": "In API permissions > Add a permission > Microsoft Graph > Delegated permissions, add Mail.Read, User.Read, offline_access, openid and profile. To let agents move, draft or send email, also add Mail.ReadWrite and Mail.Send. Then click \"Grant admin consent\" so users are not asked to approve the app. With Delegated permissions only, the connector reads only the signed-in user's mailbox."
+        },
+        {
+          "title": "Optional: a shared mailbox and its search index",
+          "body": "To read one shared or team mailbox for everyone, enter its address under Shared mailbox and add the Delegated permission Mail.Read.Shared (and Mail.ReadWrite.Shared / Mail.Send.Shared for the write actions); Microsoft 365 still only lets people in who have access to that mailbox. A search index can then be turned on for it, for emails only or for emails and the text of their attachments. With Delegated permissions the index is refreshed with the sign-in of the admin who last pressed Reindex. To refresh it on a schedule without anyone's sign-in, also add the Application permission Mail.Read and limit it to that mailbox with an application access policy in Exchange Online."
         },
         {
           "title": "Create a client secret",
@@ -7154,6 +7158,24 @@
       "sharedDescription": "Optional. Addresses of shared or team mailboxes to include, separated by commas, e.g. support{'@'}example.com, sales{'@'}example.com. Exchange decides who may open each one: people only see the mailboxes their account already has access to.",
       "ownTitle": "Include the account's own mailbox",
       "ownDescription": "Turn off when signing in with a service account whose own mailbox is not relevant. The first shared mailbox then becomes the default."
+    },
+    "mailIndex": {
+      "sectionTitle": "Shared mailbox and search index",
+      "indexTitle": "Search index",
+      "indexDescriptionExchange": "What BOW keeps a searchable copy of, for the shared mailboxes listed above (and the account's own mailbox when the connection signs in with one service account). \"None\" searches the mail server live every time. \"Emails\" indexes every message's subject, sender, recipients and text. \"Emails and attachments\" also indexes the text inside attached files (PDF, Word, Excel, PowerPoint, text), so a question can be answered from a file someone sent. The index is shared by everyone who uses this connection.",
+      "indexDescriptionOutlook": "What BOW keeps a searchable copy of, for the shared mailbox above (a person's own mailbox is never indexed). \"None\" searches Microsoft 365 live every time. \"Emails\" indexes every message's subject, sender, recipients and text. \"Emails and attachments\" also indexes the text inside attached files (PDF, Word, Excel, PowerPoint, text), so a question can be answered from a file someone sent. The index is shared by everyone who uses this connection.",
+      "none": "None (live only)",
+      "emails": "Emails",
+      "attachments": "Emails and attachments",
+      "lookbackTitle": "Index mail from the last (days)",
+      "lookbackDescription": "How far back the search index goes. Older mail stays reachable through live search.",
+      "foldersTitle": "Folders to index",
+      "foldersDescription": "Optional. Folder paths to index, separated by commas, e.g. Inbox, Inbox/Orders. Subfolders are included. Leave empty for the whole mailbox. Deleted Items, Junk, Drafts and Outbox are never indexed.",
+      "needsMailbox": "A search index needs a shared mailbox. Enter its address above, or set the search index to None."
+    },
+    "outlookMail": {
+      "mailboxTitle": "Shared mailbox",
+      "mailboxDescription": "Optional. Address of a shared or team mailbox, e.g. support{'@'}example.com. Everyone who uses this connection then reads this mailbox instead of their own; Microsoft 365 still decides who may open it. Leave empty for each person's own mailbox."
     },
     "athena": {
       "databaseDescription": "One Glue database name, or a comma-separated list of names, globs and !-exclusions to index several, e.g. *_db, !billing_db, analytics_history. With several, tables are named database.table.",

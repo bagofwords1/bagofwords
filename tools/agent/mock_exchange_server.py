@@ -45,6 +45,7 @@ BACKEND = Path(__file__).resolve().parents[2] / "backend"
 sys.path.insert(0, str(BACKEND))
 
 from tests.fixtures.fake_exchange import FakeExchange, Mailbox, Message  # noqa: E402
+from scripts.file_search_corpus import write_pdf  # noqa: E402
 
 DOMAIN = "CORP"
 USERS = {"dana": "Lab-Dana-1!", "noa": "Lab-Noa-1!", "svc-mail": "Lab-Svc-1!"}
@@ -57,9 +58,18 @@ def _at(hours_ago: float) -> str:
     return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _mail(subject, hours_ago, sender, body, *, read=True, to=None, cc=None, attachments=None):
+def _mail(subject, hours_ago, sender, body, *, read=True, to=None, cc=None, attachments=None, files=None):
     return Message(subject=subject, sender_name=sender[0], sender_email=sender[1], received=_at(hours_ago),
-                   body=body, is_read=read, to=to or [], cc=cc or [], attachments=attachments or [])
+                   body=body, is_read=read, to=to or [], cc=cc or [], attachments=attachments or [],
+                   files=files or {})
+
+
+def _attachment(suffix: str, write, content) -> bytes:
+    """A real file of that type, so the attachment search index has text to read."""
+    with tempfile.TemporaryDirectory() as folder:
+        target = Path(folder) / f"attachment{suffix}"
+        write(target, content)
+        return target.read_bytes()
 
 
 def build_world() -> dict:
@@ -75,7 +85,11 @@ def build_world() -> dict:
     support.add("Inbox", _mail("Invoice export shows wrong currency", 5, globex, read=False, to=[("Support", SUPPORT)],
                                body="The CSV export of invoices shows USD for our EUR entities since the last update. "
                                     "Totals are right, only the currency column is wrong.\n\nTom",
-                               attachments=["invoice-export.csv"]))
+                               attachments=["invoice-export.csv"],
+                               files={"invoice-export.csv": (
+                                   b"invoice,entity,currency,total\n"
+                                   b"INV-2041,Globex GmbH,USD,18250.00\n"
+                                   b"INV-2042,Globex France SAS,USD,9410.50\n")}))
     support.add("Inbox", _mail("Feature request: dark mode for dashboards", 26, initech, to=[("Support", SUPPORT)],
                                body="Our night-shift operators would love a dark theme on the wall dashboards."))
     support.add("Inbox", _mail("Re: Cannot log in after password reset", 1, acme, read=False, to=[("Support", SUPPORT)],
@@ -90,7 +104,12 @@ def build_world() -> dict:
     sales = Mailbox(SALES)
     sales.add("Inbox", _mail("Renewal quote for Globex", 8, ("Tom Becker", "tom@globex.example"), to=[("Sales", SALES)],
                              body="Could you send the renewal quote for 250 seats? Our contract ends on the 30th.",
-                             attachments=["globex-order-form.pdf"]))
+                             attachments=["globex-order-form.pdf"],
+                             files={"globex-order-form.pdf": _attachment(".pdf", write_pdf, [
+                                 ["Globex order form", "Renewal for 250 seats, term 24 months."],
+                                 ["Commercial terms", "Unit price 38 EUR per seat per month.",
+                                  "Payment terms: net 45 days. Purchase order number PO-88214."],
+                             ])}))
     sales.add("Inbox", _mail("Acme expansion: 40 more seats", 20, acme, read=False, to=[("Sales", SALES)],
                              body="Finance approved 40 additional seats starting next quarter."))
 

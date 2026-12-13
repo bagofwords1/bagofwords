@@ -167,6 +167,13 @@ def get_oauth_params(connection: Connection) -> dict:
         extra = [x for x in ((cfg or {}).get("action_scopes") or []) if isinstance(x, str) and x not in scopes.split()]
         if extra:
             scopes = f"{scopes} {' '.join(extra)}"
+        if conn_type == "outlook_mail" and str((cfg or {}).get("mailbox") or "").strip():
+            # A named shared mailbox is someone else's mailbox to Graph: each
+            # mail permission needs its ".Shared" form next to it.
+            shared = [f"{x}.Shared" for x in scopes.split()
+                      if x in ("Mail.Read", "Mail.ReadWrite", "Mail.Send") and f"{x}.Shared" not in scopes.split()]
+            if shared:
+                scopes = f"{scopes} {' '.join(shared)}"
         authority = (os.getenv("BOW_GRAPH_TOKEN_BASE_URL") or "https://login.microsoftonline.com").rstrip("/")
         return {
             "authorize_url": f"{authority}/{tenant_id}/oauth2/v2.0/authorize",

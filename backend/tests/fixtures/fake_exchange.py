@@ -67,6 +67,32 @@ class Message:
     html: bool = False
     kind: str = "Message"
     id: str = ""
+    # Content of the attached files by name; a name without content is served
+    # as a small text file.
+    files: Dict[str, bytes] = field(default_factory=dict)
+
+    def mime(self) -> bytes:
+        """The message as RFC 822, the way Exchange serves ``MimeContent``."""
+        import mimetypes
+        from email.message import EmailMessage
+        from email.utils import format_datetime
+        from datetime import datetime, timezone
+
+        out = EmailMessage()
+        out["Subject"] = self.subject
+        out["From"] = f"{self.sender_name} <{self.sender_email}>"
+        if self.to:
+            out["To"] = ", ".join(f"{n} <{a}>" for n, a in self.to)
+        if self.cc:
+            out["Cc"] = ", ".join(f"{n} <{a}>" for n, a in self.cc)
+        out["Date"] = format_datetime(
+            datetime.strptime(self.received, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc))
+        out.set_content(self.body, subtype="html" if self.html else "plain")
+        for name in self.attachments:
+            kind = (mimetypes.guess_type(name)[0] or "application/octet-stream").split("/", 1)
+            out.add_attachment(self.files.get(name, f"contents of {name}".encode()),
+                               maintype=kind[0], subtype=kind[1], filename=name)
+        return out.as_bytes()
 
 
 @dataclass
@@ -256,8 +282,13 @@ class FakeExchange:
             + f"</t:{folder.kind}>"
         )
 
-    def _item_xml(self, message: Message, folder: Folder, fields: List[str], *, body_type: str = "Text") -> str:
-        parts = [f'<t:ItemId Id="{escape(message.id)}" ChangeKey="CQAAAA=="/>']
+    def _item_xml(self, message: Message, folder: Folder, fields: List[str], *, body_type: str = "Text",
+                  mime: bool = False) -> str:
+        parts = []
+        if mime:
+            import base64
+            parts.append(f'<t:MimeContent CharacterSet="UTF-8">{base64.b64encode(message.mime()).decode()}</t:MimeContent>')
+        parts.append(f'<t:ItemId Id="{escape(message.id)}" ChangeKey="CQAAAA=="/>')
         if "item:ParentFolderId" in fields:
             parts.append(f'<t:ParentFolderId Id="{escape(folder.id)}"/>')
         if "item:Subject" in fields:
@@ -411,7 +442,10 @@ class FakeExchange:
                 well_formed = bool(re.fullmatch(r"[A-Za-z0-9+/=_-]{8,}", wanted or ""))
                 out.append(_error("GetItem", "ErrorItemNotFound" if well_formed else "ErrorInvalidIdMalformed"))
                 continue
-            out.append(_ok("GetItem", f"<m:Items>{self._item_xml(hit[0], hit[1], fields, body_type=body_type)}</m:Items>"))
+            want_mime = (operation.findtext(f"{_m('ItemShape')}/{_t('IncludeMimeContent')}") or "").lower() == "true"
+            out.append(_ok("GetItem", "<m:Items>"
+                           + self._item_xml(hit[0], hit[1], fields, body_type=body_type, mime=want_mime)
+                           + "</m:Items>"))
         return out
 
 
