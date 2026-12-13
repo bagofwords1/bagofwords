@@ -1,7 +1,7 @@
 """file_index_files.doc_date: the date a search can be limited to
 
 Revision ID: fileindex02
-Revises: queryrun01
+Revises: idjag01
 Create Date: 2026-12-13
 
 The full-text index now also holds mailboxes (one entry per message). A mail
@@ -20,7 +20,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "fileindex02"
-down_revision: str | None = "queryrun01"
+down_revision: str | None = "idjag01"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
