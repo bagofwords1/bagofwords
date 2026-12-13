@@ -254,3 +254,68 @@ async def test_models_that_reject_a_forced_tool_choice_get_auto(model_id, expect
                                               tools=TOOLS, thinking={"type": "disabled"}, require_tool=True):
         pass
     assert seen["extra_body"]["tool_choice"]["type"] == expected
+
+
+def _harmony_rejection():
+    """The error vLLM returns for a forced tool_choice on gpt-oss (Harmony)."""
+    import httpx
+    from openai import APIStatusError
+
+    msg = "Only 'auto' or 'none' tool_choice is supported in response API with Harmony"
+    response = httpx.Response(501, request=httpx.Request("POST", "http://vllm.local/v1/responses"),
+                              json={"error": {"message": msg, "type": "NotImplementedError", "code": 501}})
+    return APIStatusError(f"Error code: 501 - {msg}", response=response,
+                          body={"message": msg, "type": "NotImplementedError", "code": 501})
+
+
+@pytest.mark.asyncio
+async def test_responses_endpoint_that_rejects_required_falls_back_to_auto():
+    from app.ai.llm.clients.openai_responses_client import OpenAIResponsesClient
+
+    client = OpenAIResponsesClient(api_key="test-key", base_url="http://vllm.local/v1")
+    calls = []
+
+    async def create(**kwargs):
+        calls.append(dict(kwargs))
+        if kwargs.get("tool_choice") == "required":
+            raise _harmony_rejection()
+        return _EmptyStream()
+    client.async_client.responses.create = create
+    async for _ in client.inference_stream_v2("openai-gpt-oss-120b-maas", [Message(role="user", content="x")],
+                                              tools=TOOLS, require_tool=True):
+        pass
+    assert [c.get("tool_choice") for c in calls] == ["required", None]
+    assert [t["name"] for t in calls[1]["tools"]] == ["create_artifact"], "restricted tools still offered"
+
+    calls.clear()
+    async for _ in client.inference_stream_v2("openai-gpt-oss-120b-maas", [Message(role="user", content="x")],
+                                              tools=TOOLS, require_tool=True):
+        pass
+    assert [c.get("tool_choice") for c in calls] == [None], "the client remembers and stops forcing"
+
+
+@pytest.mark.asyncio
+async def test_chat_endpoint_that_rejects_required_falls_back_to_auto():
+    client = OpenAi(api_key="test-key", base_url="http://vllm.local/v1")
+    choices = []
+
+    async def create(**kwargs):
+        choices.append(kwargs.get("tool_choice"))
+        if kwargs.get("tool_choice") == "required":
+            raise _harmony_rejection()
+        return _EmptyStream()
+    client.async_client.chat.completions.create = create
+    async for _ in client.inference_stream_v2("gpt-oss-120b", [Message(role="user", content="x")], tools=TOOLS, require_tool=True):
+        pass
+    assert choices == ["required", "auto"]
+
+
+@pytest.mark.asyncio
+async def test_unrelated_errors_are_not_swallowed_by_the_fallback():
+    from app.ai.llm.clients.openai_responses_client import OpenAIResponsesClient
+
+    client = OpenAIResponsesClient(api_key="test-key", base_url="http://vllm.local/v1")
+    client.async_client.responses.create = AsyncMock(side_effect=RuntimeError("boom"))
+    with pytest.raises(RuntimeError, match="boom"):
+        async for _ in client.inference_stream_v2("gpt-oss-120b", [Message(role="user", content="x")], tools=TOOLS, require_tool=True):
+            pass
