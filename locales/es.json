@@ -7406,6 +7406,7 @@
     "memory.looks_like_rule": "Eso es una regla sobre cómo responder: añádela a tus instrucciones personalizadas. La memoria guarda hechos sobre ti.",
     "memory.full": "La memoria está llena. Borra algunas entradas primero.",
     "memory.not_active": "Esa entrada ya se cambió o se olvidó.",
+    "test_suite.no_active_cases": "Esta suite no tiene casos de prueba activos ({drafts} borradores). Actívalos para ejecutar la suite.",
     "audit_stream.not_found": "No se encontró el flujo de registros.",
     "audit_stream.invalid_destination": "Destino de flujo desconocido.",
     "audit_stream.missing_field": "Falta un campo obligatorio: {field}.",

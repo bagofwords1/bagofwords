@@ -5909,6 +5909,7 @@
     "memory.looks_like_rule": "Isso é uma regra de como responder — adicione às suas instruções personalizadas. A memória guarda fatos sobre você.",
     "memory.full": "A memória está cheia. Exclua algumas entradas primeiro.",
     "memory.not_active": "Essa entrada já foi alterada ou esquecida.",
+    "test_suite.no_active_cases": "Esta suíte não tem casos de teste ativos ({drafts} rascunhos). Ative-os para executar a suíte.",
     "audit_stream.not_found": "Fluxo de log não encontrado.",
     "audit_stream.invalid_destination": "Destino de fluxo desconhecido.",
     "audit_stream.missing_field": "Falta um campo obrigatório: {field}.",

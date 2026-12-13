@@ -7406,6 +7406,7 @@
     "memory.looks_like_rule": "זה כלל לגבי אופן המענה — הוסיפו אותו להנחיות האישיות שלכם. הזיכרון שומר עובדות עליכם.",
     "memory.full": "הזיכרון מלא. מחקו קודם כמה רשומות.",
     "memory.not_active": "הרשומה הזו כבר שונתה או נשכחה.",
+    "test_suite.no_active_cases": "אין בחבילה בדיקות פעילות ({drafts} טיוטות). הפעילו אותן כדי להריץ את החבילה.",
     "audit_stream.not_found": "הזרמת היומן לא נמצאה.",
     "audit_stream.invalid_destination": "יעד הזרמה לא מוכר.",
     "audit_stream.missing_field": "חסר שדה חובה: {field}.",

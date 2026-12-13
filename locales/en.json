@@ -7481,6 +7481,7 @@
     "memory.looks_like_rule": "That's a rule for how to answer — add it to your custom instructions. Memory keeps facts about you.",
     "memory.full": "Memory is full. Delete some entries first.",
     "memory.not_active": "That entry was already changed or forgotten.",
+    "test_suite.no_active_cases": "No active test cases in this suite ({drafts} drafts). Activate them to run the suite.",
     "audit_stream.not_found": "Audit log stream not found.",
     "audit_stream.invalid_destination": "Unknown log stream destination.",
     "audit_stream.missing_field": "A required field is missing: {field}.",

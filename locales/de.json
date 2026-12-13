@@ -5909,6 +5909,7 @@
     "memory.looks_like_rule": "Das ist eine Regel dafür, wie geantwortet wird – füge sie deinen benutzerdefinierten Anweisungen hinzu. Das Gedächtnis speichert Fakten über dich.",
     "memory.full": "Das Gedächtnis ist voll. Lösche zuerst einige Einträge.",
     "memory.not_active": "Dieser Eintrag wurde bereits geändert oder vergessen.",
+    "test_suite.no_active_cases": "Diese Suite enthält keine aktiven Testfälle ({drafts} Entwürfe). Aktiviere sie, um die Suite auszuführen.",
     "audit_stream.not_found": "Log-Stream nicht gefunden.",
     "audit_stream.invalid_destination": "Unbekanntes Stream-Ziel.",
     "audit_stream.missing_field": "Ein Pflichtfeld fehlt: {field}.",

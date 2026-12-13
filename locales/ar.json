@@ -5909,6 +5909,7 @@
     "memory.looks_like_rule": "هذه قاعدة لطريقة الإجابة — أضفها إلى تعليماتك المخصصة. الذاكرة تحفظ حقائق عنك.",
     "memory.full": "الذاكرة ممتلئة. احذف بعض الإدخالات أولًا.",
     "memory.not_active": "تم تغيير هذا الإدخال أو نسيانه بالفعل.",
+    "test_suite.no_active_cases": "لا توجد حالات اختبار نشطة في هذه المجموعة (المسودات: {drafts}). فعّلها لتشغيل المجموعة.",
     "audit_stream.not_found": "لم يتم العثور على تدفق السجل.",
     "audit_stream.invalid_destination": "وجهة تدفق غير معروفة.",
     "audit_stream.missing_field": "حقل مطلوب مفقود: {field}.",
