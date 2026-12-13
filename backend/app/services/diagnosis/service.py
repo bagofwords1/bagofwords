@@ -584,11 +584,13 @@ class DiagnosisService:
         matched = self._matched_ids(base, q_clause)
         prefix = (prefix or "").strip()
 
+        # What was typed matches anywhere in the value, case-insensitively:
+        # "sha" finds "Noa.Shamir" and "avi shalev", not only "Shai.Cohen".
         def _prefix(col):
             if not prefix:
                 return None
-            from app.services.diagnosis.compiler import _escape_like
-            return col.ilike(_escape_like(prefix) + "%", escape="\\")
+            from app.services.diagnosis.compiler import _contains
+            return _contains(col, prefix)
 
         name = spec.name
         if name == "user":
@@ -626,10 +628,9 @@ class DiagnosisService:
                 .where(TE.agent_execution_id.in_(matched), *tool_match_conditions(ast, self._ctx(p)))
                 .group_by(TUE.table_fqn)
             )
-            if prefix:
-                from app.services.diagnosis.compiler import _escape_like
-                esc = _escape_like(prefix)
-                stmt = stmt.where(or_(TUE.table_fqn.ilike(esc + "%", escape="\\"), TUE.table_fqn.ilike("%." + esc + "%", escape="\\")))
+            cond = _prefix(TUE.table_fqn)
+            if cond is not None:
+                stmt = stmt.where(cond)
             rows = (await db.execute(stmt.order_by(func.count(func.distinct(TE.agent_execution_id)).desc()).limit(FACET_LIMIT))).all()
             return [{"value": r[0], "label": r[0], "count": int(r[1])} for r in rows]
         if spec.entity == F.TOOL:
@@ -664,7 +665,7 @@ class DiagnosisService:
             label = self._norm(name, value)
             if label is None:
                 continue
-            if prefix and name in ("status", "platform", "feedback") and not label.startswith(prefix.lower()):
+            if prefix and name in ("status", "platform", "feedback") and prefix.lower() not in label:
                 continue
             merged[label] = merged.get(label, 0) + int(count)
         return [
