@@ -14,7 +14,7 @@
                 @run="dq.run()"
             />
             <DiagnosisFilterBuilder :facets="facetsForBar" :query="dq.committed.value" @add="addTerms" />
-            <DiagnosisTimeRange :range="dq.range.value" @change="dq.setRange" />
+            <DiagnosisTimeRange :range="dq.range.value" :loading="dq.loading.value" @change="dq.setRange" @refresh="dq.refresh()" />
         </div>
         <DiagnosisQuickFilters :query="dq.text.value" :quick-filters="quickFilters" @toggle="toggleChip" />
 
@@ -97,11 +97,20 @@ onMounted(async () => {
 const rangeLabel = computed(() => {
     const r = dq.range.value
     if (r.preset === 'all') return t('monitoring.diagnosis.rangeAll')
+    if (r.preset === '15m') return t('monitoring.diagnosis.range15m')
+    if (r.preset === '1h') return t('monitoring.diagnosis.range1h')
+    if (r.preset === '4h') return t('monitoring.diagnosis.range4h')
     if (r.preset === '24h') return t('monitoring.diagnosis.range24h')
     if (r.preset === '7d') return t('monitoring.diagnosis.range7d')
     if (r.preset === '30d') return t('monitoring.diagnosis.range30d')
     if (r.preset === '90d') return t('monitoring.diagnosis.range90d')
-    return `${r.start.toLocaleDateString()} – ${r.end.toLocaleDateString()}`
+    const sameDay = r.start.toDateString() === r.end.toDateString()
+    const wholeDays = r.start.getHours() === 0 && r.start.getMinutes() === 0 && r.end.getHours() === 23 && r.end.getMinutes() === 59
+    if (wholeDays) return `${r.start.toLocaleDateString()} – ${r.end.toLocaleDateString()}`
+    const time = (d: Date) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    return sameDay
+        ? `${r.start.toLocaleDateString()} ${time(r.start)} – ${time(r.end)}`
+        : `${r.start.toLocaleDateString()} ${time(r.start)} – ${r.end.toLocaleDateString()} ${time(r.end)}`
 })
 
 // Chips, the builder, the strip and row links all write terms into the query and run it.
@@ -112,7 +121,13 @@ const facetsForBar = (field: string, prefix: string, qWithoutTerm: string) => dq
 
 const onBucket = (b: Bucket, granularity: string) => {
     // A day bucket narrows to that day; an hour bucket to that hour; a week to
-    // its 7 days; a month (all time on an old org) to that calendar month.
+    // its 7 days; a month (all time on an old org) to that calendar month; a
+    // minute bar (short ranges) to its own minutes, as a custom time range.
+    if (granularity === 'minute') {
+        const start = new Date(b.bucket + ':00')
+        const end = new Date(start.getTime() + (dq.stepMinutes.value || 1) * 60e3 - 1)
+        return dq.setRange({ preset: 'custom', start, end })
+    }
     if (granularity === 'day' || granularity === 'month') return addTerms(`created:${b.bucket}`)
     if (granularity === 'week') {
         const end = new Date(b.bucket + 'T00:00:00')
