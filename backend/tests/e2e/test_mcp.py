@@ -255,6 +255,59 @@ def test_mcp_initialize(
     assert "capabilities" in result
 
 
+# Every version the MCP spec released with the initialize handshake. A client
+# asking for any of them must get it back, or clients built on an older MCP
+# SDK disconnect with "Unsupported protocol version from the server".
+HANDSHAKE_ERA_VERSIONS = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"]
+
+
+def _initialize(test_client, api_key, params):
+    body = {"jsonrpc": "2.0", "id": 1, "method": "initialize"}
+    if params is not None:
+        body["params"] = params
+    response = test_client.post("/api/mcp", json=body, headers={"X-API-Key": api_key})
+    assert response.status_code == 200, response.text
+    return response
+
+
+@pytest.fixture
+def mcp_api_key(enable_mcp, create_api_key, create_user, login_user, whoami):
+    user = create_user()
+    user_token = login_user(user["email"], user["password"])
+    org_id = whoami(user_token)['organizations'][0]['id']
+    enable_mcp(user_token=user_token, org_id=org_id)
+    return create_api_key(user_token=user_token, org_id=org_id)["key"]
+
+
+@pytest.mark.e2e
+def test_mcp_initialize_echoes_each_supported_version(test_client, mcp_api_key):
+    """The server answers initialize with the version the client asked for."""
+    for version in HANDSHAKE_ERA_VERSIONS:
+        response = _initialize(test_client, mcp_api_key, {
+            "protocolVersion": version,
+            "capabilities": {},
+            "clientInfo": {"name": "older-client", "version": "1.0"},
+        })
+        assert response.json()["result"]["protocolVersion"] == version
+        assert response.headers["MCP-Protocol-Version"] == version
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("params", [
+    {"protocolVersion": "2099-01-01"},
+    {"protocolVersion": "2026-07-28"},
+    {"protocolVersion": 20251125},
+    {},
+    None,
+])
+def test_mcp_initialize_unknown_version_gets_latest_supported(test_client, mcp_api_key, params):
+    """Unknown, malformed or missing versions get our latest, never an error."""
+    response = _initialize(test_client, mcp_api_key, params)
+    answered = response.json()["result"]["protocolVersion"]
+    assert answered in HANDSHAKE_ERA_VERSIONS
+    assert answered == max(HANDSHAKE_ERA_VERSIONS)
+
+
 @pytest.mark.e2e
 def test_mcp_tools_list(
     enable_mcp,
