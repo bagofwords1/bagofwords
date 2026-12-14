@@ -4777,7 +4777,7 @@ class NetworkDirConfig(BaseModel):
         title="Indexing",
         description=(
             "Live mode reads files on demand. File list stores names, sizes, and dates. "
-            "Keywords and Full text also store decoded PCAP and QVD data for SQL queries. "
+            "Keywords and Full text also store decoded PCAP, QVD and Windows event log (EVTX) data for SQL queries. "
             "Full text indexes document contents for search. Refresh processes changed files."
         ),
         json_schema_extra={

@@ -7902,7 +7902,7 @@ class DataSourceService:
                             if getattr(conn_table, "kind", None) == "bow"
                             else should_activate or (
                                 connection.type == "network_dir"
-                                and conn_table.name in {"packets", "indexed_files"}
+                                and conn_table.name in {"packets", "events", "indexed_files"}
                                 and (conn_table.metadata_json or {}).get("network_dir_relation") is True
                             )
                         ),

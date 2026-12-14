@@ -597,6 +597,7 @@ dependencies = [
     { name = "defusedxml" },
     { name = "duckdb" },
     { name = "email-validator" },
+    { name = "evtx" },
     { name = "fastapi" },
     { name = "fastapi-mail" },
     { name = "fastapi-users", extra = ["sqlalchemy"] },
@@ -749,6 +750,7 @@ requires-dist = [
     { name = "duckdb", specifier = ">=1.5.4,<1.6" },
     { name = "email-validator", specifier = ">=2.3.0,<2.4" },
     { name = "en-core-web-sm", marker = "extra == 'pii'", url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" },
+    { name = "evtx", specifier = ">=0.18.0,<0.19" },
     { name = "fastapi", specifier = ">=0.163.2,<0.164" },
     { name = "fastapi-mail", specifier = ">=1.6.5,<1.7" },
     { name = "fastapi-users", extras = ["sqlalchemy"], specifier = ">=15.0.5,<15.1" },
@@ -1687,6 +1689,28 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/d3/38/af70d7ab1ae9d4da450eeec1fa3918940a5fafb9055e934af8d6eb0c2313/et_xmlfile-2.0.0.tar.gz", hash = "sha256:dab3f4764309081ce75662649be815c4c9081e88f0837825f90fd28317d4da54", size = 17234, upload-time = "2024-10-25T17:25:40.039Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/c1/8b/5fe2cc11fee489817272089c4203e679c63b570a5aaeb18d852ae3cbba6a/et_xmlfile-2.0.0-py3-none-any.whl", hash = "sha256:7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa", size = 18059, upload-time = "2024-10-25T17:25:39.051Z" },
+]
+
+[[package]]
+name = "evtx"
+version = "0.18.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/a3/9f/b891cafe1159a8161290f55748108a6ca1056045f0af6e21f5d0acff2238/evtx-0.18.0.tar.gz", hash = "sha256:bd566dab163fc99b65649bea21f8d13b19ff98e65c8f9b5edd2bc31f0491ab79", size = 129138, upload-time = "2026-12-12T19:43:16.914Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/39/1b/4753b0a1a84726c296e4a7462aae715ea9c946f3c4fb92674dc0b7d9d1a3/evtx-0.18.0-cp310-abi3-macosx_10_12_x86_64.macosx_11_0_arm64.macosx_10_12_universal2.whl", hash = "sha256:3ab6684bd7fac5c1deacd273a8413e53b8955c4ba51ea3370789d18c80c3611f", size = 3241479, upload-time = "2026-12-12T19:42:58.931Z" },
+    { url = "https://files.pythonhosted.org/packages/ef/c6/489ded422ea27c45edc03af4d3117317826b8b979267c67b69ee4620c732/evtx-0.18.0-cp310-abi3-macosx_11_0_arm64.whl", hash = "sha256:3ddc7b28526dbeb6eff953a0c82150de4e823e5947fa9f34d325e5b20af2826b", size = 1611850, upload-time = "2026-12-12T19:43:00.739Z" },
+    { url = "https://files.pythonhosted.org/packages/cd/d3/9c0fd41aef7acf69641ab1d9a720c7f497239ab730cf1d80a8d4bcd5eb88/evtx-0.18.0-cp310-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:c7a1f91b2b6c9dcfcf78fae0a8d43d0dc6451a10e0e50e05263310cc51216fb3", size = 1545283, upload-time = "2026-12-12T19:43:01.976Z" },
+    { url = "https://files.pythonhosted.org/packages/8e/1d/fe9691cf83d3adf15c08a8455460e2e7e4d10b058a1a7e1cb56b14e4682f/evtx-0.18.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:ef9b23105343787af5fcd70974c001837a37a0890c79fc7c4d80c335eb78a27b", size = 1781073, upload-time = "2026-12-12T19:43:03.475Z" },
+    { url = "https://files.pythonhosted.org/packages/31/02/2bf51dc5269a7125998eda60ee9ac504b0c88e3628bc4e423777bc6ef70c/evtx-0.18.0-cp310-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:033d2839bde9ebdac616b5472f39fe7f669c2555b41930ff6a3150b5532372a7", size = 1543341, upload-time = "2026-12-12T19:43:04.741Z" },
+    { url = "https://files.pythonhosted.org/packages/16/50/147a72e639513ef141911f790886d1e8604b66debf3dd6cdb052344fa12c/evtx-0.18.0-cp310-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:7c9095994510e91ea51fb1b1e195cc63bd88d97a49c0a1e3fdbcaa9fc6ed28df", size = 1623729, upload-time = "2026-12-12T19:43:05.91Z" },
+    { url = "https://files.pythonhosted.org/packages/4b/2e/ba85c4b449b63b03c7cf07ad767e1be0dcf7b23f02a6e8648bbb93aa04c5/evtx-0.18.0-cp310-abi3-win_amd64.whl", hash = "sha256:b043a07240e57774ce48da324b926a4463198ad97195555a213f042f63257479", size = 1465212, upload-time = "2026-12-12T19:43:07.037Z" },
+    { url = "https://files.pythonhosted.org/packages/57/fc/52df172c35d2bc9c1d92e478520bef6ce2e43b26f12128f28e8812d03362/evtx-0.18.0-cp314-cp314t-macosx_10_12_x86_64.macosx_11_0_arm64.macosx_10_12_universal2.whl", hash = "sha256:8b74da134c9488bb79a245415422c82c1c0b18d010e525bd850008596c928883", size = 3231536, upload-time = "2026-12-12T19:43:08.31Z" },
+    { url = "https://files.pythonhosted.org/packages/09/da/d6444554e3a02941c3f4cf1353538a3078b81b8d04e25bfb906d3b627bec/evtx-0.18.0-cp314-cp314t-macosx_11_0_arm64.whl", hash = "sha256:21c2cb8f279c3199ed81641cbf0cefe330771243a1a16df8b1545ef67c176e15", size = 1596162, upload-time = "2026-12-12T19:43:09.579Z" },
+    { url = "https://files.pythonhosted.org/packages/90/4e/b7fe477a1c5207bcbcd320a424d52e23872c2eafe8c72d6748a7be0f2708/evtx-0.18.0-cp314-cp314t-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:2d4d2172f1f24d5608919ec07d15cb99da4eb8d1aa03070da4fc56645e601c80", size = 1537228, upload-time = "2026-12-12T19:43:10.755Z" },
+    { url = "https://files.pythonhosted.org/packages/c2/dd/db636bece8c8aab0a0fc6eddd785b001f967bb23319cdbefa7f66f4405e8/evtx-0.18.0-cp314-cp314t-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:3f3315e888e8095b69f50fbba7f7ed1925e1a01943f1b2833ad98047cc7f157a", size = 1771296, upload-time = "2026-12-12T19:43:12.065Z" },
+    { url = "https://files.pythonhosted.org/packages/1b/d5/96b6af8788691957f919b1e5e8e63ee70780594cb1c547c44c486a524c89/evtx-0.18.0-cp314-cp314t-musllinux_1_2_aarch64.whl", hash = "sha256:d741d58685866c7f067b24abd2ef1997b90bd9173eebe8d3bb4c61995eff2a41", size = 1535680, upload-time = "2026-12-12T19:43:13.315Z" },
+    { url = "https://files.pythonhosted.org/packages/89/d1/fa43e0b8072148ea839d9ced4d6c9d2eaa5dcaad77d9bcc3cad57c78905e/evtx-0.18.0-cp314-cp314t-musllinux_1_2_x86_64.whl", hash = "sha256:6e23125181bbcd6775e26adb40d6bde4147f6f7c7350f6f40625811ba38f5e43", size = 1615248, upload-time = "2026-12-12T19:43:14.492Z" },
+    { url = "https://files.pythonhosted.org/packages/94/82/399622344c8540d43c54d98fa3d60a8654f837a980079aa764adccc4549e/evtx-0.18.0-cp314-cp314t-win_amd64.whl", hash = "sha256:3e27a22b99abcb964fba61a6b9bb73f014b4783ce3fa64001fb4c86c7406d0a2", size = 1451657, upload-time = "2026-12-12T19:43:15.891Z" },
 ]
 
 [[package]]
