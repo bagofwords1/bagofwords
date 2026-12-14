@@ -12,6 +12,7 @@
 - Added a Refresh artifact button that loads a dashboard's newest version, or reloads the open one, without rerunning its queries (#2120)
 - Added opening and downloading files from an agent's Files tab and the Files page (#2121)
 - Fixed MCP clients on older protocol versions failing to connect (#2125)
+- Fixed copy buttons copying nothing on installs served over plain http (#2133)
 - Fixed packet captures marked permanently failed when the decoder sandbox was briefly unavailable (#2129)
 - Fixed unlinking a connection from an agent failing with only "Internal server error"; the error now says why (#2123)
 - Fixed downloads of files with a non-Latin name and no extension failing (#2121)
