@@ -66,7 +66,7 @@ uv run pytest tests/unit/test_background_tools.py tests/e2e/test_background_tool
 ```
 
 ```
-@@UNIT_RESULT@@
+66 passed, 2087 warnings in 38.77s
 ```
 
 Each test asserts an invariant, not one scenario: a call that ends in time is
@@ -242,8 +242,21 @@ passed 3/3 with no session error in the log.
 **A disclosure about this run:** an earlier restart of mine targeted a stale
 pid file; the replacement backend could not bind :8000 and exited, so Loop B's
 first pass ran against a backend started before some of these edits. Every
-loop in this document was re-run on a backend started from the final code
-(process start time checked against the edits).
+loop in this document was re-run on a backend started from the code of that
+time (process start time checked against the edits).
+
+One later edit (the single-writer check `_detached_writes_must_wait`, so a
+PostgreSQL stack does not wait for the turn) landed after the UI loop. On a
+backend restarted after it: Loop A happy 16/16, stop 13/13; Loop B
+`create_data` 12/12 on a clean run. The run before it scored 9/12 for a
+reason outside this change: Haiku sent a malformed first call (its other
+arguments packed into `title`), the tool rejected it in 103 ms as an ordinary
+attached error ("Validation failed: interpreted_prompt: Field required"), and
+the retry detached, finished and woke once, so the driver's "called once" and
+first-row checks failed. Loop C (UI) was not re-run after this edit; on SQLite
+the edit changes no behaviour the UI sees. Also seen: for a 2.9 s step Haiku
+answered "about 1.6 seconds". Times under 10 s are deliberately not in the
+context, so the model estimates.
 
 ## Loop C — UI (Playwright, English and Hebrew)
 
