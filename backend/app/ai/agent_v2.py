@@ -6666,6 +6666,9 @@ class AgentV2:
             # Pass prompt_text to enable intelligent instruction search
             try:
                 self.context_hub.message_builder.use_durable_transcript = True
+                self.context_hub.message_builder.live_completion_id = (
+                    str(self.system_completion_id) if self.system_completion_id else None
+                )
                 # A scheduled run re-fetches live data each time: earlier runs'
                 # results replay as digests, so the prompt stays flat run over run.
                 self.context_hub.message_builder.durable_digest_prior_results = bool(

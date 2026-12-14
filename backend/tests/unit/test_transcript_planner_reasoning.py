@@ -11,6 +11,12 @@ Invariant: every rendering of history (``build`` and ``build_context``)
 carries each plan decision's reasoning exactly once and none of the text a
 tool appended to a step's display reasoning. A step with no saved decision
 keeps its own text.
+
+The turn being written is the exception. With the durable transcript its
+calls reach the planner natively, in order, and the rendered history drops
+them; its reasoning rendered here would arrive after their results, as a
+stale plan to make the same call again. So the live turn renders no
+reasoning, while every earlier turn keeps it.
 """
 
 # Model imports intentionally follow the Alembic registry bootstrap below.
@@ -114,7 +120,9 @@ async def _seed(db, *, planner: list[str], tool: list[str], orphan: str):
         title="Step", status="completed", reasoning=orphan,
     ))
     await db.commit()
-    return SimpleNamespace(organization_id=str(organization.id), report_id=str(report.id))
+    return SimpleNamespace(
+        organization_id=str(organization.id), report_id=str(report.id), system_id=str(system.id)
+    )
 
 
 async def _histories(db, scenario) -> list[str]:
@@ -148,3 +156,26 @@ async def test_history_carries_planner_reasoning_once_and_no_tool_reasoning(db, 
         for text in tool:
             assert text not in history, history
         assert orphan in history
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("live", [True, False])
+async def test_the_turn_being_written_renders_no_reasoning(db, live):
+    planner = [f"So let's call create_data {uuid.uuid4().hex[:8]} for step {i}." for i in range(2)]
+    tool = [f"Tool text {uuid.uuid4().hex[:8]}." for _ in range(2)]
+    orphan = f"Streaming thought {uuid.uuid4().hex[:8]}."
+    scenario = await _seed(db, planner=planner, tool=tool, orphan=orphan)
+
+    db.expunge_all()
+    organization = SimpleNamespace(
+        id=scenario.organization_id,
+        settings=SimpleNamespace(config={"allow_llm_see_data": {"value": True}}),
+    )
+    report = (await db.execute(select(Report).where(Report.id == scenario.report_id))).scalar_one()
+    builder = MessageContextBuilder(db, organization, report)
+    builder.use_durable_transcript = True
+    builder.live_completion_id = scenario.system_id if live else str(uuid.uuid4())
+    history = (await builder.build(max_messages=20)).render()
+
+    for text in planner + [orphan]:
+        assert history.count(text) == (0 if live else 1), (text, history)

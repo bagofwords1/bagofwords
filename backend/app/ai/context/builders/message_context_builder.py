@@ -1060,6 +1060,10 @@ class MessageContextBuilder:
         # history mid-run: its calls already live in the run's transcript, and
         # replaying them twice duplicates provider call ids.
         self.durable_exclude_completion_ids: set = set()
+        # The completion this run is writing. With the durable transcript its
+        # calls arrive natively, in order; its earlier reasoning rendered here
+        # would land after their results as a stale plan to repeat them.
+        self.live_completion_id: Optional[str] = None
         # Scheduled runs replay earlier runs' tool results as digests (summary
         # + ids) instead of full payloads; see build_durable_transcript.
         self.durable_digest_prior_results = False
@@ -2613,6 +2617,12 @@ class MessageContextBuilder:
                 system_parts: List[str] = []
                 seen_decisions: set = set()
                 in_knowledge_wrap = False
+                live_turn = bool(
+                    completion_ids is None
+                    and self.use_durable_transcript
+                    and self.live_completion_id
+                    and str(completion.id) == str(self.live_completion_id)
+                )
                 for block in blocks:
                     is_harness = (block.loop_index or 0) >= 1000
                     if is_harness and not in_knowledge_wrap:
@@ -2622,7 +2632,10 @@ class MessageContextBuilder:
                         system_parts.append("</post_analysis_knowledge_update>")
                         in_knowledge_wrap = False
                     # The planner's own reasoning only, never a tool's.
-                    thinking = _block_thinking(block, decision_reasoning, seen_decisions)
+                    thinking = (
+                        "" if live_turn
+                        else _block_thinking(block, decision_reasoning, seen_decisions)
+                    )
                     if thinking:
                         system_parts.append(f"Thinking: {thinking}")
                     if block.content and block.content.strip():
