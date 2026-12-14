@@ -4786,7 +4786,16 @@
       "toLabel": "An",
       "customLabel": "Eigene Willkommens-E-Mail verwenden",
       "customOn": "Neue Mitglieder erhalten den Text unten.",
-      "customOff": "Neue Mitglieder erhalten die Standard-Willkommens-E-Mail von BOW. Aktivieren, um einen eigenen Text zu schreiben."
+      "customOff": "Neue Mitglieder erhalten die Standard-Willkommens-E-Mail von BOW. Aktivieren, um einen eigenen Text zu schreiben.",
+      "formatLabel": "Format",
+      "formatDescription": "Nur-Text oder Ihr eigenes HTML-Design (Datei hochladen oder einfügen).",
+      "formatText": "Nur-Text",
+      "formatHtml": "HTML",
+      "htmlBody": "HTML",
+      "uploadHtml": ".html-Datei hochladen",
+      "htmlHint": "Wird als HTML mit automatisch erzeugter Nur-Text-Version gesendet. Skripte, Formulare und eingebettete Frames werden entfernt.",
+      "htmlTooLarge": "Die Datei ist größer als 100 KB.",
+      "htmlReadFailed": "Die Datei konnte nicht gelesen werden."
     },
     "smtpTab": "SMTP",
     "timezone": {

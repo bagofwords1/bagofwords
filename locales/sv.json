@@ -4786,7 +4786,16 @@
       "toLabel": "Till",
       "customLabel": "Använd ett eget välkomstmejl",
       "customOn": "Nya medlemmar får texten nedan.",
-      "customOff": "Nya medlemmar får BOW:s standardvälkomstmejl. Slå på för att skriva ett eget."
+      "customOff": "Nya medlemmar får BOW:s standardvälkomstmejl. Slå på för att skriva ett eget.",
+      "formatLabel": "Format",
+      "formatDescription": "Oformaterad text, eller er egen HTML-design (ladda upp en fil eller klistra in den).",
+      "formatText": "Oformaterad text",
+      "formatHtml": "HTML",
+      "htmlBody": "HTML",
+      "uploadHtml": "Ladda upp .html-fil",
+      "htmlHint": "Skickas som HTML med en automatisk version i oformaterad text. Skript, formulär och inbäddade ramar tas bort.",
+      "htmlTooLarge": "Filen är större än 100 kB.",
+      "htmlReadFailed": "Det gick inte att läsa filen."
     },
     "smtpTab": "SMTP",
     "timezone": {

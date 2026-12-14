@@ -45,6 +45,7 @@ def build_email(
     subject: Optional[str],
     body: str,
     body_subtype: str = "plain",
+    html_alternative: Optional[str] = None,
     message_id: Optional[str] = None,
     in_reply_to: Optional[str] = None,
     references: Optional[Sequence[str]] = None,
@@ -54,7 +55,8 @@ def build_email(
 
     ``attachments`` is a list of ``(filename, content_bytes, mime_type)``.
     ``references`` is the ordered list of ancestor Message-IDs; the conversation
-    root should be first. When ``in_reply_to`` is set the subject is prefixed
+    root should be first. ``html_alternative`` adds an HTML version of a plain
+    ``body`` (``multipart/alternative``, HTML last so clients prefer it). When ``in_reply_to`` is set the subject is prefixed
     with ``Re:`` if it isn't already.
     """
     if not from_address:
@@ -87,6 +89,8 @@ def build_email(
     msg["X-BOW-Mailer"] = "bagofwords-analyst"
 
     msg.set_content(body, subtype=body_subtype)
+    if html_alternative is not None:
+        msg.add_alternative(html_alternative, subtype="html")
 
     for filename, content, mime_type in attachments or []:
         maintype, _, subtype = (mime_type or "application/octet-stream").partition("/")

@@ -4786,7 +4786,16 @@
       "toLabel": "Para",
       "customLabel": "Usar um e-mail de boas-vindas personalizado",
       "customOn": "Novos membros recebem o texto abaixo.",
-      "customOff": "Novos membros recebem o e-mail de boas-vindas padrão do BOW. Ative para escrever o seu."
+      "customOff": "Novos membros recebem o e-mail de boas-vindas padrão do BOW. Ative para escrever o seu.",
+      "formatLabel": "Formato",
+      "formatDescription": "Texto simples ou o seu próprio design HTML (envie um arquivo ou cole-o).",
+      "formatText": "Texto simples",
+      "formatHtml": "HTML",
+      "htmlBody": "HTML",
+      "uploadHtml": "Enviar arquivo .html",
+      "htmlHint": "Enviado como HTML com uma versão em texto simples automática. Scripts, formulários e quadros incorporados são removidos.",
+      "htmlTooLarge": "O arquivo é maior que 100 KB.",
+      "htmlReadFailed": "Não foi possível ler o arquivo."
     },
     "smtpTab": "SMTP",
     "timezone": {

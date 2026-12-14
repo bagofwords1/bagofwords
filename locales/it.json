@@ -4786,7 +4786,16 @@
       "toLabel": "A",
       "customLabel": "Usa un'email di benvenuto personalizzata",
       "customOn": "I nuovi membri ricevono il testo qui sotto.",
-      "customOff": "I nuovi membri ricevono l'email di benvenuto predefinita di BOW. Attiva per scrivere la tua."
+      "customOff": "I nuovi membri ricevono l'email di benvenuto predefinita di BOW. Attiva per scrivere la tua.",
+      "formatLabel": "Formato",
+      "formatDescription": "Testo semplice o il tuo design HTML (carica un file o incollalo).",
+      "formatText": "Testo semplice",
+      "formatHtml": "HTML",
+      "htmlBody": "HTML",
+      "uploadHtml": "Carica file .html",
+      "htmlHint": "Inviata in HTML con una versione in testo semplice automatica. Script, moduli e frame incorporati vengono rimossi.",
+      "htmlTooLarge": "Il file supera i 100 KB.",
+      "htmlReadFailed": "Impossibile leggere il file."
     },
     "smtpTab": "SMTP",
     "timezone": {

@@ -5636,7 +5636,16 @@
       "toLabel": "Para",
       "customLabel": "Usar un correo de bienvenida personalizado",
       "customOn": "Los nuevos miembros reciben el texto de abajo.",
-      "customOff": "Los nuevos miembros reciben el correo de bienvenida predeterminado de BOW. Actívalo para escribir el tuyo."
+      "customOff": "Los nuevos miembros reciben el correo de bienvenida predeterminado de BOW. Actívalo para escribir el tuyo.",
+      "formatLabel": "Formato",
+      "formatDescription": "Texto sin formato o tu propio diseño HTML (sube un archivo o pégalo).",
+      "formatText": "Texto sin formato",
+      "formatHtml": "HTML",
+      "htmlBody": "HTML",
+      "uploadHtml": "Subir archivo .html",
+      "htmlHint": "Se envía como HTML con una versión de texto sin formato automática. Se eliminan scripts, formularios y marcos incrustados.",
+      "htmlTooLarge": "El archivo supera los 100 KB.",
+      "htmlReadFailed": "No se pudo leer el archivo."
     },
     "smtpTab": "SMTP",
     "timezone": {

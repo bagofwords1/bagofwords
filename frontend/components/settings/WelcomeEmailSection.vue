@@ -14,10 +14,23 @@
       <!-- Everything below the switch shows only while it is on: switched off,
            BOW's default goes out and there is nothing to edit. -->
       <div v-if="form.custom" class="mt-6 min-w-0">
+        <!-- Plain text, or the organization's own HTML design. Both bodies are
+             kept, so switching back and forth loses nothing. -->
+        <SettingsRow :label="$t('settings.welcomeEmail.formatLabel')" :description="$t('settings.welcomeEmail.formatDescription')">
+          <div class="inline-flex rounded-md border border-line overflow-hidden text-sm" role="radiogroup"
+            :aria-label="$t('settings.welcomeEmail.formatLabel')">
+            <button v-for="f in FORMATS" :key="f" type="button" role="radio" :aria-checked="form.format === f"
+              :data-testid="`welcome-email-format-${f}`"
+              class="px-3 py-1.5 transition-colors"
+              :class="form.format === f ? 'bg-blue-600 text-white' : 'bg-surface text-ink hover:bg-surface-subtle'"
+              @click="form.format = f">{{ f === 'html' ? $t('settings.welcomeEmail.formatHtml') : $t('settings.welcomeEmail.formatText') }}</button>
+          </div>
+        </SettingsRow>
+
         <!-- Editor beside a live preview. On wide screens the editor sets the
              row's height and the preview fills exactly that height (scrolling
              inside), so both columns start and end on the same line. -->
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="mt-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
           <!-- Editor. The organization's text stays in the form while the
                switch is off, so switching back on restores it. -->
           <div class="space-y-5 min-w-0">
@@ -31,7 +44,8 @@
 
             <!-- Prefilled with the current wording (BOW's default until the org
                  customizes it), so the admin edits it instead of starting blank. -->
-            <SettingsRow :label="$t('settings.welcomeEmail.body')" stacked for-id="welcome-email-body">
+            <SettingsRow :label="isHtml ? $t('settings.welcomeEmail.htmlBody') : $t('settings.welcomeEmail.body')" stacked
+              :for-id="isHtml ? 'welcome-email-html' : 'welcome-email-body'">
               <div class="rounded-md border border-line focus-within:ring-2 focus-within:ring-blue-500/40 overflow-hidden">
                 <!-- Placeholder tokens come from the server and are rendered as
                      data, never through $t: vue-i18n would read "{name}" as
@@ -45,8 +59,24 @@
                       class="rounded-full border border-line bg-surface px-1.5 py-px font-mono text-[11px] text-ink hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
                       @click="insertPlaceholder(p)">{{ token(p) }}</button>
                   </UTooltip>
+                  <!-- Loads a designed .html file into the editor (it is not
+                       saved until Save, like any other edit). -->
+                  <template v-if="isHtml">
+                    <input ref="htmlFileInput" type="file" accept=".html,.htm,text/html" class="hidden"
+                      data-testid="welcome-email-html-file" @change="onHtmlFile" />
+                    <UButton type="button" size="2xs" color="gray" variant="ghost" icon="i-heroicons-arrow-up-tray"
+                      class="ms-auto" data-testid="welcome-email-upload-html" @click="htmlFileInput?.click()">
+                      {{ $t('settings.welcomeEmail.uploadHtml') }}
+                    </UButton>
+                  </template>
                 </div>
-                <UTextarea id="welcome-email-body" ref="bodyInput" data-testid="welcome-email-body"
+                <UTextarea v-if="isHtml" id="welcome-email-html" ref="htmlInput" data-testid="welcome-email-html"
+                  :model-value="form.html" :rows="18"
+                  :maxlength="HTML_MAX" dir="ltr" variant="none" class="font-mono text-xs"
+                  spellcheck="false"
+                  @update:model-value="(v: string) => { form.html = v }"
+                  @focus="lastField = 'html'" />
+                <UTextarea v-else id="welcome-email-body" ref="bodyInput" data-testid="welcome-email-body"
                   :model-value="form.body" :rows="18"
                   :maxlength="BODY_MAX" :placeholder="defaults.body" dir="auto" variant="none" class="font-mono text-sm"
                   @update:model-value="(v: string) => { form.body = v }"
@@ -55,8 +85,10 @@
             </SettingsRow>
           </div>
 
-          <!-- Preview, drawn like a received email. Text interpolation only,
-               never v-html: the admin's text is plain text. -->
+          <!-- Preview, drawn like a received email. Plain text by text
+               interpolation only, never v-html. An HTML design (already
+               cleaned by the server) is drawn in a sandboxed iframe with no
+               permissions: no scripts, no same-origin access to BOW. -->
           <div class="relative min-w-0">
           <div data-testid="welcome-email-preview"
             class="lg:absolute lg:inset-0 flex flex-col rounded-xl border border-line bg-surface shadow-sm overflow-hidden">
@@ -78,15 +110,18 @@
               <div class="pt-2 text-base font-semibold text-ink break-words" dir="auto"
                 data-testid="welcome-email-preview-subject">{{ preview.subject }}</div>
             </div>
-            <pre class="flex-1 min-h-0 overflow-y-auto px-5 py-4 whitespace-pre-wrap break-words font-sans text-sm text-ink-2 leading-relaxed" dir="auto"
+            <iframe v-if="isHtml && preview.html" sandbox="" referrerpolicy="no-referrer"
+              :srcdoc="preview.html" :title="$t('settings.welcomeEmail.preview')"
+              class="flex-1 min-h-[24rem] w-full bg-white" data-testid="welcome-email-preview-html" />
+            <pre v-else class="flex-1 min-h-0 overflow-y-auto px-5 py-4 whitespace-pre-wrap break-words font-sans text-sm text-ink-2 leading-relaxed" dir="auto"
               data-testid="welcome-email-preview-body">{{ preview.body }}</pre>
           </div>
           </div>
         </div>
 
         <div class="mt-1.5 flex items-start justify-between gap-4 text-xs text-ink-muted lg:w-1/2 lg:pe-3">
-          <span>{{ $t('settings.welcomeEmail.plainTextHint') }}</span>
-          <span class="shrink-0 tabular-nums" dir="ltr">{{ form.body.length }} / {{ BODY_MAX }}</span>
+          <span>{{ isHtml ? $t('settings.welcomeEmail.htmlHint') : $t('settings.welcomeEmail.plainTextHint') }}</span>
+          <span class="shrink-0 tabular-nums" dir="ltr">{{ isHtml ? form.html.length : form.body.length }} / {{ isHtml ? HTML_MAX : BODY_MAX }}</span>
         </div>
       </div>
 
@@ -128,6 +163,9 @@ import SettingsFooter from '~/components/settings/SettingsFooter.vue'
 // Mirror the server's limits (organization_settings_schema.WelcomeEmailDraft).
 const SUBJECT_MAX = 200
 const BODY_MAX = 5000
+const HTML_MAX = 100_000
+const FORMATS = ['text', 'html'] as const
+type Format = typeof FORMATS[number]
 
 const toast = useToast()
 const { t } = useI18n()
@@ -139,13 +177,15 @@ const saving = ref(false)
 const testing = ref(false)
 const busy = computed(() => saving.value || testing.value)
 
-// form.subject/body hold the organization's own wording even while
-// form.custom is off, so switching back on restores it.
-const form = reactive({ custom: false, subject: '', body: '' })
-const saved = reactive({ custom: false, subject: '', body: '' })
-const defaults = reactive({ subject: '', body: '' })
+// form.subject/body/html hold the organization's own wording even while
+// form.custom is off, so switching back on restores it; likewise the body of
+// the format not in use is kept for switching format back.
+const form = reactive({ custom: false, format: 'text' as Format, subject: '', body: '', html: '' })
+const saved = reactive({ custom: false, format: 'text' as Format, subject: '', body: '', html: '' })
+const defaults = reactive({ subject: '', body: '', html: '' })
 const placeholders = ref<string[]>([])
-const preview = reactive({ subject: '', body: '' })
+const preview = reactive({ subject: '', body: '', html: '' as string | null })
+const isHtml = computed(() => form.format === 'html')
 const testResult = ref<{ ok: boolean; text: string; detail?: string } | null>(null)
 
 // "From" line of the preview: the organization's own sender when it has one.
@@ -157,10 +197,16 @@ const fromLine = computed(() => {
 
 const subjectInput = ref<any>(null)
 const bodyInput = ref<any>(null)
-const lastField = ref<'subject' | 'body'>('body')
+const htmlInput = ref<any>(null)
+const htmlFileInput = ref<HTMLInputElement | null>(null)
+type Field = 'subject' | 'body' | 'html'
+const lastField = ref<Field>('body')
+// The placeholder chips go to the subject or to the body being edited.
+const targetField = computed<Field>(() => lastField.value === 'subject' ? 'subject' : (isHtml.value ? 'html' : 'body'))
 
 const dirty = computed(() =>
-  form.custom !== saved.custom || form.subject !== saved.subject || form.body !== saved.body)
+  form.custom !== saved.custom || form.format !== saved.format || form.subject !== saved.subject
+  || form.body !== saved.body || form.html !== saved.html)
 
 function token(p: string) { return `{${p}}` }
 
@@ -172,11 +218,14 @@ function placeholderLabel(p: string) {
 function applyServer(s: any) {
   defaults.subject = s.default_subject || ''
   defaults.body = s.default_body || ''
-  // Not customized yet: start the editor from the default wording, so the
-  // admin edits the existing text instead of a blank field.
+  defaults.html = s.default_html || ''
+  // Not customized yet: start the editor from the default wording (and BOW's
+  // starting design for HTML), so the admin edits instead of starting blank.
   form.custom = !!s.custom
+  form.format = s.format === 'html' ? 'html' : 'text'
   form.subject = s.subject || defaults.subject
   form.body = s.body || defaults.body
+  form.html = s.html || defaults.html
   Object.assign(saved, { ...form })
   placeholders.value = Array.isArray(s.placeholders) ? s.placeholders : []
 }
@@ -197,7 +246,12 @@ async function load() {
 function wording() {
   const part = (value: string, fallback: string) =>
     value.trim() && value.trim() !== fallback.trim() ? value : null
-  return { subject: part(form.subject, defaults.subject), body: part(form.body, defaults.body) }
+  return {
+    format: form.format,
+    subject: part(form.subject, defaults.subject),
+    body: part(form.body, defaults.body),
+    html: part(form.html, defaults.html),
+  }
 }
 
 /** What would be sent right now: the default when the switch is off. */
@@ -215,23 +269,23 @@ async function refreshPreview() {
   const res = await useMyFetch('/api/organization/welcome-email/preview', { method: 'POST', body: draft() })
   if (seq !== previewSeq) return  // a newer draft is already on its way
   const p = res.data.value as any
-  if (p) { preview.subject = p.subject; preview.body = p.body }
+  if (p) { preview.subject = p.subject; preview.body = p.body; preview.html = p.html ?? null }
 }
-watch(() => [form.custom, form.subject, form.body], () => {
+watch(() => [form.custom, form.format, form.subject, form.body, form.html], () => {
   if (!loaded.value) return
   if (previewTimer) clearTimeout(previewTimer)
   previewTimer = setTimeout(refreshPreview, 400)
 })
 onBeforeUnmount(() => { if (previewTimer) clearTimeout(previewTimer) })
 
-function fieldElement(which: 'subject' | 'body'): HTMLInputElement | HTMLTextAreaElement | null {
-  const comp = which === 'subject' ? subjectInput.value : bodyInput.value
+function fieldElement(which: Field): HTMLInputElement | HTMLTextAreaElement | null {
+  const comp = which === 'subject' ? subjectInput.value : which === 'html' ? htmlInput.value : bodyInput.value
   const root = comp?.$el as HTMLElement | undefined
   return (root?.querySelector?.(which === 'subject' ? 'input' : 'textarea') as any) || null
 }
 
 async function insertPlaceholder(p: string) {
-  const which = lastField.value
+  const which = targetField.value
   const el = fieldElement(which)
   const text = token(p)
   const current = form[which]
@@ -242,6 +296,29 @@ async function insertPlaceholder(p: string) {
   if (el) {
     el.focus()
     el.setSelectionRange(start + text.length, start + text.length)
+  }
+}
+
+/** Loads a chosen .html file into the editor (saved only on Save). */
+async function onHtmlFile(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''  // choosing the same file again still fires change
+  if (!file) return
+  if (file.size > HTML_MAX) {
+    toast.add({ title: t('settings.welcomeEmail.htmlTooLarge'), color: 'red' })
+    return
+  }
+  try {
+    const text = await file.text()
+    if (text.length > HTML_MAX) {
+      toast.add({ title: t('settings.welcomeEmail.htmlTooLarge'), color: 'red' })
+      return
+    }
+    form.html = text
+    lastField.value = 'html'
+  } catch {
+    toast.add({ title: t('settings.welcomeEmail.htmlReadFailed'), color: 'red' })
   }
 }
 

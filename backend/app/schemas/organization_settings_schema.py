@@ -1,5 +1,5 @@
 from pydantic import BaseModel, validator, Field, model_validator
-from typing import Dict, Any, Optional, Union, List
+from typing import Dict, Any, Literal, Optional, Union, List
 import json
 from datetime import datetime
 from enum import Enum
@@ -696,12 +696,18 @@ class OrgSmtpUpdate(BaseModel):
 
 
 # -- Welcome email ------------------------------------------------------------
-# Lengths mirror app.services.email_copy.WELCOME_SUBJECT_MAX / WELCOME_BODY_MAX.
+# Lengths mirror app.services.email_copy.WELCOME_SUBJECT_MAX / WELCOME_BODY_MAX
+# / WELCOME_HTML_MAX.
 
 class WelcomeEmailDraft(BaseModel):
-    """Wording for the welcome email. Empty or missing keeps the default."""
+    """Wording for the welcome email. Empty or missing keeps the default.
+
+    ``format`` picks the body that is sent: ``text`` (``body``) or ``html``
+    (``html``, the admin's own design). Missing means ``text``."""
     subject: Optional[str] = Field(None, max_length=200)
     body: Optional[str] = Field(None, max_length=5000)
+    format: Optional[Literal["text", "html"]] = None
+    html: Optional[str] = Field(None, max_length=100_000)
 
 
 class WelcomeEmailUpdate(WelcomeEmailDraft):
@@ -712,17 +718,23 @@ class WelcomeEmailUpdate(WelcomeEmailDraft):
 
 class WelcomeEmailSettings(BaseModel):
     custom: bool
+    format: Literal["text", "html"] = "text"
     subject: Optional[str] = None
     body: Optional[str] = None
+    html: Optional[str] = None
     # The default wording with placeholders, for the editor's starting point.
     default_subject: str
     default_body: str
+    default_html: str
     placeholders: List[str]
 
 
 class WelcomeEmailRendered(BaseModel):
     subject: str
+    # The plain-text body (for an HTML email: the text part derived from it).
     body: str
+    # The cleaned HTML exactly as it is sent; None for a plain-text email.
+    html: Optional[str] = None
 
 
 class WelcomeEmailTestResult(BaseModel):

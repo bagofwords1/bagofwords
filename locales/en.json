@@ -4543,7 +4543,16 @@
       "toLabel": "To",
       "customLabel": "Use a custom welcome email",
       "customOn": "New members get the text below.",
-      "customOff": "New members get BOW's default welcome email. Turn on to write your own."
+      "customOff": "New members get BOW's default welcome email. Turn on to write your own.",
+      "formatLabel": "Format",
+      "formatDescription": "Plain text, or your own HTML design (upload a file or paste it).",
+      "formatText": "Plain text",
+      "formatHtml": "HTML",
+      "htmlBody": "HTML",
+      "uploadHtml": "Upload .html file",
+      "htmlHint": "Sent as HTML with an automatic plain-text version. Scripts, forms and embedded frames are removed.",
+      "htmlTooLarge": "The file is larger than 100 KB.",
+      "htmlReadFailed": "Couldn't read the file."
     },
     "workspacePlaceholder": "Workspace name",
     "changeIcon": "Change Icon",
