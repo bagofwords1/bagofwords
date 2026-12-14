@@ -69,6 +69,21 @@ async def preview_retention(
     return await preview(db, str(organization.id), config or {})
 
 
+@router.get("/organization/context_profile")
+async def get_context_profile_overview(
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization)
+):
+    """The organization's context profile, the estimated fixed size of a call
+    in each profile, and every built-in tool with its tier, size and override
+    (app/ai/context_profiles.py). Read-only; changed through PUT
+    /organization/settings (context_profile, context_tool_overrides)."""
+    from app.services.context_profile_service import overview
+    settings = await organization.get_settings(db)
+    return overview(settings)
+
+
 @router.post("/organization/settings/agents/{agent_name}")
 @requires_permission('manage_settings')
 async def update_agent_setting(

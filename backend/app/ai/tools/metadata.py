@@ -7,6 +7,11 @@ class ToolMetadata(BaseModel):
     
     name: str = Field(..., description="Unique tool identifier")
     description: str = Field(..., description="Human-readable tool description")
+    summary: Optional[str] = Field(
+        default=None,
+        description="One line naming what the tool does, shown where the tool is listed but not "
+                    "loaded (deferred tools). Defaults to the description's first sentence.",
+    )
     category: Literal["research", "action", "both"] = Field(default="action", description="Tool access category")
     version: str = Field(default="1.0.0", description="Tool version for compatibility")
     

@@ -1980,6 +1980,68 @@ class LLMService:
 
         return {"success": True, "max_images_per_request": limit}
 
+    async def _org_model(self, db: AsyncSession, organization: Organization, model_id: str):
+        model = (await db.execute(
+            select(LLMModel).join(LLMProvider).filter(
+                LLMModel.id == model_id,
+                LLMProvider.organization_id == organization.id,
+            )
+        )).scalar_one_or_none()
+        if not model:
+            raise HTTPException(status_code=404, detail="Model not found")
+        return model
+
+    async def set_context_profile(
+        self,
+        db: AsyncSession,
+        organization: Organization,
+        current_user: User,
+        model_id: str,
+        profile: str,
+    ):
+        """Set (or reset to auto) the model's context profile.
+
+        Stored on ``LLMModel.config['context_profile']`` (merged, other keys
+        kept); ``auto`` removes the key so the organization's setting applies.
+        See app.ai.context_profiles.
+        """
+        from app.ai import context_profiles as cp
+        choice = cp.normalize_choice(profile)
+        if choice is None:
+            raise HTTPException(status_code=400, detail="Context profile must be auto, slim, compact or regular")
+        model = await self._org_model(db, organization, model_id)
+        cfg = dict(model.config or {})
+        if choice == cp.AUTO:
+            cfg.pop(cp.MODEL_CONFIG_KEY, None)
+        else:
+            cfg[cp.MODEL_CONFIG_KEY] = choice
+        # Reassign (not mutate) so SQLAlchemy detects the JSON change.
+        model.config = cfg
+        await db.commit()
+
+        logger.info(
+            "LLM model context profile set: id=%s, model_id=%s, context_profile=%s, org_id=%s",
+            model.id, model.model_id, choice, organization.id,
+        )
+        try:
+            await audit_service.log(
+                db=db, organization_id=str(organization.id),
+                action="llm_model.context_profile_set", user_id=str(current_user.id),
+                resource_type="llm_model", resource_id=str(model.id),
+                details={"model_id": model.model_id, "context_profile": choice},
+            )
+        except Exception:
+            pass
+        return {"success": True, **(await self.get_context_profile(db, organization, model_id))}
+
+    async def get_context_profile(self, db: AsyncSession, organization: Organization, model_id: str):
+        """The model's setting and the profile it resolves to: its own, the
+        organization's, or picked by its context window."""
+        from app.services.context_profile_service import model_resolution
+        model = await self._org_model(db, organization, model_id)
+        settings = await organization.get_settings(db)
+        return model_resolution(model, settings)
+
     async def set_context_window(
         self,
         db: AsyncSession,

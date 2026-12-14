@@ -2351,6 +2351,7 @@
     },
     "mcp": {
       "searching": "Buscando herramientas MCP…",
+      "searchingTools": "Buscando herramientas…",
       "callingTool": "Llamando a {name}…",
       "writingCsv": "Escribiendo CSV…",
       "running": "Ejecutando herramienta MCP…",
@@ -4679,7 +4680,7 @@
         },
         "tools": {
           "title": "Herramientas y MCP",
-          "description": "Servidores MCP externos y herramientas de API personalizadas"
+          "description": "Qué herramientas recibe la IA, cuánto contexto usan y servidores MCP externos"
         },
         "limits": {
           "title": "Límites",
@@ -4841,6 +4842,10 @@
         "tools_max": {
           "name": "Máximo de herramientas",
           "description": "Cuántas herramientas externas de MCP / API personalizada recibe el agente como herramientas propias en una ejecución. Por encima de este número se conservan las más usadas y el resto sigue disponible mediante la búsqueda de herramientas, para que un catálogo muy grande no llene cada solicitud con definiciones de herramientas."
+        },
+        "defer_builtin_tools": {
+          "name": "Diferir herramientas poco usadas",
+          "description": "Envía al modelo solo el nombre de las herramientas integradas poco usadas (programación, correo, difusiones, creación de evaluaciones y prompts); el agente busca una con la búsqueda de herramientas la primera vez que la necesita. Cada solicitud es más pequeña, a cambio de un paso más cuando se usa una de estas herramientas. No cambia las herramientas de MCP / API personalizada (ver Máximo de herramientas)."
         },
         "mcp_create_data_preview_rows": {
           "name": "Filas de vista previa de datos MCP",
@@ -5117,6 +5122,14 @@
         "broadcast_require_source_access": {
           "name": "Los destinatarios necesitan acceso a los datos",
           "description": "Enviar solo a miembros que pueden usar los agentes del informe."
+        },
+        "context_profile": {
+          "name": "Perfil de contexto",
+          "description": "Cuánto prompt fijo recibe cada modelo: qué herramientas van completas, cuáles busca el agente cuando las necesita y qué tan largo es el prompt del sistema."
+        },
+        "context_tool_overrides": {
+          "name": "Disponibilidad de herramientas",
+          "description": "Ajusta herramientas integradas individuales por encima del perfil de contexto."
         }
       },
       "retention": {
@@ -5153,6 +5166,40 @@
         },
         "judgeModelLoadFailed": "No se pudieron cargar los modelos de decisión.",
         "judgeModelRetry": "Reintentar"
+      },
+      "contextProfile": {
+        "title": "Perfil de contexto",
+        "description": "Cuánto prompt fijo envía el agente en cada llamada. Los perfiles más pequeños envían menos herramientas completas y un prompt del sistema más corto, lo que ayuda a los modelos abiertos y de contexto pequeño; el agente busca las demás herramientas cuando las necesita. Las reglas críticas (instrucciones, fundamentación, aclaraciones, citas) están en todos los perfiles.",
+        "tokens": "~{n} tokens",
+        "hints": {
+          "auto": "Elige según la ventana de contexto de cada modelo: Mínimo por debajo de {slim}, Compacto por debajo de {compact}, si no Normal.",
+          "slim": "Solo herramientas esenciales; el resto por búsqueda. Prompt corto. Para modelos pequeños o locales.",
+          "compact": "La mayoría de herramientas completas, las poco usadas por búsqueda. Prompt y descripciones más cortos.",
+          "regular": "Todas las herramientas completas y el prompt del sistema completo."
+        },
+        "modelNote": "El ajuste propio de un modelo en la página de LLM tiene prioridad sobre este.",
+        "toolsTitle": "Personalizar herramientas",
+        "toolsDescription": "Predeterminado sigue el perfil. Siempre activa envía la herramienta completa a todos los modelos; Desactivada significa que ningún modelo puede usarla. Las herramientas esenciales no se pueden desactivar. Los tamaños son tokens estimados por llamada.",
+        "overrideCount": "{n} personalizadas",
+        "noOverrides": "Siguiendo el perfil",
+        "searchTools": "Filtrar herramientas",
+        "loadFailed": "No se pudo cargar la lista de herramientas.",
+        "colTool": "Herramienta",
+        "colSize": "Tamaño",
+        "colAvailability": "Disponibilidad",
+        "core": "Esencial",
+        "lockedTooltip": "Herramienta esencial: no se puede desactivar.",
+        "states": {
+          "native": "Enviada completa",
+          "searchable": "Por búsqueda",
+          "conditional": "Se une cuando hace falta",
+          "off": "Desactivada"
+        },
+        "overrides": {
+          "default": "Predeterminado",
+          "always": "Siempre activa",
+          "off": "Desactivada"
+        }
       }
     },
     "llms": {
@@ -5435,6 +5482,17 @@
         "banner": "Gestionas {providers}. Los modelos predeterminados, el acceso a modelos, los precios y el enrutador automático los define un administrador.",
         "priceAdminOnly": "Solo un administrador puede cambiar los precios.",
         "restricted": "Restringido: solo pueden usarlo las personas a las que un administrador dé acceso."
+      },
+      "contextProfile": {
+        "title": "Perfil de contexto",
+        "tooltip": "Cuánto prompt fijo recibe este modelo: cuántas herramientas completas y qué tan largo es el prompt del sistema. Los perfiles más pequeños convienen a modelos con ventanas de contexto pequeñas o un uso de herramientas más débil.",
+        "auto": "Automático",
+        "slim": "Mínimo",
+        "compact": "Compacto",
+        "regular": "Normal",
+        "autoFromOrg": "Automático usa {profile} (ajuste de la organización)",
+        "autoFromWindow": "Automático usa {profile} (según la ventana de contexto)",
+        "saveError": "No se pudo actualizar el perfil de contexto"
       }
     },
     "licensePage": {

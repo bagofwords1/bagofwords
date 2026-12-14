@@ -1,5 +1,19 @@
 # Release Notes
 
+## Version 0.0.653 (December 14, 2026)
+- Added context profiles (Auto, Slim, Compact, Regular) that fit the agent's prompt and tools to each model (#2103) — on the model card, or org-wide in AI settings, Tools & MCP (default Auto)
+- Added a per-tool Default / Always on / Off override in AI settings, Tools & MCP (#2103)
+- Added creating skills, setting a skill's description, and telling skills from rules over MCP (#2116) — `kind` and `description` on the instruction tools
+- Added a Refresh artifact button that loads a dashboard's newest version, or reloads the open one, without rerunning its queries (#2120)
+- Added opening and downloading files from an agent's Files tab and the Files page (#2121)
+- Added a "Defer rarely used tools" AI setting that loads rarely used tools only when needed (#2103) — off by default; AI settings, Tools & MCP
+- Fixed the agent repeating the same tool call or answering with code on models that reason out loud, such as gpt-oss (#2103)
+- Fixed empty dashboard cards when a panel was given data but no chart inside it (#2103)
+- Fixed downloads of files with a non-Latin name and no extension failing (#2121)
+- Fixed SQL Server queries with `(NOLOCK)` or `WITH (NOLOCK)` before a table alias being refused as unverifiable (#2119)
+- Fixed the wide default scrollbar on the sidebar's project and report lists (#2117)
+- Fixed high-severity vulnerabilities in the libraries behind the MongoDB, PDF and Salesforce integrations (#2114)
+
 ## Version 0.0.652 (December 13, 2026)
 - Added a refresh button and Last 15 minutes / hour / 4 hours ranges to Diagnosis, with a time of day in the custom range and minute bars in the chart (#2106)
 - Added auto-connect of organization members to the BOW MCP server from Claude, through the organization's identity provider or Claude organization (#2112) — OAuth app → Enterprise-managed access

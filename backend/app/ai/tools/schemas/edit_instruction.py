@@ -134,7 +134,7 @@ class EditInstructionInput(BaseModel):
         description=(
             "Updated list of table names this instruction relates to. "
             "Supports exact names or patterns. Names are matched case-insensitively. "
-            "Set to empty list to clear table associations."
+            "Set to empty list to clear table associations. Omit to leave the scope unchanged."
         ),
     )
 

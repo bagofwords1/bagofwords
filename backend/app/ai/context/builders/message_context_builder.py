@@ -53,6 +53,42 @@ HISTORY_RESULT_ROWS_ARTIFACT_CHAT = 10
 HISTORY_RESULT_ROWS_MAX_CHARS = 2000
 
 
+async def _planner_reasoning_by_decision(db: AsyncSession, blocks) -> Dict[str, str]:
+    """The planner's own reasoning, keyed by plan decision id.
+
+    A block's ``reasoning`` column is display text: while a tool runs, its
+    own model's reasoning is appended there (create_data's code generator
+    streams into the calling block, agent_v2._coder_reasoning_callback). That
+    text is the tool's, written to the tool's instructions ("output only the
+    generate_df function"). Read back as the planner's thinking, it made a
+    model that reasons out loud answer with the function instead of calling
+    the next tool. The decision row keeps only the planner's reasoning."""
+    from app.models.plan_decision import PlanDecision
+    ids = sorted({str(b.plan_decision_id) for b in blocks if getattr(b, "plan_decision_id", None)})
+    if not ids:
+        return {}
+    try:
+        rows = await db.execute(
+            select(PlanDecision.id, PlanDecision.reasoning).where(PlanDecision.id.in_(ids))
+        )
+        return {str(i): (r or "") for i, r in rows.all()}
+    except Exception:
+        return {}
+
+
+def _block_thinking(block, decision_reasoning: Dict[str, str], seen_decisions: set) -> str:
+    """The planner reasoning to show for one block, once per decision. A
+    block without a saved decision keeps its own text (nothing else wrote
+    to it)."""
+    decision_id = getattr(block, "plan_decision_id", None)
+    if decision_id and str(decision_id) in decision_reasoning:
+        if str(decision_id) in seen_decisions:
+            return ""
+        seen_decisions.add(str(decision_id))
+        return decision_reasoning[str(decision_id)].strip()
+    return (getattr(block, "reasoning", None) or "").strip()
+
+
 def _rows_json(rows: list) -> str:
     """Rows as the prompt shows them (durable_transcript renders the same way)."""
     return json.dumps(rows, default=str, ensure_ascii=False, separators=(",", ":"))
@@ -1024,6 +1060,10 @@ class MessageContextBuilder:
         # history mid-run: its calls already live in the run's transcript, and
         # replaying them twice duplicates provider call ids.
         self.durable_exclude_completion_ids: set = set()
+        # The completion this run is writing. With the durable transcript its
+        # calls arrive natively, in order; its earlier reasoning rendered here
+        # would land after their results as a stale plan to repeat them.
+        self.live_completion_id: Optional[str] = None
         # Scheduled runs replay earlier runs' tool results as digests (summary
         # + ids) instead of full payloads; see build_durable_transcript.
         self.durable_digest_prior_results = False
@@ -1770,7 +1810,9 @@ class MessageContextBuilder:
                     .order_by(CompletionBlock.block_index.asc())
                 )
                 blocks = blocks_result.scalars().all()
-                
+                decision_reasoning = await _planner_reasoning_by_decision(self.db, blocks)
+                seen_decisions: set = set()
+
                 system_parts = []
                 in_knowledge_wrap = False
 
@@ -1786,9 +1828,11 @@ class MessageContextBuilder:
                     elif (not is_harness) and in_knowledge_wrap:
                         system_parts.append("</post_analysis_knowledge_update>")
                         in_knowledge_wrap = False
-                    # Don't truncate reasoning and content - show full text
-                    if block.reasoning and block.reasoning.strip():
-                        system_parts.append(f"Thinking: {block.reasoning.strip()}")
+                    # Don't truncate reasoning and content - show full text.
+                    # The planner's own reasoning only, never a tool's.
+                    thinking = _block_thinking(block, decision_reasoning, seen_decisions)
+                    if thinking:
+                        system_parts.append(f"Thinking: {thinking}")
                     
                     if block.content and block.content.strip():
                         system_parts.append(f"Response: {block.content.strip()}")
@@ -2369,6 +2413,7 @@ class MessageContextBuilder:
         # with the conversation and was paid again each step.
         blocks_by_completion: Dict[str, list] = {}
         tool_exec_by_id: Dict[str, Any] = {}
+        decision_reasoning: Dict[str, str] = {}
         system_completion_ids = [
             str(c.id) for c in completions_to_process if getattr(c, 'role', None) == 'system'
         ]
@@ -2383,6 +2428,9 @@ class MessageContextBuilder:
                     blocks_by_completion.setdefault(str(blk.completion_id), []).append(blk)
             except Exception:
                 blocks_by_completion = {}
+            decision_reasoning = await _planner_reasoning_by_decision(
+                self.db, [b for blks in blocks_by_completion.values() for b in blks]
+            )
 
             tool_exec_ids = [
                 str(b.tool_execution_id)
@@ -2567,7 +2615,14 @@ class MessageContextBuilder:
                 # Aggregate blocks like build_context
                 blocks = blocks_by_completion.get(str(completion.id), [])
                 system_parts: List[str] = []
+                seen_decisions: set = set()
                 in_knowledge_wrap = False
+                live_turn = bool(
+                    completion_ids is None
+                    and self.use_durable_transcript
+                    and self.live_completion_id
+                    and str(completion.id) == str(self.live_completion_id)
+                )
                 for block in blocks:
                     is_harness = (block.loop_index or 0) >= 1000
                     if is_harness and not in_knowledge_wrap:
@@ -2576,8 +2631,13 @@ class MessageContextBuilder:
                     elif (not is_harness) and in_knowledge_wrap:
                         system_parts.append("</post_analysis_knowledge_update>")
                         in_knowledge_wrap = False
-                    if block.reasoning and block.reasoning.strip():
-                        system_parts.append(f"Thinking: {block.reasoning.strip()}")
+                    # The planner's own reasoning only, never a tool's.
+                    thinking = (
+                        "" if live_turn
+                        else _block_thinking(block, decision_reasoning, seen_decisions)
+                    )
+                    if thinking:
+                        system_parts.append(f"Thinking: {thinking}")
                     if block.content and block.content.strip():
                         system_parts.append(f"Response: {block.content.strip()}")
                     if (

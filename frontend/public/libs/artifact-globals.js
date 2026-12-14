@@ -3229,9 +3229,57 @@ function _dtDetectDir(cols, rows) {
     return name ? error.replace(/^(TrendChart|RankChart)/, function(m) { return m + ' (' + name + ')'; }) : error;
   }
 
+  // Fields a chart was not given, read from its data: the first date-like
+  // (trend) or text (rank) column, and the first numeric column after it.
+  // Only fills what is missing; a chart named with wrong fields still errors.
+  var _CH_TIME_NAME = /(^|_|\b)(date|day|week|month|quarter|year|time|period|ts)(_|\b|$)/i;
+  function _chColumns(props) {
+    var viz = props.viz;
+    var rows = Array.isArray(props.rows) ? props.rows : (viz && Array.isArray(viz.rows) ? viz.rows : []);
+    var names = viz && Array.isArray(viz.columns) && viz.columns.length
+      ? viz.columns.map(function(c) { return c.field; }).filter(function(f) { return f != null; })
+      : (rows[0] && typeof rows[0] === 'object' ? Object.keys(rows[0]) : []);
+    var sample = rows.slice(0, 50);
+    return names.map(function(name) {
+      var vals = sample.map(function(r) { return r ? r[name] : null; }).filter(function(v) { return v != null && v !== ''; });
+      var numeric = vals.length > 0 && vals.every(function(v) { return _chNum(v) != null; });
+      var yearLike = numeric && vals.every(function(v) { var n = _chNum(v); return n === Math.floor(n) && n >= 1900 && n <= 2100; });
+      var dateLike = !numeric && vals.length > 0 && vals.every(function(v) { return typeof v === 'string' && /^\d{4}-\d{2}/.test(v); });
+      var timeName = _CH_TIME_NAME.test(String(name));
+      return { name: name, numeric: numeric && !(yearLike && timeName), time: timeName || dateLike || (yearLike && timeName) };
+    });
+  }
+  function _chInferKind(props) {
+    var cols = _chColumns(props);
+    var first = cols.filter(function(c) { return !c.numeric; })[0] || cols[0];
+    return first && first.time ? 'trend' : 'rank';
+  }
+  function _chInfer(props, kind) {
+    var xKey = kind === 'rank' ? 'label' : 'x', yKey = kind === 'rank' ? 'value' : 'y';
+    var x = props[xKey], y = props[yKey];
+    if (x == null) x = props.x != null ? props.x : (props.category != null ? props.category : (props.xKey != null ? props.xKey : props.dataKey));
+    if (y == null) y = props.y != null ? props.y : (props.yKey != null ? props.yKey : props.valueKey);
+    if (x != null && y != null) {
+      if (x === props[xKey] && y === props[yKey]) return props;
+      var same = Object.assign({}, props); same[xKey] = x; same[yKey] = y; return same;
+    }
+    var cols = _chColumns(props);
+    if (x == null) {
+      var pick = kind === 'trend'
+        ? (cols.filter(function(c) { return c.time; })[0] || cols.filter(function(c) { return !c.numeric; })[0])
+        : cols.filter(function(c) { return !c.numeric; })[0];
+      if (pick) x = pick.name;
+    }
+    if (y == null) {
+      var num = cols.filter(function(c) { return c.numeric && c.name !== x; })[0];
+      if (num) y = num.name;
+    }
+    var out = Object.assign({}, props); out[xKey] = x; out[yKey] = y; return out;
+  }
+
   function _chartComponent(kind) {
     return function(props) {
-      props = props || {};
+      props = _chInfer(props || {}, kind);
       var theme = window.useTheme();
       var ref = React.useRef(null);
       var builtRef = React.useRef(null);
@@ -3356,6 +3404,37 @@ function _dtDetectDir(cols, rows) {
   }
   window.TrendChart = _chartComponent('trend');
   window.RankChart = _chartComponent('rank');
+
+  // Chart names models reach for from other libraries. Each maps to the
+  // component that draws it here; missing fields are read from the data.
+  function _chAlias(name, pick) {
+    var warned = false;
+    return function(props) {
+      props = props || {};
+      if (!warned && typeof console !== 'undefined') {
+        warned = true;
+        console.warn('[bow-chart] ' + name + ' is drawn as ' + (pick(props).kind === 'rank' ? 'RankChart' : 'TrendChart') + '.');
+      }
+      var p = pick(props);
+      return h(p.kind === 'rank' ? window.RankChart : window.TrendChart, Object.assign({}, p.extra, props));
+    };
+  }
+  function _chAuto(props) { return _chInferKind(props); }
+  window.__bowChartKind = _chInferKind;
+  // What a card given only data draws: a chart of it when it has a number
+  // column, else its table.
+  window.__bowAutoChart = function(viz) {
+    if (!viz) return null;
+    var cols = _chColumns({ viz: viz });
+    if (!cols.some(function(c) { return c.numeric; })) return h(window.DataTable, { viz: viz });
+    return _chInferKind({ viz: viz }) === 'trend' ? h(window.TrendChart, { viz: viz, kind: 'bar' }) : h(window.RankChart, { viz: viz });
+  };
+  if (!window.BarChart) window.BarChart = _chAlias('BarChart', function(p) { var k = _chAuto(p); return { kind: k, extra: k === 'trend' ? { kind: 'bar' } : {} }; });
+  if (!window.ColumnChart) window.ColumnChart = window.BarChart;
+  if (!window.LineChart) window.LineChart = _chAlias('LineChart', function() { return { kind: 'trend', extra: { kind: 'line' } }; });
+  if (!window.AreaChart) window.AreaChart = _chAlias('AreaChart', function() { return { kind: 'trend', extra: { kind: 'area' } }; });
+  if (!window.PieChart) window.PieChart = _chAlias('PieChart', function() { return { kind: 'rank', extra: { presentation: 'ring' } }; });
+  if (!window.DonutChart) window.DonutChart = window.PieChart;
 
   window.resizeAllCharts = function() {
     if (typeof echarts !== 'undefined') {

@@ -302,8 +302,12 @@
     const p = useProps('Panel',props);
     const design = React.useContext(Design);
     const variant = p.variant || (design === 'editorial' ? 'plain' : 'card');
+    // Given data and no children at all, the card draws the data itself. A
+    // child that renders nothing ({cond && <Chart/>}) keeps the card empty.
+    const empty = p.children === undefined;
+    const body = empty && p.viz && window.__bowAutoChart ? window.__bowAutoChart(p.viz) : p.children;
     return h('section',{...part(p,'root','bui-panel'),'data-variant':variant,'data-bow-viz-host':p.viz?.id},
-      heading(p,false),h('div',part(p,'body','bui-body'),p.children));
+      heading(p,false),h('div',part(p,'body','bui-body'),body));
   }
   function MetricGroup(props) {
     const p = useProps('MetricGroup',props);
