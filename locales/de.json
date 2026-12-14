@@ -3830,6 +3830,7 @@
       },
       "actorAgent": "über Agent",
       "actorSystem": "System",
+      "firstLoginBadge": "Erste Anmeldung",
       "searchPlaceholder": "Aktionen, Benutzer, Titel suchen…",
       "filters": {
         "user": "Benutzer",

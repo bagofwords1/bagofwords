@@ -3830,6 +3830,7 @@
       },
       "actorAgent": "через агента",
       "actorSystem": "система",
+      "firstLoginBadge": "Первый вход",
       "searchPlaceholder": "Поиск действий, пользователей, названий…",
       "filters": {
         "user": "Пользователь",

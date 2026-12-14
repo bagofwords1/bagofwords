@@ -12,6 +12,7 @@ Sign-ins go through the real routes. Only the identity provider is replaced
 Google); SAML runs with real signatures (see ``test_saml_auth``).
 """
 import asyncio
+import json
 import uuid
 from urllib.parse import parse_qs, urlparse
 
@@ -149,3 +150,51 @@ def test_google_sign_in_of_a_new_person_is_flagged_first(test_client, monkeypatc
 
     user_id = idh.whoami(test_client, session)["id"]
     assert _first_login_flags(user_id) == [True, False]
+
+
+def test_first_sign_ins_are_an_action_choice_in_the_audit_filter(
+    test_client, enterprise_license, bootstrap_admin, invite_user_to_org, login_user,
+):
+    """``auth.first_login`` is offered with the action types and, used as the
+    ``action`` filter on list and export, returns exactly one auth.login per
+    account that has signed in: its first. Picked together with other actions
+    it adds those rows instead of narrowing them."""
+    admin = bootstrap_admin()
+    members = [invite_user_to_org(org_id=admin["org_id"], admin_token=admin["token"]) for _ in range(2)]
+    for m in members:
+        login_user(m["email"], m["password"])
+    login_user(admin["email"], "Test1234!")
+    member_ids = {m["user_id"] for m in members}
+    headers = h(admin["token"], admin["org_id"])
+
+    types = test_client.get("/api/enterprise/audit/action-types", headers=headers)
+    assert types.status_code == 200, types.text
+    assert "auth.first_login" in types.json()
+
+    def listed(**params):
+        r = test_client.get("/api/enterprise/audit", params={"page_size": 100, **params}, headers=headers)
+        assert r.status_code == 200, r.text
+        return r.json()["items"]
+
+    first = listed(action="auth.first_login")
+    assert {r["action"] for r in first} == {"auth.login"}
+    assert all(r["details"]["first_login"] is True for r in first)
+    accounts = [r["user_id"] for r in first]
+    assert len(accounts) == len(set(accounts))  # one per account
+    assert member_ids <= set(accounts)
+
+    # Composes with the other filters (here: one account).
+    mine = listed(action="auth.first_login", user_id=members[0]["user_id"])
+    assert [r["user_id"] for r in mine] == [members[0]["user_id"]]
+
+    # With another action it is a union, like any multi-pick.
+    both = listed(action="auth.first_login,member.invited")
+    assert {r["action"] for r in both} == {"auth.login", "member.invited"}
+    assert len([r for r in both if r["action"] == "auth.login"]) == len(first)
+
+    exported = test_client.get("/api/enterprise/audit/export",
+                               params={"format": "json", "action": "auth.first_login"}, headers=headers)
+    assert exported.status_code == 200, exported.text
+    lines = [json.loads(line) for line in exported.text.splitlines() if line.strip()]
+    assert len(lines) == len(first)
+    assert {e["action"] for e in lines} == {"auth.login"}

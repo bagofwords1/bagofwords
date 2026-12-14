@@ -3830,6 +3830,7 @@
       },
       "actorAgent": "عبر وكيل",
       "actorSystem": "النظام",
+      "firstLoginBadge": "أول تسجيل دخول",
       "searchPlaceholder": "ابحث في الإجراءات والمستخدمين والعناوين…",
       "filters": {
         "user": "المستخدم",
