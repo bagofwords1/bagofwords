@@ -5911,6 +5911,8 @@
     "data_source.in_use": "L'agent « {agent} » est encore utilisé ({reference}) ; il ne peut donc pas être supprimé. Rien n'a été supprimé.",
     "data_source.transfer_forbidden": "Seul le propriétaire de l'agent ou un administrateur de l'organisation peut le transférer.",
     "data_source.transfer_invalid_target": "Le nouveau propriétaire doit être un membre actif de cette organisation.",
+    "data_source.unlink_busy": "Impossible de dissocier la connexion : une autre opération utilise actuellement les tables de cet agent. Rien n'a été modifié. Réessayez dans quelques minutes. (étape : {stage})",
+    "data_source.unlink_failed": "Impossible de dissocier la connexion. Rien n'a été modifié. Détails pour le support : étape {stage} ; {reason}",
     "memory.disabled": "La mémoire utilisateur est désactivée dans cette organisation.",
     "memory.not_found": "Cette entrée de mémoire n'existe pas.",
     "memory.text_required": "Indiquez ce qu'il faut retenir.",

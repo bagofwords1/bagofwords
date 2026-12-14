@@ -132,6 +132,81 @@ from app.core.telemetry import telemetry
 from app.ee.audit.service import audit_service
 
 
+# SQLSTATEs that mean another operation held the rows, not that the unlink is
+# wrong: lock_not_available (lock_timeout), query_canceled (statement_timeout),
+# deadlock_detected, serialization_failure. Retrying later succeeds.
+_BUSY_SQLSTATES = frozenset({"55P03", "57014", "40P01", "40001"})
+
+
+def _db_error_facts(exc: BaseException) -> dict:
+    """SQLSTATE, constraint and table of a database error, when the driver
+    reports them (asyncpg, psycopg). Names only: never values or row data."""
+    from sqlalchemy.exc import DBAPIError
+
+    facts: dict = {}
+    if not isinstance(exc, DBAPIError):
+        return facts
+    candidates = [exc.orig, getattr(exc.orig, "__cause__", None)]
+    diag = getattr(exc.orig, "diag", None)  # psycopg
+    if diag is not None:
+        candidates.append(diag)
+    for obj in candidates:
+        if obj is None:
+            continue
+        for key, attrs in (
+            ("sqlstate", ("sqlstate", "pgcode")),
+            ("constraint", ("constraint_name",)),
+            ("table", ("table_name",)),
+        ):
+            if key in facts:
+                continue
+            for attr in attrs:
+                value = getattr(obj, attr, None)
+                if isinstance(value, str) and value:
+                    facts[key] = value
+                    break
+    return facts
+
+
+def _unlink_error(exc: BaseException, stage: str, data_source_id: str, connection_id: str) -> AppError:
+    """The typed error for an unlink that failed at ``stage``. The reason holds
+    the exception class and database facts (SQLSTATE, constraint, table) and
+    never the driver's message, which can quote row values."""
+    from app.errors import ErrorCode
+
+    facts = _db_error_facts(exc)
+    message = str(getattr(exc, "orig", None) or exc).lower()
+    busy = facts.get("sqlstate") in _BUSY_SQLSTATES or "database is locked" in message
+    logger.exception(
+        "Unlinking connection %s from agent %s failed at stage %s (%s)",
+        connection_id, data_source_id, stage, "busy" if busy else "error",
+    )
+    if busy:
+        return AppError(
+            ErrorCode.DATA_SOURCE_UNLINK_BUSY,
+            "The connection could not be unlinked because another operation is using "
+            f"this agent's tables (stage: {stage}). Nothing was changed. Try again in a few minutes.",
+            status_code=409,
+            params={"stage": stage},
+        )
+    origin = getattr(exc, "orig", None)
+    error_class = type(getattr(origin, "__cause__", None) or origin or exc).__name__
+    parts = [error_class]
+    if facts.get("sqlstate"):
+        parts.append(f"SQLSTATE {facts['sqlstate']}")
+    if facts.get("constraint"):
+        parts.append(f"constraint {facts['constraint']}")
+    if facts.get("table"):
+        parts.append(f"table {facts['table']}")
+    reason = ", ".join(parts)
+    return AppError(
+        ErrorCode.DATA_SOURCE_UNLINK_FAILED,
+        f"The connection could not be unlinked (stage: {stage}; {reason}). Nothing was changed.",
+        status_code=500,
+        params={"stage": stage, "reason": reason},
+    )
+
+
 def normalize_overlay_fks(fks) -> list:
     """Serialize a table's foreign keys into JSON-storable dicts.
 
@@ -7528,8 +7603,6 @@ class DataSourceService:
         """
         Remove a connection from an agent.
         """
-        from app.models.domain_connection import domain_connection
-        
         # Verify domain exists
         data_source = await db.execute(
             select(DataSource).options(selectinload(DataSource.connections)).filter(
@@ -7555,7 +7628,34 @@ class DataSourceService:
                 status_code=409,
                 detail="A connector needs its connection. Delete the connector instead of unlinking it.",
             )
-        
+
+        # Every stage runs in one transaction. A failure rolls it all back and
+        # says which stage failed and why (SQLSTATE, constraint, table), so
+        # a refused unlink can be diagnosed from the message alone.
+        stage = {"name": "remove_link"}
+        try:
+            await self._remove_connection_rows(db, data_source_id, connection_id, losing_last, stage)
+            stage["name"] = "commit"
+            await db.commit()
+        except (AppError, HTTPException):
+            raise
+        except Exception as exc:
+            await db.rollback()
+            raise _unlink_error(exc, stage["name"], data_source_id, connection_id) from exc
+        return {"message": "Connection removed from agent"}
+
+    async def _remove_connection_rows(
+        self,
+        db: AsyncSession,
+        data_source_id: str,
+        connection_id: str,
+        losing_last: bool,
+        stage: dict,
+    ) -> None:
+        """The deletes of remove_connection_from_domain, uncommitted.
+        ``stage["name"]`` names the step in progress for the error report."""
+        from app.models.domain_connection import domain_connection
+
         # Remove link
         await db.execute(
             domain_connection.delete().where(
@@ -7607,6 +7707,7 @@ class DataSourceService:
                 ),
             )
 
+        stage["name"] = "clear_table_history"
         # Clear what hangs off those tables before deleting them. The bulk
         # DELETE below bypasses the ORM delete-orphan cascade declared on
         # DataSourceTable, and these FKs have no ON DELETE rule, so Postgres
@@ -7629,6 +7730,7 @@ class DataSourceService:
             .where(TableUsageEvent.datasource_table_id.in_(removed_table_ids))
             .values(datasource_table_id=None)
         )
+        stage["name"] = "clear_instruction_references"
         # Polymorphic reference (no FK): the table ids are gone for good — a
         # relink creates new rows — so an instruction would point at nothing.
         await db.execute(
@@ -7637,6 +7739,7 @@ class DataSourceService:
                 InstructionReference.object_id.in_(removed_table_ids),
             )
         )
+        stage["name"] = "clear_user_overlays"
         # Per-user overlays of this connection within this agent. Legacy rows
         # carry no connection_id; catch those by the table they point at.
         # On the last connection, every overlay of the agent goes with it.
@@ -7658,8 +7761,10 @@ class DataSourceService:
         )
         await db.execute(delete(UserOverlayTable).where(overlay_filter))
 
+        stage["name"] = "remove_tables"
         await db.execute(delete(DataSourceTable).where(DataSourceTable.id.in_(removed_table_ids)))
 
+        stage["name"] = "clear_tool_policies"
         # This agent's tool policies for the connection's tools. They only
         # cascade on agent/tool delete, so they outlived the unlink, leaked into
         # the agent's YAML export, and silently came back on a relink.
@@ -7672,6 +7777,7 @@ class DataSourceService:
             )
         )
 
+        stage["name"] = "clear_connection_settings"
         # This agent's settings for the connection (e.g. its Slack channels):
         # same reason — they must not come back silently on a relink.
         from app.models.data_source_connection_setting import DataSourceConnectionSetting
@@ -7682,6 +7788,7 @@ class DataSourceService:
             )
         )
 
+        stage["name"] = "reactivate_agent"
         if losing_last:
             # is_active mirrors connection health; with no connection there is
             # nothing to be unhealthy, and nothing would ever reset it. A plain
@@ -7691,8 +7798,6 @@ class DataSourceService:
                 update(DataSource).where(DataSource.id == data_source_id).values(is_active=True)
             )
 
-        await db.commit()
-        return {"message": "Connection removed from agent"}
 
     async def sync_domain_tables_from_connection(
         self,

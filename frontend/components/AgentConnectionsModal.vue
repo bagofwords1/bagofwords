@@ -251,6 +251,7 @@ const isOpen = computed({
 const route = useRoute()
 const toast = useToast()
 const { t } = useI18n()
+const { getErrorMessage } = useErrorMessage()
 
 const integration = inject<Ref<any>>('integration', ref(null))
 const fetchIntegration = inject<() => Promise<void>>('fetchIntegration', async () => {})
@@ -534,7 +535,12 @@ async function unlinkConnection(connectionId: string) {
     if (!confirm(last ? t('connectionlessAgent.unlinkLastConfirm') : t('data.unlinkConfirm'))) return
     const { error } = await useMyFetch(`/data_sources/${dsId.value}/connections/${connectionId}`, { method: 'DELETE' })
     if (error.value) {
-        toast.add({ title: t('data.unlinkFailed'), description: (error.value as any)?.data?.detail, color: 'red' })
+        // Typed server errors arrive localized: a refused unlink names the
+        // stage and the database reason (data_source.unlink_failed), or says
+        // another operation held the tables (data_source.unlink_busy). It
+        // stays until closed so it can be read out to support; long
+        // constraint names wrap instead of running off the toast.
+        toast.add({ title: t('data.unlinkFailed'), description: getErrorMessage(error.value, (error.value as any)?.data?.detail), color: 'red', timeout: 0, ui: { description: '[overflow-wrap:anywhere]' } })
         return
     }
     toast.add({ title: t('data.connectionUnlinked'), color: 'green' })

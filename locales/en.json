@@ -7588,6 +7588,8 @@
     "data_source.in_use": "Agent \"{agent}\" is still in use ({reference}), so it cannot be deleted. Nothing was deleted.",
     "data_source.transfer_forbidden": "Only the agent's owner or an organization admin can transfer it.",
     "data_source.transfer_invalid_target": "The new owner must be an active member of this organization.",
+    "data_source.unlink_busy": "The connection could not be unlinked because another operation is using this agent's tables right now. Nothing was changed. Try again in a few minutes. (stage: {stage})",
+    "data_source.unlink_failed": "The connection could not be unlinked. Nothing was changed. Details for support: stage {stage}; {reason}",
     "memory.disabled": "User memory is turned off for this organization.",
     "memory.not_found": "That memory entry doesn't exist.",
     "memory.text_required": "Write the thing to remember.",

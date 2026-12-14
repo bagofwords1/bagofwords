@@ -314,3 +314,145 @@ def test_deleting_the_only_connection_of_a_project_default_agent(
     assert len(r.json()["agents_without_connections"]) == 1
     # Neither agent is deleted, so both stay project defaults.
     assert _run(_project_links(project_id)) == {only_on_sole, survives}
+
+
+# ── A refused unlink says why ────────────────────────────────────────────────
+# A failure anywhere in the unlink used to reach the user as a bare "Internal
+# server error": the cause was only in the server log, out of reach of an
+# admin at a customer's install. It now rolls everything back and answers with
+# a typed error naming the stage and the database reason (SQLSTATE,
+# constraint, table), or a 409 when another operation held the rows.
+
+class _DriverError(Exception):
+    """Stands in for a driver exception: asyncpg's adapter exposes sqlstate,
+    and the raw asyncpg error behind it names the constraint and table."""
+    def __init__(self, sqlstate, constraint=None, table=None):
+        super().__init__("driver message with a value 'secret-row-value'")
+        self.sqlstate = sqlstate
+        self.constraint_name = constraint
+        self.table_name = table
+
+
+def _fail_on(monkeypatch, table, driver_error, error_cls):
+    """Make the unlink's DELETE on ``table`` raise like the database would."""
+    from sqlalchemy.ext.asyncio import AsyncSession
+    original = AsyncSession.execute
+
+    async def execute(self, statement, *args, **kwargs):
+        if str(statement).startswith(f"DELETE FROM {table} "):
+            raise error_cls(str(statement), {}, driver_error)
+        return await original(self, statement, *args, **kwargs)
+    monkeypatch.setattr(AsyncSession, "execute", execute)
+
+
+def _two_connection_agent(test_client, token, org_id, wait_for_connection_indexing):
+    conns = [_sqlite_connection(test_client, token, org_id, f"wh-{i}-{uuid.uuid4().hex[:4]}") for i in range(2)]
+    ds_id = _agent(test_client, token, org_id, conns)
+    for conn_id in conns:
+        wait_for_connection_indexing(connection_id=conn_id, user_token=token, org_id=org_id)
+    return ds_id, conns
+
+
+def _linked(test_client, token, org_id, ds_id):
+    r = test_client.get(f"/api/data_sources/{ds_id}/connections", headers=_h(token, org_id))
+    assert r.status_code == 200, r.text
+    return {c["id"] for c in r.json()}
+
+
+@pytest.mark.e2e
+def test_unlink_blocked_by_a_lock_says_busy_and_changes_nothing(
+    monkeypatch, test_client, create_user, login_user, whoami, wait_for_connection_indexing,
+):
+    from sqlalchemy.exc import OperationalError
+    user = create_user()
+    token = login_user(user["email"], user["password"])
+    org_id = whoami(token)["organizations"][0]["id"]
+    ds_id, conns = _two_connection_agent(test_client, token, org_id, wait_for_connection_indexing)
+    tables_before = _run(_agent_tables(ds_id))
+
+    # lock_timeout (55P03): another transaction held the agent's table rows.
+    _fail_on(monkeypatch, "table_stats", _DriverError("55P03"), OperationalError)
+    r = test_client.delete(f"/api/data_sources/{ds_id}/connections/{conns[0]}", headers=_h(token, org_id))
+    assert r.status_code == 409, r.text
+    body = r.json()
+    assert body["error_code"] == "data_source.unlink_busy"
+    assert body["params"] == {"stage": "clear_table_history"}
+    assert "secret-row-value" not in r.text
+
+    # Rolled back: the link and every table row are still there.
+    monkeypatch.undo()
+    assert _linked(test_client, token, org_id, ds_id) == set(conns)
+    assert _run(_agent_tables(ds_id)) == tables_before
+
+
+@pytest.mark.e2e
+def test_unlink_failure_names_the_stage_and_database_reason(
+    monkeypatch, test_client, create_user, login_user, whoami, wait_for_connection_indexing,
+):
+    from sqlalchemy.exc import IntegrityError
+    user = create_user()
+    token = login_user(user["email"], user["password"])
+    org_id = whoami(token)["organizations"][0]["id"]
+    ds_id, conns = _two_connection_agent(test_client, token, org_id, wait_for_connection_indexing)
+    tables_before = _run(_agent_tables(ds_id))
+
+    _fail_on(monkeypatch, "datasource_tables",
+             _DriverError("23503", "some_table_datasource_table_id_fkey", "some_table"), IntegrityError)
+    r = test_client.delete(f"/api/data_sources/{ds_id}/connections/{conns[0]}", headers=_h(token, org_id))
+    assert r.status_code == 500, r.text
+    body = r.json()
+    assert body["error_code"] == "data_source.unlink_failed"
+    assert body["params"]["stage"] == "remove_tables"
+    reason = body["params"]["reason"]
+    for fact in ("SQLSTATE 23503", "constraint some_table_datasource_table_id_fkey", "table some_table"):
+        assert fact in reason, reason
+    assert "secret-row-value" not in r.text  # never the driver's message
+
+    monkeypatch.undo()
+    assert _linked(test_client, token, org_id, ds_id) == set(conns)
+    assert _run(_agent_tables(ds_id)) == tables_before
+
+    # Once the cause is gone the same unlink goes through.
+    r = test_client.delete(f"/api/data_sources/{ds_id}/connections/{conns[0]}", headers=_h(token, org_id))
+    assert r.status_code == 200, r.text
+    assert _linked(test_client, token, org_id, ds_id) == {conns[1]}
+
+
+@pytest.mark.e2e
+def test_unlink_blocked_by_an_unknown_foreign_key_on_postgres_names_it(
+    test_client, create_user, login_user, whoami, wait_for_connection_indexing,
+):
+    """A real FK violation, not a simulated one: a table the unlink does not
+    know about references one of the agent's catalog rows."""
+    async def _dialect():
+        async with async_session_maker() as db:
+            return db.get_bind().dialect.name
+    if _run(_dialect()) != "postgresql":
+        pytest.skip("SQLite does not enforce foreign keys")
+
+    user = create_user()
+    token = login_user(user["email"], user["password"])
+    org_id = whoami(token)["organizations"][0]["id"]
+    ds_id, conns = _two_connection_agent(test_client, token, org_id, wait_for_connection_indexing)
+    victim = _run(_agent_tables(ds_id))[conns[0]][0]
+    ref_table = f"zz_unlink_ref_{uuid.uuid4().hex[:6]}"
+
+    async def _ddl(sql, **params):
+        async with async_session_maker() as db:
+            await db.execute(text(sql), params)
+            await db.commit()
+    _run(_ddl(f"CREATE TABLE {ref_table} (id serial primary key, "
+              f"datasource_table_id varchar(36) NOT NULL REFERENCES datasource_tables(id))"))
+    try:
+        _run(_ddl(f"INSERT INTO {ref_table} (datasource_table_id) VALUES (:t)", t=victim))
+        r = test_client.delete(f"/api/data_sources/{ds_id}/connections/{conns[0]}", headers=_h(token, org_id))
+        assert r.status_code == 500, r.text
+        body = r.json()
+        assert body["error_code"] == "data_source.unlink_failed"
+        assert body["params"]["stage"] == "remove_tables"
+        assert "SQLSTATE 23503" in body["params"]["reason"]
+        assert f"table {ref_table}" in body["params"]["reason"]
+        assert victim not in r.text
+        assert _linked(test_client, token, org_id, ds_id) == set(conns)
+    finally:
+        _run(_ddl(f"DROP TABLE IF EXISTS {ref_table}"))

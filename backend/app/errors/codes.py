@@ -193,6 +193,11 @@ class ErrorCode(str, Enum):
     # Handing an agent to a new owner (POST /data_sources/{id}/transfer)
     DATA_SOURCE_TRANSFER_FORBIDDEN = "data_source.transfer_forbidden"
     DATA_SOURCE_TRANSFER_INVALID_TARGET = "data_source.transfer_invalid_target"
+    # Unlinking a connection from an agent (DELETE
+    # /data_sources/{id}/connections/{cid}): another operation held the rows
+    # (lock/statement timeout, deadlock), or the delete failed at a named stage.
+    DATA_SOURCE_UNLINK_BUSY = "data_source.unlink_busy"
+    DATA_SOURCE_UNLINK_FAILED = "data_source.unlink_failed"
     CONNECTION_NOT_FOUND = "connection.not_found"
     # A connection with live access rules tests only its saved settings
     CONNECTION_PROTECTED_TEST_SAVED_SETTINGS = "connection.protected_test_saved_settings"

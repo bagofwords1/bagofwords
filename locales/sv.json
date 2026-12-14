@@ -5911,6 +5911,8 @@
     "data_source.in_use": "Agenten \"{agent}\" används fortfarande ({reference}) och kan därför inte tas bort. Inget har tagits bort.",
     "data_source.transfer_forbidden": "Bara agentens ägare eller en administratör i organisationen kan överföra den.",
     "data_source.transfer_invalid_target": "Den nya ägaren måste vara en aktiv medlem i organisationen.",
+    "data_source.unlink_busy": "Anslutningen kunde inte kopplas bort eftersom en annan åtgärd använder agentens tabeller just nu. Inget ändrades. Försök igen om några minuter. (steg: {stage})",
+    "data_source.unlink_failed": "Anslutningen kunde inte kopplas bort. Inget ändrades. Information till supporten: steg {stage}; {reason}",
     "memory.disabled": "Användarminnet är avstängt i den här organisationen.",
     "memory.not_found": "Den minnesposten finns inte.",
     "memory.text_required": "Skriv vad som ska kommas ihåg.",
