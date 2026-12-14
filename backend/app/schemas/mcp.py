@@ -2,12 +2,14 @@ from app.schemas.artifact_resource_schema import ResourceDefinition
 """MCP API schemas - request/response models for MCP endpoints."""
 
 from dataclasses import dataclass, field
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from typing import Dict, Any, Literal, Optional, List, TYPE_CHECKING
 
 # Reuse existing schemas
 from app.ai.tools.schemas.create_widget import TablesBySource
 from app.ai.tools.schemas.inspect_data import InspectDataOutput as BaseInspectDataOutput
+# The description is the one line the planner sees for a skill: same cap as the pre-built catalog.
+from app.ai.skills.catalog import MAX_DESCRIPTION_LEN as MAX_SKILL_DESCRIPTION_LEN
 
 if TYPE_CHECKING:
     from app.ai.context import ContextHub
@@ -337,6 +339,27 @@ class MCPCreateDataOutput(BaseModel):
 
 # === list_instructions ===
 
+
+KIND_FIELD_DESCRIPTION = (
+    "'instruction' = a rule the AI follows; 'skill' = a procedure the AI sees by title and "
+    "description and reads in full when a request fits it"
+)
+def one_line_description(value):
+    """A skill's description is ONE line in the planner's skill list: fold
+    newlines and runs of whitespace into single spaces, so the length cap
+    applies to what is stored and a multi-line value can't pose as a second
+    catalog entry. A blank value stays "" (edit_instruction: clear it)."""
+    if isinstance(value, str):
+        return " ".join(value.split())
+    return value
+
+
+DESCRIPTION_FIELD_DESCRIPTION = (
+    "One line saying when to use it. For a skill this is what the AI sees in its skill list, "
+    f"so name the situation it is for (max {MAX_SKILL_DESCRIPTION_LEN} chars)"
+)
+
+
 class MCPListInstructionsInput(BaseModel):
     """Input for list_instructions MCP tool."""
     status: Optional[str] = Field(default=None, description="Filter by status: active (published), inactive (draft) or archived")
@@ -345,6 +368,9 @@ class MCPListInstructionsInput(BaseModel):
     folder_id: Optional[str] = Field(default=None, description="Only instructions attached to this folder (ids from browse_agents)")
     data_source_id: Optional[str] = Field(default=None, description="Only instructions attached to this agent")
     scope: Optional[Literal["global", "targeted"]] = Field(default=None, description="Only global or only targeted instructions")
+    kind: Optional[Literal["instruction", "skill"]] = Field(
+        default=None, description="Only rules ('instruction') or only skills ('skill'). Omit for both.",
+    )
     limit: int = Field(default=20, ge=1, le=100, description="Maximum number of results to return")
 
 
@@ -366,6 +392,8 @@ class MCPInstructionItem(BaseModel):
     category: str
     status: str
     load_mode: str
+    kind: str = Field(default="instruction", description=KIND_FIELD_DESCRIPTION)
+    description: Optional[str] = Field(default=None, description=DESCRIPTION_FIELD_DESCRIPTION)
     source_type: str
     scope: Optional[Literal["global", "targeted"]] = Field(
         default=None,
@@ -408,7 +436,16 @@ class MCPCreateInstructionInput(BaseModel):
     text: str = Field(..., description="The instruction content that guides AI behavior")
     title: Optional[str] = Field(default=None, description="Optional title for the instruction")
     category: str = Field(default="general", description="Category: code_gen, data_modeling, general, dashboard, visualization")
-    load_mode: str = Field(default="always", description="When to include in AI context: always, intelligent, disabled")
+    load_mode: str = Field(
+        default="always",
+        description="When to include in AI context: always, intelligent, disabled. A skill is always 'intelligent' (omit it).",
+    )
+    kind: Literal["instruction", "skill"] = Field(default="instruction", description=KIND_FIELD_DESCRIPTION)
+    description: Optional[str] = Field(
+        default=None, max_length=MAX_SKILL_DESCRIPTION_LEN, description=DESCRIPTION_FIELD_DESCRIPTION,
+    )
+
+    _one_line_description = field_validator("description", mode="before")(one_line_description)
     data_source_ids: Optional[List[str]] = Field(default=None, description="Agents (data source ids) to attach the rule to.")
 
 
@@ -517,6 +554,7 @@ class MCPInstructionDetail(BaseModel):
     status: Optional[str] = None
     load_mode: Optional[str] = None
     kind: Optional[str] = None
+    description: Optional[str] = Field(default=None, description=DESCRIPTION_FIELD_DESCRIPTION)
     state: Optional[str] = Field(default=None, description="active or inactive — what edit_instruction's status takes")
     scope: Optional[Literal["global", "targeted"]] = Field(
         default=None,
@@ -611,6 +649,11 @@ class MCPEditInstructionInput(BaseModel):
         description="Replacement for `old_text` (or the whole text with replace_entire_text). Write only the change asked for.",
     )
     title: Optional[str] = Field(default=None, max_length=200, description="New title")
+    description: Optional[str] = Field(
+        default=None, max_length=MAX_SKILL_DESCRIPTION_LEN,
+        description=f"New description. {DESCRIPTION_FIELD_DESCRIPTION}. \"\" clears it.",
+    )
+    _one_line_description = field_validator("description", mode="before")(one_line_description)
     category: Optional[str] = Field(
         default=None, description="general, code_gen, visualization, dashboard or system",
     )
