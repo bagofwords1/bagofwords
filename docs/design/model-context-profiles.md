@@ -41,7 +41,7 @@ the preloaded columns per table (40 and 20).
 | Conditional tools | as before | join when their condition holds | join when their condition holds |
 | Parameter descriptions (non-core tools) | full | 2 sentences / 280 chars | 1 sentence / 160 chars, no `examples` |
 | System prompt | full | full, with the artifact essentials in place of the authoring guide | short prompt, with the artifact essentials |
-| Artifact authoring guide | in the prompt | essentials (~1.6K tokens); the full guide joins after a failed build or edit | same as compact |
+| Artifact authoring guide | in the prompt | essentials (~2.3K tokens); the full guide joins after a failed build or edit | same as compact |
 | Preloaded columns per table | org setting | ≤ 40 | ≤ 20 |
 
 Estimated fixed size per call, with every built-in tool (an upper bound:
@@ -50,8 +50,8 @@ connection tools only appear with their connection):
 | Profile | System | Tools | Total | Tools sent in full |
 |---|---|---|---|---|
 | Regular | ~16.7K | ~61.6K | ~78K | 75 |
-| Compact | ~8.1K | ~39.7K | ~48K | 54 |
-| Slim | ~5.4K | ~11.0K | ~16K | 9 (plus the search gateway) |
+| Compact | ~8.8K | ~39.7K | ~48.5K | 54 |
+| Slim | ~6.1K | ~11.0K | ~17K | 9 (plus the search gateway) |
 
 The AI settings page shows the same estimates, computed for the org's own
 overrides.
@@ -102,10 +102,12 @@ every profile's prompt, in chat and training mode.
 ### Artifact essentials, and the full guide on failure
 
 Compact and slim carry the **artifact essentials** in place of the ~11K-token
-artifact authoring guide. That is about 1.6K tokens: the page skeleton and UI
+artifact authoring guide. That is about 2.3K tokens: the page skeleton and UI
 v1 building blocks, the sandbox runtime rules (no imports, hook order), data
 access by viz id, server-side parameters (the params contract the validator
-enforces), and provenance. The essentials are cut from the guide itself
+enforces), provenance, the chart components (TrendChart, RankChart) and the
+layout rule. A closing line says to chart data already fetched and names the
+chart aliases the runtime draws (BarChart, LineChart, AreaChart, PieChart). The essentials are cut from the guide itself
 (`artifact_authoring.build_artifact_essentials`), so the two cannot drift;
 a unit test fails if a section heading they are cut at disappears.
 
