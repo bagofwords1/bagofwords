@@ -4794,7 +4794,7 @@
       "htmlBody": "HTML",
       "uploadHtml": ".html-Datei hochladen",
       "htmlHint": "Wird als HTML mit automatisch erzeugter Nur-Text-Version gesendet. Skripte, Formulare und eingebettete Frames werden entfernt.",
-      "htmlTooLarge": "Die Datei ist größer als 100 KB.",
+      "htmlTooLarge": "Die Datei ist zu lang (über 100.000 Zeichen).",
       "htmlReadFailed": "Die Datei konnte nicht gelesen werden."
     },
     "smtpTab": "SMTP",

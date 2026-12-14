@@ -305,7 +305,9 @@ async function onHtmlFile(event: Event) {
   const file = input.files?.[0]
   input.value = ''  // choosing the same file again still fires change
   if (!file) return
-  if (file.size > HTML_MAX) {
+  // HTML_MAX counts characters, file.size bytes: a Hebrew or Arabic design
+  // takes up to 4 bytes a character, so the byte guard only stops absurd files.
+  if (file.size > HTML_MAX * 4) {
     toast.add({ title: t('settings.welcomeEmail.htmlTooLarge'), color: 'red' })
     return
   }

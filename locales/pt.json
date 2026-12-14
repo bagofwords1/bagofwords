@@ -4794,7 +4794,7 @@
       "htmlBody": "HTML",
       "uploadHtml": "Enviar arquivo .html",
       "htmlHint": "Enviado como HTML com uma versão em texto simples automática. Scripts, formulários e quadros incorporados são removidos.",
-      "htmlTooLarge": "O arquivo é maior que 100 KB.",
+      "htmlTooLarge": "O arquivo é longo demais (mais de 100.000 caracteres).",
       "htmlReadFailed": "Não foi possível ler o arquivo."
     },
     "smtpTab": "SMTP",

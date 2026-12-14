@@ -4551,7 +4551,7 @@
       "htmlBody": "HTML",
       "uploadHtml": "Upload .html file",
       "htmlHint": "Sent as HTML with an automatic plain-text version. Scripts, forms and embedded frames are removed.",
-      "htmlTooLarge": "The file is larger than 100 KB.",
+      "htmlTooLarge": "The file is too long (over 100,000 characters).",
       "htmlReadFailed": "Couldn't read the file."
     },
     "workspacePlaceholder": "Workspace name",

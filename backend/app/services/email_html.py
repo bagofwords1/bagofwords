@@ -43,6 +43,24 @@ _BAD_CSS_RE = re.compile(
 )
 
 
+# CSS escapes and comments ("java\\73 cript:", "expr/**/ession(") are
+# undone before matching, so they cannot hide a pattern from _BAD_CSS_RE.
+_CSS_ESCAPE_RE = re.compile(r"\\([0-9a-fA-F]{1,6})\s?|\\(.)", re.S)
+_CSS_COMMENT_RE = re.compile(r"/\*.*?\*/", re.S)
+
+
+def _css_is_bad(css: str) -> bool:
+    def unescape(m):
+        if m.group(1):
+            try:
+                return chr(int(m.group(1), 16))
+            except (ValueError, OverflowError):
+                return ""
+        return m.group(2)
+    plain = _CSS_ESCAPE_RE.sub(unescape, _CSS_COMMENT_RE.sub("", css))
+    return bool(_BAD_CSS_RE.search(plain))
+
+
 def _safe_url(value: str, *, image: bool) -> bool:
     compact = _URL_NOISE_RE.sub("", value or "")
     if not compact or compact.startswith(("#", "/", "?", ".")):
@@ -82,8 +100,13 @@ def sanitize_email_html(html: str) -> str:
             # <meta http-equiv="refresh"> redirects the reader.
             el.drop_tree()
             continue
-        if tag == "style" and el.text and _BAD_CSS_RE.search(el.text):
+        if tag == "style" and el.text and _css_is_bad(el.text):
             el.text = _BAD_CSS_RE.sub("", el.text)
+            if _css_is_bad(el.text):
+                # Hidden behind escapes or comments: the block can't be
+                # repaired by removing the plain match, so it goes.
+                el.drop_tree()
+                continue
         for name in list(el.attrib):
             lname = name.lower()
             value = el.get(name) or ""
@@ -96,7 +119,7 @@ def sanitize_email_html(html: str) -> str:
                         del el.attrib[name]
                 elif not _safe_url(value, image=lname in {"src", "background", "poster"}):
                     del el.attrib[name]
-            elif lname == "style" and _BAD_CSS_RE.search(value):
+            elif lname == "style" and _css_is_bad(value):
                 del el.attrib[name]
 
     return "<!DOCTYPE html>\n" + lxml.html.tostring(doc, encoding="unicode", method="html")
@@ -149,7 +172,7 @@ def html_to_text(html: str) -> str:
             href = (el.get("href") or "").strip()
             label = re.sub(r"\s+", " ", el.text_content() or "").strip()
             if href and not href.startswith("#") and href != label:
-                out.append(f" ({href.removeprefix('mailto:')})" if label else href)
+                out.append(f" ({href.removeprefix('mailto:')})" if label else f" {href} ")
         if tag in _BLOCK_TAGS:
             out.append("\n\n")
         emit(el.tail)

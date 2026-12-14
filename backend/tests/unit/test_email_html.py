@@ -26,6 +26,10 @@ URL = "https://bow.example.com"
     ('<svg><script>alert(1)</script></svg>', "alert"),
     ('<div style="width:expression(alert(1))">x</div>', "expression"),
     ('<style>@import url(https://evil.example/x.css); p{color:red}</style>', "@import"),
+    # CSS escapes and comments must not hide a pattern.
+    ('<div style="background:url(java\\73 cript:alert(1))">x</div>', "cript:"),
+    ('<div style="width:expr/**/ession(alert(1))">x</div>', "ession("),
+    ('<style>p{background:url(java\\73 cript:x)}</style>', "cript:"),
 ])
 def test_code_and_embedded_pages_are_removed(dangerous, gone):
     assert gone not in sanitize_email_html(f"<p>keep</p>{dangerous}")
@@ -64,6 +68,11 @@ def test_text_part_reads_like_an_email():
         "Hello\n\nLine one\nLine two\n\n  - Sales\n  - Finance\n\n"
         "Open BOW (https://bow.example.com) or https://bow.example.com"
     )
+
+
+def test_a_link_with_no_text_is_not_glued_to_the_word_before_it():
+    text = html_to_text('<p>Click<a href="https://x.example"><img src="a.png"></a>here</p>')
+    assert text == "Click https://x.example here"
 
 
 def test_placeholders_are_escaped_into_html():

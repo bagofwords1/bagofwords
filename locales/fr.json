@@ -4794,7 +4794,7 @@
       "htmlBody": "HTML",
       "uploadHtml": "Importer un fichier .html",
       "htmlHint": "Envoyé en HTML avec une version texte brut automatique. Les scripts, formulaires et cadres intégrés sont supprimés.",
-      "htmlTooLarge": "Le fichier dépasse 100 Ko.",
+      "htmlTooLarge": "Le fichier est trop long (plus de 100 000 caractères).",
       "htmlReadFailed": "Impossible de lire le fichier."
     },
     "smtpTab": "SMTP",

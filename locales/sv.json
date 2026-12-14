@@ -4794,7 +4794,7 @@
       "htmlBody": "HTML",
       "uploadHtml": "Ladda upp .html-fil",
       "htmlHint": "Skickas som HTML med en automatisk version i oformaterad text. Skript, formulär och inbäddade ramar tas bort.",
-      "htmlTooLarge": "Filen är större än 100 kB.",
+      "htmlTooLarge": "Filen är för lång (över 100 000 tecken).",
       "htmlReadFailed": "Det gick inte att läsa filen."
     },
     "smtpTab": "SMTP",
