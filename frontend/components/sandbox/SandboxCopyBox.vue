@@ -18,6 +18,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 const props = defineProps<{ value: string; testid?: string }>()
 
 const copied = ref(false)
@@ -25,7 +26,7 @@ let timer: ReturnType<typeof setTimeout> | undefined
 
 async function copy() {
     try {
-        await navigator.clipboard?.writeText(props.value)
+        await copyText(props.value)
         copied.value = true
         clearTimeout(timer)
         timer = setTimeout(() => { copied.value = false }, 2000)

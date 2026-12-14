@@ -104,6 +104,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 /**
  * A result placed in an answer: `{{show:<visualization id> highlight="…"}}`,
  * rewritten by useCitations into `<bow-figure source="<block id>" number="n">`,
@@ -515,7 +516,7 @@ async function downloadImage() {
 async function copyData() {
   const { rows, columns } = await rowsForExport()
   const tsv = [columns.map((c) => c.label).join('\t'), ...rows.map((r) => columns.map((c) => String(r[c.field] ?? '')).join('\t'))].join('\n')
-  try { await navigator.clipboard.writeText(tsv); toast.add({ title: t('figure.copied') }) } catch { toast.add({ title: t('figure.copyFailed'), color: 'red' }) }
+  try { await copyText(tsv); toast.add({ title: t('figure.copied') }) } catch { toast.add({ title: t('figure.copyFailed'), color: 'red' }) }
 }
 async function addToDashboard() {
   if (!canEdit.value || !vizId.value || adding.value || inDashboard.value) return

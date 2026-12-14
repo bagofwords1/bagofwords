@@ -77,6 +77,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import { computed, ref } from 'vue'
 import ToolCallHeader from '~/components/tools/ToolCallHeader.vue'
 import { useResponseI18n } from '~/composables/useResponseI18n'
@@ -148,7 +149,7 @@ const errorMessage = computed(() => {
 async function copyLink() {
   if (!rj.value.url) return
   try {
-    await navigator.clipboard.writeText(rj.value.url)
+    await copyText(rj.value.url)
     copied.value = true
     setTimeout(() => { copied.value = false }, 1500)
   } catch { /* clipboard unavailable: the link stays selectable */ }

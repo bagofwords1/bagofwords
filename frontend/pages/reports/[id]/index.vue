@@ -1322,6 +1322,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import GenericTool from '~/components/tools/GenericTool.vue'
 import RunToolGroupRow from '~/components/RunToolGroupRow.vue'
 import RunLiveIndicator from '~/components/RunLiveIndicator.vue'
@@ -3059,11 +3060,14 @@ function responseText(m: ChatMessage): string {
 
 function copyToClipboard(text?: string, messageId?: string) {
 	if (!text) return
-	navigator.clipboard.writeText(text)
-	if (messageId) {
-		copiedMessageId.value = messageId
-		setTimeout(() => { copiedMessageId.value = null }, 1500)
-	}
+	copyText(text).then(() => {
+		if (messageId) {
+			copiedMessageId.value = messageId
+			setTimeout(() => { copiedMessageId.value = null }, 1500)
+		}
+	}).catch(() => {
+		toast.add({ title: t('share.copyFailed'), color: 'red' })
+	})
 }
 
 function getScheduledStats(userMsg: ChatMessage): string | null {

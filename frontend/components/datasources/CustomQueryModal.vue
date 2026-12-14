@@ -1072,6 +1072,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import DataSourceIcon from '@/components/DataSourceIcon.vue'
 import CachedColumnsEditor from '@/components/datasources/CachedColumnsEditor.vue'
 import {
@@ -1470,7 +1471,7 @@ function runLogText(run: any): string {
 async function copyRunLog() {
   if (!selectedRun.value) return
   try {
-    await navigator.clipboard.writeText(runLogText(selectedRun.value))
+    await copyText(runLogText(selectedRun.value))
     logCopied.value = true
     setTimeout(() => { logCopied.value = false }, 1500)
   } catch { /* clipboard unavailable */ }

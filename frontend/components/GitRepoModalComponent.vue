@@ -616,6 +616,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import { ref, computed, watch, onUnmounted } from 'vue'
 import Spinner from '~/components/Spinner.vue'
 
@@ -979,7 +980,7 @@ async function copyRepoId() {
     if (!connectedRepo.value?.id) return
 
     try {
-        await navigator.clipboard.writeText(connectedRepo.value.id)
+        await copyText(connectedRepo.value.id)
         toast.add({ title: 'Repository ID copied', color: 'green' })
     } catch (error) {
         toast.add({ title: 'Failed to copy', color: 'red' })

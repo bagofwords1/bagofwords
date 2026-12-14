@@ -55,6 +55,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 const props = defineProps<{ connectionId: string }>()
 
 const { t } = useI18n()
@@ -101,7 +102,7 @@ const reportText = () => JSON.stringify(report.value, null, 2)
 
 async function copyReport() {
   try {
-    await navigator.clipboard.writeText(reportText())
+    await copyText(reportText())
     toast.add({ title: t('kmsDiagnostics.copied') })
   } catch {
     // No clipboard outside a secure context (a plain http install): Download still works.

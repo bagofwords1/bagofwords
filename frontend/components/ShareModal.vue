@@ -327,6 +327,7 @@
 </template>
 
 <script lang="ts" setup>
+import { copyText } from '~/utils/clipboard'
 import { ref, computed, watch } from 'vue'
 import RoleSelect from '~/components/dashboard/share/RoleSelect.vue'
 
@@ -891,7 +892,7 @@ const removeSharedEntry = async (entry: any) => {
 
 const copyLink = async () => {
     try {
-        await navigator.clipboard.writeText(shareUrl.value)
+        await copyText(shareUrl.value)
         copied.value = true
         setTimeout(() => { copied.value = false }, 2000)
     } catch {
