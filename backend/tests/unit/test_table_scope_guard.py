@@ -1690,3 +1690,73 @@ def test_short_refusals_still_show_the_source_they_are_about():
     with pytest.raises(TableScopeViolation) as refused:
         check_table_scope("SELECT * FROM sales.orders CROSS APPLY dbo.some_function(1)", "tsql", SCOPE)
     assert "some_function" in str(refused.value).lower()
+
+
+# SQL Server accepts a table hint in three places: after the alias with WITH,
+# before the alias with WITH, and without WITH (the legacy form, single
+# keyword hints only). Each is the same table read, checked by its name.
+TABLE_HINT_FORMS = [
+    "{t} x WITH (NOLOCK)",
+    "{t} AS x WITH (NOLOCK, INDEX(ix))",
+    "{t} WITH (NOLOCK)",
+    "{t} WITH (NOLOCK) x",
+    "{t} WITH (NOLOCK) AS x",
+    "{t} WITH (READUNCOMMITTED, INDEX(ix)) x",
+    "{t} (NOLOCK)",
+    "{t} (NOLOCK) x",
+    "{t} (nolock) AS x",
+    "{t} (READPAST, ROWLOCK) x",
+    "{t} WITH (NOLOCK) PIVOT (SUM(a) FOR b IN ([1])) p",
+    "{t} WITH (NOLOCK) x PIVOT (SUM(a) FOR b IN ([1])) p",
+    "{t} (NOLOCK) UNPIVOT (v FOR b IN (c1, c2)) u",
+]
+
+
+@pytest.mark.parametrize("dialect", ["tsql", "fabric"])
+@pytest.mark.parametrize("form", TABLE_HINT_FORMS)
+def test_every_tsql_table_hint_form_reads_the_table_it_names(dialect, form):
+    check_table_scope(f"SELECT * FROM {form.format(t='sales.orders')}", dialect, SCOPE)
+    check_table_scope(
+        f"SELECT * FROM sales.customers c JOIN {form.format(t='[sales].[orders]')} ON 1 = 1", dialect, SCOPE)
+    with pytest.raises(TableScopeViolation, match="not enabled"):
+        check_table_scope(f"SELECT * FROM {form.format(t='sales.payroll')}", dialect, SCOPE)
+    with pytest.raises(TableScopeViolation, match="not enabled"):
+        check_table_scope(
+            f"SELECT * FROM sales.orders o JOIN {form.format(t='hr.salaries')} ON 1 = 1", dialect, SCOPE)
+
+
+@pytest.mark.parametrize("dialect", ["tsql", "fabric"])
+@pytest.mark.parametrize("sql", [
+    # An argument that is not a bare hint keyword: a call, not a hint.
+    "SELECT * FROM sales.orders (NOLOCK, id) x",
+    "SELECT * FROM sales.orders ([NOLOCK]) x",
+    "SELECT * FROM sales.orders (t.NOLOCK) x",
+    "SELECT * FROM sales.orders (INDEX(ix)) x",
+])
+def test_a_call_that_is_not_a_legacy_hint_stays_unverifiable(dialect, sql):
+    with pytest.raises(TableScopeViolation, match="cannot be checked"):
+        check_table_scope(sql, dialect, SCOPE)
+
+
+@pytest.mark.parametrize("dialect", ["tsql", "fabric"])
+def test_a_read_inside_a_hint_written_before_the_alias_is_checked(dialect):
+    with pytest.raises(TableScopeViolation, match="not enabled"):
+        check_table_scope(
+            "SELECT * FROM sales.orders WITH (INDEX((SELECT 1 FROM sales.payroll))) x", dialect, SCOPE)
+
+
+@pytest.mark.parametrize("dialect", ["tsql", "fabric"])
+def test_a_hint_before_the_alias_stays_checked_when_a_subquery_follows_it(dialect):
+    # A table read between the hints and the alias, with or without hints of
+    # its own, must not drop or replace the outer table's hints.
+    for inner in ("sales.customers", "sales.customers WITH (NOLOCK) z", "sales.customers (NOLOCK) z"):
+        with pytest.raises(TableScopeViolation, match="not enabled"):
+            check_table_scope(
+                "SELECT * FROM sales.orders WITH (INDEX((SELECT 1 FROM sales.payroll))) "
+                f"FOR SYSTEM_TIME AS OF (SELECT 1 FROM {inner}) o", dialect, SCOPE)
+
+
+@pytest.mark.parametrize("dialect", ["tsql", "fabric"])
+@pytest.mark.parametrize("name", ["c$1", "סיכום"])
+def test_a_legacy_hint_on_a_cte_reads_the_cte(dialect, name):
+    check_table_scope(f"WITH {name} AS (SELECT * FROM sales.orders) SELECT * FROM {name} (NOLOCK)", dialect, SCOPE)
