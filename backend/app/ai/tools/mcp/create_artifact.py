@@ -39,6 +39,7 @@ class CreateArtifactMCPTool(MCPTool):
     """
 
     name = "create_artifact"
+    counts_as_prompt = True
     description = (
         "Create a dashboard or slide presentation from existing visualizations. "
         "Automatically uses all successful visualizations in the report (up to 10). "

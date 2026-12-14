@@ -23,6 +23,7 @@
 </template>
 
 <script setup lang="ts">
+import { tryCopyText } from '~/utils/clipboard'
 import { computed, ref } from 'vue'
 
 const props = withDefaults(defineProps<{
@@ -44,30 +45,7 @@ function stepText(step: any, i: number, key: 'title' | 'body'): string {
 }
 
 async function copyStep(code: string, i: number) {
-  // navigator.clipboard is missing over plain http, so fall back to execCommand.
-  let ok = false
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(code)
-      ok = true
-    }
-  } catch {}
-  if (!ok) {
-    try {
-      const ta = document.createElement('textarea')
-      ta.value = code
-      ta.setAttribute('readonly', '')
-      ta.style.position = 'fixed'
-      ta.style.top = '-1000px'
-      document.body.appendChild(ta)
-      try {
-        ta.select()
-        ok = document.execCommand('copy')
-      } finally {
-        document.body.removeChild(ta)
-      }
-    } catch {}
-  }
+  const ok = await tryCopyText(code)
   if (ok) {
     copyFailedStep.value = null
     copiedStep.value = i

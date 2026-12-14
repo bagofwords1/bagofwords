@@ -304,3 +304,44 @@ ignore:
           paths and is left to a maintainer decision in the PR. Re-review on
           expiry; drop and bump once a fixed orjson ships.
         expires: 2026-12-21T00:00:00.000Z
+  # CVE-2026-111182 — Comparison Using Wrong Factors in orjson (High, CWE-697),
+  # disclosed in the same Dec cohort (Trail of Bits). UNLIKE the two serializer
+  # siblings above, this is a DESERIALIZE (loads) bug: orjson's loads() key cache
+  # (src/deserialize/cache.rs, src/deserialize/pyobject.rs) reuses a cached key
+  # string on a 64-bit hash match WITHOUT comparing the strings, so an attacker
+  # who controls the KEYS of a decoded JSON object can collide hashes to overwrite
+  # or hide a field — including a field used for authorization — and, because the
+  # key cache persists across calls in the same process, a colliding key also
+  # changes the keys decoded for later requests in that worker.
+  # Not reachable here: nothing routes attacker-chosen JSON keys into
+  # orjson.loads. FastAPI request bodies are parsed by the stdlib json module,
+  # not orjson (main.py sets no ORJSONResponse/default_response_class;
+  # ORJSONResponse/ORJSONRequest appear nowhere in backend/app — the one
+  # default_response_class, app/ee/scim/routes.py, is SCIMResponse, not orjson).
+  # The ONLY orjson.loads in backend/app is app/ee/encryption/types.py:136, which
+  # decodes the app's OWN decrypted Step.data (data the app itself serialized and
+  # encrypted), not attacker-authored object keys; trino uses orjson only for
+  # json.loads on the org's own configured-source results. NO installable fix:
+  # every orjson version is affected (semver '[0,]', fixedIn []); 3.13.0 is still
+  # vulnerable and bumping there also exposes the sibling orjson CVEs, so orjson
+  # stays pinned >=3.11.0,<4 (lock 3.11.9). Accepted as not-reachable and
+  # time-boxed with the Dec cohort; re-review on expiry — drop and bump the moment
+  # a fixed orjson ships, and re-check reachability if the backend ever routes
+  # untrusted JSON through orjson.loads (e.g. adopts ORJSONRequest). Mirrored in
+  # the repo-root .snyk.
+  SNYK-PYTHON-ORJSON-24337611:
+    - '*':
+        reason: >-
+          Comparison Using Wrong Factors (CVE-2026-111182, CWE-697) in orjson's
+          loads() key cache: the decoder reuses a cached key string on a 64-bit
+          hash match without comparing strings, so an attacker who controls a
+          decoded JSON object's KEYS can collide hashes to overwrite/hide a field
+          (incl. an authorization field) and poison the process-wide key cache
+          for later requests. Deserialize-only (loads). Not reachable here:
+          FastAPI request bodies parse via the stdlib json module, not orjson (no
+          ORJSONResponse/ORJSONRequest in backend/app); the only orjson.loads
+          (app/ee/encryption/types.py:136) decodes the app's OWN decrypted
+          Step.data, not attacker-authored keys. No fix exists (all versions
+          affected, fixedIn []; 3.13.0 still vulnerable). Re-review on expiry;
+          drop and bump once a fixed orjson ships.
+        expires: 2026-12-21T00:00:00.000Z

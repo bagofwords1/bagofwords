@@ -469,6 +469,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import DataModal from './DataModal.vue'
 import DashboardHistoryModal from './DashboardHistoryModal.vue'
 import HistoryNotes from './history/HistoryNotes.vue'
@@ -757,7 +758,7 @@ const effectiveLink = computed(() => `${linkPrefix.value}${slugDraft.value && sl
 const linkCopied = ref(false)
 async function copyEffectiveLink() {
     try {
-        await navigator.clipboard.writeText(effectiveLink.value)
+        await copyText(effectiveLink.value)
         linkCopied.value = true
         setTimeout(() => { linkCopied.value = false }, 2000)
     } catch { /* clipboard refused: nothing to undo */ }

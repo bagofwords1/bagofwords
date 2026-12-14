@@ -7,6 +7,7 @@ from app.models.organization import Organization
 from app.models.user import User
 from app.models.organization_settings import OrganizationSettings
 from app.ee.license import has_feature
+from app.services.rate_limit_service import RATE_LIMIT_SETTING_KEYS, normalize_rate_limit
 from app.services.retention.settings import (
     ENTERPRISE_RETENTION_KEYS, RETENTION_KEYS, RETENTION_LICENSE_FEATURE, normalize_setting as normalize_retention,
 )
@@ -29,6 +30,7 @@ from io import BytesIO
 from app.ee.audit.service import audit_service
 from app.core.telemetry import telemetry
 from app.data_sources.fast import limits as fast_limits
+from app.ai.data_preview import PREVIEW_CELL_CHARS_MAX, PREVIEW_CELL_CHARS_MIN, PREVIEW_CELL_CHARS_SETTING
 
 logger = logging.getLogger(__name__)
 
@@ -355,6 +357,15 @@ class OrganizationSettingsService:
                                 status_code=402,
                                 detail="Report and dashboard retention require an enterprise license."
                             )
+                    # Rate limits (prompts per user, webhook deliveries per
+                    # org): a whole number >= 0; empty or 0 = no limit.
+                    # Refused, not coerced, when invalid.
+                    if key in RATE_LIMIT_SETTING_KEYS and not (isinstance(value_update, dict) and 'value' not in value_update):
+                        new_value = value_update.get('value') if isinstance(value_update, dict) else value_update
+                        try:
+                            value_update = {'value': normalize_rate_limit(new_value)}
+                        except ValueError as e:
+                            raise HTTPException(status_code=400, detail=str(e))
                     # Enterprise check for the Auto model router. Enabling it
                     # requires the license; turning it OFF is always allowed so a
                     # lapsed license can't strand an org with routing stuck on.
@@ -438,6 +449,16 @@ class OrganizationSettingsService:
                                 fast_limits.validate_setting(key, new_value)
                             except ValueError as e:
                                 raise HTTPException(status_code=400, detail=str(e))
+                    # Agent per-cell character cap: a whole number in range.
+                    # Refused rather than clamped, like the limits above.
+                    if key == PREVIEW_CELL_CHARS_SETTING and not (isinstance(value_update, dict) and 'value' not in value_update):
+                        new_value = value_update.get('value') if isinstance(value_update, dict) else value_update
+                        if (not isinstance(new_value, int) or isinstance(new_value, bool)
+                                or not PREVIEW_CELL_CHARS_MIN <= new_value <= PREVIEW_CELL_CHARS_MAX):
+                            raise HTTPException(
+                                status_code=400,
+                                detail=f"Max characters per cell must be a whole number between {PREVIEW_CELL_CHARS_MIN} and {PREVIEW_CELL_CHARS_MAX}."
+                            )
                     # Bool check for the per-platform "announce new conversation
                     # report" toggles (plain-bool settings, edited from the
                     # Channels page integration modals).
@@ -1673,13 +1694,15 @@ class OrganizationSettingsService:
 
     def _welcome_email_response(self, config: dict | None) -> dict:
         from app.services.email_copy import (
-            DEFAULT_WELCOME_BODY, DEFAULT_WELCOME_SUBJECT, WELCOME_PLACEHOLDERS,
+            DEFAULT_WELCOME_BODY, DEFAULT_WELCOME_HTML, DEFAULT_WELCOME_SUBJECT,
+            WELCOME_PLACEHOLDERS,
         )
         from app.services.welcome_email import read_welcome_settings
         return {
             **read_welcome_settings(config),
             "default_subject": DEFAULT_WELCOME_SUBJECT,
             "default_body": DEFAULT_WELCOME_BODY,
+            "default_html": DEFAULT_WELCOME_HTML,
             "placeholders": list(WELCOME_PLACEHOLDERS),
         }
 
@@ -1694,7 +1717,9 @@ class OrganizationSettingsService:
         """Save the wording. Blank wording, or wording identical to the
         default, is stored as "not customized" so later default copy changes
         still reach the organization."""
-        from app.services.email_copy import DEFAULT_WELCOME_BODY, DEFAULT_WELCOME_SUBJECT
+        from app.services.email_copy import (
+            DEFAULT_WELCOME_BODY, DEFAULT_WELCOME_HTML, DEFAULT_WELCOME_SUBJECT,
+        )
         from app.services.welcome_email import WELCOME_EMAIL_KEY
 
         def _clean(value, default):
@@ -1706,8 +1731,12 @@ class OrganizationSettingsService:
 
         new_value = {
             "custom": bool(data.custom),
+            "format": "html" if data.format == "html" else "text",
             "subject": _clean(data.subject, DEFAULT_WELCOME_SUBJECT),
             "body": _clean(data.body, DEFAULT_WELCOME_BODY),
+            # Stored as written; cleaned each time it is rendered, so the
+            # admin's source is never rewritten under them.
+            "html": _clean(data.html, DEFAULT_WELCOME_HTML),
         }
         settings = await self.get_settings(db, organization, current_user)
         current_config = dict(settings.config or {})
@@ -1730,8 +1759,10 @@ class OrganizationSettingsService:
                     # Whether the wording is custom, not the wording itself.
                     details={
                         "custom": new_value["custom"],
+                        "format": new_value["format"],
                         "custom_subject": new_value["subject"] is not None,
                         "custom_body": new_value["body"] is not None,
+                        "custom_html": new_value["html"] is not None,
                     },
                 )
             except Exception:
@@ -1744,11 +1775,14 @@ class OrganizationSettingsService:
         """The welcome email the caller would get, rendered from ``draft``
         (unsaved wording; empty parts use the default)."""
         from app.services.welcome_email import build_welcome_email
-        subject, body = await build_welcome_email(
+        subject, body, html = await build_welcome_email(
             db, current_user, str(organization.id),
-            custom={"subject": draft.subject, "body": draft.body},
+            custom={
+                "subject": draft.subject, "body": draft.body,
+                "format": draft.format, "html": draft.html,
+            },
         )
-        return {"subject": subject, "body": body}
+        return {"subject": subject, "body": body, "html": html}
 
     async def test_welcome_email(
         self, db: AsyncSession, organization: Organization, current_user: User, draft,
@@ -1780,6 +1814,7 @@ class OrganizationSettingsService:
             subject=rendered["subject"],
             body=rendered["body"],
             subtype="plain",
+            html_alternative=rendered["html"],
             timeout=25,
             db=db,
             organization_id=org_key,

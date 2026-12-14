@@ -31,9 +31,43 @@ SAMPLE_ROWS = 3
 # the byte budget (the first row is admitted unconditionally, see below) and put
 # ~1.1M tokens into one observation. Cells are clamped first so both the row
 # budget and the mandatory-first-row guarantee stay bounded.
+#
+# This fixed cap stays on every surface that has no byte budget of its own:
+# stats, the history digests of earlier steps (persisted_summary,
+# query_context_builder) and the report-card preview. The latest observation
+# the model reads (create_data / run_query / read_query) uses the org setting
+# below instead, because its byte budget already bounds it.
 MAX_CELL_CHARS = 1_000
 
+# Org setting `llm_preview_max_cell_chars`: max characters per cell in the
+# latest observation. Raising it does not raise the observation's size: the
+# byte budget still caps the whole preview (and the first row, see
+# fit_row_to_budget). It only lets one long value — a text field read on its
+# own — come through whole instead of being clipped at MAX_CELL_CHARS.
+# The ceiling is the budget itself: a larger cap could never be shown.
+PREVIEW_CELL_CHARS_SETTING = "llm_preview_max_cell_chars"
+PREVIEW_CELL_CHARS_DEFAULT = 10_000
+PREVIEW_CELL_CHARS_MIN = 100
+PREVIEW_CELL_CHARS_MAX = DEFAULT_PREVIEW_BUDGET_BYTES
+
 _ELISION = "…[truncated {dropped} chars]"
+
+
+def resolve_preview_cell_chars(organization_settings: Any) -> int:
+    """The org's per-cell character cap for the latest observation, clamped to
+    PREVIEW_CELL_CHARS_MIN..PREVIEW_CELL_CHARS_MAX. A missing or malformed
+    stored value falls back to the default rather than failing the tool."""
+    value: Any = PREVIEW_CELL_CHARS_DEFAULT
+    try:
+        cfg = organization_settings.get_config(PREVIEW_CELL_CHARS_SETTING) if organization_settings else None
+        if cfg is not None:
+            value = getattr(cfg, "value", cfg)
+        if isinstance(value, bool):
+            raise TypeError("boolean is not a character count")
+        value = int(value)
+    except Exception:
+        value = PREVIEW_CELL_CHARS_DEFAULT
+    return max(PREVIEW_CELL_CHARS_MIN, min(PREVIEW_CELL_CHARS_MAX, value))
 
 
 def clamp_scalar(value: Any, max_chars: int) -> Any:
@@ -48,7 +82,8 @@ def clamp_scalar(value: Any, max_chars: int) -> Any:
         except Exception:
             text = str(value)
     if len(text) <= max_chars:
-        return value if isinstance(value, str) else text
+        # Short values keep their type: a JSON cell stays an object.
+        return value
     return text[:max_chars] + _ELISION.format(dropped=len(text) - max_chars)
 
 
@@ -58,6 +93,57 @@ def _clamp_row(row: Any, max_chars: int) -> Any:
     if isinstance(row, list):
         return [clamp_scalar(v, max_chars) for v in row]
     return clamp_scalar(row, max_chars)
+
+
+_ELISION_RE = re.compile(r"…\[truncated (\d+) chars\]$")
+_CLIP_NOTE_RE = re.compile(r"long cell values clipped to \d+ chars")
+
+
+def reclamp_scalar(value: Any, max_chars: int) -> Any:
+    """Clamp a cell that may already be clipped. A clipped cell is cut again
+    from its kept text, and its elision note counts the characters dropped
+    from the ORIGINAL value — clamping the marker text itself would leave the
+    first note in the dropped part and report a wrong count."""
+    if isinstance(value, str):
+        m = _ELISION_RE.search(value)
+        if m:
+            kept = value[: m.start()]
+            if len(kept) <= max_chars:
+                return value
+            original = len(kept) + int(m.group(1))
+            return kept[:max_chars] + _ELISION.format(dropped=original - max_chars)
+    return clamp_scalar(value, max_chars)
+
+
+def reclamp_block(block: Dict[str, Any], max_chars: int) -> None:
+    """Bring the rows of a preview/page dict down to *max_chars* per cell in
+    place, keeping ``cells_truncated`` and the note's clip size truthful."""
+    rows = block.get("rows")
+    if not isinstance(rows, list):
+        return
+    changed = False
+    new_rows = []
+    for row in rows:
+        if isinstance(row, dict):
+            new = {k: reclamp_scalar(v, max_chars) for k, v in row.items()}
+        elif isinstance(row, list):
+            new = [reclamp_scalar(v, max_chars) for v in row]
+        else:
+            new = reclamp_scalar(row, max_chars)
+        changed = changed or new != row
+        new_rows.append(new)
+    block["rows"] = new_rows
+    if not changed:
+        return
+    block["cells_truncated"] = True
+    clip = f"long cell values clipped to {max_chars} chars"
+    note = block.get("note")
+    if isinstance(note, str) and _CLIP_NOTE_RE.search(note):
+        block["note"] = _CLIP_NOTE_RE.sub(clip, note)
+    elif isinstance(note, str) and note:
+        block["note"] = f"{note}; {clip}"
+    else:
+        block["note"] = clip
 
 
 def clamp_stats(info: Dict[str, Any], max_chars: int = MAX_CELL_CHARS) -> Dict[str, Any]:
@@ -90,6 +176,47 @@ def _row_bytes(row: Any) -> int:
         return len(json.dumps(row, default=str, ensure_ascii=False).encode("utf-8")) + 2
     except Exception:
         return len(str(row).encode("utf-8")) + 2
+
+
+# Floor for a cell squeezed to fit a very wide row into the budget: enough to
+# recognize the value.
+_MIN_FIT_CELL_CHARS = 64
+
+
+def fit_row_to_budget(row: Any, budget_bytes: int, max_chars: int) -> Tuple[Any, int]:
+    """Clamp the cells of one row until it serializes within *budget_bytes*.
+
+    ``row`` is the raw (unclamped) row, so elision notes report the true number
+    of dropped characters; no cell is ever kept longer than ``max_chars``.
+    Returns ``(row, chars)``: the row and the per-cell character cap it ended
+    at. The cap is the largest one whose clamped row fits, found by binary
+    search on the measured UTF-8 size: short cells keep their size and the room
+    they leave goes to the long ones (an even ``budget // n_fields`` split would
+    cut a single long text column to a fraction of what fits), and Hebrew/CJK
+    (2-3 bytes a character) are measured, not guessed. A row too wide to fit
+    even at the floor (hundreds of columns) ends at the floor.
+    """
+    floor = min(_MIN_FIT_CELL_CHARS, max_chars)
+    fitted = _clamp_row(row, max_chars)
+    if _row_bytes(fitted) <= budget_bytes:
+        return fitted, max_chars
+    lo, hi = floor, max_chars - 1  # max_chars itself does not fit
+    best = _clamp_row(row, floor)
+    best_chars = floor
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        candidate = _clamp_row(row, mid)
+        if _row_bytes(candidate) <= budget_bytes:
+            best, best_chars = candidate, mid
+            lo = mid + 1
+        else:
+            hi = mid - 1
+    return best, best_chars
+
+
+def row_bytes(row: Any) -> int:
+    """Serialized UTF-8 size of one row, as the preview/page budgets count it."""
+    return _row_bytes(row)
 
 
 # Per-column stat keys that are pure structure/aggregates — they never reproduce
@@ -163,6 +290,9 @@ def build_data_preview(
         formatted: ``{"rows": [...], "columns": [...], "info": {...}}``.
         budget_bytes: max serialized size of the included rows.
         allow_llm_see_data: when False, return only columns + row_count + stats.
+        max_cell_chars: per-cell character cap for the rows. Tools building the
+            latest observation pass the org's resolve_preview_cell_chars();
+            stats always stay at MAX_CELL_CHARS (they have no byte budget).
 
     Returns a dict with ``columns`` and (when data is visible) ``rows`` plus:
         - ``row_count``: true total row count.
@@ -186,7 +316,7 @@ def build_data_preview(
         return {
             "columns": [{"field": c.get("field")} for c in columns if isinstance(c, dict)],
             "row_count": total,
-            "stats": clamp_stats(gate_stats_for_privacy(info), max_cell_chars),
+            "stats": clamp_stats(gate_stats_for_privacy(info), MAX_CELL_CHARS),
             "data_hidden": True,
             "note": (
                 "Row-level data is hidden by organization policy "
@@ -227,16 +357,18 @@ def build_data_preview(
     head_budget = (budget_bytes * 3) // 4
     head_rows: List[Any] = []
     used = 0
+    # The cap the note reports: lower than max_cell_chars when the first row
+    # had to be squeezed to fit.
+    clip_chars = max_cell_chars
     for row in rows:
         b = _row_bytes(row)
         if head_rows and used + b > head_budget:
             break
         if not head_rows and b > budget_bytes:
             # The first row is always admitted so a preview is never empty, but a
-            # very wide row (many columns, each at the cell cap) must not blow the
-            # budget through that door — re-clamp it to a share of the budget.
-            n_fields = len(row) if isinstance(row, (dict, list)) and row else 1
-            row = _clamp_row(row, max(64, budget_bytes // n_fields))
+            # very wide row (many columns, or long multi-byte cells) must not blow
+            # the budget through that door — re-clamp it to fit the budget.
+            row, clip_chars = fit_row_to_budget(raw_rows[0], budget_bytes, max_cell_chars)
             b = _row_bytes(row)
             cells_truncated = True
         head_rows.append(row)
@@ -255,16 +387,24 @@ def build_data_preview(
 
     preview_rows = head_rows + tail_rows
     head_n, tail_n = len(head_rows), len(tail_rows)
-    if tail_n > 0:
+    # Every row can be present with only its cells clipped (a single row wider
+    # than the budget): then no row was dropped and the note must not say so.
+    rows_dropped = head_n + tail_n < total
+    if not rows_dropped:
+        note = f"all {total} rows shown"
+    elif tail_n > 0:
         note = f"showing first {head_n} and last {tail_n} of {total} rows"
     else:
         note = f"showing first {head_n} of {total} rows"
     if cells_truncated:
-        note += f"; long cell values clipped to {max_cell_chars} chars"
+        note += f"; long cell values clipped to {clip_chars} chars"
     return {
         "columns": columns,
         "rows": preview_rows,
         "row_count": total,
+        # True on this path even when every row is present: a squeezed first
+        # row means the stored step holds more than the preview, and the UI
+        # uses this flag to load the full step (cards, Add to spreadsheet).
         "truncated": True,
         "cells_truncated": cells_truncated,
         "note": note,

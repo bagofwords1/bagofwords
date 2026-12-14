@@ -342,6 +342,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import { ref, computed, onMounted, watch, provide, defineAsyncComponent } from 'vue'
 import { useMyFetch } from '~/composables/useMyFetch'
 import { dateInputValue, withDateRangeBound, dateRangeRunValue, dateRangeReversed, dateRangeToSend } from '~/composables/useQueryParams'
@@ -944,10 +945,7 @@ function dataSourceIcon(type?: string) {
 }
 
 function copyCode() {
-  try {
-    const code = detail.value?.code || ''
-    navigator.clipboard.writeText(code)
-  } catch {}
+  copyText(detail.value?.code || '').catch(() => {})
 }
 
 function formatCount(num?: number): string {

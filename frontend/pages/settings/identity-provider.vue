@@ -259,6 +259,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import { useScimTokens, type ScimToken } from '~/ee/composables/useScimTokens'
 import { useLdapSync, type SyncResult as LDAPSyncResult } from '~/ee/composables/useLdapSync'
 import { ENTRA_PROFILE_FIELDS, GOOGLE_PROFILE_FIELDS } from '~/composables/useProfileSync'
@@ -367,7 +368,7 @@ const handlePreview = async () => {
 // ── Shared ──
 const copyToClipboard = async (text: string, key: string = 'url') => {
   try {
-    await navigator.clipboard.writeText(text)
+    await copyText(text)
     copied.value = key
     setTimeout(() => { copied.value = null }, 2000)
   } catch {

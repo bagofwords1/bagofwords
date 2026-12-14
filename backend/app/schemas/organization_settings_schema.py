@@ -1,5 +1,5 @@
 from pydantic import BaseModel, validator, Field, model_validator
-from typing import Dict, Any, Optional, Union, List
+from typing import Dict, Any, Literal, Optional, Union, List
 import json
 from datetime import datetime
 from enum import Enum
@@ -479,6 +479,10 @@ class OrganizationSettingsConfig(BaseModel):
     # app/services/context_profile_service.py.
     context_tool_overrides: FeatureConfig = FeatureConfig(value={}, name="Tool availability", description="Override single built-in tools on top of the context profile: Always on sends a tool in full to every model, Off means no model can use it. Default follows the profile.", is_lab=False, editable=True)
     mcp_create_data_preview_rows: FeatureConfig = FeatureConfig(value=1000, name="MCP data preview rows", description="How many result rows create_data returns to an external MCP client (Claude, Cursor, etc.) in its response. The full result is always saved in the report; this only decides how much the client's model receives inline. A client may ask for fewer rows, never more. Also bounded by 'Limit row count'. Clamped to 1-10000.", is_lab=False, editable=True)
+    # Read by app/ai/data_preview.py:resolve_preview_cell_chars for the latest
+    # create_data / run_query / read_query observation only. Earlier steps and
+    # column stats keep the fixed 1,000 (MAX_CELL_CHARS): they have no byte budget.
+    llm_preview_max_cell_chars: FeatureConfig = FeatureConfig(value=10000, name="Max characters per cell for the agent", description="How many characters of one cell value the agent reads in a query result. Longer values are cut and marked as cut; the full value is always saved and shown in tables, dashboards and exports. Raise it when the agent must read long text fields. Each result the agent reads is still limited to about 48 KB in total. Must be a whole number from 100 to 48000.", is_lab=False, editable=True)
     enable_web_fetch: FeatureConfig = FeatureConfig(value=False, name="Web Fetch", description="Allow the agent to fetch the contents of public HTTP and HTTPS URLs. Only text-like responses are returned and large bodies are truncated.", is_lab=False, editable=True)
     # ── Sandbox: what generated code (create_data) may do beyond querying.
     # Every helper runs on the trusted side and is reached from the sandbox
@@ -544,7 +548,18 @@ class OrganizationSettingsConfig(BaseModel):
     broadcast_require_source_access: FeatureConfig = FeatureConfig(value=True, name="Recipients must have access to the data", description="Skip recipients who have no access to the agents the broadcast's data comes from. Turn off to send data to people who cannot query it themselves.", is_lab=False, editable=True)
     allow_report_webhooks: FeatureConfig = FeatureConfig(value=True, name="Report Webhooks", description="Allow external systems (GitHub, Jira, generic services) to send events to reports via inbound webhooks. Master switch for the whole feature.", is_lab=False, editable=True)
     max_webhooks: FeatureConfig = FeatureConfig(value=20, name="Max webhooks", description="Maximum number of active inbound webhooks per organization.", is_lab=False, editable=True)
-    webhook_rate_limit_per_min: FeatureConfig = FeatureConfig(value=60, name="Webhook rate limit (per minute)", description="Maximum inbound webhook deliveries accepted per minute per organization. Excess deliveries are rejected with 429.", is_lab=False, editable=True)
+    # Webhook delivery limits per organization, per sliding minute / hour,
+    # shared by every worker and replica (app/services/rate_limit_service.py).
+    # 0 (an empty field) = no limit for that window.
+    webhook_rate_limit_per_min: FeatureConfig = FeatureConfig(value=60, name="Webhook rate limit (per minute)", description="Maximum inbound webhook deliveries accepted per minute per organization. Excess deliveries are rejected with 429. Empty means no limit.", is_lab=False, editable=True)
+    webhook_rate_limit_per_hour: FeatureConfig = FeatureConfig(value=0, name="Webhook rate limit (per hour)", description="Maximum inbound webhook deliveries accepted per hour per organization. Excess deliveries are rejected with 429. Empty means no limit.", is_lab=False, editable=True)
+    # Per-user prompt rate limits: how many prompts EACH user may send per
+    # sliding minute / hour / day (web, API, MCP, Slack/Teams, dashboard
+    # chat). Scheduled, webhook and sub-agent runs do not count. 0 (an empty
+    # field) = no limit. Community feature. app/services/rate_limit_service.py.
+    prompt_rate_limit_per_minute: FeatureConfig = FeatureConfig(value=0, name="Prompts per user per minute", description="How many prompts each user may send per minute, from the app, the API, MCP, Slack or Teams. Each user has their own budget. Scheduled and webhook runs do not count. Empty means no limit.", is_lab=False, editable=True)
+    prompt_rate_limit_per_hour: FeatureConfig = FeatureConfig(value=0, name="Prompts per user per hour", description="How many prompts each user may send per hour. Empty means no limit.", is_lab=False, editable=True)
+    prompt_rate_limit_per_day: FeatureConfig = FeatureConfig(value=0, name="Prompts per user per day", description="How many prompts each user may send per day (the last 24 hours). Empty means no limit.", is_lab=False, editable=True)
     step_retention_days: FeatureConfig = FeatureConfig(value=14, name="Widget Data Retention Days", description="Number of days to retain widgets data before purging.", is_lab=False, editable=True)
     # Days to keep files before the nightly job deletes them; 0 keeps them
     # forever. Dashboard files, agent/project library files and uploads that
@@ -703,12 +718,18 @@ class OrgSmtpUpdate(BaseModel):
 
 
 # -- Welcome email ------------------------------------------------------------
-# Lengths mirror app.services.email_copy.WELCOME_SUBJECT_MAX / WELCOME_BODY_MAX.
+# Lengths mirror app.services.email_copy.WELCOME_SUBJECT_MAX / WELCOME_BODY_MAX
+# / WELCOME_HTML_MAX.
 
 class WelcomeEmailDraft(BaseModel):
-    """Wording for the welcome email. Empty or missing keeps the default."""
+    """Wording for the welcome email. Empty or missing keeps the default.
+
+    ``format`` picks the body that is sent: ``text`` (``body``) or ``html``
+    (``html``, the admin's own design). Missing means ``text``."""
     subject: Optional[str] = Field(None, max_length=200)
     body: Optional[str] = Field(None, max_length=5000)
+    format: Optional[Literal["text", "html"]] = None
+    html: Optional[str] = Field(None, max_length=100_000)
 
 
 class WelcomeEmailUpdate(WelcomeEmailDraft):
@@ -719,17 +740,23 @@ class WelcomeEmailUpdate(WelcomeEmailDraft):
 
 class WelcomeEmailSettings(BaseModel):
     custom: bool
+    format: Literal["text", "html"] = "text"
     subject: Optional[str] = None
     body: Optional[str] = None
+    html: Optional[str] = None
     # The default wording with placeholders, for the editor's starting point.
     default_subject: str
     default_body: str
+    default_html: str
     placeholders: List[str]
 
 
 class WelcomeEmailRendered(BaseModel):
     subject: str
+    # The plain-text body (for an HTML email: the text part derived from it).
     body: str
+    # The cleaned HTML exactly as it is sent; None for a plain-text email.
+    html: Optional[str] = None
 
 
 class WelcomeEmailTestResult(BaseModel):

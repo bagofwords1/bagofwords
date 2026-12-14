@@ -18,6 +18,8 @@ from app.ai.data_preview import (
     build_data_preview,
     clamp_scalar,
     clamp_stats,
+    reclamp_block,
+    reclamp_scalar,
 )
 
 # Version 2 added the ui_preview/rows/step_id projection fields that report
@@ -244,11 +246,13 @@ def _column_projection(columns: Any) -> list[dict[str, Any]]:
 
 
 def _clamp_row(row: Any) -> Any:
+    # reclamp_scalar: a stored preview cell may already be clipped at the org
+    # cap; its elision note must count from the original value.
     if isinstance(row, dict):
-        return {key: clamp_scalar(value, MAX_CELL_CHARS) for key, value in row.items()}
+        return {key: reclamp_scalar(value, MAX_CELL_CHARS) for key, value in row.items()}
     if isinstance(row, list):
-        return [clamp_scalar(value, MAX_CELL_CHARS) for value in row]
-    return clamp_scalar(row, MAX_CELL_CHARS)
+        return [reclamp_scalar(value, MAX_CELL_CHARS) for value in row]
+    return reclamp_scalar(row, MAX_CELL_CHARS)
 
 
 def _row_count(data: dict[str, Any], rows: list[Any]) -> int:
@@ -399,12 +403,14 @@ def _tool_ui_preview(item: dict[str, Any]) -> dict[str, Any]:
         row_count = len(rows)
     result: dict[str, Any] = {
         "columns": _column_projection(preview.get("columns")),
-        "rows": [_clamp_row(row) for row in rows[:UI_TOOL_PREVIEW_ROWS]],
+        "rows": list(rows[:UI_TOOL_PREVIEW_ROWS]),
         "row_count": row_count,
     }
     for field in ("truncated", "cells_truncated", "data_hidden", "note"):
         if preview.get(field) is not None:
             result[field] = preview.get(field)
+    # Clamp after copying the note so its clip size is rewritten to match.
+    reclamp_block(result, MAX_CELL_CHARS)
     if row_count > len(result["rows"]):
         result["truncated"] = True
     return result

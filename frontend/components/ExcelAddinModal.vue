@@ -89,6 +89,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import { ref, onMounted } from 'vue'
 
 defineEmits(['close'])
@@ -115,7 +116,7 @@ async function fetchManifest() {
 
 async function copyManifest() {
     try {
-        await navigator.clipboard.writeText(manifestXml.value)
+        await copyText(manifestXml.value)
         copied.value = true
         setTimeout(() => { copied.value = false }, 2000)
     } catch {

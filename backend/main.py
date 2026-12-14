@@ -717,6 +717,22 @@ async def startup_event():
             logger.info("Scheduled job: purge_expired_files (file retention) @ 03:45 daily")
         except Exception as e:
             logger.error(f"Failed to schedule file retention job: {e}")
+        # Prompt / webhook rate-limit events older than every window.
+        try:
+            from app.services.rate_limit_service import prune_rate_limit_events
+            scheduler.add_job(
+                prune_rate_limit_events,
+                trigger="cron",
+                hour=3,
+                minute=50,
+                id="prune_rate_limit_events_daily",
+                replace_existing=True,
+                coalesce=True,
+                max_instances=1,
+                misfire_grace_time=3600,
+            )
+        except Exception as e:
+            logger.error(f"Failed to schedule rate-limit event pruning: {e}")
         # LiteLLM providers with automatic sync on (off by default).
         try:
             from app.services.litellm_sync_service import register_auto_sync_job

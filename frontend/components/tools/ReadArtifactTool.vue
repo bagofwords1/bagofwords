@@ -82,6 +82,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import ToolCallHeader from '~/components/tools/ToolCallHeader.vue'
 import { ref as activityRef } from 'vue'
 const toolHeaderExpanded = activityRef(false)
@@ -215,7 +216,7 @@ function toggleCode() {
 async function copyArtifactId() {
   if (!artifactId.value) return
   try {
-    await navigator.clipboard.writeText(artifactId.value)
+    await copyText(artifactId.value)
     toast.add({ title: t('artifactFrame.copied'), description: t('artifactFrame.artifactIdCopied'), color: 'green' })
   } catch {
     toast.add({ title: t('artifactFrame.copyFailed'), color: 'red' })

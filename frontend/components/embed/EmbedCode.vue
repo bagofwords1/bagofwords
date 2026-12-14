@@ -20,12 +20,13 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 const props = defineProps<{ code: string; langs?: { key: string; label: string }[]; modelValue?: string; testid?: string }>()
 const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>()
 const copied = ref(false)
 async function copy() {
   try {
-    await navigator.clipboard.writeText(props.code)
+    await copyText(props.code)
     copied.value = true
     setTimeout(() => { copied.value = false }, 1500)
   } catch { /* no clipboard */ }

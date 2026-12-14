@@ -2898,6 +2898,7 @@
     "noRolesHint": "Skapa en roll för att hantera behörigheter.",
     "default": "Standard",
     "defaultRoleHint": "Detta är en inbyggd roll. Dess namn är fast – anpassa dess behörigheter nedan.",
+    "appUserHint": "Appanvändare öppnar bara det som delas med dem, så den här rollen kan inte inkludera åtkomst till arbetsytan eller full administratörsbehörighet. Ändra personens roll för att ge hen arbetsytan.",
     "edit": "Redigera",
     "fullAdmin": "Fullständig administratör",
     "editRole": "Redigera roll",
@@ -3830,6 +3831,7 @@
       },
       "actorAgent": "via agent",
       "actorSystem": "system",
+      "firstLoginBadge": "Första inloggning",
       "searchPlaceholder": "Sök åtgärder, användare, titlar…",
       "filters": {
         "user": "Användare",
@@ -4191,6 +4193,10 @@
         "mcp_create_data_preview_rows": {
           "name": "Förhandsgranskningsrader för MCP-data",
           "description": "Hur många resultatrader create_data returnerar till en extern MCP-klient (Claude, Cursor m.fl.) i sitt svar. Hela resultatet sparas alltid i rapporten; detta avgör bara hur mycket klientens modell får direkt. En klient kan be om färre rader, aldrig fler. Begränsas även av 'Begränsa antalet rader'. Begränsat till 1-10000."
+        },
+        "llm_preview_max_cell_chars": {
+          "name": "Max antal tecken per cell för agenten",
+          "description": "Hur många tecken av ett cellvärde agenten läser i ett frågeresultat. Längre värden kortas och markeras som kortade; hela värdet sparas alltid och visas i tabeller, instrumentpaneler och exporter. Höj det när agenten måste läsa långa textfält. Varje resultat agenten läser är fortfarande begränsat till cirka 48 KB totalt. Måste vara ett heltal mellan 100 och 48000."
         },
         "enable_web_fetch": {
           "name": "Webbhämtning",
@@ -4786,7 +4792,16 @@
       "toLabel": "Till",
       "customLabel": "Använd ett eget välkomstmejl",
       "customOn": "Nya medlemmar får texten nedan.",
-      "customOff": "Nya medlemmar får BOW:s standardvälkomstmejl. Slå på för att skriva ett eget."
+      "customOff": "Nya medlemmar får BOW:s standardvälkomstmejl. Slå på för att skriva ett eget.",
+      "formatLabel": "Format",
+      "formatDescription": "Oformaterad text, eller er egen HTML-design (ladda upp en fil eller klistra in den).",
+      "formatText": "Oformaterad text",
+      "formatHtml": "HTML",
+      "htmlBody": "HTML",
+      "uploadHtml": "Ladda upp .html-fil",
+      "htmlHint": "Skickas som HTML med en automatisk version i oformaterad text. Skript, formulär och inbäddade ramar tas bort.",
+      "htmlTooLarge": "Filen är för lång (över 100 000 tecken).",
+      "htmlReadFailed": "Det gick inte att läsa filen."
     },
     "smtpTab": "SMTP",
     "timezone": {
@@ -5634,7 +5649,7 @@
       "search_file": "Sök i filer",
       "system_status": "Visa systemstatus"
     },
-    "networkDirIndexDescription": "I liveläget läses filer vid behov. Fillistan lagrar namn, storlekar och datum. Lägena för nyckelord och fulltext lagrar även avkodade PCAP- och QVD-data för SQL-frågor. Fulltextläget indexerar dokumentens innehåll för sökning. Vid uppdatering bearbetas ändrade filer.",
+    "networkDirIndexDescription": "I liveläget läses filer vid behov. Fillistan lagrar namn, storlekar och datum. Lägena för nyckelord och fulltext lagrar även avkodade PCAP-, QVD- och Windows-händelseloggdata (EVTX) för SQL-frågor. Fulltextläget indexerar dokumentens innehåll för sökning. Vid uppdatering bearbetas ändrade filer.",
     "sshSetup": {
       "title": "Verifiera serverns identitet",
       "hint": "Jämför fingeravtrycket med uppgifter från administratören eller betrodda SSH-poster. Att hämta en nyckel verifierar den inte.",
@@ -5870,6 +5885,7 @@
     "user.not_found": "Användaren hittades inte",
     "membership.not_found": "Medlemskapet hittades inte",
     "role.not_found": "Rollen hittades inte",
+    "role.app_user_no_workspace": "Rollen appanvändare kan inte inkludera åtkomst till arbetsytan eller full administratörsbehörighet. Ändra personens roll för att ge hen arbetsytan.",
     "group.not_found": "Gruppen hittades inte",
     "group.managed_by_scim": "Den här gruppen hanteras av din identitetsleverantör (SCIM). Ändra den där.",
     "group.managed_externally": "Den här gruppen synkroniseras från din identitetsleverantör; ändra medlemmarna där.",
@@ -5911,6 +5927,8 @@
     "data_source.in_use": "Agenten \"{agent}\" används fortfarande ({reference}) och kan därför inte tas bort. Inget har tagits bort.",
     "data_source.transfer_forbidden": "Bara agentens ägare eller en administratör i organisationen kan överföra den.",
     "data_source.transfer_invalid_target": "Den nya ägaren måste vara en aktiv medlem i organisationen.",
+    "data_source.unlink_busy": "Anslutningen kunde inte kopplas bort eftersom en annan åtgärd använder agentens tabeller just nu. Inget ändrades. Försök igen om några minuter. (steg: {stage})",
+    "data_source.unlink_failed": "Anslutningen kunde inte kopplas bort. Inget ändrades. Information till supporten: steg {stage}; {reason}",
     "memory.disabled": "Användarminnet är avstängt i den här organisationen.",
     "memory.not_found": "Den minnesposten finns inte.",
     "memory.text_required": "Skriv vad som ska kommas ihåg.",

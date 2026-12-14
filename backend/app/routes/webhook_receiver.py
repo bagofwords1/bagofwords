@@ -8,6 +8,7 @@ from sqlalchemy import select
 from app.dependencies import async_session_maker
 from app.models.webhook import Webhook
 from app.services.webhook_service import webhook_service
+from app.services.rate_limit_service import RateLimitExceeded, check_webhook_rate_limit
 from app.services.webhook_adapters.factory import WebhookAdapterFactory
 from app.settings.logging_config import get_logger
 
@@ -85,13 +86,23 @@ async def receive_webhook(token: str, request: Request):
         if adapter.is_handshake(headers, payload):
             return JSONResponse(status_code=200, content={"status": "pong"})
 
-        # Per-org rate limit
-        limit = await webhook_service._rate_limit(db, str(wh.organization_id))
-        if not webhook_service.check_rate_limit(str(wh.organization_id), limit):
-            logger.warning("Webhook %s: rate limited (org %s)", wh.id, wh.organization_id)
-            return JSONResponse(status_code=429, content={"detail": "Rate limit exceeded"})
+        # Per-org rate limit (webhook_rate_limit_per_min / _per_hour), shared
+        # by every worker and replica.
+        wh_id, wh_org_id = str(wh.id), str(wh.organization_id)
+        try:
+            await check_webhook_rate_limit(db, wh_org_id)
+        except RateLimitExceeded as limited:
+            await db.rollback()
+            logger.warning("Webhook %s: rate limited (org %s, %s per %s)",
+                           wh_id, wh_org_id, limited.limit, limited.window)
+            return JSONResponse(
+                status_code=429,
+                content={"detail": "Rate limit exceeded", "window": limited.window,
+                         "limit": limited.limit, "retry_after": limited.retry_after},
+                headers={"Retry-After": str(limited.retry_after)},
+            )
 
-        webhook_id = str(wh.id)
+        webhook_id = wh_id
 
     # Heavy work (event entry, classify, agent) runs in the background.
     asyncio.create_task(webhook_service.process_delivery(webhook_id, payload, headers))

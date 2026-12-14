@@ -206,6 +206,16 @@ class UserManager(BaseUserManager[User, str]):
         request: Optional[Request] = None,
         json_body: Optional[dict] = None
     ) -> None:
+        # The OAuth/OIDC/SAML handlers record their own auth.login with the
+        # provider; the local form (password or LDAP bind) is recorded here.
+        local_form = not (request and request.url.path.endswith("/callback"))
+        # Read before last_login is stamped below: an empty value means this
+        # is the account's first sign-in.
+        first_login = None
+        if local_form:
+            from app.core.login_history import is_first_login
+            first_login = await is_first_login(user.id)
+
         try:
             from app.dependencies import async_session_maker
             async with async_session_maker() as session:
@@ -220,9 +230,8 @@ class UserManager(BaseUserManager[User, str]):
         from app.core.instance_admin import apply_superuser_policy
         await apply_superuser_policy(user)
 
-        # The OAuth/OIDC/SAML handlers record their own auth.login with the
-        # provider; the local form (password or LDAP bind) is recorded here.
-        if not (request and request.url.path.endswith("/callback")):
+        if local_form:
+            from app.core.login_history import with_first_login
             from app.ee.audit import context as audit_context
             from app.ee.audit.security_events import record_security_event, session_id_of
             ctx = audit_context.current()
@@ -231,7 +240,7 @@ class UserManager(BaseUserManager[User, str]):
             await record_security_event(
                 "auth.login", request=request, user=user, outcome="success",
                 method="ldap" if getattr(user, "_directory_authenticated", False) else "password",
-                details={"email": user.email},
+                details=with_first_login({"email": user.email}, first_login),
             )
 
         # Handle redirect for any OAuth/OIDC callback

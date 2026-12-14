@@ -990,10 +990,11 @@ class NetworkDirClient(DataSourceClient):
         scope = self.root_path or "(unconfigured)"
         mode = "read/write" if self.writable else "read-only"
         sql = (
-            " Use execute_query with DuckDB SELECT or DESCRIBE for indexed captures and QVDs. "
+            " Use execute_query with DuckDB SELECT or DESCRIBE for indexed captures, QVDs and Windows event logs. "
             "Query indexed_files for file_id, table_name, status and reason. "
             "Report pending, failed, or truncated coverage when reporting totals. Discover fields with duckdb_columns() filtered by table_name and column_name. "
-            "packets contains frames from ready captures; quote dotted protocol fields and UNNEST repeated values."
+            "packets contains frames from ready captures; quote dotted protocol fields and UNNEST repeated values. "
+            "events contains the records of ready .evtx logs (time_created in UTC; event_data is JSON)."
         ) if self.index_file_tables else ""
         return f"Network directory {scope} ({mode}).{sql}"
 

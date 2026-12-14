@@ -1,7 +1,7 @@
 """tool_executions: background runs (detach, progress, stop, wake)
 
 Revision ID: bgtools01
-Revises: fileindex02
+Revises: ratelimit01
 Create Date: 2026-12-14
 
 A tool marked backgroundable may outlive the agent's wait: the row moves to
@@ -21,7 +21,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "bgtools01"
-down_revision: str | None = "fileindex02"
+down_revision: str | None = "ratelimit01"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

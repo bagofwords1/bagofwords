@@ -53,14 +53,16 @@ export const useMyFetch: typeof useFetch = async (request, opts?) => {
   }
 
   if (opts.stream) {
-    const { stream: _, headers: rawHeaders, ...fetchOpts } = opts as any
+    // passStatuses: non-OK statuses the caller reads itself (e.g. 429, a
+    // refused prompt whose JSON body says why) instead of a rejection.
+    const { stream: _, passStatuses, headers: rawHeaders, ...fetchOpts } = opts as any
     const headers = { ...(rawHeaders as Record<string, string>), 'Accept': 'text/event-stream', 'Cache-Control': 'no-cache' }
     return new Promise((resolve, reject) => {
       fetch(`${config.public.baseURL}${request}`, {
         ...fetchOpts,
         headers,
       }).then(response => {
-        if (!response.ok) {
+        if (!response.ok && !(passStatuses || []).includes(response.status)) {
           reject(new Error(`HTTP error! status: ${response.status}`))
         } else {
           resolve({ data: response })

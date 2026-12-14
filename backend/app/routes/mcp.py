@@ -35,7 +35,22 @@ from app.settings.config import settings
 
 logger = logging.getLogger(__name__)
 
-MCP_PROTOCOL_VERSION = "2025-11-25"
+# Versions this server speaks over the initialize handshake, newest first.
+# 2026-07-28 is not listed: it drops initialize for per-request metadata.
+SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
+MCP_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0]
+
+
+def negotiate_protocol_version(requested: Any) -> str:
+    """Pick the version to answer an initialize with (MCP lifecycle spec).
+
+    A supported requested version is echoed back; anything else (missing,
+    unknown, not a string) gets our latest, and the client decides whether
+    it can continue.
+    """
+    if isinstance(requested, str) and requested in SUPPORTED_PROTOCOL_VERSIONS:
+        return requested
+    return MCP_PROTOCOL_VERSION
 
 
 def _resource_metadata_url(request: Request) -> str:
@@ -148,10 +163,12 @@ def _check_mcp_enabled(organization: Organization):
         raise HTTPException(status_code=403, detail="MCP integration is not enabled for this organization")
 
 
-def _mcp_response(content: Any, status_code: int = 200) -> JSONResponse:
+def _mcp_response(
+    content: Any, status_code: int = 200, protocol_version: str = MCP_PROTOCOL_VERSION
+) -> JSONResponse:
     """Create a JSONResponse with MCP-Protocol-Version header."""
     response = JSONResponse(content, status_code=status_code)
-    response.headers["MCP-Protocol-Version"] = MCP_PROTOCOL_VERSION
+    response.headers["MCP-Protocol-Version"] = protocol_version
     return response
 
 
@@ -350,14 +367,15 @@ async def mcp_endpoint(
     logger.info("MCP request method=%r id=%r", request.method, log_id)
 
     if request.method == "initialize":
+        version = negotiate_protocol_version((request.params or {}).get("protocolVersion"))
         return _mcp_response(jsonrpc_response(request.id, {
-            "protocolVersion": MCP_PROTOCOL_VERSION,
+            "protocolVersion": version,
             "serverInfo": {
                 "name": "bagofwords",
                 "version": "1.0.0",
             },
             "capabilities": MCP_CAPABILITIES,
-        }))
+        }), protocol_version=version)
 
     elif request.method == "tools/list":
         # Include all tools (model + app-only) so MCP Apps can call app-only tools
@@ -423,6 +441,25 @@ async def mcp_endpoint(
                 "content": [{"type": "text", "text": f"Permission denied: {tool_name} needs '{required}' on at least one agent."}],
                 "isError": True,
             }))
+
+        # Per-user prompt rate limit (AI settings) for tools that run BOW's
+        # agent. Checked and recorded before the tool writes anything, and
+        # committed at once so a long tool run holds no lock.
+        if getattr(tool, "counts_as_prompt", False):
+            from app.services.rate_limit_service import RateLimitExceeded, check_prompt_rate_limit
+            caller_id = str(user.id)
+            try:
+                await check_prompt_rate_limit(db, organization, user)
+                await db.commit()
+            except RateLimitExceeded as limited:
+                await db.rollback()
+                logger.info("MCP tools/call %r refused for user %s: prompt rate limit", tool_name, caller_id)
+                return _mcp_response(jsonrpc_response(request.id, {
+                    "content": [{"type": "text", "text": limited.message}],
+                    "isError": True,
+                    "_meta": {"error_code": limited.error_code, "retry_after": limited.retry_after,
+                              "window": limited.window, "limit": limited.limit},
+                }))
 
         if not use_sse:
             # Non-streaming fallback: return plain JSON as before

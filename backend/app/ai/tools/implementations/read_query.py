@@ -11,7 +11,17 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import lazyload, selectinload
 
-from app.ai.data_preview import build_data_preview, clamp_stats, gate_stats_for_privacy, with_column_sums
+from app.ai.data_preview import (
+    MAX_CELL_CHARS,
+    build_data_preview,
+    clamp_scalar,
+    clamp_stats,
+    fit_row_to_budget,
+    gate_stats_for_privacy,
+    resolve_preview_cell_chars,
+    row_bytes,
+    with_column_sums,
+)
 from app.ai.tools.base import Tool
 from app.ai.tools.metadata import ToolMetadata
 from app.ai.tools.schemas import (
@@ -39,30 +49,42 @@ PAGE_MAX_LIMIT = 500
 # Same byte budget as the create_data / read_query preview: a page never puts
 # more row data in front of the model than a preview would.
 PAGE_BUDGET_BYTES = 48_000
-PAGE_MAX_CELL_CHARS = 1_000
+# Fallback only: the tool passes the org's llm_preview_max_cell_chars.
+PAGE_MAX_CELL_CHARS = MAX_CELL_CHARS
 
 
-def _clip_cell(v: Any) -> Any:
-    if isinstance(v, str) and len(v) > PAGE_MAX_CELL_CHARS:
-        return v[:PAGE_MAX_CELL_CHARS] + "…"
+def _clip_cell(v: Any, max_chars: int = PAGE_MAX_CELL_CHARS) -> Any:
+    # Same elision marker as the preview ("…[truncated N chars]"), so the model
+    # sees that, and how much of, a value was cut.
+    if isinstance(v, str) and len(v) > max_chars:
+        return clamp_scalar(v, max_chars)
     return v
 
 
 def build_page(rows: List[Dict[str, Any]], columns: List[str], *, offset: int, limit: int,
-               total_rows: int, source: str, show_rows: bool = True) -> Dict[str, Any]:
+               total_rows: int, source: str, show_rows: bool = True,
+               max_cell_chars: int = PAGE_MAX_CELL_CHARS) -> Dict[str, Any]:
     """One window of rows, trimmed to the byte budget. ``rows`` is already the
     window (row ``offset`` first); ``next_offset`` accounts for any trimming so
-    paging never skips rows."""
-    import json as _json
-
+    paging never skips rows. Sizes are UTF-8 bytes, as in the preview."""
     kept: List[Dict[str, Any]] = []
     used = 0
+    clip_chars = max_cell_chars
+    cells_clipped = False
     if show_rows:
         for r in rows[:limit]:
-            clipped = {k: _clip_cell(v) for k, v in r.items()}
-            size = len(_json.dumps(clipped, default=str))
+            clipped = {k: _clip_cell(v, max_cell_chars) for k, v in r.items()}
+            if clipped != r:
+                cells_clipped = True
+            size = row_bytes(clipped)
             if kept and used + size > PAGE_BUDGET_BYTES:
                 break
+            if not kept and size > PAGE_BUDGET_BYTES:
+                # The first row is always kept so a page is never empty; with
+                # wide cells it must still be squeezed under the budget.
+                clipped, clip_chars = fit_row_to_budget(r, PAGE_BUDGET_BYTES, max_cell_chars)
+                cells_clipped = True
+                size = row_bytes(clipped)
             kept.append(clipped)
             used += size
     returned = len(kept) if show_rows else min(limit, max(0, total_rows - offset))
@@ -74,6 +96,9 @@ def build_page(rows: List[Dict[str, Any]], columns: List[str], *, offset: int, l
     }
     if show_rows:
         page["rows"] = kept
+        if cells_clipped:
+            page["cells_truncated"] = True
+            page["note"] = f"long cell values clipped to {clip_chars} chars"
     else:
         page["note"] = "Row values are hidden from the model by org policy (allow_llm_see_data is off)."
     return page
@@ -144,7 +169,8 @@ class ReadQueryTool(Tool):
         return ReadQueryOutput
 
     async def _resolve_by_viz_id(
-        self, db, report, organization, viz_id: str, allow_llm_see_data: bool
+        self, db, report, organization, viz_id: str, allow_llm_see_data: bool,
+        max_cell_chars: int = MAX_CELL_CHARS,
     ) -> ReadQueryResult:
         """Resolve a single visualization_id to a ReadQueryResult."""
         # A miscopied id is matched to the visualization of this report it
@@ -186,12 +212,14 @@ class ReadQueryTool(Tool):
             # The target query and only its step versions were loaded with the
             # visualization above. Reusing it avoids a second unrestricted
             # Query select (and another traversal of Report's eager graph).
-            return self._build_result(visualization.query, visualization, allow_llm_see_data)
+            return self._build_result(visualization.query, visualization, allow_llm_see_data,
+                                      max_cell_chars=max_cell_chars)
         except Exception as e:
             return ReadQueryResult(visualization_id=viz_id, error=str(e))
 
     async def _resolve_by_query_id(
-        self, db, report, organization, query_id: str, allow_llm_see_data: bool
+        self, db, report, organization, query_id: str, allow_llm_see_data: bool,
+        max_cell_chars: int = MAX_CELL_CHARS,
     ) -> ReadQueryResult:
         """Resolve a single query_id to a ReadQueryResult."""
         try:
@@ -221,12 +249,14 @@ class ReadQueryTool(Tool):
             )
             visualization = viz_result.scalar_one_or_none()
 
-            return self._build_result(query, visualization, allow_llm_see_data)
+            return self._build_result(query, visualization, allow_llm_see_data,
+                                      max_cell_chars=max_cell_chars)
         except Exception as e:
             return ReadQueryResult(query_id=query_id, error=str(e))
 
     def _build_result(
-        self, query: Optional[Query], visualization: Optional[Visualization], allow_llm_see_data: bool
+        self, query: Optional[Query], visualization: Optional[Visualization], allow_llm_see_data: bool,
+        max_cell_chars: int = MAX_CELL_CHARS,
     ) -> ReadQueryResult:
         """Build a ReadQueryResult from resolved query/visualization."""
         # Resolve step: prefer default_step, then latest step from query
@@ -250,7 +280,9 @@ class ReadQueryTool(Tool):
         # full result (up to the byte budget), not a fixed 5-row slice.
         data_preview = None
         if step_data and isinstance(step_data, dict):
-            data_preview = build_data_preview(step_data, allow_llm_see_data=allow_llm_see_data)
+            data_preview = build_data_preview(
+                step_data, allow_llm_see_data=allow_llm_see_data, max_cell_chars=max_cell_chars
+            )
 
         return ReadQueryResult(
             query_id=str(query.id) if query else None,
@@ -267,7 +299,8 @@ class ReadQueryTool(Tool):
         )
 
     @staticmethod
-    async def _as_viewer(db, r: ReadQueryResult, report_id, user, allow_llm_see_data: bool) -> ReadQueryResult:
+    async def _as_viewer(db, r: ReadQueryResult, report_id, user, allow_llm_see_data: bool,
+                         max_cell_chars: int = MAX_CELL_CHARS) -> ReadQueryResult:
         """Replace the stored snapshot with what `user` may actually see.
 
         `Step.data` is materialized under the report owner's identity and
@@ -310,12 +343,13 @@ class ReadQueryTool(Tool):
         r.data = resolution.data
         if isinstance(resolution.data, dict):
             r.data_preview = build_data_preview(
-                resolution.data, allow_llm_see_data=allow_llm_see_data
+                resolution.data, allow_llm_see_data=allow_llm_see_data, max_cell_chars=max_cell_chars
             )
         return r
 
     async def _with_page(self, db, runtime_ctx, report, organization, r: ReadQueryResult,
-                         data: ReadQueryInput, allow_llm_see_data: bool) -> ReadQueryResult:
+                         data: ReadQueryInput, allow_llm_see_data: bool,
+                         max_cell_chars: int = MAX_CELL_CHARS) -> ReadQueryResult:
         """Attach the requested rows window to ``r``.
 
         Served from the saved snapshot when the window lies inside it (or the
@@ -342,16 +376,19 @@ class ReadQueryTool(Tool):
 
         if offset + limit <= len(snap_rows) or len(snap_rows) >= total or offset >= total:
             r.page = build_page(snap_rows[offset: offset + limit], columns, offset=offset, limit=limit,
-                                total_rows=total, source="snapshot", show_rows=allow_llm_see_data)
+                                total_rows=total, source="snapshot", show_rows=allow_llm_see_data,
+                                max_cell_chars=max_cell_chars)
             return r
 
         query_report_id = await db.scalar(select(Query.report_id).where(Query.id == r.query_id)) if r.query_id else None
         if not r.step_id or report is None or str(query_report_id) != str(report.id):
             page = build_page(snap_rows[offset: offset + limit], columns, offset=offset, limit=limit,
                               total_rows=min(total, len(snap_rows)), source="snapshot",
-                              show_rows=allow_llm_see_data)
-            page["note"] = ("Only the saved snapshot of this query can be paged here "
-                            f"({len(snap_rows)} of {total} rows); re-run it in this report to read further.")
+                              show_rows=allow_llm_see_data, max_cell_chars=max_cell_chars)
+            snap_note = ("Only the saved snapshot of this query can be paged here "
+                         f"({len(snap_rows)} of {total} rows); re-run it in this report to read further.")
+            # Keep build_page's own note (cells clipped / rows hidden).
+            page["note"] = f"{snap_note} {page['note']}" if page.get("note") else snap_note
             r.page = page
             return r
 
@@ -386,7 +423,8 @@ class ReadQueryTool(Tool):
         cols = [str(c) for c in df.columns]
         rows = _df_window(df, offset, limit) if allow_llm_see_data and offset < total else []
         r.page = build_page(rows, cols, offset=offset, limit=limit, total_rows=total,
-                            source="re-executed", show_rows=allow_llm_see_data)
+                            source="re-executed", show_rows=allow_llm_see_data,
+                            max_cell_chars=max_cell_chars)
         return r
 
     async def run_stream(
@@ -451,16 +489,19 @@ class ReadQueryTool(Tool):
                 allow_llm_see_data = organization_settings.get_config("allow_llm_see_data").value
             except Exception:
                 allow_llm_see_data = True
+        cell_chars = resolve_preview_cell_chars(organization_settings)
 
         # Resolve all IDs
         results: List[ReadQueryResult] = []
 
         for viz_id in all_viz_ids:
-            r = await self._resolve_by_viz_id(db, report, organization, viz_id, allow_llm_see_data)
+            r = await self._resolve_by_viz_id(db, report, organization, viz_id, allow_llm_see_data,
+                                              max_cell_chars=cell_chars)
             results.append(r)
 
         for query_id in all_query_ids:
-            r = await self._resolve_by_query_id(db, report, organization, query_id, allow_llm_see_data)
+            r = await self._resolve_by_query_id(db, report, organization, query_id, allow_llm_see_data,
+                                                max_cell_chars=cell_chars)
             results.append(r)
 
         # Saved monitoring data is gated before any rows, code, or titles reach the model.
@@ -476,11 +517,12 @@ class ReadQueryTool(Tool):
             if access:
                 await protect_report(db, getattr(report, "id", None), access)
             checked.append(await self._as_viewer(
-                db, r, rid, runtime_ctx.get("user"), allow_llm_see_data))
+                db, r, rid, runtime_ctx.get("user"), allow_llm_see_data, max_cell_chars=cell_chars))
         results = checked
 
         if data.offset is not None or data.limit is not None:
-            results = [await self._with_page(db, runtime_ctx, report, organization, r, data, allow_llm_see_data)
+            results = [await self._with_page(db, runtime_ctx, report, organization, r, data, allow_llm_see_data,
+                                             max_cell_chars=cell_chars)
                        if not r.error else r for r in results]
 
         # Determine overall success

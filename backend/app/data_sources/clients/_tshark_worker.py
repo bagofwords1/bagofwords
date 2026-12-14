@@ -5,11 +5,11 @@ limits never affects other threads in the application worker.
 """
 
 import ctypes
-from glob import glob
 import os
-from pathlib import Path
 import resource
 import sys
+from glob import glob
+from pathlib import Path
 
 # Exit status when the decoder cannot be started inside the sandbox (setup
 # failed or the exec was refused). Must match _pcap_parquet.SANDBOX_UNAVAILABLE_EXIT.
@@ -17,13 +17,8 @@ SANDBOX_UNAVAILABLE_EXIT = 78
 CPU_LIMIT_SECONDS = 300
 
 
-def linux_sandbox(binary):
-    sandbox = Path(__file__).resolve().parents[2] / "ai/code_execution/sandbox"
-    sys.path.insert(0, str(sandbox))
-    import landlock
-    import seccomp
-
-    # Refuse internet, raw and Unix sockets, including on older Landlock ABIs.
+def deny_sockets():
+    """Refuse internet, raw and Unix sockets, including on older Landlock ABIs."""
     lib = ctypes.CDLL("libseccomp.so.2")
     lib.seccomp_init.argtypes = [ctypes.c_uint32]
     lib.seccomp_init.restype = ctypes.c_void_p
@@ -43,6 +38,30 @@ def linux_sandbox(binary):
             raise RuntimeError("Cannot install decoder syscall restrictions")
     finally:
         lib.seccomp_release(ctx)
+
+
+def sandbox_modules():
+    sandbox = Path(__file__).resolve().parents[2] / "ai/code_execution/sandbox"
+    sys.path.insert(0, str(sandbox))
+    import landlock
+    import seccomp
+
+    return landlock, seccomp
+
+
+def drop_root():
+    if os.getuid() == 0:
+        import pwd
+
+        nobody = pwd.getpwnam("nobody")
+        os.setgroups([])
+        os.setgid(nobody.pw_gid)
+        os.setuid(nobody.pw_uid)
+
+
+def linux_sandbox(binary):
+    landlock, seccomp = sandbox_modules()
+    deny_sockets()
     report = landlock.restrict_self(
         read_paths=["/usr/lib", "/lib", "/lib64", "/usr/lib64", "/usr/share/wireshark", "/usr/share/mime"],
         read_files=["/etc/ld.so.cache", "/dev/null", "/dev/urandom", "/etc/localtime"],
@@ -62,13 +81,7 @@ def main():
     argv = [binary, "-n", "-r", "-", "-T", "pdml"]
     if sys.platform == "linux":
         resource.setrlimit(resource.RLIMIT_AS, (2 << 30, 2 << 30))
-        if os.getuid() == 0:
-            import pwd
-
-            nobody = pwd.getpwnam("nobody")
-            os.setgroups([])
-            os.setgid(nobody.pw_gid)
-            os.setuid(nobody.pw_uid)
+        drop_root()
         linux_sandbox(binary)
     elif sys.platform == "darwin":
         profile = """(version 1)(deny default)(import "system.sb")(deny network*)(deny process-fork)

@@ -2898,6 +2898,7 @@
     "noRolesHint": "Créez un rôle pour gérer les autorisations.",
     "default": "Par défaut",
     "defaultRoleHint": "Ce rôle est intégré. Son nom est fixe — personnalisez ses autorisations ci-dessous.",
+    "appUserHint": "Les utilisateurs d'application n'ouvrent que ce qui est partagé avec eux : ce rôle ne peut donc pas inclure l'accès à l'espace de travail ni l'administration complète. Pour donner l'espace de travail à quelqu'un, changez son rôle.",
     "edit": "Modifier",
     "fullAdmin": "Administrateur complet",
     "editRole": "Modifier le rôle",
@@ -3830,6 +3831,7 @@
       },
       "actorAgent": "via un agent",
       "actorSystem": "système",
+      "firstLoginBadge": "Première connexion",
       "searchPlaceholder": "Rechercher des actions, utilisateurs, titres…",
       "filters": {
         "user": "Utilisateur",
@@ -4191,6 +4193,10 @@
         "mcp_create_data_preview_rows": {
           "name": "Lignes d'aperçu des données MCP",
           "description": "Nombre de lignes de résultat que create_data renvoie à un client MCP externe (Claude, Cursor, etc.) dans sa réponse. Le résultat complet est toujours enregistré dans le rapport ; ce réglage décide seulement de la quantité que le modèle du client reçoit directement. Un client peut demander moins de lignes, jamais plus. Également limité par « Limiter le nombre de lignes ». Borné entre 1 et 10000."
+        },
+        "llm_preview_max_cell_chars": {
+          "name": "Nombre maximal de caractères par cellule pour l'agent",
+          "description": "Nombre de caractères de la valeur d'une cellule que l'agent lit dans un résultat de requête. Les valeurs plus longues sont coupées et marquées comme coupées ; la valeur complète est toujours enregistrée et affichée dans les tableaux, les tableaux de bord et les exports. Augmentez-le lorsque l'agent doit lire de longs champs texte. Chaque résultat lu par l'agent reste limité à environ 48 Ko au total. Doit être un nombre entier entre 100 et 48000."
         },
         "enable_web_fetch": {
           "name": "Récupération web",
@@ -4786,7 +4792,16 @@
       "toLabel": "À",
       "customLabel": "Utiliser un e-mail de bienvenue personnalisé",
       "customOn": "Les nouveaux membres reçoivent le texte ci-dessous.",
-      "customOff": "Les nouveaux membres reçoivent l'e-mail de bienvenue par défaut de BOW. Activez pour rédiger le vôtre."
+      "customOff": "Les nouveaux membres reçoivent l'e-mail de bienvenue par défaut de BOW. Activez pour rédiger le vôtre.",
+      "formatLabel": "Format",
+      "formatDescription": "Texte brut, ou votre propre design HTML (importez un fichier ou collez-le).",
+      "formatText": "Texte brut",
+      "formatHtml": "HTML",
+      "htmlBody": "HTML",
+      "uploadHtml": "Importer un fichier .html",
+      "htmlHint": "Envoyé en HTML avec une version texte brut automatique. Les scripts, formulaires et cadres intégrés sont supprimés.",
+      "htmlTooLarge": "Le fichier est trop long (plus de 100 000 caractères).",
+      "htmlReadFailed": "Impossible de lire le fichier."
     },
     "smtpTab": "SMTP",
     "timezone": {
@@ -5634,7 +5649,7 @@
       "search_file": "Rechercher dans les fichiers",
       "system_status": "Consulter l’état du système"
     },
-    "networkDirIndexDescription": "Le mode en direct lit les fichiers à la demande. La liste des fichiers conserve les noms, les tailles et les dates. Les modes Mots-clés et Texte intégral conservent aussi les données PCAP et QVD décodées pour les requêtes SQL. Le mode Texte intégral indexe le contenu des documents pour la recherche. L’actualisation traite les fichiers modifiés.",
+    "networkDirIndexDescription": "Le mode en direct lit les fichiers à la demande. La liste des fichiers conserve les noms, les tailles et les dates. Les modes Mots-clés et Texte intégral conservent aussi les données PCAP, QVD et des journaux d’événements Windows (EVTX) décodées pour les requêtes SQL. Le mode Texte intégral indexe le contenu des documents pour la recherche. L’actualisation traite les fichiers modifiés.",
     "sshSetup": {
       "title": "Vérifier l’identité du serveur",
       "hint": "Comparez l’empreinte avec celle fournie par l’administrateur ou des données SSH fiables. Récupérer une clé ne la vérifie pas.",
@@ -5870,6 +5885,7 @@
     "user.not_found": "Utilisateur introuvable",
     "membership.not_found": "Adhésion introuvable",
     "role.not_found": "Rôle introuvable",
+    "role.app_user_no_workspace": "Le rôle utilisateur d'application ne peut pas inclure l'accès à l'espace de travail ni l'administration complète. Pour donner l'espace de travail à quelqu'un, changez son rôle.",
     "group.not_found": "Groupe introuvable",
     "group.managed_by_scim": "Ce groupe est géré par votre fournisseur d'identité (SCIM). Modifiez-le là-bas.",
     "group.managed_externally": "Ce groupe est synchronisé depuis votre fournisseur d'identité ; modifiez ses membres là-bas.",
@@ -5911,6 +5927,8 @@
     "data_source.in_use": "L'agent « {agent} » est encore utilisé ({reference}) ; il ne peut donc pas être supprimé. Rien n'a été supprimé.",
     "data_source.transfer_forbidden": "Seul le propriétaire de l'agent ou un administrateur de l'organisation peut le transférer.",
     "data_source.transfer_invalid_target": "Le nouveau propriétaire doit être un membre actif de cette organisation.",
+    "data_source.unlink_busy": "Impossible de dissocier la connexion : une autre opération utilise actuellement les tables de cet agent. Rien n'a été modifié. Réessayez dans quelques minutes. (étape : {stage})",
+    "data_source.unlink_failed": "Impossible de dissocier la connexion. Rien n'a été modifié. Détails pour le support : étape {stage} ; {reason}",
     "memory.disabled": "La mémoire utilisateur est désactivée dans cette organisation.",
     "memory.not_found": "Cette entrée de mémoire n'existe pas.",
     "memory.text_required": "Indiquez ce qu'il faut retenir.",

@@ -2898,6 +2898,7 @@
     "noRolesHint": "Crea un ruolo per gestire le autorizzazioni.",
     "default": "Predefinito",
     "defaultRoleHint": "Questo è un ruolo integrato. Il nome è fisso: personalizza le sue autorizzazioni qui sotto.",
+    "appUserHint": "Gli utenti app aprono solo ciò che è condiviso con loro, quindi questo ruolo non può includere l'accesso all'area di lavoro né l'amministrazione completa. Per dare a qualcuno l'area di lavoro, cambia il suo ruolo.",
     "edit": "Modifica",
     "fullAdmin": "Amministratore completo",
     "editRole": "Modifica ruolo",
@@ -3830,6 +3831,7 @@
       },
       "actorAgent": "tramite agente",
       "actorSystem": "sistema",
+      "firstLoginBadge": "Primo accesso",
       "searchPlaceholder": "Cerca azioni, utenti, titoli…",
       "filters": {
         "user": "Utente",
@@ -4191,6 +4193,10 @@
         "mcp_create_data_preview_rows": {
           "name": "Righe di anteprima dati MCP",
           "description": "Quante righe di risultato create_data restituisce a un client MCP esterno (Claude, Cursor, ecc.) nella risposta. Il risultato completo viene sempre salvato nel report; questo decide solo quanto riceve direttamente il modello del client. Un client può chiedere meno righe, mai di più. Limitato anche da 'Limita il numero di righe'. Compreso tra 1 e 10000."
+        },
+        "llm_preview_max_cell_chars": {
+          "name": "Caratteri massimi per cella per l'agente",
+          "description": "Quanti caratteri del valore di una cella l'agente legge nel risultato di una query. I valori più lunghi vengono tagliati e segnalati come tagliati; il valore completo viene sempre salvato e mostrato in tabelle, dashboard ed esportazioni. Aumentalo quando l'agente deve leggere campi di testo lunghi. Ogni risultato letto dall'agente resta comunque limitato a circa 48 KB in totale. Deve essere un numero intero tra 100 e 48000."
         },
         "enable_web_fetch": {
           "name": "Recupero dal web",
@@ -4786,7 +4792,16 @@
       "toLabel": "A",
       "customLabel": "Usa un'email di benvenuto personalizzata",
       "customOn": "I nuovi membri ricevono il testo qui sotto.",
-      "customOff": "I nuovi membri ricevono l'email di benvenuto predefinita di BOW. Attiva per scrivere la tua."
+      "customOff": "I nuovi membri ricevono l'email di benvenuto predefinita di BOW. Attiva per scrivere la tua.",
+      "formatLabel": "Formato",
+      "formatDescription": "Testo semplice o il tuo design HTML (carica un file o incollalo).",
+      "formatText": "Testo semplice",
+      "formatHtml": "HTML",
+      "htmlBody": "HTML",
+      "uploadHtml": "Carica file .html",
+      "htmlHint": "Inviata in HTML con una versione in testo semplice automatica. Script, moduli e frame incorporati vengono rimossi.",
+      "htmlTooLarge": "Il file è troppo lungo (oltre 100.000 caratteri).",
+      "htmlReadFailed": "Impossibile leggere il file."
     },
     "smtpTab": "SMTP",
     "timezone": {
@@ -5634,7 +5649,7 @@
       "search_file": "Cerca nei file",
       "system_status": "Controlla lo stato del sistema"
     },
-    "networkDirIndexDescription": "La modalità in tempo reale legge i file su richiesta. L’elenco dei file conserva nomi, dimensioni e date. Le modalità Parole chiave e Testo completo salvano anche i dati PCAP e QVD decodificati per le query SQL. Il testo completo indicizza i documenti per la ricerca. L’aggiornamento elabora i file modificati.",
+    "networkDirIndexDescription": "La modalità in tempo reale legge i file su richiesta. L’elenco dei file conserva nomi, dimensioni e date. Le modalità Parole chiave e Testo completo salvano anche i dati PCAP, QVD e dei registri eventi di Windows (EVTX) decodificati per le query SQL. Il testo completo indicizza i documenti per la ricerca. L’aggiornamento elabora i file modificati.",
     "sshSetup": {
       "title": "Verifica identità del server",
       "hint": "Confronta l’impronta con quella fornita dall’amministratore o da registri SSH attendibili. Recuperare una chiave non la verifica.",
@@ -5870,6 +5885,7 @@
     "user.not_found": "Utente non trovato",
     "membership.not_found": "Appartenenza non trovata",
     "role.not_found": "Ruolo non trovato",
+    "role.app_user_no_workspace": "Il ruolo utente app non può includere l'accesso all'area di lavoro né l'amministrazione completa. Per dare a qualcuno l'area di lavoro, cambia il suo ruolo.",
     "group.not_found": "Gruppo non trovato",
     "group.managed_by_scim": "Questo gruppo è gestito dal tuo provider di identità (SCIM). Modificalo lì.",
     "group.managed_externally": "Questo gruppo è sincronizzato dal tuo provider di identità; modifica i membri lì.",
@@ -5911,6 +5927,8 @@
     "data_source.in_use": "L'agente \"{agent}\" è ancora in uso ({reference}), quindi non può essere eliminato. Non è stato eliminato nulla.",
     "data_source.transfer_forbidden": "Solo il proprietario dell'agente o un amministratore dell'organizzazione può trasferirlo.",
     "data_source.transfer_invalid_target": "Il nuovo proprietario deve essere un membro attivo di questa organizzazione.",
+    "data_source.unlink_busy": "Impossibile scollegare la connessione perché un'altra operazione sta usando le tabelle di questo agente. Non è stato modificato nulla. Riprova tra qualche minuto. (fase: {stage})",
+    "data_source.unlink_failed": "Impossibile scollegare la connessione. Non è stato modificato nulla. Dettagli per il supporto: fase {stage}; {reason}",
     "memory.disabled": "La memoria utente è disattivata in questa organizzazione.",
     "memory.not_found": "Questa voce di memoria non esiste.",
     "memory.text_required": "Scrivi cosa ricordare.",

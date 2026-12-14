@@ -1346,6 +1346,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import GenericTool from '~/components/tools/GenericTool.vue'
 import RunToolGroupRow from '~/components/RunToolGroupRow.vue'
 import RunLiveIndicator from '~/components/RunLiveIndicator.vue'
@@ -3096,11 +3097,14 @@ function responseText(m: ChatMessage): string {
 
 function copyToClipboard(text?: string, messageId?: string) {
 	if (!text) return
-	navigator.clipboard.writeText(text)
-	if (messageId) {
-		copiedMessageId.value = messageId
-		setTimeout(() => { copiedMessageId.value = null }, 1500)
-	}
+	copyText(text).then(() => {
+		if (messageId) {
+			copiedMessageId.value = messageId
+			setTimeout(() => { copiedMessageId.value = null }, 1500)
+		}
+	}).catch(() => {
+		toast.add({ title: t('share.copyFailed'), color: 'red' })
+	})
 }
 
 function getScheduledStats(userMsg: ChatMessage): string | null {
@@ -6298,7 +6302,7 @@ async function onQueuePrompt(data: { text: string, mentions: any[]; mode?: strin
 	const text = data.text.trim()
 	if (!text) return
 	try {
-		const { data: resp } = await useMyFetch(`/reports/${report_id}/completions`, {
+		const { data: resp, error: queueError } = await useMyFetch(`/reports/${report_id}/completions`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({
@@ -6315,6 +6319,11 @@ async function onQueuePrompt(data: { text: string, mentions: any[]; mode?: strin
 				queue: true
 			})
 		})
+		if (queueError.value) {
+			const limited = (queueError.value as any)?.data?.error_code === 'prompt.rate_limited'
+			toast.add({ title: limited ? t('errors.promptRateLimitedTitle') : t('errors.generic'), description: getRewindErrorMessage(queueError.value), color: limited ? 'amber' : 'red' })
+			return
+		}
 		const created = (resp.value as any)?.completions?.[0]
 		if (created?.id) queuedFromHere.add(String(created.id))
 		if (created && !messages.value.some(m => m.id === created.id)) {
@@ -6680,6 +6689,27 @@ function onSubmitCompletion(data: { text: string, mentions: any[]; mode?: string
 	startStreaming(requestBody, sysId)
 }
 
+// A prompt the server refused before running it (rate limit): the turn ends
+// as an error carrying the server's localized reason, and a toast says it too.
+function showPromptRefused(idx: number, message: string) {
+	if (idx !== -1) {
+		const blocks = (messages.value[idx].completion_blocks || []).filter(b => b.status !== 'error')
+		messages.value[idx] = {
+			...messages.value[idx],
+			status: 'error',
+			completion_blocks: [...blocks, {
+				id: `error-${Date.now()}`,
+				block_index: 999,
+				status: 'error',
+				content: message,
+				title: 'Error',
+				icon: '❌',
+			}],
+		}
+	}
+	toast.add({ title: t('errors.promptRateLimitedTitle'), description: message, color: 'amber' })
+}
+
 async function startStreaming(requestBody: any, sysId: string) {
 
 	const controller = currentController
@@ -6697,11 +6727,21 @@ async function startStreaming(requestBody: any, sysId: string) {
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ ...requestBody, queue_if_busy: true }),
 			signal: controller?.signal,
-			stream: true
+			stream: true,
+			passStatuses: [429],
 		}
 		const raw: any = await useMyFetch(`/reports/${report_id}/completions`, options as any)
 		const res: Response = (raw?.data?.value ?? raw?.data) as unknown as Response
 
+		// Refused before the run started (the per-user prompt rate limit):
+		// nothing runs server-side, so don't try to reconnect. Show the reason.
+		if (res && res.status === 429) {
+			let body: any = {}
+			try { body = await res.json() } catch { /* not JSON */ }
+			if (!ownsStream()) return
+			showPromptRefused(ensureSys(), getRewindErrorMessage({ data: body }, t('errors.promptRateLimitedGeneric')))
+			return
+		}
 		if (!res?.ok || !res?.body) throw new Error(`Stream HTTP error: ${res?.status}`)
 
 		if (res.headers.get('content-type')?.includes('application/json')) {

@@ -58,6 +58,7 @@
 </template>
 
 <script lang="ts" setup>
+import { copyText } from '~/utils/clipboard'
 const publishModalOpen = ref(false);
 const toast = useToast();
 const { t } = useI18n();
@@ -96,35 +97,17 @@ const showTooltip = ref(false);
 
 const copyReportUrl = async () => {
     try {
-        await navigator.clipboard.writeText(reportUrl.value);
+        await copyText(reportUrl.value);
         showTooltip.value = true;
         setTimeout(() => {
             showTooltip.value = false;
         }, 2000);
     } catch {
-        // Fallback for browsers that don't support clipboard API
-        const textArea = document.createElement('textarea');
-        textArea.value = reportUrl.value;
-        textArea.style.position = 'fixed';
-        textArea.style.left = '-999999px';
-        textArea.style.top = '-999999px';
-        document.body.appendChild(textArea);
-        textArea.focus();
-        textArea.select();
-        try {
-            document.execCommand('copy');
-            showTooltip.value = true;
-            setTimeout(() => {
-                showTooltip.value = false;
-            }, 2000);
-        } catch {
-            toast.add({
-                title: t('common.error'),
-                description: t('publish.copyClipboardFailed'),
-                color: 'red',
-            });
-        }
-        document.body.removeChild(textArea);
+        toast.add({
+            title: t('common.error'),
+            description: t('publish.copyClipboardFailed'),
+            color: 'red',
+        });
     }
 }
 

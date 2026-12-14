@@ -373,17 +373,48 @@ def test_a_page_the_service_capped_is_reported_as_cut_short(transport, clock, re
 # ── scope ────────────────────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("query", [
-    "SELECT * FROM transactions",
+    "SELECT count(*) FROM transactions",
     "SELECT * FROM logs",
     "select * from  Transactions limit 5",
+    "SELECT count(*) FROM session_records",
+    "SELECT count(*) FROM mobile_crash_reports",
+    "SELECT count(*) FROM mobile_session_records",
+    "SELECT count(*) FROM synth_session_records",
     "SELECT 'FROM browser_records' FROM transactions",
-    'SELECT "FROM browser_records", count(*) FROM transactions',
     "SELECT `FROM browser_records` FROM custom_billing",
-    "SELECT * FROM browser_records; SELECT * FROM transactions",
+])
+def test_any_event_type_is_sent_to_the_events_service_unchanged(transport, clock, query):
+    transport.post(EVENTS_QUERY_URL, _envelope([{"label": "count(*)", "field": "*", "type": "integer"}], [[7]]))
+    df = _analytics_client().execute_query(_adql(query))
+    assert transport.calls[-1].body == query
+    assert df.iloc[0, 0] == 7
+
+
+@pytest.mark.parametrize("query", [
     "SELECT * FROM browser_records, transactions",
     "SELECT * FROM browser_records FROM transactions",
     "SELECT * FROM",
     "SELECT appkey",
+])
+def test_the_shape_of_the_from_clause_is_the_services_to_judge(transport, clock, query):
+    transport.post(EVENTS_QUERY_URL, Response({"message": "bad query"}, status=400))
+    with pytest.raises(Exception) as raised:
+        _analytics_client().execute_query(_adql(query))
+    assert [c.body for c in transport.to(EVENTS)] == [query]
+    assert "AppDynamics Analytics" in str(raised.value)
+
+
+def test_an_event_type_the_service_does_not_have_is_the_services_error(transport, clock):
+    transport.post(EVENTS_QUERY_URL, Response({"message": "unknown event type no_such_type"}, status=400))
+    with pytest.raises(Exception) as raised:
+        _analytics_client().execute_query(_adql("SELECT count(*) FROM no_such_type"))
+    assert len(transport.to(EVENTS)) == 1, "the service was asked; nothing was decided locally"
+    assert "AppDynamics Analytics" in str(raised.value)
+    assert "not available on this connection" not in str(raised.value)
+
+
+@pytest.mark.parametrize("query", [
+    "SELECT * FROM browser_records; SELECT * FROM transactions",
     "DELETE FROM browser_records",
     "FROM browser_records SELECT *",
     "SELECT * FROM browser_records WHERE x = 'unterminated",
@@ -391,7 +422,7 @@ def test_a_page_the_service_capped_is_reported_as_cut_short(transport, clock, re
     None,
     ["SELECT * FROM browser_records", "SELECT * FROM browser_records"],
 ])
-def test_only_approved_event_types_are_reachable_through_query_text(transport, clock, query):
+def test_only_one_read_only_statement_is_sent(transport, clock, query):
     with pytest.raises(ValueError):
         _analytics_client().execute_query(_adql(query))
     assert not transport.calls
@@ -428,7 +459,7 @@ def test_controller_events_table_is_still_its_own_operation(transport, clock):
 
 # ── catalog and connection test ──────────────────────────────────────────────
 
-def test_catalog_exposes_approved_event_types_only_when_enabled(transport, clock):
+def test_catalog_describes_the_browser_and_mobile_event_types_when_enabled(transport, clock):
     install_controller(transport, greenhouse())
     transport.post(EVENTS_QUERY_URL, _envelope([{"label": "count(*)", "field": "*", "type": "integer"}], [[0]]))
     tables = {t.name: t for t in _analytics_client().get_schemas()}
