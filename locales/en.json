@@ -4846,6 +4846,10 @@
         "broadcasts": {
           "title": "Broadcasts",
           "description": "Send one message to many people, each with their own numbers"
+        },
+        "rate_limits": {
+          "title": "Prompt rate limits",
+          "description": "How many prompts each user may send. Every user has their own budget."
         }
       },
       "llmAccessWarning": "Changing this setting affects data privacy. A confirmation will be required.",
@@ -5066,7 +5070,7 @@
         },
         "webhook_rate_limit_per_min": {
           "name": "Webhook rate limit (per minute)",
-          "description": "Maximum inbound webhook deliveries accepted per minute per organization. Excess deliveries are rejected with 429."
+          "description": "Maximum inbound webhook deliveries accepted per minute per organization. Excess deliveries are rejected with 429. Empty means no limit."
         },
         "step_retention_days": {
           "name": "Widget Data Retention Days",
@@ -5275,6 +5279,22 @@
         "context_tool_overrides": {
           "name": "Tool availability",
           "description": "Override single built-in tools on top of the context profile."
+        },
+        "prompt_rate_limit_per_minute": {
+          "name": "Prompts per user per minute",
+          "description": "How many prompts each user may send per minute, from the app, the API, MCP, Slack or Teams. Each user has their own budget. Scheduled and webhook runs do not count. Empty means no limit."
+        },
+        "prompt_rate_limit_per_hour": {
+          "name": "Prompts per user per hour",
+          "description": "How many prompts each user may send per hour. Empty means no limit."
+        },
+        "prompt_rate_limit_per_day": {
+          "name": "Prompts per user per day",
+          "description": "How many prompts each user may send per day (the last 24 hours). Empty means no limit."
+        },
+        "webhook_rate_limit_per_hour": {
+          "name": "Webhook rate limit (per hour)",
+          "description": "Maximum inbound webhook deliveries accepted per hour per organization. Excess deliveries are rejected with 429. Empty means no limit."
         }
       },
       "retention": {
@@ -5345,6 +5365,9 @@
           "always": "Always on",
           "off": "Off"
         }
+      },
+      "rateLimits": {
+        "noLimit": "No limit"
       }
     },
     "llms": {
@@ -7753,7 +7776,10 @@
     "broadcast.disabled": "Broadcasts are turned off for this organization.",
     "broadcast.not_found": "Broadcast not found.",
     "query.run_stopped": "The query was stopped.",
-    "query.run_invalid_id": "This run could not be identified."
+    "query.run_invalid_id": "This run could not be identified.",
+    "prompt.rate_limited": "You've reached your organization's prompt limit ({limit} per {window}). Try again in {retry_after_minutes} min.",
+    "promptRateLimitedTitle": "Prompt limit reached",
+    "promptRateLimitedGeneric": "You've reached the prompt limit set by your organization. Try again later."
   },
   "email": {
     "dashboardShare": {

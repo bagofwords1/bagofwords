@@ -7,6 +7,7 @@ from app.models.organization import Organization
 from app.models.user import User
 from app.models.organization_settings import OrganizationSettings
 from app.ee.license import has_feature
+from app.services.rate_limit_service import RATE_LIMIT_SETTING_KEYS, normalize_rate_limit
 from app.services.retention.settings import (
     ENTERPRISE_RETENTION_KEYS, RETENTION_KEYS, RETENTION_LICENSE_FEATURE, normalize_setting as normalize_retention,
 )
@@ -356,6 +357,15 @@ class OrganizationSettingsService:
                                 status_code=402,
                                 detail="Report and dashboard retention require an enterprise license."
                             )
+                    # Rate limits (prompts per user, webhook deliveries per
+                    # org): a whole number >= 0; empty or 0 = no limit.
+                    # Refused, not coerced, when invalid.
+                    if key in RATE_LIMIT_SETTING_KEYS and not (isinstance(value_update, dict) and 'value' not in value_update):
+                        new_value = value_update.get('value') if isinstance(value_update, dict) else value_update
+                        try:
+                            value_update = {'value': normalize_rate_limit(new_value)}
+                        except ValueError as e:
+                            raise HTTPException(status_code=400, detail=str(e))
                     # Enterprise check for the Auto model router. Enabling it
                     # requires the license; turning it OFF is always allowed so a
                     # lapsed license can't strand an org with routing stuck on.

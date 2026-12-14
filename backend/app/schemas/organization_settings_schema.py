@@ -541,7 +541,18 @@ class OrganizationSettingsConfig(BaseModel):
     broadcast_require_source_access: FeatureConfig = FeatureConfig(value=True, name="Recipients must have access to the data", description="Skip recipients who have no access to the agents the broadcast's data comes from. Turn off to send data to people who cannot query it themselves.", is_lab=False, editable=True)
     allow_report_webhooks: FeatureConfig = FeatureConfig(value=True, name="Report Webhooks", description="Allow external systems (GitHub, Jira, generic services) to send events to reports via inbound webhooks. Master switch for the whole feature.", is_lab=False, editable=True)
     max_webhooks: FeatureConfig = FeatureConfig(value=20, name="Max webhooks", description="Maximum number of active inbound webhooks per organization.", is_lab=False, editable=True)
-    webhook_rate_limit_per_min: FeatureConfig = FeatureConfig(value=60, name="Webhook rate limit (per minute)", description="Maximum inbound webhook deliveries accepted per minute per organization. Excess deliveries are rejected with 429.", is_lab=False, editable=True)
+    # Webhook delivery limits per organization, per sliding minute / hour,
+    # shared by every worker and replica (app/services/rate_limit_service.py).
+    # 0 (an empty field) = no limit for that window.
+    webhook_rate_limit_per_min: FeatureConfig = FeatureConfig(value=60, name="Webhook rate limit (per minute)", description="Maximum inbound webhook deliveries accepted per minute per organization. Excess deliveries are rejected with 429. Empty means no limit.", is_lab=False, editable=True)
+    webhook_rate_limit_per_hour: FeatureConfig = FeatureConfig(value=0, name="Webhook rate limit (per hour)", description="Maximum inbound webhook deliveries accepted per hour per organization. Excess deliveries are rejected with 429. Empty means no limit.", is_lab=False, editable=True)
+    # Per-user prompt rate limits: how many prompts EACH user may send per
+    # sliding minute / hour / day (web, API, MCP, Slack/Teams, dashboard
+    # chat). Scheduled, webhook and sub-agent runs do not count. 0 (an empty
+    # field) = no limit. Community feature. app/services/rate_limit_service.py.
+    prompt_rate_limit_per_minute: FeatureConfig = FeatureConfig(value=0, name="Prompts per user per minute", description="How many prompts each user may send per minute, from the app, the API, MCP, Slack or Teams. Each user has their own budget. Scheduled and webhook runs do not count. Empty means no limit.", is_lab=False, editable=True)
+    prompt_rate_limit_per_hour: FeatureConfig = FeatureConfig(value=0, name="Prompts per user per hour", description="How many prompts each user may send per hour. Empty means no limit.", is_lab=False, editable=True)
+    prompt_rate_limit_per_day: FeatureConfig = FeatureConfig(value=0, name="Prompts per user per day", description="How many prompts each user may send per day (the last 24 hours). Empty means no limit.", is_lab=False, editable=True)
     step_retention_days: FeatureConfig = FeatureConfig(value=14, name="Widget Data Retention Days", description="Number of days to retain widgets data before purging.", is_lab=False, editable=True)
     # Days to keep files before the nightly job deletes them; 0 keeps them
     # forever. Dashboard files, agent/project library files and uploads that

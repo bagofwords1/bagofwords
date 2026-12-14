@@ -112,7 +112,10 @@
                                     <span class="truncate max-w-[280px]">{{ block.title }}</span>
                                 </div>
                             </template>
-                            <div v-if="msg.status === 'error' && !hasContent(msg)" class="text-2xs text-red-400 ps-1">
+                            <div v-if="msg.status === 'error' && msg.error_text" class="text-2xs text-amber-600 dark:text-amber-400 ps-1" data-testid="artifact-chat-refused">
+                                {{ msg.error_text }}
+                            </div>
+                            <div v-else-if="msg.status === 'error' && !hasContent(msg)" class="text-2xs text-red-400 ps-1">
                                 Something went wrong. Try again.
                             </div>
                         </div>
@@ -159,6 +162,8 @@
 <script setup lang="ts">
 import { ref, computed, nextTick } from 'vue'
 import Spinner from '~/components/Spinner.vue'
+
+const { getErrorMessage } = useErrorMessage()
 
 // base: the page the chat belongs to -- the conversation's /r/{id}, or a
 // dashboard's /d/{id}, whose chat API mirrors it.
@@ -291,14 +296,26 @@ async function send() {
     messages.value.push(userMsg, assistantMsg.value)
     scrollToBottom()
 
+    let refused = false
     try {
         const res: any = await useMyFetch(`${chatBase.value}/chat/completions`, {
             method: 'POST',
             stream: true,
+            passStatuses: [429],
             body: JSON.stringify({ prompt: { content, ...(props.hostContext ? { platform_context: { host_context: props.hostContext } } : {}) }, stream: true }),
             headers: { 'Content-Type': 'application/json' },
         } as any)
         const response: Response = res.data
+        // Refused before any run (the per-user prompt rate limit): show the
+        // server's reason, and keep it on screen (the thread has no new turn).
+        if (response && response.status === 429) {
+            let body: any = {}
+            try { body = await response.json() } catch { /* not JSON */ }
+            assistantMsg.value.status = 'error'
+            assistantMsg.value.error_text = getErrorMessage({ data: body })
+            refused = true
+            return
+        }
         const reader = response.body!.getReader()
         const decoder = new TextDecoder()
         let buffer = ''
@@ -324,7 +341,7 @@ async function send() {
         isStreaming.value = false
         // Reconcile with the server's persisted thread (final block content,
         // real ids) — the stream is progressive, history is authoritative.
-        await loadHistory()
+        if (!refused) await loadHistory()
     }
 }
 

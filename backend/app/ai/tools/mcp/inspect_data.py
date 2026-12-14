@@ -34,6 +34,7 @@ class InspectDataMCPTool(MCPTool):
     """
     
     name = "inspect_data"
+    counts_as_prompt = True
     read_only_hint = True
     description = (
         "Quick data inspection for exploration and debugging. "
