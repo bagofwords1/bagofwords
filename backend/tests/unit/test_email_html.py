@@ -26,6 +26,10 @@ URL = "https://bow.example.com"
     ('<svg><script>alert(1)</script></svg>', "alert"),
     ('<div style="width:expression(alert(1))">x</div>', "expression"),
     ('<style>@import url(https://evil.example/x.css); p{color:red}</style>', "@import"),
+    # Parsed as markup by lxml, as raw text by a scripting browser.
+    ("<noscript><!--</noscript><img src=x onerror=alert(1)>--></noscript>", "onerror"),
+    ("<noscript><style></noscript><img src=x onerror=alert(1)></style></noscript>", "onerror"),
+    ("<xmp><img src=x onerror=alert(1)></xmp>", "onerror"),
     # CSS escapes and comments must not hide a pattern.
     ('<div style="background:url(java\\73 cript:alert(1))">x</div>', "cript:"),
     ('<div style="width:expr/**/ession(alert(1))">x</div>', "ession("),

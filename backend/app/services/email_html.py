@@ -19,11 +19,15 @@ from typing import List, Optional
 
 import lxml.html
 
-# Removed together with everything inside them.
+# Removed together with everything inside them. The raw-text elements
+# (noscript, xmp, plaintext, listing, noembed, noframes) are parsed as markup
+# by lxml but as text by a browser, so a comment or <style> inside them that
+# lxml keeps whole could end early in a mail client and expose live markup.
 _DROP_TAGS = {
     "script", "iframe", "frame", "frameset", "object", "embed", "applet",
     "form", "input", "button", "textarea", "select", "option", "base", "link",
     "svg", "math", "template", "portal", "noembed", "noframes",
+    "noscript", "xmp", "plaintext", "listing",
 }
 
 # Attributes holding a URL a mail client may follow or fetch.
