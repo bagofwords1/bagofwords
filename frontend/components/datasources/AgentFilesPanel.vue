@@ -16,8 +16,11 @@
       <div v-if="files.length === 0" class="text-xs text-ink-muted py-2">No uploaded files yet.</div>
       <ul v-else class="divide-y divide-gray-100 dark:divide-gray-800">
         <li v-for="f in files" :key="f.id" class="flex items-center justify-between py-1.5 text-sm group">
-          <span class="flex items-center gap-2 min-w-0"><UIcon name="i-heroicons-document" class="w-4 h-4 text-ink-muted shrink-0" /><button v-if="folderId" class="truncate hover:underline" @click="emit('open', f)">{{ f.filename }}</button><span v-else class="truncate text-gray-700 dark:text-gray-300">{{ f.filename }}</span></span>
-          <button v-if="canUpdate" @click="removeFile(f)" class="opacity-0 group-hover:opacity-100 text-gray-300 hover:text-red-500"><UIcon name="i-heroicons-x-mark" class="w-4 h-4" /></button>
+          <span class="flex items-center gap-2 min-w-0"><UIcon name="i-heroicons-document" class="w-4 h-4 text-ink-muted shrink-0" /><button type="button" class="truncate text-start text-gray-700 dark:text-gray-300 hover:underline" :data-testid="`agent-file-open-${f.id}`" @click="openOrDownload(f)">{{ f.filename }}</button></span>
+          <span class="shrink-0 flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
+            <button type="button" :title="$t('files.download')" :aria-label="$t('files.download')" :data-testid="`agent-file-download-${f.id}`" class="text-gray-400 hover:text-gray-700 dark:hover:text-gray-200" @click="downloadFile(f)"><UIcon name="i-heroicons-arrow-down-tray" class="w-4 h-4" /></button>
+            <button v-if="canUpdate" type="button" @click="removeFile(f)" class="text-gray-300 hover:text-red-500"><UIcon name="i-heroicons-x-mark" class="w-4 h-4" /></button>
+          </span>
         </li>
       </ul>
     </section>
@@ -196,6 +199,25 @@ async function removeFile(f: any) {
     emit('changed')
   } catch { toast.add({ title: 'Failed to remove file', color: 'red' }) }
 }
+// Same bytes route as /files; the server checks the viewer may see the file.
+async function downloadFile(f: any) {
+  try {
+    const { data, error } = await useMyFetch<any>(`/api/files/${f.id}/content`, { method: 'GET', responseType: 'blob' as any })
+    if (error.value || !data.value) throw error.value || new Error('empty')
+    const url = URL.createObjectURL(data.value as Blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = f.filename || 'file'
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
+  } catch { toast.add({ title: t('files.toastDownloadError'), color: 'red' }) }
+}
+// Clicking a name previews it when the host has a preview pane (it listens to
+// `open`); hosts without one (agent setup tabs) get the download instead.
+const hasOpenListener = !!getCurrentInstance()?.vnode.props?.onOpen
+function openOrDownload(f: any) { hasOpenListener ? emit('open', f) : downloadFile(f) }
 // Scope lives on the connection — let the host open the ConnectionDetailModal.
 function editScope(conn: any) { emit('edit-connection', conn) }
 watch(filesPath, loadAll, { immediate: true })

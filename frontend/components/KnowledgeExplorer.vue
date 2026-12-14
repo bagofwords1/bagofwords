@@ -702,6 +702,7 @@
                 :can-update="panelCanUpdate"
                 @edit-connection="openConnectionDetail"
                 @changed="refreshAgentFiles(panelView.agentId)"
+                @open="openFileFrom($event, { kind: 'files', agentId: panelView.agentId })"
               />
             </div>
           </div>
@@ -711,11 +712,15 @@
         <template v-else-if="previewFile">
           <div class="h-11 shrink-0 px-4 flex items-center justify-between border-b border-gray-100 dark:border-gray-800">
             <div class="flex items-center gap-2 min-w-0">
+              <button v-if="previewReturn" type="button" class="h-7 w-7 -ms-1.5 rounded-md flex items-center justify-center text-ink-muted hover:bg-gray-100 dark:hover:bg-gray-800/70 shrink-0" :title="$t('common.back')" :aria-label="$t('common.back')" data-testid="file-preview-back" @click="backFromPreview">
+                <UIcon name="i-heroicons-arrow-left" class="w-4 h-4 rtl:rotate-180" />
+              </button>
               <UIcon :name="fileIcon(previewFile.content_type, previewFile.filename)" class="w-4 h-4 text-ink-muted shrink-0" />
               <span class="text-xs font-medium text-gray-700 dark:text-gray-300 truncate">{{ previewFile.filename }}</span>
               <span class="text-2xs text-ink-muted shrink-0">{{ previewFile.content_type }}</span>
             </div>
             <div class="flex items-center gap-1.5">
+              <button type="button" class="h-7 px-3 rounded-md border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300 text-xs font-medium hover:bg-gray-50 dark:hover:bg-gray-800/50 inline-flex items-center gap-1.5" data-testid="file-preview-download" @click="savePreviewFile"><UIcon name="i-heroicons-arrow-down-tray" class="w-3.5 h-3.5" />{{ $t('files.download') }}</button>
               <button v-if="previewUrl" class="h-7 px-3 rounded-md border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300 text-xs font-medium hover:bg-gray-50 dark:hover:bg-gray-800/50" @click="downloadPreview">{{ $t('agentsPage.open') }}</button>
               <button v-if="previewFileAgentId && canManageAgent(previewFileAgentId)" class="h-7 px-3 rounded-md border border-gray-200 dark:border-gray-800 text-red-600 dark:text-red-400 text-xs font-medium hover:bg-red-50 dark:hover:bg-red-500/10" @click="deleteFile(previewFileAgentId, previewFile)">{{ $t('agentsPage.delete') }}</button>
               <button class="h-7 w-7 rounded-md flex items-center justify-center text-ink-muted hover:bg-gray-100 dark:hover:bg-gray-800/70" @click="closePreview"><UIcon name="i-heroicons-x-mark" class="w-4 h-4" /></button>
@@ -1051,7 +1056,7 @@
           </div>
         </template>
 
-        <FolderKnowledge v-else-if="selectedFolder && folderExplorer?.current" :folders="folderExplorer.folders" :access-revision="folderExplorer.accessRevision" @share="folderExplorer.openMemberAccess(selectedFolder, $event)" @deleted="folderExplorer.afterDelete(); folderKnowledgeRevision++" :key="selectedFolder + (folderSection || '') + ':' + folderFilesNonce" :section="folderSection" :agents="folderAgents" @agent="openAgent" @section="folderSection = $event" :folder="folderExplorer.current" :suite-id="folderSuiteId" @changed="folderKnowledgeRevision++" @access-changed="folderExplorer.reload()" @create-instruction="openCreate({ folderId: $event })" @file="openFile" @instruction="openInstructionById">
+        <FolderKnowledge v-else-if="selectedFolder && folderExplorer?.current" :folders="folderExplorer.folders" :access-revision="folderExplorer.accessRevision" @share="folderExplorer.openMemberAccess(selectedFolder, $event)" @deleted="folderExplorer.afterDelete(); folderKnowledgeRevision++" :key="selectedFolder + (folderSection || '') + ':' + folderFilesNonce" :section="folderSection" :agents="folderAgents" @agent="openAgent" @section="folderSection = $event" :folder="folderExplorer.current" :suite-id="folderSuiteId" @changed="folderKnowledgeRevision++" @access-changed="folderExplorer.reload()" @create-instruction="openCreate({ folderId: $event })" @file="openFileFrom($event, { kind: 'folder' })" @instruction="openInstructionById">
           <template #instruction="{ item }"><InstrLeaf :ins="item" :indent="0" snippet /></template>
           <template #empty="{search, canAdd}"><EmptyHint :text="search ? $t('agentsPage.noResults') : $t('agentsPage.noInstructions')" :add="!search && canAdd" :pad="20" @add="openCreate({folderId:selectedFolder!})" /></template>
         </FolderKnowledge>
@@ -3852,8 +3857,40 @@ const isImage = (f: any) => /^image\//.test(f?.content_type || '') || /\.(png|jp
 const isPdf = (f: any) => f?.content_type === 'application/pdf' || /\.pdf$/i.test(f?.filename || '')
 const isText = (f: any) => /^text\/|json|csv/.test(f?.content_type || '') || TEXT_EXT.test(f?.filename || '')
 const previewFileAgentId = ref<string | null>(null)
-const closePreview = () => { previewFile.value = null; previewFileAgentId.value = null; if (previewUrl.value) { URL.revokeObjectURL(previewUrl.value); previewUrl.value = null } previewText.value = null }
+// Where the preview's back arrow returns to: the Files list it was opened
+// from. Files opened from the tree have no list behind them, so no arrow.
+type PreviewReturn = { kind: 'files'; agentId: string } | { kind: 'folder' }
+const previewReturn = ref<PreviewReturn | null>(null)
+const openFileFrom = (f: any, from: PreviewReturn) => {
+  openFile(f, from.kind === 'files' ? from.agentId : undefined)
+  previewReturn.value = from  // after openFile, whose closePreview() resets it
+}
+const backFromPreview = () => {
+  const from = previewReturn.value
+  // Folder: its pane is still selected underneath; closing the preview shows it.
+  if (from?.kind === 'files') openPanel('files', from.agentId)
+  else closePreview()
+}
+const closePreview = () => { previewFile.value = null; previewFileAgentId.value = null; previewReturn.value = null; if (previewUrl.value) { URL.revokeObjectURL(previewUrl.value); previewUrl.value = null } previewText.value = null }
 const downloadPreview = () => { if (previewUrl.value) window.open(previewUrl.value, '_blank') }
+// Saves the original bytes under the file's own name. Re-fetched rather than
+// reusing the preview: text files are held only as decoded text.
+const savePreviewFile = async () => {
+  const f = previewFile.value
+  if (!f) return
+  try {
+    const { data, error } = await useMyFetch<any>(`/api/files/${f.id}/content`, { method: 'GET', responseType: 'blob' as any })
+    if (error.value || !data.value) throw error.value || new Error('empty')
+    const url = URL.createObjectURL(data.value as Blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = f.filename || 'file'
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
+  } catch { toast.add({ title: t('files.toastDownloadError'), color: 'red' }) }
+}
 const deleteFile = async (agentId: string, f: any) => {
   if (!agentId || !f?.id) return
   if (!window.confirm(`Delete "${f.filename}"? This can't be undone.`)) return
