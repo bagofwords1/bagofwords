@@ -413,6 +413,8 @@ async def admit_user(cfg, issuer, subject, identity_hash, email, name, db):
         )
     user.email = email
     user.name = name[:255]
+    # Read before the stamp below: the route records it on auth.login.
+    user._first_login = user.last_login is None
     user.last_login = datetime.utcnow()
     await db.commit()
     return user
