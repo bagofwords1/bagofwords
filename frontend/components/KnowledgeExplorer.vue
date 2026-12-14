@@ -702,6 +702,7 @@
                 :can-update="panelCanUpdate"
                 @edit-connection="openConnectionDetail"
                 @changed="refreshAgentFiles(panelView.agentId)"
+                previewable
                 @open="openFileFrom($event, { kind: 'files', agentId: panelView.agentId })"
               />
             </div>
@@ -3861,6 +3862,9 @@ const previewFileAgentId = ref<string | null>(null)
 // from. Files opened from the tree have no list behind them, so no arrow.
 type PreviewReturn = { kind: 'files'; agentId: string } | { kind: 'folder' }
 const previewReturn = ref<PreviewReturn | null>(null)
+// Bumped by every open and close: a fetch that lands after the user moved on
+// (back arrow, another file) must not draw into whatever preview is open now.
+let previewSeq = 0
 const openFileFrom = (f: any, from: PreviewReturn) => {
   openFile(f, from.kind === 'files' ? from.agentId : undefined)
   previewReturn.value = from  // after openFile, whose closePreview() resets it
@@ -3871,7 +3875,7 @@ const backFromPreview = () => {
   if (from?.kind === 'files') openPanel('files', from.agentId)
   else closePreview()
 }
-const closePreview = () => { previewFile.value = null; previewFileAgentId.value = null; previewReturn.value = null; if (previewUrl.value) { URL.revokeObjectURL(previewUrl.value); previewUrl.value = null } previewText.value = null }
+const closePreview = () => { previewSeq++; previewFile.value = null; previewFileAgentId.value = null; previewReturn.value = null; if (previewUrl.value) { URL.revokeObjectURL(previewUrl.value); previewUrl.value = null } previewText.value = null }
 const downloadPreview = () => { if (previewUrl.value) window.open(previewUrl.value, '_blank') }
 // Saves the original bytes under the file's own name. Re-fetched rather than
 // reusing the preview: text files are held only as decoded text.
@@ -3899,18 +3903,24 @@ const deleteFile = async (agentId: string, f: any) => {
     agentFiles.value[agentId] = (agentFiles.value[agentId] || []).filter((x: any) => x.id !== f.id)
     agentFiles.value = { ...agentFiles.value }
     filesRefreshKey.value++  // force the open AgentFilesPanel to re-fetch
-    if (previewFile.value?.id === f.id) closePreview()
+    // Opened from a Files list: go back to it (the deleted row is gone there).
+    if (previewFile.value?.id === f.id) { if (previewReturn.value) backFromPreview(); else closePreview() }
     toast.add({ title: t('agentsPage.toastFileDeleted'), color: 'green' })
   } catch (e: any) { toast.add({ title: t('agentsPage.toastError'), description: e?.message, color: 'red' }) }
 }
 const openFile = async (f: any, agentId?: string) => {
   detail.value = null; creating.value = false; editing.value = false; selectedId.value = null
   closeDiff(); closePanel(); closeAgentView(); pendingBuilds.value = []; closePreview(); previewFile.value = f; previewFileAgentId.value = agentId || null; previewLoading.value = true
+  const seq = previewSeq
   try {
     const { data } = await useMyFetch<any>(`/api/files/${f.id}/content`, { method: 'GET', responseType: 'blob' as any })
     const blob = data.value as Blob | null
-    if (blob) { if (isText(f)) previewText.value = await blob.text(); else previewUrl.value = URL.createObjectURL(blob) }
-  } catch (e) { /* ignore */ } finally { previewLoading.value = false }
+    if (!blob || seq !== previewSeq) return
+    if (isText(f)) {
+      const text = await blob.text()
+      if (seq === previewSeq) previewText.value = text
+    } else previewUrl.value = URL.createObjectURL(blob)
+  } catch (e) { /* ignore */ } finally { if (seq === previewSeq) previewLoading.value = false }
 }
 
 // ── Counts ──────────────────────────────────────────────

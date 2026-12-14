@@ -226,9 +226,12 @@
                     <iframe v-else-if="previewKindOf === 'pdf' && previewUrl" :src="previewUrl" :title="previewing.filename" class="w-full h-[70vh] rounded-lg border border-line" />
                     <FileTablePreview v-else-if="previewKindOf === 'table' && previewText !== null" :csv="previewText" :max-rows="200" :max-cols="30" />
                     <pre v-else-if="previewText !== null" dir="auto" class="whitespace-pre-wrap break-words text-xs font-mono text-ink-2 bg-surface-subtle border border-line rounded-lg p-4">{{ previewText }}</pre>
+                    <p v-if="previewTruncatedAt && previewText !== null" class="mt-1 text-2xs text-ink-muted" data-testid="file-preview-truncated">
+                        {{ $t('agentsPage.fileBrowserPreviewTextTruncated', { n: previewTruncatedAt.toLocaleString() }) }}
+                    </p>
                     <div v-else class="py-12 text-center text-sm text-ink-muted" data-testid="file-preview-none">
                         <UIcon :name="fileIcon(previewing)" class="w-9 h-9 mx-auto text-ink-subtle" />
-                        <p class="mt-2">{{ previewFailed ? $t('filePreview.unavailable') : $t('agentsPage.noInlinePreview') }}</p>
+                        <p class="mt-2">{{ previewTooLarge !== null ? $t('agentsPage.fileBrowserPreviewTooLarge', { size: formatBytes(previewTooLarge) }) : previewFailed ? $t('filePreview.unavailable') : $t('agentsPage.noInlinePreview') }}</p>
                         <UButton class="mt-3" color="gray" variant="solid" size="xs" icon="i-heroicons-arrow-down-tray" @click="downloadFile(previewing)">{{ $t('files.download') }}</UButton>
                     </div>
                 </div>
@@ -239,7 +242,7 @@
 
 <script setup lang="ts">
 import FileTablePreview from '~/components/FileTablePreview.vue'
-import { IMAGE_MIME_BY_EXT, previewKind } from '~/utils/fileTree'
+import { IMAGE_MIME_BY_EXT, formatBytes, previewKind } from '~/utils/fileTree'
 import { dominantTextDir } from '~/utils/textDirection'
 
 const { t } = useI18n()
@@ -369,6 +372,10 @@ const previewLoading = ref(false)
 const previewFailed = ref(false)
 const previewUrl = ref<string | null>(null)
 const previewText = ref<string | null>(null)
+// Byte size when the file was over the preview cap (null: it wasn't), and the
+// character count the text/CSV view was cut at.
+const previewTooLarge = ref<number | null>(null)
+const previewTruncatedAt = ref<number | null>(null)
 // Past these the browser would stall drawing it; the download still works.
 const MAX_PREVIEW_BYTES = 25 * 1024 * 1024
 const MAX_TEXT_CHARS = 200_000
@@ -391,6 +398,8 @@ function clearPreview() {
     previewUrl.value = null
     previewText.value = null
     previewFailed.value = false
+    previewTooLarge.value = null
+    previewTruncatedAt.value = null
 }
 
 async function openPreview(file: any) {
@@ -403,10 +412,18 @@ async function openPreview(file: any) {
     try {
         const blob = await fetchBlob(file)
         if (seq !== previewSeq) return  // another file was opened meanwhile
-        if (blob.size > MAX_PREVIEW_BYTES) return
+        // The list carries no size, so the cap can only be checked here.
+        if (blob.size > MAX_PREVIEW_BYTES) { previewTooLarge.value = blob.size; return }
         if (previewKindOf.value === 'text' || previewKindOf.value === 'table') {
             const text = await blob.text()
-            previewText.value = text.length > MAX_TEXT_CHARS ? text.slice(0, MAX_TEXT_CHARS) + '\n…' : text
+            if (text.length > MAX_TEXT_CHARS) {
+                // Cut at a line end so a CSV never ends in a half row; the
+                // note under the view says it was cut (no "…" row in the data).
+                const cut = text.lastIndexOf('\n', MAX_TEXT_CHARS)
+                const end = cut > 0 ? cut : MAX_TEXT_CHARS
+                previewText.value = text.slice(0, end)
+                previewTruncatedAt.value = end
+            } else previewText.value = text
         } else {
             // Typed so the browser draws it (the server may say octet-stream).
             const type = previewKindOf.value === 'pdf' ? 'application/pdf'

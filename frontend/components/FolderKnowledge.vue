@@ -40,7 +40,7 @@
         @share="emit('share', $event)" @deleted="emit('deleted')" @changed="emit('accessChanged')" />
     </template>
     <AgentFilesPanel v-else-if="section === 'files' && sections.includes('files')" class="px-6 py-4"
-      :folder-id="folder.id" :can-update="canEdit('files')" @open="emit('file', $event)" @changed="emit('changed')" />
+      :folder-id="folder.id" :can-update="canEdit('files')" previewable @open="emit('file', $event)" @changed="emit('changed')" />
     <ScopedInstructionsPanel v-else-if="section === 'instructions' && sections.includes('instructions')"
       :search="search" :loading="!loaded.has('instructions')" :count="filteredInstructions.length" :can-add="canEdit('instructions')"
       @search="search = $event" @add="emit('createInstruction', folder.id)">

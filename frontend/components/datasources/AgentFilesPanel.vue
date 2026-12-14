@@ -79,7 +79,9 @@
 import DataSourceIcon from '~/components/DataSourceIcon.vue'
 import ConnectionFileBrowser from '~/components/datasources/ConnectionFileBrowser.vue'
 import SlackChannelPicker from '~/components/datasources/SlackChannelPicker.vue'
-const props = defineProps<{ dsId?: string; folderId?: string; canUpdate?: boolean }>()
+// `previewable`: the host shows a preview pane on `open`; without it a click
+// on a name downloads the file instead.
+const props = defineProps<{ dsId?: string; folderId?: string; canUpdate?: boolean; previewable?: boolean }>()
 // `changed` tells the host tree to re-read the uploaded-file list: the two
 // views keep separate copies and neither can see the other's mutations.
 const emit = defineEmits(['edit-connection', 'changed', 'open'])
@@ -214,10 +216,7 @@ async function downloadFile(f: any) {
     URL.revokeObjectURL(url)
   } catch { toast.add({ title: t('files.toastDownloadError'), color: 'red' }) }
 }
-// Clicking a name previews it when the host has a preview pane (it listens to
-// `open`); hosts without one (agent setup tabs) get the download instead.
-const hasOpenListener = !!getCurrentInstance()?.vnode.props?.onOpen
-function openOrDownload(f: any) { hasOpenListener ? emit('open', f) : downloadFile(f) }
+function openOrDownload(f: any) { props.previewable ? emit('open', f) : downloadFile(f) }
 // Scope lives on the connection — let the host open the ConnectionDetailModal.
 function editScope(conn: any) { emit('edit-connection', conn) }
 watch(filesPath, loadAll, { immediate: true })
