@@ -5260,6 +5260,18 @@
         "context_tool_overrides": {
           "name": "Tool availability",
           "description": "Override single built-in tools on top of the context profile."
+        },
+        "enable_background_tools": {
+          "name": "Background tool runs",
+          "description": "Lets a long step (such as a slow query) keep running in the background while the conversation goes on. The agent picks up the result when it finishes; in the app, a step that runs over a minute offers \"Run in background\"."
+        },
+        "background_tools_max_per_report": {
+          "name": "Background steps per report",
+          "description": "How many steps may run in the background at once in one report (1–20). Beyond this, a step runs inline as usual."
+        },
+        "background_tools_max_per_org": {
+          "name": "Background steps per organization",
+          "description": "How many steps may run in the background at once across the organization (1–200)."
         }
       },
       "retention": {
@@ -9631,7 +9643,13 @@
       "failed": "Follow-up failed"
     },
     "subAgentWaveDone": "{total} sub-agents finished · {counts}",
-    "subAgentWaveDoneTimedOut": "{total} sub-agents — deadline reached · {counts}"
+    "subAgentWaveDoneTimedOut": "{total} sub-agents — deadline reached · {counts}",
+    "toolJob": {
+      "success": "Background step finished: {tool} ({duration})",
+      "error": "Background step failed: {tool} ({duration})",
+      "stopped": "Background step stopped: {tool} ({duration})",
+      "interrupted": "Background step interrupted: {tool}"
+    }
   },
   "sessionEvents": {
     "run_stopped": "Run was stopped",
@@ -11880,5 +11898,17 @@
       "shared_empty": "The shared data “{title}” is empty",
       "detail_unmatched": "The details “{title}” matched no one"
     }
+  },
+  "toolJob": {
+    "elapsed": "Running for {time}",
+    "runInBackground": "Run in background",
+    "movingToBackground": "Moving to background…",
+    "runningInBackground": "Running in background",
+    "stop": "Stop",
+    "stopping": "Stopping…",
+    "ranInBackground": "Ran in background · {time}",
+    "stopped": "Stopped in background · {time}",
+    "interrupted": "Interrupted: the background step was lost (server restart)",
+    "failedInBackground": "Failed in background · {time}"
   }
 }

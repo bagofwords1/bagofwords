@@ -5130,6 +5130,18 @@
         "context_tool_overrides": {
           "name": "זמינות כלים",
           "description": "שינוי כלים מובנים בודדים מעבר לפרופיל ההקשר."
+        },
+        "enable_background_tools": {
+          "name": "הרצת שלבים ברקע",
+          "description": "מאפשר לשלב ארוך (כמו שאילתה איטית) להמשיך לרוץ ברקע בזמן שהשיחה ממשיכה. הסוכן ממשיך מהתוצאה כשהשלב מסתיים; באפליקציה, שלב שרץ יותר מדקה מציע \"הרצה ברקע\"."
+        },
+        "background_tools_max_per_report": {
+          "name": "שלבים ברקע בכל דוח",
+          "description": "כמה שלבים יכולים לרוץ ברקע בו־זמנית בדוח אחד (1–20). מעבר לכך, השלב רץ כרגיל."
+        },
+        "background_tools_max_per_org": {
+          "name": "שלבים ברקע בארגון",
+          "description": "כמה שלבים יכולים לרוץ ברקע בו־זמנית בכל הארגון (1–200)."
         }
       },
       "retention": {
@@ -9577,7 +9589,13 @@
       "failed": "המעקב נכשל"
     },
     "subAgentWaveDone": "{total} סוכני משנה הסתיימו · {counts}",
-    "subAgentWaveDoneTimedOut": "{total} סוכני משנה — הגיע מועד הסיום · {counts}"
+    "subAgentWaveDoneTimedOut": "{total} סוכני משנה — הגיע מועד הסיום · {counts}",
+    "toolJob": {
+      "success": "שלב שרץ ברקע הסתיים: {tool} ({duration})",
+      "error": "שלב שרץ ברקע נכשל: {tool} ({duration})",
+      "stopped": "שלב שרץ ברקע נעצר: {tool} ({duration})",
+      "interrupted": "שלב שרץ ברקע הופסק: {tool}"
+    }
   },
   "sessionEvents": {
     "run_stopped": "ההרצה הופסקה",
@@ -11871,5 +11889,17 @@
       "shared_empty": "הנתונים המשותפים “{title}” ריקים",
       "detail_unmatched": "הפרטים “{title}” לא התאימו לאף אחד"
     }
+  },
+  "toolJob": {
+    "elapsed": "פועל כבר {time}",
+    "runInBackground": "הרצה ברקע",
+    "movingToBackground": "מעביר לרקע…",
+    "runningInBackground": "רץ ברקע",
+    "stop": "עצירה",
+    "stopping": "עוצר…",
+    "ranInBackground": "רץ ברקע · {time}",
+    "stopped": "נעצר ברקע · {time}",
+    "interrupted": "הופסק: השלב שרץ ברקע אבד (השרת הופעל מחדש)",
+    "failedInBackground": "נכשל ברקע · {time}"
   }
 }
