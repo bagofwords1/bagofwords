@@ -4853,6 +4853,10 @@
           "name": "Filas de vista previa de datos MCP",
           "description": "Cuántas filas de resultado devuelve create_data a un cliente MCP externo (Claude, Cursor, etc.) en su respuesta. El resultado completo siempre se guarda en el informe; esto solo decide cuánto recibe directamente el modelo del cliente. Un cliente puede pedir menos filas, nunca más. También limitado por 'Limitar el número de filas'. Restringido a 1-10000."
         },
+        "llm_preview_max_cell_chars": {
+          "name": "Máximo de caracteres por celda para el agente",
+          "description": "Cuántos caracteres del valor de una celda lee el agente en el resultado de una consulta. Los valores más largos se recortan y se marcan como recortados; el valor completo siempre se guarda y se muestra en tablas, paneles y exportaciones. Auméntelo cuando el agente deba leer campos de texto largos. Cada resultado que lee el agente sigue limitado a unos 48 KB en total. Debe ser un número entero entre 100 y 48000."
+        },
         "enable_web_fetch": {
           "name": "Descarga web",
           "description": "Permite al agente descargar el contenido de URL públicas HTTP y HTTPS. Solo se devuelven respuestas de tipo texto y los cuerpos grandes se truncan."

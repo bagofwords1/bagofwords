@@ -29,6 +29,7 @@ from io import BytesIO
 from app.ee.audit.service import audit_service
 from app.core.telemetry import telemetry
 from app.data_sources.fast import limits as fast_limits
+from app.ai.data_preview import PREVIEW_CELL_CHARS_MAX, PREVIEW_CELL_CHARS_MIN, PREVIEW_CELL_CHARS_SETTING
 
 logger = logging.getLogger(__name__)
 
@@ -438,6 +439,16 @@ class OrganizationSettingsService:
                                 fast_limits.validate_setting(key, new_value)
                             except ValueError as e:
                                 raise HTTPException(status_code=400, detail=str(e))
+                    # Agent per-cell character cap: a whole number in range.
+                    # Refused rather than clamped, like the limits above.
+                    if key == PREVIEW_CELL_CHARS_SETTING and not (isinstance(value_update, dict) and 'value' not in value_update):
+                        new_value = value_update.get('value') if isinstance(value_update, dict) else value_update
+                        if (not isinstance(new_value, int) or isinstance(new_value, bool)
+                                or not PREVIEW_CELL_CHARS_MIN <= new_value <= PREVIEW_CELL_CHARS_MAX):
+                            raise HTTPException(
+                                status_code=400,
+                                detail=f"Max characters per cell must be a whole number between {PREVIEW_CELL_CHARS_MIN} and {PREVIEW_CELL_CHARS_MAX}."
+                            )
                     # Bool check for the per-platform "announce new conversation
                     # report" toggles (plain-bool settings, edited from the
                     # Channels page integration modals).

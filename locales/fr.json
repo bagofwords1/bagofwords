@@ -4194,6 +4194,10 @@
           "name": "Lignes d'aperçu des données MCP",
           "description": "Nombre de lignes de résultat que create_data renvoie à un client MCP externe (Claude, Cursor, etc.) dans sa réponse. Le résultat complet est toujours enregistré dans le rapport ; ce réglage décide seulement de la quantité que le modèle du client reçoit directement. Un client peut demander moins de lignes, jamais plus. Également limité par « Limiter le nombre de lignes ». Borné entre 1 et 10000."
         },
+        "llm_preview_max_cell_chars": {
+          "name": "Nombre maximal de caractères par cellule pour l'agent",
+          "description": "Nombre de caractères de la valeur d'une cellule que l'agent lit dans un résultat de requête. Les valeurs plus longues sont coupées et marquées comme coupées ; la valeur complète est toujours enregistrée et affichée dans les tableaux, les tableaux de bord et les exports. Augmentez-le lorsque l'agent doit lire de longs champs texte. Chaque résultat lu par l'agent reste limité à environ 48 Ko au total. Doit être un nombre entier entre 100 et 48000."
+        },
         "enable_web_fetch": {
           "name": "Récupération web",
           "description": "Autorise l'agent à récupérer le contenu d'URL publiques HTTP et HTTPS. Seules les réponses de type texte sont renvoyées et les contenus volumineux sont tronqués."

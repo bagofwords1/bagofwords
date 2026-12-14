@@ -39,7 +39,7 @@ from app.ai.tools.schemas import (
 from app.ai.agents.coder.coder import Coder
 from app.ai.code_execution.code_execution import StreamingCodeExecutor, collect_query_notices
 from app.ai.tools.data_notices import attach_data_notices
-from app.ai.data_preview import build_data_preview, clamp_stats, gate_stats_for_privacy, with_column_sums
+from app.ai.data_preview import build_data_preview, clamp_stats, gate_stats_for_privacy, resolve_preview_cell_chars, with_column_sums
 from app.ai.llm import LLM
 from app.ai.llm.types import Message, TextDeltaEvent
 from app.dependencies import async_session_maker
@@ -2596,7 +2596,11 @@ Do not use generic placeholders like "value" unless that is the actual column na
             await localize_column_headers(infer_labels, formatted, response_locale)
         info = formatted.get("info", {})
         allow_llm_see_data = organization_settings.get_config("allow_llm_see_data").value if organization_settings else True
-        data_preview = build_data_preview(formatted, allow_llm_see_data=allow_llm_see_data)
+        data_preview = build_data_preview(
+            formatted,
+            allow_llm_see_data=allow_llm_see_data,
+            max_cell_chars=resolve_preview_cell_chars(organization_settings),
+        )
 
         # Visualization inference: a small LLM pass that refines the encoding
         # (series / group_by / filters / display) of a non-table chart. Inside

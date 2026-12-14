@@ -34,7 +34,10 @@ def test_byte_budget_trims_and_next_offset_resumes_at_first_unsent_row():
     p = build_page(wide[:200], ["id", "blob"], offset=0, limit=200, total_rows=200, source="rerun")
     assert 0 < p["returned"] < 200
     assert p["next_offset"] == p["returned"]
-    assert all(len(r["blob"]) <= PAGE_MAX_CELL_CHARS + 1 for r in p["rows"])
+    # No cell keeps more than the cap of its original text, and each says it was cut.
+    assert all(r["blob"].startswith("x" * PAGE_MAX_CELL_CHARS) for r in p["rows"])
+    assert all("x" * (PAGE_MAX_CELL_CHARS + 1) not in r["blob"] for r in p["rows"])
+    assert all("truncated" in r["blob"] for r in p["rows"])
     assert sum(len(str(r)) for r in p["rows"]) <= PAGE_BUDGET_BYTES * 1.1
 
 

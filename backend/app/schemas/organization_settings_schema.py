@@ -472,6 +472,10 @@ class OrganizationSettingsConfig(BaseModel):
     # app/services/context_profile_service.py.
     context_tool_overrides: FeatureConfig = FeatureConfig(value={}, name="Tool availability", description="Override single built-in tools on top of the context profile: Always on sends a tool in full to every model, Off means no model can use it. Default follows the profile.", is_lab=False, editable=True)
     mcp_create_data_preview_rows: FeatureConfig = FeatureConfig(value=1000, name="MCP data preview rows", description="How many result rows create_data returns to an external MCP client (Claude, Cursor, etc.) in its response. The full result is always saved in the report; this only decides how much the client's model receives inline. A client may ask for fewer rows, never more. Also bounded by 'Limit row count'. Clamped to 1-10000.", is_lab=False, editable=True)
+    # Read by app/ai/data_preview.py:resolve_preview_cell_chars for the latest
+    # create_data / run_query / read_query observation only. Earlier steps and
+    # column stats keep the fixed 1,000 (MAX_CELL_CHARS): they have no byte budget.
+    llm_preview_max_cell_chars: FeatureConfig = FeatureConfig(value=10000, name="Max characters per cell for the agent", description="How many characters of one cell value the agent reads in a query result. Longer values are cut and marked as cut; the full value is always saved and shown in tables, dashboards and exports. Raise it when the agent must read long text fields. Each result the agent reads is still limited to about 48 KB in total. Must be a whole number from 100 to 48000.", is_lab=False, editable=True)
     enable_web_fetch: FeatureConfig = FeatureConfig(value=False, name="Web Fetch", description="Allow the agent to fetch the contents of public HTTP and HTTPS URLs. Only text-like responses are returned and large bodies are truncated.", is_lab=False, editable=True)
     # ── Sandbox: what generated code (create_data) may do beyond querying.
     # Every helper runs on the trusted side and is reached from the sandbox
