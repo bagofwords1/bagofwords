@@ -28,8 +28,8 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass
-from typing import List, Optional, Sequence
+from dataclasses import dataclass, field
+from typing import List, Optional
 from urllib.parse import urlsplit
 
 import requests
@@ -45,9 +45,10 @@ MAX_RANGE_MS = 90 * 24 * 3600 * 1000
 MAX_QUERY_CHARS = 10_000
 MAX_NESTING = 8
 
-# What the first release may read. Broader types (transactions, logs, custom
-# events) hold request payloads and log lines; they stay out until access to
-# them can be decided per connection rather than by whatever the key allows.
+# The event types the connection test probes and the catalog describes. They
+# are examples, not a limit: a query may read any event type the account has
+# (transactions, logs, sessions, custom events, ...), and the Events Service
+# is what answers for one that does not exist or that the key may not read.
 EVENT_TYPES = ("browser_records", "mobile_snapshots")
 
 CONTENT_TYPE = "application/vnd.appd.events+text;v=2"
@@ -68,6 +69,9 @@ class EventsResult:
     columns: List[str]
     rows: List[list]
     truncated: bool
+    # The reply's own description of each column, in order: what
+    # `describe_event_type` reports (names and types, never values).
+    fields: List[dict] = field(default_factory=list)
 
 
 def normalize_events_url(value: object) -> str:
@@ -119,14 +123,13 @@ def events_origin(value: object) -> Optional[str]:
 # each with backslash escapes. They are blanked before the text is examined so
 # a keyword inside a literal cannot pass for (or hide) a clause.
 _QUOTED = re.compile(r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"|`(?:[^`\\]|\\.)*`", re.S)
-_FROM = re.compile(r"\bFROM\b", re.I)
-_FROM_SOURCE = re.compile(r"\bFROM\s+([A-Za-z_][A-Za-z0-9_]*)\s*(.?)", re.I | re.S)
 _TIME_CLAUSE = re.compile(r"\b(SINCE|UNTIL)\b", re.I)
 
 
-def validate_adql(query: object, allowed: Sequence[str] = EVENT_TYPES) -> str:
-    """One read-only `SELECT ... FROM <approved event type>` statement, as
-    text to send unchanged. Raises ValueError otherwise."""
+def validate_adql(query: object) -> str:
+    """One read-only `SELECT` statement, as text to send unchanged. Raises
+    ValueError otherwise. What follows the SELECT (which event types exist,
+    whether the FROM clause is well formed) is the Events Service's to say."""
     if not isinstance(query, str) or not query.strip():
         raise ValueError(
             'An ADQL query needs "query": one SELECT statement, e.g. '
@@ -141,19 +144,6 @@ def validate_adql(query: object, allowed: Sequence[str] = EVENT_TYPES) -> str:
         raise ValueError("Only one ADQL statement per query: remove the ';'.")
     if not re.match(r"\s*SELECT\b", bare, re.I):
         raise ValueError("Only read-only ADQL is supported: the query must start with SELECT.")
-    froms = _FROM.findall(bare)
-    source = _FROM_SOURCE.search(bare)
-    if len(froms) != 1 or not source or source.group(2) == ",":
-        raise ValueError(
-            "An ADQL query reads exactly one event type: SELECT ... FROM <event type>. "
-            f"Available here: {', '.join(allowed)}."
-        )
-    event_type = source.group(1).lower()
-    if event_type not in allowed:
-        raise ValueError(
-            f"Event type '{source.group(1)}' is not available on this connection. "
-            f"Available: {', '.join(allowed)}."
-        )
     if _TIME_CLAUSE.search(bare):
         raise ValueError(
             "Set the time window with start_time/end_time (epoch milliseconds) or "
@@ -274,7 +264,65 @@ def decode_response(payload: object, limit: int) -> EventsResult:
     # tell "exactly `limit` results" from "the first `limit` of more", so a
     # full page is reported as possibly cut short rather than as complete.
     truncated = bool(payload.get("moreData")) or len(rows) >= limit
-    return EventsResult(columns=columns, rows=rows[:limit], truncated=truncated)
+    return EventsResult(columns=columns, rows=rows[:limit], truncated=truncated,
+                        fields=_field_specs(fields))
+
+
+def _field_specs(fields: list, depth: int = 0) -> List[dict]:
+    """`fields` as flat {field, label, type} entries, nested groups included."""
+    out: List[dict] = []
+    for position, spec in enumerate(fields):
+        if not isinstance(spec, dict):
+            out.append({"field": _label(spec, position), "label": _label(spec, position), "type": None})
+            continue
+        name = spec.get("field") if isinstance(spec.get("field"), str) and spec["field"] else _label(spec, position)
+        kind = spec.get("type") if isinstance(spec.get("type"), str) else None
+        out.append({"field": name, "label": _label(spec, position), "type": kind})
+        if isinstance(spec.get("fields"), list) and depth < MAX_NESTING:
+            out.extend(_field_specs(spec["fields"], depth + 1))
+    return out
+
+
+# ── event types and their fields ──────────────────────────────────────────────
+
+# The event types the vendor's ADQL reference documents: (internal name, name
+# in the AppDynamics UI, the field that scopes it to one app or source, note).
+# Advisory and not exhaustive: an account may lack some (licence, key
+# permissions) and has its own custom event names besides.
+EVENT_TYPE_CATALOG = (
+    ("transactions", "Transactions", "application", ""),
+    ("logs", "Logs", "sourceType", ""),
+    ("browser_records", "Browser Requests", "appkey", ""),
+    ("session_records", "Browser Sessions", "appkey",
+     "One reference page names this type web_session_records: try that if this one is rejected."),
+    ("browser_error_records", "Browser Errors", "appkey", ""),
+    ("browser_resource_records", "Browser Resources", "appkey", ""),
+    ("browser_core_web_vitals_record", "Browser Core Web Vitals", "appkey", ""),
+    ("mobile_snapshots", "Mobile Requests", "appkey", ""),
+    ("mobile_session_records", "Mobile Sessions", "appkey", ""),
+    ("mobile_crash_reports", "Mobile Crash Reports", "appkey", ""),
+    ("mobile_non_fatal_issue_records", "Mobile Non-Fatal Issues (ANRs, handled errors)", "appkey", ""),
+    ("synth_session_records", "Synthetic Sessions", "scheduleName", ""),
+    ("iot_records", "Connected Devices", "appkey", ""),
+)
+EVENT_TYPE_COLUMNS = ("event_type", "ui_name", "scope_field", "note")
+EVENT_FIELD_COLUMNS = ("event_type", "field", "label", "type")
+
+_EVENT_TYPE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
+
+
+def event_type_rows() -> List[dict]:
+    return [dict(zip(EVENT_TYPE_COLUMNS, entry)) for entry in EVENT_TYPE_CATALOG]
+
+
+def describe_query(event_type: object) -> str:
+    """The one-row query whose reply lists an event type's fields."""
+    if not isinstance(event_type, str) or not _EVENT_TYPE_NAME.match(event_type.strip()):
+        raise ValueError(
+            'Give "event_type": one event type name (letters, digits, underscores), '
+            'e.g. "transactions". {"table": "analytics_event_types"} lists the documented ones.'
+        )
+    return f"SELECT * FROM {event_type.strip()}"
 
 
 # ── transport ─────────────────────────────────────────────────────────────────
