@@ -4705,6 +4705,10 @@
         "broadcasts": {
           "title": "Comunicados",
           "description": "Envía un mensaje a muchas personas, cada una con sus propias cifras"
+        },
+        "rate_limits": {
+          "title": "Límites de mensajes",
+          "description": "Cuántos mensajes puede enviar cada usuario. Cada usuario tiene su propio cupo."
         }
       },
       "llmAccessWarning": "Cambiar este ajuste afecta la privacidad de los datos. Se requerirá confirmación.",
@@ -4921,7 +4925,7 @@
         },
         "webhook_rate_limit_per_min": {
           "name": "Límite de tasa de webhooks (por minuto)",
-          "description": "Número máximo de entregas de webhook entrantes aceptadas por minuto y organización. Las entregas que lo superen se rechazan con un 429."
+          "description": "Número máximo de entregas de webhook entrantes aceptadas por minuto y organización. Las entregas que lo superen se rechazan con un 429. Vacío significa sin límite."
         },
         "step_retention_days": {
           "name": "Días de retención de datos de widgets",
@@ -5130,6 +5134,22 @@
         "context_tool_overrides": {
           "name": "Disponibilidad de herramientas",
           "description": "Ajusta herramientas integradas individuales por encima del perfil de contexto."
+        },
+        "prompt_rate_limit_per_minute": {
+          "name": "Mensajes por usuario por minuto",
+          "description": "Cuántos mensajes puede enviar cada usuario por minuto, desde la aplicación, la API, MCP, Slack o Teams. Cada usuario tiene su propio cupo. Las ejecuciones programadas y de webhooks no cuentan. Vacío significa sin límite."
+        },
+        "prompt_rate_limit_per_hour": {
+          "name": "Mensajes por usuario por hora",
+          "description": "Cuántos mensajes puede enviar cada usuario por hora. Vacío significa sin límite."
+        },
+        "prompt_rate_limit_per_day": {
+          "name": "Mensajes por usuario por día",
+          "description": "Cuántos mensajes puede enviar cada usuario por día (las últimas 24 horas). Vacío significa sin límite."
+        },
+        "webhook_rate_limit_per_hour": {
+          "name": "Límite de tasa de webhooks (por hora)",
+          "description": "Número máximo de entregas de webhook entrantes aceptadas por hora y organización. Las entregas que lo superen se rechazan con un 429. Vacío significa sin límite."
         }
       },
       "retention": {
@@ -5200,6 +5220,9 @@
           "always": "Siempre activa",
           "off": "Desactivada"
         }
+      },
+      "rateLimits": {
+        "noLimit": "Sin límite"
       }
     },
     "llms": {
@@ -7660,7 +7683,10 @@
     "broadcast.disabled": "Los comunicados están desactivados para esta organización.",
     "broadcast.not_found": "Comunicado no encontrado.",
     "query.run_stopped": "La consulta se detuvo.",
-    "query.run_invalid_id": "No se pudo identificar esta ejecución."
+    "query.run_invalid_id": "No se pudo identificar esta ejecución.",
+    "prompt.rate_limited": "Alcanzaste el límite de mensajes de tu organización ({limit}). Inténtalo de nuevo en {retry_after_minutes} min.",
+    "promptRateLimitedTitle": "Límite de mensajes alcanzado",
+    "promptRateLimitedGeneric": "Alcanzaste el límite de mensajes de tu organización. Inténtalo de nuevo más tarde."
   },
   "email": {
     "dashboardShare": {

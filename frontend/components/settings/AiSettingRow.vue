@@ -34,6 +34,20 @@
                 @blur="emit('change')"
                 @keyup.enter="emit('change')"
             />
+            <!-- Rate limit: 0 means "no limit" and shows as an empty field. -->
+            <UInput
+                v-else-if="noLimit && feature.editable && !locked"
+                v-model="limitValue"
+                type="number"
+                min="0"
+                step="1"
+                inputmode="numeric"
+                :placeholder="$t('settings.aiSettingsPage.rateLimits.noLimit')"
+                class="w-36 shrink-0"
+                :data-testid="`rate-limit-input-${settingKey}`"
+                @blur="emit('change')"
+                @keyup.enter="emit('change')"
+            />
             <UInput
                 v-else-if="feature.editable && !locked && typeof feature.value === 'number'"
                 v-model.number="feature.value"
@@ -80,10 +94,21 @@ const props = defineProps<{
     child?: boolean
     // A retention setting in days, where 0 (off) shows as an empty field.
     retention?: boolean
+    // A rate limit, where 0 (no limit) shows as an empty field.
+    noLimit?: boolean
 }>()
 const emit = defineEmits<{ (e: 'change'): void }>()
 
 const locked = computed(() => props.feature.state === 'locked')
+
+// 0 ⇄ empty; anything else is kept as typed so the server validates it.
+const limitValue = computed<string | number>({
+    get: () => (typeof props.feature.value === 'number' && props.feature.value > 0 ? props.feature.value : ''),
+    set: (v) => {
+        const n = v === '' || v === null || v === undefined ? 0 : Number(v)
+        props.feature.value = Number.isInteger(n) ? n : v
+    },
+})
 
 const retentionDays = computed<string | number>({
     get: () => (typeof props.feature.value === 'number' && props.feature.value > 0 ? props.feature.value : ''),

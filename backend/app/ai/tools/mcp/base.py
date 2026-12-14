@@ -92,6 +92,11 @@ class MCPTool(ABC):
     read_only_hint: Optional[bool] = None
     destructive_hint: Optional[bool] = None
 
+    # A call runs BOW's own agent/LLM on the caller's behalf (a prompt by
+    # another name), so it counts toward the per-user prompt rate limit
+    # (AI settings → prompt_rate_limit_per_*). Enforced in routes/mcp.py.
+    counts_as_prompt: bool = False
+
     @property
     def meta(self) -> Optional[Dict[str, Any]]:
         """Optional _meta field for the tool schema (e.g. UI resource hints).

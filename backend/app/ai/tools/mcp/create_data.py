@@ -84,6 +84,7 @@ class CreateDataMCPTool(MCPTool):
     """
     
     name = "create_data"
+    counts_as_prompt = True
     description = (
         "Create a tracked, reproducible data query with visualization (chart or table). "
         "Results are persisted in the report and can be viewed, shared, and added to dashboards. "

@@ -1,6 +1,4 @@
 import contextlib
-import time
-from collections import defaultdict, deque
 from datetime import datetime
 from typing import Optional
 
@@ -32,10 +30,6 @@ from app.settings.logging_config import get_logger
 
 logger = get_logger(__name__)
 
-# Simple in-process per-org sliding-window rate limiter (single-worker sandbox).
-_RATE_BUCKETS: dict[str, deque] = defaultdict(deque)
-
-
 def _coerce(value, default):
     """org settings get_config may return a FeatureConfig or a raw value."""
     if value is None:
@@ -64,10 +58,6 @@ class WebhookService:
     async def _max_webhooks(self, db: AsyncSession, organization_id: str) -> int:
         s = await self._get_settings(db, organization_id)
         return int(_coerce(s.get_config("max_webhooks", 20), 20)) if s else 20
-
-    async def _rate_limit(self, db: AsyncSession, organization_id: str) -> int:
-        s = await self._get_settings(db, organization_id)
-        return int(_coerce(s.get_config("webhook_rate_limit_per_min", 60), 60)) if s else 60
 
     def _delivery_url(self, token: str) -> str:
         base = "http://localhost:8000"
@@ -475,16 +465,6 @@ class WebhookService:
         return TriggerRunListResponse(runs=runs, total=total)
 
     # ---------- delivery verification ----------
-
-    def check_rate_limit(self, organization_id: str, limit_per_min: int) -> bool:
-        now = time.time()
-        bucket = _RATE_BUCKETS[organization_id]
-        while bucket and now - bucket[0] > 60:
-            bucket.popleft()
-        if len(bucket) >= limit_per_min:
-            return False
-        bucket.append(now)
-        return True
 
     async def _apply_fallback_title(self, db, report_id, title: str) -> None:
         """Name a still-untitled spawned report. Non-fatal by contract."""

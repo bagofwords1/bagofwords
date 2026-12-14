@@ -118,6 +118,7 @@
                                 :description="featureDescription(key, configFeatures[key].description)"
                                 :child="!!FEATURE_PARENT[key]"
                                 :retention="RETENTION_KEYS.has(key)"
+                                :no-limit="NO_LIMIT_KEYS.has(key)"
                                 @change="updateConfigFeature(key, configFeatures[key])"
                             />
                         </template>
@@ -298,6 +299,7 @@ const FEATURE_PARENT: Record<string, string> = {
     ai_suggestion_expiry_days: 'enable_agent_dreaming',
     max_webhooks: 'allow_report_webhooks',
     webhook_rate_limit_per_min: 'allow_report_webhooks',
+    webhook_rate_limit_per_hour: 'allow_report_webhooks',
     broadcast_max_recipients: 'enable_broadcasts',
     broadcast_max_per_day: 'enable_broadcasts',
     broadcast_second_approver_above: 'enable_broadcasts',
@@ -327,6 +329,8 @@ const SECTIONS: { id: string, keys: string[] }[] = [
     { id: 'learning', keys: ['enable_user_memory', 'suggest_instructions', 'enable_llm_judgement', 'auto_suggest_evals', 'enable_agent_dreaming', 'enable_agent_checkins'] },
     { id: 'tools', keys: ['context_profile', 'enable_mcp_tools', 'tools_max', 'defer_builtin_tools', 'tool_permission_mode'] },
     { id: 'sub_agents', keys: ['enable_sub_agents', 'sub_agent_posture', 'sub_agent_max_steps', 'sub_agent_max_tokens', 'sub_agent_deadline_minutes', 'sub_agent_concurrency', 'sub_agent_max_per_wave', 'sub_agent_model', 'sub_agent_allow_model_override'] },
+    // How many prompts each user may send (each user has their own budget).
+    { id: 'rate_limits', keys: ['prompt_rate_limit_per_minute', 'prompt_rate_limit_per_hour', 'prompt_rate_limit_per_day'] },
     { id: 'limits', keys: ['limit_row_count', 'mcp_create_data_preview_rows', 'agent_max_steps', 'agent_loop_retries', 'limit_code_retries', 'ai_tool_concurrency', 'query_timeout_seconds', 'max_concurrent_queries_per_connection', 'enable_query_cost_check', 'max_instructions_in_context', 'smart_instructions_on_demand', 'top_k_schema', 'top_k_schema_columns', 'top_k_metadata_resources', 'agent_roster_top_k'] },
     // One message to many people, each with their own numbers (broadcasts).
     { id: 'broadcasts', keys: ['enable_broadcasts'] },
@@ -337,6 +341,11 @@ const SECTIONS: { id: string, keys: string[] }[] = [
 ]
 
 const RETENTION_KEYS = new Set(['report_retention_days', 'artifact_retention_days', 'file_retention_days'])
+// Rate limits where 0 means "no limit" and shows as an empty "No limit" field.
+const NO_LIMIT_KEYS = new Set([
+    'prompt_rate_limit_per_minute', 'prompt_rate_limit_per_hour', 'prompt_rate_limit_per_day',
+    'webhook_rate_limit_per_min', 'webhook_rate_limit_per_hour',
+])
 // Report and dashboard retention are enterprise (license feature
 // `data_retention`, enforced by the backend too); file retention is not.
 // The license loads after a hard reload, so the lock is watched, not set once.

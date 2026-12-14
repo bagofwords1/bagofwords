@@ -424,6 +424,25 @@ async def mcp_endpoint(
                 "isError": True,
             }))
 
+        # Per-user prompt rate limit (AI settings) for tools that run BOW's
+        # agent. Checked and recorded before the tool writes anything, and
+        # committed at once so a long tool run holds no lock.
+        if getattr(tool, "counts_as_prompt", False):
+            from app.services.rate_limit_service import RateLimitExceeded, check_prompt_rate_limit
+            caller_id = str(user.id)
+            try:
+                await check_prompt_rate_limit(db, organization, user)
+                await db.commit()
+            except RateLimitExceeded as limited:
+                await db.rollback()
+                logger.info("MCP tools/call %r refused for user %s: prompt rate limit", tool_name, caller_id)
+                return _mcp_response(jsonrpc_response(request.id, {
+                    "content": [{"type": "text", "text": limited.message}],
+                    "isError": True,
+                    "_meta": {"error_code": limited.error_code, "retry_after": limited.retry_after,
+                              "window": limited.window, "limit": limited.limit},
+                }))
+
         if not use_sse:
             # Non-streaming fallback: return plain JSON as before
             try:

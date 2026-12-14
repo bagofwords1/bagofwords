@@ -34,6 +34,7 @@ class EditArtifactMCPTool(MCPTool):
     """
 
     name = "edit_artifact"
+    counts_as_prompt = True
     description = (
         "Edit an existing dashboard or artifact by applying targeted changes. "
         "Preserves the existing design and only modifies what is requested. "

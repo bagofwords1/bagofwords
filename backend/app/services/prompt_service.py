@@ -440,6 +440,11 @@ class PromptService:
 
         text = self.substitute(prompt.text, parameters)
 
+        # Refuse an over-limit run before its report is created, so a refusal
+        # leaves no empty report behind (create_completion checks for real).
+        from app.services.rate_limit_service import precheck_prompt_rate_limit
+        await precheck_prompt_rate_limit(db, organization, current_user)
+
         report = await self._create_report_for(
             db, prompt, current_user, organization, ReportService(), ReportCreate
         )
@@ -723,6 +728,9 @@ class PromptService:
                     reasoning_effort=getattr(prompt, "reasoning_effort", None),
                 )),
                 current_user=target,
+                # An admin running a prompt for other people: not a prompt
+                # the target sent, and a fan-out must not stop half way.
+                count_as_user_prompt=False,
                 organization=organization,
                 background=True,
                 **teams_kwargs,

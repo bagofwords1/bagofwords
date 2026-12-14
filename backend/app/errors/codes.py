@@ -70,6 +70,9 @@ class ErrorCode(str, Enum):
     CONVERSATION_LIMIT = "conversation.limit"
     CONVERSATION_NO_AGENTS = "conversation.no_agents"
 
+    # Per-user prompt rate limit (AI settings → prompt_rate_limit_per_*), HTTP 429.
+    PROMPT_RATE_LIMITED = "prompt.rate_limited"
+
     # License seat caps (app/core/seats.py), HTTP 402.
     LICENSE_BUILDER_SEAT_LIMIT = "license.builder_seat_limit"
     LICENSE_REGULAR_SEAT_LIMIT = "license.regular_seat_limit"
