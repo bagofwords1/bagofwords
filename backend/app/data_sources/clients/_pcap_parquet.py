@@ -75,6 +75,9 @@ class DecodeError(ValueError):
 SANDBOX_UNAVAILABLE_EXIT = 78
 CPU_LIMIT_SECONDS = 300
 WALL_LIMIT_SECONDS = 600
+# How long a decoder whose output broke off may take to exit before its
+# output, not its exit status, is blamed.
+PARSER_EXIT_GRACE_SECONDS = 5
 
 
 def _decode_failure(returncode, killed):
@@ -154,8 +157,12 @@ def convert_capture(source: Path, capture_id: str, destination: Path, checkpoint
             except etree.XMLSyntaxError:
                 # Usually the decoder died mid-stream and its exit status says
                 # why. If it is still running, its output itself was unusable.
+                # Stdout reaches EOF a moment before the process can be reaped,
+                # so give a dying decoder a short grace period to exit.
                 incomplete = True
-                if proc.poll() is None:
+                try:
+                    proc.wait(timeout=PARSER_EXIT_GRACE_SECONDS)
+                except subprocess.TimeoutExpired:
                     killed["reason"] = "parser"
                     proc.kill()
             except BaseException:
