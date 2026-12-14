@@ -1969,11 +1969,19 @@ const createNewReport = () => {
   return router.push({ path: '/reports/new', query })
 }
 
+  // Always leave the app, even when the logout call fails. Logging out bumps
+  // the user's session epoch server-side, so every other tab/device holding the
+  // old token gets a 401 from /auth/jwt/logout; nuxt-auth's signOut has already
+  // cleared the local token by then and throws before redirecting, which left
+  // the page sitting there half signed out until a manual refresh.
   async function signOff() {
-    await signOut({ 
-      callbackUrl: '/' 
-    })
-    window.location.href = '/'
+    try {
+      await signOut({ redirect: false })
+    } catch {
+      // The session is already gone on the server; nothing left to revoke.
+    } finally {
+      window.location.href = '/users/sign-in'
+    }
   }
 
   </script>

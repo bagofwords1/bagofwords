@@ -439,10 +439,16 @@ const getReports = async () => {
 const subscription = computed(() => (currentUser.value as any)?.organizations?.find((org: any) => org.id === organization.value.id)?.subscription)
 
 
+// Same as layouts/default.vue: redirect even when the logout call 401s
+// (session already revoked from another tab/device).
 async function signOff() {
-await signOut({
-  callbackUrl: '/'
-})
+  try {
+    await signOut({ redirect: false })
+  } catch {
+    // Already signed out server-side.
+  } finally {
+    window.location.href = '/users/sign-in'
+  }
 }
 </script>
 
