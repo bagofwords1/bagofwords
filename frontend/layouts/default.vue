@@ -101,7 +101,7 @@
               </span>
             </UTooltip>
           </button>
-    <div class="h-full px-3 py-4 bg-gray-50 dark:bg-gray-950 flex flex-col" :class="isShortSidebar ? 'overflow-y-auto' : ''">
+    <div class="sidebar-scroll h-full px-3 py-4 bg-gray-50 dark:bg-gray-950 flex flex-col" :class="isShortSidebar ? 'overflow-y-auto' : ''">
 
       <ul class="font-normal text-sm !ps-0 shrink-0">
         <li class="flex items-center mb-3" :class="isCollapsed ? 'flex-col gap-1' : 'justify-between'">
@@ -294,7 +294,7 @@
             </NuxtLink>
           </div>
         </div>
-        <ul v-show="projectsOpen" class="font-normal text-sm !ps-0 space-y-0.5 -me-1 pe-1" :class="isShortSidebar ? '' : 'flex-1 min-h-0 overflow-y-auto'">
+        <ul v-show="projectsOpen" class="sidebar-scroll font-normal text-sm !ps-0 space-y-0.5 -me-1 pe-1" :class="isShortSidebar ? '' : 'flex-1 min-h-0 overflow-y-auto'">
           <!-- Each row is a drop target for a report dragged from the list
                below: dropping files that report into the project without
                leaving the sidebar (the row menu's "Move to project" and its
@@ -369,7 +369,7 @@
             <SidebarReportsViewMenu v-if="recentReports.length" />
           </div>
         </div>
-        <div v-show="reportsOpen" class="-me-1 pe-1" :class="isShortSidebar ? '' : 'flex-1 min-h-0 overflow-y-auto'">
+        <div v-show="reportsOpen" class="sidebar-scroll -me-1 pe-1" :class="isShortSidebar ? '' : 'flex-1 min-h-0 overflow-y-auto'">
           <ul class="font-normal text-sm !ps-0 space-y-0.5">
             <!-- The draft being composed at /reports/new. There is no report
                  yet, so this row is a placeholder that keeps the rail from
@@ -1979,6 +1979,19 @@ const createNewReport = () => {
   </script>
 
 <style scoped>
+/* Sidebar scrollers (PROJECTS, REPORTS, and the whole column on short
+   windows). Unstyled, Windows draws its classic ~17px scrollbar with arrow
+   buttons, which dwarfs the 240px rail. Thin, low-contrast thumb on a
+   transparent track instead — close to the macOS overlay look. Both
+   properties are not inherited, hence the class on each scroller. */
+.sidebar-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(209 213 219) transparent; /* gray-300 */
+}
+.dark .sidebar-scroll {
+  scrollbar-color: rgb(55 65 81) transparent; /* gray-700 */
+}
+
 /* Reveal the report title when the server-generated one streams in over the
    "untitled report" placeholder (see onReportUpdated). Two passes: the text
    rises out of a slight blur, and a single light sheen runs across it so the
