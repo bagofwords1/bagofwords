@@ -29,7 +29,7 @@ function App() {
       <div id="he"><RankChart rows={HE} label="נציג" value="sum" lang="he" /></div>
       <div id="nothing"><TrendChart x="month" y="revenue" /></div>
       <div id="withviz"><RankChart viz={vizById("${VIZ}")} label="rep" value="revenue" additive /></div>
-      <div id="vizbroken"><RankChart viz={vizById("${VIZ}")} value="revenue" /></div>
+      <div id="vizbroken"><RankChart viz={vizById("${VIZ}")} label="region" value="revenue" /></div>
     </div>
   );
 }
@@ -93,8 +93,8 @@ try{
  assert.deepEqual(dom.withviz,{canvas:1,alert:null,info:1},'a chart with a viz keeps its ⓘ');
  assert.deepEqual(dom.warnings.map(w=>w[0]),['nothing','vizbroken'],'only the boxes carry a page-check warning; drawn charts carry none');
  assert.match(dom.warnings[0][1],/^TrendChart needs viz=\{vizById\("…"\)\} or rows/,'a chart with no viz: its message');
- assert.match(dom.warnings[1][1],/^RankChart \(Revenue\) needs label and value/,'a chart with a viz is named by its title');
- assert.match(dom.warnings[1][2],/^RankChart needs label and value/,'the box viewers see keeps the plain message');
+ assert.match(dom.warnings[1][1],/^RankChart \(Revenue\): no field named region/,'a chart with a viz is named by its title');
+ assert.match(dom.warnings[1][2],/^RankChart: no field named region/,'the box viewers see keeps the plain message');
  assert.deepEqual(dom.warnings.map(w=>w[3]),[null,VIZ],'the viz id rides along: titles repeat across vizzes');
  console.log('PASS: TrendChart/RankChart draw from rows without a viz; the error stays only without both');
 }finally{await browser.close()}

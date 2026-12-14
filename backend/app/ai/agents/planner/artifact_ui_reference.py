@@ -22,8 +22,8 @@ ReactDOM.createRoot(document.getElementById('root')).render(<App/>)
 UI.Dashboard(title,eyebrow,actions,artwork,variant="editorial|compact|default")
 adapts to theme. Optional layout="split" ratio="5:3" for two children.
 UI.Grid(cols={2} or cols="2:1",gap), UI.Stack(gap), UI.Panel(title,viz,variant="plain|card").
-A Panel draws only its title and children: viz tags the card and draws nothing, so put the chart
-inside: <UI.Panel title="Top artists" viz={v}><RankChart viz={v} label="artist" value="revenue"/></UI.Panel>.
+A Panel given only viz draws that data as a chart; put the chart inside to choose it:
+<UI.Panel title="Top artists" viz={v}><RankChart viz={v} label="artist" value="revenue"/></UI.Panel>.
 UI.Feature(label,value,viz,calc,stats) wraps TrendChart. Supporting metrics go
 in stats={<>...</>}. Avoid duplicate KPI strips. UI.MetricGroup wraps UI.Metric
 (label,value,viz,calc,spark,delta,deltaLabel). Compare like periods only.

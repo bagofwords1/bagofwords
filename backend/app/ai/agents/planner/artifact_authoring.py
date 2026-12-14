@@ -126,7 +126,8 @@ _ESSENTIAL_SECTIONS = (
     ("For new pages prefer UI v1.", "\nCONNECTED INTERACTIONS"),
     ("SANDBOX RUNTIME", "OPTIONAL DESIGN KIT"),
     ("DATA ACCESS:", "VIEWER IDENTITY:"),
-    ("PROVENANCE (required", "\nCHARTS:"),
+    # Provenance, then the chart components and the layout rule.
+    ("PROVENANCE (required", "\nOTHER CHARTS:"),
 )
 
 
@@ -150,6 +151,10 @@ def build_artifact_essentials() -> str:
     return (
         "ARTIFACT ESSENTIALS — YOU write the artifact source\n"
         + "\n\n".join(parts)
+        + "\n\nCharts draw data you already have: pass its viz to TrendChart or RankChart, with no new "
+        "query just to get a chart. BarChart, LineChart, AreaChart and PieChart also work and draw as "
+        "TrendChart or RankChart; a chart without its fields, or a UI.Panel given only viz, draws the "
+        "data's first date or label column against its first number."
         + "\n\nThemes for setTheme: ledger, nocturne, atelier, signal, meadow, slate, sunset, graphite "
         "(or leave setTheme out for the default)."
     )
