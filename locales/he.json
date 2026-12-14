@@ -7514,6 +7514,8 @@
     "data_source.in_use": "הסוכן \"{agent}\" עדיין בשימוש ({reference}), ולכן אי אפשר למחוק אותו. שום דבר לא נמחק.",
     "data_source.transfer_forbidden": "רק הבעלים של הסוכן או מנהל הארגון יכולים להעביר אותו.",
     "data_source.transfer_invalid_target": "הבעלים החדש חייב להיות חבר פעיל בארגון.",
+    "data_source.unlink_busy": "לא ניתן לנתק את החיבור כי פעולה אחרת משתמשת כרגע בטבלאות של הסוכן. שום דבר לא שונה. נסו שוב בעוד כמה דקות. (שלב: {stage})",
+    "data_source.unlink_failed": "לא ניתן לנתק את החיבור. שום דבר לא שונה. פרטים לתמיכה: שלב {stage}; {reason}",
     "memory.disabled": "זיכרון המשתמש כבוי בארגון הזה.",
     "memory.not_found": "רשומת הזיכרון הזו לא קיימת.",
     "memory.text_required": "כתבו מה לזכור.",

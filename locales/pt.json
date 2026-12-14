@@ -5912,6 +5912,8 @@
     "data_source.in_use": "O agente \"{agent}\" ainda está em uso ({reference}), então não pode ser excluído. Nada foi excluído.",
     "data_source.transfer_forbidden": "Só o proprietário do agente ou um administrador da organização pode transferi-lo.",
     "data_source.transfer_invalid_target": "O novo proprietário precisa ser um membro ativo desta organização.",
+    "data_source.unlink_busy": "Não foi possível desvincular a conexão porque outra operação está usando as tabelas deste agente agora. Nada foi alterado. Tente novamente em alguns minutos. (etapa: {stage})",
+    "data_source.unlink_failed": "Não foi possível desvincular a conexão. Nada foi alterado. Detalhes para o suporte: etapa {stage}; {reason}",
     "memory.disabled": "A memória do usuário está desativada nesta organização.",
     "memory.not_found": "Essa entrada de memória não existe.",
     "memory.text_required": "Escreva o que deve ser lembrado.",

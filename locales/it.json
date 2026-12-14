@@ -5912,6 +5912,8 @@
     "data_source.in_use": "L'agente \"{agent}\" è ancora in uso ({reference}), quindi non può essere eliminato. Non è stato eliminato nulla.",
     "data_source.transfer_forbidden": "Solo il proprietario dell'agente o un amministratore dell'organizzazione può trasferirlo.",
     "data_source.transfer_invalid_target": "Il nuovo proprietario deve essere un membro attivo di questa organizzazione.",
+    "data_source.unlink_busy": "Impossibile scollegare la connessione perché un'altra operazione sta usando le tabelle di questo agente. Non è stato modificato nulla. Riprova tra qualche minuto. (fase: {stage})",
+    "data_source.unlink_failed": "Impossibile scollegare la connessione. Non è stato modificato nulla. Dettagli per il supporto: fase {stage}; {reason}",
     "memory.disabled": "La memoria utente è disattivata in questa organizzazione.",
     "memory.not_found": "Questa voce di memoria non esiste.",
     "memory.text_required": "Scrivi cosa ricordare.",

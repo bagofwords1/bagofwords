@@ -5912,6 +5912,8 @@
     "data_source.in_use": "Der Agent „{agent}“ wird noch verwendet ({reference}) und kann daher nicht gelöscht werden. Es wurde nichts gelöscht.",
     "data_source.transfer_forbidden": "Nur der Eigentümer des Agenten oder ein Organisationsadministrator kann ihn übertragen.",
     "data_source.transfer_invalid_target": "Der neue Eigentümer muss ein aktives Mitglied dieser Organisation sein.",
+    "data_source.unlink_busy": "Die Verbindung konnte nicht getrennt werden, weil gerade ein anderer Vorgang die Tabellen dieses Agenten verwendet. Es wurde nichts geändert. Versuchen Sie es in einigen Minuten erneut. (Schritt: {stage})",
+    "data_source.unlink_failed": "Die Verbindung konnte nicht getrennt werden. Es wurde nichts geändert. Details für den Support: Schritt {stage}; {reason}",
     "memory.disabled": "Das Benutzergedächtnis ist in dieser Organisation deaktiviert.",
     "memory.not_found": "Diesen Gedächtniseintrag gibt es nicht.",
     "memory.text_required": "Schreibe auf, was gemerkt werden soll.",
