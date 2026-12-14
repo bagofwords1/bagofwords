@@ -484,6 +484,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import { computed, ref, watch, nextTick, defineAsyncComponent, inject, provide, onMounted, onUnmounted, unref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useMyFetch } from '~/composables/useMyFetch'
@@ -1810,7 +1811,7 @@ async function addToSpreadsheet() {
 async function copyQueryId() {
   if (!queryId.value) return
   try {
-    await navigator.clipboard.writeText(queryId.value)
+    await copyText(queryId.value)
     toast.add({ title: t('tools.widgetPreview.copied'), description: t('tools.widgetPreview.copiedDesc'), color: 'green' })
   } catch {
     toast.add({ title: t('tools.widgetPreview.copyFailed'), color: 'red' })

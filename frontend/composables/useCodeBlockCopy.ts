@@ -18,6 +18,8 @@
  * read from the live `<code>` at click time).
  */
 
+import { copyText } from '~/utils/clipboard'
+
 // Same scopes useMarkdownAutoDir stamps: `.markstream-vue` is the renderer's
 // own root (chat, notes, modals), `.markdown-content` the MDC wrapper.
 const SCOPE_SELECTOR = '.markdown-wrapper, .markdown-content, .markstream-vue, .chat-md, .rendered-html'
@@ -71,7 +73,11 @@ function makeButton(pre: HTMLElement, where: 'top' | 'bottom', labels: () => Lab
     const code = pre.querySelector('code')
     const text = (code?.textContent ?? pre.textContent ?? '').replace(/\n$/, '')
     if (!text) return
-    void navigator.clipboard?.writeText(text)
+    void copyText(text).then(() => markCopied(), () => {})
+  })
+  return btn
+
+  function markCopied() {
     const { copied } = labels()
     // Reflect the result on BOTH buttons of this block.
     pre.querySelectorAll<HTMLElement>(':scope > .bow-code-copy').forEach((b) => {
@@ -88,8 +94,7 @@ function makeButton(pre: HTMLElement, where: 'top' | 'bottom', labels: () => Lab
         b.title = c
       })
     }, 1500)
-  })
-  return btn
+  }
 }
 
 function enhance(pre: HTMLElement, labels: () => Labels) {

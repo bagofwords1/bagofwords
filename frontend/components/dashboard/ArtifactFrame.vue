@@ -668,6 +668,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import type { ExportFormat } from '~/composables/useArtifactExports'
 import { handleTableLayoutMessage, loadTableLayouts } from '~/utils/artifactTableLayout';
 import type { ActivityEvent } from '~/composables/useArtifactRuntime'
@@ -721,7 +722,7 @@ const { relativeTime: formatRelativeTime } = useRelativeTime()
 // Copy artifact ID to clipboard
 async function copyArtifactId(id: string) {
   try {
-    await navigator.clipboard.writeText(id);
+    await copyText(id);
     toast.add({ title: t('artifactFrame.copied'), description: t('artifactFrame.artifactIdCopied'), color: 'green' });
   } catch {
     toast.add({ title: t('artifactFrame.copyFailed'), color: 'red' });

@@ -424,6 +424,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import { computed, onMounted, ref } from 'vue'
 import Spinner from '~/components/Spinner.vue'
 
@@ -602,7 +603,7 @@ function lastUsedLabel(client: OAuthClient) {
 
 async function copy(value?: string) {
   if (!value) return
-  await navigator.clipboard.writeText(value)
+  await copyText(value)
   toast.add({ title: t('settings.integrations.channels.oauth.copied'), icon: 'i-heroicons-check-circle', color: 'green' })
 }
 

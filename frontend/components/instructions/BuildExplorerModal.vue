@@ -715,6 +715,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import Spinner from '~/components/Spinner.vue'
 import MonacoDiffEditor from '~/components/MonacoDiffEditor.vue'
 import InstructionsTable from '~/components/instructions/InstructionsTable.vue'
@@ -1616,7 +1617,7 @@ const copyBuildId = async () => {
     if (!selectedBuild.value?.id) return
     
     try {
-        await navigator.clipboard.writeText(selectedBuild.value.id)
+        await copyText(selectedBuild.value.id)
         toast.add({ title: 'Build ID copied', color: 'green' })
     } catch (error) {
         toast.add({ title: 'Failed to copy', color: 'red' })

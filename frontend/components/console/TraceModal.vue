@@ -756,6 +756,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import { MarkdownRender } from 'markstream-vue'
 import { stripCitations } from '~/composables/useCitations'
 import RenderTable from '../RenderTable.vue'
@@ -1662,7 +1663,7 @@ const runExport = async (scope: 'turn' | 'conversation', mode: 'download' | 'cop
         if (!payload) return
         const json = JSON.stringify(payload, null, 2)
         if (mode === 'copy') {
-            await navigator.clipboard.writeText(json)
+            await copyText(json)
             toast.add({ title: t('traceModal.export.copied'), color: 'green' })
             return
         }

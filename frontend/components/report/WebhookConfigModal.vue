@@ -110,6 +110,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import { ref, computed, watch } from 'vue'
 import Spinner from '~/components/Spinner.vue'
 
@@ -187,7 +188,7 @@ async function remove(w: any) {
 }
 
 function copy(text: string) {
-	if (text) navigator.clipboard.writeText(text)
+	if (text) copyText(text).catch(() => {})
 }
 
 watch(isOpen, (open) => {

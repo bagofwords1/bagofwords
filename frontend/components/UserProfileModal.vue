@@ -574,6 +574,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import { markRaw } from 'vue'
 import Spinner from '~/components/Spinner.vue'
 import McpIcon from '~/components/icons/McpIcon.vue'
@@ -959,7 +960,7 @@ async function createApiKey() {
 }
 
 async function copyApiKey(key: string) {
-  await navigator.clipboard.writeText(key)
+  await copyText(key)
   toast.add({ title: t('profile.apiKeys.copied'), color: 'green' })
 }
 
@@ -1001,7 +1002,7 @@ function mcpFormatDate(dateStr: string) {
 }
 async function copyMcp(text: string | undefined) {
   if (!text) return
-  await navigator.clipboard.writeText(text)
+  await copyText(text)
   toast.add({ title: t('mcpServerModal.toastCopied'), icon: 'i-heroicons-check-circle', color: 'green' })
 }
 async function loadMcpSettings() {

@@ -97,6 +97,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import CreateSuiteModal from '~/components/monitoring/CreateSuiteModal.vue'
 
 interface SuiteSummary {
@@ -144,7 +145,7 @@ const loadSuites = async () => {
 
 const copyId = async (id: string) => {
     try {
-        await navigator.clipboard.writeText(id)
+        await copyText(id)
         toast.add({ title: 'Suite ID copied', icon: 'i-heroicons-check-circle', color: 'green' })
     } catch (e) {
         console.error('Failed to copy', e)

@@ -180,6 +180,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import ToolCallHeader from '~/components/tools/ToolCallHeader.vue'
 import { ref as activityRef } from 'vue'
 // Open by default: the preview card (thumbnail, title, open link) is the
@@ -350,7 +351,7 @@ function openArtifact() {
 async function copyArtifactId() {
   if (!createdArtifact.value) return
   try {
-    await navigator.clipboard.writeText(createdArtifact.value)
+    await copyText(createdArtifact.value)
     toast.add({ title: t('tools.createArtifact.copied'), description: t('tools.createArtifact.copiedDesc'), color: 'green' })
   } catch {
     toast.add({ title: t('tools.createArtifact.copyFailed'), color: 'red' })
