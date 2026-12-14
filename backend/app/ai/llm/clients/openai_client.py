@@ -127,6 +127,23 @@ def _starts_new_call(current: dict, tc_delta: Any) -> bool:
     return bool(tc_delta.id) and tc_delta.id != current["id"]
 
 
+def rejects_forced_tool_choice(exc: BaseException, request_kwargs: dict) -> bool:
+    """Whether the endpoint refused a forced ``tool_choice="required"``.
+
+    Some OpenAI-compatible servers only take "auto"/"none" — e.g. vLLM serving
+    gpt-oss (Harmony) through the Responses API answers 501 "Only 'auto' or
+    'none' tool_choice is supported". The caller then resends with "auto":
+    the restricted tool list still steers the model, as on the Anthropic path
+    for models that reject forcing.
+    """
+    if request_kwargs.get("tool_choice") != "required":
+        return False
+    status = getattr(exc, "status_code", None)
+    if status not in (400, 422, 501):
+        return False
+    return "tool_choice" in str(exc).lower()
+
+
 class OpenAi(LLMClient):
     # Class-level default so instances created without __init__ (test doubles
     # built via __new__) still resolve the attribute.
@@ -676,7 +693,8 @@ class OpenAi(LLMClient):
             request_kwargs["temperature"] = self.temperature
         if tools:
             request_kwargs["tools"] = self._translate_tools(tools)
-            request_kwargs["tool_choice"] = "required" if require_tool else "auto"
+            force = require_tool and not getattr(self, "_rejects_required_tool_choice", False)
+            request_kwargs["tool_choice"] = "required" if force else "auto"
             # Restrict the response to one tool_call at a time. This is the
             # signature default only — planner_v3 passes
             # disable_parallel_tools=not parallel_tools_enabled, which is False
@@ -726,6 +744,10 @@ class OpenAi(LLMClient):
         except Exception as exc:
             if self._image_limit_retry(model_id, exc, oai_messages):
                 # One retry with the images trimmed; a second failure surfaces.
+                stream = await create_chat_stream(self.async_client, request_kwargs, efforts)
+            elif rejects_forced_tool_choice(exc, request_kwargs):
+                self._rejects_required_tool_choice = True
+                request_kwargs["tool_choice"] = "auto"
                 stream = await create_chat_stream(self.async_client, request_kwargs, efforts)
             else:
                 retry = self._drop_rejected_sampling(exc, sampling_applied, request_kwargs)

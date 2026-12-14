@@ -190,7 +190,7 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("elasticsearch_client", "ElasticsearchClient", f"{_JSON}, elasticsearch_client.py:1153"),
     _refused("opensearch_client", "OpenSearchClient", f"{_JSON}, opensearch_client.py:376"),
     _refused("brocade_client", "BrocadeClient", f"{_JSON}, brocade_client.py:448"),
-    _refused("appdynamics_client", "AppDynamicsClient", f"{_JSON}, appdynamics_client.py:461"),
+    _refused("appdynamics_client", "AppDynamicsClient", f"{_JSON}, appdynamics_client.py:782"),
     _refused("aria_operations_client", "AriaOperationsClient", f"{_JSON}, aria_operations_client.py:634"),
     _refused("azure_cost_client", "AzureCostClient", f"{_JSON}, azure_cost_client.py:698"),
     _refused("checkpoint_client", "CheckPointClient", f"{_JSON}, checkpoint_client.py:985"),
@@ -227,7 +227,7 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("slack_messages_client", "SlackMessagesClient",
              "Slack search text with no declared renderer, slack_messages_client.py:1202"),
     _refused("exchange_onprem_client", "ExchangeOnpremClient",
-             "mail search text with no declared renderer, exchange_onprem_client.py:827"),
+             "mail search text with no declared renderer, exchange_onprem_client.py:1074"),
     _refused("network_dir_client", "NetworkDirClient",
              f"{_FILE}, or DuckDB SQL over the indexed file tables with no declared renderer, network_dir_client.py:1250"),
     _refused("git_repo_client", "GitHubRepoClient", f"{_FILE}, inherited from network_dir_client.py:1250"),
@@ -339,7 +339,9 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
     _exempt("elasticsearch_client", "ElasticsearchClient",
             f"{_SPEC}: index (no / ? #) to _search, or the SQL / ES|QL query APIs, elasticsearch_client.py:1222"),
     # A JSON spec or ids the client maps onto read requests it builds.
-    _exempt("appdynamics_client", "AppDynamicsClient", f"{_SPEC}: catalog tables to GETs, appdynamics_client.py:307"),
+    _exempt("appdynamics_client", "AppDynamicsClient",
+            f"{_SPEC}: catalog tables to GETs (appdynamics_client.py:403), or one ADQL SELECT over an approved "
+            "event type, checked before the POST to the Events Service query endpoint, appdynamics_client.py:938"),
     _exempt("aria_operations_client", "AriaOperationsClient", f"{_SPEC}: table to a _q_ read handler, aria_operations_client.py:660"),
     _exempt("azure_cost_client", "AzureCostClient", f"{_SPEC}: Cost Management query / forecast APIs, azure_cost_client.py:728"),
     _exempt("brocade_client", "BrocadeClient", f"{_SPEC}: GET allow-list plus login / logout, brocade_client.py:161"),
@@ -397,10 +399,10 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
             "each request a GET to a read method the client names, the agent's text only in the query "
             "string, slack_messages_client.py:339"),
     _exempt("exchange_onprem_client", "ExchangeOnpremClient",
-            f"{_SPEC}: message id read with GetItem (exchange_onprem_client.py:768) or a mail search with "
-            "FindItem (exchange_onprem_client.py:419); the client builds no other operation than GetFolder, "
+            f"{_SPEC}: message id read with GetItem (exchange_onprem_client.py:840) or a mail search with "
+            "FindItem (exchange_onprem_client.py:465); the client builds no other operation than GetFolder, "
             "FindFolder, FindItem, GetItem and GetUserAvailability (_exchange_ews; the calendar tools run "
-            "through call_tool, not execute_query), exchange_onprem_client.py:827"),
+            "through call_tool, not execute_query), exchange_onprem_client.py:1074"),
     # S3, Google Cloud Storage and Azure Blob: one object read by its key.
     _exempt("_object_store_common", "ObjectStoreClient",
             f"{_SPEC}: object key or JSON file spec read with read_file, _object_store_common.py:867"),

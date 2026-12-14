@@ -124,6 +124,30 @@ UNIFIED_QUERY_SHAPE = (
 )
 
 
+# Athena's metadata database over the data catalog. Glue does not list it, so
+# an opted-in connection indexes these views from this fixed shape (the views
+# and columns the Athena user guide documents) instead of from the crawl.
+INFORMATION_SCHEMA = "information_schema"
+INFORMATION_SCHEMA_VIEWS = {
+    "schemata": (("catalog_name", "varchar"), ("schema_name", "varchar")),
+    "tables": (
+        ("table_catalog", "varchar"), ("table_schema", "varchar"),
+        ("table_name", "varchar"), ("table_type", "varchar"),
+    ),
+    "columns": (
+        ("table_catalog", "varchar"), ("table_schema", "varchar"), ("table_name", "varchar"),
+        ("column_name", "varchar"), ("ordinal_position", "bigint"), ("column_default", "varchar"),
+        ("is_nullable", "varchar"), ("data_type", "varchar"), ("comment", "varchar"),
+        ("extra_info", "varchar"),
+    ),
+}
+INFORMATION_SCHEMA_HINT = (
+    "information_schema.schemata, information_schema.tables and information_schema.columns describe "
+    "the catalog itself (table_schema is the database name). Always filter them, e.g. "
+    "WHERE table_schema = '<database>': an unfiltered read of a large catalog is slow or fails.\n"
+)
+
+
 class ExcludePatternTimeout(RuntimeError):
     pass
 
@@ -177,6 +201,7 @@ class AwsAthenaClient(DataSourceClient):
         kms_key: str = None,
         table_exclude_pattern: Optional[str] = None,
         unify_tables: bool = False,
+        include_information_schema: bool = False,
     ):
         """
         Initialize the Athena client using AWS Wrangler.
@@ -199,6 +224,8 @@ class AwsAthenaClient(DataSourceClient):
             encryption_option (str): S3 encryption option
             kms_key (str): KMS key for encryption
             unify_tables (bool): Join same-named tables across the matching databases
+            include_information_schema (bool): Also index Athena's information_schema
+                views (never with unify_tables)
         """
         self.database = database
         self.s3_output_location = s3_output_location
@@ -219,6 +246,11 @@ class AwsAthenaClient(DataSourceClient):
             raise ValueError("Invalid table_exclude_pattern")
         self._includes, self._excludes, self._multi = parse_database_spec(database)
         self._unified = athena_unify_tables_enabled(unify_tables)
+        # Opt-in; off, the views are neither indexed nor (in multi mode) queryable.
+        # A unified connection never has them: they would name every tenant database.
+        self.include_information_schema = (
+            athena_unify_tables_enabled(include_information_schema) and not self._unified
+        )
         self.exact_table_scope_catalogs = ("awsdatacatalog",) if self._multi and not self._unified else None
         self._unify_exclusions: List[dict] = []
         self._unread_dbs: List[str] = []
@@ -583,7 +615,7 @@ class AwsAthenaClient(DataSourceClient):
         df = client.execute_query("SELECT * FROM my_table LIMIT 1")
         ```
         {quoting}"""
-            return f"AWS Athena database: {self.database}\n\n" + system_prompt
+            return f"AWS Athena database: {self.database}\n\n" + system_prompt + self._information_schema_hint()
 
         dbs = sorted(self._attached_dbs)
         listed = (
@@ -596,12 +628,29 @@ class AwsAthenaClient(DataSourceClient):
             "default database: queries that name a table without its database are refused. "
             "SHOW and DESCRIBE are not available.\n"
             f"{quoting}"
+            f"{self._information_schema_hint()}"
             "To list one database's tables, use the describe_tables tool with the pattern ^<database>\\.\n\n"
             "Examples:\n"
             "```python\n"
             'df = client.execute_query("SELECT * FROM globex_db.assets LIMIT 10")\n'
             "```\n"
         )
+
+    def _information_schema_hint(self) -> str:
+        return INFORMATION_SCHEMA_HINT if self.include_information_schema else ""
+
+    def _information_schema_tables(self) -> List[Table]:
+        if not self.include_information_schema:
+            return []
+        return [
+            Table(
+                name=f"{INFORMATION_SCHEMA}.{view}",
+                columns=[TableColumn(name=name, dtype=dtype) for name, dtype in columns],
+                pks=None,
+                fks=None,
+            )
+            for view, columns in INFORMATION_SCHEMA_VIEWS.items()
+        ]
 
     def _unified_rewrite(self, sql: str) -> Rewrite:
         from app.ai.code_execution.sql_parser import parse_guard_sql
@@ -685,13 +734,18 @@ class AwsAthenaClient(DataSourceClient):
         catalog = (self.data_source or "").lower()
         outside = [
             ".".join(r) for r in refs
-            if (len(r) == 3 and r[0] != catalog) or not self._spec_matches(r[-2])
+            if (len(r) == 3 and r[0] != catalog) or not self._queryable_database(r[-2])
         ]
         if outside:
             raise ValueError(
                 f"Table(s) outside this connection's databases: {', '.join(dict.fromkeys(outside))}. "
                 "Only the databases in the connection's Database setting can be queried."
             )
+
+    def _queryable_database(self, database: str) -> bool:
+        if self.include_information_schema and database == INFORMATION_SCHEMA:
+            return True
+        return self._spec_matches(database)
 
     def _spec_matches(self, database: str) -> bool:
         return spec_matches(database, self._includes, self._excludes, case_sensitive=False)
@@ -832,8 +886,8 @@ class AwsAthenaClient(DataSourceClient):
                 for table in catalog.tables:
                     table.metadata_json[UNREADABLE_TENANTS_KEY] = list(self._unread_dbs)
                 return catalog.tables
-            return list(tables.values())
-            
+            return [*tables.values(), *self._information_schema_tables()]
+
         except IndexingCancelled:
             raise
         except ExcludePatternTimeout as e:
@@ -883,6 +937,7 @@ class AwsAthenaClient(DataSourceClient):
             raise RuntimeError(f"None of the Glue databases could be read. {reasons}")
         if self._unified:
             total = len(unified_names)
+        total += len(self._information_schema_tables())
         self._counted_dbs = readable
         self._count_cache = (
             total, readable, list(self._diagnostics), list(self._unread_dbs), self._skipped_tables,

@@ -2717,7 +2717,7 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
         type="outlook_mail",
         category="services",
         title="Outlook Mail",
-        description="Read and search your Outlook / Microsoft 365 email — messages become available to the agent to search and read. Calendar tools (list events, find meeting times, create and answer invitations) can be turned on per connection.",
+        description="Read and search your Outlook / Microsoft 365 email — messages become available to the agent to search and read. A shared mailbox can be indexed (emails, or emails and attachments) so questions are answered from its whole history. Calendar tools (list events, find meeting times, create and answer invitations) can be turned on per connection.",
         setup_guide=[
             SetupStep(
                 title="Register an app in Microsoft Entra",
@@ -2731,7 +2731,11 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
             ),
             SetupStep(
                 title="Grant Microsoft Graph permissions",
-                body="In API permissions > Add a permission > Microsoft Graph > Delegated permissions, add Mail.Read, User.Read, offline_access, openid and profile. To let agents move, draft or send email, also add Mail.ReadWrite and Mail.Send. To let agents read the calendar and find meeting times, add Calendars.Read; to let them create, change, answer or cancel events, add Calendars.ReadWrite. Then click \"Grant admin consent\" so users are not asked to approve the app. Use Delegated permissions only, not Application permissions: the connector reads only the signed-in user's mailbox.",
+                body="In API permissions > Add a permission > Microsoft Graph > Delegated permissions, add Mail.Read, User.Read, offline_access, openid and profile. To let agents move, draft or send email, also add Mail.ReadWrite and Mail.Send. To let agents read the calendar and find meeting times, add Calendars.Read; to let them create, change, answer or cancel events, add Calendars.ReadWrite. Then click \"Grant admin consent\" so users are not asked to approve the app. With Delegated permissions only, the connector reads only the signed-in user's mailbox.",
+            ),
+            SetupStep(
+                title="Optional: a shared mailbox and its search index",
+                body="To read one shared or team mailbox for everyone, enter its address under Shared mailbox and add the Delegated permission Mail.Read.Shared (and Mail.ReadWrite.Shared / Mail.Send.Shared for the write actions); Microsoft 365 still only lets people in who have access to that mailbox. A search index can then be turned on for it, for emails only or for emails and the text of their attachments. With Delegated permissions the index is refreshed with the sign-in of the admin who last pressed Reindex. To refresh it on a schedule without anyone's sign-in, also add the Application permission Mail.Read and limit it to that mailbox with an application access policy in Exchange Online.",
             ),
             SetupStep(
                 title="Create a client secret",
@@ -2779,8 +2783,9 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
         client_path="app.data_sources.clients.exchange_onprem_client.ExchangeOnpremClient",
         is_document_based=True,
         data_shape="files",
-        # Nothing is indexed or copied: every list, search and read is live,
-        # with the connection's Windows identity.
+        # No catalog of tables. Lists and reads are live, with the connection's
+        # Windows identity; the optional search index (`mail_index`) is built
+        # by the same refresh that would index a catalog.
         catalog_ownership="none",
         catalog_nouns=("message", "messages"),
         # Each user signing in reads their own mailbox: a connector. A service
@@ -3598,6 +3603,40 @@ def catalog_ownership_for(ds_type: str, config=None) -> str:
     if variant and variant.catalog_ownership:
         return variant.catalog_ownership
     return entry.catalog_ownership
+
+
+MAIL_INDEX_TYPES = frozenset({"outlook_mail", "exchange_onprem"})
+
+
+def has_shared_mail_index_for(ds_type: str, config=None) -> bool:
+    """True when a mail connection keeps a search index.
+
+    The index is shared by everyone on the connection whatever the type's
+    catalog ownership says: it only ever holds mail that every user of the
+    connection reads the same way (a named shared mailbox). Outlook needs
+    that mailbox named; without one the setting has no effect.
+    """
+    if ds_type not in MAIL_INDEX_TYPES:
+        return False
+    if isinstance(config, str):
+        try:
+            import json as _json
+            config = _json.loads(config)
+        except ValueError:
+            config = None
+    if not isinstance(config, dict):
+        return False
+    from app.data_sources.clients.mail_index import MAIL_INDEX_NONE, mail_index_mode
+    if mail_index_mode(config) == MAIL_INDEX_NONE:
+        return False
+    if ds_type == "outlook_mail":
+        return bool(str(config.get("mailbox") or "").strip())
+    return True
+
+
+def has_shared_mail_index(connection) -> bool:
+    """`has_shared_mail_index_for` for a Connection row."""
+    return has_shared_mail_index_for(getattr(connection, "type", None), getattr(connection, "config", None))
 
 
 def connection_catalog_ownership(connection) -> str:

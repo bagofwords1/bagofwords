@@ -4188,7 +4188,32 @@
           "entraTenant": "מזהה דייר",
           "entraAudience": "קהל יעד של BOW API (אסימוני v1)",
           "entraScope": "הרשאה נדרשת",
-          "entraRequirements": "משתמשים חדשים מצורפים אוטומטית לפי הזמנה תקפה או מדיניות הרשמה לדומיין. תוקף האסימון עד שעה. כתובות הפניה הן אופציונליות ליישומי החלפת אסימונים בלבד."
+          "entraRequirements": "משתמשים חדשים מצורפים אוטומטית לפי הזמנה תקפה או מדיניות הרשמה לדומיין. תוקף האסימון עד שעה. כתובות הפניה הן אופציונליות ליישומי החלפת אסימונים בלבד.",
+          "emaTitle": "גישה בניהול הארגון (חיבור אוטומטי)",
+          "emaHelp": "מאפשר לעוזר בינה מלאכותית כמו Claude לחבר את חברי הארגון לכלי ה-MCP בלי מסך הסכמה לכל אדם. ספק הזהויות שלכם או הארגון של העוזר מאמתים כל אדם.",
+          "emaNeedsMcp": "בחרו למעלה את כלי MCP: גישה בניהול הארגון פותחת רק את ממשק ה-MCP.",
+          "emaIdpHeading": "ספק הזהויות שלכם",
+          "emaNoIdp": "לא הוגדר ספק כניסה יחידה. מנהל מערכת מוסיף ספק (למשל Okta) להגדרות הכניסה של ההתקנה.",
+          "emaTrustIdp": "לסמוך על הצהרות שנחתמו על ידי {name}",
+          "emaIdpDomains": "התאמה גם לפי דוא״ל בדומיינים האלה (אופציונלי)",
+          "emaIdpDomainsHelp": "אנשים מזוהים לפי החשבון שבו נכנסו ל-Bag of Words. ציינו את הדומיינים שלכם כדי לזהות גם חברים שעוד לא נכנסו דרך הספק הזה.",
+          "emaDomainsPlaceholder": "acme.com, acme.co.il",
+          "emaClaudeHeading": "ארגון Claude",
+          "emaTrustClaude": "לסמוך על הצהרות שנחתמו על ידי ארגון Claude שלכם",
+          "emaClaudeIssuer": "כתובת המנפיק של Claude",
+          "emaClaudeIssuerHelp": "העתיקו אותה מהגדרות המחברים של ארגון Claude שלכם. לכל ארגון Claude יש מנפיק משלו.",
+          "emaClaudeDomains": "דומייני דוא״ל מורשים",
+          "emaClaudeDomainsHelp": "Claude מאשר רק חברות בארגון Claude, ולכן אנשים מזוהים לפי דוא״ל ורק בדומיינים שציינתם.",
+          "emaReference": "ערכים להגדרות המחבר של העוזר",
+          "emaAudience": "שרת ההרשאות (קהל יעד)",
+          "emaResource": "שרת MCP (משאב)",
+          "emaClientIdAfterSave": "יוצג לאחר השמירה",
+          "emaMembersOnly": "מתחברים רק חברים פעילים קיימים בארגון הזה, ולא נוצרים משתמשים חדשים. אסימונים תקפים לשעה אחת ואינם מתחדשים.",
+          "emaChangeRevokes": "שמירת השינוי מנתקת את כל מי שמחובר דרך גישה בניהול הארגון, והעוזר מחבר אותם מחדש באופן אוטומטי.",
+          "emaAddClaudeIssuer": "הוספת ארגון Claude נוסף",
+          "emaRemoveClaudeIssuer": "הסרת ארגון Claude זה",
+          "emaDisableRevokes": "השמירה מכבה את הגישה המנוהלת על ידי הארגון ומנתקת את כל מי שמחובר דרכה.",
+          "emaBadge": "חיבור אוטומטי"
         },
         "excel": {
           "title": "תוסף Excel",
@@ -7055,7 +7080,11 @@
         },
         {
           "title": "הענקת הרשאות Microsoft Graph",
-          "body": "ב-API permissions > Add a permission > Microsoft Graph > Delegated permissions, הוסיפו את Mail.Read, User.Read, offline_access, openid ו-profile. כדי לאפשר לסוכנים להעביר, לנסח או לשלוח דואר, הוסיפו גם את Mail.ReadWrite ואת Mail.Send. לאחר מכן לחצו על \"Grant admin consent\" כדי שהמשתמשים לא יתבקשו לאשר את האפליקציה. השתמשו רק בהרשאות Delegated ולא בהרשאות Application: המחבר קורא רק את תיבת הדואר של המשתמש המחובר."
+          "body": "ב-API permissions > Add a permission > Microsoft Graph > Delegated permissions, הוסיפו את Mail.Read, User.Read, offline_access, openid ו-profile. כדי לאפשר לסוכנים להעביר, לנסח או לשלוח דואר, הוסיפו גם את Mail.ReadWrite ואת Mail.Send. לאחר מכן לחצו על \"Grant admin consent\" כדי שהמשתמשים לא יתבקשו לאשר את האפליקציה. עם הרשאות Delegated בלבד, המחבר קורא רק את תיבת הדואר של המשתמש המחובר."
+        },
+        {
+          "title": "אופציונלי: תיבת דואר משותפת ואינדקס החיפוש שלה",
+          "body": "כדי לקרוא תיבת דואר משותפת או צוותית אחת עבור כולם, הזינו את כתובתה בשדה תיבת דואר משותפת והוסיפו את הרשאת ה-Delegated ‏Mail.Read.Shared (ואת Mail.ReadWrite.Shared / Mail.Send.Shared עבור פעולות הכתיבה); Microsoft 365 עדיין מאפשר גישה רק למי שכבר יש לו גישה לתיבה. לאחר מכן אפשר להפעיל עבורה אינדקס חיפוש, להודעות בלבד או להודעות ולטקסט שבקבצים המצורפים אליהן. עם הרשאות Delegated האינדקס מתעדכן באמצעות ההתחברות של מנהל המערכת שלחץ אחרון על אינדוקס מחדש. כדי לעדכן אותו לפי לוח זמנים בלי התחברות של אף אחד, הוסיפו גם את הרשאת ה-Application ‏Mail.Read והגבילו אותה לתיבה הזו באמצעות application access policy ב-Exchange Online."
         },
         {
           "title": "יצירת סוד לקוח",
@@ -7136,12 +7165,43 @@
       "ownTitle": "לכלול את תיבת הדואר של החשבון עצמו",
       "ownDescription": "יש לכבות בעת התחברות עם חשבון שירות שתיבת הדואר שלו אינה רלוונטית. התיבה המשותפת הראשונה תהפוך לברירת המחדל."
     },
+    "mailIndex": {
+      "sectionTitle": "תיבת דואר משותפת ואינדקס חיפוש",
+      "indexTitle": "אינדקס חיפוש",
+      "indexDescriptionExchange": "מה BOW שומר כעותק שאפשר לחפש בו, עבור תיבות הדואר המשותפות שצוינו למעלה (ותיבת הדואר של החשבון עצמו כשהחיבור מתחבר עם חשבון שירות אחד). \"ללא\" מחפש בשרת הדואר בזמן אמת בכל פעם. \"הודעות\" מאנדקס את הנושא, השולח, הנמענים והטקסט של כל הודעה. \"הודעות וקבצים מצורפים\" מאנדקס גם את הטקסט שבקבצים המצורפים (PDF, ‏Word, ‏Excel, ‏PowerPoint, טקסט), כך שאפשר לענות על שאלה מתוך קובץ שמישהו שלח. האינדקס משותף לכל מי שמשתמש בחיבור הזה.",
+      "indexDescriptionOutlook": "מה BOW שומר כעותק שאפשר לחפש בו, עבור תיבת הדואר המשותפת שלמעלה (תיבת דואר אישית לעולם אינה מאונדקסת). \"ללא\" מחפש ב-Microsoft 365 בזמן אמת בכל פעם. \"הודעות\" מאנדקס את הנושא, השולח, הנמענים והטקסט של כל הודעה. \"הודעות וקבצים מצורפים\" מאנדקס גם את הטקסט שבקבצים המצורפים (PDF, ‏Word, ‏Excel, ‏PowerPoint, טקסט), כך שאפשר לענות על שאלה מתוך קובץ שמישהו שלח. האינדקס משותף לכל מי שמשתמש בחיבור הזה.",
+      "none": "ללא (חיפוש חי בלבד)",
+      "emails": "הודעות",
+      "attachments": "הודעות וקבצים מצורפים",
+      "lookbackTitle": "אינדוקס דואר מהימים האחרונים (מספר ימים)",
+      "lookbackDescription": "כמה אחורה מגיע אינדקס החיפוש. דואר ישן יותר נשאר זמין בחיפוש חי.",
+      "foldersTitle": "תיקיות לאינדוקס",
+      "foldersDescription": "אופציונלי. נתיבי התיקיות לאינדוקס, מופרדים בפסיקים, לדוגמה Inbox, Inbox/Orders. תיקיות המשנה נכללות. השאירו ריק עבור כל התיבה. פריטים שנמחקו, דואר זבל, טיוטות ותיבת דואר יוצא לעולם אינם מאונדקסים.",
+      "needsMailbox": "אינדקס חיפוש דורש תיבת דואר משותפת. הזינו את כתובתה למעלה, או בחרו ללא כאינדקס החיפוש."
+    },
+    "outlookMail": {
+      "mailboxTitle": "תיבת דואר משותפת",
+      "mailboxDescription": "אופציונלי. כתובת של תיבת דואר משותפת או צוותית, לדוגמה support{'@'}example.com. כל מי שמשתמש בחיבור הזה יקרא אז את התיבה הזו במקום את שלו; Microsoft 365 עדיין קובע מי רשאי לפתוח אותה. השאירו ריק כדי להשתמש בתיבת הדואר האישית של כל אחד."
+    },
     "athena": {
       "databaseDescription": "שם מסד נתונים אחד של Glue, או רשימה מופרדת בפסיקים של שמות, תבניות glob והחרגות עם !, כדי לאנדקס כמה מסדי נתונים, למשל *_db, !billing_db, analytics_history. כשיש כמה, שמות הטבלאות הם מסד_נתונים.טבלה.",
       "tableExcludeTitle": "תבנית להחרגת טבלאות",
       "tableExcludeDescription": "ביטוי רגולרי אופציונלי; טבלאות ששמן תואם אינן מאונדקסות, למשל ^day_\\d{'{'}2{'}'}. שינויו מסיר באינדוקס הבא את הטבלאות שהוחרגו ואת בחירתן אצל הסוכן.",
       "unifyTablesTitle": "איחוד טבלאות בין מסדי נתונים",
-      "unifyTablesDescription": "מצרף טבלאות בעלות שם זהה מכל מסדי הנתונים התואמים לטבלה אחת עם עמודת tenant_db. לא ניתן לשנות לאחר יצירת החיבור."
+      "unifyTablesDescription": "מצרף טבלאות בעלות שם זהה מכל מסדי הנתונים התואמים לטבלה אחת עם עמודת tenant_db. לא ניתן לשנות לאחר יצירת החיבור.",
+      "includeInformationSchemaTitle": "אינדוקס סכמת המידע",
+      "includeInformationSchemaDescription": "מאנדקס גם את information_schema (schemata, tables, columns) כדי שהסוכן יוכל לענות על שאלות על הקטלוג עצמו. היא מציגה כל מסד נתונים שתפקיד ה-AWS יכול לראות, לא רק את אלה שלמעלה. לא זמין עם טבלאות מאוחדות."
+    },
+    "appdynamics": {
+      "analyticsEnabledTitle": "הפעלת Analytics (ADQL)",
+      "analyticsEnabledDescription": "שאילתות על נתוני אירועים של Browser ו-Mobile דרך ה-Events Service. יש לו כתובת ומפתח API משלו, נפרדים מההתחברות ל-Controller.",
+      "eventsServiceUrlTitle": "כתובת ה-Events Service",
+      "eventsServiceUrlDescription": "למשל https://analytics.api.appdynamics.com (SaaS) או https://events.acme.com:9080 (התקנה מקומית).",
+      "analyticsAccountNameTitle": "שם החשבון הגלובלי",
+      "analyticsAccountNameDescription": "מזהה חשבון ה-Analytics (License → Account → Global Account Name). בדרך כלל שונה משם החשבון שלמעלה.",
+      "analyticsApiKeyTitle": "מפתח API של Analytics",
+      "eumDiscoveryTitle": "גילוי אפליקציות Browser ו-Mobile",
+      "eumDiscoveryDescription": "הצגה אוטומטית של אפליקציות Browser (EUM) ו-Mobile דרך ה-Controller. כבו אם ה-Controller שלכם אינו מאפשר זאת; עדיין אפשר לשאול על אפליקציות לפי מזהה מספרי."
     },
     "postgresqlMulti": {
       "databasesTitle": "מסדי נתונים",
@@ -7464,6 +7524,7 @@
     "memory.looks_like_rule": "זה כלל לגבי אופן המענה — הוסיפו אותו להנחיות האישיות שלכם. הזיכרון שומר עובדות עליכם.",
     "memory.full": "הזיכרון מלא. מחקו קודם כמה רשומות.",
     "memory.not_active": "הרשומה הזו כבר שונתה או נשכחה.",
+    "test_suite.no_active_cases": "אין בחבילה בדיקות פעילות ({drafts} טיוטות). הפעילו אותן כדי להריץ את החבילה.",
     "audit_stream.not_found": "הזרמת היומן לא נמצאה.",
     "audit_stream.invalid_destination": "יעד הזרמה לא מוכר.",
     "audit_stream.missing_field": "חסר שדה חובה: {field}.",
@@ -8516,11 +8577,19 @@
       "chip_expensive": "יקרות",
       "chip_retried": "ניסיונות חוזרים",
       "rangeAll": "כל הזמנים",
+      "range15m": "15 הדקות האחרונות",
+      "range1h": "השעה האחרונה",
+      "range4h": "4 השעות האחרונות",
       "range24h": "24 השעות האחרונות",
       "range7d": "7 הימים האחרונים",
       "range30d": "30 הימים האחרונים",
       "range90d": "90 הימים האחרונים",
       "rangeCustom": "טווח מותאם",
+      "customFrom": "מ-",
+      "customTo": "עד",
+      "customApply": "החלה",
+      "customInvalid": "הסיום חייב להיות אחרי ההתחלה.",
+      "refresh": "רענון",
       "matchLine": "{n} הרצות תואמות",
       "summaryLine": "מתוך {total} ב{range} · {errors} שגיאות · p50 {p50} · {cost} · {users} משתמשים",
       "legendMatched": "תואמות",

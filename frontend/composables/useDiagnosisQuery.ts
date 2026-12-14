@@ -65,13 +65,15 @@ export interface Bucket { bucket: string; total: number; matched: number; matche
 export interface ToolStat { tool: string; calls: number; errors: number; avg_ms: number | null }
 export interface Summary { matched: number; errors: number; users: number; cost_usd: number; p50_ms: number | null; unindexed: number }
 export interface Facet { value: string; label: string; count: number }
+export type Granularity = 'minute' | 'hour' | 'day' | 'week' | 'month'
 
 // 'all' is the organization's whole history: the request carries no start/end
 // and the server bounds it by the org's creation day (see console routes).
-export type RangePreset = 'all' | '24h' | '7d' | '30d' | '90d' | 'custom'
+export type RangePreset = 'all' | '15m' | '1h' | '4h' | '24h' | '7d' | '30d' | '90d' | 'custom'
 export interface TimeRange { preset: RangePreset; start: Date; end: Date }
 
 const PRESET_MS: Record<Exclude<RangePreset, 'custom' | 'all'>, number> = {
+  '15m': 15 * 60e3, '1h': 3600e3, '4h': 4 * 3600e3,
   '24h': 24 * 3600e3, '7d': 7 * 86400e3, '30d': 30 * 86400e3, '90d': 90 * 86400e3,
 }
 
@@ -83,18 +85,28 @@ export function rangeForPreset(preset: RangePreset, custom?: { start: Date; end:
   return { preset: key, start: new Date(end.getTime() - PRESET_MS[key]), end }
 }
 
+// Custom bounds in local time: "YYYY-MM-DD" when the range is whole days,
+// "YYYY-MM-DDTHH:MM" otherwise. (Not toISOString: that is the UTC day, a day
+// early east of UTC.)
+const pad = (n: number) => String(n).padStart(2, '0')
+export const localDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+export const localMinute = (d: Date) => `${localDay(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+const isDayStart = (d: Date) => d.getHours() === 0 && d.getMinutes() === 0 && d.getSeconds() === 0
+const isDayEnd = (d: Date) => d.getHours() === 23 && d.getMinutes() === 59 && d.getSeconds() === 59
+
 function encodeRange(r: TimeRange): string {
   if (r.preset !== 'custom') return r.preset
-  return `${r.start.toISOString().slice(0, 10)}..${r.end.toISOString().slice(0, 10)}`
+  if (isDayStart(r.start) && isDayEnd(r.end)) return `${localDay(r.start)}..${localDay(r.end)}`
+  return `${localMinute(r.start)}..${localMinute(r.end)}`
 }
 
 function decodeRange(s: string | undefined): TimeRange {
   if (!s) return rangeForPreset('30d')
   if (s === 'all' || s in PRESET_MS) return rangeForPreset(s as RangePreset)
-  const m = /^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/.exec(s)
+  const m = /^(\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?)\.\.(\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?)$/.exec(s)
   if (m) {
-    const start = new Date(m[1] + 'T00:00:00')
-    const end = new Date(m[2] + 'T23:59:59.999')
+    const start = new Date(m[1].length > 10 ? m[1] + ':00' : m[1] + 'T00:00:00')
+    const end = new Date(m[2].length > 10 ? m[2] + ':59.999' : m[2] + 'T23:59:59.999')
     if (!isNaN(start.getTime()) && !isNaN(end.getTime()) && end > start) return { preset: 'custom', start, end }
   }
   return rangeForPreset('30d')
@@ -117,7 +129,8 @@ export const useDiagnosisQuery = () => {
   const totalInRange = ref(0)
   const summary = ref<Summary | null>(null)
   const buckets = ref<Bucket[]>([])
-  const granularity = ref<'hour' | 'day' | 'week' | 'month'>('day')
+  const granularity = ref<Granularity>('day')
+  const stepMinutes = ref<number | null>(null)
   const tools = ref<ToolStat[]>([])
   const canonical = ref('')
   const loading = ref(false)
@@ -153,10 +166,17 @@ export const useDiagnosisQuery = () => {
     router.replace({ query })
   }
 
-  const run = async () => {
-    const q = text.value
+  // Runs what is in the bar, or `q` (refresh re-runs the committed query and
+  // leaves unsubmitted typing alone).
+  const run = async (q: string = text.value) => {
     if (tryParse(q).error) return
     committed.value = q
+    // A relative range ("last hour") ends now on every run, so a new query or
+    // a refresh sees the runs that arrived since the range was picked.
+    if (range.value.preset !== 'custom') {
+      range.value = rangeForPreset(range.value.preset)
+      facetCache.clear()
+    }
     syncUrl()
     const mine = ++seq
     loading.value = true
@@ -179,6 +199,7 @@ export const useDiagnosisQuery = () => {
       summary.value = body.summary
       buckets.value = body.histogram.buckets
       granularity.value = body.histogram.granularity
+      stepMinutes.value = body.histogram.step_minutes ?? null
       tools.value = body.tools
       canonical.value = body.query.canonical
       lastMs.value = Math.round(performance.now() - started)
@@ -234,13 +255,15 @@ export const useDiagnosisQuery = () => {
   const commit = (v: string) => { text.value = v; return run() }
   const setRange = (r: TimeRange) => { range.value = r; facetCache.clear(); return run() }
   const setSort = (s: string, d: 'asc' | 'desc') => { sort.value = s; dir.value = d; return run() }
+  // The committed query again, with a relative range moved up to now.
+  const refresh = () => { facetCache.clear(); return run(committed.value) }
 
   return {
     text, committed, range, sort, dir,
-    items, nextCursor, total, totalInRange, summary, buckets, granularity, tools, canonical,
+    items, nextCursor, total, totalInRange, summary, buckets, granularity, stepMinutes, tools, canonical,
     loading, loadingMore, serverError, lastMs, parseError, tokens, tz,
     run, loadMore, facets, toolCalls, loadFields, fieldsMeta,
-    setText, commit, setRange, setSort,
+    setText, commit, setRange, setSort, refresh,
   }
 }
 

@@ -780,6 +780,7 @@ async def test_connection_params(
         data_source_type=data.type,
         config=data.config,
         credentials=data.credentials,
+        shared_credentials=getattr(data, "auth_policy", None) != "user_required",
     )
     return result
 
@@ -1012,6 +1013,7 @@ async def test_connection_member_identity(
         return ConnectionTestResult(success=False, message=e.message, connectivity=False)
     result = await connection_service.test_connection_params(
         data_source_type=connection.type, config=config, credentials=credentials,
+        shared_credentials=False,
     )
     return ConnectionTestResult(
         success=result.get("success", False),

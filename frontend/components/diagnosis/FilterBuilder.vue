@@ -63,7 +63,7 @@
                 <template v-if="field.facetable || field.type === 'enum'">
                     <div v-if="field.facetable && !field.values.length" class="flex items-center gap-2 h-8 px-2.5 mb-1 rounded-md ring-1 ring-gray-200 dark:ring-gray-700 text-sm">
                         <UIcon name="i-heroicons-magnifying-glass" class="w-3.5 h-3.5 text-ink-muted" />
-                        <input v-model="valueQuery" type="text" class="flex-grow bg-transparent outline-none dark:text-white" :placeholder="$t('monitoring.diagnosis.searchValues')" @input="loadValues" />
+                        <input v-model="valueQuery" type="text" class="flex-grow bg-transparent outline-none dark:text-white" :placeholder="$t('monitoring.diagnosis.searchValues')" @input="onValueInput" />
                     </div>
                     <div class="max-h-64 overflow-y-auto">
                         <div v-if="loadingValues" class="px-2.5 py-2 text-xs text-ink-muted">{{ $t('monitoring.diagnosis.loadingValues') }}</div>
@@ -180,7 +180,16 @@ const loadValues = async () => {
     }
 }
 
+// One request once typing pauses, not one per keystroke: every lookup
+// re-runs the whole query on the server.
+let valueTimer: ReturnType<typeof setTimeout> | null = null
+const onValueInput = () => {
+    if (valueTimer) clearTimeout(valueTimer)
+    valueTimer = setTimeout(() => { valueTimer = null; loadValues() }, 250)
+}
+
 const pickField = (f: FieldSpec) => {
+    if (valueTimer) { clearTimeout(valueTimer); valueTimer = null }
     field.value = f
     picked.value = new Set()
     typed.value = ''
@@ -221,5 +230,8 @@ const onDocClick = (e: MouseEvent) => {
     if (root && !root.contains(e.target as Node)) close()
 }
 onMounted(() => document.addEventListener('mousedown', onDocClick))
-onBeforeUnmount(() => document.removeEventListener('mousedown', onDocClick))
+onBeforeUnmount(() => {
+    document.removeEventListener('mousedown', onDocClick)
+    if (valueTimer) clearTimeout(valueTimer)
+})
 </script>
