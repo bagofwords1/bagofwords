@@ -118,6 +118,8 @@
                                 :description="featureDescription(key, configFeatures[key].description)"
                                 :child="!!FEATURE_PARENT[key]"
                                 :retention="RETENTION_KEYS.has(key)"
+                                :min="NUMBER_BOUNDS[key]?.min"
+                                :max="NUMBER_BOUNDS[key]?.max"
                                 @change="updateConfigFeature(key, configFeatures[key])"
                             />
                         </template>
@@ -250,6 +252,12 @@ const featureDescription = (key: string, fallback?: string): string => {
     const path = `settings.aiSettingsPage.features.${key}.description`
     return te(path) ? t(path) : (fallback || '')
 }
+// Server-enforced ranges of number settings, mirrored on the input.
+const NUMBER_BOUNDS: Record<string, { min: number, max: number }> = {
+    llm_preview_max_cell_chars: { min: 100, max: 48000 },
+}
+// Last value the server accepted per setting (restored when a save fails).
+const savedValues = ref<Record<string, any>>({})
 const loading = ref(true)
 const error = ref('')
 
@@ -327,7 +335,7 @@ const SECTIONS: { id: string, keys: string[] }[] = [
     { id: 'learning', keys: ['enable_user_memory', 'suggest_instructions', 'enable_llm_judgement', 'auto_suggest_evals', 'enable_agent_dreaming', 'enable_agent_checkins'] },
     { id: 'tools', keys: ['context_profile', 'enable_mcp_tools', 'tools_max', 'defer_builtin_tools', 'tool_permission_mode'] },
     { id: 'sub_agents', keys: ['enable_sub_agents', 'sub_agent_posture', 'sub_agent_max_steps', 'sub_agent_max_tokens', 'sub_agent_deadline_minutes', 'sub_agent_concurrency', 'sub_agent_max_per_wave', 'sub_agent_model', 'sub_agent_allow_model_override'] },
-    { id: 'limits', keys: ['limit_row_count', 'mcp_create_data_preview_rows', 'agent_max_steps', 'agent_loop_retries', 'limit_code_retries', 'ai_tool_concurrency', 'query_timeout_seconds', 'max_concurrent_queries_per_connection', 'enable_query_cost_check', 'max_instructions_in_context', 'smart_instructions_on_demand', 'top_k_schema', 'top_k_schema_columns', 'top_k_metadata_resources', 'agent_roster_top_k'] },
+    { id: 'limits', keys: ['limit_row_count', 'mcp_create_data_preview_rows', 'llm_preview_max_cell_chars', 'agent_max_steps', 'agent_loop_retries', 'limit_code_retries', 'ai_tool_concurrency', 'query_timeout_seconds', 'max_concurrent_queries_per_connection', 'enable_query_cost_check', 'max_instructions_in_context', 'smart_instructions_on_demand', 'top_k_schema', 'top_k_schema_columns', 'top_k_metadata_resources', 'agent_roster_top_k'] },
     // One message to many people, each with their own numbers (broadcasts).
     { id: 'broadcasts', keys: ['enable_broadcasts'] },
     { id: 'workspace', keys: ['allow_public_sharing', 'allow_access_requests', 'allow_user_api_keys', 'allow_report_webhooks', 'allow_forks', 'dashboard_prerun_with_user_signins', 'dashboard_prerun_max_people'] },
@@ -482,6 +490,7 @@ const fetchSettings = async () => {
             }
         }
         configFeatures.value = generalConfig
+        savedValues.value = Object.fromEntries(Object.entries(generalConfig).map(([k, f]) => [k, f.value]))
         applyRetentionLock()
 
     } catch (err: any) {
@@ -500,7 +509,10 @@ const fetchSettings = async () => {
 
 // Update general config feature setting
 const updateConfigFeature = async (featureKey: string, feature: Feature) => {
-    const originalValue = !feature.value
+    // A toggle has already flipped, so its previous value is the opposite; a
+    // number/text field is restored to the last value the server accepted, so
+    // a refused value never changes the row's kind (number input -> toggle).
+    const originalValue = typeof feature.value === 'boolean' ? !feature.value : savedValues.value[featureKey]
     try {
         const payload = {
             config: {
@@ -528,6 +540,7 @@ const updateConfigFeature = async (featureKey: string, feature: Feature) => {
         if (RETENTION_KEYS.has(featureKey)) loadRetentionPreview()
         if (updatedConfig?.[featureKey]) {
             configFeatures.value[featureKey] = updatedConfig[featureKey] as Feature
+            savedValues.value[featureKey] = (updatedConfig[featureKey] as Feature).value
             if (orgSettings.value?.config) orgSettings.value.config[featureKey] = updatedConfig[featureKey]
         } else {
             // Fallback: manually update state based on new value
@@ -548,10 +561,11 @@ const updateConfigFeature = async (featureKey: string, feature: Feature) => {
         configFeatures.value[featureKey].value = originalValue
         configFeatures.value[featureKey].state = originalValue ? 'enabled' : 'disabled'
 
-        error.value = err.message || t('settings.aiSettingsPage.updateErrorGeneric')
+        // A refused save is reported in the toast only: the page-level error
+        // hides every section, leaving the admin nothing to correct.
         toast.add({
             title: t('settings.aiSettingsPage.toastUpdateTitle'),
-            description: error.value,
+            description: err.message || t('settings.aiSettingsPage.updateErrorGeneric'),
             color: 'red',
             timeout: 5000,
             icon: 'i-heroicons-exclamation-circle'

@@ -7,7 +7,7 @@ from datetime import datetime
 
 
 from app.ai.context.sections.observations_section import ObservationsSection, ToolExecutionItem, WidgetUpdateItem, StepUpdateItem, VisualizationUpdateItem
-from app.ai.data_preview import SAMPLE_ROWS
+from app.ai.data_preview import MAX_CELL_CHARS, SAMPLE_ROWS, reclamp_block
 
 
 class ObservationContextBuilder:
@@ -148,12 +148,26 @@ class ObservationContextBuilder:
                 for item in prev_observation.get("results_summary") or []:
                     if isinstance(item, dict) and isinstance(item.get("data_preview"), dict):
                         previews.append(item["data_preview"])
+                # read_query pages carry rows too.
+                pages = []
+                pg = prev_observation.get("page")
+                if isinstance(pg, dict):
+                    pages.append(pg)
+                for item in prev_observation.get("results_summary") or []:
+                    if isinstance(item, dict) and isinstance(item.get("page"), dict):
+                        pages.append(item["page"])
                 for dp in previews:
                     if isinstance(dp.get("rows"), list) and len(dp["rows"]) > SAMPLE_ROWS:
                         total = dp.get("row_count") or len(dp["rows"])
                         dp["rows"] = dp["rows"][:SAMPLE_ROWS]
                         dp["sampled"] = True
                         dp["note"] = f"sample of {SAMPLE_ROWS}; {total} rows total"
+                # Only the latest observation gets the org's per-cell cap
+                # (llm_preview_max_cell_chars); once it is an earlier step its
+                # cells go back to the fixed MAX_CELL_CHARS, as in the history
+                # digests, so long text is not re-sent on every planner call.
+                for block in previews + pages:
+                    reclamp_block(block, MAX_CELL_CHARS)
                 # Code is stripped for create_data only. read_query is the
                 # "show me what I wrote earlier" tool: dropping its code after
                 # one iteration puts the planner back where it started — it

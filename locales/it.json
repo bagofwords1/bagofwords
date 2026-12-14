@@ -4192,6 +4192,10 @@
           "name": "Righe di anteprima dati MCP",
           "description": "Quante righe di risultato create_data restituisce a un client MCP esterno (Claude, Cursor, ecc.) nella risposta. Il risultato completo viene sempre salvato nel report; questo decide solo quanto riceve direttamente il modello del client. Un client può chiedere meno righe, mai di più. Limitato anche da 'Limita il numero di righe'. Compreso tra 1 e 10000."
         },
+        "llm_preview_max_cell_chars": {
+          "name": "Caratteri massimi per cella per l'agente",
+          "description": "Quanti caratteri del valore di una cella l'agente legge nel risultato di una query. I valori più lunghi vengono tagliati e segnalati come tagliati; il valore completo viene sempre salvato e mostrato in tabelle, dashboard ed esportazioni. Aumentalo quando l'agente deve leggere campi di testo lunghi. Ogni risultato letto dall'agente resta comunque limitato a circa 48 KB in totale. Deve essere un numero intero tra 100 e 48000."
+        },
         "enable_web_fetch": {
           "name": "Recupero dal web",
           "description": "Consente all'agente di recuperare il contenuto di URL pubblici HTTP e HTTPS. Vengono restituite solo risposte di tipo testuale e i contenuti di grandi dimensioni vengono troncati."

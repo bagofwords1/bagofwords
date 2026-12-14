@@ -38,6 +38,9 @@
                 v-else-if="feature.editable && !locked && typeof feature.value === 'number'"
                 v-model.number="feature.value"
                 type="number"
+                :min="min"
+                :max="max"
+                :step="min !== undefined ? 1 : undefined"
                 class="w-28 shrink-0"
                 @blur="emit('change')"
                 @keyup.enter="emit('change')"
@@ -80,6 +83,9 @@ const props = defineProps<{
     child?: boolean
     // A retention setting in days, where 0 (off) shows as an empty field.
     retention?: boolean
+    // Allowed range of a number setting, when the server enforces one.
+    min?: number
+    max?: number
 }>()
 const emit = defineEmits<{ (e: 'change'): void }>()
 
