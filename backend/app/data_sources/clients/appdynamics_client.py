@@ -1212,13 +1212,15 @@ class AppDynamicsClient(DataSourceClient):
         - `{"table": "adql", "query": "SELECT ... FROM <event type>",
             "start_time": <epoch ms>, "end_time": <epoch ms>, "limit": 100}`
           runs ONE read-only ADQL statement against the Events Service.
-          Any event type of the account can be read: browser_records,
-          mobile_snapshots, transactions, logs, browser_sessions,
-          mobile_sessions, mobile_crashes, biz_txn_v1,
-          synth_session_records, and the account's custom event names. Only
-          the first two are listed as tables; for the others, a field or
-          type the service does not have comes back as a query error, which
-          is not "no data".
+          Any event type of the account can be read. Documented names:
+          transactions, logs, browser_records, session_records (Browser
+          Sessions), mobile_snapshots (Mobile Requests),
+          mobile_session_records, mobile_crash_reports,
+          synth_session_records, plus the account's custom event names.
+          Use these internal names, not the UI labels. Only browser_records
+          and mobile_snapshots are listed as tables; for the others, a field
+          or type the service does not have comes back as a query error,
+          which is not "no data".
         - Set the window with start_time/end_time or duration_in_mins
           (default 60), never with SINCE/UNTIL in the text. `application`
           does not apply.
