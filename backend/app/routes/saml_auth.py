@@ -8,6 +8,7 @@ from app.dependencies import get_async_db
 from app.errors import AppError, ErrorCode
 from app.services import saml_service as saml
 from app.services.auth_providers import _login_redirect, _audit_auth_event
+from app.core.login_history import with_first_login
 
 router = APIRouter(prefix="/auth/saml", tags=["auth"])
 logger = logging.getLogger(__name__)
@@ -101,7 +102,10 @@ async def acs(provider: str, request: Request, db: AsyncSession = Depends(get_as
         async with workspace_access.signup_intent_scope(intent, request):
             user = await saml.finish_login(cfg, post, browser, db)
         response = await _login_redirect(user)
-        await _audit_auth_event("auth.login", request, str(user.id), {"provider": provider, "protocol": "saml"})
+        # finish_login stamps last_login, so it reports what the value was
+        # before (see saml_service.finish_login).
+        await _audit_auth_event("auth.login", request, str(user.id), with_first_login(
+            {"provider": provider, "protocol": "saml"}, getattr(user, "_first_login", None)))
     except Exception as exc:
         logger.warning(
             "SAML request rejected: %s", str(exc) if isinstance(exc, saml.SAMLFailure) else type(exc).__name__

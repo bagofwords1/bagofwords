@@ -152,6 +152,13 @@
               <span class="shrink-0 inline-flex px-1.5 py-0.5 rounded text-xs font-medium" :class="verbClass(log.action)">
                 {{ splitAction(log.action).verb }}
               </span>
+              <span
+                v-if="isFirstLogin(log)"
+                data-testid="audit-first-login"
+                class="shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-xs bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
+              >
+                <UIcon name="i-heroicons-user-plus" class="w-3 h-3" />{{ $t('settings.audit.firstLoginBadge') }}
+              </span>
             </span>
 
             <!-- Target -->
@@ -249,6 +256,9 @@ const userOptions = computed<FilterOption[]>(() => members.value.map((m) => ({ v
 const rangeOptions = computed<FilterOption[]>(() => (['24h', '7d', '30d'] as Range[]).map((r) => ({ value: r, label: t(`settings.audit.filters.range${r}`) })))
 
 const hasActiveFilters = computed(() => !!(searchQuery.value || selectedActions.value.length || selectedResource.value || selectedUser.value || selectedRange.value))
+
+// A sign-in recorded as the account's first (details.first_login on auth.login).
+const isFirstLogin = (log: AuditLog) => log.action === 'auth.login' && log.details?.first_login === true
 
 const buildFilters = (): AuditLogFilters => {
   const range = selectedRange.value as Range | null

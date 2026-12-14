@@ -3830,6 +3830,7 @@
       },
       "actorAgent": "via agent",
       "actorSystem": "system",
+      "firstLoginBadge": "Första inloggning",
       "searchPlaceholder": "Sök åtgärder, användare, titlar…",
       "filters": {
         "user": "Användare",

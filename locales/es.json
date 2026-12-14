@@ -4465,6 +4465,7 @@
       },
       "actorAgent": "vía agente",
       "actorSystem": "sistema",
+      "firstLoginBadge": "Primer inicio de sesión",
       "searchPlaceholder": "Buscar acciones, usuarios, títulos…",
       "filters": {
         "user": "Usuario",

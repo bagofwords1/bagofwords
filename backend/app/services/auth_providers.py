@@ -16,6 +16,7 @@ from httpx_oauth.clients.google import GoogleOAuth2
 from app.settings.config import settings
 from app.settings.bow_config import brand_for_issuer
 from app.core.auth import get_jwt_strategy
+from app.core.login_history import is_first_login, with_first_login
 
 import logging as _logging
 from app.errors.redact import redact_error
@@ -369,7 +370,11 @@ async def _handle_callback(provider: str, request: Request, code: Optional[str],
             action="auth.login",
             request=request,
             user_id=str(user.id),
-            details={"provider": provider, "email": str(account_email)},
+            details=with_first_login(
+                {"provider": provider, "email": str(account_email)},
+                # _record_login below stamps last_login; read it first.
+                await is_first_login(user.id),
+            ),
         )
 
         # Google profile / job-info sync — fetch the signed-in user's profile
@@ -556,7 +561,11 @@ async def _handle_callback(provider: str, request: Request, code: Optional[str],
         action="auth.login",
         request=request,
         user_id=str(user.id),
-        details={"provider": provider, "email": str(account_email)},
+        details=with_first_login(
+            {"provider": provider, "email": str(account_email)},
+            # _record_login below stamps last_login; read it first.
+            await is_first_login(user.id),
+        ),
     )
 
     # OIDC group sync — sync group claims from id_token into BOW Groups

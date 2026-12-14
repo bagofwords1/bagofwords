@@ -4465,6 +4465,7 @@
       },
       "actorAgent": "דרך סוכן",
       "actorSystem": "מערכת",
+      "firstLoginBadge": "כניסה ראשונה",
       "searchPlaceholder": "חיפוש פעולות, משתמשים, כותרות…",
       "filters": {
         "user": "משתמש",

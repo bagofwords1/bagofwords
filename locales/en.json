@@ -4595,6 +4595,7 @@
       },
       "actorAgent": "via agent",
       "actorSystem": "system",
+      "firstLoginBadge": "First sign-in",
       "searchPlaceholder": "Search actions, users, titles…",
       "filters": {
         "user": "User",
