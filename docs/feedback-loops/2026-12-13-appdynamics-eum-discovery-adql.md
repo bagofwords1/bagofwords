@@ -35,7 +35,7 @@ Wiring for both is in `appdynamics_client.py`; the key-handling rules are in
   `row_limit` (`discovery_status='truncated'`) that says what `limit` fits them all,
   coverage is `partial`, and `total_apps` on every row is the size of the inventory. An
   inventory that exactly fits the limit stays `complete`.
-- ADQL: one `SELECT` over `browser_records` or `mobile_snapshots`, no `;`, no `SINCE/UNTIL`
+- ADQL: one `SELECT` over one event type (any the account has; an unknown one is the Events Service's error), no `;`, no `SINCE/UNTIL`
   (the window comes from `start_time`/`end_time`, max 90 days), limit ≤ 1,000 (the Events API's
   ceiling for a single query; a full page is reported as possibly cut short), response
   ≤ 32 MiB, redirects refused, no retry. Errors surface as categories

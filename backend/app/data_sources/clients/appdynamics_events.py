@@ -29,7 +29,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from typing import List, Optional, Sequence
+from typing import List, Optional
 from urllib.parse import urlsplit
 
 import requests
@@ -45,9 +45,10 @@ MAX_RANGE_MS = 90 * 24 * 3600 * 1000
 MAX_QUERY_CHARS = 10_000
 MAX_NESTING = 8
 
-# What the first release may read. Broader types (transactions, logs, custom
-# events) hold request payloads and log lines; they stay out until access to
-# them can be decided per connection rather than by whatever the key allows.
+# The event types the connection test probes and the catalog describes. They
+# are examples, not a limit: a query may read any event type the account has
+# (transactions, logs, sessions, custom events, ...), and the Events Service
+# is what answers for one that does not exist or that the key may not read.
 EVENT_TYPES = ("browser_records", "mobile_snapshots")
 
 CONTENT_TYPE = "application/vnd.appd.events+text;v=2"
@@ -124,9 +125,10 @@ _FROM_SOURCE = re.compile(r"\bFROM\s+([A-Za-z_][A-Za-z0-9_]*)\s*(.?)", re.I | re
 _TIME_CLAUSE = re.compile(r"\b(SINCE|UNTIL)\b", re.I)
 
 
-def validate_adql(query: object, allowed: Sequence[str] = EVENT_TYPES) -> str:
-    """One read-only `SELECT ... FROM <approved event type>` statement, as
-    text to send unchanged. Raises ValueError otherwise."""
+def validate_adql(query: object) -> str:
+    """One read-only `SELECT ... FROM <event type>` statement, as text to
+    send unchanged. Raises ValueError otherwise. Which event types exist is
+    the Events Service's to say, not this check's."""
     if not isinstance(query, str) or not query.strip():
         raise ValueError(
             'An ADQL query needs "query": one SELECT statement, e.g. '
@@ -145,14 +147,8 @@ def validate_adql(query: object, allowed: Sequence[str] = EVENT_TYPES) -> str:
     source = _FROM_SOURCE.search(bare)
     if len(froms) != 1 or not source or source.group(2) == ",":
         raise ValueError(
-            "An ADQL query reads exactly one event type: SELECT ... FROM <event type>. "
-            f"Available here: {', '.join(allowed)}."
-        )
-    event_type = source.group(1).lower()
-    if event_type not in allowed:
-        raise ValueError(
-            f"Event type '{source.group(1)}' is not available on this connection. "
-            f"Available: {', '.join(allowed)}."
+            "An ADQL query reads exactly one event type: SELECT ... FROM <event type>, "
+            "e.g. FROM browser_records or FROM transactions."
         )
     if _TIME_CLAUSE.search(bare):
         raise ValueError(

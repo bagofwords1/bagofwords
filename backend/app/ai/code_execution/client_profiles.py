@@ -340,7 +340,7 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
             f"{_SPEC}: index (no / ? #) to _search, or the SQL / ES|QL query APIs, elasticsearch_client.py:1222"),
     # A JSON spec or ids the client maps onto read requests it builds.
     _exempt("appdynamics_client", "AppDynamicsClient",
-            f"{_SPEC}: catalog tables to GETs (appdynamics_client.py:403), or one ADQL SELECT over an approved "
+            f"{_SPEC}: catalog tables to GETs (appdynamics_client.py:403), or one read-only ADQL SELECT over one "
             "event type, checked before the POST to the Events Service query endpoint, appdynamics_client.py:938"),
     _exempt("aria_operations_client", "AriaOperationsClient", f"{_SPEC}: table to a _q_ read handler, aria_operations_client.py:660"),
     _exempt("azure_cost_client", "AzureCostClient", f"{_SPEC}: Cost Management query / forecast APIs, azure_cost_client.py:728"),

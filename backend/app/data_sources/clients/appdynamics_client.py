@@ -727,7 +727,7 @@ class AppDynamicsClient(DataSourceClient):
             )
 
     def _analytics_tables(self) -> List[Table]:
-        """Catalog entries for the approved ADQL event types. Access is
+        """Catalog entries for the ADQL event types described here. Access is
         probed best-effort so an event type the key cannot read says so."""
         try:
             access = self._probe_analytics()
@@ -1212,7 +1212,13 @@ class AppDynamicsClient(DataSourceClient):
         - `{"table": "adql", "query": "SELECT ... FROM <event type>",
             "start_time": <epoch ms>, "end_time": <epoch ms>, "limit": 100}`
           runs ONE read-only ADQL statement against the Events Service.
-          Event types available: browser_records, mobile_snapshots.
+          Any event type of the account can be read: browser_records,
+          mobile_snapshots, transactions, logs, browser_sessions,
+          mobile_sessions, mobile_crashes, biz_txn_v1,
+          synth_session_records, and the account's custom event names. Only
+          the first two are listed as tables; for the others, a field or
+          type the service does not have comes back as a query error, which
+          is not "no data".
         - Set the window with start_time/end_time or duration_in_mins
           (default 60), never with SINCE/UNTIL in the text. `application`
           does not apply.
