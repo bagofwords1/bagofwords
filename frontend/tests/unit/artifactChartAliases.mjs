@@ -34,6 +34,7 @@ function App() {
       <div id="wrong"><RankChart viz={c} label="region" value="TotalRevenue" /></div>
       <div id="panel-chart"><UI.Panel title="By country" viz={c} /></div>
       <div id="panel-table"><UI.Panel title="People" viz={n}></UI.Panel></div>
+      <div id="panel-cond"><UI.Panel title="Hidden" viz={c}>{false && <RankChart viz={c} />}</UI.Panel></div>
     </UI.Dashboard>
   );
 }
@@ -63,7 +64,7 @@ try{
   const at=id=>document.getElementById(id);
   const kind=id=>at(id)?.querySelector('[data-bow-chart]')?.getAttribute('data-bow-chart')||null;
   const warn=id=>at(id)?.querySelector('[data-bow-chart-warning],[role=alert]')?.textContent||null;
-  const ids=['bar-years','bar-countries','line','pie','rank-bare','trend-bare','bar-xy','wrong','panel-chart','panel-table'];
+  const ids=['bar-years','bar-countries','line','pie','rank-bare','trend-bare','bar-xy','wrong','panel-chart','panel-table','panel-cond'];
   return Object.fromEntries(ids.map(id=>[id,{kind:kind(id),warn:warn(id),canvas:!!at(id)?.querySelector('canvas,svg'),
     text:(at(id)?.innerText||'').slice(0,200)}]));
  });
@@ -80,6 +81,8 @@ try{
  assert.equal(dom['panel-chart'].kind,'rank','a Panel given only viz draws its chart');
  assert.equal(dom['panel-table'].kind,null,'data without a number is not charted');
  assert.match(dom['panel-table'].text,/Ada/,'a Panel given only viz of text data shows its table');
+ assert.equal(dom['panel-cond'].kind,null,'a child that renders nothing keeps the card empty');
+ assert.ok(!/USA/.test(dom['panel-cond'].text),'no chart drawn for a hidden child: '+dom['panel-cond'].text);
  assert.match(dom['wrong'].warn||'',/no field named region/,'a wrong field still errors');
  console.log('PASS: chart aliases draw, charts read missing fields, an empty Panel draws its data');
 }finally{await browser.close()}
