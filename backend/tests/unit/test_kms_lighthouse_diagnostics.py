@@ -2803,7 +2803,7 @@ def test_the_panel_calls_the_route_and_reports_errors_like_the_page():
     panel = _PANEL.read_text(encoding="utf-8")
     assert "/kms-diagnostics`" in panel and "method: 'POST'" in panel
     assert "getErrorMessage(" in panel
-    assert "writeText(" in panel and "createObjectURL(" in panel
+    assert "copyText(" in panel and "createObjectURL(" in panel
     assert 'role="alert"' in panel
 
 
