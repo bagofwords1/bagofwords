@@ -206,6 +206,15 @@ def _in_effect(db_status, pending: bool, *, created: bool = False) -> bool:
 PLACEMENT_FILTER_FETCH = 1000
 
 
+# The service stores every skill as 'intelligent' whatever is asked; refuse
+# instead of reporting a load_mode change that never happens.
+SKILL_LOAD_MODE = (
+    "A skill always loads on demand (load_mode 'intelligent'): the AI sees its title and "
+    "description and reads it when a request fits. Drop load_mode; to stop a skill being "
+    "used, set status: 'inactive'."
+)
+
+
 class ListInstructionsMCPTool(MCPTool):
     """List instructions from the main (live) build.
     
@@ -547,6 +556,9 @@ class CreateInstructionMCPTool(MCPTool):
                 success=False, requires_approval=False, error_message=msg, rejected_reason=code,
             ).model_dump()
 
+        if (input_data.kind == "skill" and "load_mode" in input_data.model_fields_set
+                and input_data.load_mode != "intelligent"):
+            return fail(SKILL_LOAD_MODE, "invalid_load_mode")
         if input_data.scope == "global" and (ds_ids or folder_ids):
             return fail("A global rule applies in every report: pass scope 'global' without folders or "
                         "agents, or drop scope to attach it to them.", "invalid_input")
@@ -764,6 +776,9 @@ class EditInstructionMCPTool(MCPTool):
                     "permission_denied",
                 )
             return fail(NOT_FOUND, "not_found")
+        if (getattr(existing, "kind", None) == "skill" and data.load_mode is not None
+                and data.load_mode != "intelligent"):
+            return fail(SKILL_LOAD_MODE, "invalid_load_mode")
         if placement_changed and not to_global and not new_folders and not new_agents:
             # Never silently global, never left active with nowhere to apply.
             return fail(LAST_TARGET, "would_remove_last_target")

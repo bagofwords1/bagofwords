@@ -2,10 +2,13 @@
 
 Contract:
 - create_instruction with kind 'skill' creates a skill: read back (MCP and the
-  web API) as kind 'skill', with the description the caller gave, and always
-  'intelligent' whatever load_mode was asked for. It is advertised to reports
-  where it applies (get_context lists it as a skill). Without kind, it is a
-  plain instruction, as before.
+  web API) as kind 'skill', with the description the caller gave, and
+  'intelligent'. It is advertised to reports where it applies (get_context
+  lists it as a skill). Without kind, it is a plain instruction, as before.
+- A skill only loads on demand: asking for any other load_mode (create or
+  edit) is refused, not reported as a change that never happens.
+- A description is one line: newlines and runs of whitespace fold to single
+  spaces, and the length cap applies to that folded value.
 - list_instructions says what each item is (kind, description) and filters
   by kind; without the filter it lists both.
 - edit_instruction sets and clears a skill's description and edits its text;
@@ -86,12 +89,12 @@ def _list(world, actor, **filters):
     return {i["id"]: i for i in out["instructions"]}
 
 
-@pytest.mark.parametrize("asked_load_mode", ["always", "intelligent", "disabled"])
-def test_create_instruction_with_kind_skill_creates_a_skill(world, asked_load_mode):
+@pytest.mark.parametrize("load_mode_arg", [{}, {"load_mode": "intelligent"}])
+def test_create_instruction_with_kind_skill_creates_a_skill(world, load_mode_arg):
     agent = world.agent()
     description = f"Use when asked why a weekly metric moved ({uuid.uuid4().hex[:4]})"
     out = _create(world, world.admin, kind="skill", description=description,
-                  load_mode=asked_load_mode, data_source_ids=[agent])
+                  data_source_ids=[agent], **load_mode_arg)
     assert out["success"], out
     sid = out["instruction_id"]
 
@@ -115,6 +118,24 @@ def test_create_instruction_with_kind_skill_creates_a_skill(world, asked_load_mo
     assert advertised[sid]["kind"] == "skill"
 
 
+@pytest.mark.parametrize("load_mode", ["always", "disabled"])
+def test_a_skill_refuses_any_load_mode_but_on_demand(world, load_mode):
+    agent = world.agent()
+    created = _create(world, world.admin, kind="skill", description="Use for X", load_mode=load_mode,
+                      data_source_ids=[agent])
+    assert created.get("success") is False, created
+    assert created["rejected_reason"] == "invalid_load_mode"
+    assert not _list(world, world.admin, data_source_id=agent), "a refused create left a row behind"
+
+    skill = _create(world, world.admin, kind="skill", description="Use for Y", data_source_ids=[agent])
+    assert skill["success"], skill
+    edited = world.mcp(world.admin, "edit_instruction",
+                       {"instruction_id": skill["instruction_id"], "load_mode": load_mode})
+    assert edited.get("success") is False, edited
+    assert edited["rejected_reason"] == "invalid_load_mode"
+    assert _read(world, world.admin, skill["instruction_id"])["load_mode"] == "intelligent"
+
+
 def test_create_instruction_without_kind_is_still_an_instruction(world):
     out = _create(world, world.admin, data_source_ids=[world.agent()])
     assert out["success"], out
@@ -125,6 +146,24 @@ def test_create_instruction_without_kind_is_still_an_instruction(world):
 def test_create_instruction_rejects_a_description_longer_than_the_skill_catalog_line(world):
     out = _create(world, world.admin, kind="skill", description="x" * 161, data_source_ids=[world.agent()])
     assert "_error" in out or out.get("success") is False, out
+
+
+def test_a_description_is_stored_as_one_line(world):
+    words = ["Use", "when", "a", "KPI", "moved", uuid.uuid4().hex[:6]]
+    one_line = " ".join(words)
+    # Padding and line breaks a client adds don't count against the cap.
+    messy = "\n  " + "\n".join(words[:3]) + "\t\t" + " ".join(words[3:]) + "  \n" + " " * 200
+    created = _create(world, world.admin, kind="skill", description=messy, data_source_ids=[world.agent()])
+    assert created["success"], created
+    sid = created["instruction_id"]
+    assert _read(world, world.admin, sid)["description"] == one_line
+
+    edited = world.mcp(world.admin, "edit_instruction",
+                       {"instruction_id": sid, "description": "Second\nline  " + one_line + "\n"})
+    assert edited["success"], edited
+    stored = _read(world, world.admin, sid)["description"]
+    assert "\n" not in stored and "  " not in stored
+    assert stored == "Second line " + one_line
 
 
 def test_list_instructions_says_what_each_item_is_and_filters_by_kind(world):
@@ -160,7 +199,6 @@ def test_edit_instruction_edits_a_skill_and_keeps_it_a_skill(world):
     edited = world.mcp(world.admin, "edit_instruction", {
         "instruction_id": sid, "description": new_description,
         "old_text": "Name the top driver.", "text": "Name the top two drivers.",
-        "load_mode": "always",
     })
     assert edited["success"], edited
     detail = _read(world, world.admin, sid)

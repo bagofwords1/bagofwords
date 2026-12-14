@@ -2,7 +2,7 @@ from app.schemas.artifact_resource_schema import ResourceDefinition
 """MCP API schemas - request/response models for MCP endpoints."""
 
 from dataclasses import dataclass, field
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from typing import Dict, Any, Literal, Optional, List, TYPE_CHECKING
 
 # Reuse existing schemas
@@ -344,6 +344,16 @@ KIND_FIELD_DESCRIPTION = (
     "'instruction' = a rule the AI follows; 'skill' = a procedure the AI sees by title and "
     "description and reads in full when a request fits it"
 )
+def one_line_description(value):
+    """A skill's description is ONE line in the planner's skill list: fold
+    newlines and runs of whitespace into single spaces, so the length cap
+    applies to what is stored and a multi-line value can't pose as a second
+    catalog entry. A blank value stays "" (edit_instruction: clear it)."""
+    if isinstance(value, str):
+        return " ".join(value.split())
+    return value
+
+
 DESCRIPTION_FIELD_DESCRIPTION = (
     "One line saying when to use it. For a skill this is what the AI sees in its skill list, "
     f"so name the situation it is for (max {MAX_SKILL_DESCRIPTION_LEN} chars)"
@@ -428,12 +438,14 @@ class MCPCreateInstructionInput(BaseModel):
     category: str = Field(default="general", description="Category: code_gen, data_modeling, general, dashboard, visualization")
     load_mode: str = Field(
         default="always",
-        description="When to include in AI context: always, intelligent, disabled. A skill is always 'intelligent'.",
+        description="When to include in AI context: always, intelligent, disabled. A skill is always 'intelligent' (omit it).",
     )
     kind: Literal["instruction", "skill"] = Field(default="instruction", description=KIND_FIELD_DESCRIPTION)
     description: Optional[str] = Field(
         default=None, max_length=MAX_SKILL_DESCRIPTION_LEN, description=DESCRIPTION_FIELD_DESCRIPTION,
     )
+
+    _one_line_description = field_validator("description", mode="before")(one_line_description)
     data_source_ids: Optional[List[str]] = Field(default=None, description="Agents (data source ids) to attach the rule to.")
 
 
@@ -641,6 +653,7 @@ class MCPEditInstructionInput(BaseModel):
         default=None, max_length=MAX_SKILL_DESCRIPTION_LEN,
         description=f"New description. {DESCRIPTION_FIELD_DESCRIPTION}. \"\" clears it.",
     )
+    _one_line_description = field_validator("description", mode="before")(one_line_description)
     category: Optional[str] = Field(
         default=None, description="general, code_gen, visualization, dashboard or system",
     )
