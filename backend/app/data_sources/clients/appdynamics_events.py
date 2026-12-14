@@ -120,15 +120,13 @@ def events_origin(value: object) -> Optional[str]:
 # each with backslash escapes. They are blanked before the text is examined so
 # a keyword inside a literal cannot pass for (or hide) a clause.
 _QUOTED = re.compile(r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"|`(?:[^`\\]|\\.)*`", re.S)
-_FROM = re.compile(r"\bFROM\b", re.I)
-_FROM_SOURCE = re.compile(r"\bFROM\s+([A-Za-z_][A-Za-z0-9_]*)\s*(.?)", re.I | re.S)
 _TIME_CLAUSE = re.compile(r"\b(SINCE|UNTIL)\b", re.I)
 
 
 def validate_adql(query: object) -> str:
-    """One read-only `SELECT ... FROM <event type>` statement, as text to
-    send unchanged. Raises ValueError otherwise. Which event types exist is
-    the Events Service's to say, not this check's."""
+    """One read-only `SELECT` statement, as text to send unchanged. Raises
+    ValueError otherwise. What follows the SELECT (which event types exist,
+    whether the FROM clause is well formed) is the Events Service's to say."""
     if not isinstance(query, str) or not query.strip():
         raise ValueError(
             'An ADQL query needs "query": one SELECT statement, e.g. '
@@ -143,13 +141,6 @@ def validate_adql(query: object) -> str:
         raise ValueError("Only one ADQL statement per query: remove the ';'.")
     if not re.match(r"\s*SELECT\b", bare, re.I):
         raise ValueError("Only read-only ADQL is supported: the query must start with SELECT.")
-    froms = _FROM.findall(bare)
-    source = _FROM_SOURCE.search(bare)
-    if len(froms) != 1 or not source or source.group(2) == ",":
-        raise ValueError(
-            "An ADQL query reads exactly one event type: SELECT ... FROM <event type>, "
-            "e.g. FROM browser_records or FROM transactions."
-        )
     if _TIME_CLAUSE.search(bare):
         raise ValueError(
             "Set the time window with start_time/end_time (epoch milliseconds) or "

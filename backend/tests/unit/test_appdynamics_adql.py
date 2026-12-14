@@ -390,6 +390,20 @@ def test_any_event_type_is_sent_to_the_events_service_unchanged(transport, clock
     assert df.iloc[0, 0] == 7
 
 
+@pytest.mark.parametrize("query", [
+    "SELECT * FROM browser_records, transactions",
+    "SELECT * FROM browser_records FROM transactions",
+    "SELECT * FROM",
+    "SELECT appkey",
+])
+def test_the_shape_of_the_from_clause_is_the_services_to_judge(transport, clock, query):
+    transport.post(EVENTS_QUERY_URL, Response({"message": "bad query"}, status=400))
+    with pytest.raises(Exception) as raised:
+        _analytics_client().execute_query(_adql(query))
+    assert [c.body for c in transport.to(EVENTS)] == [query]
+    assert "AppDynamics Analytics" in str(raised.value)
+
+
 def test_an_event_type_the_service_does_not_have_is_the_services_error(transport, clock):
     transport.post(EVENTS_QUERY_URL, Response({"message": "unknown event type no_such_type"}, status=400))
     with pytest.raises(Exception) as raised:
@@ -401,10 +415,6 @@ def test_an_event_type_the_service_does_not_have_is_the_services_error(transport
 
 @pytest.mark.parametrize("query", [
     "SELECT * FROM browser_records; SELECT * FROM transactions",
-    "SELECT * FROM browser_records, transactions",
-    "SELECT * FROM browser_records FROM transactions",
-    "SELECT * FROM",
-    "SELECT appkey",
     "DELETE FROM browser_records",
     "FROM browser_records SELECT *",
     "SELECT * FROM browser_records WHERE x = 'unterminated",
@@ -412,7 +422,7 @@ def test_an_event_type_the_service_does_not_have_is_the_services_error(transport
     None,
     ["SELECT * FROM browser_records", "SELECT * FROM browser_records"],
 ])
-def test_only_one_read_only_statement_over_one_event_type_is_sent(transport, clock, query):
+def test_only_one_read_only_statement_is_sent(transport, clock, query):
     with pytest.raises(ValueError):
         _analytics_client().execute_query(_adql(query))
     assert not transport.calls
