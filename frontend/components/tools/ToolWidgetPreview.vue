@@ -24,6 +24,23 @@
             <Icon name="heroicons-pencil-square" class="w-3.5 h-3.5 me-1" />
             {{ t('tools.widgetPreview.edit') }}
           </button>
+          <!-- In the side panel the bottom action bar sits below the full-height
+               result, out of sight; Save Query lives up here instead. -->
+          <template v-if="expanded && !readonly">
+            <button
+              v-if="!effectiveStep?.created_entity_id"
+              data-testid="panel-save-query"
+              class="text-xs px-2 py-0.5 rounded transition-colors flex items-center whitespace-nowrap hover:bg-gray-50 dark:hover:bg-gray-800"
+              @click.stop="openEntityModal = true"
+            >
+              <Icon name="heroicons-bookmark" class="w-3.5 h-3.5 text-blue-500 me-1" />
+              {{ t('tools.widgetPreview.saveQuery') }}
+            </button>
+            <span v-else class="text-xs px-2 py-0.5 flex items-center whitespace-nowrap" data-testid="panel-saved-query">
+              <Icon name="heroicons-check-badge" class="w-3.5 h-3.5 me-1 text-green-500" />
+              {{ t('tools.widgetPreview.savedQuery') }}
+            </span>
+          </template>
         </div>
         <div class="flex items-center gap-3">
           <UTooltip v-if="queryId && !compact" :text="t('tools.widgetPreview.copyIdTooltip')">
@@ -436,18 +453,21 @@
               <Icon v-else name="heroicons:arrow-path" class="w-3.5 h-3.5 me-1 animate-spin" />
               {{ t('tools.widgetPreview.saveAsCachedTable') }}
             </button>
-            <button
-              v-if="!effectiveStep?.created_entity_id"
-              class="text-xs px-2 py-0.5 rounded transition-colors flex items-center hover:bg-gray-50 dark:hover:bg-gray-800"
-              @click.stop="openEntityModal = true"
-            >
-              <Icon name="heroicons-bookmark" class="w-3.5 h-3.5 text-blue-500 me-1" />
-              {{ t('tools.widgetPreview.saveQuery') }}
-            </button>
-            <span v-else class="text-xs flex items-center">
-              <Icon name="heroicons-check-badge" class="w-3.5 h-3.5 me-1 text-green-500" />
-              {{ t('tools.widgetPreview.savedQuery') }}
-            </span>
+            <!-- The side panel shows Save Query in its header instead. -->
+            <template v-if="!expanded">
+              <button
+                v-if="!effectiveStep?.created_entity_id"
+                class="text-xs px-2 py-0.5 rounded transition-colors flex items-center hover:bg-gray-50 dark:hover:bg-gray-800"
+                @click.stop="openEntityModal = true"
+              >
+                <Icon name="heroicons-bookmark" class="w-3.5 h-3.5 text-blue-500 me-1" />
+                {{ t('tools.widgetPreview.saveQuery') }}
+              </button>
+              <span v-else class="text-xs flex items-center">
+                <Icon name="heroicons-check-badge" class="w-3.5 h-3.5 me-1 text-green-500" />
+                {{ t('tools.widgetPreview.savedQuery') }}
+              </span>
+            </template>
           </div>
         </div>
 
