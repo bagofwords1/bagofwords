@@ -114,6 +114,8 @@ def _fresh_answer_cache():
 @pytest.fixture(params=["subprocess", "inprocess"])
 def sandbox_mode(request, monkeypatch):
     monkeypatch.setenv("BOW_CODE_SANDBOX", request.param)
+    if request.param == "inprocess":
+        monkeypatch.setenv("ENVIRONMENT", "development")  # in-process mode is development-only
     return request.param
 
 
