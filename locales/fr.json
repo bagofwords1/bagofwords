@@ -4787,7 +4787,16 @@
       "toLabel": "À",
       "customLabel": "Utiliser un e-mail de bienvenue personnalisé",
       "customOn": "Les nouveaux membres reçoivent le texte ci-dessous.",
-      "customOff": "Les nouveaux membres reçoivent l'e-mail de bienvenue par défaut de BOW. Activez pour rédiger le vôtre."
+      "customOff": "Les nouveaux membres reçoivent l'e-mail de bienvenue par défaut de BOW. Activez pour rédiger le vôtre.",
+      "formatLabel": "Format",
+      "formatDescription": "Texte brut, ou votre propre design HTML (importez un fichier ou collez-le).",
+      "formatText": "Texte brut",
+      "formatHtml": "HTML",
+      "htmlBody": "HTML",
+      "uploadHtml": "Importer un fichier .html",
+      "htmlHint": "Envoyé en HTML avec une version texte brut automatique. Les scripts, formulaires et cadres intégrés sont supprimés.",
+      "htmlTooLarge": "Le fichier est trop long (plus de 100 000 caractères).",
+      "htmlReadFailed": "Impossible de lire le fichier."
     },
     "smtpTab": "SMTP",
     "timezone": {

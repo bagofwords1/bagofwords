@@ -126,9 +126,86 @@ def test_test_send_goes_only_to_the_caller_as_plain_text(test_client, org, smtp)
     assert smtp[0]["recipients"] == [org["email"]]
     assert smtp[0]["subtype"] == "plain"
     assert smtp[0]["body"].startswith("<b>"), "admin text is sent as typed, never as HTML"
+    assert smtp[0]["html_alternative"] is None
 
     # A second test right away is throttled.
     assert test_client.post(f"{URL}/test", json={}, headers=H).status_code == 429
+
+
+# -- HTML format -----------------------------------------------------------------
+
+
+@pytest.mark.e2e
+def test_html_design_round_trips_and_both_bodies_survive_switching_format(test_client, org):
+    H = _h(org["admin"], org["id"])
+    assert test_client.get(URL, headers=H).json()["format"] == "text"
+    assert "{app_url}" in test_client.get(URL, headers=H).json()["default_html"]
+
+    design = "<h1>Hi {name}</h1><p>Welcome to {organization}</p>"
+    saved = {"custom": True, "format": "html", "subject": "Hi", "body": "Plain {name}", "html": design}
+    r = test_client.put(URL, json=saved, headers=H)
+    assert r.status_code == 200, r.text
+    got = test_client.get(URL, headers=H).json()
+    assert {k: got[k] for k in saved} == saved, "the admin's HTML is stored exactly as written"
+
+    # Back to plain text: the HTML design is kept for switching back.
+    r = test_client.put(URL, json={**saved, "format": "text"}, headers=H)
+    got = r.json()
+    assert (got["format"], got["body"], got["html"]) == ("text", "Plain {name}", design)
+
+    # The starting design saved unchanged is not a customization.
+    r = test_client.put(URL, json={"custom": True, "format": "html", "html": got["default_html"]}, headers=H)
+    assert (r.json()["format"], r.json()["html"]) == ("html", None)
+
+
+@pytest.mark.e2e
+def test_html_limits(test_client, org):
+    H = _h(org["admin"], org["id"])
+    assert test_client.put(URL, json={"custom": True, "format": "html", "html": "x" * 100_001}, headers=H).status_code == 422
+    assert test_client.put(URL, json={"custom": True, "format": "pdf"}, headers=H).status_code == 422
+    assert test_client.put(URL, json={"custom": True, "format": "html", "html": "x" * 100_000}, headers=H).status_code == 200
+
+
+@pytest.mark.e2e
+def test_html_preview_is_cleaned_escaped_and_has_a_text_part(test_client, org):
+    H = _h(org["admin"], org["id"])
+    r = test_client.post(f"{URL}/preview", json={
+        "format": "html",
+        "subject": "Hi {name}",
+        "html": (
+            '<p onclick="steal()">Hi {name}</p><script>alert(1)</script>'
+            '<a href="javascript:alert(1)">bad</a> <a href="{app_url}">Open</a>'
+            '<iframe src="https://evil.example"></iframe>{agents}'
+        ),
+    }, headers=H)
+    assert r.status_code == 200, r.text
+    out = r.json()
+    html = out["html"]
+    assert "<script" not in html and "onclick" not in html and "<iframe" not in html
+    assert "javascript:" not in html
+    assert "{app_url}" not in html and 'href="http' in html
+    assert "{agents}" not in html
+    # The text part is readable and carries the link address.
+    assert out["body"].startswith("Hi ") and "alert" not in out["body"]
+    assert "Open (http" in out["body"]
+
+    # HTML format with an empty design previews BOW's starting design.
+    default = test_client.post(f"{URL}/preview", json={"format": "html"}, headers=H).json()
+    assert "Open BOW" in default["html"]
+    # Plain-text drafts have no HTML part.
+    assert test_client.post(f"{URL}/preview", json={}, headers=H).json()["html"] is None
+
+
+@pytest.mark.e2e
+def test_html_test_send_is_multipart_text_plus_html(test_client, org, smtp):
+    H = _h(org["admin"], org["id"])
+    r = test_client.post(f"{URL}/test", json={"format": "html", "html": "<p>Hi <b>{name}</b></p>"}, headers=H)
+    assert r.status_code == 200, r.text
+    assert r.json()["success"] is True
+    sent = smtp[0]
+    assert sent["recipients"] == [org["email"]]
+    assert sent["subtype"] == "plain" and sent["body"].startswith("Hi ")
+    assert "<b>" in sent["html_alternative"]
 
 
 @pytest.mark.e2e
