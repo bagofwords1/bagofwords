@@ -107,6 +107,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import { computed, defineComponent, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Spinner from '~/components/Spinner.vue'
 import CustomQueryModal from '@/components/datasources/CustomQueryModal.vue'
@@ -442,7 +443,7 @@ const RunDetail = defineComponent({
     async function copy() {
       if (!p.run) return
       try {
-        await navigator.clipboard.writeText(logText(p.run, p.tableName))
+        await copyText(logText(p.run, p.tableName))
         copied.value = true
         setTimeout(() => { copied.value = false }, 1500)
       } catch { /* clipboard unavailable */ }

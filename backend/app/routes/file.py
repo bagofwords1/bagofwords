@@ -309,8 +309,11 @@ def _content_disposition(kind: str, filename: str) -> str:
     if not dot:
         stem = ascii_name
     if not re.search(r"[A-Za-z0-9]", stem):
-        ext = name.rpartition(".")[2]
-        ascii_name = f"file.{ext}" if ext.isalnum() else "file"
+        # Only a real, ASCII extension carries over. Without a dot rpartition
+        # hands back the whole name, and str.isalnum() is true for Hebrew
+        # letters, so "סיכום" became filename="file.סיכום": not latin-1, a 500.
+        _, has_dot, ext = name.rpartition(".")
+        ascii_name = f"file.{ext}" if has_dot and ext.isascii() and ext.isalnum() else "file"
     # safe='' — quote()'s default keeps "/" literal, but "/" is not an
     # attr-char in RFC 5987 ext-value, and connector names can be full paths
     # ("reports/2024/annual.pdf"): strict parsers drop the whole filename*.

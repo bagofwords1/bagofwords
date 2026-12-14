@@ -19,6 +19,20 @@ from app.models.user import User
 
 logger = logging.getLogger(__name__)
 
+# Not a stored action: a filter over auth.login rows whose details.first_login
+# is true (see app/core/login_history.py). Listed with the action types and
+# accepted wherever ``action`` filters, so the account's first sign-ins can be
+# picked from the same list as any other action.
+FIRST_LOGIN_ACTION = "auth.first_login"
+
+
+def _first_login_clause():
+    return and_(
+        AuditLog.action == "auth.login",
+        AuditLog.details["first_login"].as_boolean() == True,  # noqa: E712
+    )
+
+
 
 def _naive_utc(dt: datetime) -> datetime:
     """audit_logs.created_at is naive UTC; normalize aware filter values."""
@@ -153,10 +167,16 @@ class AuditService:
         if filters.action:
             # Support comma-separated action values for multiselect
             actions = [a.strip() for a in filters.action.split(',') if a.strip()]
-            if len(actions) == 1:
-                conditions.append(AuditLog.action == actions[0])
-            elif len(actions) > 1:
-                conditions.append(AuditLog.action.in_(actions))
+            stored = [a for a in actions if a != FIRST_LOGIN_ACTION]
+            clauses = []
+            if len(stored) == 1:
+                clauses.append(AuditLog.action == stored[0])
+            elif len(stored) > 1:
+                clauses.append(AuditLog.action.in_(stored))
+            if FIRST_LOGIN_ACTION in actions:
+                clauses.append(_first_login_clause())
+            if clauses:
+                conditions.append(clauses[0] if len(clauses) == 1 else or_(*clauses))
         if filters.resource_type:
             types = [t.strip() for t in filters.resource_type.split(',') if t.strip()]
             if len(types) == 1:
@@ -319,9 +339,18 @@ class AuditService:
         )
         
         result = await db.execute(stmt)
-        actions = result.scalars().all()
-        
-        return list(actions)
+        actions = list(result.scalars().all())
+
+        # Offered once the organization has a first sign-in to show.
+        has_first_login = (await db.execute(
+            select(AuditLog.id)
+            .where(AuditLog.organization_id == organization_id, _first_login_clause())
+            .limit(1)
+        )).first() is not None
+        if has_first_login:
+            actions = sorted(set(actions) | {FIRST_LOGIN_ACTION})
+
+        return actions
 
 
     async def count_logs(self, db: AsyncSession, organization_id: str, filters: Optional[AuditLogFilters]) -> int:

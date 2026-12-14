@@ -2898,6 +2898,7 @@
     "noRolesHint": "Crie uma função para gerenciar permissões.",
     "default": "Padrão",
     "defaultRoleHint": "Esta é uma função interna. O nome é fixo — personalize as permissões abaixo.",
+    "appUserHint": "Usuários de aplicativo abrem apenas o que é compartilhado com eles, então esta função não pode incluir acesso ao espaço de trabalho nem administração completa. Para dar o espaço de trabalho a alguém, altere a função dessa pessoa.",
     "edit": "Editar",
     "fullAdmin": "Administrador total",
     "editRole": "Editar função",
@@ -3830,6 +3831,7 @@
       },
       "actorAgent": "via agente",
       "actorSystem": "sistema",
+      "firstLoginBadge": "Primeiro acesso",
       "searchPlaceholder": "Pesquisar ações, usuários, títulos…",
       "filters": {
         "user": "Usuário",
@@ -4191,6 +4193,10 @@
         "mcp_create_data_preview_rows": {
           "name": "Linhas de pré-visualização de dados MCP",
           "description": "Quantas linhas de resultado create_data retorna a um cliente MCP externo (Claude, Cursor etc.) na resposta. O resultado completo é sempre salvo no relatório; isto só decide quanto o modelo do cliente recebe diretamente. Um cliente pode pedir menos linhas, nunca mais. Também limitado por 'Limitar o número de linhas'. Restrito a 1-10000."
+        },
+        "llm_preview_max_cell_chars": {
+          "name": "Máximo de caracteres por célula para o agente",
+          "description": "Quantos caracteres do valor de uma célula o agente lê no resultado de uma consulta. Valores mais longos são cortados e marcados como cortados; o valor completo é sempre salvo e exibido em tabelas, painéis e exportações. Aumente quando o agente precisar ler campos de texto longos. Cada resultado que o agente lê continua limitado a cerca de 48 KB no total. Deve ser um número inteiro entre 100 e 48000."
         },
         "enable_web_fetch": {
           "name": "Busca na web",
@@ -4786,7 +4792,16 @@
       "toLabel": "Para",
       "customLabel": "Usar um e-mail de boas-vindas personalizado",
       "customOn": "Novos membros recebem o texto abaixo.",
-      "customOff": "Novos membros recebem o e-mail de boas-vindas padrão do BOW. Ative para escrever o seu."
+      "customOff": "Novos membros recebem o e-mail de boas-vindas padrão do BOW. Ative para escrever o seu.",
+      "formatLabel": "Formato",
+      "formatDescription": "Texto simples ou o seu próprio design HTML (envie um arquivo ou cole-o).",
+      "formatText": "Texto simples",
+      "formatHtml": "HTML",
+      "htmlBody": "HTML",
+      "uploadHtml": "Enviar arquivo .html",
+      "htmlHint": "Enviado como HTML com uma versão em texto simples automática. Scripts, formulários e quadros incorporados são removidos.",
+      "htmlTooLarge": "O arquivo é longo demais (mais de 100.000 caracteres).",
+      "htmlReadFailed": "Não foi possível ler o arquivo."
     },
     "smtpTab": "SMTP",
     "timezone": {
@@ -5634,7 +5649,7 @@
       "search_file": "Pesquisar em arquivos",
       "system_status": "Verificar o estado do sistema"
     },
-    "networkDirIndexDescription": "O modo ao vivo lê os arquivos sob demanda. A lista de arquivos armazena nomes, tamanhos e datas. Os modos de palavras-chave e texto completo também armazenam dados PCAP e QVD decodificados para consultas SQL. O modo de texto completo indexa o conteúdo dos documentos para pesquisa. A atualização processa os arquivos alterados.",
+    "networkDirIndexDescription": "O modo ao vivo lê os arquivos sob demanda. A lista de arquivos armazena nomes, tamanhos e datas. Os modos de palavras-chave e texto completo também armazenam dados PCAP, QVD e de logs de eventos do Windows (EVTX) decodificados para consultas SQL. O modo de texto completo indexa o conteúdo dos documentos para pesquisa. A atualização processa os arquivos alterados.",
     "sshSetup": {
       "title": "Verificar identidade do servidor",
       "hint": "Compare a impressão digital com a fornecida pelo administrador ou registros SSH confiáveis. Buscar uma chave não a verifica.",
@@ -5870,6 +5885,7 @@
     "user.not_found": "Usuário não encontrado",
     "membership.not_found": "Associação não encontrada",
     "role.not_found": "Função não encontrada",
+    "role.app_user_no_workspace": "A função de usuário de aplicativo não pode incluir acesso ao espaço de trabalho nem administração completa. Para dar o espaço de trabalho a alguém, altere a função dessa pessoa.",
     "group.not_found": "Grupo não encontrado",
     "group.managed_by_scim": "Este grupo é gerenciado pelo seu provedor de identidade (SCIM). Altere-o lá.",
     "group.managed_externally": "Este grupo é sincronizado do seu provedor de identidade; altere os membros lá.",
@@ -5911,6 +5927,8 @@
     "data_source.in_use": "O agente \"{agent}\" ainda está em uso ({reference}), então não pode ser excluído. Nada foi excluído.",
     "data_source.transfer_forbidden": "Só o proprietário do agente ou um administrador da organização pode transferi-lo.",
     "data_source.transfer_invalid_target": "O novo proprietário precisa ser um membro ativo desta organização.",
+    "data_source.unlink_busy": "Não foi possível desvincular a conexão porque outra operação está usando as tabelas deste agente agora. Nada foi alterado. Tente novamente em alguns minutos. (etapa: {stage})",
+    "data_source.unlink_failed": "Não foi possível desvincular a conexão. Nada foi alterado. Detalhes para o suporte: etapa {stage}; {reason}",
     "memory.disabled": "A memória do usuário está desativada nesta organização.",
     "memory.not_found": "Essa entrada de memória não existe.",
     "memory.text_required": "Escreva o que deve ser lembrado.",

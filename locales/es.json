@@ -3398,6 +3398,7 @@
     "noRolesHint": "Crea un rol para gestionar los permisos.",
     "default": "Predeterminado",
     "defaultRoleHint": "Este es un rol integrado. Su nombre es fijo: personaliza sus permisos abajo.",
+    "appUserHint": "Los usuarios de aplicación solo abren lo que se comparte con ellos, así que este rol no puede incluir acceso al espacio de trabajo ni administración completa. Para dar acceso al espacio de trabajo a alguien, cambia su rol.",
     "edit": "Editar",
     "fullAdmin": "Administrador total",
     "editRole": "Editar rol",
@@ -4465,6 +4466,7 @@
       },
       "actorAgent": "vía agente",
       "actorSystem": "sistema",
+      "firstLoginBadge": "Primer inicio de sesión",
       "searchPlaceholder": "Buscar acciones, usuarios, títulos…",
       "filters": {
         "user": "Usuario",
@@ -4705,6 +4707,10 @@
         "broadcasts": {
           "title": "Comunicados",
           "description": "Envía un mensaje a muchas personas, cada una con sus propias cifras"
+        },
+        "rate_limits": {
+          "title": "Límites de mensajes",
+          "description": "Cuántos mensajes puede enviar cada usuario. Cada usuario tiene su propio cupo."
         }
       },
       "llmAccessWarning": "Cambiar este ajuste afecta la privacidad de los datos. Se requerirá confirmación.",
@@ -4851,6 +4857,10 @@
           "name": "Filas de vista previa de datos MCP",
           "description": "Cuántas filas de resultado devuelve create_data a un cliente MCP externo (Claude, Cursor, etc.) en su respuesta. El resultado completo siempre se guarda en el informe; esto solo decide cuánto recibe directamente el modelo del cliente. Un cliente puede pedir menos filas, nunca más. También limitado por 'Limitar el número de filas'. Restringido a 1-10000."
         },
+        "llm_preview_max_cell_chars": {
+          "name": "Máximo de caracteres por celda para el agente",
+          "description": "Cuántos caracteres del valor de una celda lee el agente en el resultado de una consulta. Los valores más largos se recortan y se marcan como recortados; el valor completo siempre se guarda y se muestra en tablas, paneles y exportaciones. Auméntelo cuando el agente deba leer campos de texto largos. Cada resultado que lee el agente sigue limitado a unos 48 KB en total. Debe ser un número entero entre 100 y 48000."
+        },
         "enable_web_fetch": {
           "name": "Descarga web",
           "description": "Permite al agente descargar el contenido de URL públicas HTTP y HTTPS. Solo se devuelven respuestas de tipo texto y los cuerpos grandes se truncan."
@@ -4921,7 +4931,7 @@
         },
         "webhook_rate_limit_per_min": {
           "name": "Límite de tasa de webhooks (por minuto)",
-          "description": "Número máximo de entregas de webhook entrantes aceptadas por minuto y organización. Las entregas que lo superen se rechazan con un 429."
+          "description": "Número máximo de entregas de webhook entrantes aceptadas por minuto y organización. Las entregas que lo superen se rechazan con un 429. Vacío significa sin límite."
         },
         "step_retention_days": {
           "name": "Días de retención de datos de widgets",
@@ -5130,6 +5140,22 @@
         "context_tool_overrides": {
           "name": "Disponibilidad de herramientas",
           "description": "Ajusta herramientas integradas individuales por encima del perfil de contexto."
+        },
+        "prompt_rate_limit_per_minute": {
+          "name": "Mensajes por usuario por minuto",
+          "description": "Cuántos mensajes puede enviar cada usuario por minuto, desde la aplicación, la API, MCP, Slack o Teams. Cada usuario tiene su propio cupo. Las ejecuciones programadas y de webhooks no cuentan. Vacío significa sin límite."
+        },
+        "prompt_rate_limit_per_hour": {
+          "name": "Mensajes por usuario por hora",
+          "description": "Cuántos mensajes puede enviar cada usuario por hora. Vacío significa sin límite."
+        },
+        "prompt_rate_limit_per_day": {
+          "name": "Mensajes por usuario por día",
+          "description": "Cuántos mensajes puede enviar cada usuario por día (las últimas 24 horas). Vacío significa sin límite."
+        },
+        "webhook_rate_limit_per_hour": {
+          "name": "Límite de tasa de webhooks (por hora)",
+          "description": "Número máximo de entregas de webhook entrantes aceptadas por hora y organización. Las entregas que lo superen se rechazan con un 429. Vacío significa sin límite."
         }
       },
       "retention": {
@@ -5200,6 +5226,9 @@
           "always": "Siempre activa",
           "off": "Desactivada"
         }
+      },
+      "rateLimits": {
+        "noLimit": "Sin límite"
       }
     },
     "llms": {
@@ -5636,7 +5665,16 @@
       "toLabel": "Para",
       "customLabel": "Usar un correo de bienvenida personalizado",
       "customOn": "Los nuevos miembros reciben el texto de abajo.",
-      "customOff": "Los nuevos miembros reciben el correo de bienvenida predeterminado de BOW. Actívalo para escribir el tuyo."
+      "customOff": "Los nuevos miembros reciben el correo de bienvenida predeterminado de BOW. Actívalo para escribir el tuyo.",
+      "formatLabel": "Formato",
+      "formatDescription": "Texto sin formato o tu propio diseño HTML (sube un archivo o pégalo).",
+      "formatText": "Texto sin formato",
+      "formatHtml": "HTML",
+      "htmlBody": "HTML",
+      "uploadHtml": "Subir archivo .html",
+      "htmlHint": "Se envía como HTML con una versión de texto sin formato automática. Se eliminan scripts, formularios y marcos incrustados.",
+      "htmlTooLarge": "El archivo es demasiado largo (más de 100.000 caracteres).",
+      "htmlReadFailed": "No se pudo leer el archivo."
     },
     "smtpTab": "SMTP",
     "timezone": {
@@ -7226,7 +7264,7 @@
       "search_file": "Buscar en archivos",
       "system_status": "Consultar el estado del sistema"
     },
-    "networkDirIndexDescription": "El modo en vivo lee archivos bajo demanda. La lista de archivos guarda nombres, tamaños y fechas. Los modos de palabras clave y texto completo también guardan los datos decodificados de PCAP y QVD para consultas SQL. El texto completo indexa el contenido de los documentos para búsquedas. Al actualizar, se procesan los archivos modificados.",
+    "networkDirIndexDescription": "El modo en vivo lee archivos bajo demanda. La lista de archivos guarda nombres, tamaños y fechas. Los modos de palabras clave y texto completo también guardan los datos decodificados de PCAP, QVD y registros de eventos de Windows (EVTX) para consultas SQL. El texto completo indexa el contenido de los documentos para búsquedas. Al actualizar, se procesan los archivos modificados.",
     "sshSetup": {
       "title": "Verificar identidad del servidor",
       "hint": "Compare la huella con la proporcionada por el administrador o registros SSH fiables. Obtener una clave no la verifica.",
@@ -7472,6 +7510,7 @@
     "user.not_found": "Usuario no encontrado",
     "membership.not_found": "Membresía no encontrada",
     "role.not_found": "Rol no encontrado",
+    "role.app_user_no_workspace": "El rol de usuario de aplicación no puede incluir acceso al espacio de trabajo ni administración completa. Para dar acceso al espacio de trabajo a alguien, cambia su rol.",
     "group.not_found": "Grupo no encontrado",
     "group.managed_by_scim": "Este grupo lo gestiona tu proveedor de identidad (SCIM). Cámbialo allí.",
     "group.managed_externally": "Este grupo se sincroniza desde tu proveedor de identidad; cambia sus miembros allí.",
@@ -7513,6 +7552,8 @@
     "data_source.in_use": "El agente \"{agent}\" todavía está en uso ({reference}), así que no se puede eliminar. No se eliminó nada.",
     "data_source.transfer_forbidden": "Solo el propietario del agente o un administrador de la organización puede transferirlo.",
     "data_source.transfer_invalid_target": "El nuevo propietario debe ser un miembro activo de esta organización.",
+    "data_source.unlink_busy": "No se pudo desvincular la conexión porque otra operación está usando las tablas de este agente. No se cambió nada. Inténtalo de nuevo en unos minutos. (etapa: {stage})",
+    "data_source.unlink_failed": "No se pudo desvincular la conexión. No se cambió nada. Detalles para soporte: etapa {stage}; {reason}",
     "memory.disabled": "La memoria del usuario está desactivada en esta organización.",
     "memory.not_found": "Esa entrada de memoria no existe.",
     "memory.text_required": "Escribe lo que hay que recordar.",
@@ -7660,7 +7701,10 @@
     "broadcast.disabled": "Los comunicados están desactivados para esta organización.",
     "broadcast.not_found": "Comunicado no encontrado.",
     "query.run_stopped": "La consulta se detuvo.",
-    "query.run_invalid_id": "No se pudo identificar esta ejecución."
+    "query.run_invalid_id": "No se pudo identificar esta ejecución.",
+    "prompt.rate_limited": "Alcanzaste el límite de mensajes de tu organización ({limit}). Inténtalo de nuevo en {retry_after_minutes} min.",
+    "promptRateLimitedTitle": "Límite de mensajes alcanzado",
+    "promptRateLimitedGeneric": "Alcanzaste el límite de mensajes de tu organización. Inténtalo de nuevo más tarde."
   },
   "email": {
     "dashboardShare": {
@@ -8058,6 +8102,11 @@
     "useThisVersion": "Usar esta versión",
     "refreshData": "Actualizar datos",
     "refreshDisabledViewAs": "Sal del modo «ver como» para actualizar: la actualización se ejecuta como tú, no como el miembro previsualizado.",
+    "reloadArtifact": "Obtener la última versión",
+    "reloadArtifactDisabledViewAs": "Sal del modo «ver como» para recargar: la recarga muestra el artefacto como tú, no como el miembro previsualizado.",
+    "reloadArtifactUpToDate": "Actualizado (v{n})",
+    "reloadArtifactUpdated": "Actualizado a la v{n}",
+    "reloadArtifactFailed": "No se pudo recargar: {error}",
     "fullScreen": "Pantalla completa",
     "openInNewTab": "Abrir en una pestaña nueva",
     "searchMembers": "Buscar miembros por nombre o correo...",

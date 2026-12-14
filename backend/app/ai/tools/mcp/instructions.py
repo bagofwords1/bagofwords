@@ -175,6 +175,7 @@ def _detail(schema, *, can_edit: bool, window: Optional[Dict[str, Any]] = None,
         status=getattr(schema, "status", None),
         load_mode=getattr(schema, "load_mode", None),
         kind=getattr(schema, "kind", None),
+        description=getattr(schema, "description", None),
         state=DB_TO_STATUS.get(getattr(schema, "status", None)),
         scope=placement.get("scope"),
         folders=placement.get("folders") or [],
@@ -205,6 +206,15 @@ def _in_effect(db_status, pending: bool, *, created: bool = False) -> bool:
 PLACEMENT_FILTER_FETCH = 1000
 
 
+# The service stores every skill as 'intelligent' whatever is asked; refuse
+# instead of reporting a load_mode change that never happens.
+SKILL_LOAD_MODE = (
+    "A skill always loads on demand (load_mode 'intelligent'): the AI sees its title and "
+    "description and reads it when a request fits. Drop load_mode; to stop a skill being "
+    "used, set status: 'inactive'."
+)
+
+
 class ListInstructionsMCPTool(MCPTool):
     """List instructions from the main (live) build.
     
@@ -218,8 +228,9 @@ class ListInstructionsMCPTool(MCPTool):
         "List instructions from the current live build. "
         "Instructions are organizational knowledge that guide AI behavior. "
         "Returns instructions visible to the user based on their permissions. "
-        "Supports filtering by status, category, text search, folder_id, data_source_id and "
-        "scope (global/targeted). Each item says where it applies: scope, folders and agents. "
+        "Supports filtering by status, category, text search, folder_id, data_source_id, "
+        "scope (global/targeted) and kind ('skill' for skills only). Each item says what it is "
+        "(kind, description) and where it applies: scope, folders and agents. "
         f"Each item's text is cut to its first {LIST_TEXT_PREVIEW_CHARS} chars when longer "
         "(text_truncated: true, text_length = full length) — call read_instruction for the "
         "full text before quoting, following or editing an instruction."
@@ -261,6 +272,7 @@ class ListInstructionsMCPTool(MCPTool):
             include_own=True,
             include_drafts='view_hidden_instructions' in permissions,
             search=input_data.search,
+            kind=input_data.kind,
             build_id=None,  # Main build
         )
         
@@ -299,6 +311,8 @@ class ListInstructionsMCPTool(MCPTool):
                 category=item.category or "general",
                 status=item.status or "published",
                 load_mode=item.load_mode or "always",
+                kind=item.kind or "instruction",
+                description=item.description,
                 source_type=item.source_type or "user",
                 scope=view.get("scope"),
                 folders=view.get("folders") or [],
@@ -519,7 +533,9 @@ class CreateInstructionMCPTool(MCPTool):
         "pinned to single agents; the response's applies_in says where. You need "
         "instruction-management rights on each. For a rule that applies in every report, pass "
         "scope: 'global' instead (org-level instruction admin only). folder_id (one owning "
-        "folder) still works."
+        "folder) still works. To create a skill (a procedure the AI reads when a request fits it, "
+        "rather than a rule it always follows), pass kind: 'skill' with a one-line description of "
+        "when to use it; placement and rights are the same as for any instruction."
     )
 
     @property
@@ -540,6 +556,9 @@ class CreateInstructionMCPTool(MCPTool):
                 success=False, requires_approval=False, error_message=msg, rejected_reason=code,
             ).model_dump()
 
+        if (input_data.kind == "skill" and "load_mode" in input_data.model_fields_set
+                and input_data.load_mode != "intelligent"):
+            return fail(SKILL_LOAD_MODE, "invalid_load_mode")
         if input_data.scope == "global" and (ds_ids or folder_ids):
             return fail("A global rule applies in every report: pass scope 'global' without folders or "
                         "agents, or drop scope to attach it to them.", "invalid_input")
@@ -566,6 +585,8 @@ class CreateInstructionMCPTool(MCPTool):
             title=input_data.title,
             category=input_data.category,
             load_mode=input_data.load_mode,
+            kind=input_data.kind,
+            description=(input_data.description or "").strip() or None,
             data_source_ids=ds_ids,
             status="published",
         )
@@ -673,7 +694,8 @@ class EditInstructionMCPTool(MCPTool):
         "Text-only edits keep every placement. Detaching the last target is refused — a rule "
         "only becomes global with scope: 'global'. You need instruction-management rights on "
         "every folder and agent it applies to (and on any you add); global instructions need "
-        "org-level instruction admin."
+        "org-level instruction admin. Skills are edited the same way; `description` sets the one "
+        "line the AI sees for a skill."
     )
 
     @property
@@ -713,7 +735,8 @@ class EditInstructionMCPTool(MCPTool):
             return fail("scope 'global' detaches the rule from every folder and agent: don't pass "
                         "folders or agents with it.", "invalid_input")
         if not any(v is not None for v in (
-            data.text, data.title, data.category, data.load_mode, data.status, data.scope, *target_args,
+            data.text, data.title, data.description, data.category, data.load_mode, data.status,
+            data.scope, *target_args,
         )):
             return fail("Nothing to change: pass at least one field.", "no_change")
 
@@ -753,6 +776,9 @@ class EditInstructionMCPTool(MCPTool):
                     "permission_denied",
                 )
             return fail(NOT_FOUND, "not_found")
+        if (getattr(existing, "kind", None) == "skill" and data.load_mode is not None
+                and data.load_mode != "intelligent"):
+            return fail(SKILL_LOAD_MODE, "invalid_load_mode")
         if placement_changed and not to_global and not new_folders and not new_agents:
             # Never silently global, never left active with nowhere to apply.
             return fail(LAST_TARGET, "would_remove_last_target")
@@ -803,7 +829,7 @@ class EditInstructionMCPTool(MCPTool):
                 )
             new_db_status = STATUS_TO_DB[data.status]
             only_status = not placement_changed and all(v is None for v in (
-                data.text, data.title, data.category, data.load_mode,
+                data.text, data.title, data.description, data.category, data.load_mode,
             ))
             if new_db_status == base_status and only_status:
                 return fail(f"The instruction is already {data.status}.", "no_change")
@@ -817,7 +843,11 @@ class EditInstructionMCPTool(MCPTool):
             # no-op re-scope succeeds, as a save in the web app does).
             "data_source_ids": new_agents if (agents_changed or to_global or data.data_source_ids is not None) else None,
         }
-        update = InstructionUpdate(**{k: v for k, v in changes.items() if v is not None})
+        fields = {k: v for k, v in changes.items() if v is not None}
+        if data.description is not None:
+            # "" is a real value here: it clears the description.
+            fields["description"] = data.description.strip() or None
+        update = InstructionUpdate(**fields)
         # A failed commit expires the session's objects; read the id now.
         user_id = str(user.id)
         try:

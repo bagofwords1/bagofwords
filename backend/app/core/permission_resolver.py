@@ -287,7 +287,7 @@ async def resolve_assignable_system_role(
     """Return the ``Role`` row an assignment for the built-in ``role_name`` in
     ``org_id`` should target.
 
-    An enterprise org may customize a built-in role (currently only ``member``)
+    An enterprise org may customize a built-in role (``member`` or ``app_user``)
     by materializing an editable, org-scoped override (see
     ``rbac_service._materialize_system_role_override``). When such an override
     exists it is the role members of that org should hold, so that the admin's

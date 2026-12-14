@@ -167,6 +167,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import { defineComponent, h, resolveComponent } from 'vue'
 import type { AuditLog } from '~/ee/composables/useAuditLogs'
 import { splitAction, verbClass, actorKind, resourceLink, KNOWN_DETAIL_KEYS } from '~/utils/auditActionFormat'
@@ -225,7 +226,7 @@ const CopyChip = defineComponent({
       e.preventDefault()
       e.stopPropagation()
       try {
-        await navigator.clipboard.writeText(p.value)
+        await copyText(p.value)
         copied.value = true
         setTimeout(() => (copied.value = false), 1200)
       } catch {}

@@ -59,6 +59,7 @@
 </template>
 
 <script lang="ts" setup>
+import { copyText } from '~/utils/clipboard'
 import { ref, computed, watch } from 'vue'
 
 const toast = useToast();
@@ -194,35 +195,17 @@ const toggleShare = async (newValue: boolean) => {
 
 const copyShareUrl = async () => {
     try {
-        await navigator.clipboard.writeText(shareUrl.value);
+        await copyText(shareUrl.value);
         showTooltip.value = true;
         setTimeout(() => {
             showTooltip.value = false;
         }, 2000);
     } catch {
-        // Fallback for browsers that don't support clipboard API
-        const textArea = document.createElement('textarea');
-        textArea.value = shareUrl.value;
-        textArea.style.position = 'fixed';
-        textArea.style.left = '-999999px';
-        textArea.style.top = '-999999px';
-        document.body.appendChild(textArea);
-        textArea.focus();
-        textArea.select();
-        try {
-            document.execCommand('copy');
-            showTooltip.value = true;
-            setTimeout(() => {
-                showTooltip.value = false;
-            }, 2000);
-        } catch {
-            toast.add({
-                title: 'Error',
-                description: 'Failed to copy to clipboard',
-                color: 'red',
-            });
-        }
-        document.body.removeChild(textArea);
+        toast.add({
+            title: 'Error',
+            description: 'Failed to copy to clipboard',
+            color: 'red',
+        });
     }
 };
 </script>

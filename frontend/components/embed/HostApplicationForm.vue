@@ -102,6 +102,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import EmbedCode from '~/components/embed/EmbedCode.vue'
 import { EXAMPLE_LANGS, backendExample, type ExampleLang } from '~/utils/embedExamples'
 
@@ -194,6 +195,6 @@ function finish() {
 }
 
 async function copy(value: string) {
-  try { await navigator.clipboard.writeText(value); toast.add({ title: t('hostApps.copied') }) } catch { /* no clipboard */ }
+  try { await copyText(value); toast.add({ title: t('hostApps.copied') }) } catch { /* no clipboard */ }
 }
 </script>

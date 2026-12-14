@@ -590,6 +590,13 @@
   dependencies:
     "@iconify/types" "*"
 
+"@iconify-json/lucide@^1.2.0":
+  version "1.2.166"
+  resolved "https://registry.yarnpkg.com/@iconify-json/lucide/-/lucide-1.2.166.tgz#05047ca9767b967c51dfb9926dab75db210bac77"
+  integrity sha512-PTGV6/FqmU+9aNHZJpsSnoNqFgOa65B3q2M4zdjWMyoVKi0FhxPev268OeK2jpWDLYM2cfdxIEsAVBYRDIt6Qg==
+  dependencies:
+    "@iconify/types" "*"
+
 "@iconify/collections@^1.0.563":
   version "1.0.642"
   resolved "https://registry.npmjs.org/@iconify/collections/-/collections-1.0.642.tgz"

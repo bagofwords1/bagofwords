@@ -137,6 +137,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import { computed, defineComponent, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Spinner from '~/components/Spinner.vue'
 
@@ -425,7 +426,7 @@ const QueryDetail = defineComponent({
     const copied = ref(false)
     async function copy() {
       try {
-        await navigator.clipboard.writeText(p.query.query_text || '')
+        await copyText(p.query.query_text || '')
         copied.value = true
         setTimeout(() => { copied.value = false }, 1500)
       } catch { /* clipboard unavailable */ }

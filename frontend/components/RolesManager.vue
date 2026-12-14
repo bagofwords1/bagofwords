@@ -154,7 +154,8 @@
 
                     <!-- Permissions -->
                     <div v-else-if="activeTab === 'permissions'" class="py-4" data-testid="role-permissions">
-                        <label class="flex items-start gap-3 py-2 cursor-pointer">
+                        <p v-if="editingAppUserRole" class="text-xs text-ink-muted py-2" data-testid="role-app-user-hint">{{ $t('rolesManager.appUserHint') }}</p>
+                        <label v-else class="flex items-start gap-3 py-2 cursor-pointer">
                             <UCheckbox v-model="isFullAdmin" class="mt-0.5" />
                             <span>
                                 <span class="block text-sm text-ink">{{ $t('rolesManager.fullAdminAccess') }}</span>
@@ -344,8 +345,8 @@ const props = defineProps<{
 const defaultMemberRole = ref('member')
 const isOrgDefaultRole = (role: RoleData) => role.name === defaultMemberRole.value
 const isFullAdminRole = (role: RoleData) => !!role.permissions?.includes(FULL_ADMIN)
-// The built-in `member` role (or an org's override of it): editable, but its
-// name is fixed and it can't be deleted.
+// The built-in `member` / `app_user` role (or an org's override of it):
+// editable, but its name is fixed and it can't be deleted.
 const isBuiltinRole = (role: RoleData) =>
     !!role.overrides_system_role || (role.is_system && role.is_editable === true)
 
@@ -361,6 +362,14 @@ const searchQuery = ref('')
 const showModal = ref(false)
 const editingRole = ref<RoleData | null>(null)
 const editingBuiltinRole = computed(() => !!editingRole.value && isBuiltinRole(editingRole.value))
+// The app user role never carries the workspace or full admin (the server
+// refuses both), so the editor doesn't offer them.
+const APP_USER_ROLE = 'app_user'
+const APP_USER_FORBIDDEN = ['access_workspace', FULL_ADMIN]
+const editingAppUserRole = computed(() => {
+    const role = editingRole.value
+    return !!role && (role.overrides_system_role === APP_USER_ROLE || (role.is_system && role.name === APP_USER_ROLE))
+})
 const saving = ref(false)
 const activeTab = ref<'permissions' | 'access'>('permissions')
 const showQuotaColumn = computed(() => hasFeature('usage_limits') && useCan('manage_settings'))
@@ -472,10 +481,11 @@ const registeredPerms = computed(() => Object.values(allCategories.value).flat()
 const permissionGroups = computed(() => {
     const known = new Set(registeredPerms.value)
     const grouped = new Set(GROUPS.flatMap((g) => g.perms))
+    const hidden = new Set(editingAppUserRole.value ? APP_USER_FORBIDDEN : [])
     const out = GROUPS
-        .map((g) => ({ key: g.key, perms: g.perms.filter((p) => known.has(p)) }))
+        .map((g) => ({ key: g.key, perms: g.perms.filter((p) => known.has(p) && !hidden.has(p)) }))
         .filter((g) => g.perms.length)
-    const other = registeredPerms.value.filter((p) => !grouped.has(p))
+    const other = registeredPerms.value.filter((p) => !grouped.has(p) && !hidden.has(p))
     if (other.length) out.push({ key: 'other', perms: other })
     return out
 })

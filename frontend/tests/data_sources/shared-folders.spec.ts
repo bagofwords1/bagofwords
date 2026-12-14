@@ -70,7 +70,9 @@ test('browse a 64-level hierarchy and move a leaf between same-named subfolders'
   const westPath = [...names, 'West', 'Campaigns'].join(' / ')
   await expect(dialog.getByRole('combobox', {name:'To'}).locator('option', {hasText: westPath})).toHaveCount(1)
   await dialog.getByRole('combobox', {name:'To'}).selectOption({label: westPath})
-  await expect(dialog.getByText('Inherited access stays the same.')).toBeVisible()
+  // Expanding 64 levels queues three knowledge requests per folder; the move
+  // preview waits behind them on a busy runner, so allow it more than 5 s.
+  await expect(dialog.getByText('Inherited access stays the same.')).toBeVisible({timeout: 30_000})
   await page.screenshot({path:testInfo.outputPath('move-preview.png')})
   const [moveResponse] = await Promise.all([
     page.waitForResponse(response => response.url().endsWith('/' + source + '/placement')

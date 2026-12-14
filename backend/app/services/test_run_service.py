@@ -998,6 +998,8 @@ class TestRunService:
                 current_user=current_user,
                 organization=organization,
                 background=True,
+                # A test case, not a prompt the user sent: never rate limited.
+                count_as_user_prompt=False,
                 build_id=resolved_build_id,
             )
 
@@ -1118,6 +1120,7 @@ class TestRunService:
                         organization=organization,
                         background=False,
                         build_id=build_id,
+                        count_as_user_prompt=False,
                     )
         except Exception:
             # Best-effort; evaluator will observe whatever state the report
@@ -1836,6 +1839,7 @@ class TestRunService:
             current_user=current_user,
             organization=organization,
             build_id=build_id,
+            count_as_user_prompt=False,
         )
 
     # -------- New API: Run-level streaming (start all INIT results and stream status updates) --------

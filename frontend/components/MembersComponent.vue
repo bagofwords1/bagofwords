@@ -753,6 +753,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import SettingsEmpty from '~/components/settings/SettingsEmpty.vue'
 import Spinner from '@/components/Spinner.vue'
 import MemberAttributesEditor from '~/components/MemberAttributesEditor.vue'
@@ -1606,7 +1607,7 @@ async function copyInviteLink(member: Member) {
         }
         const regenerated = (data.value as any)?.regenerated
         try {
-            await navigator.clipboard.writeText(url)
+            await copyText(url)
             toast.add({
                 title: regenerated ? t('settings.members.linkRegenerated') : t('settings.members.linkCopied'),
                 color: 'green',

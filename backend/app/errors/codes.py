@@ -70,6 +70,9 @@ class ErrorCode(str, Enum):
     CONVERSATION_LIMIT = "conversation.limit"
     CONVERSATION_NO_AGENTS = "conversation.no_agents"
 
+    # Per-user prompt rate limit (AI settings → prompt_rate_limit_per_*), HTTP 429.
+    PROMPT_RATE_LIMITED = "prompt.rate_limited"
+
     # License seat caps (app/core/seats.py), HTTP 402.
     LICENSE_BUILDER_SEAT_LIMIT = "license.builder_seat_limit"
     LICENSE_REGULAR_SEAT_LIMIT = "license.regular_seat_limit"
@@ -193,6 +196,11 @@ class ErrorCode(str, Enum):
     # Handing an agent to a new owner (POST /data_sources/{id}/transfer)
     DATA_SOURCE_TRANSFER_FORBIDDEN = "data_source.transfer_forbidden"
     DATA_SOURCE_TRANSFER_INVALID_TARGET = "data_source.transfer_invalid_target"
+    # Unlinking a connection from an agent (DELETE
+    # /data_sources/{id}/connections/{cid}): another operation held the rows
+    # (lock/statement timeout, deadlock), or the delete failed at a named stage.
+    DATA_SOURCE_UNLINK_BUSY = "data_source.unlink_busy"
+    DATA_SOURCE_UNLINK_FAILED = "data_source.unlink_failed"
     CONNECTION_NOT_FOUND = "connection.not_found"
     # A connection with live access rules tests only its saved settings
     CONNECTION_PROTECTED_TEST_SAVED_SETTINGS = "connection.protected_test_saved_settings"
@@ -222,6 +230,7 @@ class ErrorCode(str, Enum):
     USER_NOT_FOUND = "user.not_found"
     MEMBERSHIP_NOT_FOUND = "membership.not_found"
     ROLE_NOT_FOUND = "role.not_found"
+    ROLE_APP_USER_NO_WORKSPACE = "role.app_user_no_workspace"
     GROUP_NOT_FOUND = "group.not_found"
     GROUP_MANAGED_BY_SCIM = "group.managed_by_scim"
     GROUP_MANAGED_EXTERNALLY = "group.managed_externally"

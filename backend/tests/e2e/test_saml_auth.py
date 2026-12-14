@@ -477,3 +477,27 @@ def test_a_saml_request_that_cannot_be_tied_to_its_application_does_not_start(sa
     assert refused.status_code == 403, refused.text
     assert "authorization_url" not in refused.text
     assert client.get(f"/api/auth/saml/{cfg.name}/authorize").status_code == 200
+
+
+def test_saml_sign_in_flags_only_the_first_in_the_audit_log(saml_env, test_client):
+    """A person auto-provisioned by SAML records no user.registered; auth.login's
+    ``details.first_login`` is what marks them as new (true once, then false)."""
+    import asyncio
+    from sqlalchemy import select
+    from app.dependencies import async_session_maker
+    from app.ee.audit.models import AuditLog
+
+    email = f"saml_{uuid.uuid4().hex[:8]}@example.com"
+    tokens = [redeem(saml_env, submit(saml_env, login_form(saml_env, email=email))) for _ in range(2)]
+    user_id = test_client.get("/api/users/whoami", headers={"Authorization": f"Bearer {tokens[0]}"}).json()["id"]
+
+    async def _flags():
+        async with async_session_maker() as db:
+            rows = (await db.execute(
+                select(AuditLog)
+                .where(AuditLog.action == "auth.login", AuditLog.user_id == user_id)
+                .order_by(AuditLog.created_at)
+            )).scalars().all()
+            return [(r.details or {}).get("first_login") for r in rows]
+
+    assert asyncio.run(_flags()) == [True, False]

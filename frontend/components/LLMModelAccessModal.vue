@@ -173,13 +173,16 @@ async function loadCandidates() {
     roles.value = (r.data.value as any[]) || [];
 }
 
-watch(isOpen, async (open) => {
+// `immediate`: the parent mounts this modal (v-if on the model) in the same tick
+// it opens it, so the first open arrives as the initial value, not a change.
+// Without it nothing loads and the user/group/role pickers stay empty.
+watch([isOpen, () => props.model?.id], async ([open]) => {
     if (open && props.model) {
         addPrincipalId.value = null;
         addType.value = 'user';
         await Promise.all([loadAccess(), loadCandidates()]);
     }
-});
+}, { immediate: true });
 
 async function onToggleRestricted(val: boolean) {
     savingRestricted.value = true;

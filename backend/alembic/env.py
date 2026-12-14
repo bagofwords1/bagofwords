@@ -78,6 +78,7 @@ from app.models.user_data_source_overlay import UserDataSourceTable as UserOverl
 from app.models.connection import Connection
 from app.models.connection_indexing import ConnectionIndexing, ConnectionIndexingUnit
 from app.models.connection_rate_limit_counter import ConnectionRateLimitCounter
+from app.models.rate_limit_event import RateLimitEvent
 from app.models.query_execution import QueryExecution
 from app.models.query_run import QueryRun
 from app.models.connection_table import ConnectionTable

@@ -3439,6 +3439,7 @@
     "noRolesHint": "Create a role to manage permissions.",
     "default": "Default",
     "defaultRoleHint": "This is a built-in role. Its name is fixed — customize its permissions below.",
+    "appUserHint": "App users only open what is shared with them, so this role can't include workspace access or full admin. To give someone the workspace, change their role.",
     "edit": "Edit",
     "fullAdmin": "Full Admin",
     "editRole": "Edit Role",
@@ -4543,7 +4544,16 @@
       "toLabel": "To",
       "customLabel": "Use a custom welcome email",
       "customOn": "New members get the text below.",
-      "customOff": "New members get BOW's default welcome email. Turn on to write your own."
+      "customOff": "New members get BOW's default welcome email. Turn on to write your own.",
+      "formatLabel": "Format",
+      "formatDescription": "Plain text, or your own HTML design (upload a file or paste it).",
+      "formatText": "Plain text",
+      "formatHtml": "HTML",
+      "htmlBody": "HTML",
+      "uploadHtml": "Upload .html file",
+      "htmlHint": "Sent as HTML with an automatic plain-text version. Scripts, forms and embedded frames are removed.",
+      "htmlTooLarge": "The file is too long (over 100,000 characters).",
+      "htmlReadFailed": "Couldn't read the file."
     },
     "workspacePlaceholder": "Workspace name",
     "changeIcon": "Change Icon",
@@ -4595,6 +4605,7 @@
       },
       "actorAgent": "via agent",
       "actorSystem": "system",
+      "firstLoginBadge": "First sign-in",
       "searchPlaceholder": "Search actions, users, titles…",
       "filters": {
         "user": "User",
@@ -4835,6 +4846,10 @@
         "broadcasts": {
           "title": "Broadcasts",
           "description": "Send one message to many people, each with their own numbers"
+        },
+        "rate_limits": {
+          "title": "Prompt rate limits",
+          "description": "How many prompts each user may send. Every user has their own budget."
         }
       },
       "llmAccessWarning": "Changing this setting affects data privacy. A confirmation will be required.",
@@ -4981,6 +4996,10 @@
           "name": "MCP data preview rows",
           "description": "How many result rows create_data returns to an external MCP client (Claude, Cursor, etc.) in its response. The full result is always saved in the report; this only decides how much the client's model receives inline. A client may ask for fewer rows, never more. Also bounded by 'Limit row count'. Clamped to 1-10000."
         },
+        "llm_preview_max_cell_chars": {
+          "name": "Max characters per cell for the agent",
+          "description": "How many characters of one cell value the agent reads in a query result. Longer values are cut and marked as cut; the full value is always saved and shown in tables, dashboards and exports. Raise it when the agent must read long text fields. Each result the agent reads is still limited to about 48 KB in total. Must be a whole number from 100 to 48000."
+        },
         "enable_web_fetch": {
           "name": "Web Fetch",
           "description": "Allow the agent to fetch the contents of public HTTP and HTTPS URLs. Only text-like responses are returned and large bodies are truncated."
@@ -5051,7 +5070,7 @@
         },
         "webhook_rate_limit_per_min": {
           "name": "Webhook rate limit (per minute)",
-          "description": "Maximum inbound webhook deliveries accepted per minute per organization. Excess deliveries are rejected with 429."
+          "description": "Maximum inbound webhook deliveries accepted per minute per organization. Excess deliveries are rejected with 429. Empty means no limit."
         },
         "step_retention_days": {
           "name": "Widget Data Retention Days",
@@ -5260,6 +5279,22 @@
         "context_tool_overrides": {
           "name": "Tool availability",
           "description": "Override single built-in tools on top of the context profile."
+        },
+        "prompt_rate_limit_per_minute": {
+          "name": "Prompts per user per minute",
+          "description": "How many prompts each user may send per minute, from the app, the API, MCP, Slack or Teams. Each user has their own budget. Scheduled and webhook runs do not count. Empty means no limit."
+        },
+        "prompt_rate_limit_per_hour": {
+          "name": "Prompts per user per hour",
+          "description": "How many prompts each user may send per hour. Empty means no limit."
+        },
+        "prompt_rate_limit_per_day": {
+          "name": "Prompts per user per day",
+          "description": "How many prompts each user may send per day (the last 24 hours). Empty means no limit."
+        },
+        "webhook_rate_limit_per_hour": {
+          "name": "Webhook rate limit (per hour)",
+          "description": "Maximum inbound webhook deliveries accepted per hour per organization. Excess deliveries are rejected with 429. Empty means no limit."
         }
       },
       "retention": {
@@ -5330,6 +5365,9 @@
           "always": "Always on",
           "off": "Off"
         }
+      },
+      "rateLimits": {
+        "noLimit": "No limit"
       }
     },
     "llms": {
@@ -7303,7 +7341,7 @@
       "search_file": "Search within files",
       "system_status": "Inspect system status"
     },
-    "networkDirIndexDescription": "Live mode reads files on demand. File list stores names, sizes, and dates. Keywords and Full text also store decoded PCAP and QVD data for SQL queries. Full text indexes document contents for search. Refresh processes changed files.",
+    "networkDirIndexDescription": "Live mode reads files on demand. File list stores names, sizes, and dates. Keywords and Full text also store decoded PCAP, QVD and Windows event log (EVTX) data for SQL queries. Full text indexes document contents for search. Refresh processes changed files.",
     "sshSetup": {
       "title": "Verify server identity",
       "hint": "Compare the fingerprint with one provided by your server administrator or trusted SSH records. Fetching a key does not verify it.",
@@ -7549,6 +7587,7 @@
     "user.not_found": "User not found",
     "membership.not_found": "Membership not found",
     "role.not_found": "Role not found",
+    "role.app_user_no_workspace": "The app user role can't include workspace access or full admin. To give someone the workspace, change their role.",
     "group.not_found": "Group not found",
     "group.managed_by_scim": "This group is managed by your identity provider (SCIM). Change it there.",
     "group.managed_externally": "This group is synced from your identity provider; change its members there.",
@@ -7588,6 +7627,8 @@
     "data_source.in_use": "Agent \"{agent}\" is still in use ({reference}), so it cannot be deleted. Nothing was deleted.",
     "data_source.transfer_forbidden": "Only the agent's owner or an organization admin can transfer it.",
     "data_source.transfer_invalid_target": "The new owner must be an active member of this organization.",
+    "data_source.unlink_busy": "The connection could not be unlinked because another operation is using this agent's tables right now. Nothing was changed. Try again in a few minutes. (stage: {stage})",
+    "data_source.unlink_failed": "The connection could not be unlinked. Nothing was changed. Details for support: stage {stage}; {reason}",
     "memory.disabled": "User memory is turned off for this organization.",
     "memory.not_found": "That memory entry doesn't exist.",
     "memory.text_required": "Write the thing to remember.",
@@ -7735,7 +7776,10 @@
     "broadcast.disabled": "Broadcasts are turned off for this organization.",
     "broadcast.not_found": "Broadcast not found.",
     "query.run_stopped": "The query was stopped.",
-    "query.run_invalid_id": "This run could not be identified."
+    "query.run_invalid_id": "This run could not be identified.",
+    "prompt.rate_limited": "You've reached your organization's prompt limit ({limit} per {window}). Try again in {retry_after_minutes} min.",
+    "promptRateLimitedTitle": "Prompt limit reached",
+    "promptRateLimitedGeneric": "You've reached the prompt limit set by your organization. Try again later."
   },
   "email": {
     "dashboardShare": {
@@ -8153,6 +8197,11 @@
     "useThisVersion": "Use this version",
     "refreshData": "Refresh data",
     "refreshDisabledViewAs": "Exit view-as to refresh — a refresh runs as you, not as the previewed member.",
+    "reloadArtifact": "Get latest version",
+    "reloadArtifactDisabledViewAs": "Exit view-as to reload — a reload draws the artifact as you, not as the previewed member.",
+    "reloadArtifactUpToDate": "Up to date (v{n})",
+    "reloadArtifactUpdated": "Updated to v{n}",
+    "reloadArtifactFailed": "Could not reload: {error}",
     "fullScreen": "Full screen",
     "openInNewTab": "Open in new tab",
     "searchMembers": "Search members by name or email...",

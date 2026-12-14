@@ -265,6 +265,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import FolderRoleSelect from '~/components/dashboards/folders/FolderRoleSelect.vue'
 import { folderErrorCode, folderErrorParams, useDashboardFolders, type DashboardFolder, type FolderRole, type FolderSharing } from '~/composables/useDashboardFolders'
 import { sharesPayload } from '~/utils/dashboardFolders'
@@ -458,7 +459,7 @@ const setOrgAccess = async (value: 'none' | 'view', confirm = false) => {
 const copyLink = async () => {
     if (!props.folder) return
     try {
-        await navigator.clipboard.writeText(`${window.location.origin}/f/${props.folder.id}`)
+        await copyText(`${window.location.origin}/f/${props.folder.id}`)
         copied.value = true
         setTimeout(() => { copied.value = false }, 2000)
     } catch {

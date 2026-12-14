@@ -52,6 +52,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 const props = defineProps<{ serverUrl: string }>()
 
 const toast = useToast()
@@ -64,7 +65,7 @@ const config = computed(() => JSON.stringify({
 }, null, 2))
 
 async function copy(text: string) {
-  await navigator.clipboard.writeText(text)
+  await copyText(text)
   toast.add({ title: t('mcpServerModal.toastCopied'), icon: 'i-heroicons-check-circle', color: 'green' })
 }
 </script>

@@ -19,6 +19,7 @@ from app.models.membership import Membership
 from app.core.permission_resolver import (
     assert_full_admin_exists, resolve_permissions, invalidate_rbac_memo, FULL_ADMIN, GROUP_MANAGER_PERMISSION,
 )
+from app.core.permissions_registry import APP_USER_ROLE, WORKSPACE_ACCESS
 from app.errors import AppError, ErrorCode
 from app.schemas.rbac_schema import (
     RoleCreate, RoleUpdate, RoleSchema, RoleResourceGrantInput, RoleResourceGrantOutput,
@@ -32,14 +33,20 @@ logger = logging.getLogger(__name__)
 
 # Built-in system roles an enterprise org may customize by materializing an
 # editable per-org override (see RBACService._materialize_system_role_override).
-# v1: the default `member` role only — `admin` and any other system role stay
-# locked, since editing `admin` carries full-admin lockout risk.
-CUSTOMIZABLE_SYSTEM_ROLES = frozenset({"member"})
+# `member` and `app_user`; `admin` stays locked, since editing it carries
+# full-admin lockout risk.
+CUSTOMIZABLE_SYSTEM_ROLES = frozenset({"member", APP_USER_ROLE})
 
 # Names reserved for the built-in roles: a custom role may not take one, so the
 # built-ins (and their per-org overrides) stay unambiguous in the UI and in the
 # unique (organization_id, name) index.
-RESERVED_ROLE_NAMES = frozenset({"member", "admin"})
+RESERVED_ROLE_NAMES = frozenset({"member", "admin", APP_USER_ROLE})
+
+# What makes an app user an app user: the role never carries the workspace (nor
+# full admin, which includes it). Granting either would turn every app user of
+# the org into a workspace member while their membership still says app_user;
+# the way to give one person the workspace is to change their role.
+APP_USER_FORBIDDEN_PERMISSIONS = frozenset({WORKSPACE_ACCESS, FULL_ADMIN})
 
 
 async def principals_in_org(db: AsyncSession, org_id: str, principal_type: str, principal_ids) -> set:
@@ -306,10 +313,20 @@ class RBACService:
             resource_grants=data.resource_grants or [], action="role.update",
         )
 
+        builtin = role.overrides_system_role or (role.name if role.is_system else None)
+        if builtin == APP_USER_ROLE and data.permissions is not None:
+            forbidden = sorted(APP_USER_FORBIDDEN_PERMISSIONS & set(data.permissions))
+            if forbidden:
+                raise AppError.bad_request(
+                    ErrorCode.ROLE_APP_USER_NO_WORKSPACE,
+                    f"The app_user role cannot grant: {', '.join(forbidden)}. "
+                    "Change a person's role to give them the workspace.",
+                )
+
         if role.is_system:
-            # v1: only the built-in `member` role is customizable. Editing it
-            # materializes a per-org editable override and applies the edit to
-            # that copy; `admin` and every other system role stay locked.
+            # Only the built-in `member` and `app_user` roles are customizable.
+            # Editing one materializes a per-org editable override and applies
+            # the edit to that copy; `admin` stays locked.
             if role.name not in CUSTOMIZABLE_SYSTEM_ROLES:
                 raise HTTPException(status_code=403, detail="Cannot modify system roles")
             role = await self._materialize_system_role_override(db, org_id, role)
@@ -445,10 +462,10 @@ class RBACService:
         return out
 
     def _role_to_schema(self, role: Role, grants: List[RoleResourceGrantOutput]) -> RoleSchema:
-        # A built-in `member` row is editable (the edit materializes an override)
-        # but never deletable; its override is editable but not deletable either
-        # (there is no "delete the member role"); every other system role is
-        # neither; ordinary custom roles are both.
+        # A built-in `member`/`app_user` row is editable (the edit materializes
+        # an override) but never deletable; its override is editable but not
+        # deletable either (there is no "delete the member role"); every other
+        # system role is neither; ordinary custom roles are both.
         is_customizable_builtin = role.is_system and role.name in CUSTOMIZABLE_SYSTEM_ROLES
         is_override = bool(role.overrides_system_role)
         return RoleSchema(
