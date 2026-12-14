@@ -731,6 +731,22 @@ async def startup_event():
             )
         except Exception as e:
             logger.error(f"Failed to schedule rate-limit event pruning: {e}")
+        # Answers of `llm.*` in generated code older than each org's window.
+        try:
+            from app.ai.code_execution.answer_store import PURGE_JOB_ID, purge_expired_job
+            scheduler.add_job(
+                purge_expired_job,
+                trigger="cron",
+                hour=3,
+                minute=55,
+                id=PURGE_JOB_ID,
+                replace_existing=True,
+                coalesce=True,
+                max_instances=1,
+                misfire_grace_time=3600,
+            )
+        except Exception as e:
+            logger.error(f"Failed to schedule llm answer cache pruning: {e}")
         # LiteLLM providers with automatic sync on (off by default).
         try:
             from app.services.litellm_sync_service import register_auto_sync_job

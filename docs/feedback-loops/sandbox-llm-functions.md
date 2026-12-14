@@ -64,6 +64,10 @@ Decisions:
 
 ## Root cause of the first live failure (validated)
 
+> v2 follow-up: the ToolRunner's 300 s limit is now known to the sandbox
+> (deadline, up-front estimate, persistent answer cache so a re-run resumes).
+> See [`2026-12-14-sandbox-llm-decisions-v2.md`](2026-12-14-sandbox-llm-decisions-v2.md).
+
 The first live run timed out: `create_data error 300067 ms` (the 300s hard
 tool timeout), twice, and the backend logged
 `Dropping LLM usage record after 4 lock retries: scope=sandbox_llm` 50 times.

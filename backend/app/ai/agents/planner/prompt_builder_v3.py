@@ -480,12 +480,14 @@ class PromptBuilderV3:
             web_fetch_directives_text += (
                 ("\n" if web_fetch_directives_text else "")
                 + "- **LLM over many rows runs in code (Sandbox):** generated code in `create_data` has `llm` "
-                "(classify, filter, score, extract, generate) that answers one question for a whole column, "
-                "batched and cached, on the user's models (decision models for classify/filter/score when the "
-                "org has one). When the user wants rows labeled, categorized, scored, filtered by meaning or "
-                "fields pulled out of free text, make ONE `create_data` call whose interpreted_prompt names the "
-                "column, the labels or question, and to filter/aggregate first; never label rows yourself or "
-                "read them back to classify. The result's sandbox_activity.llm has the counts and models used."
+                "(decide: several typed questions per row in one request; classify, filter, score, extract, "
+                "generate) over a whole column or table, cached across runs, on the user's models (the org's "
+                "decision model for choice/yes-no/score questions when it has one). When the user wants rows "
+                "labeled, categorized, scored, filtered by meaning or fields pulled out of free text, make ONE "
+                "`create_data` call whose interpreted_prompt names the columns, every question with its labels, "
+                "and to filter/aggregate first; never label rows yourself or read them back to classify. If the "
+                "user needs every row labelled, say so (do not sample). The result's sandbox_activity.llm_line "
+                "says what it cost; a re-run only pays for new values."
             )
 
         # Native web search runs inside the provider (OpenAI/Azure Responses) and

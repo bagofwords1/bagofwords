@@ -663,6 +663,12 @@ LLM_MODEL_DETAILS = [
         "provider_type": "typesafe",
         "model_kind": "decision",
         "decision_format": "systemone",
+        # Throughput, measured 2026-12-14 (docs/feedback-loops/
+        # 2026-12-14-sandbox-llm-decisions-v2.md): with a pooled HTTP client,
+        # 48 requests in flight served 200-430 req/s at p50 ~95 ms and never
+        # returned 429; past ~64 in flight the server only queues (p95 8 s at
+        # 256). No rate cap: the limiter backs off on 429 if an account has one.
+        "max_concurrency": 48,
         "max_questions": 1000,
         "question_types": ["predicate", "choice", "score"],
         "is_preset": True,

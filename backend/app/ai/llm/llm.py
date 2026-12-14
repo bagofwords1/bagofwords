@@ -1857,6 +1857,10 @@ class LLM:
         usage_scope_ref_id: Optional[str] = None,
         should_record: bool = True,
         usage_sink: Optional[list] = None,
+        timeout_ms: Optional[int] = None,
+        max_attempts: int = 1,
+        deadline: Optional[float] = None,
+        on_retry=None,
     ):
         """Ask a decision model typed questions (see app.ai.llm.decisions).
 
@@ -1865,6 +1869,15 @@ class LLM:
         Usage is recorded on ``usage_scope`` and counted toward spend caps, but
         never stamped ``routed``: the decision's own call is routing overhead,
         not a routed call that saves money against a baseline.
+
+        ``input_value`` is text or a JSON object (a table row); with a PII
+        policy every string value of an object is redacted like text.
+
+        Every request takes a slot of the (org, model) limiter shared by all
+        callers (app.ai.llm.rate_limit). ``max_attempts`` > 1 retries
+        transient failures (429 honouring Retry-After, 5xx, timeouts) with
+        backoff, never past ``deadline`` (time.monotonic()). ``timeout_ms``
+        overrides the model's per-request timeout for this call.
         """
         from app.ai.llm.decisions import (
             DECISION_PROVIDER_TYPES, DecisionClient, DecisionError, base_url_for, decision_settings,
@@ -1898,6 +1911,12 @@ class LLM:
         settings = decision_settings(self.model)
         if isinstance(input_value, str):
             input_value = await self._apply_pii_async(input_value, await self._aget_pii_redactor(), None)
+        elif isinstance(input_value, dict):
+            redactor = await self._aget_pii_redactor()
+            redacted = {}
+            for k, v in input_value.items():
+                redacted[k] = (await self._apply_pii_async(v, redactor, None)) if isinstance(v, str) else v
+            input_value = redacted
         estimate = self._count_tokens(str(input_value)) + self._count_tokens(str(questions))
         await self._check_usage_limit_async(estimate, should_record=should_record)
         client = DecisionClient(
@@ -1905,10 +1924,19 @@ class LLM:
             verify_ssl=additional_config.get("verify_ssl", True) is not False,
             pin_egress=bool(additional_config.get("base_url") or additional_config.get("endpoint_url")),
         )
+        from app.ai.llm.rate_limit import call_with_retries, limiter_for_model
+        limiter = limiter_for_model(self.model)
         with tracer.start_as_current_span("llm.decide") as span:
             span.set_attribute("llm.model_id", self.model_id)
             span.set_attribute("llm.provider", self.provider)
-            result = await client.decide(input_value, questions)
+            result = await call_with_retries(
+                limiter, lambda: client.decide(input_value, questions, timeout_ms=timeout_ms),
+                max_attempts=max(1, int(max_attempts)), deadline=deadline,
+                is_transient=lambda e: isinstance(e, DecisionError) and e.transient,
+                retry_after_of=lambda e: getattr(e, "retry_after", None),
+                is_rate_limited=lambda e: getattr(e, "status_code", None) == 429,
+                on_retry=on_retry,
+            )
             span.set_attribute("llm.prompt_tokens", result.input_tokens)
             span.set_attribute("llm.latency_ms", result.latency_ms)
         if usage_sink is not None:

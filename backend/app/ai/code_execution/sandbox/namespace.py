@@ -275,6 +275,32 @@ class ClientsDict(dict):
 LLM_MAX_CALL_CHARS = 24_000_000
 
 
+def _llm_scalar(v):
+    """A DataFrame cell as a JSON scalar (None for missing)."""
+    if v is None:
+        return None
+    try:
+        if v != v:  # NaN / NaT
+            return None
+    except Exception:
+        pass
+    if isinstance(v, (bool, str)):
+        return v
+    try:
+        import numpy as np
+        if isinstance(v, np.bool_):
+            return bool(v)
+        if isinstance(v, np.integer):
+            return int(v)
+        if isinstance(v, np.floating):
+            return float(v)
+    except Exception:
+        pass
+    if isinstance(v, (int, float)):
+        return v
+    return str(v)
+
+
 def _llm_cell(v) -> Optional[str]:
     if v is None:
         return None
@@ -287,13 +313,15 @@ def _llm_cell(v) -> Optional[str]:
 
 
 class LLMHelper:
-    """`llm` in generated code: one LLM question over a whole column.
+    """`llm` in generated code: LLM questions over a whole column or table.
 
     Every call de-duplicates its values here and sends the distinct ones in a
     single call to the trusted side (app/ai/code_execution/sandbox_llm.py),
-    which picks the model, answers from its cache, batches the rest and
+    which picks the model, answers from its cache, sends the rest and
     validates every answer. Results come back one per input row, aligned to
     the input's index; None (NaN for scores) where no valid answer came back.
+    A DataFrame's rows go as objects {column: value} (decision models read
+    them as JSON; chat models as "column: value" lines).
     """
 
     __slots__ = ("_call",)
@@ -310,11 +338,14 @@ class LLMHelper:
             return [_llm_cell(values)], None, True
         if isinstance(values, pd.DataFrame):
             cols = [str(c) for c in values.columns]
-            texts = []
+            if len(set(cols)) != len(cols):
+                raise ValueError("llm: the DataFrame has duplicate column names; rename them first")
+            rows = []
             for row in values.itertuples(index=False, name=None):
-                parts = [f"{c}: {_llm_cell(x)}" for c, x in zip(cols, row) if _llm_cell(x) is not None]
-                texts.append("\n".join(parts) if parts else None)
-            return texts, values.index, False
+                obj = {c: _llm_scalar(x) for c, x in zip(cols, row)}
+                obj = {c: x for c, x in obj.items() if x is not None}
+                rows.append(obj or None)
+            return rows, values.index, False
         if isinstance(values, pd.Series):
             return [_llm_cell(v) for v in values.tolist()], values.index, False
         if isinstance(values, dict):
@@ -323,23 +354,26 @@ class LLMHelper:
 
     def _ask(self, op: str, values, spec: Dict[str, Any], model):
         rows, index, scalar = self._inputs(values)
+        import json as _json
+
         slot: Dict[str, int] = {}
-        distinct: List[str] = []
+        distinct: List[Any] = []
         keys: List[Optional[int]] = []
         chars = 0
         for v in rows:
             if v is None:
                 keys.append(None)
                 continue
-            k = slot.get(v)
+            sk = v if isinstance(v, str) else _json.dumps(v, sort_keys=True, default=str)
+            k = slot.get(sk)
             if k is None:
-                k = slot[v] = len(distinct)
+                k = slot[sk] = len(distinct)
                 distinct.append(v)
-                chars += len(v)
+                chars += len(sk)
             keys.append(k)
         if chars > LLM_MAX_CALL_CHARS:
             raise ValueError(f"llm.{op}: {chars} characters of distinct values in one call; "
-                             f"the limit is {LLM_MAX_CALL_CHARS}. Shorten or split the values.")
+                             f"the limit is {LLM_MAX_CALL_CHARS}. Select fewer columns, shorten or split the values.")
         if not distinct:
             return [None] * len(rows), index, scalar
         res = self._call(op, {"values": distinct, "spec": spec, "model": model, "rows": len(rows)})
@@ -349,7 +383,7 @@ class LLMHelper:
               f"{res.get('sent', 0)} sent in {res.get('requests', 0)} requests"
               + (f", {res['failed']} without an answer (not cached; a rerun asks again)" if res.get("failed") else "")
               + (f", {res['declined']} answered with no value" if res.get("declined") else "")
-              + f" (model {m.get('model_id')}, record {m.get('record_id')})")
+              + f" (model {m.get('name') or m.get('model_id')}, record {m.get('record_id')})")
         return [answers[k] if k is not None and k < len(answers) else None for k in keys], index, scalar
 
     @staticmethod
@@ -412,6 +446,61 @@ class LLMHelper:
     def generate(self, values, prompt, model=None):
         got, index, scalar = self._ask("generate", values, {"prompt": prompt}, model)
         return self._series([a["a"] if a else None for a in got], index, scalar, dtype=object)
+
+    def decide(self, values, questions, model=None, with_proba=False):
+        """Several typed questions per row, in one request per distinct row.
+
+        questions: {name: {"type": "predicate", "q": ..., "threshold": 0.5}
+                          | {"type": "choice", "q": ..., "choices": [...] or {label: description}}
+                          | {"type": "score", "q": ..., "low": 1, "high": 5}}
+        Returns a DataFrame on the input's index, one column per question
+        (bool / str / float). with_proba=True adds <name>_p (the probability of
+        the answer given); "full" also adds <name>_probs (probability per
+        choice or level). None (NaN for scores) where no valid answer came back.
+        """
+        import pandas as pd
+
+        if not isinstance(questions, dict) or not questions:
+            raise TypeError("llm.decide: questions must be a dict {name: {'type': ..., 'q': ...}}")
+        qs: Dict[str, Any] = {}
+        for name, q in questions.items():
+            if not isinstance(q, dict):
+                raise TypeError(f"llm.decide: question {name!r} must be a dict")
+            q = dict(q)
+            ch = q.get("choices")
+            if isinstance(ch, dict):
+                q["choices"] = {str(k): (None if v is None else str(v)) for k, v in ch.items()}
+            elif ch is not None and not isinstance(ch, str):
+                q["choices"] = [str(x) for x in list(ch)]
+            qs[str(name)] = q
+        if with_proba not in (False, True, "full"):
+            raise ValueError("llm.decide: with_proba must be False, True or 'full'")
+        got, index, scalar = self._ask("decide", values, {"questions": qs}, model)
+        cols: Dict[str, list] = {}
+        for name, q in qs.items():
+            t = q.get("type")
+            thr = float(q.get("threshold", 0.5)) if t == "predicate" else None
+            vals, ps, full = [], [], []
+            for row in got:
+                a = row.get(name) if row else None
+                p = a.get("p") if a else None
+                if t == "predicate":
+                    vals.append(None if not a or a.get("a") is None else
+                                (bool(p >= thr) if p is not None else bool(a.get("a"))))
+                elif t == "score":
+                    vals.append(float(a["a"]) if a and a.get("a") is not None else float("nan"))
+                else:
+                    vals.append(a.get("a") if a else None)
+                ps.append(p)
+                full.append(a.get("probs") if a else None)
+            cols[name] = vals
+            if with_proba:
+                cols[name + "_p"] = ps
+            if with_proba == "full":
+                cols[name + "_probs"] = full
+        if scalar:
+            return {k: v[0] for k, v in cols.items()}
+        return pd.DataFrame(cols, index=index)
 
     def models(self):
         return self._call("models", {})

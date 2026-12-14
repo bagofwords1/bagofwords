@@ -320,6 +320,18 @@ def routing_decision_settings(settings: Any) -> Dict[str, Any]:
     }
 
 
+def default_decision_model_id(settings: Any) -> Optional[str]:
+    """The org's default decision model id (``default_decision_model_id``),
+    or None. Features with their own optional override (the Auto router, the
+    tool judge, `llm.*` in code) fall back to it."""
+    try:
+        cfg = settings.get_config("default_decision_model_id") if settings is not None else None
+    except Exception:
+        return None
+    val = getattr(cfg, "value", cfg)
+    return str(val) if isinstance(val, str) and val else None
+
+
 async def _load_decision_model(db: AsyncSession, organization: Any, model_id: Optional[str]) -> Optional[LLMModel]:
     if not model_id:
         return None
@@ -432,7 +444,8 @@ async def decide_starting_model(
         return DecisionOutcome(reason="method_small_model")
     if not candidates:
         return DecisionOutcome(reason="no_candidates")
-    decision_model = await _load_decision_model(db, organization, cfg["decision_model_id"])
+    decision_model = await _load_decision_model(
+        db, organization, cfg["decision_model_id"] or default_decision_model_id(settings))
     if decision_model is None:
         return DecisionOutcome(reason="decision_model_unavailable")
     # The decision model reads the user's request, so it is held to the same

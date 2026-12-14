@@ -2149,7 +2149,10 @@
       "executionFailed": "Ejecución fallida",
       "executionSucceeded": "Ejecución exitosa",
       "retrying": "Reintentando · intento {n}",
-      "visualizing": "Visualizando"
+      "visualizing": "Visualizando",
+      "askingModel": "Consultando a {model}: {done} / {total} valores",
+      "aModel": "un modelo",
+      "llmCached": "{n} guardados"
     },
     "runQuery": {
       "running": "Ejecutando \"{title}\"…",
@@ -5047,11 +5050,23 @@
         },
         "enable_sandbox_llm": {
           "name": "Funciones LLM en el código",
-          "description": "Da al código generado un asistente `llm` que clasifica, filtra, puntúa, extrae o reescribe una columna completa de valores de una vez. Usa los modelos que el usuario puede usar; clasificar, filtrar y puntuar usan el modelo de decisión de la organización cuando existe. Los valores repetidos se envían una sola vez y las respuestas se reutilizan al actualizar. Cada solicitud se registra como uso de LLM."
+          "description": "Da al código generado un asistente `llm` que hace preguntas sobre una columna o tabla completa a la vez: varias preguntas tipadas por fila en una sola solicitud (decide), o clasificar, filtrar, puntuar, extraer y reescribir. Usa los modelos que el usuario puede usar; las preguntas de opción, sí/no y puntuación usan el modelo de decisión de la organización cuando existe. Los valores repetidos se envían una vez y las respuestas se guardan, así que una nueva ejecución o actualización solo paga por valores nuevos. Cada solicitud se registra como uso de LLM."
         },
         "sandbox_llm_max_values": {
           "name": "Máximo de valores LLM por ejecución",
           "description": "Cuántos valores distintos puede enviar a un LLM una ejecución del código generado. Las respuestas reutilizadas de ejecuciones anteriores no cuentan. De 1 a 50.000."
+        },
+        "sandbox_llm_max_values_background": {
+          "name": "Máx. de valores LLM por ejecución en segundo plano",
+          "description": "El mismo límite para una ejecución que puede continuar en segundo plano, como etiquetar una tabla completa. De 1 a 2.000.000."
+        },
+        "sandbox_llm_cache_days": {
+          "name": "Conservar respuestas LLM (días)",
+          "description": "Cuánto tiempo se conservan las respuestas para que las nuevas ejecuciones y actualizaciones en cualquier servidor solo paguen por valores nuevos. Se guardan cifradas, nunca se comparten entre organizaciones y nunca más tiempo que la retención de informes. 0 las mantiene solo en memoria. De 0 a 3.650."
+        },
+        "default_decision_model_id": {
+          "name": "Modelo de decisión predeterminado",
+          "description": "El modelo de decisión que usan las funciones LLM en el código, el juez de herramientas y el enrutador automático, salvo que indiquen el suyo."
         },
         "allow_access_requests": {
           "name": "Permitir solicitudes de acceso",
@@ -5191,7 +5206,7 @@
         "allowAll": "Permitir \"Permitir todo\"",
         "allowAllDescription": "Permite a los usuarios desactivar las solicitudes de aprobación en un informe, o hacerlo el modo predeterminado de los informes nuevos. Solo se aplica a las ejecuciones del propietario del informe mientras las sigue.",
         "judgeModel": "Modelo para las decisiones automáticas",
-        "judgeModelHint": "Automático usa el modelo de decisión del enrutador cuando el enrutamiento usa uno; si no, el modelo pequeño predeterminado.",
+        "judgeModelHint": "Automático usa el modelo de decisión predeterminado; si no hay, el modelo de decisión del enrutador cuando el enrutamiento usa uno; si no, el modelo pequeño predeterminado.",
         "judgeModelOptions": {
           "automatic": "Automático",
           "small": "Modelo pequeño predeterminado",
@@ -5237,6 +5252,13 @@
       },
       "rateLimits": {
         "noLimit": "Sin límite"
+      },
+      "defaultDecisionModel": {
+        "none": "Ninguno (usar modelos de chat)",
+        "unavailable": "Un modelo que ya no está disponible",
+        "notLoaded": "Modelo guardado (lista no cargada)",
+        "loadFailed": "No se pudieron cargar los modelos de decisión.",
+        "retry": "Reintentar"
       }
     },
     "llms": {

@@ -945,7 +945,8 @@ async def sandbox_llm_directive(llm_helper) -> str:
     except Exception as e:  # noqa: BLE001 - the helper still errors clearly if used
         logger.warning("create_data: llm model catalog unavailable: %s", e)
         return ""
-    text = llm_directive_text(cat, llm_helper.max_values)
+    text = llm_directive_text(cat, llm_helper.max_values_now,
+                              llm_helper.max_values_background if llm_helper.can_background else None)
     return ("\n\n" + text) if text else ""
 
 
@@ -1869,6 +1870,9 @@ Do not use generic placeholders like "value" unless that is the actual column na
         )
         if helpers is None:
             return None, ""
+        if helpers.llm is not None:
+            # llm.* plans its requests against the time this tool call has left.
+            helpers.llm.run_deadline = runtime_ctx.get("tool_deadline_monotonic")
         directive = sandbox_helpers_directive(helpers.lists, helpers.browser, sb)
         directive += await sandbox_llm_directive(helpers.llm)
         return helpers, directive

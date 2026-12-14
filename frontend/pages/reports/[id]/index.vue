@@ -4771,6 +4771,13 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 							te.progress_slot = p.stage === 'waiting_for_slot'
 								? { connection_name: p.connection_name || null, running: p.running ?? null, limit: p.limit ?? null, queued_ahead: p.queued_ahead ?? null }
 								: null
+							// The generated code is asking a language model about many
+							// values (llm.decide / classify / extract ...): live counts.
+							if (p.stage === 'llm') {
+								te.progress_llm = { done: p.done ?? 0, total: p.total ?? 0, cached: p.cached ?? 0, model: p.model || null, op: p.op || null }
+							} else if (p.stage === 'retry' || p.stage === 'generated_code') {
+								te.progress_llm = null
+							}
 							// On retry, capture the error that triggered it
 							if (p.stage === 'retry') {
 								te.progress_errors = te.progress_errors || []

@@ -4,7 +4,9 @@
     browser  headless browser     enable_sandbox_browser, sandbox_browser_allow_mutating_requests,
                                   sandbox_browser_max_pages
     lists    Agent List writes    enable_sandbox_lists, sandbox_lists_max_rows
-    llm      column LLM functions enable_sandbox_llm, sandbox_llm_max_values
+    llm      column LLM functions enable_sandbox_llm, sandbox_llm_max_values,
+                                  sandbox_llm_max_values_background,
+                                  sandbox_llm_cache_days
                                   (engine: sandbox_llm.py)
 
 Everything here runs on the trusted side. The sandbox child only holds
@@ -68,6 +70,8 @@ class SandboxSettings:
     max_list_rows: int = 5000
     llm: bool = False
     max_llm_values: int = 5000
+    max_llm_values_background: int = 200_000
+    llm_cache_days: int = 90
 
 
 def sandbox_settings(organization_settings) -> SandboxSettings:
@@ -83,6 +87,8 @@ def sandbox_settings(organization_settings) -> SandboxSettings:
         max_list_rows=_clamped_int(s, "sandbox_lists_max_rows", 5000, 1, 50_000),
         llm=_flag(s, "enable_sandbox_llm"),
         max_llm_values=_clamped_int(s, "sandbox_llm_max_values", 5000, 1, 50_000),
+        max_llm_values_background=_clamped_int(s, "sandbox_llm_max_values_background", 200_000, 1, 2_000_000),
+        llm_cache_days=_clamped_int(s, "sandbox_llm_cache_days", 90, 0, 3650),
     )
 
 
@@ -445,9 +451,13 @@ class SandboxHelpers:
         self.page_texts = page_texts or PageTextStore()
         self.urls_fetched = 0
 
-    def begin_attempt(self) -> None:
+    def begin_attempt(self, timeout_seconds: Optional[float] = None) -> None:
+        """A code attempt starts; `timeout_seconds` is its sandbox wall clock
+        (None: unbounded), which `llm` plans its requests against."""
         if self.lists is not None:
             self.lists.reset()
+        if self.llm is not None:
+            self.llm.begin_attempt(timeout_seconds)
 
     def end_attempt(self) -> None:
         if self.browser is not None:
@@ -467,6 +477,10 @@ class SandboxHelpers:
                 out["browser_requests_blocked"] = self.browser.blocked_requests
         if self.llm is not None and self.llm.calls:
             out["llm"] = self.llm.summary()
+            line = self.llm.observation_line()
+            if line:
+                # What a re-run would cost the agent, in one line.
+                out["llm_line"] = line
         return out
 
 
@@ -567,6 +581,7 @@ def build_sandbox_helpers(organization_settings, data_sources, *, rerun: bool,
             llm = SandboxLLM(
                 organization_id=str(org_id), user_id=scope.user_id, report_id=scope.report_id,
                 step_id=scope.step_id, enforce_access=enforce, max_values=sb.max_llm_values,
+                max_values_background=sb.max_llm_values_background, cache_days=sb.llm_cache_days,
             )
     if browser is None and lists is None and llm is None:
         return None

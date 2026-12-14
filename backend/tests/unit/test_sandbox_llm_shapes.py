@@ -51,12 +51,20 @@ def test_answers_align_to_a_series_index_and_each_distinct_value_is_asked_once()
     assert payload["rows"] == 6
 
 
-def test_a_dataframe_is_asked_about_row_by_row_as_labeled_text():
+def test_a_dataframe_is_asked_about_row_by_row_as_objects_without_missing_cells():
     t = _Trusted(lambda op, v: {"a": v, "p": None})
-    df = pd.DataFrame({"title": ["A", "B"], "body": ["x", None]}, index=[7, 9])
+    df = pd.DataFrame({"title": ["A", "B", "A"], "body": ["x", None, "x"], "n": [1, 2, 1]}, index=[7, 9, 11])
     out = LLMHelper(t).generate(df, "summarize")
-    assert list(out.index) == [7, 9]
-    assert out[7] == "title: A\nbody: x" and out[9] == "title: B"
+    assert list(out.index) == [7, 9, 11]
+    assert out[7] == {"title": "A", "body": "x", "n": 1} and out[9] == {"title": "B", "n": 2}
+    assert out[11] == out[7]
+    (_, payload), = t.calls
+    assert len(payload["values"]) == 2  # identical rows are sent once
+
+
+def test_chat_models_read_a_row_as_labeled_text():
+    from app.ai.code_execution.sandbox_llm import normalize_value, value_text
+    assert value_text(normalize_value({"title": "A", "body": "x", "n": 1})) == "title: A\nbody: x\nn: 1"
 
 
 def test_a_single_string_gets_a_single_answer():
