@@ -227,6 +227,7 @@ class ErrorCode(str, Enum):
     USER_NOT_FOUND = "user.not_found"
     MEMBERSHIP_NOT_FOUND = "membership.not_found"
     ROLE_NOT_FOUND = "role.not_found"
+    ROLE_APP_USER_NO_WORKSPACE = "role.app_user_no_workspace"
     GROUP_NOT_FOUND = "group.not_found"
     GROUP_MANAGED_BY_SCIM = "group.managed_by_scim"
     GROUP_MANAGED_EXTERNALLY = "group.managed_externally"
