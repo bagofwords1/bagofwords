@@ -22,7 +22,7 @@ from typing import Dict, Any, Tuple, List, Optional, Callable, Coroutine, Frozen
 
 from app.ai.http.safe_client import SafeHttpClient
 from app.ai.data_visibility import allow_llm_see_data, cut_before_value, names_only_structure, redact_error_text
-from app.ai.code_execution.sandbox.config import MODE_INPROCESS, sandbox_mode
+from app.ai.code_execution.sandbox.config import MODE_INPROCESS, SandboxLimits, sandbox_mode
 from app.ai.code_execution.sandbox.search_results import exec_dataframe_code
 from app.ai.code_execution.sandbox.namespace import (  # noqa: F401 - re-exported
     # READ_TEXT_* and _build_read_text stay importable from this module: tests
@@ -2484,6 +2484,9 @@ class StreamingCodeExecutor:
         # `browser` / `lists`: from build_sandbox_helpers, for the agent's run
         # and every re-run alike (a re-run's `lists` saves nothing).
         self.sandbox_helpers = sandbox_helpers
+        # Wall-clock budget for this run's sandbox when it must outlive the
+        # default (a backgroundable create_data run). None keeps the env value.
+        self.sandbox_timeout_s: Optional[int] = None
 
     def execute_code(self, *, code: str, ds_clients: Dict, excel_files: List,
                      captured_timings: Optional[List[dict]] = None,
@@ -2703,6 +2706,10 @@ class StreamingCodeExecutor:
             lists_submit=lists_sink.submit if lists_sink is not None else None,
             lists_available=lists_sink.names if lists_sink is not None else None,
             browser_call=browser.call if browser is not None else None,
+            limits=(
+                SandboxLimits.from_env().with_timeout(self.sandbox_timeout_s)
+                if self.sandbox_timeout_s else None
+            ),
             cancel_event=cancel_event,
             on_abort=_cancel_queries,
             log=self.logger or logger,

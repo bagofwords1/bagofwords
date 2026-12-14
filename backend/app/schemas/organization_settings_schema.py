@@ -408,6 +408,13 @@ class OrganizationSettingsConfig(BaseModel):
         if v.value is not None and isinstance(v.value, (int, float)) and v.value <= 0:
             v.state = FeatureState.DISABLED
         return v
+    # Background tool runs (docs/design/background-tool-execution.md): a slow
+    # backgroundable tool (create_data) may outlive the agent's wait, keep
+    # running in this process, and wake the agent when it ends. Off: every
+    # tool runs inside the turn under the runner's limits, as before.
+    enable_background_tools: FeatureConfig = FeatureConfig(value=False, name="Background tool runs", description="Let slow steps (such as large data or LLM runs) continue in the background and wake the agent when they finish. The agent decides how long to wait for each step, and a person can move a step that has run for a minute to the background.", is_lab=True, editable=True)
+    background_tools_max_per_report: FeatureConfig = FeatureConfig(value=3, name="Background runs per report", description="How many steps of one report may run in the background at the same time. A step over the cap stays in the turn under the normal time limits. Clamped to 1-20.", is_lab=True, editable=True)
+    background_tools_max_per_org: FeatureConfig = FeatureConfig(value=20, name="Background runs per organization", description="How many steps may run in the background at the same time across the organization. Clamped to 1-200.", is_lab=True, editable=True)
     ai_tool_concurrency: FeatureConfig = FeatureConfig(value=4, name="Parallel tool calls", description="How many tool calls from one AI plan step may run at the same time (e.g. create_data / inspect_data across different agents). Set to 1 to run them one after another; up to 8. Calls against the same agent always run one at a time.", is_lab=True, editable=True)
     # ── Sub-agents (delegated agent runs with wave fan-in; docs/design/sub-agents.md) ──
     enable_sub_agents: FeatureConfig = FeatureConfig(value=True, name="Sub-agents", description="Let the agent delegate independent sub-questions (for example one hypothesis each in a root-cause analysis) to bounded background sub-agents that investigate on their own and report back as typed records in one fan-in turn. When off, the delegate tool is hidden.", is_lab=True, editable=True)

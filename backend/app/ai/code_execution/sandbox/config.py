@@ -29,7 +29,8 @@ what the host can enforce, which is a deployment property.
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from typing import Optional
 
 from app.settings.environments import DEVELOPMENT_ENVIRONMENTS
 
@@ -108,6 +109,16 @@ class SandboxLimits:
             max_result_mb=_int_env("BOW_SANDBOX_MAX_RESULT_MB", DEFAULT_MAX_RESULT_MB, minimum=1),
             max_result_cells=_int_env("BOW_SANDBOX_MAX_RESULT_CELLS", 0),
         )
+
+    def with_timeout(self, seconds: Optional[int]) -> "SandboxLimits":
+        """Raise the wall-clock budget for one run (a backgroundable tool's
+        run may outlive the default). Never lowers it; the CPU budget follows
+        only when it was tied to the wall clock."""
+        if not seconds or int(seconds) <= self.timeout_seconds:
+            return self
+        seconds = int(seconds)
+        cpu = seconds if self.cpu_seconds == self.timeout_seconds else self.cpu_seconds
+        return replace(self, timeout_seconds=seconds, cpu_seconds=cpu)
 
     def as_dict(self) -> dict:
         return {
