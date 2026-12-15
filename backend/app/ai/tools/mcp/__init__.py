@@ -14,6 +14,7 @@ from .edit_artifact import EditArtifactMCPTool
 from .artifact_resources import ManageArtifactResourcesMCPTool
 from .send_email import SendEmailMCPTool
 from .list_agent_tools import ListAgentToolsMCPTool
+from .server_info import GetServerInfoMCPTool
 from .execute_mcp import ExecuteMCPMCPTool
 from .instructions import (
     ListInstructionsMCPTool,
@@ -48,6 +49,8 @@ MCP_TOOLS = {
     "edit_artifact": EditArtifactMCPTool,
     "manage_artifact_resources": ManageArtifactResourcesMCPTool,
     "send_email": SendEmailMCPTool,
+    # Which BOW release this server runs
+    "get_server_info": GetServerInfoMCPTool,
     # Agent tool gateway (MCP servers + custom APIs attached to an agent)
     "list_agent_tools": ListAgentToolsMCPTool,
     "execute_mcp": ExecuteMCPMCPTool,

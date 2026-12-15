@@ -237,6 +237,18 @@ class MCPListAgentToolsOutput(BaseModel):
 
 # === execute_mcp (gateway invocation) ===
 
+class MCPGetServerInfoInput(BaseModel):
+    """Input for get_server_info (no arguments)."""
+
+
+class MCPGetServerInfoOutput(BaseModel):
+    """Output of get_server_info."""
+    name: str
+    version: str = Field(description="Bag of Words release running on this server, e.g. 0.0.645")
+    release_date: Optional[str] = Field(None, description="Release date from the changelog, when listed")
+    release_notes: List[str] = Field(default_factory=list, description="Changelog entries of this release (markdown)")
+
+
 class MCPExecuteToolInput(BaseModel):
     """Input for the execute_mcp MCP tool."""
     data_source_id: str = Field(..., description="The agent (data source) ID that owns the tool. From get_context / list_agent_tools.")

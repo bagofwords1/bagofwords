@@ -40,6 +40,10 @@ logger = logging.getLogger(__name__)
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 MCP_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0]
 
+# serverInfo of the initialize handshake (and GET /mcp): the BOW release this
+# server runs, so a client can tell which version it is connected to.
+MCP_SERVER_INFO = {"name": "bagofwords", "version": settings.PROJECT_VERSION}
+
 
 def negotiate_protocol_version(requested: Any) -> str:
     """Pick the version to answer an initialize with (MCP lifecycle spec).
@@ -324,10 +328,7 @@ async def mcp_get_endpoint(
         "jsonrpc": "2.0",
         "result": {
             "protocolVersion": MCP_PROTOCOL_VERSION,
-            "serverInfo": {
-                "name": "bagofwords",
-                "version": "1.0.0",
-            },
+            "serverInfo": MCP_SERVER_INFO,
             "capabilities": MCP_CAPABILITIES,
         }
     })
@@ -370,10 +371,7 @@ async def mcp_endpoint(
         version = negotiate_protocol_version((request.params or {}).get("protocolVersion"))
         return _mcp_response(jsonrpc_response(request.id, {
             "protocolVersion": version,
-            "serverInfo": {
-                "name": "bagofwords",
-                "version": "1.0.0",
-            },
+            "serverInfo": MCP_SERVER_INFO,
             "capabilities": MCP_CAPABILITIES,
         }), protocol_version=version)
 
