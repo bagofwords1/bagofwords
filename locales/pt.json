@@ -9853,5 +9853,9 @@
       "shared_empty": "Os dados compartilhados “{title}” estão vazios",
       "detail_unmatched": "Os detalhes “{title}” não corresponderam a ninguém"
     }
+  },
+  "buildExplorer": {
+    "pushSkippedTitle": "{count} instrução não foi enviada | {count} instruções não foram enviadas",
+    "pushSkippedDescription": "Não se aplica a nenhum agente ou pasta (por exemplo, o agente foi excluído ou ela foi removida da pasta), então não tem efeito: {names} | Não se aplicam a nenhum agente ou pasta (por exemplo, o agente foi excluído ou foram removidas da pasta), então não têm efeito: {names}"
   }
 }

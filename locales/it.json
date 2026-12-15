@@ -9853,5 +9853,9 @@
       "shared_empty": "I dati condivisi “{title}” sono vuoti",
       "detail_unmatched": "I dettagli “{title}” non corrispondono a nessuno"
     }
+  },
+  "buildExplorer": {
+    "pushSkippedTitle": "{count} istruzione non è stata inviata | {count} istruzioni non sono state inviate",
+    "pushSkippedDescription": "Non si applica ad alcun agente o cartella (ad esempio, il suo agente è stato eliminato o è stata rimossa dalla cartella), quindi non ha effetto: {names} | Non si applicano ad alcun agente o cartella (ad esempio, il loro agente è stato eliminato o sono state rimosse dalla cartella), quindi non hanno effetto: {names}"
   }
 }

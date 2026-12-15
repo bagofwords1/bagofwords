@@ -9853,5 +9853,9 @@
       "shared_empty": "Les données partagées « {title} » sont vides",
       "detail_unmatched": "Les détails « {title} » ne correspondent à personne"
     }
+  },
+  "buildExplorer": {
+    "pushSkippedTitle": "{count} instruction n'a pas été poussée | {count} instructions n'ont pas été poussées",
+    "pushSkippedDescription": "Elle ne s'applique à aucun agent ni dossier (par exemple, son agent a été supprimé ou elle a été retirée de son dossier) et n'a donc aucun effet : {names} | Elles ne s'appliquent à aucun agent ni dossier (par exemple, leur agent a été supprimé ou elles ont été retirées de leur dossier) et n'ont donc aucun effet : {names}"
   }
 }

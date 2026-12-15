@@ -9853,5 +9853,9 @@
       "shared_empty": "Die gemeinsamen Daten „{title}“ sind leer",
       "detail_unmatched": "Die Details „{title}“ passten zu niemandem"
     }
+  },
+  "buildExplorer": {
+    "pushSkippedTitle": "{count} Anweisung wurde nicht gepusht | {count} Anweisungen wurden nicht gepusht",
+    "pushSkippedDescription": "Sie gilt für keinen Agenten und keinen Ordner (z. B. wurde ihr Agent gelöscht oder sie wurde aus ihrem Ordner entfernt) und hat daher keine Wirkung: {names} | Sie gelten für keinen Agenten und keinen Ordner (z. B. wurde ihr Agent gelöscht oder sie wurden aus ihrem Ordner entfernt) und haben daher keine Wirkung: {names}"
   }
 }
