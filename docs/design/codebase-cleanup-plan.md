@@ -1,7 +1,7 @@
 # BoW codebase cleanup and simplification plan
 
 **Status:** ACTIVE, approved 2026-12-15 · **Baseline:** `main` @ `b78279894`, measured 2026-12-15
-**Progress:** 31 / 82 steps done · **Open decisions:** D1–D7, D9, D10 (see "Decisions needed")
+**Progress:** 31 / 82 steps done · **Open decisions:** D1, D5, D9 (see "Decisions needed")
 
 > This file is the single tracker for the cleanup: every step updates its own row in the
 > same PR that does the work.
@@ -114,7 +114,7 @@ then review the diff. Rules:
 | P1.9 | Hot files, one tiny PR each: `agent_v2.py`, `data_source_service.py`, `connection_service.py`, `report_service.py` | ☑ | #2167, #2168, #2169, #2170 | 8, 11, 9 and 4 findings → 0, one file per PR. `agent_v2` keeps one alias a unit test imports from it |
 | P1.10 | All F841 unused variables (109), by hand | ☐ |  | Tried ruff's unsafe fix as a draft and dropped it: it turns pure assignments into bare expressions (`profile.get("row_count", 0)`). Each of the 109 sites needs a read to decide between deleting the line and keeping the call. Now 131 findings with the hot files |
 | P1.11 | `backend/tests`: same F401/F811 pass, by sub-suite | ☑ | #2171, #2172 | `tests/unit` 94 → 0; e2e and shared helpers 64 removed, 26 kept (fixtures, models). Every `conftest.py` skipped; F811 not touched; `tests/{contracts,load,prompts,training}` not done |
-| P1.12 | Ratchet: add a CI job running `ruff check --select F401,F811,F841,F821 app` (blocked on D6) | ⏸ | | |
+| P1.12 | Ratchet: add a CI job running `ruff check --select F401,F811,F841,F821 app` (D6: yes) | ☐ | | |
 
 ## Phase 2 — Backend: dead code
 
@@ -136,8 +136,8 @@ also covers live behaviour is kept and repointed. List every removed test file i
 | P2.8 | Never-imported tool implementations (~20): for each, confirm `is_active`/catalog status; delete only the inactive ones | ☐ | | |
 | P2.9 | Make tool auto-import failures visible: `ai/tools/implementations/__init__.py` swallows `Exception` silently; log the failure (no behaviour change otherwise) | ☑ | #2175 | Warning names the module and error; 111 tools before and after. `create_widget` now logs one warning per start until P2.5 |
 | P2.10 | Run `vulture` (via `uvx`, not added to deps) at 80% confidence on `app/`; triage into a follow-up list in this file | ☐ | | |
-| P2.11 | Decouple `PromptBuilderV3` from deprecated `PromptBuilder` (move shared pieces into v3 or a base) (blocked on D2) | ⏸ | | |
-| P2.12 | Remove `planner_v2.py`, `prompt_builder.py` and the `BOW_PLANNER=v2` branch (blocked on D2) | ⏸ | | |
+| P2.11 | Decouple `PromptBuilderV3` from deprecated `PromptBuilder` (move shared pieces into v3 or a base) (D2: yes) | ☐ | | |
+| P2.12 | Remove `planner_v2.py`, `prompt_builder.py` and the `BOW_PLANNER=v2` branch (D2: yes) | ☐ | | |
 | P2.13 | Triage the ~61 app modules imported only by tests: confirm each is unreachable at runtime (guardrail 5), then delete module and its tests together, one PR per package. Modules reached by `pkgutil`/registry name are live and stay | ☐ | | |
 
 ## Phase 3 — Backend: unify duplicated helpers
@@ -182,7 +182,7 @@ to get a green run.
 | P4.5 | One shared `_Planner` stub (11 files) and one fake LLM (7 files) in `tests/mocks` | ☐ | | |
 | P4.6 | Frontend: confirm whether the 42 `.mjs` test files outside `frontend/tests/unit` run anywhere (CI globs only `tests/unit/*.mjs`). For each: run it; passing and useful → move under `tests/unit` or widen the CI glob; obsolete → delete; failing → fix or file an issue | ☐ | | |
 | P4.7 | Frontend: survey the 181 `.mjs` unit tests for duplicated setup/helpers (not measured in the baseline survey); record the count here and unify the repeated ones into a shared test helper | ☐ | | |
-| P4.8 | Make backend unit tests gate CI: fix the failures listed in the P0.2 baseline, then remove `continue-on-error: true` from the unit-test job in `.github/workflows/e2e-tests.yml` (blocked on D7) | ⏸ | | |
+| P4.8 | Make backend unit tests gate CI: fix the failures listed in the P0.2 baseline, then remove `continue-on-error: true` from the unit-test job in `.github/workflows/e2e-tests.yml` (blocked on D7) | ⊘ |  | D7: no. The unit-test job stays non-blocking |
 
 ## Phase 5 — Frontend: unused code
 
@@ -201,9 +201,9 @@ prefixed auto-import name and the bare basename across the repo. After each step
 | P5.7 | Delete unused images `public/assets/empty-states/empty-{waterfall,dunes,leaves,meadow}.png`. Do not touch `data_sources_icons/` or `llm_providers_icons/` | ☑ | #2161 | 4 images, 784 KB |
 | P5.8 | Remove the 24 `console.log` leftovers (13 in `GitRepoModalComponent.vue`, 6 in `ArtifactFrame.vue`) | ☑ | #2162 | 17 removed; `ArtifactFrame.vue` (6) and `pages/reports/[id]/index.vue` (1) remain as hot files |
 | P5.9 | Remove `frontend/.repro/`; fold the 6 Playwright configs into as few as CI and the skills need | ⏸ |  | Not started: `frontend/.repro/` is the reproduction cited by `docs/feedback-loops/instruction-review-popover-rtl.md`, which D4 says to keep. Of the 6 Playwright configs only `pw.shot.config.ts` and `pw.empty.config.ts` have no doc or skill reference (blocked on D10) |
-| P5.10 | Add ESLint (flat config, `eslint-plugin-vue` + `typescript-eslint`) with **only** unused-import/unused-variable rules and a `yarn lint` script (blocked on D6) | ⏸ | | |
+| P5.10 | Add ESLint (flat config, `eslint-plugin-vue` + `typescript-eslint`) with **only** unused-import/unused-variable rules and a `yarn lint` script (D6: yes) | ☐ | | |
 | P5.11 | Fix what P5.10 reports (multi-line imports, unused locals), one PR per components subfolder | ⏸ | | |
-| P5.12 | Remove legacy island `pages/old_agents/**` (11 pages), `layouts/data.vue`, `datasources/DataSourceGrid.vue`, `instructions/PrimaryInstructionMenu.vue` (≈4.9k LOC) (blocked on D3) | ⏸ | | |
+| P5.12 | Remove legacy island `pages/old_agents/**` (11 pages), `layouts/data.vue`, `datasources/DataSourceGrid.vue`, `instructions/PrimaryInstructionMenu.vue` (≈4.9k LOC) (D3: yes) | ☐ | | |
 
 ## Phase 6 — Frontend: unify duplicated logic
 
@@ -238,8 +238,8 @@ a `tests/unit/*.mjs` test that pins the output of the local copies it replaces.
 | P7.4 | `sbom/`: stop tracking generated output if CI regenerates it; otherwise leave and note | ⊘ |  | No workflow regenerates `sbom/`; it is committed by hand (last: `498847a52`). Left tracked |
 | P7.5 | Keep one `sandbox-feedback-loop` skill: the `.claude` runbook becomes the `.agents/skills` copy and `.claude/skills` keeps a stub that points to it; list `security-scan` in `AGENTS.md`. (Originally "remove the duplicate `.claude` copy"; the two files turned out to be different documents, see D8) | ☑ | #2178, #2145 | The report process and template from the old `.agents` file are kept as section 7. The stub repeats the skill's `name` and `description`; keeping them in step is manual, by decision |
 | P7.6 | Fix doc drift: `AGENTS.md`/`frontend/AGENTS.md` say 3 locales (10 ship); PR standard cites a missing `.github/pull_request_template.md`; `docs/design/i18n.md` cites a sync check that does not exist | ☑ | #2145 | Also lists `security-scan` in `AGENTS.md` (from P7.5). Measured, not fixed: catalogs differ from `en.json` by 11 (`he`), 31 (`es`) and 1,746 keys (the other seven) |
-| P7.7 | `backend/scripts` (75 files, CI uses only `ci_time_budget.py`): delete one-off `repro_*`/`verify_*`/`screenshot_*` scripts not referenced by any doc or skill (blocked on D4) | ⏸ | | |
-| P7.8 | `tools/agent` (306 scripts): same triage, keep everything referenced by a skill or `AGENTS.md` (blocked on D4) | ⏸ | | |
+| P7.7 | `backend/scripts` (75 files, CI uses only `ci_time_budget.py`): delete one-off `repro_*`/`verify_*`/`screenshot_*` scripts not referenced by any doc or skill (D4: yes) | ☐ | | |
+| P7.8 | `tools/agent` (306 scripts): same triage, keep everything referenced by a skill or `AGENTS.md` (D4: yes) | ☐ | | |
 
 ## Phase 8 — Structural simplification (backlog, not scheduled)
 
@@ -262,15 +262,15 @@ after Phases 1–7 and are tracked as their own tables when opened.
 | # | Question | Recommendation |
 |---|---|---|
 | D1 | Apply ruff's 24.7k auto-fixes (`UP`, `I`, `W293`) and `ruff format` (1,328 files)? | **Not now.** It conflicts with every open branch. Revisit as a single coordinated commit with `.git-blame-ignore-revs` during a quiet window. |
-| D2 | Remove planner v2 (`BOW_PLANNER=v2`) and the deprecated prompt builder? | Yes, if no deployment still sets `BOW_PLANNER=v2`. Needs your confirmation. |
-| D3 | Remove the `pages/old_agents` island? | Yes if it is no longer a supported route; it was still patched in Nov 2026 (#1830), so confirm. |
-| D4 | Prune one-off scripts in `backend/scripts` and `tools/agent`? | Yes for scripts no doc or skill references; many feedback-loop reports cite them, so those stay. |
+| D2 | Remove planner v2 (`BOW_PLANNER=v2`) and the deprecated prompt builder? | **Decided 2026-12-15: yes.** No deployment sets `BOW_PLANNER=v2`. |
+| D3 | Remove the `pages/old_agents` island? | **Decided 2026-12-15: yes.** `pages/old_agents` is not a supported route. |
+| D4 | Prune one-off scripts in `backend/scripts` and `tools/agent`? | **Decided 2026-12-15: yes**, for scripts no doc or skill references. |
 | D5 | `media/pr` is 674 MB of PR screenshots in git (no LFS). | Out of scope for this plan; needs a storage policy (LFS or external bucket). Flagged only. |
-| D6 | Add CI gates so cleaned categories stay clean (P1.12 backend ruff subset, P5.10 frontend ESLint unused rules)? | **Yes**, narrow rule sets only, enabled after the matching phase reaches zero. |
-| D7 | Make the backend unit-test job blocking (it is `continue-on-error: true` today, so a broken unit test still shows green)? | **Yes**, once the baseline failures from P0.2 are fixed (P4.8). Until then every step compares against the baseline by hand. |
+| D6 | Add CI gates so cleaned categories stay clean (P1.12 backend ruff subset, P5.10 frontend ESLint unused rules)? | **Decided 2026-12-15: yes.** |
+| D7 | Make the backend unit-test job blocking (it is `continue-on-error: true` today, so a broken unit test still shows green)? | **Decided 2026-12-15: no.** The job stays `continue-on-error`; steps keep comparing against the baseline by hand. |
 | D8 | Two different files shared the skill name `sandbox-feedback-loop` (8 lines in common). Which one is the source of truth? | **Decided 2026-12-15:** the `.claude` version. It becomes the `.agents/skills` copy and `.claude/skills` keeps a stub that points to it (P7.5). |
 | D9 | P7.3: which loose docs move to `docs/design/`? | Move only the ten `*-plan` / `*-analysis` / `*-audit` / `*-gap` files; leave the setup guides where they are; decide separately whether `documents/` (old product docs) is deleted or kept. |
-| D10 | P5.9: delete `frontend/.repro/` although a feedback-loop report cites it? Fold which Playwright configs? | Keep `.repro/` (consistent with D4). Delete only `pw.shot.config.ts` and `pw.empty.config.ts` if nobody uses them by hand. |
+| D10 | P5.9: delete `frontend/.repro/` although a feedback-loop report cites it? Fold which Playwright configs? | **Decided 2026-12-15:** keep `.repro/`; delete only `pw.shot.config.ts` and `pw.empty.config.ts` if nobody uses them by hand. |
 
 ## Out of scope
 
