@@ -1,7 +1,7 @@
 # BoW codebase cleanup and simplification plan
 
 **Status:** ACTIVE, approved 2026-12-15 · **Baseline:** `main` @ `b78279894`, measured 2026-12-15
-**Progress:** 2 / 82 steps done · **Open decisions:** D1–D10 (see "Decisions needed")
+**Progress:** 22 / 82 steps done · **Open decisions:** D1–D10 (see "Decisions needed")
 
 > This file is the single tracker for the cleanup: every step updates its own row in the
 > same PR that does the work.
