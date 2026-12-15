@@ -253,8 +253,10 @@ reason outside this change: Haiku sent a malformed first call (its other
 arguments packed into `title`), the tool rejected it in 103 ms as an ordinary
 attached error ("Validation failed: interpreted_prompt: Field required"), and
 the retry detached, finished and woke once, so the driver's "called once" and
-first-row checks failed. Loop C (UI) was not re-run after this edit; on SQLite
-the edit changes no behaviour the UI sees. Also seen: for a 2.9 s step Haiku
+first-row checks failed. After merging `main` (59 commits, including a migration and changes to the
+report page), Loop C was re-run in English on a production build of the
+merged frontend against that backend: all checks passed (button at 61 s,
+chip 0.2 s after the click, wake strip 2.4 s after Stop). Also seen: for a 2.9 s step Haiku
 answered "about 1.6 seconds". Times under 10 s are deliberately not in the
 context, so the model estimates.
 
