@@ -67,6 +67,11 @@ from app.schemas.agent_automation_schema import (
     MODE_EVAL_AUTO,
 )
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # names used only in annotations
+    from sqlalchemy.ext.asyncio import AsyncSession
+
 logger = logging.getLogger(__name__)
 
 # Maps a trigger to the policy stage that gates it.

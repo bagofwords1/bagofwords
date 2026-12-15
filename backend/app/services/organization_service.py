@@ -41,6 +41,11 @@ from app.core.user_lifecycle import (
     revoke_member_org_access,
 )
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # names used only in annotations
+    from app.schemas.organization_schema import RoleSummarySchema
+
 logger = get_logger(__name__)
 
 # How long an invite link stays valid. Resending rotates the token and resets

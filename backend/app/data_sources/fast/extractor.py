@@ -27,6 +27,11 @@ from typing import Any, Optional
 from app.data_sources.fast import artifacts, sql_dialect
 from app.data_sources.fast import limits as fast_limits
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # names used only in annotations
+    from app.data_sources.fast.sources import ExtractionSource
+
 logger = logging.getLogger(__name__)
 
 # Defaults, conservative enough that a careless SELECT * is refused rather

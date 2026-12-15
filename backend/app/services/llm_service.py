@@ -24,6 +24,11 @@ from app.ee.audit.service import audit_service
 from app.errors import AppError, ErrorCode
 from app.settings.logging_config import get_logger
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # names used only in annotations
+    from app.schemas.llm_schema import ModelReasoningUpdate
+
 logger = get_logger(__name__)
 
 # additional_config keys that decide which host a provider's credentials are

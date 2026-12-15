@@ -9,7 +9,7 @@ import copy
 from collections import Counter
 from datetime import datetime
 from contextlib import asynccontextmanager, nullcontext
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 from pydantic import ValidationError
 from opentelemetry.trace import StatusCode
 from sqlalchemy.orm import lazyload, selectinload

@@ -4,6 +4,11 @@ from pydantic import BaseModel
 
 from .metadata import ToolMetadata
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # names used only in annotations
+    from app.ai.tools.schemas.events import ToolEvent
+
 
 class Tool(ABC):
     """Base interface for all tools.
