@@ -1,7 +1,7 @@
 # BoW codebase cleanup and simplification plan
 
 **Status:** ACTIVE, approved 2026-12-15 · **Baseline:** `main` @ `b78279894`, measured 2026-12-15
-**Progress:** 30 / 82 steps done · **Open decisions:** D1–D10 (see "Decisions needed")
+**Progress:** 31 / 82 steps done · **Open decisions:** D1–D7, D9, D10 (see "Decisions needed")
 
 > This file is the single tracker for the cleanup: every step updates its own row in the
 > same PR that does the work.
@@ -236,7 +236,7 @@ a `tests/unit/*.mjs` test that pins the output of the local copies it replaces.
 | P7.2 | Delete stale root `bow-config.dev.yaml` after confirming only `configs/bow-config.dev.yaml` is loaded (`app/settings/config.py:58`) | ☑ | #2144 | Loader reads `configs/bow-config.dev.yaml` or root `bow-config.yaml`; no other reference |
 | P7.3 | Move `documents/*` and the ~22 loose `docs/*.md` design docs into `docs/design/`; fix links; remove `audit/` (1 file) into docs | ⏸ |  | Not started: only about 10 of the 25 loose `docs/*.md` are design docs (`*-plan`, `*-analysis`, `*-audit`, `*-gap`); the rest are setup guides, and `documents/` holds old product docs. About 40 references would move (blocked on D9) |
 | P7.4 | `sbom/`: stop tracking generated output if CI regenerates it; otherwise leave and note | ⊘ |  | No workflow regenerates `sbom/`; it is committed by hand (last: `498847a52`). Left tracked |
-| P7.5 | Remove duplicate `.claude/skills/sandbox-feedback-loop/SKILL.md` (keep `.agents/skills`), list `security-scan` in `AGENTS.md` | ⏸ | #2145 (part) | `security-scan` is listed in `AGENTS.md` (#2145). The skill file is not removed: the `.claude` and `.agents` copies differ in about 250 lines and nine `docs/feedback-loops` reports cite the `.claude` path (blocked on D8) |
+| P7.5 | Remove duplicate `.claude/skills/sandbox-feedback-loop/SKILL.md` (keep `.agents/skills`), list `security-scan` in `AGENTS.md` | ☑ | #2145, #2178 | D8 decided: the `.claude` runbook is the source of truth. It now lives in `.agents/skills`, keeps the report process and template from the old `.agents` file as section 7, and `.claude/skills/sandbox-feedback-loop` is a symlink to it. `security-scan` listed in `AGENTS.md` (#2145) |
 | P7.6 | Fix doc drift: `AGENTS.md`/`frontend/AGENTS.md` say 3 locales (10 ship); PR standard cites a missing `.github/pull_request_template.md`; `docs/design/i18n.md` cites a sync check that does not exist | ☑ | #2145 | Also lists `security-scan` in `AGENTS.md` (from P7.5). Measured, not fixed: catalogs differ from `en.json` by 11 (`he`), 31 (`es`) and 1,746 keys (the other seven) |
 | P7.7 | `backend/scripts` (75 files, CI uses only `ci_time_budget.py`): delete one-off `repro_*`/`verify_*`/`screenshot_*` scripts not referenced by any doc or skill (blocked on D4) | ⏸ | | |
 | P7.8 | `tools/agent` (306 scripts): same triage, keep everything referenced by a skill or `AGENTS.md` (blocked on D4) | ⏸ | | |
@@ -268,7 +268,7 @@ after Phases 1–7 and are tracked as their own tables when opened.
 | D5 | `media/pr` is 674 MB of PR screenshots in git (no LFS). | Out of scope for this plan; needs a storage policy (LFS or external bucket). Flagged only. |
 | D6 | Add CI gates so cleaned categories stay clean (P1.12 backend ruff subset, P5.10 frontend ESLint unused rules)? | **Yes**, narrow rule sets only, enabled after the matching phase reaches zero. |
 | D7 | Make the backend unit-test job blocking (it is `continue-on-error: true` today, so a broken unit test still shows green)? | **Yes**, once the baseline failures from P0.2 are fixed (P4.8). Until then every step compares against the baseline by hand. |
-| D8 | `.claude/skills/sandbox-feedback-loop/SKILL.md` and the `.agents/skills` copy have diverged (about 250 differing lines). Which one is the source of truth? | Merge the two by hand into `.agents/skills`, then leave a one-line pointer in `.claude/skills` so Claude Code still lists the skill. Needs an owner who knows which sections are current. |
+| D8 | Two different files shared the skill name `sandbox-feedback-loop` (8 lines in common). Which one is the source of truth? | **Decided 2026-12-15:** the `.claude` version. It becomes the `.agents/skills` copy and `.claude/skills` links to it (P7.5). |
 | D9 | P7.3: which loose docs move to `docs/design/`? | Move only the ten `*-plan` / `*-analysis` / `*-audit` / `*-gap` files; leave the setup guides where they are; decide separately whether `documents/` (old product docs) is deleted or kept. |
 | D10 | P5.9: delete `frontend/.repro/` although a feedback-loop report cites it? Fold which Playwright configs? | Keep `.repro/` (consistent with D4). Delete only `pw.shot.config.ts` and `pw.empty.config.ts` if nobody uses them by hand. |
 
