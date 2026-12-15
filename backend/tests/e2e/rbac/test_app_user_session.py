@@ -103,6 +103,14 @@ def test_mcp_is_the_workspace(test_client, org, invite_user_to_org, method, path
 
 @pytest.mark.e2e
 def test_an_api_key_is_its_owner(test_client, org, invite_user_to_org):
+    """An app user whose role withholds `access_api` (on by default, see
+    test_app_user_api_access.py) cannot use the key they made as a member."""
+    roles = test_client.get(f"/api/organizations/{org['id']}/roles", headers=_h(org["token"], org["id"])).json()
+    role = next(r for r in roles if r["name"] == "app_user")
+    withheld = test_client.put(f"/api/organizations/{org['id']}/roles/{role['id']}",
+                               json={"permissions": [p for p in role["permissions"] if p != "access_api"]},
+                               headers=_h(org["token"], org["id"]))
+    assert withheld.status_code == 200, withheld.text
     person = invite_user_to_org(org_id=org["id"], admin_token=org["token"])
     created = test_client.post("/api/api_keys", json={"name": "k"}, headers=_h(person["token"], org["id"]))
     assert created.status_code == 200, created.text

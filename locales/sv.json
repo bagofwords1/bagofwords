@@ -2952,6 +2952,7 @@
       "view_code": "Visa genererad kod",
       "run_custom_code": "Redigera och köra egen kod",
       "access_workspace": "Använda arbetsytan",
+      "access_api": "Använd BOW via API:t",
       "create_broadcasts": "Skapa utskick",
       "send_broadcasts": "Skicka utskick",
       "manage_broadcasts": "Hantera utskick"
@@ -2994,6 +2995,7 @@
       "view_audit_logs": "Se vem som gjorde vad och när",
       "manage_identity_providers": "Konfigurera enkel inloggning",
       "access_workspace": "Öppna själva arbetsytan: start, rapporter, agenter. Utan den har en medlem bara apparna som delats med hen.",
+      "access_api": "Använd BOW från ett program med en API-nyckel eller OAuth-token, som en medlem. I webbläsaren ser de fortfarande bara apparna som delats med dem.",
       "create_broadcasts": "Förbereda utskick och deras exempel från rapporter de äger",
       "send_broadcasts": "Godkänna och skicka utskick de kan redigera",
       "manage_broadcasts": "Se, redigera, godkänna och pausa alla utskick"

@@ -2952,6 +2952,7 @@
       "view_code": "Voir le code généré",
       "run_custom_code": "Modifier et exécuter du code personnalisé",
       "access_workspace": "Utiliser l'espace de travail",
+      "access_api": "Utiliser BOW via l'API",
       "create_broadcasts": "Créer des diffusions",
       "send_broadcasts": "Envoyer des diffusions",
       "manage_broadcasts": "Gérer les diffusions"
@@ -2994,6 +2995,7 @@
       "view_audit_logs": "Voir qui a fait quoi, et quand",
       "manage_identity_providers": "Configurer l'authentification unique",
       "access_workspace": "Ouvrir l'espace de travail lui-même : accueil, rapports, agents. Sans cela, un membre n'a que les applications partagées avec lui.",
+      "access_api": "Utiliser BOW depuis une application avec une clé API ou un jeton OAuth, comme un membre. Dans le navigateur, ils ne voient toujours que les applications partagées avec eux.",
       "create_broadcasts": "Préparer des diffusions et leurs exemples à partir des rapports dont ils sont propriétaires",
       "send_broadcasts": "Approuver et envoyer les diffusions qu'ils peuvent modifier",
       "manage_broadcasts": "Voir, modifier, approuver et mettre en pause toutes les diffusions"

@@ -3452,6 +3452,7 @@
       "create_data_sources": "Crear agentes",
       "manage_data_sources": "Gestionar agentes",
       "access_workspace": "Usar el espacio de trabajo",
+      "access_api": "Usar BOW a través de la API",
       "create_broadcasts": "Crear comunicados",
       "send_broadcasts": "Enviar comunicados",
       "manage_broadcasts": "Gestionar comunicados"
@@ -3494,6 +3495,7 @@
       "view_audit_logs": "Ver quién hizo qué y cuándo",
       "manage_identity_providers": "Configurar el inicio de sesión único",
       "access_workspace": "Abrir el propio espacio de trabajo: inicio, informes, agentes. Sin él, un miembro solo tiene las aplicaciones compartidas con él.",
+      "access_api": "Usar BOW desde una aplicación con una clave de API o un token OAuth, como lo haría un miembro. En el navegador siguen viendo solo las apps compartidas con ellos.",
       "create_broadcasts": "Preparar comunicados y sus muestras a partir de informes propios",
       "send_broadcasts": "Aprobar y enviar los comunicados que pueden editar",
       "manage_broadcasts": "Ver, editar, aprobar y pausar cualquier comunicado"

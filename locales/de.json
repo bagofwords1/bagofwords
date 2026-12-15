@@ -2952,6 +2952,7 @@
       "view_code": "Generierten Code ansehen",
       "run_custom_code": "Eigenen Code bearbeiten und ausführen",
       "access_workspace": "Arbeitsbereich nutzen",
+      "access_api": "BOW über die API nutzen",
       "create_broadcasts": "Rundsendungen erstellen",
       "send_broadcasts": "Rundsendungen senden",
       "manage_broadcasts": "Rundsendungen verwalten"
@@ -2994,6 +2995,7 @@
       "view_audit_logs": "Sehen, wer was wann getan hat",
       "manage_identity_providers": "Single Sign-on konfigurieren",
       "access_workspace": "Den Arbeitsbereich selbst öffnen: Start, Berichte, Agenten. Ohne dies hat ein Mitglied nur die mit ihm geteilten Apps.",
+      "access_api": "BOW aus einer Anwendung mit einem API-Schlüssel oder OAuth-Token nutzen, wie ein Mitglied. Im Browser sehen sie weiterhin nur die mit ihnen geteilten Apps.",
       "create_broadcasts": "Rundsendungen und ihre Beispiele aus eigenen Berichten vorbereiten",
       "send_broadcasts": "Rundsendungen, die sie bearbeiten können, genehmigen und senden",
       "manage_broadcasts": "Alle Rundsendungen ansehen, bearbeiten, genehmigen und pausieren"
