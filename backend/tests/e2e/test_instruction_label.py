@@ -1,7 +1,5 @@
 import pytest
-from fastapi.testclient import TestClient
-from main import app
-import os
+from main import app  # noqa: F401 - pytest fixture
 
 
 @pytest.mark.e2e

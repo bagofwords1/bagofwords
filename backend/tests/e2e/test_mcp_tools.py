@@ -3,7 +3,7 @@ E2E tests for MCP tool connections, discovery, and management.
 Uses MockToolProviderClient to avoid real network calls.
 """
 import pytest
-from unittest.mock import patch, AsyncMock
+from unittest.mock import patch
 from tests.mocks.mock_mcp_server import MockToolProviderClient, DEFAULT_MOCK_TOOLS
 
 

@@ -16,7 +16,6 @@ Run:
     TESTING=true uv run pytest tests/e2e/test_artifact_runtime_mistakes.py --db=sqlite
 """
 import asyncio
-import re
 import os
 import uuid
 from datetime import datetime, timedelta

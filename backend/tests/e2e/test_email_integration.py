@@ -186,8 +186,7 @@ def test_inbound_email_autolinks_and_threads(
     from app.dependencies import async_session_maker
     from app.models.external_platform import ExternalPlatform
     from app.services.external_platform_manager import ExternalPlatformManager
-    from app.models.completion import Completion
-    from sqlalchemy import select
+    from app.models.completion import Completion  # noqa: F401 - registers SQLAlchemy models
 
     # Insert an email channel directly (skip the IMAP probe; not under test here).
     platform_config = {
@@ -287,8 +286,7 @@ def test_inbound_spoofed_email_rejected(
     org_id = whoami(token)["organizations"][0]["id"]
     domain = member_email.split("@", 1)[1]
 
-    from app.dependencies import async_session_maker
-    from app.models.external_platform import ExternalPlatform
+    from app.models.external_platform import ExternalPlatform  # noqa: F401 - registers SQLAlchemy models
     from app.services.email_poller_service import EmailPoller, _processed_message_ids
     from app.services.email.mailbox_reader import FakeMailboxReader
 

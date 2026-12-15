@@ -37,7 +37,6 @@ import time
 import urllib.request
 import zipfile
 from pathlib import Path
-from typing import Any
 
 import requests
 

@@ -1,8 +1,6 @@
 import pytest
 import uuid
-from fastapi.testclient import TestClient
-from main import app
-from tests.utils.user_creds import main_user
+from main import app  # noqa: F401 - pytest fixture
 
 @pytest.mark.e2e
 def test_report_creation(

@@ -333,7 +333,6 @@ def test_routed_usage_produces_savings_kpi(test_client, cast):
         from app.schemas.console_schema import MetricsQueryParams
         from app.models.organization import Organization
         from app.models.llm_model import LLMModel
-        from sqlalchemy import select
 
         async with async_session_maker() as db:
             organization = await db.get(Organization, org)

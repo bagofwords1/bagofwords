@@ -22,7 +22,7 @@ import pytest
 
 from app.settings.config import settings as bow_settings
 from tests.e2e.org_isolation.identity_helpers import (
-    FakeIdentityProvider, bootstrap_admin, enable_domain_signup, feature, hdr, invite, login, oidc_provider, org_ids, register,
+    FakeIdentityProvider, bootstrap_admin, enable_domain_signup, feature, invite, login, oidc_provider, org_ids, register,
     unique_email, whoami,
 )
 

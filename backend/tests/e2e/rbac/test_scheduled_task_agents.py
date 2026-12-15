@@ -20,7 +20,6 @@ loop and the custom API clients run real.
 from __future__ import annotations
 
 import asyncio
-import json
 import threading
 import uuid
 from http.server import BaseHTTPRequestHandler, HTTPServer
