@@ -26,7 +26,6 @@
       <span class="inline-flex items-center gap-1.5 rounded-full bg-blue-50 dark:bg-blue-950 px-2 py-0.5 text-blue-700 dark:text-blue-300" data-testid="tool-job-background-chip">
         <Spinner class="w-3 h-3" />
         <span>{{ t('toolJob.runningInBackground') }}</span>
-        <span v-if="job.progress.value?.pct != null" class="nums">· {{ job.progress.value.pct }}%</span>
         <span class="nums">· {{ job.elapsedLabel.value }}</span>
       </span>
       <span v-if="progressText" class="nums" dir="auto">{{ progressText }}</span>
@@ -42,9 +41,6 @@
         <Icon v-else name="heroicons-stop-circle" class="w-3 h-3" aria-hidden="true" />
         {{ stopRequested ? t('toolJob.stopping') : t('toolJob.stop') }}
       </button>
-      <div v-if="job.progress.value?.pct != null" class="basis-full h-1 max-w-xs rounded bg-gray-100 dark:bg-gray-800 overflow-hidden" role="progressbar" :aria-valuenow="job.progress.value.pct" aria-valuemin="0" aria-valuemax="100">
-        <div class="h-full bg-blue-400 dark:bg-blue-500 transition-all" :style="{ width: job.progress.value.pct + '%' }" />
-      </div>
     </template>
 
     <!-- Ended after running in the background. -->

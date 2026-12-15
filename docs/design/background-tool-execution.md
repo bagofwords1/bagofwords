@@ -448,9 +448,9 @@ demand.
   every 3 s while `status === 'background'`, plus a `ToolJobStrip.vue` mounted
   by the tool card wrapper (the component that renders `GenericTool.vue` and
   the specific tool cards) for backgroundable tools:
-  - `in_progress`: elapsed timer, plus the bar when `done/total`, plus the
+  - `in_progress`: elapsed timer, plus the
     "Run in background" button at ≥ 60 s.
-  - `background`: a chip "Running in background · 31% · 4m12s" and Stop.
+  - `background`: a chip "Running in background · 4m12s" and Stop.
   - `stopped` or `interrupted`: a muted chip with the reason.
 - **i18n:** new keys in `locales/en.json`, `es.json` and `he.json`
   (`toolJob.runInBackground`, `toolJob.runningInBackground`, `toolJob.stop`,
@@ -820,7 +820,7 @@ deliberate; the reason is given.
 | §9 A.2 `tests/e2e/test_background_tools.py` (pytest + stub) | The stub e2e runs against a running stack with `tools/agent/bg_tools_loop.py --stub-url` (scenarios `happy`, `stop`, `restart-arm`); `backend/tests/e2e/test_background_tool_routes.py` covers the routes and their access rules in pytest | The repo has no in-pytest harness that drives a full agent turn against a stub LLM; the stack driver matches the `tools/agent/*` loops |
 | §9 A.3 proxy around `self.db` while a detached `create_data` runs | Unit tests pin the mechanism (`runtime_ctx["db"]` is None once detached; no write through the agent before the turn ends; a due detach waits for setup), and every `bg_tools_loop.py` run fails if the backend log shows a session-concurrency error during it | Driving `create_data` end to end in a unit test needs its coder, data sources, schema hub and sandbox stubbed; the live loop exercises the real ones |
 | §9 Loop B script `bg_tools_live.py` | One driver, `bg_tools_loop.py`: `--stub-url` for Loop A, without it for a real model; `--tool create_data --with-data-source` for the adopter | One set of checks for both loops |
-| §4.5 the strip | Hidden for the first 10 s; then the step's clock; the button at 60 s (interactive runs, run owner or report owner). Once detached: a chip with %, elapsed and the tool's progress text, Stop and a bar. When a backgrounded step ends, the run folds it away and the wake's event strip reports the outcome ("Background step stopped: ...") | The run fold hides settled steps; the event strip is where machine turns already announce themselves |
+| §4.5 the strip | Hidden for the first 10 s; then the step's clock; the button at 60 s (interactive runs, run owner or report owner). Once detached: a chip with the elapsed time, the tool's own progress text (its message, or done/total such as "step 69/120"), and Stop. No percentage and no bar, here or while attached. When a backgrounded step ends, the run folds it away and the wake's event strip reports the outcome ("Background step stopped: ...") | A tool's `total` is often an estimate or absent (`create_data` reports only stages), so a bar would look precise without being reliable; the run fold hides settled steps; the event strip is where machine turns already announce themselves |
 | §6.1 sandbox budget | `SandboxLimits.with_timeout()` raises the sandbox wall clock (and CPU, when it was tied to it) to `max_background_s` for backgroundable runs; never lowers it | A detached query must not die at the attached limit |
 
 ### 13.1 The session-isolation bug Loop B caught

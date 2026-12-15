@@ -82,15 +82,11 @@ export function useToolJob(opts: {
   })
   const elapsedLabel = computed(() => formatJobDuration(elapsedS.value))
 
+  // What the tool itself reported (its message, or done/total). No percentage
+  // or bar: a tool's total is often an estimate, so a bar would mislead.
   const progress = computed(() => {
     const p = te.value.progress_json || null
-    if (!p || typeof p !== 'object') return null
-    const done = Number(p.done)
-    const total = Number(p.total)
-    const pct = Number.isFinite(done) && Number.isFinite(total) && total > 0
-      ? Math.max(0, Math.min(100, Math.round((done / total) * 100)))
-      : null
-    return { ...p, pct }
+    return p && typeof p === 'object' ? p : null
   })
 
   function applyStatus(s: ToolJobStatus) {

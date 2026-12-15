@@ -269,17 +269,22 @@ BOW_LOCALE=he BOW_PROMPT='הרץ את הבדיקה הארוכה' node ../tools/a
 FEATURE_OFF=1 node ../tools/agent/bg_tools_ui.mjs <out> before
 ```
 
+The progress bar and percentage were removed after review (a tool's total is
+often an estimate, so the bar was not reliable). Loop C was re-run on that
+code, from a production build; these are its outputs.
+
 ```
-report 1539f0c8-c551-4652-bedf-9c29593d62ea
+report 760bd25f-800f-4d30-a84a-dd06681bd841
 sent
 PASS nothing shows for the first 10 s
 PASS clock visible at 30 s
 PASS no button at 30 s
 shot 1-inline-30s
-PASS button appears at ~60 s (61 s)
+PASS button appears at ~60 s (62 s)
 shot 2-inline-65s
-PASS chip within 5 s of the click (0.3 s)
-PASS chip shows progress (Running in background · 57% · 1m09s)
+PASS chip within 5 s of the click (0.2 s)
+PASS chip shows elapsed and no percentage (Running in background · 1m09s)
+PASS no progress bar
 shot 3-background
 PASS wake strip reports the stop (1.4 s after Stop)
 PASS background chip gone once stopped
@@ -288,7 +293,7 @@ all checks passed
 ```
 
 ```
-report 9baffcb9-b6d9-4201-bc3c-9eae876b16da
+report d591644b-6d84-499f-b934-fe5aae4a2b11
 sent
 PASS nothing shows for the first 10 s
 PASS clock visible at 30 s
@@ -296,17 +301,17 @@ PASS no button at 30 s
 shot 1-inline-30s
 PASS button appears at ~60 s (61 s)
 shot 2-inline-65s
-PASS chip within 5 s of the click (0.3 s)
-PASS chip shows progress (רץ ברקע · 57% · 1m09s)
+PASS chip within 5 s of the click (0.2 s)
+PASS chip shows elapsed and no percentage (רץ ברקע · 1m09s)
+PASS no progress bar
 shot 3-background
-PASS wake strip reports the stop (3.0 s after Stop)
+PASS wake strip reports the stop (2.4 s after Stop)
 PASS background chip gone once stopped
 shot 4-stopped
 all checks passed
 ```
 
-Hebrew (RTL): the chip, Stop (`עצירה`) and the bar mirror, the bar fills from
-the right, and the event strip reads `שלב שרץ ברקע נעצר: debug_slow_probe (1m10s)`.
+Hebrew (RTL): the chip and Stop (`עצירה`) mirror, and the event strip reads `שלב שרץ ברקע נעצר: debug_slow_probe (1m10s)`.
 The step's progress text ("step 69/120") is the probe's own message, not a UI
 string. The strip's labels follow the response's language
 (`useResponseI18n`), like the rest of the message: an English answer in a

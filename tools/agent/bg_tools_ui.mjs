@@ -3,7 +3,7 @@
 // long probe": 120 × 1 s, wait_s=280, so it stays inline) and captures:
 //   1-inline-30s      the clock, no button yet
 //   2-inline-65s      "Run in background" after 60 s
-//   3-background      the chip (progress %, elapsed, Stop) after the click
+//   3-background      the chip (elapsed, the tool's own progress text, Stop) after the click
 //   4-stopped         after Stop: the agent's wake strip reports it
 // The backend must run with TESTING=true (the probe is a debug tool) and the
 // org setting enable_background_tools on (bg_tools_loop.py turns it on).
@@ -127,7 +127,8 @@ if (!(await chip.isVisible())) {
       await page.evaluate(() => [...document.querySelectorAll('[data-testid="tool-job-strip"]')].map((e) => e.getAttribute('data-status'))));
 }
 const chipText = await chip.innerText();
-expect(/%/.test(chipText), `chip shows progress (${chipText.replace(/\s+/g, ' ')})`);
+expect(/\d+m\d+s|\d+s/.test(chipText) && !/%/.test(chipText), `chip shows elapsed and no percentage (${chipText.replace(/\s+/g, ' ')})`);
+expect(!(await page.locator('[data-testid="tool-job-strip"] [role="progressbar"]').count()), 'no progress bar');
 await shot('3-background');
 
 const stopAt = Date.now();
