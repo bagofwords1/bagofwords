@@ -44,6 +44,8 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.utils.env import env_float, env_int
+
 from app.data_sources.clients.progress import (
     IndexingCancelled,
     discovery_heartbeat,
@@ -53,30 +55,14 @@ from app.data_sources.clients.progress import (
 logger = logging.getLogger(__name__)
 
 
-def _env_int(name: str, default: int, low: int, high: int) -> int:
-    try:
-        value = int(os.environ.get(name, default))
-    except (TypeError, ValueError):
-        return default
-    return max(low, min(high, value))
-
-
-def _env_float(name: str, default: float) -> float:
-    try:
-        value = float(os.environ.get(name, default))
-    except (TypeError, ValueError):
-        return default
-    return value if value >= 0 else default
-
-
 def workers() -> int:
     """Schemas read at once."""
-    return _env_int("BOW_SQL_DISCOVERY_WORKERS", 3, 1, 16)
+    return env_int("BOW_SQL_DISCOVERY_WORKERS", 3, 1, 16)
 
 
 def retries() -> int:
     """How many more times a schema is read after a failure another try can fix."""
-    return _env_int("BOW_SQL_DISCOVERY_RETRIES", 1, 0, 5)
+    return env_int("BOW_SQL_DISCOVERY_RETRIES", 1, 0, 5)
 
 
 def statement_limit_seconds() -> float:
@@ -86,7 +72,7 @@ def statement_limit_seconds() -> float:
     cannot be read fails as that schema instead of stalling the run. It never
     raises a limit the source already sets lower (see the clients).
     """
-    return _env_float("BOW_SQL_DISCOVERY_QUERY_LIMIT_S", 600.0)
+    return env_float("BOW_SQL_DISCOVERY_QUERY_LIMIT_S", 600.0, non_negative=True)
 
 
 def per_schema_enabled() -> bool:
@@ -95,7 +81,7 @@ def per_schema_enabled() -> bool:
 
 def backoff_seconds() -> float:
     """Wait before the first retry of a schema; tripled for each further one."""
-    return _env_float("BOW_SQL_DISCOVERY_BACKOFF_S", 1.0)
+    return env_float("BOW_SQL_DISCOVERY_BACKOFF_S", 1.0, non_negative=True)
 
 
 #: With nothing read yet, this many schemas refused for sign-in or network
