@@ -1,7 +1,7 @@
 # BoW codebase cleanup and simplification plan
 
 **Status:** ACTIVE, approved 2026-12-15 · **Baseline:** `main` @ `b78279894`, measured 2026-12-15
-**Progress:** 31 / 82 steps done · **Open decisions:** D1, D5, D9 (see "Decisions needed")
+**Progress:** 36 / 82 steps done · **Open decisions:** D1, D5, D9, and a yes/no on P5.9 (see "Decisions needed")
 
 > This file is the single tracker for the cleanup: every step updates its own row in the
 > same PR that does the work.
@@ -114,7 +114,7 @@ then review the diff. Rules:
 | P1.9 | Hot files, one tiny PR each: `agent_v2.py`, `data_source_service.py`, `connection_service.py`, `report_service.py` | ☑ | #2167, #2168, #2169, #2170 | 8, 11, 9 and 4 findings → 0, one file per PR. `agent_v2` keeps one alias a unit test imports from it |
 | P1.10 | All F841 unused variables (109), by hand | ☐ |  | Tried ruff's unsafe fix as a draft and dropped it: it turns pure assignments into bare expressions (`profile.get("row_count", 0)`). Each of the 109 sites needs a read to decide between deleting the line and keeping the call. Now 131 findings with the hot files |
 | P1.11 | `backend/tests`: same F401/F811 pass, by sub-suite | ☑ | #2171, #2172 | `tests/unit` 94 → 0; e2e and shared helpers 64 removed, 26 kept (fixtures, models). Every `conftest.py` skipped; F811 not touched; `tests/{contracts,load,prompts,training}` not done |
-| P1.12 | Ratchet: add a CI job running `ruff check --select F401,F811,F841,F821 app` (D6: yes) | ☐ | | |
+| P1.12 | Ratchet: add a CI job running `ruff check --select F401,F811,F841,F821 app` (D6: yes) | ◐ | #2186 (draft) | `backend/ruff-gate.toml`: F401, F811, F821 with a commented exception list; passes on all cleanup branches merged, 659 findings on `main`. **The workflow file is in the PR description, not the branch:** the token may not push workflows. Merge last. F841 and `backend/tests` are not gated yet |
 
 ## Phase 2 — Backend: dead code
 
@@ -136,8 +136,8 @@ also covers live behaviour is kept and repointed. List every removed test file i
 | P2.8 | Never-imported tool implementations (~20): for each, confirm `is_active`/catalog status; delete only the inactive ones | ☐ | | |
 | P2.9 | Make tool auto-import failures visible: `ai/tools/implementations/__init__.py` swallows `Exception` silently; log the failure (no behaviour change otherwise) | ☑ | #2175 | Warning names the module and error; 111 tools before and after. `create_widget` now logs one warning per start until P2.5 |
 | P2.10 | Run `vulture` (via `uvx`, not added to deps) at 80% confidence on `app/`; triage into a follow-up list in this file | ☐ | | |
-| P2.11 | Decouple `PromptBuilderV3` from deprecated `PromptBuilder` (move shared pieces into v3 or a base) (D2: yes) | ☐ | | |
-| P2.12 | Remove `planner_v2.py`, `prompt_builder.py` and the `BOW_PLANNER=v2` branch (D2: yes) | ☐ | | |
+| P2.11 | Decouple `PromptBuilderV3` from deprecated `PromptBuilder` (move shared pieces into v3 or a base) (D2: yes) | ☑ | #2183 | Seven helpers and two constants moved unchanged to `prompt_parts.py` (`PromptParts`); syntax-tree identical |
+| P2.12 | Remove `planner_v2.py`, `prompt_builder.py` and the `BOW_PLANNER=v2` branch (D2: yes) | ☑ | #2184 | Contains #2183 and #2173. The knowledge harness already used `PlannerV3`, so v2 was reachable only through the env switch. Legacy-only test cases removed, listed in the PR |
 | P2.13 | Triage the ~61 app modules imported only by tests: confirm each is unreachable at runtime (guardrail 5), then delete module and its tests together, one PR per package. Modules reached by `pkgutil`/registry name are live and stay | ☐ | | |
 
 ## Phase 3 — Backend: unify duplicated helpers
@@ -200,10 +200,10 @@ prefixed auto-import name and the bare basename across the repo. After each step
 | P5.6 | Declare the 7 dependencies imported but not listed: `echarts`, `markdown-it`, `dompurify`, `@vueuse/core`, `@tiptap/vue-3`, `@tiptap/starter-kit`, `@tiptap/pm` (pin to the versions currently resolved) | ☐ | | |
 | P5.7 | Delete unused images `public/assets/empty-states/empty-{waterfall,dunes,leaves,meadow}.png`. Do not touch `data_sources_icons/` or `llm_providers_icons/` | ☑ | #2161 | 4 images, 784 KB |
 | P5.8 | Remove the 24 `console.log` leftovers (13 in `GitRepoModalComponent.vue`, 6 in `ArtifactFrame.vue`) | ☑ | #2162 | 17 removed; `ArtifactFrame.vue` (6) and `pages/reports/[id]/index.vue` (1) remain as hot files |
-| P5.9 | Remove `frontend/.repro/`; fold the 6 Playwright configs into as few as CI and the skills need | ⏸ |  | Not started: `frontend/.repro/` is the reproduction cited by `docs/feedback-loops/instruction-review-popover-rtl.md`, which D4 says to keep. Of the 6 Playwright configs only `pw.shot.config.ts` and `pw.empty.config.ts` have no doc or skill reference (blocked on D10) |
+| P5.9 | Remove `frontend/.repro/`; fold the 6 Playwright configs into as few as CI and the skills need | ⏸ |  | `.repro/` kept (D10). The two configs are not deleted yet: they are the only way to run the five `*.shot.ts` screenshot specs (4 under `tests/instructions`, 1 under `tests/empty-states`), so deleting them alone orphans those specs. Needs a yes/no on deleting configs and specs together |
 | P5.10 | Add ESLint (flat config, `eslint-plugin-vue` + `typescript-eslint`) with **only** unused-import/unused-variable rules and a `yarn lint` script (D6: yes) | ☐ | | |
 | P5.11 | Fix what P5.10 reports (multi-line imports, unused locals), one PR per components subfolder | ⏸ | | |
-| P5.12 | Remove legacy island `pages/old_agents/**` (11 pages), `layouts/data.vue`, `datasources/DataSourceGrid.vue`, `instructions/PrimaryInstructionMenu.vue` (≈4.9k LOC) (D3: yes) | ☐ | | |
+| P5.12 | Remove legacy island `pages/old_agents/**` (11 pages), `layouts/data.vue`, `datasources/DataSourceGrid.vue`, `instructions/PrimaryInstructionMenu.vue` (≈4.9k LOC) (D3: yes) | ☑ | #2182 | 4,946 lines incl. one Playwright spec that only opened the legacy list. Build ok, unit 252 / 252 |
 
 ## Phase 6 — Frontend: unify duplicated logic
 
@@ -238,8 +238,8 @@ a `tests/unit/*.mjs` test that pins the output of the local copies it replaces.
 | P7.4 | `sbom/`: stop tracking generated output if CI regenerates it; otherwise leave and note | ⊘ |  | No workflow regenerates `sbom/`; it is committed by hand (last: `498847a52`). Left tracked |
 | P7.5 | Keep one `sandbox-feedback-loop` skill: the `.claude` runbook becomes the `.agents/skills` copy and `.claude/skills` keeps a stub that points to it; list `security-scan` in `AGENTS.md`. (Originally "remove the duplicate `.claude` copy"; the two files turned out to be different documents, see D8) | ☑ | #2178, #2145 | The report process and template from the old `.agents` file are kept as section 7. The stub repeats the skill's `name` and `description`; keeping them in step is manual, by decision |
 | P7.6 | Fix doc drift: `AGENTS.md`/`frontend/AGENTS.md` say 3 locales (10 ship); PR standard cites a missing `.github/pull_request_template.md`; `docs/design/i18n.md` cites a sync check that does not exist | ☑ | #2145 | Also lists `security-scan` in `AGENTS.md` (from P7.5). Measured, not fixed: catalogs differ from `en.json` by 11 (`he`), 31 (`es`) and 1,746 keys (the other seven) |
-| P7.7 | `backend/scripts` (75 files, CI uses only `ci_time_budget.py`): delete one-off `repro_*`/`verify_*`/`screenshot_*` scripts not referenced by any doc or skill (D4: yes) | ☐ | | |
-| P7.8 | `tools/agent` (306 scripts): same triage, keep everything referenced by a skill or `AGENTS.md` (D4: yes) | ☐ | | |
+| P7.7 | `backend/scripts` (75 files, CI uses only `ci_time_budget.py`): delete one-off `repro_*`/`verify_*`/`screenshot_*` scripts not referenced by any doc or skill (D4: yes) | ☑ | #2180 | 9 of 75 files had no reference by file or module name; the other 66 are cited (mostly by feedback-loop reports) and stay |
+| P7.8 | `tools/agent` (306 scripts): same triage, keep everything referenced by a skill or `AGENTS.md` (D4: yes) | ☑ | #2181 | 7 of 439 files. 26 more have no direct reference but sit in directories a report cites as a whole, and stay |
 
 ## Phase 8 — Structural simplification (backlog, not scheduled)
 
@@ -298,6 +298,10 @@ as decisions land → Phase 8 by separate design.
 | 2026-12-15 | P3.1, P3.3 | #2164, #2165 | Duplicate-function scan committed (84 groups); env helpers unified |
 | 2026-12-15 | P5.1–P5.4, P5.7, P5.8 | #2158–#2162, #2166 | 32 unused imports, 9 components (1,473 lines), 10 exports, 4 images, 17 `console.log` removed |
 | 2026-12-15 | P7.1, P7.2, P7.6 | #2143–#2145 | Duplicate workflow, stale config and doc drift fixed; P7.3, P7.5, P5.9 wait on D8–D10 |
+| 2026-12-15 | P7.5 (D8) | #2178, #2179 | One `sandbox-feedback-loop` skill under `.agents/skills` with a stub in `.claude`; the two templates moved to `.agents/templates` |
+| 2026-12-15 | P2.11, P2.12 (D2) | #2183, #2184 | Planner v2, the legacy prompt builder and `BOW_PLANNER` removed |
+| 2026-12-15 | P5.12 (D3), P7.7, P7.8 (D4) | #2182, #2180, #2181 | Legacy `/old_agents` pages removed (4,946 lines); 16 unreferenced scripts deleted |
+| 2026-12-15 | P1.12 (D6) | #2185, #2186 | Remaining F401/F821 cleared; gate config written. With every branch merged: F401 21 (all listed exceptions), F811 0, F821 0; 42 branches merge without conflict, net ≈ −10,400 lines |
 
 ## Appendix A — Baselines (P0.2)
 
@@ -382,5 +386,6 @@ each PR says so. A failure is then bisected by re-running the failing test on th
 | `__all__` naming something another PR deletes | Git merges both cleanly and the package then exports a name that does not exist (ruff F822; two such names already exist in `schemas/data_sources/configs.py` on `main`) | Merge all open step branches locally and lint the result before opening PRs |
 | pytest fixtures look like unused imports | `conftest.py` and some test modules import fixtures by name; F811 in tests is almost always a fixture parameter | Skip every `conftest.py`; keep any imported name that is a fixture; never fix F811 in tests |
 | Spread syntax in the frontend | A name used only as `...name(...)` looks unused to a naive scan | Count `...name` as a use; confirm zero remaining occurrences after removal |
+| A token without the `workflow` scope | A push that adds or edits a file under `.github/workflows` is rejected (deleting one is allowed) | Put the workflow text in the PR description for a maintainer to add |
 | `yarn build` in the live checkout | It rewrites `.nuxt` under the running dev server, which then stops answering | Build in a `git worktree` with `node_modules` symlinked, or run `bow-stack restart frontend` afterwards |
 | A `git worktree` lacks downloaded vendor files | `frontend/public/libs` is filled at boot, so 9 Babel/PDF unit tests fail in a fresh worktree | Copy `frontend/public/libs/` into the worktree before running `tests/unit` |
