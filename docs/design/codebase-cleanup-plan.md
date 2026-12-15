@@ -1,7 +1,7 @@
 # BoW codebase cleanup and simplification plan
 
 **Status:** ACTIVE, approved 2026-12-15 · **Baseline:** `main` @ `b78279894`, measured 2026-12-15
-**Progress:** 1 / 78 steps done · **Open decisions:** D1–D6 (see "Decisions needed")
+**Progress:** 1 / 82 steps done · **Open decisions:** D1–D7 (see "Decisions needed")
 
 > This file is the single tracker for the cleanup: every step updates its own row in the
 > same PR that does the work.
@@ -120,6 +120,8 @@ then review the diff. Rules:
 **Method.** Per candidate: grep the module path and every public name across `backend/`,
 `tools/`, `docs/`, `k8s/`, `deploy/`; check dynamic discovery (guardrail 5) and subprocess
 entry points (`*_worker.py`); delete; run unit tests plus the e2e path of the owning area.
+Tests that exist only to exercise a deleted module are deleted in the same PR; a test that
+also covers live behaviour is kept and repointed. List every removed test file in the PR body.
 
 | ID | Step | Status | PR | Notes |
 |---|---|---|---|---|
@@ -135,6 +137,7 @@ entry points (`*_worker.py`); delete; run unit tests plus the e2e path of the ow
 | P2.10 | Run `vulture` (via `uvx`, not added to deps) at 80% confidence on `app/`; triage into a follow-up list in this file | ☐ | | |
 | P2.11 | Decouple `PromptBuilderV3` from deprecated `PromptBuilder` (move shared pieces into v3 or a base) (blocked on D2) | ⏸ | | |
 | P2.12 | Remove `planner_v2.py`, `prompt_builder.py` and the `BOW_PLANNER=v2` branch (blocked on D2) | ⏸ | | |
+| P2.13 | Triage the ~61 app modules imported only by tests: confirm each is unreachable at runtime (guardrail 5), then delete module and its tests together, one PR per package. Modules reached by `pkgutil`/registry name are live and stay | ☐ | | |
 
 ## Phase 3 — Backend: unify duplicated helpers
 
@@ -142,7 +145,9 @@ entry points (`*_worker.py`); delete; run unit tests plus the e2e path of the ow
 `tools/agent/find_duplicate_functions.py` in P3.1) and diffing the near-duplicates. Pick the
 most complete copy as canonical, move it to the shared home, replace the others with imports,
 delete the local definitions. Where bodies differ, keep behaviour: either parametrise or leave
-that copy alone and note it.
+that copy alone and note it. Every shared helper introduced here ships with a unit test in
+`tests/unit` covering the behaviours of the copies it replaces (written before the call sites
+are migrated, so it pins the contract).
 
 | ID | Step | Status | PR | Notes |
 |---|---|---|---|---|
@@ -160,10 +165,12 @@ that copy alone and note it.
 | P3.12 | Clear remaining identical-body groups from the P3.1 scan, one PR per package | ☐ | | |
 | P3.13 | Replace `print(` with module loggers (203 calls, 45 files), one PR per package | ☐ | | |
 
-## Phase 4 — Backend tests: unify helpers
+## Phase 4 — Tests: unify helpers, close coverage gaps
 
 **Method.** Add the shared helper to `tests/fixtures` (or reuse one already there), then
-migrate one test directory per PR. Tests-only PRs; no production code changes.
+migrate one test directory per PR. Tests-only PRs; no production code changes. A failing
+test is fixed or its root cause filed as an issue; it is never skipped, disabled or deleted
+to get a green run.
 
 | ID | Step | Status | PR | Notes |
 |---|---|---|---|---|
@@ -172,6 +179,9 @@ migrate one test directory per PR. Tests-only PRs; no production code changes.
 | P4.3 | Replace 112 local `_run = asyncio.run` wrappers with one shared helper or async tests | ☐ | | |
 | P4.4 | One shared `generate_df` (144 copies) | ☐ | | |
 | P4.5 | One shared `_Planner` stub (11 files) and one fake LLM (7 files) in `tests/mocks` | ☐ | | |
+| P4.6 | Frontend: confirm whether the 42 `.mjs` test files outside `frontend/tests/unit` run anywhere (CI globs only `tests/unit/*.mjs`). For each: run it; passing and useful → move under `tests/unit` or widen the CI glob; obsolete → delete; failing → fix or file an issue | ☐ | | |
+| P4.7 | Frontend: survey the 181 `.mjs` unit tests for duplicated setup/helpers (not measured in the baseline survey); record the count here and unify the repeated ones into a shared test helper | ☐ | | |
+| P4.8 | Make backend unit tests gate CI: fix the failures listed in the P0.2 baseline, then remove `continue-on-error: true` from the unit-test job in `.github/workflows/e2e-tests.yml` (blocked on D7) | ⏸ | | |
 
 ## Phase 5 — Frontend: unused code
 
@@ -199,7 +209,8 @@ prefixed auto-import name and the bare basename across the repo. After each step
 **Method.** These touch rendered output, so each step must keep the exact output of every
 call site. Where a local copy formats differently from the shared one, either pass options to
 preserve it or capture before/after screenshots (Hebrew capture where direction matters).
-One PR per components subfolder.
+One PR per components subfolder. Every shared util or composable introduced here ships with
+a `tests/unit/*.mjs` test that pins the output of the local copies it replaces.
 
 | ID | Step | Status | PR | Notes |
 |---|---|---|---|---|
@@ -255,12 +266,14 @@ after Phases 1–7 and are tracked as their own tables when opened.
 | D4 | Prune one-off scripts in `backend/scripts` and `tools/agent`? | Yes for scripts no doc or skill references; many feedback-loop reports cite them, so those stay. |
 | D5 | `media/pr` is 674 MB of PR screenshots in git (no LFS). | Out of scope for this plan; needs a storage policy (LFS or external bucket). Flagged only. |
 | D6 | Add CI gates so cleaned categories stay clean (P1.12 backend ruff subset, P5.10 frontend ESLint unused rules)? | **Yes**, narrow rule sets only, enabled after the matching phase reaches zero. |
+| D7 | Make the backend unit-test job blocking (it is `continue-on-error: true` today, so a broken unit test still shows green)? | **Yes**, once the baseline failures from P0.2 are fixed (P4.8). Until then every step compares against the baseline by hand. |
 
 ## Out of scope
 
 Alembic migrations, locale catalogs and their key drift, `CHANGELOG.md`/`VERSION`, the
 `any` count in the frontend (4,977), `except Exception: pass` sites (~830), raw
-`datetime.utcnow()` calls, and any behaviour or UI change.
+`datetime.utcnow()` calls, a redundancy audit of the ~18,000 existing test functions, and any
+behaviour or UI change.
 
 ## Suggested order
 
@@ -273,3 +286,4 @@ as decisions land → Phase 8 by separate design.
 |---|---|---|---|
 | 2026-12-15 | — | — | Plan drafted from read-only survey at `b78279894` |
 | 2026-12-15 | P0.1 | branch `claude/cleanup-P0.1-plan` | Plan approved and stored in `docs/design/` |
+| 2026-12-15 | — | — | Plan extended for tests: P2.13, P4.6–P4.8, D7, helper-test rule in Phases 3 and 6 |
