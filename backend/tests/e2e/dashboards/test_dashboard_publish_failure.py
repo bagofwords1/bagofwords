@@ -1,14 +1,14 @@
-"""A publish that fails on something unexpected says where and why.
+"""Publishing does not fail on what it can do without, and when it does fail
+on something unexpected it says where and why.
 
-The publisher of a self-hosted install often cannot read the server log, so
-"Something went wrong" left them (and support) with nothing. Publish now
-answers dashboard.publish_failed with the step it stopped at and the kind of
-error -- never the error's message, which can carry paths, hosts or values --
-and leaves nothing half published: the dashboard can be published again once
-the cause is gone.
-
-The failure is injected at a boundary: the object storage a release's
-thumbnail is uploaded to, and the disk it is copied on.
+- A thumbnail is only a card's picture: a disk, volume or object storage that
+  refuses its copy leaves the release without one; the publish goes on.
+- A personal OAuth connection whose refresh the provider refuses does not
+  crash the publish.
+- Anything else unexpected answers dashboard.publish_failed with the step it
+  stopped at and the kind of error -- never the error's message, which can
+  carry paths, hosts or values -- and leaves nothing half published. The
+  publisher of a self-hosted install often cannot read the server log.
 """
 import errno
 import uuid
@@ -33,6 +33,10 @@ def _disk_full(*args, **kwargs):
     raise OSError(errno.ENOSPC, f"No space left on device: '/data/{SECRET}/x.png'")
 
 
+def _no_chmod(*args, **kwargs):
+    raise PermissionError(errno.EPERM, "Operation not permitted")
+
+
 def _post(test_client, corpus, aid):
     resp = test_client.post(f"/api/artifacts/{aid}/publish", headers=as_(corpus, "owner"))
     if resp.status_code == 202:
@@ -43,16 +47,21 @@ def _post(test_client, corpus, aid):
 def _releases(corpus_rows, aid) -> list:
     with corpus_rows.engine.connect() as conn:
         return [dict(r) for r in conn.execute(
-            text("SELECT id, status FROM artifact_releases WHERE artifact_id = :a"), {"a": aid}).mappings()]
+            text("SELECT id, status, thumbnail_path FROM artifact_releases WHERE artifact_id = :a"),
+            {"a": aid}).mappings()]
 
 
 @pytest.mark.e2e
-@pytest.mark.parametrize("target, fail, kind", [
-    ("app.services.storage.persist", _storage_refused, ["StorageError"]),
-    ("shutil.copy2", _disk_full, ["OSError", "ENOSPC"]),
-], ids=["storage-refused", "disk-full"])
-def test_a_failed_publish_names_the_step_and_the_kind_of_error_and_publishes_nothing(
-        corpus, corpus_rows, test_client, monkeypatch, target, fail, kind):
+@pytest.mark.parametrize("target, fail, keeps_thumbnail", [
+    ("app.services.storage.persist", _storage_refused, False),
+    ("shutil.copyfile", _disk_full, False),
+    # A volume that takes writes but refuses chmod/utime (some network shares):
+    # the thumbnail's content still copies.
+    ("os.chmod", _no_chmod, True),
+    ("os.utime", _no_chmod, True),
+], ids=["storage-refused", "disk-full", "no-chmod", "no-utime"])
+def test_a_thumbnail_that_cannot_be_copied_does_not_stop_the_publish(
+        corpus, corpus_rows, test_client, monkeypatch, target, fail, keeps_thumbnail):
     monkeypatch.setattr("app.core.fire_and_forget.spawn", lambda job: job.close())  # no background run
     aid = own(corpus_rows, corpus, PAGE)
 
@@ -60,11 +69,32 @@ def test_a_failed_publish_names_the_step_and_the_kind_of_error_and_publishes_not
         broken.setattr(target, fail)
         resp = _post(test_client, corpus, aid)
 
+    assert resp.status_code == 202, resp.text
+    (release,) = _releases(corpus_rows, aid)
+    assert release["status"] == "publishing"
+    assert bool(release["thumbnail_path"]) is keeps_thumbnail
+
+
+@pytest.mark.e2e
+def test_a_failed_publish_names_the_step_and_the_kind_of_error_and_publishes_nothing(
+        corpus, corpus_rows, test_client, monkeypatch):
+    monkeypatch.setattr("app.core.fire_and_forget.spawn", lambda job: job.close())  # no background run
+    aid = own(corpus_rows, corpus, PAGE)
+
+    def bug(*args, **kwargs):
+        raise KeyError(f"/data/{SECRET}/content")
+
+    # A defect of our own, not a boundary: what this behavior is for is the
+    # error nobody planned for, so it is planted in a copy step.
+    with monkeypatch.context() as broken:
+        broken.setattr("app.services.dashboard_copy.remap_ids", bug)
+        resp = _post(test_client, corpus, aid)
+
     assert resp.status_code == 500, resp.text
     body = resp.json()
     assert body["error_code"] == "dashboard.publish_failed"
-    assert body["params"]["stage"] == "copy_thumbnail"
-    assert all(word in body["params"]["reason"] for word in kind)
+    assert body["params"]["stage"] == "copy_content"
+    assert body["params"]["reason"] == "KeyError"
     assert SECRET not in resp.text  # the kind of error, never its message
 
     # Nothing half published: no release row is left, and nothing went live.

@@ -1,6 +1,7 @@
 """Service for generating and managing artifact thumbnails."""
 
 import asyncio
+import contextlib
 import json
 import logging
 from pathlib import Path
@@ -187,17 +188,31 @@ class ThumbnailService:
         """Copy a thumbnail from one artifact to another.
 
         Returns:
-            Relative path to the new thumbnail, or None if source doesn't exist
+            Relative path to the new thumbnail, or None if the source doesn't
+            exist or could not be copied. A thumbnail is only a card's
+            picture: a failed copy (a full disk, a volume that refuses it,
+            object storage refusing the upload) is logged and never fails
+            what is being copied (a publish, an edit, a fork).
         """
         import shutil
-        from app.services import storage
-        source_path = self.UPLOADS_DIR / f"{source_artifact_id}.png"
-        if not storage.ensure_local(source_path):
-            return None
 
+        from app.services import storage
+        from app.services.storage import StorageError
+
+        source_path = self.UPLOADS_DIR / f"{source_artifact_id}.png"
         target_path = self.UPLOADS_DIR / f"{target_artifact_id}.png"
-        shutil.copy2(source_path, target_path)
-        storage.persist(target_path, "image/png")
+        try:
+            if not storage.ensure_local(source_path):
+                return None
+            # Content only: copying the mode and times too (copy2) fails on
+            # volumes that refuse chmod/utime, though writing works.
+            shutil.copyfile(source_path, target_path)
+            storage.persist(target_path, "image/png")
+        except (OSError, StorageError):
+            logger.warning("Thumbnail %s not copied to %s", source_artifact_id, target_artifact_id, exc_info=True)
+            with contextlib.suppress(OSError):
+                target_path.unlink(missing_ok=True)
+            return None
         return f"thumbnails/{target_artifact_id}.png"
 
     async def regenerate_for_report(self, report_id: str) -> Optional[str]:
