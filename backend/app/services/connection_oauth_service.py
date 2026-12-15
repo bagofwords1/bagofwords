@@ -6,6 +6,7 @@ Maps connection types to their OAuth provider configuration and manages token li
 """
 import asyncio
 import base64
+import contextlib
 import hashlib
 import json
 import os
@@ -1353,10 +1354,12 @@ async def maybe_refresh_oauth_credentials(
         if not _needs_refresh(creds):
             return creds
         refresh_token = creds.get("refresh_token") or refresh_token
+        saving = False
         try:
             oauth_params = get_oauth_params(connection)
             new_tokens = await refresh_access_token(oauth_params, refresh_token)
             # Update stored credentials
+            saving = True
             cred_row.encrypt_credentials(new_tokens)
             cred_row.expires_at = parse_expires_at(new_tokens.get("expires_at"))
             db.add(cred_row)
@@ -1366,17 +1369,34 @@ async def maybe_refresh_oauth_credentials(
             return new_tokens
         except Exception as e:
             logger.error(f"Failed to refresh OAuth token for connection {connection.id}: {e}")
+            if saving:
+                # The provider answered but storing its tokens failed: the
+                # session cannot go on without a rollback.
+                with contextlib.suppress(Exception):
+                    await db.rollback()
             # Another worker may have rotated the token meanwhile: its fresh
-            # tokens are in the row now, and the one we sent was revoked.
-            try:
-                await db.rollback()
-                await db.refresh(cred_row)
-                latest = cred_row.decrypt_credentials()
-                if latest.get("refresh_token") != refresh_token and not _needs_refresh(latest):
-                    return latest
-            except Exception:
-                pass
+            # tokens are in the row now, and the one we sent was revoked. Read
+            # the row in a session of our own: rolling back the caller's would
+            # expire everything it has loaded (a publish, an agent run), and
+            # its next attribute read would fail with MissingGreenlet.
+            latest = await _stored_credentials(str(cred_row.id))
+            if latest and latest.get("refresh_token") != refresh_token and not _needs_refresh(latest):
+                return latest
             return creds
+
+
+async def _stored_credentials(cred_row_id: str) -> dict | None:
+    """The credentials as stored now, read in a session of its own (None
+    when the row is gone or cannot be read)."""
+    from app.dependencies import async_session_maker
+
+    try:
+        async with async_session_maker() as session:
+            row = await session.get(UserConnectionCredentials, cred_row_id)
+            return row.decrypt_credentials() if row is not None else None
+    except Exception:
+        logger.warning("Could not re-read OAuth credentials %s after a failed refresh", cred_row_id, exc_info=True)
+        return None
 
 
 _REFRESH_LOCKS: "weakref.WeakValueDictionary[str, asyncio.Lock]" = weakref.WeakValueDictionary()

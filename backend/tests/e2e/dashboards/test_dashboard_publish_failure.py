@@ -11,6 +11,8 @@ The failure is injected at a boundary: the object storage a release's
 thumbnail is uploaded to, and the disk it is copied on.
 """
 import errno
+import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import text
@@ -75,6 +77,48 @@ def test_a_failed_publish_names_the_step_and_the_kind_of_error_and_publishes_not
     again = _post(test_client, corpus, aid)
     assert again.status_code == 202, again.text
     assert [r["status"] for r in _releases(corpus_rows, aid)] == ["publishing"]
+
+
+def _sign_in(corpus_rows, aid, *, expires_in: timedelta) -> None:
+    """The owner's own OAuth sign-in on the dashboard's personal (user_required)
+    connection, its access token expiring `expires_in` from now. Written
+    directly: a sign-in needs the provider's authorization-code redirect."""
+    from app.models.user_connection_credentials import UserConnectionCredentials
+
+    with corpus_rows.engine.connect() as conn:
+        owner = conn.execute(text("SELECT r.user_id FROM reports r JOIN artifacts a ON a.report_id = r.id "
+                                  "WHERE a.id = :a"), {"a": aid}).scalar()
+        cid, org = conn.execute(text(
+            "SELECT id, organization_id FROM connections WHERE auth_policy = 'user_required'")).one()
+    row = UserConnectionCredentials()
+    row.encrypt_credentials({"access_token": f"at-{uuid.uuid4().hex}", "refresh_token": f"rt-{uuid.uuid4().hex}",
+                             "expires_at": (datetime.now(UTC) + expires_in).isoformat()})
+    corpus_rows.insert("user_connection_credentials", connection_id=cid, user_id=owner, organization_id=org,
+                       auth_mode="oauth", encrypted_credentials=row.encrypted_credentials,
+                       is_active=True, is_primary=True)
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("expired_since", [timedelta(minutes=1), timedelta(days=3)], ids=["just-expired", "long-expired"])
+def test_a_token_the_provider_will_not_refresh_does_not_break_publishing(
+        corpus, corpus_rows, test_client, monkeypatch, expired_since):
+    """A personal connection whose access token has expired and whose provider
+    refuses the refresh (revoked, expired refresh token, outage) must not
+    crash the publish: before the fix the failed refresh rolled back the
+    publish's own session and its next read raised MissingGreenlet (500)."""
+    monkeypatch.setattr("app.core.fire_and_forget.spawn", lambda job: job.close())
+
+    async def provider_refuses(params, refresh_token):  # the identity provider, a boundary
+        raise ValueError("invalid_grant")
+
+    monkeypatch.setattr("app.services.connection_oauth_service.refresh_access_token", provider_refuses)
+    aid = own(corpus_rows, corpus, "user_required/dash")
+    _sign_in(corpus_rows, aid, expires_in=-expired_since)
+
+    resp = _post(test_client, corpus, aid)
+
+    assert resp.status_code != 500, resp.text
+    assert resp.status_code == 202, resp.text  # building a client runs no query: the run reports what fails
 
 
 @pytest.mark.e2e
