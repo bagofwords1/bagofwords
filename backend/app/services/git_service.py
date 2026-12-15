@@ -1297,11 +1297,12 @@ class GitService:
             # agents are written to frontmatter only for instructions shared
             # across multiple agents (a single agent is implied by its folder).
             ds_ids = [d for d in version.data_source_ids or [] if d in layout.agents]
-            folder_ids = version.folder_ids or []
+            # A deleted folder is gone from the layout just like a deleted agent:
+            # drop it from the targets (the no-target rule below reports the rule
+            # if nothing is left) instead of failing the whole push.
+            folder_ids = [fid for fid in version.folder_ids or [] if fid in layout.folders]
             if rights and any(not rights.has_resource_permission("folder", fid, "view") for fid in folder_ids):
                 raise ValueError("Cannot export an unavailable folder")
-            if any(fid not in layout.folders for fid in folder_ids):
-                raise ValueError("Cannot export an instruction with an unavailable folder")
             if rights:
                 # A directory path discloses every ancestor, including for agent-only rules.
                 paths = [layout.folders[fid] for fid in folder_ids] + [layout.agents[aid] for aid in ds_ids]

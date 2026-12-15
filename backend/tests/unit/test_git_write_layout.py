@@ -176,22 +176,27 @@ async def test_targeted_rule_of_deleted_agent_is_skipped_not_fatal(maker, tmp_pa
         await _instruction(db, org.id, build, text="z", title="Healthy", ds_ids=[sales.id])
         # Detached from its last folder: targeted, with no agent and no folder.
         detached = await _instruction(db, org.id, build, text="w", title="Detached", ds_ids=[])
-        for inst in (orphan, mixed, detached):
+        # Its only folder was deleted since the build was made.
+        gone_folder = await _instruction(db, org.id, build, text="v", title="Gone Folder", ds_ids=[])
+        for inst in (orphan, mixed, detached, gone_folder):
             v = await db.scalar(select(InstructionVersion).where(InstructionVersion.instruction_id == inst.id))
             v.scope_mode = "targeted"
+            if inst is gone_folder:
+                v.folder_ids = ["deleted-folder-id"]
         await db.commit()
         # Push while the agent exists, then delete it and push again.
-        assert await GitService()._write_build_to_repo(db, build, str(repo)) == ["Detached"]
+        assert sorted(await GitService()._write_build_to_repo(db, build, str(repo))) == ["Detached", "Gone Folder"]
         assert (repo / "bow/old-poc/poc-rule.md").is_file()
         poc.deleted_at = datetime.now(timezone.utc)
         await db.commit()
         skipped = await GitService()._write_build_to_repo(db, build, str(repo))
 
-    assert sorted(skipped) == ["Detached", "POC Rule"]
+    assert sorted(skipped) == ["Detached", "Gone Folder", "POC Rule"]
     assert (repo / "bow/sales/healthy.md").is_file()
     assert (repo / "bow/sales/mixed.md").is_file()
     assert not list(repo.rglob("poc-rule*.md"))  # not widened to global/, stale copy pruned
     assert not list(repo.rglob("detached*.md"))
+    assert not list(repo.rglob("gone-folder*.md"))
 
 
 @pytest.mark.db

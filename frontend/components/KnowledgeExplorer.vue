@@ -115,6 +115,7 @@
               <div class="px-2 py-1 flex items-center gap-1.5 text-2xs font-semibold text-gray-500 dark:text-gray-400">
                 <DataSourceIcon v-if="grp.type || grp.icon || grp.icon_token" :type="grp.type" :connector-key="grp.connector_key" :icon-token="grp.icon_token" :icon="grp.icon" class="w-3.5 h-3.5 shrink-0" />
                 <UIcon v-else-if="grp.isFolder" name="i-heroicons-folder" class="w-3.5 h-3.5 text-ink-muted shrink-0" />
+                <UIcon v-else-if="grp.id === '__unassigned__'" name="i-heroicons-exclamation-triangle" class="w-3.5 h-3.5 text-amber-500 shrink-0" />
                 <UIcon v-else name="i-heroicons-globe-alt" class="w-3.5 h-3.5 text-ink-muted shrink-0" />
                 <span v-text-dir class="flex-1 truncate">{{ grp.name }}</span>
                 <span class="text-ink-muted tabular-nums">{{ grp.rows.length }}</span>
@@ -2841,8 +2842,11 @@ const pendingGroups = computed(() => {
     const dss = ins.data_sources || []
     const folders = (ins as any).folders || []
     if (!dss.length && !folders.length) {
-      const key = '__global__'
-      if (!map.has(key)) map.set(key, { id: key, name: t('agentsPage.globalInstructions'), type: undefined, rows: [] })
+      // A targeted rule with no agent or folder applies to nobody: never file it
+      // under Global, where a reviewer would read it as applying to every agent.
+      const unassigned = ins.scope_mode === 'targeted'
+      const key = unassigned ? '__unassigned__' : '__global__'
+      if (!map.has(key)) map.set(key, { id: key, name: unassigned ? t('allInstructions.unassigned') : t('agentsPage.globalInstructions'), type: undefined, rows: [] })
       map.get(key)!.rows.push(ins)
     } else {
       for (const ds of dss) {

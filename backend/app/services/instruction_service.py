@@ -3512,7 +3512,7 @@ class InstructionService:
                     after = {str(ds.id) for ds in (data_sources_to_set if data_sources_to_set is not None else instruction.data_sources)}
                     after |= {str(ds.id) for ds in data_sources_to_add}
                     after -= {str(i) for i in (data_sources_to_remove_ids or [])}
-                    if not after and not await _folder_ids(db, instruction.id):
+                    if instruction.data_sources and not after and not await _folder_ids(db, instruction.id):
                         failed_ids.append(str(instruction.id))
                         continue
 
@@ -4739,7 +4739,13 @@ class InstructionService:
                     Folder.deleted_at.is_(None),
                 )
             )
-            for iid, fid, fname in fi_rows.all():
+            rows = fi_rows.all()
+            if current_user is not None and rows:
+                # Same folders the detail view shows: only those the caller may browse.
+                from app.core.permission_resolver import resolve_permissions
+                rights = await resolve_permissions(db, str(current_user.id), str(organization.id))
+                rows = [r for r in rows if rights.has_resource_permission("folder", str(r[1]), "browse")]
+            for iid, fid, fname in rows:
                 folder_map.setdefault(str(iid), []).append({"id": str(fid), "name": fname})
 
         list_items: List = []

@@ -128,3 +128,25 @@ def test_bulk_agent_removal_never_leaves_folder_rule_unassigned(
     shown = request("GET", f"instructions/{rule}").json()
     assert [d["id"] for d in shown["data_sources"]] == [agent]
     assert shown["scope_mode"] == "targeted"
+
+
+def test_deleting_last_agent_of_folder_rule_outside_folders_deletes_it(
+    test_client, bootstrap_admin, sqlite_data_source
+):
+    admin = bootstrap_admin("admin")
+    org = admin["org_id"]
+
+    def request(method, path, **data):
+        return test_client.request(method, "/api/" + path, json=data or None,
+                                   headers={"Authorization": "Bearer " + admin["token"], "X-Organization-Id": org})
+
+    folder = request("POST", "folders", name="Q4 Pilot").json()["id"]
+    rule = request("POST", f"folders/{folder}/knowledge/instructions",
+                   title="Pilot churn rule", text="Churned after 60 days.").json()["id"]
+    agent = sqlite_data_source(name="Sales", user_token=admin["token"], org_id=org)["id"]
+    assert request("PUT", "instructions/bulk", ids=[rule], add_data_source_ids=[agent]).json()["failed_ids"] == []
+    assert request("DELETE", f"folders/{folder}/knowledge/instructions/{rule}").is_success
+
+    # Its agent was all that targeted it: it goes with the agent, like an agent-only rule.
+    assert request("DELETE", f"data_sources/{agent}").is_success
+    assert request("GET", f"instructions/{rule}").status_code == 404
