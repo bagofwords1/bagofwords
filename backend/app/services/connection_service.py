@@ -5,14 +5,11 @@ Extracted from DataSourceService for the domain-connection architecture.
 from app.errors import AppError
 import os
 import asyncio
-import importlib
 import logging
 import json
 import uuid
 from datetime import datetime
 from typing import Any, List, Optional
-from uuid import UUID
-import uuid as uuid_module
 
 from sqlalchemy import delete, func, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,7 +17,7 @@ from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload, lazyload
 from sqlalchemy.exc import IntegrityError
 from fastapi import HTTPException
-from app.errors import AppError, ErrorCode
+from app.errors import ErrorCode
 
 from app.data_sources.clients.progress import IndexingCancelled, unreadable_note
 from app.models.connection import Connection, RUNTIME_CONFIG_KEYS
@@ -30,12 +27,11 @@ from app.models.user_connection_tool import UserConnectionTool
 from app.models.organization import Organization
 from app.models.user import User
 from app.models.user_connection_credentials import UserConnectionCredentials
-from app.models.user_connection_overlay import UserConnectionTable, UserConnectionColumn
+from app.models.user_connection_overlay import UserConnectionTable
 from app.models.domain_connection import domain_connection
 from app.errors.redact import redact_error
 from app.schemas.data_source_registry import (
     resolve_client_class,
-    list_available_data_sources,
     get_entry,
     catalog_nouns_for,
 )
@@ -2558,7 +2554,6 @@ class ConnectionService:
         # here, at the moment access is lost.)
         from sqlalchemy import update as sql_update
         from app.models.user_data_source_overlay import UserDataSourceTable
-        from app.models.user_connection_overlay import UserConnectionTable
 
         ds_ids = [str(ds.id) for ds in (connection.data_sources or [])]
         if ds_ids:
@@ -2601,7 +2596,6 @@ class ConnectionService:
         """
         if not candidate_names:
             return set()
-        from app.models.user_connection_overlay import UserConnectionTable
         from app.models.user_data_source_overlay import UserDataSourceTable
         from app.models.domain_connection import domain_connection
 
