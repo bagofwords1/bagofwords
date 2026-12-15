@@ -1,7 +1,7 @@
 # BoW codebase cleanup and simplification plan
 
 **Status:** ACTIVE, approved 2026-12-15 · **Baseline:** `main` @ `b78279894`, measured 2026-12-15
-**Progress:** 1 / 82 steps done · **Open decisions:** D1–D7 (see "Decisions needed")
+**Progress:** 2 / 82 steps done · **Open decisions:** D1–D7 (see "Decisions needed")
 
 > This file is the single tracker for the cleanup: every step updates its own row in the
 > same PR that does the work.
@@ -68,8 +68,9 @@ that stops the cleaned-up categories from growing back.
 ## Verification set
 
 DevBox (`BOW_SANDBOX_DEVBOX=1`): the stack is already running; use `bow-stack`, never start
-processes or re-sync the venv. Confirm the exact pytest invocation in P0.2 (`uv run --no-sync`
-or the DevBox venv's `python -m pytest`) and record it here.
+processes or re-sync the venv. The DevBox venv is on `PATH`, so the invocation is plain
+`python -m pytest` / `ruff` from `backend/` with `TESTING=true ENVIRONMENT=production` (the
+env the CI unit job sets); exact commands are in Appendix A.
 
 | Side | Commands |
 |---|---|
@@ -85,7 +86,7 @@ or the DevBox venv's `python -m pytest`) and record it here.
 | ID | Step | Status | PR | Notes |
 |---|---|---|---|---|
 | P0.1 | Copy this plan to `docs/design/codebase-cleanup-plan.md`; set Status to ACTIVE | ☑ | branch `claude/cleanup-P0.1-plan` | Plan stored in repo |
-| P0.2 | Record baselines in an appendix of the plan: ruff counts per directory, backend unit + frontend unit pass/fail lists on `main`, `yarn build` result, exact test commands that work in the DevBox | ☐ | | |
+| P0.2 | Record baselines in an appendix of the plan: ruff counts per directory, backend unit + frontend unit pass/fail lists on `main`, `yarn build` result, exact test commands that work in the DevBox | ☑ | branch `claude/cleanup-P0.1-plan` | See "Appendix A". Backend unit: 44 failed / 43,492 passed; frontend unit 252 / 252; `yarn build` ok |
 | P0.3 | Triage all 28 F821 undefined names. Fix the real ones with a test each: `services/report_service.py:5002` (`logging`), `ai/tools/implementations/create_data.py:2071` (`ToolErrorEvent`); check `llm_service.py:2224`, `agent_reliability_service.py:695`, `external_platform_service.py:926`, `routes/connection.py:2357`. `fix(...)` PR; CHANGELOG per `release-notes` skill if user-facing | ☐ | | |
 | P0.4 | Check at runtime whether `<DocFileEmbed>` in `components/dashboard/DocViewer.vue:12,28` resolves (registered name is `DashboardDocFileEmbed`). Fix with UI evidence if broken | ☐ | | |
 
@@ -287,3 +288,62 @@ as decisions land → Phase 8 by separate design.
 | 2026-12-15 | — | — | Plan drafted from read-only survey at `b78279894` |
 | 2026-12-15 | P0.1 | branch `claude/cleanup-P0.1-plan` | Plan approved and stored in `docs/design/` |
 | 2026-12-15 | — | — | Plan extended for tests: P2.13, P4.6–P4.8, D7, helper-test rule in Phases 3 and 6 |
+| 2026-12-15 | P0.2 | branch `claude/cleanup-P0.1-plan` | Baselines recorded in Appendix A |
+
+## Appendix A — Baselines (P0.2)
+
+Measured 2026-12-15 in a DevBox on `main` @ `5037f058c` (the plan branch adds docs only).
+
+### Commands that work in the DevBox
+
+| What | Command (from the directory shown) | Time |
+|---|---|---|
+| Ruff subset | `backend/`: `ruff check --select F401,F811,F841,F821 --no-fix app` (ruff 0.15.18, already in the venv) | seconds |
+| Backend unit | `backend/`: `TESTING=true ENVIRONMENT=production python -m pytest tests/unit -n 4 --db=sqlite -q -p no:cacheprovider` | ≈29 min here (≈7 min on a CI runner) |
+| Backend e2e, targeted | `backend/`: `TESTING=true ENVIRONMENT=production python -m pytest tests/e2e/<path> -m e2e --db=sqlite -q -p no:cacheprovider` | per file |
+| Frontend unit | `frontend/`: `node --test --test-concurrency=4 tests/unit/*.mjs` | ≈4 min |
+| Frontend build | `frontend/`: `yarn build` (check only; leaves `.output/`, which is git-ignored) | ≈12 min |
+
+A step can run in a `git worktree` next to the DevBox checkout: the venv is on `PATH` and
+pytest resolves `app` from the working directory, so the running stack is not disturbed.
+
+### Ruff, `backend/app` (789 findings)
+
+| Directory | F401 | F811 | F841 | F821 |
+|---|---|---|---|---|
+| `core` | 11 | 0 | 2 | 0 |
+| `ee` | 5 | 0 | 1 | 0 |
+| `data_sources` | 27 | 0 | 5 | 1 |
+| `schemas` | 50 | 4 | 0 | 1 |
+| `models` | 73 | 2 | 1 | 5 |
+| `routes` | 88 | 0 | 20 | 1 |
+| `ai` | 171 | 0 | 44 | 4 |
+| `services` | 183 | 25 | 36 | 16 |
+| other (`app/*.py`, `settings`) | 13 | 0 | 0 | 0 |
+| **Total** | **621** | **31** | **109** | **28** |
+
+`backend/tests`: F811 925 (almost all pytest fixtures re-declared as parameters, which is how
+fixtures work; P1.11 must not "fix" those), F401 376, F841 71, F821 3.
+
+### Backend unit tests
+
+`44 failed, 43492 passed, 271 skipped, 2 xfailed`. Failures by file:
+
+| File | Failed | Cause seen |
+|---|---|---|
+| `test_qvd_max_rows.py` | 29 | QVD conversion in this DevBox (`qvd.warm.failed`); CI builds `tools/qvd2parquet` first |
+| `test_qvd_resumable_conversion.py` | 4 | same |
+| `test_qvd_client.py` | 2 | same |
+| `test_network_dir_packet_index.py` | 1 | same (mixed QVD + document) |
+| `test_planner_upload_origin.py` | 3 | `'OpenAIResponsesClient' object has no attribute '_azure_mode'` |
+| `test_client_classification.py` | 1 | source-line citation drifted |
+| `test_connector_egress.py` | 1 | a connector on `requests` has no row in the egress matrix |
+| `test_connected_application_upgrade.py` | 1 | released-database upgrade |
+| `test_query_concurrency.py` | 1 | timing (burst ordering) |
+| `test_splunk_client.py` | 1 | timing (linear-time check) |
+
+A step's run is compared against this list; the two timing tests may flip either way.
+
+### Frontend
+
+`node --test` over the 138 files in `tests/unit/*.mjs`: 252 tests, 252 pass. `yarn build`: exit 0.
