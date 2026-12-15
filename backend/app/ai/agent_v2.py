@@ -771,7 +771,7 @@ def _shrunk_context_factor(current: float, provider_message: Optional[str]) -> f
 
 
 from app.ai.code_execution.code_execution import ml_training_settings
-from app.ai.agents.planner import PlannerV2, PlannerV3
+from app.ai.agents.planner import PlannerV3
 from app.ai.agents.notes_context import build_notes_context
 from app.ai.run_control import (
     ApproachFailureTracker,
@@ -1547,30 +1547,12 @@ class AgentV2:
         tool_catalog = [ToolDescriptor(**tool) for tool in unique_catalog
                         if not tool["name"].startswith("browser_") and tool["name"] not in _held]
         self._capability_pool_key = self._run_pool_key()
-        # BOW_PLANNER selects the planner implementation. Default v3 (native
-        # tool_use). Set BOW_PLANNER=v2 to fall back to the legacy JSON
-        # envelope planner. Other values fall back to v3 with a warning.
-        planner_version = os.environ.get("BOW_PLANNER", "v3").strip().lower()
-        if planner_version in ("v2", "2"):
-            logger.info("[agent] using planner_v2 (legacy JSON envelope)")
-            self.planner = PlannerV2(
-                model=self.model,
-                tool_catalog=tool_catalog,
-                usage_session_maker=async_session_maker,
-                usage_context=self.usage_limit_context,
-            )
-        else:
-            if planner_version not in ("v3", "3", ""):
-                logger.warning(
-                    "[agent] unknown BOW_PLANNER=%r, falling back to v3",
-                    planner_version,
-                )
-            self.planner = PlannerV3(
-                model=self.model,
-                tool_catalog=tool_catalog,
-                usage_session_maker=async_session_maker,
-                usage_context=self.usage_limit_context,
-            )
+        self.planner = PlannerV3(
+            model=self.model,
+            tool_catalog=tool_catalog,
+            usage_session_maker=async_session_maker,
+            usage_context=self.usage_limit_context,
+        )
         
         # Tool runner with enhanced policies
         self.tool_runner = ToolRunner(
@@ -3058,7 +3040,6 @@ class AgentV2:
         All instructions land in a draft AI build that is submitted for review
         (matches the existing _stream_suggestions_inline semantics).
         """
-        from app.ai.agents.planner import PlannerV2
         from app.ai.agents.suggest_instructions.trigger import InstructionTriggerEvaluator, TriggerCondition
 
         # Budget: 1 search + up to 2 verify (inspect_data/describe_tables) + up to
