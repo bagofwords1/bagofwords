@@ -6038,7 +6038,8 @@
     "license.regular_seat_limit": "Limite d'utilisateurs standard atteinte : votre licence en autorise {limit}. Retirez quelqu'un ou contactez le service commercial pour ajouter des licences.",
     "license.user_limit": "Limite d'utilisateurs de votre licence atteinte ({limit}). Contactez le service commercial pour l'augmenter.",
     "broadcast.disabled": "Les diffusions sont désactivées pour cette organisation.",
-    "broadcast.not_found": "Diffusion introuvable."
+    "broadcast.not_found": "Diffusion introuvable.",
+    "instruction.would_have_no_target": "Cette instruction ne s'appliquerait à aucun agent ni dossier. Supprimez-la ou ajoutez-la d'abord à un autre agent ou dossier."
   },
   "email": {
     "dashboardShare": {
@@ -6578,7 +6579,8 @@
     "removeFilter": "Retirer {name}",
     "chipAgent": "Agent",
     "chipPerson": "Par",
-    "chipMadeBy": "Effectué par"
+    "chipMadeBy": "Effectué par",
+    "unassigned": "Aucun agent ni dossier"
   },
   "consoleInstructions": {
     "title": "Instructions",
@@ -9853,5 +9855,10 @@
       "shared_empty": "Les données partagées « {title} » sont vides",
       "detail_unmatched": "Les détails « {title} » ne correspondent à personne"
     }
+  },
+  "buildExplorer": {
+    "pushSkippedTitle": "{count} instruction n'a pas été poussée | {count} instructions n'ont pas été poussées",
+    "pushSkippedDescription": "Elle ne s'applique à aucun agent ni dossier (par exemple, son agent a été supprimé ou elle a été retirée de son dossier) et n'a donc aucun effet : {names} | Elles ne s'appliquent à aucun agent ni dossier (par exemple, leur agent a été supprimé ou elles ont été retirées de leur dossier) et n'ont donc aucun effet : {names}",
+    "instructionGone": "Cette instruction n'existe plus ou vous ne pouvez pas la consulter."
   }
 }

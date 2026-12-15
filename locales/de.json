@@ -6038,7 +6038,8 @@
     "license.regular_seat_limit": "Limit für Standardnutzer erreicht: Ihre Lizenz erlaubt {limit}. Entfernen Sie jemanden oder wenden Sie sich an den Vertrieb, um Plätze hinzuzufügen.",
     "license.user_limit": "Benutzerlimit Ihrer Lizenz erreicht ({limit}). Wenden Sie sich an den Vertrieb, um es zu erhöhen.",
     "broadcast.disabled": "Rundsendungen sind für diese Organisation deaktiviert.",
-    "broadcast.not_found": "Rundsendung nicht gefunden."
+    "broadcast.not_found": "Rundsendung nicht gefunden.",
+    "instruction.would_have_no_target": "Diese Anweisung würde für keinen Agenten und keinen Ordner gelten. Löschen Sie sie oder fügen Sie sie zuerst einem anderen Agenten oder Ordner hinzu."
   },
   "email": {
     "dashboardShare": {
@@ -6578,7 +6579,8 @@
     "removeFilter": "{name} entfernen",
     "chipAgent": "Agent",
     "chipPerson": "Von",
-    "chipMadeBy": "Ausgeführt von"
+    "chipMadeBy": "Ausgeführt von",
+    "unassigned": "Kein Agent oder Ordner"
   },
   "consoleInstructions": {
     "title": "Anweisungen",
@@ -9853,5 +9855,10 @@
       "shared_empty": "Die gemeinsamen Daten „{title}“ sind leer",
       "detail_unmatched": "Die Details „{title}“ passten zu niemandem"
     }
+  },
+  "buildExplorer": {
+    "pushSkippedTitle": "{count} Anweisung wurde nicht gepusht | {count} Anweisungen wurden nicht gepusht",
+    "pushSkippedDescription": "Sie gilt für keinen Agenten und keinen Ordner (z. B. wurde ihr Agent gelöscht oder sie wurde aus ihrem Ordner entfernt) und hat daher keine Wirkung: {names} | Sie gelten für keinen Agenten und keinen Ordner (z. B. wurde ihr Agent gelöscht oder sie wurden aus ihrem Ordner entfernt) und haben daher keine Wirkung: {names}",
+    "instructionGone": "Diese Anweisung existiert nicht mehr oder Sie können sie nicht anzeigen."
   }
 }

@@ -2588,7 +2588,9 @@ class DataSourceService:
                 Instruction.organization_id == str(organization.id),
                 Instruction.deleted_at.is_(None),
                 ~Instruction.id.in_(attached_elsewhere),
-                Instruction.owner_folder_id.is_(None),
+                # A folder-created rule that has left every folder is in the same
+                # spot: with this agent gone it would apply to nobody (and fail to
+                # export), so it goes too, as folder deletion does.
                 ~Instruction.id.in_(select(folder_instructions.c.instruction_id)),
             )
         )

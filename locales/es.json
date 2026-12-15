@@ -7704,7 +7704,8 @@
     "query.run_invalid_id": "No se pudo identificar esta ejecución.",
     "prompt.rate_limited": "Alcanzaste el límite de mensajes de tu organización ({limit}). Inténtalo de nuevo en {retry_after_minutes} min.",
     "promptRateLimitedTitle": "Límite de mensajes alcanzado",
-    "promptRateLimitedGeneric": "Alcanzaste el límite de mensajes de tu organización. Inténtalo de nuevo más tarde."
+    "promptRateLimitedGeneric": "Alcanzaste el límite de mensajes de tu organización. Inténtalo de nuevo más tarde.",
+    "instruction.would_have_no_target": "Esta instrucción no se aplicaría a ningún agente ni carpeta. Elimínela o agréguela primero a otro agente o carpeta."
   },
   "email": {
     "dashboardShare": {
@@ -8318,7 +8319,8 @@
     "removeFilter": "Quitar {name}",
     "chipAgent": "Agente",
     "chipPerson": "Por",
-    "chipMadeBy": "Hecho por"
+    "chipMadeBy": "Hecho por",
+    "unassigned": "Sin agente ni carpeta"
   },
   "consoleInstructions": {
     "title": "Instrucciones",
@@ -11900,5 +11902,10 @@
       "shared_empty": "Los datos compartidos “{title}” están vacíos",
       "detail_unmatched": "Los detalles “{title}” no coincidieron con nadie"
     }
+  },
+  "buildExplorer": {
+    "pushSkippedTitle": "{count} instrucción no se envió | {count} instrucciones no se enviaron",
+    "pushSkippedDescription": "No se aplica a ningún agente ni carpeta (por ejemplo, se eliminó su agente o se quitó de su carpeta), así que no tiene efecto: {names} | No se aplican a ningún agente ni carpeta (por ejemplo, se eliminó su agente o se quitaron de su carpeta), así que no tienen efecto: {names}",
+    "instructionGone": "Esta instrucción ya no existe o no puedes verla."
   }
 }

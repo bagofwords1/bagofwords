@@ -7704,7 +7704,8 @@
     "query.run_invalid_id": "לא ניתן לזהות את ההרצה הזו.",
     "prompt.rate_limited": "הגעת למגבלת הפרומפטים של הארגון ({limit}). אפשר לנסות שוב בעוד {retry_after_minutes} דק׳.",
     "promptRateLimitedTitle": "הגעת למגבלת הפרומפטים",
-    "promptRateLimitedGeneric": "הגעת למגבלת הפרומפטים שהארגון קבע. אפשר לנסות שוב מאוחר יותר."
+    "promptRateLimitedGeneric": "הגעת למגבלת הפרומפטים שהארגון קבע. אפשר לנסות שוב מאוחר יותר.",
+    "instruction.would_have_no_target": "ההנחיה לא תחול על אף סוכן או תיקייה. מחקו אותה, או הוסיפו אותה קודם לסוכן או לתיקייה אחרים."
   },
   "email": {
     "dashboardShare": {
@@ -8338,7 +8339,8 @@
     "removeFilter": "הסרת {name}",
     "chipAgent": "סוכן",
     "chipPerson": "מאת",
-    "chipMadeBy": "בוצע על ידי"
+    "chipMadeBy": "בוצע על ידי",
+    "unassigned": "ללא סוכן או תיקייה"
   },
   "consoleInstructions": {
     "title": "הנחיות",
@@ -11920,5 +11922,10 @@
       "shared_empty": "הנתונים המשותפים “{title}” ריקים",
       "detail_unmatched": "הפרטים “{title}” לא התאימו לאף אחד"
     }
+  },
+  "buildExplorer": {
+    "pushSkippedTitle": "הנחיה אחת לא נדחפה | {count} הנחיות לא נדחפו",
+    "pushSkippedDescription": "היא לא חלה על אף סוכן או תיקייה (למשל, הסוכן שלה נמחק או שהיא הוסרה מהתיקייה), ולכן אין לה השפעה: {names} | הן לא חלות על אף סוכן או תיקייה (למשל, הסוכן שלהן נמחק או שהן הוסרו מהתיקייה), ולכן אין להן השפעה: {names}",
+    "instructionGone": "ההנחיה הזו כבר לא קיימת או שאין לך הרשאה לצפות בה."
   }
 }

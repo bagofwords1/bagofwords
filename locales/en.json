@@ -7779,7 +7779,8 @@
     "query.run_invalid_id": "This run could not be identified.",
     "prompt.rate_limited": "You've reached your organization's prompt limit ({limit} per {window}). Try again in {retry_after_minutes} min.",
     "promptRateLimitedTitle": "Prompt limit reached",
-    "promptRateLimitedGeneric": "You've reached the prompt limit set by your organization. Try again later."
+    "promptRateLimitedGeneric": "You've reached the prompt limit set by your organization. Try again later.",
+    "instruction.would_have_no_target": "This instruction would apply to no agent or folder. Delete it, or add it to another agent or folder first."
   },
   "email": {
     "dashboardShare": {
@@ -8413,7 +8414,8 @@
     "removeFilter": "Remove {name}",
     "chipAgent": "Agent",
     "chipPerson": "By",
-    "chipMadeBy": "Made by"
+    "chipMadeBy": "Made by",
+    "unassigned": "No agent or folder"
   },
   "consoleInstructions": {
     "title": "Instructions",
@@ -11929,5 +11931,10 @@
       "shared_empty": "The shared data “{title}” is empty",
       "detail_unmatched": "The details “{title}” matched no one"
     }
+  },
+  "buildExplorer": {
+    "pushSkippedTitle": "{count} instruction was not pushed | {count} instructions were not pushed",
+    "pushSkippedDescription": "It applies to no agent or folder (for example, its agent was deleted or it was removed from its folder), so it has no effect: {names} | They apply to no agent or folder (for example, their agent was deleted or they were removed from their folder), so they have no effect: {names}",
+    "instructionGone": "This instruction no longer exists or you can't view it."
   }
 }

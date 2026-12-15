@@ -240,6 +240,7 @@ class ErrorCode(str, Enum):
     INSTRUCTION_VERSION_NOT_FOUND = "instruction.version_not_found"
     INSTRUCTION_LABEL_NOT_FOUND = "instruction.label_not_found"
     INSTRUCTION_DIRECTORY_NOT_FOUND = "instruction.directory_not_found"
+    INSTRUCTION_WOULD_HAVE_NO_TARGET = "instruction.would_have_no_target"
     INTEGRATION_NOT_FOUND = "integration.not_found"
     INTEGRATION_CONNECTED_ELSEWHERE = "integration.connected_elsewhere"
 

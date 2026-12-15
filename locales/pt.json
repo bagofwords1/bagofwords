@@ -6038,7 +6038,8 @@
     "license.regular_seat_limit": "Limite de usuários padrão atingido: sua licença permite {limit}. Remova alguém ou fale com vendas para adicionar licenças.",
     "license.user_limit": "Limite de usuários da sua licença atingido ({limit}). Fale com vendas para aumentá-lo.",
     "broadcast.disabled": "Os comunicados estão desativados para esta organização.",
-    "broadcast.not_found": "Comunicado não encontrado."
+    "broadcast.not_found": "Comunicado não encontrado.",
+    "instruction.would_have_no_target": "Esta instrução não se aplicaria a nenhum agente ou pasta. Exclua-a ou adicione-a primeiro a outro agente ou pasta."
   },
   "email": {
     "dashboardShare": {
@@ -6578,7 +6579,8 @@
     "removeFilter": "Remover {name}",
     "chipAgent": "Agente",
     "chipPerson": "Por",
-    "chipMadeBy": "Feito por"
+    "chipMadeBy": "Feito por",
+    "unassigned": "Sem agente ou pasta"
   },
   "consoleInstructions": {
     "title": "Instruções",
@@ -9853,5 +9855,10 @@
       "shared_empty": "Os dados compartilhados “{title}” estão vazios",
       "detail_unmatched": "Os detalhes “{title}” não corresponderam a ninguém"
     }
+  },
+  "buildExplorer": {
+    "pushSkippedTitle": "{count} instrução não foi enviada | {count} instruções não foram enviadas",
+    "pushSkippedDescription": "Não se aplica a nenhum agente ou pasta (por exemplo, o agente foi excluído ou ela foi removida da pasta), então não tem efeito: {names} | Não se aplicam a nenhum agente ou pasta (por exemplo, o agente foi excluído ou foram removidas da pasta), então não têm efeito: {names}",
+    "instructionGone": "Esta instrução não existe mais ou você não pode visualizá-la."
   }
 }
