@@ -1,0 +1,90 @@
+"""A publish that fails on something unexpected says where and why.
+
+The publisher of a self-hosted install often cannot read the server log, so
+"Something went wrong" left them (and support) with nothing. Publish now
+answers dashboard.publish_failed with the step it stopped at and the kind of
+error -- never the error's message, which can carry paths, hosts or values --
+and leaves nothing half published: the dashboard can be published again once
+the cause is gone.
+
+The failure is injected at a boundary: the object storage a release's
+thumbnail is uploaded to, and the disk it is copied on.
+"""
+import errno
+
+import pytest
+from sqlalchemy import text
+
+from tests.e2e.dashboards.dashboard_setup import PUBLISHED, as_, own
+
+PAGE = "thumbnail/dash"  # a dashboard whose version has a thumbnail on disk
+SECRET = "bucket-7f3a.internal"  # what a raw error message might quote
+
+
+def _storage_refused(*args, **kwargs):
+    from app.services.storage import StorageError
+
+    raise StorageError(f"upload to {SECRET} refused: AccessDenied")
+
+
+def _disk_full(*args, **kwargs):
+    raise OSError(errno.ENOSPC, f"No space left on device: '/data/{SECRET}/x.png'")
+
+
+def _post(test_client, corpus, aid):
+    resp = test_client.post(f"/api/artifacts/{aid}/publish", headers=as_(corpus, "owner"))
+    if resp.status_code == 202:
+        PUBLISHED.append(resp.json()["latest"]["id"])  # its files are removed after the test
+    return resp
+
+
+def _releases(corpus_rows, aid) -> list:
+    with corpus_rows.engine.connect() as conn:
+        return [dict(r) for r in conn.execute(
+            text("SELECT id, status FROM artifact_releases WHERE artifact_id = :a"), {"a": aid}).mappings()]
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("target, fail, kind", [
+    ("app.services.storage.persist", _storage_refused, ["StorageError"]),
+    ("shutil.copy2", _disk_full, ["OSError", "ENOSPC"]),
+], ids=["storage-refused", "disk-full"])
+def test_a_failed_publish_names_the_step_and_the_kind_of_error_and_publishes_nothing(
+        corpus, corpus_rows, test_client, monkeypatch, target, fail, kind):
+    monkeypatch.setattr("app.core.fire_and_forget.spawn", lambda job: job.close())  # no background run
+    aid = own(corpus_rows, corpus, PAGE)
+
+    with monkeypatch.context() as broken:
+        broken.setattr(target, fail)
+        resp = _post(test_client, corpus, aid)
+
+    assert resp.status_code == 500, resp.text
+    body = resp.json()
+    assert body["error_code"] == "dashboard.publish_failed"
+    assert body["params"]["stage"] == "copy_thumbnail"
+    assert all(word in body["params"]["reason"] for word in kind)
+    assert SECRET not in resp.text  # the kind of error, never its message
+
+    # Nothing half published: no release row is left, and nothing went live.
+    assert _releases(corpus_rows, aid) == []
+    with corpus_rows.engine.connect() as conn:
+        live = conn.execute(text("SELECT published_release_id FROM artifacts WHERE id = :a"), {"a": aid}).scalar()
+    assert live is None
+
+    # Once the cause is gone, the same dashboard publishes.
+    again = _post(test_client, corpus, aid)
+    assert again.status_code == 202, again.text
+    assert [r["status"] for r in _releases(corpus_rows, aid)] == ["publishing"]
+
+
+@pytest.mark.e2e
+def test_a_refusal_keeps_its_own_error(corpus, corpus_rows, test_client, monkeypatch):
+    """Expected refusals (here: one already publishing) are not turned into
+    publish_failed: they keep their own code and status."""
+    monkeypatch.setattr("app.core.fire_and_forget.spawn", lambda job: job.close())
+    aid = own(corpus_rows, corpus, PAGE)
+
+    assert _post(test_client, corpus, aid).status_code == 202
+    second = _post(test_client, corpus, aid)
+    assert second.status_code == 409, second.text
+    assert second.json()["error_code"] == "dashboard.publish_in_progress"
