@@ -1654,6 +1654,7 @@ class EntityService:
         from app.services.viewer_data_policy import entity_has_company_policy
         protected = entity.protected_read or await entity_has_company_policy(db, entity)
         if protected and run_edits_definition(payload):
+            from app.ai.code_execution.query_params import ParamError
             raise ParamError("Edit the saved definition before running it")
         owner_personal = bool(
             personal and current_user is not None and str(entity.owner_id) == str(current_user.id)

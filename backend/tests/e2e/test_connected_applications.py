@@ -234,3 +234,47 @@ def test_agent_ceiling_limits_public_agents_and_cannot_grant_private_access(
     assert test_client.patch('/api/connected_applications/' + app['id'], headers=headers, json={'agent_ids': []}).status_code == 200
     assert test_client.get('/api/data_sources?show_all=true', headers=access).json() == []
     assert test_client.get('/api/data_sources/' + agents[0], headers=access).status_code == 403
+
+
+def test_no_data_client_is_built_for_an_agent_outside_the_application_ceiling(
+    test_client, create_user, login_user, whoami, dynamic_sqlite_db,
+):
+    """The deepest chokepoint: whatever an upstream check let through, a request
+    that arrived through a limited application gets no credentialed client for
+    an agent outside its ceiling - a typed 403, not a crash."""
+    import asyncio
+
+    from app.core import request_origin
+    from app.dependencies import async_session_maker
+    from app.errors import AppError, ErrorCode
+    from app.models.data_source import DataSource
+    from app.services.data_source_service import DataSourceService
+
+    admin = create_user()
+    token = login_user(admin['email'], admin['password'])
+    org = whoami(token)['organizations'][0]['id']
+    headers = {'Authorization': f'Bearer {token}', 'X-Organization-Id': org}
+    agents = []
+    for name in ('Inside ceiling', 'Outside ceiling'):
+        created = test_client.post('/api/data_sources', headers=headers, json={
+            'name': name, 'type': 'sqlite', 'config': {'database': dynamic_sqlite_db},
+            'credentials': {}, 'is_public': True, 'generate_summary': False,
+        })
+        assert created.status_code == 200, created.text
+        agents.append(created.json()['id'])
+    app = test_client.post('/api/connected_applications', headers=headers, json={
+        'name': 'Limited application', 'agent_ids': [agents[0]],
+    }).json()
+
+    async def _clients(agent_id):
+        # asyncio.run copies the context, so the origin set here stays inside this call.
+        request_origin.set_origin(request_origin.OAUTH_APP, app['id'])
+        async with async_session_maker() as db:
+            data_source = await db.get(DataSource, agent_id)
+            return await DataSourceService().construct_clients(db, data_source, None)
+
+    assert asyncio.run(_clients(agents[0]))
+    with pytest.raises(AppError) as refused:
+        asyncio.run(_clients(agents[1]))
+    assert refused.value.status_code == 403
+    assert refused.value.error_code == ErrorCode.APPLICATION_AGENT_FORBIDDEN.value

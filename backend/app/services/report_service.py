@@ -4999,7 +4999,7 @@ class ReportService:
                         "child_execution_id": r.get("child_execution_id"),
                     })
         except Exception:
-            logging.getLogger(__name__).debug("summary: sub-agents unavailable", exc_info=True)
+            logger.debug("summary: sub-agents unavailable", exc_info=True)
 
         return {
             "queries": queries,
