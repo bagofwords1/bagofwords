@@ -9,11 +9,12 @@ remains only while ``BOW_PLANNER=v2`` is supported as a fallback.
 from app.ai.llm.pii.context import pii_context
 import json
 from typing import List, Dict, Any, Optional
-from app.schemas.ai.planner import PlannerInput
+from app.schemas.ai.planner import PlannerInput, ToolDescriptor
 from app.ai.agents.planner.clock import current_time_str as _current_time_str
 from app.ai.agents.planner.prompt_blocks import NO_OVERFIT_BLOCK
 from app.ai.tools import format_tool_schemas
 from app.ai.context.replay_args import compact_replayed_args
+from datetime import datetime
 
 # Number of recent past observations to keep in full
 _RECENT_OBS_FULL = 5
