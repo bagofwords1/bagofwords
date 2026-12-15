@@ -24,7 +24,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-from app.data_sources.fast import artifacts, sql_dialect
+from app.data_sources.fast import sql_dialect
 from app.data_sources.fast import limits as fast_limits
 
 logger = logging.getLogger(__name__)

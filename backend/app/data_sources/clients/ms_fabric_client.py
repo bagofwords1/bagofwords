@@ -131,7 +131,6 @@ class MsFabricClient(CatalogReaderGuard, DataSourceClient):
         """
         if self._company_reader is not None:
             raise ValueError("Extraction unavailable on a company-filtered connection")
-        import sqlalchemy
 
         from app.data_sources.engine_pool import get_engine
 

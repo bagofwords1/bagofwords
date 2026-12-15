@@ -1,4 +1,3 @@
-import uuid
 import logging
 from datetime import datetime, timezone, timedelta
 from typing import Optional, Any, List, Callable
@@ -31,7 +30,6 @@ from app.models.membership import Membership
 from app.models.user import User
 from app.dependencies import get_user_db, get_async_db, resolve_organization
 from app.models.oauth_account import OAuthAccount
-from fastapi.responses import RedirectResponse
 
 from app.settings.config import settings
 from app.errors import AppError, ErrorCode
@@ -306,8 +304,6 @@ class UserManager(BaseUserManager[User, str]):
             await reactivate_user_for_membership(session, str(user.id))
 
         # Update each open membership with the new user
-        from app.models.role import Role
-        from app.models.role_assignment import RoleAssignment
 
         from sqlalchemy.exc import IntegrityError
         from app.core.permission_resolver import ensure_system_role_assignment
