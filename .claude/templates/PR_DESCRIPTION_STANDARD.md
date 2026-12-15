@@ -90,6 +90,6 @@ Order them top-to-bottom as listed — that ordering *is* the progressive-disclo
 
 ## Enforcement
 
-- **`.github/pull_request_template.md`** — a skeleton with these headings, so every new PR starts pre-shaped (humans fill it in; GitHub auto-populates it).
+- **`.github/pull_request_template.md`** — not in the repo yet. Once added, a skeleton with these headings would pre-shape every new PR; until then authors follow this file directly.
 - **CLAUDE.md / agent instructions** — a rule that Claude-authored PRs must satisfy this standard, so agent-generated descriptions carry it by default.
 - **The test for a good PR description:** would a reviewer merge from the first screen, and could a future agent navigate the change from the bottom? If either fails, it's not done.

@@ -54,6 +54,8 @@ one of these tasks:
   `CHANGELOG.md` entry after a user-facing change ships.
 - **readme-showcase** — seed a polished product workspace, capture README
   screenshots, and refresh the product story around current capabilities.
+- **security-scan** — run a Snyk scan (npm and pip dependencies, the Docker
+  image, Snyk Code), triage the findings and fix the real ones.
 
 Shared setup scripts (usable by humans too): `tools/agent/boot_stack.sh`
 (run the full stack like CI), `tools/agent/seed_org.py` (seed org/users/demo
@@ -90,8 +92,9 @@ templates — still applies. URLs inside the DevBox are the usual
 
 ### Locale / i18n (system overview)
 
-Three locales ship today: `en` (default), `es`, `he`. Hebrew is the RTL
-reference — anything RTL must work for `he`.
+Ten locales ship today: `en` (default), `es`, `he`, `fr`, `sv`, `ar`, `ru`, `de`,
+`pt`, `it` (`bow_config.i18n.enabled_locales`). Hebrew is the RTL reference —
+anything RTL must work for `he` (`ar` is RTL too).
 
 **Resolution order** (highest priority wins):
 
@@ -103,9 +106,10 @@ reference — anything RTL must work for `he`.
    set via the picker in `/settings/general`.
 4. System default — `bow_config.i18n.default_locale` (`en`).
 
-**Catalogs** live at the repo root: `locales/en.json`, `locales/es.json`,
-`locales/he.json`. All three must have identical shape — key drift fails
-the sync check in `docs/design/i18n.md`. Hebrew vocabulary convention:
+**Catalogs** live at the repo root, one per locale: `locales/<code>.json`.
+Every catalog should have the same shape as `en.json`; a missing key falls
+back to English. Nothing in CI enforces this yet — run the sync check snippet
+in `docs/design/i18n.md` by hand when you add keys. Hebrew vocabulary convention:
 "הנחיות" (never "הוראות"), "גלריה" (never "לוח מחוונים"),
 "בדיקות איכות" (never "הערכות").
 
