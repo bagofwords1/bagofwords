@@ -1,7 +1,7 @@
 from app.data_sources.clients.progress import discovery_progress
 from app.data_sources.clients.base import DataSourceClient
 from app.ai.code_execution.sql_guard import ReadOnlyViolation
-from app.ai.prompt_formatters import Table, ServiceFormatter
+from app.ai.prompt_formatters import Table, TableColumn, ServiceFormatter
 import boto3
 import pandas as pd
 from contextlib import contextmanager

@@ -3,6 +3,7 @@ from typing import Dict, List, Optional
 from urllib.parse import urlsplit, urlunsplit
 from xml.sax.saxutils import escape as xml_escape
 
+import requests
 from app.core.egress import pinned_request, pinned_session
 
 from app.data_sources.clients.xmla_base import XMLA_NS, XmlaClient, XmlaHttpError

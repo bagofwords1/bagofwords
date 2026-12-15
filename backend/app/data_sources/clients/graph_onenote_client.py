@@ -44,6 +44,7 @@ reported explicitly with the page's OneNote link instead of silently dropped.
 from __future__ import annotations
 from app.data_sources.clients.progress import discovery_progress
 
+import html as _html
 import logging
 import re
 import time
