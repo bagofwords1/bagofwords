@@ -235,7 +235,6 @@ def test_validation_refuses_sql_mode_rather_than_storing_a_dead_policy():
 @pytest.fixture
 def artifact(tmp_path, monkeypatch):
     """A real encrypted DuckDB artifact with three regions in it."""
-    import duckdb
 
     from app.data_sources.fast import artifacts
 

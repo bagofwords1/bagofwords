@@ -10,7 +10,6 @@ half is the generality gate (rejected_reason='overfit'). If a refactor drops
 the block from one of these prompts, overfit attempts rise silently — this
 test makes that visible.
 """
-import pytest
 
 from app.ai.agents.planner.prompt_blocks import NO_OVERFIT_BLOCK
 from app.ai.agents.planner.prompt_builder import PromptBuilder

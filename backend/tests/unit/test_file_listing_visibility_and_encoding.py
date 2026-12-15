@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import json
 import os
-import uuid as _uuid
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest

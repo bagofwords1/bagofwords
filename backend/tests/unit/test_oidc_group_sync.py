@@ -6,7 +6,7 @@ Tests the core logic without database or HTTP calls.
 import pytest
 import json
 import httpx
-from unittest.mock import AsyncMock, patch, MagicMock
+from unittest.mock import patch
 
 
 # ── Graph API helper tests ──

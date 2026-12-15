@@ -149,7 +149,6 @@ async def test_reported_reasoning_usage_survives_stream(kind):
 @pytest.mark.parametrize('method', ['generate_code', 'generate_inspection_code', 'generate_transform_code'])
 async def test_coder_inherits_effort_and_keeps_summary_out_of_code(explicit, prompt, default, expected, method):
     from app.ai.agents.coder.coder import Coder
-    from app.ai.llm.types import ReasoningCompleteEvent
     provider = NS(provider_type='openai', additional_config={}, decrypt_credentials=lambda: ('test-key', ''))
     model = NS(model_id='gpt-5.2', provider=provider, config={'reasoning_effort': default})
     settings = NS(get_config=lambda _: NS(value=True))

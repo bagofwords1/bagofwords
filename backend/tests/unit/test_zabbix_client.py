@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import json
 
-import pandas as pd
 import pytest
 
 from app.data_sources.clients.zabbix_client import ZabbixClient, _CATALOG

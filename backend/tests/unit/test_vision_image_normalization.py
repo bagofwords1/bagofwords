@@ -10,7 +10,6 @@ import base64
 import io
 import os
 
-import pytest
 from PIL import Image
 
 from app.ai.llm.image_utils import (

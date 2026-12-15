@@ -10,7 +10,6 @@ Two contracts (both from the live Terra trace review on PR #837):
    model is about to answer from stay in last_observation, with the ack
    attached.
 """
-import pytest
 
 from app.ai.agent_v2 import AgentV2, _BOOKKEEPING_TOOLS
 

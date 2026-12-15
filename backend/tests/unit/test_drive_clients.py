@@ -769,7 +769,6 @@ class TestOAuthServiceWiring:
     def _google_search_get(self, hits, tree):
         """A fake `_get` for GDrive search: the search call returns `hits`; a
         files/{id} call returns that folder's parents from `tree`."""
-        from app.data_sources.clients.google_drive_client import DRIVE_BASE
 
         def fake_get(url, params=None, **kw):
             if url.rstrip("/").endswith("/files"):
@@ -1044,7 +1043,6 @@ class TestGoogleReadScope:
     def _fake_get(self, file_meta, tree):
         """`_get` that returns `file_meta` for the file read, and a parents-only
         doc for each folder-ancestry lookup from `tree`."""
-        from app.data_sources.clients.google_drive_client import DRIVE_BASE
 
         def fake_get(url, params=None, **kw):
             fid = url.rsplit("/", 1)[-1]
