@@ -547,6 +547,14 @@ class ConnectionIndexingService:
         # worker and commit a stale catalog over the newer one. Deferred until
         # a two-run test establishes what that overlap actually does.
         _signal_stop(str(row.id))
+        # Nobody watched this run end, whoever started it: announce it. Off the
+        # caller's request, on the loop the runs use.
+        try:
+            asyncio.run_coroutine_threadsafe(
+                self._alert_outcome(str(row.id), reaped=True), _get_background_loop()
+            )
+        except Exception:
+            logger.warning("indexing.alert_schedule_failed", exc_info=True)
         logger.warning(
             "indexing.reaped_stale",
             extra={
@@ -918,6 +926,29 @@ class ConnectionIndexingService:
                 await heartbeat
             except asyncio.CancelledError:
                 pass
+        await self._alert_outcome(str(indexing_id))
+
+    @staticmethod
+    async def _alert_outcome(indexing_id: str, *, reaped: bool = False) -> None:
+        """Tell the connection's admins about a failed (or recovered) run.
+
+        Runs after the outcome is committed, on its own short-lived engine like
+        the run itself. Best-effort: an alert can never change the outcome.
+        """
+        from app.services.connection_alerts import notify_indexing_outcome
+        from app.settings.database import create_async_database_engine_for_indexing
+
+        engine = None
+        try:
+            engine = create_async_database_engine_for_indexing()
+            session_factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+            async with session_factory() as db:
+                await notify_indexing_outcome(db, indexing_id, reaped=reaped)
+        except Exception:
+            logger.warning("indexing.alert_failed", extra={"indexing_id": indexing_id}, exc_info=True)
+        finally:
+            if engine is not None:
+                await engine.dispose()
 
     async def _heartbeat(self, indexing_id: str) -> None:
         """Keep the run's row alive, and stop the run when its row says so.

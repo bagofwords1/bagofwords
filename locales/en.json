@@ -995,6 +995,15 @@
         "title": "Connection \"{name}\" is back online",
         "body": "\"{name}\" reconnected and is active again."
       },
+      "connection_indexing_failed": {
+        "title": "Indexing of \"{name}\" failed",
+        "body": "Indexing \"{name}\" failed: {error}. Agents keep using the last indexed tables until a run succeeds.",
+        "body_no_error": "Indexing \"{name}\" failed. Agents keep using the last indexed tables until a run succeeds."
+      },
+      "connection_indexing_recovered": {
+        "title": "Indexing of \"{name}\" recovered",
+        "body": "Indexing \"{name}\" succeeded again."
+      },
       "trigger_run": {
         "title": "⚡ \"{name}\" fired — {summary}",
         "body": "The investigation completed — open the session for the findings."
@@ -4513,8 +4522,8 @@
     },
     "connectionAlerts": {
       "heading": "Alert emails",
-      "label": "Connection down alert emails",
-      "description": "Email connection admins when a shared connection goes down or comes back. In-app notifications are always on.",
+      "label": "Connection alert emails",
+      "description": "Email connection admins when a shared connection goes down or comes back, or when its indexing fails or recovers. In-app notifications are always on.",
       "saveError": "Couldn't save the connection-alert setting."
     },
     "welcomeEmail": {
@@ -7357,9 +7366,9 @@
       "required": "Complete the required fields: {fields}."
     },
     "connAlerts": {
-      "title": "Down-alert emails",
-      "label": "Email admins when this connection goes down",
-      "hint": "Email the admins when this connection goes down. In-app notifications are always on.",
+      "title": "Alert emails",
+      "label": "Email admins when this connection goes down or its indexing fails",
+      "hint": "Email the admins when this connection goes down or its indexing fails. In-app notifications are always on.",
       "orgOffNote": "Org-wide alert emails are off (Settings → SMTP). Turn them on to control this per connection.",
       "saveFailed": "Couldn't save the alert setting."
     },

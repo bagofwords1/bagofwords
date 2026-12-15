@@ -871,6 +871,15 @@
         "title": "A conexão «{name}» está online novamente",
         "body": "«{name}» reconectou-se e está ativa novamente."
       },
+      "connection_indexing_failed": {
+        "title": "A indexação de «{name}» falhou",
+        "body": "A indexação de «{name}» falhou: {error}. Os agentes continuam usando as últimas tabelas indexadas até que uma execução seja bem-sucedida.",
+        "body_no_error": "A indexação de «{name}» falhou. Os agentes continuam usando as últimas tabelas indexadas até que uma execução seja bem-sucedida."
+      },
+      "connection_indexing_recovered": {
+        "title": "A indexação de «{name}» foi restabelecida",
+        "body": "A indexação de «{name}» voltou a ser concluída com sucesso."
+      },
       "trigger_run": {
         "title": "⚡ \"{name}\" foi acionado — {summary}",
         "body": "A investigação foi concluída — abra a sessão para ver os resultados."
@@ -4761,8 +4770,8 @@
     },
     "connectionAlerts": {
       "heading": "E-mails de alerta",
-      "label": "E-mails de alerta de conexão fora do ar",
-      "description": "Enviar e-mail aos administradores da conexão quando uma conexão compartilhada cai ou volta. As notificações no app estão sempre ativas.",
+      "label": "E-mails de alerta de conexões",
+      "description": "Enviar e-mail aos administradores quando uma conexão compartilhada cai ou volta, ou quando sua indexação falha ou é restabelecida. As notificações no aplicativo estão sempre ativas.",
       "saveError": "Não foi possível salvar a configuração de alertas de conexão."
     },
     "welcomeEmail": {
@@ -5665,9 +5674,9 @@
       "required": "Preencha os campos obrigatórios: {fields}."
     },
     "connAlerts": {
-      "title": "E-mails de alerta de queda",
-      "label": "Enviar e-mail aos administradores quando esta conexão cai",
-      "hint": "Envia e-mail aos administradores quando esta conexão cai. As notificações no app estão sempre ativas.",
+      "title": "E-mails de alerta",
+      "label": "Enviar e-mail aos administradores quando esta conexão cai ou sua indexação falha",
+      "hint": "Enviar e-mail aos administradores quando esta conexão cai ou sua indexação falha. As notificações no aplicativo estão sempre ativas.",
       "orgOffNote": "Os e-mails de alerta da organização estão desativados (Configurações → SMTP). Ative-os para controlar isso por conexão.",
       "saveFailed": "Não foi possível salvar a configuração."
     },

@@ -22,6 +22,8 @@ from app.schemas.notification_schema import NotificationType
 from app.services.email_strings import (
     AUTOMATION_FAILED,
     CONNECTION_DOWN,
+    CONNECTION_INDEXING_FAILED,
+    CONNECTION_INDEXING_RECOVERED,
     CONNECTION_RESTORED,
     DASHBOARD_SCHEMA,
     SCHEDULED_PROMPT,
@@ -187,14 +189,20 @@ def render_connection_status_email(
     status: str,
     connection_name: str,
     link: str,
+    error: str | None = None,
 ) -> tuple[str, str]:
-    """Render (subject, html) for a shared-connection down/restored email.
+    """Render (subject, html) for a shared-connection status email.
 
-    ``status`` selects the string block: ``"down"`` or ``"up"``. ``connection_name``
-    is passed raw and auto-escaped by the template (connection names are
+    ``status`` selects the string block: ``"down"``, ``"up"``,
+    ``"indexing_failed"`` or ``"indexing_recovered"``. ``connection_name`` and
+    ``error`` are passed raw and auto-escaped by the template (both are
     free-text), so an injected ``<script>`` or quote can't land in the HTML.
     """
-    block = CONNECTION_DOWN if status == "down" else CONNECTION_RESTORED
+    block = {
+        "down": CONNECTION_DOWN,
+        "indexing_failed": CONNECTION_INDEXING_FAILED,
+        "indexing_recovered": CONNECTION_INDEXING_RECOVERED,
+    }.get(status, CONNECTION_RESTORED)
     t = strings_for(locale, block)
     dir_ = direction_for(locale)
     subject = _format(t.get("subject", ""), name=connection_name)
@@ -209,6 +217,7 @@ def render_connection_status_email(
         subject=subject,
         intro_sentence=intro_sentence,
         link=link,
+        error=error if status == "indexing_failed" else None,
     )
     return subject, html
 

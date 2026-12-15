@@ -76,7 +76,7 @@ assert.equal(displayTitle({ type: 'other', title: 'stored', subject: {} }, t, te
 assert.equal(displayBody({ type: 'schema_changed', title: 's', body: 'stored body', subject: { i18n: { variant: 'custom' } } }, t, te), 'stored body')
 
 // Icons: the types that used to fall back to the plain bell.
-for (const type of ['connection_down', 'connection_restored', 'delivery_skipped', 'prompt_run_for']) {
+for (const type of ['connection_down', 'connection_restored', 'connection_indexing_failed', 'connection_indexing_recovered', 'delivery_skipped', 'prompt_run_for']) {
   assert.notEqual(iconFor({ type, source: 'x', title: '' }), 'i-heroicons-bell', `${type} has its own icon`)
 }
 assert.notEqual(iconFor({ type: 'unknown', source: 'connection', title: '' }), 'i-heroicons-bell', 'connection source has an icon')

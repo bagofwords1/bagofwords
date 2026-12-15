@@ -44,6 +44,8 @@ export const TYPE_ICONS: Record<string, string> = {
   nightly_learning: 'i-heroicons-moon',
   connection_down: 'i-heroicons-signal-slash',
   connection_restored: 'i-heroicons-signal',
+  connection_indexing_failed: 'i-heroicons-circle-stack',
+  connection_indexing_recovered: 'i-heroicons-circle-stack',
   dashboard_schema_broken: 'i-heroicons-chart-bar-square',
   delivery_skipped: 'i-heroicons-envelope',
   prompt_run_for: 'i-heroicons-play-circle',

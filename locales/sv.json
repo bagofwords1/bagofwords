@@ -871,6 +871,15 @@
         "title": "Anslutningen ”{name}” är online igen",
         "body": "”{name}” återanslöts och är aktiv igen."
       },
+      "connection_indexing_failed": {
+        "title": "Indexeringen av ”{name}” misslyckades",
+        "body": "Indexeringen av ”{name}” misslyckades: {error}. Agenterna fortsätter att använda de senast indexerade tabellerna tills en körning lyckas.",
+        "body_no_error": "Indexeringen av ”{name}” misslyckades. Agenterna fortsätter att använda de senast indexerade tabellerna tills en körning lyckas."
+      },
+      "connection_indexing_recovered": {
+        "title": "Indexeringen av ”{name}” fungerar igen",
+        "body": "Indexeringen av ”{name}” lyckades igen."
+      },
       "trigger_run": {
         "title": "⚡ \"{name}\" utlöstes — {summary}",
         "body": "Utredningen är klar — öppna sessionen för att se resultaten."
@@ -4761,8 +4770,8 @@
     },
     "connectionAlerts": {
       "heading": "Varnings-e-post",
-      "label": "E-postvarningar för nedkopplad anslutning",
-      "description": "Mejla anslutningens administratörer när en delad anslutning går ner eller återställs. Aviseringar i appen är alltid på.",
+      "label": "Aviseringsmejl för anslutningar",
+      "description": "Mejla anslutningens administratörer när en delad anslutning går ner eller kommer tillbaka, eller när dess indexering misslyckas eller fungerar igen. Aviseringar i appen är alltid på.",
       "saveError": "Det gick inte att spara inställningen för anslutningsvarningar."
     },
     "welcomeEmail": {
@@ -5665,9 +5674,9 @@
       "required": "Fyll i de obligatoriska fälten: {fields}."
     },
     "connAlerts": {
-      "title": "E-postvarningar vid avbrott",
-      "label": "Mejla administratörerna när den här anslutningen går ner",
-      "hint": "Mejlar administratörerna när den här anslutningen går ner. Aviseringar i appen är alltid på.",
+      "title": "Aviseringsmejl",
+      "label": "Mejla administratörerna när den här anslutningen går ner eller dess indexering misslyckas",
+      "hint": "Mejla administratörerna när den här anslutningen går ner eller dess indexering misslyckas. Aviseringar i appen är alltid på.",
       "orgOffNote": "Organisationens varnings-e-post är av (Inställningar → SMTP). Slå på den för att styra detta per anslutning.",
       "saveFailed": "Det gick inte att spara inställningen."
     },

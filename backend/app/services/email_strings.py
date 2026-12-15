@@ -36,6 +36,11 @@ AUTOMATION_FAILED = "automation_failed"
 CONNECTION_DOWN = "connection_down"
 CONNECTION_RESTORED = "connection_restored"
 
+# A shared connection's org-wide schema indexing failed (first of a run of
+# failures) or succeeded again after an announced failure. Same audience.
+CONNECTION_INDEXING_FAILED = "connection_indexing_failed"
+CONNECTION_INDEXING_RECOVERED = "connection_indexing_recovered"
+
 # A schema change removed or retyped something published dashboards read.
 # Goes to the agent's managers and the dashboards' owners, only when the org
 # turned these emails on (dashboard_dependencies, off by default).
@@ -99,6 +104,21 @@ STRINGS: dict[str, dict[Any, dict[str, str]]] = {
             "subject": "Connection “{name}” is back online",
             "greeting": "Hi,",
             "intro": "The shared connection “{name}” reconnected and is active again.",
+            "cta_text": "Open the connection",
+            "footer": "— BOW",
+        },
+        CONNECTION_INDEXING_FAILED: {
+            "subject": "Indexing of “{name}” failed",
+            "greeting": "Hi,",
+            "intro": "The schema indexing of the shared connection “{name}” failed. Agents keep using the last indexed tables until a run succeeds.",
+            "error_label": "Error:",
+            "cta_text": "Open the connection",
+            "footer": "— BOW",
+        },
+        CONNECTION_INDEXING_RECOVERED: {
+            "subject": "Indexing of “{name}” recovered",
+            "greeting": "Hi,",
+            "intro": "The schema indexing of the shared connection “{name}” succeeded again.",
             "cta_text": "Open the connection",
             "footer": "— BOW",
         },
@@ -174,6 +194,21 @@ STRINGS: dict[str, dict[Any, dict[str, str]]] = {
             "cta_text": "Abrir la conexión",
             "footer": "— BOW",
         },
+        CONNECTION_INDEXING_FAILED: {
+            "subject": "Falló la indexación de “{name}”",
+            "greeting": "Hola:",
+            "intro": "Falló la indexación del esquema de la conexión compartida “{name}”. Los agentes siguen usando las últimas tablas indexadas hasta que una ejecución tenga éxito.",
+            "error_label": "Error:",
+            "cta_text": "Abrir la conexión",
+            "footer": "— BOW",
+        },
+        CONNECTION_INDEXING_RECOVERED: {
+            "subject": "La indexación de “{name}” se recuperó",
+            "greeting": "Hola:",
+            "intro": "La indexación del esquema de la conexión compartida “{name}” volvió a completarse correctamente.",
+            "cta_text": "Abrir la conexión",
+            "footer": "— BOW",
+        },
         DASHBOARD_SCHEMA: {
             "subject": "Cambio de esquema en {agent}: paneles afectados",
             "greeting": "Hola,",
@@ -243,6 +278,21 @@ STRINGS: dict[str, dict[Any, dict[str, str]]] = {
             "subject": "החיבור „{name}” חזר לפעול",
             "greeting": "שלום,",
             "intro": "החיבור המשותף „{name}” התחבר מחדש והוא פעיל שוב.",
+            "cta_text": "פתיחת החיבור",
+            "footer": "— BOW",
+        },
+        CONNECTION_INDEXING_FAILED: {
+            "subject": "האינדוקס של „{name}” נכשל",
+            "greeting": "שלום,",
+            "intro": "אינדוקס הסכמה של החיבור המשותף „{name}” נכשל. הסוכנים ממשיכים להשתמש בטבלאות שאונדקסו לאחרונה עד שריצה תצליח.",
+            "error_label": "שגיאה:",
+            "cta_text": "פתיחת החיבור",
+            "footer": "— BOW",
+        },
+        CONNECTION_INDEXING_RECOVERED: {
+            "subject": "האינדוקס של „{name}” חזר לפעול",
+            "greeting": "שלום,",
+            "intro": "אינדוקס הסכמה של החיבור המשותף „{name}” הצליח שוב.",
             "cta_text": "פתיחת החיבור",
             "footer": "— BOW",
         },
@@ -318,6 +368,21 @@ STRINGS: dict[str, dict[Any, dict[str, str]]] = {
             "cta_text": "Ouvrir la connexion",
             "footer": "— BOW",
         },
+        CONNECTION_INDEXING_FAILED: {
+            "subject": "L’indexation de « {name} » a échoué",
+            "greeting": "Bonjour,",
+            "intro": "L’indexation du schéma de la connexion partagée « {name} » a échoué. Les agents continuent d’utiliser les dernières tables indexées jusqu’à ce qu’une exécution réussisse.",
+            "error_label": "Erreur :",
+            "cta_text": "Ouvrir la connexion",
+            "footer": "— BOW",
+        },
+        CONNECTION_INDEXING_RECOVERED: {
+            "subject": "L’indexation de « {name} » est rétablie",
+            "greeting": "Bonjour,",
+            "intro": "L’indexation du schéma de la connexion partagée « {name} » a de nouveau réussi.",
+            "cta_text": "Ouvrir la connexion",
+            "footer": "— BOW",
+        },
         DASHBOARD_SCHEMA: {
             "subject": "Changement de schéma dans {agent} : tableaux de bord concernés",
             "greeting": "Bonjour,",
@@ -387,6 +452,21 @@ STRINGS: dict[str, dict[Any, dict[str, str]]] = {
             "subject": "Anslutningen ”{name}” är online igen",
             "greeting": "Hej,",
             "intro": "Den delade anslutningen ”{name}” återanslöts och är aktiv igen.",
+            "cta_text": "Öppna anslutningen",
+            "footer": "— BOW",
+        },
+        CONNECTION_INDEXING_FAILED: {
+            "subject": "Indexeringen av ”{name}” misslyckades",
+            "greeting": "Hej,",
+            "intro": "Schemaindexeringen av den delade anslutningen ”{name}” misslyckades. Agenterna fortsätter att använda de senast indexerade tabellerna tills en körning lyckas.",
+            "error_label": "Fel:",
+            "cta_text": "Öppna anslutningen",
+            "footer": "— BOW",
+        },
+        CONNECTION_INDEXING_RECOVERED: {
+            "subject": "Indexeringen av ”{name}” fungerar igen",
+            "greeting": "Hej,",
+            "intro": "Schemaindexeringen av den delade anslutningen ”{name}” lyckades igen.",
             "cta_text": "Öppna anslutningen",
             "footer": "— BOW",
         },
@@ -462,6 +542,21 @@ STRINGS: dict[str, dict[Any, dict[str, str]]] = {
             "cta_text": "فتح الاتصال",
             "footer": "— BOW",
         },
+        CONNECTION_INDEXING_FAILED: {
+            "subject": "فشلت فهرسة „{name}”",
+            "greeting": "مرحبًا،",
+            "intro": "فشلت فهرسة مخطط الاتصال المشترك „{name}”. تواصل الوكلاء استخدام آخر الجداول المفهرسة حتى تنجح عملية تشغيل.",
+            "error_label": "الخطأ:",
+            "cta_text": "فتح الاتصال",
+            "footer": "— BOW",
+        },
+        CONNECTION_INDEXING_RECOVERED: {
+            "subject": "تعافت فهرسة „{name}”",
+            "greeting": "مرحبًا،",
+            "intro": "نجحت فهرسة مخطط الاتصال المشترك „{name}” مرة أخرى.",
+            "cta_text": "فتح الاتصال",
+            "footer": "— BOW",
+        },
         DASHBOARD_SCHEMA: {
             "subject": "تغيير في المخطط في {agent}: لوحات تحكم متأثرة",
             "greeting": "مرحبًا،",
@@ -531,6 +626,21 @@ STRINGS: dict[str, dict[Any, dict[str, str]]] = {
             "subject": "Подключение «{name}» снова в сети",
             "greeting": "Здравствуйте,",
             "intro": "Общее подключение «{name}» восстановило связь и снова активно.",
+            "cta_text": "Открыть подключение",
+            "footer": "— BOW",
+        },
+        CONNECTION_INDEXING_FAILED: {
+            "subject": "Индексация «{name}» не удалась",
+            "greeting": "Здравствуйте,",
+            "intro": "Индексация схемы общего подключения «{name}» не удалась. Агенты продолжают использовать последние проиндексированные таблицы, пока запуск не завершится успешно.",
+            "error_label": "Ошибка:",
+            "cta_text": "Открыть подключение",
+            "footer": "— BOW",
+        },
+        CONNECTION_INDEXING_RECOVERED: {
+            "subject": "Индексация «{name}» восстановлена",
+            "greeting": "Здравствуйте,",
+            "intro": "Индексация схемы общего подключения «{name}» снова выполнена успешно.",
             "cta_text": "Открыть подключение",
             "footer": "— BOW",
         },
@@ -606,6 +716,21 @@ STRINGS: dict[str, dict[Any, dict[str, str]]] = {
             "cta_text": "Verbindung öffnen",
             "footer": "— BOW",
         },
+        CONNECTION_INDEXING_FAILED: {
+            "subject": "Indexierung von „{name}“ fehlgeschlagen",
+            "greeting": "Hallo,",
+            "intro": "Die Schema-Indexierung der gemeinsamen Verbindung „{name}“ ist fehlgeschlagen. Agenten verwenden weiterhin die zuletzt indexierten Tabellen, bis ein Lauf erfolgreich ist.",
+            "error_label": "Fehler:",
+            "cta_text": "Verbindung öffnen",
+            "footer": "— BOW",
+        },
+        CONNECTION_INDEXING_RECOVERED: {
+            "subject": "Indexierung von „{name}“ wiederhergestellt",
+            "greeting": "Hallo,",
+            "intro": "Die Schema-Indexierung der gemeinsamen Verbindung „{name}“ war wieder erfolgreich.",
+            "cta_text": "Verbindung öffnen",
+            "footer": "— BOW",
+        },
         DASHBOARD_SCHEMA: {
             "subject": "Schemaänderung in {agent}: betroffene Dashboards",
             "greeting": "Hallo,",
@@ -678,6 +803,21 @@ STRINGS: dict[str, dict[Any, dict[str, str]]] = {
             "cta_text": "Abrir a conexão",
             "footer": "— BOW",
         },
+        CONNECTION_INDEXING_FAILED: {
+            "subject": "A indexação de “{name}” falhou",
+            "greeting": "Olá,",
+            "intro": "A indexação do esquema da conexão compartilhada “{name}” falhou. Os agentes continuam usando as últimas tabelas indexadas até que uma execução seja bem-sucedida.",
+            "error_label": "Erro:",
+            "cta_text": "Abrir a conexão",
+            "footer": "— BOW",
+        },
+        CONNECTION_INDEXING_RECOVERED: {
+            "subject": "A indexação de “{name}” foi restabelecida",
+            "greeting": "Olá,",
+            "intro": "A indexação do esquema da conexão compartilhada “{name}” voltou a ser concluída com sucesso.",
+            "cta_text": "Abrir a conexão",
+            "footer": "— BOW",
+        },
         DASHBOARD_SCHEMA: {
             "subject": "Alteração de esquema em {agent}: painéis afetados",
             "greeting": "Olá,",
@@ -747,6 +887,21 @@ STRINGS: dict[str, dict[Any, dict[str, str]]] = {
             "subject": "La connessione «{name}» è di nuovo online",
             "greeting": "Ciao,",
             "intro": "La connessione condivisa «{name}» si è riconnessa ed è di nuovo attiva.",
+            "cta_text": "Apri la connessione",
+            "footer": "— BOW",
+        },
+        CONNECTION_INDEXING_FAILED: {
+            "subject": "Indicizzazione di “{name}” non riuscita",
+            "greeting": "Ciao,",
+            "intro": "L’indicizzazione dello schema della connessione condivisa “{name}” non è riuscita. Gli agenti continuano a usare le ultime tabelle indicizzate finché un’esecuzione non riesce.",
+            "error_label": "Errore:",
+            "cta_text": "Apri la connessione",
+            "footer": "— BOW",
+        },
+        CONNECTION_INDEXING_RECOVERED: {
+            "subject": "Indicizzazione di “{name}” ripristinata",
+            "greeting": "Ciao,",
+            "intro": "L’indicizzazione dello schema della connessione condivisa “{name}” è di nuovo riuscita.",
             "cta_text": "Apri la connessione",
             "footer": "— BOW",
         },

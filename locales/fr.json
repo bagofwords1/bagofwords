@@ -871,6 +871,15 @@
         "title": "La connexion « {name} » est de nouveau en ligne",
         "body": "« {name} » s'est reconnectée et est de nouveau active."
       },
+      "connection_indexing_failed": {
+        "title": "L'indexation de « {name} » a échoué",
+        "body": "L'indexation de « {name} » a échoué : {error}. Les agents continuent d'utiliser les dernières tables indexées jusqu'à ce qu'une exécution réussisse.",
+        "body_no_error": "L'indexation de « {name} » a échoué. Les agents continuent d'utiliser les dernières tables indexées jusqu'à ce qu'une exécution réussisse."
+      },
+      "connection_indexing_recovered": {
+        "title": "L'indexation de « {name} » est rétablie",
+        "body": "L'indexation de « {name} » a de nouveau réussi."
+      },
       "trigger_run": {
         "title": "⚡ « {name} » s'est déclenché — {summary}",
         "body": "L'enquête est terminée — ouvrez la session pour voir les résultats."
@@ -4761,8 +4770,8 @@
     },
     "connectionAlerts": {
       "heading": "E-mails d'alerte",
-      "label": "E-mails d'alerte de connexion hors service",
-      "description": "Envoyer un e-mail aux administrateurs de la connexion lorsqu'une connexion partagée tombe en panne ou se rétablit. Les notifications dans l'application sont toujours actives.",
+      "label": "E-mails d'alerte des connexions",
+      "description": "Envoyer un e-mail aux administrateurs quand une connexion partagée tombe ou revient, ou quand son indexation échoue ou est rétablie. Les notifications dans l'application sont toujours actives.",
       "saveError": "Impossible d'enregistrer le paramètre d'alerte de connexion."
     },
     "welcomeEmail": {
@@ -5665,9 +5674,9 @@
       "required": "Remplissez les champs obligatoires : {fields}."
     },
     "connAlerts": {
-      "title": "E-mails d'alerte de panne",
-      "label": "Envoyer un e-mail aux administrateurs quand cette connexion tombe en panne",
-      "hint": "Envoie un e-mail aux administrateurs quand cette connexion tombe en panne. Les notifications dans l'application sont toujours actives.",
+      "title": "E-mails d'alerte",
+      "label": "Envoyer un e-mail aux administrateurs quand cette connexion tombe ou que son indexation échoue",
+      "hint": "Envoyer un e-mail aux administrateurs quand cette connexion tombe ou que son indexation échoue. Les notifications dans l'application sont toujours actives.",
       "orgOffNote": "Les e-mails d'alerte de l'organisation sont désactivés (Paramètres → SMTP). Activez-les pour le gérer par connexion.",
       "saveFailed": "Impossible d'enregistrer le réglage."
     },
