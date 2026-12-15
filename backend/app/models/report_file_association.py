@@ -1,4 +1,4 @@
-from sqlalchemy import Table, Column, Integer, ForeignKey, String
+from sqlalchemy import Table, Column, ForeignKey, String
 from .base import BaseSchema
 
 report_file_association = Table(

@@ -1,17 +1,11 @@
-from sqlalchemy import Column, Integer, String, ForeignKey, Text, JSON, event, UUID, DateTime
+from sqlalchemy import Column, Integer, String, ForeignKey, JSON, event, DateTime
 from sqlalchemy.orm import relationship, selectinload
 from sqlalchemy import select, inspect
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy import DateTime
-from datetime import datetime
 from .base import BaseSchema
-import asyncio
 from app.core.fire_and_forget import spawn
 from app.streaming.completion_event_bus import websocket_manager
 import json
-from app.models.mention import MentionType
-from sqlalchemy.orm.exc import DetachedInstanceError
+from app.models.mention import MentionType  # noqa: F401 - model import kept: it registers the mapper
 from app.ee.encryption import EncryptedJSON
 
 # Add these imports for the new functionality

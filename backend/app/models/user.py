@@ -1,12 +1,11 @@
 from sqlalchemy import Column, String, DateTime, Boolean, Integer, JSON
-from typing import List
 from sqlalchemy.orm import relationship
 from fastapi_users.db import SQLAlchemyBaseUserTable
-from app.models.base import BaseSchema
+from app.models.base import BaseSchema  # noqa: F401 - model import kept: it registers the mapper
 from app.models.base import Base
 from app.models.oauth_account import OAuthAccount
 import uuid
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped
 
 class User(SQLAlchemyBaseUserTable[str], Base):
     __tablename__ = "users"

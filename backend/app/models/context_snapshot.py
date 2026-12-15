@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, JSON, ForeignKey
+from sqlalchemy import Column, String, ForeignKey
 from sqlalchemy.orm import relationship
 from app.ee.encryption import EncryptedJSON, EncryptedString
 from .base import BaseSchema

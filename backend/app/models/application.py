@@ -1,6 +1,6 @@
 # Path: backend/app/models/application.py
 
-from sqlalchemy import Column, Integer, String, Table, ForeignKey
+from sqlalchemy import Column, String
 from sqlalchemy.orm import relationship
 
 from .base import BaseSchema

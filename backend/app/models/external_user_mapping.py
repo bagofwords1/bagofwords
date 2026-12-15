@@ -1,7 +1,6 @@
 from sqlalchemy import Column, String, ForeignKey, Boolean, DateTime, UniqueConstraint
 from sqlalchemy.orm import relationship
 from app.models.base import BaseSchema
-from datetime import datetime
 
 class ExternalUserMapping(BaseSchema):
     __tablename__ = "external_user_mappings"

@@ -1,7 +1,7 @@
 from sqlalchemy import Column, String, ForeignKey, Boolean, JSON
 from sqlalchemy.orm import relationship
 from app.models.base import BaseSchema
-from app.models.prompt_data_source_association import prompt_data_source_association
+from app.models.prompt_data_source_association import prompt_data_source_association  # noqa: F401 - model import kept: it registers the mapper
 
 
 class Prompt(BaseSchema):

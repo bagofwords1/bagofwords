@@ -1,6 +1,6 @@
 from sqlalchemy import Column, String, Text, Integer, Boolean, ForeignKey, DateTime, Index, JSON
 from sqlalchemy.orm import relationship
-from sqlalchemy.sql import func, text
+from sqlalchemy.sql import text
 
 from app.models.base import BaseSchema
 
