@@ -7,7 +7,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from app.models.agent_execution import AgentExecution as AE, folder_execution_agents as used
 from app.models.report import Report, folder_report_knowledge as knowledge, folder_report_sources as roster
-from app.models.data_source import DataSource
+from app.models.data_source import DataSource  # noqa: F401 - kept: importing it registers SQLAlchemy models this module is used with
 
 
 async def record_used_agents(db, execution_id, agents, outcomes, resolved_file_agents):

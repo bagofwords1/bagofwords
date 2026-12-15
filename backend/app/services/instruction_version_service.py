@@ -2,7 +2,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload
 from sqlalchemy import and_, func
-from typing import List, Optional, Dict, Any
+from typing import Optional, Dict, Any
 import hashlib
 import json
 

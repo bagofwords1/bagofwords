@@ -11,8 +11,7 @@ from app.models.instruction_build import InstructionBuild
 from app.models.instruction_version import InstructionVersion
 from app.models.build_content import BuildContent
 from app.models.instruction import Instruction
-from app.models.organization import Organization
-from app.models.user import User
+from app.models.organization import Organization  # noqa: F401 - kept: importing it registers SQLAlchemy models this module is used with
 from app.models.eval import TestRun
 from app.core.main_build import main_build_select, resolve_main_build
 

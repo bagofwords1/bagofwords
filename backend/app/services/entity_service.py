@@ -1449,7 +1449,6 @@ class EntityService:
             raise HTTPException(status_code=403, detail="Permission denied: not an organization member")
 
         # Determine what type of update this is and check permissions
-        from app.models.entity import Entity as EntityModel
         update_type = self._determine_update_type(
             entity, payload, current_user, user_permissions,
             resource_authorized=resource_authorized,

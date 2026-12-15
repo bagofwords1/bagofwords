@@ -34,7 +34,7 @@ import logging
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Set
 
-from sqlalchemy import select, or_, cast, String as SAString
+from sqlalchemy import select
 
 from app.models.agent_automation_run import (
     AgentAutomationRun,
@@ -59,7 +59,6 @@ from app.schemas.agent_automation_schema import (
     AgentAutomationPolicy,
     resolve_policy,
     AUTONOMY_OFF,
-    AUTONOMY_SUGGEST,
     AUTONOMY_AUTO,
     ON_FAILURE_DEVELOPMENT,
     ON_FAILURE_TRAINING,
@@ -546,7 +545,6 @@ class AgentReliabilityService:
         """
         try:
             from app.services.instruction_reference_service import InstructionReferenceService
-            from app.models.instruction import Instruction
         except Exception:
             return 0
 
@@ -612,7 +610,6 @@ class AgentReliabilityService:
             return 0
         try:
             from app.services.instruction_service import InstructionService
-            from app.services.build_service import BuildService
             from app.schemas.instruction_schema import InstructionCreate
             from app.models.instruction_build import InstructionBuild
         except Exception:
@@ -734,7 +731,7 @@ class AgentReliabilityService:
         from app.settings.database import create_async_session_factory
         from app.models.organization import Organization
         from app.models.build_content import BuildContent
-        from app.models.instruction import Instruction, instruction_data_source_association
+        from app.models.instruction import instruction_data_source_association
         from app.models.agent_automation_run import (
             TRIGGER_GLOBAL_CHANGE, TRIGGER_INSTRUCTION_CHANGE,
         )

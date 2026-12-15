@@ -33,7 +33,6 @@ from app.models.connection import Connection
 from app.models.connection_indexing import (
     ConnectionIndexing,
     ConnectionIndexingStatus,
-    TERMINAL_INDEXING_STATUSES,
 )
 from app.services.connection_identity import catalog_requires_user_sign_in
 from app.services import indexing_units
@@ -1881,7 +1880,6 @@ class ConnectionIndexingService:
         """
         from sqlalchemy.orm import selectinload
 
-        from app.models.data_source import DataSource
         from app.models.user import User
         from app.services.data_source_service import DataSourceService
 

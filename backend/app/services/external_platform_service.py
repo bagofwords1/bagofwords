@@ -11,10 +11,7 @@ from app.models.user import User
 from app.schemas.external_platform_schema import (
     ExternalPlatformCreate, 
     ExternalPlatformUpdate, 
-    ExternalPlatformSchema,
-    SlackConfig,
-    TeamsConfig,
-    EmailConfig
+    ExternalPlatformSchema
 )
 from app.core.telemetry import telemetry
 from app.errors import AppError, ErrorCode
