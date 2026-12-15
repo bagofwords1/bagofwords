@@ -20,6 +20,7 @@
 - Fixed unlinking a connection from an agent failing with only "Internal server error"; the error now says why (#2123)
 - Fixed downloads of files with a non-Latin name and no extension failing (#2121)
 - Fixed SQL Server queries with `(NOLOCK)` or `WITH (NOLOCK)` before a table alias being refused as unverifiable (#2119)
+- Fixed ordinary T-SQL (`N'...'` text, sized casts, `CONVERT`, `ISNULL`, `TRY_CAST`, date and string functions) being refused on Fabric and SQL Server connections with access rules (#2140)
 - Fixed the wide default scrollbar on the sidebar's project and report lists (#2117)
 - Fixed high-severity vulnerabilities in the libraries behind the MongoDB, PDF and Salesforce integrations (#2114)
 

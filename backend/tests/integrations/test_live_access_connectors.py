@@ -136,3 +136,48 @@ def test_native_guid_grant_principal_matches_only_its_owner(column_type):
         with client.connect() as conn:
             conn.execute(text(f"DROP TABLE {grants}"))
             conn.commit()
+
+
+TSQL_ANALYTICS = [
+    "SELECT COUNT(*) n FROM {t} WHERE private_note = N'הערה' OR private_note LIKE N'%note%'",
+    "SELECT CAST(amount AS decimal(18, 2)) a, CAST(private_note AS nvarchar(50)) n, CAST(company AS varchar(max)) c "
+    "FROM {t} ORDER BY amount",
+    "SELECT CONVERT(int, company) c, CONVERT(varchar(10), GETDATE(), 120) d, TRY_CONVERT(int, private_note) p, "
+    "TRY_CAST(private_note AS int) q FROM {t} ORDER BY TRY_CONVERT(int, company), amount",
+    "SELECT ISNULL(private_note, N'-') n, COALESCE(private_note, company) c FROM {t} ORDER BY amount",
+    "SELECT COUNT(*) n FROM {t} WHERE GETDATE() >= DATEFROMPARTS(2025, 1, 1)",
+    "SELECT EOMONTH(DATEFROMPARTS(2025, 2, 1)) m, SUM(amount) s FROM {t}",
+    "SELECT company, STRING_AGG(CAST(amount AS varchar(20)), ',') WITHIN GROUP (ORDER BY amount) a FROM {t} "
+    "GROUP BY company",
+    "SELECT DATEDIFF(day, DATEFROMPARTS(2025, 1, 1), DATEFROMPARTS(2025, 3, 1)) + amount d, "
+    "DATENAME(month, DATEFROMPARTS(2025, 3, 1)) m FROM {t} ORDER BY amount",
+    "SELECT CHARINDEX('0', company) i, STUFF(company, 1, 1, 'x') s, CONCAT_WS('-', company, amount) k, "
+    "REPLICATE('0', 3) z, POWER(amount, 2) p, SIGN(amount) g, ISNUMERIC(company) n, PATINDEX('%1%', company) x "
+    "FROM {t} ORDER BY amount",
+    "SELECT TOP 5 amount [סכום], COUNT(*) OVER () total FROM {t} ORDER BY amount DESC",
+]
+
+
+@pytest.mark.parametrize("template", TSQL_ANALYTICS)
+def test_tsql_analytics_answers_over_the_readers_rows(template):
+    """Ordinary T-SQL (N'...', sized casts, CONVERT, ISNULL, date and string
+    functions) runs on SQL Server and answers over the reader's company only."""
+    config = os.getenv("BOW_ACCESS_MSSQL")
+    if not config:
+        pytest.skip("Requires dedicated mssql sales fixture")
+    from app.schemas.data_source_registry import resolve_client_class
+
+    table = os.environ["BOW_ACCESS_MSSQL_TABLE"]
+    policy = CompanyPolicy.model_validate({"tables": [
+        {"table": table, "company_column": "company", "row_attribute": "custom.companies"}]})
+    reader = resolve_client_class("MSSQL")(**json.loads(config))
+    identity = Identity(user_id="one@example.com", email="one@example.com", custom_attributes={"companies": ["101"]})
+    reader.bind_company_reader(policy, "one@example.com", identity)
+    operator = resolve_client_class("MSSQL")(**json.loads(config))
+    mine = operator.execute_query(template.format(t=f"(SELECT * FROM {table} WHERE company = '101') s"))
+    assert not mine.empty
+
+    def rows(frame):  # NaN never equals itself
+        return frame.astype(object).where(frame.notna(), None).values.tolist()
+
+    assert rows(reader.execute_query(template.format(t=table))) == rows(mine)
