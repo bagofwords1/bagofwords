@@ -76,6 +76,20 @@ def test_last_folder_detach_refused_and_unassigned_reachable_by_managers(
     _run_async(drop_link)
 
     assert rule in listed(admin)
+
+    # Only the list route opts in: agent tools, MCP and the world graph call the
+    # service without the flag and must never get a rule that applies to nobody.
+    async def service_ids(db, **flags):
+        from app.models.organization import Organization
+        from app.models.user import User
+        from app.services.instruction_service import InstructionService
+        user = await db.get(User, admin["user_id"])
+        result = await InstructionService().get_instructions(
+            db, await db.get(Organization, org), user, limit=200, **flags)
+        return {str(getattr(i, "id", None) or i["id"]) for i in result["items"]}
+    assert rule not in _run_async(service_ids)
+    assert rule in _run_async(lambda db: service_ids(db, include_unassigned=True))
+
     shown = request(admin, "GET", f"instructions/{rule}")
     assert shown.is_success, shown.text
     assert (shown.json()["scope_mode"], shown.json()["data_sources"], shown.json()["folders"]) == ("targeted", [], [])
@@ -88,3 +102,29 @@ def test_last_folder_detach_refused_and_unassigned_reachable_by_managers(
     # The manager can clean it up.
     assert request(admin, "DELETE", f"instructions/{rule}").is_success
     assert rule not in listed(admin)
+
+
+def test_bulk_agent_removal_never_leaves_folder_rule_unassigned(
+    test_client, bootstrap_admin, sqlite_data_source
+):
+    admin = bootstrap_admin("admin")
+    org = admin["org_id"]
+
+    def request(method, path, **data):
+        return test_client.request(method, "/api/" + path, json=data or None,
+                                   headers={"Authorization": "Bearer " + admin["token"], "X-Organization-Id": org})
+
+    folder = request("POST", "folders", name="Q4 Pilot").json()["id"]
+    rule = request("POST", f"folders/{folder}/knowledge/instructions",
+                   title="Pilot churn rule", text="Churned after 60 days.").json()["id"]
+    agent = sqlite_data_source(name="Sales", user_token=admin["token"], org_id=org)["id"]
+    assert request("PUT", "instructions/bulk", ids=[rule], add_data_source_ids=[agent]).json()["failed_ids"] == []
+    # With an agent it may leave its folder...
+    assert request("DELETE", f"folders/{folder}/knowledge/instructions/{rule}").is_success
+    # ...but then losing that agent would leave it applying to nobody: refused, unchanged.
+    removed = request("PUT", "instructions/bulk", ids=[rule], remove_data_source_ids=[agent])
+    assert removed.is_success, removed.text
+    assert removed.json()["failed_ids"] == [rule]
+    shown = request("GET", f"instructions/{rule}").json()
+    assert [d["id"] for d in shown["data_sources"]] == [agent]
+    assert shown["scope_mode"] == "targeted"

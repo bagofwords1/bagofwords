@@ -9858,6 +9858,7 @@
   },
   "buildExplorer": {
     "pushSkippedTitle": "{count} instruktion pushades inte | {count} instruktioner pushades inte",
-    "pushSkippedDescription": "Den gäller ingen agent eller mapp (till exempel har dess agent tagits bort eller den har tagits bort från sin mapp), så den har ingen effekt: {names} | De gäller ingen agent eller mapp (till exempel har deras agent tagits bort eller de har tagits bort från sin mapp), så de har ingen effekt: {names}"
+    "pushSkippedDescription": "Den gäller ingen agent eller mapp (till exempel har dess agent tagits bort eller den har tagits bort från sin mapp), så den har ingen effekt: {names} | De gäller ingen agent eller mapp (till exempel har deras agent tagits bort eller de har tagits bort från sin mapp), så de har ingen effekt: {names}",
+    "instructionGone": "Den här instruktionen finns inte längre eller så kan du inte visa den."
   }
 }

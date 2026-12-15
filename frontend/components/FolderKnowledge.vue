@@ -134,10 +134,11 @@ async function change(kind: Kind, id: string, attach: boolean) {
     if (error.value) throw error.value
     show.value = false; await load(kind); emit('changed')
   } catch (e) {
-    feedback.value = getErrorMessage(e, t('common.error'))
+    const message = getErrorMessage(e, t('common.error'))
     // A refused remove happens in the list, not the dialog: the inline status
-    // line sits below the panel, so surface the reason where it is seen.
-    if (!attach) toast.add({ title: feedback.value, color: 'red', icon: 'i-heroicons-x-circle' })
+    // line sits below the panel, so the reason goes to a toast instead.
+    if (attach) feedback.value = message
+    else toast.add({ title: message, color: 'red', icon: 'i-heroicons-x-circle' })
   } finally { busy.value = false }
 }
 async function save() {

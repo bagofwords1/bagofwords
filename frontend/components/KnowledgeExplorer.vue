@@ -1106,7 +1106,7 @@
 
     <GitRepoModalComponent v-model="showGitModal" @changed="onGitChanged" />
     <BuildExplorerModal v-if="canManageGit && gitPushRepoId" v-model="showPushBuilds" :git-repo-id="gitPushRepoId"
-      @open-instruction="id => { showPushBuilds = false; openInstructionById(id) }" />
+      @open-instruction="openFromBuilds" />
 
     <!-- Org-wide instruction list + changelog. The tree browses one agent at a
          time; this is the view across all of them, and the only place
@@ -2341,13 +2341,20 @@ const openSkillCatalog = () => {
 // linger in the tree until a reload — drop it here, as deleteInstruction does.
 // Open an enabled skill in the normal instruction editor. The panel only holds
 // list rows, so fetch the full instruction the same way a deep link does.
-const openInstructionById = async (id: string) => {
+const openInstructionById = async (id: string): Promise<boolean> => {
   const existing = allInstructions.value.find(i => i.id === id)
-  if (existing) { openInstruction(existing); return }
+  if (existing) { openInstruction(existing); return true }
   try {
     const { data } = await useMyFetch<any>(`/api/instructions/${id}`, { method: 'GET' })
-    if (data.value) openInstruction(data.value as Instruction)
+    if (data.value) { openInstruction(data.value as Instruction); return true }
   } catch { /* the row may have just been deleted — leave the panel open */ }
+  return false
+}
+// Version Explorer rows can name an instruction deleted since that build: keep
+// the explorer open and say so instead of closing onto nothing.
+const openFromBuilds = async (id: string) => {
+  if (await openInstructionById(id)) showPushBuilds.value = false
+  else toast.add({ title: t('buildExplorer.instructionGone'), color: 'amber', icon: 'i-heroicons-exclamation-triangle' })
 }
 const onSkillCatalogChanged = async ({ removedId }: { removedId?: string | null } = {}) => {
   if (removedId) allInstructions.value = allInstructions.value.filter(i => i.id !== removedId)

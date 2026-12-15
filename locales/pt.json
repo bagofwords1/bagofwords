@@ -9858,6 +9858,7 @@
   },
   "buildExplorer": {
     "pushSkippedTitle": "{count} instrução não foi enviada | {count} instruções não foram enviadas",
-    "pushSkippedDescription": "Não se aplica a nenhum agente ou pasta (por exemplo, o agente foi excluído ou ela foi removida da pasta), então não tem efeito: {names} | Não se aplicam a nenhum agente ou pasta (por exemplo, o agente foi excluído ou foram removidas da pasta), então não têm efeito: {names}"
+    "pushSkippedDescription": "Não se aplica a nenhum agente ou pasta (por exemplo, o agente foi excluído ou ela foi removida da pasta), então não tem efeito: {names} | Não se aplicam a nenhum agente ou pasta (por exemplo, o agente foi excluído ou foram removidas da pasta), então não têm efeito: {names}",
+    "instructionGone": "Esta instrução não existe mais ou você não pode visualizá-la."
   }
 }

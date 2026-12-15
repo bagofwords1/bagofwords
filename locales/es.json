@@ -11905,6 +11905,7 @@
   },
   "buildExplorer": {
     "pushSkippedTitle": "{count} instrucción no se envió | {count} instrucciones no se enviaron",
-    "pushSkippedDescription": "No se aplica a ningún agente ni carpeta (por ejemplo, se eliminó su agente o se quitó de su carpeta), así que no tiene efecto: {names} | No se aplican a ningún agente ni carpeta (por ejemplo, se eliminó su agente o se quitaron de su carpeta), así que no tienen efecto: {names}"
+    "pushSkippedDescription": "No se aplica a ningún agente ni carpeta (por ejemplo, se eliminó su agente o se quitó de su carpeta), así que no tiene efecto: {names} | No se aplican a ningún agente ni carpeta (por ejemplo, se eliminó su agente o se quitaron de su carpeta), así que no tienen efecto: {names}",
+    "instructionGone": "Esta instrucción ya no existe o no puedes verla."
   }
 }
