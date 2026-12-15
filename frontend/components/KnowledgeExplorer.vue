@@ -1277,7 +1277,7 @@ import ReviewFeed from '~/components/ReviewFeed.vue'
 import AgentAutomationSettings from '~/components/AgentAutomationSettings.vue'
 import AgentInstructionPreview from '~/components/instructions/AgentInstructionPreview.vue'
 import DiffMatchPatch from 'diff-match-patch'
-import { useCan, useCanAny, useCanAll, useCanAccessMonitoring } from '~/composables/usePermissions'
+import { useCan, useCanAny, useCanAccessMonitoring } from '~/composables/usePermissions'
 // No useConnectionSignIn here: the landing's sign-in button opens AgentCardModal,
 // which owns the OAuth-only direct-redirect path (see its triggerUserSignIn call).
 import { getEffectiveStatus, statusDotClass, statusLabelKey, needsConnectionSignIn } from '~/composables/useConnectionStatus'
