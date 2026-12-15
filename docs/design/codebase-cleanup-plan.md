@@ -331,7 +331,7 @@ fixtures work; P1.11 must not "fix" those), F401 376, F841 71, F821 3.
 
 | File | Failed | Cause seen |
 |---|---|---|
-| `test_qvd_max_rows.py` | 29 | QVD conversion in this DevBox (`qvd.warm.failed`); CI builds `tools/qvd2parquet` first |
+| `test_qvd_max_rows.py` | 29 | DevBox-only: the preinstalled `/usr/local/bin/qvd2parquet` exits 0 without writing a parquet file (`qvd.warm.failed`); CI builds the current `tools/qvd2parquet` |
 | `test_qvd_resumable_conversion.py` | 4 | same |
 | `test_qvd_client.py` | 2 | same |
 | `test_network_dir_packet_index.py` | 1 | same (mixed QVD + document) |
