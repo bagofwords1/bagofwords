@@ -785,16 +785,19 @@ class NotificationService:
         link: str,
         organization_id: Optional[str] = None,
         locale: Optional[str] = None,
+        error: Optional[str] = None,
     ) -> bool:
-        """Email a shared connection's admins that it went down (or recovered).
+        """Email a shared connection's admins that it went down (or recovered),
+        or that its indexing failed (or recovered).
 
-        ``status`` is ``"down"`` or ``"up"``. No-ops without recipients or a
+        ``status`` is ``"down"``, ``"up"``, ``"indexing_failed"`` or
+        ``"indexing_recovered"``; ``error`` is shown for a failed indexing. No-ops without recipients or a
         configured transport — the in-app notification is the durable record
         and email is the nudge. Best-effort; a send failure is logged, never
         raised, so the triggering probe is unaffected. Returns True only when
         the mail actually went out.
         """
-        if not recipient_emails or status not in ("down", "up"):
+        if not recipient_emails or status not in ("down", "up", "indexing_failed", "indexing_recovered"):
             return False
 
         subject, html = render_connection_status_email(
@@ -802,6 +805,7 @@ class NotificationService:
             status=status,
             connection_name=connection_name,
             link=link,
+            error=error,
         )
         try:
             from app.dependencies import async_session_maker

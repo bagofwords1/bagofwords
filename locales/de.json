@@ -871,6 +871,15 @@
         "title": "Verbindung „{name}“ ist wieder online",
         "body": "„{name}“ hat sich wieder verbunden und ist wieder aktiv."
       },
+      "connection_indexing_failed": {
+        "title": "Indexierung von „{name}“ fehlgeschlagen",
+        "body": "{error}. Agenten verwenden weiterhin die zuletzt indexierten Tabellen, bis ein Lauf erfolgreich ist.",
+        "body_no_error": "Die Indexierung von „{name}“ ist fehlgeschlagen. Agenten verwenden weiterhin die zuletzt indexierten Tabellen, bis ein Lauf erfolgreich ist."
+      },
+      "connection_indexing_recovered": {
+        "title": "Indexierung von „{name}“ wiederhergestellt",
+        "body": "Die Indexierung von „{name}“ war wieder erfolgreich."
+      },
       "trigger_run": {
         "title": "⚡ \"{name}\" wurde ausgelöst — {summary}",
         "body": "Die Untersuchung ist abgeschlossen — öffnen Sie die Sitzung für die Ergebnisse."
@@ -4761,8 +4770,8 @@
     },
     "connectionAlerts": {
       "heading": "Warnungs-E-Mails",
-      "label": "E-Mail-Warnungen bei Verbindungsausfall",
-      "description": "Die Administratoren der Verbindung per E-Mail benachrichtigen, wenn eine gemeinsame Verbindung ausfällt oder wiederhergestellt wird. In-App-Benachrichtigungen sind immer aktiv.",
+      "label": "Warn-E-Mails zu Verbindungen",
+      "description": "Verbindungsadmins per E-Mail benachrichtigen, wenn eine gemeinsame Verbindung ausfällt oder wieder verfügbar ist oder wenn ihre Indexierung fehlschlägt oder wiederhergestellt ist. In-App-Benachrichtigungen sind immer aktiv.",
       "saveError": "Die Einstellung für Verbindungswarnungen konnte nicht gespeichert werden."
     },
     "welcomeEmail": {
@@ -5665,9 +5674,9 @@
       "required": "Füllen Sie die Pflichtfelder aus: {fields}."
     },
     "connAlerts": {
-      "title": "Ausfall-Warnungs-E-Mails",
-      "label": "Administratoren benachrichtigen, wenn diese Verbindung ausfällt",
-      "hint": "Benachrichtigt die Administratoren per E-Mail, wenn diese Verbindung ausfällt. In-App-Benachrichtigungen sind immer aktiv.",
+      "title": "Warn-E-Mails",
+      "label": "Admins per E-Mail benachrichtigen, wenn diese Verbindung ausfällt oder ihre Indexierung fehlschlägt",
+      "hint": "Admins per E-Mail benachrichtigen, wenn diese Verbindung ausfällt oder ihre Indexierung fehlschlägt. In-App-Benachrichtigungen sind immer aktiv.",
       "orgOffNote": "Organisationsweite Warnungs-E-Mails sind aus (Einstellungen → SMTP). Aktivieren Sie sie, um dies pro Verbindung zu steuern.",
       "saveFailed": "Einstellung konnte nicht gespeichert werden."
     },
