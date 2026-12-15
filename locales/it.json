@@ -873,7 +873,7 @@
       },
       "connection_indexing_failed": {
         "title": "Indicizzazione di «{name}» non riuscita",
-        "body": "L'indicizzazione di «{name}» non è riuscita: {error}. Gli agenti continuano a usare le ultime tabelle indicizzate finché un'esecuzione non riesce.",
+        "body": "{error}. Gli agenti continuano a usare le ultime tabelle indicizzate finché un'esecuzione non riesce.",
         "body_no_error": "L'indicizzazione di «{name}» non è riuscita. Gli agenti continuano a usare le ultime tabelle indicizzate finché un'esecuzione non riesce."
       },
       "connection_indexing_recovered": {

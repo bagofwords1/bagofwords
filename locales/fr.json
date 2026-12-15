@@ -873,7 +873,7 @@
       },
       "connection_indexing_failed": {
         "title": "L'indexation de « {name} » a échoué",
-        "body": "L'indexation de « {name} » a échoué : {error}. Les agents continuent d'utiliser les dernières tables indexées jusqu'à ce qu'une exécution réussisse.",
+        "body": "{error}. Les agents continuent d'utiliser les dernières tables indexées jusqu'à ce qu'une exécution réussisse.",
         "body_no_error": "L'indexation de « {name} » a échoué. Les agents continuent d'utiliser les dernières tables indexées jusqu'à ce qu'une exécution réussisse."
       },
       "connection_indexing_recovered": {

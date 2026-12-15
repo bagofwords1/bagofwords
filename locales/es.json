@@ -965,7 +965,7 @@
       },
       "connection_indexing_failed": {
         "title": "Falló la indexación de «{name}»",
-        "body": "Falló la indexación de «{name}»: {error}. Los agentes siguen usando las últimas tablas indexadas hasta que una ejecución tenga éxito.",
+        "body": "{error}. Los agentes siguen usando las últimas tablas indexadas hasta que una ejecución tenga éxito.",
         "body_no_error": "Falló la indexación de «{name}». Los agentes siguen usando las últimas tablas indexadas hasta que una ejecución tenga éxito."
       },
       "connection_indexing_recovered": {

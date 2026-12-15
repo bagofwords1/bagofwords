@@ -997,7 +997,7 @@
       },
       "connection_indexing_failed": {
         "title": "Indexing of \"{name}\" failed",
-        "body": "Indexing \"{name}\" failed: {error}. Agents keep using the last indexed tables until a run succeeds.",
+        "body": "{error}. Agents keep using the last indexed tables until a run succeeds.",
         "body_no_error": "Indexing \"{name}\" failed. Agents keep using the last indexed tables until a run succeeds."
       },
       "connection_indexing_recovered": {

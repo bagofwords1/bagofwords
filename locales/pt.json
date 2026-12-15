@@ -873,7 +873,7 @@
       },
       "connection_indexing_failed": {
         "title": "A indexação de «{name}» falhou",
-        "body": "A indexação de «{name}» falhou: {error}. Os agentes continuam usando as últimas tabelas indexadas até que uma execução seja bem-sucedida.",
+        "body": "{error}. Os agentes continuam usando as últimas tabelas indexadas até que uma execução seja bem-sucedida.",
         "body_no_error": "A indexação de «{name}» falhou. Os agentes continuam usando as últimas tabelas indexadas até que uma execução seja bem-sucedida."
       },
       "connection_indexing_recovered": {

@@ -873,7 +873,7 @@
       },
       "connection_indexing_failed": {
         "title": "Indexeringen av ”{name}” misslyckades",
-        "body": "Indexeringen av ”{name}” misslyckades: {error}. Agenterna fortsätter att använda de senast indexerade tabellerna tills en körning lyckas.",
+        "body": "{error}. Agenterna fortsätter att använda de senast indexerade tabellerna tills en körning lyckas.",
         "body_no_error": "Indexeringen av ”{name}” misslyckades. Agenterna fortsätter att använda de senast indexerade tabellerna tills en körning lyckas."
       },
       "connection_indexing_recovered": {

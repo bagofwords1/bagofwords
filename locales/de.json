@@ -873,7 +873,7 @@
       },
       "connection_indexing_failed": {
         "title": "Indexierung von „{name}“ fehlgeschlagen",
-        "body": "Die Indexierung von „{name}“ ist fehlgeschlagen: {error}. Agenten verwenden weiterhin die zuletzt indexierten Tabellen, bis ein Lauf erfolgreich ist.",
+        "body": "{error}. Agenten verwenden weiterhin die zuletzt indexierten Tabellen, bis ein Lauf erfolgreich ist.",
         "body_no_error": "Die Indexierung von „{name}“ ist fehlgeschlagen. Agenten verwenden weiterhin die zuletzt indexierten Tabellen, bis ein Lauf erfolgreich ist."
       },
       "connection_indexing_recovered": {
