@@ -31,7 +31,7 @@ import re
 import signal
 import uuid
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Optional
 from urllib.parse import urlsplit, urlunsplit
 
 from app.core.render_guard import RenderEgressProxy, RendererPolicy, guard_page_requests

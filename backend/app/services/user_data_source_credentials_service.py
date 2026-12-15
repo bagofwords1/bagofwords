@@ -8,7 +8,6 @@ from sqlalchemy import select, update
 
 from app.models.connection import RUNTIME_CONFIG_KEYS
 from app.models.user import User
-from app.models.organization import Organization
 from app.models.data_source import DataSource
 from app.models.user_data_source_credentials import UserDataSourceCredentials
 from app.errors.redact import credentials_error_detail, redact_error

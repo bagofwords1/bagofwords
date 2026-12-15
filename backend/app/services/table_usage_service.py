@@ -1,4 +1,4 @@
-from typing import Optional, List
+from typing import Optional
 from datetime import datetime
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import and_, select, or_
@@ -8,7 +8,7 @@ from app.models.table_usage_event import TableUsageEvent
 from app.models.table_feedback_event import TableFeedbackEvent
 from app.models.table_stats import TableStats
 from app.models.data_source import DataSource
-from app.models.data_source_membership import DataSourceMembership, PRINCIPAL_TYPE_USER
+from app.models.data_source_membership import DataSourceMembership, PRINCIPAL_TYPE_USER  # noqa: F401 - kept: importing it registers SQLAlchemy models this module is used with
 from app.schemas.table_usage_schema import (
     TableUsageEventCreate,
     TableUsageEventSchema,

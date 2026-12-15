@@ -1,16 +1,12 @@
 from datetime import datetime
 from app.models.step import Step
 
-from sqlalchemy.orm import Session
-from app.schemas.step_schema import StepCreate, StepSchema, StepUpdate
+from app.schemas.step_schema import StepCreate, StepSchema
 from app.models.widget import Widget
 import uuid
-import json
 import pandas as pd
-import numpy as np
 from sqlalchemy.orm import lazyload, selectinload
 
-from app.ai.prompt_formatters import TableFormatter
 from app.models.completion import Completion
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
