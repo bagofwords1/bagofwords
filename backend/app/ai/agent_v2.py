@@ -3040,7 +3040,7 @@ class AgentV2:
         All instructions land in a draft AI build that is submitted for review
         (matches the existing _stream_suggestions_inline semantics).
         """
-        from app.ai.agents.suggest_instructions.trigger import InstructionTriggerEvaluator, TriggerCondition
+        from app.ai.agents.suggest_instructions.trigger import TriggerCondition
 
         # Budget: 1 search + up to 2 verify (inspect_data/describe_tables) + up to
         # 2 create/edit + 1 exit. Deliberately tight: a session should yield a
