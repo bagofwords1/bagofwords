@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.settings.config import settings
-from app.dependencies import get_current_locale, get_current_organization, _locale_from_org, get_async_db
+from app.dependencies import get_current_locale, get_current_organization, _locale_from_org, get_async_db  # noqa: F401 - kept: importing it registers SQLAlchemy models this module is used with
 from app.models.organization import Organization
 
 router = APIRouter()

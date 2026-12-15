@@ -7,20 +7,11 @@ from app.models.organization import Organization
 from app.core.auth import current_user
 from app.core.console_access import ConsoleScope, console_identity, console_scope
 from app.ee.license import require_enterprise
-from app.schemas.console_schema import SimpleMetrics, MetricsQueryParams, MetricsComparison, TimeSeriesMetrics, TableUsageData, TableUsageMetrics, TableJoinsHeatmap, TableJoinData, ToolUsageMetrics, LLMUsageMetrics, CostMetrics
-from typing import Literal, Optional, List, Dict
-from datetime import datetime, timedelta
-from app.models.step import Step
-from app.models.widget import Widget
-from app.models.report import Report
-from sqlalchemy import select, func
-from app.schemas.console_schema import DateRange
+from app.schemas.console_schema import SimpleMetrics, MetricsQueryParams, MetricsComparison, TimeSeriesMetrics, TableUsageMetrics, TableJoinsHeatmap, ToolUsageMetrics, LLMUsageMetrics, CostMetrics
+from typing import Literal, Optional
+from datetime import datetime
 import logging
-import re
-from collections import Counter, defaultdict
-import json
 from app.schemas.console_schema import TopUsersMetrics, RecentNegativeFeedbackMetrics, TraceData, AgentExecutionSummariesResponse
-from app.schemas.agent_execution_trace_schema import AgentExecutionTraceResponse
 
 logger = logging.getLogger(__name__)
 

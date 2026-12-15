@@ -18,7 +18,6 @@ from app.dependencies import get_async_db, get_current_organization
 from app.models.organization import Organization
 from app.models.user import User
 from app.services import frame_ancestors_service as svc
-from app.settings.config import settings
 
 logger = logging.getLogger(__name__)
 

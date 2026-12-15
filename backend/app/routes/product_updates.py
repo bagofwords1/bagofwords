@@ -12,7 +12,6 @@ from app.dependencies import get_async_db, get_current_organization
 from app.models.organization import Organization
 from app.models.user import User
 from app.services import product_updates_service as svc
-from app.settings.config import settings
 
 router = APIRouter(tags=["product-updates"])
 

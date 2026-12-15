@@ -10,7 +10,7 @@ This router provides endpoints for:
 URL Pattern: /git/repositories for CRUD, /git/{repo_id}/... for operations
 """
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Optional, List
 from pydantic import BaseModel
