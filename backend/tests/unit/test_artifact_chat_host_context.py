@@ -151,6 +151,6 @@ def test_host_context_is_never_read_outside_the_prompt_and_the_dashboard_chat_ro
     )
     assert readers == [
         "ai/agents/planner/artifact_sdk_reference.py",
-        "ai/agents/planner/prompt_builder.py",
+        "ai/agents/planner/prompt_parts.py",
         "routes/dashboard.py",
     ]
