@@ -44,6 +44,7 @@ import hljs from 'highlight.js'
 import { detectDocDir } from '~/utils/docDirection'
 import DocVizEmbed from '~/components/dashboard/DocVizEmbed.vue'
 import DocMermaid from '~/components/dashboard/DocMermaid.vue'
+import DocFileEmbed from '~/components/dashboard/DocFileEmbed.vue'
 
 interface DocViz {
   id: string
