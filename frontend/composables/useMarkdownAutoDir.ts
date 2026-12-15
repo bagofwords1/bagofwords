@@ -76,11 +76,6 @@ export function countElementWords(el: Element): DirCounts {
   return counts
 }
 
-/** Dominant direction of an element's prose, with no surrounding context. */
-export function dominantDir(el: Element): TextDir | null {
-  return decideDir(countElementWords(el))
-}
-
 // The outermost markdown scope containing `el` (nested lists render nested
 // markstream roots; the whole answer is the unit we decide over).
 function rootOf(el: Element | null): Element | null {
