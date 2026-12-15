@@ -6038,7 +6038,8 @@
     "license.regular_seat_limit": "Limite di utenti standard raggiunto: la tua licenza ne consente {limit}. Rimuovi qualcuno o contatta il reparto vendite per aggiungere licenze.",
     "license.user_limit": "Limite di utenti della licenza raggiunto ({limit}). Contatta il reparto vendite per aumentarlo.",
     "broadcast.disabled": "Le comunicazioni sono disattivate per questa organizzazione.",
-    "broadcast.not_found": "Comunicazione non trovata."
+    "broadcast.not_found": "Comunicazione non trovata.",
+    "instruction.would_have_no_target": "Questa istruzione non si applicherebbe ad alcun agente o cartella. Eliminala oppure aggiungila prima a un altro agente o cartella."
   },
   "email": {
     "dashboardShare": {
@@ -6578,7 +6579,8 @@
     "removeFilter": "Rimuovi {name}",
     "chipAgent": "Agente",
     "chipPerson": "Da",
-    "chipMadeBy": "Eseguito da"
+    "chipMadeBy": "Eseguito da",
+    "unassigned": "Nessun agente o cartella"
   },
   "consoleInstructions": {
     "title": "Istruzioni",

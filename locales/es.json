@@ -7704,7 +7704,8 @@
     "query.run_invalid_id": "No se pudo identificar esta ejecución.",
     "prompt.rate_limited": "Alcanzaste el límite de mensajes de tu organización ({limit}). Inténtalo de nuevo en {retry_after_minutes} min.",
     "promptRateLimitedTitle": "Límite de mensajes alcanzado",
-    "promptRateLimitedGeneric": "Alcanzaste el límite de mensajes de tu organización. Inténtalo de nuevo más tarde."
+    "promptRateLimitedGeneric": "Alcanzaste el límite de mensajes de tu organización. Inténtalo de nuevo más tarde.",
+    "instruction.would_have_no_target": "Esta instrucción no se aplicaría a ningún agente ni carpeta. Elimínela o agréguela primero a otro agente o carpeta."
   },
   "email": {
     "dashboardShare": {
@@ -8318,7 +8319,8 @@
     "removeFilter": "Quitar {name}",
     "chipAgent": "Agente",
     "chipPerson": "Por",
-    "chipMadeBy": "Hecho por"
+    "chipMadeBy": "Hecho por",
+    "unassigned": "Sin agente ni carpeta"
   },
   "consoleInstructions": {
     "title": "Instrucciones",

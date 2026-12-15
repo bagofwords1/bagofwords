@@ -6038,7 +6038,8 @@
     "license.regular_seat_limit": "Gränsen för vanliga användare är nådd: din licens tillåter {limit}. Ta bort någon eller kontakta försäljning för fler licenser.",
     "license.user_limit": "Användargränsen för din licens är nådd ({limit}). Kontakta försäljning för att utöka den.",
     "broadcast.disabled": "Utskick är avstängda för den här organisationen.",
-    "broadcast.not_found": "Utskicket hittades inte."
+    "broadcast.not_found": "Utskicket hittades inte.",
+    "instruction.would_have_no_target": "Den här instruktionen skulle inte gälla någon agent eller mapp. Ta bort den eller lägg först till den i en annan agent eller mapp."
   },
   "email": {
     "dashboardShare": {
@@ -6578,7 +6579,8 @@
     "removeFilter": "Ta bort {name}",
     "chipAgent": "Agent",
     "chipPerson": "Av",
-    "chipMadeBy": "Utförd av"
+    "chipMadeBy": "Utförd av",
+    "unassigned": "Ingen agent eller mapp"
   },
   "consoleInstructions": {
     "title": "Instruktioner",

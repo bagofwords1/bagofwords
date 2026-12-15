@@ -866,6 +866,8 @@ const userOnly = computed(() => props.userOnly)
 const emit = defineEmits<{
     'update:modelValue': [value: boolean]
     'rollback': [newBuildId: string]
+    // A row in the build's instruction list was clicked; the host opens it.
+    'open-instruction': [instructionId: string]
 }>()
 
 // State
@@ -1579,8 +1581,7 @@ const handlePageChange = (page: number) => {
 }
 
 const handleInstructionClick = (instruction: Instruction) => {
-    // Could emit an event or open a detail view
-    console.log('Clicked instruction:', instruction.id)
+    emit('open-instruction', instruction.id)
 }
 
 const buildDisplayTitle = (build: any): string => {

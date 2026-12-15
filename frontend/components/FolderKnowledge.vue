@@ -87,6 +87,8 @@ const props = defineProps<{suiteId?: string, section?: Kind,
   folder: {can_manage:boolean, parent_id?:string | null, id: string, name: string, capabilities: string[], can_query: boolean}}>()
 const emit = defineEmits<{share:[name?:string], deleted:[], agent: [id: string], section: [kind?: Kind], changed: [], accessChanged: [], createInstruction: [folderId: string], instruction: [id: string], file:[item:{id:string, filename:string}]}>()
 const { t } = useI18n()
+const { getErrorMessage } = useErrorMessage()
+const toast = useToast()
 const { isTrainingModeEnabled } = useOrgSettings()
 const kinds: Kind[] = ['instructions', 'evals', 'files']
 const canEdit = (kind: Kind) => props.folder.capabilities.includes('manage_' + kind)
@@ -131,7 +133,12 @@ async function change(kind: Kind, id: string, attach: boolean) {
     const {error} = await useMyFetch(url(kind) + '/' + id, {method:attach ? 'PUT' : 'DELETE'})
     if (error.value) throw error.value
     show.value = false; await load(kind); emit('changed')
-  } catch { feedback.value = t('common.error') } finally { busy.value = false }
+  } catch (e) {
+    feedback.value = getErrorMessage(e, t('common.error'))
+    // A refused remove happens in the list, not the dialog: the inline status
+    // line sits below the panel, so surface the reason where it is seen.
+    if (!attach) toast.add({ title: feedback.value, color: 'red', icon: 'i-heroicons-x-circle' })
+  } finally { busy.value = false }
 }
 async function save() {
   const kind = active.value

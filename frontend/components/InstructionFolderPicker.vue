@@ -10,7 +10,7 @@
           <AgentFolderTree :folders="choices" :selected="[...ids]" :search="search" :disabled="busy" :disabled-ids="readOnlyIds"
             @select="id => change({id}, !ids.has(id))" />
         </div>
-        <p v-if="error" role="alert" class="p-2 text-xs text-red-600">{{ $t('common.error') }}</p>
+        <p v-if="error" role="alert" class="p-2 text-xs text-red-600">{{ error }}</p>
       </div>
     </template>
   </UPopover>
@@ -20,7 +20,9 @@ import { buildAgentFolderOptions } from '~/composables/useAgentFolderOptions'
 type Folder = {id:string, name:string, parent_id?:string, capabilities?:string[]}
 const props = defineProps<{id:string, folders: Folder[], directory: Folder[], canEdit:boolean}>()
 const emit = defineEmits<{changed: []}>()
-const search = ref(''), busy = ref(false), error = ref(false)
+const search = ref(''), busy = ref(false), error = ref('')
+const { t } = useI18n()
+const { getErrorMessage } = useErrorMessage()
 const ids = computed(() => new Set(props.folders.map(f => f.id)))
 const choices = computed(() => buildAgentFolderOptions(props.directory, f => ids.value.has(f.id) || !!(props.canEdit && f.capabilities?.includes('manage_instructions'))))
 const readOnlyIds = computed(() => props.directory.filter(f => !f.capabilities?.includes('manage_instructions')).map(f => f.id))
@@ -28,7 +30,7 @@ async function change(folder: {id:string}, attach:boolean) {
   busy.value = true
   try {
     const result = await useMyFetch('/folders/' + folder.id + '/knowledge/instructions/' + props.id, {method:attach ? 'PUT' : 'DELETE'})
-    error.value = !!result.error.value
+    error.value = result.error.value ? getErrorMessage(result.error.value, t('common.error')) : ''
     if (!error.value) emit('changed')
   } finally { busy.value = false }
 }

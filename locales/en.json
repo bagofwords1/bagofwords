@@ -7779,7 +7779,8 @@
     "query.run_invalid_id": "This run could not be identified.",
     "prompt.rate_limited": "You've reached your organization's prompt limit ({limit} per {window}). Try again in {retry_after_minutes} min.",
     "promptRateLimitedTitle": "Prompt limit reached",
-    "promptRateLimitedGeneric": "You've reached the prompt limit set by your organization. Try again later."
+    "promptRateLimitedGeneric": "You've reached the prompt limit set by your organization. Try again later.",
+    "instruction.would_have_no_target": "This instruction would apply to no agent or folder. Delete it, or add it to another agent or folder first."
   },
   "email": {
     "dashboardShare": {
@@ -8413,7 +8414,8 @@
     "removeFilter": "Remove {name}",
     "chipAgent": "Agent",
     "chipPerson": "By",
-    "chipMadeBy": "Made by"
+    "chipMadeBy": "Made by",
+    "unassigned": "No agent or folder"
   },
   "consoleInstructions": {
     "title": "Instructions",

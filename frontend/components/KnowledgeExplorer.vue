@@ -1105,7 +1105,8 @@
     </div>
 
     <GitRepoModalComponent v-model="showGitModal" @changed="onGitChanged" />
-    <BuildExplorerModal v-if="canManageGit && gitPushRepoId" v-model="showPushBuilds" :git-repo-id="gitPushRepoId" />
+    <BuildExplorerModal v-if="canManageGit && gitPushRepoId" v-model="showPushBuilds" :git-repo-id="gitPushRepoId"
+      @open-instruction="id => { showPushBuilds = false; openInstructionById(id) }" />
 
     <!-- Org-wide instruction list + changelog. The tree browses one agent at a
          time; this is the view across all of them, and the only place

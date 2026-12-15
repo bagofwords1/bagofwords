@@ -844,8 +844,9 @@ async def change_knowledge_link(
                 item.scope_mode = "targeted"
         else:
             await db.execute(delete(links).where(condition))
-            if kind == "instructions" and not item.data_sources and not item.owner_folder_id:
+            if kind == "instructions" and not item.data_sources:
                 remaining = await db.scalar(select(key).where(key == item_id).limit(1))
+            if kind == "instructions" and not item.data_sources and not item.owner_folder_id:
                 if not remaining:
                     versions = (await db.execute(select(
                         InstructionVersion.scope_mode, InstructionVersion.folder_ids,
@@ -861,6 +862,16 @@ async def change_knowledge_link(
                                 await require_org_permission(db, user.id, org.id, "manage_instructions")
                                 item.scope_mode = "global"
                             break
+            if kind == "instructions" and not item.data_sources and not remaining and item.scope_mode == "targeted":
+                # Its last folder, no agent, and it was never global: removing it
+                # would leave a rule that applies to nobody and that no view lists
+                # (and that once failed every Push to Git). Ask for delete instead.
+                from app.errors import AppError, ErrorCode
+                await db.rollback()
+                raise AppError.conflict(
+                    ErrorCode.INSTRUCTION_WOULD_HAVE_NO_TARGET,
+                    "This instruction would apply to no agent or folder. Delete it, or add it to another agent or folder first.",
+                )
         await audit_service.log(
             db,
             org.id,

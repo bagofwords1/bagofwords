@@ -6038,7 +6038,8 @@
     "license.regular_seat_limit": "Limite d'utilisateurs standard atteinte : votre licence en autorise {limit}. Retirez quelqu'un ou contactez le service commercial pour ajouter des licences.",
     "license.user_limit": "Limite d'utilisateurs de votre licence atteinte ({limit}). Contactez le service commercial pour l'augmenter.",
     "broadcast.disabled": "Les diffusions sont désactivées pour cette organisation.",
-    "broadcast.not_found": "Diffusion introuvable."
+    "broadcast.not_found": "Diffusion introuvable.",
+    "instruction.would_have_no_target": "Cette instruction ne s'appliquerait à aucun agent ni dossier. Supprimez-la ou ajoutez-la d'abord à un autre agent ou dossier."
   },
   "email": {
     "dashboardShare": {
@@ -6578,7 +6579,8 @@
     "removeFilter": "Retirer {name}",
     "chipAgent": "Agent",
     "chipPerson": "Par",
-    "chipMadeBy": "Effectué par"
+    "chipMadeBy": "Effectué par",
+    "unassigned": "Aucun agent ni dossier"
   },
   "consoleInstructions": {
     "title": "Instructions",

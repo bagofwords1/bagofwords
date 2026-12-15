@@ -1,0 +1,90 @@
+"""A targeted instruction with no agent and no folder applies to nobody, and no
+agent or folder view lists it. Removing a rule's last folder must not create
+one; the ones older versions already left behind stay reachable for org
+instruction managers (list, by id, the All-instructions total) so they can be
+cleaned up, and stay hidden from everyone else."""
+import asyncio
+import os
+
+from sqlalchemy import delete
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+
+def _run_async(fn):
+    url = (os.environ["TEST_DATABASE_URL"]
+           .replace("sqlite://", "sqlite+aiosqlite://", 1)
+           .replace("postgresql://", "postgresql+asyncpg://", 1))
+
+    async def _go():
+        engine = create_async_engine(url)
+        try:
+            async with async_sessionmaker(engine, expire_on_commit=False)() as db:
+                return await fn(db)
+        finally:
+            await engine.dispose()
+    return asyncio.run(_go())
+
+
+def test_last_folder_detach_refused_and_unassigned_reachable_by_managers(
+    test_client, bootstrap_admin, invite_user_to_org, sqlite_data_source
+):
+    admin = bootstrap_admin("admin")
+    org = admin["org_id"]
+    member = invite_user_to_org(org_id=org, admin_token=admin["token"])
+
+    def request(actor, method, path, params=None, **data):
+        return test_client.request(
+            method, "/api/" + path, params=params, json=data or None,
+            headers={"Authorization": "Bearer " + actor["token"], "X-Organization-Id": org},
+        )
+
+    def listed(actor):
+        page = request(actor, "GET", "instructions",
+                       params={"include_own": True, "include_drafts": True, "include_archived": True, "limit": 200})
+        assert page.is_success, page.text
+        body = page.json()
+        return {r["id"] for r in (body["items"] if isinstance(body, dict) else body)}
+
+    folder = request(admin, "POST", "folders", name="Q4 Pilot").json()["id"]
+    created = request(admin, "POST", f"folders/{folder}/knowledge/instructions",
+                      title="Pilot churn rule", text="Churned after 60 days without a purchase.")
+    assert created.is_success, created.text
+    rule = created.json()["id"]
+
+    # Its only folder, no agent, never global: removing it is refused, nothing changes.
+    refused = request(admin, "DELETE", f"folders/{folder}/knowledge/instructions/{rule}")
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["error_code"] == "instruction.would_have_no_target"
+    in_folder = request(admin, "GET", f"folders/{folder}/knowledge/instructions").json()
+    assert rule in {r["id"] for r in in_folder}
+
+    # A rule that keeps an agent may still leave the folder.
+    agent = sqlite_data_source(name="Sales", user_token=admin["token"], org_id=org)["id"]
+    kept = request(admin, "POST", "instructions", title="Sales rule", text="Revenue in USD.",
+                   status="published", load_mode="always", category="general",
+                   folder_ids=[folder], data_source_ids=[agent])
+    assert kept.is_success, kept.text
+    assert request(admin, "DELETE", f"folders/{folder}/knowledge/instructions/{kept.json()['id']}").is_success
+
+    total_before = request(admin, "GET", "instructions/counts").json()["total"]
+
+    # Rows older versions left unassigned: same rule, its folder link gone.
+    async def drop_link(db):
+        from app.models.folder import folder_instructions
+        await db.execute(delete(folder_instructions).where(folder_instructions.c.instruction_id == rule))
+        await db.commit()
+    _run_async(drop_link)
+
+    assert rule in listed(admin)
+    shown = request(admin, "GET", f"instructions/{rule}")
+    assert shown.is_success, shown.text
+    assert (shown.json()["scope_mode"], shown.json()["data_sources"], shown.json()["folders"]) == ("targeted", [], [])
+    assert request(admin, "GET", "instructions/counts").json()["total"] == total_before + 1
+
+    # Everyone else still cannot see it.
+    assert rule not in listed(member)
+    assert request(member, "GET", f"instructions/{rule}").status_code == 404
+
+    # The manager can clean it up.
+    assert request(admin, "DELETE", f"instructions/{rule}").is_success
+    assert rule not in listed(admin)

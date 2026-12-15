@@ -112,6 +112,25 @@ async def _resolve_reference_data_source(db, data_source_id, organization_id):
     }
 
 
+def unassigned_targeted_clause():
+    """A targeted rule with no agent and no folder left (its agent was deleted,
+    or it lost its last folder): it applies to nobody, and no agent or folder
+    view lists it. Only org-level instruction managers see it, so they can
+    re-attach or delete it."""
+    from app.models.folder import folder_instructions
+    return and_(
+        Instruction.scope_mode == "targeted",
+        ~Instruction.data_sources.any(),
+        ~Instruction.id.in_(select(folder_instructions.c.instruction_id)),
+    )
+
+
+async def can_see_unassigned(db, current_user, organization) -> bool:
+    from app.core.permission_resolver import resolve_permissions
+    rights = await resolve_permissions(db, str(current_user.id), str(organization.id))
+    return rights.has_org_permission("manage_instructions")
+
+
 class InstructionService:
     def __init__(self):
         self.reference_service = InstructionReferenceService()
@@ -662,6 +681,8 @@ class InstructionService:
                                await visible_instruction_folders(db, organization, current_user)]
             if member_ds_ids:
                 visible_clauses.append(Instruction.data_sources.any(DataSource.id.in_(member_ds_ids)))
+            if await can_see_unassigned(db, current_user, organization):
+                visible_clauses.append(unassigned_targeted_clause())
             conditions.append(or_((~Instruction.data_sources.any() & (Instruction.scope_mode == "global")), *visible_clauses))
         return conditions
 
@@ -697,6 +718,8 @@ class InstructionService:
                                await visible_instruction_folders(db, organization, current_user)]
             if member_ds_ids:
                 visible_clauses.append(Instruction.data_sources.any(DataSource.id.in_(member_ds_ids)))
+            if await can_see_unassigned(db, current_user, organization):
+                visible_clauses.append(unassigned_targeted_clause())
             conditions.append(or_((~Instruction.data_sources.any() & (Instruction.scope_mode == "global")), *visible_clauses))
             user_permissions = await self._get_user_permissions(db, current_user, organization)
             conditions.append(or_(
@@ -834,8 +857,14 @@ class InstructionService:
         # not-live by definition. Adding the two counted it twice, so the
         # "All instructions" badge reported more instructions than the org has —
         # 220 against 139 real ones in the deployment that reported this.
-        live_ids = (global_ids | skills_ids | set().union(*agent_sets.values())) \
-            if agent_sets else (global_ids | skills_ids)
+        # Unassigned rules (targeted, no agent/folder) sit in no group above;
+        # count them so the badge matches the build. Empty unless the caller may
+        # see them (the clause is in ``base`` only for org instruction managers).
+        unassigned_ids = set((await db.execute(
+            select(Instruction.id).where(and_(*base, unassigned_targeted_clause()))
+        )).scalars().all())
+        live_ids = (global_ids | skills_ids | unassigned_ids | set().union(*agent_sets.values())) \
+            if agent_sets else (global_ids | skills_ids | unassigned_ids)
         total = len({str(i) for i in live_ids} | not_live_id_set)
 
         return {
@@ -1130,6 +1159,9 @@ class InstructionService:
                         return True
         if not ds_ids:
             mode = await db.scalar(select(Instruction.scope_mode).where(Instruction.id == instruction.id))
+            if mode == "targeted" and not folders:
+                # Unassigned: applies to nobody; org instruction managers clean it up.
+                return await can_see_unassigned(db, current_user, organization)
             return mode == "global"
 
         from app.core.permission_resolver import (
@@ -4446,6 +4478,8 @@ class InstructionService:
                 visible_ds_clauses.append(
                     Instruction.data_sources.any(DataSource.id.in_(member_ds_ids))
                 )
+            if await can_see_unassigned(db, current_user, organization):
+                visible_ds_clauses.append(unassigned_targeted_clause())
             base_conditions.append(
                 or_(
                     (~Instruction.data_sources.any() & (Instruction.scope_mode == "global")),  # global instruction

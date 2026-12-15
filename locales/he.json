@@ -7704,7 +7704,8 @@
     "query.run_invalid_id": "לא ניתן לזהות את ההרצה הזו.",
     "prompt.rate_limited": "הגעת למגבלת הפרומפטים של הארגון ({limit}). אפשר לנסות שוב בעוד {retry_after_minutes} דק׳.",
     "promptRateLimitedTitle": "הגעת למגבלת הפרומפטים",
-    "promptRateLimitedGeneric": "הגעת למגבלת הפרומפטים שהארגון קבע. אפשר לנסות שוב מאוחר יותר."
+    "promptRateLimitedGeneric": "הגעת למגבלת הפרומפטים שהארגון קבע. אפשר לנסות שוב מאוחר יותר.",
+    "instruction.would_have_no_target": "ההנחיה לא תחול על אף סוכן או תיקייה. מחקו אותה, או הוסיפו אותה קודם לסוכן או לתיקייה אחרים."
   },
   "email": {
     "dashboardShare": {
@@ -8338,7 +8339,8 @@
     "removeFilter": "הסרת {name}",
     "chipAgent": "סוכן",
     "chipPerson": "מאת",
-    "chipMadeBy": "בוצע על ידי"
+    "chipMadeBy": "בוצע על ידי",
+    "unassigned": "ללא סוכן או תיקייה"
   },
   "consoleInstructions": {
     "title": "הנחיות",

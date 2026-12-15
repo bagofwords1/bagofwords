@@ -455,9 +455,13 @@ def test_folder_role_levels_and_agent_exceptions(
                 request(member, "GET", f"folders/{folder}/knowledge/instructions").json()[0]["id"]
                 == created.json()["id"]
             )
-            assert request(
+            # Allowed (not 403), but removing a folder-only rule's last folder
+            # would leave it applying to nobody, so it is refused with a reason.
+            detached = request(
                 member, "DELETE", f"folders/{folder}/knowledge/instructions/{created.json()['id']}"
-            ).is_success
+            )
+            assert detached.status_code == 409, detached.text
+            assert detached.json()["error_code"] == "instruction.would_have_no_target"
         if capability == "manage_instructions":
             training = request(member, "POST", "reports", mode="training", agent_folder_id=folder)
             assert training.is_success, training.text
