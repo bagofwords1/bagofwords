@@ -163,7 +163,6 @@ import ConnectionToolsPanel from '~/components/datasources/ConnectionToolsPanel.
 import ConnectionIndexingPanel from '~/components/datasources/ConnectionIndexingPanel.vue'
 import { useCan } from '~/composables/usePermissions'
 import { getEffectiveStatus, statusDotClass, statusLabelKey, isIndexingActive, stopConnectionIndexing, type ConnectionIndexing } from '~/composables/useConnectionStatus'
-import { useEnterprise } from '~/ee/composables/useEnterprise'
 
 const props = defineProps<{
   modelValue: boolean

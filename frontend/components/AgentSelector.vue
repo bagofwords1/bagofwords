@@ -195,7 +195,6 @@
 
 <script setup lang="ts">
 import Spinner from '~/components/Spinner.vue'
-import AgentFlyout from '~/components/AgentFlyout.vue'
 import DataSourceIcon from '~/components/DataSourceIcon.vue'
 import AgentIcon from '~/components/icons/AgentIcon.vue'
 import UserDataSourceCredentialsModal from '~/components/UserDataSourceCredentialsModal.vue'

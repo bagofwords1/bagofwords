@@ -139,7 +139,6 @@ import UserDataSourceCredentialsModal from '~/components/UserDataSourceCredentia
 import Spinner from '~/components/Spinner.vue'
 import { useCan } from '~/composables/usePermissions'
 import { useOrganization } from '~/composables/useOrganization'
-import type { Ref } from 'vue'
 
 const route = useRoute()
 const dsId = computed(() => String(route.params.id || ''))

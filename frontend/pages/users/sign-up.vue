@@ -85,7 +85,7 @@ import qs from 'qs'
 import { ref, computed, onMounted } from 'vue'
 import Spinner from '~/components/Spinner.vue'
 import ProductUpdatesOptIn from '~/components/ProductUpdatesOptIn.vue'
-import { definePageMeta, useAuth, useRuntimeConfig, useRoute } from '#imports'
+import { definePageMeta, useAuth, useRoute } from '#imports'
 const { t } = useI18n()
 const { rawToken } = useAuthState()
 const toast = useToast()

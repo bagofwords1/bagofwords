@@ -853,7 +853,6 @@
 import DataSourceIcon from '~/components/DataSourceIcon.vue'
 import Spinner from '~/components/Spinner.vue'
 import { buildMentionMatcher, extractMentionLabels } from '~/utils/mentions'
-import InstructionText from '~/components/instructions/InstructionText.vue'
 import InstructionEditor from '~/components/instructions/InstructionEditor.vue'
 import InstructionLabelFormModal from '~/components/InstructionLabelFormModal.vue'
 import GitBranchIcon from '~/components/icons/GitBranchIcon.vue'

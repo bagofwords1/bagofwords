@@ -202,7 +202,6 @@ import GitRepoModalComponent from '@/components/GitRepoModalComponent.vue'
 import InstructionModalComponent from '@/components/InstructionModalComponent.vue'
 import GitBranchIcon from '@/components/icons/GitBranchIcon.vue'
 import Spinner from '~/components/Spinner.vue'
-import BuildVersionSelector from '~/components/instructions/BuildVersionSelector.vue'
 import { useCan } from '~/composables/usePermissions'
 
 const { getResourceType, getResourceTypeIcon, getResourceTypeTooltip, getResourceTypeFallbackIcon } = useInstructionHelpers()
