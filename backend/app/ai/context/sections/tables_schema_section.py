@@ -599,7 +599,14 @@ class TablesSchemaContext(ContextSection):
             "their accessible data (e.g. 'the orders you can see'), never as company-wide totals, "
             "and never say no filters were applied. A query refused by access rules is final: do not "
             "retry it or call it transient. Explain the reason it gives and, where possible, answer "
-            "with a query that uses only the tables and columns listed here."
+            "with a query that uses only the tables and columns listed here. "
+            "Queries on these tables must be a single SELECT (CTEs, joins, subqueries, UNION, GROUP BY, "
+            "window functions and TOP/LIMIT are fine) built from ordinary scalar and aggregate functions "
+            "of the connection's SQL dialect: casts and conversions to basic types, string, date, math "
+            "and NULL-handling functions. OFFSET, PIVOT/UNPIVOT, APPLY/LATERAL, table-valued, JSON/XML "
+            "and system functions, COLLATE, temp tables and variables are refused. When a refusal names "
+            "a function or clause as not supported, that one construct is the problem: write the same "
+            "query without it instead of giving up."
         )
 
         # MCP tools are registered natively, each carrying its schema in the

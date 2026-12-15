@@ -391,6 +391,27 @@ _FIELDS.update({
     "ntile": "this", "lag": "this offset default", "lead": "this offset default",
     "firstvalue": "this", "lastvalue": "this",
 })
+# T-SQL spellings of the same scalar work, as sqlglot parses them for Fabric and
+# SQL Server: N'text' (`national`), a type's length or precision
+# (`datatypeparam`), CONVERT/TRY_CONVERT (`convert`; its target type is a
+# `datatype`, so `_CAST_TYPES` applies), TRY_CAST (`safe`), ISNULL (`coalesce`
+# with `is_null`), and DATEDIFF, which wraps its operands in `timestrtotime`.
+# Like the list above, none can name a table or read outside the statement.
+_FIELDS["trycast"] += " safe"
+_FIELDS["coalesce"] += " is_null"
+# STRING_AGG(...) WITHIN GROUP (ORDER BY ...) hangs the aggregate on the ORDER.
+_FIELDS["order"] += " this"
+_FIELDS.update({
+    "national": "this", "datatypeparam": "this expression",
+    "convert": "this expression style safe strict", "timestrtotime": "this",
+    "datefromparts": "year month day", "lastday": "this unit",
+    "groupconcat": "this separator", "strposition": "this substr position",
+    "stuff": "this start length expression", "concatws": "expressions safe coalesce",
+    "repeat": "this times", "space": "this", "reverse": "this", "translate": "this from to",
+    "numbertostr": "this format", "unicode": "this",
+    "sign": "this", "sqrt": "this", "pow": "this expression", "ln": "this", "exp": "this",
+    "log": "this expression",
+})
 _ALLOWED = {name: set(fields.split()) for name, fields in _FIELDS.items()}
 # Bare keywords (`var`) render verbatim, so only date parts may appear, and only
 # as the unit of a date function.
@@ -401,20 +422,48 @@ _DATE_PART_PARENTS = (exp.Extract, exp.DateTrunc, exp.TimestampTrunc, exp.DateDi
 # Casting to an object type can probe the catalog (Postgres `'pg_shadow'::regclass`).
 _CAST_TYPES = {"INT", "BIGINT", "SMALLINT", "TINYINT", "DECIMAL", "NUMERIC", "FLOAT", "DOUBLE", "REAL",
                "VARCHAR", "NVARCHAR", "CHAR", "NCHAR", "TEXT", "DATE", "DATETIME", "DATETIME2",
-               "TIMESTAMP", "BOOLEAN", "BIT", "MONEY"}
+               "TIMESTAMP", "BOOLEAN", "BIT", "MONEY", "SMALLMONEY", "TIME", "SMALLDATETIME",
+               "TIMESTAMPTZ", "UNIQUEIDENTIFIER"}
+# Functions sqlglot has no node for. They parse as `anonymous` and render under
+# the name the reader typed, so each is opted in by name: scalar, no table or
+# file argument, nothing read from outside the statement's own columns.
+_SCALAR_FUNCTIONS = {"GETUTCDATE", "ISNUMERIC", "PATINDEX", "CHOOSE", "NCHAR", "STR"}
+# sqlglot's names for arguments a reader can't be expected to recognise.
+_CLAUSES = {"safe": "The TRY_ form of {name}", "style": "A style argument to {name}", "pivots": "PIVOT",
+            "options": "OPTION (...)", "into": "SELECT INTO", "laterals": "LATERAL", "hint": "A query hint",
+            "hints": "A table hint", "sample": "TABLESAMPLE"}
+_CONSTRUCTS = {"lateral": "LATERAL", "unnest": "UNNEST", "pivot": "PIVOT", "into": "SELECT INTO",
+               "tablesample": "TABLESAMPLE", "command": "this statement", "national": "An N'...' string",
+               "datatypeparam": "A type length or precision", "collate": "COLLATE",
+               "withingroup": "WITHIN GROUP", "values": "VALUES", "jsonextract": "A JSON function",
+               "jsonextractscalar": "A JSON function", "parameter": "A @variable",
+               "sessionparameter": "A @@system variable"}
 
 
-def _label(node):
-    """How the reader wrote it: the function name, or the construct."""
+def _label(node, dialect=None):
+    """How the reader wrote it: the function name in their dialect, or the construct.
+
+    sqlglot names functions after its own canonical form (EOMONTH is LAST_DAY,
+    STRING_AGG is GROUP_CONCAT), so render the node back in the reader's
+    dialect and take the name from that."""
     if isinstance(node, exp.Anonymous):
         return f"{str(node.name).upper()}()"
+    if node.key in _CONSTRUCTS:
+        return _CONSTRUCTS[node.key]
     if isinstance(node, exp.Func):
-        return f"{node.sql_name()}()"
-    return {"lateral": "LATERAL", "unnest": "UNNEST", "pivot": "PIVOT", "into": "SELECT INTO",
-            "tablesample": "TABLESAMPLE", "command": "this statement"}.get(node.key, node.key.upper())
+        try:
+            written = re.match(r"\s*([A-Za-z_][A-Za-z0-9_]*)\s*\(", node.sql(dialect=dialect))
+        except Exception:
+            written = None
+        return f"{written.group(1).upper() if written else node.sql_name()}()"
+    return node.key.upper()
 
 
-def _validate(tree, query_params=()):
+def _unsupported(what):
+    return PolicyRefusal(f"{what} isn't supported on a connection with access rules. Rewrite the query without it.")
+
+
+def _validate(tree, query_params=(), dialect=None):
     for node in tree.walk():
         if isinstance(node, exp.Placeholder) and node.name in query_params:
             parent = node.parent
@@ -423,18 +472,24 @@ def _validate(tree, query_params=()):
                     and node.find_ancestor(exp.Where)):
                 continue
         fields = _ALLOWED.get(node.key)
+        if fields is None and isinstance(node, exp.Anonymous) and isinstance(node.this, str) \
+                and node.this.upper() in _SCALAR_FUNCTIONS:
+            fields = {"this", "expressions"}
         if fields is None:
-            raise PolicyRefusal(f"{_label(node)} isn't supported on a connection with access rules.")
+            raise _unsupported(_label(node, dialect))
         clause = next((k for k, v in node.args.items()
                        if k not in fields and v is not None and v != [] and v is not False), None)
         if clause is not None:
             # An allowed node with an unsupported clause (OFFSET, QUALIFY, ...): name the clause.
-            raise PolicyRefusal(f"{clause.replace('_', ' ').upper()} isn't supported on a connection with access rules.")
-        if isinstance(node, exp.Var) and not (str(node.this).lower() in _DATE_PARTS
-                                              and isinstance(node.parent, _DATE_PART_PARENTS)):
-            raise PolicyRefusal(f"{node.this} isn't supported on a connection with access rules.")
+            name = _label(node, dialect) if isinstance(node, exp.Func) else node.key.upper()
+            raise _unsupported(_CLAUSES.get(clause, clause.replace("_", " ").upper()).format(name=name))
+        if isinstance(node, exp.Var) and not (
+                (str(node.this).lower() in _DATE_PARTS and isinstance(node.parent, _DATE_PART_PARENTS))
+                # VARCHAR(MAX)
+                or (str(node.this).lower() == "max" and isinstance(node.parent, exp.DataTypeParam))):
+            raise _unsupported(node.this)
         if isinstance(node, exp.DataType) and node.this.name not in _CAST_TYPES:
-            raise PolicyRefusal(f"Casting to {node.this.name} isn't supported on a connection with access rules.")
+            raise _unsupported(f"Casting to {node.this.name}")
         if isinstance(node, exp.Identifier) and not re.fullmatch(_PART, node.name):
             raise ValueError("Unsupported identifier")
         if isinstance(node, exp.Literal) and not node.is_string and not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", node.this):
@@ -597,7 +652,7 @@ def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, iden
     placeholders = list(tree.find_all(exp.Placeholder))
     if {marker.name for marker in placeholders} != set(supplied):
         raise ValueError("Protected query parameter mismatch")
-    _validate(tree, supplied)
+    _validate(tree, supplied, dialect)
     rules = {_rule_key(item.table, dialect): item for item in policy.tables}
     classified = set()
     filters = []
@@ -614,7 +669,9 @@ def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, iden
                     key = ref.name.lower()
                 if not isinstance(source, exp.Table) or key not in rules:
                     # Same wording for a table without a rule and one that doesn't exist.
-                    raise PolicyRefusal(f"Table {ref.name} isn't available to you under this connection's access rules.")
+                    # A name written without its schema never matches a rule, whatever it names.
+                    hint = "" if ref.db or dialect in FLAT_DIALECTS else " Write table names with their schema (schema.table)."
+                    raise PolicyRefusal(f"Table {ref.name} isn't available to you under this connection's access rules.{hint}")
                 filters.append((ref, rules[key]))
     if not filters or classified != {id(t) for t in tree.find_all(exp.Table)}:
         raise ValueError("Unclassified company-filtered query")
@@ -832,7 +889,7 @@ def saved_read(code, clients, *, connection_id=None, parameter_names=()):
             raise ValueError(message)
         if {marker.name for marker in tree.find_all(exp.Placeholder)} != set(parameter_names):
             raise ValueError(message)
-        _validate(tree, parameter_names)
+        _validate(tree, parameter_names, dialect)
         return clients[key], sql
     except Exception:
         raise ValueError(message) from None
