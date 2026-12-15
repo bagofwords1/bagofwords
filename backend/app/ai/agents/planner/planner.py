@@ -3,6 +3,7 @@ from app.ai.llm import LLM
 from app.models.llm_model import LLMModel
 from app.schemas.organization_settings_schema import OrganizationSettingsConfig
 import tiktoken 
+import json
 from partialjson.json_parser import JSONParser
 from app.ai.context.builders.instruction_context_builder import InstructionContextBuilder
 from app.ai.prompt_language import build_language_directive
