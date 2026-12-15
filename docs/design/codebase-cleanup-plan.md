@@ -1,7 +1,7 @@
 # BoW codebase cleanup and simplification plan
 
 **Status:** ACTIVE, approved 2026-12-15 · **Baseline:** `main` @ `b78279894`, measured 2026-12-15
-**Progress:** 22 / 82 steps done · **Open decisions:** D1–D10 (see "Decisions needed")
+**Progress:** 30 / 82 steps done · **Open decisions:** D1–D10 (see "Decisions needed")
 
 > This file is the single tracker for the cleanup: every step updates its own row in the
 > same PR that does the work.
@@ -111,9 +111,9 @@ then review the diff. Rules:
 | P1.6 | `app/ai/tools/schemas/__init__.py` explicit re-exports (33) | ☑ | #2155 | 48 → 0 across all `app/ai` package `__init__.py` files, via `__all__`. Adds 33 names to what `app.ai.tools` star-imports; removes none |
 | P1.7 | `app/services` A–L except hot files (≈110) | ☑ | #2156 | 113 → 0. 4 model imports kept with `noqa` |
 | P1.8 | `app/services` M–Z except hot files (≈100) | ☑ | #2157 | 91 → 3. Generated `sandboxd_proto/*_pb2*.py` left alone (their imports are load-bearing); exclude them in P1.12 |
-| P1.9 | Hot files, one tiny PR each: `agent_v2.py`, `data_source_service.py`, `connection_service.py`, `report_service.py` | ☐ | | |
+| P1.9 | Hot files, one tiny PR each: `agent_v2.py`, `data_source_service.py`, `connection_service.py`, `report_service.py` | ☑ | #2167, #2168, #2169, #2170 | 8, 11, 9 and 4 findings → 0, one file per PR. `agent_v2` keeps one alias a unit test imports from it |
 | P1.10 | All F841 unused variables (109), by hand | ☐ |  | Tried ruff's unsafe fix as a draft and dropped it: it turns pure assignments into bare expressions (`profile.get("row_count", 0)`). Each of the 109 sites needs a read to decide between deleting the line and keeping the call. Now 131 findings with the hot files |
-| P1.11 | `backend/tests`: same F401/F811 pass, by sub-suite | ☐ | | |
+| P1.11 | `backend/tests`: same F401/F811 pass, by sub-suite | ☑ | #2171, #2172 | `tests/unit` 94 → 0; e2e and shared helpers 64 removed, 26 kept (fixtures, models). Every `conftest.py` skipped; F811 not touched; `tests/{contracts,load,prompts,training}` not done |
 | P1.12 | Ratchet: add a CI job running `ruff check --select F401,F811,F841,F821 app` (blocked on D6) | ⏸ | | |
 
 ## Phase 2 — Backend: dead code
@@ -128,13 +128,13 @@ also covers live behaviour is kept and repointed. List every removed test file i
 |---|---|---|---|---|
 | P2.1 | Delete empty files and pure shims: `ai/agent.py`, `ai/agents/router.py`, `schemas/application_schema.py`, `services/git_repository_service.py` | ☑ | #2146 | 4 files (3 empty). Same import results as `main` |
 | P2.2 | Delete stray root scripts `backend/repro_dup_schedule.py`, `backend/bow-eval.py` | ☑ | #2147 | Both conditions in `tests/evals/PLAN.md` for deleting `bow-eval.py` hold |
-| P2.3 | Delete `ai/agents/planner/planner.py` (`Planner` v1, never instantiated) and its re-export | ☐ | | |
-| P2.4 | Delete `data_sources/clients/gcp_client.py` and `google_analytics_client.py` after confirming no registry type maps to them | ☐ | | |
-| P2.5 | Delete inactive tools `create_widget.py`, `create_dashboard.py` after confirming stored tool executions still render (frontend keeps `CreateWidgetTool.vue`) | ☐ | | |
+| P2.3 | Delete `ai/agents/planner/planner.py` (`Planner` v1, never instantiated) and its re-export | ☑ | #2173 | 764 lines. If #2155 merges first, drop `"Planner"` from that `__all__` on rebase |
+| P2.4 | Delete `data_sources/clients/gcp_client.py` and `google_analytics_client.py` after confirming no registry type maps to them | ☑ | #2174 | No registry type; both modules fail to import on `main` |
+| P2.5 | Delete inactive tools `create_widget.py`, `create_dashboard.py` after confirming stored tool executions still render (frontend keeps `CreateWidgetTool.vue`) | ☐ |  | Not started. `create_widget.py` already fails to import (never registered), so deleting it cannot change runtime; `create_dashboard.py` is importable with `is_active=False` and `agent_v2` still branches on both tool names |
 | P2.6 | Remove deprecated `CodeExecutionManager` shim (`code_execution.py:2401`), migrate its single caller | ☐ | | |
 | P2.7 | Never-imported non-tool modules, verify then delete in one PR: `schemas/dbt_config_schema.py`, `schemas/completion_block_schema.py`, `schemas/llm_usage_schema.py`, `services/agent/tool_execution_service.py`, `services/agent/plan_decision_service.py`, `ai/runner/errors.py`, `ai/context/persisted_summary.py`, `ai/context/data_preview.py` | ☐ | | |
 | P2.8 | Never-imported tool implementations (~20): for each, confirm `is_active`/catalog status; delete only the inactive ones | ☐ | | |
-| P2.9 | Make tool auto-import failures visible: `ai/tools/implementations/__init__.py` swallows `Exception` silently; log the failure (no behaviour change otherwise) | ☐ | | |
+| P2.9 | Make tool auto-import failures visible: `ai/tools/implementations/__init__.py` swallows `Exception` silently; log the failure (no behaviour change otherwise) | ☑ | #2175 | Warning names the module and error; 111 tools before and after. `create_widget` now logs one warning per start until P2.5 |
 | P2.10 | Run `vulture` (via `uvx`, not added to deps) at 80% confidence on `app/`; triage into a follow-up list in this file | ☐ | | |
 | P2.11 | Decouple `PromptBuilderV3` from deprecated `PromptBuilder` (move shared pieces into v3 or a base) (blocked on D2) | ⏸ | | |
 | P2.12 | Remove `planner_v2.py`, `prompt_builder.py` and the `BOW_PLANNER=v2` branch (blocked on D2) | ⏸ | | |
@@ -152,9 +152,9 @@ are migrated, so it pins the contract).
 
 | ID | Step | Status | PR | Notes |
 |---|---|---|---|---|
-| P3.1 | Commit the duplicate-function scan script; record the group count (baseline 69) | ☐ | | |
-| P3.2 | Time helpers: one `utcnow`/`naive_utc` in `app/utils` replacing `_now` (9 files), `_utcnow` (4), `_naive_utc` (5). Raw `datetime.utcnow()` calls (515) stay out of scope | ☐ | | |
-| P3.3 | Env helpers: one `env_int`/`env_float` replacing 7 + 4 copies (`trino_client.py:137`, `schema_discovery.py:56`, `_graph_throttle.py`, `repo_cache.py`, `connection_status_sweep.py`, `dashboard_run_jobs.py`, `agent_v2.py:647`, `ai/viz_refinement.py`) | ☐ | | |
+| P3.1 | Commit the duplicate-function scan script; record the group count (baseline 69) | ☑ | #2164 | 84 groups (188 functions) at the script's default `--min-nodes 25`; 45 at 40, 131 at 15. This replaces the unreproducible 69 |
+| P3.2 | Time helpers: one `utcnow`/`naive_utc` in `app/utils` replacing `_now` (9 files), `_utcnow` (4), `_naive_utc` (5). Raw `datetime.utcnow()` calls (515) stay out of scope | ☐ |  | Looked at, not started: the per-module `_now`/`_utcnow` are test seams (`checkin_service`, `usage_policy_service` are patched by name), and two bodies use `datetime.now(timezone.utc)` instead of `utcnow()`. Keep each module-level name (import the shared function under it) or the patches break |
+| P3.3 | Env helpers: one `env_int`/`env_float` replacing 7 + 4 copies (`trino_client.py:137`, `schema_discovery.py:56`, `_graph_throttle.py`, `repo_cache.py`, `connection_status_sweep.py`, `dashboard_run_jobs.py`, `agent_v2.py:647`, `ai/viz_refinement.py`) | ☑ | #2165 | Six modules on `app/utils/env.py`; 702-case differential run, 0 differences. `dashboard_run_jobs`, `agent_v2` and the three `_int_env` variants behave differently and stay |
 | P3.4 | Text clippers: one `clip_text` replacing `_clip`/`_short`/`_snippet`/`_truncate` (22 copies) where semantics match | ☐ | | |
 | P3.5 | Singletons: `_jsonable` (4 files), `_english_stem` (2), `parse_html` (`ai/http/safe_client.py:97` vs `web_fetch.py:72`), `public_sharing_allowed` (3 policy services), `_is_anthropic_model_id` (`llm.py:285`, `pricing.py:102`), `_record_usage_limit_sync` (twice in `llm.py`) | ☐ | | |
 | P3.6 | Audit wrappers: one shared helper for the 6 service-side `_audit` copies (`dashboard_collab`, `dashboard_folders`, `dashboard_prerun`, `dashboard_refresh`, `dashboard_settings_service`, `retention/jobs`) | ☐ | | |
@@ -193,7 +193,7 @@ prefixed auto-import name and the bare basename across the repo. After each step
 | ID | Step | Status | PR | Notes |
 |---|---|---|---|---|
 | P5.1 | Remove the 33 confirmed unused imports (e.g. `DataSourceIcon` in 7 tool components, `Spinner` in 4 files, permission composables in 5) excluding hot files | ☑ | #2158 | 30 removed in 27 files (re-measured: 34 candidates, 4 in hot or legacy files). Zero visual effect |
-| P5.2 | Same for hot files (`layouts/default.vue`, `KnowledgeExplorer.vue`), one tiny PR | ☐ | | |
+| P5.2 | Same for hot files (`layouts/default.vue`, `KnowledgeExplorer.vue`), one tiny PR | ☑ | #2166 | 2 lines in 2 files |
 | P5.3 | Delete unreferenced components: `ExportMenu`, `InstructionFolderPicker`, `PublishModal`, `RunStepHeader`, `TrainingInstructionsSummary`, `datasources/ResourcesSelector`, `home/RecentReports`, `monitoring/ManageSuitesModal`, `ee/components/UpgradeBanner` (1,443+ LOC) | ☑ | #2159 | 9 components, 1,473 lines |
 | P5.4 | Delete dead exports: `publishStatusDotClass`, `publishStatusOptions`, `isExcelSession`, `baseConnectionName`, `dominantDir`, `PromptMode`, `defaultRecurringSchedule`, `getOperatorsForType`, `mentionsField`. Keep `useDebouncedRef` (adopted in P6.7) | ☑ | #2160 | 9 exports plus `PUBLISH_STATUSES`, which only one of them read |
 | P5.5 | Remove unused dependencies: `gridstack` + `plugins/gridstack.min.css`, `vue-draggable-resizable` + its plugin, `http-proxy`, `@nuxt/types`, `@nuxt/typescript-build`, `@nuxt/typescript-runtime` | ☐ | | |
@@ -292,6 +292,12 @@ as decisions land → Phase 8 by separate design.
 | 2026-12-15 | P0.1 | branch `claude/cleanup-P0.1-plan` | Plan approved and stored in `docs/design/` |
 | 2026-12-15 | — | — | Plan extended for tests: P2.13, P4.6–P4.8, D7, helper-test rule in Phases 3 and 6 |
 | 2026-12-15 | P0.2 | branch `claude/cleanup-P0.1-plan` | Baselines recorded in Appendix A |
+| 2026-12-15 | P0.3, P0.4 | #2142, #2141 | Six undefined-name bugs and the unresolved `DocFileEmbed` fixed, each with a failing-first test |
+| 2026-12-15 | P1.1–P1.9, P1.11 | #2150–#2157, #2167–#2172 | Backend `app/`: F401 621 → 32, F811 31 → 0 once all merge. Tests: 155 unused imports removed |
+| 2026-12-15 | P2.1–P2.4, P2.9 | #2146, #2147, #2173–#2175 | 9 dead files removed (≈1,300 lines); tool import failures are logged |
+| 2026-12-15 | P3.1, P3.3 | #2164, #2165 | Duplicate-function scan committed (84 groups); env helpers unified |
+| 2026-12-15 | P5.1–P5.4, P5.7, P5.8 | #2158–#2162, #2166 | 32 unused imports, 9 components (1,473 lines), 10 exports, 4 images, 17 `console.log` removed |
+| 2026-12-15 | P7.1, P7.2, P7.6 | #2143–#2145 | Duplicate workflow, stale config and doc drift fixed; P7.3, P7.5, P5.9 wait on D8–D10 |
 
 ## Appendix A — Baselines (P0.2)
 
