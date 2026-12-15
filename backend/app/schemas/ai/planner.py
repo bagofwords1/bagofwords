@@ -2,7 +2,7 @@ from typing import Any, Dict, List, Optional, Literal, TYPE_CHECKING
 from pydantic import BaseModel
 
 if TYPE_CHECKING:
-    from app.ai.llm.types import ImageInput
+    pass
 
 
 class ToolDescriptor(BaseModel):
