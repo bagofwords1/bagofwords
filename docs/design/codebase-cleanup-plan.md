@@ -103,12 +103,12 @@ then review the diff. Rules:
 
 | ID | Step (baseline findings) | Status | PR | Notes |
 |---|---|---|---|---|
-| P1.1 | `app/core`, `app/ee`, `app/data_sources` (51) | ☑ | #2150 | 43 → 14. Eleven connector clients keep their unused imports: `client_profiles.py` cites `file:line` in them and a test checks the citations |
+| P1.1 | `app/core`, `app/ee`, `app/data_sources` (51) | ☑ | #2150 | 43 → 15. Eleven connector clients keep their unused imports (`client_profiles.py` cites `file:line` in them and a test checks the citations); `_graph_throttle.py` is left to #2165 |
 | P1.2 | `app/schemas` (54) | ☑ | #2151 | 54 → 0. One duplicated pydantic `Config` removed by hand |
 | P1.3 | `app/models` (76), mapper-import rule above | ☑ | #2152 | 75 → 0. 11 model imports kept with `noqa` (mapper registration) |
 | P1.4 | `app/routes` (108) | ☑ | #2153 | 88 → 0. 1 import kept with `noqa` |
-| P1.5 | `app/ai` except `agent_v2.py` and `tools/schemas/__init__.py` (≈165) | ☑ | #2154 | 115 → 4. `create_widget.py` left alone: it fails to import today, and removing its unused import would register a dormant tool (see P2.5) |
-| P1.6 | `app/ai/tools/schemas/__init__.py` explicit re-exports (33) | ☑ | #2155 | 48 → 0 across all `app/ai` package `__init__.py` files, via `__all__`. Adds 33 names to what `app.ai.tools` star-imports; removes none |
+| P1.5 | `app/ai` except `agent_v2.py` and `tools/schemas/__init__.py` (≈165) | ☑ | #2154 | 115 → 5. `create_widget.py` left alone: it fails to import today, and removing its unused import would register a dormant tool (see P2.5). `planner.py` left to #2173 |
+| P1.6 | `app/ai/tools/schemas/__init__.py` explicit re-exports (33) | ☑ | #2155 | 48 → 3 across `app/ai` package `__init__.py` files, via `__all__` (the planner package is set by #2173). Adds 33 names to what `app.ai.tools` star-imports; removes none |
 | P1.7 | `app/services` A–L except hot files (≈110) | ☑ | #2156 | 113 → 0. 4 model imports kept with `noqa` |
 | P1.8 | `app/services` M–Z except hot files (≈100) | ☑ | #2157 | 91 → 3. Generated `sandboxd_proto/*_pb2*.py` left alone (their imports are load-bearing); exclude them in P1.12 |
 | P1.9 | Hot files, one tiny PR each: `agent_v2.py`, `data_source_service.py`, `connection_service.py`, `report_service.py` | ☑ | #2167, #2168, #2169, #2170 | 8, 11, 9 and 4 findings → 0, one file per PR. `agent_v2` keeps one alias a unit test imports from it |
@@ -128,7 +128,7 @@ also covers live behaviour is kept and repointed. List every removed test file i
 |---|---|---|---|---|
 | P2.1 | Delete empty files and pure shims: `ai/agent.py`, `ai/agents/router.py`, `schemas/application_schema.py`, `services/git_repository_service.py` | ☑ | #2146 | 4 files (3 empty). Same import results as `main` |
 | P2.2 | Delete stray root scripts `backend/repro_dup_schedule.py`, `backend/bow-eval.py` | ☑ | #2147 | Both conditions in `tests/evals/PLAN.md` for deleting `bow-eval.py` hold |
-| P2.3 | Delete `ai/agents/planner/planner.py` (`Planner` v1, never instantiated) and its re-export | ☑ | #2173 | 764 lines. If #2155 merges first, drop `"Planner"` from that `__all__` on rebase |
+| P2.3 | Delete `ai/agents/planner/planner.py` (`Planner` v1, never instantiated) and its re-export | ☑ | #2173 | 764 lines; the package `__init__` gets `__all__ = ["PlannerV2", "PlannerV3"]` |
 | P2.4 | Delete `data_sources/clients/gcp_client.py` and `google_analytics_client.py` after confirming no registry type maps to them | ☑ | #2174 | No registry type; both modules fail to import on `main` |
 | P2.5 | Delete inactive tools `create_widget.py`, `create_dashboard.py` after confirming stored tool executions still render (frontend keeps `CreateWidgetTool.vue`) | ☐ |  | Not started. `create_widget.py` already fails to import (never registered), so deleting it cannot change runtime; `create_dashboard.py` is importable with `is_active=False` and `agent_v2` still branches on both tool names |
 | P2.6 | Remove deprecated `CodeExecutionManager` shim (`code_execution.py:2401`), migrate its single caller | ☐ | | |
@@ -293,7 +293,7 @@ as decisions land → Phase 8 by separate design.
 | 2026-12-15 | — | — | Plan extended for tests: P2.13, P4.6–P4.8, D7, helper-test rule in Phases 3 and 6 |
 | 2026-12-15 | P0.2 | branch `claude/cleanup-P0.1-plan` | Baselines recorded in Appendix A |
 | 2026-12-15 | P0.3, P0.4 | #2142, #2141 | Six undefined-name bugs and the unresolved `DocFileEmbed` fixed, each with a failing-first test |
-| 2026-12-15 | P1.1–P1.9, P1.11 | #2150–#2157, #2167–#2172 | Backend `app/`: F401 621 → 32, F811 31 → 0 once all merge. Tests: 155 unused imports removed |
+| 2026-12-15 | P1.1–P1.9, P1.11 | #2150–#2157, #2167–#2172 | Backend `app/`: F401 621 → 34, F811 31 → 0, F821 28 → 22 with every step PR merged (measured on a local merge of all 33 branches: no conflicts). Tests: 155 unused imports removed |
 | 2026-12-15 | P2.1–P2.4, P2.9 | #2146, #2147, #2173–#2175 | 9 dead files removed (≈1,300 lines); tool import failures are logged |
 | 2026-12-15 | P3.1, P3.3 | #2164, #2165 | Duplicate-function scan committed (84 groups); env helpers unified |
 | 2026-12-15 | P5.1–P5.4, P5.7, P5.8 | #2158–#2162, #2166 | 32 unused imports, 9 components (1,473 lines), 10 exports, 4 images, 17 `console.log` removed |
@@ -363,6 +363,8 @@ A step's run is compared against this list; the two timing tests may flip either
 `main` and carry code only; this tracker is updated on `claude/cleanup-P0.1-plan`. Once that
 branch merges, the per-step procedure applies as written.
 
+**Merge order.** All 33 step branches were merged together locally with no conflict, so they can land in any order.
+
 **Verification in batches.** The backend unit suite takes 25–30 min in a DevBox. Steps that
 touch disjoint files were merged into a local throwaway branch and verified together once;
 each PR says so. A failure is then bisected by re-running the failing test on the single branch.
@@ -377,6 +379,7 @@ each PR says so. A failure is then bisected by re-running the failing test on th
 | Generated protobuf (`services/sandbox/sandboxd_proto/*_pb2*.py`) | Its "unused" imports register descriptor dependencies; removing one breaks the module | Never lint generated files; exclude them in P1.12 |
 | Line numbers cited in code | `app/ai/code_execution/client_profiles.py` cites `file:line` in connector clients; `test_renderer_completeness` and `test_client_classification` check them | Do not add or remove lines above a cited position in those clients without updating the citation in the same PR |
 | `pkgutil.walk_packages` skips namespace packages | An "import everything" check built on it silently covers a fraction of `app/` | Enumerate `app/**/*.py` instead (1,484 modules; 3 fail on `main`: `create_widget`, `gcp_client`, `google_analytics_client`) |
+| `__all__` naming something another PR deletes | Git merges both cleanly and the package then exports a name that does not exist (ruff F822; two such names already exist in `schemas/data_sources/configs.py` on `main`) | Merge all open step branches locally and lint the result before opening PRs |
 | pytest fixtures look like unused imports | `conftest.py` and some test modules import fixtures by name; F811 in tests is almost always a fixture parameter | Skip every `conftest.py`; keep any imported name that is a fixture; never fix F811 in tests |
 | Spread syntax in the frontend | A name used only as `...name(...)` looks unused to a naive scan | Count `...name` as a use; confirm zero remaining occurrences after removal |
 | `yarn build` in the live checkout | It rewrites `.nuxt` under the running dev server, which then stops answering | Build in a `git worktree` with `node_modules` symlinked, or run `bow-stack restart frontend` afterwards |
