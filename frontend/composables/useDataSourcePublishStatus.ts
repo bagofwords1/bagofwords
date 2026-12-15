@@ -13,7 +13,6 @@
 
 export type PublishStatus = 'published' | 'draft' | 'disabled'
 
-
 export function publishStatusLabel(status?: string | null): string {
   switch (status) {
     case 'published':
