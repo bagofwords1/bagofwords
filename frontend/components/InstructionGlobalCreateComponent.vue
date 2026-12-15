@@ -1762,9 +1762,6 @@ const doSubmit = async () => {
         // If target_build_id is provided, update within that existing build (no new build created)
         if (props.targetBuildId) {
             payload.target_build_id = props.targetBuildId
-            console.log('[InstructionGlobalCreateComponent] Using target_build_id:', props.targetBuildId)
-        } else {
-            console.log('[InstructionGlobalCreateComponent] No target_build_id, will create new build')
         }
 
         let response

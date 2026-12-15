@@ -1565,7 +1565,6 @@ const handlePageChange = (page: number) => {
 
 const handleInstructionClick = (instruction: Instruction) => {
     // Could emit an event or open a detail view
-    console.log('Clicked instruction:', instruction.id)
 }
 
 const buildDisplayTitle = (build: any): string => {
