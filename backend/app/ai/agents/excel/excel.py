@@ -1,5 +1,4 @@
-from app.project_manager import ProjectManager
-import os
+from app.project_manager import ProjectManager  # noqa: F401 - kept: importing it registers SQLAlchemy models this module is used with
 from app.models.file import File
 from app.ai.llm import LLM
 import pandas as pd

@@ -3,7 +3,7 @@ import json
 from app.ai.llm.clients.chat_effort import apply_chat_reasoning, create_chat_stream
 from app.ai.llm.toolcall_args import parse_tool_call_arguments
 import os
-from openai import AzureOpenAI, AsyncAzureOpenAI, DefaultAsyncHttpxClient, DefaultHttpxClient
+from openai import AzureOpenAI, AsyncAzureOpenAI
 from app.ai.llm.header_injection import IdentityHeaders, httpx_identity_hooks
 from typing import AsyncGenerator, AsyncIterator, Any, Optional
 

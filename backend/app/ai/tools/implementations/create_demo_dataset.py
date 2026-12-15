@@ -26,7 +26,7 @@ import asyncio
 import logging
 import os
 import uuid
-from typing import Any, AsyncIterator, Dict, List, Optional, Type
+from typing import Any, AsyncIterator, Dict, Optional, Type
 
 from pydantic import BaseModel
 

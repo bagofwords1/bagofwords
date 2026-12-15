@@ -11,7 +11,6 @@ If you need to fix something here that also affects v3, fix it in v3 only —
 v2 stays frozen.
 """
 import asyncio
-import json
 import time
 from typing import AsyncIterator, Optional, Callable
 

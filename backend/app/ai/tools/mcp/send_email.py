@@ -10,7 +10,7 @@ never advertise a tool that can only fail.
 """
 
 import logging
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,7 +19,6 @@ from app.errors.redact import describe_for_log
 from app.models.user import User
 from app.models.organization import Organization
 from app.schemas.mcp import MCPSendEmailInput, MCPSendEmailOutput
-from app.settings.config import settings
 
 logger = logging.getLogger(__name__)
 

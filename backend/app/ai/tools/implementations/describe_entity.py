@@ -6,11 +6,10 @@ Two orthogonal flags:
 - should_rerun: Re-execute the entity's code instead of using cached data
 """
 
-import json
 from typing import AsyncIterator, Dict, Any, Type, Optional, List
 
 from pydantic import BaseModel
-from sqlalchemy import select, or_
+from sqlalchemy import select
 
 from app.ai.tools.base import Tool
 from app.ai.tools.metadata import ToolMetadata

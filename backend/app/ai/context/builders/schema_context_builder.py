@@ -1602,10 +1602,9 @@ class SchemaContextBuilder:
         tools it cannot call; 'ask'/'auto' tools are annotated instead.
         """
         from app.models.connection_tool import ConnectionTool
-        from app.models.connection import Connection
         from app.models.data_source_connection_tool import DataSourceConnectionTool
         from app.services.tool_policy_service import (
-            ToolPolicyService, resolve_effective_policy, normalize_tool_policy,
+            ToolPolicyService,
         )
 
         from app.data_sources.clients.connector_actions import CALLABLE_TOOL_CONNECTION_TYPES

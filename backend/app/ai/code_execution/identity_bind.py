@@ -54,7 +54,7 @@ import logging
 import re
 import string
 import unicodedata
-from typing import List, Optional, Tuple
+from typing import Optional, Tuple
 
 from sqlglot.dialects.dialect import Dialect
 from sqlglot.tokens import Tokenizer as _Tokenizer

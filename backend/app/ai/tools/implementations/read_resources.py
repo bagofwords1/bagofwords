@@ -1,5 +1,5 @@
 import re
-from typing import AsyncIterator, Dict, Any, Type, List, Optional
+from typing import AsyncIterator, Dict, Any, Type, List
 
 from pydantic import BaseModel
 

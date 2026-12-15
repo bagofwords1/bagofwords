@@ -466,7 +466,7 @@ class EditArtifactTool(Tool):
                 db, artifact.artifact_id, new_code, content.get('resource_requirements'))
         if data.expected_latest_version is not None:
             from app.models.artifact import Artifact
-            from sqlalchemy import update, func
+            from sqlalchemy import update
             from datetime import datetime
             await db.execute(update(Artifact).where(Artifact.id == artifact.artifact_id).values(updated_at=datetime.utcnow()))
             latest = await latest_version_in_conversation(db, artifact)

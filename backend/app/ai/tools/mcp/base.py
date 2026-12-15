@@ -369,7 +369,6 @@ class MCPTool(ABC):
         Returns:
             TrackingContext with platform, completions, and agent_execution
         """
-        from app.project_manager import ProjectManager
         from app.settings.config import settings
         
         # Get or create MCP platform
