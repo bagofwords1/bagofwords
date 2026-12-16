@@ -68,7 +68,14 @@ def test_validation_accepts_the_range_and_nothing_else(key):
     bound = fast_limits.SETTINGS[key]
     for good in (bound.low, bound.default, bound.high):
         assert fast_limits.validate_setting(key, good) == good
+    unset = (0, None) if key in fast_limits.OPTIONAL else ()
+    for empty in unset:
+        # An optional limit (the refresh timeout) is cleared, not refused:
+        # the deployment default then applies.
+        assert fast_limits.validate_setting(key, empty) == 0
     for bad in (bound.low - 1, bound.high + 1, True, 2.0, "5", None):
+        if bad in unset and not isinstance(bad, bool):
+            continue
         with pytest.raises(ValueError):
             fast_limits.validate_setting(key, bad)
 

@@ -4909,23 +4909,23 @@
           "description": "Número máximo de filas con las que el código generado debe entrenar un modelo. Las fuentes más grandes se muestrean hasta este tamaño antes de ajustar. Mínimo 1000."
         },
         "enable_custom_queries": {
-          "name": "Tablas personalizadas (beta)",
-          "description": "Permite a los administradores de conexiones definir SQL que BOW materializa en una copia local cifrada según una programación, de modo que los agentes respondan desde el resultado almacenado en lugar de consultar la fuente en cada turno. Beta: desactivado por defecto."
+          "name": "Caché",
+          "description": "Permite a los administradores de conexiones definir una consulta (SQL, o DAX en Power BI) que BOW ejecuta según una programación y guarda como copia local cifrada, de modo que los agentes respondan desde la caché en lugar de consultar la fuente en cada turno."
         },
         "custom_table_max_rows": {
-          "name": "Límite de filas de tabla personalizada",
-          "description": "Máximo de filas que puede contener una tabla personalizada. Una consulta que se estime o resulte devolver más se rechaza y se siguen sirviendo los datos anteriores. De 1.000 a 100.000.000."
+          "name": "Límite de filas de caché",
+          "description": "Máximo de filas que puede contener una caché. Una consulta que se estime o resulte devolver más se rechaza y se siguen sirviendo los datos anteriores. De 1.000 a 100.000.000."
         },
         "custom_table_max_gb": {
-          "name": "Límite de tamaño de tabla personalizada (GB)",
-          "description": "Mayor resultado estimado, y mayor archivo en caché, para una tabla personalizada. De 1 a 64."
+          "name": "Límite de tamaño de caché (GB)",
+          "description": "Mayor resultado estimado, y mayor archivo en caché, para una caché. De 1 a 64."
         },
         "custom_table_max_scan_gb": {
-          "name": "Límite de lectura en origen de tabla personalizada (GB)",
+          "name": "Límite de lectura en origen de caché (GB)",
           "description": "Máximo de datos que el origen puede leer en una actualización, cuando el origen lo informa antes de ejecutar (BigQuery, Snowflake). De 1 a 10.240."
         },
         "custom_table_max_requests": {
-          "name": "Límite de solicitudes de tabla personalizada",
+          "name": "Límite de solicitudes de caché",
           "description": "Máximo de solicitudes que una actualización puede hacer a un origen que se lee página a página (Power BI, Analysis Services, SAP BusinessObjects, PostHog). Auméntelo junto con el límite de filas: Power BI devuelve como máximo 100.000 filas por solicitud y permite unas 120 solicitudes por minuto. De 16 a 10.000."
         },
         "enable_agent_notes": {
@@ -5219,6 +5219,10 @@
         "webhook_rate_limit_per_hour": {
           "name": "Límite de tasa de webhooks (por hora)",
           "description": "Número máximo de entregas de webhook entrantes aceptadas por hora y organización. Las entregas que lo superen se rechazan con un 429. Vacío significa sin límite."
+        },
+        "custom_table_max_minutes": {
+          "name": "Tiempo límite de actualización de caché (minutos)",
+          "description": "Cuánto puede durar una actualización de una caché antes de detenerse; se siguen sirviendo los datos anteriores. Cada caché puede definir el suyo. Vacío usa el valor del servidor (30 minutos salvo que el servidor defina otro). De 1 a 1.440."
         }
       },
       "retention": {
@@ -5299,7 +5303,8 @@
         "notLoaded": "Modelo guardado (lista no cargada)",
         "loadFailed": "No se pudieron cargar los modelos de decisión.",
         "retry": "Reintentar"
-      }
+      },
+      "serverDefault": "Valor del servidor"
     },
     "llms": {
       "searchPlaceholder": "Buscar modelos...",
@@ -6907,7 +6912,7 @@
     "retry": "Reintentar",
     "reindex": "Reindexar",
     "lastIndexed": "Última indexación",
-    "customQueries": "Tablas personalizadas",
+    "customQueries": "Caché",
     "schemaDiscovery": "Descubrimiento del esquema",
     "stop": "Detener",
     "stopping": "Deteniendo…",
@@ -9884,8 +9889,8 @@
     "loadingPrompts": "Cargando consultas…",
     "selectedCount": "{count} seleccionadas",
     "selectTables": "Seleccionar tablas",
-    "customQuery": "Tabla personalizada",
-    "customQueriesOff": "Tablas personalizadas desactivadas",
+    "customQuery": "Caché",
+    "customQueriesOff": "Caché desactivada",
     "enableCustomQueries": "Activar en ajustes de IA",
     "reload": "Recargar",
     "editQuery": "Editar {name}",
@@ -10854,13 +10859,13 @@
     "columns": "{count} columnas",
     "empty": "Esta tabla no tiene filas.",
     "reload": "Recargar",
-    "createCustomTable": "Crear tabla personalizada a partir de esta",
+    "createCustomTable": "Guardar en caché",
     "run": "Ejecutar",
     "resetQuery": "Restablecer",
     "runHint": "Ctrl/⌘ + Enter para ejecutar. Solo consultas de lectura.",
     "ofTotal": "~{total} filas en la tabla",
     "retry": "Reintentar",
-    "readOnlyHint": "Para editar la consulta, esta conexión necesita tablas personalizadas.",
+    "readOnlyHint": "Para editar la consulta, esta conexión necesita la caché.",
     "storageNote": "Leído directamente del almacenamiento de la tabla, así que esta vista previa no tiene coste de consulta.",
     "signInRequired": "Esta conexión usa tus propias credenciales. Inicia sesión para ver sus filas.",
     "signIn": "Iniciar sesión",
@@ -11997,5 +12002,18 @@
     "stopped": "Detenido en segundo plano · {time}",
     "interrupted": "Interrumpido: se perdió el paso en segundo plano (reinicio del servidor)",
     "failedInBackground": "Falló en segundo plano · {time}"
+  },
+  "cacheModal": {
+    "newTitle": "Nueva caché",
+    "editTitle": "Editar caché",
+    "delete": "Eliminar caché",
+    "created": "Caché creada",
+    "updated": "Caché actualizada",
+    "deleted": "Caché eliminada",
+    "timeoutLabel": "Detener una actualización tras",
+    "timeoutUnit": "minutos",
+    "timeoutDefault": "Valor de la organización ({minutes} min)",
+    "timeoutServerDefault": "Valor de la organización",
+    "timeoutHint": "Déjelo vacío para usar el valor definido en los ajustes de IA. De 1 a 1.440 minutos. Una actualización detenida conserva los datos anteriores."
   }
 }
