@@ -57,7 +57,7 @@ that stops the cleaned-up categories from growing back.
 3. Make the change. Keep to the step's scope.
 4. Run the verification set for the side touched (below).
 5. Open the PR: title `refactor(<scope>): <outcome>` (`chore`/`test`/`ci` where apt), body per
-   `.claude/templates/PR_DESCRIPTION_STANDARD.md`. Pure refactors need **no** CHANGELOG/VERSION
+   `.agents/templates/PR_DESCRIPTION_STANDARD.md` (`.claude/templates/` until #2179 merges). Pure refactors need **no** CHANGELOG/VERSION
    change. Frontend PRs under `pages|components|layouts|assets` either state "zero visual
    effect" or carry before/after screenshots per the `ui-evidence` skill.
 6. In the same PR, update this file: status `☑`, PR number, one-line note with the measured
@@ -105,16 +105,16 @@ then review the diff. Rules:
 |---|---|---|---|---|
 | P1.1 | `app/core`, `app/ee`, `app/data_sources` (51) | ☑ | #2150 | 43 → 15. Eleven connector clients keep their unused imports (`client_profiles.py` cites `file:line` in them and a test checks the citations); `_graph_throttle.py` is left to #2165 |
 | P1.2 | `app/schemas` (54) | ☑ | #2151 | 54 → 0. One duplicated pydantic `Config` removed by hand |
-| P1.3 | `app/models` (76), mapper-import rule above | ☑ | #2152 | 75 → 0. 11 model imports kept with `noqa` (mapper registration) |
-| P1.4 | `app/routes` (108) | ☑ | #2153 | 88 → 0. 1 import kept with `noqa` |
+| P1.3 | `app/models` (76), mapper-import rule above | ☑ | #2152 | 75 → 0. 9 imports of other model modules kept with `noqa`; each was tested by removing it alone, and its comment names the models it keeps loaded |
+| P1.4 | `app/routes` (108) | ☑ | #2153 | 88 → 0. 1 import kept: `app/dependencies.py` resolves `get_current_organization` lazily, and that lookup is what loads 36 model modules for `bow_settings.py` |
 | P1.5 | `app/ai` except `agent_v2.py` and `tools/schemas/__init__.py` (≈165) | ☑ | #2154 | 115 → 5. `create_widget.py` left alone: it fails to import today, and removing its unused import would register a dormant tool (see P2.5). `planner.py` left to #2173 |
 | P1.6 | `app/ai/tools/schemas/__init__.py` explicit re-exports (33) | ☑ | #2155 | 48 → 3 across `app/ai` package `__init__.py` files, via `__all__` (the planner package is set by #2173). Adds 33 names to what `app.ai.tools` star-imports; removes none |
-| P1.7 | `app/services` A–L except hot files (≈110) | ☑ | #2156 | 113 → 0. 4 model imports kept with `noqa` |
-| P1.8 | `app/services` M–Z except hot files (≈100) | ☑ | #2157 | 91 → 3. Generated `sandboxd_proto/*_pb2*.py` left alone (their imports are load-bearing); exclude them in P1.12 |
+| P1.7 | `app/services` A–L except hot files (≈110) | ☑ | #2156 | 113 → 0 in scope. 4 imports kept with `noqa`. The two hot files were in this PR by mistake until review and are out |
+| P1.8 | `app/services` M–Z except hot files (≈100) | ☑ | #2157 | 91 → 3. 4 imports kept with `noqa`. Generated `sandboxd_proto/*_pb2*.py` left alone (their imports are load-bearing). `report_service.py` was in this PR by mistake until review and is out |
 | P1.9 | Hot files, one tiny PR each: `agent_v2.py`, `data_source_service.py`, `connection_service.py`, `report_service.py` | ☑ | #2167, #2168, #2169, #2170 | 8, 11, 9 and 4 findings → 0, one file per PR. `agent_v2` keeps one alias a unit test imports from it |
 | P1.10 | All F841 unused variables (109), by hand | ☐ |  | Tried ruff's unsafe fix as a draft and dropped it: it turns pure assignments into bare expressions (`profile.get("row_count", 0)`). Each of the 109 sites needs a read to decide between deleting the line and keeping the call. Now 131 findings with the hot files |
-| P1.11 | `backend/tests`: same F401/F811 pass, by sub-suite | ☑ | #2171, #2172 | `tests/unit` 94 → 0; e2e and shared helpers 64 removed, 26 kept (fixtures, models). Every `conftest.py` skipped; F811 not touched; `tests/{contracts,load,prompts,training}` not done |
-| P1.12 | Ratchet: add a CI job running `ruff check --select F401,F811,F841,F821 app` (D6: yes) | ◐ | #2186 (draft) | `backend/ruff-gate.toml`: F401, F811, F821 with a commented exception list; passes on all cleanup branches merged, 659 findings on `main`. **The workflow file is in the PR description, not the branch:** the token may not push workflows. Merge last. F841 and `backend/tests` are not gated yet |
+| P1.11 | `backend/tests`: same F401/F811 pass, by sub-suite | ☑ | #2171, #2172 | `tests/unit` 94 → 0 (2 fixture imports kept); e2e and shared helpers 65 removed, 25 kept (fixtures, models, `from main import app` for its side effect). Every `conftest.py` skipped; F811 not touched; `tests/{contracts,load,prompts,training}` not done |
+| P1.12 | Ratchet: add a CI job running `ruff check --select F401,F811,F841,F821 app` (D6: yes) | ◐ | #2186 (draft) | `backend/ruff-gate.toml`: F401, F811, F821 with a commented exception list; passes on all cleanup branches merged, 659 findings on `main`. **The workflow file is in the PR description, not the branch:** the token may not push workflows. Merge last, after #2142, #2150–#2157, #2165, #2167–#2170, #2173, #2184, #2185. F841 and `backend/tests` are not gated yet |
 
 ## Phase 2 — Backend: dead code
 
@@ -134,10 +134,10 @@ also covers live behaviour is kept and repointed. List every removed test file i
 | P2.6 | Remove deprecated `CodeExecutionManager` shim (`code_execution.py:2401`), migrate its single caller | ☐ | | |
 | P2.7 | Never-imported non-tool modules, verify then delete in one PR: `schemas/dbt_config_schema.py`, `schemas/completion_block_schema.py`, `schemas/llm_usage_schema.py`, `services/agent/tool_execution_service.py`, `services/agent/plan_decision_service.py`, `ai/runner/errors.py`, `ai/context/persisted_summary.py`, `ai/context/data_preview.py` | ☐ | | |
 | P2.8 | Never-imported tool implementations (~20): for each, confirm `is_active`/catalog status; delete only the inactive ones | ☐ | | |
-| P2.9 | Make tool auto-import failures visible: `ai/tools/implementations/__init__.py` swallows `Exception` silently; log the failure (no behaviour change otherwise) | ☑ | #2175 | Warning names the module and error; 111 tools before and after. `create_widget` now logs one warning per start until P2.5 |
+| P2.9 | Make tool auto-import failures visible: `ai/tools/implementations/__init__.py` swallows `Exception` silently; log the failure (no behaviour change otherwise) | ☑ | #2175 | Warning names the module and error; 111 tools before and after. The test breaks the first module in discovery order and checks every later one is still imported. `create_widget` now logs one warning per start until P2.5 |
 | P2.10 | Run `vulture` (via `uvx`, not added to deps) at 80% confidence on `app/`; triage into a follow-up list in this file | ☐ | | |
 | P2.11 | Decouple `PromptBuilderV3` from deprecated `PromptBuilder` (move shared pieces into v3 or a base) (D2: yes) | ☑ | #2183 | Seven helpers and two constants moved unchanged to `prompt_parts.py` (`PromptParts`); syntax-tree identical |
-| P2.12 | Remove `planner_v2.py`, `prompt_builder.py` and the `BOW_PLANNER=v2` branch (D2: yes) | ☑ | #2184 | Contains #2183 and #2173. The knowledge harness already used `PlannerV3`, so v2 was reachable only through the env switch. Legacy-only test cases removed, listed in the PR |
+| P2.12 | Remove `planner_v2.py`, `prompt_builder.py` and the `BOW_PLANNER=v2` branch (D2: yes) | ☑ | #2184 | Contains #2183 and #2173. The knowledge harness already used `PlannerV3`, so v2 was reachable only through the env switch. `BOW_PLANNER=v2` now logs a warning instead of being ignored silently. Legacy-only test cases removed, listed in the PR |
 | P2.13 | Triage the ~61 app modules imported only by tests: confirm each is unreachable at runtime (guardrail 5), then delete module and its tests together, one PR per package. Modules reached by `pkgutil`/registry name are live and stay | ☐ | | |
 
 ## Phase 3 — Backend: unify duplicated helpers
@@ -195,7 +195,7 @@ prefixed auto-import name and the bare basename across the repo. After each step
 | P5.1 | Remove the 33 confirmed unused imports (e.g. `DataSourceIcon` in 7 tool components, `Spinner` in 4 files, permission composables in 5) excluding hot files | ☑ | #2158 | 30 removed in 27 files (re-measured: 34 candidates, 4 in hot or legacy files). Zero visual effect |
 | P5.2 | Same for hot files (`layouts/default.vue`, `KnowledgeExplorer.vue`), one tiny PR | ☑ | #2166 | 2 lines in 2 files |
 | P5.3 | Delete unreferenced components: `ExportMenu`, `InstructionFolderPicker`, `PublishModal`, `RunStepHeader`, `TrainingInstructionsSummary`, `datasources/ResourcesSelector`, `home/RecentReports`, `monitoring/ManageSuitesModal`, `ee/components/UpgradeBanner` (1,443+ LOC) | ☑ | #2159 | 9 components, 1,473 lines |
-| P5.4 | Delete dead exports: `publishStatusDotClass`, `publishStatusOptions`, `isExcelSession`, `baseConnectionName`, `dominantDir`, `PromptMode`, `defaultRecurringSchedule`, `getOperatorsForType`, `mentionsField`. Keep `useDebouncedRef` (adopted in P6.7) | ☑ | #2160 | 9 exports plus `PUBLISH_STATUSES`, which only one of them read |
+| P5.4 | Delete dead exports: `publishStatusDotClass`, `publishStatusOptions`, `isExcelSession`, `baseConnectionName`, `dominantDir`, `PromptMode`, `defaultRecurringSchedule`, `getOperatorsForType`, `mentionsField`. Keep `useDebouncedRef` (adopted in P6.7) | ☑ | #2160 | 9 exports plus `PUBLISH_STATUSES`, which only one of them read, and the `decideDir` import they left unused |
 | P5.5 | Remove unused dependencies: `gridstack` + `plugins/gridstack.min.css`, `vue-draggable-resizable` + its plugin, `http-proxy`, `@nuxt/types`, `@nuxt/typescript-build`, `@nuxt/typescript-runtime` | ☐ | | |
 | P5.6 | Declare the 7 dependencies imported but not listed: `echarts`, `markdown-it`, `dompurify`, `@vueuse/core`, `@tiptap/vue-3`, `@tiptap/starter-kit`, `@tiptap/pm` (pin to the versions currently resolved) | ☐ | | |
 | P5.7 | Delete unused images `public/assets/empty-states/empty-{waterfall,dunes,leaves,meadow}.png`. Do not touch `data_sources_icons/` or `llm_providers_icons/` | ☑ | #2161 | 4 images, 784 KB |
