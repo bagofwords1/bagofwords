@@ -5,7 +5,7 @@
       <div class="flex items-start justify-between mb-3">
         <div>
           <h2 class="text-lg font-semibold dark:text-white">
-            {{ editing ? 'Edit custom table' : 'New custom table' }}
+            {{ editing ? t('cacheModal.editTitle') : t('cacheModal.newTitle') }}
           </h2>
           <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
             Runs on a schedule and is stored locally, so agents answer from a
@@ -467,6 +467,17 @@
                    class="w-16 text-sm border border-gray-300 dark:border-gray-700 rounded-md px-2 py-1 dark:bg-gray-900 dark:text-white disabled:opacity-40" />
             % of the rows
           </label>
+
+          <div class="mt-3" data-testid="cq-timeout">
+            <label class="flex items-center gap-2 text-sm dark:text-gray-200">
+              {{ t('cacheModal.timeoutLabel') }}
+              <input type="number" min="1" max="1440" step="1" v-model="incr.max_refresh_minutes"
+                     data-testid="cq-timeout-minutes" :placeholder="timeoutPlaceholder"
+                     class="w-48 text-sm border border-gray-300 dark:border-gray-700 rounded-md px-2 py-1 dark:bg-gray-900 dark:text-white" />
+              {{ t('cacheModal.timeoutUnit') }}
+            </label>
+            <p class="text-2xs text-ink-muted mt-1">{{ t('cacheModal.timeoutHint') }}</p>
+          </div>
         </div>
 
         <div v-if="editing && cq" class="mt-5 pt-4 border-t border-gray-100 dark:border-gray-800 text-xs text-gray-600 dark:text-gray-400 space-y-1">
@@ -500,7 +511,7 @@
           >
             <Spinner v-if="deleting" class="w-3.5 h-3.5" />
             <UIcon v-else name="heroicons-trash" class="w-3.5 h-3.5" />
-            Delete custom table
+            {{ t('cacheModal.delete') }}
           </button>
         </div>
       </div>
@@ -1295,7 +1306,16 @@ const incr = reactive({
   grain: '',
   guard_enabled: true,
   row_drop_guard_pct: DEFAULT_GUARD_PCT,
+  // This cache's refresh timeout in minutes; '' uses the organization's.
+  max_refresh_minutes: '' as number | '',
   showAdvanced: false,
+})
+
+// The organization's default timeout (AI settings), shown in the empty field.
+const { getFeature: getOrgFeature } = useOrgSettings()
+const timeoutPlaceholder = computed(() => {
+  const minutes = Number(getOrgFeature('custom_table_max_minutes')?.value) || 0
+  return minutes > 0 ? t('cacheModal.timeoutDefault', { minutes }) : t('cacheModal.timeoutServerDefault')
 })
 
 function loadIncrFromCq() {
@@ -1321,6 +1341,7 @@ function loadIncrFromCq() {
   // A table created before the guard existed has none; a new one starts with it.
   incr.guard_enabled = cq ? c.row_drop_guard_pct != null : true
   incr.row_drop_guard_pct = c.row_drop_guard_pct != null ? c.row_drop_guard_pct : DEFAULT_GUARD_PCT
+  incr.max_refresh_minutes = c.max_refresh_minutes != null ? c.max_refresh_minutes : ''
   incr.showAdvanced = !!(c.initial_value || c.cursor_kind || c.grain)
 }
 
@@ -1340,6 +1361,8 @@ function refreshPayload() {
   const amount = Math.max(0, Number(incr.lookback_amount) || 0)
   const config: any = {
     row_drop_guard_pct: incr.guard_enabled ? (Number(incr.row_drop_guard_pct) || DEFAULT_GUARD_PCT) : null,
+    // Empty (or 0) clears it: the organization's default applies.
+    max_refresh_minutes: Number(incr.max_refresh_minutes) > 0 ? Math.round(Number(incr.max_refresh_minutes)) : null,
   }
   if (incr.enabled) {
     Object.assign(config, {
@@ -1978,7 +2001,7 @@ async function onSave() {
     const saved: any = data.value
     // The save answers at once; the data is loaded by a job on the server.
     toast.add({
-      title: editing.value ? 'Custom table updated' : 'Custom table created',
+      title: editing.value ? t('cacheModal.updated') : t('cacheModal.created'),
       description: saved.active_run
         ? `${saved.name} is being cached in the background. Follow it under Runs, or in the connection's Caching tab.`
         : `${saved.name} — ${(saved.no_rows || 0).toLocaleString()} rows cached locally`,
@@ -2027,7 +2050,7 @@ async function onDelete() {
       toast.add({ title: 'Delete failed', description: error.value?.data?.detail || 'Failed', color: 'red' })
       return
     }
-    toast.add({ title: 'Custom table deleted', color: 'green' })
+    toast.add({ title: t('cacheModal.deleted'), color: 'green' })
     emit('deleted')
     close()
   } finally {

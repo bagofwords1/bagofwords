@@ -5028,23 +5028,23 @@
           "description": "Maximum number of rows generated code should train a model on. Larger sources are sampled down to this size before fitting. Minimum 1000."
         },
         "enable_custom_queries": {
-          "name": "Custom tables (beta)",
-          "description": "Let connection admins define a query (SQL, or DAX on Power BI) that BOW materializes to an encrypted local copy on a schedule, so agents answer from the cached result instead of querying the source on every turn. Beta: off by default."
+          "name": "Cache",
+          "description": "Let connection admins define a query (SQL, or DAX on Power BI) that BOW runs on a schedule and keeps as an encrypted local copy, so agents answer from the cache instead of querying the source on every turn."
         },
         "custom_table_max_rows": {
-          "name": "Custom table row limit",
-          "description": "Most rows one custom table may hold. A query estimated or found to return more is refused and the previous data keeps being served. 1,000 to 100,000,000."
+          "name": "Cache row limit",
+          "description": "Most rows one cache may hold. A query estimated or found to return more is refused and the previous data keeps being served. 1,000 to 100,000,000."
         },
         "custom_table_max_gb": {
-          "name": "Custom table size limit (GB)",
-          "description": "Largest estimated result, and largest cached file, for one custom table. 1 to 64."
+          "name": "Cache size limit (GB)",
+          "description": "Largest estimated result, and largest cached file, for one cache. 1 to 64."
         },
         "custom_table_max_scan_gb": {
-          "name": "Custom table source scan limit (GB)",
+          "name": "Cache source scan limit (GB)",
           "description": "Most data the source may read for one refresh, where the source reports it before running (BigQuery, Snowflake). 1 to 10,240."
         },
         "custom_table_max_requests": {
-          "name": "Custom table request limit",
+          "name": "Cache request limit",
           "description": "Most requests one refresh may make to a source that is read page by page (Power BI, Analysis Services, SAP BusinessObjects, PostHog). Raise it together with the row limit: Power BI returns at most 100,000 rows per request and allows about 120 requests a minute. 16 to 10,000."
         },
         "enable_agent_notes": {
@@ -5306,6 +5306,10 @@
         "webhook_rate_limit_per_hour": {
           "name": "Webhook rate limit (per hour)",
           "description": "Maximum inbound webhook deliveries accepted per hour per organization. Excess deliveries are rejected with 429. Empty means no limit."
+        },
+        "custom_table_max_minutes": {
+          "name": "Cache refresh timeout (minutes)",
+          "description": "How long one refresh of a cache may run before it is stopped and the previous data keeps being served. Each cache can set its own. Empty uses the deployment default (30 minutes unless the server sets another). 1 to 1,440."
         }
       },
       "retention": {
@@ -5379,7 +5383,8 @@
       },
       "rateLimits": {
         "noLimit": "No limit"
-      }
+      },
+      "serverDefault": "Server default"
     },
     "llms": {
       "searchPlaceholder": "Search LLMs...",
@@ -6935,7 +6940,7 @@
     "retry": "Retry",
     "reindex": "Reindex",
     "lastIndexed": "Last indexed",
-    "customQueries": "Custom tables",
+    "customQueries": "Cache",
     "schemaDiscovery": "Schema discovery",
     "stop": "Stop",
     "stopping": "Stopping…",
@@ -9847,8 +9852,8 @@
     "loadingPrompts": "Loading prompts…",
     "selectedCount": "{count} selected",
     "selectTables": "Select tables",
-    "customQuery": "Custom table",
-    "customQueriesOff": "Custom tables off",
+    "customQuery": "Cache",
+    "customQueriesOff": "Cache off",
     "enableCustomQueries": "Enable in AI settings",
     "reload": "Reload",
     "editQuery": "Edit {name}",
@@ -10817,13 +10822,13 @@
     "columns": "{count} columns",
     "empty": "This table has no rows.",
     "reload": "Reload",
-    "createCustomTable": "Create custom table from this",
+    "createCustomTable": "Cache this",
     "run": "Run",
     "resetQuery": "Reset",
     "runHint": "Ctrl/⌘ + Enter to run. Read-only queries only.",
     "ofTotal": "~{total} rows in table",
     "retry": "Try again",
-    "readOnlyHint": "Editing the query needs custom tables on this connection.",
+    "readOnlyHint": "Editing the query needs Cache on this connection.",
     "storageNote": "Read straight from table storage, so this preview has no query cost.",
     "signInRequired": "This connection runs with your own credentials. Sign in to see its rows.",
     "signIn": "Sign in",
@@ -11948,5 +11953,18 @@
     "pushSkippedTitle": "{count} instruction was not pushed | {count} instructions were not pushed",
     "pushSkippedDescription": "It applies to no agent or folder (for example, its agent was deleted or it was removed from its folder), so it has no effect: {names} | They apply to no agent or folder (for example, their agent was deleted or they were removed from their folder), so they have no effect: {names}",
     "instructionGone": "This instruction no longer exists or you can't view it."
+  },
+  "cacheModal": {
+    "newTitle": "New cache",
+    "editTitle": "Edit cache",
+    "delete": "Delete cache",
+    "created": "Cache created",
+    "updated": "Cache updated",
+    "deleted": "Cache deleted",
+    "timeoutLabel": "Stop a refresh after",
+    "timeoutUnit": "minutes",
+    "timeoutDefault": "Organization default ({minutes} min)",
+    "timeoutServerDefault": "Organization default",
+    "timeoutHint": "Leave empty to use the default set in AI settings. 1 to 1,440 minutes. A stopped refresh keeps the previous data."
   }
 }

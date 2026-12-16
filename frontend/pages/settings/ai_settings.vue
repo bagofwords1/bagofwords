@@ -120,7 +120,8 @@
                                 :retention="RETENTION_KEYS.has(key)"
                                 :min="NUMBER_BOUNDS[key]?.min"
                                 :max="NUMBER_BOUNDS[key]?.max"
-                                :no-limit="NO_LIMIT_KEYS.has(key)"
+                                :no-limit="NO_LIMIT_KEYS.has(key) || SERVER_DEFAULT_KEYS.has(key)"
+                                :empty-label="SERVER_DEFAULT_KEYS.has(key) ? $t('settings.aiSettingsPage.serverDefault') : undefined"
                                 @change="updateConfigFeature(key, configFeatures[key])"
                             />
                         </template>
@@ -297,6 +298,7 @@ const FEATURE_PARENT: Record<string, string> = {
     custom_table_max_gb: 'enable_custom_queries',
     custom_table_max_scan_gb: 'enable_custom_queries',
     custom_table_max_requests: 'enable_custom_queries',
+    custom_table_max_minutes: 'enable_custom_queries',
     ml_training_row_limit: 'enable_ml_training',
     sandbox_web_fetch_max_urls: 'enable_sandbox_web_fetch',
     sandbox_browser_allow_mutating_requests: 'enable_sandbox_browser',
@@ -354,6 +356,9 @@ const NO_LIMIT_KEYS = new Set([
     'prompt_rate_limit_per_minute', 'prompt_rate_limit_per_hour', 'prompt_rate_limit_per_day',
     'webhook_rate_limit_per_min', 'webhook_rate_limit_per_hour',
 ])
+// Settings where 0 means "use the server's default" and shows as an empty
+// field labelled so (the cache refresh timeout; see fast/limits.py OPTIONAL).
+const SERVER_DEFAULT_KEYS = new Set(['custom_table_max_minutes'])
 // Report and dashboard retention are enterprise (license feature
 // `data_retention`, enforced by the backend too); file retention is not.
 // The license loads after a hard reload, so the lock is watched, not set once.
