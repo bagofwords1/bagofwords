@@ -65,6 +65,11 @@ from app.streaming.completion_event_bus import websocket_manager
 from app.streaming.delivery import NO_BUFFER_HEADERS
 from app.settings.database import create_async_session_factory
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # names used only in annotations
+    from app.models.instruction_build import InstructionBuild
+
 # Per-worker cap on concurrently *executing* agent runs. Excess streaming
 # completions park on this semaphore (after their SSE response has already been
 # returned to the client, and before opening a DB session so they hold no pool

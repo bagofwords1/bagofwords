@@ -1,14 +1,12 @@
 from typing import AsyncGenerator
 from fastapi import Depends
-from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.ext.asyncio import AsyncSession, async_scoped_session
-from fastapi_users.db import SQLAlchemyUserDatabase, SQLAlchemyBaseOAuthAccountTableUUID
+from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi_users.db import SQLAlchemyUserDatabase
 from app.settings.database import create_session_factory, create_async_session_factory, create_async_database_engine
 from app.models.user import User
 from app.models.organization import Organization
 from fastapi import HTTPException
 from fastapi import Request
-from fastapi import BackgroundTasks
 from typing import Optional
 from sqlalchemy import select
 from app.models.oauth_account import OAuthAccount

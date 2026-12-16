@@ -2,6 +2,11 @@ from pydantic import BaseModel, validator
 from app.schemas.base import OptionalUTCDatetime
 from typing import Optional, List, Dict, Any, Union
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # names used only in annotations
+    from app.ai.prompt_formatters import Table
+
 
 def normalize_indexed_columns(cols) -> List[Dict[str, Any]]:
     """Column dicts as persisted on an indexed table.
