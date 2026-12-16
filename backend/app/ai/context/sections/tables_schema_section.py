@@ -198,6 +198,14 @@ _TABLE_META_KEYS: dict[str, tuple[str, ...]] = {
     # come from. `shared_by` marks a subform under several parents, which has
     # no single path and must be read via the parent the question means.
     "priority_erp": ("title", "subform_of", "navigation", "shared_by"),
+    # WorkdayClient: `kind` says whether a table is a WQL data source (query
+    # with WQL text) or a RaaS report (query with a {"report": ...} spec), and
+    # `prompts` the report's default prompt values; `title` is the data
+    # source's / report's Workday name. None is in the table name.
+    "workday": ("kind", "title", "prompts"),
+    # SageIntacctClient: the object's label ("AP bill") — the name is the API
+    # path (accounts-payable/bill) or the XML name (APBILL).
+    "sage_intacct": ("title",),
     # MecmClient: WMI class names (SMS_FullCollectionMembership,
     # SMS_UpdateComplianceStatus) do not say what a class holds or how its
     # status codes read. The description is the only place that does, and

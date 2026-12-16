@@ -790,7 +790,11 @@ def default_user_auth_modes(conn_type: str, config: dict, credentials: dict) -> 
         from app.schemas.data_source_registry import get_entry
         auth_type = (config or {}).get("auth_type") or get_entry(conn_type).credentials_auth.default
         return ["oauth"] if auth_type == "oauth_app" else None
-    if conn_type in ("servicenow", "snowflake", "bigquery", "monday") and (credentials or {}).get("oauth_client_id"):
+    if conn_type == "sage_intacct" and ((credentials or {}).get("oauth_client_id") or (credentials or {}).get("client_id")):
+        # The REST API client the connection uses also signs members in; an
+        # XML sender-only connection has no OAuth client, so no default mode.
+        return ["oauth"]
+    if conn_type in ("servicenow", "snowflake", "bigquery", "monday", "workday") and (credentials or {}).get("oauth_client_id"):
         # Admin supplied an OAuth app/security integration → per-user auth
         # means OAuth sign-in (Fabric-style). Without one, modes stay unset so
         # users may still bring their own credentials (password, keypair, or

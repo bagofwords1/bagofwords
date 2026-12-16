@@ -156,6 +156,8 @@ _CLIENT_TABLE: dict[tuple[str, str], ClientEntry] = dict([
     _renders("priority_erp_client", "PriorityErpClient", "odata"),
     _renders("sap_datasphere_client", "SapDatasphereClient", "odata"),
     _renders("mecm_client", "MecmClient", "odata"),
+    # WQL: SQL-like text with '' as the string-literal escape.
+    _renders("workday_client", "WorkdayClient", "ansi"),
     # DuckDB file connections (PBIRS: the query its file route runs on DuckDB)
     # and accelerated custom tables.
     _renders("csv_client", "CSVClient", "duckdb"),
@@ -205,6 +207,7 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("monday_client", "MondayClient", f"{_JSON}, monday_client.py:680"),
     _refused("netapp_ontap_client", "NetAppOntapClient", f"{_JSON}, netapp_ontap_client.py:374"),
     _refused("servicenow_client", "ServiceNowClient", f"{_JSON}, servicenow_client.py:616"),
+    _refused("sage_intacct_client", "SageIntacctClient", f"{_JSON}, sage_intacct_client.py:770"),
     _refused("graph_list_client", "SharepointListsClient", f"{_JSON}, graph_list_client.py:350"),
     _refused("sharepoint_onprem_lists_client", "SharepointOnpremListsClient",
              f"{_JSON}, sharepoint_onprem_lists_client.py:756"),
@@ -330,6 +333,10 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
     _exempt("salesforce_client", "SalesforceClient", f"{_LANGUAGE}: SOQL through the query resource, salesforce_client.py:712"),
     _exempt("posthog_client", "PostHogClient", f"{_LANGUAGE}: HogQL sent as a HogQLQuery, posthog_client.py:254"),
     _exempt("netsuite_client", "NetsuiteClient", f"{_LANGUAGE}: SuiteQL to the suiteql query endpoint, netsuite_client.py:37"),
+    # WQL has no statement that writes; a report spec is a GET of a configured RaaS report.
+    _exempt("workday_client", "WorkdayClient",
+            f"{_LANGUAGE}: WQL to the wql data endpoint (workday_client.py:483, workday_client.py:485); "
+            "a report spec is a GET of a configured RaaS report, workday_client.py:615"),
     _exempt("cosmosdb_client", "CosmosdbClient",
             f"{_LANGUAGE}: Cosmos DB NoSQL query text through query_items, cosmosdb_client.py:209"),
     _exempt("prometheus_client", "PrometheusClient",
@@ -381,6 +388,9 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
             f"{_SPEC}: datasource and field specs to VizQL query-datasource, tableau_client.py:388"),
     _exempt("mecm_client", "MecmClient", f"{_SPEC}: OData options on a GET, mecm_client.py:292"),
     _exempt("priority_erp_client", "PriorityErpClient", f"{_SPEC}: OData options on a GET, priority_erp_client.py:285"),
+    _exempt("sage_intacct_client", "SageIntacctClient",
+            f"{_SPEC}: the REST query service (sage_intacct_client.py:619) or the XML query function "
+            "(sage_intacct_client.py:724), read functions only"),
     _exempt("sap_datasphere_client", "SapDatasphereClient", f"{_SPEC}: OData options on a GET, sap_datasphere_client.py:488"),
     # A file, message or item id (or a JSON file spec) read from the source.
     # With indexed file tables, SQL text goes to one DuckDB SELECT over the
