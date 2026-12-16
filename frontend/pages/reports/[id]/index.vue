@@ -538,6 +538,16 @@
 														</div>
 													</div>
 												</div>
+												<!-- Background tool runs: clock, "Run in background", the
+												     background chip. Under either card kind above. -->
+												<ToolJobStrip
+													v-if="block.tool_execution.backgroundable || block.tool_execution.background_at"
+													:tool-execution="block.tool_execution"
+													:report-id="report_id"
+													:can-act="isReportOwner"
+													:interactive="runIsInteractive(m)"
+													@finished="onToolJobFinished"
+												/>
 											</div>
 											
 											<!-- Tool widget preview -->
@@ -581,6 +591,20 @@
 																@openScheduledTask="openScheduledTaskById"
 															/>
 														</ToolAgentScope>
+													</div>
+													<!-- A step running (or that ran) in the background stays under the
+													     answer with its chip and Stop, card or no card. -->
+													<div v-if="d.tool_execution && (d.tool_execution.backgroundable || d.tool_execution.background_at)" class="text-start" :dir="responseDir" :data-testid="'deliverable-tool-job-' + d.id">
+														<div v-if="!shouldUseToolComponent(d.tool_execution) && !shouldShowToolWidgetPreview(d.tool_execution)" class="text-xs text-ink-muted">
+															<bdi>{{ d.tool_execution.arguments_json?.title || d.tool_execution.tool_name }}</bdi>
+														</div>
+														<ToolJobStrip
+															:tool-execution="d.tool_execution"
+															:report-id="report_id"
+															:can-act="isReportOwner"
+															:interactive="runIsInteractive(m)"
+															@finished="onToolJobFinished"
+														/>
 													</div>
 												</template>
 											</div>
@@ -1342,6 +1366,7 @@ import { CHAT_VIZ_TEXT_PX } from '~/utils/chatVizText'
 import { useChatDisplay } from '~/composables/useChatDisplay'
 import PromptBoxV2 from '~/components/prompt/PromptBoxV2.vue'
 import { getToolComponent } from '~/utils/toolComponentRegistry'
+import ToolJobStrip from '~/components/tools/ToolJobStrip.vue'
 import CreateArtifactTool from '~/components/tools/CreateArtifactTool.vue'
 import DescribeEntityTool from '~/components/tools/DescribeEntityTool.vue'
 import InspectDataTool from '~/components/tools/InspectDataTool.vue'
@@ -1672,7 +1697,8 @@ function isAwaitingUser(b: any): boolean {
 		!isConfirmationAnswered(cid)
 }
 // Work that outlives its tool call and carries its own Stop: an eval run still
-// going (attached to this turn or detached in the background), a sub-agent
+// going (attached to this turn or detached in the background), a tool step
+// moved to the background (ToolJobStrip), a sub-agent
 // still investigating, and a wait still armed (its card holds the countdown
 // and Cancel). The run fold never hides these cards.
 const LIVE_SUB_AGENT_STATUSES = new Set(['running', 'pending', 'waiting'])
@@ -1680,6 +1706,8 @@ const TERMINAL_EVAL_STATUSES = new Set(['success', 'error', 'stopped'])
 function hasRunningStopControl(b: any): boolean {
 	const te = b?.tool_execution
 	if (!te) return false
+	// A step moved to the background: its card holds the chip and Stop.
+	if (te.status === 'background') return true
 	if (te.tool_name === 'delegate') {
 		const id = te.result_json?.sub_agent_id
 		return !!id && LIVE_SUB_AGENT_STATUSES.has(String(subAgentById.value[id]?.status || ''))
@@ -2921,6 +2949,7 @@ function webhookSourceIcon(source?: string): string {
 		// Machine-turn events (trigger_source doubles as external_platform)
 		case 'eval_run': return 'heroicons-beaker'
 		case 'wait': return 'heroicons-clock'
+		case 'tool_job': return 'heroicons-arrow-down-on-square-stack'
 		case 'checkin': return 'heroicons-arrow-path-rounded-square'
 		case 'sub_agent_wave': return 'heroicons-squares-2x2'
 		default: return 'heroicons-bolt'
@@ -2941,6 +2970,10 @@ function machineEventLabel(m: any): string {
 	}
 	if (meta && src === 'wait') {
 		return t('events.waitResumed', { reason: meta.reason || '' })
+	}
+	if (meta && src === 'tool_job') {
+		const key = ['success', 'error', 'stopped', 'interrupted'].includes(meta.status) ? meta.status : 'error'
+		return t(`events.toolJob.${key}`, { tool: meta.tool_name || '', duration: meta.duration || '' })
 	}
 	if (meta && src === 'sub_agent_wave') {
 		const counts = Object.entries(meta.counts || {}).map(([k, n]) => `${n} ${t(`tools.delegate.outcomes.${k}`, k)}`).join(' · ')
@@ -3002,6 +3035,10 @@ function machineEventIcon(m: any): string {
 	const src = (m as any)?.trigger_source
 	if (src === 'eval_run') return evalEventPassed(m) ? 'heroicons-check-circle' : 'heroicons-x-circle'
 	if (src === 'wait') return 'heroicons-clock'
+	if (src === 'tool_job') {
+		const st = m?.prompt?.meta?.status
+		return st === 'success' ? 'heroicons-check-circle' : st === 'stopped' ? 'heroicons-stop-circle' : 'heroicons-exclamation-triangle'
+	}
 	if (src === 'sub_agent_wave') return 'heroicons-squares-2x2'
 	if (src === 'checkin') {
 		const outcome = checkinOutcome(m)
@@ -4599,6 +4636,17 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 					}
 					// Reset result_json for fresh run to avoid stale shared references
 					lastBlock.tool_execution.result_json = {}
+					if (payload.backgroundable) {
+						// "Run in background" posts to the row: swap a placeholder id
+						// for the real one now, not at tool.finished.
+						const realId = payload.tool_execution_id
+						const curId = String(lastBlock.tool_execution.id || '')
+						if (typeof realId === 'string' && /^[0-9a-f-]{36}$/i.test(realId) && (curId.startsWith('temp-') || curId.startsWith('kickoff-'))) {
+							lastBlock.tool_execution.id = realId
+						}
+						;(lastBlock.tool_execution as any).backgroundable = true
+						;(lastBlock.tool_execution as any).started_at ||= new Date().toISOString()
+					}
 					// Every tool card may read its inputs while running (e.g. the
 					// search query). The per-tool branches below may still override.
 					if (payload.arguments && !(lastBlock.tool_execution as any).arguments_json) {
@@ -4693,7 +4741,8 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 					}
 
 					// Record progress stage for tool-specific UIs
-					if (payload.payload && lastBlock.tool_execution) {
+					// A liveness heartbeat (backgroundable tools) carries no stage.
+					if (payload.payload && !payload.payload.heartbeat && lastBlock.tool_execution) {
 						;(lastBlock.tool_execution as any).progress_stage = payload.payload.stage || null
 						// The approval keepalive re-sends the card. tool.confirmation is
 						// sent once, so a client that missed it (reconnect, reload, or the
@@ -5086,7 +5135,12 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 						blockWithTool.tool_execution.id = realId
 					}
 					blockWithTool.tool_execution.status = payload.status
-					blockWithTool.status = payload.status === 'success' ? 'success' : payload.status === 'stopped' ? 'stopped' : 'error'
+					blockWithTool.status = payload.status === 'success' ? 'success' : payload.status === 'stopped' ? 'stopped' : payload.status === 'background' ? 'completed' : 'error'
+					if (payload.status === 'background') {
+						// Detached: the step keeps running; ToolJobStrip polls it.
+						;(blockWithTool.tool_execution as any).background_at = payload.background_at || new Date().toISOString()
+						;(blockWithTool.tool_execution as any).backgroundable = true
+					}
 					if (payload.result_summary) {
 						blockWithTool.tool_execution.result_summary = payload.result_summary
 					}
@@ -5462,7 +5516,14 @@ async function loadCompletions({ skipEstimate = false } = {}) {
 					created_visualizations: b.tool_execution.created_visualizations,
 					// Agents this call referenced, with their resolved icon_token —
 					// the data tools' source icon comes from here.
-					data_sources: b.tool_execution.data_sources
+					data_sources: b.tool_execution.data_sources,
+					// Background runs (ToolJobStrip): the strip's clock, chip and poll.
+					started_at: b.tool_execution.started_at,
+					completed_at: b.tool_execution.completed_at,
+					backgroundable: b.tool_execution.backgroundable,
+					background_at: b.tool_execution.background_at,
+					background_reason: b.tool_execution.background_reason,
+					progress_json: b.tool_execution.progress_json
 				} : undefined
 			})) || []
 
@@ -5730,7 +5791,14 @@ async function loadPreviousCompletions(opts: { until?: string } = {}) {
                     created_visualizations: b.tool_execution.created_visualizations,
                     // Agents this call referenced, with their resolved icon_token —
                     // the data tools' source icon comes from here.
-                    data_sources: b.tool_execution.data_sources
+                    data_sources: b.tool_execution.data_sources,
+                    // Background runs (ToolJobStrip): the strip's clock, chip and poll.
+                    started_at: b.tool_execution.started_at,
+                    completed_at: b.tool_execution.completed_at,
+                    backgroundable: b.tool_execution.backgroundable,
+                    background_at: b.tool_execution.background_at,
+                    background_reason: b.tool_execution.background_reason,
+                    progress_json: b.tool_execution.progress_json
                 } : undefined
             })) || []
 
@@ -6902,6 +6970,31 @@ function stopKickoffWatchdog() {
 	if (kickoffWatchdogHandle !== null) {
 		clearInterval(kickoffWatchdogHandle)
 		kickoffWatchdogHandle = null
+	}
+}
+
+// ---- Background tool runs (ToolJobStrip) ----
+// A person started this run in the app (the server checks again): scheduled,
+// webhook, chat-platform and machine-woken runs offer no "Run in background".
+function runIsInteractive(m: any): boolean {
+	const head = m?.parent_id ? messages.value.find((x: any) => String(x.id) === String(m.parent_id)) : null
+	return ![m, head].some((x: any) => x && (
+		x.trigger_source || x.webhook_id || x.scheduled_prompt_id
+		|| (x.external_platform && x.external_platform !== 'web')
+	))
+}
+// A step running in the background finished: reload its result and follow
+// the agent's wake turn (it starts within seconds of the finish).
+async function onToolJobFinished() {
+	if (isStreaming.value || watchTarget) return
+	for (let i = 0; i < 4; i++) {
+		await loadCompletions({ skipEstimate: true })
+		const sys = getLastInProgressSystem()
+		if (sys) {
+			if (!isStreaming.value && !watchTarget && !isPolling.value) startWatchStream(String(sys.id))
+			return
+		}
+		await new Promise((r) => setTimeout(r, 1500))
 	}
 }
 

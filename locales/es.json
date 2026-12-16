@@ -5175,6 +5175,18 @@
           "name": "Disponibilidad de herramientas",
           "description": "Ajusta herramientas integradas individuales por encima del perfil de contexto."
         },
+        "enable_background_tools": {
+          "name": "Pasos en segundo plano",
+          "description": "Permite que un paso largo (como una consulta lenta) siga ejecutándose en segundo plano mientras continúa la conversación. El agente retoma el resultado cuando termina; en la app, un paso que dura más de un minuto ofrece «Ejecutar en segundo plano»."
+        },
+        "background_tools_max_per_report": {
+          "name": "Pasos en segundo plano por informe",
+          "description": "Cuántos pasos pueden ejecutarse a la vez en segundo plano en un informe (1–20). Por encima de esto, el paso se ejecuta de forma normal."
+        },
+        "background_tools_max_per_org": {
+          "name": "Pasos en segundo plano por organización",
+          "description": "Cuántos pasos pueden ejecutarse a la vez en segundo plano en toda la organización (1–200)."
+        },
         "prompt_rate_limit_per_minute": {
           "name": "Mensajes por usuario por minuto",
           "description": "Cuántos mensajes puede enviar cada usuario por minuto, desde la aplicación, la API, MCP, Slack o Teams. Cada usuario tiene su propio cupo. Las ejecuciones programadas y de webhooks no cuentan. Vacío significa sin límite."
@@ -9650,7 +9662,13 @@
       "failed": "El seguimiento falló"
     },
     "subAgentWaveDone": "{total} subagentes terminados · {counts}",
-    "subAgentWaveDoneTimedOut": "{total} subagentes — plazo alcanzado · {counts}"
+    "subAgentWaveDoneTimedOut": "{total} subagentes — plazo alcanzado · {counts}",
+    "toolJob": {
+      "success": "Paso en segundo plano terminado: {tool} ({duration})",
+      "error": "Falló el paso en segundo plano: {tool} ({duration})",
+      "stopped": "Paso en segundo plano detenido: {tool} ({duration})",
+      "interrupted": "Paso en segundo plano interrumpido: {tool}"
+    }
   },
   "sessionEvents": {
     "run_stopped": "Se detuvo la ejecución",
@@ -11949,5 +11967,17 @@
     "pushSkippedTitle": "{count} instrucción no se envió | {count} instrucciones no se enviaron",
     "pushSkippedDescription": "No se aplica a ningún agente ni carpeta (por ejemplo, se eliminó su agente o se quitó de su carpeta), así que no tiene efecto: {names} | No se aplican a ningún agente ni carpeta (por ejemplo, se eliminó su agente o se quitaron de su carpeta), así que no tienen efecto: {names}",
     "instructionGone": "Esta instrucción ya no existe o no puedes verla."
+  },
+  "toolJob": {
+    "elapsed": "En ejecución desde hace {time}",
+    "runInBackground": "Ejecutar en segundo plano",
+    "movingToBackground": "Pasando a segundo plano…",
+    "runningInBackground": "En segundo plano",
+    "stop": "Detener",
+    "stopping": "Deteniendo…",
+    "ranInBackground": "Se ejecutó en segundo plano · {time}",
+    "stopped": "Detenido en segundo plano · {time}",
+    "interrupted": "Interrumpido: se perdió el paso en segundo plano (reinicio del servidor)",
+    "failedInBackground": "Falló en segundo plano · {time}"
   }
 }

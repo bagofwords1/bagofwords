@@ -4,6 +4,7 @@ Message Context Builder - Ports proven logic from agent._build_messages_context(
 import json
 from app.ai.context.artifact_digest import ARTIFACT_DIGEST_TOOLS, digest_artifact
 from app.ai.context.hidden_data import hide_data_for_replay
+from app.ai.context.tool_time import tool_time_suffix
 from types import SimpleNamespace
 from typing import Optional, List, Dict, Any
 
@@ -1378,6 +1379,12 @@ class MessageContextBuilder:
             ToolExecution.created_step_id,
             ToolExecution.error_message,
             ToolExecution.updated_at,
+            # Tool time in context (docs/design/background-tool-execution.md §5).
+            ToolExecution.started_at,
+            ToolExecution.completed_at,
+            ToolExecution.duration_ms,
+            ToolExecution.background_at,
+            ToolExecution.progress_json,
         )
         if completion_ids:
             tool_query = tool_query.add_columns(
@@ -1414,6 +1421,11 @@ class MessageContextBuilder:
                 created_step_id=row.created_step_id,
                 error_message=row.error_message,
                 updated_at=row.updated_at,
+                started_at=row.started_at,
+                completed_at=row.completed_at,
+                duration_ms=row.duration_ms,
+                background_at=row.background_at,
+                progress_json=_json_value(row.progress_json),
                 completion_id=row.completion_id,
                 # New executions carry the exact bounded history projection in
                 # a separate small column. Historical rows use the behavior-
@@ -1853,6 +1865,7 @@ class MessageContextBuilder:
                             if tool_execution.tool_action:
                                 tool_info += f" → {tool_execution.tool_action}"
                             tool_info += f" ({tool_execution.status})"
+                            tool_info += tool_time_suffix(tool_execution)
                             
                 
                             # Add widget/step information and data based on tool execution result
@@ -1952,9 +1965,8 @@ class MessageContextBuilder:
                                         digest_parts.append(summary)
                                     if obs.get('success') is False or rj.get('success') is False:
                                         digest_parts.append("FAILED")
-                                    dur = obs.get('execution_duration_ms') or rj.get('execution_duration_ms')
-                                    if dur:
-                                        digest_parts.append(f"{dur}ms")
+                                    # Its time comes from the generic tool_time_suffix on the
+                                    # Tool line (one source, the row's duration_ms, for all tools).
                                     if digest_parts:
                                         tool_info += " - " + "; ".join(digest_parts)
                                 elif tool_execution.tool_name in ('search_mcps', 'search_tools') and tool_execution.result_json:
@@ -2655,6 +2667,7 @@ class MessageContextBuilder:
                             if tool_execution.tool_action:
                                 tool_info += f" → {tool_execution.tool_action}"
                             tool_info += f" ({tool_execution.status})"
+                            tool_info += tool_time_suffix(tool_execution)
                             if tool_execution.status == 'success' and tool_execution.tool_name == 'create_widget' and tool_execution.result_json:
                                 result_json = tool_execution.result_json or {}
                                 widget_data = result_json.get('widget_data', {}) or {}
@@ -2742,9 +2755,8 @@ class MessageContextBuilder:
                                     digest_parts.append(summary)
                                 if obs.get('success') is False or rj.get('success') is False:
                                     digest_parts.append("FAILED")
-                                dur = obs.get('execution_duration_ms') or rj.get('execution_duration_ms')
-                                if dur:
-                                    digest_parts.append(f"{dur}ms")
+                                # Its time comes from the generic tool_time_suffix on the
+                                # Tool line (one source, the row's duration_ms, for all tools).
                                 if digest_parts:
                                     tool_info += " - " + "; ".join(digest_parts)
                             elif tool_execution.tool_name in ('search_mcps', 'search_tools') and tool_execution.result_json:

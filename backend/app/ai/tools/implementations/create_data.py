@@ -1953,6 +1953,12 @@ Do not use generic placeholders like "value" unless that is the actual column na
             idempotent=False,
             required_permissions=[],
             tags=["data", "code", "execution"],
+            # Long queries may move to the background (lab flag
+            # enable_background_tools); off by default.
+            backgroundable=True,
+            detach_after_setup=True,
+            default_wait_s=120,
+            max_background_s=1800,
             # Child profiles decide whether tracked queries are permitted.
             # Keep the tool eligible before that profile filter runs, so
             # validation and bulk list writes remain available to children.
@@ -2341,6 +2347,10 @@ Do not use generic placeholders like "value" unless that is the actual column na
             usage_context=usage_ctx,
             sandbox_helpers=sandbox_helpers,
         )
+        if runtime_ctx.get("_background_hard_timeout_s"):
+            # Backgroundable run: the sandbox budget follows the tool's
+            # max_background_s rather than the default wall clock.
+            streamer.sandbox_timeout_s = int(runtime_ctx["_background_hard_timeout_s"])
 
         # Declared parameters: resolve creator-default values (the creation run
         # is the creator's preview) and teach the coder the params contract via
@@ -2454,6 +2464,15 @@ Do not use generic placeholders like "value" unless that is the actual column na
         )
 
         async def _resolve_loadables(step_refs, entity_refs):
+            if runtime_ctx.get("_tool_detached"):
+                # Moved to the background: the agent's turn may have ended, so
+                # never write through its session. Resolve on a fresh one.
+                async with async_session_maker() as _fresh_db:
+                    _loadables_resolver.db = _fresh_db
+                    try:
+                        return await _loadables_resolver.resolve(step_refs, entity_refs)
+                    finally:
+                        _loadables_resolver.db = None
             # The resolver reads (and via protect_report may commit) on the
             # agent's shared session: serialize with parallel siblings.
             _lock = runtime_ctx.get("tool_db_lock")
@@ -2470,9 +2489,16 @@ Do not use generic placeholders like "value" unless that is the actual column na
             else:
                 await _writer_db.commit()
 
+        # Setup is done: from here on nothing reads or writes through the
+        # agent's session (loadables use a fresh one once detached), so the
+        # call may move to the background (metadata detach_after_setup).
+        _bg_ready = runtime_ctx.get("_background_ready")
+        if _bg_ready is not None:
+            _bg_ready.set()
+
         query_stopped = False
         with tracer.start_as_current_span("create_data.codegen_and_execute") as codegen_span:
-            async for e in streamer.generate_and_execute_stream_v2(
+            _exec_stream = streamer.generate_and_execute_stream_v2(
                 request=CodeGenRequest(context=codegen_context),
                 ds_clients=runtime_ctx.get("ds_clients", {}),
                 excel_files=excel_files,
@@ -2482,7 +2508,20 @@ Do not use generic placeholders like "value" unless that is the actual column na
                 loadable_resolver_fn=_resolve_loadables,
                 params=resolved_default_params,
                 param_specs=declared_param_specs,
-            ):
+            )
+            if runtime_ctx.get("_background_hard_timeout_s"):
+                # Backgroundable run: a query silent for minutes still proves
+                # liveness every 30 s (runner idle timer, job heartbeat).
+                from app.ai.runner.background import with_heartbeat
+                _exec_stream = with_heartbeat(_exec_stream)
+            async for e in _exec_stream:
+                if e["type"] == "heartbeat":
+                    # No stage: the UI keeps its current stage and the runner
+                    # does not split stage timings on it.
+                    yield ToolProgressEvent(type="tool.progress", payload={
+                        "heartbeat": True, "elapsed_s": e.get("elapsed_s"), "timing": False,
+                    })
+                    continue
                 if e["type"] == "progress":
                     # Map internal stage names to UI-friendly names
                     mapped = dict(e["payload"])

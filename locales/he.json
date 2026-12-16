@@ -5175,6 +5175,18 @@
           "name": "זמינות כלים",
           "description": "שינוי כלים מובנים בודדים מעבר לפרופיל ההקשר."
         },
+        "enable_background_tools": {
+          "name": "הרצת שלבים ברקע",
+          "description": "מאפשר לשלב ארוך (כמו שאילתה איטית) להמשיך לרוץ ברקע בזמן שהשיחה ממשיכה. הסוכן ממשיך מהתוצאה כשהשלב מסתיים; באפליקציה, שלב שרץ יותר מדקה מציע \"הרצה ברקע\"."
+        },
+        "background_tools_max_per_report": {
+          "name": "שלבים ברקע בכל דוח",
+          "description": "כמה שלבים יכולים לרוץ ברקע בו־זמנית בדוח אחד (1–20). מעבר לכך, השלב רץ כרגיל."
+        },
+        "background_tools_max_per_org": {
+          "name": "שלבים ברקע בארגון",
+          "description": "כמה שלבים יכולים לרוץ ברקע בו־זמנית בכל הארגון (1–200)."
+        },
         "prompt_rate_limit_per_minute": {
           "name": "פרומפטים למשתמש בדקה",
           "description": "כמה פרומפטים כל משתמש יכול לשלוח בדקה, מהאפליקציה, מה-API, מ-MCP, מ-Slack או מ-Teams. לכל משתמש מכסה משלו. הרצות מתוזמנות והרצות של webhook לא נספרות. ריק פירושו ללא מגבלה."
@@ -9670,7 +9682,13 @@
       "failed": "המעקב נכשל"
     },
     "subAgentWaveDone": "{total} סוכני משנה הסתיימו · {counts}",
-    "subAgentWaveDoneTimedOut": "{total} סוכני משנה — הגיע מועד הסיום · {counts}"
+    "subAgentWaveDoneTimedOut": "{total} סוכני משנה — הגיע מועד הסיום · {counts}",
+    "toolJob": {
+      "success": "שלב שרץ ברקע הסתיים: {tool} ({duration})",
+      "error": "שלב שרץ ברקע נכשל: {tool} ({duration})",
+      "stopped": "שלב שרץ ברקע נעצר: {tool} ({duration})",
+      "interrupted": "שלב שרץ ברקע הופסק: {tool}"
+    }
   },
   "sessionEvents": {
     "run_stopped": "ההרצה הופסקה",
@@ -11969,5 +11987,17 @@
     "pushSkippedTitle": "הנחיה אחת לא נדחפה | {count} הנחיות לא נדחפו",
     "pushSkippedDescription": "היא לא חלה על אף סוכן או תיקייה (למשל, הסוכן שלה נמחק או שהיא הוסרה מהתיקייה), ולכן אין לה השפעה: {names} | הן לא חלות על אף סוכן או תיקייה (למשל, הסוכן שלהן נמחק או שהן הוסרו מהתיקייה), ולכן אין להן השפעה: {names}",
     "instructionGone": "ההנחיה הזו כבר לא קיימת או שאין לך הרשאה לצפות בה."
+  },
+  "toolJob": {
+    "elapsed": "פועל כבר {time}",
+    "runInBackground": "הרצה ברקע",
+    "movingToBackground": "מעביר לרקע…",
+    "runningInBackground": "רץ ברקע",
+    "stop": "עצירה",
+    "stopping": "עוצר…",
+    "ranInBackground": "רץ ברקע · {time}",
+    "stopped": "נעצר ברקע · {time}",
+    "interrupted": "הופסק: השלב שרץ ברקע אבד (השרת הופעל מחדש)",
+    "failedInBackground": "נכשל ברקע · {time}"
   }
 }

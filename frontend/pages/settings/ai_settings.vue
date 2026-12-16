@@ -319,6 +319,8 @@ const FEATURE_PARENT: Record<string, string> = {
     sandbox_llm_max_values: 'enable_sandbox_llm',
     sandbox_llm_max_values_background: 'enable_sandbox_llm',
     sandbox_llm_cache_days: 'enable_sandbox_llm',
+    background_tools_max_per_report: 'enable_background_tools',
+    background_tools_max_per_org: 'enable_background_tools',
     checkins_max_per_user_per_week: 'enable_agent_checkins',
     checkins_max_runs_per_org_per_day: 'enable_agent_checkins',
     ai_suggestion_expiry_days: 'enable_agent_dreaming',
@@ -352,7 +354,7 @@ const SECTIONS: { id: string, keys: string[] }[] = [
     // What generated code (create_data) may do beyond querying. All off by default.
     { id: 'sandbox', keys: ['enable_sandbox_web_fetch', 'enable_sandbox_browser', 'enable_sandbox_lists', 'enable_sandbox_llm', 'enable_load_step', 'enable_ml_training'] },
     { id: 'learning', keys: ['enable_user_memory', 'suggest_instructions', 'enable_llm_judgement', 'auto_suggest_evals', 'enable_agent_dreaming', 'enable_agent_checkins'] },
-    { id: 'tools', keys: ['default_decision_model_id', 'context_profile', 'enable_mcp_tools', 'tools_max', 'defer_builtin_tools', 'tool_permission_mode'] },
+    { id: 'tools', keys: ['default_decision_model_id', 'context_profile', 'enable_mcp_tools', 'tools_max', 'defer_builtin_tools', 'tool_permission_mode', 'enable_background_tools'] },
     { id: 'sub_agents', keys: ['enable_sub_agents', 'sub_agent_posture', 'sub_agent_max_steps', 'sub_agent_max_tokens', 'sub_agent_deadline_minutes', 'sub_agent_concurrency', 'sub_agent_max_per_wave', 'sub_agent_model', 'sub_agent_allow_model_override'] },
     // How many prompts each user may send (each user has their own budget).
     { id: 'rate_limits', keys: ['prompt_rate_limit_per_minute', 'prompt_rate_limit_per_hour', 'prompt_rate_limit_per_day'] },

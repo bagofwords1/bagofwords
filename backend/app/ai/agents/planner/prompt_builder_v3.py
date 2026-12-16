@@ -60,6 +60,18 @@ AUTHORING_GUIDE_ON_FAILURE = (
 )
 
 
+BACKGROUND_RUNS_TEXT = (
+    "BACKGROUND RUNS\n"
+    "- A tool whose schema has `wait_s` may keep running in the background: you get a "
+    "running_in_background result with a job_id, and you are woken with its result when it ends. "
+    "Prefer `wait_s=0` when the work is known to be long (large llm.* runs, slow warehouses, a step "
+    "that took minutes before — history shows `took 3m40s`); otherwise omit it.\n"
+    "- Never re-issue a call that is running in the background (history: `running in background`). "
+    "Do independent work, or tell the user in one line what is running and END YOUR TURN. "
+    "Use tool_job_status(job_id) only to answer a question about it now.\n\n"
+)
+
+
 def _authoring_guide_text(planner_input) -> str:
     """Compact and slim: the essentials until a build fails, then the reference."""
     from app.ai.agents.planner.artifact_authoring import (
@@ -634,6 +646,10 @@ class PromptBuilderV3:
                 "Check the finished record and notes before claiming a correction was applied. "
                 "For an ended child, use its existing result and delegate a fresh follow-up if needed.\n\n"
             )
+        # Background tool runs (docs/design/background-tool-execution.md):
+        # only when the run may detach (tool_job_status is then offered).
+        if any(getattr(t, "name", None) == "tool_job_status" for t in (planner_input.tool_catalog or [])):
+            delegation_text += BACKGROUND_RUNS_TEXT
         # Root-cause step (3): with proactive sub-agents the fan-out IS the
         # delegation — the parent must not run the hypothesis tests itself.
         if _sub_agents_on and _posture != "explicit":
