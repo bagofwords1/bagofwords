@@ -863,7 +863,6 @@
 <script setup lang="ts">
 import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
   import { markRaw } from 'vue'
-  import Spinner from '~/components/Spinner.vue'
   import McpIcon from '~/components/icons/McpIcon.vue'
   import GithubIcon from '~/components/icons/GithubIcon.vue'
   import ActivityIcon from '~/components/icons/ActivityIcon.vue'
