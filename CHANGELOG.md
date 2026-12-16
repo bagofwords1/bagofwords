@@ -6,6 +6,8 @@
 - Added background tool runs: a slow step can keep running while the conversation goes on, with Run in background and Stop (#2138) — lab setting "Background tool runs" (off by default)
 - Added running a full agent turn over MCP, with progress, tasks, cancel and a run viewer (#2196) — `run_completion`
 - Added the running Bag of Words version and its release notes over MCP (#2148) — `get_server_info`
+- Added BOW skills over MCP for clients that support the Skills extension, and training mode in `run_completion` (#2206) — `mode: "training"`
+- Added listing eval suites and moving eval cases between suites, creating a suite if asked, from a training chat (#2205)
 - Added hiding the shared username and password on per-user Exchange Server connections (#2192)
 - Added a "List values per person" row mode to connection access rules, so a rule names which people or groups see which values, with no entitlement table (#2197)
 - Added running indexed SQL Server stored procedures from the agent, with every result set returned (#2199) — connection setting "Allow the agent to run indexed procedures" (off by default)
@@ -23,6 +25,7 @@
 - Fixed large cache refreshes running the server out of memory; loads now commit in chunks and stay all or nothing (#2204)
 - Fixed agent import turning every instruction Inactive; instructions and saved queries keep their exported status (#2202) — the "Publish imported instructions" toggle is removed
 - Fixed MCP artifact edits from an older version dropping later edits (#2196)
+- Fixed a training chat being able to file an eval case into a project folder's suite (#2205)
 - Fixed the MCP artifact viewer showing "Artifact runtime could not load" in external MCP clients (#2196)
 
 ## Version 0.0.655 (December 16, 2026)
