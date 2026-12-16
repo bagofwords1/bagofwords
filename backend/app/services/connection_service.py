@@ -2419,7 +2419,44 @@ class ConnectionService:
             result.update(verified=checked is not None, identity=identity)
         db.add(row)
         await db.commit()
+        result["indexing_started"] = await self._start_member_catalog_sync(db, connection, user)
         return result
+
+    async def _start_member_catalog_sync(self, db, connection, user) -> bool:
+        """Index the member's own catalog right after they save their identity.
+
+        On a user_required connection the agent reads only the member's
+        per-user overlay, never the service catalog. Saving a token used to
+        write the credential and stop there, so the member's first questions
+        found an agent with zero tables until they pressed Re-index in the
+        connection settings. OAuth sign-in already starts this same run
+        (`connection_oauth` callback); a manual token or login now does too.
+        Best-effort: the credential is saved either way, and the schema
+        context warms an empty overlay on first prompt as a backstop.
+
+        Table catalogs only (Jira DC, Teamcenter, …). A file source's per-user
+        index is a walk of everything the member can read, which they start
+        themselves from the connection; until then they are refused rather
+        than shown the shared index (`list_files`).
+        """
+        try:
+            from app.ai.tools.implementations.connection_catalog_common import FILE_SOURCE_TYPES
+            from app.schemas.data_source_registry import tool_provider_types
+            if (connection.type in FILE_SOURCE_TYPES or connection.type in tool_provider_types()
+                    or not (connection.data_sources or [])):
+                return False
+            from app.services.connection_indexing_service import ConnectionIndexingService
+            await ConnectionIndexingService().start(
+                db=db, connection=connection, user_id=str(user.id),
+                trigger="sign_in", triggered_by=str(user.id),
+            )
+            return True
+        except Exception:
+            logger.warning(
+                "Per-user catalog sync after saving credentials failed for connection %s user %s",
+                connection.id, getattr(user, "id", None), exc_info=True,
+            )
+            return False
 
     async def _check_confluence_member_login(self, connection, auth_mode: str, credentials: dict) -> dict | None:
         """Check a member's Confluence or Jira Data Center token or login once before it is saved.
