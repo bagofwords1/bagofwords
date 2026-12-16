@@ -79,14 +79,16 @@ jobs:
         with:
           ref: ${{ needs.authorize.outputs.sha }}
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
+      # Log in before Buildx: its BuildKit image pull is otherwise anonymous,
+      # and Docker Hub throttles/rejects anonymous pulls from shared runner IPs.
       - name: Log in to Docker Hub
         uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
 
       - name: Free disk space
         run: |
@@ -174,14 +176,16 @@ jobs:
     needs: [authorize, build]
     runs-on: ubuntu-latest
     steps:
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
+      # Log in before Buildx: its BuildKit image pull is otherwise anonymous,
+      # and Docker Hub throttles/rejects anonymous pulls from shared runner IPs.
       - name: Log in to Docker Hub
         uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
 
       - name: Download digests
         uses: actions/download-artifact@v4
