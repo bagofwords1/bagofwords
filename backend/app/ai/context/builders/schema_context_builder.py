@@ -294,13 +294,15 @@ class SchemaContextBuilder:
         (`DataSourceService._warm_user_overlay_if_empty`), which is a no-op for a
         connection already warm or recently attempted. Best-effort: on failure
         the agent sees what it saw before — no tables — never the service catalog.
+        Table catalogs only: a file source's per-user index is a full walk the
+        member starts themselves (see `_FILE_SOURCE_TYPES`).
         """
         from app.services.connection_indexing_service import ConnectionIndexingService
         from app.services.data_source_service import DataSourceService
         indexing = ConnectionIndexingService()
         targets = []
         for conn in (ds.connections or []):
-            if str(conn.id) not in overlay_conn_ids:
+            if str(conn.id) not in overlay_conn_ids or getattr(conn, "type", None) in self._FILE_SOURCE_TYPES:
                 continue
             try:
                 if await indexing.get_active(self.db, str(conn.id), user_id=str(self.user.id)) is not None:

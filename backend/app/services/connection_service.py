@@ -2433,10 +2433,17 @@ class ConnectionService:
         (`connection_oauth` callback); a manual token or login now does too.
         Best-effort: the credential is saved either way, and the schema
         context warms an empty overlay on first prompt as a backstop.
+
+        Table catalogs only (Jira DC, Teamcenter, …). A file source's per-user
+        index is a walk of everything the member can read, which they start
+        themselves from the connection; until then they are refused rather
+        than shown the shared index (`list_files`).
         """
         try:
+            from app.ai.tools.implementations.connection_catalog_common import FILE_SOURCE_TYPES
             from app.schemas.data_source_registry import tool_provider_types
-            if connection.type in tool_provider_types() or not (connection.data_sources or []):
+            if (connection.type in FILE_SOURCE_TYPES or connection.type in tool_provider_types()
+                    or not (connection.data_sources or [])):
                 return False
             from app.services.connection_indexing_service import ConnectionIndexingService
             await ConnectionIndexingService().start(
