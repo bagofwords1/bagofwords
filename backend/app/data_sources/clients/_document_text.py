@@ -19,6 +19,8 @@ import threading
 import zipfile
 from typing import Optional
 
+from app.data_sources.clients._bi_file_text import BI_EXTS, extract_bi_text
+
 logger = logging.getLogger(__name__)
 
 # PDFium (the native library behind pypdfium2) is not thread-safe, and
@@ -40,7 +42,9 @@ logging.getLogger("pypdf").setLevel(logging.ERROR)
 # Extensions this module can turn into text. Callers gate on this set.
 # Email files are documents with sub-files (their attachments): _email_text
 # renders them and resolves `<id>#att:<i>:<name>` attachment ids.
-DOC_EXTS = {"pdf", "docx", "pptx", "eml", "msg"}
+# BI app files (Qlik .qvf, Tableau .tds/.tdsx/.twb/.twbx) render as an outline
+# of their semantic model — see _bi_file_text.
+DOC_EXTS = {"pdf", "docx", "pptx", "eml", "msg"} | BI_EXTS
 
 # Below this many non-whitespace characters, a rich document's text extraction
 # is treated as failed — the common case being a scanned / image-based PDF or
@@ -54,7 +58,23 @@ MIN_USABLE_DOC_CHARS = 16
 # there is no "scanned docx" failure mode for the length floor to catch. An
 # email's header block is literal text too: a one-word reply is a short
 # email, not a failed extraction.
-_EXACT_TEXT_EXTS = {"docx", "pptx", "eml", "msg"}
+_EXACT_TEXT_EXTS = {"docx", "pptx", "eml", "msg"} | BI_EXTS
+
+# Formats whose readable text is an extraction, not their bytes. A grep over
+# these runs on the rendered text (a raw scan of an email's MIME or a QVF's
+# zlib blocks matches nothing useful). Line numbers then refer to the text
+# read_file returns.
+RENDERED_GREP_EXTS = {"eml", "msg"} | BI_EXTS
+
+
+# A page mark a read puts before each page of a multi-page PDF
+# (``extract_document_text(..., page_marks=True)``), so the agent can say which
+# page a finding is on and cite it. Never part of what the checks below judge.
+PAGE_MARK_RE = re.compile(r"(?m)^\[page \d+\]\n?")
+
+
+def page_mark(number: int) -> str:
+    return f"[page {number}]"
 
 
 def doc_text_is_usable(text, ext: Optional[str] = None) -> bool:
@@ -72,6 +92,8 @@ def doc_text_is_usable(text, ext: Optional[str] = None) -> bool:
     Pass ``ext`` (the source file's extension) to get the format-aware rule;
     omitting it keeps the conservative PDF-style floor.
     """
+    if text:
+        text = PAGE_MARK_RE.sub("", str(text))
     if not text or not str(text).strip():
         return False
     if ext and str(ext).lstrip(".").lower() in _EXACT_TEXT_EXTS:
@@ -109,7 +131,7 @@ def doc_text_looks_garbled(text) -> bool:
     readable file."""
     if not text:
         return False
-    s = str(text)[:_GARBLE_SAMPLE_CHARS]
+    s = PAGE_MARK_RE.sub("", str(text))[:_GARBLE_SAMPLE_CHARS]
     non_ws = [c for c in s if not c.isspace()]
     n = len(non_ws)
     if n < _GARBLE_MIN_CHARS:
@@ -155,20 +177,25 @@ def sanitize_extracted_text(text: str) -> str:
 
 
 def extract_document_text(path: str, name: Optional[str] = None,
-                          max_chars: int = DEFAULT_MAX_CHARS) -> str:
-    """Return extracted text for a pdf/docx/pptx/eml/msg file, or "" if
+                          max_chars: int = DEFAULT_MAX_CHARS,
+                          page_marks: bool = False) -> str:
+    """Return extracted text for a pdf/docx/pptx/eml/msg file or a BI app
+    file (qvf/tds/tdsx/twb/twbx — an outline of its model), or "" if
     unsupported / unreadable. `name` overrides the extension source (defaults
-    to `path`)."""
+    to `path`). `page_marks` puts ``[page N]`` before each page of a
+    multi-page PDF — for an agent read, not for indexing or search."""
     ext = _ext(name or path)
     try:
         if ext == "pdf":
-            return sanitize_extracted_text(_pdf(path, max_chars))
+            return sanitize_extracted_text(_pdf(path, max_chars, page_marks=page_marks))
         if ext == "docx":
             return sanitize_extracted_text(_docx(path, max_chars))
         if ext == "pptx":
             return sanitize_extracted_text(_pptx(path, max_chars))
         if ext in ("eml", "msg"):
             return sanitize_extracted_text(_email(path, name or path, max_chars))
+        if ext in BI_EXTS:
+            return sanitize_extracted_text(extract_bi_text(path, ext, max_chars))
     except Exception as e:  # never let one bad file break a search
         # DEBUG, not WARNING: on a real directory plenty of files legitimately
         # fail (encrypted, corrupt, Office temp stubs) — that's expected noise,
@@ -178,7 +205,8 @@ def extract_document_text(path: str, name: Optional[str] = None,
 
 
 def extract_document_text_from_bytes(data: bytes, name: str,
-                                     max_chars: int = DEFAULT_MAX_CHARS) -> str:
+                                     max_chars: int = DEFAULT_MAX_CHARS,
+                                     page_marks: bool = False) -> str:
     """Adapt the path-based document extractor to in-memory bytes (S3 objects,
     Graph/Drive downloads) by writing to a NamedTemporaryFile with the right
     extension (the extractors dispatch on filename). Returns "" on any failure."""
@@ -192,7 +220,7 @@ def extract_document_text_from_bytes(data: bytes, name: str,
         with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as fh:
             fh.write(data)
             tmp = fh.name
-        return extract_document_text(tmp, leaf, max_chars=max_chars) or ""
+        return extract_document_text(tmp, leaf, max_chars=max_chars, page_marks=page_marks) or ""
     except Exception:
         return ""
     finally:
@@ -253,6 +281,9 @@ def extract_pdf_pages_text(path: str, first: int, last: int,
     caller can surface a real error — unlike the search-oriented
     extract_document_text, a targeted page read failing silently would strand
     the model in a retry loop.
+
+    Each page with text starts with a ``[page N]`` mark: every caller is an
+    agent read, and the agent cites the page a finding is on.
     """
     with PDFIUM_LOCK:
         pdf = _open_pdf(path)
@@ -267,6 +298,8 @@ def extract_pdf_pages_text(path: str, first: int, last: int,
                     t = _pdf_page_text(pdf, i)
                 except Exception:
                     t = ""
+                if t.strip():
+                    t = f"{page_mark(i + 1)}\n{t}"
                 parts.append(t)
                 total += len(t)
                 if total >= max_chars:
@@ -311,7 +344,7 @@ def extract_pdf_page_texts(path: str, max_pages: int = 5000,
             pdf.close()
 
 
-def _pdf(path: str, max_chars: int) -> str:
+def _pdf(path: str, max_chars: int, page_marks: bool = False) -> str:
     # Search-oriented: a genuinely locked or corrupt file yields "" and is
     # skipped, unlike extract_pdf_pages_text where the caller wants the error.
     with PDFIUM_LOCK:
@@ -322,11 +355,16 @@ def _pdf(path: str, max_chars: int) -> str:
         try:
             parts: list[str] = []
             total = 0
+            # Marks only for a multi-page document, and only before a page
+            # that has text: a scanned PDF must still come back empty.
+            marked = page_marks and len(pdf) > 1
             for i in range(min(len(pdf), _PDF_MAX_PAGES)):
                 try:
                     t = _pdf_page_text(pdf, i)
                 except Exception:
                     continue
+                if marked and t.strip():
+                    t = f"{page_mark(i + 1)}\n{t}"
                 parts.append(t)
                 total += len(t)
                 if total >= max_chars:

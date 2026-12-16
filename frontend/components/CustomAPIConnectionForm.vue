@@ -17,7 +17,19 @@
       </div>
     </div>
 
-    <form @submit.prevent="handleSubmit">
+    <!-- Import tools from an OpenAPI / Swagger spec: replaces the form while
+         open; the form stays mounted (v-show) so nothing typed is lost. -->
+    <OpenAPIImportPanel
+      v-if="importOpen"
+      :existing-endpoints="endpoints.map((e) => ({ name: e.name.trim(), method: e.method, path: e.path.trim() }))"
+      :current-base-url="form.base_url"
+      :current-auth-type="form.auth_type"
+      :current-header-names="customHeaders.map((h) => h.key.trim()).filter(Boolean)"
+      @cancel="importOpen = false"
+      @import="applyOpenAPIImport"
+    />
+
+    <form v-show="!importOpen" @submit.prevent="handleSubmit">
       <template v-if="!selectedExistingId">
         <div class="md:grid md:grid-cols-5 md:gap-6 space-y-4 md:space-y-0">
           <!-- ═══ Left pane: connection details ═══ -->
@@ -143,8 +155,8 @@
               </button>
             </div>
 
-            <!-- Advanced: CSRF token flow (SAP Gateway & friends) -->
-            <details class="text-xs" :open="form.csrf_token_flow">
+            <!-- Advanced: CSRF token flow (SAP Gateway & friends), Verify SSL -->
+            <details class="text-xs" :open="form.csrf_token_flow || !form.verify_ssl">
               <summary class="cursor-pointer text-gray-500 dark:text-gray-400">{{ $t('data.advancedSettings') }}</summary>
               <div class="mt-2 space-y-2">
                 <label class="flex items-start gap-2 cursor-pointer">
@@ -158,6 +170,13 @@
                   <label class="block text-2xs font-medium text-gray-600 dark:text-gray-400 mb-1">{{ $t('data.csrfFetchPath') }}</label>
                   <input v-model="form.csrf_fetch_path" type="text" placeholder="/" class="w-full border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:placeholder-gray-500 rounded-md px-2 py-1.5 text-xs font-mono focus:outline-none focus:ring-1 focus:ring-blue-500" />
                 </div>
+                <label class="flex items-start gap-2 cursor-pointer">
+                  <input type="checkbox" v-model="form.verify_ssl" data-test="verify-ssl" class="mt-0.5" />
+                  <span>
+                    <span class="block text-xs font-medium text-gray-700 dark:text-gray-300">{{ $t('data.verifySslLabel') }}</span>
+                    <span class="block text-2xs text-ink-muted">{{ $t('data.verifySslHint') }}</span>
+                  </span>
+                </label>
               </div>
             </details>
 
@@ -183,6 +202,9 @@
                 <button type="button" @click="toggleRawMode" class="text-2xs text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300">
                   {{ rawMode ? $t('data.visualEditor') : $t('data.rawJson') }}
                 </button>
+                <button v-if="!rawMode" type="button" @click="importOpen = true" data-testid="import-openapi" class="text-2xs font-medium text-blue-600 hover:text-blue-800 flex items-center gap-0.5">
+                  <UIcon name="heroicons-arrow-down-tray" class="w-3 h-3" /> {{ $t('data.importOpenapi') }}
+                </button>
                 <button v-if="!rawMode" type="button" @click="addTool" data-testid="add-tool" class="text-2xs font-medium text-blue-600 hover:text-blue-800 flex items-center gap-0.5">
                   <UIcon name="heroicons-plus" class="w-3 h-3" /> {{ $t('data.addTool') }}
                 </button>
@@ -193,8 +215,25 @@
             <div v-if="!rawMode" class="space-y-2">
               <div v-if="!endpoints.length" class="border border-dashed border-gray-200 dark:border-gray-800 rounded-md px-4 py-8 text-center">
                 <p class="text-xs text-ink-muted mb-2">{{ $t('data.noToolsYet') }}</p>
-                <button type="button" @click="addTool" class="text-xs font-medium text-blue-600 hover:text-blue-800">
-                  {{ $t('data.addTool') }}
+                <div class="flex items-center justify-center gap-3">
+                  <button type="button" @click="addTool" class="text-xs font-medium text-blue-600 hover:text-blue-800">
+                    {{ $t('data.addTool') }}
+                  </button>
+                  <span class="text-2xs text-ink-muted">{{ $t('data.importOr') }}</span>
+                  <button type="button" @click="importOpen = true" data-testid="import-openapi-empty" class="text-xs font-medium text-blue-600 hover:text-blue-800">
+                    {{ $t('data.importOpenapiCta') }}
+                  </button>
+                </div>
+                <p class="mt-2 text-2xs text-ink-muted">{{ $t('data.importOpenapiHint') }}</p>
+              </div>
+              <div v-if="importNotice" data-testid="openapi-imported" class="flex items-start gap-2 text-xs px-3 py-2 rounded border border-green-200 dark:border-green-900 bg-green-50 dark:bg-green-950/40 text-green-800 dark:text-green-300">
+                <UIcon name="heroicons-check" class="w-4 h-4 shrink-0 mt-px" />
+                <div class="flex-1 min-w-0">
+                  <div>{{ importNotice.text }}</div>
+                  <div v-if="importNotice.renamed.length" class="text-2xs mt-0.5">{{ $t('data.openapiImport.renamed', { names: importNotice.renamed.join(', ') }) }}</div>
+                </div>
+                <button type="button" :aria-label="$t('data.cancel')" @click="importNotice = null" class="text-green-700 dark:text-green-400 hover:text-green-900">
+                  <UIcon name="heroicons-x-mark" class="w-3.5 h-3.5" />
                 </button>
               </div>
 
@@ -344,6 +383,7 @@
 
 <script setup lang="ts">
 import Spinner from '~/components/Spinner.vue'
+import OpenAPIImportPanel, { type OpenAPIImportPayload } from '~/components/OpenAPIImportPanel.vue'
 
 const props = defineProps<{
   editConnection?: any
@@ -388,6 +428,8 @@ const form = reactive({
   icon: '',
   csrf_token_flow: false,
   csrf_fetch_path: '',
+  // Verify SSL: off only for a self-hosted API with an internal-CA certificate.
+  verify_ssl: true,
   // OAuth app fields (auth_type === 'oauth_app')
   client_id: '',
   client_secret: '',
@@ -576,6 +618,37 @@ function toggleRawMode() {
   }
 }
 
+// --- Import from OpenAPI / Swagger ---
+const importOpen = ref(false)
+const importNotice = ref<{ text: string; renamed: string[] } | null>(null)
+
+// Append the picked operations to the builder (they stay editable and nothing
+// is saved until Connect/Save) and apply the base URL / auth / header hints
+// the admin left ticked. Secrets are never part of a spec, so only the auth
+// *type* (and OAuth endpoints) carry over.
+function applyOpenAPIImport(p: OpenAPIImportPayload) {
+  const added = normalizeEndpoints(p.endpoints)
+  endpoints.push(...added)
+  expanded.value = null
+  if (p.base_url) form.base_url = p.base_url
+  if (p.auth && p.auth.type !== 'none') {
+    form.auth_type = p.auth.type
+    if (p.auth.type === 'api_key' && p.auth.header_name) form.api_key_header = p.auth.header_name
+    if (p.auth.type === 'oauth_app') {
+      if (p.auth.authorize_url) form.authorize_url = p.auth.authorize_url
+      if (p.auth.token_url) form.token_url = p.auth.token_url
+      if (p.auth.scopes) form.scopes = p.auth.scopes
+    }
+  }
+  for (const h of p.headers || []) customHeaders.push({ key: h, value: '' })
+  if (!form.name.trim() && p.title) form.name = p.title
+  importOpen.value = false
+  importNotice.value = {
+    text: t('data.openapiImport.imported', { count: added.length, title: p.title }, added.length),
+    renamed: p.renamed,
+  }
+}
+
 // --- Per-tool test runner ---
 function hasModelParams(ep: Endpoint): boolean {
   return ep.parameters.some((p) => p.name.trim() && !p.pinned)
@@ -668,6 +741,7 @@ watch(() => props.editConnection, async (conn) => {
         form.icon = config.icon || ''
         form.csrf_token_flow = !!config.csrf_token_flow
         form.csrf_fetch_path = config.csrf_fetch_path || ''
+        form.verify_ssl = config.verify_ssl !== false
         setEndpoints(Array.isArray(config.endpoints) ? normalizeEndpoints(config.endpoints) : [])
         form.endpoints_json = config.endpoints ? JSON.stringify(config.endpoints, null, 2) : '[]'
         // OAuth app meta (non-secret) round-trips via credentials_meta.
@@ -800,6 +874,8 @@ function buildConfig(): Record<string, any> {
     cfg.csrf_token_flow = true
     if (form.csrf_fetch_path.trim()) cfg.csrf_fetch_path = form.csrf_fetch_path.trim()
   }
+  // Stored only when off: on is the backend default.
+  if (!form.verify_ssl) cfg.verify_ssl = false
   return cfg
 }
 

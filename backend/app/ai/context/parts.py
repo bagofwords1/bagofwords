@@ -44,6 +44,9 @@ class Outcome(str, Enum):
     DENIED = "denied"
     INTERRUPTED = "interrupted"
     OUTCOME_UNKNOWN = "outcome_unknown"
+    # Still working in the background (docs/design/background-tool-execution.md):
+    # not a failure, not a result yet. The agent is woken when it ends.
+    RUNNING = "running"
 
 
 class Tier(int, Enum):
@@ -116,6 +119,9 @@ class ToolResultPart:
     # so the model reads the gap as "elided, re-read if needed", not as a
     # failed read.
     images_released: int = 0
+    # Set when images were removed because the model accepts only this many
+    # per request (Transcript.apply_image_cap); the note then says so.
+    image_limit: Optional[int] = None
     # Cached sum of image_tokens() over ``images``; reset whenever the list
     # changes. The budget is recomputed on every planner call.
     _image_cost: Optional[int] = field(default=None, repr=False)
@@ -123,7 +129,7 @@ class ToolResultPart:
 
     @property
     def is_error(self) -> bool:
-        return self.outcome is not Outcome.SUCCESS
+        return self.outcome not in (Outcome.SUCCESS, Outcome.RUNNING)
 
     def image_tokens(self) -> int:
         """Estimated prompt cost of the images this part still carries."""
@@ -190,6 +196,12 @@ class ToolResultPart:
         Without it a read whose pages vanished looks like a read that returned
         nothing, and the model either reports a failure or guesses.
         """
+        if self.image_limit is not None:
+            return (
+                f"[{self.images_released} earlier image(s) from this result omitted: "
+                f"this model accepts at most {self.image_limit} per request; the "
+                f"call itself completed.]"
+            )
         if self.tool_name == "read_file":
             how = "call read_file again with the same file_id and page_range"
         else:

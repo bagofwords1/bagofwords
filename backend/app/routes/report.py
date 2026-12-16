@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.dependencies import get_db, get_async_db, release_request_db
 from app.dependencies import get_current_organization
@@ -39,6 +39,8 @@ class StarResponse(BaseModel):
 
 import logging
 logger = logging.getLogger(__name__)
+
+from app.routes.company_content import require_stored_company_content
 
 router = APIRouter(tags=["reports"])
 report_service = ReportService()
@@ -88,7 +90,18 @@ async def create_report(
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization)
 ):
+    delivery = None
+    if report.broadcast_delivery_id:
+        from app.services.broadcast_service import broadcast_service
+        delivery = await broadcast_service.get_delivery(db, report.broadcast_delivery_id, organization.id)
+        if delivery.user_id != str(current_user.id) or delivery.status != "sent":
+            from app.errors import AppError, ErrorCode
+            raise AppError.not_found(ErrorCode.BROADCAST_NOT_FOUND, "Message not found.")
+    del report.broadcast_delivery_id
     result = await report_service.create_report(db, report, current_user, organization)
+    if delivery is not None:
+        from app.services.broadcast_service import broadcast_service
+        await broadcast_service.attach_to_report(db, delivery, result.id, str(current_user.id), "in_app")
     await audit_service.log(
         db=db,
         organization_id=organization.id,
@@ -101,7 +114,7 @@ async def create_report(
     )
     return result
 
-@router.get("/reports", response_model=ReportListResponse)
+@router.get("/reports", dependencies=[Depends(require_stored_company_content)], response_model=ReportListResponse)
 @requires_permission('view_reports')
 async def get_reports(
     page: int = Query(1, ge=1, description="Page number"),
@@ -124,7 +137,7 @@ async def get_reports(
     await release_request_db(db)  # free the pooled connection before serialization (Cause A, Phase 1)
     return result
 
-@router.get("/reports/activity", response_model=ReportActivityResponse)
+@router.get("/reports/activity", dependencies=[Depends(require_stored_company_content)], response_model=ReportActivityResponse)
 @requires_permission('view_reports')
 async def get_reports_activity(
     ids: str = Query(..., description="Comma-separated report ids (max 100)"),
@@ -138,7 +151,7 @@ async def get_reports_activity(
     await release_request_db(db)
     return result
 
-@router.get("/reports/activity/stream")
+@router.get("/reports/activity/stream", dependencies=[Depends(require_stored_company_content)])
 @requires_permission('view_reports')
 async def stream_reports_activity(
     current_user: User = Depends(current_user),
@@ -199,10 +212,12 @@ async def update_report(report_id: str, report: ReportUpdate, current_user: User
     updated = await report_service.update_report(db, report_id, report, current_user, organization)
     return await conversation_dashboard.as_report_schema(db, updated)
 
-@router.get("/reports/{report_id}", response_model=ReportSchema)
+@router.get("/reports/{report_id}", dependencies=[Depends(require_stored_company_content)], response_model=ReportSchema)
 @requires_permission('view_reports', model=Report, owner_only=True, allow_public=True)
 async def get_report(report_id: str, db: AsyncSession = Depends(get_async_db), current_user: User = Depends(current_user), organization: Organization = Depends(get_current_organization)):
     result = await report_service.get_report(db, report_id, current_user, organization)
+    from app.services.broadcast_service import broadcast_service
+    result.broadcast_message = await broadcast_service.message_for_report(db, report_id, current_user)
     # Data access evidence: the server served the report to this principal.
     # "served" is the strongest observation available here; client display
     # is not confirmed by a fetch.
@@ -237,7 +252,7 @@ async def delete_report(
     return result
 
 
-@router.get("/reports/{report_id}/delete_preview")
+@router.get("/reports/{report_id}/delete_preview", dependencies=[Depends(require_stored_company_content)])
 @requires_permission('delete_reports', model=Report, owner_only=True)
 async def delete_report_preview(
     report_id: str,
@@ -267,7 +282,7 @@ async def bulk_archive_reports(
     """
     return await report_service.bulk_archive_reports(db, report_ids, current_user, organization)
 
-@router.post("/reports/{report_id}/rerun", response_model=ReportRerunResultSchema)
+@router.post("/reports/{report_id}/rerun", dependencies=[Depends(require_stored_company_content)], response_model=ReportRerunResultSchema)
 @requires_permission('update_reports', model=Report, owner_only=True)
 async def rerun_report(
     report_id: str,
@@ -279,7 +294,7 @@ async def rerun_report(
     return await report_service.rerun_report_steps(db, report_id, current_user, organization, artifact_id=artifact_id,
                                                   refresh_trigger="manual", triggered_by_user_id=str(current_user.id))
 
-@router.post("/reports/{report_id}/publish", response_model=ReportSchema)
+@router.post("/reports/{report_id}/publish", dependencies=[Depends(require_stored_company_content)], response_model=ReportSchema)
 @requires_permission('publish_reports', model=Report, owner_only=True)
 async def publish_report(
     report_id: str,
@@ -311,7 +326,15 @@ async def unstar_report(report_id: str, current_user: User = Depends(current_use
 @requires_permission('publish_reports', model=Report, owner_only=True)
 async def toggle_conversation_share(report_id: str, current_user: User = Depends(current_user), db: AsyncSession = Depends(get_async_db), organization: Organization = Depends(get_current_organization)):
     """Toggle conversation sharing for a report. Returns enabled status and share token."""
+    await _refuse_sharing_protected_conversation(db, report_id)
     return await report_service.toggle_conversation_share(db, report_id, current_user, organization)
+
+
+async def _refuse_sharing_protected_conversation(db, report_id):
+    from app.services.report_service import ACCESS_RULES_SHARE_DETAIL
+    from app.services.viewer_data_policy import report_reads_access_rules
+    if await report_reads_access_rules(db, report_id):
+        raise HTTPException(status_code=409, detail=ACCESS_RULES_SHARE_DETAIL)
 
 @router.put("/reports/{report_id}/visibility/{share_type}")
 @requires_permission('publish_reports', model=Report, owner_only=True)
@@ -330,6 +353,8 @@ async def set_report_visibility(
     """
     if share_type not in ('artifact', 'conversation'):
         raise HTTPException(status_code=400, detail="share_type must be 'artifact' or 'conversation'")
+    if share_type == 'conversation' and payload.visibility != 'none':
+        await _refuse_sharing_protected_conversation(db, report_id)
     return await report_service.set_visibility(
         db, report_id, share_type, payload.visibility,
         payload.shared_user_ids, current_user, organization,
@@ -342,7 +367,7 @@ async def set_report_visibility(
     )
 
 
-@router.get("/reports/{report_id}/shares/{share_type}")
+@router.get("/reports/{report_id}/shares/{share_type}", dependencies=[Depends(require_stored_company_content)])
 @requires_permission('publish_reports', model=Report, owner_only=True)
 async def get_report_shares(
     report_id: str,
@@ -357,7 +382,7 @@ async def get_report_shares(
     return await report_service.get_shares(db, report_id, share_type, current_user=current_user)
 
 
-@router.get("/reports/{report_id}/artifact_chat/agents")
+@router.get("/reports/{report_id}/artifact_chat/agents", dependencies=[Depends(require_stored_company_content)])
 @requires_permission('publish_reports', model=Report, owner_only=True)
 async def get_artifact_chat_agents(
     report_id: str,
@@ -393,7 +418,7 @@ async def get_artifact_chat_agents(
     return {"agents": agents}
 
 
-@router.post("/reports/{report_id}/fork", response_model=ForkResponse)
+@router.post("/reports/{report_id}/fork", dependencies=[Depends(require_stored_company_content)], response_model=ForkResponse)
 @requires_permission('create_reports')
 async def fork_report(
     report_id: str,
@@ -457,7 +482,7 @@ async def fork_report(
     )
 
 
-@router.get("/reports/{report_id}/fork_status")
+@router.get("/reports/{report_id}/fork_status", dependencies=[Depends(require_stored_company_content)])
 @requires_permission('view_reports', model=Report)
 async def get_fork_status(
     report_id: str,
@@ -475,7 +500,7 @@ async def get_fork_status(
     return {"hydrating": await fork_service.is_hydrating(db, report_id)}
 
 
-@router.post("/reports/{report_id}/notify", response_model=NotifyResponse)
+@router.post("/reports/{report_id}/notify", dependencies=[Depends(require_stored_company_content)], response_model=NotifyResponse)
 @requires_permission('publish_reports', model=Report, owner_only=True)
 async def notify_report(
     report_id: str,
@@ -843,6 +868,8 @@ async def get_public_artifacts(
 
 @router.get("/r/{report_id}/artifacts/{artifact_id}", response_model=ArtifactSchema)
 async def get_public_artifact(
+    request: Request,
+    response: Response,
     report_id: str,
     artifact_id: str,
     db: AsyncSession = Depends(get_async_db),
@@ -850,8 +877,8 @@ async def get_public_artifact(
 ):
     """Get a specific artifact for a shared report."""
     schema = await report_service.get_public_artifact(db, report_id, artifact_id, user=user)
-    from app.services.artifact_precompile import attach_compiled
-    attach_compiled(schema)
+    from app.services.artifact_ui import prepare_browser_page
+    prepare_browser_page(schema, request, response)
     return schema
 
 
@@ -1215,7 +1242,7 @@ async def refresh_public_report_on_view(
     return await report_service.refresh_on_view_rerun(db, report_id, user=user, artifact_id=artifact_id)
 
 
-@router.post("/reports/{report_id}/schedule", response_model=ReportSchema)
+@router.post("/reports/{report_id}/schedule", dependencies=[Depends(require_stored_company_content)], response_model=ReportSchema)
 @requires_permission('publish_reports', model=Report, owner_only=True)
 async def schedule_report(
     report_id: str,
@@ -1234,7 +1261,7 @@ async def schedule_report(
 
 # --- Sub-agents (docs/design/sub-agents.md) ---
 
-@router.get("/reports/{report_id}/sub-agents")
+@router.get("/reports/{report_id}/sub-agents", dependencies=[Depends(require_stored_company_content)])
 @requires_permission('view_reports', model=Report, owner_only=True, allow_public=True)
 async def list_report_sub_agents(
     report_id: str,
@@ -1248,7 +1275,7 @@ async def list_report_sub_agents(
     return await sub_agent_service.list_for_report(db, report_id)
 
 
-@router.get("/reports/{report_id}/sub-agents/{sub_agent_id}")
+@router.get("/reports/{report_id}/sub-agents/{sub_agent_id}", dependencies=[Depends(require_stored_company_content)])
 @requires_permission('view_reports', model=Report, owner_only=True, allow_public=True)
 async def get_report_sub_agent(
     report_id: str,
@@ -1263,6 +1290,26 @@ async def get_report_sub_agent(
     if snap is None:
         raise HTTPException(status_code=404, detail="Sub-agent not found")
     return snap
+
+
+@router.get("/reports/{report_id}/sub-agents/{sub_agent_id}/transcript", dependencies=[Depends(require_stored_company_content)])
+@requires_permission('view_reports', model=Report, owner_only=True, allow_public=True)
+async def get_report_sub_agent_transcript(
+    report_id: str,
+    sub_agent_id: str,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization)
+):
+    """The sub-agent's full run (goal prompt + reply with every block), in the
+    same completion shape as GET /reports/{id}/completions. Loaded on demand."""
+    from app.services.sub_agent_service import sub_agent_service
+    out = await sub_agent_service.transcript(
+        db, sub_agent_id, report_id=report_id, organization=organization, current_user=current_user,
+    )
+    if out is None:
+        raise HTTPException(status_code=404, detail="Sub-agent not found")
+    return out
 
 
 @router.post("/reports/{report_id}/sub-agents/{sub_agent_id}/stop")
@@ -1305,7 +1352,7 @@ async def stop_report_sub_agent_wave(
 
 # --- Report Summary ---
 
-@router.get("/reports/{report_id}/notes")
+@router.get("/reports/{report_id}/notes", dependencies=[Depends(require_stored_company_content)])
 @requires_permission('view_reports', model=Report, owner_only=True, allow_public=True)
 async def get_report_notes(
     report_id: str,
@@ -1326,7 +1373,7 @@ async def get_report_notes(
     return [NoteSchema.model_validate(n) for n in notes]
 
 
-@router.get("/reports/{report_id}/summary")
+@router.get("/reports/{report_id}/summary", dependencies=[Depends(require_stored_company_content)])
 @requires_permission('view_reports', model=Report, owner_only=True)
 async def get_report_summary(
     report_id: str,
@@ -1344,7 +1391,7 @@ async def get_report_summary(
 
 # --- Training Mode Instructions ---
 
-@router.get("/reports/{report_id}/instructions")
+@router.get("/reports/{report_id}/instructions", dependencies=[Depends(require_stored_company_content)])
 @requires_permission('view_reports', model=Report, owner_only=True)
 async def get_report_instructions(
     report_id: str,

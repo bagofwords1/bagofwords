@@ -1,6 +1,6 @@
 <template>
   <UModal v-model="isOpen" :ui="{ width: 'sm:max-w-4xl' }">
-    <div class="grid grid-cols-[210px_1fr] min-h-[480px] max-h-[85vh] bg-white dark:bg-gray-900 rounded-lg overflow-hidden">
+    <div class="grid grid-cols-[210px_1fr] grid-rows-[minmax(0,1fr)] min-h-[480px] max-h-[85vh] bg-white dark:bg-gray-900 rounded-lg overflow-hidden">
       <!-- Left column (smaller): user header + section nav -->
       <aside class="border-e border-gray-200/80 dark:border-gray-800 bg-gray-50 dark:bg-gray-950 flex flex-col">
         <div class="px-4 pt-5 pb-4 flex flex-col items-center text-center gap-2">
@@ -345,7 +345,8 @@
 
           <!-- API Keys -->
           <div v-else-if="activeTab === 'apiKeys'" class="space-y-4">
-            <div class="flex items-start justify-between gap-4">
+            <!-- pe-8: clear of the modal's close button, pinned to this corner -->
+            <div class="flex items-start justify-between gap-4 pe-8">
               <div>
                 <h3 class="text-base font-semibold text-gray-900 dark:text-gray-100">{{ $t('profile.apiKeys.title') }}</h3>
                 <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{{ $t('profile.apiKeys.subtitle') }}</p>
@@ -355,11 +356,26 @@
                 size="sm"
                 class="shrink-0"
                 :loading="apiKeysCreating"
+                :disabled="!personalKeysAllowed"
+                data-testid="api-keys-generate"
                 @click="createApiKey"
               >
-                <UIcon name="i-heroicons-plus" class="w-4 h-4 mr-1" />
+                <UIcon name="i-heroicons-plus" class="w-4 h-4 me-1" />
                 {{ $t('profile.apiKeys.generate') }}
               </UButton>
+            </div>
+
+            <!-- Org turned off personal API keys (allow_user_api_keys) -->
+            <div
+              v-if="!personalKeysAllowed"
+              data-testid="api-keys-disabled"
+              class="flex items-start gap-2.5 rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50/70 dark:bg-amber-500/10 px-3 py-2.5"
+            >
+              <UIcon name="i-heroicons-lock-closed" class="w-4 h-4 mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
+              <div class="text-xs text-gray-700 dark:text-gray-300 space-y-0.5">
+                <div class="font-medium text-gray-900 dark:text-gray-100">{{ $t('profile.apiKeys.disabledTitle') }}</div>
+                <p>{{ $t('profile.apiKeys.disabledBody') }}</p>
+              </div>
             </div>
 
             <!-- Freshly created key (shown once) -->
@@ -394,6 +410,7 @@
                     <div class="flex items-center gap-2">
                       <span class="text-sm font-medium text-gray-800 dark:text-gray-200 truncate">{{ key.name }}</span>
                       <code class="font-mono text-2xs text-gray-500 dark:text-gray-400">{{ key.key_prefix }}…</code>
+                      <UBadge v-if="!personalKeysAllowed" color="gray" variant="soft" size="xs" data-testid="api-key-inactive">{{ $t('profile.apiKeys.inactive') }}</UBadge>
                     </div>
                     <div class="text-2xs text-ink-muted mt-0.5">
                       {{ $t('profile.apiKeys.created', { date: formatApiKeyDate(key.created_at) }) }}
@@ -464,6 +481,9 @@
             <div v-if="mcpLoading" class="py-12 flex items-center justify-center">
               <Spinner class="w-6 h-6 text-ink-muted" />
             </div>
+
+            <!-- Org turned off personal API keys: OAuth sign-in only -->
+            <McpKeysDisabledPanel v-else-if="!personalKeysAllowed" :server-url="mcpServerUrl" />
 
             <template v-else>
               <!-- Server status + generate/regenerate -->
@@ -555,13 +575,18 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import { markRaw } from 'vue'
 import Spinner from '~/components/Spinner.vue'
 import McpIcon from '~/components/icons/McpIcon.vue'
+import McpKeysDisabledPanel from '~/components/McpKeysDisabledPanel.vue'
 import LLMProviderIcon from '~/components/LLMProviderIcon.vue'
 import UserMemoryPanel from '~/components/profile/UserMemoryPanel.vue'
 
-const props = defineProps<{ modelValue: boolean }>()
+// `only`: show just that section. The app launcher opens the modal on
+// 'apiKeys' for an app user holding `access_api`: every other section reads
+// workspace APIs they cannot reach.
+const props = defineProps<{ modelValue: boolean; only?: 'apiKeys' }>()
 const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void }>()
 
 const isOpen = computed({
@@ -579,6 +604,7 @@ const colorMode = useColorMode()
 const activeTab = ref<'general' | 'instructions' | 'memory' | 'usage' | 'apiKeys' | 'mcp' | 'appearance'>('general')
 
 const navItems = computed(() => {
+  if (props.only === 'apiKeys') return [{ key: 'apiKeys', label: t('profile.nav.apiKeys'), icon: 'i-heroicons-key' }]
   const items: any[] = [
     { key: 'general', label: t('profile.nav.general'), icon: 'i-heroicons-user-circle' },
     { key: 'instructions', label: t('profile.nav.instructions'), icon: 'i-heroicons-sparkles' },
@@ -896,6 +922,8 @@ const apiKeysLoading = ref(false)
 const apiKeysCreating = ref(false)
 const apiKeysLoaded = ref(false)
 const newApiKey = ref<string | null>(null)
+// Org setting allow_user_api_keys; refreshed every time a key view opens.
+const { personalKeysAllowed, loadPolicy } = useApiKeyPolicy()
 
 const _apiKeyDf = useFormatDate()
 function formatApiKeyDate(dateStr: string) {
@@ -903,7 +931,8 @@ function formatApiKeyDate(dateStr: string) {
 }
 
 async function loadApiKeys() {
-  if (apiKeysLoaded.value) return
+  const policy = loadPolicy()
+  if (apiKeysLoaded.value) return policy
   apiKeysLoading.value = true
   try {
     const res = await useMyFetch('/api/api_keys')
@@ -912,6 +941,7 @@ async function loadApiKeys() {
   } catch {
     // non-fatal
   } finally {
+    await policy
     apiKeysLoading.value = false
   }
 }
@@ -935,7 +965,7 @@ async function createApiKey() {
 }
 
 async function copyApiKey(key: string) {
-  await navigator.clipboard.writeText(key)
+  await copyText(key)
   toast.add({ title: t('profile.apiKeys.copied'), color: 'green' })
 }
 
@@ -969,7 +999,7 @@ const mcpServerUrl = computed(() => {
 const mcpConfig = computed(() => {
   const token = mcpCurrentToken.value || '<YOUR_API_KEY>'
   return JSON.stringify({
-    mcpServers: { bagofwords: { url: mcpServerUrl.value, headers: { Authorization: `Bearer ${token}` } } },
+    mcpServers: { bow: { url: mcpServerUrl.value, headers: { Authorization: `Bearer ${token}` } } },
   }, null, 2)
 })
 function mcpFormatDate(dateStr: string) {
@@ -977,7 +1007,7 @@ function mcpFormatDate(dateStr: string) {
 }
 async function copyMcp(text: string | undefined) {
   if (!text) return
-  await navigator.clipboard.writeText(text)
+  await copyText(text)
   toast.add({ title: t('mcpServerModal.toastCopied'), icon: 'i-heroicons-check-circle', color: 'green' })
 }
 async function loadMcpSettings() {
@@ -1209,7 +1239,12 @@ async function applyLocale(value: string) {
 // so the watcher must be immediate (a non-immediate watch never sees the
 // initial true and the General/Appearance data would never load on first open).
 watch(isOpen, (open) => {
-  if (open) {
+  if (open && props.only) {
+    // The activeTab watcher loads the section; load here only when the tab
+    // was already on it (no change, so the watcher does not fire).
+    if (activeTab.value === props.only) loadApiKeys()
+    else activeTab.value = props.only
+  } else if (open) {
     syncNameInput()
     loadOrgLocale()
     loadModels()

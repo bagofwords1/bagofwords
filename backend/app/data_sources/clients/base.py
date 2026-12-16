@@ -131,21 +131,19 @@ class DataSourceClient(DiscoveryClient, ABC):
     # sources (mail, files, metrics APIs).
     relative_date_hint: Optional[str] = None
 
-    # How a query parameter's string value is written as a literal in this
-    # engine's query language (app/ai/code_execution/query_params.py,
-    # LITERAL_STYLE_*): "standard" doubles the quote; engines that read a
-    # backslash as an escape inside strings declare "doubled" or "backslash",
-    # citing their grammar. None refuses parameters: for a language where a
-    # backslash escapes inside strings and no style here is established for
-    # it (KQL, PromQL, SPL), a query with parameters is refused rather than
-    # written with a quoting rule known to be wrong for it.
+    # How this engine's query language writes a string literal
+    # (app/ai/code_execution/query_params.py, LITERAL_STYLE_*): "standard"
+    # doubles the quote; engines that read a backslash as an escape inside
+    # strings declare "doubled" or "backslash", citing their grammar; None
+    # where no rule is established (KQL, PromQL, SPL). Parameters are rendered
+    # by the renderer declared for the class in client_profiles, which must
+    # honour this rule (test_query_params checks each one); the identity
+    # check reads a capture whose dialect is not known with a dialect that
+    # follows it.
     sql_literal_style: Optional[str] = "standard"
     # True for a connector whose query is a JSON envelope carrying its SQL in
-    # a "sql" field (Elasticsearch, OpenSearch): a value renders there as a
-    # SQL literal, and the envelope is serialized again so it stays inside its
-    # JSON string. Elsewhere in a JSON query document -- any connector's -- a
-    # parameter renders as the engine's literal inside a string value
-    # (JSON-escaped), as a finite number as a bare value, and never in a key.
+    # a "sql" field (Elasticsearch, OpenSearch): the identity check reads that
+    # SQL as the statement that ran.
     sql_in_json_envelope: bool = False
 
     # When True, listing files live from the source is cheap enough to do on
@@ -223,6 +221,8 @@ class DataSourceClient(DiscoveryClient, ABC):
         prior_tables: "dict | None" = None,
         force_refresh: bool = False,
         section_sink=None,
+        unit_sink=None,
+        event_sink=None,
     ):
         """Forwards `progress_callback` / `prior_catalog` / `prior_tables` to
         the sync `get_schemas` only if it accepts each kwarg, determined by
@@ -252,6 +252,15 @@ class DataSourceClient(DiscoveryClient, ABC):
         # to this sink while they walk (see services/file_index_store.py).
         if section_sink is not None and _accepts_kwarg(self.get_schemas, "section_sink"):
             kwargs["section_sink"] = section_sink
+        # Durable progress (services/indexing_units.py): clients that read in
+        # units stage each finished one and skip those an earlier attempt of
+        # the same crawl already finished.
+        if unit_sink is not None and _accepts_kwarg(self.get_schemas, "unit_sink"):
+            kwargs["unit_sink"] = unit_sink
+        # Notes for the run's log (`event_sink(level, message)`): what a client
+        # that retries or skips parts of the catalog did along the way.
+        if event_sink is not None and _accepts_kwarg(self.get_schemas, "event_sink"):
+            kwargs["event_sink"] = event_sink
         # Warehouse query tag (app/data_sources/query_tag.py): catalog reads.
         with query_tag_defaults(source="indexing"):
             result = await asyncio.to_thread(self.get_schemas, **kwargs)

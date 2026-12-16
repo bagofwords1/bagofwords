@@ -171,7 +171,55 @@
                                 </template>
                             </div>
                             <p v-if="refreshMode === 'recurring' && scheduleLabel" class="mt-2 text-xs text-ink-muted">{{ scheduleLabel }}</p>
-                            <p v-if="refreshMode === 'on_open'" class="text-xs text-ink-muted">{{ tm('dashboardSettings.onOpenNote', artifactMode) }}</p>
+                            <!-- A scheduled refresh that fails for a reason that may pass is
+                                 tried again (dashboard_refresh_retry). A per-reader dashboard's
+                                 schedule retries each reader's chart itself. -->
+                            <div v-if="refreshMode === 'recurring' && !prerun?.per_reader" class="mt-3" data-testid="settings-retry">
+                                <p class="flex flex-wrap items-center gap-1.5 text-sm text-gray-600 dark:text-gray-400">
+                                    <span>{{ $t('dashboardSettings.retry.label') }},</span>
+                                    <select v-model.number="retries" :disabled="!canSettings" data-testid="settings-retry-count"
+                                        :aria-label="$t('dashboardSettings.retry.label')"
+                                        class="h-[30px] rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 text-sm">
+                                        <option :value="0">{{ $t('dashboardSettings.retry.none') }}</option>
+                                        <option v-for="n in 5" :key="n" :value="n">{{ $t('dashboardSettings.retry.times', { n }, n) }}</option>
+                                    </select>
+                                    <template v-if="retries > 0">
+                                        <span>{{ $t('dashboardSettings.retry.after') }}</span>
+                                        <select v-model.number="retryDelay" :disabled="!canSettings" data-testid="settings-retry-delay"
+                                            :aria-label="$t('dashboardSettings.retry.after')"
+                                            class="h-[30px] rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 text-sm">
+                                            <option v-for="m in retryDelayOptions" :key="m" :value="m">{{ $t('dashboardSettings.retry.minutes', { n: m }, m) }}</option>
+                                        </select>
+                                    </template>
+                                </p>
+                                <p v-if="retries > 0" class="mt-1 text-xs text-ink-muted">{{ $t('dashboardSettings.retry.hint') }}</p>
+                            </div>
+                            <!-- Each reader signs in to the data: the schedule prepares each
+                                 recent reader's own charts (dashboard_prerun). -->
+                            <div v-if="refreshMode === 'recurring' && prerun?.per_reader" data-testid="settings-prerun"
+                                class="mt-3 rounded-lg border border-gray-200 dark:border-gray-700 px-3 py-2.5 text-xs text-gray-600 dark:text-gray-300">
+                                <template v-if="prerun.enabled">
+                                    <p class="text-gray-800 dark:text-gray-100">{{ $t('dashboardSettings.prerun.what') }}</p>
+                                    <p class="mt-1.5 flex flex-wrap items-center gap-1.5">
+                                        <span>{{ $t('dashboardSettings.prerun.whoBefore') }}</span>
+                                        <select v-model.number="prerunDays" :disabled="!canSettings" data-testid="settings-prerun-days"
+                                            class="h-[26px] rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-1.5 text-xs">
+                                            <option v-for="d in prerunDayOptions" :key="d" :value="d">{{ $t('dashboardSettings.prerun.days', { n: d }, d) }}</option>
+                                        </select>
+                                    </p>
+                                    <p class="mt-1.5 text-ink-muted" data-testid="settings-prerun-estimate">
+                                        <template v-if="prerun.people === 0">{{ $t('dashboardSettings.prerun.nobodyYet') }}</template>
+                                        <template v-else>
+                                            {{ $t('dashboardSettings.prerun.people', { n: prerun.people }, prerun.people) }}
+                                            · {{ $t('dashboardSettings.prerun.charts', { n: prerun.charts_each }, prerun.charts_each) }}
+                                            <template v-if="prerun.query_seconds"> · {{ $t('dashboardSettings.prerun.queryTime', { time: formatDuration(prerun.query_seconds) }) }}</template>
+                                        </template>
+                                    </p>
+                                </template>
+                                <p v-else>{{ $t('dashboardSettings.prerun.off') }}</p>
+                            </div>
+                            <p v-if="refreshMode === 'on_open' && prerun?.per_reader" class="text-xs text-ink-muted">{{ $t('dashboardSettings.prerun.onOpen') }}</p>
+                            <p v-else-if="refreshMode === 'on_open'" class="text-xs text-ink-muted">{{ tm('dashboardSettings.onOpenNote', artifactMode) }}</p>
                             <!-- Last run, and the way to every refresh (the Refreshes tab, refhist01). -->
                             <p v-if="lastRunAt || capabilities?.includes('edit')" class="mt-2 flex flex-wrap items-center gap-x-1.5 text-xs text-ink-muted">
                                 <span v-if="lastRunAt">{{ $t('dashboardSettings.lastRun', { at: formatDateTime(lastRunAt) }) }}</span>
@@ -389,7 +437,8 @@
                         <HistoryNotes :dashboard-id="dashboardId" :can-edit="hasCap('settings')" :mode="artifactMode" />
                     </div>
                     <div v-if="visited.refreshes" v-show="tab === 'refreshes'" data-testid="settings-refreshes">
-                        <HistoryRefreshes :dashboard-id="dashboardId" :active="isOpen && tab === 'refreshes'" :expand-failure="focusFailure" />
+                        <HistoryRefreshes :dashboard-id="dashboardId" :active="isOpen && tab === 'refreshes'" :expand-failure="focusFailure"
+                            :can-refresh="!!capabilities?.includes('publish')" @refreshed="onRefreshed" />
                     </div>
                     <!-- History: one instance for its tabs; the menu picks the section. -->
                     <div v-if="visited.history" v-show="isHistoryTab" data-testid="settings-history">
@@ -420,6 +469,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import DataModal from './DataModal.vue'
 import DashboardHistoryModal from './DashboardHistoryModal.vue'
 import HistoryNotes from './history/HistoryNotes.vue'
@@ -522,6 +572,32 @@ const recurMinute = ref(0)
 const recurDays = ref<number[]>([1])
 const recurDayOfMonth = ref(1)
 const lastRunAt = ref<string | null>(null)
+// A per-reader dashboard's schedule prepares each recent reader's charts:
+// what it would prepare now (GET /artifacts/{id}/prerun-estimate).
+type PrerunEstimate = { per_reader: boolean; enabled: boolean; people: number; charts_each: number;
+    query_seconds: number | null; max_people: number }
+const prerun = ref<PrerunEstimate | null>(null)
+const defaultPrerunDays = 7
+const prerunDays = ref(defaultPrerunDays)
+// Retries of a failed scheduled refresh (refretry01): how many, and the
+// first wait in minutes (it doubles each time).
+const retries = ref(3)
+const retryDelay = ref(5)
+const retryDelayOptions = computed(() => [...new Set([1, 5, 15, 30, 60, retryDelay.value])].sort((a, b) => a - b))
+const prerunDayOptions = computed(() => [...new Set([1, 3, 7, 14, 30, 60, 90, prerunDays.value])].sort((a, b) => a - b))
+async function loadPrerun() {
+    const id = props.dashboardId
+    try {
+        const { data, error } = await useMyFetch(`/artifacts/${id}/prerun-estimate?visited_within_days=${prerunDays.value}`)
+        if (id === props.dashboardId && !error.value) prerun.value = data.value as PrerunEstimate
+    } catch { /* no estimate: the box stays hidden */ }
+}
+watch(prerunDays, () => { if (prerun.value?.per_reader) loadPrerun() })
+function formatDuration(seconds: number): string {
+    if (seconds < 60) return t('dashboardSettings.prerun.seconds', { n: Math.max(1, Math.round(seconds)) })
+    if (seconds < 3600) return t('dashboardSettings.prerun.minutes', { n: Math.round(seconds / 60) })
+    return t('dashboardSettings.prerun.hours', { n: Math.round(seconds / 360) / 10 })
+}
 const weekdays = computed(() => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, value) => ({
     value, label: t(`scheduledPrompt.dow${d}`), short: t(`scheduledPrompt.dow${d}Short`),
 })))
@@ -682,7 +758,7 @@ const effectiveLink = computed(() => `${linkPrefix.value}${slugDraft.value && sl
 const linkCopied = ref(false)
 async function copyEffectiveLink() {
     try {
-        await navigator.clipboard.writeText(effectiveLink.value)
+        await copyText(effectiveLink.value)
         linkCopied.value = true
         setTimeout(() => { linkCopied.value = false }, 2000)
     } catch { /* clipboard refused: nothing to undo */ }
@@ -704,6 +780,9 @@ function current(): Record<string, any> {
     return {
         cron_schedule: mode.cron_expression,
         refresh_on_view: mode.refresh_on_view,
+        prerun_visited_within_days: prerunDays.value,
+        refresh_retries: retries.value,
+        refresh_retry_delay_minutes: retryDelay.value,
         notification_subscribers: refreshMode.value === 'recurring' ? subscribers.value : [],
         include_data_tab: includeDataTab.value,
         show_widget_info: showWidgetInfo.value,
@@ -745,6 +824,11 @@ async function load() {
         members.value = ((membersRes.data.value as any[]) || []).map((u: any) => ({ id: u.id, name: u.name || '', email: u.email }))
         refreshMode.value = refreshModeFromReport(st)
         hydrateCron(st.cron_schedule)
+        prerunDays.value = Number(st.prerun_visited_within_days) || defaultPrerunDays
+        retries.value = st.refresh_retries ?? 3
+        retryDelay.value = Number(st.refresh_retry_delay_minutes) || 5
+        prerun.value = null
+        loadPrerun()
         subscribers.value = (st.notification_subscribers || []).map((x: any) => ({ ...x }))
         const status = (statusRes.data.value || {}) as any
         lastRunAt.value = status.published ? (status.last_run?.at || null) : (report.last_run_at || null)
@@ -785,6 +869,16 @@ async function load() {
     } finally {
         loading.value = false
     }
+}
+
+// A refresh started from the Refreshes tab ended: the last run here follows.
+async function onRefreshed() {
+    const id = props.dashboardId
+    try {
+        const { data } = await useMyFetch(`/artifacts/${id}/publish`)
+        const status = (data.value || {}) as any
+        if (id === props.dashboardId && status.published) lastRunAt.value = status.last_run?.at || null
+    } catch { /* the label keeps its value */ }
 }
 
 async function loadCapabilities(id: string) {

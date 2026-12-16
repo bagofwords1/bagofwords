@@ -3,7 +3,14 @@ import json
 import logging
 from typing import Any, Dict, List, Optional, Tuple
 
-from app.core.egress import Policy, pinned_client
+from app.core.egress import (
+    CERTIFICATE_ERROR_HINT,
+    Policy,
+    is_certificate_error,
+    pinned_client,
+    tls_kwargs,
+    verify_ssl_flag,
+)
 from app.data_sources.clients.tool_provider_base import ToolProviderClient
 from app.utils.tabular_payload import detect_content_type
 
@@ -80,6 +87,7 @@ class CustomApiClient(ToolProviderClient):
         endpoints: Optional[List[Dict[str, Any]]] = None,
         csrf_token_flow: bool = False,
         csrf_fetch_path: Optional[str] = None,
+        verify_ssl: Any = True,
     ):
         self.base_url = base_url.rstrip("/")
         self.auth_type = auth_type
@@ -98,6 +106,9 @@ class CustomApiClient(ToolProviderClient):
         # share one HTTP session (see call_tool).
         self.csrf_token_flow = bool(csrf_token_flow)
         self.csrf_fetch_path = csrf_fetch_path or "/"
+        # Verify SSL switch: off only for a self-hosted API whose certificate
+        # comes from a CA the backend doesn't trust.
+        self.verify_ssl = verify_ssl_flag(verify_ssl)
 
     @property
     def server_url(self) -> str:
@@ -461,12 +472,7 @@ class CustomApiClient(ToolProviderClient):
                 )
 
             needs_csrf = self.csrf_token_flow and method in self._WRITE_METHODS
-            # Pinned like before, on the process-wide pool, so repeated calls
-            # to the same API reuse a connection instead of a new TCP + TLS
-            # setup each (app.core.llm_transport). Cookies stay per call.
-            from app.core.llm_transport import shared_transports
-            with httpx.Client(transport=shared_transports(pinned=True)[0],
-                              timeout=self._timeout_for(ep), follow_redirects=True) as client:
+            with self._http_client(self._timeout_for(ep)) as client:
                 if needs_csrf:
                     token = self._fetch_csrf_token(client, headers, query_params)
                     if token:
@@ -507,8 +513,26 @@ class CustomApiClient(ToolProviderClient):
                 "success": False,
                 "data": None,
                 "content_type": "text",
-                "error": str(e),
+                "error": CERTIFICATE_ERROR_HINT if is_certificate_error(e) else str(e),
             }
+
+    def _http_client(self, timeout: float):
+        """The ``httpx.Client`` a tool call is sent on.
+
+        Verified (the default): pinned, on the process-wide pool, so repeated
+        calls to the same API reuse a connection instead of a new TCP + TLS
+        setup each (app.core.llm_transport). That pool is shared by every
+        connection and always verifies, so Verify SSL off gets a pinned client
+        of its own instead. Cookies stay per call either way.
+        """
+        import httpx
+
+        if not self.verify_ssl:
+            return pinned_client(Policy.ADMIN, timeout=timeout, follow_redirects=True,
+                                 **tls_kwargs(False))
+        from app.core.llm_transport import shared_transports
+        return httpx.Client(transport=shared_transports(pinned=True)[0],
+                            timeout=timeout, follow_redirects=True)
 
     def _build_result(self, tool_name: str, response) -> Dict[str, Any]:
         """Shape a 2xx response into the ToolProviderClient result contract.
@@ -634,7 +658,7 @@ class CustomApiClient(ToolProviderClient):
 
         try:
             headers = self._build_headers()
-            with pinned_client(Policy.ADMIN, timeout=10.0) as client:
+            with pinned_client(Policy.ADMIN, timeout=10.0, **tls_kwargs(self.verify_ssl)) as client:
                 response = client.head(self.base_url, headers=headers)
             status = response.status_code
             ok = status < 400 or status == 405
@@ -688,5 +712,6 @@ class CustomApiClient(ToolProviderClient):
             return {
                 "success": False,
                 "reachable": False,
-                "message": f"Failed to connect to API: {e}",
+                "message": CERTIFICATE_ERROR_HINT if is_certificate_error(e)
+                else f"Failed to connect to API: {e}",
             }

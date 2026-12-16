@@ -8,7 +8,14 @@ from app.ai.tools.base import Tool
 from app.ai.tools.metadata import ToolMetadata
 from app.ai.tools.schemas import ToolEvent, ToolStartEvent, ToolEndEvent
 from app.ai.tools.schemas.browser import BrowserSnapshotInput, BrowserOutput
-from app.ai.tools.implementations._browser_common import build_snapshot, detect_block, session_manager
+from app.ai.tools.implementations._browser_common import (
+    build_snapshot,
+    collect_downloads,
+    detect_block,
+    downloads_hint,
+    session_manager,
+    settle_downloads,
+)
 
 
 class BrowserSnapshotTool(Tool):
@@ -20,7 +27,9 @@ class BrowserSnapshotTool(Tool):
                 "Re-read the current browser page as an accessibility tree where "
                 "every interactive element has a ref (e.g. [ref=e12]). Call this "
                 "after a browser_act that changed the page — refs from an older "
-                "snapshot are invalid once the page navigates or its DOM changes."
+                "snapshot are invalid once the page navigates or its DOM changes. "
+                "It also saves and lists (under 'downloads') files that finished "
+                "arriving since the last browser step, e.g. a slow download."
             ),
             category="both",
             version="1.0.0",
@@ -63,14 +72,22 @@ class BrowserSnapshotTool(Tool):
                 yield ToolEndEvent(type="tool.end", payload=await artifact_operation_failure(s, e, runtime_ctx))
             return
 
+        # Files that arrived since the last browser step (a slow download
+        # finishing after the click returned) are saved and reported here.
+        s.pending_downloads = []
+        await session_manager.track_downloads(s, runtime_ctx)
+        await settle_downloads(s, wait_s=0)
+        downloads = await collect_downloads(s, runtime_ctx)
         snap, truncated = await build_snapshot(s.page, full=data.full, max_chars=data.max_chars)
         blocked = await detect_block(s.page)
         cur_url = s.page.url
         title = await s.page.title()
         out = BrowserOutput(success=True, session_id=s.session_id, url=cur_url, title=title,
-                            snapshot=snap, truncated=truncated, blocked_reason=blocked)
+                            snapshot=snap, truncated=truncated, blocked_reason=blocked,
+                            downloads=downloads or None)
         yield ToolEndEvent(type="tool.end", payload={
             "output": out.model_dump(),
-            "observation": {"summary": f"Snapshot of {cur_url}", "success": True,
-                            "url": cur_url, "title": title, "snapshot": snap, "blocked_reason": blocked},
+            "observation": {"summary": f"Snapshot of {cur_url}." + downloads_hint(downloads), "success": True,
+                            "url": cur_url, "title": title, "snapshot": snap, "blocked_reason": blocked,
+                            "downloads": downloads or None},
         })

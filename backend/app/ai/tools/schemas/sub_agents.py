@@ -3,7 +3,20 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+
+def _rename_key(data: Any, wrong: str, right: str) -> Any:
+    """Accept ``wrong`` as the name of ``right`` when ``right`` is absent.
+
+    For field names models reliably guess wrong on nested records (seen live on
+    open-weight models: ``evidence_id`` for ``evidence_ref``, ``type`` for
+    ``kind``); with ``extra="forbid"`` the guess otherwise fails the whole call.
+    """
+    if isinstance(data, dict) and wrong in data and right not in data:
+        data = dict(data)
+        data[right] = data.pop(wrong)
+    return data
 
 
 def _null_if_blank(v):
@@ -32,14 +45,22 @@ class DelegateInput(BaseModel):
         "3-6 words, the live status line shown to the user (e.g. 'Pricing change hypothesis')."
     ))
     profile: Literal["investigate", "validate"] = Field("investigate", description=(
-        "'investigate' (default): research-only, verdict + evidence ids. "
+        "'investigate' (default): answer a bounded question and return a verdict with evidence ids. "
         "'validate': produces tracked queries as evidence and can write rows into "
         "this conversation's lists with their submit_<list> tools — use it for per-document or "
         "per-source extraction fan-outs (one child per document, all saving into the same list)."
     ))
     agent_ids: Optional[List[str]] = Field(None, description=(
-        "Narrow the child to these agent (data source) ids from <agents>/<available_agents>. "
-        "Default: every agent this conversation has. One source per hypothesis keeps a child focused."
+        "Narrow the child to these agents, by id (or exact name) from <agents>/<available_agents>. "
+        "A hard limit: the child sees and queries ONLY these. Default: every agent this conversation "
+        "has. One source per hypothesis keeps a child focused."
+    ))
+    folders: Optional[List[str]] = Field(None, description=(
+        "Narrow the child to agent folders: each entry is a folder path exactly as an agent's "
+        "folder_path shows it (e.g. 'Marketing / Acquisition') or a folder id. The child gets every "
+        "agent in that folder and its subfolders, and that folder's knowledge (rules, files) — "
+        "use one child per subfolder to split work by team or domain. Combine with agent_ids to "
+        "narrow further. A folder outside this conversation's scope is refused."
     ))
     model: Optional[str] = Field(None, description=(
         "Override the child's model as '<provider>/<model_id>', a model id, or a model's display name "
@@ -50,10 +71,13 @@ class DelegateInput(BaseModel):
         "Lower the child's planner-step budget below the organization ceiling. Leave unset normally."
     ))
 
-    @field_validator("agent_ids", "model", "max_steps", "context", mode="before")
+    @field_validator("agent_ids", "folders", "model", "max_steps", "context", mode="before")
     @classmethod
     def _blank(cls, v):
-        return _null_if_blank(v)
+        v = _null_if_blank(v)
+        if isinstance(v, list):
+            v = [str(x).strip() for x in v if str(x).strip()] or None
+        return v
 
 
 class DelegateOutput(BaseModel):
@@ -63,6 +87,7 @@ class DelegateOutput(BaseModel):
     title: str = ""
     profile: str = "investigate"
     agents: List[Dict[str, Any]] = []
+    folders: List[Dict[str, Any]] = []
     model: Optional[str] = None
     refused: Optional[str] = None
 
@@ -73,12 +98,27 @@ class Finding(BaseModel):
     evidence_ref: Optional[str] = Field(None, max_length=120, description="An id from `evidence` this claim rests on.")
     magnitude: Optional[str] = Field(None, max_length=120, description="The number that matters, with its unit and window.")
 
+    @model_validator(mode="before")
+    @classmethod
+    def _aliases(cls, data: Any) -> Any:
+        return _rename_key(data, "evidence_id", "evidence_ref")
+
 
 class Evidence(BaseModel):
     model_config = ConfigDict(extra="forbid")
     kind: Literal["step", "query", "viz", "file", "note", "mcp", "table"]
     id: str = Field(..., min_length=1, max_length=200)
     label: str = Field("", max_length=200)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _aliases(cls, data: Any) -> Any:
+        data = _rename_key(data, "type", "kind")
+        if isinstance(data, dict) and isinstance(data.get("kind"), str):
+            # "viz" is this schema's short name for a visualization.
+            if data["kind"].strip().lower() in ("visualization", "visualisation"):
+                data = {**data, "kind": "viz"}
+        return data
 
 
 class FinishSubtaskInput(BaseModel):

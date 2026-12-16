@@ -148,3 +148,20 @@ def visibility_clause(entity_model, association, viewer_id: Optional[str], unsco
     else:
         clauses.append(false())
     return or_(*clauses)
+
+
+def offered_clause(entity_model, viewer_id: Optional[str] = None):
+    """The saved queries an agent may offer or materialize for ``viewer_id``:
+    published, and either in the catalog tier (exactly what the /agents list
+    shows every reader of the agent) or the viewer's own. One rule for the
+    planner's loader, describe_entity and the MCP describe tool, so the agent
+    never uses a query its user cannot see, nor misses one they can.
+    The agent-access cut is applied separately by each caller."""
+    catalog = and_(
+        entity_model.private_status.is_(None),
+        or_(entity_model.global_status.is_(None), entity_model.global_status == "approved"),
+    )
+    tiers = [catalog]
+    if viewer_id:
+        tiers.append(entity_model.owner_id == str(viewer_id))
+    return and_(entity_model.status == "published", or_(*tiers))

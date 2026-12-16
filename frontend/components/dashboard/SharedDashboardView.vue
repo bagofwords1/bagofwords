@@ -14,6 +14,15 @@
             </UButton>
         </div>
     </main>
+    <main v-else-if="companyTables" class="min-h-dvh bg-surface p-6 md:px-12">
+        <section v-for="(table, tableIndex) in companyTables" :key="tableIndex" class="mb-6 overflow-x-auto">
+            <table class="w-full border-collapse text-start text-sm">
+                <thead><tr><th v-for="field in table.columns" :key="field" class="border-b p-2 text-start">{{ field }}</th></tr></thead>
+                <tbody><tr v-for="(row, i) in table.rows" :key="i"><td v-for="field in table.columns" :key="field" class="border-b p-2">{{ row[field] }}</td></tr></tbody>
+            </table>
+            <p v-if="!table.rows.length" class="p-2 text-ink-muted">{{ t('queries.noRows') }}</p>
+        </section>
+    </main>
     <div v-else-if="accessError === 'denied'" class="min-h-dvh w-full flex items-center justify-center bg-surface">
         <div class="text-center max-w-sm mx-auto px-6" data-testid="dashboard-access-request">
             <Icon name="heroicons:shield-exclamation" class="w-8 h-8 mx-auto mb-4 text-ink-muted" />
@@ -77,7 +86,7 @@
             </div>
 
             <!-- Fallback (not eligible / state unknown). -->
-            <UButton v-else :to="homePath" color="white" class="mt-2" data-testid="access-go-home">{{ isAppUser ? t('apps.allApps') : t('dashboardCollab.access.goHome') }}</UButton>
+            <UButton v-else :to="backPath" color="white" class="mt-2" data-testid="access-go-home">{{ backTo.origin === 'home' ? t('dashboardCollab.access.goHome') : backLabel }}</UButton>
         </div>
     </div>
 
@@ -96,12 +105,13 @@
     </div>
 
     <div v-else class="h-dvh w-screen relative bg-gray-50 dark:bg-gray-900 flex flex-col overflow-hidden">
-        <!-- Back to app: a dedicated arrow at the opposite corner, so the most
-             used navigation isn't buried in the ⋮. (Flips automatically in RTL.) -->
+        <!-- Back: a dedicated arrow at the opposite corner, so the most used
+             navigation isn't buried in the ⋮. (Flips automatically in RTL.) -->
         <div v-if="showTopBar && reportLoaded" class="absolute top-3 start-3 z-dropdown">
-            <!-- An app user's "app" is the launcher: BOW's home is closed to them. -->
+            <!-- To the list the dashboard was opened from (utils/dashboardBack);
+                 an app user's is the launcher: BOW's home is closed to them. -->
             <UTooltip :text="backLabel">
-                <UButton :to="homePath" color="gray" variant="soft" icon="i-heroicons-arrow-left"
+                <UButton :to="backPath" color="gray" variant="soft" icon="i-heroicons-arrow-left"
                     :ui="{ rounded: 'rounded-full' }"
                     :aria-label="backLabel" data-testid="app-back" />
             </UTooltip>
@@ -112,6 +122,10 @@
              overflow. Soft circular buttons so the cluster reads as controls and
              stays visible on light or colored dashboards (the old ghost ⋮ vanished). -->
         <div v-if="showTopBar && reportLoaded" class="absolute top-3 end-3 z-dropdown flex items-center gap-1.5">
+            <!-- The published data's freshness and Refresh now, for whoever may
+                 refresh it (refretry01). -->
+            <PublishedRefreshStatus v-if="source === 'dashboard' && hasCap('publish') && dashboardMeta?.id"
+                :dashboard-id="dashboardMeta.id" @refreshed="onPublishedRefreshed" />
             <UDropdown v-if="availableExports.length" :items="exportMenuItems" :popper="{ placement: 'bottom-end' }">
                 <UTooltip :text="t('exports.label')">
                     <UButton color="gray" variant="soft" icon="i-heroicons-arrow-down-tray"
@@ -158,7 +172,7 @@
         <!-- "Made with BOW" badge. Not inside a host application: there it
              would float over the customer's own product and its controls. -->
         <a v-if="report.general?.bow_credit !== false && !(embedded && source === 'draft') && !inHostApplication"
-           href="https://bagofwords.com"
+           href="https://bow.ai"
            target="_blank"
            :style="{ bottom: `${20 + cornerLift}px` }"
            class="fixed z-[1000] end-5 block bg-black text-gray-200 font-light px-2 py-1 rounded-md text-xs hover:bg-gray-800 transition-colors">
@@ -180,6 +194,13 @@
                 @refresh="emit('reload')"
                 @dismiss="newerDismissed = newerVersion.id"
             />
+            <!-- The reader's charts updating one by one: a line on the top edge while they run,
+                 and the count, Stop and Run the rest below it -->
+            <DashboardRunBar v-if="runJobs && activeTab === 'report' && !showViewerGate" :jobs="runJobs" />
+            <div v-if="runJobs && activeTab === 'report' && !showViewerGate"
+                 class="absolute top-2 inset-x-0 z-30 flex justify-center pointer-events-none">
+                <div class="pointer-events-auto"><DashboardRunProgress :jobs="runJobs" :updated-at="viewerLastRunAt" /></div>
+            </div>
             <!-- Report Tab: Artifact/Dashboard Content -->
             <template v-if="activeTab === 'report'">
                 <!-- Snapshot withheld: this dashboard's data is per-user, so the
@@ -313,9 +334,10 @@
         <!-- Floating chat (owner setting; the bubble itself resolves per-viewer
              availability — sign-in prompt for anonymous, member check inside) -->
         <ArtifactChatBubble
-            v-if="reportLoaded && report?.artifact_chat_enabled && api.chatBase && !embedded && !ownConversations"
+            v-if="reportLoaded && report?.artifact_chat_enabled && (api.chatBase || chatPreview) && !embedded && !ownConversations"
             :report-id="id"
-            :base="api.chatBase"
+            :base="api.chatBase ?? ''"
+            :preview="chatPreview"
             :raised="report.general?.bow_credit !== false && !inHostApplication"
             :lift="cornerLift"
             :host-context="props.hostContext ?? null"
@@ -327,6 +349,7 @@
             view="analytics"
             @close="analyticsOpen = false"
         />
+        <RunJobHistoryModal v-if="runJobs" v-model="runHistoryOpen" :base="`/d/${encodeURIComponent(id)}`" />
         <DashboardHistoryModal
             v-if="source === 'draft' && dashboardMeta?.id"
             v-model="historyOpen"
@@ -342,15 +365,24 @@
 </template>
 
 <script setup lang="ts">
+import { shallowRef, toRaw } from 'vue';
 import type { ExportFormat } from '~/composables/useArtifactExports'
 import { handleTableLayoutMessage, loadTableLayouts } from '~/utils/artifactTableLayout';
 import ToolWidgetPreview from '~/components/tools/ToolWidgetPreview.vue';
 import SlideViewer from '~/components/dashboard/SlideViewer.vue';
 import DocViewer from '~/components/dashboard/DocViewer.vue';
 import ViewerRunGate from '~/components/dashboard/ViewerRunGate.vue';
+import DashboardRunProgress from '~/components/dashboard/DashboardRunProgress.vue';
+import DashboardRunBar from '~/components/dashboard/DashboardRunBar.vue';
+import PublishedRefreshStatus from '~/components/dashboard/PublishedRefreshStatus.vue';
+import RunJobHistoryModal from '~/components/dashboard/RunJobHistoryModal.vue';
+import { vizRunStatuses } from '~/utils/vizRunStatus';
+import type { RunJob, RunTrigger } from '~/composables/useDashboardRunJobs';
 import ArtifactChatBubble from '~/components/report/ArtifactChatBubble.vue';
 import { artifactRowCounts } from '~/utils/artifactRowCounts';
+import { artifactFramePayload, postWithJsonFallback } from '~/utils/artifactFramePayload';
 import { artifactSandbox } from '~/utils/artifactSandbox';
+import { BACK_PARAM, backHref, backTarget, keepBack } from '~/utils/dashboardBack';
 import { buildArtifactIframeHtml, isHtmlSlidesCode, inlineableArtifactLibs, artifactPageLibs } from '~/utils/artifactIframe';
 import { artifactLibSources, ensureArtifactLibs, whenArtifactLibsSettled } from '~/utils/artifactLibs';
 import { exportsHidden } from '~/utils/dashboardExportsHidden';
@@ -455,7 +487,15 @@ async function fetchViewerContext() {
         viewerContext.value = null;
     }
 }
-const visualizationsData = ref<any[]>([]);
+// The dashboard's data: every chart with its rows. Shallow on purpose: Vue
+// tracks the list, not the values inside it, so a large dashboard is not
+// wrapped row by row. The rule that comes with it: the list is replaced, never
+// edited in place (a chart or row changed inside it refreshes nothing on the
+// page). Every write goes through replaceVisualizationsData.
+const visualizationsData = shallowRef<any[]>([]);
+function replaceVisualizationsData(next: any[]) {
+    visualizationsData.value = next;
+}
 const filesData = ref<any[]>([]);
 const hasArtifacts = ref(false);
 const artifactLoadFailed = ref(false);
@@ -538,15 +578,29 @@ const cornerLift = computed(() => (intercomClearance.value ? intercomClearance.v
 // An app that holds its own conversations (bow.conversations, or the
 // useConversation building block) is the chat: the bubble would be a second one.
 const ownConversations = computed(() => /\bbow\.conversations\b|\buseConversation\s*\(/.test(artifact.value?.content?.code || ''));
+// On the draft the chat has no backend (no release to chat about): the bubble
+// renders in a preview-only state so an editor can see how "Allow chat" will
+// look before publishing. The live bubble is the published /d and shared /r.
+const chatPreview = computed(() => props.source === 'draft');
 const embedded = (props.source === 'draft' || props.source === 'dashboard') && route.query.embed === '1';
 const unavailable = ref(false);
 // Top bar state
-// Where "back" leads: the workspace, or the app launcher for an app user (a
-// member without access_workspace, whom every workspace page turns away).
+// Where "back" leads: the list the dashboard was opened from (`?back=`,
+// utils/dashboardBack), else home -- and always the app launcher for an app
+// user (a member without access_workspace, whom every workspace page turns away).
 const workspaceAccess = useWorkspaceAccess();
 const isAppUser = computed(() => workspaceAccess.value === false);
-const homePath = computed(() => (isAppUser.value ? '/apps' : '/'));
-const backLabel = computed(() => (isAppUser.value ? t('apps.allApps') : t('dashboardCollab.access.backToApp')));
+const backTo = computed(() => backTarget(route.query[BACK_PARAM], isAppUser.value));
+// The page the router came from (history.state.back), read once in the
+// browser: when it is that list, back restores its filters and search.
+const previousPath = ref<string | null>(null);
+onMounted(() => { previousPath.value = (window.history.state as any)?.back ?? null; });
+const backPath = computed(() => backHref(backTo.value, previousPath.value));
+const backLabel = computed(() => ({
+    apps: t('apps.backToLauncher'),
+    dashboards: t('dashboardCollab.access.backToDashboards'),
+    home: t('dashboardCollab.access.backToHome'),
+})[backTo.value.origin]);
 const showTopBar = ref(!embedded && !inHostApplication.value && (typeof window === 'undefined' || window.self === window.top));
 const showVersionDetails = ref(false);
 const identityResolved = ref(false);
@@ -592,7 +646,10 @@ const overflowMenuItems = computed(() => {
         click: () => { activeTab.value = activeTab.value === 'data' ? 'report' : 'data'; },
     });
     if (canRun.value && props.source !== 'draft') items.push({
-        label: t('queries.run'), disabled: isRunning.value, click: handleRun,
+        label: t('queries.run'), disabled: isRunning.value || runJobsActive.value, click: () => handleRun('refresh'),
+    });
+    if (runJobs && currentUser.value) items.push({
+        label: t('chartRuns.history.open'), click: () => { runHistoryOpen.value = true; },
     });
     if (forkEligibility.value?.can_fork) items.push({
         label: t('sharedReport.fork'), disabled: isForking.value, click: handleFork,
@@ -635,6 +692,45 @@ const isRefreshingOnView = ref(false);
 
 // Viewer run state ("Run" button — signed-in non-owner viewers only)
 const isRunning = ref(false);
+// A published dashboard runs each chart as its own job (useDashboardRunJobs):
+// charts appear as they finish, the rest show that they are updating, and a
+// closed tab, a dropped connection or a restarted server loses nothing. The
+// old /r share link and the draft keep the one-request run.
+const runJobs = props.source === 'dashboard'
+    ? useDashboardRunJobs(() => `/d/${encodeURIComponent(props.id)}`, { onChartsEnded })
+    : null;
+const runJobsActive = computed(() => !!runJobs?.running.value);
+const runHistoryOpen = ref(false);
+async function onChartsEnded(ended: RunJob[]) {
+    const requested = new Set(runJobs?.batch.value);
+    const fingerprints = Object.fromEntries(ended.filter(job => requested.has(job.id) && job.query_id
+        && job.result_status === 'success' && job.params_fingerprint)
+        .map(job => [String(job.query_id), job.params_fingerprint!]));
+    await loadVisualizationData(artifact.value?.id, fingerprints);
+    deliverArtifactData();
+    if (!runJobs?.running.value) lastRefreshedAt.value = viewerLastRunAt.value || new Date();
+}
+// Queries whose rows on screen are the reader's older result, kept after a
+// refresh until their own run ends (viewer_result.stale).
+const staleQueryIds = ref<Set<string>>(new Set());
+const filterUpdatingQueryIds = ref<Set<string>>(new Set());
+const filterFailedQueryIds = ref<Set<string>>(new Set());
+// What each chart is doing, sent into the frame (ARTIFACT_VIZ_STATUS): the
+// cards draw a spinner, an error or "earlier data" over themselves.
+const vizStatuses = computed(() => runJobs ? vizRunStatuses({
+    visualizations: visualizationsData.value,
+    jobForQuery: runJobs.jobForQuery,
+    staleQueryIds: staleQueryIds.value,
+    updatingQueryIds: filterUpdatingQueryIds.value,
+    failedQueryIds: filterFailedQueryIds.value,
+    currentJobIds: new Set(runJobs.batch.value),
+    t,
+}) : {});
+function pushVizStatuses() {
+    if (!runJobs || !artifactIframeLoaded.value) return;
+    postToArtifactIframe({ type: 'ARTIFACT_VIZ_STATUS', payload: { statuses: vizStatuses.value } });
+}
+watch(vizStatuses, pushVizStatuses);
 const showingAuthorData = ref(false);
 const runError = ref<string | null>(null);
 watch(runError, error => { if (error) toast.add({ title: error, color: 'red' }); });
@@ -700,7 +796,8 @@ const canRun = computed(() => {
 // render and a banner names the rest — the same rule as ArtifactFrame and
 // as forking (keep what ran).
 const showViewerGate = computed(() =>
-    snapshotWithheld.value && (allWithheld.value || isRunning.value || !hasOwnResult.value));
+    snapshotWithheld.value && !runJobsActive.value
+    && (allWithheld.value || isRunning.value || !hasOwnResult.value));
 const partiallyWithheld = computed(() =>
     snapshotWithheld.value && !showViewerGate.value && withheldCharts.value.length > 0);
 
@@ -721,7 +818,25 @@ const gateState = computed<'loading' | 'signin' | 'connect' | 'no_access' | 'err
     return 'ready';
 });
 
-async function handleRun() {
+async function handleRun(trigger: RunTrigger | Event = 'refresh') {
+    if (runJobs) {
+        // Queued at once; the charts update one by one (no page-wide gate).
+        if (isRunning.value) return;
+        isRunning.value = true;
+        runError.value = null;
+        try {
+            // The server captures the inputs saved for each query. The shared
+            // controls may seed their values from a different query.
+            const out = await runJobs.start(typeof trigger === 'string' ? trigger : 'refresh');
+            if ((out as any)?.error && !runJobs.retryAfter.value) {
+                runError.value = runJobs.lastError.value;
+                if (!viewerRunFailedReason.value) viewerRunFailedReason.value = runError.value;
+            }
+        } finally {
+            isRunning.value = false;
+        }
+        return;
+    }
     if (isRunning.value) return;
     isRunning.value = true;
     runError.value = null;
@@ -1013,6 +1128,19 @@ const pageTitle = computed(() => {
 useHead(() => ({ title: pageTitle.value }));
 
 // Access error state
+const companyTables = ref<Array<{ columns: string[], rows: Record<string, unknown>[] }> | null>(null);
+function reloadCompanyView() {
+    if (companyTables.value !== null) {
+        companyTables.value = null;
+        emit('reload');
+    }
+}
+watch(apiAuthorization, reloadCompanyView, { flush: 'sync' });
+function onCompanyPageShow(event: PageTransitionEvent) {
+    if (event.persisted) reloadCompanyView();
+}
+onMounted(() => window.addEventListener('pageshow', onCompanyPageShow));
+onUnmounted(() => window.removeEventListener('pageshow', onCompanyPageShow));
 const accessError = ref<'login' | 'denied' | null>(null);
 
 // ── Request-to-view (access requests) ────────────────────────────────────
@@ -1095,7 +1223,7 @@ async function loadReport() {
             const fromDraft = route.query.from === 'draft';
             if (props.source === 'dashboard' && !fromDraft
                 && (fetchError.value as any)?.data?.error_code === 'dashboard.not_published') {
-                navigateTo(`/d/${props.id}/draft`, { replace: true });
+                navigateTo(keepBack(`/d/${props.id}/draft`, route.query[BACK_PARAM]), { replace: true });
                 return;
             }
             // The draft is its editors' only (or its conversation is gone):
@@ -1103,10 +1231,10 @@ async function loadReport() {
             if (props.source === 'draft' && status === 404) {
                 // A version or draft that is gone: the plain draft first.
                 if (draftQuery) {
-                    navigateTo(`/d/${props.id}/draft`, { replace: true });
+                    navigateTo(keepBack(`/d/${props.id}/draft`, route.query[BACK_PARAM]), { replace: true });
                     return;
                 }
-                navigateTo(`/d/${props.id}?from=draft`, { replace: true });
+                navigateTo(keepBack(`/d/${props.id}?from=draft`, route.query[BACK_PARAM]), { replace: true });
                 return;
             }
             if (status === 401) {
@@ -1139,6 +1267,12 @@ async function loadReport() {
                 return;
             }
             navigateTo('/not_found');
+            return;
+        }
+        if (props.source === 'dashboard' && (data.value as any).company_filtered === true) {
+            if (sent !== apiAuthorization.value) { emit('reload'); return; }
+            companyTables.value = (data.value as any).tables;
+            if (inHostApplication.value) emit('opened');
             return;
         }
         report.value = asReport(data.value);
@@ -1316,22 +1450,30 @@ async function loadArtifact() {
 // The artifact's queries, each with the default step this viewer may see, in
 // ONE request (api.queriesWithSteps). Null on failure — callers then fall
 // back to the list + per-query step endpoints.
-async function fetchQueriesWithSteps(artifactId?: string): Promise<any[] | null> {
+// The answer is used as it came (noClone, toRaw): no copy of the rows, and
+// nothing on this page writes into it.
+async function fetchQueriesWithSteps(artifactId?: string, fingerprints?: Record<string, string>): Promise<any[] | null> {
     try {
         const sent = apiAuthorization.value;
-        const { data, error } = await useMyFetch(api.queriesWithSteps(artifactId));
+        const exact = fingerprints && Object.keys(fingerprints).length > 0;
+        const { data, error } = await useMyFetch(api.queriesWithSteps(artifactId), {
+            noClone: true,
+            ...(exact ? { method: 'POST', body: { fingerprints } } : {}),
+        } as any);
         if (embedSessionEndedOn(error.value, sent)) return [];
         if (error.value || !Array.isArray(data.value)) return null;
-        return data.value as any[];
+        return toRaw(data.value) as any[];
     } catch {
         return null;
     }
 }
 // Started in parallel with the artifact read (loadArtifact / onMounted).
 let initialQueries: { artifactId: string | undefined; promise: Promise<any[] | null> } | null = null;
+let visualizationLoadSequence = 0;
 
 // Fetch visualization data for the artifact (using public endpoints)
-async function loadVisualizationData(artifactId?: string) {
+async function loadVisualizationData(artifactId?: string, fingerprints?: Record<string, string>) {
+    const loadSequence = ++visualizationLoadSequence;
     try {
         // Use public endpoint - no auth required
         // If artifactId provided, filter to only queries used by that artifact
@@ -1341,7 +1483,7 @@ async function loadVisualizationData(artifactId?: string) {
             bundled = await initialQueries.promise;
             initialQueries = null; // first load only — later loads must refetch
         } else {
-            bundled = await fetchQueriesWithSteps(artifactId);
+            bundled = await fetchQueriesWithSteps(artifactId, { ...fingerprints, ...selectedFilterFingerprints });
         }
 
         let queries: any[];
@@ -1362,8 +1504,11 @@ async function loadVisualizationData(artifactId?: string) {
             ) as any;
             if ((stepResults as any[]).some((r: any) => embedSessionEndedOn(r?.error?.value, sent))) return;
         }
+        if (loadSequence !== visualizationLoadSequence) return;
 
         const vizData = [];
+        const previousCharts = new Map(visualizationsData.value.map(viz => [String(viz.id), viz]));
+        const retain = new Set<string>();
         const rowsByQuery = new Map<string, any[]>();
         const appliedByQuery = new Map<string, any>();
         const nextServedApplied: Record<string, Record<string, any>> = {};
@@ -1381,6 +1526,7 @@ async function loadVisualizationData(artifactId?: string) {
         // own run (collab01): the version bar says whose results these are.
         let anyAuthorSnapshot = false;
         const nextPending: Array<{ id: string; title: string; vizIds: string[] }> = [];
+        const nextStale = new Set<string>();
         for (let qi = 0; qi < queries.length; qi++) {
             const query = queries[qi];
             // Public step endpoint - returns PublicStepSchema directly
@@ -1399,6 +1545,18 @@ async function loadVisualizationData(artifactId?: string) {
             // presence gates auto-run (first-time viewers only), and a failed
             // row's reason feeds the gate's error state.
             const vr = (step.value as any)?.viewer_result;
+            const qid = String(query.id);
+            const pendingFilter = filterUpdatingQueryIds.value.has(qid);
+            const expected = selectedFilterFingerprints[qid];
+            const preserve = runJobs && dataReady.value && (pendingFilter
+                || (expected && vr?.params_fingerprint !== expected && !(step.value as any)?.snapshot_withheld));
+            if (preserve) {
+                retain.add(qid);
+                if (!pendingFilter) nextStale.add(qid);
+            } else if (runJobs && !dataReady.value && vr?.selected && vr.params_fingerprint) {
+                selectedFilterFingerprints[qid] = vr.params_fingerprint;
+            }
+            if (vr?.stale) nextStale.add(String((query as any).id));
             if ((step.value as any)?.snapshot_withheld) {
                 anyWithheld = true;
                 if (awaitsViewerInput(vr)) {
@@ -1436,9 +1594,10 @@ async function loadVisualizationData(artifactId?: string) {
             if (Array.isArray((query as any).parameters) && (query as any).parameters.length) {
                 queryParamSpecs.value[(query as any).id] = (query as any).parameters;
             }
-            rowsByQuery.set(String((query as any).id), (step.value as any)?.data?.rows || []);
-            appliedByQuery.set(String((query as any).id), (step.value as any)?.applied_params || {});
-            nextServedApplied[String((query as any).id)] = (step.value as any)?.applied_params || {};
+            rowsByQuery.set(qid, (step.value as any)?.data?.rows || []);
+            nextServedApplied[qid] = preserve
+                ? servedAppliedParams[qid] || {} : (step.value as any)?.applied_params || {};
+            appliedByQuery.set(qid, nextServedApplied[qid]);
             if ((query as any).title) titleToId.set(String((query as any).title).toLowerCase(), String((query as any).id));
 
             // Process each visualization in the query (matches ArtifactFrame.vue structure)
@@ -1453,7 +1612,7 @@ async function loadVisualizationData(artifactId?: string) {
                     columns: (step.value as any)?.data?.columns || [],
                     dataModel: (step.value as any)?.data_model || {},
                     code: (step.value as any)?.code || '',
-                    queryId: (query as any).id
+                    queryId: (query as any).id,
                 });
             }
 
@@ -1467,24 +1626,27 @@ async function loadVisualizationData(artifactId?: string) {
                     ...artifactRowCounts((step.value as any).data),
                     columns: (step.value as any).data?.columns || [],
                     dataModel: (step.value as any).data_model || {},
-                    code: (step.value as any).code || ''
+                    code: (step.value as any).code || '',
+                    queryId: query.id,
                 });
             }
         }
         // What this load was served; replaced on every load, never merged.
         servedAppliedParams = nextServedApplied;
+        const visibleViz = vizData.map(viz => retain.has(String(viz.queryId))
+            ? previousCharts.get(String(viz.id)) || viz : viz);
         // Reorder vizData to match artifact's visualization_ids order
         const vizIds = artifact.value?.content?.visualization_ids;
         if (vizIds && vizIds.length > 0) {
-            const vizMap = new Map(vizData.map(v => [v.id, v]));
+            const vizMap = new Map(visibleViz.map(v => [v.id, v]));
             const ordered = vizIds.map((id: string) => vizMap.get(id)).filter(Boolean);
             const orderedIds = new Set(vizIds);
-            for (const v of vizData) {
+            for (const v of visibleViz) {
                 if (!orderedIds.has(v.id)) ordered.push(v);
             }
-            visualizationsData.value = ordered;
+            replaceVisualizationsData(ordered);
         } else {
-            visualizationsData.value = vizData;
+            replaceVisualizationsData(visibleViz);
         }
         await resolveParamOptions(rowsByQuery, titleToId, appliedByQuery);
         viewerLastRunAt.value = newestViewerRun;
@@ -1498,6 +1660,7 @@ async function loadVisualizationData(artifactId?: string) {
         hasOwnResult.value = anyOwnResult;
         viewerRunFailedReason.value = failedReason;
         pendingQueries.value = nextPending;
+        staleQueryIds.value = nextStale;
     } catch (e) {
         console.error('Failed to load visualization data:', e);
     } finally {
@@ -1569,6 +1732,8 @@ const paramValues = ref<Record<string, any>>({});
 // The applied_params each query's served step ran with, from the latest load
 // (loadVisualizationData). initParamValues seeds the inputs from them.
 let servedAppliedParams: Record<string, Record<string, any>> = {};
+const selectedFilterFingerprints: Record<string, string> = {};
+const requestedFilterInputs: Record<string, Record<string, any>> = {};
 // Host-resolved stable choices per param (static options + options-source
 // query rows) — mirrors ArtifactFrame; useParamOptions() reads these.
 const paramOptions = ref<Record<string, Array<{ value: any; label: string }>>>({});
@@ -1580,11 +1745,13 @@ let paramAckSeq = 0;
 let paramRunCounter = 0;
 const latestParamRunForQid: Record<string, number> = {};
 // Frozen at dataReady so live updates never recompute srcdoc (iframe reload).
-const srcdocSeed = ref<any>(null);
+// Shallow: plain data (artifactDataPayload), set once, never edited.
+const srcdocSeed = shallowRef<any>(null);
 
 function artifactRuntime() {
     const v = Number(artifact.value?.content?.runtime_version || 0);
-    return { version: Number.isFinite(v) ? v : 0 };
+    const ui = (artifact.value as any)?.content?.ui_version;
+    return { version: Number.isFinite(v) ? v : 0, ...(ui != null ? { ui_version: ui } : {}) };
 }
 
 function paramsPayload() {
@@ -1716,10 +1883,43 @@ function queriesWithIdentityParams(): string[] {
         .map(([qid]) => qid);
 }
 
-function postToArtifactIframe(msg: any) {
+// jsonFallback (the data push): a message the browser refuses to copy is sent
+// as a JSON copy instead (utils/artifactFramePayload). When even that copy
+// fails, the failure is logged and shown on the dashboard's status line.
+function postToArtifactIframe(msg: any, jsonFallback = false) {
+    const target = artifactIframeRef.value?.contentWindow;
+    if (target && jsonFallback) {
+        try {
+            postWithJsonFallback(target, msg);
+        } catch (err: any) {
+            console.error('[PublicArtifact] Failed to send data to the dashboard:', err);
+            postToArtifactIframe({ type: 'ARTIFACT_PARAMS_STATUS', payload: {
+                loading: false, error: err?.message || 'Failed to send data to the dashboard' } });
+        }
+        return;
+    }
     try {
-        artifactIframeRef.value?.contentWindow?.postMessage(msg, '*');
+        target?.postMessage(msg, '*');
     } catch { /* iframe not ready */ }
+}
+
+// What the frame receives: ARTIFACT_DATA and the srcdoc seed, without a copy
+// of the rows (utils/artifactFramePayload).
+function artifactDataPayload(extra: Record<string, any> = {}, separateRows = false) {
+    return artifactFramePayload({
+        report: {
+            id: report.value.id,
+            title: report.value.title,
+            theme: report.value.theme_name || report.value.report_theme_name
+        },
+        visualizations: visualizationsData.value,
+        files: filesData.value,
+        current_user: viewerContext.value,
+        host_context: props.hostContext ?? null,
+        params: paramsPayload(),
+        runtime: artifactRuntime(),
+        ...extra,
+    }, { separateRows });
 }
 
 // Get the rows just loaded into the artifact that is already on screen.
@@ -1741,6 +1941,7 @@ function deliverArtifactData() {
 
 function onArtifactIframeLoad() {
     artifactIframeLoaded.value = true;
+    nextTick(pushVizStatuses);
     if (artifactPushPending) {
         artifactPushPending = false;
         pushArtifactData();
@@ -1750,22 +1951,11 @@ function onArtifactIframeLoad() {
 function pushArtifactData() {
     postToArtifactIframe({
         type: 'ARTIFACT_DATA',
-        payload: JSON.parse(JSON.stringify({
-            report: {
-                id: report.value.id,
-                title: report.value.title,
-                theme: report.value.theme_name || report.value.report_theme_name
-            },
-            visualizations: visualizationsData.value,
-            files: filesData.value,
-            current_user: viewerContext.value,
-            host_context: props.hostContext ?? null,
-            params: paramsPayload(),
-            runtime: artifactRuntime(),
+        payload: artifactDataPayload({
             // This viewer's DataTable layouts — hand-set widths, column order (utils/artifactTableLayout).
             table_layouts: loadTableLayouts(artifact.value?.artifact_id)
-        }))
-    });
+        }, true)
+    }, true);
 }
 
 async function runParamQueries(
@@ -1811,40 +2001,67 @@ async function runParamQueries(
 
     const myRun = ++paramRunCounter;
     for (const qid of affected) latestParamRunForQid[qid] = myRun;
+    if (runJobs) {
+        filterUpdatingQueryIds.value = new Set([...filterUpdatingQueryIds.value, ...affected]);
+        filterFailedQueryIds.value = new Set([...filterFailedQueryIds.value].filter(qid => !affected.includes(qid)));
+    }
 
     postToArtifactIframe({ type: 'ARTIFACT_PARAMS_STATUS', payload: { loading: true } });
     let firstError: string | null = null;
     await Promise.all(affected.map(async (qid) => {
+        let failed = false;
         try {
             const body: Record<string, any> = { mode: 'viewer', params: {}, force_refresh: !!opts.force };
+            const inputs = runJobs ? { ...servedAppliedParams[qid], ...requestedFilterInputs[qid], ...changes }
+                : paramValues.value;
             for (const spec of (queryParamSpecs.value[qid] as any[]) || []) {
                 if (spec.source === 'identity') continue;
-                if (Object.prototype.hasOwnProperty.call(paramValues.value, spec.name)) {
-                    body.params[spec.name] = paramValues.value[spec.name];
+                if (Object.prototype.hasOwnProperty.call(inputs, spec.name)) {
+                    body.params[spec.name] = inputs[spec.name];
                 }
             }
+            if (runJobs) requestedFilterInputs[qid] = body.params;
             const sent = apiAuthorization.value;
             const { data: runRes, error } = await useMyFetch(api.paramRun(qid), { method: 'POST', body });
             if (embedSessionEndedOn(error.value, sent)) return;
-            const res: any = runRes.value;
+            const res: any = toRaw(runRes.value);
             if (error.value || !res || res.status !== 'success') {
+                failed = true;
                 const msg = (error.value as any)?.data?.detail || res?.error || 'Query run failed';
                 if (!firstError) firstError = String(msg);
                 return;
             }
             if (latestParamRunForQid[qid] !== myRun) return; // superseded mid-flight
-            for (const viz of visualizationsData.value as any[]) {
-                if (viz.queryId === qid) {
-                    viz.rows = res.data?.rows || [];
-                    Object.assign(viz, artifactRowCounts(res.data));
-                    viz.columns = res.data?.columns || [];
-                }
+            if (runJobs) {
+                if (res.params_fingerprint) selectedFilterFingerprints[qid] = res.params_fingerprint;
+                servedAppliedParams[qid] = res.applied_params || {};
+                delete requestedFilterInputs[qid];
+                const stale = new Set(staleQueryIds.value);
+                stale.delete(qid);
+                staleQueryIds.value = stale;
             }
+            // A new chart object for each chart of this query, in a new list:
+            // the data is replaced, never edited in place.
+            replaceVisualizationsData(visualizationsData.value.map((current: any) => {
+                if (current.queryId !== qid) return current;
+                const viz = { ...current };
+                viz.rows = res.data?.rows || [];
+                Object.assign(viz, artifactRowCounts(res.data));
+                viz.columns = res.data?.columns || [];
+                return viz;
+            }));
         } catch (e: any) {
+            failed = true;
             if (!firstError) firstError = e?.message || 'Query run failed';
+        } finally {
+            if (runJobs && latestParamRunForQid[qid] === myRun) {
+                if (failed) filterFailedQueryIds.value = new Set([...filterFailedQueryIds.value, qid]);
+                const updating = new Set(filterUpdatingQueryIds.value);
+                updating.delete(qid);
+                filterUpdatingQueryIds.value = updating;
+            }
         }
     }));
-    visualizationsData.value = [...visualizationsData.value];
     // A fully superseded run stays quiet: the newer run owns the status line
     // and pushes its own (fresher) data.
     if (myRun === paramRunCounter) {
@@ -1876,19 +2093,7 @@ const iframeSrcdoc = computed(() => {
     // python-pptx slides source must never be injected into the iframe
     if (slidesPreviewsMissing.value) return null;
 
-    const seed = srcdocSeed.value || {
-        report: {
-            id: report.value.id,
-            title: report.value.title,
-            theme: report.value.theme_name || report.value.report_theme_name
-        },
-        visualizations: visualizationsData.value,
-        files: filesData.value,
-        current_user: viewerContext.value,
-        host_context: props.hostContext ?? null,
-        params: paramsPayload(),
-        runtime: artifactRuntime()
-    };
+    const seed = srcdocSeed.value || artifactDataPayload();
     // Editors' pages carry the chart-marks listener (collab01).
     const opts = iframeOptions(artifact.value, seed);
     // Wait for the host-fetched libraries (failed ones fall back to <script src>).
@@ -2064,6 +2269,17 @@ function syncLastRefreshed() {
 // load -- a viewer whose run failed otherwise gets the explicit fallback state
 // instead of a retry loop.
 async function autoRunForViewer() {
+    if (runJobs) {
+        // The server runs only the charts without a fresh result of the
+        // reader's (stale ones included): ask once per page load. A chart
+        // showing the reader's own rows from before a refresh is not
+        // "withheld" (it has rows), but it is out of date: ask for it too.
+        const outOfDate = snapshotWithheld.value || staleQueryIds.value.size > 0;
+        if (!outOfDate || !canRun.value || autoRunTried.value) return;
+        autoRunTried.value = true;
+        await handleRun('open');
+        return;
+    }
     if (!snapshotWithheld.value || !canRun.value || isRunning.value || autoRunTried.value) return;
     // An editor previewing someone else's version (collab01) runs it as
     // themselves once whenever a chart is withheld -- its newer charts have
@@ -2073,6 +2289,22 @@ async function autoRunForViewer() {
     if (!needsRun) return;
     autoRunTried.value = true;
     await handleRun();
+}
+
+// The owner refreshed the published rows (PublishedRefreshStatus): they
+// changed together, so the page loads them anew -- and, as after a refresh
+// on open, a reader whose own results it dropped runs again.
+async function onPublishedRefreshed(at: string | null) {
+    try {
+        await loadVisualizationData(artifact.value?.id);
+        deliverArtifactData();
+        if (at) report.value.last_run_at = at;
+        syncLastRefreshed();
+        autoRunTried.value = false;
+        await autoRunForViewer();
+    } catch (e) {
+        console.error('Reload after refresh failed:', e);
+    }
 }
 
 async function refreshOnView() {
@@ -2164,19 +2396,7 @@ onMounted(async () => {
 
     // Freeze the srcdoc seed so later param runs update via postMessage
     // without reloading the iframe.
-    srcdocSeed.value = JSON.parse(JSON.stringify({
-        report: {
-            id: report.value.id,
-            title: report.value.title,
-            theme: report.value.theme_name || report.value.report_theme_name
-        },
-        visualizations: visualizationsData.value,
-        files: filesData.value,
-        current_user: viewerContext.value,
-        host_context: props.hostContext ?? null,
-        params: paramsPayload(),
-        runtime: artifactRuntime()
-    }));
+    srcdocSeed.value = artifactDataPayload();
 
     // The iframe libraries were requested after identity, in parallel with the data
     // above; usually they are already here. Waiting before flipping the flags
@@ -2199,6 +2419,7 @@ onMounted(async () => {
     // failed gets the explicit fallback state instead of a retry loop.
     // Results are cached per viewer (step_user_results), so later opens
     // render immediately without re-running.
+    if (runJobs && currentUser.value) await runJobs.attach();
     await autoRunForViewer();
 
     // "Changed by" on hover needs the changes; the panel reuses them.

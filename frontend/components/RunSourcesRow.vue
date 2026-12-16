@@ -19,7 +19,7 @@
 			@blur="$emit('leave')"
 		>
 			<span v-if="item.number" class="citation-number" aria-hidden="true">{{ item.number }}</span>
-			<Icon v-else :name="item.source.output.kind === 'chart' ? 'heroicons:chart-bar' : 'heroicons:table-cells'" class="h-3 w-3 shrink-0" />
+			<Icon v-else :name="item.source.file ? 'heroicons:document-text' : item.source.output.kind === 'chart' ? 'heroicons:chart-bar' : 'heroicons:table-cells'" class="h-3 w-3 shrink-0" />
 			<span class="min-w-0 truncate"><bdi>{{ titleOf(item) }}</bdi></span>
 		</button>
 	</div>

@@ -1,11 +1,7 @@
 """Sub-agents writing into the parent's Agent Lists (docs/design/sub-agents.md A6).
 
 Contract:
-- A ``validate`` child holds the parent's ``submit_<list>`` tools; its rows land
-  in the list with the child's completion as provenance.
-- An ``investigate`` child holds them only when the org allows children to
-  create data (``sub_agent_allow_create_data``); with the default (off) its
-  catalog never advertises the tool, so it cannot even attempt the call.
+- Both profiles can submit to eligible lists through the parent's submit tools.
 - Children never hold ``create_list`` / ``edit_list``.
 
 Only the LLM boundary is scripted; routes, the agent loop, the wave tracker,
@@ -187,8 +183,9 @@ def _run(client, world, monkeypatch, *, profile: str):
     return child, detail, rows, child_calls
 
 
-def test_validate_child_submits_rows_into_the_parents_list(live_client, world, monkeypatch):
-    child, detail, rows, child_calls = _run(live_client, world, monkeypatch, profile="validate")
+@pytest.mark.parametrize("profile", ["investigate", "validate"])
+def test_child_submits_rows_into_the_parents_list(live_client, world, monkeypatch, profile):
+    child, detail, rows, child_calls = _run(live_client, world, monkeypatch, profile=profile)
     # The child's catalog carried the list tool, and never the schema tools.
     assert any(t.startswith("submit_contracts") for t in child_calls[0]["tools"]), child_calls[0]["tools"]
     assert not {"create_list", "edit_list", "delegate", "clarify"} & set(child_calls[0]["tools"])
@@ -199,11 +196,3 @@ def test_validate_child_submits_rows_into_the_parents_list(live_client, world, m
     # The row exists, keyed, with the child's run as provenance (report + the child's completion).
     assert len(rows) == 1 and rows[0]["key_value"] == "acme ltd"  # keys are normalized (casefolded)
     assert rows[0]["report_id"] == world["report"]["id"]
-
-
-def test_investigate_child_without_create_data_never_sees_the_list_tool(live_client, world, monkeypatch):
-    child, detail, rows, child_calls = _run(live_client, world, monkeypatch, profile="investigate")
-    assert not any(t.startswith("submit_") for c in child_calls for t in c["tools"]), child_calls[0]["tools"]
-    assert child["status"] == "finished" and child["outcome"] == "blocked", child
-    assert [c["tool"] for c in detail["calls"]] == ["finish_subtask"]
-    assert rows == []

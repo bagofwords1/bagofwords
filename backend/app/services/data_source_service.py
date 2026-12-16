@@ -1,3 +1,4 @@
+from app.services.fabric_company_policy import bind_company_reader
 from app.data_sources.client_parameters import merge_client_credentials, filter_client_parameters
 import asyncio
 import copy
@@ -131,6 +132,81 @@ from app.core.telemetry import telemetry
 from app.ee.audit.service import audit_service
 
 
+# SQLSTATEs that mean another operation held the rows, not that the unlink is
+# wrong: lock_not_available (lock_timeout), query_canceled (statement_timeout),
+# deadlock_detected, serialization_failure. Retrying later succeeds.
+_BUSY_SQLSTATES = frozenset({"55P03", "57014", "40P01", "40001"})
+
+
+def _db_error_facts(exc: BaseException) -> dict:
+    """SQLSTATE, constraint and table of a database error, when the driver
+    reports them (asyncpg, psycopg). Names only: never values or row data."""
+    from sqlalchemy.exc import DBAPIError
+
+    facts: dict = {}
+    if not isinstance(exc, DBAPIError):
+        return facts
+    candidates = [exc.orig, getattr(exc.orig, "__cause__", None)]
+    diag = getattr(exc.orig, "diag", None)  # psycopg
+    if diag is not None:
+        candidates.append(diag)
+    for obj in candidates:
+        if obj is None:
+            continue
+        for key, attrs in (
+            ("sqlstate", ("sqlstate", "pgcode")),
+            ("constraint", ("constraint_name",)),
+            ("table", ("table_name",)),
+        ):
+            if key in facts:
+                continue
+            for attr in attrs:
+                value = getattr(obj, attr, None)
+                if isinstance(value, str) and value:
+                    facts[key] = value
+                    break
+    return facts
+
+
+def _unlink_error(exc: BaseException, stage: str, data_source_id: str, connection_id: str) -> AppError:
+    """The typed error for an unlink that failed at ``stage``. The reason holds
+    the exception class and database facts (SQLSTATE, constraint, table) and
+    never the driver's message, which can quote row values."""
+    from app.errors import ErrorCode
+
+    facts = _db_error_facts(exc)
+    message = str(getattr(exc, "orig", None) or exc).lower()
+    busy = facts.get("sqlstate") in _BUSY_SQLSTATES or "database is locked" in message
+    logger.exception(
+        "Unlinking connection %s from agent %s failed at stage %s (%s)",
+        connection_id, data_source_id, stage, "busy" if busy else "error",
+    )
+    if busy:
+        return AppError(
+            ErrorCode.DATA_SOURCE_UNLINK_BUSY,
+            "The connection could not be unlinked because another operation is using "
+            f"this agent's tables (stage: {stage}). Nothing was changed. Try again in a few minutes.",
+            status_code=409,
+            params={"stage": stage},
+        )
+    origin = getattr(exc, "orig", None)
+    error_class = type(getattr(origin, "__cause__", None) or origin or exc).__name__
+    parts = [error_class]
+    if facts.get("sqlstate"):
+        parts.append(f"SQLSTATE {facts['sqlstate']}")
+    if facts.get("constraint"):
+        parts.append(f"constraint {facts['constraint']}")
+    if facts.get("table"):
+        parts.append(f"table {facts['table']}")
+    reason = ", ".join(parts)
+    return AppError(
+        ErrorCode.DATA_SOURCE_UNLINK_FAILED,
+        f"The connection could not be unlinked (stage: {stage}; {reason}). Nothing was changed.",
+        status_code=500,
+        params={"stage": stage, "reason": reason},
+    )
+
+
 def normalize_overlay_fks(fks) -> list:
     """Serialize a table's foreign keys into JSON-storable dicts.
 
@@ -190,6 +266,42 @@ AGENT_DELETE_CLEARS = frozenset({
     "user_data_source_credentials",      # explicit delete
     "webhook_data_source_association",   # explicit detach (Webhook-side M2M)
 })
+
+
+# DataSource relationships whose rows delete_data_source removes in bulk.
+_AGENT_BULK_CLEARED_COLLECTIONS = (
+    "tables", "table_stats", "table_usage_events", "table_feedback_events",
+    "metadata_resources", "metadata_indexing_jobs",
+)
+
+
+def catalog_row_child_models():
+    """Models with a foreign key to datasource_tables that its database rule
+    does not delete or null (no ON DELETE CASCADE / SET NULL).
+
+    delete_data_source_tables removes catalog rows with one set-based DELETE,
+    bypassing the ORM cascade, so it clears these first. A new such model must
+    be added here; tests/unit/test_agent_delete_covers_every_reference.py
+    enforces it.
+
+    Table usage events are not among them: their link is ON DELETE SET NULL
+    and the event outlives the catalog row (its ``table_fqn`` stays), so a
+    schema change can still find the published dashboards that read a
+    dropped table (app/services/dashboard_usage.py).
+    """
+    from app.models.table_stats import TableStats
+    from app.models.table_feedback_event import TableFeedbackEvent
+    return (TableStats, TableFeedbackEvent)
+
+
+def agent_history_models():
+    """The agent's table stats and usage/feedback history, keyed by
+    ``data_source_id``: deleted with the agent (delete_data_source step 4b)."""
+    from app.models.table_stats import TableStats
+    from app.models.table_usage_event import TableUsageEvent
+    from app.models.table_feedback_event import TableFeedbackEvent
+    return (TableStats, TableUsageEvent, TableFeedbackEvent)
+
 # Deliberately left pointing at the deleted id: history, and no database-level
 # constraint (the model declares a ForeignKey, the migration never created it).
 AGENT_DELETE_KEEPS = frozenset({
@@ -800,7 +912,9 @@ class DataSourceService:
                     from app.services.connection_indexing_service import (
                         ConnectionIndexingService,
                     )
-                    await ConnectionIndexingService().start(db=db, connection=conn)
+                    await ConnectionIndexingService().start(
+                        db=db, connection=conn, trigger="created", triggered_by=getattr(current_user, "id", None),
+                    )
 
             # Use first connection's auth_policy for downstream logic
             auth_policy = connections_to_link[0].auth_policy
@@ -822,6 +936,16 @@ class DataSourceService:
             data_source_dict.pop("allowed_user_auth_modes", None)
         else:
             # === Mode 1: Create new connection ===
+            # A sign-in-only OAuth application (GitLab) is per-user whatever
+            # the toggle said — same rule as ConnectionService.create_connection.
+            from app.services.connection_service import _sign_in_only_policy, normalize_connection_config
+            config = normalize_connection_config(data_source_dict.get("type"), config)
+            config, auth_policy, _modes = _sign_in_only_policy(
+                data_source_dict.get("type"), config, auth_policy,
+                data_source_dict.get("allowed_user_auth_modes"),
+            )
+            data_source_dict["allowed_user_auth_modes"] = _modes
+            data_source_dict["auth_policy"] = auth_policy
             # Validate connection and schema access BEFORE saving (for system_only auth)
             if auth_policy == "system_only":
                 validation_result = await self.test_new_data_source_connection(
@@ -1031,7 +1155,9 @@ class DataSourceService:
                 f"create_data_source: Mode 1 - kicking off background indexing "
                 f"for new connection {new_connection.id}"
             )
-            await ConnectionIndexingService().start(db=db, connection=new_connection)
+            await ConnectionIndexingService().start(
+                db=db, connection=new_connection, trigger="created", triggered_by=getattr(current_user, "id", None),
+            )
             await db.commit()
             await db.refresh(new_data_source)
 
@@ -2160,6 +2286,7 @@ class DataSourceService:
             # Resolve schemas via registry
             config_schema = config_schema_for(data_source_type)
             from app.schemas.data_source_registry import credentials_schema_for, get_entry, supports_user_auth
+            from app.services.connection_service import sign_in_only_auth
             entry = get_entry(data_source_type)
             # Filter auth variants by policy if provided (system_only vs user_required)
             from app.schemas.data_source_registry import auth_variant_enabled
@@ -2231,6 +2358,13 @@ class DataSourceService:
                 # False when no variant has the `user` scope: the form hides the
                 # "Require user authentication" toggle (nothing to require).
                 "supports_user_auth": supports_user_auth(data_source_type),
+                # Auth variants whose connections are per-user by construction
+                # (an OAuth application only users sign in through): the form
+                # shows them as "each user signs in", without the toggle.
+                "sign_in_only_auth": sorted(sign_in_only_auth(data_source_type)),
+                # True when per-user authentication needs no shared account:
+                # the form hides the system credentials once the toggle is on.
+                "user_auth_without_system_credentials": bool(entry.user_auth_without_system_credentials),
             }
         except Exception as e:
             raise ValueError(f"Schema not found for {data_source_type}: {str(e)}")
@@ -2325,19 +2459,35 @@ class DataSourceService:
             )
         )
 
-        # 3) Delete dependent metadata resources first (they FK both data source and jobs)
-        resources_q = await db.execute(
-            select(MetadataResource).where(MetadataResource.data_source_id == data_source_id)
+        # 3) Delete dependent metadata resources first (they FK both data source
+        #    and jobs), then the indexing jobs. Set-based: an agent over a large
+        #    file source has thousands of them, and loading and deleting each
+        #    through the ORM made deleting such an agent take minutes. Nothing
+        #    else is lost: instructions.source_metadata_resource_id and
+        #    instruction_builds.metadata_indexing_job_id are ON DELETE SET NULL
+        #    in the database.
+        await db.execute(
+            delete(MetadataResource)
+            .where(MetadataResource.data_source_id == data_source_id)
+            .execution_options(synchronize_session=False)
         )
-        for resource in resources_q.scalars().all():
-            await db.delete(resource)
 
         # 4) Delete metadata indexing jobs for this data source
-        jobs_q = await db.execute(
-            select(MetadataIndexingJob).where(MetadataIndexingJob.data_source_id == data_source_id)
+        await db.execute(
+            delete(MetadataIndexingJob)
+            .where(MetadataIndexingJob.data_source_id == data_source_id)
+            .execution_options(synchronize_session=False)
         )
-        for job in jobs_q.scalars().all():
-            await db.delete(job)
+
+        # 4b) The agent's table stats and usage/feedback history. The ORM
+        #     cascade on DataSource deleted these one row at a time on the final
+        #     DELETE; do it in one statement each, once, outside the retry loop.
+        for model in agent_history_models():
+            await db.execute(
+                delete(model)
+                .where(model.data_source_id == data_source_id)
+                .execution_options(synchronize_session=False)
+            )
 
         # 5) Delete any linked git repository for this data source
         repo_q = await db.execute(
@@ -2364,6 +2514,11 @@ class DataSourceService:
         for attempt in range(max_attempts):
             # Delete (possibly re-created) schema tables for this data source
             await self.delete_data_source_tables(db=db, data_source_id=data_source_id, organization=organization, current_user=current_user)
+            # The bulk deletes bypass the session (expire_on_commit=False keeps
+            # whatever it loaded). Expire the collections the ORM cascades over
+            # on this DELETE so it reads them afresh — empty — instead of acting
+            # on rows that are already gone.
+            db.expire(data_source, list(_AGENT_BULK_CLEARED_COLLECTIONS))
             try:
                 await db.delete(data_source)
                 await db.commit()
@@ -2436,7 +2591,9 @@ class DataSourceService:
                 Instruction.organization_id == str(organization.id),
                 Instruction.deleted_at.is_(None),
                 ~Instruction.id.in_(attached_elsewhere),
-                Instruction.owner_folder_id.is_(None),
+                # A folder-created rule that has left every folder is in the same
+                # spot: with this agent gone it would apply to nobody (and fail to
+                # export), so it goes too, as folder deletion does.
                 ~Instruction.id.in_(select(folder_instructions.c.instruction_id)),
             )
         )
@@ -2639,10 +2796,46 @@ class DataSourceService:
         return deleted
 
     async def delete_data_source_tables(self, db: AsyncSession, data_source_id: str, organization: Organization, current_user: User):
-        result = await db.execute(select(DataSourceTable).filter(DataSourceTable.datasource_id == data_source_id))
-        tables = result.scalars().all()
-        for table in tables:
-            await db.delete(table)
+        """Delete the agent's catalog rows and the rows hanging off each of them.
+
+        Set-based on purpose: a file agent (OneDrive, SharePoint, Drive, S3)
+        keeps one catalog row per file — up to tens of thousands — and the ORM
+        cascade issued a DELETE plus a lazy SELECT per child relationship for
+        every row, which made deleting such an agent take minutes. The children
+        are cleared first (catalog_row_child_models); keys with their own
+        ON DELETE rule (column_stats, user overlay tables) are left to the
+        database, as the ORM did.
+        """
+        from app.models.table_usage_event import TableUsageEvent
+
+        table_ids = select(DataSourceTable.id).where(DataSourceTable.datasource_id == data_source_id)
+        for model in catalog_row_child_models():
+            await db.execute(
+                delete(model)
+                .where(model.datasource_table_id.in_(table_ids))
+                .execution_options(synchronize_session=False)
+            )
+        # A conversation's usage history goes with the table, as it always
+        # did. A published dashboard's rows (report_id NULL) outlive it, their
+        # link cleared (ON DELETE SET NULL, which SQLite does not enforce): a
+        # schema change still finds the dashboards that read the table.
+        await db.execute(
+            delete(TableUsageEvent)
+            .where(TableUsageEvent.datasource_table_id.in_(table_ids),
+                   TableUsageEvent.report_id.isnot(None))
+            .execution_options(synchronize_session=False)
+        )
+        await db.execute(
+            update(TableUsageEvent)
+            .where(TableUsageEvent.datasource_table_id.in_(table_ids))
+            .values(datasource_table_id=None)
+            .execution_options(synchronize_session=False)
+        )
+        await db.execute(
+            delete(DataSourceTable)
+            .where(DataSourceTable.datasource_id == data_source_id)
+            .execution_options(synchronize_session=False)
+        )
         await db.commit()
         return {"message": "Data source tables deleted successfully"}
     
@@ -2766,6 +2959,14 @@ class DataSourceService:
             connection_status = await client.atest_connection()
             if not connection_status.get("success"):
                 return connection_status
+            # Setup is strict about AppDynamics Analytics; only a per-user
+            # connection may leave the shared login without a key.
+            from app.services.connection_service import _require_appdynamics_analytics
+            strict = _require_appdynamics_analytics(
+                data_source_type, connection_status,
+                require_key=payload.get("auth_policy") != "user_required")
+            if strict is not connection_status:
+                return {**strict, "schema_access": False, "table_count": 0}
 
             # Tool-provider connectors (mcp / custom_api) expose tools, not a
             # tabular schema — connectivity (which lists tools) is the only
@@ -2797,13 +2998,14 @@ class DataSourceService:
                 }
             
             table_count = schema_status.get("table_count", 0)
-            from app.services.connection_service import _connected_message
+            from app.services.connection_service import _connected_message, status_notes
             from app.data_sources.clients.progress import unreadable_note
             message = _connected_message(
                 data_source_type, table_count,
                 approximate=bool(schema_status.get("table_count_approximate")),
                 config=config,
             ) + unreadable_note(schema_status.get("unreadable"))
+            message = message.rstrip() + status_notes(connection_status)
             return {
                 "success": True,
                 "message": message,
@@ -2915,8 +3117,11 @@ class DataSourceService:
             .order_by(UserDataSourceCredentials.is_primary.desc(), UserDataSourceCredentials.updated_at.desc())
         )
         row = row.scalars().first()
-        if not row:
-            # No data-source-level creds — delegate to the connection-level resolver,
+        from app.services.connection_identity import KERBEROS_SSO_MODE, member_row_credentials
+        if not row or row.auth_mode == KERBEROS_SSO_MODE:
+            # No data-source-level creds (a Kerberos SSO row holds none: the
+            # identity is derived and re-verified, never read back from a row
+            # its member can edit) — delegate to the connection-level resolver,
             # the single source of truth for delegated/OBO tokens, the admin
             # query-identity toggle, OAuth refresh, the legacy admin system
             # fallback, and the "connect required" 403.
@@ -2925,7 +3130,7 @@ class DataSourceService:
         # Overlay variants (e.g. Qlik on-prem "identity") carry only the user's
         # identity fields — the connection's system credentials supply the rest.
         from app.schemas.data_source_registry import overlay_system_credentials
-        return overlay_system_credentials(conn, row.decrypt_credentials() or {}, row.auth_mode)
+        return overlay_system_credentials(conn, member_row_credentials(conn, row), row.auth_mode)
 
     async def construct_client(self, db: AsyncSession, data_source: DataSource, current_user: User | None):
         """
@@ -2950,7 +3155,8 @@ class DataSourceService:
         allowed = filter_client_parameters(ClientClass, params)
         await _acheck_connection_destination(conn.type, params)
         from app.data_sources.clients._duckdb_lockdown import bind_organization
-        return bind_organization(ClientClass(**allowed), getattr(conn, "organization_id", None))
+        client = bind_organization(ClientClass(**allowed), getattr(conn, "organization_id", None))
+        return await bind_company_reader(db, conn, client, current_user)
 
     @staticmethod
     def is_execution_live(ds) -> bool:
@@ -3272,6 +3478,8 @@ class DataSourceService:
                 await _acheck_connection_destination(conn.type, params)
                 from app.data_sources.clients._duckdb_lockdown import bind_organization
                 client = bind_organization(ClientClass(**allowed), getattr(conn, "organization_id", None))
+                viewer = current_user if row_filter_user is SAME_AS_CURRENT_USER else row_filter_user
+                await bind_company_reader(db, conn, client, viewer)
                 self._attach_client_quota_metadata(client, data_source, conn, key)
                 await self._attach_stored_table_metadata(db, client, data_source, conn, current_user=current_user)
                 await self._attach_table_scope(db, client, data_source, conn)
@@ -3399,6 +3607,8 @@ class DataSourceService:
         anonymous identity, which sees nothing from a protected relation. A
         background path that legitimately needs rows must name a real user.
         """
+        if getattr(connection, "active_company_policy", None) is not None:
+            return None
         from app.models.connection_table import ConnectionTable, KIND_BOW
         from app.services.custom_query_service import CustomQueryService
 
@@ -3425,7 +3635,7 @@ class DataSourceService:
             return None
 
         identity = None
-        if any(getattr(r, "rls_enabled", False) for r in rows):
+        if any(getattr(r, "rls_enabled", False) or getattr(r, "cls_enabled", False) for r in rows):
             # Only pay for identity resolution when something actually needs it.
             from app.services.rls_identity_service import resolve_identity
             identity = await resolve_identity(
@@ -3569,6 +3779,33 @@ class DataSourceService:
             return client_overrides(await run_scope(db, str(conn.id), ids, pinned or ()))
         return client_overrides(await scope_for_agents(db, str(conn.id), [str(data_source.id)]))
 
+    async def _attach_runnable_procedures(self, db: AsyncSession, client, data_source: DataSource,
+                                          connection) -> None:
+        """Attach the procedures this agent may run: the indexed procedures of
+        THIS connection that the agent has enabled (app.ai.code_execution.
+        procedure_calls). Functions and packages never run this way."""
+        from app.ai.code_execution.procedure_calls import RUNNABLE_PROCEDURES_ATTR
+        from app.data_sources.routines import PROCEDURE, routine_kind
+        from app.models.datasource_table import DataSourceTable
+        from app.models.connection_table import ConnectionTable
+
+        rows = (await db.execute(
+            select(ConnectionTable.name, ConnectionTable.metadata_json)
+            .join(DataSourceTable, DataSourceTable.connection_table_id == ConnectionTable.id)
+            .where(
+                DataSourceTable.datasource_id == str(data_source.id),
+                DataSourceTable.is_active.is_(True),
+                ConnectionTable.connection_id == str(connection.id),
+            )
+        )).all()
+        runnable = set()
+        for name, meta in rows:
+            if routine_kind(meta) != PROCEDURE or not isinstance(name, str) or "." not in name:
+                continue
+            schema, _, proc = name.partition(".")
+            runnable.add((schema.strip("[]").lower(), proc.strip("[]").lower()))
+        setattr(client, RUNNABLE_PROCEDURES_ATTR, frozenset(runnable))
+
     async def _attach_table_scope(self, db: AsyncSession, client, data_source: DataSource, connection) -> None:
         """Attach the agent's table selection to a SQL client so it holds at
         query time (enforced by the code-execution wrapper, see
@@ -3577,11 +3814,14 @@ class DataSourceService:
         Covers the rows of THIS connection plus unlinked legacy rows, the same
         set `_attach_stored_table_metadata` reads. Nothing is attached when the
         data source has no table rows (never indexed: there is no selection to
-        enforce) or the client is not a SQL dialect the check can parse.
+        enforce) or the client is not SQL. SQL without a sqlglot dialect
+        (guard profile "nonparsing_sql") gets the scope too: its queries are
+        checked while the selection disables any table.
 
         Errors propagate: a client that should be scoped must not be handed
         out unscoped.
         """
+        from app.ai.code_execution.client_profiles import guard_profile
         from app.ai.code_execution.sql_guard import dialect_for_client
         from app.ai.code_execution.table_scope import TABLE_SCOPE_ATTR, TableScope
         from app.models.datasource_table import DataSourceTable
@@ -3609,7 +3849,8 @@ class DataSourceService:
             ))).all()
             attach_catalog(client, selected, files)
             return
-        if not dialect_for_client(client):
+        profile = guard_profile(client)
+        if not dialect_for_client(client) and not (profile is not None and profile.kind == "nonparsing_sql"):
             return
         rows = (await db.execute(
             select(DataSourceTable.name, DataSourceTable.is_active)
@@ -3624,6 +3865,8 @@ class DataSourceService:
         )).all()
         if not rows:
             return
+        if getattr(client, "run_procedures", False) is True:
+            await self._attach_runnable_procedures(db, client, data_source, connection)
         # Clients that name tables `schema.table` inside a default database
         # (Snowflake) say which one, so a table from another database can't
         # pass for an enabled table with the same schema and name.
@@ -3687,15 +3930,23 @@ class DataSourceService:
             # Data-source-level per-user creds (legacy user/pass keyed on the DS).
             from app.services.user_data_source_credentials_service import UserDataSourceCredentialsService
             u_svc = UserDataSourceCredentialsService()
+            from fastapi import HTTPException as _HTTPException
+            from app.services.connection_identity import KERBEROS_SSO_MODE, member_row_credentials
             try:
                 row = await u_svc.get_primary_active_row(db, data_source, current_user)
-                if row:
+                # A Kerberos SSO row holds no credential: the identity is
+                # derived and re-verified by the connection-level resolver.
+                if row and row.auth_mode != KERBEROS_SSO_MODE:
                     # Overlay variants merge over the connection's system
                     # credentials instead of replacing them.
                     from app.schemas.data_source_registry import overlay_system_credentials
                     return overlay_system_credentials(
-                        connection, row.decrypt_credentials() or {}, row.auth_mode
+                        connection, member_row_credentials(connection, row), row.auth_mode
                     )
+            except _HTTPException:
+                # A row the connector refuses must not fall through to
+                # another identity.
+                raise
             except Exception:
                 pass
 
@@ -3995,6 +4246,50 @@ class DataSourceService:
             raise HTTPException(status_code=500, detail=f"Error getting data source schema: {redact_error(e)}")
     
     async def get_data_source_schema(self, db: AsyncSession, data_source_id: str, include_inactive: bool = False, organization: Organization = None, current_user: User = None, with_stats: bool = False):
+        tables = await self._get_data_source_schema_unfiltered(
+            db, data_source_id, include_inactive=include_inactive, organization=organization,
+            current_user=current_user, with_stats=with_stats)
+        return await self._reader_catalog(db, organization, current_user, tables)
+
+    async def _reader_catalog(self, db, organization, current_user, tables, *, for_ui: bool = True):
+        """Narrow a catalog to the reader's view on connections with live access
+        rules, and keep server file paths out of what members see. Connection
+        managers get the full catalog: they configure agents and rules from it."""
+        from app.services.access_rule_views import can_manage_catalog, reader_view
+
+        if organization is None or tables is None:
+            return tables
+        if for_ui and await can_manage_catalog(db, organization.id, current_user):
+            return tables
+        view = await reader_view(db, organization.id, current_user)
+
+        def get(t, key):
+            return t.get(key) if isinstance(t, dict) else getattr(t, key, None)
+
+        def put(t, key, value):
+            if isinstance(t, dict):
+                t[key] = value
+            else:
+                try:
+                    setattr(t, key, value)
+                except Exception:
+                    pass
+
+        out = []
+        for t in tables:
+            meta = get(t, "metadata_json")
+            if isinstance(meta, dict) and "database" in meta:
+                put(t, "metadata_json", {k: v for k, v in meta.items() if k != "database"})
+            cid = get(t, "connection_id")
+            if view.active and cid is not None and view.is_protected(cid):
+                columns = view.keep(cid, get(t, "name") or "", list(get(t, "columns") or []))
+                if columns is None:
+                    continue
+                put(t, "columns", columns)
+            out.append(t)
+        return out
+
+    async def _get_data_source_schema_unfiltered(self, db: AsyncSession, data_source_id: str, include_inactive: bool = False, organization: Organization = None, current_user: User = None, with_stats: bool = False):
         result = await db.execute(
             select(DataSource)
             .options(selectinload(DataSource.connections))
@@ -4005,6 +4300,11 @@ class DataSourceService:
         if not data_source:
             raise HTTPException(status_code=404, detail="Data source not found")
         
+        if getattr(organization, "withhold_unverified_company_content", False) is True:
+            from app.ai.context.builders.schema_context_builder import SchemaContextBuilder
+            context = await SchemaContextBuilder(db, [data_source], organization, None, user=current_user).build()
+            return [table for source in context.data_sources for table in source.tables]
+
         # Per-connection identity scoping. This used to read auth_policy off
         # `connections[0]` and then return EITHER the caller's overlay OR the
         # canonical catalog for the whole agent. On a mixed agent (delegated
@@ -4493,7 +4793,15 @@ class DataSourceService:
         predicate = or_(*branches) if branches else sa_false()
         return lambda q: q.where(predicate)
 
-    async def get_data_source_schema_paginated(
+    async def get_data_source_schema_paginated(self, db: AsyncSession, data_source_id: str, organization: Organization,
+                                               *args, **kwargs):
+        response = await self._get_data_source_schema_paginated_unfiltered(db, data_source_id, organization, *args, **kwargs)
+        tables = getattr(response, "tables", None)
+        if tables:
+            response.tables = await self._reader_catalog(db, organization, kwargs.get("current_user"), list(tables))
+        return response
+
+    async def _get_data_source_schema_paginated_unfiltered(
         self,
         db: AsyncSession,
         data_source_id: str,
@@ -4534,6 +4842,11 @@ class DataSourceService:
         data_source = result.scalar_one_or_none()
         if not data_source:
             raise HTTPException(status_code=404, detail="Data source not found")
+
+        if getattr(organization, "withhold_unverified_company_content", False) is True:
+            # This selector includes indexed values, usage stats and unselected tables.
+            # The schema endpoint above serves the live reader's column-only projection.
+            raise HTTPException(status_code=403, detail="Stored table catalog unavailable")
 
         # Deselected tables are the agent manager's working set, not part of the
         # agent: they are names the manager considered and turned off. Someone
@@ -5473,7 +5786,8 @@ class DataSourceService:
         allowed = filter_client_parameters(ClientClass, params)
         await _acheck_connection_destination(connection.type, params)
         from app.data_sources.clients._duckdb_lockdown import bind_organization
-        return bind_organization(ClientClass(**allowed), getattr(connection, "organization_id", None))
+        client = bind_organization(ClientClass(**allowed), getattr(connection, "organization_id", None))
+        return await bind_company_reader(db, connection, client, user)
 
     async def get_user_data_source_schema(
         self,
@@ -5604,10 +5918,14 @@ class DataSourceService:
         return tables
 
     async def refresh_user_connection_catalog(self, db, connection, user,
-                                              progress_callback=None, force_refresh=True):
+                                              progress_callback=None, force_refresh=True,
+                                              unit_sink=None, before_publish=None):
         """Discover once, then publish this user's connection overlays atomically.
 
         Other connections on the same agents are outside this refresh's scope.
+        `unit_sink` / `before_publish`: see `ConnectionService.refresh_schema`.
+        The sink belongs to THIS user's run, so staged units never reach
+        another user's (or the org's) catalog.
         """
         from app.models.domain_connection import domain_connection
         connection_id = str(connection.id)
@@ -5628,7 +5946,7 @@ class DataSourceService:
                 result = await self._sync_user_overlay_for_connection(
                     db, agent, user, connection, prefetched_tables=tables,
                     progress_callback=progress_callback, force_refresh=force_refresh,
-                    commit=False,
+                    commit=False, unit_sink=unit_sink,
                 )
                 if tables is None:
                     # Reuse the first discovery for the other agents, keeping
@@ -5638,6 +5956,8 @@ class DataSourceService:
                 count += 1
             if progress_callback:
                 progress_callback("saving", None, None, None)
+            if before_publish is not None:
+                await before_publish()
             await db.commit()
         except BaseException:
             await db.rollback()
@@ -5646,7 +5966,7 @@ class DataSourceService:
 
     async def _sync_user_overlay_for_connection(
         self, db, data_source, user, connection, prefetched_tables=None,
-        progress_callback=None, force_refresh=False, commit=True,
+        progress_callback=None, force_refresh=False, commit=True, unit_sink=None,
     ):
         # Discovery failures have no catalog writes to revert. Avoid rolling
         # back/expiring unrelated caller state in that read-only phase.
@@ -5655,6 +5975,7 @@ class DataSourceService:
             return await self._write_user_overlay_for_connection(
                 db, data_source, user, connection, prefetched_tables,
                 progress_callback, force_refresh, commit, write_state,
+                unit_sink=unit_sink,
             )
         except BaseException:
             if commit and write_state:
@@ -5672,6 +5993,7 @@ class DataSourceService:
         force_refresh: bool = False,
         commit: bool = True,
         write_state: list | None = None,
+        unit_sink=None,
     ):
         """Fetch live schema with user creds, persist overlay rows, and return a user-scoped Table list.
 
@@ -5784,6 +6106,8 @@ class DataSourceService:
                 client.aget_schemas, "progress_callback"
             ):
                 kwargs["progress_callback"] = progress_callback
+            if unit_sink is not None and _accepts_kwarg(client.aget_schemas, "unit_sink"):
+                kwargs["unit_sink"] = unit_sink
             fresh = await client.aget_schemas(**kwargs)
             # Record diagnostics first: an incomplete discovery raises below.
             self.last_discovery_diagnostics.extend(
@@ -7064,6 +7388,18 @@ class DataSourceService:
         """
         from app.ai.prompt_formatters import TableFormatter
 
+        from app.services.access_rule_views import reader_view
+        protected = False
+        if organization is not None:
+            view = await reader_view(db, organization.id, current_user)
+            protected = any(view.is_protected(c.id) for c in (getattr(data_source, "connections", None) or []))
+        if protected or getattr(organization, "withhold_unverified_company_content", False) is True:
+            # The agent always works as the reader, managers included.
+            tables = await self._get_data_source_schema_unfiltered(db, str(data_source.id), organization=organization,
+                                                                   current_user=current_user)
+            tables = await self._reader_catalog(db, organization, current_user, tables, for_ui=False)
+            return TableFormatter(tables).table_str
+
         delegated = [
             c for c in (getattr(data_source, "connections", None) or [])
             if (getattr(c, "auth_policy", None) or "system_only") == "user_required"
@@ -7301,8 +7637,6 @@ class DataSourceService:
         """
         Remove a connection from an agent.
         """
-        from app.models.domain_connection import domain_connection
-        
         # Verify domain exists
         data_source = await db.execute(
             select(DataSource).options(selectinload(DataSource.connections)).filter(
@@ -7328,7 +7662,34 @@ class DataSourceService:
                 status_code=409,
                 detail="A connector needs its connection. Delete the connector instead of unlinking it.",
             )
-        
+
+        # Every stage runs in one transaction. A failure rolls it all back and
+        # says which stage failed and why (SQLSTATE, constraint, table), so
+        # a refused unlink can be diagnosed from the message alone.
+        stage = {"name": "remove_link"}
+        try:
+            await self._remove_connection_rows(db, data_source_id, connection_id, losing_last, stage)
+            stage["name"] = "commit"
+            await db.commit()
+        except (AppError, HTTPException):
+            raise
+        except Exception as exc:
+            await db.rollback()
+            raise _unlink_error(exc, stage["name"], data_source_id, connection_id) from exc
+        return {"message": "Connection removed from agent"}
+
+    async def _remove_connection_rows(
+        self,
+        db: AsyncSession,
+        data_source_id: str,
+        connection_id: str,
+        losing_last: bool,
+        stage: dict,
+    ) -> None:
+        """The deletes of remove_connection_from_domain, uncommitted.
+        ``stage["name"]`` names the step in progress for the error report."""
+        from app.models.domain_connection import domain_connection
+
         # Remove link
         await db.execute(
             domain_connection.delete().where(
@@ -7380,15 +7741,30 @@ class DataSourceService:
                 ),
             )
 
+        stage["name"] = "clear_table_history"
         # Clear what hangs off those tables before deleting them. The bulk
         # DELETE below bypasses the ORM delete-orphan cascade declared on
         # DataSourceTable, and these FKs have no ON DELETE rule, so Postgres
         # rejected the unlink (table_stats_datasource_table_id_fkey) as soon as
         # any table had been queried or rated. SQLite never enforced it.
-        for model in (TableStats, TableUsageEvent, TableFeedbackEvent):
+        for model in (TableStats, TableFeedbackEvent):
             await db.execute(
                 delete(model).where(model.datasource_table_id.in_(removed_table_ids))
             )
+        # A conversation's usage history goes with the table, as before; a
+        # published dashboard's rows outlive it, so the dashboard is still
+        # found by name (app/services/dashboard_usage.py).
+        await db.execute(
+            delete(TableUsageEvent).where(
+                TableUsageEvent.datasource_table_id.in_(removed_table_ids),
+                TableUsageEvent.report_id.isnot(None))
+        )
+        await db.execute(
+            update(TableUsageEvent)
+            .where(TableUsageEvent.datasource_table_id.in_(removed_table_ids))
+            .values(datasource_table_id=None)
+        )
+        stage["name"] = "clear_instruction_references"
         # Polymorphic reference (no FK): the table ids are gone for good — a
         # relink creates new rows — so an instruction would point at nothing.
         await db.execute(
@@ -7397,6 +7773,7 @@ class DataSourceService:
                 InstructionReference.object_id.in_(removed_table_ids),
             )
         )
+        stage["name"] = "clear_user_overlays"
         # Per-user overlays of this connection within this agent. Legacy rows
         # carry no connection_id; catch those by the table they point at.
         # On the last connection, every overlay of the agent goes with it.
@@ -7418,8 +7795,10 @@ class DataSourceService:
         )
         await db.execute(delete(UserOverlayTable).where(overlay_filter))
 
+        stage["name"] = "remove_tables"
         await db.execute(delete(DataSourceTable).where(DataSourceTable.id.in_(removed_table_ids)))
 
+        stage["name"] = "clear_tool_policies"
         # This agent's tool policies for the connection's tools. They only
         # cascade on agent/tool delete, so they outlived the unlink, leaked into
         # the agent's YAML export, and silently came back on a relink.
@@ -7432,6 +7811,7 @@ class DataSourceService:
             )
         )
 
+        stage["name"] = "clear_connection_settings"
         # This agent's settings for the connection (e.g. its Slack channels):
         # same reason — they must not come back silently on a relink.
         from app.models.data_source_connection_setting import DataSourceConnectionSetting
@@ -7442,6 +7822,7 @@ class DataSourceService:
             )
         )
 
+        stage["name"] = "reactivate_agent"
         if losing_last:
             # is_active mirrors connection health; with no connection there is
             # nothing to be unhealthy, and nothing would ever reset it. A plain
@@ -7451,8 +7832,6 @@ class DataSourceService:
                 update(DataSource).where(DataSource.id == data_source_id).values(is_active=True)
             )
 
-        await db.commit()
-        return {"message": "Connection removed from agent"}
 
     async def sync_domain_tables_from_connection(
         self,
@@ -7482,10 +7861,19 @@ class DataSourceService:
         from app.services.powerbi_catalog_service import prepare_powerbi_catalog
         await prepare_powerbi_catalog(db, connection)
 
-        # Get connection tables - ensure connection_id is string
+        # Get connection tables - ensure connection_id is string.
+        # Soft-deleted rows are excluded: a deleted custom table (KIND_BOW) is
+        # dropped from the catalog and its agent activations removed, but it
+        # keeps its row (deleted_at set). Syncing it back would re-create a
+        # DataSourceTable for a relation the list/edit paths already hide (they
+        # filter deleted_at), leaving an inactive, un-editable, un-deletable
+        # ghost row on every agent. Mirror those paths and skip it.
         connection_id_str = str(connection.id)
         conn_tables = await db.execute(
-            select(ConnectionTable).filter(ConnectionTable.connection_id == connection_id_str)
+            select(ConnectionTable).filter(
+                ConnectionTable.connection_id == connection_id_str,
+                ConnectionTable.deleted_at.is_(None),
+            )
             .execution_options(populate_existing=True)
         )
         conn_tables = conn_tables.scalars().all()
@@ -7653,7 +8041,7 @@ class DataSourceService:
                             if getattr(conn_table, "kind", None) == "bow"
                             else should_activate or (
                                 connection.type == "network_dir"
-                                and conn_table.name in {"packets", "indexed_files"}
+                                and conn_table.name in {"packets", "events", "indexed_files"}
                                 and (conn_table.metadata_json or {}).get("network_dir_relation") is True
                             )
                         ),
@@ -7797,16 +8185,20 @@ class DataSourceService:
                         # activated for this agent: listed for context only
                         # (they don't trigger anything on their own).
                         all_post_rows = (await db.execute(
-                            select(DataSourceTable.name, DataSourceTable.is_active).where(
+                            select(DataSourceTable.name, DataSourceTable.is_active,
+                                   DataSourceTable.columns).where(
                                 DataSourceTable.datasource_id == data_source.id,
                             )
                         )).all()
-                        new_inactive = [n for n, active in all_post_rows
-                                        if not active and n not in pre_all_names]
+                        new_inactive = {n: list(cols or []) for n, active, cols in all_post_rows
+                                        if not active and n not in pre_all_names}
                         diff = compute_schema_diff(
                             pre_schema_cols,
                             {t.name: list(t.columns or []) for t in post_rows},
-                            new_inactive_tables=new_inactive,
+                            new_inactive_tables=list(new_inactive),
+                            # A renamed table comes back inactive: its columns
+                            # let the diff say "probably renamed to".
+                            new_inactive_columns=new_inactive,
                         )
                         hint = summary_line(diff)
                         AgentReliabilityService().schedule(
@@ -7816,12 +8208,44 @@ class DataSourceService:
                             changed_hint=hint,
                         )
                         from app.services.review_producers import emit_schema_changed
+                        # What the managers' rows say about dashboards now:
+                        # emit rebuilds those rows, the still-broken ones are
+                        # carried forward (dashboard_dependencies).
+                        try:
+                            from app.services.dashboard_dependencies import manager_dashboards
+                            carried = await manager_dashboards(
+                                db, str(data_source.organization_id), str(data_source.id))
+                        except Exception:
+                            carried = {}
                         await emit_schema_changed(
                             db, str(data_source.organization_id), str(data_source.id), summary=hint,
                             diff=diff, agent_name=getattr(data_source, "name", None),
                             connection_name=getattr(connection, "name", None),
                             connection_id=str(connection.id) if getattr(connection, "id", None) else None,
                         )
+                        # The published dashboards that read what was removed:
+                        # their owners and the managers hear which.
+                        try:
+                            from app.services.dashboard_dependencies import notify_affected_dashboards
+                            # Matched against the whole diff: the stored one
+                            # is capped for display.
+                            full_diff = compute_schema_diff(
+                                pre_schema_cols,
+                                {t.name: list(t.columns or []) for t in post_rows},
+                                new_inactive_tables=list(new_inactive),
+                                new_inactive_columns=new_inactive,
+                                capped=False,
+                            )
+                            await notify_affected_dashboards(
+                                db, str(data_source.organization_id), str(data_source.id), full_diff,
+                                agent_name=getattr(data_source, "name", None),
+                                connection_name=getattr(connection, "name", None),
+                                connection_id=str(connection.id) if getattr(connection, "id", None) else None,
+                                carried=carried,
+                            )
+                        except Exception:
+                            logger.warning("sync_domain_tables: affected dashboards not notified", exc_info=True)
+                            await db.rollback()
             except Exception:
                 logger.debug("sync_domain_tables: reliability trigger skipped", exc_info=True)
 

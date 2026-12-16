@@ -21,6 +21,8 @@ NON_LATIN = [
     "报告.pdf",
     "café.txt",
     "no-extension-שלום",
+    "סיכום",          # no extension, nothing ASCII: the whole name was taken as the "extension"
+    "דוח.טקסט",       # a non-ASCII extension
 ]
 
 ASCII = ["report.pdf", "Book 7.xlsx", "a.b.c.txt"]

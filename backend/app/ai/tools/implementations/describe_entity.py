@@ -22,7 +22,24 @@ from app.ai.tools.schemas import (
 )
 from app.ai.tools.schemas.describe_entity import DescribeEntityInput, DescribeEntityOutput
 from app.schemas.view_schema import AxisOptions
+from app.core.entity_scope import offered_clause
 from app.models.entity import Entity
+
+
+def _llm_may_see_data(organization_settings) -> bool:
+    """The organization's allow_llm_see_data. Settings that cannot be read
+    hide the data: the setting exists to keep rows and code from the LLM."""
+    if not organization_settings:
+        return True
+    try:
+        cfg = organization_settings.get_config("allow_llm_see_data")
+        return bool(cfg.value) if cfg is not None else True
+    except Exception:
+        return False
+
+
+# How many same-named entities are listed back when a name fits several.
+MAX_AMBIGUOUS = 8
 
 
 class DescribeEntityTool(Tool):
@@ -70,73 +87,69 @@ class DescribeEntityTool(Tool):
     def output_model(self) -> Type[BaseModel]:
         return DescribeEntityOutput
 
-    async def _find_entity(self, db, organization_id: str, name_or_id: str) -> Optional[Entity]:
-        """Find entity by ID, title, or slug."""
+    async def _find_entities(self, db, organization_id: str, name_or_id: str, viewer_id: Optional[str] = None,
+                             attached_ids: Optional[set] = None) -> List[Entity]:
+        """Find the entity by ID, slug or title: one entity, none, or the
+        several the name fits equally well.
+
+        A title is not unique: two agents can each have an "Invoices list".
+        Entities of the agents attached to this conversation (`attached_ids`,
+        data source ids) win over the rest of the organization; when several
+        still match, all of them are returned for the caller to list, never
+        one picked arbitrarily.
+        """
         from sqlalchemy.orm import selectinload
 
-        # Try exact ID match first
-        result = await db.execute(
-            select(Entity)
-            .options(selectinload(Entity.data_sources))
-            .where(
-                Entity.id == name_or_id,
-                Entity.organization_id == organization_id,
-                Entity.status == "published",
-                Entity.deleted_at == None,
-            )
-        )
-        entity = result.scalar_one_or_none()
-        if entity:
-            return entity
+        from app.models.data_source import DataSource
 
-        # Try slug exact match (case insensitive)
-        result = await db.execute(
-            select(Entity)
-            .options(selectinload(Entity.data_sources))
-            .where(
-                Entity.slug.ilike(name_or_id),
-                Entity.organization_id == organization_id,
-                Entity.status == "published",
-                Entity.deleted_at == None,
-            )
-        )
-        entity = result.scalar_one_or_none()
-        if entity:
-            return entity
+        attached = {str(i) for i in (attached_ids or ())}
 
-        # Try case-insensitive title match
-        result = await db.execute(
-            select(Entity)
-            .options(selectinload(Entity.data_sources))
-            .where(
-                Entity.title.ilike(name_or_id),
-                Entity.organization_id == organization_id,
-                Entity.status == "published",
-                Entity.deleted_at == None,
+        async def rows_for(conditions, limit: int) -> List[Entity]:
+            result = await db.execute(
+                select(Entity)
+                .options(selectinload(Entity.data_sources))
+                .where(
+                    *conditions,
+                    Entity.organization_id == organization_id,
+                    offered_clause(Entity, viewer_id),
+                    Entity.deleted_at == None,
+                )
+                .order_by(Entity.updated_at.desc(), Entity.id)
+                .limit(limit)
             )
-        )
-        entity = result.scalar_one_or_none()
-        if entity:
-            return entity
+            return list(result.scalars().all())
 
-        # Try fuzzy match on title/slug/description
+        async def matching(*conditions, limit: int = MAX_AMBIGUOUS + 1) -> List[Entity]:
+            # The conversation's own agents are asked first, in the query: a
+            # preference applied to the newest few rows would miss an entity
+            # of this conversation that is older than its namesakes.
+            if attached:
+                here = await rows_for(
+                    (*conditions, Entity.data_sources.any(DataSource.id.in_(attached))), limit)
+                if here:
+                    return here
+            return await rows_for(conditions, limit)
+
+        # A name given exactly (id, slug, title) that fits several entities is
+        # reported as ambiguous: any of them could be the one meant.
+        for conditions in (
+            (Entity.id == name_or_id,),
+            (Entity.slug.ilike(name_or_id),),
+            (Entity.title.ilike(name_or_id),),
+        ):
+            rows = await matching(*conditions)
+            if rows:
+                return rows
+
+        # A loose name is a search, not a reference: the best match is
+        # returned (title before slug before description), as before, rather
+        # than a failure for every word that several descriptions mention.
         like_pattern = f"%{name_or_id}%"
-        result = await db.execute(
-            select(Entity)
-            .options(selectinload(Entity.data_sources))
-            .where(
-                or_(
-                    Entity.title.ilike(like_pattern),
-                    Entity.slug.ilike(like_pattern),
-                    Entity.description.ilike(like_pattern),
-                ),
-                Entity.organization_id == organization_id,
-                Entity.status == "published",
-                Entity.deleted_at == None,
-            )
-            .limit(1)
-        )
-        return result.scalar_one_or_none()
+        for column in (Entity.title, Entity.slug, Entity.description):
+            rows = await matching(column.ilike(like_pattern), limit=1)
+            if rows:
+                return rows
+        return []
 
     async def _check_user_access(self, db, entity: Entity, user) -> tuple[bool, str]:
         """Check if user has access to all data sources attached to the entity.
@@ -239,7 +252,39 @@ class DescribeEntityTool(Tool):
             return
 
         # Find the entity
-        entity = await self._find_entity(db, str(organization.id), data.name_or_id)
+        _viewer = context_hub.user if context_hub else runtime_ctx.get("user")
+        attached_ids = {str(ds.id) for ds in (getattr(context_hub, "data_sources", None) or [])}
+        matches = await self._find_entities(
+            db, str(organization.id), data.name_or_id, getattr(_viewer, "id", None), attached_ids)
+
+        if len(matches) > 1:
+            # Several entities carry this name: say which, so the next call
+            # names one by id instead of this one failing or guessing.
+            shown = matches[:MAX_AMBIGUOUS]
+            options = [
+                {"id": str(e.id), "title": e.title,
+                 "agents": [ds.name for ds in (e.data_sources or []) if ds.name]}
+                for e in shown
+            ]
+            listing = "; ".join(
+                f"{o['title']} (id={o['id']}" + (f", agent: {', '.join(o['agents'])}" if o["agents"] else "") + ")"
+                for o in options)
+            more = " (more exist; use a more specific name)" if len(matches) > MAX_AMBIGUOUS else ""
+            message = (f"{len(shown)} entities match '{data.name_or_id}'{more}. "
+                       f"Call describe_entity again with the id of the one you mean: {listing}")
+            yield ToolEndEvent(
+                type="tool.end",
+                payload={
+                    "output": DescribeEntityOutput(success=False, errors=[message]).model_dump(),
+                    "observation": {
+                        "summary": message,
+                        "error": {"type": "ambiguous", "message": message, "matches": options},
+                    },
+                },
+            )
+            return
+
+        entity = matches[0] if matches else None
 
         if not entity:
             yield ToolEndEvent(
@@ -290,7 +335,7 @@ class DescribeEntityTool(Tool):
         # (user_required/RLS) source it is the OWNER's row slice — any other
         # reader gets no cached rows and the tool re-executes under THEIR
         # credentials instead.
-        from app.services.viewer_data_policy import entity_data_withheld
+        from app.services.viewer_data_policy import entity_data_withheld, entity_has_company_policy
         snapshot_withheld = await entity_data_withheld(db, entity, user)
         entity_data = {} if snapshot_withheld else (entity.data or {})
         execution_log = None
@@ -300,18 +345,35 @@ class DescribeEntityTool(Tool):
         # snapshot's own record until a run below replaces it.
         applied_params = dict(getattr(entity, "applied_params", None) or {}) or None
         request_values = dict(data.params or {})
+        # What the output and the observation report about the entity.
+        allow_llm_see_data = _llm_may_see_data(organization_settings)
+        from app.services.protected_entity_read import display_code, public_parameter_specs
+        described = {
+            "entity_id": str(entity.id), "entity_type": entity.type, "title": entity.title,
+            "description": entity.description, "code": await display_code(db, entity, user),
+        }
 
-        if request_values or data.should_rerun or snapshot_withheld:
+        if snapshot_withheld and await entity_has_company_policy(db, entity):
+            declared_params = public_parameter_specs(declared_params) or None
+            applied_params = None
+
+        # A live saved query (app.services.entity_live) is run on every read
+        # — reused only within its max age — never served from the snapshot.
+        from app.services.entity_live import is_live
+        live = is_live(entity)
+
+        if request_values or data.should_rerun or snapshot_withheld or live:
             # Viewer-mode run of the SAVED code: defaults <- the requested
             # values <- this user's identity bindings, cached per (entity,
             # user, values). No code generation anywhere on this path; a
             # repeat with the same values is served from the cache.
             yield ToolProgressEvent(type="tool.progress", payload={"stage": "code_execution"})
+            snapshot = entity_data
+            from app.services.entity_service import CallerTransactionLost, EntityService
             try:
                 if not (entity.code or "").strip():
                     errors.append("Entity has no code to execute")
                 else:
-                    from app.services.entity_service import EntityService
                     run = await EntityService().run_entity_for_user(
                         db, entity, organization, user, request_values,
                         force_refresh=bool(data.should_rerun),
@@ -322,28 +384,24 @@ class DescribeEntityTool(Tool):
                         "served from the per-user cache" if run.get("cached")
                         else "executed the entity's saved code"
                     )
+            except CallerTransactionLost:
+                # The agent's own writes are gone with its transaction: it
+                # cannot go on as if only this run had failed.
+                raise
             except Exception as e:
                 errors.append(f"Code execution failed: {str(e)}")
                 # Fall back to cached data — but never to a snapshot the
-                # policy withholds from this reader, and never to a snapshot
-                # that answers different parameter values than asked.
-                entity_data = {} if (snapshot_withheld or request_values) else (entity.data or {})
-
-        # Build data profile
-        allow_llm_see_data = True
-        if organization_settings:
-            try:
-                cfg = organization_settings.get_config("allow_llm_see_data")
-                allow_llm_see_data = bool(cfg.value) if cfg is not None else True
-            except Exception:
-                pass
+                # policy withholds from this reader, never to a snapshot
+                # that answers different parameter values than asked, and
+                # never for a live query, whose stored rows are not current.
+                entity_data = {} if (request_values or live) else snapshot
 
         # UI card keeps the compact column profile; the PLANNER gets the same
         # budgeted preview create_data/read_query emit — small results (an
         # options list, a lookup) come through whole instead of 5 head rows,
         # so the planner never needs a second read_query to see them.
         data_profile = self._build_data_profile(entity_data, allow_llm_see_data)
-        from app.ai.data_preview import build_data_preview, clamp_stats, gate_stats_for_privacy
+        from app.ai.data_preview import build_data_preview, clamp_stats, gate_stats_for_privacy, with_column_sums
         data_preview = build_data_preview(entity_data or {}, allow_llm_see_data=allow_llm_see_data)
         _info = (entity_data or {}).get("info", {}) or {}
         stats = clamp_stats(_info) if allow_llm_see_data else clamp_stats(gate_stats_for_privacy(_info))
@@ -432,11 +490,11 @@ class DescribeEntityTool(Tool):
         # Success only if no errors occurred - having cached data doesn't mean the operation succeeded
         output = DescribeEntityOutput(
             success=len(errors) == 0,
-            entity_id=str(entity.id),
-            entity_type=entity.type,
-            title=entity.title,
-            description=entity.description,
-            code=entity.code if allow_llm_see_data else "[code hidden]",
+            entity_id=described["entity_id"],
+            entity_type=described["entity_type"],
+            title=described["title"],
+            description=described["description"],
+            code=described["code"] if allow_llm_see_data else "[code hidden]",
             data_profile=data_profile,
             data_preview=data_preview,
             stats=stats,
@@ -454,31 +512,35 @@ class DescribeEntityTool(Tool):
             output["data"] = entity_data
             # The step persists the REAL code regardless of the LLM-facing
             # redaction below: the created query must be re-runnable.
-            output["code"] = entity.code
+            output["code"] = described["code"]
 
         # Build observation
-        summary_parts = [f"Described entity '{entity.title}' (type={entity.type})"]
+        summary_parts = [f"Described entity '{described['title']}' (type={described['entity_type']})"]
         if request_values:
             summary_parts.append(
                 "ran with parameters " + ", ".join(f"{k}={v!r}" for k, v in (applied_params or {}).items())
             )
         elif data.should_rerun:
             summary_parts.append("re-executed code")
+        elif live and not errors:
+            summary_parts.append("ran live (current data)")
         if data.should_create:
             summary_parts.append("created visualization")
 
         observation: Dict[str, Any] = {
             "summary": ", ".join(summary_parts) + ".",
-            "entity_id": str(entity.id),
-            "entity_type": entity.type,
-            "title": entity.title,
-            "description": entity.description[:200] if entity.description else None,
-            "data_preview": data_preview,
+            "entity_id": described["entity_id"],
+            "entity_type": described["entity_type"],
+            "title": described["title"],
+            "description": described["description"][:200] if described["description"] else None,
+            "data_preview": with_column_sums(data_preview, entity_data, call_id=runtime_ctx.get("tool_call_id")),
             "stats": stats,
             "analysis_complete": False,
             "final_answer": None,
         }
 
+        if live:
+            observation["live"] = True
         if declared_params:
             observation["parameters"] = [
                 {k: p.get(k) for k in ("name", "type", "source", "default", "required") if k in p}

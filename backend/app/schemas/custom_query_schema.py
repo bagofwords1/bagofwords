@@ -30,6 +30,9 @@ class CustomQueryRefreshConfig(BaseModel):
     full_refresh_every_days: Optional[int] = None
     # Keep the previous data when the row count falls by more than this share.
     row_drop_guard_pct: Optional[int] = None
+    # This cache's refresh timeout in minutes (1 to 1,440). None (or cleared
+    # with null) uses the organization's, then the deployment default.
+    max_refresh_minutes: Optional[int] = None
 
 
 class CustomQueryColumnEdit(BaseModel):
@@ -55,6 +58,10 @@ class CustomQueryCreate(BaseModel):
     # The agent it was created from — activated there only. Every other agent on
     # the connection gets an inactive row, same as a regular table.
     activate_for_datasource_id: Optional[str] = None
+    # The agents to switch the table on for, as chosen in the save dialog
+    # ("Add to agents"). Added to the one above; an agent that is not on the
+    # connection is ignored. Omitted or empty: no further agent.
+    activate_for_datasource_ids: Optional[List[str]] = None
     description: Optional[str] = None
     refresh_schedule_mode: str = "interval"   # 'interval' | 'time'
     refresh_interval_minutes: Optional[int] = 60
@@ -97,16 +104,33 @@ class CustomQueryRlsUpdate(BaseModel):
     rls_default_deny: bool = True
 
 
+class CustomQueryClsUpdate(BaseModel):
+    """Column-level security on one relation.
+
+    Its own payload and route, parallel to `CustomQueryRlsUpdate`: enabling or
+    editing which columns a person can see is a security-relevant assertion and
+    is audited as `connection.custom_query.cls_changed`, which only works if it
+    cannot ride along inside an unrelated edit.
+    """
+
+    cls_enabled: bool
+    # {restricted_columns: [...], grants: [{principal_type, principal_id, columns}]}
+    cls_policy: Optional[dict] = None
+
+
 class CustomQueryRlsPreviewRequest(BaseModel):
     """Preview the relation as a specific member would see it."""
 
     user_id: str
     # The policy to try, so an admin can see the effect BEFORE saving. Omitted
-    # means preview what is currently stored.
+    # means preview what is currently stored. Row and column policies can be
+    # tried together — the preview runs the same path that serves an agent.
     rls_enabled: Optional[bool] = None
     rls_mode: Optional[str] = None
     rls_policy: Optional[dict] = None
     rls_default_deny: Optional[bool] = None
+    cls_enabled: Optional[bool] = None
+    cls_policy: Optional[dict] = None
 
 
 class CustomQueryRlsPreviewResponse(BaseModel):
@@ -119,6 +143,12 @@ class CustomQueryRlsPreviewResponse(BaseModel):
     denied: bool = False
     column: Optional[str] = None
     allowed_values: List[str] = []
+    # Column-level verdict, kept separate from the row verdict above so neither
+    # is mislabelled as the other. `columns` already reflects the projection;
+    # `hidden_columns` names what is gone, `column_denied` means none are visible.
+    column_filtered: bool = False
+    column_denied: bool = False
+    hidden_columns: List[str] = []
     reason: str = ""
 
 
@@ -131,6 +161,7 @@ class CustomQueryRlsOptions(BaseModel):
     """What the policy editor can offer, drawn from what the org actually has."""
 
     attribute_keys: List[str] = []
+    custom_attribute_keys: List[str] = []
     groups: List[RlsPrincipal] = []
     roles: List[RlsPrincipal] = []
     members: List[RlsPrincipal] = []
@@ -145,6 +176,13 @@ class CustomQueryPreviewRequest(BaseModel):
     refresh_schedule_mode: Optional[str] = None
     refresh_interval_minutes: Optional[int] = None
     refresh_at_time: Optional[str] = None
+
+
+class CustomQueryAgent(BaseModel):
+    """An agent on the connection that a custom table can be switched on for."""
+
+    id: str
+    name: str
 
 
 class CustomQueryFromResult(BaseModel):
@@ -249,6 +287,8 @@ class CustomQuerySchema(BaseModel):
     rls_mode: Optional[str] = None
     rls_policy: Optional[dict] = None
     rls_default_deny: bool = True
+    cls_enabled: bool = False
+    cls_policy: Optional[dict] = None
     target: Optional[dict] = None
     refresh_mode: str = "full"
     refresh_config: Optional[dict] = None
@@ -262,13 +302,19 @@ class CustomQuerySchema(BaseModel):
     # "trigger"}. `source_rows` is None until the source has been counted.
     # Set by the list route only; absent when nothing is running.
     refresh_progress: Optional[dict] = None
+    # The refresh in flight, queued or running: the run's summary plus "rows"
+    # and "source_rows". What a Stop acts on. Absent when there is none.
+    active_run: Optional[dict] = None
+    # A failed refresh that will be tried again: {"at", "attempt"}.
+    next_retry: Optional[dict] = None
 
     class Config:
         from_attributes = True
 
     @classmethod
     def from_model(cls, cq, active_agent_count: int = 0, next_run_at=None,
-                   refresh_progress: Optional[dict] = None) -> "CustomQuerySchema":
+                   refresh_progress: Optional[dict] = None, active_run: Optional[dict] = None,
+                   next_retry: Optional[dict] = None) -> "CustomQuerySchema":
         meta = cq.metadata_json if isinstance(getattr(cq, "metadata_json", None), dict) else {}
         target = meta.get("target") if isinstance(meta.get("target"), dict) else None
         state = getattr(cq, "refresh_state", None)
@@ -311,6 +357,8 @@ class CustomQuerySchema(BaseModel):
             rls_mode=getattr(cq, "rls_mode", None),
             rls_policy=getattr(cq, "rls_policy", None),
             rls_default_deny=bool(getattr(cq, "rls_default_deny", True)),
+            cls_enabled=bool(getattr(cq, "cls_enabled", False)),
+            cls_policy=getattr(cq, "cls_policy", None),
             target=target or None,
             refresh_mode=getattr(cq, "refresh_mode", None) or "full",
             refresh_config=config if isinstance(config, dict) else None,
@@ -318,6 +366,8 @@ class CustomQuerySchema(BaseModel):
             last_full_refresh_at=state.get("last_full_refresh_at"),
             load_progress=progress,
             refresh_progress=refresh_progress,
+            active_run=active_run,
+            next_retry=next_retry,
         )
 
 
@@ -344,6 +394,22 @@ class CustomTableRunSummary(BaseModel):
     triggered_by: Optional[dict] = None
     chunks_total: Optional[int] = None
     chunks_done: Optional[int] = None
+    # The run as a job: where it is, which try it is, when a failed one is
+    # tried again, and whether a Stop was asked for.
+    phase: Optional[str] = None
+    attempt: int = 1
+    retry_of_run_id: Optional[str] = None
+    next_retry_at: Optional[Any] = None
+    stop_requested: bool = False
+    last_activity_at: Optional[Any] = None
+    worker: Optional[str] = None
+
+
+class CustomQueryStopResult(BaseModel):
+    """What a Stop did: the run it stopped (or the retry it called off)."""
+
+    stopped: bool = False
+    run: Optional[CustomTableRunSummary] = None
 
 
 class CustomTableRunList(BaseModel):

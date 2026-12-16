@@ -406,6 +406,31 @@ class ExternalPlatformManager:
         return value
 
     @staticmethod
+    async def _reply_rate_limited(adapter, processed_data, user_mapping, channel_id, channel_type,
+                                  thread_ts, limited) -> dict:
+        """Answer a prompt refused by the per-user prompt rate limit in the
+        conversation it came from, and stop (no report, no run)."""
+        platform_type = processed_data.get("platform_type", "slack")
+        if platform_type in ("teams", "email", "google_chat", "whatsapp"):
+            response_channel = channel_id
+        else:
+            response_channel = channel_id if channel_type == "channel" else None
+        try:
+            await adapter.send_dm_in_thread(
+                user_mapping.external_user_id, f"> {limited.message}", thread_ts,
+                channel_id=response_channel,
+            )
+        except Exception as e:  # noqa: BLE001 — the refusal stands either way
+            print(f"{platform_type.upper()}: rate-limit reply failed: {e}")
+        return {
+            "success": False,
+            "action": "rate_limited",
+            "user_id": user_mapping.app_user_id,
+            "retry_after": limited.retry_after,
+            "thread_ts": thread_ts,
+        }
+
+    @staticmethod
     def _org_locale(organization) -> Optional[str]:
         """The org's configured locale, or None. Reads the already-loaded
         settings, so it adds nothing to the message's response time."""
@@ -727,6 +752,17 @@ class ExternalPlatformManager:
             except Exception as e:
                 print(f"record_seen_channel failed (non-fatal): {e}")
 
+        # Per-user prompt rate limit (AI settings): refuse before any report is
+        # created, and tell the person why in their own thread. The prompt is
+        # counted when its completion is created below.
+        from app.services.rate_limit_service import RateLimitExceeded, precheck_prompt_rate_limit
+        try:
+            await precheck_prompt_rate_limit(db, organization, user)
+        except RateLimitExceeded as limited:
+            return await self._reply_rate_limited(
+                adapter, processed_data, user_mapping, channel_id, channel_type, thread_ts, limited,
+            )
+
         # Add eyes reaction to show we're processing
         if channel_id and message_ts:
             platform_label = processed_data.get("platform_type", "slack").upper()
@@ -773,7 +809,37 @@ class ExternalPlatformManager:
                 "thread_ts": thread_ts,
             }
 
-        if platform_type in ("teams", "google_chat") and channel_type == "personal":
+        # A reply to a broadcast message (Slack thread on the DM we sent, or an
+        # email whose In-Reply-To/References root is the broadcast's
+        # Message-ID): continue that recipient's broadcast conversation, or
+        # start one with the delivery attached (docs/design/broadcasts-plan.md
+        # §3b). Only the recipient themself is matched; anyone else falls
+        # through to the normal flow.
+        broadcast_delivery = None
+        if thread_ts and platform_type in ("slack", "email"):
+            try:
+                from app.services.broadcast_service import broadcast_service
+                broadcast_delivery = await broadcast_service.match_reply(db, organization.id, platform_type, thread_ts)
+                if broadcast_delivery is not None and broadcast_delivery.user_id != str(user.id):
+                    broadcast_delivery = None
+                if broadcast_delivery is not None:
+                    prior = await broadcast_service.reports_for_delivery(db, broadcast_delivery.id, user.id)
+                    if prior:
+                        from app.models.report import Report as _Report
+                        report = await db.get(_Report, prior[0])
+                    if not report:
+                        report, _ = await self._get_or_create_conversation_report(
+                            db, organization, user, user_mapping, channel_type, force_new=True,
+                            platform_id=instance_id, routing_channel_id=routing_channel_id,
+                        )
+                        await broadcast_service.attach_to_report(db, broadcast_delivery, report.id, str(user.id), platform_type)
+            except Exception as e:  # noqa: BLE001
+                print(f"Broadcast reply matching failed: {e}")
+                broadcast_delivery = None
+
+        if report is not None:
+            pass
+        elif platform_type in ("teams", "google_chat") and channel_type == "personal":
             # Teams 1:1 chats have no threading, and Google Chat DMs thread
             # per-message (each new plain message starts its own thread, so
             # thread-keyed continuation would mint a report per message).
@@ -967,11 +1033,17 @@ class ExternalPlatformManager:
                 external_channel_id=channel_id,
                 external_channel_type=channel_type
             )
-        except Exception:
+        except Exception as e:
             if teams_bubble:
                 teams_stream.abort_run(channel_id)
             if typing_run:
                 whatsapp_typing.abort_run(typing_run)
+            if isinstance(e, RateLimitExceeded):
+                # Lost a race with another message of the same person after
+                # the precheck above passed.
+                return await self._reply_rate_limited(
+                    adapter, processed_data, user_mapping, channel_id, channel_type, thread_ts, e,
+                )
             raise
         if typing_run:
             # Only this run's own end stops its indicator from here on.

@@ -14,6 +14,7 @@ class GitRepositoryBase(BaseModel):
     default_load_mode: str = "auto"  # auto, always, intelligent, disabled
     custom_host: Optional[str] = None  # For self-hosted (e.g., github.company.com)
     write_enabled: bool = False  # Enable push to Git
+    verify_ssl: bool = True  # Off only for a self-hosted server with an internal CA
 
 
 class GitRepositorySchema(GitRepositoryBase):
@@ -48,6 +49,7 @@ class GitRepositorySchema(GitRepositoryBase):
             "default_load_mode": obj.default_load_mode,
             "custom_host": obj.custom_host,
             "write_enabled": obj.write_enabled,
+            "verify_ssl": obj.verify_ssl if obj.verify_ssl is not None else True,
             "user_id": obj.user_id,
             "organization_id": obj.organization_id,
             "data_source_id": obj.data_source_id,
@@ -83,6 +85,7 @@ class GitRepositoryUpdate(BaseModel):
     default_load_mode: Optional[str] = None
     custom_host: Optional[str] = None
     write_enabled: Optional[bool] = None
+    verify_ssl: Optional[bool] = None
 
     class Config:
         from_attributes = True

@@ -115,6 +115,38 @@ def _current_report_opt_in(ast, report_id):
     return [AE.id.in_(named_runs)] if named_runs else []
 
 
+async def _contributing_agents(db, base, scope_ids):
+    """The agents a result's rows came from: every agent a matching run was
+    given or used, and its conversation's pinned agents - the attribution the
+    scoped-manager rule reads (folder_monitoring.out_of_scope_runs). This is
+    the scope a reader needs to read the result, instead of the querier's
+    whole console scope (which locked out managers of exactly these agents).
+    None (org-wide) when some matching run is attributable to no agent;
+    never wider than the querier's own scope."""
+    from sqlalchemy import exists, union
+    from app.models.agent_execution import execution_exposed_agents as exposed, folder_execution_agents as used
+    from app.models.report_data_source_association import report_data_source_association as pins
+
+    matched = diagnosis_service._from(select(AE.id)).where(*base).correlate(None)
+    matched_reports = diagnosis_service._from(select(AE.report_id)).where(*base, AE.report_id.isnot(None)).correlate(None)
+    unattributed = await db.scalar(diagnosis_service._from(select(AE.id)).where(
+        *base,
+        ~exists().where(exposed.c.execution_id == AE.id),
+        ~exists().where(used.c.execution_id == AE.id),
+        ~exists().where(pins.c.report_id == AE.report_id),
+    ).limit(1))
+    if unattributed is not None:
+        return scope_ids
+    agents = sorted(str(a) for a in await db.scalars(union(
+        select(exposed.c.agent_id).where(exposed.c.execution_id.in_(matched)),
+        select(used.c.agent_id).where(used.c.execution_id.in_(matched)),
+        select(pins.c.data_source_id).where(pins.c.report_id.in_(matched_reports)),
+    )))
+    if scope_ids is not None and not set(agents) <= set(scope_ids):
+        return list(scope_ids)
+    return agents
+
+
 class BowSourceService:
     async def query(self, db, organization, user, request, *, exclude_report_id=None):
         q = request if isinstance(request, BowQuery) else BowQuery.model_validate(request)
@@ -136,12 +168,16 @@ class BowSourceService:
         assoc = execution_links()
         parsed = diagnosis_service._parse(q.query)
         ctx = diagnosis_service._ctx(p)
-        base = diagnosis_service._base_where(str(organization.id), scope.data_source_ids, p, parsed.ast)
+        # A plain list: monitoring rows follow the agent scope alone (the
+        # author exemption of the console views does not widen what a query
+        # can read, so its access stays within the reader's scope).
+        scope_ids = None if scope.is_org_wide else list(scope.data_source_ids)
+        base = diagnosis_service._base_where(str(organization.id), scope_ids, p, parsed.ast)
         if not scope.is_org_wide:
             # Whole reports only: results are revalidated per contributing
             # report (bow_source_access.can_read), which cannot admit part of one.
             from app.services.folder_monitoring import reports_in_scope
-            base.append(AE.report_id.in_(reports_in_scope(scope.data_source_ids)))
+            base.append(AE.report_id.in_(reports_in_scope(scope_ids)))
         from app.services.bow_source_access import visible_reports_clause
         base.append(await visible_reports_clause(db, organization.id, user))
         admitted = _current_report_opt_in(parsed.ast, str(exclude_report_id)) if exclude_report_id else None
@@ -267,6 +303,7 @@ class BowSourceService:
             df[name] = pd.to_numeric(df[name])
         df.attrs["bow_source"] = {"version": 1, "source_id": "builtin:bow", "organization_id": str(organization.id),
             "report_ids": [str(r) for r in source_reports],
-            "scope_ids": scope.data_source_ids, "principal_id": str(user.id), "request": q.model_dump(mode="json"),
+            "scope_ids": await _contributing_agents(db, base, scope_ids),
+            "principal_id": str(user.id), "request": q.model_dump(mode="json"),
             "start": start.isoformat() + "Z", "end": end.isoformat() + "Z", "complete": True}
         return df

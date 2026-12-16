@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, DateTime, Text, ForeignKey, Boolean
+from sqlalchemy import Column, String, DateTime, Text, ForeignKey, Boolean, true as sa_true
 from sqlalchemy.orm import relationship
 from app.models.base import BaseSchema
 from cryptography.fernet import Fernet
@@ -27,6 +27,11 @@ class GitRepository(BaseSchema):
     access_token = Column(Text, nullable=True)  # Encrypted PAT for HTTPS + API
     access_token_username = Column(String(255), nullable=True)  # For Bitbucket Cloud (requires username)
     write_enabled = Column(Boolean, nullable=False, default=False)  # Enable push to Git
+
+    # TLS: off only for a self-hosted server whose certificate the backend
+    # host does not trust (internal CA). Applies to git (clone, ls-remote,
+    # push) and to the provider API calls (pull requests).
+    verify_ssl = Column(Boolean, nullable=False, default=True, server_default=sa_true())
     
     # Foreign Keys
     user_id = Column(String(36), ForeignKey('users.id'), nullable=False)

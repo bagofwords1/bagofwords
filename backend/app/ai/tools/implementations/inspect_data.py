@@ -98,6 +98,17 @@ Queries are subject to a per-connection timeout.
         scoped = {k: v for k, v in ds_clients.items() if _in_scope(v)}
         return scoped or ds_clients
 
+    @staticmethod
+    def _frame_preview(df: Any, rows: int = 5) -> str:
+        """The returned frame, when the inspection printed nothing."""
+        if df is None or not hasattr(df, "columns") or len(df.columns) == 0:
+            return ""
+        try:
+            head = df.head(rows).to_string(max_colwidth=200)
+        except Exception:
+            return ""
+        return f"Returned {len(df)} row(s); first {min(rows, len(df))}:\n{head}\n"
+
     async def run_stream(self, tool_input: Dict[str, Any], runtime_ctx: Dict[str, Any]) -> AsyncIterator[ToolEvent]:
         data = InspectDataInput(**tool_input)
         organization_settings = runtime_ctx.get("settings")
@@ -289,6 +300,9 @@ Queries are subject to a per-connection timeout.
         execution_ms = None
         execution_start = time.monotonic()
         raw_errors: List[Any] = []
+        attempt_errors: List[Any] = []
+        final_attempt_log = ""
+        returned_df = None
         query_stopped = False
 
         # One retry: with error feedback wired into the prompt a second attempt
@@ -301,6 +315,7 @@ Queries are subject to a per-connection timeout.
             ),
             code_generator_fn=_inspection_generator_fn,
             sigkill_event=runtime_ctx.get("sigkill_event"),
+            printed_output_is_result=True,
         ):
             if e["type"] == "stdout":
                 yield ToolStdoutEvent(type="tool.stdout", payload=e["payload"])
@@ -358,10 +373,20 @@ Queries are subject to a per-connection timeout.
                         if ln.strip() and not ln.lstrip().startswith('File "')
                     ]
                     execution_error = (cleaned_lines[0][:500] if cleaned_lines else "")[:500]
-                # We append the full log from payload if our streaming accumulation missed anything
-                full_log = e["payload"].get("execution_log")
-                if full_log and len(full_log) > len(output_log):
-                    output_log = full_log
+                final_attempt_log = e["payload"].get("execution_log") or ""
+                returned_df = e["payload"].get("df")
+                attempt_errors = e["payload"].get("attempt_errors") or []
+
+        # What the planner reads is the run that succeeded: its own printed
+        # output, not the retry feedback streamed for the attempts before it
+        # (that text is long and used to win a "longer log" comparison,
+        # hiding the retry's rows). A failure keeps the streamed errors.
+        if success:
+            output_log = final_attempt_log
+            if not output_log.strip():
+                output_log = self._frame_preview(returned_df)
+        elif final_attempt_log and final_attempt_log not in output_log:
+            output_log += final_attempt_log
 
         if query_stopped:
             # User pressed Stop; the in-flight query was cancelled.
@@ -420,6 +445,11 @@ Queries are subject to a per-connection timeout.
         }
         if success:
             attach_data_notices(observation, query_timings)
+            if attempt_errors:
+                observation["retry_summary"] = {
+                    "attempts": int(len(attempt_errors)) + 1,
+                    "succeeded": True,
+                }
         if not success and raw_errors:
             # Mirror create_data's error shape so the planner sees the real DB
             # message / failed SQL instead of a repr of list-of-tuples.

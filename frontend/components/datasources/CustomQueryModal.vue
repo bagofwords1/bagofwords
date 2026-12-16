@@ -5,7 +5,7 @@
       <div class="flex items-start justify-between mb-3">
         <div>
           <h2 class="text-lg font-semibold dark:text-white">
-            {{ editing ? 'Edit custom table' : 'New custom table' }}
+            {{ editing ? t('cacheModal.editTitle') : t('cacheModal.newTitle') }}
           </h2>
           <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
             Runs on a schedule and is stored locally, so agents answer from a
@@ -171,7 +171,26 @@
             <UIcon v-else name="heroicons-play" class="w-3.5 h-3.5" />
             Run preview
           </button>
+          <UButton
+            v-if="previewRun.active.value"
+            size="xs"
+            color="red"
+            variant="soft"
+            icon="i-heroicons-stop"
+            :loading="previewRun.stopping.value"
+            :title="t('queryRun.stopTitle')"
+            data-testid="cq-stop-preview"
+            @click="previewRun.stop()"
+          >
+            {{ previewRun.stopping.value ? t('queryRun.stopping') : t('queryRun.stop') }}
+          </UButton>
           <span class="text-2xs text-ink-muted">Preview is limited to {{ ROW_LIMIT }} rows.</span>
+        </div>
+
+        <div v-if="previewRun.stopped.value && !previewing" data-testid="cq-preview-stopped"
+             class="mt-3 flex items-center gap-1.5 text-xs text-ink-muted">
+          <UIcon name="i-heroicons-stop-circle" class="w-3.5 h-3.5" />
+          {{ t('queryRun.stopped') }}
         </div>
 
         <!-- preview error -->
@@ -448,6 +467,17 @@
                    class="w-16 text-sm border border-gray-300 dark:border-gray-700 rounded-md px-2 py-1 dark:bg-gray-900 dark:text-white disabled:opacity-40" />
             % of the rows
           </label>
+
+          <div class="mt-3" data-testid="cq-timeout">
+            <label class="flex items-center gap-2 text-sm dark:text-gray-200">
+              {{ t('cacheModal.timeoutLabel') }}
+              <input type="number" min="1" max="1440" step="1" v-model="incr.max_refresh_minutes"
+                     data-testid="cq-timeout-minutes" :placeholder="timeoutPlaceholder"
+                     class="w-48 text-sm border border-gray-300 dark:border-gray-700 rounded-md px-2 py-1 dark:bg-gray-900 dark:text-white" />
+              {{ t('cacheModal.timeoutUnit') }}
+            </label>
+            <p class="text-2xs text-ink-muted mt-1">{{ t('cacheModal.timeoutHint') }}</p>
+          </div>
         </div>
 
         <div v-if="editing && cq" class="mt-5 pt-4 border-t border-gray-100 dark:border-gray-800 text-xs text-gray-600 dark:text-gray-400 space-y-1">
@@ -481,7 +511,7 @@
           >
             <Spinner v-if="deleting" class="w-3.5 h-3.5" />
             <UIcon v-else name="heroicons-trash" class="w-3.5 h-3.5" />
-            Delete custom table
+            {{ t('cacheModal.delete') }}
           </button>
         </div>
       </div>
@@ -523,7 +553,7 @@
                     :class="selectedRun?.id === r.id ? 'bg-blue-50 dark:bg-blue-900/20' : ''"
                     @click="openRun(r)">
                   <td class="px-2 py-1.5 whitespace-nowrap text-gray-700 dark:text-gray-300">{{ when(r.started_at) }}</td>
-                  <td class="px-2 py-1.5 text-gray-700 dark:text-gray-300">{{ triggerLabel(r.trigger) }}</td>
+                  <td class="px-2 py-1.5 text-gray-700 dark:text-gray-300">{{ triggerLabel(r.trigger) }}<span v-if="r.attempt > 1" class="text-ink-muted"> · attempt {{ r.attempt }}</span></td>
                   <td class="px-2 py-1.5 text-gray-700 dark:text-gray-300">{{ r.mode === 'incremental' ? 'New rows' : 'Full' }}</td>
                   <td class="px-2 py-1.5">
                     <span class="px-1.5 py-0.5 rounded" :class="statusClass(r.status)">{{ statusLabel(r) }}</span>
@@ -554,6 +584,12 @@
                 <div>Changed: <b>{{ num(selectedRun.rows_updated) }}</b></div>
                 <div>Removed: <b>{{ num(selectedRun.rows_deleted) }}</b></div>
                 <div>Size: <b>{{ humanBytes(selectedRun.artifact_bytes) }}</b></div>
+                <div v-if="isActiveRun(selectedRun) && selectedRun.phase" data-testid="cq-run-phase">Step: <b>{{ phaseLabel(selectedRun.phase) }}</b></div>
+                <div v-if="selectedRun.attempt > 1">Attempt: <b>{{ selectedRun.attempt }}</b></div>
+                <div v-if="selectedRun.worker" class="col-span-2">Ran on: <b>{{ selectedRun.worker }}</b></div>
+                <div v-if="selectedRun.next_retry_at" class="col-span-2 text-amber-700 dark:text-amber-400" data-testid="cq-run-retry">
+                  Will be tried again at <b>{{ when(selectedRun.next_retry_at) }}</b>
+                </div>
                 <div v-if="selectedRun.window_from" class="col-span-2">Read from: <b>{{ cursorText(selectedRun.window_from) }}</b></div>
                 <div v-if="selectedRun.window_to" class="col-span-2">Loaded up to: <b>{{ cursorText(selectedRun.window_to) }}</b></div>
               </div>
@@ -567,8 +603,14 @@
                 </div>
               </div>
               <div v-if="selectedRun.events?.length" data-testid="cq-run-events">
-                <div class="text-2xs font-medium mb-1">Log</div>
-                <ul class="text-2xs space-y-0.5 max-h-32 overflow-auto">
+                <div class="flex items-center gap-2 mb-1">
+                  <span class="text-2xs font-medium me-auto">Log ({{ selectedRun.events.length }})</span>
+                  <button class="rounded border border-gray-300 dark:border-gray-700 px-1.5 py-0.5 text-2xs hover:bg-gray-50 dark:hover:bg-gray-800/50"
+                          data-testid="cq-run-log-copy" @click="copyRunLog">{{ logCopied ? 'Copied' : 'Copy' }}</button>
+                  <button class="rounded border border-gray-300 dark:border-gray-700 px-1.5 py-0.5 text-2xs hover:bg-gray-50 dark:hover:bg-gray-800/50"
+                          data-testid="cq-run-log-download" @click="downloadRunLog">Download</button>
+                </div>
+                <ul class="text-2xs space-y-0.5 max-h-48 overflow-auto" dir="ltr">
                   <li v-for="(e, i) in selectedRun.events" :key="i"
                       :class="e.level === 'warning' ? 'text-amber-700 dark:text-amber-400' : e.level === 'error' ? 'text-red-600' : ''">
                     <span class="text-ink-muted font-mono">{{ (e.at || '').slice(11, 19) }}</span> {{ e.message }}
@@ -606,16 +648,16 @@
         <div v-else class="flex gap-5">
           <!-- Left: the rule -->
           <div class="w-1/2 space-y-3">
-            <label class="flex items-start gap-2 cursor-pointer">
-              <input data-testid="cq-rls-enabled" type="checkbox" v-model="rls.enabled" class="mt-0.5" />
-              <span>
+            <div>
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input data-testid="cq-rls-enabled" type="checkbox" v-model="rls.enabled" class="shrink-0" />
                 <span class="text-xs font-medium text-gray-700 dark:text-gray-200">Filter rows per user</span>
-                <span class="block text-2xs text-gray-500 dark:text-gray-400">
-                  The cached copy holds every row. With this on, each person sees
-                  only the rows their identity allows.
-                </span>
-              </span>
-            </label>
+              </label>
+              <p class="text-2xs text-gray-500 dark:text-gray-400 ms-6 mt-0.5">
+                The cached copy holds every row. With this on, each person sees
+                only the rows their identity allows.
+              </p>
+            </div>
 
             <template v-if="rls.enabled">
               <div>
@@ -632,6 +674,7 @@
                 <select data-testid="cq-rls-source" v-model="rls.source"
                         class="w-full border border-gray-200 dark:border-gray-700 rounded-md px-2 py-1.5 text-xs bg-white dark:bg-gray-900">
                   <option value="">Nothing — use grants only</option>
+                  <option v-for="k in rlsOptions.custom_attribute_keys" :key="'custom.'+k" :value="`custom.${k}`">{{ k }} · {{ t('liveAccess.custom') }}</option>
                   <option v-for="k in rlsOptions.attribute_keys" :key="k" :value="`profile.${k}`">
                     Profile: {{ k }}
                   </option>
@@ -639,6 +682,7 @@
                   <option value="groups">Their groups</option>
                   <option value="roles">Their roles</option>
                 </select>
+                <p class="text-xs text-ink-muted">{{ t('liveAccess.cachedFreshness') }}</p>
                 <p v-if="!rlsOptions.attribute_keys.length" class="text-2xs text-ink-muted mt-1">
                   No profile attributes have synced for this org yet.
                 </p>
@@ -674,16 +718,16 @@
                 </div>
               </div>
 
-              <label class="flex items-start gap-2 cursor-pointer">
-                <input data-testid="cq-rls-default-deny" type="checkbox" v-model="rls.default_deny" class="mt-0.5" />
-                <span class="text-2xs text-gray-600 dark:text-gray-300">
-                  Show no rows when the value can't be resolved
-                  <span class="block text-ink-muted">
-                    Recommended. Turning this off shows <b>every</b> row to anyone the
-                    policy can't place.
-                  </span>
-                </span>
-              </label>
+              <div>
+                <label class="flex items-center gap-2 cursor-pointer">
+                  <input data-testid="cq-rls-default-deny" type="checkbox" v-model="rls.default_deny" class="shrink-0" />
+                  <span class="text-2xs text-gray-600 dark:text-gray-300">Show no rows when the value can't be resolved</span>
+                </label>
+                <p class="text-2xs text-ink-muted ms-6 mt-0.5">
+                  Recommended. Turning this off shows <b>every</b> row to anyone the
+                  policy can't place.
+                </p>
+              </div>
             </template>
 
             <p v-if="rlsError" data-testid="cq-rls-error" class="text-2xs text-red-600">{{ rlsError }}</p>
@@ -697,7 +741,7 @@
           </div>
 
           <!-- Right: preview as a specific person -->
-          <div class="w-1/2 border-l border-gray-100 dark:border-gray-800 pl-5">
+          <div class="w-1/2 border-s border-gray-100 dark:border-gray-800 ps-5">
             <label class="block text-2xs text-gray-500 dark:text-gray-400 mb-1">
               Preview as
             </label>
@@ -745,7 +789,7 @@
                   <thead class="bg-gray-50 dark:bg-gray-800/50 sticky top-0">
                     <tr>
                       <th v-for="c in rlsPreview.columns" :key="c.name"
-                          class="text-left px-2 py-1 font-medium text-gray-600 dark:text-gray-300">{{ c.name }}</th>
+                          class="text-start px-2 py-1 font-medium text-gray-600 dark:text-gray-300">{{ c.name }}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -764,34 +808,236 @@
         </div>
       </div>
 
-      <!-- First load of a new table: rows arriving from the source. Starts at
-           zero (the row is created before the source is asked anything) and
-           fills as batches land; a source that cannot be counted shows the
-           running row total with no fraction. -->
+      <!-- ============ CLS ============ -->
+      <div v-show="tab === 'cls'">
+        <!-- Enterprise gate: acceleration is community, column policies are not. -->
+        <div v-if="!clsLicensed" data-testid="cq-cls-upgrade"
+             class="max-w-xl mx-auto my-8 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/40 dark:border-amber-800 p-5">
+          <div class="flex items-center gap-2 font-medium text-amber-800 dark:text-amber-300">
+            <UIcon name="heroicons-sparkles" class="w-5 h-5" />
+            Column-level security is an Enterprise feature
+          </div>
+          <p class="text-sm text-amber-700 dark:text-amber-400 mt-2">
+            Hide sensitive columns of the cached copy per user — by group, role or
+            individual — so each person gets back only the columns they are allowed.
+            Available with an enterprise license.
+          </p>
+        </div>
+        <div v-else-if="!editing" class="text-sm text-gray-500 dark:text-gray-400 py-8 text-center">
+          Save the query first — a column policy restricts its result columns.
+        </div>
+        <div v-else class="flex gap-5">
+          <!-- Left: the rule -->
+          <div class="w-1/2 space-y-3">
+            <div>
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input data-testid="cq-cls-enabled" type="checkbox" v-model="cls.enabled" class="shrink-0" />
+                <span class="text-xs font-medium text-gray-700 dark:text-gray-200">Restrict columns per user</span>
+              </label>
+              <p class="text-2xs text-gray-500 dark:text-gray-400 ms-6 mt-0.5">
+                The cached copy holds every column. With this on, the restricted
+                columns below are hidden from everyone except the grants you add.
+              </p>
+            </div>
+
+            <template v-if="cls.enabled">
+              <div>
+                <label class="block text-2xs text-gray-500 dark:text-gray-400 mb-1">Restricted columns</label>
+                <p class="text-2xs text-ink-muted mb-1.5">
+                  Hidden by default. Everyone keeps every other column.
+                </p>
+                <div v-if="resultColumns.length"
+                     class="max-h-40 overflow-y-auto border border-gray-200 dark:border-gray-700 rounded-md p-2 space-y-1">
+                  <label v-for="c in resultColumns" :key="c"
+                         class="flex items-center gap-1.5 text-2xs cursor-pointer">
+                    <input type="checkbox" :value="c" v-model="cls.restricted"
+                           :data-testid="`cq-cls-col-${c}`" />
+                    <span class="text-gray-700 dark:text-gray-200">{{ c }}</span>
+                  </label>
+                </div>
+                <p v-else class="text-2xs text-ink-muted">
+                  No result columns known yet — refresh the query first.
+                </p>
+              </div>
+
+              <div>
+                <div class="flex items-center justify-between mb-1">
+                  <label class="text-2xs text-gray-500 dark:text-gray-400">Grants</label>
+                  <button data-testid="cq-cls-add-grant" class="text-2xs text-blue-600 hover:underline" @click="addClsGrant">
+                    + Add grant
+                  </button>
+                </div>
+                <p class="text-2xs text-ink-muted mb-1.5">
+                  Let a group or role see restricted columns — name them, or
+                  <code>*</code> for all of them.
+                </p>
+                <div v-for="(g, i) in cls.grants" :key="i" class="flex items-center gap-1.5 mb-1.5">
+                  <select :data-testid="`cq-cls-grant-type-${i}`" v-model="g.principal_type"
+                          class="border border-gray-200 dark:border-gray-700 rounded-md px-1.5 py-1 text-2xs bg-white dark:bg-gray-900">
+                    <option value="group">Group</option>
+                    <option value="role">Role</option>
+                    <option value="user">User</option>
+                  </select>
+                  <select :data-testid="`cq-cls-grant-principal-${i}`" v-model="g.principal_id"
+                          class="flex-1 min-w-0 border border-gray-200 dark:border-gray-700 rounded-md px-1.5 py-1 text-2xs bg-white dark:bg-gray-900">
+                    <option value="">Choose…</option>
+                    <option v-for="p in principalsFor(g.principal_type)" :key="p.id" :value="p.id">{{ p.name }}</option>
+                  </select>
+                  <input :data-testid="`cq-cls-grant-columns-${i}`" v-model="g.columnsText" placeholder="amount, email or *"
+                         class="flex-1 min-w-0 border border-gray-200 dark:border-gray-700 rounded-md px-1.5 py-1 text-2xs bg-white dark:bg-gray-900" />
+                  <button :data-testid="`cq-cls-grant-remove-${i}`" class="text-ink-muted hover:text-red-600" @click="cls.grants.splice(i, 1)">
+                    <UIcon name="heroicons-x-mark" class="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </template>
+
+            <p v-if="clsError" data-testid="cq-cls-error" class="text-2xs text-red-600">{{ clsError }}</p>
+            <button
+              data-testid="cq-cls-save"
+              class="border border-gray-300 dark:border-gray-700 rounded-md px-3 py-1.5 text-xs hover:bg-gray-50 dark:hover:bg-gray-800/50 disabled:opacity-50"
+              :disabled="savingCls" @click="onSaveCls">
+              <Spinner v-if="savingCls" class="w-3.5 h-3.5 inline" />
+              Save policy
+            </button>
+          </div>
+
+          <!-- Right: preview as a specific person -->
+          <div class="w-1/2 border-s border-gray-100 dark:border-gray-800 ps-5">
+            <label class="block text-2xs text-gray-500 dark:text-gray-400 mb-1">
+              Preview as
+            </label>
+            <div class="flex items-center gap-1.5">
+              <select data-testid="cq-cls-as-user" v-model="clsPreviewUserId"
+                      class="flex-1 min-w-0 border border-gray-200 dark:border-gray-700 rounded-md px-2 py-1.5 text-xs bg-white dark:bg-gray-900">
+                <option value="">Choose a member…</option>
+                <option v-for="m in rlsOptions.members" :key="m.id" :value="m.id">{{ m.name }}</option>
+              </select>
+              <button
+                data-testid="cq-cls-preview"
+                class="border border-gray-300 dark:border-gray-700 rounded-md px-2.5 py-1.5 text-xs hover:bg-gray-50 dark:hover:bg-gray-800/50 disabled:opacity-50"
+                :disabled="!clsPreviewUserId || clsPreviewing" @click="onPreviewClsAsUser">
+                <Spinner v-if="clsPreviewing" class="w-3.5 h-3.5 inline" />
+                Run
+              </button>
+            </div>
+            <p class="text-2xs text-ink-muted mt-1">
+              Uses the rule above, saved or not.
+            </p>
+
+            <p v-if="clsPreviewError" class="text-2xs text-red-600 mt-2">{{ clsPreviewError }}</p>
+
+            <div v-if="clsPreview" class="mt-3">
+              <div data-testid="cq-cls-verdict"
+                   class="text-2xs rounded-md px-2 py-1.5 mb-2"
+                   :class="(clsPreview.column_denied || clsPreview.denied)
+                     ? 'bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-300'
+                     : clsPreview.column_filtered
+                       ? 'bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-300'
+                       : 'bg-gray-50 dark:bg-gray-800/50 text-gray-600 dark:text-gray-300'">
+                <template v-if="clsPreview.column_denied">
+                  Sees <b>no columns</b> — {{ clsPreview.reason }}.
+                </template>
+                <template v-else-if="clsPreview.denied">
+                  Sees <b>no rows</b> (a row policy denies this user) — but would see
+                  {{ clsPreview.hidden_columns.length ? 'every column except ' : 'every column' }}<b v-if="clsPreview.hidden_columns.length">{{ clsPreview.hidden_columns.join(', ') }}</b>.
+                </template>
+                <template v-else-if="clsPreview.column_filtered">
+                  Sees <b>{{ clsPreview.columns.length }}</b> columns.
+                  Hidden: <b>{{ clsPreview.hidden_columns.join(', ') }}</b>.
+                </template>
+                <template v-else>
+                  Sees <b>every column</b> — no column is restricted for this user.
+                </template>
+              </div>
+              <div class="overflow-auto max-h-64 border border-gray-100 dark:border-gray-800 rounded-md">
+                <table class="min-w-full text-2xs">
+                  <thead class="bg-gray-50 dark:bg-gray-800/50 sticky top-0">
+                    <tr>
+                      <th v-for="c in clsPreview.columns" :key="c.name"
+                          class="text-start px-2 py-1 font-medium text-gray-600 dark:text-gray-300">{{ c.name }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="(r, i) in clsPreview.rows" :key="i" class="border-t border-gray-100 dark:border-gray-800">
+                      <td v-for="(v, j) in r" :key="j" class="px-2 py-1 text-gray-700 dark:text-gray-300">{{ v }}</td>
+                    </tr>
+                    <tr v-if="!clsPreview.rows.length">
+                      <td :colspan="Math.max(clsPreview.columns.length, 1)"
+                          class="px-2 py-3 text-center text-ink-muted">No rows.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- A refresh in flight, or a failed one waiting to be tried again.
+           The work runs on the server: this window can be closed. -->
       <div
-        v-if="saving && !editing"
-        data-testid="cq-save-progress"
-        :data-pct="savePct === null ? '' : savePct"
-        class="mt-4 rounded-md border border-blue-200 dark:border-blue-900 bg-blue-50/60 dark:bg-blue-900/20 px-3 py-2.5"
+        v-if="editing && (activeRun || nextRetryAt)"
+        data-testid="cq-active-run"
+        :data-status="activeRun ? activeRun.status : 'retry-waiting'"
+        class="mt-4 rounded-md border px-3 py-2.5"
+        :class="activeRun ? 'border-blue-200 dark:border-blue-900 bg-blue-50/60 dark:bg-blue-900/20' : 'border-amber-200 dark:border-amber-900 bg-amber-50/60 dark:bg-amber-900/20'"
       >
-        <div class="flex items-center justify-between text-xs text-blue-900 dark:text-blue-200">
-          <span class="font-medium" data-testid="cq-save-progress-label">{{ saveProgressLabel }}</span>
-          <span v-if="savePct !== null" class="tabular-nums" data-testid="cq-save-progress-pct">{{ savePct }}%</span>
+        <div class="flex items-center justify-between gap-3 text-xs" :class="activeRun ? 'text-blue-900 dark:text-blue-200' : 'text-amber-900 dark:text-amber-200'">
+          <span class="min-w-0 font-medium" data-testid="cq-active-run-label">{{ activeRunLabel }}</span>
+          <button
+            data-testid="cq-stop"
+            class="flex shrink-0 items-center gap-1.5 rounded-md border border-red-300 dark:border-red-800 px-2.5 py-1 text-xs text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/30 disabled:opacity-50"
+            :disabled="stopping" @click="onStop"
+          >
+            <Spinner v-if="stopping" class="w-3.5 h-3.5" />
+            <UIcon v-else name="heroicons-stop-circle" class="w-3.5 h-3.5" />
+            {{ stopping ? 'Stopping…' : (activeRun ? 'Stop' : 'Cancel retry') }}
+          </button>
         </div>
-        <div
-          class="mt-2 h-1.5 w-full rounded-full bg-blue-100 dark:bg-blue-950 overflow-hidden"
-          role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="savePct ?? undefined"
-        >
-          <div
-            data-testid="cq-save-progress-bar"
-            class="h-full rounded-full bg-blue-600 transition-all duration-500"
-            :class="{ 'animate-pulse': savePct === null && !!saveProgress }"
-            :style="{ width: (savePct === null ? (saveProgress ? 100 : 0) : savePct) + '%' }"
-          ></div>
-        </div>
-        <p class="mt-1.5 text-2xs text-blue-800/80 dark:text-blue-300/80">
-          Reading from <span class="font-medium">{{ activeConnectionName }}</span>. Keep this window open until it finishes.
+        <p class="mt-1 text-2xs" :class="activeRun ? 'text-blue-800/80 dark:text-blue-300/80' : 'text-amber-800/80 dark:text-amber-300/80'">
+          {{ activeRun
+            ? 'Runs on the server: you can close this window. The previous data is served until it finishes.'
+            : 'The previous data is still being served.' }}
         </p>
+      </div>
+
+      <!-- Add to agents: a new table is a relation on the connection; this is
+           where the person saving it says which agents get it switched on,
+           instead of finding it inactive on each agent's Tables page later. -->
+      <div
+        v-if="!editing && agents.length"
+        data-testid="cq-agents"
+        class="mt-4 rounded-md border border-gray-200 dark:border-gray-800 px-3 py-2.5"
+      >
+        <div class="flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="text-xs font-medium text-gray-800 dark:text-gray-200">Add to agents</div>
+            <p class="text-2xs text-ink-muted mt-0.5">
+              {{ addToAgents
+                ? 'The table is switched on for the agents ticked below as soon as it is created.'
+                : 'The table is created switched off. Turn it on later from each agent\'s Tables page.' }}
+            </p>
+          </div>
+          <UToggle v-model="addToAgents" size="xs" color="blue" data-testid="cq-agents-toggle" />
+        </div>
+        <div v-if="addToAgents" class="mt-2">
+          <div class="flex flex-wrap gap-x-4 gap-y-1.5 max-h-24 overflow-y-auto">
+            <label
+              v-for="a in agents" :key="a.id"
+              class="flex items-center gap-1.5 text-xs text-gray-700 dark:text-gray-300 cursor-pointer"
+              :data-testid="`cq-agent-${a.id}`"
+            >
+              <input type="checkbox" :value="a.id" v-model="selectedAgentIds" class="rounded border-gray-300 dark:border-gray-700" />
+              <span class="truncate max-w-[14rem]">{{ a.name }}</span>
+            </label>
+          </div>
+          <div v-if="agents.length > 1" class="mt-1.5 flex items-center gap-3 text-2xs">
+            <button type="button" class="text-blue-600 dark:text-blue-400 hover:underline" data-testid="cq-agents-all" @click="selectedAgentIds = agents.map((a) => a.id)">Select all</button>
+            <button type="button" class="text-blue-600 dark:text-blue-400 hover:underline" data-testid="cq-agents-none" @click="selectedAgentIds = []">Clear</button>
+            <span class="text-ink-muted">{{ selectedAgentIds.length }} of {{ agents.length }} selected</span>
+          </div>
+        </div>
       </div>
 
       <!-- Footer -->
@@ -805,7 +1051,7 @@
             v-if="editing"
             data-testid="cq-refresh-now"
             class="flex items-center gap-1.5 border border-gray-300 dark:border-gray-700 rounded-md px-3 py-1.5 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800/50 disabled:opacity-50"
-            :disabled="refreshingNow" @click="onRefreshNow(false)"
+            :disabled="refreshingNow || !!activeRun" @click="onRefreshNow(false)"
           >
             <Spinner v-if="refreshingNow" class="w-3.5 h-3.5" />
             <UIcon v-else name="heroicons-arrow-path" class="w-3.5 h-3.5" />
@@ -816,7 +1062,7 @@
             data-testid="cq-full-refresh"
             title="Rebuild the whole table from the source: picks up deleted rows and changes older than the lookback"
             class="flex items-center gap-1.5 border border-gray-300 dark:border-gray-700 rounded-md px-3 py-1.5 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800/50 disabled:opacity-50"
-            :disabled="refreshingNow" @click="onRefreshNow(true)"
+            :disabled="refreshingNow || !!activeRun" @click="onRefreshNow(true)"
           >
             <UIcon name="heroicons-arrow-path-rounded-square" class="w-3.5 h-3.5" />
             Full refresh
@@ -837,6 +1083,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import DataSourceIcon from '@/components/DataSourceIcon.vue'
 import CachedColumnsEditor from '@/components/datasources/CachedColumnsEditor.vue'
 import {
@@ -906,7 +1153,36 @@ watch(selectedConnectionId, (next, prev) => {
   previewError.value = ''
   targetDatasetId.value = ''
   loadTargets()
+  loadAgents()
 })
+
+// ---------------------------------------------------------------------------
+// Add to agents
+// ---------------------------------------------------------------------------
+// The agents on the chosen connection, and which of them get the new table
+// switched on. Opened from an agent: that agent is ticked. Opened from the
+// connection (no agent in hand): all of them are, since a table nobody has
+// switched on answers no question.
+const agents = ref<Array<{ id: string; name: string }>>([])
+const agentsLoaded = ref(false)
+const addToAgents = ref(true)
+const selectedAgentIds = ref<string[]>([])
+
+async function loadAgents() {
+  agents.value = []
+  agentsLoaded.value = false
+  addToAgents.value = true
+  selectedAgentIds.value = []
+  const connectionId = selectedConnectionId.value
+  if (editing.value || !connectionId) return
+  const { data, error } = await useMyFetch(`/connections/${connectionId}/custom-queries/agents`, { method: 'GET' })
+  if (error.value || connectionId !== selectedConnectionId.value) return
+  const rows = ((data.value as any[]) || []).map((a) => ({ id: String(a.id), name: a.name || 'Untitled agent' }))
+  agents.value = rows
+  agentsLoaded.value = true
+  const from = props.activateForDatasourceId ? String(props.activateForDatasourceId) : ''
+  selectedAgentIds.value = from && rows.some((a) => a.id === from) ? [from] : rows.map((a) => a.id)
+}
 
 // ---------------------------------------------------------------------------
 // Targets (Power BI semantic models)
@@ -961,6 +1237,12 @@ const tabs = computed(() => [
     disabled: !editing.value,
     hint: 'save first',
   },
+  {
+    key: 'cls',
+    label: 'Column-level security',
+    disabled: !editing.value,
+    hint: 'save first',
+  },
 ])
 
 const tab = ref('query')
@@ -970,6 +1252,8 @@ const deleting = ref(false)
 const refreshingNow = ref(false)
 const preview = ref<any>(null)
 const previewError = ref('')
+// Run preview can wait minutes on a slow source: it can be stopped.
+const previewRun = useStoppableRun()
 
 // ---------------------------------------------------------------------------
 // What the columns mean
@@ -1022,7 +1306,16 @@ const incr = reactive({
   grain: '',
   guard_enabled: true,
   row_drop_guard_pct: DEFAULT_GUARD_PCT,
+  // This cache's refresh timeout in minutes; '' uses the organization's.
+  max_refresh_minutes: '' as number | '',
   showAdvanced: false,
+})
+
+// The organization's default timeout (AI settings), shown in the empty field.
+const { getFeature: getOrgFeature } = useOrgSettings()
+const timeoutPlaceholder = computed(() => {
+  const minutes = Number(getOrgFeature('custom_table_max_minutes')?.value) || 0
+  return minutes > 0 ? t('cacheModal.timeoutDefault', { minutes }) : t('cacheModal.timeoutServerDefault')
 })
 
 function loadIncrFromCq() {
@@ -1048,6 +1341,7 @@ function loadIncrFromCq() {
   // A table created before the guard existed has none; a new one starts with it.
   incr.guard_enabled = cq ? c.row_drop_guard_pct != null : true
   incr.row_drop_guard_pct = c.row_drop_guard_pct != null ? c.row_drop_guard_pct : DEFAULT_GUARD_PCT
+  incr.max_refresh_minutes = c.max_refresh_minutes != null ? c.max_refresh_minutes : ''
   incr.showAdvanced = !!(c.initial_value || c.cursor_kind || c.grain)
 }
 
@@ -1067,6 +1361,8 @@ function refreshPayload() {
   const amount = Math.max(0, Number(incr.lookback_amount) || 0)
   const config: any = {
     row_drop_guard_pct: incr.guard_enabled ? (Number(incr.row_drop_guard_pct) || DEFAULT_GUARD_PCT) : null,
+    // Empty (or 0) clears it: the organization's default applies.
+    max_refresh_minutes: Number(incr.max_refresh_minutes) > 0 ? Math.round(Number(incr.max_refresh_minutes)) : null,
   }
   if (incr.enabled) {
     Object.assign(config, {
@@ -1116,6 +1412,105 @@ async function loadRuns(reset: boolean) {
   }
 }
 
+// --- The refresh in flight ---------------------------------------------------
+// A refresh is a job on the server. The modal follows the table's newest run
+// while it is queued or running, so Stop and the log are live.
+const stopping = ref(false)
+const logCopied = ref(false)
+let runsTimer: ReturnType<typeof setTimeout> | null = null
+
+function isActiveRun(r: any) { return !!r && (r.status === 'pending' || r.status === 'running') }
+const activeRun = computed<any | null>(() => (isActiveRun(runs.value[0]) ? runs.value[0] : null))
+const nextRetryAt = computed<string | null>(() => (!activeRun.value && runs.value[0]?.next_retry_at) || null)
+
+const PHASES: Record<string, string> = {
+  queued: 'Waiting for its turn',
+  waiting: 'Waiting for another refresh of this connection',
+  connecting: 'Connecting to the source',
+  estimating: 'Estimating the query',
+  querying: 'Waiting for the source to answer',
+  loading: 'Loading rows',
+  publishing: 'Publishing the new data',
+}
+function phaseLabel(phase: string) { return PHASES[phase] || phase }
+
+const activeRunLabel = computed(() => {
+  const r = activeRun.value
+  if (!r) return nextRetryAt.value ? `The last refresh failed. Trying again at ${when(nextRetryAt.value)}` : ''
+  if (r.stop_requested) return 'Stopping…'
+  const attempt = r.attempt > 1 ? ` (attempt ${r.attempt})` : ''
+  const rows = r.rows_read ? ` — ${Number(r.rows_read).toLocaleString()} rows so far` : ''
+  return `${phaseLabel(r.phase || (r.status === 'pending' ? 'queued' : 'connecting'))}${attempt}${rows}`
+})
+
+function stopFollowingRuns() {
+  if (runsTimer) clearTimeout(runsTimer)
+  runsTimer = null
+}
+function followRuns() {
+  stopFollowingRuns()
+  if (!isOpen.value || !editing.value) return
+  // Quick while something runs; slow otherwise, so a retry or a scheduled
+  // refresh that starts by itself still shows up.
+  runsTimer = setTimeout(async () => {
+    const wasActive = !!activeRun.value
+    await loadRuns(true)
+    if (wasActive && !activeRun.value) emit('saved')
+    followRuns()
+  }, activeRun.value ? 1500 : (nextRetryAt.value ? 5000 : 20000))
+}
+
+async function onStop() {
+  if (stopping.value) return
+  stopping.value = true
+  try {
+    const { error } = await useMyFetch(
+      `/connections/${activeConnection.value.id}/custom-queries/${props.cq.id}/refresh/stop`, { method: 'POST' })
+    if (error.value) {
+      toast.add({ title: 'Could not stop the refresh', description: error.value?.data?.detail || 'Failed', color: 'red' })
+      return
+    }
+    await loadRuns(true)
+    emit('saved')
+  } finally {
+    stopping.value = false
+    followRuns()
+  }
+}
+
+function runLogText(run: any): string {
+  const head = [
+    `${props.cq?.name || ''} — run ${run.id}`,
+    `Status: ${run.status}`,
+    `Trigger: ${triggerLabel(run.trigger)}${run.attempt > 1 ? ` (attempt ${run.attempt})` : ''}`,
+    `Started: ${run.started_at || ''}`,
+    `Ended: ${run.finished_at || ''}`,
+  ]
+  if (run.worker) head.push(`Ran on: ${run.worker}`)
+  if (run.error) head.push(`Error: ${run.error}`)
+  const lines = (run.events || []).map((e: any) => `${e.at || ''}\t${String(e.level || 'info').toUpperCase()}\t${e.message}`)
+  return [...head, '', ...lines, ''].join('\n')
+}
+async function copyRunLog() {
+  if (!selectedRun.value) return
+  try {
+    await copyText(runLogText(selectedRun.value))
+    logCopied.value = true
+    setTimeout(() => { logCopied.value = false }, 1500)
+  } catch { /* clipboard unavailable */ }
+}
+function downloadRunLog() {
+  if (!selectedRun.value) return
+  const url = URL.createObjectURL(new Blob([runLogText(selectedRun.value)], { type: 'text/plain;charset=utf-8' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `cache-refresh-${selectedRun.value.id}.log`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 async function openRun(run: any) {
   selectedRun.value = run
   const { data, error } = await useMyFetch(
@@ -1134,16 +1529,17 @@ function took(ms: any) {
 }
 function num(v: any) { return v == null ? '—' : Number(v).toLocaleString() }
 function triggerLabel(t: string) {
-  return ({ create: 'Created', schedule: 'Schedule', manual: 'Manual', definition: 'Query changed', resume: 'Continued' } as any)[t] || t
+  return ({ create: 'Created', schedule: 'Schedule', manual: 'Manual', definition: 'Query changed', resume: 'Continued', retry: 'Retry' } as any)[t] || t
 }
 function statusLabel(r: any) {
   if (r.status === 'partial') return r.chunks_total ? `Paused ${r.chunks_done}/${r.chunks_total}` : 'Paused'
-  return ({ success: 'OK', failed: 'Failed', running: 'Running', cancelled: 'Cancelled', interrupted: 'Interrupted' } as any)[r.status] || r.status
+  if (r.status === 'running' && r.stop_requested) return 'Stopping'
+  return ({ success: 'OK', failed: 'Failed', pending: 'Queued', running: 'Running', cancelled: 'Stopped', interrupted: 'Interrupted' } as any)[r.status] || r.status
 }
 function statusClass(status: string) {
   if (status === 'success') return 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300'
   if (status === 'failed' || status === 'interrupted') return 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300'
-  if (status === 'running' || status === 'partial') return 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
+  if (status === 'running' || status === 'partial' || status === 'pending') return 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
   return 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300'
 }
 // A typed cursor value ({kind, value, tz}) as text. Epoch-millisecond numbers
@@ -1168,21 +1564,33 @@ const canSave = computed(() =>
 )
 
 watch(() => props.modelValue, (open) => {
-  if (!open) return
+  if (!open) {
+    stopFollowingRuns()
+    // Closed mid-preview: nobody waits for the rows, so the source stops too.
+    previewRun.stop()
+    return
+  }
+  runs.value = []
+  selectedRun.value = null
+  if (props.cq?.id) nextTick(() => loadRuns(true).then(followRuns))
   tab.value = 'query'
   preview.value = null
   previewError.value = ''
+  previewRun.reset()
   columnEdits.value = editsFromColumns(props.cq?.columns || [])
   reviewedDrift.value = new Set()
   generatedDescription.value = ''
   rlsPreviewUserId.value = ''
+  clsPreviewUserId.value = ''
   loadRlsFromCq()
+  loadClsFromCq()
   loadIncrFromCq()
   runs.value = []
   selectedRun.value = null
   selectedConnectionId.value = props.cq?.connection_id || props.connectionId || (availableConnections.value[0]?.id || '')
   targetDatasetId.value = props.cq?.target?.datasetId || ''
   loadTargets()
+  loadAgents()
   if (props.cq) {
     form.name = props.cq.name || ''
     form.description = props.cq.description || ''
@@ -1228,7 +1636,7 @@ const rls = reactive({
   grants: [] as any[],
   default_deny: true,
 })
-const rlsOptions = reactive({ attribute_keys: [] as string[], groups: [] as any[], roles: [] as any[], members: [] as any[] })
+const rlsOptions = reactive({ custom_attribute_keys: [] as string[], attribute_keys: [] as string[], groups: [] as any[], roles: [] as any[], members: [] as any[] })
 const rlsError = ref('')
 const savingRls = ref(false)
 const rlsPreviewUserId = ref('')
@@ -1336,10 +1744,110 @@ async function onPreviewAsUser() {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Column-level security
+// ---------------------------------------------------------------------------
+// The mirror of RLS, one dimension over: the cached copy holds every column, so
+// this rule is the only thing between a sensitive column and a reader who may
+// not see it. "Preview as" runs the same code path an agent does, so what the
+// admin sees here is exactly what that person would get.
+
+// Same enterprise entitlement as RLS — both move enforcement into BOW.
+const clsLicensed = rlsLicensed
+
+const cls = reactive({
+  enabled: false,
+  restricted: [] as string[],
+  grants: [] as any[],
+})
+const clsError = ref('')
+const savingCls = ref(false)
+const clsPreviewUserId = ref('')
+const clsPreview = ref<any>(null)
+const clsPreviewError = ref('')
+const clsPreviewing = ref(false)
+
+function addClsGrant() {
+  cls.grants.push({ principal_type: 'group', principal_id: '', columnsText: '' })
+}
+
+function clsPayload() {
+  return {
+    cls_enabled: cls.enabled,
+    cls_policy: cls.enabled ? {
+      restricted_columns: [...cls.restricted],
+      grants: cls.grants
+        .filter((g: any) => g.principal_id)
+        .map((g: any) => ({
+          principal_type: g.principal_type,
+          principal_id: g.principal_id,
+          columns: String(g.columnsText || '').split(',').map((v: string) => v.trim()).filter(Boolean),
+        })),
+    } : null,
+  }
+}
+
+function loadClsFromCq() {
+  const cq: any = props.cq || {}
+  cls.enabled = !!cq.cls_enabled
+  const p = cq.cls_policy || {}
+  cls.restricted = Array.isArray(p.restricted_columns) ? [...p.restricted_columns] : []
+  cls.grants = (p.grants || []).map((g: any) => ({
+    principal_type: g.principal_type || 'group',
+    principal_id: g.principal_id || '',
+    columnsText: (g.columns || []).join(', '),
+  }))
+  clsPreview.value = null
+  clsPreviewError.value = ''
+  clsError.value = ''
+}
+
+async function onSaveCls() {
+  savingCls.value = true
+  clsError.value = ''
+  try {
+    const { data, error } = await useMyFetch(
+      `/connections/${activeConnection.value.id}/custom-queries/${props.cq.id}/cls`,
+      { method: 'PUT', body: clsPayload() })
+    if (error.value) {
+      clsError.value = error.value?.data?.detail || 'Could not save the policy'
+    } else {
+      emit('saved')
+    }
+  } catch (e: any) {
+    clsError.value = e?.message || String(e)
+  } finally {
+    savingCls.value = false
+  }
+}
+
+async function onPreviewClsAsUser() {
+  clsPreviewing.value = true
+  clsPreviewError.value = ''
+  clsPreview.value = null
+  try {
+    const { data, error } = await useMyFetch(
+      `/connections/${activeConnection.value.id}/custom-queries/${props.cq.id}/rls/preview`,
+      { method: 'POST', body: { user_id: clsPreviewUserId.value, ...clsPayload() } })
+    if (error.value) {
+      clsPreviewError.value = error.value?.data?.detail || 'Preview failed'
+    } else {
+      clsPreview.value = data.value
+    }
+  } catch (e: any) {
+    clsPreviewError.value = e?.message || String(e)
+  } finally {
+    clsPreviewing.value = false
+  }
+}
+
 watch(tab, (t) => {
   if (t === 'runs' && editing.value) loadRuns(true)
-  if (t !== 'rls' || !editing.value || !rlsLicensed.value) return
-  if (!rlsOptions.members.length) loadRlsOptions()
+  // Both security tabs share the same principals (groups / roles / members),
+  // so the one options call serves either.
+  if ((t === 'rls' || t === 'cls') && editing.value && rlsLicensed.value && !rlsOptions.members.length) {
+    loadRlsOptions()
+  }
 })
 
 // Schedules run in the organization's timezone (same as scheduled reports and
@@ -1380,11 +1888,13 @@ async function runPreview() {
   previewing.value = true
   previewError.value = ''
   preview.value = null
+  const handle = previewRun.begin()
   try {
     const { data, error } = await useMyFetch(
       `/connections/${activeConnection.value.id}/custom-queries/preview`,
       {
         method: 'POST',
+        ...handle.fetchOptions,
         body: {
           definition_sql: form.definition_sql,
           target: targetPayload(),
@@ -1395,6 +1905,7 @@ async function runPreview() {
         },
       },
     )
+    if (previewRun.end(handle, error.value)) return
     if (error.value) {
       previewError.value = error.value?.data?.detail || 'Query failed'
     } else {
@@ -1402,56 +1913,9 @@ async function runPreview() {
       suggestDescription((data.value as any)?.suggested_description)
     }
   } catch (e: any) {
-    previewError.value = e?.message || String(e)
+    if (!previewRun.end(handle, e)) previewError.value = e?.message || String(e)
   } finally {
     previewing.value = false
-  }
-}
-
-// --- First-load progress ----------------------------------------------------
-// Creating a table answers only when its first load has finished, which for a
-// large result is minutes of one pending request. The row exists from the
-// start, so the list route can say how many rows have landed meanwhile.
-const saveProgress = ref<{ rows: number; source_rows: number | null } | null>(null)
-let saveProgressTimer: ReturnType<typeof setInterval> | null = null
-let saveProgressBusy = false
-
-const savePct = computed<number | null>(() => {
-  const p = saveProgress.value
-  if (!p) return 0
-  if (!p.source_rows) return p.rows > 0 ? null : 0
-  // Never 100 before the request itself returns: the file is still being
-  // sealed and published after the last row arrives.
-  return Math.max(0, Math.min(99, Math.floor((p.rows / p.source_rows) * 100)))
-})
-
-const saveProgressLabel = computed(() => {
-  const p = saveProgress.value
-  if (!p) return 'Starting…'
-  if (p.source_rows) {
-    if (p.rows >= p.source_rows) return `Finishing — ${p.rows.toLocaleString()} rows read`
-    return `Caching ${p.rows.toLocaleString()} of ${p.source_rows.toLocaleString()} rows`
-  }
-  return p.rows > 0 ? `Caching — ${p.rows.toLocaleString()} rows so far` : 'Counting rows at the source…'
-})
-
-async function pollSaveProgress(connectionId: string, name: string) {
-  if (saveProgressBusy) return
-  saveProgressBusy = true
-  try {
-    const row = await customTableNamed(connectionId, name)
-    if (!row) return
-    const live = row.refresh_progress
-    const load = row.load_progress
-    if (live) {
-      saveProgress.value = { rows: Number(live.rows || 0), source_rows: live.source_rows ? Number(live.source_rows) : null }
-    } else if (load) {
-      saveProgress.value = { rows: Number(load.rows || 0), source_rows: load.source_rows ? Number(load.source_rows) : null }
-    }
-  } catch {
-    /* progress is a courtesy: the save itself reports success or failure */
-  } finally {
-    saveProgressBusy = false
   }
 }
 
@@ -1472,18 +1936,7 @@ async function customTableNamed(connectionId: string, name: string): Promise<any
   }
 }
 
-function startSaveProgress(connectionId: string, name: string) {
-  stopSaveProgress()
-  saveProgress.value = null
-  saveProgressTimer = setInterval(() => { pollSaveProgress(connectionId, name) }, 1000)
-}
-
-function stopSaveProgress() {
-  if (saveProgressTimer) clearInterval(saveProgressTimer)
-  saveProgressTimer = null
-}
-
-onBeforeUnmount(stopSaveProgress)
+onBeforeUnmount(stopFollowingRuns)
 
 async function onSave() {
   saving.value = true
@@ -1492,7 +1945,6 @@ async function onSave() {
   let existedBefore = false
   if (!editing.value) {
     existedBefore = !!(await customTableNamed(String(activeConnection.value.id), form.name.trim()))
-    startSaveProgress(String(activeConnection.value.id), form.name.trim())
   }
   try {
     const body: any = {
@@ -1513,9 +1965,12 @@ async function onSave() {
       // (the update route treats an omitted field as "keep").
       body.target = targetPayload() || {}
     }
-    if (!editing.value && props.activateForDatasourceId) {
-      // Enabled on the agent it was created from; every other agent on the
-      // connection gets it inactive, same as a regular table.
+    if (!editing.value && agentsLoaded.value) {
+      // The person's own choice under "Add to agents"; every other agent on
+      // the connection gets it inactive, same as a regular table.
+      body.activate_for_datasource_ids = addToAgents.value ? [...selectedAgentIds.value] : []
+    } else if (!editing.value && props.activateForDatasourceId) {
+      // The list could not be loaded: enabled on the agent it was created from.
       body.activate_for_datasource_id = props.activateForDatasourceId
     }
     const url = editing.value
@@ -1544,15 +1999,17 @@ async function onSave() {
       return
     }
     const saved: any = data.value
+    // The save answers at once; the data is loaded by a job on the server.
     toast.add({
-      title: editing.value ? 'Custom table updated' : 'Custom table cached',
-      description: `${saved.name} — ${(saved.no_rows || 0).toLocaleString()} rows cached locally`,
+      title: editing.value ? t('cacheModal.updated') : t('cacheModal.created'),
+      description: saved.active_run
+        ? `${saved.name} is being cached in the background. Follow it under Runs, or in the connection's Caching tab.`
+        : `${saved.name} — ${(saved.no_rows || 0).toLocaleString()} rows cached locally`,
       color: 'green',
     })
     emit('saved')
     close()
   } finally {
-    stopSaveProgress()
     saving.value = false
   }
 }
@@ -1569,19 +2026,16 @@ async function onRefreshNow(full = false) {
       return
     }
     const r: any = data.value
-    if (r.load_progress) {
-      toast.add({
-        title: 'Loading in chunks',
-        description: `${r.load_progress.windows_done} of ${r.load_progress.windows_total} done — it continues on its own`,
-        color: 'amber',
-      })
-    } else {
-      toast.add({ title: full ? 'Rebuilt in full' : 'Refreshed', description: `${(r.no_rows || 0).toLocaleString()} rows in ${r.last_refresh_ms} ms`, color: 'green' })
-    }
+    toast.add({
+      title: r?.active_run?.already_running ? 'A refresh is already running' : (full ? 'Full refresh started' : 'Refresh started'),
+      description: 'It runs on the server. The previous data is served until it finishes.',
+      color: 'blue',
+    })
     emit('saved')
   } finally {
     refreshingNow.value = false
-    if (tab.value === 'runs') loadRuns(true)
+    await loadRuns(true)
+    followRuns()
   }
 }
 
@@ -1596,7 +2050,7 @@ async function onDelete() {
       toast.add({ title: 'Delete failed', description: error.value?.data?.detail || 'Failed', color: 'red' })
       return
     }
-    toast.add({ title: 'Custom table deleted', color: 'green' })
+    toast.add({ title: t('cacheModal.deleted'), color: 'green' })
     emit('deleted')
     close()
   } finally {

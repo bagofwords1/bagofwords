@@ -133,7 +133,7 @@ async def remove_file_from_data_source(
     return await file_service.remove_file_from_data_source(db, file_id, data_source_id, organization, current_user)
 
 @router.get("/reports/{report_id}/files", response_model=list[FileSchemaWithCompletionId])
-@requires_permission('manage_files', model=Report)
+@requires_permission('manage_files', model=Report, reads_conversation=True)
 async def get_files_by_report(report_id: str, current_user: User = Depends(current_user), db: AsyncSession = Depends(get_async_db), organization: Organization = Depends(get_current_organization)):
     return await file_service.get_files_by_report(db, report_id, organization, current_user)
 
@@ -309,8 +309,11 @@ def _content_disposition(kind: str, filename: str) -> str:
     if not dot:
         stem = ascii_name
     if not re.search(r"[A-Za-z0-9]", stem):
-        ext = name.rpartition(".")[2]
-        ascii_name = f"file.{ext}" if ext.isalnum() else "file"
+        # Only a real, ASCII extension carries over. Without a dot rpartition
+        # hands back the whole name, and str.isalnum() is true for Hebrew
+        # letters, so "סיכום" became filename="file.סיכום": not latin-1, a 500.
+        _, has_dot, ext = name.rpartition(".")
+        ascii_name = f"file.{ext}" if has_dot and ext.isascii() and ext.isalnum() else "file"
     # safe='' — quote()'s default keeps "/" literal, but "/" is not an
     # attr-char in RFC 5987 ext-value, and connector names can be full paths
     # ("reports/2024/annual.pdf"): strict parsers drop the whole filename*.
@@ -499,6 +502,10 @@ async def get_file_embed(
     )).scalar_one_or_none()
     if not file or str(file.organization_id) != str(claims["org"]):
         raise HTTPException(status_code=404, detail="File not found")
+    from app.services.viewer_data_policy import org_has_company_policy
+    if (claims.get("rid") or claims.get("rel") or file.source_kind in ("artifact", "artifact_resource")):
+        if await org_has_company_policy(db, file.organization_id):
+            raise HTTPException(status_code=404, detail="File not found")
     if claims.get("uid"):
         viewer = await db.get(User, claims["uid"])
         org = await db.get(Organization, file.organization_id)

@@ -10,10 +10,11 @@ Regressions from the write_csv "user_prompt: Field required" incident:
 """
 from __future__ import annotations
 
+import json
 from collections.abc import AsyncIterator
 
 import pytest
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.ai.runner.tool_runner import ToolRunner
 
@@ -152,3 +153,36 @@ async def test_mode_gate_treats_a_sub_agent_as_chat():
 
     refused_in_chat = await runner.run(_SubagentOnlyTool(), {"user_prompt": "x"}, {"mode": "chat"}, _noop_emit)
     assert refused_in_chat["error"]["type"] == "mode_not_allowed"
+
+
+class _PickyInput(BaseModel):
+    table: str = Field(...)
+
+    @field_validator("table")
+    @classmethod
+    def _no_blank(cls, v):
+        if not v.strip():
+            raise ValueError("table must name a table")
+        return v
+
+
+class _PickyTool(_FakeTool):
+    name = "picky_tool"
+
+    @property
+    def input_model(self) -> type[BaseModel]:
+        return _PickyInput
+
+
+@pytest.mark.asyncio
+async def test_a_rejection_raised_by_a_validator_is_plain_json():
+    """A validator's own ValueError used to travel on inside the observation
+    as an exception object. The observation is later written into prompts as
+    JSON, so every following code-generation step failed with "Object of type
+    ValueError is not JSON serializable"."""
+    result = await ToolRunner().run(_PickyTool(), {"table": "  "}, {"mode": "chat"}, _noop_emit)
+
+    assert result["observation"]["error"]["type"] == "validation_error"
+    assert "table must name a table" in result["output"]["error_message"]
+    json.dumps(result["observation"])
+    json.dumps(result["output"])

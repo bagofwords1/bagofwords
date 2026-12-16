@@ -49,6 +49,10 @@ ORG_PERM_IMPLIES_ORG: dict[str, set[str]] = {
     "run_custom_code": {"view_code"},
     # The org connection admin can create connections too.
     "manage_connections": {"create_connections"},
+    # Approving a broadcast run means you can also define one; the org
+    # broadcast admin can do both.
+    "send_broadcasts": {"create_broadcasts"},
+    "manage_broadcasts": {"create_broadcasts", "send_broadcasts"},
 }
 
 
@@ -248,12 +252,48 @@ async def assert_principal_belongs_to_org(db: AsyncSession, user, org_id: str) -
         raise HTTPException(status_code=403, detail="User is not a member of this organization")
 
 
-def has_workspace_access(org_permissions) -> bool:
-    """Whether a resolved org permission set may use the BOW workspace (as
-    opposed to only the artifacts shared with its holder)."""
-    from app.core.permissions_registry import WORKSPACE_ACCESS
+def can_create_agents_somewhere(resolved: "ResolvedPermissions") -> bool:
+    """True if the user may build an agent on at least one connection, or
+    anywhere in the org.
 
-    return FULL_ADMIN in org_permissions or WORKSPACE_ACCESS in org_permissions
+    This is what gates a *connectionless* agent (instructions, files and a
+    description; no data). It exposes no connection, and linking one later
+    runs the per-connection ``create_data_sources`` check on that connection,
+    so anyone trusted to build agents somewhere may create an empty one.
+    Creating a *new* connection inline is a different capability and is not
+    covered by this check.
+    """
+    if resolved.has_org_permission("create_data_source"):
+        return True
+    # Org perms that imply per-connection create_data_sources on every
+    # connection (e.g. manage_connections).
+    for org_perm in resolved.org_permissions:
+        if "create_data_sources" in ORG_PERM_IMPLIES_RESOURCE.get(org_perm, {}).get("connection", set()):
+            return True
+    return resolved.has_any_resource_permission("create_data_sources", "connection")
+
+
+def has_workspace_access(org_permissions, *, programmatic: Optional[bool] = None) -> bool:
+    """Whether a resolved org permission set may use the BOW workspace (as
+    opposed to only the artifacts shared with its holder).
+
+    ``access_api`` counts as workspace access when the request is
+    programmatic (an API key, or any credential on MCP; see
+    request_origin.programmatic_request): an app user granted it uses the API
+    as a member would and still sees only their apps in the browser.
+    ``programmatic`` defaults to the current request's; pass False where the
+    answer must not depend on how the caller signed in (the stored
+    app_user/member label)."""
+    from app.core.permissions_registry import API_ACCESS, WORKSPACE_ACCESS
+
+    if FULL_ADMIN in org_permissions or WORKSPACE_ACCESS in org_permissions:
+        return True
+    if API_ACCESS not in org_permissions:
+        return False
+    if programmatic is None:
+        from app.core.request_origin import programmatic_request
+        programmatic = programmatic_request()
+    return bool(programmatic)
 
 
 async def resolve_assignable_system_role(
@@ -262,7 +302,7 @@ async def resolve_assignable_system_role(
     """Return the ``Role`` row an assignment for the built-in ``role_name`` in
     ``org_id`` should target.
 
-    An enterprise org may customize a built-in role (currently only ``member``)
+    An enterprise org may customize a built-in role (``member`` or ``app_user``)
     by materializing an editable, org-scoped override (see
     ``rbac_service._materialize_system_role_override``). When such an override
     exists it is the role members of that org should hold, so that the admin's
@@ -292,15 +332,52 @@ async def resolve_assignable_system_role(
     )).scalar_one_or_none()
 
 
+async def resolve_assignable_role(
+    db: AsyncSession, org_id: str, role_name: str,
+) -> Optional[Role]:
+    """Return the ``Role`` an assignment for ``role_name`` in ``org_id`` should
+    target, admitting a **custom, org-scoped role** as well as a system role.
+
+    ``resolve_assignable_system_role`` resolves only built-in roles and their
+    per-org overrides, so a provisioning path handed a custom role name — an
+    org's own ``auto_invite_role`` in the sign-up policy, an OIDC mapping's
+    role — got ``None`` and silently granted nothing, leaving the user with no
+    real role. This wrapper falls back to a custom role of that exact name in
+    the org, so every role an admin can pick for auto-provisioning actually
+    reaches the user. A system role still wins on a name collision (it is
+    resolved first), and a missing name still returns ``None``.
+    """
+    system = await resolve_assignable_system_role(db, org_id, role_name)
+    if system is not None:
+        return system
+    return (await db.execute(
+        select(Role).where(
+            Role.organization_id == org_id,
+            Role.name == role_name,
+            Role.is_system == False,
+            Role.deleted_at.is_(None),
+        )
+    )).scalar_one_or_none()
+
+
 async def ensure_system_role_assignment(
     db: AsyncSession, org_id: str, user_id: str, role_name: str,
+    *, allow_custom: bool = True,
 ) -> None:
-    """Idempotently ensure ``user_id`` holds the system role ``role_name`` in
+    """Idempotently ensure ``user_id`` holds the role ``role_name`` in
     ``org_id`` (RBAC path). Does NOT commit — the caller commits.
 
     Used by provisioning paths (SCIM/LDAP/OIDC) that create a ``Membership`` so
     the user gets a real ``role_assignment`` instead of relying on the resolver's
-    transitional legacy-role net. Honors a per-org override of the role.
+    transitional legacy-role net. ``role_name`` may be a system role (honoring a
+    per-org override) or a custom, org-scoped role — both resolve through
+    ``resolve_assignable_role`` — so an org's own ``auto_invite_role`` reaches
+    the user instead of being dropped.
+
+    ``allow_custom=False`` resolves built-in roles only. Invite acceptance uses
+    it: an invite's custom roles live in its pending role assignments, which an
+    admin may have edited since; the name in ``Membership.role`` is the one it
+    was created with, and granting it would restore a role the admin removed.
     """
     from app.models.role_assignment import RoleAssignment
 
@@ -318,7 +395,8 @@ async def ensure_system_role_assignment(
         )).scalar_one_or_none()
         if stated == APP_USER_ROLE:
             role_name = APP_USER_ROLE
-    role = await resolve_assignable_system_role(db, org_id, role_name)
+    resolve = resolve_assignable_role if allow_custom else resolve_assignable_system_role
+    role = await resolve(db, org_id, role_name)
     if not role:
         return
     existing = (await db.execute(
@@ -340,7 +418,8 @@ async def ensure_system_role_assignment(
     ))
 
 
-async def lift_app_user(db: AsyncSession, org_id: str, user_id: str, role_name: str) -> bool:
+async def lift_app_user(db: AsyncSession, org_id: str, user_id: str, role_name: str,
+                        *, allow_custom: bool = True) -> bool:
     """Replace an app user's ``app_user`` role with the workspace system role
     ``role_name`` (their other roles and groups are untouched). A no-op,
     returning False, for anyone who is not an app user. Does NOT commit.
@@ -371,7 +450,7 @@ async def lift_app_user(db: AsyncSession, org_id: str, user_id: str, role_name: 
             )
         )).scalars().all():
             await db.delete(row)
-    await ensure_system_role_assignment(db, org_id, user_id, role_name)
+    await ensure_system_role_assignment(db, org_id, user_id, role_name, allow_custom=allow_custom)
     invalidate_rbac_memo(db, user_id, org_id)
     return True
 
@@ -395,7 +474,8 @@ async def sync_app_user_label(db: AsyncSession, org_id: str, user_id: str) -> No
     if membership is None or membership.role not in (APP_USER_ROLE, "member"):
         return
     invalidate_rbac_memo(db, user_id, org_id)
-    workspace = has_workspace_access((await resolve_permissions(db, user_id, org_id)).org_permissions)
+    workspace = has_workspace_access((await resolve_permissions(db, user_id, org_id)).org_permissions,
+                                     programmatic=False)
     if workspace and membership.role == APP_USER_ROLE:
         membership.role = "member"
         from app.services.app_launcher import resolve_requests
@@ -513,6 +593,30 @@ async def materialize_pending_rbac(
         # Never block the caller if pending-RBAC tables aren't present
         # (pre-migration) or a conversion hits a transient conflict.
         pass
+
+
+async def stage_invite_role(db: AsyncSession, org_id: str, membership, role_name: str) -> None:
+    """Give a pending invite (``user_id`` NULL) a pending role assignment for
+    ``role_name`` when it is a custom role, as the Add-member path does.
+
+    Invite acceptance grants only built-in roles from ``Membership.role``
+    (``ensure_system_role_assignment(..., allow_custom=False)``), so a custom
+    role must travel as an RBAC row, which an admin can then edit or remove
+    before the invite is accepted. Built-in roles need nothing here. Does NOT
+    commit.
+    """
+    from app.models.role_assignment import RoleAssignment
+
+    if not role_name or await resolve_assignable_system_role(db, org_id, role_name) is not None:
+        return
+    role = await resolve_assignable_role(db, org_id, role_name)
+    if role is None:
+        return
+    await db.flush([membership])
+    db.add(RoleAssignment(
+        organization_id=org_id, role_id=role.id,
+        principal_type="membership", principal_id=str(membership.id),
+    ))
 
 
 async def insert_membership_if_absent(db: AsyncSession, membership):
@@ -655,8 +759,10 @@ async def claim_pending_invite(db: AsyncSession, user, org_id: str):
             db.expunge(invite)
         return None
     await materialize_pending_rbac(db, invite, str(user.id))
+    # Built-ins only: the invite's custom roles came across with its pending
+    # RBAC above, as the admin last left them (see ensure_system_role_assignment).
     await ensure_system_role_assignment(
-        db, str(org_id), str(user.id), invite.role or "member"
+        db, str(org_id), str(user.id), invite.role or "member", allow_custom=False,
     )
     return invite
 
@@ -782,7 +888,7 @@ async def _resolve_permissions_inner(
     from app.models.membership import Membership
 
     membership_row = (await db.execute(
-        select(Membership.id, Membership.role).where(
+        select(Membership.id, Membership.role, _has_public_folder(Membership.organization_id)).where(
             Membership.user_id == user_id,
             Membership.organization_id == org_id,
             Membership.deleted_at.is_(None),
@@ -895,7 +1001,11 @@ async def _resolve_permissions_inner(
         resource_permissions.setdefault(("data_source", ds_id), set()).add("manage")
 
     from app.services.folder_service import expand_folder_permissions
-    await expand_folder_permissions(db, org_id, resource_permissions)
+    await expand_folder_permissions(
+        db, org_id, resource_permissions,
+        workspace_member=membership_row is not None and has_workspace_access(org_permissions),
+        has_public=bool(membership_row is not None and membership_row[2]),
+    )
 
     # Agent ownership is authoritative: data_sources.owner_user_id holds the
     # `manage` tier on their own agent even when the owner grant row is
@@ -971,6 +1081,22 @@ async def managed_group_ids_by_org(db: AsyncSession, user_id: str, org_ids) -> d
 async def managed_group_ids(db: AsyncSession, org_id: str, user_id: str) -> set:
     """Ids of the groups ``user_id`` currently manages in ``org_id``."""
     return (await managed_group_ids_by_org(db, user_id, [org_id]))[str(org_id)]
+
+
+def _has_public_folder(org_id_column):
+    """Correlated EXISTS: does the org have a live public folder?
+
+    Rides on the membership query the resolver already runs, so an org with
+    no public folder pays no extra statement per resolution.
+    """
+    from sqlalchemy import exists
+    from app.models.folder import Folder
+
+    return (
+        exists()
+        .where(Folder.organization_id == org_id_column, Folder.is_public.is_(True), Folder.deleted_at.is_(None))
+        .label("has_public_folder")
+    )
 
 
 def apply_group_manager_grants(resource_permissions: dict, managed: set) -> None:
@@ -1115,13 +1241,17 @@ async def resolve_permissions_bulk(
         from app.core.permissions_registry import BASELINE_PERMISSIONS
 
         member_rows = (await db.execute(
-            select(Membership.organization_id, Membership.role).where(
+            select(
+                Membership.organization_id, Membership.role, _has_public_folder(Membership.organization_id)
+            ).where(
                 Membership.user_id == user_id,
                 Membership.organization_id.in_(org_ids),
                 Membership.deleted_at.is_(None),
             )
         )).all()
-        for org_id, legacy_role in member_rows:
+        workspace_orgs = set()
+        public_orgs = {org_id for org_id, _, has_public in member_rows if has_public}
+        for org_id, legacy_role, _ in member_rows:
             if org_id not in org_perms:
                 continue
             # The legacy-role net of _resolve_permissions_inner: a membership
@@ -1145,6 +1275,7 @@ async def resolve_permissions_bulk(
             # Only alongside workspace access, as in _resolve_permissions_inner.
             if has_workspace_access(org_perms[org_id]):
                 org_perms[org_id].update(BASELINE_PERMISSIONS)
+                workspace_orgs.add(org_id)
 
         # 3. Resource grants (1 query) for user / groups / roles across all orgs.
         grant_principal = [and_(ResourceGrant.principal_type == "user",
@@ -1208,7 +1339,9 @@ async def resolve_permissions_bulk(
                 res_perms.setdefault(("llm_model", model_id), set()).add("use")
             apply_group_manager_grants(res_perms, managed_by_org.get(org_id, set()))
             from app.services.folder_service import expand_folder_permissions
-            await expand_folder_permissions(db, org_id, res_perms)
+            await expand_folder_permissions(
+                db, org_id, res_perms, workspace_member=org_id in workspace_orgs, has_public=org_id in public_orgs
+            )
             result[org_id] = ResolvedPermissions(
                 org_permissions=expand_org_permissions(org_perms[org_id]),
                 resource_permissions=res_perms,

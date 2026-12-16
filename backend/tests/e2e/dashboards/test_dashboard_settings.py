@@ -22,7 +22,11 @@ DEFAULTS = {"shared_run_identity": "viewer", "include_data_tab": True, "show_wid
             # The dashboard's notes (collab01).
             "notes": None,
             # The short blurb shown to readers on hover (dashdesc01).
-            "description": None}
+            "description": None,
+            # The corpus predates the default change. Keep its stored lookback.
+            "prerun_visited_within_days": 14,
+            # Retries of a failed scheduled refresh (refretry01, test_dashboard_refresh_retry.py).
+            "refresh_retries": 3, "refresh_retry_delay_minutes": 5}
 
 
 def _get(test_client, corpus, aid, by="owner"):
@@ -31,6 +35,22 @@ def _get(test_client, corpus, aid, by="owner"):
 
 def _put(test_client, corpus, aid, body, by="owner"):
     return test_client.put(f"/api/artifacts/{aid}/settings", json=body, headers=as_(corpus, by))
+
+
+@pytest.mark.e2e
+def test_new_dashboards_default_to_seven_days_and_keep_saved_lookbacks(corpus, corpus_rows, test_client):
+    report = corpus.reports["conv_three_dash"]
+    response = test_client.post(f"/api/reports/{report}/fork", json={}, headers=as_(corpus, "owner"))
+    assert response.status_code == 200, response.text
+    with corpus_rows.engine.connect() as conn:
+        dashboards = conn.execute(text(
+            "SELECT id FROM artifacts WHERE report_id = :report AND mode = 'page'"),
+            {"report": response.json()["id"]}).scalars().all()
+    assert dashboards
+    for aid in dashboards:
+        assert _get(test_client, corpus, aid).json()["prerun_visited_within_days"] == 7
+        assert _put(test_client, corpus, aid, {"prerun_visited_within_days": 30}).status_code == 200
+        assert _get(test_client, corpus, aid).json()["prerun_visited_within_days"] == 30
 
 
 @pytest.mark.e2e
@@ -70,6 +90,8 @@ def test_each_setting_changes_alone_and_the_conversation_keeps_its_own(corpus, c
         # The hover blurb (dashdesc01): set, trimmed, then cleared with "".
         ({"description": "  Quarterly sales by region  "}, {"description": "Quarterly sales by region"}),
         ({"description": ""}, {"description": None}),
+        ({"refresh_retries": 0}, {"refresh_retries": 0}),
+        ({"refresh_retry_delay_minutes": 15}, {"refresh_retry_delay_minutes": 15}),
     ]
     want = dict(DEFAULTS)
     for body, change in steps:
@@ -164,3 +186,23 @@ def test_made_with_bow_shows_only_when_the_dashboard_and_the_organization_allow_
     assert credit() is False  # the organization's setting turns it off everywhere
     org_credit(True)
     assert credit() is True
+
+@pytest.mark.e2e
+def test_creator_identity_is_refused_for_a_cls_only_source(corpus, corpus_rows, test_client):
+    dashboard = own(corpus_rows, corpus, "rls/dash")
+    source = corpus.cast.data_sources["מחסן RLS"]
+    with corpus_rows.engine.begin() as connection:
+        table = connection.execute(text(
+            "SELECT connection_table_id FROM datasource_tables WHERE datasource_id = :source"
+        ), {"source": source}).scalar_one()
+        connection.execute(text(
+            "UPDATE connection_tables SET cls_enabled = true, rls_enabled = false WHERE id = :id"
+        ), {"id": table})
+    try:
+        response = _put(test_client, corpus, dashboard, {"shared_run_identity": "creator"})
+        assert response.status_code == 400
+    finally:
+        with corpus_rows.engine.begin() as connection:
+            connection.execute(text(
+                "UPDATE connection_tables SET cls_enabled = false, rls_enabled = true WHERE id = :id"
+            ), {"id": table})

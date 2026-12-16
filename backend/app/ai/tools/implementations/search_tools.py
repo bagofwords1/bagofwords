@@ -1,11 +1,15 @@
-"""``search_tools``: find the MCP / custom-API tools that did not fit ``tools_max``.
+"""``search_tools``: find tools that are not in the model's tool list.
 
-The run's tool list carries up to ``tools_max`` MCP tools natively. The rest
-are listed here, already filtered by the run's agents and the user's policy
-(``mcp_tool_registry.build_mcp_tool_catalog``), and reached with ``call_tool``.
+Two kinds sit behind it, both reached with ``call_tool``:
+
+- MCP / custom-API tools past ``tools_max``, already filtered by the run's
+  agents and the user's policy (``mcp_tool_registry.build_mcp_tool_catalog``);
+- deferred built-in tools, the rarely used ones the planner lists by name in
+  ``<more_tools>`` (``app.ai.tools.deferred_tools``).
+
 Offered only when such tools exist.
 """
-from typing import Any, AsyncIterator, Dict, Type
+from typing import Any, AsyncIterator, Dict, List, Type
 
 from pydantic import BaseModel
 
@@ -21,8 +25,21 @@ class _Entry:
 
     def __init__(self, raw: Dict[str, Any]):
         self.raw = raw
-        self.name = f"{raw.get('tool_name') or ''} {raw.get('name') or ''}"
-        self.description = f"{raw.get('description') or ''} {raw.get('connection_name') or ''}"
+        # Joined without empty parts: a built-in has no tool_name, and a
+        # leading space would defeat anchored globs and regexes ('edit_*').
+        self.name = " ".join(p for p in (raw.get("tool_name"), raw.get("name")) if p)
+        self.description = " ".join(p for p in (raw.get("description"), raw.get("connection_name")) if p)
+
+
+def _exact_first(matched: List[_Entry], query) -> List[_Entry]:
+    """A query naming a tool exactly ('send_email') puts that tool first,
+    whatever the ranking did with the description words."""
+    q = (query or "").strip().lower()
+    if not q:
+        return matched
+    exact = [e for e in matched if (e.raw.get("name") or "").lower() == q
+             or (e.raw.get("tool_name") or "").lower() == q]
+    return exact + [e for e in matched if e not in exact]
 
 
 class SearchToolsTool(Tool):
@@ -31,11 +48,11 @@ class SearchToolsTool(Tool):
         return ToolMetadata(
             name="search_tools",
             description=(
-                "Find tools that are not in your tool list. The connected MCP / API servers "
-                "have more tools than fit in it; search them by name or description and get "
-                "each match's exact name and full input schema. Then call one with "
-                "call_tool(name=..., arguments=...). Tools already in your tool list need no "
-                "search: call those directly."
+                "Find tools that are not in your tool list: the built-in tools named in "
+                "<more_tools> and MCP / API tools that did not fit. Search by name or description "
+                "(words, a glob like 'edit_*', or a regex) and get each match's exact name and "
+                "full input schema. Then call one with call_tool(name=..., arguments=...). Tools "
+                "already in your tool list need no search: call those directly."
             ),
             category="research",
             version="1.0.0",
@@ -56,9 +73,15 @@ class SearchToolsTool(Tool):
         data = SearchToolsInput(**tool_input)
         yield ToolStartEvent(type="tool.start", payload={"title": data.title or "Searching tools"})
 
-        deferred = list(runtime_ctx.get("deferred_mcp_tools") or [])
+        # MCP / API tools first: the deferred built-ins are already named in
+        # the prompt's <more_tools>, so they are usually searched by exact name
+        # (which _exact_first puts on top); a broad query must not push the
+        # user's own tools past the limit with built-ins.
+        deferred = list(runtime_ctx.get("deferred_mcp_tools") or []) + list(
+            runtime_ctx.get("deferred_builtin_tools") or []
+        )
         entries = [_Entry(d) for d in deferred]
-        matched = filter_tools_by_query(entries, data.query)
+        matched = _exact_first(filter_tools_by_query(entries, data.query), data.query)
         shown = matched[: data.limit]
         tools = [{
             "name": e.raw["name"],

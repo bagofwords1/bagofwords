@@ -1,9 +1,10 @@
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from typing import Optional
 from app.dependencies import get_db
 from app.services.completion_service import CompletionService
-from app.schemas.completion_v2_schema import CompletionCreate, CompletionContextEstimateSchema, CompactContextRequest, CompletionSearchHit
+from app.schemas.completion_v2_schema import CompletionCreate, CompletionV2Schema, CompletionContextEstimateSchema, CompactContextRequest, CompletionSearchHit
 from app.schemas.sse_schema import SSEEvent, format_sse_event
 from app.streaming.completion_stream import CompletionEventQueue
 from app.streaming.completion_event_bus import websocket_manager
@@ -24,6 +25,8 @@ from app.models.report import Report
 from app.schemas.stream_delivery_schema import StreamDeliveryReport, StreamDeliveryVerdict
 from app.streaming.delivery import analyze_client_delivery, instrument_stream
 from app.errors import AppError, ErrorCode
+
+from app.routes.company_content import require_stored_company_content
 
 router = APIRouter(tags=["completions"])
 
@@ -54,7 +57,7 @@ async def estimate_completion_tokens(
         organization,
     )
 
-@router.get("/api/reports/{report_id}/context/summary")
+@router.get("/api/reports/{report_id}/context/summary", dependencies=[Depends(require_stored_company_content)])
 @requires_permission('view_reports', model=Report, owner_only=True)
 async def get_report_context_summary(
     report_id: str,
@@ -82,7 +85,7 @@ async def get_report_context_summary(
     }
 
 
-@router.post("/api/reports/{report_id}/context/compact")
+@router.post("/api/reports/{report_id}/context/compact", dependencies=[Depends(require_stored_company_content)])
 @requires_permission('create_reports', model=Report, owner_only=True)
 async def compact_report_context(
     report_id: str,
@@ -172,6 +175,38 @@ async def clear_report_context(
     return result
 
 
+class RewindRequest(BaseModel):
+    completion_id: str
+    # Validate and count only (the confirmation dialog); nothing changes.
+    dry_run: bool = False
+
+
+@router.post("/api/reports/{report_id}/rewind", dependencies=[Depends(require_stored_company_content)])
+@requires_permission('create_reports', model=Report, owner_only=True)
+async def rewind_report(
+    report_id: str,
+    body: RewindRequest,
+    current_user: User = Depends(current_user),
+    organization: Organization = Depends(get_current_organization),
+    db: AsyncSession = Depends(get_async_db)
+):
+    """Rewind: remove the prompt `completion_id` and every later turn from
+    the conversation and from the agent's context (soft delete). Widgets,
+    queries and dashboards built in those turns are kept. Idle-only — 409
+    while an agent run is active on the report, like /compact and /clear.
+    Returns the removed prompt so the composer can offer it for editing.
+    Memories saved from the removed turns are kept (they are the user's,
+    across reports); `memories_kept` counts them. `dry_run` previews."""
+    from sqlalchemy import select
+    from app.services.report_rewind_service import rewind_report as _rewind
+
+    report_res = await db.execute(select(Report).filter(Report.id == report_id))
+    report = report_res.scalar_one_or_none()
+    if not report or str(report.organization_id) != str(organization.id):
+        raise AppError.not_found(ErrorCode.REPORT_NOT_FOUND, "Report not found")
+    return await _rewind(db, report, body.completion_id, dry_run=body.dry_run)
+
+
 @router.post("/api/reports/{report_id}/completions")
 @requires_permission('create_reports', model=Report, owner_only=True)
 async def create_completion(
@@ -231,7 +266,7 @@ async def create_completion(
         return_on_answer=True,
     )
 
-@router.get("/api/reports/{report_id}/completions/{completion_id}/stream")
+@router.get("/api/reports/{report_id}/completions/{completion_id}/stream", dependencies=[Depends(require_stored_company_content)])
 @requires_permission('view_reports', model=Report, owner_only=True)
 async def watch_completion_stream(
     report_id: str,
@@ -283,7 +318,7 @@ async def report_stream_delivery(
     ))
 
 
-@router.get("/api/reports/{report_id}/completions.legacy")
+@router.get("/api/reports/{report_id}/completions.legacy", dependencies=[Depends(require_stored_company_content)])
 @requires_permission('view_reports', model=Report, owner_only=True)
 async def get_completions(report_id: str, current_user: User = Depends(current_user), organization: Organization = Depends(get_current_organization), db: AsyncSession = Depends(get_async_db)):
     return await completion_service.get_completions(db, report_id, organization, current_user)
@@ -293,13 +328,13 @@ async def get_completions(report_id: str, current_user: User = Depends(current_u
 # and the per-completion SSE watch stream, both of which are authenticated
 # and correct across uvicorn workers.
 
-@router.get("/api/completions/{completion_id}/plans")
+@router.get("/api/completions/{completion_id}/plans", dependencies=[Depends(require_stored_company_content)])
 @requires_permission('manage_settings')
 async def get_completion_plans(completion_id: str, current_user: User = Depends(current_user), organization: Organization = Depends(get_current_organization), db: AsyncSession = Depends(get_async_db)):
     return await completion_service.get_completion_plans(db, current_user, organization, completion_id)
 
 
-@router.get("/api/reports/{report_id}/completions")
+@router.get("/api/reports/{report_id}/completions", dependencies=[Depends(require_stored_company_content)])
 @requires_permission('view_reports', model=Report, owner_only=True)
 async def get_completions_v2(
     report_id: str,
@@ -320,7 +355,7 @@ async def get_completions_v2(
     return await completion_service.get_completions_v2(db, report_id, organization, current_user, limit=limit, before=before, until=until)
 
 
-@router.get("/api/reports/{report_id}/completions/search", response_model=list[CompletionSearchHit])
+@router.get("/api/reports/{report_id}/completions/search", dependencies=[Depends(require_stored_company_content)], response_model=list[CompletionSearchHit])
 @requires_permission('view_reports', model=Report, owner_only=True)
 async def search_report_completions(
     report_id: str,
@@ -338,6 +373,32 @@ async def search_report_completions(
     ``until=<completion_id>`` to GET /completions to load down to it.
     """
     return await completion_service.search_report_completions(db, report_id, organization, q, limit=limit)
+
+
+@router.get(
+    "/api/reports/{report_id}/completions/{completion_id}",
+    dependencies=[Depends(require_stored_company_content)],
+    response_model=CompletionV2Schema,
+)
+@requires_permission('view_reports', model=Report, owner_only=True)
+async def get_completion_v2(
+    report_id: str,
+    completion_id: str,
+    current_user: User = Depends(current_user),
+    organization: Organization = Depends(get_current_organization),
+    db: AsyncSession = Depends(get_async_db)
+):
+    """One completion, in the same shape as an item of GET /completions.
+
+    Poll this after ``POST /completions?background=true`` (use the returned
+    system completion's id) until ``status`` is no longer ``in_progress``.
+    404 ``completion.not_found`` when the id is not a visible completion of
+    this report.
+    """
+    return await completion_service.get_completion_v2(
+        db, report_id, completion_id, organization, current_user
+    )
+
 
 @router.post("/api/completions/{completion_id}/sigkill")
 @requires_permission('create_reports')

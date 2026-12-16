@@ -140,6 +140,7 @@
 </template>
 
 <script setup lang="ts">
+import { tryCopyText } from '~/utils/clipboard'
 import SettingsEmpty from '~/components/settings/SettingsEmpty.vue'
 import { useCan } from '~/composables/usePermissions'
 
@@ -266,24 +267,7 @@ function rowActions(sa: ServiceAccount) {
 
 async function copy(text: string | null) {
     if (!text) return
-    let ok = false
-    try {
-        // Clipboard API only works in secure contexts (https / localhost).
-        if (navigator.clipboard && window.isSecureContext) {
-            await navigator.clipboard.writeText(text)
-            ok = true
-        }
-    } catch { /* fall through to legacy path */ }
-    if (!ok) {
-        // Fallback for plain-http origins: copy via a temporary selection.
-        try {
-            const el = keyInput.value || document.createElement('textarea')
-            if (!keyInput.value) { el.value = text; document.body.appendChild(el) }
-            ;(el as HTMLInputElement).select()
-            ok = document.execCommand('copy')
-            if (!keyInput.value) document.body.removeChild(el)
-        } catch { ok = false }
-    }
+    const ok = await tryCopyText(text)
     toast.add(
         ok
             ? { title: t('serviceAccounts.copied'), color: 'green' }

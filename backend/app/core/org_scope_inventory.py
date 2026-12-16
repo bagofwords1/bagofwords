@@ -27,6 +27,10 @@ PARENT_SCOPED: Dict[str, Tuple[str, ...]] = {
     "FileIndexFile": ("Connection",),
     "FileIndexSection": ("FileIndexFile",),
     "ReportContextState": ("Report",),
+    # Agent sandboxes: the timeline, the domain log and the (reserved) exposures of one sandbox.
+    "SandboxEgressLog": ("Sandbox",),
+    "SandboxEvent": ("Sandbox",),
+    "SandboxExposure": ("Sandbox",),
     "ReportView": ("Report",),
     # agent lists
     "AgentListRow": ("AgentList",),
@@ -45,10 +49,15 @@ PARENT_SCOPED: Dict[str, Tuple[str, ...]] = {
     "ArtifactStar": ("Artifact",),
     "ArtifactView": ("Artifact",),
     "ArtifactViewDay": ("Artifact",),
+    "DashboardFolderShare": ("DashboardFolder",),
     # reports and what hangs off them
     "Completion": ("Report",),
+    "BroadcastDeliveryReport": ("BroadcastDelivery",),
+    "BroadcastShare": ("Broadcast",),
     "CompletionBlock": ("Completion",),
     "DashboardLayoutVersion": ("Report",),
+    "DashboardRunJobWatcher": ("DashboardRunJob",),
+    "DashboardVisit": ("Artifact",),
     "Mention": ("Report",),
     "ReportAdditionalFolder": ("Report",),
     "ReportShare": ("Report",),
@@ -63,6 +72,7 @@ PARENT_SCOPED: Dict[str, Tuple[str, ...]] = {
     "ToolExecution": ("AgentExecution",),
     # connections and data sources
     "ConnectionIndexing": ("Connection",),
+    "ConnectionIndexingUnit": ("ConnectionIndexing",),
     "ConnectionRateLimitCounter": ("Connection",),
     "ConnectionTable": ("Connection",),
     "ConnectionTool": ("Connection",),
@@ -100,6 +110,8 @@ GLOBAL: FrozenSet[str] = frozenset({
     "InstanceSettings",
     "LoginExchangeCode",  # one-time sign-in code for a global user account
     "OAuthAccount",   # sign-in identity of a global user account
+    "OAuthIdJagReplay",  # hashes of spent identity-assertion ids, keyed by issuer; read by no API
+    "PendingBlobDelete",  # storage paths of already-deleted files, retried by the nightly job; read by no API
     "SAMLRequest",    # sign-in state, before any organization is known
     "User",           # one account, a membership per organization
 })

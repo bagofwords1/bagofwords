@@ -27,6 +27,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import lazyload, selectinload
 
 from app.services.artifact_payload import row_count_fields
+from app.services.artifact_ui import artifact_runtime
 from app.ai.tools.base import Tool
 from app.ai.tools.metadata import ToolMetadata
 from app.ai.tools.schemas import (
@@ -57,6 +58,28 @@ from app.ai.tools.implementations._sandbox_context import (
 from app.ai.prompt_language import build_language_directive
 
 logger = logging.getLogger(__name__)
+
+# The chart and viz rules of the edit system prompt. Public so tests can check
+# what the prompt asks for against what the page checks require.
+EDIT_VIZ_PROP_RULE = (
+    '`<KPICard>`, `<SectionCard>`, `<TrendChart>` and `<RankChart>` accept `viz={vizById("<uuid>")}` — this renders a built-in "ⓘ" info popover (Data tab with rows, Code tab with the query). '
+    'When adding new cards or charts from a visualization, pass `viz={vizById("<uuid>")}`; '
+    "a TrendChart/RankChart inside a SectionCard needs it too (a card with the same viz keeps the only ⓘ). "
+    "Only a page with no visualizations has no viz to pass; "
+    "on a page that has them, a TrendChart/RankChart whose rows come from no visualization (a resource or constants) passes `viz={null}`, "
+    "while rows derived from a visualization pass that viz. "
+    "When an edit touches an existing card that lacks it, add it too. "
+    "If the card renders FILTERED rows (`filterRows(vizById(\"<uuid>\").rows)`), also pass `rows={<filtered rows>}` so the popover's Data tab matches what's shown. "
+    'If the card aggregates/derives its value, also pass `calc="<formula>"` '
+    '(e.g. `calc="SUM(UnitPrice × Quantity) grouped by GenreName"`) — shown as a "Calculation" line in the popover. '
+    "For CUSTOM markup (your own div tiles/charts/tables, not the prebuilt components), annotate each item's outer element (the card, tile, chart or table container — never a label or short inline text) "
+    'with `data-bow-viz="N"` (index in data.visualizations order) '
+    'and `data-bow-calc="<formula>"` instead — a global overlay renders the same popover on those.'
+)
+EDIT_NEW_CHARTS_RULE = (
+    'a measure over time → `<TrendChart viz={…} x="…" y="…" unit="…" />`, a ranking → `<RankChart viz={…} label="…" value="…" />` — always with viz=, inside a SectionCard too, plus rows={…} for filtered or derived rows; '
+    "any other type → `<EChart option={...} height={N} />` (all ECharts types). 'bow' theme handles base styling."
+)
 
 # ─── Diff markers ────────────────────────────────────────────────────────────
 SEARCH_MARKER = "<<<<<<< SEARCH"
@@ -558,7 +581,7 @@ AVAILABLE COMPONENTS (convenience shortcuts — not requirements):
 - `<FilterSearch onChange>` receives the typed text (a string), not an event: `onChange={{setQuery}}`.
 - `fmt()`, `<LoadingSpinner>`
 - All components are fully themeable. When the user's design calls for something these can't express — build custom React + Tailwind.
-- **`viz` prop:** `<KPICard>` and `<SectionCard>` accept `viz={{vizById("<uuid>")}}` — this renders a built-in "ⓘ" info popover (Data tab with rows, Code tab with the query). When adding new cards from a visualization, pass `viz={{vizById("<uuid>")}}`. When an edit touches an existing card that lacks it, add it too. If the card renders FILTERED rows (`filterRows(vizById("<uuid>").rows)`), also pass `rows={{<filtered rows>}}` so the popover's Data tab matches what's shown. If the card aggregates/derives its value, also pass `calc="<formula>"` (e.g. `calc="SUM(UnitPrice × Quantity) grouped by GenreName"`) — shown as a "Calculation" line in the popover. For CUSTOM markup (your own div tiles/charts/tables, not the prebuilt components), annotate each item's outer element (the card, tile, chart or table container — never a label or short inline text) with `data-bow-viz="N"` (index in data.visualizations order) and `data-bow-calc="<formula>"` instead — a global overlay renders the same popover on those.
+- **`viz` prop:** {EDIT_VIZ_PROP_RULE}
 
 DATA-CAPABILITY CHECK — DO THIS FIRST, BEFORE GENERATING DIFFS:
 Before producing any SEARCH/REPLACE blocks, verify the edit is achievable with the visualization data available. An edit that adds a filter/chart/KPI referencing a column that doesn't exist in any viz will silently break — surfacing the gap is far better than producing a broken diff.
@@ -627,7 +650,7 @@ Rules:
 - Include 2-3 lines of context in SEARCH for unambiguous matching.
 - Order blocks top to bottom.
 - Preserve existing code unless the user asked to change it.
-- For NEW charts: a measure over time → `<TrendChart viz={{…}} x="…" y="…" unit="…" />`, a ranking → `<RankChart viz={{…}} label="…" value="…" />`; any other type → `<EChart option={{...}} height={{N}} />` (all ECharts types). 'bow' theme handles base styling.
+- For NEW charts: {EDIT_NEW_CHARTS_RULE}
 - Prefer SEARCH/REPLACE blocks. If the change is genuinely too large or scattered for surgical diffs, output the FULL corrected code in a single `<script type="text/babel">...</script>` block instead (a rewrite) — NEVER output nothing. A rewrite must still preserve everything the user didn't ask to change.
 
 ⚠️ **Implement the user's full request.** Don't skip requested changes to save tokens. Don't rewrite code the user didn't ask to change."""
@@ -1116,7 +1139,7 @@ Re-emit corrected SEARCH/REPLACE blocks for the SAME edit. Copy SEARCH text exac
 
         # Feed the edited version's known render errors forward so a repair
         # edit sees the exact failure instead of a planner paraphrase.
-        prev_render_errors = list(getattr(artifact, "render_errors", None) or [])
+        prev_render_errors = self._create_tool.stored_render_errors(getattr(artifact, "render_errors", None) or [])
 
         # Identity vocabulary (page mode): same section create_artifact injects.
         identity_context = ""
@@ -1144,6 +1167,9 @@ Re-emit corrected SEARCH/REPLACE blocks for the SAME edit. Copy SEARCH text exac
         # Static reference goes in the system prompt (cached provider-side);
         # slides keeps its single-prompt path.
         system_prompt = self._build_edit_system_prompt() if artifact.mode == "page" else None
+        if system_prompt and content.get("ui_version") == 1:
+            from app.ai.agents.planner.artifact_ui_reference import UI_REFERENCE
+            system_prompt += "\n" + UI_REFERENCE
 
         # Attach the broken version's screenshot when this edit is a repair —
         # gated on privacy + vision like every other screenshot attachment.
@@ -1349,10 +1375,14 @@ Re-emit corrected SEARCH/REPLACE blocks for the SAME edit. Copy SEARCH text exac
         render_errors: list[str] = []
         render_repair_attempts = 0
         params_wiring_errors: list[str] = []
+        chart_errors: list[str] = []
+        known_charts: list[str] = []
+        chart_baseline_missing = False
         page_artifact_data: Optional[Dict[str, Any]] = None
 
         if artifact.mode == "page":
             page_artifact_data = {
+                "runtime": artifact_runtime(content),
                 "report": {
                     "id": str(report.id) if report else None,
                     "title": getattr(report, "title", None) if report else None,
@@ -1372,6 +1402,8 @@ Re-emit corrected SEARCH/REPLACE blocks for the SAME edit. Copy SEARCH text exac
             _validate_result: Optional[Dict[str, Any]] = None
             async for _item in self._create_tool._validate_and_repair_stream(
                 new_code, page_artifact_data, "page", runtime_ctx, deadline_monotonic=_repair_deadline,
+                previous_code=existing_code,
+                previous_render_errors=getattr(artifact, "render_errors", None),
             ):
                 if isinstance(_item, dict):
                     _validate_result = _item
@@ -1428,6 +1460,9 @@ Re-emit corrected SEARCH/REPLACE blocks for the SAME edit. Copy SEARCH text exac
                     render_errors = list(_validate_result["errors"] or [])
                     render_repair_attempts = int(_validate_result["repair_attempts"] or 0)
                     params_wiring_errors = list(_validate_result.get("params_wiring_errors") or [])
+                    chart_errors = list(_validate_result.get("chart_errors") or [])
+                    known_charts = list(_validate_result.get("known_chart_errors") or [])
+                    chart_baseline_missing = bool(_validate_result.get("chart_baseline_missing"))
                 else:
                     _fatal = self._create_tool.fatal_render_errors(_validate_result["errors"] or [])
                     _first_error = _fatal[0] if _fatal else "unknown render error"
@@ -1557,11 +1592,11 @@ Re-emit corrected SEARCH/REPLACE blocks for the SAME edit. Copy SEARCH text exac
             artifact,
             user_id=str(user.id) if user else None,
             title=new_title,
-            content=(
-                {"code": new_code, "visualization_ids": included_viz_ids, "files": merged_files}
-                if merged_files
-                else {"code": new_code, "visualization_ids": included_viz_ids}
-            ),
+            content={
+                "code": new_code, "visualization_ids": included_viz_ids,
+                **({"files": merged_files} if merged_files else {}),
+                **{k: content[k] for k in ("runtime_version", "ui_version") if k in content},
+            },
         )
         # The accumulated spec names the version that was actually minted —
         # the factory owns the number, so it is read back, never predicted.
@@ -1574,7 +1609,7 @@ Re-emit corrected SEARCH/REPLACE blocks for the SAME edit. Copy SEARCH text exac
         # screenshot and (non-fatal) console errors captured during validation.
         if screenshot_base64 or render_errors:
             new_artifact.screenshot_base64 = screenshot_base64
-            new_artifact.render_errors = render_errors or None
+            new_artifact.render_errors = self._create_tool.stored_render_errors(render_errors) or None
         db.add(new_artifact)
         await db.commit()
         await db.refresh(new_artifact)
@@ -1661,13 +1696,17 @@ Re-emit corrected SEARCH/REPLACE blocks for the SAME edit. Copy SEARCH text exac
         else:
             summary_msg += " — fell back to full rewrite"
         if new_artifact.mode == "page":
-            if render_repair_attempts:
+            if chart_errors:
+                summary_msg += ". " + self._create_tool.chart_errors_warning(chart_errors, maybe_old=chart_baseline_missing)
+            elif render_repair_attempts:
                 summary_msg += f". Render validation passed after {render_repair_attempts} in-tool repair attempt(s)."
             else:
                 summary_msg += ". Render validation passed."
             _console_warnings = [e for e in render_errors if e.startswith("[console.error]")]
             if _console_warnings:
                 summary_msg += f" {len(_console_warnings)} non-fatal console error(s) were logged."
+            if known_charts:
+                summary_msg += " " + self._create_tool.known_chart_errors_note(known_charts)
         elif new_artifact.mode == "slides":
             if _pptx_repair_attempts:
                 summary_msg += f". PPTX execution passed after {_pptx_repair_attempts} in-tool repair attempt(s)."
@@ -1710,6 +1749,10 @@ Re-emit corrected SEARCH/REPLACE blocks for the SAME edit. Copy SEARCH text exac
             observation["render_errors"] = render_errors
         if render_repair_attempts:
             observation["repair_attempts"] = render_repair_attempts
+        if chart_errors:
+            observation["chart_errors"] = output["chart_errors"] = chart_errors
+        if known_charts:
+            observation["known_chart_errors"] = known_charts
         # Wiring contract unmet after the repair budget — annotate loudly so
         # the planner can follow up rather than shipping a dead control.
         if params_wiring_errors:

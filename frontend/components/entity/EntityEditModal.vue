@@ -177,6 +177,7 @@
 import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useMyFetch } from '~/composables/useMyFetch'
+import { useErrorMessage } from '~/composables/useErrorMessage'
 import { useCanAll, useCan } from '~/composables/usePermissions'
 import {
   cleanParamSpecs, collectTestValues, zeroRowsHint, type ParamSpecDraft,
@@ -187,6 +188,7 @@ import QueryParamsPanel from '~/components/tools/QueryParamsPanel.vue'
 
 const { t } = useI18n()
 const toast = useToast()
+const { getErrorMessage } = useErrorMessage()
 
 type MinimalDS = { id: string; name?: string; type?: string; icon?: string | null }
 type EntityDetail = {
@@ -233,6 +235,9 @@ const form = ref<{
   status: string
   data_source_ids?: string[]
   global_status?: string | null
+  auto_refresh_enabled?: boolean
+  auto_refresh_interval?: number | null
+  auto_refresh_interval_unit?: string | null
 }>({ type: 'model', title: '', description: null, status: 'published', data_source_ids: [], global_status: null })
 
 const code = ref('')
@@ -313,6 +318,9 @@ async function reset() {
       status: d.status || 'draft',
       data_source_ids: (d.data_sources || []).map(ds => ds.id),
       global_status: d.global_status || null,
+      auto_refresh_enabled: !!d.auto_refresh_enabled,
+      auto_refresh_interval: d.auto_refresh_interval ?? null,
+      auto_refresh_interval_unit: d.auto_refresh_interval_unit ?? null,
     }
     code.value = d.code || ''
     savedCode.value = code.value
@@ -325,6 +333,7 @@ async function reset() {
   form.value = {
     type: 'model', title: '', description: null, status: 'published',
     data_source_ids: props.dsId ? [props.dsId] : [], global_status: null,
+    auto_refresh_enabled: false, auto_refresh_interval: null, auto_refresh_interval_unit: null,
   }
   savedCode.value = ''
   paramSpecs.value = []
@@ -365,10 +374,41 @@ async function run() {
     if (payload?.error) { runError.value = payload.error; result.value = null; return }
     result.value = payload?.data || null
   } catch (e: any) {
-    runError.value = e?.data?.detail || e?.message || t('queries.runFailed')
+    runError.value = getErrorMessage(e, t('queries.runFailed'))
     result.value = null
   } finally {
     running.value = false
+  }
+}
+
+// The run after Save fills the snapshot. Its failure is returned, never
+// thrown: useMyFetch answers a refused or failed run as { error }, and
+// rejects when the call cannot be made at all (no organization, an aborted
+// request). The entity is saved by then, so neither is a failed save.
+async function runAfterSave(entityId: string | null | undefined): Promise<unknown> {
+  try {
+    const { error } = await useMyFetch(`/api/entities/${entityId}/run`, { method: 'POST', body: { code: code.value } })
+    return error.value
+  } catch (e) {
+    return e || new Error(t('queries.runFailed'))
+  }
+}
+
+// When that run fails (refused, quota, a code error) the save still stands,
+// and the user is told why.
+function warnIfRunFailed(failure: unknown) {
+  if (!failure) return
+  toast.add({ title: t('entityCreate.savedRunFailed'), description: getErrorMessage(failure, t('queries.runFailed')), color: 'amber' })
+}
+
+// The live setting as the API takes it: the max age's two fields together.
+function liveFields() {
+  const f = form.value
+  const hasMaxAge = !!(f.auto_refresh_interval && f.auto_refresh_interval_unit)
+  return {
+    auto_refresh_enabled: !!f.auto_refresh_enabled,
+    auto_refresh_interval: hasMaxAge ? f.auto_refresh_interval : null,
+    auto_refresh_interval_unit: hasMaxAge ? f.auto_refresh_interval_unit : null,
   }
 }
 
@@ -378,6 +418,7 @@ async function onSave() {
   try {
     const status = form.value.status === 'published' ? 'published' : (form.value.status || 'draft')
     const parameters = cleanParamSpecs(paramSpecs.value)
+    const live = liveFields()
     if (isCreate.value) {
       const body = {
         type: form.value.type || 'model',
@@ -388,18 +429,20 @@ async function onSave() {
         status,
         data_source_ids: selectedIds.value,
         parameters,
+        ...live,
       }
       const { data, error } = await useMyFetch<any>('/api/entities', { method: 'POST', body })
       if (error.value) throw error.value
       const saved: any = data.value
       // Fill the snapshot so the row opens with data; a failed run still
       // leaves a saved query the user can fix here.
-      try { await useMyFetch(`/api/entities/${saved.id}/run`, { method: 'POST', body: { code: code.value } }) } catch { /* see above */ }
+      const runFailure = await runAfterSave(saved.id)
       toast.add({
         title: saved?.global_status === 'approved' && saved?.status === 'published'
           ? t('entityCreate.publishedToast') : t('entityCreate.suggestedToast'),
         color: 'green',
       })
+      warnIfRunFailed(runFailure)
       emit('saved', saved)
     } else {
       const body: any = {
@@ -409,6 +452,7 @@ async function onSave() {
         code: code.value,
         data_source_ids: selectedIds.value,
         parameters,
+        ...live,
       }
       // Status is only offered to entity managers; leaving it out keeps the
       // owner tier from being refused for a field they never saw.
@@ -416,13 +460,14 @@ async function onSave() {
       const { data, error } = await useMyFetch<any>(`/api/entities/${props.entityId}`, { method: 'PUT', body })
       if (error.value) throw error.value
       if (code.value !== savedCode.value) {
-        try { await useMyFetch(`/api/entities/${props.entityId}/run`, { method: 'POST', body: { code: code.value } }) } catch { /* snapshot refresh is best-effort */ }
+        // Refresh the snapshot with the new code; the save stands either way.
+        warnIfRunFailed(await runAfterSave(props.entityId))
       }
       emit('saved', data.value)
     }
     open.value = false
   } catch (e: any) {
-    errorMsg.value = e?.data?.detail || e?.message || t('entityCreate.saveFailed')
+    errorMsg.value = getErrorMessage(e, t('entityCreate.saveFailed'))
     toast.add({ title: t('entityCreate.saveFailed'), description: errorMsg.value, color: 'red' })
   } finally {
     saving.value = false

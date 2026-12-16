@@ -2,8 +2,8 @@
 
 A customer's agent read a long instruction (`devices.yaml`, an app-event
 catalogue) with `read_instruction`, then ignored it and went to the warehouse,
-scanning `GL_APP_EVENTS_V` with `ILIKE '%connect%' / '%pair%' / '%weight%'`
-(~678M rows, ~47s). Its own explanation: "the catalogue came back cut off, so it
+scanning an app-events view with `ILIKE` filters
+(hundreds of millions of rows, tens of seconds). Its own explanation: "the catalogue came back cut off, so it
 only saw part of the events".
 
 ## Root cause (validated)

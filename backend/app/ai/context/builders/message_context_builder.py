@@ -4,6 +4,7 @@ Message Context Builder - Ports proven logic from agent._build_messages_context(
 import json
 from app.ai.context.artifact_digest import ARTIFACT_DIGEST_TOOLS, digest_artifact
 from app.ai.context.hidden_data import hide_data_for_replay
+from app.ai.context.tool_time import tool_time_suffix
 from types import SimpleNamespace
 from typing import Optional, List, Dict, Any
 
@@ -51,6 +52,42 @@ _COMPACTION_OBSERVATION_MAX_CHARS_TOTAL = 24_000
 # other report keeps the single-row history.
 HISTORY_RESULT_ROWS_ARTIFACT_CHAT = 10
 HISTORY_RESULT_ROWS_MAX_CHARS = 2000
+
+
+async def _planner_reasoning_by_decision(db: AsyncSession, blocks) -> Dict[str, str]:
+    """The planner's own reasoning, keyed by plan decision id.
+
+    A block's ``reasoning`` column is display text: while a tool runs, its
+    own model's reasoning is appended there (create_data's code generator
+    streams into the calling block, agent_v2._coder_reasoning_callback). That
+    text is the tool's, written to the tool's instructions ("output only the
+    generate_df function"). Read back as the planner's thinking, it made a
+    model that reasons out loud answer with the function instead of calling
+    the next tool. The decision row keeps only the planner's reasoning."""
+    from app.models.plan_decision import PlanDecision
+    ids = sorted({str(b.plan_decision_id) for b in blocks if getattr(b, "plan_decision_id", None)})
+    if not ids:
+        return {}
+    try:
+        rows = await db.execute(
+            select(PlanDecision.id, PlanDecision.reasoning).where(PlanDecision.id.in_(ids))
+        )
+        return {str(i): (r or "") for i, r in rows.all()}
+    except Exception:
+        return {}
+
+
+def _block_thinking(block, decision_reasoning: Dict[str, str], seen_decisions: set) -> str:
+    """The planner reasoning to show for one block, once per decision. A
+    block without a saved decision keeps its own text (nothing else wrote
+    to it)."""
+    decision_id = getattr(block, "plan_decision_id", None)
+    if decision_id and str(decision_id) in decision_reasoning:
+        if str(decision_id) in seen_decisions:
+            return ""
+        seen_decisions.add(str(decision_id))
+        return decision_reasoning[str(decision_id)].strip()
+    return (getattr(block, "reasoning", None) or "").strip()
 
 
 def _rows_json(rows: list) -> str:
@@ -297,6 +334,7 @@ def _digest_knowledge_tool(tool_execution) -> str:
 EVAL_TOOL_NAMES = (
     'search_evals', 'create_eval', 'edit_eval', 'run_eval',
     'get_eval_run', 'get_eval_runs', 'stop_eval_run',
+    'list_eval_suites', 'move_evals',
 )
 
 
@@ -390,6 +428,34 @@ def _digest_eval_tool(tool_execution) -> str:
             )
         more = f" (+{len(items)-5} more)" if len(items) > 5 else ""
         return f"{len(items)} run(s) — [{'; '.join(shown)}]{more}" if shown else "0 runs"
+
+    if name == 'list_eval_suites':
+        items = output.get('items') or []
+        total = output.get('total') if isinstance(output.get('total'), int) else len(items)
+        shown = [
+            f"{it.get('id','?')}:{(it.get('name') or '').strip()[:40]}({it.get('case_count', 0)})"
+            for it in items[:8]
+        ]
+        more = f" (+{len(items)-8} more)" if len(items) > 8 else ""
+        return f"{total} suite(s) — [{'; '.join(shown)}]{more}" if shown else f"{total} suite(s)"
+
+    if name == 'move_evals':
+        if output.get('success') is False and not output.get('suite_id'):
+            reason = output.get('rejected_reason') or output.get('message') or 'unknown'
+            cands = output.get('candidates') or []
+            if cands:
+                reason += " — candidates: " + "; ".join(f"{c.get('id','?')}:{c.get('name','')}" for c in cands[:5])
+            return f"rejected: {reason}"
+        parts = [f"suite: {output.get('suite_id','?')}:{output.get('suite_name','')}"]
+        if output.get('created_suite'):
+            parts.append("created")
+        parts.append(f"moved {len(output.get('moved') or [])}")
+        if output.get('unchanged'):
+            parts.append(f"already there {len(output.get('unchanged'))}")
+        rej = output.get('rejected') or []
+        if rej:
+            parts.append("not moved: [" + "; ".join(f"{r.get('case_id','?')}: {r.get('reason','?')}" for r in rej[:5]) + "]")
+        return "; ".join(parts)
 
     if name == 'edit_eval':
         if output.get('success') is False:
@@ -789,6 +855,34 @@ def _digest_scheduled_tool(tool_execution) -> str:
     return ""
 
 
+def _digest_artifact_settings_tool(tool_execution) -> str:
+    """One-line digest for artifact_settings so later turns know the artifact's
+    link, who can open it and its schedule without calling it again."""
+    if tool_execution.tool_name != 'artifact_settings':
+        return ""
+    rj = tool_execution.result_json or {}
+    parts = []
+    if rj.get('artifact_id'):
+        parts.append(f"artifact_id: {rj.get('artifact_id')}")
+    if rj.get('changed'):
+        parts.append("changed: " + ", ".join(str(c) for c in rj.get('changed')[:6]))
+    if rj.get('url'):
+        parts.append(f"url: {rj.get('url')}")
+    if rj.get('visibility'):
+        parts.append(f"visibility: {rj.get('visibility')}")
+    if rj.get('shared_with'):
+        parts.append("shared with: " + ", ".join(str(e) for e in rj.get('shared_with')[:10]))
+    if rj.get('notified'):
+        parts.append("emailed link to: " + ", ".join(str(e) for e in rj.get('notified')[:10]))
+    if rj.get('publish_status') and rj.get('publish_status') != 'ready':
+        parts.append(f"publish: {rj.get('publish_status')}")
+    if rj.get('cron_schedule'):
+        parts.append(f"cron: {rj.get('cron_schedule')}" + (" (emails user)" if rj.get('notify_me') else ""))
+    if rj.get('error'):
+        parts.append(f"error: {rj.get('error')}")
+    return "; ".join(parts)
+
+
 # File/mail connector tools whose cross-turn digest we hand-build. The mail
 # tools (list_emails / search_email / read_email, added for Outlook mailboxes)
 # are thin subclasses of the file tools and return the IDENTICAL result shape,
@@ -996,6 +1090,10 @@ class MessageContextBuilder:
         # history mid-run: its calls already live in the run's transcript, and
         # replaying them twice duplicates provider call ids.
         self.durable_exclude_completion_ids: set = set()
+        # The completion this run is writing. With the durable transcript its
+        # calls arrive natively, in order; its earlier reasoning rendered here
+        # would land after their results as a stale plan to repeat them.
+        self.live_completion_id: Optional[str] = None
         # Scheduled runs replay earlier runs' tool results as digests (summary
         # + ids) instead of full payloads; see build_durable_transcript.
         self.durable_digest_prior_results = False
@@ -1310,6 +1408,12 @@ class MessageContextBuilder:
             ToolExecution.created_step_id,
             ToolExecution.error_message,
             ToolExecution.updated_at,
+            # Tool time in context (docs/design/background-tool-execution.md §5).
+            ToolExecution.started_at,
+            ToolExecution.completed_at,
+            ToolExecution.duration_ms,
+            ToolExecution.background_at,
+            ToolExecution.progress_json,
         )
         if completion_ids:
             tool_query = tool_query.add_columns(
@@ -1346,6 +1450,11 @@ class MessageContextBuilder:
                 created_step_id=row.created_step_id,
                 error_message=row.error_message,
                 updated_at=row.updated_at,
+                started_at=row.started_at,
+                completed_at=row.completed_at,
+                duration_ms=row.duration_ms,
+                background_at=row.background_at,
+                progress_json=_json_value(row.progress_json),
                 completion_id=row.completion_id,
                 # New executions carry the exact bounded history projection in
                 # a separate small column. Historical rows use the behavior-
@@ -1639,6 +1748,8 @@ class MessageContextBuilder:
         """
         from app.models.completion_block import CompletionBlock
         
+        if getattr(self.organization, "withhold_unverified_company_content", False) is True:
+            return ""
         conversation = []
                    # Check organization settings for data visibility
         allow_llm_see_data = True
@@ -1740,7 +1851,9 @@ class MessageContextBuilder:
                     .order_by(CompletionBlock.block_index.asc())
                 )
                 blocks = blocks_result.scalars().all()
-                
+                decision_reasoning = await _planner_reasoning_by_decision(self.db, blocks)
+                seen_decisions: set = set()
+
                 system_parts = []
                 in_knowledge_wrap = False
 
@@ -1756,9 +1869,11 @@ class MessageContextBuilder:
                     elif (not is_harness) and in_knowledge_wrap:
                         system_parts.append("</post_analysis_knowledge_update>")
                         in_knowledge_wrap = False
-                    # Don't truncate reasoning and content - show full text
-                    if block.reasoning and block.reasoning.strip():
-                        system_parts.append(f"Thinking: {block.reasoning.strip()}")
+                    # Don't truncate reasoning and content - show full text.
+                    # The planner's own reasoning only, never a tool's.
+                    thinking = _block_thinking(block, decision_reasoning, seen_decisions)
+                    if thinking:
+                        system_parts.append(f"Thinking: {thinking}")
                     
                     if block.content and block.content.strip():
                         system_parts.append(f"Response: {block.content.strip()}")
@@ -1779,6 +1894,7 @@ class MessageContextBuilder:
                             if tool_execution.tool_action:
                                 tool_info += f" → {tool_execution.tool_action}"
                             tool_info += f" ({tool_execution.status})"
+                            tool_info += tool_time_suffix(tool_execution)
                             
                 
                             # Add widget/step information and data based on tool execution result
@@ -1878,9 +1994,8 @@ class MessageContextBuilder:
                                         digest_parts.append(summary)
                                     if obs.get('success') is False or rj.get('success') is False:
                                         digest_parts.append("FAILED")
-                                    dur = obs.get('execution_duration_ms') or rj.get('execution_duration_ms')
-                                    if dur:
-                                        digest_parts.append(f"{dur}ms")
+                                    # Its time comes from the generic tool_time_suffix on the
+                                    # Tool line (one source, the row's duration_ms, for all tools).
                                     if digest_parts:
                                         tool_info += " - " + "; ".join(digest_parts)
                                 elif tool_execution.tool_name in ('search_mcps', 'search_tools') and tool_execution.result_json:
@@ -1925,6 +2040,10 @@ class MessageContextBuilder:
                                         tool_info += " - " + digest
                                 elif tool_execution.tool_name in ('create_scheduled_task', 'cancel_scheduled_task', 'edit_scheduled_task') and tool_execution.result_json:
                                     digest = _digest_scheduled_tool(tool_execution)
+                                    if digest:
+                                        tool_info += " - " + digest
+                                elif tool_execution.tool_name == 'artifact_settings' and tool_execution.result_json:
+                                    digest = _digest_artifact_settings_tool(tool_execution)
                                     if digest:
                                         tool_info += " - " + digest
                                 elif tool_execution.tool_name in ('send_email', 'notify') and tool_execution.result_json:
@@ -2113,6 +2232,8 @@ class MessageContextBuilder:
         rolling summary."""
         from app.models.completion_block import CompletionBlock
 
+        if getattr(self.organization, "withhold_unverified_company_content", False) is True:
+            return MessagesSection(items=[])
         items: List[MessageItem] = []
         # (created_at, MessageItem) tuples so silent events can be merged in by
         # timestamp before we flatten to `items`.
@@ -2333,6 +2454,7 @@ class MessageContextBuilder:
         # with the conversation and was paid again each step.
         blocks_by_completion: Dict[str, list] = {}
         tool_exec_by_id: Dict[str, Any] = {}
+        decision_reasoning: Dict[str, str] = {}
         system_completion_ids = [
             str(c.id) for c in completions_to_process if getattr(c, 'role', None) == 'system'
         ]
@@ -2347,6 +2469,9 @@ class MessageContextBuilder:
                     blocks_by_completion.setdefault(str(blk.completion_id), []).append(blk)
             except Exception:
                 blocks_by_completion = {}
+            decision_reasoning = await _planner_reasoning_by_decision(
+                self.db, [b for blks in blocks_by_completion.values() for b in blks]
+            )
 
             tool_exec_ids = [
                 str(b.tool_execution_id)
@@ -2531,7 +2656,14 @@ class MessageContextBuilder:
                 # Aggregate blocks like build_context
                 blocks = blocks_by_completion.get(str(completion.id), [])
                 system_parts: List[str] = []
+                seen_decisions: set = set()
                 in_knowledge_wrap = False
+                live_turn = bool(
+                    completion_ids is None
+                    and self.use_durable_transcript
+                    and self.live_completion_id
+                    and str(completion.id) == str(self.live_completion_id)
+                )
                 for block in blocks:
                     is_harness = (block.loop_index or 0) >= 1000
                     if is_harness and not in_knowledge_wrap:
@@ -2540,8 +2672,13 @@ class MessageContextBuilder:
                     elif (not is_harness) and in_knowledge_wrap:
                         system_parts.append("</post_analysis_knowledge_update>")
                         in_knowledge_wrap = False
-                    if block.reasoning and block.reasoning.strip():
-                        system_parts.append(f"Thinking: {block.reasoning.strip()}")
+                    # The planner's own reasoning only, never a tool's.
+                    thinking = (
+                        "" if live_turn
+                        else _block_thinking(block, decision_reasoning, seen_decisions)
+                    )
+                    if thinking:
+                        system_parts.append(f"Thinking: {thinking}")
                     if block.content and block.content.strip():
                         system_parts.append(f"Response: {block.content.strip()}")
                     if (
@@ -2559,6 +2696,7 @@ class MessageContextBuilder:
                             if tool_execution.tool_action:
                                 tool_info += f" → {tool_execution.tool_action}"
                             tool_info += f" ({tool_execution.status})"
+                            tool_info += tool_time_suffix(tool_execution)
                             if tool_execution.status == 'success' and tool_execution.tool_name == 'create_widget' and tool_execution.result_json:
                                 result_json = tool_execution.result_json or {}
                                 widget_data = result_json.get('widget_data', {}) or {}
@@ -2646,9 +2784,8 @@ class MessageContextBuilder:
                                     digest_parts.append(summary)
                                 if obs.get('success') is False or rj.get('success') is False:
                                     digest_parts.append("FAILED")
-                                dur = obs.get('execution_duration_ms') or rj.get('execution_duration_ms')
-                                if dur:
-                                    digest_parts.append(f"{dur}ms")
+                                # Its time comes from the generic tool_time_suffix on the
+                                # Tool line (one source, the row's duration_ms, for all tools).
                                 if digest_parts:
                                     tool_info += " - " + "; ".join(digest_parts)
                             elif tool_execution.tool_name in ('search_mcps', 'search_tools') and tool_execution.result_json:
@@ -2689,6 +2826,10 @@ class MessageContextBuilder:
                                     tool_info += " - " + digest
                             elif tool_execution.tool_name in ('create_scheduled_task', 'cancel_scheduled_task', 'edit_scheduled_task') and tool_execution.result_json:
                                 digest = _digest_scheduled_tool(tool_execution)
+                                if digest:
+                                    tool_info += " - " + digest
+                            elif tool_execution.tool_name == 'artifact_settings' and tool_execution.result_json:
+                                digest = _digest_artifact_settings_tool(tool_execution)
                                 if digest:
                                     tool_info += " - " + digest
                             elif tool_execution.tool_name in ('send_email', 'notify') and tool_execution.result_json:

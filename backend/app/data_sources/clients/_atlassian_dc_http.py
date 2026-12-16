@@ -14,6 +14,11 @@ admin's rate limiter). This module holds that behaviour once:
     follows redirects) and ``_get`` (429 retry honouring ``Retry-After``, then
     status/kind mapping to fixed messages).
 
+The session follows the deployment's proxy settings (``HTTPS_PROXY`` /
+``NO_PROXY``) like the other HTTP connectors: on-prem sites are often reachable
+only through that proxy. TLS verification is the connection's Verify SSL
+switch, passed with every request (see ``_send``).
+
 Messages leaving this module are fixed strings: they never carry a request URL,
 a provider response body or a credential.
 """
@@ -23,7 +28,6 @@ import base64
 import http.client
 import json
 import logging
-import os
 import re
 import threading
 import time
@@ -156,6 +160,7 @@ class AtlassianDcHttp:
     log_name = "atlassian_dc"
     http_error_class = AtlassianHTTPError
     not_found_message = "Not found, or this identity may not view it."
+    verify_ssl = True
 
     # ------------------------------------------------------------- messages
     def _msg(self, key: str, **kw) -> str:
@@ -178,7 +183,9 @@ class AtlassianDcHttp:
             "server": f"{p} answered with an error (HTTP {kw.get('status')}). Try again later.",
             "unreachable": f"Could not reach {p}. Check the URL, the network path and the server's TLS certificate.",
             "tls": (f"Could not verify {p}'s TLS certificate. Add the issuing CA to the deployment trust store "
-                    "(REQUESTS_CA_BUNDLE)."),
+                    "(REQUESTS_CA_BUNDLE), or turn off Verify SSL for this connection."),
+            "proxy": (f"Could not reach {p} through the deployment's proxy (HTTPS_PROXY). Check the proxy, or "
+                      f"add the {p} host to NO_PROXY if it is reachable directly."),
             "timeout": f"{p} did not answer in time.",
             "too_large": f"{p}'s answer is larger than the 16 MB limit.",
             "bad_request": f"{p} refused the request (HTTP 400).",
@@ -198,9 +205,10 @@ class AtlassianDcHttp:
         local = self.__dict__.setdefault("_local", threading.local())
         session = getattr(local, "session", None)
         if session is None:
+            # trust_env stays on (the requests default), as for ServiceNow and
+            # Elasticsearch: HTTPS_PROXY / NO_PROXY apply. TLS verification is
+            # passed per request in _send, not set here.
             session = pinned_session()
-            session.trust_env = False   # no ambient proxy or .netrc credentials
-            session.verify = os.environ.get("REQUESTS_CA_BUNDLE") or True
             session.headers["Accept"] = "application/json"
             session.headers["Authorization"] = self._auth_header
             local.session = session
@@ -219,8 +227,12 @@ class AtlassianDcHttp:
             timeout = (min(DEFAULT_TIMEOUT[0], left), min(DEFAULT_TIMEOUT[1], left))
         status, chunks, headers, failure = 0, [], {}, None
         try:
+            # verify goes with the request, not the session: with trust_env on,
+            # requests lets REQUESTS_CA_BUNDLE override session.verify = False
+            # (psf/requests#3829), which would silently ignore Verify SSL off.
+            # True still picks up REQUESTS_CA_BUNDLE for an internal CA.
             with self._session().get(url, params=params, timeout=timeout, allow_redirects=False,
-                                     stream=True) as response:
+                                     stream=True, verify=bool(self.verify_ssl)) as response:
                 status = response.status_code
                 headers = {k.lower(): v for k, v in response.headers.items()}
                 if status == 200:
@@ -236,6 +248,8 @@ class AtlassianDcHttp:
                             break
         except requests.exceptions.SSLError:
             failure = "tls"
+        except requests.exceptions.ProxyError:
+            failure = "proxy"
         except (requests.exceptions.Timeout, TimeoutError):
             failure = "timeout"
         except TRANSPORT_ERRORS as exc:

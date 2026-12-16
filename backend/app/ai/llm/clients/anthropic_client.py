@@ -2,7 +2,7 @@ import json
 
 from app.ai.llm.reasoning import (
     claude_off_params, selected_effort, _effort_to_thinking_config,
-    capability_model as _capability_model, clamp_effort, client_mode, efforts_for_client,
+    capability_model as _capability_model, clamp_effort, client_mode, deep_effort_max_tokens, efforts_for_client,
     merge_raw_params, raw_params_for,
 )
 from app.ai.llm.toolcall_args import parse_tool_call_arguments
@@ -42,6 +42,21 @@ _STOP_REASON_MAP = {
     "max_tokens": "max_tokens",
     "stop_sequence": "stop_sequence",
 }
+
+def _refusal_categories(delta) -> list[str]:
+    """Category a safety classifier gave for a `refusal` stop (stop_details.category).
+
+    The pinned SDK predates stop_details, so it arrives as an extra field.
+    """
+    details = getattr(delta, "stop_details", None)
+    if details is None:
+        details = (getattr(delta, "model_extra", None) or {}).get("stop_details")
+    if isinstance(details, dict):
+        category = details.get("category")
+    else:
+        category = getattr(details, "category", None)
+    return [str(category)] if category else []
+
 
 # Model families that reject sampling parameters (temperature/top_p/top_k)
 # with a 400. Sonnet 5 / Opus 5 / Opus 5.5 / Opus 4.7 / Opus 4.8 / Fable 5 removed them
@@ -91,6 +106,18 @@ def _prefix_cache_control() -> dict[str, Any]:
     if ttl in ("5m", "5min", "default", "ephemeral"):
         return {"type": "ephemeral"}
     return {"type": "ephemeral", "ttl": "1h"}
+
+
+# Models that answer a forced tool_choice ("any"/"tool") with HTTP 400; see
+# the catalog notes in app/models/llm_model.py. Matched as substrings, like
+# _NO_SAMPLING_PARAM_TAGS, so dated or routed ids match too.
+# Version-qualified: Claude Fable 5 and Claude Mythos 5 still accept forcing.
+_REJECTS_FORCED_TOOL_CHOICE_TAGS = ("sonnet-5-5", "fable-5-1", "fable-5-2", "mythos-5-1", "mythos-5-2", "opus-5-5")
+
+
+def _rejects_forced_tool_choice(model_id) -> bool:
+    mid = str(model_id or "").lower()
+    return any(tag in mid for tag in _REJECTS_FORCED_TOOL_CHOICE_TAGS)
 
 
 class Anthropic(LLMClient):
@@ -195,7 +222,7 @@ class Anthropic(LLMClient):
         content.append({"type": "text", "text": prompt.strip()})
         return content
 
-    def _apply_reasoning(self, model_id, request_kwargs, thinking):
+    def _apply_reasoning(self, model_id, request_kwargs, thinking, streaming=False):
         # Extended thinking. The installed Anthropic SDK (<=0.40.0) doesn't
         # expose `thinking` as a top-level kwarg, but the API server does
         # accept it — pass via `extra_body` so it's appended to the request
@@ -249,6 +276,14 @@ class Anthropic(LLMClient):
             budget = int((extra_body.get("thinking") or {}).get("budget_tokens") or 0)
             if budget and request_kwargs.get("max_tokens", 0) <= budget:
                 request_kwargs["max_tokens"] = budget + 4096
+            # Adaptive thinking shares max_tokens with the reply. Above "high"
+            # the default limit can be used up before a tool call or any text
+            # is written, so those levels get more room. Streaming only: a
+            # one-shot request that large would outlive the HTTP timeout.
+            if streaming and t.get("type") == "adaptive":
+                deep = deep_effort_max_tokens(effort, getattr(self, "max_output_tokens", None))
+                if deep and request_kwargs.get("max_tokens", 0) < deep:
+                    request_kwargs["max_tokens"] = deep
 
 
     def inference(self, model_id: str, prompt: str, images: Optional[list[ImageInput]] = None,
@@ -296,7 +331,7 @@ class Anthropic(LLMClient):
             kwargs["temperature"] = self.temperature
         client = self.async_client.with_options(max_retries=0) if max_output_tokens is not None else self.async_client
         kwargs["max_tokens"] = min(self.max_tokens, max_output_tokens) if max_output_tokens is not None else self.max_tokens
-        self._apply_reasoning(model_id, kwargs, thinking)
+        self._apply_reasoning(model_id, kwargs, thinking, streaming=True)
         if max_output_tokens is not None:
             kwargs["max_tokens"] = min(kwargs["max_tokens"], max_output_tokens)
         stream = await client.messages.create(
@@ -514,6 +549,7 @@ class Anthropic(LLMClient):
         enable_cache: bool = True,
         thinking: Optional[dict] = None,
         disable_parallel_tools: bool = True,
+        require_tool: bool = False,
     ) -> AsyncIterator[LLMStreamEvent]:
         # If images supplied, attach them to the last user message as image blocks.
         # (Most callers will embed images directly in messages; this is a back-compat path.)
@@ -532,7 +568,7 @@ class Anthropic(LLMClient):
         if _accepts_temperature(model_id):
             request_kwargs["temperature"] = self.temperature
 
-        self._apply_reasoning(model_id, request_kwargs, thinking)
+        self._apply_reasoning(model_id, request_kwargs, thinking, streaming=True)
 
         # Prompt caching. Historically only system + tools were marked, so
         # everything in `messages` — the static context (instructions, schemas,
@@ -587,9 +623,15 @@ class Anthropic(LLMClient):
             import os as _os_for_parallel_dbg
             if _os_for_parallel_dbg.environ.get("BOW_FORCE_PARALLEL_TOOLS", "").lower() in ("1", "true", "yes"):
                 disable_parallel_tools = False
-            if disable_parallel_tools:
+            # require_tool: the model must call one of the offered tools (forced
+            # build); "any" is incompatible with extended thinking, which the
+            # caller turns off for that call. Some models reject a forced
+            # tool_choice outright (HTTP 400): they get the offered tools with
+            # "auto", so the restricted list still steers them.
+            force = require_tool and not _rejects_forced_tool_choice(model_id)
+            if disable_parallel_tools or force:
                 _eb = dict(request_kwargs.pop("extra_body", {}) or {})
-                _eb["tool_choice"] = {"type": "auto", "disable_parallel_tool_use": True}
+                _eb["tool_choice"] = {"type": "any" if force else "auto", "disable_parallel_tool_use": bool(disable_parallel_tools)}
                 request_kwargs["extra_body"] = _eb
 
         # Per-tool-call accumulators keyed by content_block index
@@ -718,6 +760,7 @@ class Anthropic(LLMClient):
                     yield MessageStopEvent(
                         stop_reason=_STOP_REASON_MAP.get(stop_reason, "other"),
                         raw_stop_reason=stop_reason,
+                        content_filter_categories=_refusal_categories(delta) if stop_reason == "refusal" else [],
                     )
                 continue
 

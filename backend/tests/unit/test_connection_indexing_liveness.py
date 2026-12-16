@@ -441,3 +441,60 @@ async def test_event_log_keeps_every_entry_when_progress_and_run_events_interlea
     assert phases.count("discovered") == rounds, phases
     stage_positions = [phases.index(f"stage-{i}") for i in range(rounds)]
     assert stage_positions == sorted(stage_positions)
+
+
+def _client_that_converts(saved_rows: int, total_rows: int, *, fail: bool):
+    """A file client whose cache conversion saves `saved_rows` and then
+    either finishes or fails (the catalog is indexed either way)."""
+
+    class _Converting:
+        async def awarm_all(self, *, progress_callback=None, **kwargs):
+            progress_callback("converting", "orders.qvd", 0, 1)
+            progress_callback.report_saved(saved_rows, total_rows)
+            if fail:
+                raise RuntimeError("converter killed")
+
+        def index_stats(self):
+            return {}
+
+    async def construct(self, *args, **kwargs):
+        return _Converting()
+
+    return construct
+
+
+async def _no_tables(self, **kwargs):
+    return []
+
+
+@pytest.mark.asyncio
+async def test_a_conversion_that_stops_short_reports_the_rows_it_saved(env, monkeypatch):
+    maker, connection = env
+    monkeypatch.setattr(ConnectionService, "refresh_schema", _no_tables)
+    monkeypatch.setattr(ConnectionService, "construct_client",
+                        _client_that_converts(65_536, 150_000, fail=True))
+    svc = ConnectionIndexingService()
+    async with maker() as db:
+        row = await svc.start(db=db, connection=connection, kick_off=False)
+    await asyncio.wait_for(svc._run(str(row.id)), timeout=30)
+
+    done = await _row(maker, row.id)
+    assert done.status == ConnectionIndexingStatus.COMPLETED.value  # warm failures are non-fatal
+    assert done.stats_json["conversion_rows_saved"] == 65_536
+    assert done.stats_json["conversion_rows_total"] == 150_000
+
+
+@pytest.mark.asyncio
+async def test_a_finished_conversion_reports_no_saved_rows(env, monkeypatch):
+    maker, connection = env
+    monkeypatch.setattr(ConnectionService, "refresh_schema", _no_tables)
+    monkeypatch.setattr(ConnectionService, "construct_client",
+                        _client_that_converts(150_000, 150_000, fail=False))
+    svc = ConnectionIndexingService()
+    async with maker() as db:
+        row = await svc.start(db=db, connection=connection, kick_off=False)
+    await asyncio.wait_for(svc._run(str(row.id)), timeout=30)
+
+    done = await _row(maker, row.id)
+    assert done.status == ConnectionIndexingStatus.COMPLETED.value
+    assert "conversion_rows_saved" not in (done.stats_json or {})

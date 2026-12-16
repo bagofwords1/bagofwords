@@ -162,7 +162,7 @@ async def sweep_due_reindexes() -> None:
         kicked = 0
         for conn in due:
             try:
-                await indexing_service.start(db=db, connection=conn)
+                await indexing_service.start(db=db, connection=conn, trigger="schedule")
                 kicked += 1
             except Exception as exc:
                 logger.warning(

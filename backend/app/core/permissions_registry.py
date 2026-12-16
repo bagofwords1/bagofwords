@@ -32,8 +32,18 @@ PERMISSION_CATEGORIES = {
     # every existing role (migration appuser01), so withholding it is the
     # admin's deliberate act: the seeded `app_user` system role is the role
     # without it. See core/workspace_access.py for the gate.
+    #
+    # `access_api` lets an app user use BOW programmatically -- with a personal
+    # API key, from an application they sign in to with BOW (OAuth), or from an
+    # MCP client -- as a workspace member would, while the
+    # browser still shows them only their apps. A request carrying such a
+    # credential counts as workspace access for a holder of `access_api` (see
+    # permission_resolver.has_workspace_access); a browser session never does.
+    # On by default in the built-in `app_user` role (DEFAULT_APP_USER_PERMISSIONS,
+    # migration appuserapi01); an admin turns it off by editing that role.
     "Workspace": [
         "access_workspace",
+        "access_api",
     ],
     "Data & Connections": [
         "create_data_source",
@@ -57,6 +67,10 @@ PERMISSION_CATEGORIES = {
     "Code": [
         "view_code",
         "run_custom_code",
+        # This user's agent is offered the agent-sandbox tools (create_sandbox /
+        # run_in_sandbox / ...). Deliberately NOT in DEFAULT_ON_PERMISSIONS: an
+        # admin adds it to the roles that should have it.
+        "use_agent_sandbox",
     ],
     "Members": [
         "manage_members",
@@ -65,6 +79,20 @@ PERMISSION_CATEGORIES = {
     "Settings": [
         "manage_settings",
         "manage_llm",
+        # Sandbox computes, environments, settings and the fleet view
+        # (Settings → Sandbox). Separate from `manage_settings` on purpose:
+        # whoever holds it is effectively root on the sandbox hosts.
+        "manage_sandboxes",
+    ],
+    # Broadcasts: one message sent to many people, each optionally with their
+    # own data (docs/design/broadcasts-plan.md). All off by default: an admin
+    # grants them to the data people who should reach the org at scale.
+    # create = define and sample; send = approve a run (implies create);
+    # manage = see, pause and take over every broadcast in the org.
+    "Broadcasts": [
+        "create_broadcasts",
+        "send_broadcasts",
+        "manage_broadcasts",
     ],
     "Enterprise": [
         "view_audit_logs",
@@ -155,6 +183,11 @@ RESOURCE_PERMISSIONS = {
         "view",
         "manage",
     ],
+    # `use` on a sandbox environment: create and run agent sandboxes from it.
+    # An environment that carries secrets or internet access is limited to the
+    # roles, groups or users granted it. Written only by
+    # PUT /sandbox/environments/{id}/access.
+    "sandbox_environment": ["use"],
 }
 
 # ── Merged categories for the role editor UI ─────────────────────────────
@@ -163,6 +196,7 @@ RESOURCE_PERMISSIONS = {
 MERGED_CATEGORIES = {
     "Data & Knowledge": ["Data & Connections", "Instructions", "Entities", "Evals", "Code"],
     "Members & Access": ["Members"],
+    "Broadcasts": ["Broadcasts"],
     "Settings & Admin": ["Settings", "Enterprise"],
 }
 
@@ -219,10 +253,14 @@ DEFAULT_MEMBER_PERMISSIONS = sorted(set(BASELINE_PERMISSIONS) | set(DEFAULT_ON_P
 # The permission that separates a workspace member from an app user, and the
 # system role that lacks it. Baseline permissions are only granted alongside
 # it (see permission_resolver), so an app user holds exactly what their roles
-# carry: by default, nothing.
+# carry: by default, the API (``access_api``) and nothing in the browser.
 WORKSPACE_ACCESS = "access_workspace"
+# Workspace access through an API key or OAuth token only (see above).
+API_ACCESS = "access_api"
 APP_USER_ROLE = "app_user"
-DEFAULT_APP_USER_PERMISSIONS: list = []
+# Mirrors the global app_user system role row (seeded empty by appuser01,
+# `access_api` added by appuserapi01).
+DEFAULT_APP_USER_PERMISSIONS: list = [API_ACCESS]
 
 # Admin: gets all org perms via full_admin_access wildcard.
 DEFAULT_ADMIN_PERMISSIONS = ["full_admin_access"]

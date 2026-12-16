@@ -11,6 +11,7 @@ from app.data_sources.query_tag import (
 import pandas as pd
 import sqlalchemy
 from sqlalchemy import text
+from app.data_sources.clients._exact_sql import read_sql_exact
 from contextlib import contextmanager, suppress
 from typing import Dict, Generator, List, Optional
 from app.ai.prompt_formatters import Table, TableColumn
@@ -297,8 +298,8 @@ class SnowflakeClient(DataSourceClient):
             with self.connect() as conn:
                 conn.info.pop(_LAST_QUERY_ID_KEY, None)
                 try:
-                    # Wrap SQL query with text() to handle complex SQL
-                    df = pd.read_sql(text(sql), conn)
+                    # Sent exactly as checked (no text(): it rewrites :name).
+                    df = read_sql_exact(sql, conn)
                 except Exception as e:
                     # A failed statement has a Snowflake query id too, and it
                     # is the one an admin needs to look the failure up.
@@ -332,8 +333,8 @@ class SnowflakeClient(DataSourceClient):
             tables.extend(self._get_semantic_views())
         except IndexingCancelled:
             raise
-        except Exception:
-            self.mark_discovery_incomplete("snowflake catalog")
+        except Exception as discovery_error:
+            self.mark_discovery_incomplete("snowflake catalog", discovery_error)
             pass
 
         return tables
@@ -387,6 +388,35 @@ class SnowflakeClient(DataSourceClient):
             return [str(parsed)]
         except Exception:
             return [str(raw)]
+
+    @staticmethod
+    def _verified_queries(raw) -> List[Dict]:
+        """Verified queries from a semantic view EXTENSION value.
+
+        `DESC SEMANTIC VIEW` returns an extension (e.g. CA) as one JSON string.
+        Its `verified_queries` entries are question -> SQL pairs the view's
+        owner wrote and checked. Keep only the fields that tell the agent what
+        was asked and how it was answered; skip entries without SQL.
+        """
+        try:
+            doc = json.loads(raw) if isinstance(raw, str) else raw
+        except Exception:
+            return []
+        if not isinstance(doc, dict):
+            return []
+        out = []
+        for vq in doc.get("verified_queries") or []:
+            if not isinstance(vq, dict):
+                continue
+            sql = vq.get("sql")
+            if not sql:
+                continue
+            entry = {"sql": str(sql)}
+            for key in ("name", "question"):
+                if vq.get(key):
+                    entry[key] = str(vq[key])
+            out.append(entry)
+        return out
 
     @classmethod
     def _build_semantic_model_meta(cls, logical_tables: Dict, relationships: Dict) -> Dict:
@@ -455,8 +485,8 @@ class SnowflakeClient(DataSourceClient):
                     ).fetchall()
                 except IndexingCancelled:
                     raise
-                except Exception:
-                    self.mark_discovery_incomplete("snowflake catalog")
+                except Exception as discovery_error:
+                    self.mark_discovery_incomplete("snowflake catalog", discovery_error)
                     return tables
             else:
                 for schema in schemas:
@@ -467,8 +497,8 @@ class SnowflakeClient(DataSourceClient):
                         sv_results.extend(rows)
                     except IndexingCancelled:
                         raise
-                    except Exception:
-                        self.mark_discovery_incomplete("snowflake catalog")
+                    except Exception as discovery_error:
+                        self.mark_discovery_incomplete("snowflake catalog", discovery_error)
                         continue
 
             for sv_row in discovery_items(sv_results, 'semantic_views', label=lambda row: str(row[0])):
@@ -480,8 +510,13 @@ class SnowflakeClient(DataSourceClient):
                 #   (object_kind, object_name, parent_entity, property, property_value)
                 # object_kind: NULL, TABLE, DIMENSION, FACT, METRIC, DERIVED_METRIC, etc.
                 # We group by (object_kind, object_name) and collect properties.
+                # Reset per view, before the try: a failed DESC must not leave
+                # these unbound, or carry over the previous view's model.
                 columns = []
                 description = None
+                logical_tables = {}   # alias -> {property: value}
+                relationships = {}    # rel name -> {property: value, from: alias}
+                verified_queries = [] # [{question, sql, name}] from EXTENSION rows
                 try:
                     desc_results = conn.execute(
                         text(f"DESC SEMANTIC VIEW {db_sql}.{sv_schema}.{view_name}")
@@ -497,8 +532,6 @@ class SnowflakeClient(DataSourceClient):
                     # tell which base table a dimension came from, and had no
                     # idea the view's tables were related at all.
                     objects = {}          # (kind, name) -> {property: value}
-                    logical_tables = {}   # alias -> {property: value}
-                    relationships = {}    # rel name -> {property: value, from: alias}
                     for row in desc_results:
                         obj_kind = row[0]       # TABLE, DIMENSION, FACT, METRIC, RELATIONSHIP
                         obj_name = row[1]       # name of the object
@@ -509,6 +542,16 @@ class SnowflakeClient(DataSourceClient):
                         # Semantic view-level comment (object_kind is NULL)
                         if obj_kind is None and prop_name == "COMMENT" and prop_value:
                             description = prop_value
+                            continue
+
+                        # Extensions (e.g. CA, the Cortex Analyst extension)
+                        # carry a JSON document whose `verified_queries` are
+                        # the view owner's own worked question -> SQL pairs.
+                        if obj_kind == "EXTENSION":
+                            if prop_value:
+                                verified_queries.extend(
+                                    self._verified_queries(prop_value)
+                                )
                             continue
 
                         if obj_kind == "TABLE":
@@ -545,8 +588,11 @@ class SnowflakeClient(DataSourceClient):
                             col_metadata["table"] = props["_PARENT"]
                         if props.get("EXPRESSION"):
                             col_metadata["expression"] = props["EXPRESSION"]
-                        if props.get("SYNONYMS"):
-                            col_metadata["synonyms"] = props["SYNONYMS"]
+                        # Snowflake returns synonyms as a JSON array string
+                        # ('["drug","medicine"]'); keep them as a list.
+                        synonyms = self._key_list(props.get("SYNONYMS"))
+                        if synonyms:
+                            col_metadata["synonyms"] = synonyms
 
                         columns.append(TableColumn(
                             name=obj_name,
@@ -560,7 +606,14 @@ class SnowflakeClient(DataSourceClient):
                     pass
 
                 sv_meta = {**self._table_meta(db_name, sv_schema), "type": "semantic_view"}
+                if description:
+                    # The catalog refresh persists `metadata_json`, not
+                    # `Table.description` (see ConnectionTable.to_prompt_table),
+                    # so the view's COMMENT must ride here or it is lost.
+                    sv_meta["description"] = description
                 model = self._build_semantic_model_meta(logical_tables, relationships)
+                if verified_queries:
+                    model["verified_queries"] = verified_queries
                 if model:
                     sv_meta["semantic_model"] = model
 

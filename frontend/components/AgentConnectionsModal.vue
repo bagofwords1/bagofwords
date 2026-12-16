@@ -114,7 +114,13 @@
 
                     <!-- Indexing progress -->
                     <div v-if="conn.indexing" class="mt-2 ms-10">
-                        <ConnectionIndexingProgress :indexing="conn.indexing" :show-logs="true" />
+                        <ConnectionIndexingProgress
+                            :indexing="conn.indexing"
+                            :show-logs="true"
+                            :allow-cancel="conn.indexing.scope === 'user' || canManageConnection(conn)"
+                            :cancelling="!!stoppingIndexing[conn.id]"
+                            @cancel="stopIndexing(conn)"
+                        />
                         <div v-if="conn.indexing.status === 'failed' && canManageConnection(conn)" class="mt-2">
                             <UButton size="xs" color="amber" variant="soft" @click="reindexConnection(conn.id)">
                                 {{ $t('data.retry') }}
@@ -219,6 +225,7 @@ import {
     statusDotClass,
     statusLabelKey,
     needsConnectionSignIn,
+    stopConnectionIndexing,
 } from '~/composables/useConnectionStatus'
 import type { Ref } from 'vue'
 
@@ -244,6 +251,7 @@ const isOpen = computed({
 const route = useRoute()
 const toast = useToast()
 const { t } = useI18n()
+const { getErrorMessage } = useErrorMessage()
 
 const integration = inject<Ref<any>>('integration', ref(null))
 const fetchIntegration = inject<() => Promise<void>>('fetchIntegration', async () => {})
@@ -430,6 +438,20 @@ async function testConnection(connectionId: string) {
     }
 }
 
+const stoppingIndexing = ref<Record<string, boolean>>({})
+async function stopIndexing(conn: any) {
+    if (stoppingIndexing.value[conn.id]) return
+    stoppingIndexing.value = { ...stoppingIndexing.value, [conn.id]: true }
+    try {
+        await stopConnectionIndexing(String(conn.id), conn.indexing?.scope === 'user' ? 'user' : 'org')
+        await refresh()
+    } catch (e: any) {
+        toast.add({ title: t('data.stopFailed'), description: e?.data?.detail || String(e), color: 'red' })
+    } finally {
+        stoppingIndexing.value = { ...stoppingIndexing.value, [conn.id]: false }
+    }
+}
+
 async function reindexConnection(connectionId: string) {
     const { error } = await useMyFetch(`/connections/${connectionId}/reindex`, { method: 'POST' })
     if (error.value) {
@@ -513,7 +535,12 @@ async function unlinkConnection(connectionId: string) {
     if (!confirm(last ? t('connectionlessAgent.unlinkLastConfirm') : t('data.unlinkConfirm'))) return
     const { error } = await useMyFetch(`/data_sources/${dsId.value}/connections/${connectionId}`, { method: 'DELETE' })
     if (error.value) {
-        toast.add({ title: t('data.unlinkFailed'), description: (error.value as any)?.data?.detail, color: 'red' })
+        // Typed server errors arrive localized: a refused unlink names the
+        // stage and the database reason (data_source.unlink_failed), or says
+        // another operation held the tables (data_source.unlink_busy). It
+        // stays until closed so it can be read out to support; long
+        // constraint names wrap instead of running off the toast.
+        toast.add({ title: t('data.unlinkFailed'), description: getErrorMessage(error.value, (error.value as any)?.data?.detail), color: 'red', timeout: 0, ui: { description: '[overflow-wrap:anywhere]' } })
         return
     }
     toast.add({ title: t('data.connectionUnlinked'), color: 'green' })

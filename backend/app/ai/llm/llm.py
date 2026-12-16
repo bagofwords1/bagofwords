@@ -6,12 +6,13 @@ import re
 import time
 import types
 from typing import Any, AsyncGenerator, Optional, Callable
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from .clients.openai_client import OpenAi
 from .clients.openai_responses_client import OpenAIResponsesClient
 from .clients.google_client import Google
 from .clients.anthropic_client import Anthropic
-from .clients.azure_client import AzureClient
+from .clients.azure_client import AzureClient, DEFAULT_API_VERSION as AZURE_DEFAULT_API_VERSION
 from .clients.bedrock_client import BedrockClient
 from .clients import vertex_auth
 from .types import (
@@ -41,7 +42,10 @@ from app.ai.llm.pii.vault import MODEL_HINT, PiiVault, StreamRestorer, vault_for
 from app.models.llm_model import LLMModel
 from app.ai.llm.usage_attribution import get_usage_attribution
 from app.ai.llm.header_injection import identity_header_resolver, static_provider_headers
-from app.ai.llm.reasoning import needs_responses_for_tools, reasoning_mode, reasoning_params, _effort_to_thinking_config
+from app.utils.llm_provider_types import LITELLM_PROVIDER_TYPE, is_openai_compatible
+from app.ai.llm.reasoning import (
+    capability_model_id, litellm_meta, needs_responses_for_tools, reasoning_mode, reasoning_params, _effort_to_thinking_config,
+)
 from app.services.llm_usage_recorder import LLMUsageRecorderService
 from app.services.usage_policy_service import UsageLimitContext, usage_policy_service
 from app.settings.logging_config import get_logger
@@ -309,6 +313,8 @@ def _is_anthropic_model_id(model_id: Optional[str]) -> bool:
 #   /models, /models/chat/completions           Azure AI Inference
 #   /openai, /openai/v1[/...]                   OpenAI-compatible v1 surface
 #   /openai/deployments/<name>/<verb>           Azure OpenAI Target URI
+#   /openai/responses, /openai/chat/completions Target URI of a Responses-first
+#                                               deployment (e.g. GPT-6)
 #   /anthropic[/v1[/messages]]                  Foundry Anthropic Target URI
 #
 # A path prefix that matches none of these is left alone: an APIM or reverse
@@ -318,7 +324,7 @@ _AZURE_PORTAL_PATH_TAIL = re.compile(
     r"/(?:"
     r"api/projects/[^/]+"
     r"|models(?:/.*)?"
-    r"|openai(?:/v1(?:/.*)?|/deployments/.+)?"
+    r"|openai(?:/v1(?:/.*)?|/deployments/.+|/responses|/chat/completions)?"
     r"|anthropic(?:/v1(?:/messages)?)?"
     r")$"
 )
@@ -374,6 +380,90 @@ def _is_azure_foundry_endpoint(endpoint_url: str) -> bool:
     return host.endswith(_AZURE_FOUNDRY_HOST_SUFFIX) or "/openai/v1" in base
 
 
+# Hosts an Azure resource itself answers on, in the public cloud and the
+# sovereign ones (Azure Government, Azure operated by 21Vianet). A pasted URL on
+# any other host is a gateway or proxy in front of one.
+_AZURE_RESOURCE_HOST_SUFFIXES = (
+    ".openai.azure.com",
+    _AZURE_FOUNDRY_HOST_SUFFIX,
+    ".cognitiveservices.azure.com",
+    ".openai.azure.us",
+    ".services.ai.azure.us",
+    ".cognitiveservices.azure.us",
+    ".openai.azure.cn",
+    ".services.ai.azure.cn",
+    ".cognitiveservices.azure.cn",
+)
+# Azure added the Responses API to the dated (deployment-scoped) surface in
+# 2025-03-01-preview; an older api-version there answers /responses with 404.
+_RESPONSES_MIN_API_DATE = "2025-03-01"
+_GATEWAY_RESPONSES_API_VERSION = "2025-04-01-preview"
+_DATED_API_VERSION = re.compile(r"\d{4}-\d{2}-\d{2}(?:-preview)?")
+
+
+@dataclasses.dataclass(frozen=True)
+class AzureGateway:
+    """An API gateway (e.g. Azure API Management) that republishes an Azure
+    OpenAI resource's dated API under a path of its own.
+
+    Such a gateway serves ``<base_url>/deployments/<name>/chat/completions`` and
+    ``<base_url>/responses`` — ``base_url`` stands in for the resource's
+    ``/openai`` — and requires ``?api-version=`` on every call.
+
+    ``chat_api_version`` is the gateway's own version, sent as is: a gateway
+    with query-string versioning answers any other with 404. None when the URL
+    names none (the client's pinned default applies). ``responses_api_version``
+    is that same version when it serves Responses, the default when the URL
+    names none, and None when the gateway's version predates Responses — the
+    Responses route is then unreachable through this gateway, which is
+    reported, not papered over by sending a version the gateway never named.
+    """
+    base_url: str
+    chat_api_version: Optional[str]
+    responses_api_version: Optional[str]
+
+
+def _azure_gateway(endpoint_url: str) -> Optional[AzureGateway]:
+    """The gateway an Azure endpoint points at, or None for an Azure resource.
+
+    Recognized from what an admin pastes from the gateway's docs: a non-Azure
+    host and a deployment-scoped path (``/<prefix>/deployments/<name>/...``)
+    whose prefix replaces ``/openai``, so the routes the SDK derives from a
+    resource root — ``/openai/deployments``, ``/openai/v1`` — exist nowhere on
+    it. Not a gateway, and handled as before:
+    - an Azure resource host, sovereign clouds included;
+    - a proxy that keeps Azure's own ``/openai/deployments/...`` below its
+      prefix (the prefix ends in ``/openai``);
+    - a bare prefix with no ``/deployments``, which can't be told apart from
+      such a proxy.
+    """
+    parts = urlsplit((endpoint_url or "").strip())
+    host = (parts.hostname or "").lower()
+    if not host or host.endswith(_AZURE_RESOURCE_HOST_SUFFIXES):
+        return None
+    match = re.search(r"/deployments(?:/|$)", parts.path)
+    if match is None:
+        return None
+    prefix = parts.path[:match.start()].rstrip("/")
+    if prefix.lower().endswith("/openai"):
+        return None
+    pairs = parse_qsl(parts.query, keep_blank_values=True)
+    versions = [value for key, value in pairs if key == "api-version" and value]
+    api_version = versions[-1] if versions else None
+    query = urlencode([(key, value) for key, value in pairs if key != "api-version"])
+    if api_version is None:
+        responses_api_version: Optional[str] = _GATEWAY_RESPONSES_API_VERSION
+    elif _DATED_API_VERSION.fullmatch(api_version) and api_version[:10] < _RESPONSES_MIN_API_DATE:
+        responses_api_version = None
+    else:
+        responses_api_version = api_version
+    return AzureGateway(
+        base_url=urlunsplit((parts.scheme, parts.netloc, prefix, query, "")),
+        chat_api_version=api_version,
+        responses_api_version=responses_api_version,
+    )
+
+
 def _retry_delay(attempt: int) -> float:
     """Jittered exponential backoff: 0.5s, 1s, 2s… capped at 4s."""
     return min(0.5 * (2 ** attempt), 4.0) + random.uniform(0, 0.25)
@@ -387,7 +477,34 @@ def _provider_error_message(exc: BaseException) -> str:
     m = re.search(r"""['"]message['"]:\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')""", text)
     if m:
         return (m.group(1) or m.group(2) or text).strip()
-    return text
+    return text + _connection_cause(exc)
+
+
+def _connection_cause(exc: BaseException) -> str:
+    """`` (Cause: detail)`` for an SDK connection error in ``exc``'s chain, else "".
+
+    The OpenAI and Anthropic SDKs report every transport failure — DNS, refused
+    connection, TLS, an egress-policy refusal — as a bare "Connection error.",
+    so an admin testing a provider cannot tell an unreachable private endpoint
+    from a typo. The cause the SDK chained holds the reason. It can name an
+    internal host and why egress refused it, so it is for the admin's
+    connection test only, never for errors that reach chat users.
+    """
+    link: Optional[BaseException] = exc
+    seen: set[int] = set()
+    while link is not None and id(link) not in seen:
+        seen.add(id(link))
+        if any(c.__name__ == "APIConnectionError" for c in type(link).__mro__):
+            text = str(link)
+            cause = link.__cause__ or link.__context__
+            while cause is not None:
+                detail = str(cause).strip()
+                if detail and detail not in text:
+                    return f" ({type(cause).__name__}: {detail})"
+                cause = cause.__cause__ or cause.__context__
+            return ""
+        link = link.__cause__ or link.__context__
+    return ""
 
 
 class LLM:
@@ -507,6 +624,14 @@ class LLM:
             azure_ad_token_provider = None
             if auth_mode in ("entra_client_secret", "entra_default"):
                 azure_ad_token_provider = self._build_entra_token_provider(auth_mode, additional_config)
+            if _is_anthropic_model_id(self.model_id) and _azure_gateway(endpoint_url) is not None:
+                # Such a gateway republishes the OpenAI-shaped dated API; it
+                # has no route for the Messages API a Claude deployment
+                # speaks, and none can be derived from its path.
+                raise ValueError(
+                    "Claude deployments can't be reached through an API gateway URL "
+                    "(…/deployments/…): use the Azure resource endpoint for Claude models."
+                )
             if _is_anthropic_model_id(self.model_id):
                 # Model family first, endpoint second. An Anthropic deployment
                 # answers only on /anthropic/v1 (the native Messages API), and
@@ -554,7 +679,34 @@ class LLM:
                         "(Responses API is only supported with api_key auth)."
                     )
                     use_responses_api = False
-                if use_responses_api:
+                gateway = _azure_gateway(endpoint_url)
+                if gateway is not None and use_responses_api:
+                    # The gateway republishes the dated surface only: Responses
+                    # at <prefix>/responses?api-version=, plain prompts at
+                    # <prefix>/deployments/<name>/chat/completions — both built
+                    # by the Azure SDK from the prefix as its base_url. Plain
+                    # prompts carry the gateway's own api-version; Responses one
+                    # that serves it, or a clear refusal (see AzureGateway).
+                    self.client = OpenAIResponsesClient(
+                        api_key=self.api_key,
+                        base_url=gateway.base_url,
+                        azure_api_version=gateway.chat_api_version or AZURE_DEFAULT_API_VERSION,
+                        azure_responses_api_version=gateway.responses_api_version,
+                        enable_web_search=enable_web_search,
+                        temperature=configured_temperature,
+                        default_headers=custom_headers, identity_headers=identity_headers,
+                        pin_egress=True,
+                    )
+                elif gateway is not None:
+                    self.client = AzureClient(
+                        api_key=self.api_key,
+                        base_url=gateway.base_url,
+                        api_version=gateway.chat_api_version,
+                        temperature=configured_temperature,
+                        default_headers=custom_headers, identity_headers=identity_headers,
+                        azure_ad_token_provider=azure_ad_token_provider,
+                    )
+                elif use_responses_api:
                     self.client = OpenAIResponsesClient(
                         api_key=self.api_key,
                         base_url=self._azure_v1_base_url(endpoint_url),
@@ -582,10 +734,10 @@ class LLM:
                         default_headers=custom_headers, identity_headers=identity_headers,
                         azure_ad_token_provider=azure_ad_token_provider,
                     )
-        elif self.provider == "custom":
+        elif is_openai_compatible(self.provider):
             base_url = self.model.provider.additional_config.get("base_url") if self.model.provider.additional_config else None
             if not base_url:
-                raise ValueError("Custom provider requires base_url in additional_config")
+                raise ValueError("An OpenAI-compatible provider requires base_url in additional_config")
             verify_ssl = self.model.provider.additional_config.get("verify_ssl", True) if self.model.provider.additional_config else True
             # Use empty string for api_key if not provided (some local servers don't need auth)
             api_key = self.api_key or ""
@@ -598,7 +750,8 @@ class LLM:
             else:
                 # Claude behind the gateway caches only what the request marks;
                 # an admin whose endpoint rejects cache_control turns it off.
-                cache_markers = (_is_anthropic_model_id(self.model_id)
+                cache_identity = self._capability_model_id() if self.provider == LITELLM_PROVIDER_TYPE else self.model_id
+                cache_markers = (_is_anthropic_model_id(cache_identity)
                                  and additional_config.get("prompt_cache_markers", True) is not False)
                 self.client = OpenAi(api_key=api_key, base_url=base_url, verify_ssl=verify_ssl, temperature=configured_temperature,
                                      default_headers=custom_headers, identity_headers=identity_headers, prompt_cache_markers=cache_markers,
@@ -627,6 +780,16 @@ class LLM:
                     raise ValueError("Bedrock provider with auth_mode 'access_keys' requires both access key and secret key")
                 bedrock_kwargs["aws_access_key_id"] = access_key
                 bedrock_kwargs["aws_secret_access_key"] = secret_key
+                decrypt_extra = getattr(self.model.provider, "decrypt_extra_secrets", None)
+                try:
+                    extra_secrets = decrypt_extra() if decrypt_extra else {}
+                except Exception:
+                    raise ValueError("Bedrock provider's stored AWS session token could not be decrypted")
+                bedrock_kwargs["aws_session_token"] = extra_secrets.get("aws_session_token")
+            if auth_mode != "api_key" and additional_config.get("role_arn"):
+                bedrock_kwargs["role_arn"] = additional_config["role_arn"]
+                bedrock_kwargs["external_id"] = additional_config.get("external_id")
+                bedrock_kwargs["role_session_name"] = additional_config.get("role_session_name")
             self.client = BedrockClient(**bedrock_kwargs)
         elif self.provider == "vertex":
             self.client = self._build_vertex_client(additional_config, configured_temperature, custom_headers, identity_headers)
@@ -648,6 +811,16 @@ class LLM:
             self.client.reasoning_model_id = model_config["reasoning_model_id"]
         self.client.reasoning_mode = _mode
         self.client.reasoning_params = reasoning_params(model_config)
+        # The model's own output limit, for adapters that raise max_tokens
+        # at the deepest efforts (thinking shares that limit with the reply).
+        self.client.max_output_tokens = getattr(self.model, "max_output_tokens", None)
+        # Admin-set images-per-request limit (self-hosted vLLM and the like);
+        # the OpenAI-compatible client caps each request to it.
+        from app.ai.llm.image_limit import configured_image_limit
+        self.client.max_images_per_request = configured_image_limit(self.model)
+        if self.provider == LITELLM_PROVIDER_TYPE:
+            self.client.wire = LITELLM_PROVIDER_TYPE
+            self.client.litellm_meta = litellm_meta(model_config)
 
     def _build_vertex_client(self, additional_config: dict, configured_temperature, custom_headers, identity_headers=None):
         """Pick the transport for a Vertex model and build its client.
@@ -758,10 +931,7 @@ class LLM:
     def _capability_model_id(self) -> str:
         """The model whose API capabilities apply: an admin's "behaves like"
         model for opaque deployment names, else the model id itself."""
-        cfg = getattr(self.model, "config", None) or {}
-        if isinstance(cfg, dict) and reasoning_mode(cfg) == "like" and isinstance(cfg.get("reasoning_model_id"), str):
-            return cfg["reasoning_model_id"]
-        return self.model_id
+        return capability_model_id(self.model_id, getattr(self.model, "config", None))
 
     @staticmethod
     def _azure_v1_base_url(endpoint_url: str) -> str:
@@ -1126,6 +1296,82 @@ class LLM:
         usage_scope_ref_id: Optional[str] = None,
         should_record: bool = True,
     ) -> str:
+        sanitized, usage = self._inference_call(
+            prompt, system=system, images=images, should_record=should_record,
+        )
+        self._schedule_usage_record(
+            scope=usage_scope,
+            scope_ref_id=usage_scope_ref_id,
+            prompt_tokens=usage.prompt_tokens,
+            completion_tokens=usage.completion_tokens,
+            cache_read_tokens=usage.cache_read_tokens,
+            cache_creation_tokens=usage.cache_creation_tokens,
+            cache_write_5m_tokens=usage.cache_write_5m_tokens,
+            cache_write_1h_tokens=usage.cache_write_1h_tokens,
+            cache_write_12h_tokens=usage.cache_write_12h_tokens,
+            reasoning_tokens=usage.reasoning_tokens,
+            should_record=should_record,
+        )
+        self._record_usage_limit_sync(
+            prompt_tokens=usage.prompt_tokens,
+            completion_tokens=usage.completion_tokens,
+            cache_read_tokens=usage.cache_read_tokens,
+            cache_creation_tokens=usage.cache_creation_tokens,
+            cache_write_12h_tokens=usage.cache_write_12h_tokens,
+            scope=usage_scope,
+            scope_ref_id=usage_scope_ref_id,
+            should_record=should_record,
+        )
+        return sanitized
+
+    async def ainference(
+        self,
+        prompt: str,
+        *,
+        system: Optional[str] = None,
+        usage_scope: str,
+        usage_scope_ref_id: Optional[str] = None,
+        should_record: bool = True,
+        usage_sink: Optional[list] = None,
+    ) -> str:
+        """`inference` for async callers. The provider call runs in a worker
+        thread; the spend-cap update is awaited here, and so is the usage row
+        unless ``usage_sink`` is given: then the row is appended to it (see
+        ``usage_row``) for the caller to write many at once with
+        ``write_usage_rows`` (a fan-out of calls from one tool call, where one
+        write per request would contend for SQLite's single writer)."""
+        attribution = get_usage_attribution()
+        sanitized, usage = await asyncio.to_thread(
+            self._inference_call, prompt, system=system, images=None, should_record=should_record,
+        )
+        if should_record and usage_sink is not None and (usage.prompt_tokens or usage.completion_tokens):
+            usage_sink.append(self.usage_row(
+                attribution, scope=usage_scope, scope_ref_id=usage_scope_ref_id, usage=usage))
+        elif should_record and (usage.prompt_tokens or usage.completion_tokens) and self._usage_session_maker:
+            await self._write_usage_record(
+                attribution, scope=usage_scope, scope_ref_id=usage_scope_ref_id,
+                prompt_tokens=usage.prompt_tokens, completion_tokens=usage.completion_tokens,
+                cache_read_tokens=usage.cache_read_tokens, cache_creation_tokens=usage.cache_creation_tokens,
+                cache_write_5m_tokens=usage.cache_write_5m_tokens, cache_write_1h_tokens=usage.cache_write_1h_tokens,
+                cache_write_12h_tokens=usage.cache_write_12h_tokens, reasoning_tokens=usage.reasoning_tokens,
+            )
+        await self._record_usage_limit_async(
+            prompt_tokens=usage.prompt_tokens, completion_tokens=usage.completion_tokens,
+            scope=usage_scope, scope_ref_id=usage_scope_ref_id, should_record=should_record,
+        )
+        return sanitized
+
+    def _inference_call(
+        self,
+        prompt: str,
+        *,
+        system: Optional[str],
+        images: Optional[list[ImageInput]],
+        should_record: bool,
+    ) -> tuple[str, LLMUsage]:
+        """The provider call behind inference/ainference: PII, the spend-cap
+        pre-check, retries. Returns the answer and the tokens it used
+        (estimated when the provider reports none); records nothing."""
         with tracer.start_as_current_span("llm.inference") as span:
             span.set_attribute("llm.model_id", self.model_id)
             span.set_attribute("llm.provider", self.provider)
@@ -1184,31 +1430,9 @@ class LLM:
 
             span.set_attribute("llm.prompt_tokens", prompt_tokens)
             span.set_attribute("llm.completion_tokens", completion_tokens)
-
-            self._schedule_usage_record(
-                scope=usage_scope,
-                scope_ref_id=usage_scope_ref_id,
-                prompt_tokens=prompt_tokens,
-                completion_tokens=completion_tokens,
-                cache_read_tokens=usage.cache_read_tokens,
-                cache_creation_tokens=usage.cache_creation_tokens,
-                cache_write_5m_tokens=usage.cache_write_5m_tokens,
-                cache_write_1h_tokens=usage.cache_write_1h_tokens,
-                cache_write_12h_tokens=usage.cache_write_12h_tokens,
-                reasoning_tokens=usage.reasoning_tokens,
-                should_record=should_record,
+            return sanitized, dataclasses.replace(
+                usage, prompt_tokens=prompt_tokens, completion_tokens=completion_tokens,
             )
-            self._record_usage_limit_sync(
-                prompt_tokens=prompt_tokens,
-                completion_tokens=completion_tokens,
-                cache_read_tokens=usage.cache_read_tokens,
-                cache_creation_tokens=usage.cache_creation_tokens,
-                cache_write_12h_tokens=usage.cache_write_12h_tokens,
-                scope=usage_scope,
-                scope_ref_id=usage_scope_ref_id,
-                should_record=should_record,
-            )
-            return sanitized
 
     async def _text_stream_with_policy(self, prompt, images, *, max_output_tokens=None):
         from contextlib import aclosing
@@ -1398,6 +1622,7 @@ class LLM:
         disable_parallel_tools: bool = True,
         web_search: Optional[bool] = None,
         web_search_domains: Optional[list] = None,
+        require_tool: bool = False,
         usage_scope: Optional[str] = None,
         usage_scope_ref_id: Optional[str] = None,
         should_record: bool = True,
@@ -1456,6 +1681,17 @@ class LLM:
                 client_kwargs["web_search"] = web_search
                 if web_search_domains:
                     client_kwargs["web_search_domains"] = web_search_domains
+            # A required tool call (forced build) goes only to clients that
+            # take it; others get the restricted tool list without forcing.
+            if require_tool:
+                import inspect as _inspect
+                try:
+                    if "require_tool" in _inspect.signature(self.client.inference_stream_v2).parameters:
+                        client_kwargs["require_tool"] = True
+                    else:
+                        logger.info("[llm] %s cannot require a tool call; sending the restricted tools only", type(self.client).__name__)
+                except (TypeError, ValueError):
+                    pass
 
             # Bounded retry, but only while the stream hasn't produced anything:
             # once an event reached the consumer we can't transparently restart
@@ -1623,6 +1859,11 @@ class LLM:
         usage_scope: str = "decision",
         usage_scope_ref_id: Optional[str] = None,
         should_record: bool = True,
+        usage_sink: Optional[list] = None,
+        timeout_ms: Optional[int] = None,
+        max_attempts: int = 1,
+        deadline: Optional[float] = None,
+        on_retry=None,
     ):
         """Ask a decision model typed questions (see app.ai.llm.decisions).
 
@@ -1631,6 +1872,15 @@ class LLM:
         Usage is recorded on ``usage_scope`` and counted toward spend caps, but
         never stamped ``routed``: the decision's own call is routing overhead,
         not a routed call that saves money against a baseline.
+
+        ``input_value`` is text or a JSON object (a table row); with a PII
+        policy every string value of an object is redacted like text.
+
+        Every request takes a slot of the (org, model) limiter shared by all
+        callers (app.ai.llm.rate_limit). ``max_attempts`` > 1 retries
+        transient failures (429 honouring Retry-After, 5xx, timeouts) with
+        backoff, never past ``deadline`` (time.monotonic()). ``timeout_ms``
+        overrides the model's per-request timeout for this call.
         """
         from app.ai.llm.decisions import (
             DECISION_PROVIDER_TYPES, DecisionClient, DecisionError, base_url_for, decision_settings,
@@ -1664,6 +1914,12 @@ class LLM:
         settings = decision_settings(self.model)
         if isinstance(input_value, str):
             input_value = await self._apply_pii_async(input_value, await self._aget_pii_redactor(), None)
+        elif isinstance(input_value, dict):
+            redactor = await self._aget_pii_redactor()
+            redacted = {}
+            for k, v in input_value.items():
+                redacted[k] = (await self._apply_pii_async(v, redactor, None)) if isinstance(v, str) else v
+            input_value = redacted
         estimate = self._count_tokens(str(input_value)) + self._count_tokens(str(questions))
         await self._check_usage_limit_async(estimate, should_record=should_record)
         client = DecisionClient(
@@ -1671,17 +1927,33 @@ class LLM:
             verify_ssl=additional_config.get("verify_ssl", True) is not False,
             pin_egress=bool(additional_config.get("base_url") or additional_config.get("endpoint_url")),
         )
+        from app.ai.llm.rate_limit import call_with_retries, limiter_for_model
+        limiter = limiter_for_model(self.model)
         with tracer.start_as_current_span("llm.decide") as span:
             span.set_attribute("llm.model_id", self.model_id)
             span.set_attribute("llm.provider", self.provider)
-            result = await client.decide(input_value, questions)
+            result = await call_with_retries(
+                limiter, lambda: client.decide(input_value, questions, timeout_ms=timeout_ms),
+                max_attempts=max(1, int(max_attempts)), deadline=deadline,
+                is_transient=lambda e: isinstance(e, DecisionError) and e.transient,
+                retry_after_of=lambda e: getattr(e, "retry_after", None),
+                is_rate_limited=lambda e: getattr(e, "status_code", None) == 429,
+                on_retry=on_retry,
+            )
             span.set_attribute("llm.prompt_tokens", result.input_tokens)
             span.set_attribute("llm.latency_ms", result.latency_ms)
-        await self._record_usage_now(
-            scope=usage_scope, scope_ref_id=usage_scope_ref_id,
-            prompt_tokens=result.input_tokens, completion_tokens=result.output_tokens,
-            should_record=should_record,
-        )
+        if usage_sink is not None:
+            if should_record and (result.input_tokens or result.output_tokens):
+                usage_sink.append(self.usage_row(
+                    get_usage_attribution(), scope=usage_scope, scope_ref_id=usage_scope_ref_id,
+                    usage=LLMUsage(prompt_tokens=result.input_tokens, completion_tokens=result.output_tokens),
+                    routed=False))
+        else:
+            await self._record_usage_now(
+                scope=usage_scope, scope_ref_id=usage_scope_ref_id,
+                prompt_tokens=result.input_tokens, completion_tokens=result.output_tokens,
+                should_record=should_record,
+            )
         await self._record_usage_limit_async(
             prompt_tokens=result.input_tokens, completion_tokens=result.output_tokens,
             scope=usage_scope, scope_ref_id=usage_scope_ref_id, should_record=should_record,
@@ -1808,7 +2080,8 @@ class LLM:
             logger.error("LLM test connection failed: provider=%s, model=%s, error=%s", self.provider, self.model_id, e, exc_info=True)
             return {
                 "success": False,
-                "message": str(e),
+                # The admin testing the provider gets the network cause too.
+                "message": str(e) + _connection_cause(e) + self._bedrock_access_hint(e),
             }
 
         logger.info("LLM test connection successful: provider=%s, model=%s", self.provider, self.model_id)
@@ -1816,6 +2089,23 @@ class LLM:
             "success": True,
             "message": "Successfully connected to LLM",
         }
+
+    def _bedrock_access_hint(self, exc: BaseException) -> str:
+        """For a Bedrock AccessDenied signed as an IAM user with no role set:
+        the most common cause is a setup where that user may only assume a
+        role that has the Bedrock permissions."""
+        if self.provider != "bedrock":
+            return ""
+        cfg = getattr(self.model.provider, "additional_config", None) or {}
+        if cfg.get("role_arn") or (cfg.get("auth_mode") or "iam") == "api_key":
+            return ""
+        text = str(exc)
+        if "AccessDenied" not in text or ":user/" not in text:
+            return ""
+        return (
+            " Hint: requests are signed as this IAM user directly. If your setup "
+            "requires assuming a role for Bedrock, set Role ARN in the provider settings."
+        )
 
     _API_NAMES = {
         "OpenAi": "Chat Completions",
@@ -1976,7 +2266,9 @@ class LLM:
                 cache_write_12h_tokens=cache_write_12h_tokens,
             )
             output_cost = LLMUsageRecorderService._calc_output_cost(
-                self.model, completion_tokens or 0, prompt_tokens or 0
+                self.model, completion_tokens or 0, prompt_tokens or 0,
+                cache_read_tokens=cache_read_tokens or 0,
+                cache_write_tokens=cache_creation_tokens or 0,
             )
         except Exception:
             return 0
@@ -2145,59 +2437,13 @@ class LLM:
         attribution = get_usage_attribution()
 
         async def _record_usage():
-            # SQLite: the agent's writer transaction can hold the lock while a
-            # tool/code execution is in flight, so the first attempt may lose.
-            # This is a background task — a few spaced retries recover nearly
-            # every record instead of silently dropping it (these rows back
-            # /monitoring and cost accounting; the drop was measurable — see
-            # docs/feedback-loops/agent-latency-deep-dive.md).
-            delays = (0.0, 0.5, 2.0, 5.0)
-            for attempt, delay in enumerate(delays, start=1):
-                if delay:
-                    await asyncio.sleep(delay)
-                try:
-                    async with session_maker() as session:
-                        recorder = LLMUsageRecorderService(session)
-                        await recorder.record(
-                            scope=scope,
-                            scope_ref_id=scope_ref_id,
-                            llm_model=self.model,
-                            prompt_tokens=prompt_tokens or 0,
-                            completion_tokens=completion_tokens or 0,
-                            cache_read_tokens=cache_read_tokens or 0,
-                            cache_creation_tokens=cache_creation_tokens or 0,
-                            cache_write_5m_tokens=cache_write_5m_tokens or 0,
-                            cache_write_1h_tokens=cache_write_1h_tokens or 0,
-                            cache_write_12h_tokens=cache_write_12h_tokens or 0,
-                            reasoning_tokens=reasoning_tokens or 0,
-                            organization_id=attribution.get("organization_id"),
-                            user_id=attribution.get("user_id"),
-                            report_id=attribution.get("report_id"),
-                            agent_execution_id=attribution.get("agent_execution_id"),
-                            data_source_id=attribution.get("data_source_id"),
-                            routed=bool(attribution.get("routed")),
-                            baseline_model_id=attribution.get("baseline_model_id"),
-                        )
-                        await session.commit()
-                        # A record landing after the run finished (late judge
-                        # scoring) re-rolls the run's cost/tokens; in-flight
-                        # runs are rolled up at their own finish.
-                        _ae_id = attribution.get("agent_execution_id")
-                        if _ae_id:
-                            from app.services.diagnosis.rollup import refresh_if_finished
-                            await refresh_if_finished(session, _ae_id)
-                    return
-                except Exception as exc:
-                    if self._is_sqlite_lock_error(exc):
-                        if attempt < len(delays):
-                            continue
-                        logger.warning(
-                            "Dropping LLM usage record after %d lock retries: scope=%s",
-                            attempt, scope,
-                        )
-                        return
-                    logger.warning("Skipping LLM usage record after unexpected failure: %s", exc)
-                    return
+            await self._write_usage_record(
+                attribution, scope=scope, scope_ref_id=scope_ref_id,
+                prompt_tokens=prompt_tokens, completion_tokens=completion_tokens,
+                cache_read_tokens=cache_read_tokens, cache_creation_tokens=cache_creation_tokens,
+                cache_write_5m_tokens=cache_write_5m_tokens, cache_write_1h_tokens=cache_write_1h_tokens,
+                cache_write_12h_tokens=cache_write_12h_tokens, reasoning_tokens=reasoning_tokens,
+            )
 
         global _MAIN_LOOP
         try:
@@ -2223,6 +2469,128 @@ class LLM:
             task.add_done_callback(_PENDING_RECORD_TASKS.discard)
         except Exception as exc:
             logger.warning("Unable to schedule LLM usage recording: %s", exc)
+
+    async def _write_usage_record(
+        self,
+        attribution: dict,
+        *,
+        scope: str,
+        scope_ref_id: Optional[str],
+        prompt_tokens: int,
+        completion_tokens: int,
+        cache_read_tokens: int = 0,
+        cache_creation_tokens: int = 0,
+        cache_write_5m_tokens: int = 0,
+        cache_write_1h_tokens: int = 0,
+        cache_write_12h_tokens: int = 0,
+        reasoning_tokens: int = 0,
+    ) -> None:
+        """Write one usage row, retrying SQLite lock contention. Never raises."""
+        session_maker = self._usage_session_maker
+        if session_maker is None:
+            return
+        # SQLite: the agent's writer transaction can hold the lock while a
+        # tool/code execution is in flight, so the first attempt may lose.
+        # This is a background task — a few spaced retries recover nearly
+        # every record instead of silently dropping it (these rows back
+        # /monitoring and cost accounting; the drop was measurable — see
+        # docs/feedback-loops/agent-latency-deep-dive.md).
+        delays = (0.0, 0.5, 2.0, 5.0)
+        for attempt, delay in enumerate(delays, start=1):
+            if delay:
+                await asyncio.sleep(delay)
+            try:
+                async with session_maker() as session:
+                    recorder = LLMUsageRecorderService(session)
+                    await recorder.record(
+                        scope=scope,
+                        scope_ref_id=scope_ref_id,
+                        llm_model=self.model,
+                        prompt_tokens=prompt_tokens or 0,
+                        completion_tokens=completion_tokens or 0,
+                        cache_read_tokens=cache_read_tokens or 0,
+                        cache_creation_tokens=cache_creation_tokens or 0,
+                        cache_write_5m_tokens=cache_write_5m_tokens or 0,
+                        cache_write_1h_tokens=cache_write_1h_tokens or 0,
+                        cache_write_12h_tokens=cache_write_12h_tokens or 0,
+                        reasoning_tokens=reasoning_tokens or 0,
+                        organization_id=attribution.get("organization_id"),
+                        user_id=attribution.get("user_id"),
+                        report_id=attribution.get("report_id"),
+                        agent_execution_id=attribution.get("agent_execution_id"),
+                        data_source_id=attribution.get("data_source_id"),
+                        routed=bool(attribution.get("routed")),
+                        baseline_model_id=attribution.get("baseline_model_id"),
+                    )
+                    await session.commit()
+                    # A record landing after the run finished (late judge
+                    # scoring) re-rolls the run's cost/tokens; in-flight
+                    # runs are rolled up at their own finish.
+                    _ae_id = attribution.get("agent_execution_id")
+                    if _ae_id:
+                        from app.services.diagnosis.rollup import refresh_if_finished
+                        await refresh_if_finished(session, _ae_id)
+                return
+            except Exception as exc:
+                if self._is_sqlite_lock_error(exc):
+                    if attempt < len(delays):
+                        continue
+                    logger.warning(
+                        "Dropping LLM usage record after %d lock retries: scope=%s",
+                        attempt, scope,
+                    )
+                    return
+                logger.warning("Skipping LLM usage record after unexpected failure: %s", exc)
+                return
+
+    def usage_row(self, attribution: dict, *, scope: str, scope_ref_id: Optional[str],
+                  usage: LLMUsage, routed: Optional[bool] = None) -> dict:
+        """One usage record, not yet written (see ``write_usage_rows``)."""
+        return {
+            "llm_model": self.model, "scope": scope, "scope_ref_id": scope_ref_id,
+            "prompt_tokens": usage.prompt_tokens or 0, "completion_tokens": usage.completion_tokens or 0,
+            "cache_read_tokens": usage.cache_read_tokens or 0,
+            "cache_creation_tokens": usage.cache_creation_tokens or 0,
+            "cache_write_5m_tokens": usage.cache_write_5m_tokens or 0,
+            "cache_write_1h_tokens": usage.cache_write_1h_tokens or 0,
+            "cache_write_12h_tokens": usage.cache_write_12h_tokens or 0,
+            "reasoning_tokens": usage.reasoning_tokens or 0,
+            "organization_id": attribution.get("organization_id") or getattr(self.model, "organization_id", None),
+            "user_id": attribution.get("user_id"),
+            "report_id": attribution.get("report_id"),
+            "agent_execution_id": attribution.get("agent_execution_id"),
+            "data_source_id": attribution.get("data_source_id"),
+            "routed": bool(attribution.get("routed")) if routed is None else routed,
+            "baseline_model_id": attribution.get("baseline_model_id") if routed is not False else None,
+        }
+
+    @staticmethod
+    async def write_usage_rows(session_maker, rows: list, *,
+                               delays=(0.0, 0.5, 2.0, 5.0, 15.0, 30.0)) -> bool:
+        """Write ``usage_row`` dicts in one transaction, retrying SQLite lock
+        contention. Returns whether they were written. Never raises."""
+        if not rows or session_maker is None:
+            return True
+        for attempt, delay in enumerate(delays, start=1):
+            if delay:
+                await asyncio.sleep(delay)
+            try:
+                async with session_maker() as session:
+                    recorder = LLMUsageRecorderService(session)
+                    for row in rows:
+                        await recorder.record(**row)
+                    await session.commit()
+                    from app.services.diagnosis.rollup import refresh_if_finished
+                    for ae_id in {r.get("agent_execution_id") for r in rows if r.get("agent_execution_id")}:
+                        await refresh_if_finished(session, ae_id)
+                return True
+            except Exception as exc:
+                if LLM._is_sqlite_lock_error(exc) and attempt < len(delays):
+                    continue
+                logger.warning("Dropping %d LLM usage records (scope=%s) after %d attempts: %s",
+                               len(rows), rows[0].get("scope"), attempt, exc)
+                return False
+        return False
 
     @staticmethod
     def _is_sqlite_lock_error(exc: Exception) -> bool:

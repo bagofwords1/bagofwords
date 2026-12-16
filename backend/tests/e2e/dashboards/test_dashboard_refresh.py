@@ -210,9 +210,11 @@ def test_a_refresh_replaces_every_row_at_once_and_keeps_the_ids(corpus, corpus_r
     (after,) = _copies(corpus_rows, release)
     assert (after["id"], after["step"]) == (copy["id"], copy["step"])
     assert _months(after["data"]) == {"ינואר", "פברואר"}
-    # Readers' own results on the refreshed rows are stale: gone, as main's
-    # rerun_step drops them (phase 6; decision 17 reversed 2026-10-21).
-    assert _rows(corpus_rows, "SELECT id FROM step_user_results WHERE step_id = :s", s=copy["step"]) == []
+    # Readers' own results on the refreshed rows are stale: kept, marked
+    # stale (a reader keeps their old values until their own run ends; the
+    # step read serves them only where the shared rows are withheld).
+    stale = _rows(corpus_rows, "SELECT stale_at FROM step_user_results WHERE step_id = :s", s=copy["step"])
+    assert stale and all(r["stale_at"] is not None for r in stale)
     assert _months(_rows(corpus_rows, "SELECT data FROM steps WHERE id = :s", s=draft_step)[0]["data"]) == {"טיוטה"}
     row = _artifact(corpus_rows, aid)
     assert row["last_run_at"] is not None and row["last_run_status"] == "success" and row["last_run_error"] is None
@@ -297,9 +299,8 @@ def test_only_the_owner_refreshes_and_only_a_live_release(corpus, corpus_rows, t
 @pytest.mark.e2e
 def test_a_personal_connection_refreshes_as_today(corpus, corpus_rows, test_client, monkeypatch, spawned):
     """A connection each person signs in to: the refresh runs with the
-    owner's sign-in and clears readers' own results, as the conversation's
-    refresh does (main's rerun_step drops them: they no longer match the
-    shared rows)."""
+    owner's sign-in and marks readers' own results stale, as the conversation's
+    refresh does (marked stale: they no longer match the shared rows)."""
     from app.services.data_source_service import DataSourceService
 
     seen = []
@@ -317,7 +318,8 @@ def test_a_personal_connection_refreshes_as_today(corpus, corpus_rows, test_clie
     assert test_client.post(f"/api/artifacts/{aid}/refresh", headers=as_(corpus, "owner")).json()["status"] == \
         "success"
     assert set(seen) == {corpus.cast.id("owner")}
-    assert _rows(corpus_rows, "SELECT id FROM step_user_results WHERE step_id = :s", s=copy["step"]) == []
+    (kept,) = _rows(corpus_rows, "SELECT stale_at FROM step_user_results WHERE step_id = :s", s=copy["step"])
+    assert kept["stale_at"] is not None
 
 
 # ── scheduled ────────────────────────────────────────────────────────────
@@ -908,3 +910,61 @@ def test_a_copy_loading_a_personal_query_refreshes_as_whoever_runs_it(corpus, co
     assert resp.json()["status"] == "success", resp.text
     by_title = {c["title"]: c for c in _copies(corpus_rows, release)}
     assert _months(by_title["נגזרת"]["data"]) == {"ינואר", "פברואר"}
+
+
+@pytest.mark.e2e
+def test_a_readers_result_newer_than_the_refresh_is_not_marked_stale(corpus, corpus_rows, test_client, monkeypatch,
+                                                                     spawned):
+    """A slow source: the shared run takes minutes, and a reader's own run
+    ends meanwhile. Their rows are newer than the shared ones: still fresh
+    (they read as "Earlier data" right after their own run succeeded)."""
+    from datetime import timedelta
+
+    from app.services.data_source_service import DataSourceService
+
+    async def record(self, db, data_source, current_user=None, **kwargs):
+        return {}
+
+    monkeypatch.setattr(DataSourceService, "construct_clients", record)
+    aid, release = _published(corpus, corpus_rows, test_client, "user_required/dash")
+    (copy,) = _copies(corpus_rows, release)
+    for person, at in (("member", datetime(2026, 1, 1)), ("admin", datetime.utcnow() + timedelta(minutes=5))):
+        corpus_rows.insert("step_user_results", step_id=copy["step"], user_id=corpus.cast.id(person),
+                           organization_id=corpus.cast.org_id, status="success", data=STALE, executed_as="viewer",
+                           params_fingerprint="", last_run_at=at)
+    assert test_client.post(f"/api/artifacts/{aid}/refresh", headers=as_(corpus, "owner")).json()["status"] == \
+        "success"
+    rows = {r["user_id"]: r["stale_at"] for r in _rows(
+        corpus_rows, "SELECT user_id, stale_at FROM step_user_results WHERE step_id = :s", s=copy["step"])}
+    assert rows[corpus.cast.id("member")] is not None  # older than the shared run: stale
+    assert rows[corpus.cast.id("admin")] is None  # written while it ran: fresh
+
+
+@pytest.mark.e2e
+def test_opening_a_dashboard_each_reader_signs_in_to_runs_only_their_own(corpus, corpus_rows, test_client,
+                                                                        monkeypatch):
+    """Each reader signs in to the connection (Power BI): they only ever see
+    their own run. The owner's rerun on their open would show them nothing
+    and compete with their run on the source -- measured: 3 min 40 s of
+    Power BI next to the readers' own runs. The owner opening it still
+    refreshes their own rows."""
+    from app.services.data_source_service import DataSourceService
+
+    ran = []
+
+    async def record(self, db, data_source, current_user=None, **kwargs):
+        ran.append(str(current_user.id))
+        return {}
+
+    monkeypatch.setattr(DataSourceService, "construct_clients", record)
+    aid, _ = _published(corpus, corpus_rows, test_client, "user_required/dash")
+    corpus_rows.update("artifacts", aid, last_run_at=datetime(2026, 1, 1))
+    path = f"/api/d/{aid}/refresh"
+    with patch("app.services.dashboard_refresh.claim_scheduled_run", return_value=True):
+        ran.clear()
+        reader = test_client.post(path, headers=as_(corpus, "member")).json()
+        assert reader["skipped"] is True and reader["reason"] == "viewer"
+        assert ran == []
+        owner = test_client.post(path, headers=as_(corpus, "owner")).json()
+    assert owner["skipped"] is False, owner
+    assert set(ran) == {corpus.cast.id("owner")}

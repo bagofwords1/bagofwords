@@ -28,58 +28,34 @@ def build_boto3_session(cfg):
     ``role_arn`` with auto-refreshing STS credentials on top of whichever of
     the two is available, so a long-running server never holds expired keys.
     """
-    import boto3
+    from app.core.aws_session import build_aws_session
 
     region = cfg.region or None
     if cfg.auth == "static":
         if not (cfg.access_key_id and cfg.secret_access_key):
             raise StorageError("storage.s3.auth=static needs access_key_id and secret_access_key")
-        return boto3.Session(
-            aws_access_key_id=cfg.access_key_id,
-            aws_secret_access_key=cfg.secret_access_key,
-            aws_session_token=cfg.session_token or None,
-            region_name=region,
+        return build_aws_session(
+            region=region,
+            access_key_id=cfg.access_key_id,
+            secret_access_key=cfg.secret_access_key,
+            session_token=cfg.session_token or None,
         )
 
     if cfg.auth == "assume_role":
         if not cfg.role_arn:
             raise StorageError("storage.s3.auth=assume_role needs role_arn")
-        from botocore.credentials import RefreshableCredentials
-        from botocore.session import get_session
-
-        if cfg.access_key_id and cfg.secret_access_key:
-            base = boto3.Session(
-                aws_access_key_id=cfg.access_key_id,
-                aws_secret_access_key=cfg.secret_access_key,
-                aws_session_token=cfg.session_token or None,
-                region_name=region,
-            )
-        else:
-            base = boto3.Session(region_name=region)
-        sts = base.client("sts")
-
-        def _refresh():
-            kwargs = {"RoleArn": cfg.role_arn, "RoleSessionName": "bow-storage"}
-            if cfg.external_id:
-                kwargs["ExternalId"] = cfg.external_id
-            c = sts.assume_role(**kwargs)["Credentials"]
-            return {
-                "access_key": c["AccessKeyId"],
-                "secret_key": c["SecretAccessKey"],
-                "token": c["SessionToken"],
-                "expiry_time": c["Expiration"].isoformat(),
-            }
-
-        creds = RefreshableCredentials.create_from_metadata(
-            metadata=_refresh(), refresh_using=_refresh, method="sts-assume-role"
+        return build_aws_session(
+            region=region,
+            access_key_id=cfg.access_key_id,
+            secret_access_key=cfg.secret_access_key,
+            session_token=cfg.session_token or None,
+            role_arn=cfg.role_arn,
+            external_id=cfg.external_id or None,
+            role_session_name="bow-storage",
+            eager=True,
         )
-        botocore_session = get_session()
-        botocore_session._credentials = creds  # documented pattern for refreshable creds
-        if region:
-            botocore_session.set_config_variable("region", region)
-        return boto3.Session(botocore_session=botocore_session)
 
-    return boto3.Session(region_name=region)
+    return build_aws_session(region=region)
 
 
 class S3Store(ObjectStore):

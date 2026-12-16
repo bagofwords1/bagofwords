@@ -52,12 +52,14 @@ class FakeSession:
     def __init__(self, responder):
         self.responder = responder
         self.requests: list[tuple[str, dict]] = []
+        self.verify_seen: list = []
         self.auth = None
         self.headers = {}
 
-    def get(self, url, params=None, timeout=None):
+    def get(self, url, params=None, timeout=None, verify=True):
         params = params or {}
         self.requests.append((urlparse(url).path, params))
+        self.verify_seen.append(verify)
         return self.responder(urlparse(url).path, params)
 
     def close(self):
@@ -357,7 +359,7 @@ class AttachmentSession:
         self.auth = None
         self.headers = {}
 
-    def get(self, url, params=None, timeout=None, headers=None):
+    def get(self, url, params=None, timeout=None, headers=None, verify=True):
         path = urlparse(url).path
         self.requests.append((path, params or {}))
 
@@ -569,3 +571,14 @@ def test_missing_attachment_raises(attach_client):
     c, _ = attach_client([PDF_ROW])
     with pytest.raises(ValueError, match="not found"):
         c.read_file("c" * 32)
+
+
+# ── TLS verification ─────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("verify_ssl", [True, False])
+def test_every_request_carries_the_verify_ssl_setting(client, verify_ssl):
+    # Passed per request: with the environment trusted, REQUESTS_CA_BUNDLE would
+    # override a session-level verify=False and ignore the switch.
+    c, session = client(metadata_responder, verify_ssl=verify_ssl)
+    assert c.test_connection()["success"] is True
+    assert session.verify_seen and set(session.verify_seen) == {verify_ssl}

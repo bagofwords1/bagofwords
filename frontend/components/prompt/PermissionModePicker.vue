@@ -1,7 +1,36 @@
 <template>
     <!-- Permission mode for tool calls in this report: Ask / Auto / Allow all.
          grey = Ask, blue = Auto, amber = Allow all. -->
-    <UPopover :popper="popper">
+    <!-- Inline: an expandable row of the composer's compact "more" menu. -->
+    <div v-if="inline" data-testid="permission-mode-row">
+        <button
+            type="button"
+            data-testid="permission-mode-button"
+            :data-mode="chipMode"
+            class="w-full flex items-center gap-3 px-3 py-2.5 sm:py-2 rounded-lg text-sm sm:text-xs text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800/70"
+            :aria-expanded="expanded"
+            @click="emit('update:expanded', !expanded)"
+        >
+            <Icon :name="chipIcon" class="w-4 h-4 flex-shrink-0" :class="rowIconClass" />
+            <span class="flex-1 text-start">{{ $t('prompt.permissionMode.title') }}</span>
+            <span class="text-ink-muted" :class="rowIconClass">{{ chipLabel }}</span>
+            <Icon name="heroicons-chevron-down" class="w-4 h-4 text-ink-muted transition-transform" :class="{ 'rotate-180': expanded }" />
+        </button>
+        <PermissionModeOptions
+            v-if="expanded"
+            class="text-xs ps-4 pb-1"
+            data-testid="permission-mode-panel"
+            :shown="shown"
+            :org-default="orgDefault"
+            :effective="effective"
+            :unknown="unknown"
+            :stored-unknown="storedUnknown"
+            :mode-unknown="modeUnknown"
+            @pick="(m) => { pick(m); emit('update:expanded', false) }"
+            @retry="() => { emit('retry'); emit('update:expanded', false) }"
+        />
+    </div>
+    <UPopover v-else :popper="popper">
         <UTooltip :text="tooltip" :popper="{ strategy: 'fixed', placement: 'top' }">
             <button
                 type="button"
@@ -18,40 +47,16 @@
         <template #panel="{ close }">
             <div class="p-2 text-xs w-[260px]" data-testid="permission-mode-panel">
                 <div class="px-2 pb-1 text-gray-500 dark:text-gray-400">{{ $t('prompt.permissionMode.title') }}</div>
-                <!-- The org settings did not load, or the report's stored mode
-                     could not be read: the mode in force is unknown. A mode
-                     can still be picked; it is stored for the report. -->
-                <div v-if="unknown || storedUnknown" class="px-2 py-1.5 flex flex-col items-start gap-2">
-                    <span class="text-gray-600 dark:text-gray-300 leading-snug">{{ $t('prompt.permissionMode.unknown.hint') }}</span>
-                    <button
-                        type="button"
-                        data-testid="permission-mode-retry"
-                        class="px-2 py-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800/70 text-gray-800 dark:text-gray-100"
-                        @click="() => { emit('retry'); close(); }"
-                    >
-                        {{ $t('prompt.permissionMode.retry') }}
-                    </button>
-                </div>
-                <button
-                    v-for="m in shown"
-                    :key="m"
-                    type="button"
-                    :data-testid="`permission-mode-${m}`"
-                    class="w-full text-start px-2 py-1.5 rounded hover:bg-gray-100 dark:hover:bg-gray-800/70 flex items-start justify-between gap-2"
-                    @click="() => { pick(m); close(); }"
-                >
-                    <span class="flex items-start gap-2 min-w-0">
-                        <Icon :name="m === 'allow_all' ? 'heroicons-shield-exclamation' : 'heroicons-shield-check'" class="w-4 h-4 mt-0.5 flex-shrink-0" :class="iconClass(m)" />
-                        <span class="min-w-0">
-                            <span class="block text-gray-800 dark:text-gray-100">
-                                {{ $t(`prompt.permissionMode.modes.${m}.label`) }}
-                                <span v-if="!unknown && m === orgDefault" class="text-ink-muted">· {{ $t('prompt.permissionMode.default') }}</span>
-                            </span>
-                            <span class="block text-gray-500 dark:text-gray-400 leading-snug">{{ $t(`prompt.permissionMode.modes.${m}.hint`) }}</span>
-                        </span>
-                    </span>
-                    <Icon v-if="!modeUnknown && m === effective" name="heroicons-check" class="w-4 h-4 text-blue-500 flex-shrink-0 mt-0.5" />
-                </button>
+                <PermissionModeOptions
+                    :shown="shown"
+                    :org-default="orgDefault"
+                    :effective="effective"
+                    :unknown="unknown"
+                    :stored-unknown="storedUnknown"
+                    :mode-unknown="modeUnknown"
+                    @pick="(m) => { pick(m); close(); }"
+                    @retry="() => { emit('retry'); close(); }"
+                />
             </div>
         </template>
     </UPopover>
@@ -59,6 +64,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import PermissionModeOptions from '@/components/prompt/PermissionModeOptions.vue'
 
 type Mode = 'ask' | 'auto' | 'allow_all'
 
@@ -75,9 +81,12 @@ const props = defineProps<{
     // could not be read back. No label is right until it is read or saved.
     storedUnknown?: boolean
     compact?: boolean
+    // Render as an expandable row (compact "more" menu) instead of a chip.
+    inline?: boolean
+    expanded?: boolean
 }>()
 // null = follow the org default again; retry = load what is unknown again.
-const emit = defineEmits<{ (e: 'update:modelValue', v: Mode | null): void, (e: 'retry'): void }>()
+const emit = defineEmits<{ (e: 'update:modelValue', v: Mode | null): void, (e: 'retry'): void, (e: 'update:expanded', v: boolean): void }>()
 const { t } = useI18n()
 
 const popper = { strategy: 'absolute' as const, placement: 'top-start' as const, offset: [0, 8] }
@@ -122,9 +131,11 @@ const chipClass = computed(() => {
     return 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-50 dark:hover:bg-gray-800/50'
 })
 
-function iconClass(m: Mode) {
-    return m === 'allow_all' ? 'text-amber-500' : m === 'auto' ? 'text-blue-500' : 'text-ink-muted'
-}
+// The row's icon/label colour: the same signal as the chip, without the fill.
+const rowIconClass = computed(() => (modeUnknown.value
+    ? 'text-red-600 dark:text-red-300'
+    : effective.value === 'allow_all' ? 'text-amber-600 dark:text-amber-300'
+    : effective.value === 'auto' ? 'text-blue-600 dark:text-blue-300' : 'text-gray-500 dark:text-gray-400'))
 
 // Picking the org's default mode clears the report's own choice, so the
 // report keeps following the default if an admin changes it later. While the

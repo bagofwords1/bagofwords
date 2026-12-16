@@ -8,7 +8,7 @@ image:
   repository: bagofwords/bagofwords
 
 # -- Hostname for the Ingress rule (e.g. `app.example.com`).
-host: app.bagofwords.com
+host: app.bow.ai
 
 # -- Bundled single-instance PostgreSQL, run from the official `postgres`
 # image. Intended for evaluation and small installs; for production point the

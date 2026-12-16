@@ -48,7 +48,9 @@ import enum
 import ipaddress
 import socket
 import urllib.request
-from typing import Any, Optional
+from contextlib import contextmanager
+from contextvars import ContextVar
+from typing import Any, Callable, Iterator, Optional
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx
@@ -432,10 +434,61 @@ def pinned_async_client_httpx2(policy: Policy | str = Policy.ADMIN, **kwargs: An
     return httpx2.AsyncClient(transport=transport_cls(policy, **transport_kw), **client_kw)
 
 
+def verify_ssl_flag(value: Any) -> bool:
+    """A connection's Verify SSL switch as a bool: form strings ("false", "0")
+    count as off, a missing value as on."""
+    if value is None:
+        return True
+    if isinstance(value, str):
+        return value.strip().lower() in ("1", "true", "yes", "on")
+    return bool(value)
+
+
+def tls_kwargs(verify_ssl: Any = True) -> dict[str, Any]:
+    """Client kwargs for a connection's Verify SSL switch.
+
+    On: nothing, so the client keeps its default verification (and the
+    deployment trust store). Off: ``verify=False``, applied to the pinned
+    transport, which no CA-bundle environment variable can turn back on.
+    """
+    return {} if verify_ssl_flag(verify_ssl) else {"verify": False}
+
+
+_CERT_ERROR_MARKERS = ("CERTIFICATE_VERIFY_FAILED", "certificate verify failed")
+
+
+def is_certificate_error(exc: BaseException) -> bool:
+    """True when ``exc`` (or anything in its cause chain) is a failed TLS
+    certificate check."""
+    import ssl
+
+    seen: set[int] = set()
+    stack: list[BaseException] = [exc]
+    while stack:
+        e = stack.pop()
+        if id(e) in seen:
+            continue
+        seen.add(id(e))
+        if isinstance(e, ssl.SSLCertVerificationError):
+            return True
+        if any(m in str(e) for m in _CERT_ERROR_MARKERS):
+            return True
+        stack.extend(x for x in (e.__cause__, e.__context__) if x is not None)
+        stack.extend(getattr(e, "exceptions", ()) or ())  # ExceptionGroup
+    return False
+
+
+CERTIFICATE_ERROR_HINT = (
+    "Could not verify the server's TLS certificate. Add the issuing CA to the "
+    "deployment trust store, or turn off Verify SSL for this connection."
+)
+
+
 def mcp_http_client(
     policy: Policy | str = Policy.ADMIN,
     headers: Optional[dict] = None,
     timeout: Optional[float] = None,
+    verify: bool = True,
 ):
     """A pinned httpx2 ``AsyncClient`` for the mcp 2.x streamable-HTTP client.
 
@@ -449,10 +502,12 @@ def mcp_http_client(
     }
     if headers:
         kw["headers"] = headers
+    if not verify:
+        kw["verify"] = False
     return pinned_async_client_httpx2(policy, **kw)
 
 
-def mcp_client_factory(policy: Policy | str = Policy.ADMIN):
+def mcp_client_factory(policy: Policy | str = Policy.ADMIN, verify: bool = True):
     """An ``httpx_client_factory`` for the mcp SDK's legacy ``sse_client``
     with the SDK's own defaults (30s / 300s read, no auto-redirects).
 
@@ -471,6 +526,8 @@ def mcp_client_factory(policy: Policy | str = Policy.ADMIN):
                 kw["headers"] = headers
             if auth is not None:
                 kw["auth"] = auth
+            if not verify:
+                kw["verify"] = False
             return pinned_async_client(policy, **kw)
         if timeout is None:
             timeout = httpx2.Timeout(30.0, read=300.0)
@@ -479,6 +536,8 @@ def mcp_client_factory(policy: Policy | str = Policy.ADMIN):
             kw["headers"] = headers
         if auth is not None:
             kw["auth"] = auth
+        if not verify:
+            kw["verify"] = False
         return pinned_async_client_httpx2(policy, **kw)
 
     return factory
@@ -583,6 +642,21 @@ def _pinned_pools(policy: Policy) -> dict:
 
 _PINNED_POOLS = {policy: _pinned_pools(policy) for policy in Policy}
 
+_SEND_OBSERVER: ContextVar[Optional[Callable[[requests.PreparedRequest], None]]] = ContextVar(
+    "bow_egress_send_observer", default=None)
+
+
+@contextmanager
+def observing_sends(observer: Callable[[requests.PreparedRequest], None]) -> Iterator[None]:
+    """Call ``observer`` with every request a pinned session is about to send
+    from this context (this thread, unless the context is copied). What it
+    raises stops that request: nothing is sent."""
+    token = _SEND_OBSERVER.set(observer)
+    try:
+        yield
+    finally:
+        _SEND_OBSERVER.reset(token)
+
 
 class PinnedHTTPAdapter(HTTPAdapter):
     """``HTTPAdapter`` whose direct connections are pinned. Auth handlers,
@@ -605,6 +679,9 @@ class PinnedHTTPAdapter(HTTPAdapter):
             # module's docstring. Check the name, as the httpx transports do.
             if select_proxy(request.url, proxies):
                 check_url(request.url, self._policy)
+            observer = _SEND_OBSERVER.get()
+            if observer is not None:
+                observer(request)
             return super().send(request, stream=stream, timeout=timeout, verify=verify, cert=cert, proxies=proxies)
         except UnsafeURLError as e:
             raise RequestsEgressBlocked(str(e), request=request) from None
@@ -735,6 +812,9 @@ _TYPE_DESTINATION_KEYS = {
     "couchbase": ("connection_string",),
     "iceberg": ("uri", "s3_endpoint", "oauth2_server_uri"),
     "azure_blob": ("account_url",),
+    # The optional Analytics Events Service: a second destination next to the
+    # Controller, and the one an API key is sent to.
+    "appdynamics": ("events_service_url",),
 }
 
 

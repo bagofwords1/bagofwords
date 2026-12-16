@@ -103,9 +103,11 @@ class SubAgentRun(BaseSchema):
     profile = Column(String(32), nullable=False, default="investigate")
     goal = Column(Text, nullable=False, default="")
     context = Column(Text, nullable=True)
-    # Resolved at spawn: which agents (data source ids) the child focuses on,
-    # and the model it runs on.
+    # Resolved at spawn: the agents (data source ids) the child runs on — a
+    # hard scope, empty/None = the parent's whole scope — the folders it was
+    # scoped to (its folder knowledge), and the model it runs on.
     agent_ids_json = Column(JSON, nullable=True)
+    folder_ids_json = Column(JSON, nullable=True)
     model_id = Column(String(36), ForeignKey("llm_models.id"), nullable=True)
     model_name = Column(String(120), nullable=True)
     max_steps = Column(Integer, nullable=True)

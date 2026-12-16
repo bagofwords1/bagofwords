@@ -121,6 +121,8 @@ from app.routes import (
     rbac,
     usage_limits,
     scheduled_prompt,
+    shared_scheduled_task,
+    trigger_sharing,
     prompt as prompt_routes,
     excel,
     agent_yaml,
@@ -130,6 +132,7 @@ from app.routes import (
     agent_lists,
     changelog,
     app_log,
+    sandbox,
 )
 from app.routes.oidc_auth import router as oidc_auth_router
 from app.ee.routes import router as enterprise_router
@@ -149,6 +152,11 @@ setup_telemetry(settings.bow_config.otel)
 enable_google_oauth = settings.bow_config.google_oauth.enabled
 google_client_id = settings.bow_config.google_oauth.client_id
 google_client_secret = settings.bow_config.google_oauth.client_secret
+
+# License seat caps (Builder / Regular / total) are enforced at commit for
+# every write that changes who holds which seat — see app/core/seats.py.
+from app.core.seats import install_seat_guard
+install_seat_guard()
 
 # Initialize FastAPI app
 swagger_enabled = settings.bow_config.swagger.enabled
@@ -329,14 +337,26 @@ app.include_router(artifact_chat.router, prefix="/api")
 app.include_router(dashboard.router, prefix="/api")
 from app.routes import dashboard_collab as _dashboard_collab_routes  # noqa: E402
 app.include_router(_dashboard_collab_routes.router, prefix="/api")
+from app.routes import dashboard_folders as _dashboard_folder_routes  # noqa: E402
+app.include_router(_dashboard_folder_routes.router, prefix="/api")
+from app.routes import run_jobs as _run_job_routes  # noqa: E402
+app.include_router(_run_job_routes.router, prefix="/api")
 app.include_router(project.router, prefix="/api")
 app.include_router(scheduled_prompt.router, prefix="/api")
+app.include_router(shared_scheduled_task.router, prefix="/api")
+app.include_router(trigger_sharing.router, prefix="/api")
+from app.routes import broadcast as _broadcast_routes  # noqa: E402
+app.include_router(_broadcast_routes.router, prefix="/api")
 app.include_router(prompt_routes.router, prefix="/api")
 app.include_router(test.router, prefix="/api")
 app.include_router(query.router, prefix="/api")
+from app.routes import query_run as _query_run_routes  # noqa: E402
+app.include_router(_query_run_routes.router, prefix="/api")
 app.include_router(visualization.router, prefix="/api")
 app.include_router(entity.router, prefix="/api")
 app.include_router(completion.router)
+from app.routes import tool_jobs as _tool_job_routes  # noqa: E402
+app.include_router(_tool_job_routes.router)
 app.include_router(completion_feedback.router, prefix="/api")
 app.include_router(file.router, prefix="/api")
 app.include_router(file_reference.router, prefix="/api")
@@ -351,6 +371,8 @@ app.include_router(llm.router, prefix="/api")
 app.include_router(git.router, prefix="/api")
 app.include_router(organization_settings.router, prefix="/api")
 app.include_router(app_log.router, prefix="/api")
+# Agent sandboxes (Settings → Sandbox). Every route needs `manage_sandboxes`.
+app.include_router(sandbox.router, prefix="/api")
 app.include_router(branding.router, prefix="/api")
 app.include_router(metadata_resource.router, prefix="/api")
 app.include_router(bow_settings.router, prefix="/api")
@@ -572,12 +594,13 @@ async def startup_event():
 
     # With BOW_SANDBOX_REQUIRE_LANDLOCK (the production default) the code
     # sandbox refuses to run on a host without the kernel confinement it
-    # needs. Say so once, at startup, instead of through every user request.
+    # needs, and production refuses in-process mode. Say so once, at startup,
+    # instead of through every user request.
     try:
-        from app.ai.code_execution.sandbox.runner import CONFINEMENT_REMEDY, required_confinement_problem
-        problem = required_confinement_problem()
+        from app.ai.code_execution.sandbox.runner import startup_sandbox_problem
+        problem, remedy = startup_sandbox_problem()
         if problem:
-            logger.error(f"Code execution is disabled on this host: {problem}. {CONFINEMENT_REMEDY}")
+            logger.error(f"Code execution is disabled on this host: {problem}. {remedy}")
     except Exception:
         logger.exception("Code sandbox confinement check failed; continuing startup")
 
@@ -696,6 +719,63 @@ async def startup_event():
             logger.info("Scheduled job: purge_expired_files (file retention) @ 03:45 daily")
         except Exception as e:
             logger.error(f"Failed to schedule file retention job: {e}")
+        # Prompt / webhook rate-limit events older than every window.
+        try:
+            from app.services.rate_limit_service import prune_rate_limit_events
+            scheduler.add_job(
+                prune_rate_limit_events,
+                trigger="cron",
+                hour=3,
+                minute=50,
+                id="prune_rate_limit_events_daily",
+                replace_existing=True,
+                coalesce=True,
+                max_instances=1,
+                misfire_grace_time=3600,
+            )
+        except Exception as e:
+            logger.error(f"Failed to schedule rate-limit event pruning: {e}")
+        # Answers of `llm.*` in generated code older than each org's window.
+        try:
+            from app.ai.code_execution.answer_store import PURGE_JOB_ID, purge_expired_job
+            scheduler.add_job(
+                purge_expired_job,
+                trigger="cron",
+                hour=3,
+                minute=55,
+                id=PURGE_JOB_ID,
+                replace_existing=True,
+                coalesce=True,
+                max_instances=1,
+                misfire_grace_time=3600,
+            )
+        except Exception as e:
+            logger.error(f"Failed to schedule llm answer cache pruning: {e}")
+        # LiteLLM providers with automatic sync on (off by default).
+        try:
+            from app.services.litellm_sync_service import register_auto_sync_job
+            register_auto_sync_job(scheduler)
+            logger.info("Scheduled job: litellm_auto_sync (LiteLLM providers) hourly")
+        except Exception as e:
+            logger.error(f"Failed to schedule LiteLLM automatic sync: {e}")
+        # Report and artifact retention (off by default), then the retry of
+        # file bytes a delete could not remove yet.
+        try:
+            from app.services.retention.jobs import JOB_ID as RETENTION_JOB_ID, purge_expired as purge_retention
+            scheduler.add_job(
+                purge_retention,
+                trigger="cron",
+                hour=4,
+                minute=0,
+                id=RETENTION_JOB_ID,
+                replace_existing=True,
+                coalesce=True,
+                max_instances=1,
+                misfire_grace_time=3600,
+            )
+            logger.info("Scheduled job: purge_retention (report + artifact retention) @ 04:00 daily")
+        except Exception as e:
+            logger.error(f"Failed to schedule report/artifact retention job: {e}")
         # A dashboard's refresh history keeps 30 days (refhist01).
         try:
             from app.services.dashboard_refresh_history import purge_old_runs
@@ -730,6 +810,22 @@ async def startup_event():
         except Exception as e:
             logger.error(f"Failed to schedule custom table run history purge job: {e}")
 
+    # Custom table refresh jobs: fail the runs whose worker is gone and start
+    # the retries that are due (custom_table_jobs). Every worker runs it; each
+    # step claims its row, so nothing is done twice.
+    try:
+        import asyncio as _asyncio
+        from app.services import custom_table_jobs
+
+        async def _custom_table_sweep_loop():
+            while True:
+                await custom_table_jobs.sweep()
+                await _asyncio.sleep(custom_table_jobs.SWEEP_SECONDS)
+
+        app.state.custom_table_sweep_task = _asyncio.create_task(_custom_table_sweep_loop())
+    except Exception as e:
+        logger.error(f"Failed to start custom table job sweep: {e}")
+
     # Connection query history (query_executions): stamp rows whose worker
     # died as stale (their lease already stopped them holding a slot), and
     # drop finished history past its retention.
@@ -757,9 +853,32 @@ async def startup_event():
                 max_instances=1,
                 misfire_grace_time=3600,
             )
-            logger.info("Scheduled jobs: query_executions stale sweep (1 min) and history purge (daily)")
+            from app.services.query_run_service import run_orphan_purge
+            scheduler.add_job(
+                run_orphan_purge,
+                trigger="interval",
+                hours=1,
+                id="query_runs_orphan_purge",
+                replace_existing=True,
+                coalesce=True,
+                max_instances=1,
+                misfire_grace_time=3600,
+            )
+            logger.info("Scheduled jobs: query_executions stale sweep (1 min) and history purge (daily), "
+                        "query_runs orphan purge (hourly)")
         except Exception as e:
             logger.error(f"Failed to schedule query history jobs: {e}")
+
+    # Background tool runs: mark jobs whose worker died 'interrupted' and wake
+    # the agent (docs/design/background-tool-execution.md §4.3). Every 60 s and
+    # once at startup.
+    if is_scheduler_leader:
+        try:
+            from app.services.tool_job_service import register_sweep
+            register_sweep(scheduler)
+            logger.info("Scheduled job: tool_job_stale_sweep every 60 s")
+        except Exception as e:
+            logger.error(f"Failed to schedule tool job stale sweep: {e}")
 
     # Agent check-ins: fail rows left in 'running' by a restart/crash mid-run.
     if is_scheduler_leader:
@@ -996,12 +1115,36 @@ async def startup_event():
     # above — those are the ones that fanned out to N workers.
     scheduler.start()
 
+    # Close app-database connections the pools hold but nobody uses. Per
+    # worker: each one has its own pools.
+    try:
+        from app.core import db_idle_reaper
+        db_idle_reaper.start()
+    except Exception as e:
+        logger.error(f"Failed to start the database idle reaper: {e}")
+
+    # Per-tile chart runs: every worker claims jobs (dashboard_run_jobs).
+    try:
+        from app.services.dashboard_run_jobs import runner as _run_job_runner
+        _run_job_runner.start()
+    except Exception as e:
+        logger.error(f"Failed to start the dashboard run job runner: {e}")
+
     if is_scheduler_leader:
         # Re-register scheduled prompt jobs and move dashboard refresh jobs onto
         # their org timezone (only the leader flushes these to the jobstore;
         # non-leaders would duplicate the set).
         from app.services.scheduled_prompt_service import scheduled_prompt_service
         await scheduled_prompt_service.register_all_jobs()
+        # Broadcasts: expire runs nobody approved, start approved runs whose
+        # send time or send window has come (app/services/broadcast_service.py).
+        try:
+            from app.core.scheduler import scheduler as _bcast_scheduler
+            from app.services.broadcast_service import broadcast_service as _bcast
+            _bcast_scheduler.add_job(func=_bcast.tick, trigger="interval", minutes=1, id="broadcast_tick",
+                                     replace_existing=True, coalesce=True, max_instances=1)
+        except Exception:
+            logger.warning("Broadcast tick was not registered", exc_info=True)
         # Best effort: a failure here must not stop the app from starting.
         try:
             from app.services.report_service import ReportService
@@ -1074,6 +1217,15 @@ async def startup_event():
         except Exception as e:
             logger.error(f"Failed to start Slack Socket Mode listener: {e}")
 
+    # Agent sandboxes: lifecycle, compute health and reconcile jobs. They find
+    # nothing to do in an organization that has no computes.
+    if is_scheduler_leader:
+        try:
+            from app.services.sandbox.jobs import register_sandbox_jobs
+            register_sandbox_jobs(scheduler)
+        except Exception as e:
+            logger.error(f"Failed to register agent sandbox jobs: {e}")
+
     # Load the license key stored in the database (Settings → License), which
     # overrides BOW_LICENSE_KEY, before anything reads the license status.
     from app.services.license_service import load_license_at_startup, run_license_refresher
@@ -1139,6 +1291,16 @@ Starting server with configuration:
 @app.on_event("shutdown")
 async def shutdown_event():
     await stop_tool_audit_worker()
+    sweep_task = getattr(app.state, "custom_table_sweep_task", None)
+    if sweep_task is not None:
+        sweep_task.cancel()
+    try:
+        # Refreshes in flight record that the server stopped (and are retried
+        # once it is back) instead of being left "running".
+        from app.services import custom_table_jobs
+        await custom_table_jobs.shutdown()
+    except Exception:
+        logger.exception("custom table jobs did not shut down cleanly")
     dashboard_jobs_task = getattr(app.state, "dashboard_jobs_task", None)
     if dashboard_jobs_task is not None:
         dashboard_jobs_task.cancel()
@@ -1184,6 +1346,16 @@ async def shutdown_event():
             await license_refresher_task
         except Exception:
             pass
+    try:
+        from app.services.dashboard_run_jobs import runner as _run_job_runner
+        await _run_job_runner.stop()
+    except Exception:
+        pass
+    try:
+        from app.core import db_idle_reaper
+        await db_idle_reaper.stop()
+    except Exception:
+        pass
     scheduler.shutdown()
 
 if __name__ == "__main__":

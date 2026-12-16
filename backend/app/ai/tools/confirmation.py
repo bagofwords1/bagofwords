@@ -131,14 +131,15 @@ async def stream_user_confirmation(
         logger.warning(f"confirmation: releasing db before wait failed: {e!r}")
 
     response: dict | None = None
+    confirmation_event = {
+        "kind": kind,
+        "confirmation_id": confirmation_id,
+        "tool_name": tool_name,
+        "timeout_seconds": timeout_s,
+        **(payload or {}),
+    }
     try:
-        yield ToolConfirmationEvent(type="tool.confirmation", payload={
-            "kind": kind,
-            "confirmation_id": confirmation_id,
-            "tool_name": tool_name,
-            "timeout_seconds": timeout_s,
-            **(payload or {}),
-        })
+        yield ToolConfirmationEvent(type="tool.confirmation", payload=confirmation_event)
         sigkill = runtime_ctx.get("sigkill_event")
         waited = 0.0
         while waited < timeout_s:
@@ -153,9 +154,12 @@ async def stream_user_confirmation(
                     break
                 waited += ASK_POLL_S
                 if waited % ASK_KEEPALIVE_S < ASK_POLL_S:
+                    # Re-sends the card: a client that missed the one-shot
+                    # tool.confirmation event can still render it.
                     yield ToolProgressEvent(type="tool.progress", payload={
                         "stage": "awaiting_approval", "timing": False,
                         "remaining_seconds": max(0, int(timeout_s - waited)),
+                        "confirmation": confirmation_event,
                     })
     finally:
         discard_confirmation(confirmation_id)

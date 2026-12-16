@@ -31,6 +31,8 @@ class EntityMentionItem(BaseModel):
     sample_rows: Optional[List[Dict[str, Any]]] = None
     status: Optional[str] = None
     entity_type: Optional[str] = None
+    # Live query (app.services.entity_live): run when loaded, no stored rows.
+    live: bool = False
 
 
 class InstructionMentionItem(BaseModel):
@@ -120,6 +122,11 @@ class MentionsSection(ContextSection):
                             pairs.append(f"{k}={s}")
                         row_tags.append(xml_tag("row", xml_escape(", ".join(pairs))))
                     inner.append(xml_tag("sample_rows", "\n".join(row_tags)))
+                if e.live:
+                    inner.append(xml_tag(
+                        "live",
+                        "Live query: its rows are run each time it is loaded, so no stored rows are shown.",
+                    ))
                 # Optional metadata
                 if e.entity_type:
                     inner.append(xml_tag("entity_type", xml_escape(e.entity_type)))

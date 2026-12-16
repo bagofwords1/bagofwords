@@ -286,9 +286,13 @@ class OrganizationService:
                 select(HostApplication.id, HostApplication.name).where(HostApplication.id.in_(host_ids))
             )).all()}
 
+        from app.core.seats import classify_org_seats
+        seat_types = await classify_org_seats(db, organization.id)
+
         schemas = []
         for membership in memberships:
             schema = MembershipSchema.from_orm(membership)
+            schema.seat_type = seat_types.get(str(membership.id))
             schema.created_via_host_application = host_names.get(str(membership.created_via_host_application_id))
             if not can_see_attributes:
                 schema.custom_attributes = None
@@ -659,7 +663,9 @@ class OrganizationService:
             from app.core.permissions_registry import APP_USER_ROLE
             if FULL_ADMIN in resolved.org_permissions:
                 derived_role = "admin"
-            elif has_workspace_access(resolved.org_permissions):
+            elif has_workspace_access(resolved.org_permissions, programmatic=False):
+                # The label, not this request's access: an app user with
+                # `access_api` stays an app user, whoever reads the list.
                 derived_role = "member"
             else:
                 derived_role = APP_USER_ROLE
@@ -1416,7 +1422,9 @@ class OrganizationService:
                         MembershipCreate(
                             organization_id=organization.id,
                             email=email,
-                            role="member",
+                            # None = the org's default member role, same as
+                            # the Add-member modal (resolved in add_member).
+                            role=None,
                             note=note,
                             custom_attributes=row_attrs,
                         ),

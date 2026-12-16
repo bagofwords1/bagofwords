@@ -42,6 +42,7 @@ class ArtifactRelease(BaseSchema):
     source_version_id = Column(String(36), ForeignKey("artifact_versions.id",
                                                       name="fk_artifact_releases_source_version_id",
                                                       ondelete="SET NULL"), nullable=True)
+    viewer_layout = Column(JSON, nullable=True)  # Server-derived viewer replay bindings.
     content = Column(EncryptedJSON, nullable=False, default=dict)
     # publishing | ready | failed
     status = Column(String(20), nullable=False, default="publishing", server_default="publishing")

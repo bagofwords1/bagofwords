@@ -28,6 +28,7 @@ from sqlalchemy.orm import selectinload
 
 from app.ai.context.builders.entity_context_builder import EntityContextBuilder
 from app.ai.tools.mcp.base import MCPTool
+from app.core.entity_scope import offered_clause
 from app.models.entity import Entity
 from app.models.organization import Organization
 from app.models.user import User
@@ -46,10 +47,12 @@ logger = logging.getLogger(__name__)
 NOT_FOUND = "No published saved query matches that name or id, or you don't have access to it."
 
 
-def _parameters(entity: Entity) -> List[MCPEntityParameter]:
+def _parameters(entity: Entity, *, protected=False) -> List[MCPEntityParameter]:
     """Declared ParamSpec dicts as the MCP contract exposes them."""
     out: List[MCPEntityParameter] = []
-    for p in (getattr(entity, "parameters", None) or []):
+    from app.services.protected_entity_read import public_parameter_specs
+    specs = getattr(entity, "parameters", None) or []
+    for p in public_parameter_specs(specs) if protected else specs:
         if not isinstance(p, dict) or not p.get("name"):
             continue
         opts = p.get("options")
@@ -138,7 +141,7 @@ class ListEntitiesMCPTool(MCPTool):
             EntityContextBuilder._extract_keywords_from_context(data.search, None)
             if data.search else []
         )
-        # The planner's own loader: published + bow_source_access-visible +
+        # The planner's own loader: the published catalog tier +
         # scoped to these agents, with the same keyword ranking.
         entities = await builder.load_entities(
             keywords=keywords,
@@ -158,6 +161,8 @@ class ListEntitiesMCPTool(MCPTool):
                     for kw in keywords
                 )
             ]
+        from app.services.viewer_data_policy import org_has_company_policy
+        protected = await org_has_company_policy(db, organization.id)
         items = [
             MCPEntityItem(
                 id=str(e.id),
@@ -166,7 +171,7 @@ class ListEntitiesMCPTool(MCPTool):
                 title=e.title,
                 description=e.description or None,
                 agents=entity_agent_names(e),
-                parameters=_parameters(e),
+                parameters=_parameters(e, protected=protected),
             )
             for e in entities
         ]
@@ -191,7 +196,7 @@ class DescribeEntityMCPTool(MCPTool):
     def input_schema(self) -> Dict[str, Any]:
         return MCPDescribeEntityInput.model_json_schema()
 
-    async def _find(self, db: AsyncSession, organization: Organization, name_or_id: str) -> Optional[Entity]:
+    async def _find(self, db: AsyncSession, organization: Organization, name_or_id: str, user: Optional[User] = None) -> Optional[Entity]:
         """Resolve by id, slug, exact title, then a partial match on any of
         those — the same ladder the in-app describe_entity walks."""
         base = (
@@ -199,7 +204,7 @@ class DescribeEntityMCPTool(MCPTool):
             .options(selectinload(Entity.data_sources))
             .where(
                 Entity.organization_id == str(organization.id),
-                Entity.status == "published",
+                offered_clause(Entity, getattr(user, "id", None)),
                 Entity.deleted_at.is_(None),
             )
         )
@@ -227,15 +232,12 @@ class DescribeEntityMCPTool(MCPTool):
         def fail(msg: str) -> Dict[str, Any]:
             return MCPDescribeEntityOutput(success=False, error_message=msg).model_dump()
 
-        entity = await self._find(db, organization, data.name_or_id)
+        entity = await self._find(db, organization, data.name_or_id, user)
         if entity is None:
             return fail(NOT_FOUND)
 
-        # Protected sources: one answer for "not there" and "not yours".
-        from app.services.bow_source_access import can_read
-        if entity.bow_source_access and not await can_read(db, entity.bow_source_access, user):
-            return fail(NOT_FOUND)
-
+        # A monitoring marker does not hide a saved query (its stored rows are
+        # withheld below, entity_data_withheld); its agents decide.
         # Every agent the saved query reads must be one this caller can access.
         from app.core.permission_resolver import user_can_access_data_source
         for ds in (entity.data_sources or []):
@@ -244,37 +246,59 @@ class DescribeEntityMCPTool(MCPTool):
 
         from app.services.viewer_data_policy import entity_data_withheld
 
+        from app.services.viewer_data_policy import entity_has_company_policy
         withheld = await entity_data_withheld(db, entity, user)
         request_values = dict(data.params or {})
         rows_source = "withheld" if withheld else "snapshot"
         grid: Dict[str, Any] = {} if withheld else (entity.data or {})
         applied_params = dict(getattr(entity, "applied_params", None) or {}) or None
         error_message = None
+        # What the output reports about the entity.
+        from app.services.protected_entity_read import display_code
+        described = dict(
+            entity_id=str(entity.id),
+            slug=getattr(entity, "slug", None),
+            type=entity.type,
+            title=entity.title,
+            description=entity.description or None,
+            agents=entity_agent_names(entity),
+            code=await display_code(db, entity, user) or None,
+            parameters=_parameters(entity, protected=withheld and await entity_has_company_policy(db, entity)),
+        )
 
-        if request_values or data.run or withheld:
+        # A live saved query (app.services.entity_live) runs on every read,
+        # reused only within its max age; its stored rows are never served.
+        from app.services.entity_live import is_live
+        live = is_live(entity)
+        if request_values or data.run or withheld or live:
             # The no-codegen path: the saved code runs with defaults <- the
             # requested values <- this caller's identity bindings, cached per
             # (entity, user, values).
             if not (entity.code or "").strip():
                 error_message = "This saved query has no code to run."
             else:
+                snapshot = grid
+                from app.services.entity_service import CallerTransactionLost, EntityService
                 try:
-                    from app.services.entity_service import EntityService
                     run = await EntityService().run_entity_for_user(
                         db, entity, organization, user, request_values, force_refresh=bool(data.run),
                     )
                     grid = run["data"] or {}
                     applied_params = dict(run["applied_params"] or {}) or None
                     rows_source = "cache" if run.get("cached") else "executed"
+                except CallerTransactionLost:
+                    # The request's own writes are gone with its transaction.
+                    raise
                 except Exception as e:
                     # By type only: run errors quote the values they failed on.
                     from app.errors.redact import describe_for_log
-                    logger.error("describe_entity run failed for %s: %s", entity.id, describe_for_log(e))
+                    logger.error("describe_entity run failed for %s: %s", described["entity_id"], describe_for_log(e))
                     error_message = f"Running the saved query failed: {str(e)[:300]}"
                     # Never fall back to a snapshot that is withheld from this
-                    # reader, or that answers different parameter values.
-                    grid = {} if (withheld or request_values) else (entity.data or {})
-                    rows_source = "withheld" if withheld else "snapshot"
+                    # reader, that answers different parameter values, or
+                    # that is a live query's (not current).
+                    grid = {} if (request_values or live) else snapshot
+                    rows_source = "withheld" if (withheld or live) else "snapshot"
 
         rows = (grid or {}).get("rows") or []
         info = (grid or {}).get("info") or {}
@@ -291,14 +315,7 @@ class DescribeEntityMCPTool(MCPTool):
 
         return MCPDescribeEntityOutput(
             success=True,
-            entity_id=str(entity.id),
-            slug=getattr(entity, "slug", None),
-            type=entity.type,
-            title=entity.title,
-            description=entity.description or None,
-            agents=entity_agent_names(entity),
-            code=entity.code or None,
-            parameters=_parameters(entity),
+            **described,
             applied_params=applied_params,
             columns=[str(c) for c in columns],
             rows=[r for r in returned if isinstance(r, dict)],

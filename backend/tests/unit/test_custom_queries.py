@@ -460,8 +460,8 @@ def test_planner_prompt_states_the_cached_preference():
 # --------------------------------------------------------------------------
 
 @pytest.mark.asyncio
-async def test_beta_gate_blocks_when_flag_is_off():
-    """Off by default — an org opts in explicitly."""
+async def test_gate_blocks_when_cache_is_turned_off():
+    """An org that turned Cache off gets a 403 that says how to turn it on."""
     from fastapi import HTTPException
     from app.services.custom_query_service import CustomQueryService
 
@@ -476,7 +476,8 @@ async def test_beta_gate_blocks_when_flag_is_off():
     with pytest.raises(HTTPException) as e:
         await CustomQueryService.ensure_enabled(None, _Org())
     assert e.value.status_code == 403
-    assert "beta" in str(e.value.detail).lower()
+    assert "turned off" in str(e.value.detail).lower()
+    assert "ai settings" in str(e.value.detail).lower()
 
 
 @pytest.mark.asyncio

@@ -115,6 +115,7 @@
               <div class="px-2 py-1 flex items-center gap-1.5 text-2xs font-semibold text-gray-500 dark:text-gray-400">
                 <DataSourceIcon v-if="grp.type || grp.icon || grp.icon_token" :type="grp.type" :connector-key="grp.connector_key" :icon-token="grp.icon_token" :icon="grp.icon" class="w-3.5 h-3.5 shrink-0" />
                 <UIcon v-else-if="grp.isFolder" name="i-heroicons-folder" class="w-3.5 h-3.5 text-ink-muted shrink-0" />
+                <UIcon v-else-if="grp.id === '__unassigned__'" name="i-heroicons-exclamation-triangle" class="w-3.5 h-3.5 text-amber-500 shrink-0" />
                 <UIcon v-else name="i-heroicons-globe-alt" class="w-3.5 h-3.5 text-ink-muted shrink-0" />
                 <span v-text-dir class="flex-1 truncate">{{ grp.name }}</span>
                 <span class="text-ink-muted tabular-nums">{{ grp.rows.length }}</span>
@@ -229,7 +230,7 @@
           </TreeGroup>
           <div class="h-px bg-gray-100 dark:bg-gray-800 my-2 mx-1"></div>
 
-          <AgentFolders ref="folderExplorer" :knowledge-revision="folderKnowledgeRevision" @knowledge="pickFolderKnowledge" :agents="agents" :loading="!agentsLoaded" :show-all="showAllAgents"
+          <AgentFolders ref="folderExplorer" :knowledge-revision="folderKnowledgeRevision" @knowledge="pickFolderKnowledge" @create-instruction="createFolderInstruction" @upload-files="triggerFolderUpload" :agents="agents" :loading="!agentsLoaded" :show-all="showAllAgents"
             :active-folder="folderPaneVisible ? selectedFolder : null" :active-agent="agentView?.agentId || panelView?.agentId"
             @changed="fetchAgents" @select="clearRightPane(); selectedFolder = $event; folderSuiteId = undefined; folderSection = undefined"
             @create="(parentId) => openDirModal(parentId ? 'subfolder' : 'create', GLOBAL_SCOPE, { kind: 'agent-folder', parentId })">
@@ -702,6 +703,8 @@
                 :can-update="panelCanUpdate"
                 @edit-connection="openConnectionDetail"
                 @changed="refreshAgentFiles(panelView.agentId)"
+                previewable
+                @open="openFileFrom($event, { kind: 'files', agentId: panelView.agentId })"
               />
             </div>
           </div>
@@ -711,11 +714,15 @@
         <template v-else-if="previewFile">
           <div class="h-11 shrink-0 px-4 flex items-center justify-between border-b border-gray-100 dark:border-gray-800">
             <div class="flex items-center gap-2 min-w-0">
+              <button v-if="previewReturn" type="button" class="h-7 w-7 -ms-1.5 rounded-md flex items-center justify-center text-ink-muted hover:bg-gray-100 dark:hover:bg-gray-800/70 shrink-0" :title="$t('common.back')" :aria-label="$t('common.back')" data-testid="file-preview-back" @click="backFromPreview">
+                <UIcon name="i-heroicons-arrow-left" class="w-4 h-4 rtl:rotate-180" />
+              </button>
               <UIcon :name="fileIcon(previewFile.content_type, previewFile.filename)" class="w-4 h-4 text-ink-muted shrink-0" />
               <span class="text-xs font-medium text-gray-700 dark:text-gray-300 truncate">{{ previewFile.filename }}</span>
               <span class="text-2xs text-ink-muted shrink-0">{{ previewFile.content_type }}</span>
             </div>
             <div class="flex items-center gap-1.5">
+              <button type="button" class="h-7 px-3 rounded-md border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300 text-xs font-medium hover:bg-gray-50 dark:hover:bg-gray-800/50 inline-flex items-center gap-1.5" data-testid="file-preview-download" @click="savePreviewFile"><UIcon name="i-heroicons-arrow-down-tray" class="w-3.5 h-3.5" />{{ $t('files.download') }}</button>
               <button v-if="previewUrl" class="h-7 px-3 rounded-md border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300 text-xs font-medium hover:bg-gray-50 dark:hover:bg-gray-800/50" @click="downloadPreview">{{ $t('agentsPage.open') }}</button>
               <button v-if="previewFileAgentId && canManageAgent(previewFileAgentId)" class="h-7 px-3 rounded-md border border-gray-200 dark:border-gray-800 text-red-600 dark:text-red-400 text-xs font-medium hover:bg-red-50 dark:hover:bg-red-500/10" @click="deleteFile(previewFileAgentId, previewFile)">{{ $t('agentsPage.delete') }}</button>
               <button class="h-7 w-7 rounded-md flex items-center justify-center text-ink-muted hover:bg-gray-100 dark:hover:bg-gray-800/70" @click="closePreview"><UIcon name="i-heroicons-x-mark" class="w-4 h-4" /></button>
@@ -1051,7 +1058,7 @@
           </div>
         </template>
 
-        <FolderKnowledge v-else-if="selectedFolder && folderExplorer?.current" :folders="folderExplorer.folders" :access-revision="folderExplorer.accessRevision" @share="folderExplorer.openMemberAccess(selectedFolder, $event)" @deleted="folderExplorer.afterDelete(); folderKnowledgeRevision++" :key="selectedFolder + (folderSection || '')" :section="folderSection" :agents="folderAgents" @agent="openAgent" @section="folderSection = $event" :folder="folderExplorer.current" :suite-id="folderSuiteId" @changed="folderKnowledgeRevision++" @create-instruction="openCreate({ folderId: $event })" @file="openFile" @instruction="openInstructionById">
+        <FolderKnowledge v-else-if="selectedFolder && folderExplorer?.current" :folders="folderExplorer.folders" :access-revision="folderExplorer.accessRevision" @share="folderExplorer.openMemberAccess(selectedFolder, $event)" @deleted="folderExplorer.afterDelete(); folderKnowledgeRevision++" :key="selectedFolder + (folderSection || '') + ':' + folderFilesNonce" :section="folderSection" :agents="folderAgents" @agent="openAgent" @section="folderSection = $event" :folder="folderExplorer.current" :suite-id="folderSuiteId" @changed="folderKnowledgeRevision++" @access-changed="folderExplorer.reload()" @create-instruction="openCreate({ folderId: $event })" @file="openFileFrom($event, { kind: 'folder' })" @instruction="openInstructionById">
           <template #instruction="{ item }"><InstrLeaf :ins="item" :indent="0" snippet /></template>
           <template #empty="{search, canAdd}"><EmptyHint :text="search ? $t('agentsPage.noResults') : $t('agentsPage.noInstructions')" :add="!search && canAdd" :pad="20" @add="openCreate({folderId:selectedFolder!})" /></template>
         </FolderKnowledge>
@@ -1099,7 +1106,8 @@
     </div>
 
     <GitRepoModalComponent v-model="showGitModal" @changed="onGitChanged" />
-    <BuildExplorerModal v-if="canManageGit && gitPushRepoId" v-model="showPushBuilds" :git-repo-id="gitPushRepoId" />
+    <BuildExplorerModal v-if="canManageGit && gitPushRepoId" v-model="showPushBuilds" :git-repo-id="gitPushRepoId"
+      @open-instruction="openFromBuilds" />
 
     <!-- Org-wide instruction list + changelog. The tree browses one agent at a
          time; this is the view across all of them, and the only place
@@ -1115,31 +1123,16 @@
     <!-- Agent trace for a suggestion (opened from the inline review hover card) -->
     <TraceModal v-if="canViewConsole" v-model="showTraceModal" :report-id="traceReportId" :completion-id="traceCompletionId" />
 
-    <!-- All connections (clean list) -->
-    <UModal v-model="showConnectionsModal" :ui="{ width: 'sm:max-w-lg' }">
-      <div class="p-5">
-        <div class="flex items-center justify-between mb-3">
-          <div>
-            <div class="text-sm font-semibold text-gray-900 dark:text-white">{{ $t('agentsPage.connections') }}</div>
-            <div class="text-xs text-gray-500 dark:text-gray-400">{{ connections.length === 1 ? $t('agentsPage.connectedSourceOne', { n: connections.length }) : $t('agentsPage.connectedSourceMany', { n: connections.length }) }}</div>
-          </div>
-          <button v-if="canCreateConnection" type="button" class="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300 text-xs font-medium hover:bg-gray-50 dark:hover:bg-gray-800/50" @click="showConnectionsModal = false; connTargetAgentId = null; showAddConnection = true"><UIcon name="i-heroicons-plus" class="w-3.5 h-3.5" />{{ $t('agentsPage.new') }}</button>
-        </div>
-        <div class="max-h-[60vh] overflow-auto -mx-1 px-1 space-y-0.5">
-          <button v-for="c in connections" :key="c.id" type="button" class="w-full flex items-center gap-3 px-2.5 py-2 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800/50 text-start transition-colors" @click="showConnectionsModal = false; openConnectionDetail(c)">
-            <span class="relative inline-flex items-center justify-center w-8 h-8 rounded-md border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shrink-0">
-              <DataSourceIcon :type="c.type" :connector-key="c.connector_key" class="w-4 h-4" />
-              <span class="absolute -bottom-0.5 -end-0.5 w-2 h-2 rounded-full ring-2 ring-white dark:ring-gray-900" :class="connDotClass(c)" :title="$t(statusLabelKey(getEffectiveStatus(c)))"></span>
-            </span>
-            <span class="min-w-0 flex-1">
-              <span class="block text-sm font-medium text-gray-800 dark:text-gray-200 truncate">{{ c.name }}</span>
-              <span class="block text-xs text-ink-muted truncate">{{ c.type }}</span>
-            </span>
-            <UIcon name="i-heroicons-chevron-right" class="w-4 h-4 text-gray-300 dark:text-gray-600 shrink-0 rtl:rotate-180" />
-          </button>
-        </div>
-      </div>
-    </UModal>
+    <!-- All connections: org-wide overview with agents, catalog, health, search -->
+    <ConnectionsOverviewModal
+      v-model="showConnectionsModal"
+      :connections="connectionsOverview"
+      :agents="agents"
+      :can-create="canCreateConnection"
+      @open="(c: any) => { showConnectionsModal = false; openConnectionDetail(c) }"
+      @open-agent="(id: string) => { showConnectionsModal = false; const a = agents.find(x => x.id === id); if (a) onAgentClick(a) }"
+      @new="showConnectionsModal = false; connTargetAgentId = null; showAddConnection = true"
+    />
 
     <AgentCardModal v-if="agentCardAgent" v-model="showAgentCard" :agent="agentCardAgent" :connections="agentCardAgent.connections || []" :instruction-count="agentCount(agentCardAgent.id)" :instructions-loading="countsLoading" @changed="onAgentCardChanged" />
 
@@ -1267,6 +1260,7 @@ import GitRepoModalComponent from '~/components/GitRepoModalComponent.vue'
 import { isRoutine, ROUTINE_ICON } from '~/utils/routines'
 const BuildExplorerModal = defineAsyncComponent(() => import('~/components/instructions/BuildExplorerModal.vue'))
 import ConnectionDetailModal from '~/components/ConnectionDetailModal.vue'
+import ConnectionsOverviewModal from '~/components/ConnectionsOverviewModal.vue'
 import AgentConnectionsModal from '~/components/AgentConnectionsModal.vue'
 import AddConnectionModal from '~/components/AddConnectionModal.vue'
 import NewAgentWizardModal from '~/components/NewAgentWizardModal.vue'
@@ -1334,6 +1328,12 @@ function pickFolderKnowledge(folderId: string, kind: FolderSection, item?: {id:s
   if (kind === 'evals') folderSuiteId.value = item.id
   else if (kind === 'instructions') openInstructionById(item.id)
   else openFile({id:item.id, filename:item.name})
+}
+// The folder tree's Instructions "+": land on the folder's Instructions section
+// (as clicking that row does), then open the create form scoped to the folder.
+function createFolderInstruction(folderId: string) {
+  pickFolderKnowledge(folderId, 'instructions')
+  openCreate({ folderId })
 }
 const folderExplorer = ref<any>(null)
 const selectedFolder = ref<string | null>(null)
@@ -1908,6 +1908,7 @@ const deleteSuite = (scope: string, suite: any) => openDirModal('delete', scope,
 // the Evals panel for this scope, the same place a single-case run lands.
 const runningSuiteId = ref('')
 const pendingRunId = ref('')
+const { getErrorMessage } = useErrorMessage()
 async function runSuite(scope: string, suite: any) {
   if (runningSuiteId.value) return
   runningSuiteId.value = String(suite.id)
@@ -1920,8 +1921,7 @@ async function runSuite(scope: string, suite: any) {
     if (scope === 'global') openGlobalEvals()
     else openPanel('evals', scope)
   } catch (e: any) {
-    const detail = e?.data?.detail || e?.response?._data?.detail
-    toast.add({ title: t('agentsPage.runSuiteFailed'), description: typeof detail === 'string' ? detail : undefined, color: 'red' })
+    toast.add({ title: t('agentsPage.runSuiteFailed'), description: getErrorMessage(e), color: 'red' })
   } finally {
     runningSuiteId.value = ''
   }
@@ -2295,9 +2295,9 @@ const panelKindLabel = computed(() => ({ tables: t('agentsPage.tables'), tools: 
 const panelAgent = computed(() => panelView.value ? agents.value.find(a => a.id === panelView.value!.agentId) : null)
 const panelConnections = computed(() => {
   const a = panelAgent.value as any
-  // Tool providers plus built-in connectors with write actions (Outlook, Teams):
-  // the agent owner sets this agent's rule for each action here.
-  return (a?.connections || []).filter((c: any) => ['mcp', 'custom_api', 'remote_ssh', 'remote_smb', 'outlook_mail', 'teams_messages'].includes(c.type))
+  // Tool providers plus built-in connectors with actions (Outlook, Teams,
+  // Exchange): the agent owner sets this agent's rule for each action here.
+  return (a?.connections || []).filter((c: any) => ['mcp', 'custom_api', 'remote_ssh', 'remote_smb', 'outlook_mail', 'teams_messages', 'exchange_onprem'].includes(c.type))
 })
 const openPanel = (kind: 'tables' | 'tools' | 'files' | 'instructions' | 'queries' | 'lists' | 'evals' | 'settings', agentId: string) => {
   clearRightPane()
@@ -2342,13 +2342,20 @@ const openSkillCatalog = () => {
 // linger in the tree until a reload — drop it here, as deleteInstruction does.
 // Open an enabled skill in the normal instruction editor. The panel only holds
 // list rows, so fetch the full instruction the same way a deep link does.
-const openInstructionById = async (id: string) => {
+const openInstructionById = async (id: string): Promise<boolean> => {
   const existing = allInstructions.value.find(i => i.id === id)
-  if (existing) { openInstruction(existing); return }
+  if (existing) { openInstruction(existing); return true }
   try {
     const { data } = await useMyFetch<any>(`/api/instructions/${id}`, { method: 'GET' })
-    if (data.value) openInstruction(data.value as Instruction)
+    if (data.value) { openInstruction(data.value as Instruction); return true }
   } catch { /* the row may have just been deleted — leave the panel open */ }
+  return false
+}
+// Version Explorer rows can name an instruction deleted since that build: keep
+// the explorer open and say so instead of closing onto nothing.
+const openFromBuilds = async (id: string) => {
+  if (await openInstructionById(id)) showPushBuilds.value = false
+  else toast.add({ title: t('buildExplorer.instructionGone'), color: 'amber', icon: 'i-heroicons-exclamation-triangle' })
 }
 const onSkillCatalogChanged = async ({ removedId }: { removedId?: string | null } = {}) => {
   if (removedId) allInstructions.value = allInstructions.value.filter(i => i.id !== removedId)
@@ -2646,7 +2653,31 @@ const reloadTools = async (id: string) => {
 const uploadingAgent = ref<string | null>(null)
 const uploadTargetAgent = ref<string | null>(null)
 const fileInputRef = ref<HTMLInputElement | null>(null)
-const triggerUpload = (agentId: string) => { uploadTargetAgent.value = agentId; nextTick(() => fileInputRef.value?.click()) }
+const triggerUpload = (agentId: string) => { uploadTargetFolder.value = null; uploadTargetAgent.value = agentId; nextTick(() => fileInputRef.value?.click()) }
+// The folder tree's Files "+": the same picker, uploading into the folder
+// (the endpoint its side panel's "+ Upload files" posts to).
+const uploadTargetFolder = ref<string | null>(null)
+// Bumped after a tree upload so an already-open folder Files panel re-reads.
+const folderFilesNonce = ref(0)
+const triggerFolderUpload = (folderId: string) => { uploadTargetAgent.value = null; uploadTargetFolder.value = folderId; nextTick(() => fileInputRef.value?.click()) }
+const uploadToFolder = async (folderId: string, files: File[]) => {
+  pickFolderKnowledge(folderId, 'files')
+  let ok = 0
+  for (const file of files) {
+    const fd = new FormData(); fd.append('file', file)
+    const { error } = await useMyFetch(`/folders/${folderId}/knowledge/files`, { method: 'POST', body: fd })
+    if (error.value) {
+      toast.add({ title: t('agentsPage.toastUploadFailed'), description: `${file.name} — ${uploadErrorText(error.value)}`, color: 'red' })
+      continue
+    }
+    ok++
+  }
+  if (ok) {
+    toast.add({ title: t('agentsPage.toastUploaded', { n: ok }), color: 'green' })
+    folderKnowledgeRevision.value++
+    folderFilesNonce.value++
+  }
+}
 // A proxy-level rejection (413) carries no JSON body, so name it rather than
 // surfacing a bare status code.
 const uploadErrorText = (e: any) => {
@@ -2657,6 +2688,13 @@ const uploadErrorText = (e: any) => {
 const onUploadInput = async (e: Event) => {
   const input = e.target as HTMLInputElement
   const files = Array.from(input.files || [])
+  const folderId = uploadTargetFolder.value
+  if (folderId) {
+    uploadTargetFolder.value = null
+    try { if (files.length) await uploadToFolder(folderId, files) }
+    finally { input.value = '' }
+    return
+  }
   const agentId = uploadTargetAgent.value
   if (!files.length || !agentId) return
   uploadingAgent.value = agentId
@@ -2804,8 +2842,11 @@ const pendingGroups = computed(() => {
     const dss = ins.data_sources || []
     const folders = (ins as any).folders || []
     if (!dss.length && !folders.length) {
-      const key = '__global__'
-      if (!map.has(key)) map.set(key, { id: key, name: t('agentsPage.globalInstructions'), type: undefined, rows: [] })
+      // A targeted rule with no agent or folder applies to nobody: never file it
+      // under Global, where a reviewer would read it as applying to every agent.
+      const unassigned = ins.scope_mode === 'targeted'
+      const key = unassigned ? '__unassigned__' : '__global__'
+      if (!map.has(key)) map.set(key, { id: key, name: unassigned ? t('allInstructions.unassigned') : t('agentsPage.globalInstructions'), type: undefined, rows: [] })
       map.get(key)!.rows.push(ins)
     } else {
       for (const ds of dss) {
@@ -3606,6 +3647,12 @@ const connections = computed(() => {
   for (const c of orgConnections.value) if (!m.has(c.id)) m.set(c.id, c)
   return Array.from(m.values())
 })
+// The overview modal needs the org list's counts (agent_count, table_count,
+// last_synced_at); agent-attached copies don't always carry them.
+const connectionsOverview = computed(() => {
+  const org = new Map(orgConnections.value.map((c: any) => [c.id, c]))
+  return connections.value.map((c: any) => ({ ...c, ...(org.get(c.id) || {}) }))
+})
 
 // requires sign-in (ported from /agents/index.vue)
 const needsSignIn = (a: any) => pendingSignInConnections(a).length > 0
@@ -3823,8 +3870,43 @@ const isImage = (f: any) => /^image\//.test(f?.content_type || '') || /\.(png|jp
 const isPdf = (f: any) => f?.content_type === 'application/pdf' || /\.pdf$/i.test(f?.filename || '')
 const isText = (f: any) => /^text\/|json|csv/.test(f?.content_type || '') || TEXT_EXT.test(f?.filename || '')
 const previewFileAgentId = ref<string | null>(null)
-const closePreview = () => { previewFile.value = null; previewFileAgentId.value = null; if (previewUrl.value) { URL.revokeObjectURL(previewUrl.value); previewUrl.value = null } previewText.value = null }
+// Where the preview's back arrow returns to: the Files list it was opened
+// from. Files opened from the tree have no list behind them, so no arrow.
+type PreviewReturn = { kind: 'files'; agentId: string } | { kind: 'folder' }
+const previewReturn = ref<PreviewReturn | null>(null)
+// Bumped by every open and close: a fetch that lands after the user moved on
+// (back arrow, another file) must not draw into whatever preview is open now.
+let previewSeq = 0
+const openFileFrom = (f: any, from: PreviewReturn) => {
+  openFile(f, from.kind === 'files' ? from.agentId : undefined)
+  previewReturn.value = from  // after openFile, whose closePreview() resets it
+}
+const backFromPreview = () => {
+  const from = previewReturn.value
+  // Folder: its pane is still selected underneath; closing the preview shows it.
+  if (from?.kind === 'files') openPanel('files', from.agentId)
+  else closePreview()
+}
+const closePreview = () => { previewSeq++; previewFile.value = null; previewFileAgentId.value = null; previewReturn.value = null; if (previewUrl.value) { URL.revokeObjectURL(previewUrl.value); previewUrl.value = null } previewText.value = null }
 const downloadPreview = () => { if (previewUrl.value) window.open(previewUrl.value, '_blank') }
+// Saves the original bytes under the file's own name. Re-fetched rather than
+// reusing the preview: text files are held only as decoded text.
+const savePreviewFile = async () => {
+  const f = previewFile.value
+  if (!f) return
+  try {
+    const { data, error } = await useMyFetch<any>(`/api/files/${f.id}/content`, { method: 'GET', responseType: 'blob' as any })
+    if (error.value || !data.value) throw error.value || new Error('empty')
+    const url = URL.createObjectURL(data.value as Blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = f.filename || 'file'
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
+  } catch { toast.add({ title: t('files.toastDownloadError'), color: 'red' }) }
+}
 const deleteFile = async (agentId: string, f: any) => {
   if (!agentId || !f?.id) return
   if (!window.confirm(`Delete "${f.filename}"? This can't be undone.`)) return
@@ -3833,18 +3915,24 @@ const deleteFile = async (agentId: string, f: any) => {
     agentFiles.value[agentId] = (agentFiles.value[agentId] || []).filter((x: any) => x.id !== f.id)
     agentFiles.value = { ...agentFiles.value }
     filesRefreshKey.value++  // force the open AgentFilesPanel to re-fetch
-    if (previewFile.value?.id === f.id) closePreview()
+    // Opened from a Files list: go back to it (the deleted row is gone there).
+    if (previewFile.value?.id === f.id) { if (previewReturn.value) backFromPreview(); else closePreview() }
     toast.add({ title: t('agentsPage.toastFileDeleted'), color: 'green' })
   } catch (e: any) { toast.add({ title: t('agentsPage.toastError'), description: e?.message, color: 'red' }) }
 }
 const openFile = async (f: any, agentId?: string) => {
   detail.value = null; creating.value = false; editing.value = false; selectedId.value = null
   closeDiff(); closePanel(); closeAgentView(); pendingBuilds.value = []; closePreview(); previewFile.value = f; previewFileAgentId.value = agentId || null; previewLoading.value = true
+  const seq = previewSeq
   try {
     const { data } = await useMyFetch<any>(`/api/files/${f.id}/content`, { method: 'GET', responseType: 'blob' as any })
     const blob = data.value as Blob | null
-    if (blob) { if (isText(f)) previewText.value = await blob.text(); else previewUrl.value = URL.createObjectURL(blob) }
-  } catch (e) { /* ignore */ } finally { previewLoading.value = false }
+    if (!blob || seq !== previewSeq) return
+    if (isText(f)) {
+      const text = await blob.text()
+      if (seq === previewSeq) previewText.value = text
+    } else previewUrl.value = URL.createObjectURL(blob)
+  } catch (e) { /* ignore */ } finally { if (seq === previewSeq) previewLoading.value = false }
 }
 
 // ── Counts ──────────────────────────────────────────────
@@ -4593,9 +4681,10 @@ const SuiteNode = defineComponent({
           addable: props.canManage,
           renamable: props.canManage,
           deletable: props.canManage,
-          // Only offered when there is something to run — a play button on an
-          // empty folder can only produce a 400.
-          runnable: props.canManage && cases.length > 0,
+          // Only offered when there is something to run. A suite run takes
+          // active cases only (drafts and archived are skipped server-side),
+          // so a folder of drafts gets no play button — it could only 400.
+          runnable: props.canManage && cases.some((c: any) => c.status === 'active'),
           running: runningSuiteId.value === String(props.suite.id),
           dropActive: active(),
           open: isOpen(key()),

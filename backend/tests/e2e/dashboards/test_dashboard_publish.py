@@ -106,6 +106,11 @@ def _left_behind(corpus_rows, release) -> dict:
 EMPTY = {"queries": [], "visualizations": [], "sources": []}
 
 
+BOW_ENTITY_CODE = (
+    "def generate_df(ds_clients, excel_files):\n"
+    "    return ds_clients['bow'].execute_query({'dataset': 'runs', 'group_by': ['status'],\n"
+    "                                            'metrics': [{'op': 'count', 'name': 'runs'}]})\n")
+
 @pytest.mark.e2e
 def test_publish_runs_the_version_and_switches_readers_to_it(corpus, corpus_rows, test_client, spawned):
     aid = own(corpus_rows, corpus, "conv_three_dash/dash_sales")
@@ -556,8 +561,11 @@ def test_a_publish_records_monitoring_access_on_its_release(corpus, corpus_rows,
     corpus_rows.update("steps", corpus.ids["conv_three_dash/q_sales/step"], code=(
         "def generate_df(ds_clients, excel_files, load_entity):\n"
         "    return load_entity('מודל הכנסות')\n"))
+    # An older saved query that reads monitoring data: its code reaches the
+    # BOW client, and it still carries the marker it was saved with. (A
+    # marker on a query whose code reads no monitoring data is ignored.)
     corpus_rows.update("entities", corpus.ids["entity_from_step"], owner_id=corpus.cast.id("admin"),
-                       bow_source_access={**BOW, "organization_id": corpus.cast.org_id})
+                       code=BOW_ENTITY_CODE, bow_source_access={**BOW, "organization_id": corpus.cast.org_id})
     aid = own(corpus_rows, corpus, "conv_three_dash/dash_sales", owner="admin")
     release = _post(test_client, corpus, aid, person="admin").json()["latest"]["id"]
     _finish(spawned)

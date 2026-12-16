@@ -112,6 +112,11 @@ const props = withDefaults(defineProps<{
   /** Show the "open in side panel" affordance. Off unless the host page has
    *  a panel to open into. */
   canExpand?: boolean
+  /** Inline only: a taller frame, so a page placed in an answer as evidence
+   *  (ChatFileFigure) shows well past its top strip — often blank margin.
+   *  The page still fits the frame's WIDTH: fitting the whole page shrank it
+   *  to under half the chat column on desktop, too small to read. */
+  wholePage?: boolean
 }>(), {
   fileId: null,
   src: null,
@@ -122,6 +127,7 @@ const props = withDefaults(defineProps<{
   name: '',
   expanded: false,
   canExpand: false,
+  wholePage: false,
 })
 
 defineEmits<{
@@ -144,7 +150,7 @@ const imageClass = computed(() => [
 
 // Inline (card) frames are a compact glance at the document; the side panel
 // (`expanded`) fills its height via flex, so this only sizes the inline card.
-const frameHeight = computed(() => '200px')
+const frameHeight = computed(() => (props.wholePage ? '440px' : '200px'))
 // PDF Open Parameters, read by the browser's built-in viewer:
 //   page      open at the page the model actually read
 //   view=FitH fit the page WIDTH to the frame, not a zoomed-in corner

@@ -348,8 +348,13 @@ class StepService:
         params: Optional[dict] = None,
         param_specs: Optional[list] = None,
         return_raw_df: bool = False,
+        captured_queries: Optional[list] = None,
+        enforce_llm_access: bool = False,
     ) -> dict:
         """Execute a step's saved code and return the formatted result frame.
+
+        `captured_queries`, when given, receives every statement the run
+        executed (a Publish records the tables its steps read from them).
 
         Everything the run needs beyond the step comes from `ctx` (see
         app/services/exec_context.py), never from a Report: a published
@@ -413,10 +418,14 @@ class StepService:
         from app.ai.code_execution.code_execution import StreamingCodeExecutor
         from app.data_sources.clients.bow_client import install_bow_client
         await install_bow_client(db, org, ctx.credential_user, ctx.report, db_clients, release=ctx.release)
-        from app.ai.code_execution.sandbox_helpers import build_sandbox_helpers
+        from app.ai.code_execution.sandbox_helpers import build_sandbox_helpers, llm_scope_for
         executor = StreamingCodeExecutor(
             organization_settings=org_settings,
-            sandbox_helpers=build_sandbox_helpers(org_settings, ctx.data_sources, rerun=True),
+            sandbox_helpers=build_sandbox_helpers(
+                org_settings, ctx.data_sources, rerun=True,
+                llm_scope=llm_scope_for(org, ctx.loadables_user or ctx.credential_user, ctx.report, step,
+                                     enforce=enforce_llm_access),
+            ),
         )
 
         # Execution is fully synchronous (DB drivers + pandas):
@@ -429,7 +438,8 @@ class StepService:
         identity_specs = [
             s for s in (param_specs or []) if getattr(s, "source", None) == "identity"
         ]
-        captured_queries: Optional[list] = [] if identity_specs else None
+        if captured_queries is None and identity_specs:
+            captured_queries = []
         # Query tag (app/data_sources/query_tag.py): the step is always this
         # one; the kind of run is whatever the caller already said (a
         # scheduled refresh, the agent's read_query), else a plain step run.
@@ -511,12 +521,20 @@ class StepService:
             report, credential_user=current_user,
             organization=organization, organization_settings=organization_settings,
         )
+        # Readers' results written while this runs are newer than its rows.
+        started = datetime.utcnow()
         df = await self._execute_step_code(
             db, step, ctx, db_clients=db_clients, params=params, param_specs=specs,
+            # Code this caller supplies runs `llm` under their own model access.
+            enforce_llm_access=code_override is not None,
         )
 
+        # A run job that was cancelled meanwhile writes nothing.
+        from app.services import run_job_guard
+        await run_job_guard.check("success")
         # Update existing step instead of creating new one
-        step.data = df
+        from app.services.viewer_data_policy import org_has_company_policy
+        step.data = {} if await org_has_company_policy(db, report.organization_id) else df
         # Record what this run actually executed with, not what the previous
         # one did: resolution fills in defaults, drops params the query no
         # longer declares, and re-derives identity values. applied_params is
@@ -527,10 +545,17 @@ class StepService:
         step.applied_params = dict(params) if params else None
 
         # The shared snapshot changed — per-viewer cached results for this
-        # step are now stale. They are a cache of derived data, so hard-delete.
-        from sqlalchemy import delete as sa_delete
+        # step are now stale. Kept, marked stale: a reader whose snapshot is
+        # withheld sees their old values while their own run is on its way;
+        # a stale result is never served as fresh (resolve_step_data).
+        from sqlalchemy import update as sa_update
         from app.models.step_user_result import StepUserResult
-        await db.execute(sa_delete(StepUserResult).where(StepUserResult.step_id == str(step_id)))
+        from sqlalchemy import or_
+        await db.execute(sa_update(StepUserResult).where(StepUserResult.step_id == str(step_id),
+                                                         StepUserResult.stale_at.is_(None),
+                                                         or_(StepUserResult.last_run_at.is_(None),
+                                                             StepUserResult.last_run_at < started))
+                         .values(stale_at=datetime.utcnow()))
 
         await db.commit()
         await db.refresh(step)
@@ -586,6 +611,9 @@ class StepService:
             .where(
                 StepUserResult.step_id == str(step_id),
                 StepUserResult.user_id == str(run_user.id),
+                # A refresh's stale row is not what they last chose for the
+                # chart as it is now (its parameters may have changed).
+                StepUserResult.stale_at.is_(None),
             )
             .order_by(StepUserResult.last_run_at.desc().nullslast())
             .limit(1)

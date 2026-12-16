@@ -206,6 +206,16 @@ class UserManager(BaseUserManager[User, str]):
         request: Optional[Request] = None,
         json_body: Optional[dict] = None
     ) -> None:
+        # The OAuth/OIDC/SAML handlers record their own auth.login with the
+        # provider; the local form (password or LDAP bind) is recorded here.
+        local_form = not (request and request.url.path.endswith("/callback"))
+        # Read before last_login is stamped below: an empty value means this
+        # is the account's first sign-in.
+        first_login = None
+        if local_form:
+            from app.core.login_history import is_first_login
+            first_login = await is_first_login(user.id)
+
         try:
             from app.dependencies import async_session_maker
             async with async_session_maker() as session:
@@ -220,9 +230,8 @@ class UserManager(BaseUserManager[User, str]):
         from app.core.instance_admin import apply_superuser_policy
         await apply_superuser_policy(user)
 
-        # The OAuth/OIDC/SAML handlers record their own auth.login with the
-        # provider; the local form (password or LDAP bind) is recorded here.
-        if not (request and request.url.path.endswith("/callback")):
+        if local_form:
+            from app.core.login_history import with_first_login
             from app.ee.audit import context as audit_context
             from app.ee.audit.security_events import record_security_event, session_id_of
             ctx = audit_context.current()
@@ -231,7 +240,7 @@ class UserManager(BaseUserManager[User, str]):
             await record_security_event(
                 "auth.login", request=request, user=user, outcome="success",
                 method="ldap" if getattr(user, "_directory_authenticated", False) else "password",
-                details={"email": user.email},
+                details=with_first_login({"email": user.email}, first_login),
             )
 
         # Handle redirect for any OAuth/OIDC callback
@@ -350,15 +359,20 @@ class UserManager(BaseUserManager[User, str]):
             # ensure_system_role_assignment is a no-op when already held).
             await self._materialize_pending_rbac(session, membership, user.id)
             if invite_role:
-                await ensure_system_role_assignment(session, org_id, str(user.id), invite_role)
+                # Built-ins only: custom roles came across with the pending RBAC
+                # above, as the admin last edited them.
+                await ensure_system_role_assignment(
+                    session, org_id, str(user.id), invite_role, allow_custom=False)
 
-            if not claimed and invite_role in ("member", "admin"):
+            from app.core.permissions_registry import APP_USER_ROLE
+            if not claimed and invite_role and invite_role != APP_USER_ROLE:
                 # The existing row may be an app user's (created by an embedded
-                # artifact's sign-in). An invite is an admin's explicit grant,
-                # so it replaces the app_user role instead of sitting beside
-                # it with the membership still labelled an app user.
+                # artifact's sign-in). An invite is an admin's explicit grant —
+                # of a system role or the org's own custom role — so it replaces
+                # the app_user role instead of sitting beside it with the
+                # membership still labelled an app user.
                 from app.core.permission_resolver import lift_app_user
-                await lift_app_user(session, org_id, str(user.id), invite_role)
+                await lift_app_user(session, org_id, str(user.id), invite_role, allow_custom=False)
 
             if not claimed:
                 # Hard-delete the retired invite — membership removal is a hard
@@ -488,6 +502,31 @@ class UserManager(BaseUserManager[User, str]):
                 return True
         return False
 
+    async def _create_domain_invites_if_orphaned(self, user: User, session: AsyncSession) -> set:
+        """Admit an existing account with no organization left the way a
+        first provider sign-in admits a newcomer: through the domain sign-up
+        policy.
+
+        Removing someone from the members list deletes their membership (and,
+        on a single-organization install, deactivates the account). Without
+        this, the person a domain policy would let in on a first sign-in was
+        locked out for good after a removal, because domain invites were only
+        made for brand-new accounts. The invite is claimed by
+        ``_attach_open_memberships``, which also reactivates the account.
+
+        An account that still belongs somewhere is left alone: a domain policy
+        does not pull existing members of one organization into another.
+        """
+        live = (await session.execute(
+            select(Membership.id).where(
+                Membership.user_id == user.id,
+                Membership.deleted_at.is_(None),
+            ).limit(1)
+        )).first()
+        if live is not None:
+            return set()
+        return await self._create_domain_invites(user.email, session)
+
     async def _create_domain_invites(self, email: str, session: AsyncSession) -> set:
         """For every org whose signup_policy admits this email's domain,
         create an open Membership invite if one doesn't already exist.
@@ -546,12 +585,29 @@ class UserManager(BaseUserManager[User, str]):
                     "skipping auto-invite for %s", s.organization_id, email
                 )
                 continue
-            role = str(policy.get("auto_invite_role") or "member")
-            session.add(Membership(
-                email=email_norm,
-                organization_id=s.organization_id,
-                role=role,
-            ))
+            from app.services.organization_settings_service import resolve_signup_role
+            role = await resolve_signup_role(session, str(s.organization_id), policy)
+            # The signup role decides the seat type (a custom role can make a
+            # Builder): keep the invite only if it fits the Builder/Regular caps.
+            from app.core.seats import SeatLimitError, seat_checkpoint
+            try:
+                async with seat_checkpoint(session, s.organization_id):
+                    invite = Membership(
+                        email=email_norm,
+                        organization_id=s.organization_id,
+                        role=role,
+                    )
+                    session.add(invite)
+                    # A custom role travels as a pending RBAC row (acceptance grants
+                    # only built-ins from the name).
+                    from app.core.permission_resolver import stage_invite_role
+                    await stage_invite_role(session, str(s.organization_id), invite, role)
+            except SeatLimitError as exc:
+                logging.getLogger(__name__).warning(
+                    "Domain signup: org %s has no %s seat left; skipping auto-invite for %s",
+                    s.organization_id, exc.limit_type, email,
+                )
+                continue
             created_for.add(str(s.organization_id))
         await session.flush()
         return created_for
@@ -595,6 +651,9 @@ class UserManager(BaseUserManager[User, str]):
                     session.add(acc)
                     await session.commit()
                 if claim_invites:
+                    # Someone with no organization left (removed from the
+                    # members list) is admitted as a first sign-in would be.
+                    await self._create_domain_invites_if_orphaned(user, session)
                     # Invites issued after the account was created (or left
                     # pending by a registration through another org's link).
                     await self._attach_open_memberships(user, session)
@@ -634,6 +693,7 @@ class UserManager(BaseUserManager[User, str]):
                         user_id=user.id
                     )
                     session.add(oauth_account)
+                    await self._create_domain_invites_if_orphaned(user, session)
                     await self._attach_open_memberships(user, session)
                     await session.commit()
                 return user
@@ -1204,10 +1264,12 @@ async def admit_directory_identity(session: AsyncSession, identity: dict, ldap_c
         session.add(user)
         await session.flush()
         from app.core.permission_resolver import ensure_system_role_assignment, insert_membership_if_absent
+        from app.services.organization_settings_service import resolve_default_member_role
+        role = await resolve_default_member_role(session, str(ldap_config.organization_id))
         await insert_membership_if_absent(session, Membership(
             user_id=user.id, organization_id=ldap_config.organization_id,
-            role="member", directory_provider=identity["provider"]))
-        await ensure_system_role_assignment(session, ldap_config.organization_id, str(user.id), "member")
+            role=role, directory_provider=identity["provider"]))
+        await ensure_system_role_assignment(session, ldap_config.organization_id, str(user.id), role)
     else:
         from app.core.instance_admin import directory_sign_in_refused_for_superuser
         if not user.is_active or directory_sign_in_refused_for_superuser(user):
@@ -1304,8 +1366,10 @@ async def auto_provision_user_for_org(
     # before creating anything, so a full org can't be grown via chat onboarding —
     # and so we never leave an orphan User with no membership.
     if not open_invite:
-        from app.core.seats import has_seat_for
-        if not await has_seat_for(db, organization_id):
+        from app.core.seats import has_seat_for, has_seat_for_role
+        from app.services.organization_settings_service import resolve_signup_role
+        signup_role = await resolve_signup_role(db, organization_id, policy)
+        if not await has_seat_for(db, organization_id) or not await has_seat_for_role(db, organization_id, signup_role):
             logging.getLogger(__name__).warning(
                 "Chat auto-provision: org %s is at its license seat limit; "
                 "refusing to provision %s", organization_id, email_norm
@@ -1321,13 +1385,18 @@ async def auto_provision_user_for_org(
             from app.core.permission_resolver import claim_pending_invite
             await claim_pending_invite(db, existing_user, organization_id)
         else:
-            role = str(policy.get("auto_invite_role") or "member")
-            from app.core.permission_resolver import insert_membership_if_absent
-            await insert_membership_if_absent(db, Membership(
+            from app.services.organization_settings_service import resolve_signup_role
+            from app.core.permission_resolver import ensure_system_role_assignment, insert_membership_if_absent
+            role = await resolve_signup_role(db, organization_id, policy)
+            _, created = await insert_membership_if_absent(db, Membership(
                 user_id=existing_user.id,
                 organization_id=organization_id,
                 role=role,
             ))
+            if created:
+                # A real RBAC assignment: the legacy-role net only understands
+                # member/admin, so a custom default role would otherwise grant nothing.
+                await ensure_system_role_assignment(db, organization_id, str(existing_user.id), role)
         from app.core.user_lifecycle import reactivate_user_for_membership
         await reactivate_user_for_membership(db, str(existing_user.id), organization_id)
         await db.commit()
@@ -1351,13 +1420,15 @@ async def auto_provision_user_for_org(
         from app.core.permission_resolver import claim_pending_invite
         await claim_pending_invite(db, user, organization_id)
     else:
-        role = str(policy.get("auto_invite_role") or "member")
-        from app.core.permission_resolver import insert_membership_if_absent
+        from app.services.organization_settings_service import resolve_signup_role
+        from app.core.permission_resolver import ensure_system_role_assignment, insert_membership_if_absent
+        role = await resolve_signup_role(db, organization_id, policy)
         await insert_membership_if_absent(db, Membership(
             user_id=user.id,
             organization_id=organization_id,
             role=role,
         ))
+        await ensure_system_role_assignment(db, organization_id, str(user.id), role)
 
     await db.commit()
     await db.refresh(user)
@@ -1656,6 +1727,12 @@ async def _authenticate(
             from app.core.request_origin import OAUTH_APP, set_origin
 
             set_origin(OAUTH_APP, str(context.client.id))
+            from app.core.request_origin import mark_programmatic_request
+            # An application the user signed in to ("Sign in with BOW") calls
+            # the API on their behalf: `access_api` counts as the workspace,
+            # as for their own API key. Not marked as an API-key request: the
+            # user is at the application, so the runs it starts are attended.
+            mark_programmatic_request()
             return context.user
         raise HTTPException(
             status_code=401,
@@ -1670,8 +1747,9 @@ async def _authenticate(
         user, key_row = await api_key_service.get_user_and_key_by_api_key(db, api_key)
         if user is not None:
             _remember_api_key(request, key_row)
-            from app.core.request_origin import mark_api_key_request
+            from app.core.request_origin import mark_api_key_request, mark_programmatic_request
             mark_api_key_request()  # runs this request starts are unattended
+            mark_programmatic_request()  # `access_api` counts as the workspace
             return user
 
     # Try API key from Authorization header (for MCP clients that use Bearer format)
@@ -1682,8 +1760,9 @@ async def _authenticate(
         user, key_row = await api_key_service.get_user_and_key_by_api_key(db, bearer_api_key)
         if user is not None:
             _remember_api_key(request, key_row)
-            from app.core.request_origin import mark_api_key_request
+            from app.core.request_origin import mark_api_key_request, mark_programmatic_request
             mark_api_key_request()  # runs this request starts are unattended
+            mark_programmatic_request()  # `access_api` counts as the workspace
             return user
     
     # No valid authentication

@@ -29,6 +29,16 @@ class DashboardSourceKind(BaseModel):
     connections: list[DashboardConnectionKind] = []
 
 
+class CompanyDashboardTable(BaseModel):
+    columns: list[str]
+    rows: list[dict]
+
+
+class CompanyDashboardSchema(BaseModel):
+    company_filtered: Literal[True] = True
+    tables: list[CompanyDashboardTable]
+
+
 class PublishedDashboardSchema(BaseModel):
     """What a /d page needs about the dashboard: nothing of its settings
     beyond what it shows (who it is shared with, schedules and chat sources
@@ -81,6 +91,10 @@ class DraftDashboardSchema(BaseModel):
     theme_overrides: dict | None = None
     show_widget_info: bool = False  # the per-widget ⓘ provenance popover (phase 8)
     allow_popups: bool = False  # relax the draft iframe sandbox (popups/modals)
+    # The reader chat toggle, so the editor can PREVIEW the bubble in the draft
+    # before publishing. The draft never serves a live chat (no release yet):
+    # the bubble renders in a preview-only state. See SharedDashboardView.
+    chat_enabled: bool = False
     general: PublicGeneralSettings | None = None  # the page's credit and analyst name (phase 8)
     # An editor (owner, project) -- not the organization's admin, who reads it.
     can_edit: bool = False
@@ -99,6 +113,12 @@ class DraftDashboardSchema(BaseModel):
     drafts: list["DashboardDraftSchema"] = []
 
 
+class DashboardSharingFolder(BaseModel):
+    id: str
+    name: str
+    people_count: int
+
+
 class DashboardSharingSchema(BaseModel):
     # str, not Visibility: reports the stored value even if it is not one
     # the API writes, rather than failing the owner's read.
@@ -111,6 +131,8 @@ class DashboardSharingSchema(BaseModel):
     editor_group_ids: list[str] = []
     owner_id: str | None = None
     project_id: str | None = None
+    # Its folder (dashfold01), for whoever holds a role on it.
+    folder: DashboardSharingFolder | None = None
 
 
 class DashboardSharingUpdate(BaseModel):
@@ -135,6 +157,14 @@ class DashboardSettingsSchema(BaseModel):
     chat_model_id: str | None = None
     cron_schedule: str | None = None
     refresh_on_view: bool = True
+    # A scheduled per-reader dashboard prepares the charts of people who
+    # opened it within this many days (dashboard_prerun).
+    prerun_visited_within_days: int = 7
+    # A scheduled refresh that fails for a reason that may pass is tried
+    # again (dashboard_refresh_retry): how many more times (0: never), and
+    # the wait before the first, doubled each time.
+    refresh_retries: int = 3
+    refresh_retry_delay_minutes: int = 5
     notification_subscribers: list[dict] | None = None
     slug: str | None = None  # the name in its link (phase 8)
     notes: str | None = None  # the dashboard's README (collab01)
@@ -155,6 +185,9 @@ class DashboardSettingsUpdate(BaseModel):
     # subscribers); refresh_on_view is separate and stays.
     cron_schedule: str | None = None
     refresh_on_view: bool | None = None
+    prerun_visited_within_days: int | None = Field(default=None, ge=1, le=90)
+    refresh_retries: int | None = Field(default=None, ge=0, le=5)
+    refresh_retry_delay_minutes: int | None = Field(default=None, ge=1, le=1440)
     notification_subscribers: list[NotificationSubscriber] | None = None
     # The name in its link (phase 8); "" removes it.
     slug: str | None = Field(default=None, max_length=255)
@@ -205,12 +238,23 @@ class DashboardPublishStatusSchema(BaseModel):
     last_run: "DashboardRunSchema | None" = None
 
 
+class DashboardQueryResultsRequest(BaseModel):
+    fingerprints: dict[str, str]
+
+
 class DashboardRunSchema(BaseModel):
     """How the last refresh of the live release went (phase 6): `at` is the
     last success; status and error describe the last attempt."""
     at: datetime | None = None
     status: Literal["success", "failed"] | None = None
     error: str | None = None
+    # A refresh of the published release is running now.
+    refreshing: bool = False
+    # A retry of a failed scheduled refresh waits (refretry01): which try,
+    # of how many, and when it runs.
+    retry_attempt: int | None = None
+    retry_max: int | None = None
+    retry_at: datetime | None = None
 
 
 class DashboardForkRequest(BaseModel):
@@ -244,8 +288,8 @@ class DashboardListOwner(BaseModel):
 
 class DashboardListAccess(BaseModel):
     """Why a reader has a dashboard of their Shared tab: `reasons` in the
-    order direct, group, project, org; `primary` is the first; `via_name`
-    names the group (for `group`) or the project (for `project`)."""
+    order direct, group, folder, project, org; `primary` is the first;
+    `via_name` names the group, the folder or the project."""
     reasons: list[str] = []
     primary: str | None = None
     via_name: str | None = None
@@ -258,6 +302,11 @@ class DashboardListAgent(BaseModel):
     name: str | None = None
     type: str | None = None
     icon_token: str | None = None
+
+
+class DashboardListFolder(BaseModel):
+    id: str
+    name: str
 
 
 class DashboardListItem(BaseModel):
@@ -300,6 +349,8 @@ class DashboardListItem(BaseModel):
     # Its agents the reader can view: the live release's if published, else
     # its conversation's.
     agents: list[DashboardListAgent] = []
+    # Its folder (dashfold01), named only to whoever holds a role on it.
+    folder: DashboardListFolder | None = None
 
 
 class DashboardListMeta(BaseModel):
@@ -326,6 +377,7 @@ class DashboardAccessCounts(BaseModel):
     all: int
     direct: int
     group: int
+    folder: int = 0
     project: int
     org: int
     edit: int
@@ -503,7 +555,7 @@ class DashboardHistorySchema(BaseModel):
 
 class DashboardRefreshRunSchema(BaseModel):
     """One refresh of the dashboard (refhist01). trigger: schedule | view |
-    manual. status: running | success | partial | failed | skipped |
+    manual | retry. status: running | success | partial | failed | skipped |
     interrupted (still running long after it started)."""
     id: str
     trigger: str
@@ -521,6 +573,8 @@ class DashboardRefreshRunSchema(BaseModel):
     error: str | None = None
     run_as: DashboardPerson | None = None
     triggered_by: DashboardPerson | None = None
+    # A retry's try (trigger retry; 1: the first retry).
+    attempt: int | None = None
     started_at: datetime
     finished_at: datetime | None = None
 

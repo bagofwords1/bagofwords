@@ -77,6 +77,14 @@ def _tz_key(tz) -> str:
     return getattr(tz, "key", None) or str(tz)
 
 
+
+# A conversation over a connection with live access rules holds answers and rows
+# computed for its author; another person could see rows the rules hide from them.
+ACCESS_RULES_SHARE_DETAIL = (
+    "This conversation uses data protected by access rules. Its answers were computed for its author, "
+    "so it can't be shared or opened by others. Ask the same question yourself to get your own answer."
+)
+
 class ReportService:
 
     def __init__(self):
@@ -1138,7 +1146,7 @@ class ReportService:
         del report_data.permission_mode
 
         # Create the report object
-        report = Report(**report_data.model_dump(exclude={"agent_folder_ids", "agent_folder_id"}))
+        report = Report(**report_data.model_dump(exclude={"agent_folder_ids", "agent_folder_id", "broadcast_delivery_id"}))
         report.set_scope_folders(folders)
         # Creating inside a project requires view access on it (member-level).
         # Project defaults (agents/files) are copied onto the new report here —
@@ -1872,6 +1880,194 @@ class ReportService:
                                 user_id=getattr(current_user, "id", None)):
             return await self._viewer_rerun_report_steps(db, report_id, current_user, *args, **kwargs)
 
+    async def viewer_run_setup(self, db: AsyncSession, report, current_user: User, *,
+                               admitted_editor: bool = False) -> dict:
+        """Whose credentials run a non-owner's run of the conversation's
+        dashboard, and the clients built under them (once per run; a run job
+        builds it for one step). See _viewer_rerun_report_steps."""
+        identity, credential_user = await self.viewer_run_identity(
+            db, report, current_user, admitted_editor=admitted_editor)
+        return await self._viewer_run_clients(db, report, current_user, identity, credential_user)
+
+    async def viewer_run_identity(self, db: AsyncSession, report, current_user: User, *,
+                                  admitted_editor: bool = False) -> tuple[str, User]:
+        """Who may run a non-owner's run, and as whom: ('viewer' | 'creator',
+        the credential user). Refuses strangers to creator credentials. Reads
+        the database only -- no data-source client is built here, so a caller
+        that only gates (queueing run jobs) answers at once."""
+        identity = report.shared_run_identity if report.shared_run_identity in ('viewer', 'creator') else 'viewer'
+        from app.services.bow_source_access import report_access
+        if admitted_editor or await report_access(db, report.id):
+            identity = "viewer"
+        # Defense in depth: RLS reports always run under the viewer's own
+        # identity. set_visibility blocks setting creator mode on them, but a
+        # relation could gain rls_enabled after the fact — never resolve the
+        # owner's slice for a viewer here.
+        if identity == 'creator':
+            from app.services.viewer_data_policy import has_rls_relations
+            if await has_rls_relations(db, str(report.id)):
+                identity = 'viewer'
+        if identity == 'creator':
+            # Creator-credential runs are limited to members of the report's
+            # org or explicit share recipients — a 'public' dashboard must not
+            # let any signed-in stranger trigger warehouse queries under the
+            # owner's credentials.
+            from app.models.membership import Membership
+            from app.models.report_share import ReportShare
+            member = (await db.execute(
+                select(Membership.id).where(
+                    Membership.user_id == current_user.id,
+                    Membership.organization_id == report.organization_id,
+                    Membership.deleted_at.is_(None),
+                ).limit(1)
+            )).first()
+            if not member:
+                shared = (await db.execute(
+                    select(ReportShare).where(
+                        ReportShare.report_id == report.id,
+                        ReportShare.user_id == current_user.id,
+                        ReportShare.share_type == 'artifact',
+                        ReportShare.deleted_at.is_(None),
+                    )
+                )).scalar_one_or_none()
+                if not shared:
+                    raise HTTPException(status_code=403, detail="Running on behalf of the creator requires organization membership")
+            credential_user = await db.get(User, str(report.user_id))
+            if not credential_user:
+                raise HTTPException(status_code=404, detail="Report owner not found")
+        else:
+            credential_user = current_user
+        return identity, credential_user
+
+    async def viewer_run_agents(self, db: AsyncSession, report, credential_user: User) -> tuple:
+        """The agents a non-owner's run executes against, as
+        (organization, agents). Refuses (409) an unattached report none of
+        whose agents this identity may use. Reads the database only, so the
+        queue route refuses here, before anything is queued, as it did when
+        it built every client."""
+        from app.ai.tools.implementations.agent_focus_common import resolve_run_agents
+
+        organization = await db.get(Organization, str(report.organization_id))
+        # Auto (an unattached report) resolves like the interactive path — the
+        # credential user's accessible agents — instead of to an empty set.
+        attached = list(getattr(report, "data_sources", None) or [])
+        try:
+            return organization, await resolve_run_agents(db, organization, credential_user, report)
+        except HTTPException as e:
+            # None of the report's agents is usable by this identity. That is
+            # a per-source outcome for the viewer gate, not a failed run.
+            if e.status_code != 409 or not attached:
+                raise
+            return organization, []
+
+    async def _viewer_run_clients(self, db: AsyncSession, report, current_user: User, identity: str,
+                                  credential_user: User) -> dict:
+        organization, run_agents = await self.viewer_run_agents(db, report, credential_user)
+        org_settings = await organization.get_settings(db) if organization else None
+
+        # Build clients once for the whole run under the resolved identity.
+        # A source that fails (e.g. the viewer has no stored credentials for
+        # a user_required connection) is reported; steps on other sources
+        # still run.
+        from app.services.data_source_service import DataSourceService
+        ds_service = DataSourceService()
+        db_clients: dict = {}
+        data_source_errors: list[dict] = []
+
+        def _source_error(name: str, ds_id: str, e: Exception) -> dict:
+            from app.services.access_errors import source_error_code
+
+            detail = str(getattr(e, 'detail', None) or str(e))
+            # Machine-readable cause so the viewer gate can offer the right
+            # action: connect their credential vs. request access vs. retry.
+            return {"data_source": name, "data_source_id": ds_id, "code": source_error_code(e), "error": detail}
+
+        # Each connection builds on its own: a viewer missing one connection's
+        # credential still gets the data source's other connections. Those
+        # per-connection failures are reported below, naming the connection.
+        connection_errors: list = []
+        attached = list(getattr(report, "data_sources", None) or [])
+        # A pinned agent this identity can't use (no access, deleted or
+        # disabled) is left out of the run. Name it, so the gate can offer
+        # "ask an admin" instead of showing a silently broken dashboard.
+        running = {str(ds.id) for ds in run_agents}
+        for data_source in attached:
+            if str(data_source.id) not in running:
+                from app.services.access_errors import NO_ACCESS_CODE
+                data_source_errors.append({
+                    "data_source": data_source.name, "data_source_id": str(data_source.id),
+                    "code": NO_ACCESS_CODE, "error": "You do not have access to this data source",
+                })
+        for data_source in run_agents:
+            try:
+                # Rows filter for the viewer whose result this is, also when
+                # the owner's credentials run it.
+                ds_clients = await ds_service.construct_clients(
+                    db, data_source, current_user=credential_user,
+                    connection_errors=connection_errors, row_filter_user=current_user,
+                )
+                db_clients.update(ds_clients)
+            except Exception as e:
+                logger.warning(f"Viewer rerun: failed to construct clients for data source {data_source.id}: {e}; continuing")
+                # Its steps still get a client that fails with the cause, not
+                # a bare missing key (construct_clients attaches the stand-ins).
+                db_clients.update(getattr(e, "unavailable_clients", None) or {})
+                data_source_errors.append(_source_error(data_source.name, str(data_source.id), e))
+        for ce in connection_errors:
+            logger.warning(
+                f"Viewer rerun: connection {ce['connection_id']} of data source "
+                f"{ce['data_source_id']} unavailable: {ce['error']}; continuing"
+            )
+            data_source_errors.append({
+                **_source_error(ce["data_source_name"], ce["data_source_id"], ce["error"]),
+                "connection_name": ce["connection_name"],
+            })
+
+        return {"identity": identity, "credential_user": credential_user, "organization": organization,
+                "org_settings": org_settings, "db_clients": db_clients, "data_source_errors": data_source_errors}
+
+    async def run_owner_step(self, db: AsyncSession, report_id: str, step_id: str, current_user: User,
+                             organization: Organization) -> str:
+        """One step of the conversation's dashboard, refreshed by its owner
+        (a run job's unit of work): the shared rows, as rerun_report_steps
+        writes them for that step. Returns 'success' or raises."""
+        from app.services.data_source_service import DataSourceService
+        from app.ai.tools.implementations.agent_focus_common import resolve_run_agents
+
+        report = await self._load_report_for_rerun(db, report_id)
+        if str(current_user.id) != str(report.user_id):
+            raise HTTPException(status_code=403, detail="Only the conversation's owner refreshes its shared rows")
+        ds_service = DataSourceService()
+        db_clients: dict = {}
+        for data_source in await resolve_run_agents(db, organization, current_user, report):
+            try:
+                db_clients.update(await ds_service.construct_clients(db, data_source, current_user=current_user))
+            except Exception as e:
+                logger.warning(f"Run job: failed to construct clients for data source {data_source.id}: {e}")
+        org_settings = await organization.get_settings(db) if organization else None
+        await self.widget_service.step_service.rerun_step(
+            db, step_id, current_user=current_user, report=report, db_clients=db_clients,
+            organization=organization, organization_settings=org_settings,
+        )
+        return "success"
+
+    async def run_viewer_step(self, db: AsyncSession, report_id: str, step_id: str, current_user: User) -> dict:
+        """One step for a non-owner (a run job's unit of work): the reader's
+        own row, as _viewer_rerun_report_steps writes it for that step."""
+        report = await self._load_report_for_rerun(db, report_id)
+        await self._check_visibility(db, report, 'artifact_visibility', current_user)
+        if str(current_user.id) == str(report.user_id):
+            raise HTTPException(status_code=400, detail="Report owners refresh via the report rerun endpoint")
+        setup = await self.viewer_run_setup(db, report, current_user)
+        row = await self.widget_service.step_service.run_step_to_user_result(
+            db, step_id, run_user=current_user, credential_user=setup["credential_user"],
+            executed_as=setup["identity"], report=report, db_clients=setup["db_clients"],
+            organization=setup["organization"], organization_settings=setup["org_settings"],
+        )
+        return {"status": row.status, "reason": row.status_reason, "executed_as": setup["identity"],
+                "credential_user_id": str(setup["credential_user"].id),
+                "data_source_errors": setup["data_source_errors"]}
+
     async def _viewer_rerun_report_steps(
         self,
         db: AsyncSession,
@@ -1924,120 +2120,10 @@ class ReportService:
             # an owner accidentally producing a private copy of their own data.
             raise HTTPException(status_code=400, detail="Report owners refresh via the report rerun endpoint")
 
-        identity = report.shared_run_identity if report.shared_run_identity in ('viewer', 'creator') else 'viewer'
-        from app.services.bow_source_access import report_access
-        if admitted_editor or await report_access(db, report.id):
-            identity = "viewer"
-        # Defense in depth: RLS reports always run under the viewer's own
-        # identity. set_visibility blocks setting creator mode on them, but a
-        # relation could gain rls_enabled after the fact — never resolve the
-        # owner's slice for a viewer here.
-        if identity == 'creator':
-            from app.services.viewer_data_policy import has_rls_relations
-            if await has_rls_relations(db, str(report.id)):
-                identity = 'viewer'
-        if identity == 'creator':
-            # Creator-credential runs are limited to members of the report's
-            # org or explicit share recipients — a 'public' dashboard must not
-            # let any signed-in stranger trigger warehouse queries under the
-            # owner's credentials.
-            from app.models.membership import Membership
-            from app.models.report_share import ReportShare
-            member = (await db.execute(
-                select(Membership.id).where(
-                    Membership.user_id == current_user.id,
-                    Membership.organization_id == report.organization_id,
-                    Membership.deleted_at.is_(None),
-                ).limit(1)
-            )).first()
-            if not member:
-                shared = (await db.execute(
-                    select(ReportShare).where(
-                        ReportShare.report_id == report.id,
-                        ReportShare.user_id == current_user.id,
-                        ReportShare.share_type == 'artifact',
-                        ReportShare.deleted_at.is_(None),
-                    )
-                )).scalar_one_or_none()
-                if not shared:
-                    raise HTTPException(status_code=403, detail="Running on behalf of the creator requires organization membership")
-            credential_user = await db.get(User, str(report.user_id))
-            if not credential_user:
-                raise HTTPException(status_code=404, detail="Report owner not found")
-        else:
-            credential_user = current_user
-
-        organization = await db.get(Organization, str(report.organization_id))
-        org_settings = await organization.get_settings(db) if organization else None
-
-        # Build clients once for the whole run under the resolved identity.
-        # A source that fails (e.g. the viewer has no stored credentials for
-        # a user_required connection) is reported; steps on other sources
-        # still run.
-        from app.services.data_source_service import DataSourceService
-        from app.ai.tools.implementations.agent_focus_common import resolve_run_agents
-        ds_service = DataSourceService()
-        db_clients: dict = {}
-        data_source_errors: list[dict] = []
-
-        def _source_error(name: str, ds_id: str, e: Exception) -> dict:
-            from app.services.access_errors import source_error_code
-
-            detail = str(getattr(e, 'detail', None) or str(e))
-            # Machine-readable cause so the viewer gate can offer the right
-            # action: connect their credential vs. request access vs. retry.
-            return {"data_source": name, "data_source_id": ds_id, "code": source_error_code(e), "error": detail}
-
-        # Each connection builds on its own: a viewer missing one connection's
-        # credential still gets the data source's other connections. Those
-        # per-connection failures are reported below, naming the connection.
-        connection_errors: list = []
-        # Auto (an unattached report) resolves like the interactive path — the
-        # credential user's accessible agents — instead of to an empty set.
-        attached = list(getattr(report, "data_sources", None) or [])
-        try:
-            run_agents = await resolve_run_agents(db, organization, credential_user, report)
-        except HTTPException as e:
-            # None of the report's agents is usable by this identity. That is
-            # a per-source outcome for the viewer gate, not a failed run.
-            if e.status_code != 409 or not attached:
-                raise
-            run_agents = []
-        # A pinned agent this identity can't use (no access, deleted or
-        # disabled) is left out of the run. Name it, so the gate can offer
-        # "ask an admin" instead of showing a silently broken dashboard.
-        running = {str(ds.id) for ds in run_agents}
-        for data_source in attached:
-            if str(data_source.id) not in running:
-                from app.services.access_errors import NO_ACCESS_CODE
-                data_source_errors.append({
-                    "data_source": data_source.name, "data_source_id": str(data_source.id),
-                    "code": NO_ACCESS_CODE, "error": "You do not have access to this data source",
-                })
-        for data_source in run_agents:
-            try:
-                # Rows filter for the viewer whose result this is, also when
-                # the owner's credentials run it.
-                ds_clients = await ds_service.construct_clients(
-                    db, data_source, current_user=credential_user,
-                    connection_errors=connection_errors, row_filter_user=current_user,
-                )
-                db_clients.update(ds_clients)
-            except Exception as e:
-                logger.warning(f"Viewer rerun: failed to construct clients for data source {data_source.id}: {e}; continuing")
-                # Its steps still get a client that fails with the cause, not
-                # a bare missing key (construct_clients attaches the stand-ins).
-                db_clients.update(getattr(e, "unavailable_clients", None) or {})
-                data_source_errors.append(_source_error(data_source.name, str(data_source.id), e))
-        for ce in connection_errors:
-            logger.warning(
-                f"Viewer rerun: connection {ce['connection_id']} of data source "
-                f"{ce['data_source_id']} unavailable: {ce['error']}; continuing"
-            )
-            data_source_errors.append({
-                **_source_error(ce["data_source_name"], ce["data_source_id"], ce["error"]),
-                "connection_name": ce["connection_name"],
-            })
+        setup = await self.viewer_run_setup(db, report, current_user, admitted_editor=admitted_editor)
+        identity, credential_user = setup["identity"], setup["credential_user"]
+        organization, org_settings = setup["organization"], setup["org_settings"]
+        db_clients, data_source_errors = setup["db_clients"], setup["data_source_errors"]
 
         steps_total = 0
         steps_succeeded = 0
@@ -2315,8 +2401,10 @@ class ReportService:
         """
         from app.models.report_view import ReportView
 
+        # Only whether it is one: its id, not the conversation's graph (its
+        # steps' rows).
         result = await db.execute(
-            select(Report).filter(
+            select(Report.id).filter(
                 Report.id == report_id,
                 Report.organization_id == organization.id,
                 # Conversations held through an outside app list with the
@@ -2326,8 +2414,7 @@ class ReportService:
                          Report.user_id == str(current_user.id))),
             )
         )
-        report = result.scalar_one_or_none()
-        if not report:
+        if result.scalar_one_or_none() is None:
             raise HTTPException(status_code=404, detail="Report not found")
 
         now = datetime.utcnow()
@@ -2642,6 +2729,9 @@ class ReportService:
 
         # Check artifact visibility (replaces old status == 'published' check)
         await self._check_visibility(db, report, 'artifact_visibility', user)
+        from app.services.viewer_data_policy import report_has_company_policy
+        if await report_has_company_policy(db, report.id, report.organization_id):
+            raise HTTPException(status_code=404, detail="Stored report unavailable")
         
         schema = ReportSchema.from_orm(report)
         # Enrich fork lineage
@@ -2679,6 +2769,9 @@ class ReportService:
         if not report:
             raise HTTPException(status_code=404, detail="Not found")
         await self._check_visibility(db, report, 'artifact_visibility', user)
+        from app.services.viewer_data_policy import report_has_company_policy
+        if await report_has_company_policy(db, report.id, report.organization_id):
+            raise HTTPException(status_code=404, detail="Stored report unavailable")
 
         # If artifact_id provided, filter to only queries used by that artifact
         query_ids_filter = None
@@ -2741,6 +2834,9 @@ class ReportService:
         if not report:
             raise HTTPException(status_code=404, detail="Not found")
         await self._check_visibility(db, report, 'artifact_visibility', user)
+        from app.services.viewer_data_policy import report_has_company_policy
+        if await report_has_company_policy(db, report.id, report.organization_id):
+            raise HTTPException(status_code=404, detail="Stored report unavailable")
 
         # Fetch query and verify it belongs to this report
         query_result = await db.execute(
@@ -2888,6 +2984,9 @@ class ReportService:
         if not report:
             raise HTTPException(status_code=404, detail="Not found")
         await self._check_visibility(db, report, 'artifact_visibility', user)
+        from app.services.viewer_data_policy import report_has_company_policy
+        if await report_has_company_policy(db, report.id, report.organization_id):
+            raise HTTPException(status_code=404, detail="Stored report unavailable")
 
         # Fetch artifacts for this report
         from app.models.artifact import ArtifactVersion
@@ -2912,6 +3011,9 @@ class ReportService:
         if not report:
             raise HTTPException(status_code=404, detail="Not found")
         await self._check_visibility(db, report, 'artifact_visibility', user)
+        from app.services.viewer_data_policy import report_has_company_policy
+        if await report_has_company_policy(db, report.id, report.organization_id):
+            raise HTTPException(status_code=404, detail="Stored report unavailable")
 
         # Fetch the artifact and verify it belongs to this report
         from app.models.artifact import ArtifactVersion
@@ -4001,6 +4103,29 @@ class ReportService:
             if age < REFRESH_ON_VIEW_MIN_INTERVAL_SECONDS:
                 return _skip("data is fresh")
 
+        # The dashboard open on the page, not the conversation's newest one: a
+        # conversation can hold several, and refreshing another ran (and failed)
+        # queries this page never shows, filed under that other dashboard.
+        version_id, version_refreshes = await conversation_dashboard.refresh_on_view_version(
+            db, report, artifact_id, dashboard)
+        if not version_refreshes:
+            return _skip("not enabled")
+
+        # A reader shown none of the owner's rows (every chart identity-scoped
+        # or withheld: viewer identity on a user-scoped source, RLS) runs the
+        # dashboard as themselves. The owner's rerun would show them nothing,
+        # mark every reader's own results stale -- so each open ran their
+        # queries a second time -- and compete with their run on the source.
+        # Their open leaves the snapshot to the owner, as /d/{ref}/refresh does
+        # for a published dashboard. Asked after the staleness gate (most opens
+        # stop there, cheaply) and before the claim (a skip must not spend it).
+        if user is None or str(user.id) != str(report.user_id):
+            from app.services.served_steps import served_steps
+            from app.services.viewer_data_policy import snapshot_shown_to_no_reader
+            targets, _ = await served_steps(db, await self._artifact_query_ids(db, report_id, version_id))
+            if await snapshot_shown_to_no_reader(db, str(report_id), [sid for sid, _ in targets], user):
+                return _skip("readers run their own")
+
         # Single-flight across workers/replicas. Window matches the staleness
         # interval so a claim can never outlive the gate that admitted it.
         claimed = await asyncio.to_thread(
@@ -4018,6 +4143,7 @@ class ReportService:
 
         run = await self.rerun_report_steps(
             db, report_id, owner, organization,
+            artifact_id=version_id,
             notify_subscribers=False,      # a page view is not a scheduled run
             regenerate_thumbnail=False,    # no headless browser per viewer
             refresh_trigger="view",
@@ -4282,6 +4408,11 @@ class ReportService:
 
         # Check conversation visibility
         await self._check_visibility(db, report, 'conversation_visibility', user)
+        from app.services.viewer_data_policy import report_has_company_policy, report_reads_access_rules
+        if await report_has_company_policy(db, report.id, report.organization_id):
+            raise HTTPException(status_code=404, detail="Stored report unavailable")
+        if (user is None or str(user.id) != str(report.user_id)) and await report_reads_access_rules(db, report.id):
+            raise HTTPException(status_code=403, detail=ACCESS_RULES_SHARE_DETAIL)
 
         # PII display redaction: the same org redactor + helpers the owner's
         # timeline (CompletionService.get_completions_v2 → completion_v2
@@ -4560,11 +4691,13 @@ class ReportService:
             .join(Completion, Completion.id == CompletionBlock.completion_id)
             .where(
                 Completion.report_id == report_id,
-                Completion.deleted_at == None,
                 ToolExecution.status == "success",
                 ToolExecution.created_step_id != None,
             )
             .order_by(CompletionBlock.created_at.asc())
+            # What was built stays on the Summary after a rewind removes the
+            # turn that built it (rewind keeps queries, lists, instructions).
+            .execution_options(include_rewound=True)
         )
         query_res = await db.execute(query_stmt)
         query_rows = query_res.all()
@@ -4678,11 +4811,13 @@ class ReportService:
             .join(Completion, Completion.id == CompletionBlock.completion_id)
             .where(
                 Completion.report_id == report_id,
-                Completion.deleted_at == None,
                 ToolExecution.status == "success",
                 ToolExecution.tool_name.in_(["create_instruction", "edit_instruction"]),
             )
             .order_by(CompletionBlock.created_at.asc())
+            # What was built stays on the Summary after a rewind removes the
+            # turn that built it (rewind keeps queries, lists, instructions).
+            .execution_options(include_rewound=True)
         )
         instr_res = await db.execute(instr_stmt)
         instr_rows = instr_res.all()
@@ -4809,11 +4944,13 @@ class ReportService:
             .join(Completion, Completion.id == CompletionBlock.completion_id)
             .where(
                 Completion.report_id == report_id,
-                Completion.deleted_at == None,
                 ToolExecution.status == "success",
                 ToolExecution.tool_name == "submit_list",
             )
             .order_by(CompletionBlock.created_at.asc())
+            # What was built stays on the Summary after a rewind removes the
+            # turn that built it (rewind keeps queries, lists, instructions).
+            .execution_options(include_rewound=True)
         )
         list_rows = list_res.all()
         await hydrate_tool_results_for_ui(db, [row.ToolExecution for row in list_rows])

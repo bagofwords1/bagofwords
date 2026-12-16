@@ -35,6 +35,7 @@
 import { computed, ref, watch } from 'vue';
 
 import { resolveModelBrand } from '~/utils/llmBrand';
+import { isOpenAICompatible } from '~/utils/llmProviderTypes';
 
 const props = defineProps<{
     provider: string;
@@ -63,7 +64,7 @@ const brand = computed(() =>
 );
 
 // Custom/unknown brand: skip image loading entirely, show the generic chip
-const isCustomProvider = computed(() => brand.value === 'custom');
+const isCustomProvider = computed(() => isOpenAICompatible(brand.value));
 
 // Reset error state when the resolved brand changes
 watch(brand, () => {

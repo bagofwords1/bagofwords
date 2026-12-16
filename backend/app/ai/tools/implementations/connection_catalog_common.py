@@ -187,5 +187,10 @@ def can_create_on_connection(resolved, connection_id: str) -> bool:
 
 
 def can_create_agents(resolved) -> bool:
-    """The org-level half (full_admin_access passes implicitly)."""
-    return resolved.has_org_permission("create_data_source")
+    """May build an agent somewhere: org-level `create_data_source`, or
+    `create_data_sources` on at least one connection (mirrors
+    POST /data_sources). Sufficient on its own only for a connectionless
+    agent; any connection still needs ``can_create_on_connection``."""
+    from app.core.permission_resolver import can_create_agents_somewhere
+
+    return can_create_agents_somewhere(resolved)

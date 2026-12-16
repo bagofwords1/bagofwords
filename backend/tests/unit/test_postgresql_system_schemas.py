@@ -1,61 +1,53 @@
 """System catalog schemas are crawled only when a connection opts in."""
-from contextlib import contextmanager
-from unittest.mock import Mock
+import asyncio
 
 import pytest
 
 from app.data_sources.clients.postgresql_client import PostgresqlClient
 from app.schemas.data_sources.configs import PostgreSQLConfig
+from tests.unit import _sql_catalog_fake as fake
 
 SYSTEM = ("pg_catalog", "information_schema")
+CATALOG = {
+    "public": {"orders": [("id", "integer")]},
+    "sales": {"invoices": [("id", "integer")]},
+    "pg_catalog": {"pg_class": [("oid", "oid")]},
+    "information_schema": {"tables": [("table_name", "name")]},
+}
 
 
-def _crawl_statements(monkeypatch, client, fallback):
-    """Return the SQL text the crawl sends to the database (driver mocked)."""
-    conn = Mock()
-    conn.execute.return_value.fetchall.return_value = []
-
-    @contextmanager
-    def connect():
-        yield conn
-
-    monkeypatch.setattr(client, "connect", connect)
-    monkeypatch.setattr(client, "_attach_foreign_keys", Mock())
-    if fallback:
-        monkeypatch.setattr(
-            client, "_get_tables_enriched", Mock(side_effect=RuntimeError("comments unavailable"))
-        )
-    client.get_schemas()
-    return [str(call.args[0]) for call in conn.execute.call_args_list]
+@pytest.fixture(params=["schema", "catalog"])
+def discovery_mode(request, monkeypatch):
+    """Both the per-schema read (default) and the whole-catalog read."""
+    monkeypatch.setenv("BOW_SQL_DISCOVERY_MODE", request.param)
+    monkeypatch.setenv("BOW_SQL_DISCOVERY_BACKOFF_S", "0")
+    return request.param
 
 
-@pytest.mark.parametrize("fallback", [False, True])
-def test_system_schemas_are_hidden_by_default(monkeypatch, fallback):
+def _crawled_schemas(monkeypatch, client):
+    catalog = fake.FakeCatalog(CATALOG)
+    monkeypatch.setattr(client, "connect", catalog.connect)
+    return {t.name.split(".", 1)[0] for t in asyncio.run(client.aget_schemas())}
+
+
+def test_system_schemas_are_hidden_by_default(monkeypatch, discovery_mode):
     client = PostgresqlClient("localhost", 5432, "demo", "demo")
-    statements = _crawl_statements(monkeypatch, client, fallback)
-    assert statements, "the crawl must query the catalog"
-    # Every object-listing statement (tables and materialized views) must
-    # filter the system schemas out, or they leak into the agent's catalog.
-    for sql in statements:
-        where = sql.split("WHERE", 1)[1]
-        for name in SYSTEM:
-            assert f"NOT IN" in where and name in where, sql
+    crawled = _crawled_schemas(monkeypatch, client)
+    assert crawled, "the crawl must return the user schemas"
+    assert not crawled & set(SYSTEM)
 
 
-@pytest.mark.parametrize("fallback", [False, True])
 @pytest.mark.parametrize("schema", [None, "pg_catalog", "public, pg_catalog"])
-def test_opt_in_stops_filtering_system_schemas(monkeypatch, fallback, schema):
+def test_opt_in_stops_filtering_system_schemas(monkeypatch, discovery_mode, schema):
     client = PostgresqlClient(
         "localhost", 5432, "demo", "demo", schema=schema, include_system_schemas=True
     )
-    statements = _crawl_statements(monkeypatch, client, fallback)
-    assert statements
-    for sql in statements:
-        where = sql.split("WHERE", 1)[1]
-        assert "NOT IN" not in where, sql
+    crawled = _crawled_schemas(monkeypatch, client)
     if schema:
         # Narrowing to explicit schemas still works alongside the opt-in.
-        assert all("IN (" in sql.split("WHERE", 1)[1] for sql in statements)
+        assert crawled == {s.strip() for s in schema.split(",")}
+    else:
+        assert crawled == set(CATALOG)
 
 
 def test_config_exposes_opt_in_off_by_default():

@@ -61,9 +61,12 @@
             <div
                 v-if="useCan('full_admin_access') && availableRoles.length"
                 class="flex items-center gap-2 ms-auto"
-                :title="$t('settings.members.defaultRoleHint')"
             >
                 <span class="text-sm text-ink-muted whitespace-nowrap">{{ $t('settings.members.defaultRoleShort') }}</span>
+                <!-- Says which join paths the default covers (all of them). -->
+                <UTooltip :text="$t('settings.members.defaultRoleHint')" :popper="{ placement: 'bottom' }" :ui="{ width: 'max-w-xs', base: 'h-auto whitespace-normal' }">
+                    <Icon name="heroicons:information-circle" class="h-4 w-4 text-ink-muted" data-testid="default-role-info" />
+                </UTooltip>
                 <USelectMenu
                     v-model="defaultMemberRole"
                     :options="availableRoles.map(r => r.name)"
@@ -133,6 +136,7 @@
                             </th>
                             <th>{{ $t('settings.members.colUser') }}</th>
                             <th>{{ $t('settings.members.colRole') }}</th>
+                            <th>{{ $t('settings.members.colSeat') }}</th>
                             <th>{{ $t('settings.members.colGroups') }}</th>
                             <th v-if="showQuotaColumn">{{ $t('quotaPolicies.colQuota') }}</th>
                             <th>{{ $t('settings.members.colStatus') }}</th>
@@ -225,6 +229,22 @@
                                             {{ cap(member.role) }}
                                         </UBadge>
                                     </template>
+                                </td>
+                                <td class="whitespace-nowrap">
+                                    <UTooltip
+                                        v-if="member.seat_type"
+                                        :text="member.seat_type === 'builder' ? $t('settings.members.seatBuilderHint') : $t('settings.members.seatRegularHint')"
+                                    >
+                                        <UBadge
+                                            size="xs"
+                                            :color="member.seat_type === 'builder' ? 'purple' : 'gray'"
+                                            variant="subtle"
+                                            :data-testid="`member-seat-${member.seat_type}`"
+                                        >
+                                            {{ member.seat_type === 'builder' ? $t('settings.members.seatBuilder') : $t('settings.members.seatRegular') }}
+                                        </UBadge>
+                                    </UTooltip>
+                                    <span v-else class="text-ink-subtle">—</span>
                                 </td>
                                 <td class="whitespace-nowrap">
                                     <div class="flex gap-1 items-center">
@@ -451,13 +471,31 @@
 
             <form @submit.prevent="inviteMember" class="space-y-4">
                 <div class="flex flex-col">
-                    <label class="text-sm font-medium text-ink-2 mb-2">{{ $t('settings.members.emailLabel') }}</label>
-                    <UInput
-                        v-model="inviteForm.email"
-                        type="email"
-                        required
-                        :placeholder="$t('settings.members.emailPlaceholder')"
+                    <label class="text-sm font-medium text-ink-2 mb-2">{{ $t('settings.members.emailsLabel') }}</label>
+                    <InviteEmailsInput
+                        ref="inviteEmailsRef"
+                        v-model="inviteForm.emails"
+                        v-model:has-draft="inviteHasDraft"
+                        :issues="inviteIssues"
+                        :disabled="inviteLoading"
+                        :placeholder="$t('settings.members.emailsPlaceholder')"
                     />
+                    <p class="mt-1.5 text-xs text-ink-muted">
+                        <template v-if="inviteBlocked.length">
+                            <span class="text-red-600 dark:text-red-400">{{ $t('settings.members.inviteNeedsFix', { count: inviteBlocked.length }, inviteBlocked.length) }}</span>
+                            <button
+                                type="button"
+                                class="ms-1 text-blue-600 hover:underline dark:text-blue-400 disabled:opacity-50"
+                                :disabled="inviteLoading"
+                                data-testid="invite-remove-blocked"
+                                @click="removeBlockedInvites"
+                            >{{ $t('settings.members.inviteRemoveBlocked') }}</button>
+                        </template>
+                        <span v-else-if="inviteForm.emails.length > MAX_INVITE_EMAILS" class="text-red-600 dark:text-red-400">
+                            {{ $t('settings.members.inviteTooMany', { max: MAX_INVITE_EMAILS }) }}
+                        </span>
+                        <template v-else>{{ $t('settings.members.emailsHint') }}</template>
+                    </p>
                 </div>
 
                 <!-- Roles: any mix of built-in and custom roles, sent as role_ids
@@ -528,15 +566,40 @@
                     />
                 </div>
 
+                <!-- Attributes identify one person, so they're offered only for a single invite. -->
                 <div v-if="canManageAttributes" class="flex flex-col">
                     <label class="text-sm font-medium text-ink-2 mb-1">{{ $t('settings.members.colAttributes') }}</label>
-                    <p class="text-xs text-ink-muted mb-2">{{ $t('settings.members.attributesInviteHint') }}</p>
+                    <p v-if="inviteForm.emails.length > 1" class="text-xs text-ink-muted" data-testid="invite-attributes-single-only">
+                        {{ $t('settings.members.attributesInviteManyHint') }}
+                    </p>
+                    <p v-else class="text-xs text-ink-muted mb-2">{{ $t('settings.members.attributesInviteHint') }}</p>
                     <MemberAttributesEditor
+                        v-show="inviteForm.emails.length <= 1"
                         :key="inviteEditorKey"
                         v-model="inviteForm.custom_attributes"
                         :suggestions="knownAttributeKeys"
                         @valid="inviteAttributesValid = $event"
                     />
+                </div>
+
+                <!-- Light progress for a batch; a single invite just spins the button. -->
+                <div v-if="inviteLoading && inviteProgress.total > 1" class="pt-2" data-testid="invite-progress">
+                    <div class="flex justify-between text-xs text-ink-muted mb-1">
+                        <span>{{ $t('settings.members.inviteSendingProgress', { done: inviteProgress.done, total: inviteProgress.total }) }}</span>
+                        <span class="nums">{{ Math.round((inviteProgress.done / inviteProgress.total) * 100) }}%</span>
+                    </div>
+                    <div
+                        class="h-1 w-full rounded-full bg-surface-muted overflow-hidden"
+                        role="progressbar"
+                        :aria-valuenow="inviteProgress.done"
+                        aria-valuemin="0"
+                        :aria-valuemax="inviteProgress.total"
+                    >
+                        <div
+                            class="h-full rounded-full bg-blue-500 transition-[width]"
+                            :style="{ width: `${(inviteProgress.done / inviteProgress.total) * 100}%` }"
+                        />
+                    </div>
                 </div>
 
                 <div class="flex justify-end space-x-2 pt-4">
@@ -551,10 +614,13 @@
                     <UButton
                         type="submit"
                         color="blue"
-                        :disabled="inviteLoading || !inviteAttributesValid || (availableRoles.length > 0 && !inviteForm.role_ids.length)"
+                        data-testid="invite-submit"
+                        :disabled="!canSendInvites"
                     >
                         <Spinner v-if="inviteLoading" class="w-4 h-4" />
-                        {{ $t('settings.members.sendInvitation') }}
+                        {{ inviteSendableCount > 1
+                            ? $t('settings.members.sendInvitations', { count: inviteSendableCount }, inviteSendableCount)
+                            : $t('settings.members.sendInvitation') }}
                     </UButton>
                 </div>
             </form>
@@ -687,9 +753,12 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import SettingsEmpty from '~/components/settings/SettingsEmpty.vue'
 import Spinner from '@/components/Spinner.vue'
 import MemberAttributesEditor from '~/components/MemberAttributesEditor.vue'
+import InviteEmailsInput from '~/components/InviteEmailsInput.vue'
+import { INVITE_CONCURRENCY, MAX_INVITE_EMAILS, isValidEmail, runPool } from '~/utils/inviteEmails'
 import { useCan } from '~/composables/usePermissions'
 import { useEnterprise } from '~/ee/composables/useEnterprise'
 
@@ -714,6 +783,8 @@ interface Member {
     role?: string
     roles?: { id: string; name: string; source?: string }[]
     created_via_host_application?: string | null
+    // License seat: 'builder' | 'regular' (backend app/core/seats.py)
+    seat_type?: 'builder' | 'regular' | null
     note?: string | null
     custom_attributes?: Record<string, string> | null
     created_at: string
@@ -800,7 +871,7 @@ const canMemberActions = computed(() => useCan('manage_members') || useCan('remo
 // Attributes are readable only by full admins, who alone may edit them (the API
 // returns them to no one else), so the column is theirs alone.
 const canManageAttributes = computed(() => useCan('full_admin_access'))
-const membersColspan = computed(() => 8 + (canManageAttributes.value ? 1 : 0) + (showQuotaColumn.value ? 1 : 0) + (canMemberActions.value ? 1 : 0) + (canBulkActions.value ? 1 : 0))
+const membersColspan = computed(() => 9 + (canManageAttributes.value ? 1 : 0) + (showQuotaColumn.value ? 1 : 0) + (canMemberActions.value ? 1 : 0) + (canBulkActions.value ? 1 : 0))
 
 // Filters
 const statusFilter = ref<'all' | 'active' | 'pending'>('all')
@@ -1053,6 +1124,7 @@ async function bulkAddRole(roleId: string) {
     bulkBusy.value = true
     try {
         let ok = 0
+        let firstError: unknown = null
         for (const m of selectedMembers()) {
             const userId = m.user_id || m.user?.id
             const principalType = userId ? 'user' : 'membership'
@@ -1065,9 +1137,11 @@ async function bulkAddRole(roleId: string) {
             })
             // 409 (already assigned) is fine; surface other errors once.
             if (!error.value || (error.value as any)?.statusCode === 409) ok++
+            else firstError = firstError || error.value
         }
         await refreshAfterBulk()
-        toast.add({ title: t('settings.members.rolesUpdated'), description: `${ok}/${selectedIds.value.length}`, color: 'green' })
+        toast.add({ title: t('settings.members.rolesUpdated'), description: `${ok}/${selectedIds.value.length}`, color: firstError ? 'amber' : 'green' })
+        if (firstError) toast.add({ title: getErrorMessage(firstError, t('settings.members.failedToUpdateRoles')), color: 'red' })
         clearSelection()
     } catch (e: any) {
         toast.add({ title: e?.data?.detail || t('settings.members.failedToUpdateRoles'), color: 'red' })
@@ -1080,6 +1154,7 @@ async function bulkAddGroup(groupId: string) {
     bulkBusy.value = true
     try {
         let ok = 0
+        let firstError: unknown = null
         for (const m of selectedMembers()) {
             const userId = m.user_id || m.user?.id
             const body = userId ? { user_id: userId } : { membership_id: m.id }
@@ -1088,9 +1163,11 @@ async function bulkAddGroup(groupId: string) {
                 body,
             })
             if (!error.value || (error.value as any)?.statusCode === 409) ok++
+            else firstError = firstError || error.value
         }
         await refreshAfterBulk()
-        toast.add({ title: t('groupsManager.toastMemberAdded'), description: `${ok}/${selectedIds.value.length}`, color: 'green' })
+        toast.add({ title: t('groupsManager.toastMemberAdded'), description: `${ok}/${selectedIds.value.length}`, color: firstError ? 'amber' : 'green' })
+        if (firstError) toast.add({ title: getErrorMessage(firstError, t('groupsManager.failedToAddMember')), color: 'red' })
         clearSelection()
     } catch (e: any) {
         toast.add({ title: e?.data?.detail || t('groupsManager.failedToAddMember'), color: 'red' })
@@ -1200,10 +1277,12 @@ async function updateMemberRoles(member: any, selectedRoleIds: string[]) {
         const removed = currentRoleIds.filter((id: string) => !selectedRoleIds.includes(id))
 
         for (const roleId of added) {
-            await useMyFetch(`/organizations/${organizationId}/role-assignments`, {
+            const res = await useMyFetch(`/organizations/${organizationId}/role-assignments`, {
                 method: 'POST',
                 body: { role_id: roleId, principal_type: principalType, principal_id: principalId },
             })
+            // A refused assignment (e.g. no Builder seat left) must not read as saved.
+            if (res.error.value && (res.error.value as any)?.statusCode !== 409) throw res.error.value
         }
 
         if (removed.length) {
@@ -1236,7 +1315,7 @@ async function updateMemberRoles(member: any, selectedRoleIds: string[]) {
 
         toast.add({ title: t('settings.members.rolesUpdated'), color: 'green' })
     } catch (error: any) {
-        const detail = error?.data?.detail || error?.message || t('settings.members.failedToUpdateRoles')
+        const detail = getErrorMessage(error, error?.message || t('settings.members.failedToUpdateRoles'))
         toast.add({ title: detail, color: 'red' })
     }
 }
@@ -1301,14 +1380,57 @@ async function saveDefaultRole(role: string) {
 
 const inviteModalOpen = ref(false)
 const inviteLoading = ref(false)
-const inviteForm = ref({
-    email: '',
-    role: 'member',
+const emptyInviteForm = () => ({
+    emails: [] as string[],
+    role: defaultMemberRole.value || 'member',
     role_ids: [] as string[],
     group_ids: [] as string[],
     quota_policy_id: null as string | null,
-    custom_attributes: {} as Record<string, string>,
+    custom_attributes: {} as Record<string, string | string[]>,
     organization_id: organizationId
+})
+const inviteForm = ref(emptyInviteForm())
+const inviteEmailsRef = ref<InstanceType<typeof InviteEmailsInput> | null>(null)
+const inviteHasDraft = ref(false)
+// Why an address wasn't invited on the last send, kept on its chip until the
+// admin removes it (or retries and it goes through).
+const inviteSendErrors = ref<Record<string, string>>({})
+const inviteProgress = ref({ done: 0, total: 0 })
+
+const memberEmails = computed(() => {
+    const set = new Set<string>()
+    for (const m of members.value as any[]) {
+        const email = (m.user?.email || m.email || '').toLowerCase()
+        if (email) set.add(email)
+    }
+    return set
+})
+const inviteIssues = computed(() => {
+    const out: Record<string, string> = {}
+    for (const email of inviteForm.value.emails) {
+        if (inviteSendErrors.value[email]) out[email] = inviteSendErrors.value[email]
+        else if (memberEmails.value.has(email)) out[email] = t('settings.members.inviteAlreadyMember')
+    }
+    return out
+})
+// Chips that must go before sending: malformed, already in the org, or refused last time.
+const inviteBlocked = computed(() =>
+    inviteForm.value.emails.filter(e => !isValidEmail(e) || inviteIssues.value[e]))
+const inviteSendableCount = computed(() => inviteForm.value.emails.length + (inviteHasDraft.value ? 1 : 0))
+const canSendInvites = computed(() =>
+    !inviteLoading.value
+    && inviteSendableCount.value > 0
+    && !inviteBlocked.value.length
+    && inviteForm.value.emails.length <= MAX_INVITE_EMAILS
+    && (inviteForm.value.emails.length > 1 || inviteAttributesValid.value)
+    && !(availableRoles.value.length > 0 && !inviteForm.value.role_ids.length))
+
+function removeBlockedInvites() {
+    const blocked = new Set(inviteBlocked.value)
+    inviteForm.value.emails = inviteForm.value.emails.filter(e => !blocked.has(e))
+}
+watch(inviteModalOpen, (open) => {
+    if (open) inviteSendErrors.value = {}
 })
 // The modal opens with the org default role picked; the admin can add more
 // roles (built-in or custom) or swap it out.
@@ -1332,7 +1454,7 @@ const knownAttributeKeys = computed(() => {
 })
 const attributesModalOpen = ref(false)
 const attributesTarget = ref<Member | null>(null)
-const attributesDraft = ref<Record<string, string>>({})
+const attributesDraft = ref<Record<string, string | string[]>>({})
 const attributesDraftValid = ref(true)
 const savingAttributes = ref(false)
 function openAttributesModal(member: Member) {
@@ -1485,7 +1607,7 @@ async function copyInviteLink(member: Member) {
         }
         const regenerated = (data.value as any)?.regenerated
         try {
-            await navigator.clipboard.writeText(url)
+            await copyText(url)
             toast.add({
                 title: regenerated ? t('settings.members.linkRegenerated') : t('settings.members.linkCopied'),
                 color: 'green',
@@ -1591,7 +1713,8 @@ const removeMember = async (member: Member) => {
         })
 
         if (response.error.value) {
-            const errorDetail = response.error.value.data?.detail
+            // Typed errors (e.g. a license seat limit, HTTP 402) localize via error_code.
+            const errorDetail = getErrorMessage(response.error.value, t('settings.members.failedToRemove'))
             toast.add({
                 title: t('common.error'),
                 description: errorDetail || t('settings.members.failedToRemove'),
@@ -1618,75 +1741,112 @@ const removeMember = async (member: Member) => {
     }
 }
 
+// Invites every address in the field with the same roles, groups and quota.
+// The modal stays open (spinner; a progress bar for a batch) until all are
+// done, then closes like a single invite. Addresses the server refused stay
+// in the field, marked with the reason, so nothing has to be retyped.
 const inviteMember = async () => {
     if (inviteLoading.value) return
+    inviteEmailsRef.value?.commit()
+    await nextTick()
+    if (!canSendInvites.value) return
+    const emails = [...inviteForm.value.emails]
+    if (!emails.length) return
+
     inviteLoading.value = true
+    inviteSendErrors.value = {}
+    inviteProgress.value = { done: 0, total: emails.length }
+    const sent: string[] = []
+    const failed: Record<string, string> = {}
     try {
-        // Roles and groups go in the invite request itself: the backend applies
-        // them in the same transaction (to the user if the email already has an
-        // account, else to the pending invite), so nothing is half-applied.
-        const body: Record<string, any> = {
-            organization_id: organizationId,
-            email: inviteForm.value.email,
-            custom_attributes: inviteForm.value.custom_attributes,
-        }
-        if (availableRoles.value.length) body.role_ids = inviteForm.value.role_ids
-        else body.role = inviteForm.value.role
-        if (canManageGroups.value && inviteForm.value.group_ids.length) body.group_ids = inviteForm.value.group_ids
-        const response = await useMyFetch(`/organizations/${organizationId}/members`, {
-            method: 'POST',
-            body,
-        })
+        // Shared by every invite in the batch. Attributes identify one person,
+        // so they ride only on a single invite.
+        const shared: Record<string, any> = { organization_id: organizationId }
+        if (availableRoles.value.length) shared.role_ids = inviteForm.value.role_ids
+        else shared.role = inviteForm.value.role
+        if (canManageGroups.value && inviteForm.value.group_ids.length) shared.group_ids = inviteForm.value.group_ids
+        if (emails.length === 1) shared.custom_attributes = inviteForm.value.custom_attributes
+        const quotaPolicyId = showQuotaColumn.value ? inviteForm.value.quota_policy_id : null
 
-        if (response.error.value) {
-            const errorDetail = response.error.value.data?.detail
-            toast.add({
-                title: t('common.error'),
-                description: errorDetail || t('settings.members.failedToInvite'),
-                color: 'red'
-            })
-            throw new Error(errorDetail || t('settings.members.failedToInvite'))
-        }
-
-        const created = response.data.value as any
-
-        // Pre-assign a quota policy (enterprise only). An email that already
-        // has an account becomes a registered member, addressed by user id.
-        if (created?.id && showQuotaColumn.value && inviteForm.value.quota_policy_id) {
-            const principal = memberQuotaPrincipal(created as Member)
-            const qr = await useMyFetch(`/organizations/${organizationId}/usage-policy-assignments/principal`, {
-                method: 'PUT',
-                body: {
-                    principal_type: principal.type,
-                    principal_id: principal.id,
-                    policy_id: inviteForm.value.quota_policy_id,
-                },
-            })
-            if (qr.error?.value) {
-                const detail = (qr.error.value as any).data?.detail || t('quotaPolicies.failedToSave')
-                toast.add({ title: detail, color: 'red' })
+        const unstarted = await runPool(emails, INVITE_CONCURRENCY, async (email) => {
+            try {
+                // Roles and groups go in the invite request itself: the backend
+                // applies them in the same transaction (to the user if the email
+                // already has an account, else to the pending invite).
+                const response = await useMyFetch(`/organizations/${organizationId}/members`, {
+                    method: 'POST',
+                    body: { ...shared, email },
+                })
+                if (response.error.value) {
+                    // Typed errors (e.g. a license seat limit, HTTP 402) localize via error_code.
+                    failed[email] = getErrorMessage(response.error.value, t('settings.members.failedToInvite'))
+                    // Out of seats: the rest would fail the same way.
+                    const status = (response.error.value as any)?.statusCode ?? (response.error.value as any)?.status
+                    if (status === 402) return 'stop'
+                    return
+                }
+                sent.push(email)
+                const created = response.data.value as any
+                // Pre-assign a quota policy (enterprise only). An email that already
+                // has an account becomes a registered member, addressed by user id.
+                if (created?.id && quotaPolicyId) {
+                    const principal = memberQuotaPrincipal(created as Member)
+                    const qr = await useMyFetch(`/organizations/${organizationId}/usage-policy-assignments/principal`, {
+                        method: 'PUT',
+                        body: { principal_type: principal.type, principal_id: principal.id, policy_id: quotaPolicyId },
+                    })
+                    if (qr.error?.value) {
+                        const detail = (qr.error.value as any).data?.detail || t('quotaPolicies.failedToSave')
+                        toast.add({ title: detail, color: 'red' })
+                    }
+                }
+            } finally {
+                inviteProgress.value = { ...inviteProgress.value, done: inviteProgress.value.done + 1 }
             }
+        })
+        // Not attempted after a seat-limit stop: same reason as the one that stopped it.
+        const stopReason = Object.values(failed).pop() || t('settings.members.failedToInvite')
+        for (const email of unstarted) failed[email] = stopReason
+
+        if (sent.length) {
+            // Refresh members, groups and quotas so the new pending rows reflect them.
+            const membersResponse = await useMyFetch(`/organizations/${organizationId}/members`)
+            members.value = (membersResponse.data.value || []) as Member[]
+            await loadGroups()
+            await loadUsagePolicies()
         }
 
-        // Refresh members, groups and quotas so the new pending row reflects them.
-        const membersResponse = await useMyFetch(`/organizations/${organizationId}/members`)
-        members.value = (membersResponse.data.value || []) as Member[]
-        await loadGroups()
-        await loadUsagePolicies()
+        const failedEmails = emails.filter(e => failed[e])
+        if (!failedEmails.length) {
+            toast.add({
+                title: t('common.success'),
+                description: sent.length === 1
+                    ? t('settings.members.successInvited', { email: sent[0] })
+                    : t('settings.members.successInvitedMany', { count: sent.length }, sent.length),
+                color: 'green'
+            })
+            inviteForm.value = emptyInviteForm()
+            inviteEditorKey.value++
+            inviteModalOpen.value = false
+            return
+        }
 
-        toast.add({
-            title: t('common.success'),
-            description: t('settings.members.successInvited', { email: inviteForm.value.email }),
-            color: 'green'
-        })
-
-        inviteForm.value = { email: '', role: defaultMemberRole.value || 'member', role_ids: [], group_ids: [], quota_policy_id: null, custom_attributes: {}, organization_id: organizationId }
-        inviteEditorKey.value++
-        inviteModalOpen.value = false
+        // Keep only what didn't go through, each chip carrying its reason.
+        inviteSendErrors.value = failed
+        inviteForm.value.emails = failedEmails
+        toast.add(sent.length
+            ? { title: t('settings.members.invitePartial', { sent: sent.length, total: emails.length }), color: 'orange' }
+            : {
+                title: t('common.error'),
+                description: failedEmails.length === 1 ? failed[failedEmails[0]] : t('settings.members.inviteNoneSent'),
+                color: 'red',
+            })
     } catch (error) {
-        console.error('Failed to invite member:', error)
+        console.error('Failed to invite members:', error)
+        toast.add({ title: t('common.error'), description: t('settings.members.failedToInvite'), color: 'red' })
     } finally {
         inviteLoading.value = false
+        inviteProgress.value = { done: 0, total: 0 }
     }
 }
 </script>

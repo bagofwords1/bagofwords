@@ -213,3 +213,42 @@ def attach_foreign_keys(
                     attached += 1
 
     return attached
+
+
+def attach_foreign_key_rows(
+    tables: dict,
+    rows,
+    name_fn: Callable[[str, str], str],
+    key_fn: Callable[[str, str], object] | None = None,
+) -> int:
+    """Populate `Table.fks` from foreign-key rows a client fetched itself.
+
+    For dialects whose SQLAlchemy reflection has no batched form and falls
+    back to one round trip per table (SQL Server: 20,000 tables took over ten
+    minutes, with no progress to stop on), the client reads its catalog's FK
+    view in ONE query and hands the rows here. Each row is
+    ``(schema, table, column, referred_schema, referred_table, referred_column)``,
+    one per column pair, so composite constraints become one edge per pair —
+    the same shape `attach_foreign_keys` produces. Rows are iterated through
+    `discovery_items`, so a stop lands here too.
+    """
+    key_fn = key_fn or (lambda schema, table: (schema, table))
+    attached = 0
+    for schema, table_name, column, ref_schema, ref_table, ref_column in discovery_items(
+        rows, "relationships", label=lambda r: f"{r[0]}.{r[1]}",
+    ):
+        table = tables.get(key_fn(schema, table_name))
+        if table is None or not (column and ref_table and ref_column):
+            continue
+        if table.fks is None:
+            table.fks = []
+        target = tables.get(key_fn(ref_schema, ref_table))
+        table.fks.append(
+            ForeignKey(
+                column=TableColumn(name=column, dtype=_dtype_of(table, column)),
+                references_name=name_fn(ref_schema, ref_table),
+                references_column=TableColumn(name=ref_column, dtype=_dtype_of(target, ref_column)),
+            )
+        )
+        attached += 1
+    return attached

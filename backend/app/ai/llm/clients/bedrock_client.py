@@ -15,6 +15,7 @@ from botocore import UNSIGNED
 from botocore.config import Config
 
 from app.ai.llm.clients.base import LLMClient
+from app.core.aws_session import cached_aws_session
 from app.ai.llm.reasoning import (
     claude_off_params, _effort_to_thinking_config, capability_model as _capability_model, clamp_effort,
     client_mode, efforts_for_client, merge_raw_params, raw_params_for, selected_effort,
@@ -39,6 +40,9 @@ from app.ai.llm.types import (
 )
 
 _STREAM_EXECUTOR = ThreadPoolExecutor(max_workers=4)
+
+# RoleSessionName when the admin sets none; shows in the role's CloudTrail.
+DEFAULT_ROLE_SESSION_NAME = "bow-llm"
 
 
 def _int_env(name: str, default: int) -> int:
@@ -178,6 +182,10 @@ class BedrockClient(LLMClient):
       - access_keys: uses explicit AWS access key ID and secret access key
       - api_key: uses a Bedrock API key as a per-client Bearer token
 
+    iam and access_keys can also assume an IAM role (``role_arn``): calls are
+    then signed as that role, with credentials refreshed before they expire.
+    access_keys accepts a session token for temporary (``ASIA...``) keys.
+
     Supports application inference profiles — pass the profile ARN as model_id.
     """
 
@@ -190,6 +198,10 @@ class BedrockClient(LLMClient):
         api_key: Optional[str] = None,
         aws_access_key_id: Optional[str] = None,
         aws_secret_access_key: Optional[str] = None,
+        aws_session_token: Optional[str] = None,
+        role_arn: Optional[str] = None,
+        external_id: Optional[str] = None,
+        role_session_name: Optional[str] = None,
         extra_headers: Optional[dict] = None,
         identity_headers: Optional[IdentityHeaders] = None,
     ):
@@ -224,10 +236,22 @@ class BedrockClient(LLMClient):
                     "Bedrock auth_mode 'access_keys' requires both "
                     "aws_access_key_id and aws_secret_access_key."
                 )
-            session = boto3.Session(
-                aws_access_key_id=aws_access_key_id,
-                aws_secret_access_key=aws_secret_access_key,
-                region_name=region,
+            session = cached_aws_session(
+                region=region,
+                access_key_id=aws_access_key_id,
+                secret_access_key=aws_secret_access_key,
+                session_token=aws_session_token or None,
+                role_arn=role_arn or None,
+                external_id=external_id or None,
+                role_session_name=role_session_name or DEFAULT_ROLE_SESSION_NAME,
+            )
+            self.client = session.client("bedrock-runtime", config=_http_config())
+        elif role_arn:
+            session = cached_aws_session(
+                region=region,
+                role_arn=role_arn,
+                external_id=external_id or None,
+                role_session_name=role_session_name or DEFAULT_ROLE_SESSION_NAME,
             )
             self.client = session.client("bedrock-runtime", config=_http_config())
         else:

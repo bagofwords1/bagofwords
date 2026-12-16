@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from typing import Optional, List, Dict, Any
 from datetime import datetime
 from enum import Enum
@@ -19,6 +19,30 @@ class EntityGlobalStatus(str, Enum):
     SUGGESTED = "suggested"
     APPROVED = "approved"
     REJECTED = "rejected"
+
+
+# The units a live query's max age may be given in (app.services.entity_live).
+LIVE_MAX_AGE_UNITS = ("minutes", "hours", "days")
+
+
+class LiveSettingsInput(BaseModel):
+    """The live setting a save may send: ``auto_refresh_enabled`` runs the
+    query on every read; ``auto_refresh_interval`` + ``_unit`` are the
+    optional max age of a result that may be reused (both or neither)."""
+    auto_refresh_interval: Optional[int] = Field(default=None, ge=1, le=10000)
+    auto_refresh_interval_unit: Optional[str] = None
+
+    @model_validator(mode="after")
+    def _max_age_complete(self):
+        sent = self.model_fields_set & {"auto_refresh_interval", "auto_refresh_interval_unit"}
+        if not sent:
+            return self
+        unit = self.auto_refresh_interval_unit
+        if unit is not None and unit not in LIVE_MAX_AGE_UNITS:
+            raise ValueError(f"auto_refresh_interval_unit must be one of {', '.join(LIVE_MAX_AGE_UNITS)}")
+        if (self.auto_refresh_interval is None) != (unit is None):
+            raise ValueError("auto_refresh_interval and auto_refresh_interval_unit are set together")
+        return self
 
 
 class EntityBase(BaseModel):
@@ -51,14 +75,16 @@ class EntityBase(BaseModel):
     ai_source: Optional[str] = None  # If created by AI, the provenance source label
 
 
-class EntityCreate(EntityBase):
+class EntityCreate(LiveSettingsInput, EntityBase):
     # Optional on create: the service derives one from the title (unique per
     # org) when the caller — the manual "New query" form — doesn't send one.
     slug: Optional[str] = None
     data_source_ids: Optional[List[str]] = []
 
 
-class EntityUpdate(BaseModel):
+class EntityUpdate(LiveSettingsInput):
+    # None = unchanged; the max age is cleared by sending both as null.
+    auto_refresh_enabled: Optional[bool] = None
     type: Optional[str] = None
     title: Optional[str] = None
     slug: Optional[str] = None
@@ -78,12 +104,22 @@ class EntityUpdate(BaseModel):
     is_admin_approval: Optional[bool] = False
 
 
-class EntityFromStepCreate(BaseModel):
+class EntityFromStepCreate(LiveSettingsInput):
+    auto_refresh_enabled: bool = False
     type: Optional[str] = None
     title: Optional[str] = None
     slug: Optional[str] = None
     description: Optional[str] = None
     publish: Optional[bool] = False
+    data_source_ids: Optional[List[str]] = None
+
+
+class EntityFromStepOverwrite(BaseModel):
+    """Overwrite an existing saved query from a step. A field left out keeps
+    the query's own value; `data_source_ids` None keeps its agents."""
+    type: Optional[str] = None
+    title: Optional[str] = None
+    description: Optional[str] = None
     data_source_ids: Optional[List[str]] = None
 
 
@@ -102,6 +138,9 @@ class EntitySchema(EntityBase):
     # because the entity reads a credential-differentiated source (user_required
     # or RLS) and they are not the owner. `data` is empty in that case.
     snapshot_withheld: bool = False
+    # Set only on a /run response: "shared" when the run rewrote the shared
+    # snapshot everyone sees, "personal" when the result is the caller's own.
+    run_scope: Optional[str] = None
 
     class Config:
         from_attributes = True
@@ -138,6 +177,8 @@ class EntityListSchema(BaseModel):
     private_status: Optional[str] = None
     global_status: Optional[str] = None
     reviewed_by_user_id: Optional[str] = None
+    # Set only on the deleted list (GET /entities/deleted).
+    deleted_at: Optional[UTCDatetime] = None
 
     class Config:
         from_attributes = True
@@ -153,6 +194,15 @@ class EntityListSchema(BaseModel):
             return "global"
         else:
             return "unknown"
+
+
+class EntityOverwriteTargets(BaseModel):
+    """The saved queries a step may overwrite, for the Save Query dialog."""
+    targets: List[EntityListSchema] = Field(default_factory=list)
+    # The query this step most plausibly updates, and why: "same_query" (saved
+    # from an earlier version of the same query) or "same_title".
+    suggested_entity_id: Optional[str] = None
+    suggested_reason: Optional[str] = None
 
 
 class EntityRunPayload(BaseModel):
@@ -172,6 +222,9 @@ class EntityRunPayload(BaseModel):
     params: Optional[Dict[str, Any]] = None
     # Viewer-mode only: bypass the cached per-user result.
     force_refresh: bool = False
+    # The query's page opened: run a live query unless its rows are within
+    # its max age; a query that is not live is returned as it is, not run.
+    auto: bool = False
 
 
 class EntityPreviewPayload(BaseModel):

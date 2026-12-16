@@ -50,19 +50,38 @@
                 </div>
               </ClientOnly>
               <div v-if="errorMsg" class="mt-2 text-xs text-red-600">{{ errorMsg }}</div>
-              <div v-if="canRunCustomCode" class="mt-3 flex items-center justify-end space-x-2">
-                <button class="px-3 py-1.5 text-xs rounded bg-gray-800 text-white hover:bg-gray-700" :disabled="running" @click="runNewStep">
-                  <span v-if="running && runMode === 'save'">Saving…</span>
-                  <span v-else>
-                    Save</span>
+              <div v-if="canRunCustomCode" class="mt-3 flex items-center justify-end gap-2">
+                <!-- In the button row: directly under the editor, Monaco's
+                     layers paint over a line of text. -->
+                <div v-if="run.stopped.value && !running && !errorMsg" class="me-auto flex items-center gap-1.5 text-xs text-ink-muted" data-testid="query-editor-stopped">
+                  <UIcon name="i-heroicons-stop-circle" class="w-3.5 h-3.5" />
+                  {{ t('queryRun.stopped') }}
+                </div>
+                <!-- A run (or a save, which runs the code) can wait minutes
+                     on the source: Stop cancels it there. -->
+                <UButton
+                  v-if="run.active.value"
+                  size="xs"
+                  color="red"
+                  variant="soft"
+                  icon="i-heroicons-stop"
+                  :loading="run.stopping.value"
+                  :title="t('queryRun.stopTitle')"
+                  data-testid="query-editor-stop"
+                  @click="run.stop()"
+                >
+                  {{ run.stopping.value ? t('queryRun.stopping') : t('queryRun.stop') }}
+                </UButton>
+                <button class="px-3 py-1.5 text-xs rounded bg-gray-800 text-white hover:bg-gray-700" :disabled="running" data-testid="query-editor-save" @click="runNewStep">
+                  <span v-if="running && runMode === 'save'">{{ t('queryRun.saving') }}</span>
+                  <span v-else>{{ t('queryRun.save') }}</span>
                 </button>
-                <button class="px-3 py-1.5 text-xs rounded border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 flex items-center" :disabled="running" @click="previewRun">
-                  <span v-if="running && runMode === 'preview'">Running…</span>
+                <button class="px-3 py-1.5 text-xs rounded border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 flex items-center" :disabled="running" data-testid="query-editor-run" @click="previewRun">
+                  <span v-if="running && runMode === 'preview'">{{ t('queryRun.running') }}</span>
                   <span v-else class="flex items-center">
                     <Icon name="heroicons-play" class="w-3 h-3 me-1.5" />
-                    Run</span>
+                    {{ t('queryRun.run') }}</span>
                 </button>
-
               </div>
             </div>
             <!-- Results section - exactly half height, scrollable -->
@@ -85,7 +104,7 @@
                     </tbody>
                   </table>
                 </div>
-                <div v-else class="text-xs" :class="errorMsg ? 'text-red-600' : 'text-ink-muted'">{{ errorMsg || 'No preview yet.' }}</div>
+                <div v-else class="text-xs" :class="errorMsg ? 'text-red-600' : 'text-ink-muted'">{{ errorMsg || t('queryRun.noPreview') }}</div>
               </div>
               <!-- A strict-equality param that resolved to NULL explains a
                    0-row result better than the empty table does. -->
@@ -235,6 +254,10 @@ interface Props {
 const props = defineProps<Props>()
 const route = useRoute()
 const emit = defineEmits(['close', 'stepCreated'])
+const { t } = useI18n()
+// Run and Save can be stopped while they run (the code sandbox and the query
+// at the source both stop; a stopped Save leaves no step).
+const run = useStoppableRun()
 
 const editorCode = ref('')
 const running = ref(false)
@@ -407,7 +430,10 @@ async function ensureQueryId() {
 }
 
 watch(() => props.visible, async (v) => {
+  // Closed mid-run: nobody waits for the result, so the source stops too.
+  if (!v) run.stop()
   if (v) {
+    run.reset()
     editorCode.value = props.initialCode || ''
     errorMsg.value = ''
     preview.value = null
@@ -582,11 +608,13 @@ async function previewRun() {
   running.value = true
   runMode.value = 'preview'
   errorMsg.value = ''
+  const handle = run.begin()
   try {
     // Ensure we have or create a query id
     await ensureQueryId()
     const resp: any = await useMyFetch(`/api/queries/${queryId.value}/preview`, {
       method: 'POST',
+      ...handle.fetchOptions,
       body: {
         code: editorCode.value, title: props.title, type: 'table',
         tool_execution_id: props.toolExecutionId || null,
@@ -594,6 +622,7 @@ async function previewRun() {
         params: collectedTestValues(),
       }
     })
+    if (run.end(handle, resp?.error?.value)) return
     if (resp?.error?.value) {
       const err: any = resp.error.value
       errorMsg.value = err?.data?.detail || err?.message || 'Failed to run'
@@ -609,8 +638,10 @@ async function previewRun() {
     preview.value = payload?.preview || null
     if (payload && 'applied_params' in payload) appliedParams.value = payload.applied_params || null
   } catch (e: any) {
-    errorMsg.value = e?.data?.detail || e?.message || 'Failed to run'
+    if (!run.end(handle, e)) errorMsg.value = e?.data?.detail || e?.message || 'Failed to run'
   } finally {
+    // Ends a run that never reached its request (ensureQueryId failed).
+    run.end(handle)
     running.value = false
     runMode.value = null
   }
@@ -620,11 +651,13 @@ async function runNewStep() {
   running.value = true
   runMode.value = 'save'
   errorMsg.value = ''
+  const handle = run.begin()
   try {
     // Ensure we have or create a query id
     await ensureQueryId()
     const resp: any = await useMyFetch(`/api/queries/${queryId.value}/run`, {
       method: 'POST',
+      ...handle.fetchOptions,
       body: {
         code: editorCode.value,
         title: props.title,
@@ -634,6 +667,8 @@ async function runNewStep() {
         params: collectedTestValues(),
       }
     })
+    // Stopped: the save left no step, and the previous result stays.
+    if (run.end(handle, resp?.error?.value)) return
     if (resp?.error?.value) {
       const err: any = resp.error.value
       errorMsg.value = err?.data?.detail || err?.message || 'Failed to run'
@@ -668,8 +703,10 @@ async function runNewStep() {
       } catch {}
     }
   } catch (e: any) {
-    errorMsg.value = e?.data?.detail || e?.message || 'Failed to run'
+    if (!run.end(handle, e)) errorMsg.value = e?.data?.detail || e?.message || 'Failed to run'
   } finally {
+    // Ends a run that never reached its request (ensureQueryId failed).
+    run.end(handle)
     running.value = false
     runMode.value = null
   }

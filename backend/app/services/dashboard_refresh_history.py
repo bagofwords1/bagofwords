@@ -33,6 +33,9 @@ RETENTION_DAYS = 30
 # A row still running this long after it started: the server stopped mid-run.
 INTERRUPTED_AFTER = timedelta(hours=1)
 ERROR_LIMIT = 1000
+# Claimed by the worker finishing a run of run jobs (a pre-run, an owner's
+# Run), until its counts are written: still running to whoever reads it.
+STATUS_FINISHING = "finishing"
 
 
 async def _write(work) -> object:
@@ -51,14 +54,14 @@ def _clip(error: str | None) -> str | None:
 
 async def start(*, artifact_id: str, organization_id: str, trigger: str, run_as_user_id: str | None = None,
                 triggered_by_user_id: str | None = None, release_id: str | None = None,
-                report_id: str | None = None) -> str | None:
+                report_id: str | None = None, attempt: int | None = None) -> str | None:
     """The row of a refresh that is starting; its id, or None when it could
-    not be written."""
+    not be written. `attempt`: a retry's (refretry01)."""
     async def work(db):
         run = DashboardRefreshRun(
             artifact_id=str(artifact_id), organization_id=str(organization_id), trigger=trigger,
             status=STATUS_RUNNING, run_as_user_id=run_as_user_id, triggered_by_user_id=triggered_by_user_id,
-            release_id=release_id, report_id=report_id, started_at=datetime.utcnow(),
+            release_id=release_id, report_id=report_id, started_at=datetime.utcnow(), attempt=attempt,
         )
         db.add(run)
         await db.flush()
@@ -73,12 +76,12 @@ async def start(*, artifact_id: str, organization_id: str, trigger: str, run_as_
 
 async def finish(run_id: str | None, *, status: str, steps_total: int = 0, steps_succeeded: int = 0,
                  steps_failed: int = 0, error: str | None = None, error_source: str | None = None,
-                 skip_reason: str | None = None) -> None:
+                 skip_reason: str | None = None) -> bool:
     """How the refresh `run_id` ended. `error_source`: the query or
     connection the first failure was in, when the run knows it; `error`:
-    the reason, without it."""
+    the reason, without it. Returns whether it was written."""
     if not run_id:
-        return
+        return False
 
     async def work(db):
         run = await db.get(DashboardRefreshRun, run_id)
@@ -91,13 +94,15 @@ async def finish(run_id: str | None, *, status: str, steps_total: int = 0, steps
 
     try:
         await _write(work)
+        return True
     except Exception:
         logger.warning("Refresh history row %s not finished", run_id, exc_info=True)
+        return False
 
 
 async def skipped(*, artifact_id: str, organization_id: str, trigger: str, reason: str,
                   run_as_user_id: str | None = None, release_id: str | None = None,
-                  report_id: str | None = None) -> None:
+                  report_id: str | None = None, attempt: int | None = None) -> None:
     """A run that did not happen (a scheduled one) or did not count: one
     row, written once, already final."""
     async def work(db):
@@ -105,7 +110,7 @@ async def skipped(*, artifact_id: str, organization_id: str, trigger: str, reaso
         db.add(DashboardRefreshRun(
             artifact_id=str(artifact_id), organization_id=str(organization_id), trigger=trigger,
             status=STATUS_SKIPPED, skip_reason=reason, run_as_user_id=run_as_user_id,
-            release_id=release_id, report_id=report_id, started_at=now, finished_at=now,
+            release_id=release_id, report_id=report_id, started_at=now, finished_at=now, attempt=attempt,
         ))
 
     try:
@@ -211,6 +216,13 @@ async def list_runs(db, artifact_id: str, *, limit: int = 20, before: str | None
     now = datetime.utcnow()
 
     def status_of(run) -> str:
+        if run.status == STATUS_FINISHING:
+            # Its counts are being written (a run of run jobs): still running.
+            return STATUS_RUNNING
+        if run.status == STATUS_RUNNING and run.window_end_at is not None:
+            # A pre-run ends when its last chart does, at its window's end at
+            # the latest (dashboard_prerun.settle).
+            return "interrupted" if now - run.window_end_at > INTERRUPTED_AFTER else run.status
         if run.status == STATUS_RUNNING and run.started_at and now - run.started_at > INTERRUPTED_AFTER:
             return "interrupted"
         return run.status
@@ -224,17 +236,71 @@ async def list_runs(db, artifact_id: str, *, limit: int = 20, before: str | None
         "runs": [{
             "id": str(r.id), "trigger": r.trigger, "status": status_of(r), "skip_reason": r.skip_reason,
             "kind": _kind(r),
+            # A pre-run of a per-reader dashboard: for how many readers.
+            "people_total": r.people_total,
             "steps_total": r.steps_total if counted(r) else None,
             "steps_succeeded": r.steps_succeeded if counted(r) else None,
             "steps_failed": r.steps_failed if counted(r) else None,
             "error": r.error, "error_source": r.error_source,
             "run_as": people.get(str(r.run_as_user_id)) if r.run_as_user_id else None,
             "triggered_by": people.get(str(r.triggered_by_user_id)) if r.triggered_by_user_id else None,
+            "attempt": r.attempt,
             "started_at": r.started_at, "finished_at": r.finished_at,
         } for r in rows],
         "has_more": has_more,
         "next_before": _cursor(rows[-1]) if has_more and rows else None,
     }
+
+
+async def published_refresh_running(db, artifact_id: str) -> bool:
+    """A refresh of the published release is under way: its row is running
+    and not so old it reads as interrupted."""
+    since = datetime.utcnow() - INTERRUPTED_AFTER
+    return (await db.execute(
+        select(DashboardRefreshRun.id).where(
+            DashboardRefreshRun.artifact_id == str(artifact_id),
+            DashboardRefreshRun.release_id.isnot(None),
+            DashboardRefreshRun.status == STATUS_RUNNING,
+            DashboardRefreshRun.window_end_at.is_(None),  # a pre-run is the readers' charts, not the rows
+            DashboardRefreshRun.started_at >= since,
+        ).limit(1)
+    )).first() is not None
+
+
+async def started_after_another(db, artifact_id: str, run_id: str) -> bool:
+    """Another refresh of the published release started before `run_id`
+    (just written) and still runs: two Refreshes pressed at once both write
+    their row, and the later one gives way."""
+    mine = await db.get(DashboardRefreshRun, run_id)
+    if mine is None:
+        return False
+    since = datetime.utcnow() - INTERRUPTED_AFTER
+    return (await db.execute(
+        select(DashboardRefreshRun.id).where(
+            DashboardRefreshRun.artifact_id == str(artifact_id),
+            DashboardRefreshRun.id != run_id,
+            DashboardRefreshRun.release_id.isnot(None),
+            DashboardRefreshRun.status == STATUS_RUNNING,
+            DashboardRefreshRun.window_end_at.is_(None),
+            DashboardRefreshRun.started_at >= since,
+            or_(DashboardRefreshRun.started_at < mine.started_at,
+                and_(DashboardRefreshRun.started_at == mine.started_at, DashboardRefreshRun.id < run_id)),
+        ).limit(1)
+    )).first() is not None
+
+
+async def discard(run_id: str | None) -> None:
+    """A row written for a refresh that then did not start (it gave way)."""
+    if not run_id:
+        return
+
+    async def work(db):
+        await db.execute(delete(DashboardRefreshRun).where(DashboardRefreshRun.id == run_id))
+
+    try:
+        await _write(work)
+    except Exception:
+        logger.warning("Refresh history row %s not removed", run_id, exc_info=True)
 
 
 # ── retention ────────────────────────────────────────────────────────────

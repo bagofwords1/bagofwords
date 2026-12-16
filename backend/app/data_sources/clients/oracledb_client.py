@@ -1,6 +1,7 @@
 from app.data_sources.clients.progress import discovery_progress, discovery_items, discovery_phase, IndexingCancelled
 from app.data_sources.clients.base import DataSourceClient
 
+import logging
 import os
 import re
 import ssl
@@ -12,15 +13,20 @@ import sqlalchemy
 from app.data_sources.engine_pool import get_engine
 from app.data_sources.query_cancellation import track
 from sqlalchemy import text
+from app.data_sources.clients._exact_sql import read_sql_exact
 from contextlib import contextmanager
 from typing import Generator, List, Optional
 from app.ai.prompt_formatters import Table, TableColumn
 from app.ai.prompt_formatters import TableFormatter
 from app.data_sources.fk_reflection import attach_foreign_keys
+from app.data_sources.routines import build_routine_tables, oracle_variants, with_routines
 from functools import cached_property
 from app.data_sources.clients._sa_url import (
     build_url, clean_port, connect_with_legacy_decoding, effective_url, render,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 # A service name may carry CONNECT_DATA options the form has no field for,
@@ -72,7 +78,11 @@ def init_thick_mode_if_available() -> bool:
         return False
 
 
-class OracledbClient(DataSourceClient):
+from app.data_sources.clients._protected_sql import ProtectedSql
+
+
+class OracledbClient(ProtectedSql, DataSourceClient):
+    policy_dialect = "oracle"
 
     # Oracle: '' only (sqlglot oracle).
     sql_literal_style = "standard"
@@ -83,7 +93,7 @@ class OracledbClient(DataSourceClient):
     relative_date_hint = "Relative dates (Oracle): TRUNC(SYSDATE), TRUNC(SYSDATE) - 7, TRUNC(SYSDATE, 'MM') for month start; SYSDATE is the DB server's clock."
 
     def __init__(self, host, port, service_name, user, password, schema: Optional[str] = None,
-                 use_tcps: bool = False, verify_ssl: bool = True):
+                 use_tcps: bool = False, verify_ssl: bool = True, index_routines: bool = False):
         self.host = host
         self.port = port
         self.service_name = service_name
@@ -91,6 +101,8 @@ class OracledbClient(DataSourceClient):
         self.password = password
         self.use_tcps = use_tcps
         self.verify_ssl = verify_ssl
+        # Opt-in routine indexing (see app.data_sources.routines).
+        self.index_routines = bool(index_routines)
         # Optional schema or comma-separated list of schemas
         self.schema = schema
         self._schemas = []
@@ -148,7 +160,7 @@ class OracledbClient(DataSourceClient):
         return args
 
     @contextmanager
-    def connect(self) -> Generator[sqlalchemy.engine.base.Connection, None, None]:
+    def _policy_session(self) -> Generator[sqlalchemy.engine.base.Connection, None, None]:
         """Yield a connection to an Oracle database."""
         conn = None
         try:
@@ -187,9 +199,12 @@ class OracledbClient(DataSourceClient):
 
     def execute_query(self, sql: str) -> pd.DataFrame:
         """Execute SQL statement and return the result as a DataFrame."""
+        self.refuse_catalog_reader()
+        if self.company_filtered:
+            return self.execute_company_query(sql, *self._company_reader)
         try:
             with self.connect() as conn:
-                df = pd.read_sql(text(sql), conn)
+                df = read_sql_exact(sql, conn)
             return df
         except Exception as e:
             print(f"Error executing SQL: {e}")
@@ -239,7 +254,7 @@ class OracledbClient(DataSourceClient):
     def _get_tables_enriched(self) -> List[Table]:
         """Get tables with column/table comments. May fail on some Oracle configurations.
 
-        Columns and the two comment views are read in three separate
+        Columns and the comment views (tables, columns, materialized views) are read in separate
         owner-filtered statements and merged here instead of one three-way
         LEFT JOIN. The ALL_* dictionary views each carry a per-row privilege
         check, and on Oracle 10g/11g the optimizer cannot push the owner filter
@@ -268,6 +283,24 @@ class OracledbClient(DataSourceClient):
                 WHERE {where_sql} AND comments IS NOT NULL
             """), params).fetchall():
                 tbl_comments[(owner, table_name)] = comment
+
+            # A materialized view's own comment (COMMENT ON MATERIALIZED VIEW)
+            # lives in ALL_MVIEW_COMMENTS, not ALL_TAB_COMMENTS. Its columns
+            # reach ALL_TAB_COLUMNS through the container table, which shares
+            # the view's owner and name, so the same key finds it. Best-effort:
+            # a failure here must not drop to _get_tables_basic and cost every
+            # table its comments.
+            try:
+                for owner, mview_name, comment in conn.execute(text(f"""
+                    SELECT owner, mview_name, comments
+                    FROM all_mview_comments
+                    WHERE {where_sql} AND comments IS NOT NULL
+                """), params).fetchall():
+                    tbl_comments[(owner, mview_name)] = comment
+            except IndexingCancelled:
+                raise
+            except Exception as e:
+                logger.warning("oracledb: materialized view comments not read: %s", e)
 
             result = conn.execute(text(f"""
                 SELECT owner, table_name, column_name, data_type
@@ -342,7 +375,7 @@ class OracledbClient(DataSourceClient):
         except IndexingCancelled:
             raise
         except Exception as e:
-            self.mark_discovery_incomplete("oracledb catalog")
+            self.mark_discovery_incomplete("oracledb catalog", e)
             print(f"Error retrieving tables: {e}")
             return []
 
@@ -367,8 +400,19 @@ class OracledbClient(DataSourceClient):
 
     @discovery_progress
     def get_schemas(self, progress_callback=None):
-        """Get schemas for all tables in the specified database."""
-        return self.get_tables()
+        """Tables and views, then stored procedures, functions and packages
+        (see app.data_sources.routines)."""
+        tables = self.get_tables()
+        return with_routines(tables, lambda: self.get_routines(t.name for t in tables), source="oracledb",
+                             client=self, enabled=self.index_routines)
+
+    def get_routines(self, table_names=()) -> List[Table]:
+        """Procedures, functions and packages as schema entries, named like
+        tables (OWNER.NAME) and scoped to the same owners."""
+        where_sql, params = self._owner_filter()
+        with self.connect() as conn:
+            variants = oracle_variants(conn, where_sql, params, login_user=(self.user or "").upper())
+        return build_routine_tables(variants, table_names, lambda schema, name: f"{schema}.{name}")
 
     def prompt_schema(self):
         schemas = self.get_schemas()

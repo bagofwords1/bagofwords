@@ -40,6 +40,7 @@ class ErrorCode(str, Enum):
     WORKSPACE_ACCESS_REQUIRED = "workspace.access_required"
     ACCOUNT_DISABLED = "account.disabled"
     API_KEY_INVALID = "api_key.invalid"
+    API_KEY_DISABLED_BY_ORG = "api_key.disabled_by_org"
     VERIFICATION_INVALID = "verification.invalid"
 
     # Organization
@@ -69,6 +70,14 @@ class ErrorCode(str, Enum):
     CONVERSATION_LIMIT = "conversation.limit"
     CONVERSATION_NO_AGENTS = "conversation.no_agents"
 
+    # Per-user prompt rate limit (AI settings → prompt_rate_limit_per_*), HTTP 429.
+    PROMPT_RATE_LIMITED = "prompt.rate_limited"
+
+    # License seat caps (app/core/seats.py), HTTP 402.
+    LICENSE_BUILDER_SEAT_LIMIT = "license.builder_seat_limit"
+    LICENSE_REGULAR_SEAT_LIMIT = "license.regular_seat_limit"
+    LICENSE_USER_LIMIT = "license.user_limit"
+
     # Agent bundle import (the zip produced by "Export agent")
     AGENT_IMPORT_INVALID_BUNDLE = "agent_import.invalid_bundle"
     AGENT_IMPORT_NAME_TAKEN = "agent_import.name_taken"
@@ -88,8 +97,21 @@ class ErrorCode(str, Enum):
 
     # Resources (common CRUD)
     REPORT_NOT_FOUND = "report.not_found"
+    COMPLETION_NOT_FOUND = "completion.not_found"
+    # Broadcasts (/api/broadcasts, create_broadcast tool)
+    BROADCASTS_DISABLED = "broadcast.disabled"
+    BROADCAST_NOT_FOUND = "broadcast.not_found"
+    BROADCAST_INVALID = "broadcast.invalid"
+    BROADCAST_LIMIT = "broadcast.limit"
+    BROADCAST_RUN_STATE = "broadcast.run_state"
+    # Rewind (POST /api/reports/{id}/rewind)
+    REWIND_TARGET_NOT_FOUND = "rewind.target_not_found"
+    REWIND_INVALID_TARGET = "rewind.invalid_target"
+    REWIND_RUN_IN_PROGRESS = "rewind.run_in_progress"
     REVIEW_ITEM_NOT_FOUND = "review_item.not_found"
     ENTITY_NOT_FOUND = "entity.not_found"
+    ENTITY_RUN_FAILED = "entity.run_failed"
+    ENTITY_MONITORING_RUN_REFUSED = "entity.monitoring_run_refused"
     ARTIFACT_NOT_FOUND = "artifact.not_found"
     DASHBOARD_NOT_PUBLISHED = "dashboard.not_published"
     DASHBOARD_SHARE_REQUIRES_PUBLISH = "dashboard.share_requires_publish"
@@ -100,11 +122,15 @@ class ErrorCode(str, Enum):
     DASHBOARD_EXPORT_NEEDS_RUN = "dashboard.export_needs_run"
     DASHBOARD_EXPORT_UNAVAILABLE = "dashboard.export_unavailable"
     DASHBOARD_PUBLISH_IN_PROGRESS = "dashboard.publish_in_progress"
+    DASHBOARD_REFRESH_IN_PROGRESS = "dashboard.refresh_in_progress"
     DASHBOARD_VERSION_NOT_PUBLISHABLE = "dashboard.version_not_publishable"
     DASHBOARD_PUBLISH_PUBLIC_MONITORING = "dashboard.publish_public_monitoring"
     DASHBOARD_PUBLISH_CONNECTION = "dashboard.publish_connection"
     DASHBOARD_PUBLISH_CHARTS_FAILED = "dashboard.publish_charts_failed"
     DASHBOARD_PUBLISH_CHARTS_RUNNING = "dashboard.publish_charts_running"
+    # Publishing stopped on an unexpected error: the step it stopped at and
+    # the kind of error (dashboard_publish.publish_failed).
+    DASHBOARD_PUBLISH_FAILED = "dashboard.publish_failed"
     DASHBOARD_EDIT_FIRST = "dashboard.edit_first"
     DASHBOARD_SLUG_INVALID = "dashboard.slug_invalid"
     DASHBOARD_SLUG_TAKEN = "dashboard.slug_taken"
@@ -116,6 +142,17 @@ class ErrorCode(str, Enum):
     DASHBOARD_RELEASE_NOT_KEPT = "dashboard.release_not_kept"
     DASHBOARD_TRANSFER_NOT_EDITOR = "dashboard.transfer_not_editor"
     DASHBOARD_PUBLIC_OWNER_ONLY = "dashboard.public_owner_only"
+    # Dashboard folders (dashfold01)
+    FOLDER_NOT_FOUND = "dashboard_folder.not_found"
+    FOLDER_NAME_TAKEN = "dashboard_folder.name_taken"
+    FOLDER_CYCLE = "dashboard_folder.cycle"
+    FOLDER_TOO_DEEP = "dashboard_folder.too_deep"
+    FOLDER_LIMIT = "dashboard_folder.limit"
+    FOLDER_FORBIDDEN = "dashboard_folder.forbidden"
+    FOLDER_AUDIENCE_CONFIRM = "dashboard_folder.audience_confirm"
+    FOLDER_SHARE_INVALID = "dashboard_folder.share_invalid"
+    FOLDER_OWNER_INVALID = "dashboard_folder.owner_invalid"
+    FOLDER_ACCESS_REQUEST_PENDING = "dashboard_folder.access_request_pending"
     # Request-to-view a dashboard (access requests)
     ACCESS_REQUEST_DISABLED = "access_request.disabled"
     ACCESS_REQUEST_NOT_ALLOWED = "access_request.not_allowed"
@@ -132,9 +169,44 @@ class ErrorCode(str, Enum):
     SYSTEM_LOGS_INVALID_RANGE = "system_logs.invalid_range"
     SYSTEM_LOGS_DELETE_FAILED = "system_logs.delete_failed"
     SYSTEM_LOGS_DISABLED = "system_logs.disabled"
+    # Agent sandbox operations (app/services/sandbox/errors.py holds the same codes).
+    SANDBOX_DISABLED = "sandbox.disabled"
+    SANDBOX_FORBIDDEN = "sandbox.forbidden"
+    SANDBOX_NO_ENVIRONMENT = "sandbox.no_environment"
+    SANDBOX_ENVIRONMENT_NOT_ALLOWED = "sandbox.environment_not_allowed"
+    SANDBOX_ENVIRONMENT_IN_USE = "sandbox.environment_in_use"
+    SANDBOX_QUOTA_USER = "sandbox.quota_user"
+    SANDBOX_QUOTA_TOTAL = "sandbox.quota_total"
+    SANDBOX_BUSY = "sandbox.busy"
+    SANDBOX_NOT_FOUND = "sandbox.not_found"
+    SANDBOX_PACKAGES_NEED_NETWORK = "sandbox.packages_need_network"
+    SANDBOX_INPUT_NOT_ALLOWED = "sandbox.input_not_allowed"
+    SANDBOX_NAME_TAKEN = "sandbox.name_taken"
+    SANDBOX_COMPUTE_NOT_READY = "sandbox.compute_not_ready"
+    SANDBOX_COMPUTE_IN_USE = "sandbox.compute_in_use"
+    SANDBOX_BOOTSTRAP_RUNNING = "sandbox.bootstrap_running"
+    SANDBOX_COMPUTE_NOT_FOUND = "sandbox.compute_not_found"
+    SANDBOX_ENVIRONMENT_NOT_FOUND = "sandbox.environment_not_found"
+    # The detail of these is the specific reason (which field, which step), so they
+    # have no catalog line on purpose: the frontend then shows the detail.
+    SANDBOX_INVALID_REQUEST = "sandbox.invalid_request"
+    SANDBOX_UNAVAILABLE = "sandbox.unavailable"
+    SANDBOX_INVALID_STATE = "sandbox.invalid_state"
+    SANDBOX_NO_BACKEND = "sandbox.no_backend"
+    SANDBOX_PACKAGE_INSTALL_FAILED = "sandbox.package_install_failed"
     DATA_SOURCE_NOT_FOUND = "data_source.not_found"
     DATA_SOURCE_IN_USE = "data_source.in_use"
+    # Handing an agent to a new owner (POST /data_sources/{id}/transfer)
+    DATA_SOURCE_TRANSFER_FORBIDDEN = "data_source.transfer_forbidden"
+    DATA_SOURCE_TRANSFER_INVALID_TARGET = "data_source.transfer_invalid_target"
+    # Unlinking a connection from an agent (DELETE
+    # /data_sources/{id}/connections/{cid}): another operation held the rows
+    # (lock/statement timeout, deadlock), or the delete failed at a named stage.
+    DATA_SOURCE_UNLINK_BUSY = "data_source.unlink_busy"
+    DATA_SOURCE_UNLINK_FAILED = "data_source.unlink_failed"
     CONNECTION_NOT_FOUND = "connection.not_found"
+    # A connection with live access rules tests only its saved settings
+    CONNECTION_PROTECTED_TEST_SAVED_SETTINGS = "connection.protected_test_saved_settings"
     # KMS Lighthouse member credentials (raised only for type kms_lighthouse)
     CONNECTION_KMS_TOKEN_FORMAT = "connection.kms_token_format"
     CONNECTION_KMS_USE_CONNECTION_CREDENTIALS = "connection.kms_use_connection_credentials"
@@ -149,6 +221,8 @@ class ErrorCode(str, Enum):
     # Jira Data Center member credentials (raised only for type jira_dc)
     CONNECTION_JIRA_LOGIN_REJECTED = "connection.jira_login_rejected"
     CONNECTION_JIRA_LOGIN_CAPTCHA = "connection.jira_login_captcha"
+    # Teamcenter member credentials (raised only for type teamcenter)
+    CONNECTION_TEAMCENTER_LOGIN_REJECTED = "connection.teamcenter_login_rejected"
     CONNECTION_TABLE_NOT_FOUND = "connection.table_not_found"
     # Connection Queries view (query_executions)
     CONNECTION_QUERY_NOT_FOUND = "connection.query_not_found"
@@ -159,6 +233,7 @@ class ErrorCode(str, Enum):
     USER_NOT_FOUND = "user.not_found"
     MEMBERSHIP_NOT_FOUND = "membership.not_found"
     ROLE_NOT_FOUND = "role.not_found"
+    ROLE_APP_USER_NO_WORKSPACE = "role.app_user_no_workspace"
     GROUP_NOT_FOUND = "group.not_found"
     GROUP_MANAGED_BY_SCIM = "group.managed_by_scim"
     GROUP_MANAGED_EXTERNALLY = "group.managed_externally"
@@ -168,6 +243,7 @@ class ErrorCode(str, Enum):
     INSTRUCTION_VERSION_NOT_FOUND = "instruction.version_not_found"
     INSTRUCTION_LABEL_NOT_FOUND = "instruction.label_not_found"
     INSTRUCTION_DIRECTORY_NOT_FOUND = "instruction.directory_not_found"
+    INSTRUCTION_WOULD_HAVE_NO_TARGET = "instruction.would_have_no_target"
     INTEGRATION_NOT_FOUND = "integration.not_found"
     INTEGRATION_CONNECTED_ELSEWHERE = "integration.connected_elsewhere"
 
@@ -195,6 +271,12 @@ class ErrorCode(str, Enum):
     MEMORY_FULL = "memory.full"
     MEMORY_NOT_ACTIVE = "memory.not_active"
 
+    # Evals
+    # A suite run found no active cases. Suite runs skip drafts and archived
+    # cases by design; ``drafts`` says how many drafts are waiting to be
+    # activated so the user isn't told an obviously non-empty suite is empty.
+    TEST_SUITE_NO_ACTIVE_CASES = "test_suite.no_active_cases"
+
     # Conflicts
     RESOURCE_CONFLICT = "resource.conflict"
     DUPLICATE_RESOURCE = "resource.duplicate"
@@ -219,6 +301,12 @@ class ErrorCode(str, Enum):
     LLM_PROVIDER_MANAGER_NOT_MEMBER = "llm.provider_manager_not_member"
     LLM_PROVIDER_KEY_REQUIRED_FOR_NEW_DESTINATION = "llm.provider_key_required_for_new_destination"
     LLM_PROVIDER_HOST_IDENTITY_ADMIN_ONLY = "llm.provider_host_identity_admin_only"
+    LLM_LITELLM_UNAUTHORIZED = "llm.litellm_unauthorized"
+    LLM_LITELLM_UNREACHABLE = "llm.litellm_unreachable"
+    LLM_LITELLM_BAD_RESPONSE = "llm.litellm_bad_response"
+    LLM_LITELLM_MODEL_STILL_ON_PROXY = "llm.litellm_model_still_on_proxy"
+    LLM_LITELLM_NOT_A_LITELLM_PROVIDER = "llm.litellm_not_a_litellm_provider"
+    LLM_LITELLM_SYNC_FAILED = "llm.litellm_sync_failed"
 
     # Member attributes
     MEMBER_ATTRIBUTES_INVALID = "member_attributes.invalid"
@@ -230,6 +318,9 @@ class ErrorCode(str, Enum):
     # Data execution
     QUERY_TIMEOUT = "query.timeout"
     QUERY_FAILED_SILENTLY = "query.failed_silently"
+    # A run the user stopped (POST /api/query-runs/{id}/stop)
+    QUERY_RUN_STOPPED = "query.run_stopped"
+    QUERY_RUN_INVALID_ID = "query.run_invalid_id"
 
     # Remote shell permissions
     SHELL_RULES_TOOL_REQUIRED = "shell_rules.tool_required"
@@ -251,6 +342,10 @@ class ErrorCode(str, Enum):
 
     # Connections
     CONNECTION_CONFIG_INVALID = "connection.config_invalid"
+    # Custom API: import tools from an OpenAPI / Swagger spec
+    OPENAPI_IMPORT_INVALID = "connection.openapi_invalid"
+    OPENAPI_IMPORT_FETCH_FAILED = "connection.openapi_fetch_failed"
+    OPENAPI_IMPORT_TOO_LARGE = "connection.openapi_too_large"
     CONNECTION_ATHENA_MODE_SWITCH = "connection.athena_mode_switch"
     SLACK_CHANNELS_NOT_SLACK = "connection.slack_channels_not_slack"
     SLACK_CHANNELS_TOO_MANY = "connection.slack_channels_too_many"

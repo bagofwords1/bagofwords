@@ -37,9 +37,9 @@ from app.ai.tools.schemas import (
     ToolEndEvent,
 )
 from app.ai.agents.coder.coder import Coder
-from app.ai.code_execution.code_execution import StreamingCodeExecutor
+from app.ai.code_execution.code_execution import StreamingCodeExecutor, collect_query_notices
 from app.ai.tools.data_notices import attach_data_notices
-from app.ai.data_preview import build_data_preview, clamp_stats, gate_stats_for_privacy
+from app.ai.data_preview import build_data_preview, clamp_stats, gate_stats_for_privacy, resolve_preview_cell_chars, with_column_sums
 from app.ai.llm import LLM
 from app.ai.llm.types import Message, TextDeltaEvent
 from app.dependencies import async_session_maker
@@ -245,6 +245,130 @@ def sanitize_display_options(d: Any) -> Optional[Dict[str, str]]:
         if isinstance(v, str) and 0 < len(v.strip()) <= 8:
             out[key] = v.strip()
     return out or None
+
+
+_COLUMN_FORMATS = {"number", "currency", "percent"}
+_MAX_COLUMN_DECIMALS = 6
+
+
+def _sanitize_column_format(spec: Any) -> Optional[Dict[str, Any]]:
+    """One column's display spec, reduced to safe values (or None)."""
+    if not isinstance(spec, dict):
+        return None
+    out: Dict[str, Any] = {}
+    fmt = str(spec.get("format") or "").strip().lower()
+    cur = spec.get("currency")
+    if isinstance(cur, str) and _CURRENCY_CODE_RE.match(cur.strip()):
+        out["currency"] = cur.strip().upper()
+        if fmt not in _COLUMN_FORMATS:
+            fmt = "currency"  # a currency code implies currency formatting
+    out["format"] = fmt if fmt in _COLUMN_FORMATS else "number"
+    if out["format"] != "currency":
+        out.pop("currency", None)
+    dec = spec.get("decimals")
+    if isinstance(dec, str) and dec.strip().isdigit():
+        dec = int(dec.strip())
+    if isinstance(dec, (int, float)) and not isinstance(dec, bool) and float(dec).is_integer():
+        out["decimals"] = max(0, min(_MAX_COLUMN_DECIMALS, int(dec)))
+    grouping = spec.get("grouping")
+    if isinstance(grouping, bool) and grouping is False:
+        out["grouping"] = False
+    return out
+
+
+_NUMERIC_DTYPE_RE = re.compile(r"^(u?int|float|decimal)\d*$", re.IGNORECASE)
+_NAME_NOISE_RE = re.compile(r"[\W_]+", re.UNICODE)
+
+
+def _norm_col_name(name: str) -> str:
+    return _NAME_NOISE_RE.sub("", name).lower()
+
+
+def sanitize_column_formats(
+    raw: Any,
+    columns: List[Dict[str, Any]],
+    column_info: Optional[Dict[str, Any]] = None,
+) -> tuple[Dict[str, Dict[str, Any]], List[str]]:
+    """Validate a table's requested per-column number display.
+
+    The planner names columns BEFORE the code that names them runs, so keys
+    are matched leniently:
+      - ``"*"`` applies to every numeric column (the common "the numbers in
+        the table" ask); a named column overrides it;
+      - a field or (possibly localized) header, case-insensitively;
+      - else a key whose letters are contained in exactly one column name (or
+        contain it) — "revenue" → "Total Revenue". Ambiguous → unknown.
+    The result is keyed by field, which is what the cells are keyed by.
+    Returns ``(formats, unknown_keys)`` — unknown keys are reported back to the
+    model instead of silently disappearing.
+    """
+    if not isinstance(raw, dict) or not raw:
+        return {}, []
+    by_name: Dict[str, str] = {}
+    names_by_field: Dict[str, set] = {}
+    for c in columns or []:
+        if not isinstance(c, dict) or not c.get("field"):
+            continue
+        field = str(c["field"])
+        names = {field}
+        if c.get("headerName"):
+            names.add(str(c["headerName"]))
+        for n in names:
+            by_name.setdefault(n, field)
+            by_name.setdefault(n.lower(), field)
+        names_by_field[field] = {_norm_col_name(n) for n in names if _norm_col_name(n)}
+
+    def resolve(name: str) -> Optional[str]:
+        field = by_name.get(name) or by_name.get(name.lower())
+        if field:
+            return field
+        key = _norm_col_name(name)
+        if not key:
+            return None
+        hits = [
+            f for f, norms in names_by_field.items()
+            if any(key in n or n in key for n in norms)
+        ]
+        return hits[0] if len(hits) == 1 else None
+
+    formats: Dict[str, Dict[str, Any]] = {}
+    unknown: List[str] = []
+    wildcard = None
+    for key, spec in raw.items():
+        name = str(key).strip()
+        clean = _sanitize_column_format(spec)
+        if name == "*":
+            wildcard = clean
+            continue
+        field = resolve(name)
+        if not field:
+            unknown.append(name)
+        elif clean:
+            formats[field] = clean
+    if wildcard:
+        info = column_info or {}
+        for field in names_by_field:
+            dtype = (info.get(field) or {}).get("dtype") if isinstance(info.get(field), dict) else None
+            if field not in formats and isinstance(dtype, str) and _NUMERIC_DTYPE_RE.match(dtype):
+                formats[field] = dict(wildcard)
+    return formats, unknown
+
+
+COLUMN_FORMATS_CODE_DIRECTIVE = (
+    "\n\nNUMBER DISPLAY (takes precedence over any formatting wording above): the table "
+    "applies thousands separators, decimal places, currency and percent when it renders. "
+    "Keep every numeric column a raw numeric dtype (int/float) — never turn numbers into "
+    "strings (no f\"{x:,}\", no format(), no currency symbols) and never round only for display."
+)
+
+
+def apply_table_column_formats(view_payload: Optional[Dict[str, Any]], formats: Dict[str, Dict[str, Any]]) -> None:
+    """Attach per-column formats to a table's stored view (in place)."""
+    if not formats or not isinstance(view_payload, dict):
+        return
+    view = view_payload.get("view")
+    if isinstance(view, dict) and view.get("type") == "table":
+        view["columnFormats"] = formats
 
 
 def finalize_inferred_data_model(
@@ -807,6 +931,23 @@ def sandbox_helpers_directive(lists_sink, browser, sb) -> str:
             + "Prefer `http` (no browser) for plain HTML pages; it is much faster."
         )
     return ("\n\n" + "\n\n".join(parts)) if parts else ""
+
+
+async def sandbox_llm_directive(llm_helper) -> str:
+    """Coder prompt text for `llm`: the API and the models this user may use,
+    each with its provider model id AND its record id (the value to pass as
+    model=). Empty when the run has no `llm` or no usable model."""
+    if llm_helper is None:
+        return ""
+    from app.ai.code_execution.sandbox_llm import llm_directive_text
+    try:
+        cat = await llm_helper.catalog()
+    except Exception as e:  # noqa: BLE001 - the helper still errors clearly if used
+        logger.warning("create_data: llm model catalog unavailable: %s", e)
+        return ""
+    text = llm_directive_text(cat, llm_helper.max_values_now,
+                              llm_helper.max_values_background if llm_helper.can_background else None)
+    return ("\n\n" + text) if text else ""
 
 
 class CreateDataTool(Tool):
@@ -1541,6 +1682,32 @@ Do not use generic placeholders like "value" unless that is the actual column na
             return resolved, warnings
 
     @staticmethod
+    def build_success_observation(
+        *,
+        summary: str,
+        data_preview: Dict[str, Any],
+        data: Dict[str, Any],
+        allow_llm_see_data: bool,
+        source_flagged: bool,
+        call_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Build the planner result for a successful data query.
+
+        The observation's preview carries the plain ``column_sums`` block; the
+        ``data_preview`` argument (the tool output's preview) is not changed. A
+        result the data source flagged as possibly incomplete gets no block:
+        "sum of all N rows" would contradict the flag.
+        """
+        info = data.get("info", {})
+        return {
+            "summary": summary,
+            "data_preview": data_preview if source_flagged else with_column_sums(data_preview, data, call_id=call_id),
+            "stats": clamp_stats(info) if allow_llm_see_data else clamp_stats(gate_stats_for_privacy(info)),
+            "analysis_complete": False,
+            "final_answer": None,
+        }
+
+    @staticmethod
     def build_execution_failure_observation(code_errors, query_timings) -> dict:
         """Build the planner result for a failed data query."""
         error_observation = {
@@ -1566,10 +1733,12 @@ Do not use generic placeholders like "value" unless that is the actual column na
             failed_timings = [t for t in (query_timings or []) if t.get("error")]
             if failed_timings:
                 # A caught refusal must survive later queries in the same
-                # attempt, including a fallback that fails differently.
+                # attempt, including a fallback that fails differently: the
+                # first refusal (it is what ended the attempt), else the last
+                # terminal error, else the last error.
                 last_failed = next(
-                    (t for t in reversed(failed_timings) if t.get("terminal")),
-                    failed_timings[-1],
+                    (t for t in failed_timings if t.get("refusal")),
+                    next((t for t in reversed(failed_timings) if t.get("terminal")), failed_timings[-1]),
                 )
                 error_observation["error"]["db_message"] = (
                     last_failed.get("error_message") or last_failed.get("error")
@@ -1580,14 +1749,25 @@ Do not use generic placeholders like "value" unless that is the actual column na
                     # finish independent work; never publish a raw diagnostic.
                     error_observation["error"]["type"] = "table_access_denied"
                     error_observation["error"]["message"] = error_observation["error"]["db_message"]
-                    error_observation["retry_guidance"] = (
-                        "This query was refused by the agent's table selection. "
-                        "Do not retry the denied table through different SQL syntax. "
-                        "Check the active catalog before choosing an enabled alternative; "
-                        "instructions mentioning a table do not enable it. "
-                        "Explain any remaining limitation in the user's language and "
-                        "continue independent permitted parts of the task."
-                    )
+                    if last_failed.get("refused_by") == "connection":
+                        # A file connection: no table selection, only the
+                        # tables its files provide (the message lists them).
+                        error_observation["retry_guidance"] = (
+                            "The query names a table that this connection does not have, or one "
+                            "whose data is not prepared yet. Query only the tables the error lists "
+                            "for this connection; do not guess other names. "
+                            "Explain any remaining limitation in the user's language and "
+                            "continue independent permitted parts of the task."
+                        )
+                    else:
+                        error_observation["retry_guidance"] = (
+                            "This query was refused by the agent's table selection. "
+                            "Do not retry the denied table through different SQL syntax. "
+                            "Check the active catalog before choosing an enabled alternative; "
+                            "instructions mentioning a table do not enable it. "
+                            "Explain any remaining limitation in the user's language and "
+                            "continue independent permitted parts of the task."
+                        )
                 elif last_failed.get("error_type") in ("cancelled_by_admin", "connection_busy"):
                     # Ends this code attempt (no rewrite/resend), not the
                     # conversation: the planner tells the user what happened
@@ -1659,7 +1839,7 @@ Do not use generic placeholders like "value" unless that is the actual column na
         with the same build_sandbox_helpers (their `lists` saves nothing)."""
         from app.ai.code_execution.sandbox_helpers import build_sandbox_helpers, sandbox_settings
         sb = sandbox_settings(organization_settings)
-        if not (sb.lists or sb.browser):
+        if not (sb.lists or sb.browser or sb.llm):
             return None, ""
         lists_sink = None
         if sb.lists and runtime_ctx.get("list_writes_allowed"):
@@ -1675,18 +1855,46 @@ Do not use generic placeholders like "value" unless that is the actual column na
             except Exception as e:
                 logger.warning("create_data: sandbox lists unavailable: %s", e)
         # The same builder every re-run of this code uses (Publish, refresh).
+        from app.ai.code_execution.sandbox_helpers import LLMScope
+        _org = runtime_ctx.get("organization")
+        _user = runtime_ctx.get("user")
+        _report = runtime_ctx.get("report")
         helpers = build_sandbox_helpers(
-            organization_settings, getattr(runtime_ctx.get("report"), "data_sources", None),
+            organization_settings, getattr(_report, "data_sources", None),
             rerun=False, lists_sink=lists_sink,
+            llm_scope=LLMScope(
+                organization_id=str(_org.id) if _org is not None else None,
+                user_id=str(_user.id) if _user is not None else None,
+                report_id=str(_report.id) if _report is not None else None,
+            ),
         )
         if helpers is None:
             return None, ""
-        return helpers, sandbox_helpers_directive(helpers.lists, helpers.browser, sb)
+        if helpers.llm is not None:
+            # llm.* plans its requests against the time this tool call has left.
+            helpers.llm.run_deadline = runtime_ctx.get("tool_deadline_monotonic")
+        directive = sandbox_helpers_directive(helpers.lists, helpers.browser, sb)
+        directive += await sandbox_llm_directive(helpers.llm)
+        return helpers, directive
 
     async def _commit_sandbox_helpers(self, helpers, runtime_ctx: Dict[str, Any]) -> Dict[str, Any]:
         """Save queued list rows and summarize what the code did (counts only)."""
         if helpers is None:
             return {}
+        if getattr(helpers, "llm", None) is not None:
+            # The code's LLM usage rows are written in the background; end the
+            # agent session's open transaction first so they are not queued
+            # behind it on SQLite, and wait so they exist when the run's cost
+            # is rolled up (and summary() can say if any were dropped).
+            try:
+                _lock = runtime_ctx.get("tool_db_lock")
+                _writer = runtime_ctx.get("db")
+                if _writer is not None:
+                    async with (_lock if _lock is not None else nullcontext()):
+                        await _writer.commit()
+                await helpers.llm.drain()
+            except Exception as e:
+                logger.warning("create_data: waiting for llm usage writes failed: %s", e)
         activity: Dict[str, Any] = dict(helpers.summary())
         sink = helpers.lists
         if sink is None:
@@ -1735,7 +1943,7 @@ Do not use generic placeholders like "value" unless that is the actual column na
     def metadata(self) -> ToolMetadata:
         return ToolMetadata(
             name="create_data",
-            description="Generate code from prompt and execute to return a data result as table or chart. Use this when you want to generate a tracked insight, or you have enough information to generate a widget. Call create_data for 1 insight at a time; independent insights may be requested as parallel calls in one response. Shape the output to the ask: scalar questions get a scalar ('how many' → COUNT), 'top N' → N rows, lists → the fields the user cares about. For row-returning queries include identity columns (primary/natural keys) so drill-downs don't need re-queries, and reuse the identity/dimension columns of related prior queries so results align across steps. Reuse over rebuild: when the data already exists in a prior step from this report (see <available_steps>) — especially when the user refers to it by name or asks to extend/modify a previous result — prefer create_data here, which loads that data via load_step instead of writing SQL from scratch. When a published entity in <entities> already answers the ask as-is or with different parameter values, call describe_entity (should_create=True, params={...}) instead — it materializes the saved query without generating code; use create_data with load_entity only when the entity's rows must be transformed or combined with other data. Results are re-executed verbatim later (dashboard refresh, scheduled runs), so describe time windows RELATIVELY in your prompts — 'the latest day in the data', 'last 7 days at run time' — never as resolved literal dates, unless the user explicitly named a fixed date. Queries are subject to a per-connection timeout.",
+            description="Generate code from prompt and execute to return a data result as table or chart. Use this when you want to generate a tracked insight, or you have enough information to generate a widget. Call create_data for 1 insight at a time; independent insights may be requested as parallel calls in one response. Shape the output to the ask: scalar questions get a scalar ('how many' → COUNT), 'top N' → N rows, lists → the fields the user cares about. For row-returning queries include identity columns (primary/natural keys) so drill-downs don't need re-queries, and reuse the identity/dimension columns of related prior queries so results align across steps. Reuse over rebuild: when the data already exists in a prior step from this report (see <available_steps>) — especially when the user refers to it by name or asks to extend/modify a previous result — prefer create_data here, which loads that data via load_step instead of writing SQL from scratch. When a published entity in <entities> already answers the ask as-is or with different parameter values, call describe_entity (should_create=True, params={...}) instead — it materializes the saved query without generating code; use create_data with load_entity only when the entity's rows must be transformed or combined with other data. Results are re-executed verbatim later (dashboard refresh, scheduled runs), so describe time windows RELATIVELY in your prompts — 'the latest day in the data', 'last 7 days at run time' — never as resolved literal dates, unless the user explicitly named a fixed date. Queries are subject to a per-connection timeout. When the user says how a table's numbers should look (thousands separators, digits after the decimal point, currency, percent), pass column_formats — the table applies it; never format numbers in the code.",
             category="action",
             version="1.0.0",
             input_schema=CreateDataInput.model_json_schema(),
@@ -1745,6 +1953,12 @@ Do not use generic placeholders like "value" unless that is the actual column na
             idempotent=False,
             required_permissions=[],
             tags=["data", "code", "execution"],
+            # Long queries may move to the background (lab flag
+            # enable_background_tools); off by default.
+            backgroundable=True,
+            detach_after_setup=True,
+            default_wait_s=120,
+            max_background_s=1800,
             # Child profiles decide whether tracked queries are permitted.
             # Keep the tool eligible before that profile filter runs, so
             # validation and bulk list writes remain available to children.
@@ -1914,6 +2128,14 @@ Do not use generic placeholders like "value" unless that is the actual column na
         # Sandbox helpers the org allows (Sandbox settings). Web fetch or a
         # browser in code makes a URL task a valid "no tables, no files" case.
         sandbox_helpers, helpers_directive = await self._build_sandbox_helpers(runtime_ctx, organization_settings)
+        # Requested number display is applied by the table (column_formats).
+        # Seen live: the planner also echoed "format numbers with thousands
+        # separators" into interpreted_prompt and the code returned
+        # f"{x:,}" strings — text cells that the format can't touch and that
+        # sort as text. Tables carry no numeric data contract of their own
+        # (Coder._build_viz_directive is empty for them), so state it here.
+        if data.column_formats:
+            helpers_directive = (helpers_directive or "") + COLUMN_FORMATS_CODE_DIRECTIVE
         web_fetch_enabled = False
         try:
             from app.ai.code_execution.sandbox_helpers import sandbox_settings as _sb_settings
@@ -2125,6 +2347,10 @@ Do not use generic placeholders like "value" unless that is the actual column na
             usage_context=usage_ctx,
             sandbox_helpers=sandbox_helpers,
         )
+        if runtime_ctx.get("_background_hard_timeout_s"):
+            # Backgroundable run: the sandbox budget follows the tool's
+            # max_background_s rather than the default wall clock.
+            streamer.sandbox_timeout_s = int(runtime_ctx["_background_hard_timeout_s"])
 
         # Declared parameters: resolve creator-default values (the creation run
         # is the creator's preview) and teach the coder the params contract via
@@ -2134,7 +2360,10 @@ Do not use generic placeholders like "value" unless that is the actual column na
         resolved_default_params: dict = {}
         params_directive = ""
         if declared_param_specs:
-            from app.ai.code_execution.query_params import resolve_param_values as _resolve_pv
+            from app.ai.code_execution.query_params import (
+                calendar_bounds_call as _bounds_call,
+                resolve_param_values as _resolve_pv,
+            )
             _identity = None
             try:
                 _org = runtime_ctx.get("organization")
@@ -2182,7 +2411,7 @@ Do not use generic placeholders like "value" unless that is the actual column na
                 "6. date_range is None or {'from': ISO_value, 'to': ISO_value}; either bound may be absent. "
                 "NEVER read start/end or index it as a list. Calendar dates are YYYY-MM-DD. "
                 "For calendar-day filters add the injectable `calendar_date_bounds` argument to generate_df, "
-                "then start, stop = calendar_date_bounds(params['declared_name']). It returns an inclusive "
+                f"then start, stop = {_bounds_call(declared_param_specs)}. It returns an inclusive "
                 "start and EXCLUSIVE next-day stop, independently None for open bounds. "
                 "Bind (:start IS NULL OR column >= :start) AND (:stop IS NULL OR column < :stop). "
                 "Use the actual column type and dialect's casts if needed; do not truncate timestamp precision. "
@@ -2235,6 +2464,15 @@ Do not use generic placeholders like "value" unless that is the actual column na
         )
 
         async def _resolve_loadables(step_refs, entity_refs):
+            if runtime_ctx.get("_tool_detached"):
+                # Moved to the background: the agent's turn may have ended, so
+                # never write through its session. Resolve on a fresh one.
+                async with async_session_maker() as _fresh_db:
+                    _loadables_resolver.db = _fresh_db
+                    try:
+                        return await _loadables_resolver.resolve(step_refs, entity_refs)
+                    finally:
+                        _loadables_resolver.db = None
             # The resolver reads (and via protect_report may commit) on the
             # agent's shared session: serialize with parallel siblings.
             _lock = runtime_ctx.get("tool_db_lock")
@@ -2251,9 +2489,16 @@ Do not use generic placeholders like "value" unless that is the actual column na
             else:
                 await _writer_db.commit()
 
+        # Setup is done: from here on nothing reads or writes through the
+        # agent's session (loadables use a fresh one once detached), so the
+        # call may move to the background (metadata detach_after_setup).
+        _bg_ready = runtime_ctx.get("_background_ready")
+        if _bg_ready is not None:
+            _bg_ready.set()
+
         query_stopped = False
         with tracer.start_as_current_span("create_data.codegen_and_execute") as codegen_span:
-            async for e in streamer.generate_and_execute_stream_v2(
+            _exec_stream = streamer.generate_and_execute_stream_v2(
                 request=CodeGenRequest(context=codegen_context),
                 ds_clients=runtime_ctx.get("ds_clients", {}),
                 excel_files=excel_files,
@@ -2263,7 +2508,20 @@ Do not use generic placeholders like "value" unless that is the actual column na
                 loadable_resolver_fn=_resolve_loadables,
                 params=resolved_default_params,
                 param_specs=declared_param_specs,
-            ):
+            )
+            if runtime_ctx.get("_background_hard_timeout_s"):
+                # Backgroundable run: a query silent for minutes still proves
+                # liveness every 30 s (runner idle timer, job heartbeat).
+                from app.ai.runner.background import with_heartbeat
+                _exec_stream = with_heartbeat(_exec_stream)
+            async for e in _exec_stream:
+                if e["type"] == "heartbeat":
+                    # No stage: the UI keeps its current stage and the runner
+                    # does not split stage timings on it.
+                    yield ToolProgressEvent(type="tool.progress", payload={
+                        "heartbeat": True, "elapsed_s": e.get("elapsed_s"), "timing": False,
+                    })
+                    continue
                 if e["type"] == "progress":
                     # Map internal stage names to UI-friendly names
                     mapped = dict(e["payload"])
@@ -2422,7 +2680,11 @@ Do not use generic placeholders like "value" unless that is the actual column na
             await localize_column_headers(infer_labels, formatted, response_locale)
         info = formatted.get("info", {})
         allow_llm_see_data = organization_settings.get_config("allow_llm_see_data").value if organization_settings else True
-        data_preview = build_data_preview(formatted, allow_llm_see_data=allow_llm_see_data)
+        data_preview = build_data_preview(
+            formatted,
+            allow_llm_see_data=allow_llm_see_data,
+            max_cell_chars=resolve_preview_cell_chars(organization_settings),
+        )
 
         # Visualization inference: a small LLM pass that refines the encoding
         # (series / group_by / filters / display) of a non-table chart. Inside
@@ -2507,6 +2769,16 @@ Do not use generic placeholders like "value" unless that is the actual column na
         if spec_meta.get("demoted"):
             run_span.set_attribute("viz.demoted", str(spec_meta.get("demoted")))
 
+        # Per-column number display the user asked for (tables only). Applied
+        # to the stored view; unknown column names go back to the model.
+        column_formats, unknown_format_cols = sanitize_column_formats(
+            data.column_formats, formatted.get("columns") or [],
+            (formatted.get("info") or {}).get("column_info"),
+        )
+        is_table = str(final_dm.get("type") or "") == "table"
+        if is_table:
+            apply_table_column_formats(view_payload, column_formats)
+
         row_count = info.get("total_rows", len(formatted.get("rows", [])))
         column_names = [
             str(c.get("field") or c.get("headerName"))
@@ -2531,15 +2803,29 @@ Do not use generic placeholders like "value" unless that is the actual column na
                 summary_parts.append(f"chart: {dm_type}")
         except Exception:
             pass
+        if data.column_formats:
+            if not is_table:
+                summary_parts.append("column_formats ignored: they apply to tables only")
+            else:
+                if column_formats:
+                    summary_parts.append(f"number display set for: {', '.join(column_formats)}")
+                if unknown_format_cols:
+                    summary_parts.append(
+                        f"column_formats skipped unknown columns: {', '.join(unknown_format_cols)} "
+                        "(use the result's column names)"
+                    )
         result_summary = "; ".join(summary_parts) + "."
 
-        observation = {
-            "summary": result_summary,
-            "data_preview": data_preview,
-            "stats": clamp_stats(info) if allow_llm_see_data else clamp_stats(gate_stats_for_privacy(info)),
-            "analysis_complete": False,
-            "final_answer": None,
-        }
+        observation = CreateDataTool.build_success_observation(
+            summary=result_summary,
+            data_preview=data_preview,
+            data=formatted,
+            allow_llm_see_data=allow_llm_see_data,
+            source_flagged=bool(collect_query_notices(query_timings)),
+            # Not current_step_id: it is the runtime_ctx snapshot taken before
+            # this call's step exists, so it is None here.
+            call_id=runtime_ctx.get("tool_call_id"),
+        )
         observation["data_model"] = final_dm
         # The SQL actually sent to the source. The FAILURE path already gives
         # the planner `error.failed_sql`, so a query that throws is debuggable

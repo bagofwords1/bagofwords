@@ -8,12 +8,12 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
-from app.settings.database import create_database_engine
+from app.settings.database import get_shared_database_engine
 
 logger = logging.getLogger(__name__)
 
-# Use synchronous engine directly
-_engine = create_database_engine()
+# Use the process's shared synchronous engine (same pool as SessionLocal)
+_engine = get_shared_database_engine()
 jobstore = SQLAlchemyJobStore(
     engine=_engine,
     tablename='apscheduler_jobs'

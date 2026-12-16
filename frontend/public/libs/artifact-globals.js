@@ -46,9 +46,13 @@
 
   // ── Live data store ─────────────────────────────────────────────────────────
   window.__artifactDataListeners = [];
-  function notifyArtifactData() {
+  // skipHooks: not useArtifactData's own re-render (its listener is tagged
+  // __bowHook) — for ARTIFACT_DATA_CURRENT, whose data its first render had.
+  function notifyArtifactData(skipHooks) {
     for (var i = 0; i < window.__artifactDataListeners.length; i++) {
-      try { window.__artifactDataListeners[i](); } catch (e) {}
+      var fn = window.__artifactDataListeners[i];
+      if (skipHooks && fn && fn.__bowHook) continue;
+      try { fn(); } catch (e) {}
     }
   }
   window.__setArtifactData = function(data) {
@@ -67,6 +71,7 @@
     var forceUpdate = _s[1];
     React.useEffect(function() {
       var fn = function() { forceUpdate(function(c) { return c + 1; }); };
+      fn.__bowHook = true;
       window.__artifactDataListeners.push(fn);
       return function() {
         var idx = window.__artifactDataListeners.indexOf(fn);
@@ -249,6 +254,11 @@
     var both = ['accent', 'accent2', 'accentInk', 'positive', 'warning', 'negative', 'chart'];
     for (var i = 0; i < both.length; i++) {
       if (o[both[i]] != null) { base.light[both[i]] = o[both[i]]; base.dark[both[i]] = o[both[i]]; }
+    }
+    // A single brand accent carries through to the lead series unless the
+    // author supplied a chart palette. Keep the original v11 palettes intact.
+    if (window.ARTIFACT_DATA?.runtime?.ui_version === 1 && o.accent && !o.chart) {
+      base.light.chart[0] = base.dark.chart[0] = o.accent;
     }
     var lightOnly = ['bg', 'surface', 'surface2', 'line', 'line2', 'ink', 'ink2', 'ink3'];
     for (var j = 0; j < lightOnly.length; j++) if (o[lightOnly[j]] != null) base.light[lightOnly[j]] = o[lightOnly[j]];
@@ -835,10 +845,124 @@
       var tl = e.data.payload.table_layouts;
       window.__bowTableLayouts = tl && typeof tl === 'object' && !Array.isArray(tl) ? tl : {};
       window.__setArtifactData(e.data.payload);
+    } else if (e.data.type === 'ARTIFACT_DATA_CURRENT') {
+      // The in-app host's answer to ARTIFACT_READY when the seed is still the
+      // data (no push): subscribers fire as for a push; the data, params and
+      // layouts are the seed's already.
+      notifyArtifactData(true);
     } else if (e.data.type === 'ARTIFACT_PARAMS_STATUS') {
       window.__paramStore._status(e.data.payload || {});
+    } else if (e.data.type === 'ARTIFACT_VIZ_STATUS') {
+      window.__bowVizStatus._set((e.data.payload && e.data.payload.statuses) || {});
     }
   });
+
+  // ── Per-chart run state (ARTIFACT_VIZ_STATUS) ─────────────────────────────
+  // The host page runs each chart on its own and says, per viz id, what it is
+  // doing: queued | running | error | cancelled | stale (older rows shown) |
+  // ready, with a label in the reader's language. Every card that names its
+  // viz (KPICard, SectionCard: data-bow-viz-host; a bare TrendChart/RankChart:
+  // data-bow-run-viz; hand-written markup: data-bow-viz) gets data-bow-run-state, drawn by CSS as a dimmed overlay and
+  // a corner chip -- no node of ours enters React's tree, so a re-render keeps
+  // working and the marks are put back after it. Code that draws its own
+  // tiles reads window.useVizStatus(id).
+  window.__bowVizStatus = (function() {
+    var statuses = {};
+    var listeners = [];
+    var scheduled = false;
+    function hostsFor(id) {
+      var sel = '[data-bow-viz-host="' + String(id).replace(/"/g, '') + '"]';
+      var hosts = document.querySelectorAll(sel);
+      // A bare chart marks itself data-bow-run-viz (data-bow-viz would add the
+      // info overlay a second time); hand-written markup uses data-bow-viz.
+      if (!hosts.length) hosts = document.querySelectorAll('[data-bow-run-viz="' + String(id).replace(/"/g, '') + '"]');
+      if (!hosts.length) hosts = document.querySelectorAll('[data-bow-viz="' + String(id).replace(/"/g, '') + '"]');
+      return hosts;
+    }
+    function paint() {
+      scheduled = false;
+      var marked = document.querySelectorAll('[data-bow-run-state]');
+      for (var i = 0; i < marked.length; i++) {
+        var keep = marked[i].getAttribute('data-bow-run-for');
+        if (!keep || !statuses[keep] || statuses[keep].state === 'ready') {
+          marked[i].removeAttribute('data-bow-run-state');
+          marked[i].removeAttribute('data-bow-run-label');
+          marked[i].removeAttribute('data-bow-run-for');
+        }
+      }
+      Object.keys(statuses).forEach(function(id) {
+        var s = statuses[id];
+        if (!s || !s.state || s.state === 'ready') return;
+        var hosts = hostsFor(id);
+        for (var j = 0; j < hosts.length; j++) {
+          var el = hosts[j];
+          if (el.getAttribute('data-bow-run-state') !== s.state) el.setAttribute('data-bow-run-state', s.state);
+          if (el.getAttribute('data-bow-run-label') !== (s.label || '')) el.setAttribute('data-bow-run-label', s.label || '');
+          if (el.getAttribute('data-bow-run-for') !== String(id)) el.setAttribute('data-bow-run-for', String(id));
+        }
+      });
+    }
+    function schedule() {
+      if (scheduled) return;
+      scheduled = true;
+      window.requestAnimationFrame(paint);
+    }
+    function injectCss() {
+      if (document.getElementById('bow-run-state-css')) return;
+      var css = [
+        '[data-bow-run-state]{position:relative}',
+        '[data-bow-run-state]::after{content:attr(data-bow-run-label);position:absolute;top:8px;inset-inline-end:34px;z-index:20;',
+        'font:500 11px/1.2 system-ui,sans-serif;padding:3px 8px 3px 22px;border-radius:999px;pointer-events:none;',
+        'background:rgba(255,255,255,.92);color:#475569;box-shadow:0 1px 2px rgba(15,23,42,.12);white-space:nowrap;unicode-bidi:plaintext;',
+        'background-repeat:no-repeat;background-position:7px center;background-size:10px 10px}',
+        '[dir="rtl"] [data-bow-run-state]::after,[data-bow-run-state][dir="rtl"]::after{padding:3px 22px 3px 8px;background-position:calc(100% - 7px) center}',
+        '[data-bow-run-state="queued"]::before,[data-bow-run-state="running"]::before{content:"";position:absolute;inset:0;z-index:19;border-radius:inherit;',
+        'background:rgba(248,250,252,.55);pointer-events:none;animation:bow-run-pulse 1.6s ease-in-out infinite}',
+        '[data-bow-run-state="running"]::after,[data-bow-run-state="queued"]::after{background-image:radial-gradient(circle,#6366f1 40%,transparent 45%)}',
+        '[data-bow-run-state="running"]::after{animation:bow-run-dot 1s ease-in-out infinite}',
+        '[data-bow-run-state="error"]::after{color:#b91c1c;background-color:#fef2f2;background-image:radial-gradient(circle,#dc2626 40%,transparent 45%)}',
+        '[data-bow-run-state="cancelled"]::after{color:#64748b;background-image:radial-gradient(circle,#94a3b8 40%,transparent 45%)}',
+        '[data-bow-run-state="stale"]::after{color:#92400e;background-color:#fffbeb;background-image:radial-gradient(circle,#f59e0b 40%,transparent 45%)}',
+        '.dark [data-bow-run-state]::after{background-color:rgba(30,41,59,.92);color:#cbd5e1}',
+        '.dark [data-bow-run-state="queued"]::before,.dark [data-bow-run-state="running"]::before{background:rgba(15,23,42,.45)}',
+        '@keyframes bow-run-pulse{0%,100%{opacity:.55}50%{opacity:.9}}',
+        '@keyframes bow-run-dot{0%,100%{background-size:10px 10px}50%{background-size:5px 5px}}'
+      ].join('');
+      var st = document.createElement('style');
+      st.id = 'bow-run-state-css';
+      st.textContent = css;
+      (document.head || document.documentElement).appendChild(st);
+    }
+    var observing = false;
+    function observe() {
+      if (observing || !document.body || typeof MutationObserver === 'undefined') return;
+      observing = true;
+      new MutationObserver(function(muts) {
+        for (var i = 0; i < muts.length; i++) {
+          if (muts[i].type === 'childList') { schedule(); return; }
+        }
+      }).observe(document.body, { childList: true, subtree: true });
+    }
+    return {
+      _set: function(next) {
+        statuses = next && typeof next === 'object' ? next : {};
+        injectCss();
+        observe();
+        schedule();
+        for (var i = 0; i < listeners.length; i++) { try { listeners[i](); } catch (e) {} }
+      },
+      get: function(id) { return statuses[String(id)] || { state: 'ready' }; },
+      _listen: function(fn) { listeners.push(fn); return function() { var k = listeners.indexOf(fn); if (k >= 0) listeners.splice(k, 1); }; }
+    };
+  })();
+
+  window.useVizStatus = function(id) {
+    var _s = React.useState(0), force = _s[1];
+    React.useEffect(function() {
+      return window.__bowVizStatus._listen(function() { force(function(c) { return c + 1; }); });
+    }, []);
+    return window.__bowVizStatus.get(id);
+  };
 
   // ═══════════════════════════════════════════════════════════════════════════
   // InfoPopover — provenance popup (Data / Code / Calculation) for components
@@ -1309,7 +1433,7 @@
       var lcls = LEGACY_KPI + (props.className ? ' ' + props.className : '');
       var ltitle = 'text-xs font-medium uppercase tracking-wider mb-1 text-slate-500 dark:text-slate-400' + (props.titleClassName ? ' ' + props.titleClassName : '');
       var lsub = 'text-sm mt-1 text-slate-500 dark:text-slate-400' + (props.subtitleClassName ? ' ' + props.subtitleClassName : '');
-      return h('div', { className: lcls, style: props.style }, [
+      return h('div', { className: lcls, style: props.style, 'data-bow-viz-host': props.viz && props.viz.id != null ? String(props.viz.id) : undefined }, [
         h('div', { key: 'bar', className: 'absolute inset-x-0 top-0 h-1', style: { background: 'linear-gradient(90deg, ' + color + ', ' + color + '99)' } }),
         props.viz ? h('div', { key: 'info', className: 'absolute top-2.5 right-2.5 z-10' }, h(window.InfoPopover, { viz: props.viz, rows: props.rows, calc: props.calc })) : null,
         h('p', { key: 't', className: ltitle }, props.title),
@@ -1351,7 +1475,7 @@
       var lcls = LEGACY_SECTION + (props.className ? ' ' + props.className : '');
       var lt = 'text-lg font-semibold text-slate-800 dark:text-slate-100' + (props.titleClassName ? ' ' + props.titleClassName : '');
       var ls = 'text-sm mt-1 text-slate-500 dark:text-slate-400' + (props.subtitleClassName ? ' ' + props.subtitleClassName : '');
-      return h('div', { className: lcls, style: props.style }, [
+      return h('div', { className: lcls, style: props.style, 'data-bow-viz-host': props.viz && props.viz.id != null ? String(props.viz.id) : undefined }, [
         props.viz ? h('div', { key: 'info', className: 'absolute top-3 right-3 z-10' }, h(window.InfoPopover, { viz: props.viz, rows: props.rows, calc: props.calc })) : null,
         props.title ? h('div', { key: 'hdr', className: 'mb-4 pr-6' }, [h('h2', { key: 't', className: lt }, props.title), props.subtitle ? h('p', { key: 's', className: ls }, props.subtitle) : null]) : null,
         h('div', { key: 'body' }, props.children)
@@ -1360,7 +1484,9 @@
     var variant = props.variant || 'card';
     var onAccent = variant === 'accent' || variant === 'inverse';
     var pad = PAD[props.padding || 'md'];
-    var cls = _mergeClasses(_join('relative', pad, CARD_VARIANTS[variant] || CARD_VARIANTS.card), props.className);
+    // h-full: cards side by side in a grid row stretch to the same height
+    // instead of leaving dead space under the shorter one.
+    var cls = _mergeClasses(_join('relative h-full', pad, CARD_VARIANTS[variant] || CARD_VARIANTS.card), props.className);
     var titleCls = _mergeClasses('text-[15px] font-semibold leading-snug text-ink', props.titleClassName);
     var subCls = _mergeClasses(_join('text-xs mt-0.5', onAccent ? 'opacity-75' : 'text-ink-3'), props.subtitleClassName);
     var hasHeader = props.title || props.eyebrow || props.actions;
@@ -1613,7 +1739,12 @@ function _dtDetectDir(cols, rows) {
   function _dtSaveLayout(key, layout) {
     if (!key) return;
     try { window.parent.postMessage({ type: 'ARTIFACT_TABLE_LAYOUT', key: key, widths: layout.widths, order: layout.order }, '*'); } catch (e) { /* no host */ }
-    if (!window.__bowTableLayouts || typeof window.__bowTableLayouts !== 'object') window.__bowTableLayouts = {};
+    if (!window.__bowTableLayouts || typeof window.__bowTableLayouts !== 'object') {
+      // No push yet: start from (a copy of) the seed's layouts, so the other
+      // tables keep theirs.
+      var seeded = window.ARTIFACT_DATA && window.ARTIFACT_DATA.table_layouts;
+      window.__bowTableLayouts = seeded && typeof seeded === 'object' && !Array.isArray(seeded) ? Object.assign({}, seeded) : {};
+    }
     window.__bowTableLayouts[key] = layout;
   }
 
@@ -1658,7 +1789,11 @@ function _dtDetectDir(cols, rows) {
     var _pg = React.useState(0), page = _pg[0], setPage = _pg[1];
     var _q = React.useState(''), query = _q[0], setQuery = _q[1];
     var _sel = React.useState(null), selRow = _sel[0], setSelRow = _sel[1];
-    var dir = props.dir || _dtDetectDir(cols, baseRows);
+    // A right-to-left page gets a right-to-left table even when the cells are
+    // English (team or product names); otherwise the table reads its own text.
+    var pageRtl = false;
+    try { pageRtl = getComputedStyle(document.documentElement).direction === 'rtl'; } catch (e) {}
+    var dir = props.dir || (pageRtl ? 'rtl' : _dtDetectDir(cols, baseRows));
     var L = _dtLabels(props.labels, _dtLang(props.lang, cols, baseRows));
     // ---- widths (see _dtMeasure) ----
     // autoWidth={false} keeps the browser's own layout (and long text wraps);
@@ -2070,7 +2205,10 @@ function _dtDetectDir(cols, rows) {
     var label = props.label || '';
     var rawOpts = props.options || [];
     var opts = rawOpts.map(function(o) { return typeof o === 'object' && o !== null ? { val: String(o.value), lbl: o.label || String(o.value) } : { val: String(o), lbl: String(o) }; });
-    var selected = (props.selected || []).map(String);
+    // Older saved code may pass one value directly or wrap an unset value in [null].
+    var rawSelected = props.selected;
+    var selected = (Array.isArray(rawSelected) ? rawSelected : [rawSelected])
+      .filter(function(v) { return v != null; }).map(String);
     var onChange = props.onChange || function() {};
     var single = props.single === true || props.multiple === false;
     var theme = props.className || FILTER_THEME;
@@ -2344,10 +2482,17 @@ function _dtDetectDir(cols, rows) {
     return m ? parseFloat(m[1]) : Infinity;   // '%' or 'auto' → leave it alone
   }
 
+  // Returns a copy: wrapping the author's formatter in place changed the
+  // option's signature on the next render (the wrapper's source, not theirs),
+  // so the chart was rebuilt for nothing and lost the reader's legend choices.
   function safeOption(opt) {
     if (opt && opt.tooltip && typeof opt.tooltip.formatter === 'function') {
       var orig = opt.tooltip.formatter;
-      opt.tooltip.formatter = function() { try { return orig.apply(this, arguments); } catch (e) { return ''; } };
+      var o = {}; for (var k in opt) o[k] = opt[k];
+      var t = {}; for (var tk in opt.tooltip) t[tk] = opt.tooltip[tk];
+      t.formatter = function() { try { return orig.apply(this, arguments); } catch (e) { return ''; } };
+      o.tooltip = t;
+      return o;
     }
     return opt;
   }
@@ -2399,6 +2544,47 @@ function _dtDetectDir(cols, rows) {
 
   // <EChart option height className viz rows calc palette /> — palette: array of
   // colors overriding the theme's chart palette for this chart only.
+  // More than 8 line or bar series can't be told apart (the palette repeats
+  // and the lines knot together). Show the 8 largest by total and keep the
+  // rest in a scrolling legend, greyed and one click away: nothing is merged
+  // or dropped. Stacked series are parts of a whole and are left alone.
+  var _CH_MAX_SERIES = 8;
+  function _chSeriesTotal(s) {
+    var t = 0;
+    (s.data || []).forEach(function(d) {
+      var v = d && typeof d === 'object' ? (Array.isArray(d) ? d[d.length - 1] : d.value) : d;
+      if (Array.isArray(v)) v = v[v.length - 1];
+      var n = typeof v === 'number' ? v : parseFloat(v);
+      if (isFinite(n)) t += Math.abs(n);
+    });
+    return t;
+  }
+  function _chLimitSeries(opt) {
+    var s = opt && opt.series;
+    if (!Array.isArray(s) || Array.isArray(opt.legend)) return opt;
+    var cart = s.filter(function(x) { return x && (x.type === 'line' || x.type === 'bar') && x.name != null; });
+    if (cart.length <= _CH_MAX_SERIES || cart.some(function(x) { return x.stack; })) return opt;
+    // Series drawn from a `dataset` carry no data of their own, so their size
+    // can't be ranked here: leave the chart as the author wrote it.
+    if (cart.some(function(x) { return !Array.isArray(x.data); })) return opt;
+    var ranked = cart.map(function(x) { return { name: String(x.name), t: _chSeriesTotal(x) }; })
+      .sort(function(a, b) { return b.t - a.t; });
+    // Keys in series order, not rank order: a data refresh that swaps two
+    // totals must not change the option's shape (that rebuilds the chart and
+    // drops the reader's legend choices).
+    var top = {}; ranked.forEach(function(r, i) { if (i < _CH_MAX_SERIES) top[r.name] = true; });
+    var selected = {};
+    cart.forEach(function(x) { selected[String(x.name)] = !!top[String(x.name)]; });
+    var lg = {}; for (var k in (opt.legend || {})) lg[k] = opt.legend[k];
+    lg.show = true; lg.type = 'scroll';
+    var keep = lg.selected || {}; for (var n in keep) selected[n] = keep[n];
+    lg.selected = selected;
+    if (lg.top == null && lg.bottom == null) lg.bottom = 0;
+    var o = {}; for (var k2 in opt) o[k2] = opt[k2];
+    o.legend = lg;
+    return o;
+  }
+
   window.EChart = function(props) {
     var ref = React.useRef(null);
     var chartRef = React.useRef(null);
@@ -2412,8 +2598,8 @@ function _dtDetectDir(cols, rows) {
     }, []);
     function withPalette(opt) {
       if (!opt) return opt;
-      var o = opt;
-      if (props.palette && props.palette.length && !opt.color) { o = {}; for (var k in opt) o[k] = opt[k]; o.color = props.palette; }
+      var o = _chLimitSeries(opt);
+      if (props.palette && props.palette.length && !opt.color) { var pc = {}; for (var k in o) pc[k] = o[k]; pc.color = props.palette; o = pc; }
       // A legend needs room the theme's tight grid does not reserve: give a
       // bottom legend a bottom margin and a top legend a top margin unless the
       // author positioned the grid explicitly (the classic overlap bug).
@@ -2431,9 +2617,43 @@ function _dtDetectDir(cols, rows) {
       }
       return o;
     }
+    // The author's own `legend.selected`, or null.
+    function ownSelected() {
+      var lg = props.option.legend;
+      return lg && !Array.isArray(lg) && lg.selected || null;
+    }
+    // The 8-series defaults _chLimitSeries added for the names the author left
+    // unset, or null (none added).
+    function autoSelected(o) {
+      var sel = o.legend && !Array.isArray(o.legend) && o.legend.selected;
+      if (!sel) return null;
+      var own = ownSelected() || {}, auto = null;
+      for (var n in sel) if (!Object.prototype.hasOwnProperty.call(own, n)) { auto = auto || {}; auto[n] = sel[n]; }
+      return auto;
+    }
+    // `o` with only the author's own selection, so a merge keeps the chart's
+    // live legend for every other name (the reader may have switched series on
+    // or off since).
+    function withoutAutoSelected(o) {
+      if (!autoSelected(o)) return o;
+      var own = ownSelected();
+      var c = {}; for (var k in o) c[k] = o[k];
+      var lg = {}; for (var lk in o.legend) if (lk !== 'selected') lg[lk] = o.legend[lk];
+      if (own) lg.selected = own;
+      c.legend = lg;
+      return c;
+    }
+    // The shape signature leaves the automatic selection out: it follows the
+    // data (which series are the 8 largest), so a refresh that moves a series
+    // across the cutoff is a data change, not a shape change.
+    function shapeSig(o) { return _optionSig(withoutAutoSelected(o), true); }
     // Signatures of the option last applied: `full` (everything) and `shape`
-    // (everything but the data arrays). See applyOption.
-    var appliedRef = React.useRef({ full: null, shape: null });
+    // (everything but the data arrays and the automatic legend selection),
+    // plus that automatic selection. See applyOption.
+    var appliedRef = React.useRef({ full: null, shape: null, auto: null });
+    // Legend names the reader switched since the chart was last built. They
+    // keep the reader's choice whatever the new top eight is.
+    var touchedRef = React.useRef({});
     React.useEffect(function() {
       if (!ref.current) return;
       var el = ref.current;
@@ -2444,12 +2664,20 @@ function _dtDetectDir(cols, rows) {
       }
       var chart = echarts.init(el, 'bow', { renderer: props.renderer || 'canvas' });
       chartRef.current = chart;
-      appliedRef.current = { full: null, shape: null };
+      appliedRef.current = { full: null, shape: null, auto: null };
+      touchedRef.current = {};
       if (props.option) {
         var opt = withPalette(props.option);
-        appliedRef.current = { full: _optionSig(opt, false), shape: _optionSig(opt, true) };
+        appliedRef.current = { full: _optionSig(opt, false), shape: shapeSig(opt), auto: autoSelected(opt) };
         chart.setOption(safeOption(opt));
       }
+      // A toggle names one series; select-all and inverse touch every series.
+      function touch(e) {
+        var t = touchedRef.current;
+        if (e && e.name != null) t[e.name] = true;
+        else for (var tn in (e && e.selected) || {}) t[tn] = true;
+      }
+      ['legendselectchanged', 'legendselected', 'legendunselected', 'legendselectall', 'legendinverseselect'].forEach(function(ev) { chart.on(ev, touch); });
       if (props.onClick) chart.on('click', props.onClick);
       // A chart in a hidden tab or collapsed panel measures 0×0; resizing it
       // then would only blank it. It re-lays out when it is shown again.
@@ -2470,15 +2698,36 @@ function _dtDetectDir(cols, rows) {
       var opt = withPalette(props.option);
       var full = _optionSig(opt, false);
       var last = appliedRef.current;
+      // Merges keep the chart's live legend (an author's own `selected` stays).
       if (full !== null && full === last.full) {
         // Same source, but a formatter may close over newer state.
-        if (_hasFunction(opt)) chart.setOption(safeOption(opt), { notMerge: false, silent: true });
+        if (_hasFunction(opt)) chart.setOption(safeOption(withoutAutoSelected(opt)), { notMerge: false, silent: true });
         return;
       }
-      var shape = _optionSig(opt, true);
-      appliedRef.current = { full: full, shape: shape };
-      if (shape !== null && shape === last.shape) chart.setOption(safeOption(opt), { notMerge: false });
-      else chart.setOption(safeOption(opt), true);
+      var shape = shapeSig(opt);
+      var auto = autoSelected(opt);
+      appliedRef.current = { full: full, shape: shape, auto: auto };
+      if (shape !== null && shape === last.shape) {
+        var merged = withoutAutoSelected(opt);
+        // The new data may change which series are the 8 largest. A series
+        // the reader never switched (and the author left unset) follows the
+        // new default; every series the reader switched keeps the reader's
+        // choice, and the author's own choices are never overridden.
+        if (auto && last.auto) {
+          var touched = touchedRef.current, follow = null;
+          for (var nm in auto) {
+            if (auto[nm] !== last.auto[nm] && !touched[nm]) { follow = follow || {}; follow[nm] = auto[nm]; }
+          }
+          if (follow) {
+            var s = {}, own = merged.legend.selected || {};
+            for (var on in own) s[on] = own[on];
+            for (var fn in follow) s[fn] = follow[fn];
+            merged.legend.selected = s;
+          }
+        }
+        chart.setOption(safeOption(merged), { notMerge: false });
+      }
+      else { touchedRef.current = {}; chart.setOption(safeOption(opt), true); }
     }, [props.option, gen]);
     var chart = h('div', { ref: ref, style: { width: '100%', height: ht }, className: props.className || '' }, !window.echarts ? h(_LoadingSpinner, {size:20}) : null);
     if (!props.viz) return chart;
@@ -2496,15 +2745,15 @@ function _dtDetectDir(cols, rows) {
   // EChart's. The builders are exposed on window.__bowCharts for tests.
   var _CH_LABELS = {
     en: { latest: 'Latest {n} of {total} {unit}', rollup: '{total} {from} grouped into {n} {to}', dropped: 'incomplete periods at the ends left out',
-      top: 'Top {n} of {total}', bottom: 'Bottom {n} of {total}', other: 'Other ({n})', noData: 'No data', series: 'Showing {n} of {total} series',
+      top: 'Top {n} of {total}', bottom: 'Bottom {n} of {total}', other: 'Other ({n})', noData: 'No data', gone: "This chart's data is no longer available.", series: 'Showing {n} of {total} series',
       q: 'Q{q} {y}', w: 'W{w} {y}',
       units: { day: ['day', 'days'], week: ['week', 'weeks'], month: ['month', 'months'], quarter: ['quarter', 'quarters'], year: ['year', 'years'], point: ['point', 'points'] } },
     he: { latest: 'התקופה האחרונה: {n} מתוך {total} {unit}', rollup: 'הנתונים מקובצים: {total} {from} ב-{n} {to}', dropped: 'תקופות חלקיות בקצוות הושמטו',
-      top: 'מוצגים {n} מתוך {total}', bottom: 'מוצגים {n} מתוך {total}', other: 'אחר ({n})', noData: 'אין נתונים', series: 'מוצגות {n} מתוך {total} סדרות',
+      top: 'מוצגים {n} מתוך {total}', bottom: 'מוצגים {n} מתוך {total}', other: 'אחר ({n})', noData: 'אין נתונים', gone: 'הנתונים של התרשים הזה אינם זמינים עוד.', series: 'מוצגות {n} מתוך {total} סדרות',
       q: 'Q{q} {y}', w: 'שבוע {w} {y}',
       units: { day: ['יום', 'ימים'], week: ['שבוע', 'שבועות'], month: ['חודש', 'חודשים'], quarter: ['רבעון', 'רבעונים'], year: ['שנה', 'שנים'], point: ['נקודה', 'נקודות'] } },
     es: { latest: 'Periodo más reciente: {n} de {total} {unit}', rollup: 'Datos agrupados: {total} {from} en {n} {to}', dropped: 'se omitieron periodos incompletos en los extremos',
-      top: 'Se muestran {n} de {total}', bottom: 'Se muestran {n} de {total}', other: 'Otros ({n})', noData: 'Sin datos', series: 'Se muestran {n} de {total} series',
+      top: 'Se muestran {n} de {total}', bottom: 'Se muestran {n} de {total}', other: 'Otros ({n})', noData: 'Sin datos', gone: 'Los datos de este gráfico ya no están disponibles.', series: 'Se muestran {n} de {total} series',
       q: 'T{q} {y}', w: 'S{w} {y}',
       units: { day: ['día', 'días'], week: ['semana', 'semanas'], month: ['mes', 'meses'], quarter: ['trimestre', 'trimestres'], year: ['año', 'años'], point: ['punto', 'puntos'] } }
   };
@@ -2606,6 +2855,54 @@ function _dtDetectDir(cols, rows) {
     } catch (e) { return new Date(t).toISOString().slice(0, g === 'month' ? 7 : 10); }
   }
 
+  // unit="currency" means the data's own currency: a code in the measure's
+  // name (amount_eur), else the one stored on the viz (its saved chart format
+  // or data model), else the one code the viz's columns name, else the one
+  // code the page's data names, else USD. A model that writes
+  // unit="currency" for euro data must not get dollars, even after it renames
+  // the column (gasto_eur → value) or passes no viz.
+  var _CH_CUR_CODE = /(^|_)(usd|eur|gbp|ils|nis|jpy|chf|cad|aud|inr|cny|brl|mxn|sek|nok|dkk|pln|zar|krw|sgd|hkd|nzd)(_|$)/i;
+  function _chCodeIn(name) {
+    var m = String(name == null ? '' : name).replace(/([a-z0-9])([A-Z])/g, '$1_$2').match(_CH_CUR_CODE);
+    if (!m) return null;
+    var code = m[2].toUpperCase(); return code === 'NIS' ? 'ILS' : code;
+  }
+  // The single currency code a set of vizzes names (saved format or column
+  // names); null when there is none or more than one.
+  function _chOnlyCode(vizzes) {
+    var seen = {}, n = 0;
+    function add(c) { if (c && !seen[c]) { seen[c] = 1; n++; } }
+    try {
+      for (var i = 0; i < vizzes.length; i++) {
+        var v = vizzes[i]; if (!v) continue;
+        add(_chVizCurrency(v));
+        var cols = v.columns || [];
+        for (var j = 0; j < cols.length; j++) add(_chCodeIn(cols[j] && (cols[j].field || cols[j].headerName || cols[j].name)));
+      }
+    } catch (e) { return null; }
+    if (n !== 1) return null;
+    for (var k in seen) return k;
+    return null;
+  }
+  function _chVizCurrency(viz) {
+    try {
+      var v = viz && viz.view, vv = v && (v.view || v);
+      var c = (vv && vv.axisY && vv.axisY.currency) || (viz && viz.dataModel && viz.dataModel.display && viz.dataModel.display.currency);
+      return c && /^[A-Za-z]{3}$/.test(c) ? String(c).toUpperCase() : null;
+    } catch (e) { return null; }
+  }
+  function _chResolveUnit(unit, viz, measures) {
+    var u = unit || 'number';
+    if (u !== 'currency') return u;
+    for (var i = 0; i < (measures || []).length; i++) {
+      var code = _chCodeIn(measures[i]);
+      if (code) return code;
+    }
+    var all = [];
+    try { all = (window.ARTIFACT_DATA && window.ARTIFACT_DATA.visualizations) || []; } catch (e) {}
+    return _chVizCurrency(viz) || (viz ? _chOnlyCode([viz]) : null) || _chOnlyCode(all) || 'USD';
+  }
+
   // Numbers by unit. percent = already ×100; ratio = 0–1. Never fmt()'s
   // per-value percent guess, which would print 0.8 → "80%" next to 1.2 → "1.2%".
   function _chNumber(unit, n, decimals, lang) {
@@ -2617,9 +2914,39 @@ function _dtDetectDir(cols, rows) {
     try {
       if (u === 'percent') return new Intl.NumberFormat(loc, opts).format(n) + '%';
       if (u === 'ratio') return new Intl.NumberFormat(loc, opts).format(n * 100) + '%';
+      if (u.indexOf('dur:') === 0) { opts.style = 'unit'; opts.unit = _CH_DUR_INTL[u.slice(4)] || 'second'; opts.unitDisplay = 'short'; return new Intl.NumberFormat(loc, opts).format(n); }
       if (u === 'currency' || /^[A-Z]{3}$/.test(u)) { opts.style = 'currency'; opts.currency = u === 'currency' ? 'USD' : u; return new Intl.NumberFormat(loc, opts).format(n); }
       return new Intl.NumberFormat(loc, opts).format(n);
     } catch (e) { return String(n); }
+  }
+  // Durations: unit="seconds|minutes|hours|days|ms" names the unit the values
+  // are in. The chart shows them in one unit picked from the largest value
+  // (or total, when the measure adds up): 4,320 minutes reads "3 d", not
+  // "4,320". The rows are rescaled, so the axis ticks stay round.
+  var _CH_DUR = { ms: 0.001, milliseconds: 0.001, seconds: 1, minutes: 60, hours: 3600, days: 86400 };
+  var _CH_DUR_INTL = { milliseconds: 'millisecond', seconds: 'second', minutes: 'minute', hours: 'hour', days: 'day' };
+  function _chDuration(unit, rows, fields, keyOf) {
+    var per = _CH_DUR[unit];
+    if (!per) return null;
+    var max = 0, sums = keyOf ? Object.create(null) : null;
+    rows.forEach(function(r) {
+      if (!r) return;
+      fields.forEach(function(f) {
+        var v = _chNum(r[f]); if (v == null) return;
+        if (sums) { var k = keyOf(r) + '|' + f; sums[k] = (sums[k] || 0) + v; max = Math.max(max, Math.abs(sums[k]) * per); }
+        else max = Math.max(max, Math.abs(v) * per);
+      });
+    });
+    // Under a second stays in milliseconds: 10 ms must not print as "0.0 sec".
+    var show = max < 1 ? 'milliseconds' : max < 120 ? 'seconds' : max < 2 * 3600 ? 'minutes' : max < 2 * 86400 ? 'hours' : 'days';
+    var k = per / _CH_DUR[show];
+    var out = k === 1 ? rows : rows.map(function(r) {
+      if (!r) return r;
+      var c = {}; for (var x in r) c[x] = r[x];
+      fields.forEach(function(f) { var v = _chNum(r[f]); if (v != null) c[f] = v * k; });
+      return c;
+    });
+    return { unit: 'dur:' + show, rows: out };
   }
   function _chStepDecimals(min, max, unit) {
     var lo = Math.min(0, min), hi = Math.max(0, max), span = (hi - lo) * (unit === 'ratio' ? 100 : 1);
@@ -2630,6 +2957,7 @@ function _dtDetectDir(cols, rows) {
   }
   function _chValueDecimals(unit, absMax, values) {
     if (unit === 'percent' || unit === 'ratio') return 1;
+    if (String(unit || '').indexOf('dur:') === 0) return absMax < 10 ? 1 : 0;
     // Whole-number data (counts) prints without decimals: 59, not 59.0.
     if (values && values.length && values.every(function(v) { return v == null || Math.floor(v) === v; })) return 0;
     if (unit === 'currency' || /^[A-Z]{3}$/.test(unit || '')) return absMax < 1000 ? 2 : 0;
@@ -2643,6 +2971,13 @@ function _dtDetectDir(cols, rows) {
     return rows.length && rows[0] ? Object.keys(rows[0]) : [];
   }
   function _chMissing(need, fields) { return need.filter(function(f) { return f != null && fields.indexOf(f) === -1; }); }
+  // Neither a viz nor rows. A chart that names a viz the page doesn't have
+  // where it is viewed (vizById → null: its query was deleted) tells the
+  // viewer the data is gone; only a chart that names no viz is the author's error.
+  function _chNoViz(name, props, L) {
+    if (Object.prototype.hasOwnProperty.call(props, 'viz')) return { empty: true, noData: L.gone };
+    return { error: name + ' needs viz={vizById("…")} or rows.' };
+  }
   function _chErr(msg, fields) { return { error: msg + (fields && fields.length ? ' Available fields: ' + fields.join(', ') + '.' : '') }; }
   function _chNum(v) { return typeof v === 'number' ? v : (v != null && v !== '' && !isNaN(Number(v)) ? Number(v) : null); }
   function _chColorFor(name, i, props, theme) {
@@ -2655,7 +2990,8 @@ function _dtDetectDir(cols, rows) {
     props = props || {};
     var viz = props.viz;
     var L = _chLabels(lang, props.labels);
-    if (!viz) return { error: 'TrendChart needs viz={vizById("…")}.' };
+    // Rows alone are enough to draw; the viz adds the ⓘ and is the rows' fallback.
+    if (!viz && !Array.isArray(props.rows)) return _chNoViz('TrendChart', props, L);
     var rows = Array.isArray(props.rows) ? props.rows : (Array.isArray(viz.rows) ? viz.rows : []);
     var fields = _chFields(props, rows, viz);
     var ys = Array.isArray(props.y) ? props.y.slice() : (props.y != null ? [props.y] : []);
@@ -2666,7 +3002,9 @@ function _dtDetectDir(cols, rows) {
     var miss = _chMissing([props.x, props.series].concat(ys), fields);
     if (miss.length && fields.length) return _chErr('TrendChart: no field named ' + miss.join(', ') + '.', fields);
     if (!rows.length) return { empty: true, noData: L.noData };
-    var additive = props.additive === true, unit = props.unit || 'number';
+    var additive = props.additive === true, unit = _chResolveUnit(props.unit, viz, ys);
+    var dur = _chDuration(unit, rows, ys, additive ? function(r) { return String(r[props.x]) + '|' + (props.series != null ? String(r[props.series]) : ''); } : null);
+    if (dur) { unit = dur.unit; rows = dur.rows; }
 
     // Time or ordered category.
     var parsed = rows.map(function(r) { return _chParseTime(r ? r[props.x] : null); });
@@ -2817,7 +3155,8 @@ function _dtDetectDir(cols, rows) {
     props = props || {};
     var viz = props.viz;
     var L = _chLabels(lang, props.labels);
-    if (!viz) return { error: 'RankChart needs viz={vizById("…")}.' };
+    // Rows alone are enough to draw; the viz adds the ⓘ and is the rows' fallback.
+    if (!viz && !Array.isArray(props.rows)) return _chNoViz('RankChart', props, L);
     var rows = Array.isArray(props.rows) ? props.rows : (Array.isArray(viz.rows) ? viz.rows : []);
     var fields = _chFields(props, rows, viz);
     if (props.label == null || props.value == null) return _chErr('RankChart needs label and value.', fields);
@@ -2825,7 +3164,9 @@ function _dtDetectDir(cols, rows) {
     var miss = _chMissing([props.label, props.value], fields);
     if (miss.length && fields.length) return _chErr('RankChart: no field named ' + miss.join(', ') + '.', fields);
     if (!rows.length) return { empty: true, noData: L.noData };
-    var additive = props.additive === true, unit = props.unit || 'number';
+    var additive = props.additive === true, unit = _chResolveUnit(props.unit, viz, [props.value]);
+    var dur = _chDuration(unit, rows, [props.value], additive ? function(r) { return String(r[props.label]); } : null);
+    if (dur) { unit = dur.unit; rows = dur.rows; }
     var vals = Object.create(null), rawOf = Object.create(null), names = [], dup = false;
     rows.forEach(function(r) {
       if (!r) return;
@@ -2858,7 +3199,9 @@ function _dtDetectDir(cols, rows) {
       // towards gets room for the longest one (and the axis's last tick).
       grid: { left: rtl ? 64 : 8, right: rtl ? 8 : 64, top: 8, bottom: 8, containLabel: true },
       tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: function(v) { return _chNumber(unit, v, valDec, lang); } },
-      xAxis: { type: 'value', inverse: !!rtl, axisLabel: { formatter: function(v) { return _chNumber(unit, v, tickDec, lang); } } },
+      // Every bar is labelled with its value, so the value axis's tick labels
+      // add nothing and crowd a narrow card; the gridlines stay.
+      xAxis: { type: 'value', inverse: !!rtl, axisLabel: { show: false, formatter: function(v) { return _chNumber(unit, v, tickDec, lang); } } },
       yAxis: { type: 'category', inverse: true, position: rtl ? 'right' : 'left', data: bars.map(function(b) { return b[0]; }),
         axisLabel: { interval: 0, hideOverlap: false, width: 150, overflow: 'truncate' } },
       series: [{ type: 'bar', barMaxWidth: 20,
@@ -2879,9 +3222,64 @@ function _dtDetectDir(cols, rows) {
 
   window.__bowCharts = { buildTrend: _buildTrend, buildRank: _buildRank, parseTime: _chParseTime, number: _chNumber };
 
+  // "RankChart needs …" → "RankChart (Sales by rep) needs …": the viz title,
+  // else its id. Not the position on the page, which an edit shifts.
+  function _chWarnName(error, viz) {
+    var name = viz ? (viz.title || (viz.id != null ? String(viz.id) : '')) : '';
+    return name ? error.replace(/^(TrendChart|RankChart)/, function(m) { return m + ' (' + name + ')'; }) : error;
+  }
+
+  // Fields a chart was not given, read from its data: the first date-like
+  // (trend) or text (rank) column, and the first numeric column after it.
+  // Only fills what is missing; a chart named with wrong fields still errors.
+  var _CH_TIME_NAME = /(^|_|\b)(date|day|week|month|quarter|year|time|period|ts)(_|\b|$)/i;
+  function _chColumns(props) {
+    var viz = props.viz;
+    var rows = Array.isArray(props.rows) ? props.rows : (viz && Array.isArray(viz.rows) ? viz.rows : []);
+    var names = viz && Array.isArray(viz.columns) && viz.columns.length
+      ? viz.columns.map(function(c) { return c.field; }).filter(function(f) { return f != null; })
+      : (rows[0] && typeof rows[0] === 'object' ? Object.keys(rows[0]) : []);
+    var sample = rows.slice(0, 50);
+    return names.map(function(name) {
+      var vals = sample.map(function(r) { return r ? r[name] : null; }).filter(function(v) { return v != null && v !== ''; });
+      var numeric = vals.length > 0 && vals.every(function(v) { return _chNum(v) != null; });
+      var yearLike = numeric && vals.every(function(v) { var n = _chNum(v); return n === Math.floor(n) && n >= 1900 && n <= 2100; });
+      var dateLike = !numeric && vals.length > 0 && vals.every(function(v) { return typeof v === 'string' && /^\d{4}-\d{2}/.test(v); });
+      var timeName = _CH_TIME_NAME.test(String(name));
+      return { name: name, numeric: numeric && !(yearLike && timeName), time: timeName || dateLike || (yearLike && timeName) };
+    });
+  }
+  function _chInferKind(props) {
+    var cols = _chColumns(props);
+    var first = cols.filter(function(c) { return !c.numeric; })[0] || cols[0];
+    return first && first.time ? 'trend' : 'rank';
+  }
+  function _chInfer(props, kind) {
+    var xKey = kind === 'rank' ? 'label' : 'x', yKey = kind === 'rank' ? 'value' : 'y';
+    var x = props[xKey], y = props[yKey];
+    if (x == null) x = props.x != null ? props.x : (props.category != null ? props.category : (props.xKey != null ? props.xKey : props.dataKey));
+    if (y == null) y = props.y != null ? props.y : (props.yKey != null ? props.yKey : props.valueKey);
+    if (x != null && y != null) {
+      if (x === props[xKey] && y === props[yKey]) return props;
+      var same = Object.assign({}, props); same[xKey] = x; same[yKey] = y; return same;
+    }
+    var cols = _chColumns(props);
+    if (x == null) {
+      var pick = kind === 'trend'
+        ? (cols.filter(function(c) { return c.time; })[0] || cols.filter(function(c) { return !c.numeric; })[0])
+        : cols.filter(function(c) { return !c.numeric; })[0];
+      if (pick) x = pick.name;
+    }
+    if (y == null) {
+      var num = cols.filter(function(c) { return c.numeric && c.name !== x; })[0];
+      if (num) y = num.name;
+    }
+    var out = Object.assign({}, props); out[xKey] = x; out[yKey] = y; return out;
+  }
+
   function _chartComponent(kind) {
     return function(props) {
-      props = props || {};
+      props = _chInfer(props || {}, kind);
       var theme = window.useTheme();
       var ref = React.useRef(null);
       var builtRef = React.useRef(null);
@@ -2903,19 +3301,101 @@ function _dtDetectDir(cols, rows) {
       var built;
       try { built = kind === 'rank' ? _buildRank(props, theme, lang, rtl) : _buildTrend(props, theme, lang); }
       catch (e) { built = { error: (kind === 'rank' ? 'RankChart' : 'TrendChart') + ' could not draw: ' + (e && e.message ? e.message : String(e)) }; }
+      // The new kit places plots side by side. ECharts containLabel reserves
+      // space for axes only, so reserve the formatted series label separately.
+      if (window.ARTIFACT_DATA?.runtime?.ui_version === 1 && built.option) {
+        var opt = built.option;
+        if (kind === 'trend' && opt.series.length === 1 && opt.series[0].endLabel) {
+          var points = opt.series[0].data.filter(function(v) { return v != null; });
+          var text = opt.series[0].endLabel.formatter({value: points[points.length - 1]});
+          opt.grid.right = Math.max(56, text.length * 8 + 16);
+          opt.series[0].endLabel.color = theme.colors.ink2;
+        }
+        if (kind === 'rank') {
+          opt.xAxis.splitLine = {show:false};
+          opt.series[0].barMaxWidth = 14;
+          opt.series[0].labelLayout = function(p) {
+            return {x:rtl ? '1%' : '99%', align:rtl ? 'left' : 'right',
+              y:p.rect.y + p.rect.height / 2, verticalAlign:'middle'};
+          };
+          opt.series[0].showBackground = true;
+          opt.series[0].backgroundStyle = {color:theme.colors.surface2, borderRadius:3};
+        }
+        if (kind === 'trend' && Number.isFinite(props.reference) && opt.series.length === 1) {
+          var target = props.reference;
+          var targetText = opt.yAxis.axisLabel.formatter(target);
+          opt.series[0].markLine = {
+            silent:true, symbol:'none', animation:false,
+            lineStyle:{color:theme.colors.ink2,type:'dashed',width:1.5},
+            label:{position:'insideStartTop',color:theme.colors.ink,
+              backgroundColor:theme.colors.surface,padding:[3,5],borderRadius:3,
+              formatter:function(){return [props.referenceLabel,targetText].filter(Boolean).join('  ');}},
+            data:[{yAxis:target}]
+          };
+          var isBar = opt.series[0].type === 'bar';
+          opt.yAxis.max = function(range){
+            var high = Math.max(range.max, target);
+            return isBar ? Math.max(high, 0) : high;
+          };
+          opt.yAxis.min = function(range){
+            var low = Math.min(range.min, target);
+            return isBar ? Math.min(low, 0) : low;
+          };
+        }
+        if (kind === 'trend' && props.presentation === 'feature' && opt.series.length === 1) {
+          var line = opt.series[0];
+          var ink = line.itemStyle?.color || theme.colors.accent;
+          opt.yAxis.splitLine = {lineStyle:{type:'dashed',color:theme.colors.line}};
+          opt.xAxis.axisLabel.margin = 14;
+          var dates = opt.xAxis.data;
+          if (dates.length && dates.every(function(d) {return /[a-z]{3} \d{4}$/i.test(d) && d.slice(-4) === dates[0].slice(-4);})) {
+            opt.xAxis.axisLabel.formatter = function(d) { return d.slice(0,-5); };
+          }
+          if (line.type === 'bar') {
+            line.barWidth = '65%';
+            line.itemStyle.borderRadius = [5,5,0,0];
+          } else {
+            line.lineStyle.width = 3;
+            if (line.markPoint) line.markPoint.symbolSize = 10;
+            if (line.areaStyle) line.areaStyle = {opacity:0.42,color:{type:'linear',x:0,y:0,x2:0,y2:1,
+              colorStops:[{offset:0,color:ink},{offset:1,color:/^#[a-f0-9]{6}$/i.test(ink) ? ink+'00' : 'transparent'}]}};
+          }
+        }
+        opt.yAxis.axisLabel.color = theme.colors.ink2;
+        opt.xAxis.axisLabel.color = theme.colors.ink2;
+      }
       builtRef.current = built;
+      // A chart whose props can't draw names itself by its viz. The render
+      // check counts the warning boxes on screen by data-bow-chart-warning
+      // (a remount or StrictMode can repeat the console warning, never the
+      // box); the console warning is for the live preview and as fallback.
+      // The box itself shows the message alone. Titles repeat across vizzes,
+      // so the viz id rides along (data-bow-chart-viz, and in the console
+      // warning in the same "[viz <id>]" form the render check writes).
+      var named = built.error ? _chWarnName(built.error, props.viz) : null;
+      var warning = named ? named + (vizId ? ' [viz ' + vizId + ']' : '') : null;
+      React.useEffect(function() {
+        if (warning && typeof console !== 'undefined') console.warn('[bow-chart] ' + warning);
+      }, [warning]);
       var height = built.height || props.height || 300;
       var body;
       if (built.error) {
-        if (typeof console !== 'undefined') console.warn('[bow-chart] ' + built.error);
-        body = h('div', { key: 'err', role: 'alert', dir: 'auto', className: 'rounded-chip border border-warning/40 bg-warning/10 text-sm text-ink-2 p-3' }, built.error);
+        body = h('div', { key: 'err', role: 'alert', dir: 'auto', 'data-bow-chart-warning': named, 'data-bow-chart-viz': vizId || undefined, className: 'rounded-chip border border-warning/40 bg-warning/10 text-sm text-ink-2 p-3' }, built.error);
       } else if (built.empty) {
         body = h('div', { key: 'empty', className: 'flex items-center justify-center text-sm text-ink-3', style: { height: Math.min(height, 160) } }, built.noData);
       } else {
-        body = h(window.EChart, { key: 'chart', option: built.option, height: height,
+        var mix = kind === 'rank' && window.ARTIFACT_DATA?.runtime?.ui_version === 1 && window.UI?.Mix &&
+          built.option.series[0].data.every(function(d){return d.value >= 0;}) &&
+          (props.presentation === 'list' || (
+            (props.presentation === 'mix' || props.presentation === 'ring') && !built.caption &&
+            rows.every(function(r){return r && _chNum(r[props.value]) != null && _chNum(r[props.value]) >= 0;}) &&
+            built.option.series[0].data.some(function(d){return d.value > 0;})
+          ));
+        body = mix ? h(window.UI.Mix,{key:'mix',built:built,props:props,lang:lang}) :
+          h(window.EChart, { key: 'chart', option: built.option, height: height,
           onClick: function(p) { var f = clickRef.current, b = builtRef.current; if (f && b && b.click) f(b.click(p)); } });
       }
-      return h('div', { ref: ref, className: 'relative' + (props.className ? ' ' + props.className : ''), style: props.style, 'data-bow-chart': kind, dir: rtl ? 'rtl' : undefined }, [
+      return h('div', { ref: ref, className: 'relative' + (props.className ? ' ' + props.className : ''), style: props.style, 'data-bow-chart': kind, 'data-bow-run-viz': vizId || undefined, dir: rtl ? 'rtl' : undefined }, [
         showInfo && props.viz ? h('div', { key: 'info', className: 'absolute top-0 end-0 z-10' }, h(window.InfoPopover, { viz: props.viz, rows: props.rows, calc: props.calc })) : null,
         body,
         built.caption ? h('p', { key: 'cap', dir: 'auto', className: 'text-xs text-ink-3 mt-1.5', 'data-bow-chart-caption': '1' }, built.caption) : null
@@ -2924,6 +3404,37 @@ function _dtDetectDir(cols, rows) {
   }
   window.TrendChart = _chartComponent('trend');
   window.RankChart = _chartComponent('rank');
+
+  // Chart names models reach for from other libraries. Each maps to the
+  // component that draws it here; missing fields are read from the data.
+  function _chAlias(name, pick) {
+    var warned = false;
+    return function(props) {
+      props = props || {};
+      if (!warned && typeof console !== 'undefined') {
+        warned = true;
+        console.warn('[bow-chart] ' + name + ' is drawn as ' + (pick(props).kind === 'rank' ? 'RankChart' : 'TrendChart') + '.');
+      }
+      var p = pick(props);
+      return h(p.kind === 'rank' ? window.RankChart : window.TrendChart, Object.assign({}, p.extra, props));
+    };
+  }
+  function _chAuto(props) { return _chInferKind(props); }
+  window.__bowChartKind = _chInferKind;
+  // What a card given only data draws: a chart of it when it has a number
+  // column, else its table.
+  window.__bowAutoChart = function(viz) {
+    if (!viz) return null;
+    var cols = _chColumns({ viz: viz });
+    if (!cols.some(function(c) { return c.numeric; })) return h(window.DataTable, { viz: viz });
+    return _chInferKind({ viz: viz }) === 'trend' ? h(window.TrendChart, { viz: viz, kind: 'bar' }) : h(window.RankChart, { viz: viz });
+  };
+  if (!window.BarChart) window.BarChart = _chAlias('BarChart', function(p) { var k = _chAuto(p); return { kind: k, extra: k === 'trend' ? { kind: 'bar' } : {} }; });
+  if (!window.ColumnChart) window.ColumnChart = window.BarChart;
+  if (!window.LineChart) window.LineChart = _chAlias('LineChart', function() { return { kind: 'trend', extra: { kind: 'line' } }; });
+  if (!window.AreaChart) window.AreaChart = _chAlias('AreaChart', function() { return { kind: 'trend', extra: { kind: 'area' } }; });
+  if (!window.PieChart) window.PieChart = _chAlias('PieChart', function() { return { kind: 'rank', extra: { presentation: 'ring' } }; });
+  if (!window.DonutChart) window.DonutChart = window.PieChart;
 
   window.resizeAllCharts = function() {
     if (typeof echarts !== 'undefined') {

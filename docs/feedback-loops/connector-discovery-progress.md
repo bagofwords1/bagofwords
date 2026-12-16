@@ -146,6 +146,6 @@ All **69 registered catalog types** accept the indexing callback and can cancel 
 | `timbr` | `concepts` | [timbr_client.py](../../backend/app/data_sources/clients/timbr_client.py#L213) |
 | `timbr_a2a` | Lifecycle only: fixed definition or no shared catalog | [timbr_a2a_client.py](../../backend/app/data_sources/clients/timbr_a2a_client.py#L178) |
 | `sisense` | `models` | [sisense_client.py](../../backend/app/data_sources/clients/sisense_client.py#L219) |
-| `oracle_bi` | `subject_areas` | [oracle_bi_client.py](../../backend/app/data_sources/clients/oracle_bi_client.py#L185) |
+| `oracle_bi` | `subject_areas` | [oracle_bi_client.py](../../backend/app/data_sources/clients/oracle_bi_client.py#L577) |
 | `infor_olap` | `catalogs`, `cubes` | [xmla_base.py](../../backend/app/data_sources/clients/xmla_base.py#L271) |
 | `analysis_services` | `catalogs`, `cubes` | [analysis_services_client.py](../../backend/app/data_sources/clients/analysis_services_client.py#L637) |

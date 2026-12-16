@@ -46,6 +46,7 @@
                 {{ $t('data.discoveredCount', { n: itemCount, noun: itemCount === 1 ? itemNoun : itemNounPlural }) }}
                 <span v-if="indexing?.stats?.elapsed_s != null"> · {{ formatDuration(indexing.stats.elapsed_s) }}</span>
                 <span v-if="indexing?.stats?.source_bytes" class="text-green-600/70"> · {{ formatBytes(indexing.stats.source_bytes) }}</span>
+                <span v-if="indexing?.stats?.units_reused" data-testid="indexing-units-reused"> · {{ $t('data.indexingUnitsReused', { n: indexing.stats.units_reused.toLocaleString() }) }}</span>
             </span>
         </div>
 
@@ -59,7 +60,7 @@
         <div v-else-if="indexing?.status === 'failed'" :class="compact ? 'status-body text-red-700' : 'text-xs text-red-700'">
             <div class="flex items-center gap-1">
                 <UIcon name="heroicons-exclamation-triangle" class="w-4 h-4" />
-                <span class="font-medium">{{ $t(compact ? 'data.schemaRefreshFailed' : 'data.indexingFailed') }}</span>
+                <span class="font-medium">{{ $t('data.indexingFailed') }}</span>
             </div>
             <!-- The reason, not just the headline: in the compact status panel
                  it used to be visible only after expanding the logs. -->
@@ -68,6 +69,15 @@
             </div>
         </div>
 
+        <!-- A data cache conversion that stopped short keeps its saved parts;
+             the next reindex (or the hourly warmup) continues from them. -->
+        <p v-if="!isActive && conversionSavedPercent !== null" class="text-xs text-ink-muted" data-testid="indexing-conversion-kept">
+            {{ $t('data.conversionProgressKept', { pct: conversionSavedPercent }) }}
+        </p>
+        <!-- An interrupted run keeps what it read; the next reindex continues. -->
+        <p v-if="!isActive && ['cancelled', 'failed'].includes(indexing?.status || '') && indexing?.stats?.units_saved" class="text-xs text-ink-muted" data-testid="indexing-progress-kept">
+            {{ $t('data.indexingProgressKept', { n: indexing.stats.units_saved.toLocaleString() }) }}
+        </p>
         <p v-if="elapsed !== null && isActive" class="text-xs text-ink-muted">
             {{ $t('data.setupElapsed', { time: formatDuration(elapsed) }) }}<template v-if="sinceActivity !== null && !looksStuck"> · {{ $t('data.setupLastActivity', { time: formatDuration(sinceActivity) }) }}</template>
         </p>
@@ -211,12 +221,24 @@ function phaseLabel(phase?: string | null) {
   return te(key) ? t(key) : String(phase).replace(/_/g, ' ')
 }
 const previousPhases = computed(() => [...new Set((props.indexing?.events || []).map(ev => ev.phase).filter(Boolean))].filter(phase => phase !== props.indexing?.phase))
+// Share of a file conversion (QVD → Parquet) durably saved in resumable parts:
+// what a retry would not redo. Null when nothing is saved or all of it is done.
+const conversionSavedPercent = computed(() => {
+  const s = props.indexing?.stats
+  const saved = s?.conversion_rows_saved || 0
+  const total = s?.conversion_rows_total || 0
+  if (saved <= 0 || total <= 0 || saved >= total) return null
+  return Math.floor((saved / total) * 100)
+})
 const summary = computed(() => {
   const idx = props.indexing
   if (idx?.status === 'pending') return t('data.setupQueued')
   const label = phaseLabel(idx?.phase)
   const count = idx?.progress_total ? ` (${idx.progress_done}/${idx.progress_total})` : ''
-  return `${label}${idx?.current_item ? ` · ${idx.current_item}` : ''}${count}`
+  const saved = idx?.phase === 'converting' && conversionSavedPercent.value !== null
+    ? ` · ${t('data.setupConversionSaved', { pct: conversionSavedPercent.value })}`
+    : ''
+  return `${label}${idx?.current_item ? ` · ${idx.current_item}` : ''}${count}${saved}`
 })
 
 // Render the indexing log time in the org timezone (UTC-correct parse), keeping

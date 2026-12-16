@@ -122,8 +122,10 @@ class HiveClient(DataSourceClient):
     def execute_query(self, sql: str) -> pd.DataFrame:
         """Run one read-only statement → DataFrame (capped at max_rows)."""
         from app.ai.code_execution.sql_guard import check_sql
+        from app.ai.code_execution.text_rules import text_rules_for
 
-        check_sql(sql, _DIALECT[self.engine])
+        with text_rules_for(self):
+            check_sql(sql, _DIALECT[self.engine])
         cols, rows, truncated = self._fetch(sql.strip().rstrip(";"))
         df = pd.DataFrame(rows, columns=cols)
         df.attrs["truncated"] = truncated
@@ -187,7 +189,7 @@ class HiveClient(DataSourceClient):
                 raise
             except Exception as e:
                 logger.warning("hive: cannot list %s: %s", db, e)
-                self.mark_discovery_incomplete(db)
+                self.mark_discovery_incomplete(db, e)
                 continue
             # Hive returns (tab_name); Spark returns (namespace, tableName, isTemporary).
             for r in rows:
@@ -202,7 +204,7 @@ class HiveClient(DataSourceClient):
                 raise
             except Exception as e:
                 logger.warning("hive: cannot describe %s.%s: %s", db, tname, e)
-                self.mark_discovery_incomplete(f"{db}.{tname}")
+                self.mark_discovery_incomplete(f"{db}.{tname}", e)
         return out
 
     @discovery_progress

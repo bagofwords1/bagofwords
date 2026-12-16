@@ -62,6 +62,11 @@ def _filter(test_client, corpus, aid, qid, person="member"):
     return resp.json()
 
 
+BOW_ENTITY_CODE = (
+    "def generate_df(ds_clients, excel_files):\n"
+    "    return ds_clients['bow'].execute_query({'dataset': 'runs', 'group_by': ['status'],\n"
+    "                                            'metrics': [{'op': 'count', 'name': 'runs'}]})\n")
+
 @pytest.mark.e2e
 def test_load_step_in_a_release_finds_that_releases_copies(corpus, corpus_rows, test_client):
     """By id, by slug and by title (the copy engine rewrote ids and slugs to
@@ -223,8 +228,11 @@ def test_a_public_dashboard_never_takes_on_monitoring_data(corpus, corpus_rows, 
     corpus_rows.update("steps", corpus.ids["conv_three_dash/q_sales/step"], code=(
         "def generate_df(ds_clients, excel_files, load_entity):\n"
         "    return load_entity('מודל הכנסות')\n"))
+    # An older saved query that reads monitoring data: its code reaches the
+    # BOW client, and it still carries the marker it was saved with. (A
+    # marker on a query whose code reads no monitoring data is ignored.)
     corpus_rows.update("entities", corpus.ids["entity_from_step"], owner_id=corpus.cast.id("admin"),
-                       bow_source_access={**BOW, "organization_id": corpus.cast.org_id})
+                       code=BOW_ENTITY_CODE, bow_source_access={**BOW, "organization_id": corpus.cast.org_id})
     aid = own(corpus_rows, corpus, "conv_three_dash/dash_sales")
     release = publish(aid)
     assert share(test_client, corpus, aid, "public").status_code == 200

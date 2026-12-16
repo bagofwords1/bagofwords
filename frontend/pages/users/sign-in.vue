@@ -78,8 +78,10 @@
 
   import { ref, computed, onMounted } from 'vue';
   import Spinner from '~/components/Spinner.vue';
+  import { errorCatalogKeys } from '~/composables/useErrorMessage';
+  import { beginPopupFlow, deliverPopupResult, isFramed } from '~/utils/ssoPopup';
 
-  const { t } = useI18n()
+  const { t, te } = useI18n()
   const { rawToken } = useAuthState()
   const { fetchOrganization } = useOrganization()
   const route = useRoute()
@@ -179,7 +181,7 @@
   const email = ref('');
   const password = ref('');
 
-  const SSO_ERROR_CODES = ['saml_login_failed', 'invitation_required', 'oauth_email_missing', 'oauth_login_failed', 'account_link_required', 'invite_link_required']
+  const SSO_ERROR_CODES = ['saml_login_failed', 'invitation_required', 'oauth_email_missing', 'oauth_login_failed', 'account_link_required', 'invite_link_required', 'account.disabled']
   const error_message = ref('')
   // Extract the signIn function from useAuth
   const { signIn, getSession } = useAuth();
@@ -246,6 +248,19 @@
       url.searchParams.delete('app_sso')
       window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash)
     }
+    // This window is the sign-in popup of a framed BOW (utils/ssoPopup.ts) and
+    // the provider just sent it back: the frame that opened it finishes the
+    // sign-in, so hand it the result and close instead of signing in here.
+    // It closes only once the frame has the result. If the frame never takes
+    // it (it was removed, or it cannot be reached), say so here: this window
+    // is all the user is looking at.
+    const handover = await deliverPopupResult(route.query)
+    if (handover === 'closing') return
+    if (handover === 'undelivered' && route.query.login_code) {
+      error_message.value = t('auth.popupReturnFailed')
+      pageLoaded.value = true
+      return
+    }
     try {
       const settings = await $fetch('/api/settings')
       if (settings?.oidc_providers?.length || settings?.saml_providers?.length) {
@@ -268,7 +283,10 @@
     // in the URL is attacker-controlled, so only known codes map to a message.
     const errorCode = route.query.error_code as string
     if (errorCode && SSO_ERROR_CODES.includes(errorCode)) {
-      error_message.value = t(`errors.${errorCode}`)
+      // Dotted codes ("account.disabled") are flat catalog keys, which
+      // vue-i18n only finds in bracket form — see errorCatalogKeys.
+      const key = errorCatalogKeys(errorCode).find((k) => te(k)) ?? 'errors.oauth_login_failed'
+      error_message.value = t(key)
     }
     // SSO hands back a single-use code, not the token — see
     // app/models/login_exchange_code.py for why the JWT must not ride in a URL.
@@ -308,6 +326,19 @@
       return
     }
 
+    // Opened as that popup by a framed sign-in page whose provider button was
+    // clicked: start the provider it names. The click already happened in the
+    // frame, so there is nothing to choose here.
+    const popupFlow = authMode.value !== 'local_only' ? beginPopupFlow(route.query) : null
+    if (popupFlow) {
+      const provider = oidcProviders.value.find((p) => p.name === popupFlow.provider)
+      if (provider || (popupFlow.provider === 'google' && googleSignIn.value)) {
+        await (provider ? signInWithProvider(provider.name) : signInWithGoogle())
+        if (loadingProvider.value === null) pageLoaded.value = true
+        return
+      }
+    }
+
     // Single-provider SSO on the embedded flow: the button would be the only
     // thing on the page, so press it. This is what lets an embedding app open
     // BOW with no visible sign-in step when the user already has a live
@@ -330,6 +361,9 @@
       && !route.query.error_code
       && !route.query.error
       && ssoProviderCount.value === 1
+      // Framed, the provider's page cannot load in place and a popup needs a
+      // click: show the button, which opens one.
+      && !isFramed()
     ) {
       const provider = oidcProviders.value[0]
       await (provider ? signInWithProvider(provider.name) : signInWithGoogle())

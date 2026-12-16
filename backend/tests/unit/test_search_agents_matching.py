@@ -198,3 +198,59 @@ def test_glob_does_not_span_two_table_names(glob, names):
 ])
 def test_well_formed_regex_terms_still_match(term, hay):
     assert match_quality(compile_query_patterns([term]), "", hay)[0] == "weak"
+
+
+# ---------------------------------------------------------------------------
+# Schema-aware scoring (score_agents): columns count, generic terms don't
+# ---------------------------------------------------------------------------
+from app.ai.tools.implementations.search_agents import score_agents
+
+_COMMON = ["id", "created_at", "region"]
+
+
+def _schema(n_agents):
+    """n agents sharing generic columns; agent k alone has column _metric(k)."""
+    return {f"a{k}": [(f"facts_{_tag(k)}", _COMMON + [_metric(k)]), ("campaigns", _COMMON)] for k in range(n_agents)}
+
+
+def _tag(k):
+    return "qrstuvwxyzabcdefghijklmnop"[k]
+
+
+def _metric(k):
+    return f"metric_{_tag(k)}x"
+
+
+def _terms(q):
+    return [compile_query_patterns([t]) for t in q]
+
+
+@pytest.mark.parametrize("n_agents", [3, 6, 11])
+def test_a_column_only_one_agent_has_finds_that_agent(n_agents):
+    target = n_agents - 1
+    text = {f"a{k}": f"Agent {k}\nsome description" for k in range(n_agents)}
+    scored = score_agents(_terms([_metric(target)]), text, _schema(n_agents))
+    assert set(scored) == {f"a{target}"}
+    assert not scored[f"a{target}"].strong  # a schema hit is evidence, not a name match
+    assert any(_metric(target) in e for e in scored[f"a{target}"].evidence)
+
+
+@pytest.mark.parametrize("n_agents", [3, 6, 11])
+def test_a_term_every_agent_has_neither_matches_nor_shows_as_evidence(n_agents):
+    text = {f"a{k}": f"Agent {k}" for k in range(n_agents)}
+    assert score_agents(_terms(["created_at"]), text, _schema(n_agents)) == {}
+    scored = score_agents(_terms(["created_at", _metric(1)]), text, _schema(n_agents))
+    assert set(scored) == {"a1"} and all("created_at" not in e for e in scored["a1"].evidence)
+
+
+def test_a_term_counts_once_whatever_its_variants():
+    text = {"a": "Ads\npaid", "b": "Web\nsessions", "c": "Mail\nsends"}
+    schema = {"a": [("campaigns", ["budget"])], "b": [("visits", ["page"])], "c": [("sends", ["subject"])]}
+    assert score_agents(_terms(["campaigns"]), text, schema)["a"].hits == 1
+
+
+def test_name_or_description_hit_is_strong():
+    text = {"a": "Attribution\nchannel credit", "b": "Web\nsessions"}
+    schema = {"a": [("t", ["x"])], "b": [("t", ["y"])]}
+    scored = score_agents(_terms(["attribution"]), text, schema)
+    assert set(scored) == {"a"} and scored["a"].strong

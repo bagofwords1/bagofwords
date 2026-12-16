@@ -1,5 +1,279 @@
 # Release Notes
 
+## Version 0.0.656 (December 16, 2026)
+- Added `llm` functions in generated code that classify, filter, score, extract or rewrite a whole column (#1950) — AI settings, "LLM functions in code" (off by default)
+- Added `llm.decide` for asking several questions about every row in one request, with saved answers, resume after a stop, and live progress (#2137) — AI settings, "Default decision model" and "Keep LLM answers (days)" (default 90)
+- Added background tool runs: a slow step can keep running while the conversation goes on, with Run in background and Stop (#2138) — lab setting "Background tool runs" (off by default)
+- Added running a full agent turn over MCP, with progress, tasks, cancel and a run viewer (#2196) — `run_completion`
+- Added the running Bag of Words version and its release notes over MCP (#2148) — `get_server_info`
+- Added BOW skills over MCP for clients that support the Skills extension, and training mode in `run_completion` (#2206) — `mode: "training"`
+- Added listing eval suites and moving eval cases between suites, creating a suite if asked, from a training chat (#2205)
+- Added Workday and Sage Intacct as data sources (#2207)
+- Added hiding the shared username and password on per-user Exchange Server connections (#2192)
+- Added a "List values per person" row mode to connection access rules, so a rule names which people or groups see which values, with no entitlement table (#2197)
+- Added running indexed SQL Server stored procedures from the agent, with every result set returned (#2199) — connection setting "Allow the agent to run indexed procedures" (off by default)
+- Added a refresh timeout per cache, with an organization default (#2200) — AI settings, "Cache refresh timeout (minutes)"
+- Renamed Custom tables to Cache and turned it on by default (#2200)
+- Changed new reports to open on Auto in the model picker instead of pinning today's default model; existing reports keep their model (#2201)
+- Changed the agent evals panel to open on Tests, with an "Open test case" link from each run result (#2203)
+- Changed the MCP server's reported name to `bow`, titled "Bag of Words" (#2196) — existing client configs keep working
+- Fixed Snowflake semantic view comments, synonyms and verified queries not reaching the agent (#2193)
+- Fixed Publish failing with "Something went wrong" on dashboards over a personal OAuth connection whose token refresh is refused (#2149)
+- Fixed Publish failing when a dashboard's thumbnail could not be copied; other publish failures now name the step they stopped at (#2149)
+- Fixed per-user Jira Data Center and Teamcenter connections having no tables after a member saved their own token, until Re-index (#2195)
+- Fixed documents the agent read not opening on mobile; they now open full screen (#2191)
+- Fixed the page shown in an answer for a document the agent read rendering at half width on desktop (#2191)
+- Fixed large cache refreshes running the server out of memory; loads now commit in chunks and stay all or nothing (#2204)
+- Fixed agent import turning every instruction Inactive; instructions and saved queries keep their exported status (#2202) — the "Publish imported instructions" toggle is removed
+- Fixed MCP artifact edits from an older version dropping later edits (#2196)
+- Fixed a training chat being able to file an eval case into a project folder's suite (#2205)
+- Fixed the MCP artifact viewer showing "Artifact runtime could not load" in external MCP clients (#2196)
+
+## Version 0.0.655 (December 16, 2026)
+- Added API, OAuth and MCP access for app users, while the browser still shows them only their apps (#2189) — role permission "Use BOW through the API" (on by default for app users)
+- Added inbox and email alerts to connection admins when a shared connection's indexing fails, and when it recovers (#2187)
+- Fixed Push to Git failing on an instruction left with no agent or folder (#2177) — such instructions are now listed as "No agent or folder" in All instructions for managers to re-attach or delete
+
+## Version 0.0.654 (December 14, 2026)
+- Added querying Windows event logs (`.evtx`) on network-directory connections, by time, Event ID and provider (#2130)
+- Added AppDynamics tables for where a slow request spent its time, which Analytics fields exist, and Mobile crash groups and crash rates (#2131)
+- Added ADQL queries over any AppDynamics event type, not only Browser and Mobile (#2124)
+- Added creating skills, setting a skill's description, and telling skills from rules over MCP (#2116) — `kind` and `description` on the instruction tools
+- Added designing the welcome email in HTML, with upload and a live preview (#2126) — Settings → SMTP, Format: HTML
+- Added editing the built-in app_user role's permissions (#2127)
+- Added a setting for how many characters of one cell the agent reads (#2128) — `llm_preview_max_cell_chars`, AI Settings → Limits (default 10,000)
+- Added a "First sign-in" tag and an "auth · first login" filter to Audit Logs (#2122)
+- Added per-user prompt rate limits per minute, hour and day, and a per-hour webhook limit (#2135) — AI settings, Rate limits and Workspace (off by default)
+- Added a Refresh artifact button that loads a dashboard's newest version, or reloads the open one, without rerunning its queries (#2120)
+- Added opening and downloading files from an agent's Files tab and the Files page (#2121)
+- Fixed MCP clients on older protocol versions failing to connect (#2125)
+- Fixed copy buttons copying nothing on installs served over plain http (#2133)
+- Fixed Manage model access showing no users, groups or roles the first time it opens (#2134)
+- Fixed Log out staying in the app when the session had already been ended in another tab or device (#2136)
+- Fixed packet captures marked permanently failed when the decoder sandbox was briefly unavailable (#2129)
+- Fixed unlinking a connection from an agent failing with only "Internal server error"; the error now says why (#2123)
+- Fixed downloads of files with a non-Latin name and no extension failing (#2121)
+- Fixed SQL Server queries with `(NOLOCK)` or `WITH (NOLOCK)` before a table alias being refused as unverifiable (#2119)
+- Fixed ordinary T-SQL (`N'...'` text, sized casts, `CONVERT`, `ISNULL`, `TRY_CAST`, date and string functions) being refused on Fabric and SQL Server connections with access rules (#2140)
+- Fixed the wide default scrollbar on the sidebar's project and report lists (#2117)
+- Fixed high-severity vulnerabilities in the libraries behind the MongoDB, PDF and Salesforce integrations (#2114)
+
+## Version 0.0.653 (December 14, 2026)
+- Added context profiles (Auto, Slim, Compact, Regular) that fit the agent's prompt and tools to each model (#2103) — on the model card, or org-wide in AI settings, Tools & MCP (default Auto)
+- Added a per-tool Default / Always on / Off override in AI settings, Tools & MCP (#2103)
+- Added a "Defer rarely used tools" AI setting that loads rarely used tools only when needed (#2103) — off by default; AI settings, Tools & MCP
+- Fixed the agent repeating the same tool call or answering with code on models that reason out loud, such as gpt-oss (#2103)
+- Fixed empty dashboard cards when a panel was given data but no chart inside it (#2103)
+
+## Version 0.0.652 (December 13, 2026)
+- Added a refresh button and Last 15 minutes / hour / 4 hours ranges to Diagnosis, with a time of day in the custom range and minute bars in the chart (#2106)
+- Added auto-connect of organization members to the BOW MCP server from Claude, through the organization's identity provider or Claude organization (#2112) — OAuth app → Enterprise-managed access
+- Added automatic discovery of AppDynamics Browser and Mobile apps, and optional read-only Analytics (ADQL) queries over their events (#2111)
+- Added opt-in indexing of Athena's information_schema (#2104) — Index information schema on the connection; not available with unified tables
+- Added a search index for shared mailboxes on Outlook and Exchange Server, for emails only or emails and the text of their attachments (#2113) — Search index, in the connection's settings (off by default)
+- Added reading an email's attachments by id from `read_email`, and a `source` choice (index, live or both) on `search_email` (#2113)
+- Fixed Diagnosis filter value search finding only values that start with the typed text (#2105)
+- Fixed slow Monitoring pages in organizations with many agent-folder conversations (#2109)
+- Fixed suite runs failing on eval folders that hold only drafts: the run button is hidden and the error names the drafts (#2107)
+- Fixed builds failing on self-hosted models that reject a required tool call, such as gpt-oss on vLLM (#2108)
+
+## Version 0.0.651 (December 13, 2026)
+- Added Starburst and Trino to the connectors whose custom tables can be cached, with a cost estimate before the query runs and Stop cancelling it on the cluster (#2099)
+- Added calendar tools to Outlook and Exchange Server: list and read events, find meeting times, and on Outlook create, change, answer and cancel events (#2102) — off until an admin turns them on in the connection's Tools tab
+- Added per-user database sign-ins to the home page's sign-in strip, ranked by how many agents each sign-in unlocks (#2100)
+- Fixed the sign-in strip's list on phones opening upward under the prompt box (#2100)
+
+## Version 0.0.650 (December 12, 2026)
+- Added dashboard components on by default for new dashboards, with saved data bindings kept through edits and previews (#2095)
+- Added GPT-6.3 Astra to the OpenAI models, replacing GPT-6.2 Astra (#2098)
+- Changed Claude Haiku 5.5 to be the default small Anthropic model, and turned off GPT-6.1 and older OpenAI models and superseded Claude models by default (#2098)
+- Added a native GitLab connector with per-user OAuth sign-in and merge request review tools (#2094)
+- Added Stop to the query editor, table preview, custom table preview and widget re-runs, cancelling the query at the source (#2087)
+- Added background refresh jobs for cached tables: stoppable, with a step-by-step log, failure reason and automatic retries (#2086)
+- Added choosing which agents a new cached table is added to (#2086)
+- Added updating an existing saved query from the Save Query dialog instead of always creating a new one (#2037)
+- Added number formats for tables on request, such as thousands separators, no decimals, currency or percent (#2084)
+- Added a query cost check that judges generated SQL before it runs on the source (#2058) — `enable_query_cost_check`, Settings → AI → Limits (off by default)
+- Added inviting several members at once from the Invite Member modal (#2076)
+- Added a Max Rows per File setting for QVD connections to load only the first N rows of oversized files (#2077, #2079)
+- Added indexing of Oracle materialized view comments as table descriptions (#2075)
+- Added a Max images per request setting on the model card, for self-hosted vision models with an image limit (#2096)
+- Added a strip under the home prompt box showing connectors waiting for sign-in (#2092)
+- Fixed tool calls, streaming and dashboards on open-weight models (#2096)
+- Fixed Max-effort Claude turns stalling on the output limit; a cut-off or classifier-refused step retries one effort level lower (#2093)
+- Fixed idle database connections piling up until PostgreSQL refused new ones: pooled connections now close after 5 idle minutes (#2090) — `BOW_DB_POOL_IDLE_TTL_S`, `0` to turn off
+- Fixed Oracle BI answers with wrong totals or missing rows, names that did not work in queries, and server sessions left open (#2097)
+- Fixed AppDynamics queries for Browser (EUM) and Mobile apps by numeric application ID (#2088)
+- Fixed the prompt box's connectors popover listing no connectors and hiding their Sign in button (#2092)
+- Fixed BOW usage questions failing in folders with a company-filtered data source (#2083)
+- Fixed "Back to Evals" on an eval run page returning to an empty agents screen (#2081)
+- Fixed the Docker image under OpenShift's arbitrary UID and without internet access (#2082)
+- Fixed broadcast attachment downloads reading files outside the uploads folder (#2074)
+- Fixed a glibc vulnerability in the Docker image (#2080)
+
+## Version 0.0.649 (December 8, 2026)
+- Added an artifact_settings tool so the agent can publish, share, schedule and email the link to a dashboard it built (#2068)
+- Added transferring an agent's ownership to another member, including agents whose owner left (#2064) — Agent settings → Transfer ownership
+- Added saving files a web page downloads in the browser tool as conversation files the agent can read and attach (#2069)
+- Added a Verify SSL switch to GitHub, GitLab and Bitbucket code connections and to instruction-sync Git repositories (#2067)
+- Added access-rule exceptions: named members, groups or roles read every row of row-filtered tables (#2070)
+- Added "View full run" for sub-agents, showing the child's full transcript in the side pane, and nested sub-agents in the console trace (#2071)
+- Added automatic retries for failed scheduled refreshes of published dashboards, a data-freshness note on the published page, and Retry now / Retry refresh buttons for the owner (#2073)
+- Added "+" on a folder's Instructions and Files rows in the agent tree (#2060)
+- Fixed removed members signing in again through SSO: the domain sign-up policy re-admits them, otherwise they are told the account is disabled (#2062)
+- Fixed app users being unable to sign in through OAuth clients (#2066)
+- Fixed access rules for quoted PostgreSQL table names containing percent signs (#2063)
+- Fixed a denial-of-service vulnerability in the API web framework (SNYK-PYTHON-FASTAPI-23787148) (#2057, #2065)
+
+## Version 0.0.648 (December 7, 2026)
+- Fixed access rules for tables whose names have hyphens, spaces, leading digits or non-Latin letters, up to 256 characters (#2061)
+
+## Version 0.0.647 (December 6, 2026)
+- Added reading Qlik (.qvf) and Tableau (.tds, .tdsx, .twb, .twbx) files as text outlines the agent can use (#2052)
+- Added resuming interrupted QVD conversions from saved parts, still producing one Parquet file (#2055)
+- Added preparing a per-reader dashboard for the people it was just shared with (#2044)
+- Added monthly cost and tokens per model to the cost API (#2041)
+- Fixed duplicate QVD conversions when several workers warm up at once: one converter runs per host (#2054)
+- Fixed Docker images shipping a stub instead of the real QVD converter (#2049)
+- Fixed viewer filters being lost during a scheduled dashboard refresh (#2038)
+- Fixed refresh for a conversation's dashboard (#2042)
+- Fixed "refresh when opened" on per-reader dashboards and on the open dashboard (#2047, #2051)
+- Fixed the owner's Run missing from Settings → Refreshes (#2050)
+- Fixed slow queueing of a reader's charts on open (#2048)
+- Fixed indexing large PostgreSQL and SQL Server catalogs: read one schema at a time (#2045)
+- Fixed agent schemas for catalogs past the SQL bind limit (#2046)
+- Fixed dashboard PDF export to match the on-screen design (#2040)
+- Removed the duplicate refresh icon next to Reindex (#2053)
+
+## Version 0.0.646 (December 4, 2026)
+- Added an Indexing tab to Manage connection: every indexing run with what started it, who, how long, how it ended, and its log to copy or download (#2029)
+- Added dashboard folders: nest dashboards in folders and share a folder once with people, groups or the whole organization (#2015)
+- Added public folders for agents: a folder manager can open a folder and what it holds to everyone in the organization (#2022)
+- Added shared scheduled tasks: people an admin shares a task with turn it on for themselves and it runs as them, with their own access (#2019)
+- Added sharing triggers with people, and handing a trigger to a new owner who accepts it first (#2026)
+- Added broadcasts: send one message to many people, each with their own numbers from a conversation's table, by in-app, email or Slack, with review before the first send, and each person's detail rows matched to them by exact key so no one gets another's data (#2036) — Settings → AI settings → Broadcasts
+- Added notices naming the published dashboards a schema change breaks, sent to their owners with a Fix with the agent button (#2009) — optional email in Settings → SMTP → Alert emails
+- Added a custom welcome email for new members, with preview and test send (#2008) — Settings → SMTP
+- Added Builder and Regular seat limits to licenses, with a Seat column on Members and usage on Settings → License (#2025)
+- Added indexing of Oracle stored procedures, functions and packages (#2005) — "Index stored procedures & functions" on the connection
+- Added per-chart dashboard loading: each chart shows its last values and updates on its own, with Stop and a run history (#2031)
+- Added preparing each recent reader's charts on a dashboard schedule when readers sign in with their own account, such as Power BI with row-level security (#2032)
+- Added live saved queries: a query marked Live runs each time its rows are read, with an optional "Reuse results for" age (#2033)
+- Added a Verify SSL switch to Custom API and MCP connections (#2023)
+- Added a Verify SSL switch to Exchange Server and SharePoint Server (on-prem) connections (#2021)
+- Added reading one completion by id to poll a background run (#2020) — `GET /api/reports/{report_id}/completions/{completion_id}`
+- Changed agent search to list matching agents without their schemas, so folder chats load each agent's schema only once (#2024)
+- Changed a document the agent writes in your chat to open in the side pane, like a new dashboard (#2027)
+- Changed links and the default sender address from bagofwords.com to bow.ai (#1949)
+- Changed Trino and Starburst indexing to read one schema at a time with retries; a schema that cannot be read is skipped and keeps its earlier tables instead of failing the run (#2029)
+- Renamed "Refresh shared schema" to "Reindex" (#2029)
+- Fixed removing a folder in the agent picker leaving the agents inside it selected (#2018)
+- Fixed long tool results filling the eval run timeline; they collapse to one line and open on click (#2017)
+- Fixed a scheduled task's prompt showing raw markdown in its details view; it now renders as formatted text (#2035)
+
+## Version 0.0.645 (December 3, 2026)
+- Added restoring deleted saved queries; deleting a query or its agent no longer removes it for good (#2010) — API only: `GET /entities/deleted`, `POST /entities/{id}/restore`
+- Added cited sources to the completions API: assistant completions list what their answer cites (#2013) — `citations` field and `completion.citations` stream event; send `prompt.citations: false` for plain prose
+- Added a connections overview on the Agents page: "View all" shows each connection's agents, catalog size, last sync and health, with search, filters and sorting (#2014)
+- Fixed an agent's published saved queries being hidden from the people who can query that agent (#2010)
+- Fixed your own conversations disappearing from the sidebar and Monitoring after someone else's later activity or after you lost the folder; they stay readable (#2010)
+- Fixed a saved query set to Published in the editor staying invisible to others (#2010)
+- Fixed running a saved query that reads run history failing with a bare error; it now says why it was refused (#2010)
+- Fixed full admins getting "Report not found" on a folder conversation after one of its agents was deleted (#2007)
+
+## Version 0.0.644 (December 1, 2026)
+- Added LiteLLM as an LLM provider: pick from the models your proxy serves, each with its context window, price and reasoning effort (#1979)
+- Added automatic sync for LiteLLM providers (#1979) — "Sync automatically" on the provider, with optional adding of new models and removing of models that left the proxy
+- Added Teams meeting transcripts: the agent finds your meetings and reads their transcripts with your own access (#1984) — off until an admin turns it on in the Teams connection's Tools tab
+- Added a Stop button for schema indexing; it works from any server and for each user's own catalog sync (#1987)
+- Added file citations: answers can cite a file the agent read, down to the page a finding is on, with a chip that previews and opens that page (#1992)
+- Added access rules for DuckDB and QVD connections: live per-member row and column rules, as on SQL Server, PostgreSQL, Oracle and SQLite (#1998)
+- Added Azure OpenAI through an API gateway such as Azure API Management, and query strings such as `?api-version=` in a custom provider's base URL (#2001)
+- Changed schema indexing to keep what an interrupted or stopped run already read, so the next reindex continues from there (#1987)
+- Fixed the effort picker offering levels on a Custom (OpenAI-compatible) provider for models that never received them (#1979)
+- Fixed Vertica queries that match no rows being retried until the agent gave up; they return an empty table with its columns (#1991)
+- Fixed one refused table ending the whole agent run; the agent now gets an error it can explain (#1991)
+- Fixed queries that were never sent to a busy connection counting toward your query quota (#1991)
+- Fixed SQLite queries refused for how their text is spelled, such as a stray carriage return; SQLite already refuses every write (#1991)
+- Fixed tables in chat answers showing empty cells until scrolled, with rows hundreds of pixels tall (#1993)
+- Fixed Test connection, schema refresh and the background status check failing on connections with published access rules, which marked them inactive (#1997)
+- Fixed report pages scrolling the whole window when a top banner is shown, pushing the composer partly out of view (#1999)
+- Fixed changing which agents an instruction applies to failing on the tables it already references, and a rejected save still changing the instruction (#2000)
+
+## Version 0.0.643 (November 30, 2026)
+- Added OpenAPI / Swagger import to the Custom API connector: paste, upload or link a spec and pick the operations to add as tools (#1988)
+- Changed the IBM Db2 and IBM i connectors to Enterprise-only (#1985)
+- Changed agent sandboxes to always use the `latest` sandbox images, so a BoW upgrade no longer needs new image tags (#1983)
+- Fixed access rules refusing ordinary analytics SQL such as ROUND, CASE, LIKE, date grouping and window functions, with an exact reason for every refusal (#1986)
+- Fixed access rules returning no rows for members whose email has capital letters (#1986)
+- Fixed members seeing tables and columns hidden by access rules in the catalog (#1986)
+- Fixed sharing of conversations over access-ruled data exposing the author's rows; such shares are now refused (#1986)
+
+## Version 0.0.642 (November 30, 2026)
+- Fixed every saved report returning "Stored report unavailable" after access rules were published on any connection; access rules now apply to new runs, and affected workspaces open again on update (#1980)
+- Changed the connection Access rules tab so rules publish only after a review, can be turned off or removed, and preview per member (#1982)
+- Changed the chat composer on phones and beside the right pane to fold its rarely used controls into a "+" menu (#1975)
+- Changed "Add files" on phones to open the full attach picker, with your files, connected drives and project files (#1977)
+- Updated asyncssh to 2.24.2 for the sandbox SSH driver, fixing four high-severity vulnerabilities (#1976)
+
+## Version 0.0.641 (November 29, 2026)
+- Added agent sandboxes: containers on your own Linux servers where a report's agent runs code and saves the files it writes to the report (#1968) — off until an admin turns it on in Settings → Sandbox
+- Added a Siemens Teamcenter connector for parts, BOMs, where-used, engineering changes and attached documents, with Teamcenter SSO sign-in (#1933) — Enterprise
+- Added an "Allow personal API keys" organization setting; off blocks members from creating keys and stops their existing ones on the API and MCP (#1964) — Settings → AI settings → Workspace, on by default
+- Added folder scope for sub-agents: a delegated sub-agent can be limited to a folder's agents and its folder knowledge (#1973)
+- Changed saved queries to one Run button; only agent managers and admins update the result everyone sees, other runs are your own (#1966)
+- Changed a running saved query to show a spinner on Run and dim the previous result under a "Running…" badge (#1967)
+- Changed sub-agent cards in chat to always show their status line, stay open while running and collapse to a summary when done (#1969)
+- Changed sub-agents so both Investigate and Validate runs can save tracked queries, write CSVs and submit list rows; the separate setting is removed (#1971)
+- Fixed sub-agents limited to specific agents still seeing and querying every other agent in the chat; on Auto reports they got every agent you can access (#1973)
+- Fixed the agent stopping with "No query results were returned" when its data inspection printed rows without returning a table (#1974)
+- Fixed the chat composer offering "Service account" on connections where every user must sign in, such as OneDrive or a mailbox (#1970)
+- Fixed readers getting a permission error when running a saved query with its parameter fields empty (#1966)
+- Fixed chats on an agent folder having no Agent List tools, so the agent could not save rows to those agents' lists (#1972)
+- Fixed date range query parameters showing `[object Object]`; they now have from and to date inputs (#1963)
+
+## Version 0.0.640 (November 29, 2026)
+- Added Kerberos sign-in for Starburst and Trino connections: typed login, keytab, or per-user delegation (#1956)
+- Fixed tool approval prompts stuck without Allow/Deny buttons when the approval event was missed (#1955)
+
+## Version 0.0.639 (November 28, 2026)
+- Added report and dashboard retention: reports and dashboards nobody used for N days are deleted for good every night, with their runs, queries and files (#1943) — Enterprise; Settings → AI settings → Data retention, off by default
+- Added a preview of the reader chat bubble on a draft dashboard when "Allow chat" is on (#1935)
+- Added Enterprise row and column access rules on live Fabric, PostgreSQL, SQL Server, Oracle and SQLite connections and on accelerated custom queries, with a per-member preview (#1948) — activation is off until the `features.fabric_company_rls_activation` setting is on
+- Added Claude Fable 5.2, GPT Image 2.6, Gemini 4 Neon, Carbon and Hydrogen, and Gemini 3.8 Flash models (#1946)
+- Changed `/apps` to "Shared with you", listing every dashboard and doc shared with you, with All / Apps / Dashboards / Docs filters (#1937)
+- Changed a dashboard's back arrow to return to where you opened it from, the launcher or the dashboards list (#1937)
+- Changed Fix Error on a dashboard to send the fix request at once and show it in chat as a card (#1936)
+- Fixed charts that can't draw passing the agent's render check; they are now render errors the agent repairs (#1938)
+- Fixed Confluence and Jira Data Center connections ignoring the deployment's outbound proxy (#1952) — and added a Verify SSL switch to both; ServiceNow's switch now takes effect where `REQUESTS_CA_BUNDLE` is set
+- Fixed members who can create agents on only some connections being refused when creating an agent with no connection, in the app and through the assistant (#1951)
+- Fixed deleting a file agent (OneDrive, SharePoint, Drive, S3) taking minutes (#1940)
+- Fixed in-app dashboards holding extra copies of their rows and reloading the frame on refresh (#1942)
+- Fixed Sonnet 5, Haiku 5.5 and Gemini 3.1 Pro pricing, including the long-prompt tiers (#1946)
+- Fixed deleted files' bytes staying in storage when removing them failed once; they are now retried every night (#1943)
+
+## Version 0.0.638 (November 25, 2026)
+- Added a Microsoft Learn connector for searching and reading Microsoft and Azure documentation, with no sign-in needed (#1929)
+- Added Rewind to report chat: remove a prompt and everything after it from the chat and the agent's context, then edit and resend it (#1913)
+- Added sending a document the agent writes on WhatsApp to the user as a PDF (#1925)
+- Added a setup guide to the HubSpot connect form, with the redirect URL to copy (#1922)
+- Added unified Athena tables: same-named tables across tenant Glue databases become one table with a `tenant_db` column (#1921, #1931) — the "Unify tables across databases" connection setting, fixed once the connection is created
+- Changed agent-built dashboards to open with the answer (KPIs or a lead chart) and to build the page or document asked for instead of replying in chat (#1744)
+- Changed agent-written documents to take totals from exact column sums instead of adding rows by hand (#1886)
+- Fixed deleted custom tables coming back on every agent after a connection schema reload (#1928)
+- Fixed a custom role set as the sign-up default not being given to users who join through their domain or SSO (#1924)
+- Fixed people joining through SSO, SCIM, LDAP, CSV import or domain signup not getting the org's default member role (#1932)
+- Fixed the in-app dashboard sending its data again when it opens, which crashed the tab on large dashboards (#1927)
+- Fixed slow dashboard opening in the app, caused by background requests loading every step's data (#1916)
+- Fixed charts and tables on your own data: the right currency, fewer series per chart, rankings that show every name, and right-to-left tables on Hebrew pages (#1733)
+- Fixed dashboard charts showing a `needs viz` developer message instead of drawing from their own rows (#1768, #1769)
+- Fixed redundant `[1]` citation footnotes in WhatsApp and Slack answers next to the chart they cite (#1926)
+- Fixed edited-dashboard tool headers in chat showing a "Diff" label (#1923)
+
+## Version 0.0.637 (November 25, 2026)
+- Added Slack as a data source, read live with each user's own access and limited per agent to chosen channels (#1920)
+- Added more PII identifiers: 45 Presidio types, 7 built-in rules for secrets and network IDs, and custom rules with exact terms, checksums and context words (#1919) — off until a policy turns them on
+
 ## Version 0.0.636 (November 24, 2026)
 - Added PII policies per agent; an agent's policy merges with the provider's and the strictest rule wins (#1911) — set in Settings → PII or the agent's settings
 - Added a SharePoint Server lists connector for on-prem SharePoint 2013+ over NTLM or Kerberos (#1910)

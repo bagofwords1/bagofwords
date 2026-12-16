@@ -39,6 +39,7 @@ class Entity(BaseSchema):
     parameters = Column(JSON, nullable=True, default=list)
     # The resolved values the shared snapshot was produced with.
     applied_params = Column(EncryptedJSON(none_as_null=True), nullable=True, default=None)
+    protected_read = Column(JSON, nullable=True)  # Server-owned connection and definition fingerprint.
     original_data_model = Column(JSON, nullable=True, default=dict)
     view = Column(JSON, nullable=True, default=dict)
 
@@ -124,3 +125,33 @@ class Entity(BaseSchema):
         """Returns True if the entity can be reviewed by admin"""
         return self.is_suggested
 
+
+
+# ---------------------------------------------------------------------------
+# Deleted saved queries are kept (soft delete) and hidden from every ORM read,
+# relationship loads included, so no surface (lists, the planner's context,
+# load_entity, MCP, dashboards) can serve one. A read that has to see them
+# (the trash list, restore) passes execution_options(include_deleted_entities=True).
+# Core statements (insert/update/delete) are not affected.
+# ---------------------------------------------------------------------------
+from sqlalchemy import event as _event
+from sqlalchemy.orm import Session as _OrmSession, with_loader_criteria as _with_loader_criteria
+
+INCLUDE_DELETED_ENTITIES = "include_deleted_entities"
+
+
+@_event.listens_for(_OrmSession, "do_orm_execute")
+def _hide_deleted_entities(execute_state):
+    if (
+        not execute_state.is_select
+        or execute_state.is_column_load
+        or execute_state.execution_options.get(INCLUDE_DELETED_ENTITIES, False)
+    ):
+        return
+    execute_state.statement = execute_state.statement.options(
+        _with_loader_criteria(
+            Entity,
+            lambda cls: cls.deleted_at.is_(None),
+            include_aliases=True,
+        )
+    )

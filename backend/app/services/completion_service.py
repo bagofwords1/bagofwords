@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+from typing import Any
 import asyncio
 import os
 from app.ai.llm.pii.display import redact_prompt_display as _redact_prompt_display
@@ -57,6 +59,7 @@ from app.services.step_service import StepService
 from app.services.widget_service import WidgetService
 from app.services.report_service import ReportService
 from app.services.mention_service import MentionService
+from app.services.rate_limit_service import RateLimitExceeded, check_prompt_rate_limit
 from app.services.data_source_service import DataSourceService
 from app.services.sub_agent_locks import lock_report
 
@@ -271,6 +274,21 @@ def _clamp_training_mode(completion_data, report) -> None:
     prompt = getattr(completion_data, "prompt", None)
     if prompt is not None and prompt.mode == "training" and getattr(report, "mode", None) != "training":
         prompt.mode = getattr(report, "mode", None) or "chat"
+
+
+@dataclass
+class CompletionRunHandle:
+    """A run started by ``create_completion_stream(return_handle=True)``.
+
+    ``events`` is the run's primary event queue (``CompletionEventQueue``
+    items, ``STREAM_DONE`` once the agent finished); nobody else reads it.
+    """
+    report_id: str
+    head_completion_id: str
+    system_completion_id: str
+    model_id: str
+    event_queue: Any
+    events: Any
 
 class CompletionService:
 
@@ -764,6 +782,8 @@ class CompletionService:
         run_data_source_ids: list = None,
         run_folder_ids: list = None,
         started_via: str = None,
+        run_restrict_agent_ids: list = None,
+        count_as_user_prompt: bool = True,
     ):
         """``run_data_source_ids``: the agents this run uses instead of the
         report's (a scheduled task with its own agents). None = the report's.
@@ -782,7 +802,8 @@ class CompletionService:
                     trigger_source=trigger_source,
                     return_on_answer=return_on_answer,
                     run_data_source_ids=run_data_source_ids, run_folder_ids=run_folder_ids,
-                    started_via=started_via,
+                    started_via=started_via, run_restrict_agent_ids=run_restrict_agent_ids,
+                    count_as_user_prompt=count_as_user_prompt,
                 )
             except Exception as e:
                 span.set_status(StatusCode.ERROR, str(e))
@@ -812,6 +833,8 @@ class CompletionService:
         run_data_source_ids: list = None,
         run_folder_ids: list = None,
         started_via: str = None,
+        run_restrict_agent_ids: list = None,
+        count_as_user_prompt: bool = True,
     ):
         try:
             print("CompletionService: Starting create_completion (v2, non-stream)")
@@ -859,6 +882,17 @@ class CompletionService:
 
             span.set_attribute("llm.model_id", model.model_id)
 
+            # Per-user prompt rate limit (AI settings). A person's prompt only:
+            # scheduled, webhook, sub-agent and machine turns (trigger_source)
+            # are not theirs to spend. Before lock_report: nothing may be
+            # written in this transaction yet (see rate_limit_service).
+            rate_limited = (
+                count_as_user_prompt and trigger_source is None
+                and scheduled_prompt_id is None and webhook_id is None
+            )
+            if rate_limited:
+                await check_prompt_rate_limit(db, organization, current_user)
+
             # The same lock as question wakes: claiming the parent turn and
             # inserting its system row must be atomic. Children run separately.
             if trigger_source != 'sub_agent':
@@ -874,6 +908,7 @@ class CompletionService:
                         return await self.create_queued_completion(
                             db, report_id, completion_data, current_user, organization,
                             busy_completion_id=str(running.id),
+                            rate_limit_checked=True,
                         )
 
             # Create user completion (head)
@@ -1037,6 +1072,7 @@ class CompletionService:
                                 session, organization_obj, user_obj, report_obj,
                                 self.data_source_service,
                                 agent_ids=run_data_source_ids, folder_ids=run_folder_ids,
+                                restrict_agent_ids=run_restrict_agent_ids,
                                 exclude_personal_connectors=_exclude_personal_connectors,
                             )
                             # Pre-load files relationship in async context to avoid greenlet error in AgentV2.__init__
@@ -1139,6 +1175,7 @@ class CompletionService:
                         run_agents, clients = await prepare_run_agents(
                             db, organization, current_user, report, self.data_source_service,
                             agent_ids=run_data_source_ids, folder_ids=run_folder_ids,
+                                restrict_agent_ids=run_restrict_agent_ids,
                             exclude_personal_connectors=_exclude_personal_connectors,
                         )
                         clients_span.set_attribute("data_sources.count", len(run_agents))
@@ -1199,6 +1236,8 @@ class CompletionService:
             # Log the error and re-raise HTTP exceptions
             logging.error(f"HTTP Exception in create_completion: {str(he)}")
             raise he
+        except RateLimitExceeded:
+            raise
         except Exception as e:
             # Log and convert unexpected errors to HTTP exceptions
             logging.error(f"Unexpected error in create_completion: {str(e)}")
@@ -1399,10 +1438,100 @@ class CompletionService:
                 next_before=None,
             )
 
-        completion_ids = [c.id for c in all_completions]
-        system_completion_ids = [c.id for c in all_completions if c.role == 'system']
         span.set_attribute("completions.count", len(all_completions))
         span.add_event("completions_fetched")
+
+        v2_completions, total_blocks, total_widgets, total_steps = await self._assemble_v2_page(
+            db, all_completions, organization, current_user,
+        )
+
+        # 8) Global aggregates
+        earliest = min((c.created_at for c in all_completions), default=None)
+        latest = max((c.updated_at for c in all_completions), default=None)
+        span.set_attribute("completions.total_blocks", total_blocks)
+        span.add_event("assembly_done")
+
+        # Rolling-compaction state (single-row lookup) so the transcript can
+        # place the watermark-anchored divider on load.
+        compaction_state = None
+        try:
+            from app.services.context_compaction_service import ContextCompactionService
+            from app.schemas.completion_v2_schema import CompactionStateSchema
+            compaction_state = CompactionStateSchema(
+                **await ContextCompactionService.get_ui_state(db, report_id)
+            )
+        except Exception as e:
+            logger.warning(f"Failed to load compaction state for completions list: {e}")
+
+        return CompletionsV2Response(
+            report_id=report_id,
+            completions=v2_completions,
+            total_completions=len(v2_completions),
+            total_blocks=total_blocks,
+            total_widgets_created=total_widgets,
+            total_steps_created=total_steps,
+            earliest_completion=earliest,
+            latest_completion=latest,
+            has_more=has_more,
+            # Compound cursor: oldest row of this page. '~' is URL-unreserved and
+            # appears in neither ISO timestamps nor UUIDs.
+            next_before=f"{all_completions[0].created_at.isoformat()}~{all_completions[0].id}",
+            compaction=compaction_state,
+        )
+
+    async def get_completion_v2(
+        self,
+        db: AsyncSession,
+        report_id: str,
+        completion_id: str,
+        organization: Organization,
+        current_user: User,
+    ) -> CompletionV2Schema:
+        """One completion of a report, in the exact shape GET /completions lists it.
+
+        Lets an API client that started a run with ``?background=true`` poll
+        that run by id until ``status`` leaves ``in_progress``. Only a
+        completion the timeline shows can be read (same rule as the list:
+        hidden machine triggers and sub-agent children are not found).
+        """
+        from app.ai.llm.pii.display import display_redaction
+        from app.dependencies import async_session_maker
+        from app.errors import AppError, ErrorCode
+        from app.services.report_message_search import visible_in_timeline
+        with tracer.start_as_current_span("completion.get_completion_v2") as span:
+            span.set_attribute("report.id", str(report_id))
+            span.set_attribute("completion.id", str(completion_id))
+            completion = (await db.execute(
+                select(Completion).options(lazyload("*")).where(
+                    Completion.id == completion_id,
+                    Completion.report_id == report_id,
+                    *visible_in_timeline(),
+                )
+            )).scalar_one_or_none()
+            if completion is None:
+                raise AppError.not_found(ErrorCode.COMPLETION_NOT_FOUND, "Completion not found")
+            async with display_redaction(str(organization.id) if organization else None, async_session_maker):
+                v2_list, _, _, _ = await self._assemble_v2_page(
+                    db, [completion], organization, current_user,
+                )
+            return v2_list[0]
+
+    async def _assemble_v2_page(
+        self,
+        db: AsyncSession,
+        all_completions: list,
+        organization: Organization,
+        current_user: User,
+    ) -> tuple[list[CompletionV2Schema], int, int, int]:
+        """Serialize already-fetched completions (chronological) for the UI.
+
+        Shared by the list (GET /completions) and the single-completion read so
+        both return byte-identical completion objects. Returns the completions
+        plus the page totals (blocks, widgets created, steps created). Callers
+        own PII display redaction (``display_redaction``) around this call.
+        """
+        completion_ids = [c.id for c in all_completions]
+        system_completion_ids = [c.id for c in all_completions if c.role == 'system']
 
         # 2) Fetch agent executions for these completions (both roles to map quickly)
         ae_stmt = select(AgentExecution).options(lazyload("*")).where(AgentExecution.completion_id.in_(completion_ids))
@@ -1527,8 +1656,6 @@ class CompletionService:
             vis_res = await db.execute(vis_stmt)
             for v in vis_res.scalars().all():
                 visualization_map[v.id] = v
-
-        span.add_event("batch_queries_done")
 
         # The agents each tool execution references, resolved once for the page.
         # The sync serializer can't query, and without this the completions list
@@ -1846,39 +1973,11 @@ class CompletionService:
             )
             v2_completions.append(v2)
 
-        # 8) Global aggregates
-        earliest = min((c.created_at for c in all_completions), default=None)
-        latest = max((c.updated_at for c in all_completions), default=None)
-        span.set_attribute("completions.total_blocks", total_blocks)
-        span.add_event("assembly_done")
+        # Sources each answer cites (app/services/completion_citations.py).
+        from app.services.completion_citations import attach_citations
+        await attach_citations(db, v2_completions)
 
-        # Rolling-compaction state (single-row lookup) so the transcript can
-        # place the watermark-anchored divider on load.
-        compaction_state = None
-        try:
-            from app.services.context_compaction_service import ContextCompactionService
-            from app.schemas.completion_v2_schema import CompactionStateSchema
-            compaction_state = CompactionStateSchema(
-                **await ContextCompactionService.get_ui_state(db, report_id)
-            )
-        except Exception as e:
-            logger.warning(f"Failed to load compaction state for completions list: {e}")
-
-        return CompletionsV2Response(
-            report_id=report_id,
-            completions=v2_completions,
-            total_completions=len(v2_completions),
-            total_blocks=total_blocks,
-            total_widgets_created=total_widgets,
-            total_steps_created=total_steps,
-            earliest_completion=earliest,
-            latest_completion=latest,
-            has_more=has_more,
-            # Compound cursor: oldest row of this page. '~' is URL-unreserved and
-            # appears in neither ISO timestamps nor UUIDs.
-            next_before=f"{all_completions[0].created_at.isoformat()}~{all_completions[0].id}",
-            compaction=compaction_state,
-        )
+        return v2_completions, total_blocks, total_widgets, total_steps
 
     async def _assemble_v2_for_completion_ids(self, db: AsyncSession, completion_ids: list[str]) -> list[CompletionV2Schema]:
         """Build v2 completion objects for specific completion IDs.
@@ -2280,6 +2379,9 @@ class CompletionService:
             )
             v2_list.append(v2)
 
+        # Sources each answer cites (app/services/completion_citations.py).
+        from app.services.completion_citations import attach_citations
+        await attach_citations(db, v2_list)
         return v2_list
     
     async def _create_error_completion(self, db: AsyncSession, completion: Completion, error: str):
@@ -2431,14 +2533,24 @@ class CompletionService:
         external_user_id: str = None,
         external_platform: str = None,
         build_id: str = None,
+        count_as_user_prompt: bool = True,
+        return_handle: bool = False,
     ):
-        """Create a completion with real-time streaming events via SSE."""
+        """Create a completion with real-time streaming events via SSE.
+
+        ``return_handle=True`` starts the same run but returns a
+        ``CompletionRunHandle`` (the completions' ids, the resolved model and
+        the live event queue) instead of an SSE response, for callers that
+        relay the run's events themselves (the MCP run_completion tool).
+        """
         with tracer.start_as_current_span("completion.create_stream") as span:
             span.set_attribute("report.id", str(report_id))
             try:
                 return await self._create_completion_stream_traced(
                     span, db, report_id, completion_data, current_user, organization,
                     external_user_id, external_platform, build_id,
+                    count_as_user_prompt=count_as_user_prompt,
+                    return_handle=return_handle,
                 )
             except Exception as e:
                 span.set_status(StatusCode.ERROR, str(e))
@@ -2456,6 +2568,8 @@ class CompletionService:
         external_user_id: str = None,
         external_platform: str = None,
         build_id: str = None,
+        count_as_user_prompt: bool = True,
+        return_handle: bool = False,
     ):
         try:
             t0 = time.monotonic()
@@ -2503,6 +2617,11 @@ class CompletionService:
 
             span.set_attribute("llm.model_id", model.model_id)
 
+            # Per-user prompt rate limit; before lock_report (no writes yet).
+            if count_as_user_prompt:
+                await check_prompt_rate_limit(db, organization, current_user)
+                _log("rate_limit_checked")
+
             await lock_report(db, report_id)
             # Retire stale rows for every regular streaming submit, even when
             # the client did not opt into queue-if-busy. The lock also prevents
@@ -2515,6 +2634,7 @@ class CompletionService:
                     return await self.create_queued_completion(
                         db, report_id, completion_data, current_user, organization,
                         busy_completion_id=str(running.id),
+                        rate_limit_checked=True,
                     )
 
             # Create user and system completions in a single transaction for faster startup
@@ -2928,6 +3048,18 @@ class CompletionService:
             await db.close()
             _log("request_session_released")
 
+            if return_handle:
+                # Subscribe before returning: events the agent emits from now
+                # on reach the caller's queue (earlier ones are in the DB).
+                return CompletionRunHandle(
+                    report_id=str(report.id),
+                    head_completion_id=str(completion.id),
+                    system_completion_id=str(system_completion.id),
+                    model_id=model.model_id,
+                    event_queue=event_queue,
+                    events=event_queue.primary,
+                )
+
             # Redact PII from the prompt echoed in the first SSE event, so the
             # live chat bubble shows the masked value immediately — the frontend
             # patches its optimistic (raw) bubble in place from this value. The
@@ -3011,6 +3143,8 @@ class CompletionService:
             # Log the error and re-raise HTTP exceptions
             logger.error(f"HTTP Exception in create_completion_stream: {str(he)}")
             raise he
+        except RateLimitExceeded:
+            raise
         except Exception as e:
             # Log and convert unexpected errors to HTTP exceptions
             logger.error(f"Unexpected error in create_completion_stream: {str(e)}")
@@ -3099,6 +3233,7 @@ class CompletionService:
                 return _effective_status(comp), serialized
 
         async def watch_stream_generator():
+            citations_sent = False
             try:
                 status, blocks = await _read_state()
 
@@ -3133,6 +3268,8 @@ class CompletionService:
                                 continue
                             if item is STREAM_DONE:
                                 break
+                            if getattr(item, "event", None) == "completion.citations":
+                                citations_sent = True
                             yield format_sse_event(item)
                         # Converge on persisted state: re-emit the final block
                         # snapshot (idempotent) in case any late event was
@@ -3171,6 +3308,21 @@ class CompletionService:
                                 yield ": ping\n\n"
                                 last_emit = time.monotonic()
 
+                # The sources the answer cites, as the run's own stream sends
+                # them before it finishes (unless the live attach forwarded it).
+                if not citations_sent and status != "error":
+                    try:
+                        from app.services.completion_citations import completion_citations
+                        async with session_factory() as session:
+                            citations = await completion_citations(session, cid)
+                        if citations:
+                            yield format_sse_event(SSEEvent(
+                                event="completion.citations",
+                                completion_id=cid,
+                                data={"citations": citations},
+                            ))
+                    except Exception as e:
+                        logger.warning(f"[watch:{cid}] citations lookup failed: {e!r}")
                 yield format_sse_event(SSEEvent(
                     event="completion.finished",
                     completion_id=cid,
@@ -3557,10 +3709,15 @@ class CompletionService:
         organization: Organization,
         *,
         busy_completion_id: str | None = None,
+        rate_limit_checked: bool = False,
     ):
         """Persist the prompt as a queued user completion instead of starting a
         second concurrent agent run. The dispatcher starts it once the running
-        turn finishes successfully."""
+        turn finishes successfully.
+
+        A queued prompt counts toward the user's prompt rate limit when it is
+        queued (the dispatcher starts it later without counting it again).
+        ``rate_limit_checked``: the caller already counted it."""
         result = await db.execute(select(Report).filter(Report.id == report_id))
         report = result.scalar_one_or_none()
         if not report:
@@ -3577,6 +3734,8 @@ class CompletionService:
                 status_code=400,
                 detail="No LLM model is available to you. Ask an admin to set a default model for your organization or group (Settings > LLM)."
             )
+        if not rate_limit_checked:
+            await check_prompt_rate_limit(db, organization, current_user)
 
         prompt_dict = completion_data.prompt.dict() if completion_data.prompt else {}
         prompt_dict['widget_id'] = str(prompt_dict['widget_id']) if prompt_dict.get('widget_id') else None

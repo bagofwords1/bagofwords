@@ -130,49 +130,77 @@ async def record_knowledge_scope(db, report, org, user):
         )
 
 
-async def can_read_knowledge_scope(db, report, org, user, rights, *, archived=frozenset()):
+async def can_read_knowledge_scope(db, report, org, user, rights, *, archived=frozenset(),
+                                   rows=None, selected=None, cache=None):
+    """Whether ``user`` may still read every folder file and rule ``report``
+    was answered with.
+
+    A caller checking many reports at once (monitoring) passes each report's
+    recorded ``rows`` and ``selected`` folders, loaded for all of them in one
+    query, and one ``cache`` shared across the reports. Every lookup below
+    answers item by item, so it is cached per folder or per item: a folder's
+    files and rules are read once per folder, an instruction revision or a
+    table once, however many reports recorded them. The answers are the same
+    either way."""
+    if rights.has_org_permission("full_admin_access"):
+        # A full admin reads every folder, file and rule; a knowledge item
+        # deleted since (a missing file or revision) is not a reason to lock
+        # them out of a conversation that used it.
+        return True
     from app.models.report import folder_report_knowledge as history
 
-    rows = (
-        await db.execute(
-            select(history.c.folder_id, history.c.kind, history.c.item_id).where(history.c.report_id == report.id)
-        )
-    ).all()
-    from app.models.report import report_folder_ids
-    selected = set(report_folder_ids(report))
+    if rows is None:
+        rows = (
+            await db.execute(
+                select(history.c.folder_id, history.c.kind, history.c.item_id).where(history.c.report_id == report.id)
+            )
+        ).all()
+    if selected is None:
+        from app.models.report import report_folder_ids
+        selected = set(report_folder_ids(report))
+    cache = {} if cache is None else cache
+
+    async def once(key, load):
+        if key not in cache:
+            cache[key] = await load()
+        return cache[key]
+
     for fid in {row.folder_id for row in rows}:
         curating = (report.mode == "training" and report.user_id == user.id and fid in selected
                     and rights.has_resource_permission("folder", fid, "manage_instructions"))
         if fid not in archived and not curating and not rights.has_resource_permission("folder", fid, "view"):
             return False
         required_files = {r.item_id for r in rows if r.folder_id == fid and r.kind == "files"}
-        if fid not in archived and required_files and not required_files <= {f.id for f in await folder_file_library(db, org, user, fid)}:
+        if fid not in archived and required_files and not required_files <= await once(
+                ("files", fid), lambda: _ids(folder_file_library(db, org, user, fid))):
             return False
         required_rules = {r.item_id for r in rows if r.folder_id == fid and r.kind == "instructions"}
         if required_rules:
             if fid not in archived:
-                rules = await readable_folder_rules(db, org, user, fid, required_rules)
-                missing = required_rules - {r.id for r in rules}
+                # Every readable rule attached to the folder, then the ones
+                # this report needs: the same as asking for just those ids.
+                readable = await once(("rules", fid), lambda: _ids(readable_folder_rules(db, org, user, fid)))
+                missing = required_rules - readable
                 # A rule this reader can't load is only a reason to refuse while
                 # it still applies in the folder (published, on, attached): then
                 # it is hidden from *them*. One since detached, turned off or
                 # deleted is gone for everyone; the recorded revisions below
                 # still decide whether its content may be shown. Refusing on it
                 # would lock every reader — the owner too — out of the report.
-                if missing and await _still_applies_in_folder(db, fid, missing):
+                if missing and missing & await once(("applying", fid), lambda: _applying_in_folder(db, fid)):
                     return False
             required_versions = {r.item_id for r in rows if r.folder_id == fid and r.kind == "revision"}
-            from app.models.instruction_version import InstructionVersion
-
             if required_versions:
-                source_versions = list(
-                    await db.scalars(
-                        select(InstructionVersion).where(
-                            InstructionVersion.id.in_(required_versions),
-                            InstructionVersion.instruction_id.in_(required_rules),
-                        )
-                    )
-                )
+                versions = cache.setdefault("versions", {})
+                unseen = list(required_versions - versions.keys())
+                if unseen:
+                    found = {v.id: v for v in await db.scalars(_versions(unseen))}
+                    versions.update({vid: found.get(vid) for vid in unseen})
+                # A revision counts only as one of the rules the report used.
+                source_versions = [
+                    versions[vid] for vid in required_versions
+                    if versions[vid] is not None and versions[vid].instruction_id in required_rules
+                ]
                 if len(source_versions) != len(required_versions):
                     return False
                 table_ids = {
@@ -184,9 +212,64 @@ async def can_read_knowledge_scope(db, report, org, user, rights, *, archived=fr
                 if table_ids:
                     from app.ai.context.builders.instruction_context_builder import InstructionContextBuilder
 
-                    if await InstructionContextBuilder(db, org, user)._get_user_inaccessible_table_ids(table_ids):
+                    # Accessibility is per table: ask only about tables not
+                    # seen yet and remember which ones were refused.
+                    tables = cache.setdefault("tables", {})
+                    unseen = table_ids - tables.keys()
+                    if unseen:
+                        refused = await InstructionContextBuilder(db, org, user)._get_user_inaccessible_table_ids(unseen)
+                        tables.update({t: t in refused for t in unseen})
+                    if any(tables[t] for t in table_ids):
                         return False
     return True
+
+
+async def preload_knowledge(db, org, user, rows, cache):
+    """Fill ``cache`` for ``can_read_knowledge_scope`` with every recorded
+    revision in ``rows`` (from many reports) and the tables they reference,
+    in a few queries, so checking each report afterwards asks for nothing new.
+    """
+    versions = cache.setdefault("versions", {})
+    wanted = list({r.item_id for r in rows if r.kind == "revision"} - versions.keys())
+    for i in range(0, len(wanted), 500):
+        chunk = wanted[i:i + 500]
+        found = {v.id: v for v in await db.scalars(_versions(chunk))}
+        versions.update({vid: found.get(vid) for vid in chunk})
+    tables = cache.setdefault("tables", {})
+    table_ids = {
+        str(ref["object_id"])
+        for v in versions.values() if v is not None
+        for ref in v.references_json or []
+        if isinstance(ref, dict) and ref.get("object_type") == "datasource_table" and ref.get("object_id")
+    } - tables.keys()
+    if table_ids:
+        from app.ai.context.builders.instruction_context_builder import InstructionContextBuilder
+
+        builder, table_ids = InstructionContextBuilder(db, org, user), sorted(table_ids)
+        for i in range(0, len(table_ids), 500):
+            chunk = set(table_ids[i:i + 500])
+            refused = await builder._get_user_inaccessible_table_ids(chunk)
+            tables.update({t: t in refused for t in chunk})
+
+
+def _versions(ids):
+    """Recorded revisions by id, with only what the access check reads."""
+    from sqlalchemy.orm import load_only
+    from app.models.instruction_version import InstructionVersion
+
+    return select(InstructionVersion).options(load_only(
+        InstructionVersion.id, InstructionVersion.instruction_id, InstructionVersion.references_json,
+    )).where(InstructionVersion.id.in_(ids))
+
+
+async def _ids(rows):
+    return {r.id for r in await rows}
+
+
+async def _applying_in_folder(db, folder_id):
+    """Ids of the rules that still apply in the folder: attached, published
+    and not turned off."""
+    return set(await db.scalars(_applying(folder_id)))
 
 
 async def _is_org_folder(db, org, folder_id):
@@ -197,19 +280,17 @@ async def _is_org_folder(db, org, folder_id):
     ) is not None
 
 
-async def _still_applies_in_folder(db, folder_id, instruction_ids):
-    return await db.scalar(
+def _applying(folder_id):
+    return (
         select(Instruction.id)
         .join(folder_instructions, folder_instructions.c.instruction_id == Instruction.id)
         .where(
             folder_instructions.c.folder_id == folder_id,
-            Instruction.id.in_(list(instruction_ids)),
             Instruction.deleted_at.is_(None),
             Instruction.status == "published",
             or_(Instruction.load_mode.is_(None), Instruction.load_mode != "disabled"),
         )
-        .limit(1)
-    ) is not None
+    )
 
 
 async def visible_instruction_folders(db, org, user):

@@ -46,11 +46,12 @@ import pandas as pd
 from app.ai.prompt_formatters import Table
 from app.data_sources.clients._document_text import (
     DOC_EXTS,
+    RENDERED_GREP_EXTS,
     doc_text_is_usable,
     doc_text_looks_garbled,
     extract_document_text_from_bytes,
 )
-from app.data_sources.clients._email_text import EMAIL_EXTS
+from app.data_sources.clients._bi_file_text import is_bi_ext
 from app.data_sources.clients._file_source_common import (
     CONTENT_INDEX_MODES,
     EXCEL_EXTS,
@@ -76,6 +77,10 @@ from app.data_sources.clients.progress import IndexingCancelled, discovery_progr
 # Same parse/scan classes as network_dir so behavior matches across file sources.
 TABULAR_EXTS = {"csv", "tsv", "xlsx", "xls"}
 TEXT_EXTS = {"txt", "md", "json", "html", "htm", "log", "yaml", "yml", "xml", "py", "sql", "ndjson", "jsonl"}
+# Largest BI app file (QVF with data) a grep downloads to render, when the
+# connection sets no file cap of its own.
+_BI_GREP_SOURCE_CAP = 512 * 1024 * 1024
+
 GREPPABLE_EXTS = TABULAR_EXTS | TEXT_EXTS | DOC_EXTS
 
 DEFAULT_WINDOW_BYTES = 1024 * 1024  # 1 MiB default page for windowed reads
@@ -452,7 +457,8 @@ class ObjectStoreClient(DataSourceClient):
         if expected_version and expected_version != version:
             raise FileChanged()
         size = int(head["size"])
-        is_email = _ext(key) in EMAIL_EXTS
+        # Emails and BI app files are grepped as their rendered text.
+        is_email = _ext(key) in RENDERED_GREP_EXTS
         if offset >= size and not is_email:
             with io.BytesIO(b"") as empty:
                 yield empty, version, size
@@ -461,10 +467,14 @@ class ObjectStoreClient(DataSourceClient):
         try:
             if is_email:
                 cap = min(self.max_file_bytes or 20_000_000, 20_000_000)
-                if size > cap:
+                # A BI app file's size is mostly its data (the outline is
+                # small), so its source may run past the text cap — up to the
+                # connection's file cap, else a bound on the download.
+                source_cap = (self.max_file_bytes or _BI_GREP_SOURCE_CAP) if is_bi_ext(_ext(key)) else cap
+                if size > source_cap:
                     raise ScanStopped("too_large")
-                data = body.read(cap + 1)
-                if len(data) > cap:
+                data = body.read(source_cap + 1)
+                if len(data) > source_cap:
                     raise ScanStopped("too_large")
                 text = extract_document_text_from_bytes(data, key, max_chars=cap).encode("utf-8")
                 with io.BytesIO(text) as rendered:

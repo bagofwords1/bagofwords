@@ -161,6 +161,10 @@ class ReadArtifactTool(Tool):
         organization = context_hub.organization if context_hub else runtime_ctx.get("organization")
         report = context_hub.report if context_hub else runtime_ctx.get("report")
 
+        if getattr(organization, "withhold_unverified_company_content", False) is True:
+            yield ToolEndEvent(type="tool.end", payload={"observation": {"summary": "Stored report unavailable"},
+                                                        "output": {"success": False}})
+            return
         if not db or not organization:
             yield ToolEndEvent(
                 type="tool.end",
@@ -535,6 +539,7 @@ class ReadArtifactTool(Tool):
             "visualization_profiles": viz_profiles,  # columns, sample rows (gated by allow_llm_see_data), data model
             "version": artifact.version,
             "runtime_environment": SANDBOX_RUNTIME_OBSERVATION,
+            "ui_version": content.get("ui_version"),
         }
         observation["resource_artifact_id"] = str(artifact.artifact_id)
         import os

@@ -7,6 +7,10 @@ from app.models.organization import Organization
 from app.models.user import User
 from app.models.organization_settings import OrganizationSettings
 from app.ee.license import has_feature
+from app.services.rate_limit_service import RATE_LIMIT_SETTING_KEYS, normalize_rate_limit
+from app.services.retention.settings import (
+    ENTERPRISE_RETENTION_KEYS, RETENTION_KEYS, RETENTION_LICENSE_FEATURE, normalize_setting as normalize_retention,
+)
 from app.schemas.organization_settings_schema import (
     OrganizationSettingsCreate,
     OrganizationSettingsUpdate,
@@ -26,12 +30,19 @@ from io import BytesIO
 from app.ee.audit.service import audit_service
 from app.core.telemetry import telemetry
 from app.data_sources.fast import limits as fast_limits
+from app.ai.data_preview import PREVIEW_CELL_CHARS_MAX, PREVIEW_CELL_CHARS_MIN, PREVIEW_CELL_CHARS_SETTING
 
 logger = logging.getLogger(__name__)
 
 
 # Config keys the generic PUT /organization/settings may not write.
-PROTECTED_CONFIG_KEYS = frozenset({"signup_policy", "entra_profile_sync", "google_profile_sync", "smtp"})
+# default_member_role decides what every future member gets (it may be admin),
+# so it stays behind its full_admin_access endpoint.
+PROTECTED_CONFIG_KEYS = frozenset({
+    "signup_policy", "default_member_role", "entra_profile_sync", "google_profile_sync", "smtp",
+    # Settings → Sandbox: written only by the sandbox routes (manage_sandboxes).
+    "agent_sandboxes",
+})
 
 
 class OrganizationSettingsService:
@@ -171,7 +182,7 @@ class OrganizationSettingsService:
         update_data = settings_data.dict(exclude_unset=True)
 
         # Keys owned by dedicated endpoints with stricter gates / validation
-        # (signup policy needs full_admin_access, profile sync needs
+        # (signup policy and the default member role need full_admin_access, profile sync needs
         # manage_identity_providers, SMTP encrypts its password). The generic
         # writer only needs manage_settings, so it must never write them.
         protected = sorted(set((update_data.get('config') or {})) & PROTECTED_CONFIG_KEYS)
@@ -295,10 +306,10 @@ class OrganizationSettingsService:
                         except Exception as e:
                             raise HTTPException(status_code=400, detail=f"Invalid PII protection config: {e}")
                         for rule in validated.custom_rules:
-                            if not rule.patterns:
+                            if not rule.patterns and not rule.terms:
                                 raise HTTPException(
                                     status_code=400,
-                                    detail=f"Rule '{rule.name}' must have at least one pattern."
+                                    detail=f"Rule '{rule.name}' must have at least one pattern or term."
                                 )
                             for pat in rule.patterns:
                                 err = validate_pattern(pat)
@@ -330,14 +341,31 @@ class OrganizationSettingsService:
                                 status_code=400,
                                 detail="Step retention days must be between 7 and 365."
                             )
-                    if key == 'file_retention_days':
-                        from app.services.file_retention_service import MAX_RETENTION_DAYS
+                    # Retention (days): empty or 0 keeps everything, 1..3650
+                    # deletes for good. Refused, not coerced, when invalid.
+                    if key in RETENTION_KEYS and not (isinstance(value_update, dict) and 'value' not in value_update):
                         new_value = value_update.get('value') if isinstance(value_update, dict) else value_update
-                        if isinstance(new_value, bool) or not isinstance(new_value, int) or new_value < 0 or new_value > MAX_RETENTION_DAYS:
+                        try:
+                            value_update = {'value': normalize_retention(new_value)}
+                        except ValueError as e:
+                            raise HTTPException(status_code=400, detail=str(e))
+                        # Report and dashboard retention are enterprise; turning
+                        # either off (0) is always allowed.
+                        if (key in ENTERPRISE_RETENTION_KEYS and value_update['value']
+                                and not has_feature(RETENTION_LICENSE_FEATURE)):
                             raise HTTPException(
-                                status_code=400,
-                                detail=f"File retention days must be between 0 and {MAX_RETENTION_DAYS} (0 keeps files forever).",
+                                status_code=402,
+                                detail="Report and dashboard retention require an enterprise license."
                             )
+                    # Rate limits (prompts per user, webhook deliveries per
+                    # org): a whole number >= 0; empty or 0 = no limit.
+                    # Refused, not coerced, when invalid.
+                    if key in RATE_LIMIT_SETTING_KEYS and not (isinstance(value_update, dict) and 'value' not in value_update):
+                        new_value = value_update.get('value') if isinstance(value_update, dict) else value_update
+                        try:
+                            value_update = {'value': normalize_rate_limit(new_value)}
+                        except ValueError as e:
+                            raise HTTPException(status_code=400, detail=str(e))
                     # Enterprise check for the Auto model router. Enabling it
                     # requires the license; turning it OFF is always allowed so a
                     # lapsed license can't strand an org with routing stuck on.
@@ -358,6 +386,36 @@ class OrganizationSettingsService:
                         stored_value = stored.get('value') if isinstance(stored, dict) else None
                         normalized = await validate_routing_decision_update(db, organization, stored_value, incoming)
                         value_update = {'value': normalized}
+                    # Default decision model: empty, or an enabled decision model
+                    # of this organization.
+                    if key == 'default_decision_model_id':
+                        from app.ai.model_router import _load_decision_model
+                        new_value = value_update.get('value') if isinstance(value_update, dict) else value_update
+                        if new_value in (None, ''):
+                            value_update = {'value': None}
+                        elif not isinstance(new_value, str) or await _load_decision_model(db, organization, new_value) is None:
+                            raise HTTPException(status_code=400,
+                                                detail="Choose an enabled decision model of this organization.")
+                        else:
+                            value_update = {'value': new_value}
+                    # LLM functions in code: whole numbers within their bounds.
+                    if key in ('sandbox_llm_max_values', 'sandbox_llm_max_values_background', 'sandbox_llm_cache_days'):
+                        bounds = {'sandbox_llm_max_values': (1, 50_000),
+                                  'sandbox_llm_max_values_background': (1, 2_000_000),
+                                  'sandbox_llm_cache_days': (0, 3650)}[key]
+                        new_value = value_update.get('value') if isinstance(value_update, dict) else value_update
+                        if isinstance(new_value, bool) or not isinstance(new_value, int) \
+                                or not (bounds[0] <= new_value <= bounds[1]):
+                            raise HTTPException(status_code=400,
+                                                detail=f"{key} must be a whole number from {bounds[0]} to {bounds[1]}.")
+                        value_update = {'value': new_value}
+                    # Context profile and per-tool overrides (app/ai/context_profiles.py).
+                    if key in ('context_profile', 'context_tool_overrides'):
+                        from app.services.context_profile_service import validate_settings_update as _validate_cp
+                        incoming = value_update.get('value') if isinstance(value_update, dict) else value_update
+                        stored = current_config.get(key)
+                        stored_value = stored.get('value') if isinstance(stored, dict) else None
+                        value_update = {'value': _validate_cp(key, stored_value, incoming)}
                     # Tool permission mode: normalized and merged over the stored
                     # value; a judge decision model must be an enabled decision model.
                     if key == 'tool_permission_mode':
@@ -414,6 +472,16 @@ class OrganizationSettingsService:
                                 fast_limits.validate_setting(key, new_value)
                             except ValueError as e:
                                 raise HTTPException(status_code=400, detail=str(e))
+                    # Agent per-cell character cap: a whole number in range.
+                    # Refused rather than clamped, like the limits above.
+                    if key == PREVIEW_CELL_CHARS_SETTING and not (isinstance(value_update, dict) and 'value' not in value_update):
+                        new_value = value_update.get('value') if isinstance(value_update, dict) else value_update
+                        if (not isinstance(new_value, int) or isinstance(new_value, bool)
+                                or not PREVIEW_CELL_CHARS_MIN <= new_value <= PREVIEW_CELL_CHARS_MAX):
+                            raise HTTPException(
+                                status_code=400,
+                                detail=f"Max characters per cell must be a whole number between {PREVIEW_CELL_CHARS_MIN} and {PREVIEW_CELL_CHARS_MAX}."
+                            )
                     # Bool check for the per-platform "announce new conversation
                     # report" toggles (plain-bool settings, edited from the
                     # Channels page integration modals).
@@ -831,7 +899,8 @@ class OrganizationSettingsService:
         return SignupPolicySchema(
             enabled=bool(raw.get("enabled", False)),
             allowed_domains=list(raw.get("allowed_domains", []) or []),
-            auto_invite_role=str(raw.get("auto_invite_role") or "member"),
+            # Empty = no override: domain signups get the org's default member role.
+            auto_invite_role=str(raw.get("auto_invite_role") or "").strip(),
         )
 
     @staticmethod
@@ -903,7 +972,6 @@ class OrganizationSettingsService:
             )
 
         from app.models.role import Role
-        from sqlalchemy import or_, and_
 
         normalized_domains: list[str] = []
         seen: set[str] = set()
@@ -922,19 +990,16 @@ class OrganizationSettingsService:
             seen.add(d)
             normalized_domains.append(d)
 
-        role_name = (policy.auto_invite_role or "").strip() or "member"
-        role_res = await db.execute(
-            select(Role).where(
-                Role.name == role_name,
-                Role.deleted_at.is_(None),
-                or_(
-                    and_(Role.is_system == True, Role.organization_id.is_(None)),
-                    Role.organization_id == organization.id,
-                ),
-            )
-        )
-        if not role_res.scalar_one_or_none():
-            raise HTTPException(status_code=400, detail=f"Role '{role_name}' not found")
+        # Empty = no override: domain signups follow the org's default member
+        # role (Members page), so the two settings can't silently disagree.
+        role_name = (policy.auto_invite_role or "").strip()
+        if role_name:
+            # The same resolver provisioning uses, so a save is accepted exactly
+            # when the role can be granted (a customized built-in matches both
+            # the global row and the org's override; a plain query 500s on that).
+            from app.core.permission_resolver import resolve_assignable_role
+            if await resolve_assignable_role(db, str(organization.id), role_name) is None:
+                raise HTTPException(status_code=400, detail=f"Role '{role_name}' not found")
 
         if policy.enabled and not normalized_domains:
             raise HTTPException(
@@ -995,9 +1060,11 @@ class OrganizationSettingsService:
         current_user: User,
     ) -> DefaultMemberRoleSchema:
         """Return the org-wide default role for new members (defaults to member)."""
-        settings = await self.get_settings(db, organization, current_user)
-        raw = (settings.config or {}).get("default_member_role")
-        role = str(raw).strip() if raw and str(raw).strip() else "member"
+        # The role new members actually get (a deleted or renamed default
+        # reads as "member", as provisioning falls back), never a sign-in's
+        # embedded host role.
+        await self.get_settings(db, organization, current_user)
+        role = await stored_default_member_role(db, str(organization.id))
         return DefaultMemberRoleSchema(role=role)
 
     async def update_default_member_role(
@@ -1015,20 +1082,11 @@ class OrganizationSettingsService:
         enterprise ``domain_signup`` feature.
         """
         from app.models.role import Role
-        from sqlalchemy import or_, and_
 
         role_name = (role or "").strip() or "member"
-        role_res = await db.execute(
-            select(Role).where(
-                Role.name == role_name,
-                Role.deleted_at.is_(None),
-                or_(
-                    and_(Role.is_system == True, Role.organization_id.is_(None)),
-                    Role.organization_id == organization.id,
-                ),
-            )
-        )
-        if not role_res.scalar_one_or_none():
+        # Same resolver as provisioning (see update_signup_policy).
+        from app.core.permission_resolver import resolve_assignable_role
+        if await resolve_assignable_role(db, str(organization.id), role_name) is None:
             raise HTTPException(status_code=400, detail=f"Role '{role_name}' not found")
 
         settings = await self.get_settings(db, organization, current_user)
@@ -1652,6 +1710,198 @@ class OrganizationSettingsService:
                 pass
         return {"email_enabled": value}
 
+    # -- Welcome email ---------------------------------------------------------
+
+    _WELCOME_TEST_COOLDOWN_SECONDS = 10
+    _welcome_test_last_send: dict = {}
+
+    def _welcome_email_response(self, config: dict | None) -> dict:
+        from app.services.email_copy import (
+            DEFAULT_WELCOME_BODY, DEFAULT_WELCOME_HTML, DEFAULT_WELCOME_SUBJECT,
+            WELCOME_PLACEHOLDERS,
+        )
+        from app.services.welcome_email import read_welcome_settings
+        return {
+            **read_welcome_settings(config),
+            "default_subject": DEFAULT_WELCOME_SUBJECT,
+            "default_body": DEFAULT_WELCOME_BODY,
+            "default_html": DEFAULT_WELCOME_HTML,
+            "placeholders": list(WELCOME_PLACEHOLDERS),
+        }
+
+    async def get_welcome_email(self, db: AsyncSession, organization: Organization, current_user: User) -> dict:
+        """The org's welcome-email wording (custom subject/body, or defaults)."""
+        settings = await self.get_settings(db, organization, current_user)
+        return self._welcome_email_response(settings.config)
+
+    async def update_welcome_email(
+        self, db: AsyncSession, organization: Organization, current_user: User, data,
+    ) -> dict:
+        """Save the wording. Blank wording, or wording identical to the
+        default, is stored as "not customized" so later default copy changes
+        still reach the organization."""
+        from app.services.email_copy import (
+            DEFAULT_WELCOME_BODY, DEFAULT_WELCOME_HTML, DEFAULT_WELCOME_SUBJECT,
+        )
+        from app.services.welcome_email import WELCOME_EMAIL_KEY
+
+        def _clean(value, default):
+            if not isinstance(value, str) or not value.strip():
+                return None
+            if value.strip() == default.strip():
+                return None
+            return value
+
+        new_value = {
+            "custom": bool(data.custom),
+            "format": "html" if data.format == "html" else "text",
+            "subject": _clean(data.subject, DEFAULT_WELCOME_SUBJECT),
+            "body": _clean(data.body, DEFAULT_WELCOME_BODY),
+            # Stored as written; cleaned each time it is rendered, so the
+            # admin's source is never rewritten under them.
+            "html": _clean(data.html, DEFAULT_WELCOME_HTML),
+        }
+        settings = await self.get_settings(db, organization, current_user)
+        current_config = dict(settings.config or {})
+        if current_config.get(WELCOME_EMAIL_KEY) != new_value:
+            current_config[WELCOME_EMAIL_KEY] = new_value
+            settings.config = current_config
+            settings.updated_at = datetime.utcnow()
+            flag_modified(settings, "config")
+            db.add(settings)
+            await db.commit()
+            await db.refresh(settings)
+            try:
+                await audit_service.log(
+                    db=db,
+                    organization_id=str(organization.id),
+                    action="settings.welcome_email_updated",
+                    user_id=str(current_user.id),
+                    resource_type="organization_settings",
+                    resource_id=str(settings.id),
+                    # Whether the wording is custom, not the wording itself.
+                    details={
+                        "custom": new_value["custom"],
+                        "format": new_value["format"],
+                        "custom_subject": new_value["subject"] is not None,
+                        "custom_body": new_value["body"] is not None,
+                        "custom_html": new_value["html"] is not None,
+                    },
+                )
+            except Exception:
+                pass
+        return self._welcome_email_response(settings.config)
+
+    async def preview_welcome_email(
+        self, db: AsyncSession, organization: Organization, current_user: User, draft,
+    ) -> dict:
+        """The welcome email the caller would get, rendered from ``draft``
+        (unsaved wording; empty parts use the default)."""
+        from app.services.welcome_email import build_welcome_email
+        subject, body, html = await build_welcome_email(
+            db, current_user, str(organization.id),
+            custom={
+                "subject": draft.subject, "body": draft.body,
+                "format": draft.format, "html": draft.html,
+            },
+        )
+        return {"subject": subject, "body": body, "html": html}
+
+    async def test_welcome_email(
+        self, db: AsyncSession, organization: Organization, current_user: User, draft,
+    ) -> dict:
+        """Send the rendered ``draft`` to the caller's own address only."""
+        import time
+        from app.services.notification_service import notification_service
+        from app.services.email_client_resolver import is_outbound_available
+
+        recipient = (current_user.email or "").strip()
+        if not recipient:
+            return {"success": False, "error": "your account has no email address to send the test to"}
+
+        org_key = str(organization.id)
+        last = self._welcome_test_last_send.get(org_key)
+        if last is not None:
+            elapsed = time.monotonic() - last
+            if elapsed < self._WELCOME_TEST_COOLDOWN_SECONDS:
+                wait = int(self._WELCOME_TEST_COOLDOWN_SECONDS - elapsed) + 1
+                raise HTTPException(status_code=429, detail=f"Please wait {wait}s before sending another test email")
+
+        if not await is_outbound_available(db, org_key, purpose="system"):
+            return {"success": False, "recipient": recipient,
+                    "error": "no SMTP server is configured for this organization"}
+
+        rendered = await self.preview_welcome_email(db, organization, current_user, draft)
+        result = await notification_service.send_custom_email(
+            recipients=[recipient],
+            subject=rendered["subject"],
+            body=rendered["body"],
+            subtype="plain",
+            html_alternative=rendered["html"],
+            timeout=25,
+            db=db,
+            organization_id=org_key,
+            purpose="system",
+        )
+        if result.status == "sent":
+            now = time.monotonic()
+            for key, stamp in list(self._welcome_test_last_send.items()):
+                if now - stamp >= self._WELCOME_TEST_COOLDOWN_SECONDS:
+                    self._welcome_test_last_send.pop(key, None)
+            self._welcome_test_last_send[org_key] = now
+        return {
+            "success": result.status == "sent",
+            "recipient": recipient,
+            "error": None if result.status == "sent" else (result.error or "failed"),
+        }
+
+    async def get_dashboard_schema_alerts(
+        self,
+        db: AsyncSession,
+        organization: Organization,
+        current_user: User,
+    ) -> dict:
+        """Whether the people told that a schema change affects published
+        dashboards also get an email. The inbox notification always goes;
+        default off -- an admin opts in."""
+        from app.services.dashboard_dependencies import EMAIL_ENABLED_KEY
+        settings = await self.get_settings(db, organization, current_user)
+        return {"email_enabled": bool((settings.config or {}).get(EMAIL_ENABLED_KEY, False))}
+
+    async def update_dashboard_schema_alerts(
+        self,
+        db: AsyncSession,
+        organization: Organization,
+        current_user: User,
+        email_enabled: bool,
+    ) -> dict:
+        """Turn dashboard schema-alert emails on/off for the whole org."""
+        from app.services.dashboard_dependencies import EMAIL_ENABLED_KEY
+        value = bool(email_enabled)
+        settings = await self.get_settings(db, organization, current_user)
+        current_config = dict(settings.config or {})
+        if current_config.get(EMAIL_ENABLED_KEY) != value:
+            current_config[EMAIL_ENABLED_KEY] = value
+            settings.config = current_config
+            settings.updated_at = datetime.utcnow()
+            flag_modified(settings, "config")
+            db.add(settings)
+            await db.commit()
+            await db.refresh(settings)
+            try:
+                await audit_service.log(
+                    db=db,
+                    organization_id=str(organization.id),
+                    action="settings.dashboard_schema_alerts_updated",
+                    user_id=str(current_user.id),
+                    resource_type="organization_settings",
+                    resource_id=str(settings.id),
+                    details={"email_enabled": value},
+                )
+            except Exception:
+                pass
+        return {"email_enabled": value}
+
     async def get_timezone(
         self,
         db: AsyncSession,
@@ -1872,14 +2122,43 @@ class OrganizationSettingsService:
         return settings
 
 
+def _embedded_signup_role(organization_id) -> Optional[str]:
+    """The host application's role when this sign-in runs inside its embedded
+    sign-in window for this org (see app.core.workspace_access). A host gives
+    the people it creates its own role (app_user or member); the org default
+    must not widen that, so it wins over both resolvers below."""
+    from app.core.workspace_access import current_signup_intent
+    intent = current_signup_intent()
+    if intent is not None and intent.organization_id == str(organization_id):
+        return intent.role
+    return None
+
+
 async def resolve_default_member_role(db: AsyncSession, organization_id: str) -> str:
-    """Return the org-wide default member role, falling back to "member".
+    """Return the org-wide default role for a new member, falling back to "member".
+
+    The single source of truth for the role a person gets when they join an
+    organization without an admin choosing one: the Add-member modal and API,
+    the CSV import, SSO/SAML/LDAP first sign-in, SCIM and directory group
+    sync, and (unless overridden) domain signup. Inside a host application's
+    embedded sign-in window the host's role wins instead. The stored name may be a system role or one of the org's custom
+    roles. A name that no longer resolves (the custom role was deleted) falls
+    back to "member" rather than provisioning someone with no role at all.
 
     Lightweight read keyed by org id (mirrors auth._org_signup_policy): no
     permission check and no settings-sync side effects, so it is safe to call
-    on the invite/add-member path. Consumed by organization_service.add_member
-    when the caller does not pick a role explicitly.
+    from sign-in and provisioning paths.
     """
+    embedded = _embedded_signup_role(organization_id)
+    if embedded is not None:
+        return embedded
+    return await stored_default_member_role(db, organization_id)
+
+
+async def stored_default_member_role(db: AsyncSession, organization_id: str) -> str:
+    """The org's configured default member role as provisioning applies it:
+    the stored name if it still resolves to an assignable role, else "member".
+    No request context: the settings read shows exactly this."""
     res = await db.execute(
         select(OrganizationSettings).where(
             OrganizationSettings.organization_id == organization_id
@@ -1887,4 +2166,30 @@ async def resolve_default_member_role(db: AsyncSession, organization_id: str) ->
     )
     settings = res.scalar_one_or_none()
     raw = (settings.config or {}).get("default_member_role") if settings else None
-    return str(raw).strip() if raw and str(raw).strip() else "member"
+    name = str(raw).strip() if raw and str(raw).strip() else "member"
+    if name == "member":
+        return name
+    from app.core.permission_resolver import resolve_assignable_role
+    if await resolve_assignable_role(db, str(organization_id), name) is None:
+        return "member"
+    return name
+
+
+async def resolve_signup_role(
+    db: AsyncSession, organization_id: str, policy: Optional[dict] = None,
+) -> str:
+    """Role for someone admitted by the org's domain-signup policy.
+
+    ``signup_policy.auto_invite_role`` is an optional override: empty (the
+    default) means "use the organization's default member role". A stored
+    override that no longer resolves falls back to the default too.
+    """
+    embedded = _embedded_signup_role(organization_id)
+    if embedded is not None:
+        return embedded
+    override = str((policy or {}).get("auto_invite_role") or "").strip()
+    if override:
+        from app.core.permission_resolver import resolve_assignable_role
+        if await resolve_assignable_role(db, str(organization_id), override) is not None:
+            return override
+    return await resolve_default_member_role(db, organization_id)

@@ -85,8 +85,12 @@ class MentionContextBuilder:
                     from app.services.viewer_data_policy import resolve_entity_data
                     entity_columns = None
                     entity_sample_rows = None
+                    # A live query's stored rows are not current: none are
+                    # shown; loading it runs it.
+                    from app.services.entity_live import is_live
+                    live = is_live(ent)
                     try:
-                        data_json = await resolve_entity_data(self.db, ent, self.user) if ent is not None else {}
+                        data_json = {} if live else await resolve_entity_data(self.db, ent, self.user)
                         # Expect optional shape: {"columns": ["col1", ...], "rows": [{...}, ...]}
                         cols = data_json.get("columns") if isinstance(data_json, dict) else None
                         rows = data_json.get("rows") if isinstance(data_json, dict) else None
@@ -106,6 +110,8 @@ class MentionContextBuilder:
                         "columns": entity_columns,
                         "sample_rows": entity_sample_rows,
                     }
+                    if live:
+                        item["live"] = True
                     entities.append(item)
                 elif m.type == MentionType.INSTRUCTION:
                     # Force-include the mentioned instruction/skill's full content

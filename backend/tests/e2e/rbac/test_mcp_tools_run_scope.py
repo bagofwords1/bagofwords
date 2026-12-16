@@ -229,7 +229,13 @@ def test_app_conversations_offer_and_execute_only_selected_agent_tools(test_clie
     offered = planner.tool_names[0]
     assert _native(offered, org['agents']['shared']['slug']), sorted(offered)
     assert not _native(offered, org['agents']['private']['slug'])
-    assert offered == regular_catalog, {"missing": regular_catalog - offered, "extra": offered - regular_catalog}
+    # Same catalog as a regular chat, plus the built-ins the deferral policy
+    # keeps native in an app conversation (it is about an app that exists).
+    from app.ai.tools.deferred_tools import conditional_tool_names, deferred_tool_names
+    app_native = ((deferred_tool_names("chat") - deferred_tool_names("chat", app_conversation=True))
+                  | (conditional_tool_names("chat") - conditional_tool_names("chat", app_conversation=True)))
+    expected = regular_catalog | app_native
+    assert offered == expected, {"missing": expected - offered, "extra": offered - expected}
     assert (connection in constructed) is (target == 'shared'), planner.tool_results
     if target == 'shared':
         assert any('Support lookup' in result for result in planner.tool_results), planner.tool_results

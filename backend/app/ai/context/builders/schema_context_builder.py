@@ -1,6 +1,7 @@
 """
 Schema Context Builder - builds TablesSchemaContext object for schemas
 """
+import json
 from typing import List, Optional, Dict, Any
 import logging
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,6 +12,7 @@ from app.schemas.data_source_schema import DataSourceSummarySchema
 from app.ai.prompt_formatters import Table as PromptTable, TableColumn as PromptTableColumn, ForeignKey as PromptForeignKey
 from app.models.table_stats import TableStats
 from app.utils.safe_regex import compile_bounded_all
+from app.core.sql_chunk import chunked
 from app.models.organization import Organization
 from app.models.report import Report
 from app.models.data_source import DataSource
@@ -102,6 +104,31 @@ def _fixed_column_title(table_metadata, column_metadata):
         return None
     title = column_metadata.get("title")
     return title if isinstance(title, str) and title.strip() else None
+
+
+def _connection_runs_procedures(connection) -> bool:
+    """Whether an admin let this connection run its indexed procedures
+    (MssqlConfig.run_procedures; app.ai.code_execution.procedure_calls)."""
+    cfg = getattr(connection, "config", None)
+    if isinstance(cfg, str):
+        try:
+            cfg = json.loads(cfg)
+        except Exception:
+            return False
+    return isinstance(cfg, dict) and cfg.get("run_procedures") is True and cfg.get("index_routines") is True
+
+
+def _mark_runnable_procedure(metadata_json, connection):
+    """A copy of a procedure's metadata marked runnable when its connection
+    runs procedures; anything else unchanged. Whether the agent enabled it is
+    the table's own is_active, checked again at query time."""
+    from app.data_sources.routines import PROCEDURE, routine_kind, routine_meta
+
+    if connection is None or routine_kind(metadata_json) != PROCEDURE or not _connection_runs_procedures(connection):
+        return metadata_json
+    marked = dict(metadata_json)
+    marked["routine"] = {**routine_meta(metadata_json), "runnable": True}
+    return marked
 
 
 def _strip_client_only_metadata(metadata_json):
@@ -241,6 +268,22 @@ def _cap_keeping_cached(tables, top_k: int):
 
 logger = logging.getLogger(__name__)
 
+
+class _CanonicalRef:
+    """A canonical row's identity and activation flag, without the row.
+
+    Enough to resolve an overlay row to its canonical row and apply the
+    activation gate; the rows that survive are loaded whole afterwards.
+    Every other attribute reads as absent (the builder reads canonical rows
+    through ``getattr`` with defaults), so a row deleted between the two
+    reads degrades to an unenriched table rather than an error."""
+
+    __slots__ = ("id", "name", "is_active")
+
+    def __init__(self, id: str, name: str, is_active: bool):
+        self.id, self.name, self.is_active = id, name, is_active
+
+
 def _since_stamp(connection) -> Optional[str]:
     """When an unreachable connection went down, as a stable UTC minute."""
     from app.ai.tools.implementations.agent_focus_common import format_since
@@ -270,6 +313,45 @@ class SchemaContextBuilder:
         # the safe direction (a schema present twice, never absent).
         self.organization_settings = organization_settings
 
+    async def _warm_empty_overlay(self, ds, overlay_conn_ids, denied_conn_ids, overlay_cols) -> list:
+        """Populate this user's empty per-user overlay for `ds`, then re-read it.
+
+        Same per-connection warm the tables selector runs on first read
+        (`DataSourceService._warm_user_overlay_if_empty`), which is a no-op for a
+        connection already warm or recently attempted. Best-effort: on failure
+        the agent sees what it saw before — no tables — never the service catalog.
+        Table catalogs only: a file source's per-user index is a full walk the
+        member starts themselves (see `_FILE_SOURCE_TYPES`).
+        """
+        from app.services.connection_indexing_service import ConnectionIndexingService
+        from app.services.data_source_service import DataSourceService
+        indexing = ConnectionIndexingService()
+        targets = []
+        for conn in (ds.connections or []):
+            if str(conn.id) not in overlay_conn_ids or getattr(conn, "type", None) in self._FILE_SOURCE_TYPES:
+                continue
+            try:
+                if await indexing.get_active(self.db, str(conn.id), user_id=str(self.user.id)) is not None:
+                    continue
+            except Exception:
+                logger.debug("schema_context: per-user indexing lookup failed", exc_info=True)
+            targets.append(conn)
+        if not targets:
+            return []
+        try:
+            await DataSourceService()._warm_user_overlay_if_empty(self.db, ds, self.user, targets)
+        except Exception:
+            logger.warning("schema_context: overlay warm failed for data source %s", ds.id, exc_info=True)
+            return []
+        return (await self.db.execute(
+            select(*overlay_cols).where(
+                UserDataSourceTable.data_source_id == str(ds.id),
+                UserDataSourceTable.user_id == str(self.user.id),
+                UserDataSourceTable.is_accessible == True,
+                DataSourceService._overlay_connection_predicate(overlay_conn_ids, denied_conn_ids),
+            )
+        )).all()
+
     async def build(
         self,
         with_stats: bool = True,
@@ -298,6 +380,8 @@ class SchemaContextBuilder:
                 as scope descriptors and their per-file rows leave `tables`.
                 False keeps them as tables (for callers resolving a table by id).
         """
+        if getattr(self.organization, "withhold_unverified_company_content", False) is True:
+            return await self._company_schema(data_source_ids, connection_ids, table_names, name_patterns, top_k)
         ds_sections: List[TablesSchemaContext.DataSource] = []
 
         ds_filter = set(str(x) for x in (data_source_ids or [])) if data_source_ids else None
@@ -408,8 +492,17 @@ class SchemaContextBuilder:
             unhealthy_conns: Dict[str, Dict[str, Any]] = {}
 
             if use_overlay:
+                # Only the three fields the build reads (identity, name, link),
+                # not whole ORM rows: this is one row per table the user can
+                # reach, and materializing tens of thousands of entities was
+                # most of the build's time on a large delegated catalog.
+                _overlay_cols = (
+                    UserDataSourceTable.id,
+                    UserDataSourceTable.table_name,
+                    UserDataSourceTable.data_source_table_id,
+                )
                 overlays_q = await self.db.execute(
-                    select(UserDataSourceTable).where(
+                    select(*_overlay_cols).where(
                         UserDataSourceTable.data_source_id == str(ds.id),
                         UserDataSourceTable.user_id == str(self.user.id),
                         UserDataSourceTable.is_accessible == True,
@@ -426,7 +519,7 @@ class SchemaContextBuilder:
                         ),
                     )
                 )
-                overlay_tables = overlays_q.scalars().all()
+                overlay_tables = overlays_q.all()
                 if not overlay_tables:
                     from app.services.connection_identity import supports_user_kerberos_sso
                     if any(supports_user_kerberos_sso(c) for c in (ds.connections or [])):
@@ -438,13 +531,23 @@ class SchemaContextBuilder:
                             db=self.db, data_source=ds, user=self.user,
                         )
                         overlay_tables = (await self.db.execute(
-                            select(UserDataSourceTable).where(
+                            select(*_overlay_cols).where(
                                 UserDataSourceTable.data_source_id == str(ds.id),
                                 UserDataSourceTable.user_id == str(self.user.id),
                                 UserDataSourceTable.is_accessible == True,
                             )
-                        )).scalars().all()
-                overlay_ids = [str(ot.id) for ot in overlay_tables]
+                        )).all()
+                    else:
+                        # A member who saved a token or login but whose catalog
+                        # was never indexed (credentials saved before sign-in
+                        # started a sync, or that sync failed) would otherwise
+                        # face an agent with zero tables until they press
+                        # Re-index. Warm their overlay now, exactly as the
+                        # tables selector does on first read. Connections with
+                        # a per-user run already in flight are left to it.
+                        overlay_tables = await self._warm_empty_overlay(
+                            ds, overlay_conn_ids, denied_conn_ids, _overlay_cols,
+                        )
                 # Every table this user can actually see. Relationships are read
                 # from the canonical row, which was indexed by a broader
                 # identity, so one can point at a table absent from this user's
@@ -453,20 +556,6 @@ class SchemaContextBuilder:
                 visible_table_names = {
                     (getattr(ot, 'table_name', '') or '') for ot in overlay_tables
                 }
-                # Only columns this user can still reach. A sync keeps the row
-                # of a column the user lost (is_accessible=False) rather than
-                # deleting it, so an unfiltered read put revoked columns back in
-                # the prompt. Same rule as read_user_data_source_schema.
-                cols_q = await self.db.execute(
-                    select(UserDataSourceColumn).where(
-                        UserDataSourceColumn.user_data_source_table_id.in_(overlay_ids),
-                        UserDataSourceColumn.is_accessible.is_(True),
-                    )
-                )
-                cols = cols_q.scalars().all()
-                cols_by_table: Dict[str, list[UserDataSourceColumn]] = {}
-                for c in cols:
-                    cols_by_table.setdefault(str(c.user_data_source_table_id), []).append(c)
 
                 # Canonical enrichment lookup for the overlay tables, WITHOUT the
                 # active filter. For a user_required source the canonical catalog
@@ -478,7 +567,7 @@ class SchemaContextBuilder:
                 # to enrich column/relationship descriptors, so load it directly
                 # by name regardless of is_active rather than dropping the table.
                 overlay_names = [n for n in visible_table_names if n]
-                canonical_all_by_name: Dict[str, DataSourceTable] = dict(canonical_by_name)
+                canonical_all_by_name: Dict[str, "DataSourceTable | _CanonicalRef"] = dict(canonical_by_name)
                 # Canonical rows by id as well: an overlay row is linked to its
                 # canonical row by `data_source_table_id` (matched on dataset /
                 # table identity at sync time), and the two can carry different
@@ -486,40 +575,26 @@ class SchemaContextBuilder:
                 # service-principal-indexed canonical name while the user's
                 # overlay shows the new one. The id link is the authority;
                 # the name is only a fallback for unlinked legacy overlays.
-                canonical_by_id: dict[str, DataSourceTable] = {
+                canonical_by_id: Dict[str, "DataSourceTable | _CanonicalRef"] = {
                     str(t.id): t for t in canonical_by_name.values() if getattr(t, 'id', None)
                 }
                 linked_ids = {
                     str(ot.data_source_table_id)
                     for ot in overlay_tables if getattr(ot, 'data_source_table_id', None)
                 }
-                missing_names = [n for n in overlay_names if n not in canonical_all_by_name]
                 missing_ids = [i for i in linked_ids if i not in canonical_by_id]
-                if missing_names or missing_ids:
-                    enrich_query = (
-                        select(DataSourceTable)
-                        .options(
-                            selectinload(DataSourceTable.connection_table)
-                            .selectinload(ConnectionTable.connection)
-                        )
-                        .where(
-                            DataSourceTable.datasource_id == str(ds.id),
-                            or_(
-                                DataSourceTable.name.in_(missing_names or [""]),
-                                DataSourceTable.id.in_(missing_ids or [""]),
-                            ),
-                        )
-                    )
-                    # Honor the connection_ids contract the main query applies:
-                    # enrich only from rows on a target connection or unlinked
-                    # rows (a delegated dataset's canonical row is typically
-                    # unlinked). Never pull a row owned by another named
-                    # connection — that would mis-attribute the overlay table.
+                def _scoped(q):
+                    """Honor the connection_ids contract the main query
+                    applies: enrich only from rows on a target connection or
+                    unlinked rows (a delegated dataset's canonical row is
+                    typically unlinked). Never pull a row owned by another
+                    named connection — that would mis-attribute the overlay
+                    table."""
+                    q = q.where(DataSourceTable.datasource_id == str(ds.id))
                     if connection_ids:
                         conn_id_set = set(str(x) for x in connection_ids)
-                        enrich_query = (
-                            enrich_query
-                            .outerjoin(
+                        q = (
+                            q.outerjoin(
                                 ConnectionTable,
                                 DataSourceTable.connection_table_id == ConnectionTable.id,
                             )
@@ -528,12 +603,52 @@ class SchemaContextBuilder:
                                 DataSourceTable.connection_table_id.is_(None),
                             ))
                         )
-                    enrich_q = await self.db.execute(enrich_query)
-                    # DataSourceTable.name is non-null; key directly (avoid an
-                    # empty-string bucket collapsing distinct rows).
-                    for t in enrich_q.scalars().all():
-                        canonical_all_by_name.setdefault(t.name, t)
-                        canonical_by_id.setdefault(str(t.id), t)
+                    return q
+
+                if overlay_names or missing_ids:
+                    # Resolve on (id, name, is_active) alone. Deciding which
+                    # canonical row an overlay maps to, and whether the agent
+                    # activated it, needs nothing more — and a user's catalog
+                    # is one row per table they can reach, most of which the
+                    # gate below drops. Loading every such row whole (JSON
+                    # columns plus its connection graph) only to read one flag
+                    # dominated the build on a large catalog. The rows that
+                    # render are loaded whole after the gate.
+                    #
+                    # Chunked: both lookups are one entry per table this user
+                    # can see. One IN per element blew past the driver's bind
+                    # ceiling (32767 on PostgreSQL) and failed the whole schema
+                    # build. Ids first: the id link is the authority, so its
+                    # rows take the name buckets first, deterministically,
+                    # rather than in whatever order one OR query returned them.
+                    def _absorb(rows):
+                        # DataSourceTable.name is non-null; key directly (avoid
+                        # an empty-string bucket collapsing distinct rows).
+                        for row in rows:
+                            ref = _CanonicalRef(str(row.id), row.name, bool(row.is_active))
+                            canonical_all_by_name.setdefault(ref.name, ref)
+                            canonical_by_id.setdefault(ref.id, ref)
+
+                    _ref_cols = (DataSourceTable.id, DataSourceTable.name, DataSourceTable.is_active)
+                    for chunk in chunked(missing_ids):
+                        _absorb((await self.db.execute(
+                            _scoped(select(*_ref_cols)).where(DataSourceTable.id.in_(chunk))
+                        )).all())
+                    # The name is only the fallback for an overlay whose id
+                    # link did not resolve (unlinked legacy rows, or a link to
+                    # a row outside this scope), so only those names are read.
+                    missing_names = sorted({
+                        (getattr(ot, 'table_name', '') or '')
+                        for ot in overlay_tables
+                        if not (
+                            getattr(ot, 'data_source_table_id', None)
+                            and str(ot.data_source_table_id) in canonical_by_id
+                        )
+                    } - {''} - set(canonical_all_by_name))
+                    for chunk in chunked(missing_names):
+                        _absorb((await self.db.execute(
+                            _scoped(select(*_ref_cols)).where(DataSourceTable.name.in_(chunk))
+                        )).all())
 
                 def _canonical_for(ot, _by_id=canonical_by_id, _by_name=canonical_all_by_name):
                     """The overlay row's canonical row: by id link first, by
@@ -568,6 +683,50 @@ class SchemaContextBuilder:
                         _c = _canonical_for(ot)
                         if _c is not None and getattr(_c, 'name', None):
                             visible_table_names.add(_c.name)
+
+                # Load whole only the canonical rows the surviving overlay rows
+                # resolved to (descriptors, keys, connection), and swap them in
+                # for their references. Same scope as the lookup above.
+                _wanted = sorted({
+                    c.id for c in (_canonical_for(ot) for ot in overlay_tables)
+                    if isinstance(c, _CanonicalRef)
+                })
+                _full: dict[str, DataSourceTable] = {}
+                for chunk in chunked(_wanted):
+                    for t in (await self.db.execute(
+                        _scoped(select(DataSourceTable).options(
+                            selectinload(DataSourceTable.connection_table)
+                            .selectinload(ConnectionTable.connection)
+                        )).where(DataSourceTable.id.in_(chunk))
+                    )).scalars().all():
+                        _full[str(t.id)] = t
+                if _full:
+                    for _map in (canonical_by_id, canonical_all_by_name):
+                        for k, v in list(_map.items()):
+                            if isinstance(v, _CanonicalRef) and v.id in _full:
+                                _map[k] = _full[v.id]
+
+                # Only columns this user can still reach. A sync keeps the row
+                # of a column the user lost (is_accessible=False) rather than
+                # deleting it, so an unfiltered read put revoked columns back in
+                # the prompt. Same rule as read_user_data_source_schema.
+                #
+                # Read AFTER the activation gate, so only the tables that will
+                # render are loaded, and chunked: `overlay_tables` is one row
+                # per table this user can see, and a single IN spent one bind
+                # parameter per table, failing the build outright past the
+                # driver's ceiling (32767 on PostgreSQL) on a large delegated
+                # catalog.
+                cols_by_table: Dict[str, list[UserDataSourceColumn]] = {}
+                for chunk in chunked([str(ot.id) for ot in overlay_tables]):
+                    cols_q = await self.db.execute(
+                        select(UserDataSourceColumn).where(
+                            UserDataSourceColumn.user_data_source_table_id.in_(chunk),
+                            UserDataSourceColumn.is_accessible.is_(True),
+                        )
+                    )
+                    for c in cols_q.scalars().all():
+                        cols_by_table.setdefault(str(c.user_data_source_table_id), []).append(c)
 
                 for ot in overlay_tables:
                     name = getattr(ot, 'table_name', '') or ''
@@ -645,6 +804,8 @@ class SchemaContextBuilder:
                     metadata_json = _strip_client_only_metadata(_redact_source_metadata(
                         getattr(base, 'metadata_json', None) if base is not None else None
                     ))
+                    metadata_json = _mark_runnable_procedure(metadata_json, getattr(
+                        getattr(base, 'connection_table', None), 'connection', None) if base is not None else None)
                     # Extract connection info from the base table
                     conn_id = None
                     conn_name = None
@@ -748,7 +909,9 @@ class SchemaContextBuilder:
                         "pks": filter_columns(getattr(t, 'pks', []) or [], excluded),
                         "fks": filter_fks(getattr(t, 'fks', []) or [], excluded),
                         "excluded_columns": excluded or None,
-                        "metadata_json": _strip_client_only_metadata(getattr(t, 'metadata_json', None)),
+                        "metadata_json": _mark_runnable_procedure(
+                            _strip_client_only_metadata(getattr(t, 'metadata_json', None)),
+                            getattr(getattr(t, 'connection_table', None), 'connection', None)),
                         "centrality_score": getattr(t, 'centrality_score', None),
                         "richness": getattr(t, 'richness', None),
                         "degree_in": getattr(t, 'degree_in', None),
@@ -771,20 +934,25 @@ class SchemaContextBuilder:
             table_ids_for_ref = [item["table_id"] for item in normalized if item.get("table_id")]
             if table_ids_for_ref:
                 try:
-                    ref_count_result = await self.db.execute(
-                        select(
-                            InstructionReference.object_id,
-                            func.count(InstructionReference.id)
-                        ).where(
-                            and_(
-                                InstructionReference.object_type == 'datasource_table',
-                                InstructionReference.object_id.in_(table_ids_for_ref),
-                                InstructionReference.deleted_at.is_(None),
-                            )
-                        ).group_by(InstructionReference.object_id)
-                    )
-                    for object_id, count in ref_count_result.all():
-                        instruction_ref_counts[str(object_id)] = count
+                    # Chunked: one id per rendered table, so a single IN failed
+                    # past the driver's bind ceiling on a large catalog — and
+                    # the failure was swallowed below, silently dropping the
+                    # counts the planner ranks tables by.
+                    for chunk in chunked(table_ids_for_ref):
+                        ref_count_result = await self.db.execute(
+                            select(
+                                InstructionReference.object_id,
+                                func.count(InstructionReference.id)
+                            ).where(
+                                and_(
+                                    InstructionReference.object_type == 'datasource_table',
+                                    InstructionReference.object_id.in_(chunk),
+                                    InstructionReference.deleted_at.is_(None),
+                                )
+                            ).group_by(InstructionReference.object_id)
+                        )
+                        for object_id, count in ref_count_result.all():
+                            instruction_ref_counts[str(object_id)] = count
                 except Exception:
                     pass  # Non-critical - continue without counts
 
@@ -1027,9 +1195,107 @@ class SchemaContextBuilder:
             except Exception as exc:
                 logger.warning("agent list tables skipped: %s", exc)
 
-        return TablesSchemaContext(data_sources=ds_sections)
+        return await self._apply_reader_view(TablesSchemaContext(data_sources=ds_sections))
+
+    async def _apply_reader_view(self, context):
+        """Connections with live access rules show the reader only the tables that
+        have a rule and the columns it lets them see (app/services/access_rule_views)."""
+        from app.services.access_rule_views import reader_view
+
+        org_id = getattr(self.organization, "id", None)
+        if org_id is None:
+            return context
+        view = await reader_view(self.db, org_id, self.user)
+        if not view.active:
+            return context
+        for section in context.data_sources or []:
+            kept = []
+            for table in section.tables or []:
+                cid = getattr(table, "connection_id", None)
+                if cid is None or not view.is_protected(cid):
+                    kept.append(table)
+                    continue
+                section.access_rules = True
+                columns = view.keep(cid, getattr(table, "name", ""), list(getattr(table, "columns", None) or []))
+                if columns is None:
+                    continue
+                table.columns = columns
+                kept.append(table)
+            section.tables = kept
+        return context
+
+    async def _company_schema(self, source_ids, connection_ids, names, patterns, top_k):
+        """Only selected physical names and column types can enter protected schema context."""
+        from app.models.connection import Connection
+        from app.services.fabric_company_policy import effective_policy, policy_identity
+
+        sections = []
+        for source in self.data_sources:
+            if source_ids and str(source.id) not in source_ids:
+                continue
+            stmt = (select(Connection.id, Connection.name, Connection.type, Connection.active_company_policy,
+                           ConnectionTable.name, ConnectionTable.columns, DataSourceTable.excluded_columns)
+                    .select_from(DataSourceTable)
+                    .join(ConnectionTable, ConnectionTable.id == DataSourceTable.connection_table_id)
+                    .join(Connection, Connection.id == ConnectionTable.connection_id)
+                    .where(DataSourceTable.datasource_id == source.id, DataSourceTable.is_active.is_(True),
+                           Connection.organization_id == self.organization.id,
+                           Connection.active_company_policy.is_not(None),
+                           ConnectionTable.deleted_at.is_(None), DataSourceTable.deleted_at.is_(None))
+                    .order_by(ConnectionTable.name))
+            if connection_ids:
+                stmt = stmt.where(Connection.id.in_(connection_ids))
+            if names:
+                stmt = stmt.where(ConnectionTable.name.in_(names))
+            tables = []
+            regexes = compile_bounded_all(patterns or [])
+            employees = {}
+            mappings = {}
+            for cid, connection, connection_type, policy, name, columns, excluded in (await self.db.execute(stmt)).all():
+                if cid not in mappings:
+                    resolved = (await effective_policy(self.db, cid, connection_type, policy)).policy
+                    mappings[cid] = (resolved, {r.table: r for r in resolved.tables})
+                mapping, rules = mappings[cid]
+                rule = rules.get(name)
+                if rule is None:
+                    continue
+                if patterns and not any(pattern.search(name) for pattern in regexes):
+                    continue
+                if rule.columns is not None:
+                    if cid not in employees:
+                        try:
+                            employees[cid] = await policy_identity(self.db, self.organization.id, self.user, mapping)
+                        except ValueError:
+                            employees[cid] = None
+                    if not employees[cid]:
+                        continue
+                    visible = set(rule.visible_columns(*employees[cid]))
+                    columns = [c for c in columns or [] if c.get("name") in visible]
+                    if not columns:
+                        continue
+                fields = [PromptTableColumn(name=c["name"], dtype=c.get("dtype"))
+                          for c in filter_columns(columns or [], excluded_column_set(excluded))]
+                tables.append(PromptTable(name=name, columns=fields, pks=[], fks=[], connection_id=str(cid),
+                                          connection_name=connection, connection_type=connection_type))
+            if tables:
+                sections.append(TablesSchemaContext.DataSource(
+                    info=DataSourceSummarySchema(id=str(source.id), name=source.name, type=tables[0].connection_type),
+                    tables=tables[:top_k] if top_k else tables))
+        return TablesSchemaContext(data_sources=sections)
+
+    # Upper bound set by the run's context profile (app.ai.context_profiles):
+    # slim and compact show fewer columns of a wide table in full. None = the
+    # org setting alone decides.
+    column_budget_cap: Optional[int] = None
 
     def _column_budget(self) -> int:
+        budget = self._org_column_budget()
+        cap = self.column_budget_cap
+        if isinstance(cap, int) and cap > 0 and budget > cap:
+            return cap
+        return budget
+
+    def _org_column_budget(self) -> int:
         from app.ai.context.column_ranking import DEFAULT_COLUMN_BUDGET
         try:
             if self.organization_settings is not None:
@@ -1058,10 +1324,10 @@ class SchemaContextBuilder:
         Bounded on purpose: usage is loaded only for the wide tables that the
         planner render will show in full (the top-k by table score, plus cached
         relations), or for every matched table on a filtered build
-        (describe_tables / create_data name patterns). One query for the column
-        stats and one for instruction column references, whatever the table
-        count — so the cost does not grow with ``column_stats`` rows elsewhere
-        in the org or with the size of the catalog. Tables outside that set
+        (describe_tables / create_data name patterns). A few bounded queries for
+        the column stats and the instruction column references (chunked under
+        the driver's bind-parameter ceiling) — so the cost does not grow with
+        ``column_stats`` rows elsewhere in the org or with the size of the catalog. Tables outside that set
         rank structurally, lazily, if a render ever reaches them.
         """
         from app.ai.context.column_ranking import rank_table_columns
@@ -1089,17 +1355,20 @@ class SchemaContextBuilder:
             # Bounded per table: only the top rows by usage can rank into the
             # budget (4x headroom covers recency reordering).
             stats = await ColumnUsageService().load_stats(self.db, ids, per_table_limit=max(4 * budget, 200))
-            rows = await self.db.execute(
-                select(InstructionReference.object_id, InstructionReference.column_name).where(
-                    InstructionReference.object_type == 'datasource_table',
-                    InstructionReference.object_id.in_(ids),
-                    InstructionReference.column_name.isnot(None),
-                    InstructionReference.deleted_at.is_(None),
+            # Chunked: a filtered build (name patterns) can match a
+            # catalog's worth of wide tables, one bind parameter each.
+            for chunk in chunked(ids):
+                rows = await self.db.execute(
+                    select(InstructionReference.object_id, InstructionReference.column_name).where(
+                        InstructionReference.object_type == 'datasource_table',
+                        InstructionReference.object_id.in_(chunk),
+                        InstructionReference.column_name.isnot(None),
+                        InstructionReference.deleted_at.is_(None),
+                    )
                 )
-            )
-            for oid, col in rows.all():
-                if col:
-                    instr_cols.setdefault(str(oid), set()).add(str(col).lower())
+                for oid, col in rows.all():
+                    if col:
+                        instr_cols.setdefault(str(oid), set()).add(str(col).lower())
         except Exception as exc:
             logger.warning("column stats load failed; ranking structurally: %s", exc)
         from datetime import datetime, timezone
@@ -1231,8 +1500,9 @@ class SchemaContextBuilder:
 
         conns = getattr(ds, 'connections', None) or []
         file_conns = [c for c in conns if getattr(c, 'type', None) in self._FILE_SOURCE_TYPES]
+        hybrid_scopes = self._hybrid_document_scopes(conns)
         if not file_conns:
-            return [], tables
+            return hybrid_scopes, tables
 
         file_conn_ids = {str(c.id) for c in file_conns}
         by_conn = defaultdict(list)
@@ -1313,6 +1583,13 @@ class SchemaContextBuilder:
                 # user's own sign-in. The tool surface alone cannot tell.
                 from app.data_sources.clients.exchange_onprem_client import planner_scope_note as _mail_note
                 note = _mail_note(cfg, getattr(c, "auth_policy", None) == "user_required")
+            if c.type == "outlook_mail":
+                # A named shared mailbox is not the asking user's own mail.
+                from app.data_sources.clients.graph_mail_client import planner_scope_note as _outlook_note
+                note = _outlook_note(cfg) or None
+            if c.type in ("outlook_mail", "exchange_onprem"):
+                from app.schemas.data_source_registry import has_shared_mail_index_for
+                index_mode = "fulltext" if has_shared_mail_index_for(c.type, cfg) else "none"
             try:
                 cap = int(cfg.get("max_catalog_objects") or 0)
             except (TypeError, ValueError):
@@ -1324,7 +1601,50 @@ class SchemaContextBuilder:
                 supports_search=supports_search, writable=bool(cfg.get("writable")),
                 per_user=bool(per_user), enforces_scope=enforces_scope, note=note,
             ))
-        return scopes, remaining
+        return scopes + hybrid_scopes, remaining
+
+    # Table connectors that also serve documents through the file tools, live.
+    # Their tables stay in the schema (unlike _FILE_SOURCE_TYPES, whose catalog
+    # rows ARE files); they only add a document descriptor so the planner knows
+    # the documents exist and how to reach them.
+    _HYBRID_DOCUMENT_TYPES = {"teamcenter", "qvd"}
+
+    def _hybrid_document_scopes(self, conns):
+        import json as _json
+        from app.ai.context.sections.tables_schema_section import FileScopeItem
+        scopes = []
+        for c in conns:
+            if getattr(c, "type", None) not in self._HYBRID_DOCUMENT_TYPES:
+                continue
+            cfg = c.config
+            if isinstance(cfg, str):
+                try:
+                    cfg = _json.loads(cfg or "{}")
+                except Exception:
+                    cfg = {}
+            cfg = cfg or {}
+            if c.type == "qvd":
+                # QVD paths that can match Qlik apps (.qvf): the apps'
+                # definitions are read through the file tools, next to the
+                # QVD tables. Paths pinned to .qvd add nothing.
+                from app.data_sources.clients.qvd_client import _patterns_may_match_apps, _split_patterns
+                patterns = _split_patterns(cfg.get("file_paths"))
+                if not _patterns_may_match_apps(patterns):
+                    continue
+                scopes.append(FileScopeItem(
+                    connection_id=str(c.id), name=c.name, type=c.type,
+                    globs=[p for p in patterns if not p.lower().endswith(".qvd")],
+                    index_mode="none", supports_search=True, enforces_scope=True,
+                ))
+                continue
+            if cfg.get("include_documents") is False:
+                continue
+            per_user = getattr(c, "auth_policy", None) == "user_required"
+            scopes.append(FileScopeItem(
+                connection_id=str(c.id), name=c.name, type=c.type, base=cfg.get("base_url"),
+                index_mode="none", supports_search=True, per_user=bool(per_user), enforces_scope=False,
+            ))
+        return scopes
 
     def _browser_scope(self, ds) -> Optional[dict]:
         """Extract {url_patterns, allow_downloads} from a data source's browser

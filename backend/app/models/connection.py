@@ -29,6 +29,9 @@ class Connection(BaseSchema):
     config = Column(JSON, nullable=False)  # Non-secret connection parameters
     credentials = Column(Text, nullable=True)  # Encrypted credentials
     
+    company_policy = Column(JSON(none_as_null=True), nullable=True)  # authoring draft
+    active_company_policy = Column(JSON(none_as_null=True), nullable=True)
+
     is_active = Column(Boolean, nullable=False, default=True)
     last_synced_at = Column(DateTime, nullable=True)
     
@@ -65,6 +68,12 @@ class Connection(BaseSchema):
     # the next automated probe still owes (and sends) the alert. A recovery
     # emails only when the outage's down alert was emailed.
     health_alert_state = Column(String(16), nullable=True, default=None)
+    # The indexing outcome last ANNOUNCED for this shared connection's org-wide
+    # catalog: NULL = nothing outstanding, "failed" = a failed-indexing alert
+    # went out (inbox only), "failed_emailed" = it went out with an email. One
+    # alert per run of failures; the next successful run announces the recovery
+    # (by email only when the failure was emailed). See connection_alerts.
+    indexing_alert_state = Column(String(16), nullable=True, default=None)
 
     # Authentication policy
     auth_policy = Column(String, nullable=False, default="system_only")  # system_only, user_required
@@ -217,6 +226,8 @@ class Connection(BaseSchema):
 
     def get_client(self):
         """Instantiate and return the appropriate database client."""
+        if self.active_company_policy is not None:
+            raise ValueError("A verified employee identity is required")
         try:
             from app.schemas.data_source_registry import resolve_client_class
             ClientClass = resolve_client_class(self.type)

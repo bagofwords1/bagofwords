@@ -12,11 +12,12 @@ import contextlib
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services import protected_dashboard
 from app.core.auth import current_user, current_user_optional
 from app.core.embed_auth import viewer_optional
 from app.core.json_response import json_data, json_response
@@ -26,6 +27,7 @@ from app.errors import AppError, ErrorCode
 from app.models.organization import Organization
 from app.models.user import User
 from app.schemas.dashboard_schema import (
+    CompanyDashboardSchema,
     DashboardConnectionKind,
     DashboardForkRequest,
     DashboardListFacets,
@@ -33,6 +35,7 @@ from app.schemas.dashboard_schema import (
     DashboardNotifyRequest,
     DashboardPublishRequest,
     DashboardPublishStatusSchema,
+    DashboardQueryResultsRequest,
     DashboardSeenResponse,
     DashboardSettingsSchema,
     DashboardSettingsUpdate,
@@ -56,6 +59,8 @@ from app.schemas.query_schema import QueryRunRequest
 from app.services import dashboard_access, dashboard_settings_service
 from app.services.dashboard_list import ListQuery
 
+from app.routes.company_content import require_stored_company_content
+
 router = APIRouter(tags=["dashboards"])
 
 
@@ -73,16 +78,41 @@ async def _general(db, artifact) -> PublicGeneralSettings:
                                  icon_url=general.get("icon_url"))
 
 
-@router.get("/d/{ref}", response_model=PublishedDashboardSchema)
+def _reader_response(data):
+    response = json_response(data)
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
+@router.get("/d/{ref}", response_model=PublishedDashboardSchema | CompanyDashboardSchema)
 async def get_published_dashboard(
     ref: str,
+    response: Response,
     db: AsyncSession = Depends(get_async_db),
     user: User | None = Depends(viewer_optional),
 ):
     from app.services.dashboard_lifecycle import fork_eligibility
     from app.services.dashboard_runs import release_data_sources
 
-    artifact, release = await dashboard_access.open_published(db, ref, user)
+    from app.services.dashboard_data import release_has_company_policy
+    from app.services.dashboard_runs import company_view
+
+    artifact, release = await dashboard_access.open_published(db, ref, user, live_company_view=True)
+    if user is not None:
+        # Whose charts a scheduled per-reader dashboard prepares (dashboard_prerun).
+        from app.core import fire_and_forget
+        from app.services.dashboard_prerun import record_visit
+        fire_and_forget.spawn(record_visit(str(artifact.id), str(user.id)))
+    if release.viewer_layout:
+        response.headers["Cache-Control"] = "private, no-store"
+        return PublishedDashboardSchema(
+            id=str(artifact.id), mode="doc", release_id=str(release.id), published_at=release.published_at,
+            include_data_tab=bool(artifact.include_data_tab), chat_enabled=False, is_owner=False,
+            fork_eligibility={"can_fork": False}, refresh_on_view=False, exports_own_rows=True,
+        )
+    if await release_has_company_policy(db, release):
+        response.headers["Cache-Control"] = "private, no-store"
+        return await company_view(db, artifact, release, user)
     sources = [DashboardSourceKind(connections=[
         DashboardConnectionKind(type=c.type, auth_policy=c.auth_policy) for c in (ds.connections or [])
     ]) for ds in await release_data_sources(db, release)]
@@ -115,7 +145,9 @@ async def get_draft_dashboard(
     from app.models.report import Report
     from app.services import dashboard_collab
 
-    artifact, shown, named = await _draft(db, ref, user, version=version, draft=draft, light=True)
+    artifact, shown, named = await _draft(db, ref, user, version=version, draft=draft, light=True, verify_layout=True)
+    if plan := getattr(shown, "_verified_draft_layout", None):
+        return _reader_response(DraftDashboardSchema(id=str(artifact.id), mode="doc", version_id=str(shown.id), report_id=str(shown.report_id), published=bool(artifact.published_release_id), can_edit=await dashboard_access.can_edit(db, artifact, user)).model_dump())
     report_id = str(shown.report_id) if shown is not None else (
         str(artifact.report_id) if artifact.report_id else None)
     report = (await db.execute(
@@ -131,6 +163,7 @@ async def get_draft_dashboard(
         theme_name=report[0] if report else None, theme_overrides=report[1] if report else None,
         show_widget_info=bool(artifact.show_widget_info),
         allow_popups=bool(artifact.allow_popups),
+        chat_enabled=bool(artifact.chat_enabled),
         general=await _general(db, artifact),
         can_edit=await dashboard_access.can_edit(db, artifact, user),
         is_owner=await dashboard_access.counts_as_owner(db, artifact, user),
@@ -189,7 +222,7 @@ def dashboard_list_query(
     filter: str = Query("my", pattern="^(my|shared)$"),
     search: str | None = Query(None, max_length=200),
     mode: str | None = Query(None, pattern="^(page|slides|doc)$"),
-    access: str = Query("all", pattern="^(all|direct|group|project|org|edit)$",
+    access: str = Query("all", pattern="^(all|direct|group|folder|project|org|edit)$",
                         description="Why I have it; Shared only"),
     owner_ids: str | None = Query(None, max_length=MAX_LIST_IDS * 40,
                                   description="Comma-separated owner ids, at most 100"),
@@ -204,6 +237,9 @@ def dashboard_list_query(
     attention: bool = Query(False, description="Needs attention; org admins only, else 403"),
     sort: str = Query("edited", pattern="^(edited|created|-created|title|published)$"),
     new_since: datetime | None = Query(None, description="The Shared watermark New is measured from"),
+    folder: str | None = Query(None, max_length=40, description=(
+        "A folder's id: what is directly in it; 'root': the tab's dashboards in no folder the reader "
+        "can see; omitted: every dashboard of the tab (dashfold01)")),
 ) -> ListQuery:
     """The dashboards page's query, for the list (and its facets)."""
     new_since = _naive_utc("new_since", new_since)
@@ -211,14 +247,20 @@ def dashboard_list_query(
     edited_from, edited_to = _naive_utc("edited_from", edited_from), _naive_utc("edited_to", edited_to)
     _range("created_from", created_from, created_to)
     _range("edited_from", edited_from, edited_to)
+    if folder is not None and folder != "root":
+        ids = _id_list("folder", folder)
+        if len(ids) > 1:
+            raise _invalid("folder", "One folder", folder)
+        folder = ids[0] if ids else None
     return ListQuery(
         filter=filter, search=search, mode=mode, access=access, owner_ids=_id_list("owner_ids", owner_ids),
         agent_ids=_id_list("agent_ids", agent_ids),
         created_from=created_from, created_to=created_to, edited_from=edited_from, edited_to=edited_to,
-        status=status, starred=starred, attention=attention, sort=sort, page=page, limit=limit, new_since=new_since)
+        status=status, starred=starred, attention=attention, sort=sort, page=page, limit=limit, new_since=new_since,
+        folder=folder)
 
 
-@router.get("/artifacts", response_model=DashboardListResponse)
+@router.get("/artifacts", dependencies=[Depends(require_stored_company_content)], response_model=DashboardListResponse)
 @requires_permission("view_reports")
 async def list_dashboards(
     query: ListQuery = Depends(dashboard_list_query),
@@ -236,7 +278,7 @@ async def list_dashboards(
 # Before every /artifacts/{id} route: "facets" is never taken for an id. That
 # includes artifact.py's GET /artifacts/{artifact_id}, whose router main.py
 # mounts after this one.
-@router.get("/artifacts/facets", response_model=DashboardListFacets)
+@router.get("/artifacts/facets", dependencies=[Depends(require_stored_company_content)], response_model=DashboardListFacets)
 @requires_permission("view_reports")
 async def dashboard_list_facets(
     query: ListQuery = Depends(dashboard_list_query),
@@ -321,7 +363,7 @@ async def get_dashboard_sharing(
     organization: Organization = Depends(get_current_organization),
 ):
     artifact = await dashboard_settings_service.dashboard_for(db, dashboard_id, current_user, organization, dashboard_access.CAP_EDIT)
-    return await dashboard_settings_service.get_sharing(db, artifact)
+    return await dashboard_settings_service.get_sharing(db, artifact, current_user)
 
 
 @router.put("/artifacts/{dashboard_id}/sharing", response_model=DashboardSharingSchema)
@@ -353,33 +395,14 @@ async def notify_dashboard_share(
 ):
     """The share window's notify (phase 8): the email, and to members the
     in-app notice, with the dashboard's own /d link -- by its name when it
-    has one. Published dashboards only: sharing waits for Publish."""
-    from app.dependencies import _locale_from_org
-    from app.ee.audit.service import audit_service
-    from app.models.membership import Membership
-    from app.schemas.notification_schema import NotificationChannel, NotificationType
-    from app.services.email_client_resolver import is_outbound_available
-    from app.services.inbox_service import inbox_service
-    from app.services.notification_service import notification_service
-    from app.settings.config import settings as app_settings
+    has one. Published dashboards only: sharing waits for Publish. The
+    sending is dashboard_share_notify's (shared with the agent's
+    artifact_settings tool); the PDF attached is this route's."""
+    from pathlib import Path
+
+    from app.services.dashboard_share_notify import notify_share
 
     artifact = await dashboard_settings_service.dashboard_for(db, dashboard_id, current_user, organization, dashboard_access.CAP_SHARE)
-    if await dashboard_access.published_release(db, artifact) is None:
-        raise AppError.conflict(ErrorCode.DASHBOARD_SHARE_REQUIRES_PUBLISH)
-    if NotificationChannel.EMAIL in payload.channels and not await is_outbound_available(
-            db, str(organization.id), purpose="system"):
-        raise AppError.bad_request(ErrorCode.VALIDATION, "Email notifications are not available (SMTP not configured)")
-    share_url = f"{app_settings.bow_config.base_url}/d/{artifact.slug or artifact.id}"
-    members = [str(r[0]) for r in (await db.execute(
-        select(User.id).join(Membership, Membership.user_id == User.id).where(
-            Membership.organization_id == str(organization.id), Membership.deleted_at.is_(None),
-            User.email.in_(payload.recipients)))).all()]
-    if members:
-        try:
-            await inbox_service.notify_dashboard_share(db, artifact=artifact, user_ids=members,
-                                                       actor_user=current_user)
-        except Exception:
-            pass  # the email still goes
     release = await dashboard_access.published_release(db, artifact)
     title = (artifact.title or "").strip() or "dashboard"
 
@@ -388,7 +411,7 @@ async def notify_dashboard_share(
     async def attachments() -> list:
         # As the conversation's share email attaches its PDF: the release's,
         # as any reader would export it -- none when each reader sees their own.
-        if await _withheld_from(db, artifact, release, None, baked=artifact.mode == "slides"):
+        if release is None or await _withheld_from(db, artifact, release, None, baked=artifact.mode == "slides"):
             return []
         path = await _release_pdf(db, artifact, release, None)
         if not path:
@@ -396,30 +419,16 @@ async def notify_dashboard_share(
         made.append(path)
         return [{"file": path, "filename": f"{title}.pdf", "type": "application", "subtype": "pdf"}]
 
-    from pathlib import Path
-
     try:
-        response = await notification_service.dispatch(
-            attachment_builder=attachments,
-            notification_type=NotificationType.SHARE_DASHBOARD, channels=payload.channels,
-            recipients=payload.recipients, share_url=share_url, report_title=artifact.title,
-            sender_name=current_user.name or current_user.email, message=payload.message,
-            report_id=str(artifact.id), locale=_locale_from_org(organization),
-            db=db, organization_id=str(organization.id),
+        return await notify_share(
+            db, artifact, actor=current_user, organization=organization, recipients=payload.recipients,
+            channels=payload.channels, message=payload.message, attachment_builder=attachments, request=request,
         )
     finally:
         # The file holds the release's rows: it goes once the email went --
         # or failed -- as the /d export removes its file once sent.
         for path in made:
             Path(path).unlink(missing_ok=True)
-    try:
-        await audit_service.log(db=db, organization_id=str(organization.id), action="dashboard.notification_sent",
-                                user_id=str(current_user.id), resource_type="artifact", resource_id=str(artifact.id),
-                                details={"channels": [c.value for c in payload.channels],
-                                         "recipient_count": len(payload.recipients)}, request=request)
-    except Exception:
-        pass
-    return response
 
 
 # ── access requests (request-to-view a dashboard) ────────────────────────
@@ -576,7 +585,7 @@ async def get_dashboard_publish_status(
     return await dashboard_publish.publish_status(db, artifact)
 
 
-@router.post("/artifacts/{dashboard_id}/edit")
+@router.post("/artifacts/{dashboard_id}/edit", dependencies=[Depends(require_stored_company_content)])
 @requires_permission("publish_reports")
 async def edit_dashboard(
     dashboard_id: str,
@@ -617,16 +626,20 @@ async def edit_dashboard(
 @requires_permission("publish_reports")
 async def refresh_dashboard(
     dashboard_id: str,
+    background: bool = False,
     current_user: User = Depends(current_user),
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization),
 ):
     """The owner's Refresh of the published dashboard: every copy runs again
-    with their credentials; all of the new rows are written, or none."""
+    with their credentials; all of the new rows are written, or none. The
+    schedule and any retry waiting stay. One at a time (409 while one
+    runs). `background`: answered at once with the run's history row
+    ("started"); the run goes on."""
     from app.services import dashboard_refresh
 
     artifact = await dashboard_settings_service.dashboard_for(db, dashboard_id, current_user, organization, dashboard_access.CAP_PUBLISH)
-    return await dashboard_refresh.owner_refresh(db, artifact, current_user, organization)
+    return await dashboard_refresh.owner_refresh(db, artifact, current_user, organization, background=background)
 
 
 @router.get("/artifacts/{dashboard_id}/settings", response_model=DashboardSettingsSchema)
@@ -639,6 +652,25 @@ async def get_dashboard_settings(
 ):
     artifact = await dashboard_settings_service.dashboard_for(db, dashboard_id, current_user, organization, dashboard_access.CAP_EDIT)
     return dashboard_settings_service.get_settings(artifact)
+
+
+@router.get("/artifacts/{dashboard_id}/prerun-estimate")
+@requires_permission("publish_reports")
+async def get_prerun_estimate(
+    dashboard_id: str,
+    visited_within_days: int | None = Query(None, ge=1, le=90),
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """What the schedule of a per-reader dashboard would prepare now: how
+    many readers, charts each, and about how long their queries take."""
+    from app.services import dashboard_prerun
+
+    artifact = await dashboard_settings_service.dashboard_for(db, dashboard_id, current_user, organization, dashboard_access.CAP_EDIT)
+    out = await dashboard_prerun.estimate(db, artifact, visited_within_days=visited_within_days)
+    await db.rollback()  # the estimate only reads; nothing it touched is kept
+    return out
 
 
 @router.put("/artifacts/{dashboard_id}/settings", response_model=DashboardSettingsSchema)
@@ -803,25 +835,30 @@ async def _audit_export(db, artifact, user, fmt, request, *, step=None, row_coun
 
 @router.get("/d/{ref}/content")
 async def get_published_content(
+    request: Request,
+    response: Response,
     ref: str,
     db: AsyncSession = Depends(get_async_db),
     user: User | None = Depends(viewer_optional),
 ):
-    artifact, release = await dashboard_access.open_published(db, ref, user)
-    return _with_compiled({"mode": artifact.mode, "content": release.content or {}})
+    artifact, release = await dashboard_access.open_published(db, ref, user, viewer_layout=True)
+    if release.viewer_layout:
+        return _reader_response({"mode": "doc", "content": {"markdown": release.viewer_layout["markdown"], "visualization_ids": [v["viz"] for v in release.viewer_layout["charts"]]}})
+    return _with_compiled({"mode": artifact.mode, "content": release.content or {}}, request, response)
 
 
-def _with_compiled(body: dict) -> dict:
+def _with_compiled(body: dict, request: Request, response: Response) -> dict:
     """compiled_js / compiled_js_key for the page's code, as the artifact read
     routes carry them (app.services.artifact_precompile): derived only from
     the code this reader already gets; absent on a cache miss."""
     from types import SimpleNamespace
 
-    from app.services.artifact_precompile import attach_compiled
+    from app.services.artifact_ui import prepare_browser_page
 
     holder = SimpleNamespace(mode=body.get("mode"), content=body.get("content"),
                              compiled_js=None, compiled_js_key=None)
-    attach_compiled(holder)
+    prepare_browser_page(holder, request, response)
+    body["content"] = holder.content
     if holder.compiled_js:
         body["compiled_js"] = holder.compiled_js
         body["compiled_js_key"] = holder.compiled_js_key
@@ -837,7 +874,10 @@ async def list_published_queries(
     from app.schemas.query_schema import PublicQuerySchema
     from app.services import dashboard_data
 
-    _, release = await dashboard_access.open_published(db, ref, user)
+    artifact, release = await dashboard_access.open_published(db, ref, user, viewer_layout=True)
+    if release.viewer_layout:
+        rows = await protected_dashboard.query_rows(db, artifact, release, user)
+        return _reader_response([{k: v for k, v in row.items() if k != "default_step"} for row in rows])
     return [PublicQuerySchema.model_validate(q) for q in await dashboard_data.release_queries(db, release)]
 
 
@@ -850,7 +890,10 @@ async def get_published_step(
 ):
     from app.services import dashboard_data
 
-    artifact, release = await dashboard_access.open_published(db, ref, user)
+    artifact, release = await dashboard_access.open_published(db, ref, user, viewer_layout=True)
+    if release.viewer_layout:
+        rows = await protected_dashboard.query_rows(db, artifact, release, user, query_id=query_id)
+        return _reader_response(rows[0]["default_step"])
     query = await dashboard_data.release_query(db, release, query_id)
     out = await _published_step(db, artifact, release, query, user)
     if out is None:
@@ -858,14 +901,14 @@ async def get_published_step(
     return json_response(out)
 
 
-async def _published_step(db, artifact, release, query, user):
+async def _published_step(db, artifact, release, query, user, *, fingerprint=None):
     """The step GET /d/{ref}/queries/{id}/step serves, or None where it 404s."""
     from app.services import dashboard_data
 
     step = await dashboard_data.default_step(db, query)
     if step is None:
         return None
-    resolution = await dashboard_data.resolve_release_step(db, step, artifact, release, user)
+    resolution = await dashboard_data.resolve_release_step(db, step, artifact, release, user, fingerprint=fingerprint)
     return await dashboard_data.public_step(db, step, query, resolution,
                                             organization_id=artifact.organization_id, user=user)
 
@@ -881,17 +924,36 @@ async def list_published_queries_with_steps(
     `default_step` is exactly what /d/{ref}/queries/{id}/step returns for the
     same reader (same helper), or null where that route would 404.
     """
+    return await _published_queries_with_steps(db, ref, user)
+
+
+@router.post("/d/{ref}/queries_with_steps")
+async def read_published_query_results(
+    ref: str,
+    request: DashboardQueryResultsRequest,
+    db: AsyncSession = Depends(get_async_db),
+    user: User | None = Depends(viewer_optional),
+):
+    """Read this viewer's results for the jobs their current tab requested."""
+    if user is None:
+        raise AppError.unauthorized()
+    return await _published_queries_with_steps(db, ref, user, fingerprints=request.fingerprints)
+
+
+async def _published_queries_with_steps(db, ref, user, *, fingerprints=None):
     from app.schemas.query_schema import PublicQuerySchema
     from app.services import dashboard_data
 
-    artifact, release = await dashboard_access.open_published(db, ref, user)
+    artifact, release = await dashboard_access.open_published(db, ref, user, viewer_layout=True)
+    if release.viewer_layout:
+        return _reader_response(await protected_dashboard.query_rows(db, artifact, release, user))
     out = []
     queries = await dashboard_data.release_queries(db, release)
     # Encoded before any step sets the code-visibility context, as the list
     # route's response is.
     listed = [json_data(PublicQuerySchema.model_validate(q)) for q in queries]
     for q, row in zip(queries, listed):
-        step = await _published_step(db, artifact, release, q, user)
+        step = await _published_step(db, artifact, release, q, user, fingerprint=(fingerprints or {}).get(str(q.id)) or None)
         out.append({**row, "default_step": json_data(step)})
     return json_response(out)
 
@@ -917,12 +979,18 @@ async def export_published_step(
     fmt = (format or "csv").lower()
     if fmt not in _EXPORT_FORMATS:
         raise AppError.bad_request(ErrorCode.VALIDATION, "Use 'csv' or 'xlsx'")
-    artifact, release = await dashboard_access.open_published(db, ref, user)
+    artifact, release = await dashboard_access.open_published(db, ref, user, viewer_layout=True)
     query = await dashboard_data.release_query(db, release, query_id)
     step = await dashboard_data.default_step(db, query)
     if step is None:
         raise dashboard_data.not_found()
-    resolution = await dashboard_data.resolve_release_step(db, step, artifact, release, user)
+    if release.viewer_layout:
+        from app.services.viewer_data_policy import StepDataResolution
+        rows = await protected_dashboard.query_rows(db, artifact, release, user, query_id=query_id)
+        viewer_step = rows[0]["default_step"]
+        resolution = StepDataResolution(data=viewer_step["data"], withheld=viewer_step["snapshot_withheld"])
+    else:
+        resolution = await dashboard_data.resolve_release_step(db, step, artifact, release, user)
     if resolution.withheld:
         raise AppError.forbidden(ErrorCode.ACCESS_DENIED,
                                  "This dashboard shows data based on your access — run it to export your own data")
@@ -935,9 +1003,9 @@ async def export_published_step(
         content = df.to_csv(index=False).encode("utf-8-sig")
     await _audit_export(db, artifact, user, fmt, request, step=step, row_count=len(df))
     media_type, extension = _EXPORT_FORMATS[fmt]
-    name = f"{(query.title or 'data').strip() or 'data'}.{extension}"
+    name = f"data.{extension}" if release.viewer_layout else f"{(query.title or 'data').strip() or 'data'}.{extension}"
     return Response(content=content, media_type=media_type,
-                    headers={"Content-Disposition": f"attachment; filename=\"data.{extension}\"; "
+                    headers={"Cache-Control": "private, no-store", "Content-Disposition": f"attachment; filename=\"data.{extension}\"; "
                                                     f"filename*=UTF-8''{quote(name)}"})
 
 
@@ -1268,7 +1336,19 @@ async def refresh_published_dashboard_on_view(
     off, fresh, being published or already refreshing (phase 6)."""
     from app.services import dashboard_refresh
 
-    artifact, _ = await dashboard_access.open_published(db, ref, user)
+    artifact, release = await dashboard_access.open_published(db, ref, user, viewer_layout=True)
+    if release.viewer_layout:
+        # Protected chart reads already query the warehouse as the current viewer.
+        return _reader_response({"skipped": True, "reason": "viewer", "last_run_at": None})
+    from app.services.dashboard_access import holds_snapshot
+    from app.services.dashboard_data import snapshot_shown_to_readers
+
+    if not await holds_snapshot(db, artifact, release, user) and \
+            not await snapshot_shown_to_readers(db, artifact, release):
+        # Every chart this reader sees is their own run (they sign in to the
+        # connection): the owner's rerun would show them nothing and compete
+        # with their own run on the source. Only their run happens.
+        return _reader_response({"skipped": True, "reason": "viewer", "last_run_at": None})
     return await dashboard_refresh.refresh_on_view(db, artifact)
 
 
@@ -1283,7 +1363,12 @@ async def run_published_dashboard(
 
     if user is None:
         raise AppError.unauthorized()
-    artifact, release = await dashboard_access.open_published(db, ref, user)
+    artifact, release = await dashboard_access.open_published(db, ref, user, viewer_layout=True)
+    if release.viewer_layout:
+        rows = await protected_dashboard.query_rows(db, artifact, release, user)
+        failed = sum(row["default_step"]["snapshot_withheld"] for row in rows)
+        return _reader_response({"executed_as": "viewer", "steps_total": len(rows),
+                                 "steps_succeeded": len(rows) - failed, "steps_failed": failed, "data_source_errors": []})
     return await dashboard_runs.viewer_run(db, artifact, release, user)
 
 
@@ -1300,20 +1385,26 @@ async def run_published_query(
 
     if user is None:
         raise AppError.unauthorized()
-    artifact, release = await dashboard_access.open_published(db, ref, user)
+    artifact, release = await dashboard_access.open_published(db, ref, user, viewer_layout=True)
+    if release.viewer_layout:
+        if payload.run_as_user_id:
+            raise AppError.bad_request(ErrorCode.VALIDATION, "Unsupported protected viewer parameters")
+        rows = await protected_dashboard.query_rows(db, artifact, release, user, query_id=query_id, values=payload.params)
+        step = rows[0]["default_step"]
+        return _reader_response({"data": step["data"], "step_id": step["id"], "cached": False, "status": step["status"], "applied_params": step["applied_params"]})
     query = await dashboard_data.release_query(db, release, query_id)
     return await dashboard_runs.filter_run(db, artifact, release, query, user, payload)
 
 
 # ── Reading the draft (part B) ───────────────────────────────────────────
 
-async def _draft(db, ref, user, *, version: int | None = None, draft: str | None = None, light: bool = False):
+async def _draft(db, ref, user, *, version: int | None = None, draft: str | None = None, light: bool = False, verify_layout=False):
     """The draft door, and the version shown: `version` (a number) when it
     is one of a live editing conversation's, else `draft`'s newest (None:
     the implicit draft's). Returns (artifact, version, named draft)."""
     from app.services import dashboard_collab, dashboard_data
 
-    artifact = await dashboard_access.open_draft(db, ref, user)
+    artifact = await dashboard_access.open_draft(db, ref, user, verify_layout=verify_layout)
     named = await dashboard_collab.draft_by_slug(db, artifact, draft)
     if version is not None:
         from sqlalchemy.orm import lazyload
@@ -1339,11 +1430,20 @@ async def _draft(db, ref, user, *, version: int | None = None, draft: str | None
         from app.services.bow_source_access import assert_read, report_access
 
         await assert_read(db, await report_access(db, shown.report_id), user)
+    if verify_layout:
+        from app.services.viewer_data_policy import org_has_company_policy
+        if await org_has_company_policy(db, artifact.organization_id):
+            plan = await protected_dashboard.prepare(db, artifact, shown, draft_reader=user) if shown else None
+            if not plan:
+                raise dashboard_data.not_found()
+            shown._verified_draft_layout = plan
     return artifact, shown, named
 
 
 @router.get("/d/{ref}/draft/content")
 async def get_draft_content(
+    request: Request,
+    response: Response,
     ref: str,
     version: int | None = Query(None, ge=1),
     draft: str | None = Query(None, max_length=120),
@@ -1352,10 +1452,12 @@ async def get_draft_content(
 ):
     from app.services import dashboard_data
 
-    artifact, version, _ = await _draft(db, ref, user, version=version, draft=draft)
+    artifact, version, _ = await _draft(db, ref, user, version=version, draft=draft, verify_layout=True)
+    if plan := getattr(version, "_verified_draft_layout", None):
+        return _reader_response({"mode": "doc", "version_id": str(version.id), "content": {"markdown": plan["markdown"], "visualization_ids": [v["viz"] for v in plan["charts"]]}})
     if version is None:
         raise dashboard_data.not_found()
-    return _with_compiled({"mode": artifact.mode, "version_id": str(version.id), "content": version.content or {}})
+    return _with_compiled({"mode": artifact.mode, "version_id": str(version.id), "content": version.content or {}}, request, response)
 
 
 @router.get("/d/{ref}/draft/queries")
@@ -1373,7 +1475,10 @@ async def list_draft_queries(
     from app.schemas.query_schema import PublicQuerySchema
     from app.services import dashboard_data
 
-    artifact, version, _ = await _draft(db, ref, user, version=version, draft=draft)
+    artifact, version, _ = await _draft(db, ref, user, version=version, draft=draft, verify_layout=True)
+    if plan := getattr(version, "_verified_draft_layout", None):
+        rows = await protected_dashboard.query_rows(db, artifact, version, user)
+        return _reader_response([{k: v for k, v in row.items() if k != "default_step"} for row in rows])
     return [PublicQuerySchema.model_validate(q) for q in await _draft_queries(db, version)]
 
 
@@ -1415,7 +1520,10 @@ async def get_draft_step(
     from app.services import dashboard_data
     from app.services.viewer_data_policy import resolve_step_data
 
-    artifact, version, _ = await _draft(db, ref, user, version=version, draft=draft)
+    artifact, version, _ = await _draft(db, ref, user, version=version, draft=draft, verify_layout=True)
+    if plan := getattr(version, "_verified_draft_layout", None):
+        rows = await protected_dashboard.query_rows(db, artifact, version, user, query_id=query_id)
+        return _reader_response(rows[0]["default_step"])
     if str(query_id) not in await dashboard_data.draft_query_ids(db, version):
         raise dashboard_data.not_found()
     query = (await db.execute(
@@ -1463,7 +1571,9 @@ async def list_draft_queries_with_steps(
     same reader, or null where it would 404."""
     from app.schemas.query_schema import PublicQuerySchema
 
-    artifact, version, _ = await _draft(db, ref, user, version=version, draft=draft)
+    artifact, version, _ = await _draft(db, ref, user, version=version, draft=draft, verify_layout=True)
+    if plan := getattr(version, "_verified_draft_layout", None):
+        return _reader_response(await protected_dashboard.query_rows(db, artifact, version, user))
     out = []
     queries = await _draft_queries(db, version)
     listed = [json_data(PublicQuerySchema.model_validate(q)) for q in queries]
@@ -1492,7 +1602,13 @@ async def run_draft_query(
 
     if user is None:
         raise AppError.unauthorized()
-    artifact, shown, _ = await _draft(db, ref, user, version=version, draft=draft, light=True)
+    artifact, shown, _ = await _draft(db, ref, user, version=version, draft=draft, light=True, verify_layout=True)
+    if plan := getattr(shown, "_verified_draft_layout", None):
+        if payload.run_as_user_id:
+            raise AppError.bad_request(ErrorCode.VALIDATION, "Viewing as another member is unavailable")
+        rows = await protected_dashboard.query_rows(db, artifact, shown, user, query_id=query_id, values=payload.params)
+        step = rows[0]["default_step"]
+        return _reader_response({"status": step["status"], "data": step["data"], "step_id": step["id"], "cached": False, "applied_params": step["applied_params"]})
     if shown is None or str(query_id) not in await dashboard_data.draft_query_ids(db, shown):
         raise dashboard_data.not_found()
     # Parameter values only: no code, no view-as.

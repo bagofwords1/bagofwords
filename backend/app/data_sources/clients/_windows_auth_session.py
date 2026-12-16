@@ -6,7 +6,8 @@ domain. One place owns the rules those connectors must all follow:
 * every connection is validated and pinned (no rebinding to another address);
 * no ambient proxy or ``.netrc`` credentials are picked up;
 * internal certificate authorities come from the deployment's trust store,
-  never from a path submitted through a connection form;
+  never from a path submitted through a connection form; a connection may
+  only turn certificate checking off as a whole (its Verify SSL switch);
 * a session is never shared between threads, and a Kerberos session is rebuilt
   before its ticket runs out.
 """
@@ -35,12 +36,17 @@ class WindowsAuthSessions:
         kerberos: bool = False,
         principal: Optional[str] = None,
         headers: Optional[Dict[str, str]] = None,
+        verify_ssl: bool = True,
     ):
         if not kerberos and (not username or not password):
             raise ValueError("NTLM requires a domain username and password.")
         self._username, self._password = username, password
         self._kerberos, self._principal = kerberos, principal
         self._headers = dict(headers or {})
+        # Stored configs can carry the switch as a string ("false"); unset means on.
+        if isinstance(verify_ssl, str):
+            verify_ssl = verify_ssl.strip().lower() in ("1", "true", "yes", "on")
+        self._verify_ssl = True if verify_ssl is None else bool(verify_ssl)
         self._local = threading.local()
 
     def get(self):
@@ -67,7 +73,9 @@ class WindowsAuthSessions:
                                               opportunistic_auth=True)
             else:
                 session.auth = HttpNtlmAuth(self._username, self._password)
-            session.verify = os.environ.get("REQUESTS_CA_BUNDLE") or True
+            # trust_env is off, so session.verify is final: requests cannot
+            # swap a False back for REQUESTS_CA_BUNDLE (psf/requests#3829).
+            session.verify = (os.environ.get("REQUESTS_CA_BUNDLE") or True) if self._verify_ssl else False
             session.headers.update(self._headers)
             self._local.session = session
         return self._local.session

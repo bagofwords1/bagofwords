@@ -229,3 +229,34 @@ class TestSqliteClientForeignKeys:
         from app.data_sources.clients.sqlite_client import SqliteClient
 
         assert SqliteClient(database=":memory:").get_tables() == []
+
+
+def test_rows_read_by_a_client_attach_the_same_edges_as_reflection():
+    """`attach_foreign_key_rows` (clients that read their FK catalog view in one
+    query) yields one edge per column pair, typed from the collected columns,
+    named like the client's tables — and skips rows for tables not collected."""
+    from app.ai.prompt_formatters import Table, TableColumn
+    from app.data_sources.fk_reflection import attach_foreign_key_rows
+
+    def table(name, *cols):
+        return Table(name=name, columns=[TableColumn(name=c, dtype=t) for c, t in cols], pks=[], fks=[])
+
+    tables = {
+        ("dbo", "orders"): table("dbo.orders", ("customer_id", "int"), ("country", "char"), ("code", "varchar")),
+        ("dbo", "customer"): table("dbo.customer", ("id", "int")),
+        ("ref", "region"): table("ref.region", ("country", "char"), ("code", "varchar")),
+    }
+    rows = [
+        ("dbo", "orders", "customer_id", "dbo", "customer", "id"),
+        ("dbo", "orders", "country", "ref", "region", "country"),
+        ("dbo", "orders", "code", "ref", "region", "code"),
+        ("dbo", "not_collected", "x", "dbo", "customer", "id"),
+    ]
+    assert attach_foreign_key_rows(tables, rows, lambda s, t: f"{s}.{t}") == 3
+    got = {(f.column.name, f.column.dtype, f.references_name, f.references_column.name, f.references_column.dtype)
+           for f in tables[("dbo", "orders")].fks}
+    assert got == {
+        ("customer_id", "int", "dbo.customer", "id", "int"),
+        ("country", "char", "ref.region", "country", "char"),
+        ("code", "varchar", "ref.region", "code", "varchar"),
+    }

@@ -184,59 +184,27 @@ class EditInstructionTool(Tool):
         return ToolMetadata(
             name="edit_instruction",
             description=(
-                "ACTION: Edit an existing instruction. "
-                "Use when you need to correct mistakes, improve clarity, update confidence after "
-                "user confirmation, or refine table associations.\n\n"
-                "TEXT EDITS ARE ANCHORED. `text` always needs `old_text`: a short unique "
-                "snippet of the CURRENT instruction text, which `text` replaces. It must be "
-                "real text — \"\" is not an anchor, and omitting it is not either; both are "
-                "REJECTED (rejected_reason='anchor_required'). To ADD a rule at the end, "
-                "anchor the last sentence and repeat it verbatim at the start of `text` "
-                "followed by your addition.\n\n"
-                "CHANGE ONLY WHAT WAS ASKED. Encode the rule the user's request or your cited "
-                "evidence establishes, and nothing else. Do not restate untouched sentences, "
-                "propagate the change through the rest of the document for consistency, or add "
-                "adjacent rules and tool-usage guidance nobody requested — whether the rest "
-                "should follow suit is the reviewer's call, not yours. Leave metadata "
-                "(category, load_mode, confidence, status) alone unless the request is about it. When "
-                "reverting, remove exactly what was added — not the sentence that contained "
-                "it.\n\n"
-                "SEVERAL CHANGES = SEVERAL CALLS. One call edits one place. If a request "
-                "touches three sentences, make three edit_instruction calls, each anchored on "
-                "its own snippet — sequentially is fine, they need not be in one turn, and the "
-                "observation of each returns the resulting text for the next one to anchor on. "
-                "That is the CORRECT shape, not a workaround: never widen a single edit, and "
-                "never reach for a rewrite, because a change touches more than one place.\n\n"
-                "REWRITING EVERYTHING is a separate, deliberate act: `replace_entire_text: true`, "
-                "and only when the user explicitly asked to rewrite or start over — never "
-                "because several places need changing, and never to work around a failed "
-                "anchor. Rejected in knowledge mode.\n\n"
-                "ANCHOR ON TEXT YOU HAVE READ. Anchors must match the instruction's CURRENT "
-                "text exactly. Call read_instruction first if you have not seen it this "
-                "session; after an edit of your own, anchor on the `new_text` that edit "
-                "returned, not on what the instruction said before it.\n\n"
-                "CHECK WHAT IS ALREADY PROPOSED. read_instruction also returns "
-                "`pending_changes` — suggestions awaiting review, with who proposed each and "
-                "when. Those are NOT part of the live text: never anchor on them (the anchor "
-                "will not match) and do not assume they landed. If one already makes the "
-                "change you were about to make, say so and ask whether to replace it rather "
-                "than stacking a second suggestion; if the user asks you to undo something "
-                "that is still only pending, the answer is that it was never applied — do not "
-                "edit the live text to remove it.\n\n"
-                "TURNING AN INSTRUCTION OFF: `status: \"inactive\"` (no text needed) takes it "
-                "out of use for every agent while keeping its text; `status: \"active\"` turns it "
-                "back on. Use it when the user asks to stop using, disable or turn off an "
-                "instruction, or it is confirmed wrong as a whole. Do NOT delete its text to "
-                "achieve the same, and do not use load_mode for it. Not available in knowledge "
-                "mode.\n\n"
-                "SCOPING — table_names: Pass ONLY when you want to change the table scope. "
-                "Pass [] to clear table references while keeping the same agents and folders. "
-                "OMIT the field entirely to leave the existing scoping unchanged. Listing every "
-                "table inspected is wrong — it scopes the instruction and may prevent it from "
-                "loading in unrelated queries.\n\n"
-                "EVIDENCE: always set `evidence` — ONE short sentence (under 150 characters) "
-                "naming the source and the fact. Reviewers see it next to the suggested change; "
-                "no preamble."
+                "Edit an existing instruction: fix mistakes, improve clarity, update confidence "
+                "after the user confirms, or change its table scope.\n"
+                "- CHANGE ONLY WHAT WAS ASKED: encode just the rule the request or your cited "
+                "evidence establishes. Do not restate untouched sentences, propagate the change "
+                "through the rest of the instruction, or add rules nobody asked for. Leave "
+                "category, load_mode, confidence and status alone unless the request is about "
+                "them. When reverting, remove exactly what was added.\n"
+                "- ONE CALL EDITS ONE PLACE, anchored by `old_text` (see that field). Several "
+                "changes = several calls, each anchored on the `new_text` the previous one "
+                "returned. Never widen one edit or rewrite the whole text to cover them; "
+                "`replace_entire_text` is only for an explicit 'rewrite it' / 'start over'.\n"
+                "- READ FIRST: anchors must match the CURRENT text, so call read_instruction if "
+                "you have not seen it this session. Its `pending_changes` are suggestions awaiting "
+                "review, not live text: never anchor on them. If one already makes your change, "
+                "say so and ask whether to replace it; undoing a change that is still pending "
+                "needs no edit, because it was never applied.\n"
+                "- To turn an instruction off or back on, set `status`; never delete its text or "
+                "use load_mode for that.\n"
+                "- Pass `table_names` only to change the table scope ([] clears it); listing "
+                "every table you inspected narrows where the instruction loads.\n"
+                "- Always set `evidence`."
             ),
             category="action",
             version="1.0.0",
@@ -621,8 +589,9 @@ class EditInstructionTool(Tool):
                                 title=getattr(instruction, "title", None),
                                 message=(
                                     "Edit rejected: `text` needs an anchor. Pass `old_text` with "
-                                    "an exact snippet of the current text to replace it, or "
-                                    "`old_text: \"\"` to append your text as a new paragraph. "
+                                    "an exact snippet of the current text to replace it; to add "
+                                    "at the end, anchor the last sentence and repeat it verbatim "
+                                    "at the start of `text`, followed by your addition. "
                                     "Make several small anchored edits rather than one large "
                                     "one. Only if the user explicitly asked to rewrite the whole "
                                     "instruction, re-send with `replace_entire_text: true`. "
@@ -633,9 +602,9 @@ class EditInstructionTool(Tool):
                             "observation": {
                                 "summary": (
                                     "Edit rejected: `text` without `old_text`. Retry with "
-                                    "old_text (exact snippet to replace) or old_text: \"\" "
-                                    "(append). Change only what was asked — several small "
-                                    "anchored edits, not one rewrite."
+                                    "old_text (an exact snippet to replace; to append, the last "
+                                    "sentence, repeated before your addition). Change only what "
+                                    "was asked — several small anchored edits, not one rewrite."
                                 ),
                                 "current_text": current_text,
                                 "artifacts": [],
@@ -656,8 +625,9 @@ class EditInstructionTool(Tool):
                                         "replace_entire_text is not allowed in knowledge mode — "
                                         "the harness edits autonomously, so it must not be able "
                                         "to discard curated content. Pass old_text with an exact "
-                                        "snippet of the current text to replace it, or "
-                                        "old_text: \"\" to append your text as a new paragraph. "
+                                        "snippet of the current text to replace it; to add at "
+                                        "the end, anchor the last sentence and repeat it verbatim "
+                                        "at the start of `text`, followed by your addition. "
                                         f"Current instruction text: \"{current_text}\""
                                     ),
                                     rejected_reason="full_replace_not_allowed",
@@ -665,8 +635,8 @@ class EditInstructionTool(Tool):
                                 "observation": {
                                     "summary": (
                                         "Edit rejected: full rewrite not allowed in knowledge mode. "
-                                        "Retry with old_text (exact snippet to replace) or "
-                                        "old_text: \"\" (append)."
+                                        "Retry with old_text (an exact snippet to replace; to "
+                                        "append, the last sentence, repeated before your addition)."
                                     ),
                                     "current_text": current_text,
                                     "artifacts": [],

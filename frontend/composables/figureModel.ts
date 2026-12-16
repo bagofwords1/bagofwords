@@ -41,14 +41,17 @@ export interface FigureModel {
 export interface FigureContext {
   /** The source a `<bow-figure source="…">` names, with its number. */
   resolve: (key: string) => CitationSource | null
-  /** Open the result in the side panel (absent where there is none). */
-  open?: (source: CitationSource) => void
+  /** Open the result in the side panel (absent where there is none); a file
+      opens at `page` when given. */
+  open?: (source: CitationSource, page?: number | null) => void
   /** Full rows can be fetched (a signed-in report; not a shared link). */
   canHydrate: boolean
   /** The report the figures belong to (add to dashboard, save as query). */
   reportId?: string
   /** Actions that change things (add to dashboard, save as query) are offered. */
   canEdit?: boolean
+  /** File previews can load (a signed-in reader; not a shared link). */
+  canViewFiles?: boolean
 }
 
 export const FIGURE_CONTEXT: InjectionKey<FigureContext> = Symbol('bowFigureContext')

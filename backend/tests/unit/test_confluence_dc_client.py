@@ -465,3 +465,176 @@ def test_planner_note_and_description_state_the_scope():
     assert "every space" in cc.planner_scope_note({})
     c = cc.ConfluenceDcClient(base_url="https://wiki.example.com/confluence", personal_access_token="t0k", spaces="ops")
     assert "OPS" in c.description and "wiki.example.com/confluence" in c.description
+
+
+# ----------------------------------------------------------------------------- proxy and TLS verification
+#
+# On-prem sites are often reachable only through the deployment's outbound
+# proxy, the way the ServiceNow and Elasticsearch connectors already reach
+# theirs. Both are exercised over real sockets: a forwarding HTTP proxy in
+# front of the mock, and the mock behind a self-signed TLS certificate.
+
+_PROXY_VARS = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
+               "http_proxy", "https_proxy", "all_proxy", "no_proxy")
+
+
+def _clear_proxy_env(monkeypatch):
+    for name in _PROXY_VARS:
+        monkeypatch.delenv(name, raising=False)
+
+
+def _forwarding_proxy():
+    """A plain HTTP forward proxy on loopback; ``.seen`` lists the absolute URLs it relayed."""
+    import http.client
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from urllib.parse import urlsplit
+
+    seen = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen.append(self.path)
+            target = urlsplit(self.path)
+            upstream = http.client.HTTPConnection(target.hostname, target.port, timeout=10)
+            headers = {k: v for k, v in self.headers.items() if not k.lower().startswith("proxy-")}
+            path = target.path + (f"?{target.query}" if target.query else "")
+            upstream.request("GET", path, headers=headers)
+            resp = upstream.getresponse()
+            body = resp.read()
+            self.send_response(resp.status)
+            for k, v in resp.getheaders():
+                if k.lower() not in ("transfer-encoding", "connection", "content-length"):
+                    self.send_header(k, v)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            upstream.close()
+
+        def log_message(self, *a):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server.daemon_threads = True
+    server.seen = seen
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+@pytest.fixture
+def proxy():
+    server = _forwarding_proxy()
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.mark.parametrize("make", [lambda conf: client(conf, "bob"), lambda conf: basic(conf, "bob")],
+                         ids=["token", "userpass"])
+def test_requests_go_through_the_deployment_proxy(conf, proxy, monkeypatch, make):
+    _clear_proxy_env(monkeypatch)
+    monkeypatch.setenv("HTTP_PROXY", f"http://127.0.0.1:{proxy.server_address[1]}")
+    c = make(conf)
+    result = c.test_connection()
+    assert result["success"] is True, result
+    assert ids(c.search_files("failover"))   # search works end to end through the proxy too
+    assert proxy.seen, "no request reached the proxy"
+    assert all(url.startswith(conf["base_url"] + "/rest/api/") for url in proxy.seen)
+
+
+def test_no_proxy_hosts_are_reached_directly(conf, proxy, monkeypatch):
+    _clear_proxy_env(monkeypatch)
+    monkeypatch.setenv("HTTP_PROXY", f"http://127.0.0.1:{proxy.server_address[1]}")
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+    assert client(conf, "bob").test_connection()["success"] is True
+    assert proxy.seen == []
+
+
+def test_an_unreachable_proxy_is_named_without_its_address(conf, monkeypatch):
+    _clear_proxy_env(monkeypatch)
+    monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:9")
+    result = client(conf, "bob").test_connection()
+    assert result["success"] is False
+    assert "proxy" in result["message"].lower()
+    assert "127.0.0.1" not in result["message"]
+
+
+def _self_signed_cert(tmp_path):
+    import datetime
+    import ipaddress
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "confluence.lab")])
+    now = datetime.datetime.now(datetime.timezone.utc)
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(now - datetime.timedelta(minutes=5))
+            .not_valid_after(now + datetime.timedelta(days=1))
+            .add_extension(x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]),
+                           critical=False)
+            .sign(key, hashes.SHA256()))
+    cert_path, key_path = tmp_path / "cert.pem", tmp_path / "key.pem"
+    cert_path.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+    key_path.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                           serialization.NoEncryption()))
+    return cert_path, key_path
+
+
+@pytest.fixture
+def tls_conf(tmp_path, monkeypatch):
+    """The mock over HTTPS with a certificate no trust store knows."""
+    import ssl
+    mock = _load_mock()
+    mock.reset()
+    cert_path, key_path = _self_signed_cert(tmp_path)
+    server = mock.make_server(0, context="/confluence")
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(cert_path, key_path)
+    server.socket = ctx.wrap_socket(server.socket, server_side=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    _clear_proxy_env(monkeypatch)
+    yield {"mock": mock, "base_url": f"https://127.0.0.1:{server.server_address[1]}/confluence"}
+    server.shutdown()
+    server.server_close()
+    mock.reset()
+
+
+def _tls_client(tls_conf, **kw):
+    token = next(t for t, u in tls_conf["mock"].TOKENS.items() if u == "bob")
+    return cc.ConfluenceDcClient(base_url=tls_conf["base_url"], personal_access_token=token, **kw)
+
+
+def test_an_untrusted_certificate_is_refused_by_default(tls_conf):
+    result = _tls_client(tls_conf).test_connection()
+    assert result["success"] is False
+    assert "certificate" in result["message"].lower()
+
+
+@pytest.mark.parametrize("ca_bundle", [False, True], ids=["no-bundle", "with-REQUESTS_CA_BUNDLE"])
+def test_verify_ssl_off_accepts_an_untrusted_certificate(tls_conf, monkeypatch, ca_bundle):
+    # A deployment CA bundle in the environment must not silently re-enable verification.
+    import certifi
+    for name in ("REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE"):
+        if ca_bundle:
+            monkeypatch.setenv(name, certifi.where())
+        else:
+            monkeypatch.delenv(name, raising=False)
+    with pytest.warns(Warning):
+        result = _tls_client(tls_conf, verify_ssl=False).test_connection()
+    assert result["success"] is True, result
+
+
+@pytest.mark.parametrize("raw", [False, "false", "0"])
+def test_verify_ssl_reads_form_values(raw):
+    assert cc.ConfluenceDcClient(base_url="https://c.example.com", personal_access_token="t",
+                                 verify_ssl=raw).verify_ssl is False
+
+
+def test_verify_ssl_is_on_unless_switched_off_in_the_form():
+    cfg = REGISTRY["confluence_dc"].config_schema
+    assert cfg(base_url="https://c.example.com").verify_ssl is True
+    assert cfg(base_url="https://c.example.com", verify_ssl=False).verify_ssl is False
+    assert cc.ConfluenceDcClient(base_url="https://c.example.com", personal_access_token="t").verify_ssl is True

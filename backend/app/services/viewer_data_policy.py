@@ -46,6 +46,7 @@ class StepDataResolution:
     data: dict = field(default_factory=dict)
     withheld: bool = False
     viewer_result: Optional[dict] = None
+    applied_params: Optional[dict] = None
 
 
 async def resolve_step_data(
@@ -79,6 +80,15 @@ async def resolve_step_data(
     bow_access = await step_access(db, step)
     if bow_access and not await can_read(db, bow_access, requesting_user):
         return StepDataResolution(data={}, withheld=True)
+    if report is not None and await report_has_company_policy(
+        db, report.id, getattr(report, "organization_id", None)
+    ):
+        return StepDataResolution(data={}, withheld=True)
+    if report is None and step_report_id is not None:
+        from app.models.report import Report
+        org_id = await db.scalar(select(Report.organization_id).where(Report.id == str(step_report_id)))
+        if await report_has_company_policy(db, step_report_id, org_id):
+            return StepDataResolution(data={}, withheld=True)
     shared = step.data or {}
 
     owner_id = str(report.user_id) if report is not None and getattr(report, "user_id", None) else None
@@ -86,6 +96,7 @@ async def resolve_step_data(
         return StepDataResolution(data=shared)
 
     viewer_result = None
+    stale_rows = None
     if requesting_user is not None:
         from app.models.step_user_result import StepUserResult
         # A viewer can hold one cached result per parameter combination. The
@@ -124,7 +135,12 @@ async def resolve_step_data(
                 "last_run_at": row.last_run_at.isoformat() if row.last_run_at else None,
             }
             if row.status == 'success' and row.data:
-                return StepDataResolution(data=row.data, viewer_result=viewer_result)
+                if getattr(row, "stale_at", None) is None:
+                    return StepDataResolution(data=row.data, viewer_result=viewer_result)
+                # Refreshed since: their own old rows, served only where the
+                # snapshot is withheld from them (below), never as fresh.
+                viewer_result["stale"] = True
+                stale_rows = row.data
 
     # Identity-scoped queries — declared OR inherited through the loadable
     # dependency graph (a step consuming an identity-scoped step/entity is
@@ -135,6 +151,8 @@ async def resolve_step_data(
     from app.services.identity_taint import step_identity_scope
     _tainted, _ = await step_identity_scope(db, step)
     if _tainted:
+        if stale_rows is not None:
+            return StepDataResolution(data=stale_rows, viewer_result=viewer_result)
         return StepDataResolution(data={}, withheld=True, viewer_result=viewer_result)
 
     # No successful result of their own. Withhold the credential-differentiated
@@ -157,6 +175,8 @@ async def resolve_step_data(
         withheld = await report_snapshot_withheld(db, str(step_report_id), code=step_code)
 
     if withheld:
+        if stale_rows is not None:
+            return StepDataResolution(data=stale_rows, viewer_result=viewer_result)
         return StepDataResolution(data={}, withheld=True, viewer_result=viewer_result)
     return StepDataResolution(data=shared, viewer_result=viewer_result)
 
@@ -571,6 +591,84 @@ async def _any_user_scoped_connection(db: AsyncSession, data_source_ids: list[st
     return bool((await db.execute(stmt)).scalar() or 0)
 
 
+async def has_company_policy(db, data_source_ids) -> bool:
+    """An active live-warehouse policy makes even the owner's stored slice stale."""
+    if not data_source_ids:
+        return False
+    stmt = (select(Connection.id).join(domain_connection, Connection.id == domain_connection.c.connection_id)
+            .where(domain_connection.c.data_source_id.in_(data_source_ids),
+                   Connection.active_company_policy.is_not(None)).limit(1))
+    return (await db.scalar(stmt)) is not None
+
+
+async def org_has_company_policy(db, organization_id) -> bool:
+    """Whether the workspace withholds its saved reports and results.
+
+    Only the legacy ``Organization.withhold_unverified_company_content`` flag,
+    which nothing sets any more (holdoff01 cleared it). Publishing access rules
+    applies them to new runs; content saved before is left as it was.
+    """
+    if not organization_id:
+        return False
+    from app.models.organization import Organization
+
+    return bool(await db.scalar(select(Organization.id).where(
+        Organization.id == str(organization_id),
+        Organization.withhold_unverified_company_content.is_(True),
+    )))
+
+
+async def withhold_step_storage(db, step, *, organization_id=None):
+    from app.models.artifact_release import ArtifactRelease
+    from app.models.organization import Organization
+    from app.models.query import Query
+    from app.models.report import Report
+    from app.services.row_owner import step_owner
+
+    org = await db.scalar(select(Query.organization_id).where(Query.id == str(step.query_id))) if step.query_id else None
+    if not org:
+        owner = await step_owner(db, step)
+        if owner:
+            model = Report if owner.kind == "report" else ArtifactRelease
+            org = await db.scalar(select(model.organization_id).where(model.id == owner.id))
+    if org and organization_id and str(org) != str(organization_id):
+        return True
+    # Only server-side execution context can identify a detached step's workspace.
+    if not org and organization_id:
+        org = await db.scalar(select(Organization.id).where(Organization.id == str(organization_id)))
+    return not org or await org_has_company_policy(db, org)
+
+
+async def entity_has_company_policy(db, entity):
+    return await org_has_company_policy(db, getattr(entity, "organization_id", None))
+
+
+async def report_has_company_policy(db, report_id, organization_id):
+    # Current source links cannot establish the origin of already-rendered content.
+    return await org_has_company_policy(db, organization_id)
+
+
+async def delivery_has_company_policy(db, subject_id, organization_id=None):
+    """A delivery subject can be a conversation or a published dashboard."""
+    from app.models.artifact import Artifact
+    from app.models.report import Report
+    from app.services.dashboard_access import published_release
+    from app.services.dashboard_data import release_has_company_policy
+
+    if organization_id and await org_has_company_policy(db, organization_id):
+        return True
+    if not subject_id:
+        return False
+    report_org = await db.scalar(select(Report.organization_id).where(Report.id == str(subject_id)))
+    if report_org and await report_has_company_policy(db, subject_id, report_org):
+        return True
+    artifact = await db.scalar(select(Artifact).options(lazyload("*")).where(Artifact.id == str(subject_id)))
+    if artifact is None:
+        return False
+    release = await published_release(db, artifact)
+    return bool(release and await release_has_company_policy(db, release))
+
+
 async def _any_rls_relation(db: AsyncSession, data_source_ids: list[str]) -> bool:
     """True when any of the given data sources exposes an active bow relation
     with row-level security enabled.
@@ -581,6 +679,8 @@ async def _any_rls_relation(db: AsyncSession, data_source_ids: list[str]) -> boo
     identity-differentiation than user_required auth, and one that lives on a
     system_only connection (RLS is only permitted there today).
     """
+    if await has_company_policy(db, data_source_ids):
+        return True
     if not data_source_ids:
         return False
     from app.models.connection_table import ConnectionTable, KIND_BOW
@@ -595,7 +695,7 @@ async def _any_rls_relation(db: AsyncSession, data_source_ids: list[str]) -> boo
             DataSourceTable.is_active.is_(True),
             DataSourceTable.deleted_at.is_(None),
             ConnectionTable.kind == KIND_BOW,
-            ConnectionTable.rls_enabled.is_(True),
+            (ConnectionTable.rls_enabled.is_(True) | ConnectionTable.cls_enabled.is_(True)),
             ConnectionTable.deleted_at.is_(None),
         )
     )
@@ -643,9 +743,16 @@ async def entity_data_withheld(
     returns False for the runner, so a non-owner refresh on a user-scoped
     source stays transient.)
     """
-    from app.services.bow_source_access import can_read
-    bow_access = getattr(entity, "bow_source_access", None)
+    from app.services.bow_source_access import can_read, code_reads_bow, entity_marker
+    bow_access = entity_marker(entity)
     if bow_access and not await can_read(db, bow_access, requesting_user):
+        # An older query's stored monitoring rows: only for who may read them.
+        return True
+    if not bow_access and code_reads_bow(getattr(entity, "code", None)):
+        # A query that reads monitoring data shares no stored rows with anyone,
+        # its author included: each reader runs it with their own access.
+        return True
+    if await entity_has_company_policy(db, entity):
         return True
     owner_id = str(getattr(entity, "owner_id", "") or "")
     if requesting_user is not None and owner_id and str(requesting_user.id) == owner_id:
@@ -769,6 +876,79 @@ async def report_snapshot_withheld(
     )).first()
     if row is None:
         return False
+    if await org_has_company_policy(db, row[1]):
+        return True
     return await snapshot_withheld_for_viewers(
         db, report_id, row[0], fallback_org_id=row[1], code=code
     )
+
+
+async def snapshot_shown_to_no_reader(db: AsyncSession, report_id: str, step_ids: list[str], reader) -> bool:
+    """True when no step of `step_ids` (steps the report serves) shows
+    `reader` -- a non-owner, or None for an anonymous visitor -- the shared
+    snapshot, as resolve_step_data decides it for a reader with no result of
+    their own, step by step: BOW monitoring data they may not read, the
+    organization's company policy, an identity-scoped step, or the viewer
+    policy for that step's own code. A report with no attached source runs on
+    the organization's, and only the sources each step's code reaches count --
+    asked of the report as a whole, every organization source would. False
+    when there are no steps. The conversation's counterpart of
+    dashboard_data.snapshot_shown_to_readers."""
+    from sqlalchemy.orm import defer
+
+    from app.models.report import Report
+    from app.models.step import Step
+    from app.services.bow_source_access import can_read, report_access
+    from app.services.identity_taint import step_identity_scope
+
+    if not step_ids:
+        return False
+    row = (await db.execute(
+        select(Report.shared_run_identity, Report.organization_id).where(Report.id == str(report_id))
+    )).first()
+    if row is None:
+        return False
+    shared_run_identity, organization_id = row
+    bow_access = await report_access(db, report_id)
+    if bow_access and not await can_read(db, bow_access, reader):
+        return True
+    if await report_has_company_policy(db, report_id, organization_id):
+        return True
+    steps = (await db.execute(
+        select(Step).options(lazyload("*"), defer(Step.data)).where(Step.id.in_([str(s) for s in step_ids]))
+    )).scalars().all()
+    for step in steps:
+        if await snapshot_withheld_for_viewers(
+            db, str(report_id), shared_run_identity, fallback_org_id=organization_id,
+            code=step.code, bow_authorized=bool(bow_access),
+        ):
+            continue
+        tainted, _ = await step_identity_scope(db, step)
+        if not tainted:
+            return False
+    return bool(steps)
+
+
+async def report_reads_access_rules(db, report_id) -> bool:
+    """Whether a report's agents read a connection with live access rules.
+
+    Such a conversation's answers and result rows were computed for its author.
+    Another person opening it would see rows the rules may hide from them, so
+    sharing it is refused and only the author can open it (see report_service).
+    """
+    from app.models.domain_connection import domain_connection
+    from app.models.report_data_source_association import report_data_source_association
+
+    if not report_id:
+        return False
+    stmt = (
+        select(Connection.id)
+        .join(domain_connection, domain_connection.c.connection_id == Connection.id)
+        .join(report_data_source_association,
+              report_data_source_association.c.data_source_id == domain_connection.c.data_source_id)
+        .where(report_data_source_association.c.report_id == str(report_id),
+               Connection.active_company_policy.is_not(None),
+               Connection.deleted_at.is_(None))
+        .limit(1)
+    )
+    return (await db.scalar(stmt)) is not None

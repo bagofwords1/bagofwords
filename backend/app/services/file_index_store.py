@@ -115,6 +115,30 @@ class FileHit:
     status: str
     score: float
     sections: List[SectionHit] = field(default_factory=list)
+    # What the client stored with the entry (a message's subject, sender, …).
+    meta: Dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class SearchFilter:
+    """Bounds a search beyond its words. Both ends are naive UTC; an entry
+    with no date of its own never matches a bounded search."""
+    date_from: Optional[datetime] = None   # inclusive
+    date_to: Optional[datetime] = None     # exclusive
+
+    @property
+    def active(self) -> bool:
+        return self.date_from is not None or self.date_to is not None
+
+    def sql(self, alias: str, params: Dict[str, Any]) -> str:
+        clauses = []
+        if self.date_from is not None:
+            params["date_from"] = self.date_from
+            clauses.append(f"{alias}.doc_date >= :date_from")
+        if self.date_to is not None:
+            params["date_to"] = self.date_to
+            clauses.append(f"{alias}.doc_date < :date_to")
+        return "".join(f" AND {c}" for c in clauses)
 
 
 # ---------------------------------------------------------------------- store
@@ -184,7 +208,8 @@ class FileIndexStore:
 
     async def write_file(self, connection_id: str, file_id: str, path: Optional[str],
                          version: Optional[str], doc: FileSections,
-                         meta: Optional[Dict[str, Any]] = None) -> None:
+                         meta: Optional[Dict[str, Any]] = None,
+                         doc_date: Optional[datetime] = None) -> None:
         """Replace one file's sections. The caller commits."""
         cid = str(connection_id)
         key = file_key(file_id)
@@ -199,6 +224,7 @@ class FileIndexStore:
             version=version, status=doc.status, section_count=len(doc.sections),
             char_count=int(doc.chars or 0), index_version=FULLTEXT_INDEX_VERSION,
             meta=json.dumps(meta, ensure_ascii=False) if meta else None,
+            doc_date=doc_date,
             indexed_at=datetime.utcnow(),
         )
         self.db.add(row)
@@ -257,23 +283,26 @@ class FileIndexStore:
 
     # ------------------------------------------------------------ searching
 
-    async def search(self, connection_id: str, query: ParsedQuery, limit: int = 50) -> List[FileHit]:
+    async def search(self, connection_id: str, query: ParsedQuery, limit: int = 50,
+                     where: Optional[SearchFilter] = None) -> List[FileHit]:
         """Files ranked by how well their sections match the query.
 
         Any query word may match (a long question still finds the file that
         has its distinctive words); rarer words and exact phrases count more.
+        ``where`` bounds the entries considered before they are ranked.
         """
         if query.empty:
             return []
         cid = str(connection_id)
         want = max(50, min(int(limit) * 8, 800))
+        where = where or SearchFilter()
         if self.dialect == "postgresql":
-            rows = await self._search_postgres(cid, query, want)
+            rows = await self._search_postgres(cid, query, want, where)
         else:
-            rows = await self._search_sqlite(cid, query, want)
+            rows = await self._search_sqlite(cid, query, want, where)
         return await self._to_file_hits(cid, rows, limit)
 
-    async def _search_sqlite(self, cid: str, query: ParsedQuery, want: int):
+    async def _search_sqlite(self, cid: str, query: ParsedQuery, want: int, where: SearchFilter):
         required = ["terms : " + _fts_quote(" ".join(p)) for p in query.phrases]
         optional = [_fts_quote(f) for t in query.terms for f in t.forms]
         optional += ["terms : " + _fts_quote(" ".join(p)) for p in query.soft_phrases]
@@ -287,18 +316,24 @@ class FileIndexStore:
             match = " OR ".join(optional)
         else:
             return []
+        params: Dict[str, Any] = {"q": match, "cid": cid, "n": want}
+        join, bound = "", ""
+        if where.active:
+            join = "JOIN file_index_files f ON f.id = s.file_ref "
+            bound = where.sql("f", params)
         res = await self.db.execute(
             text(
                 "SELECT s.file_ref, s.kind, s.loc, -bm25(file_index_fts, 1.0, 0.8) AS score "
                 "FROM file_index_fts JOIN file_index_sections s ON s.id = file_index_fts.rowid "
-                "WHERE file_index_fts MATCH :q AND s.connection_id = :cid "
+                + join +
+                "WHERE file_index_fts MATCH :q AND s.connection_id = :cid" + bound + " "
                 "ORDER BY bm25(file_index_fts, 1.0, 0.8) LIMIT :n"
             ),
-            {"q": match, "cid": cid, "n": want},
+            params,
         )
         return res.all()
 
-    async def _search_postgres(self, cid: str, query: ParsedQuery, want: int):
+    async def _search_postgres(self, cid: str, query: ParsedQuery, want: int, bounds: SearchFilter):
         def phrase_query(words: List[str]) -> str:
             return " <-> ".join("'" + w.replace("'", "''") + "'" for w in words)
 
@@ -358,10 +393,14 @@ class FileIndexStore:
                 f"s.tsv @@ to_tsquery('simple', :p{j})" for j in range(len(required)))
         else:
             where = " OR ".join(f"s.tsv @@ {f}" for f in filter_parts)
+        join, bound = "", ""
+        if bounds.active:
+            join = "JOIN file_index_files f ON f.id = s.file_ref "
+            bound = bounds.sql("f", params)
         sql = (
             "SELECT s.file_ref, s.kind, s.loc, (" + " + ".join(score_parts) + ") AS score "
-            "FROM file_index_sections s "
-            f"WHERE s.connection_id = :cid AND ({where}) "
+            "FROM file_index_sections s " + join +
+            f"WHERE s.connection_id = :cid AND ({where}){bound} "
             "ORDER BY score DESC LIMIT :n"
         )
         return (await self.db.execute(text(sql), params)).all()
@@ -406,8 +445,13 @@ class FileIndexStore:
                 sections.append(SectionHit(kind=kind, loc=parsed, score=round(s, 4)))
                 if len(sections) >= _SECTIONS_PER_FILE:
                     break
+            try:
+                meta = json.loads(f.meta) if f.meta else {}
+            except ValueError:
+                meta = {}
             out.append(FileHit(file_id=f.file_id, path=f.path, status=f.status,
-                               score=round(score, 4), sections=sections))
+                               score=round(score, 4), sections=sections,
+                               meta=meta if isinstance(meta, dict) else {}))
         return out
 
 
@@ -474,10 +518,10 @@ class FileIndexSink:
         return prior[2] if prior else None
 
     def write(self, file_id: str, path: Optional[str], version: Optional[str], doc: FileSections,
-              meta: Optional[Dict[str, Any]] = None) -> None:
+              meta: Optional[Dict[str, Any]] = None, doc_date: Optional[datetime] = None) -> None:
         self.seen.add(str(file_id))
         self.statuses[doc.status] = self.statuses.get(doc.status, 0) + 1
-        self._pending.append((str(file_id), path, version, doc, meta))
+        self._pending.append((str(file_id), path, version, doc, meta, doc_date))
         if len(self._pending) >= self.BATCH_FILES:
             self.flush()
 
@@ -493,8 +537,8 @@ class FileIndexSink:
     async def _commit(self, batch) -> None:
         async with self._session_factory() as db:
             store = FileIndexStore(db)
-            for file_id, path, version, doc, meta in batch:
-                await store.write_file(self.connection_id, file_id, path, version, doc, meta)
+            for file_id, path, version, doc, meta, doc_date in batch:
+                await store.write_file(self.connection_id, file_id, path, version, doc, meta, doc_date)
             await db.commit()
         self.written += len(batch)
 

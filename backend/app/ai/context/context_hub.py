@@ -829,7 +829,7 @@ class ContextHub:
 
     def apply_mcp_catalog_to(self, sections) -> None:
         """Apply the run's MCP catalog to schema sections built outside the
-        hub (set_report_agents / search_agents render their own), so every
+        hub (the planner's mid-run agent loader renders its own), so every
         listing of MCP tools the model sees agrees with its tool list."""
         available = getattr(self, "_mcp_available", None)
         gateway = getattr(self, "_mcp_gateway", False)
@@ -944,7 +944,8 @@ class ContextHub:
             self.schema_builder.hide_mcp_tools,
         )
         now = time.monotonic()
-        cached = _SCHEMA_CACHE.get(cache_key)
+        held = getattr(self.organization, "withhold_unverified_company_content", False) is True
+        cached = None if held else _SCHEMA_CACHE.get(cache_key)
 
         async def _build_or_get_schemas():
             if cached is not None and (now - cached[0]) < _SCHEMA_CACHE_TTL_S:
@@ -957,7 +958,8 @@ class ContextHub:
             _hub_logger.info(
                 f"[context_hub:prime_static] schemas done (cache miss) +{(time.monotonic()-t)*1000:.0f}ms"
             )
-            _SCHEMA_CACHE[cache_key] = (time.monotonic(), built)
+            if not held:
+                _SCHEMA_CACHE[cache_key] = (time.monotonic(), built)
             return built
 
         # Enrich the instruction-search query with recent user prompts from this
@@ -1240,6 +1242,12 @@ class ContextHub:
             _hub_logger.warning(f"[context_hub:refresh_warm] scheduled_tasks failed: {e}")
             scheduled_tasks = None
 
+        try:
+            broadcasts = await self._build_broadcasts_section()
+        except Exception as e:
+            _hub_logger.warning(f"[context_hub:refresh_warm] broadcasts failed: {e}")
+            broadcasts = None
+
         # App activity: computed once per turn (the first loop marks the
         # events as seen by this completion; later loops keep the same text).
         if "app_activity" not in self._warm_cache:
@@ -1257,6 +1265,7 @@ class ContextHub:
             "mentions": mentions if not isinstance(mentions, Exception) else None,
             "entities": entities if not isinstance(entities, Exception) else None,
             "scheduled_tasks": scheduled_tasks,
+            "broadcasts": broadcasts,
         })
 
     async def _build_app_activity_section(self):
@@ -1269,6 +1278,42 @@ class ContextHub:
         text = await artifact_activity.context_section(
             self.db, report_id=str(self.report.id), completion_id=str(self.head_completion.id))
         return AppActivitySection(text=text) if text else None
+
+    async def _build_broadcasts_section(self):
+        """<broadcasts>: the message a recipient is asking about, and the
+        broadcasts this report owns (app/ai/context/sections/broadcast_section.py)."""
+        if not self.report:
+            return None
+        from sqlalchemy import select
+        from app.ai.context.sections.broadcast_section import BroadcastItem, BroadcastSection, ReceivedBroadcast
+        from app.models.broadcast import Broadcast, BroadcastDelivery, BroadcastDeliveryReport, BroadcastRun
+        from app.models.user import User
+        received = None
+        did = await self.db.scalar(select(BroadcastDeliveryReport.delivery_id).where(
+            BroadcastDeliveryReport.report_id == str(self.report.id),
+            BroadcastDeliveryReport.deleted_at.is_(None)).limit(1))
+        if did:
+            d = await self.db.get(BroadcastDelivery, did)
+            b = await self.db.get(Broadcast, d.broadcast_id) if d else None
+            if d is not None and b is not None and str(d.user_id or "") == str(self.report.user_id or ""):
+                sender = await self.db.get(User, b.user_id)
+                received = ReceivedBroadcast(
+                    title=b.title, sender=getattr(sender, "name", None) or getattr(sender, "email", None),
+                    sent_at=d.sent_at.isoformat(timespec="minutes") if d.sent_at else None,
+                    subject=d.subject, body=d.body, facts=d.facts or {}, detail_rows=d.detail_rows or {})
+        rows = (await self.db.execute(select(Broadcast).where(
+            Broadcast.report_id == str(self.report.id), Broadcast.deleted_at.is_(None))
+            .order_by(Broadcast.created_at.desc()).limit(10))).scalars().all()
+        items = []
+        for b in rows:
+            run = (await self.db.execute(select(BroadcastRun).where(BroadcastRun.broadcast_id == b.id)
+                                         .order_by(BroadcastRun.created_at.desc()).limit(1))).scalars().first()
+            last = f"{run.status}: {run.sent}/{run.to_send} sent, {run.failed} failed" if run else None
+            items.append(BroadcastItem(id=b.id, title=b.title, status=b.status,
+                                       recipients_step_id=b.recipients_step_id, last_run=last))
+        if received is None and not items:
+            return None
+        return BroadcastSection(received=received, items=items)
 
     async def _build_scheduled_tasks_section(self):
         """Build the <scheduled_tasks> section for the current report.
@@ -1306,6 +1351,7 @@ class ContextHub:
             ))
             .filter(ScheduledPrompt.is_active == True)  # noqa: E712
             .filter(ScheduledPrompt.deleted_at == None)  # noqa: E711
+            .filter(ScheduledPrompt.target_type != "broadcast")
             .order_by(ScheduledPrompt.created_at.asc())
         )
         rows = list(result.scalars().all())
@@ -1350,6 +1396,7 @@ class ContextHub:
             mentions=self._warm_cache.get("mentions", None),
             entities=self._warm_cache.get("entities", None),
             scheduled_tasks=self._warm_cache.get("scheduled_tasks", None),
+            broadcasts=self._warm_cache.get("broadcasts", None),
             app_activity=self._warm_cache.get("app_activity", None),
         )
         meta = self.metadata.model_dump()

@@ -29,6 +29,9 @@
                 </div>
             </div>
 
+            <!-- Org turned off personal API keys: OAuth sign-in only -->
+            <McpKeysDisabledPanel v-else-if="!personalKeysAllowed" :server-url="mcpServerUrl" />
+
             <div v-else class="space-y-5">
                 <!-- Top bar: Server status left, Generate/Regenerate right -->
                 <div class="flex items-center justify-between">
@@ -160,8 +163,10 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import McpIcon from '~/components/icons/McpIcon.vue'
 import Spinner from '~/components/Spinner.vue'
+import McpKeysDisabledPanel from '~/components/McpKeysDisabledPanel.vue'
 
 const props = defineProps<{
     modelValue: boolean
@@ -178,6 +183,7 @@ const isOpen = computed({
 
 const toast = useToast()
 const { t } = useI18n()
+const { personalKeysAllowed, loadPolicy } = useApiKeyPolicy()
 
 interface ApiKey {
     id: string
@@ -204,7 +210,7 @@ const mcpConfig = computed(() => {
     const token = currentToken.value || "<YOUR_API_KEY>"
     return JSON.stringify({
         "mcpServers": {
-            "bagofwords": {
+            "bow": {
                 "url": mcpServerUrl.value,
                 "headers": {
                     "Authorization": `Bearer ${token}`
@@ -216,7 +222,7 @@ const mcpConfig = computed(() => {
 
 async function copy(text: string | undefined) {
     if (!text) return
-    await navigator.clipboard.writeText(text)
+    await copyText(text)
     toast.add({ title: t('mcpServerModal.toastCopied'), icon: 'i-heroicons-check-circle', color: 'green' })
 }
 
@@ -303,7 +309,8 @@ watch(isOpen, async (open) => {
         showTokens.value = false
         await Promise.all([
             loadSettings(),
-            loadApiKeys()
+            loadApiKeys(),
+            loadPolicy()
         ])
         loading.value = false
     }

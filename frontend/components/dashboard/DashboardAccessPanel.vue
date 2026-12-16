@@ -59,6 +59,23 @@
                     </ul>
                     <p v-else class="text-sm text-gray-500 dark:text-gray-400">{{ $t('dashboardSettings.access.onlyEditors') }}</p>
                 </template>
+                <!-- Its folder (dashfold01): everyone the folder reaches opens it once published. -->
+                <NuxtLink
+                    v-if="sharing.folder"
+                    :to="`/dashboards?folder=${sharing.folder.id}`"
+                    class="mt-2 flex items-center gap-3 rounded-lg border border-gray-200 dark:border-gray-700 px-3 py-2.5 hover:bg-gray-50 dark:hover:bg-gray-800/60"
+                    data-testid="access-folder"
+                >
+                    <div class="w-7 h-7 shrink-0 rounded-full flex items-center justify-center bg-amber-50 text-amber-500 dark:bg-amber-950/40">
+                        <Icon name="heroicons:folder" class="w-4 h-4" />
+                    </div>
+                    <div class="min-w-0 flex-1 text-sm text-gray-900 dark:text-gray-100 truncate">
+                        <i18n-t keypath="dashboardFolders.inFolder" tag="span">
+                            <template #folder><bdi class="font-medium">{{ sharing.folder.name }}</bdi></template>
+                        </i18n-t>
+                        <span class="block text-xs text-gray-500 dark:text-gray-400">{{ $t('dashboardFolders.share.people', { n: sharing.folder.people_count }, sharing.folder.people_count) }}</span>
+                    </div>
+                </NuxtLink>
                 <p class="text-xs text-ink-muted mt-2">{{ $t('dashboardSettings.access.editorsAlsoView') }}</p>
             </section>
 

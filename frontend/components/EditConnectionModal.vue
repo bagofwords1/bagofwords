@@ -6,7 +6,7 @@
         <h3 class="text-lg font-semibold">{{ $t('data.manageConnection') }}</h3>
         <button :aria-label="$t('common.close')" class="ms-auto text-ink-muted hover:text-ink-2" @click="open = false"><UIcon name="heroicons-x-mark" class="w-5 h-5" /></button>
       </div>
-      <!-- Settings | Tools | Queries (connection managers: what agents may do here, what BOW runs here) -->
+      <!-- Settings | Tools | Indexing | Queries (connection managers: what agents may do here, what BOW runs here) -->
       <div v-if="canSeeQueries" class="flex gap-5 shrink-0" role="tablist" data-testid="connection-modal-tabs">
         <button
           v-for="tab in tabs"
@@ -20,13 +20,24 @@
           @click="activeTab = tab.key"
         >{{ tab.label }}</button>
       </div>
+      <!-- Kept mounted once opened, so switching tabs keeps unpublished rule changes. -->
+      <ConnectionAccessRules
+        v-if="accessMounted && canSeeQueries && supportsAccessRules" v-show="activeTab === 'company'"
+        :key="`${connection.id}-${openCount}`" :connection-id="connection.id" :connection-name="connection.name"
+        @dirty="accessDirty = $event" @close="open = false" />
       <div v-if="activeTab === 'queries' && canSeeQueries" class="min-h-0 overflow-y-auto -mx-5 border-t border-gray-100 dark:border-gray-800 px-6 py-6 md:px-8 md:max-h-[70vh]" role="tabpanel">
         <ConnectionQueriesPanel :connection-id="connection.id" :active="open && activeTab === 'queries'" />
+      </div>
+      <div v-else-if="activeTab === 'caching' && canSeeQueries" class="min-h-0 overflow-y-auto -mx-5 border-t border-gray-100 dark:border-gray-800 px-6 py-6 md:px-8 md:max-h-[70vh]" role="tabpanel">
+        <ConnectionCachingPanel :connection-id="String(connection.id)" :connection-name="connection.name" :connection-type="connection.type" :active="open && activeTab === 'caching'" />
+      </div>
+      <div v-else-if="activeTab === 'indexing' && canSeeQueries" class="min-h-0 overflow-y-auto -mx-5 border-t border-gray-100 dark:border-gray-800 px-6 py-6 md:px-8 md:max-h-[70vh]" role="tabpanel">
+        <ConnectionIndexingPanel :connection-id="String(connection.id)" :connection-name="connection.name" :active="open && activeTab === 'indexing'" :personal="personalManagement" :disabled="needsPersonalSignIn" @changed="poll()" />
       </div>
       <div v-else-if="activeTab === 'tools' && canSeeQueries" class="min-h-0 overflow-y-auto -mx-5 border-t border-gray-100 dark:border-gray-800 px-6 py-6 md:px-8 md:max-h-[70vh]" role="tabpanel">
         <ConnectionToolsPanel :connection-id="connection.id" :connection-type="connection.type" :active="open && activeTab === 'tools'" :can-manage="canSeeQueries" :can-sign-in="connection?.allowed_user_auth_modes?.includes('oauth')" />
       </div>
-      <div v-else class="md:grid min-h-0 overflow-y-auto md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] -mx-5 border-t border-gray-100 dark:border-gray-800">
+      <div v-else-if="activeTab !== 'company'" class="md:grid min-h-0 overflow-y-auto md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] -mx-5 border-t border-gray-100 dark:border-gray-800">
         <div class="min-w-0 px-6 py-6 md:px-8 md:max-h-[70vh] md:overflow-y-auto">
           <div class="flex items-center justify-between gap-3 mb-6"><h4 class="text-sm font-medium">{{ $t('data.connectionSettings') }}</h4><button v-if="!editing" :disabled="loading || state.busy" class="text-xs text-blue-600" @click="editing = true">{{ $t('data.editSettings') }}</button></div>
           <Spinner v-if="loading" class="w-5 h-5 mx-auto" />
@@ -51,51 +62,96 @@
             <p v-if="state.settingsChanged" class="status-meta text-amber-700 dark:text-amber-400 ps-6">{{ $t('data.settingsNeedTest') }}</p>
           </div>
           <section class="space-y-2">
-            <p class="status-meta text-ink-muted">{{ $t(personalManagement ? 'data.myAccount' : 'data.sharedSchema') }}</p>
-            <ConnectionIndexingProgress v-if="indexing" :indexing="indexing" :show-logs="true" compact />
+            <div class="flex items-center gap-2">
+              <p class="status-meta text-ink-muted">{{ personalManagement ? $t('data.myAccount') : $t('data.indexingSection') }}</p>
+              <button v-if="canSeeQueries" type="button" class="status-meta ms-auto text-blue-600 hover:underline dark:text-blue-400" data-testid="connection-view-runs" @click="activeTab = 'indexing'">{{ $t('connectionIndexing.viewRuns') }}</button>
+            </div>
+            <ConnectionIndexingProgress v-if="indexing" :indexing="indexing" :show-logs="true" compact :allow-cancel="canStop" :cancelling="stopping" @cancel="stopIndexing" />
             <p v-if="operationError" role="alert" class="status-body text-red-600 whitespace-pre-wrap break-words">{{ operationError }}</p>
           </section>
           <div class="flex flex-wrap items-center gap-2 my-4" data-testid="connection-actions">
             <button :disabled="loading || state.busy || needsPersonalSignIn" class="status-body border border-gray-200 dark:border-gray-700 rounded px-3 py-1.5 disabled:opacity-50" @click="form?.test()">{{ $t('data.testConnection') }}</button>
-            <button :disabled="refreshing || active || needsPersonalSignIn" class="status-body border border-gray-200 dark:border-gray-700 rounded px-3 py-1.5 disabled:opacity-50" @click="refreshSchema">{{ active || refreshing ? $t('data.refreshing') : $t(personalManagement ? 'data.refreshMySchema' : 'data.refreshSharedSchema') }}</button>
+            <button :disabled="refreshing || active || needsPersonalSignIn" class="status-body border border-gray-200 dark:border-gray-700 rounded px-3 py-1.5 disabled:opacity-50" data-testid="connection-reindex" @click="refreshSchema">{{ active || refreshing ? $t('data.indexingNow') : $t(personalManagement ? 'data.reindexMine' : 'data.reindex') }}</button>
           </div>
           <ConnectionScheduleSettings v-if="!personalManagement" :connection="connection" :displayed-error="indexing?.error" />
           <ConnectionDeleteAction :connection="connection" compact @deleted="open = false; emit('deleted')" />
         </aside>
       </div>
-      <div class="flex shrink-0 justify-end gap-3 border-t border-gray-100 dark:border-gray-800 pt-4">
+      <div v-if="activeTab !== 'company'" class="flex shrink-0 justify-end gap-3 border-t border-gray-100 dark:border-gray-800 pt-4">
         <template v-if="editing"><button :disabled="state.busy" class="text-xs px-3 py-1.5 text-gray-600 dark:text-gray-300" @click="cancelEdit">{{ $t('data.cancel') }}</button><button :disabled="loading || state.busy" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium py-1.5 px-3 rounded disabled:opacity-50" @click="form?.connect()">{{ state.busy ? $t('data.saving') : $t('common.saveChanges') }}</button></template>
         <button v-else class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium py-1.5 px-3 rounded" @click="open = false">{{ $t('data.setupDone') }}</button>
       </div>
     </div>
+    <UModal v-if="discardOpen" v-model="discardOpen" :ui="{ width: 'sm:max-w-md' }">
+      <div class="p-6" data-testid="access-rules-discard-dialog">
+        <h3 class="text-lg font-semibold">{{ $t('accessRules.discard.title') }}</h3>
+        <p class="mt-2 text-sm text-ink-2">{{ $t('accessRules.discard.body') }}</p>
+        <div class="mt-6 flex justify-end gap-2">
+          <UButton color="white" @click="discardOpen = false">{{ $t('accessRules.discard.keep') }}</UButton>
+          <UButton color="red" data-testid="access-rules-discard-confirm" @click="confirmDiscard">{{ $t('accessRules.discard.confirm') }}</UButton>
+        </div>
+      </div>
+    </UModal>
   </UModal>
 </template>
 <script setup lang="ts">
+import ConnectionAccessRules from '~/components/datasources/ConnectionAccessRules.vue'
 import ConnectForm from '~/components/datasources/ConnectForm.vue'
+import ConnectionIndexingPanel from '~/components/datasources/ConnectionIndexingPanel.vue'
+import ConnectionCachingPanel from '~/components/datasources/ConnectionCachingPanel.vue'
 import ConnectionQueriesPanel from '~/components/datasources/ConnectionQueriesPanel.vue'
 import ConnectionToolsPanel from '~/components/datasources/ConnectionToolsPanel.vue'
 import { useCan } from '~/composables/usePermissions'
-import type { ConnectionIndexing } from '~/composables/useConnectionStatus'
+import { stopConnectionIndexing, type ConnectionIndexing } from '~/composables/useConnectionStatus'
 import { connectionSignInError } from '~/composables/useConnectionSignIn'
 import { isSafeHttpUrl } from '~/utils/safeUrl'
 const props = defineProps<{ modelValue: boolean; connection: any; initialValues: any; loading?: boolean; lastTest?: { success: boolean; message: string } | null }>()
 const emit = defineEmits(['update:modelValue', 'success', 'deleted', 'tested'])
-const open = computed({ get: () => props.modelValue, set: value => emit('update:modelValue', value) })
+// Closing with unpublished access-rule changes asks first.
+const accessDirty = ref(false)
+const discardOpen = ref(false)
+const open = computed({
+  get: () => props.modelValue,
+  set: value => {
+    if (!value && accessDirty.value) { discardOpen.value = true; return }
+    emit('update:modelValue', value)
+  },
+})
+function confirmDiscard() {
+  discardOpen.value = false
+  accessDirty.value = false
+  emit('update:modelValue', false)
+}
 const { t, locale } = useI18n()
 // The Queries tab lists every query BOW sends to this connection and lets the
 // viewer kill one: connection managers only (the API enforces the same).
 const canSeeQueries = computed(() => !!props.connection?.id && useCan('manage_connection', { type: 'connection', id: String(props.connection.id) }))
-const activeTab = ref<'settings' | 'tools' | 'queries'>('settings')
+const activeTab = ref<'settings' | 'indexing' | 'caching' | 'tools' | 'queries' | 'company'>('settings')
+// Caching (custom tables) is an organization setting; the tab lists them and their refresh jobs.
+const { isCustomQueriesEnabled: cachingEnabled } = useOrgSettings()
 // Connection types whose tools an admin manages here: tool providers and
-// built-in connectors with write actions (Outlook, Teams).
-const TOOL_TYPES = ['mcp', 'custom_api', 'remote_ssh', 'remote_smb', 'outlook_mail', 'teams_messages']
+// built-in connectors with native actions (Outlook, Teams, Exchange, GitLab).
+const TOOL_TYPES = ['mcp', 'custom_api', 'remote_ssh', 'remote_smb', 'outlook_mail', 'teams_messages', 'exchange_onprem', 'gitlab']
 const hasTools = computed(() => TOOL_TYPES.includes(props.connection?.type))
+const supportsAccessRules = computed(() => ['ms_fabric', 'mssql', 'oracledb', 'postgresql', 'sqlite', 'duckdb', 'qvd'].includes(String(props.connection?.type).toLowerCase()))
 const tabs = computed(() => [
   { key: 'settings' as const, label: t('connectionQueries.tabSettings') },
+  ...(supportsAccessRules.value ? [{ key: 'company' as const, label: t('accessRules.tab') }] : []),
   ...(hasTools.value ? [{ key: 'tools' as const, label: t('connectionTools.tab') }] : []),
+  { key: 'indexing' as const, label: t('connectionIndexing.tab') },
+  ...(cachingEnabled.value && canSeeQueries.value ? [{ key: 'caching' as const, label: t('connectionCaching.tab') }] : []),
   { key: 'queries' as const, label: t('connectionQueries.tabQueries') },
 ])
-watch(open, value => { if (value) activeTab.value = 'settings' })
+const accessMounted = ref(false)
+const openCount = ref(0)
+watch(open, value => {
+  if (!value) return
+  activeTab.value = 'settings'
+  accessMounted.value = false
+  accessDirty.value = false
+  openCount.value++
+})
+watch(activeTab, tab => { if (tab === 'company') accessMounted.value = true })
 const editing = ref(false)
 const formRevision = ref(0)
 const savedValues = ref<any>(null)
@@ -151,6 +207,24 @@ const lastResult = computed(() => {
   return { success, message: t(success ? 'data.connectionSuccessful' : 'data.connectionFailed') }
 })
 const active = computed(() => ['pending', 'running'].includes(indexing.value?.status || ''))
+// Your own catalog sync is always yours to stop; the shared one needs
+// manage_connection (the same gate as the reindex it undoes).
+const canStop = computed(() => personalManagement.value || canSeeQueries.value)
+const stopping = ref(false)
+async function stopIndexing() {
+  if (stopping.value || !props.connection?.id) return
+  stopping.value = true
+  operationError.value = ''
+  try {
+    const row = await stopConnectionIndexing(String(props.connection.id), personalManagement.value ? 'user' : 'org')
+    if (row) indexing.value = row
+    else poll()
+  } catch (e: any) {
+    operationError.value = e?.data?.detail || t('data.stopFailed')
+  } finally {
+    stopping.value = false
+  }
+}
 const refreshing = ref(false)
 const operationError = ref('')
 let session = 0

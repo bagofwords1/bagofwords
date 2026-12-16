@@ -104,6 +104,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 /**
  * A result placed in an answer: `{{show:<visualization id> highlight="…"}}`,
  * rewritten by useCitations into `<bow-figure source="<block id>" number="n">`,
@@ -453,7 +454,19 @@ const inDashboard = computed(() => onDashboard.value || (unref(artifactVizIds) |
 const adding = ref(false)
 const saveOpen = ref(false)
 const savedLocal = ref(false)
-const saved = computed(() => savedLocal.value || !!te.value?.created_step?.created_entity_id)
+// Set when the query saved from this figure was re-pointed to another result
+// (Save Query -> Update existing): this figure can be saved again.
+const movedAway = ref(false)
+const savedId = ref('')
+const saved = computed(() => savedLocal.value || (!movedAway.value && !!te.value?.created_step?.created_entity_id))
+function onEntityOverwritten(event: Event) {
+  const detail = (event as CustomEvent).detail || {}
+  if (String(detail.step_id) === String(stepId.value)) return
+  const mine = savedId.value || te.value?.created_step?.created_entity_id
+  if (mine && String(mine) === String(detail.entity_id)) { movedAway.value = true; savedLocal.value = false }
+}
+onMounted(() => window.addEventListener('entity:overwritten', onEntityOverwritten))
+onBeforeUnmount(() => window.removeEventListener('entity:overwritten', onEntityOverwritten))
 const canSave = computed(() => canEdit.value && !!stepId.value)
 const code = computed(() => (canViewCode.value ? String(te.value?.created_step?.code || te.value?.result_json?.code || '') : ''))
 const codeOpen = ref(false)
@@ -503,7 +516,7 @@ async function downloadImage() {
 async function copyData() {
   const { rows, columns } = await rowsForExport()
   const tsv = [columns.map((c) => c.label).join('\t'), ...rows.map((r) => columns.map((c) => String(r[c.field] ?? '')).join('\t'))].join('\n')
-  try { await navigator.clipboard.writeText(tsv); toast.add({ title: t('figure.copied') }) } catch { toast.add({ title: t('figure.copyFailed'), color: 'red' }) }
+  try { await copyText(tsv); toast.add({ title: t('figure.copied') }) } catch { toast.add({ title: t('figure.copyFailed'), color: 'red' }) }
 }
 async function addToDashboard() {
   if (!canEdit.value || !vizId.value || adding.value || inDashboard.value) return
@@ -519,7 +532,7 @@ async function addToDashboard() {
     }
   } finally { adding.value = false }
 }
-function onSaved() { saveOpen.value = false; savedLocal.value = true }
+function onSaved(entity?: any) { saveOpen.value = false; savedLocal.value = true; movedAway.value = false; savedId.value = entity?.id ? String(entity.id) : savedId.value }
 
 const menuItems = computed(() => {
   const groups: any[][] = []

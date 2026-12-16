@@ -52,6 +52,11 @@ def _azure_cost_request(client):
     client._session().get("https://management.azure.com/subscriptions", timeout=5)
 
 
+def _adql_query(client):
+    """The Events Service client has one operation: a query."""
+    client.query("SELECT count(*) FROM browser_records", 0, 1, 1)
+
+
 def _client(module, cls):
     def build(**kwargs):
         mod = __import__(f"app.data_sources.clients.{module}", fromlist=[cls])
@@ -80,6 +85,8 @@ CASES = [
     ("aria_operations", lambda u: _client("aria_operations_client", "AriaOperationsClient")(url=u, username="u", password="p")),
     ("dremio", lambda u: _client("dremio_client", "DremioClient")(url=u, token="t")),
     ("appdynamics", lambda u: _client("appdynamics_client", "AppDynamicsClient")(controller_url=u, username="u", password="p", account_name="a")),
+    # The optional Analytics Events Service: a second origin with its own session.
+    ("appdynamics_events", lambda u: _client("appdynamics_events", "AppDynamicsEventsClient")(events_service_url=u, account_name="a", api_key="k"), _adql_query),
     ("spectrum", lambda u: _client("spectrum_client", "SpectrumClient")(url=u, username="u", password="p")),
     ("timbr", lambda u: _client("timbr_client", "TimbrClient")(host=u, ontology="o", api_key="k")),
     ("timbr_a2a", lambda u: _client("timbr_a2a_client", "TimbrA2aClient")(host=u, ontology="o", api_key="k")),
@@ -114,6 +121,7 @@ CASES = [
     ("kms_lighthouse", lambda u: _client("kms_lighthouse_client", "KmsLighthouseClient")(base_url=u, username="u", password="p", allow_http=True)),
     ("confluence_dc", lambda u: _client("confluence_dc_client", "ConfluenceDcClient")(base_url=u, username="u", password="p", allow_http=True)),
     ("jira_dc", lambda u: _client("jira_dc_client", "JiraDcClient")(base_url=u, username="u", password="p", allow_http=True)),
+    ("teamcenter", lambda u: _client("teamcenter_client", "TeamcenterClient")(base_url=u, username="u", password="p", allow_http=True)),
     ("brocade", lambda u: _client("brocade_client", "BrocadeClient")(url=_https(u), username="u", password="p"), None, NAME),
     ("checkpoint", lambda u: _client("checkpoint_client", "CheckPointClient")(url=_https(u), username="u", password="p"), None, NAME),
     ("dell_ome", lambda u: _client("dell_ome_client", "DellOmeClient")(url=_https(u), username="u", password="p"), None, NAME),

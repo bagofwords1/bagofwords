@@ -3,13 +3,13 @@
 	<!-- Loading until report and completions are fetched. `redirectingToViewer`
 	     holds this state through the hand-off to /r/{id} for a viewer who only
 	     has the dashboard, so the workspace never paints behind the redirect. -->
-	<div v-if="(!report || ((!reportLoaded || redirectingToViewer) && messages.length === 0)) && !reportNotFound" class="h-dvh w-full flex items-center justify-center text-ink-muted">
+	<div v-if="(!report || ((!reportLoaded || redirectingToViewer) && messages.length === 0)) && !reportNotFound" class="h-app w-full flex items-center justify-center text-ink-muted">
 		<Spinner class="w-5 h-5 me-2" />
 		<span class="text-sm">{{ $t('reportView.loadingReport') }}</span>
 	</div>
 
 	<!-- Report not found / no access -->
-	<div v-else-if="reportNotFound" class="h-dvh w-full flex flex-col items-center justify-center text-ink-muted">
+	<div v-else-if="reportNotFound" class="h-app w-full flex flex-col items-center justify-center text-ink-muted">
 		<span class="text-5xl font-light">404</span>
 		<span class="mt-2 text-sm">{{ $t('reportView.reportNotFound') }}</span>
 		<NuxtLink to="/reports" class="mt-4 text-sm text-blue-500 hover:underline">{{ $t('reportView.backToReports') }}</NuxtLink>
@@ -22,7 +22,7 @@
 		@startResize="startResize"
 	>
 		<template #left>
-	<div class="flex flex-col h-dvh overflow-y-hidden bg-white dark:bg-gray-900 relative">
+	<div class="flex flex-col h-app overflow-y-hidden bg-white dark:bg-gray-900 relative">
 		<ReportHeader
 			v-if="report"
 			:report="report"
@@ -82,6 +82,27 @@
 						@close="mobileView = 'chat'"
 						class="h-full"
 					/>
+					<!-- File View — the document the agent read, full screen. The
+					     phone's stand-in for the desktop file side panel. -->
+					<div v-else-if="mobileView === 'file' && panelFile" class="h-full min-h-0 flex flex-col overflow-hidden" data-testid="mobile-file-view">
+						<div class="flex items-center gap-2 px-3 py-2 border-b border-black/[0.08] text-xs font-medium text-ink-2">
+							<Icon :name="panelFile.kind === 'image' ? 'heroicons:photo' : 'heroicons:document-text'" class="w-3.5 h-3.5 shrink-0" />
+							<span class="truncate">{{ panelFile.name || $t('filePreview.document') }}</span>
+						</div>
+						<div class="flex-1 min-h-0 p-2 flex flex-col overflow-hidden">
+							<FilePreview
+								:key="panelFile.fileId"
+								:kind="panelFile.kind"
+								:file-id="panelFile.fileId"
+								:image-file-ids="panelFile.imageFileIds"
+								:target-page="panelFile.targetPage"
+								:pages-total="panelFile.pagesTotal"
+								:name="panelFile.name"
+								:expanded="true"
+								@open="(fid: string) => openImagePreview({ id: fid, filename: panelFile?.name || '' })"
+							/>
+						</div>
+					</div>
 				</div>
 			</div>
 		</div>
@@ -266,6 +287,10 @@
 							<!-- User message (start-edge bubble; flips to opposite edge under RTL via ul dir) -->
 							<template v-if="m.role === 'user'">
 								<div class="group/usermsg relative flex flex-col items-end max-w-[85%] w-full ms-auto">
+									<!-- The broadcast message this conversation started from (recipient only) -->
+									<div v-if="report?.broadcast_message && m.id === firstUserMessageId" class="mb-1.5 w-full flex justify-end" data-testid="sent-broadcast-attachment">
+										<BroadcastAttachment :delivery="report.broadcast_message" />
+									</div>
 									<!-- Steering badge: this message was injected into a running completion.
 									     Flips to the applied state when the agent acks pickup. -->
 									<div v-if="m.message_type === 'steering'" class="flex items-center gap-1 mb-0.5 text-chat-3" :class="isSteerApplied(m as any) ? 'text-green-600 dark:text-green-400' : 'text-amber-500'" data-testid="steering-badge">
@@ -278,6 +303,7 @@
 											<div class="user-bubble inline-block rounded-xl px-3 py-2 bg-surface-muted text-ink text-start" :class="m.message_type === 'steering' ? 'border border-amber-200 dark:border-amber-900/60' : ''" :dir="promptDir(m.prompt?.content)">
 												<CollapsiblePrompt v-if="m.prompt?.content" class="pt-1">
 													<PolishRequestCard v-if="parsePolishPrompt(m.prompt.content)" :request="parsePolishPrompt(m.prompt.content)!" />
+													<FixErrorRequestCard v-else-if="parseFixErrorPrompt(m.prompt.content)" :request="parseFixErrorPrompt(m.prompt.content)!" />
 													<ClarifyAnswerCard v-else-if="parseClarifyPrompt(m.prompt.content)" :answers="parseClarifyPrompt(m.prompt.content)!" />
 													<InstructionText
 														v-else
@@ -322,6 +348,21 @@
 											>
 												<Icon name="heroicons-arrow-path-rounded-square" class="w-3 h-3" />
 												{{ responseT('reportView.rerun') }}
+											</button>
+										</UTooltip>
+										<!-- Rewind: remove this prompt and everything after it from the
+										     conversation and the agent's context; the prompt goes back to
+										     the box for editing. Idle-only (the server refuses mid-run). -->
+										<UTooltip v-if="canRewindPrompt(m)" :text="isRunBusy ? responseT('reportView.rewindBusyTooltip') : responseT('reportView.rewindTooltip')" :popper="{ placement: 'bottom' }">
+											<button
+												type="button"
+												data-testid="user-message-rewind"
+												:disabled="isRunBusy"
+												@click="askRewind(m)"
+												class="text-chat-3 text-ink-muted hover:text-ink-2 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-0.5"
+											>
+												<Icon name="heroicons-backward" class="w-3 h-3 rtl-flip" />
+												{{ responseT('reportView.rewind') }}
 											</button>
 										</UTooltip>
 										<span v-if="m.created_at" class="text-chat-3 text-ink-muted">{{ formatMessageDate(m.created_at) }}</span>
@@ -493,7 +534,7 @@
 														:data-sources="report?.data_sources"
 														:report-id="report_id"
 														:system-completion-id="m.system_completion_id || m.id"
-														:can-expand="!isMobile"
+														:can-expand="canExpandTool(block.tool_execution)"
 														@openFilePreview="openFilePreview"
 														@openDataPanel="openDataPanel"
 														@openListPanel="openListPanel"
@@ -518,6 +559,16 @@
 														</div>
 													</div>
 												</div>
+												<!-- Background tool runs: clock, "Run in background", the
+												     background chip. Under either card kind above. -->
+												<ToolJobStrip
+													v-if="block.tool_execution.backgroundable || block.tool_execution.background_at"
+													:tool-execution="block.tool_execution"
+													:report-id="report_id"
+													:can-act="isReportOwner"
+													:interactive="runIsInteractive(m)"
+													@finished="onToolJobFinished"
+												/>
 											</div>
 											
 											<!-- Tool widget preview -->
@@ -550,7 +601,7 @@
 																:data-sources="report?.data_sources"
 																:report-id="report_id"
 																:system-completion-id="m.system_completion_id || m.id"
-																:can-expand="!isMobile"
+																:can-expand="canExpandTool(d.tool_execution)"
 																@openFilePreview="openFilePreview"
 																@openDataPanel="openDataPanel"
 																@openListPanel="openListPanel"
@@ -562,6 +613,20 @@
 															/>
 														</ToolAgentScope>
 													</div>
+													<!-- A step running (or that ran) in the background stays under the
+													     answer with its chip and Stop, card or no card. -->
+													<div v-if="d.tool_execution && (d.tool_execution.backgroundable || d.tool_execution.background_at)" class="text-start" :dir="responseDir" :data-testid="'deliverable-tool-job-' + d.id">
+														<div v-if="!shouldUseToolComponent(d.tool_execution) && !shouldShowToolWidgetPreview(d.tool_execution)" class="text-xs text-ink-muted">
+															<bdi>{{ d.tool_execution.arguments_json?.title || d.tool_execution.tool_name }}</bdi>
+														</div>
+														<ToolJobStrip
+															:tool-execution="d.tool_execution"
+															:report-id="report_id"
+															:can-act="isReportOwner"
+															:interactive="runIsInteractive(m)"
+															@finished="onToolJobFinished"
+														/>
+													</div>
 												</template>
 											</div>
 
@@ -572,7 +637,7 @@
 												:items="runSources(m)"
 												:translate="responseT"
 												:dir="responseDir"
-												@open="(item, el) => isMobile ? citationChips.pin(item.source, item.number, el) : openSourceInPane(item.source)"
+												@open="(item, el) => !canOpenHere(item.source) ? citationChips.pin(item.source, item.number, el) : openSourceInPane(item.source)"
 												@preview="(item, el) => citationChips.preview(item.source, item.number, el)"
 												@leave="citationChips.hideSoon()"
 											/>
@@ -1056,6 +1121,45 @@
 						@click.stop="closeDataPanel"
 					/>
 				</button>
+				<!-- Only while a broadcast is open (from its card or ?broadcast=). -->
+				<button
+					v-if="panelBroadcastId"
+					@click="rightPanelView = 'broadcast'"
+					class="flex items-center gap-1.5 ps-3 pe-2 py-1.5 text-xs font-medium rounded-lg transition-colors max-w-[220px]"
+					:class="rightPanelView === 'broadcast'
+						? 'text-gray-900 dark:text-white bg-gray-100 dark:bg-gray-800'
+						: 'text-ink-muted hover:text-ink-2'"
+					data-testid="broadcast-panel-tab"
+				>
+					<Icon name="heroicons:megaphone" class="w-3.5 h-3.5 shrink-0" />
+					<span class="truncate">{{ $t('broadcasts.panel.tab') }}</span>
+					<Icon
+						name="heroicons:x-mark"
+						class="w-3 h-3 shrink-0 hover:text-gray-700 dark:hover:text-gray-200"
+						data-testid="broadcast-panel-close"
+						@click.stop="closeBroadcastPanel"
+					/>
+				</button>
+				<!-- Only while a sub-agent's run is open from its delegate card. -->
+				<button
+					v-if="panelSubAgentId"
+					@click="rightPanelView = 'subAgent'"
+					class="flex items-center gap-1.5 ps-3 pe-2 py-1.5 text-xs font-medium rounded-lg transition-colors max-w-[220px]"
+					:class="rightPanelView === 'subAgent'
+						? 'text-gray-900 dark:text-white bg-gray-100 dark:bg-gray-800'
+						: 'text-ink-muted hover:text-ink-2'"
+					data-testid="sub-agent-panel-tab"
+				>
+					<Icon name="heroicons:user-group" class="w-3.5 h-3.5 shrink-0" />
+					<bdi class="truncate">{{ panelSubAgentTitle || $t('tools.delegate.label') }}</bdi>
+					<Icon
+						name="heroicons:x-mark"
+						class="w-3 h-3 shrink-0 hover:text-gray-700 dark:hover:text-gray-200"
+						:aria-label="$t('tools.delegate.runPanel.close')"
+						data-testid="sub-agent-panel-close"
+						@click.stop="closeSubAgentRunPanel"
+					/>
+				</button>
 				<!-- Only while a list is open from a submit card. -->
 				<button
 					v-if="panelList"
@@ -1176,6 +1280,19 @@
 				/>
 			</div>
 
+			<div v-else-if="rightPanelView === 'broadcast' && panelBroadcastId && report?.id" class="h-full min-h-0 flex flex-col">
+				<ReportBroadcastPanel :report-id="report.id" :broadcast-id="panelBroadcastId" @close="closeBroadcastPanel" />
+			</div>
+			<div v-else-if="rightPanelView === 'subAgent' && panelSubAgentId" class="h-full min-h-0 flex flex-col">
+				<SubAgentRunPanel
+					:key="panelSubAgentId"
+					:report-id="report_id"
+					:sub-agent-id="panelSubAgentId"
+					:can-view-trace="canViewTrace"
+					@close="closeSubAgentRunPanel"
+					@open-trace="openTraceModal"
+				/>
+			</div>
 			<!-- A list opened from a submit_<list> card. The same grid as the
 			     agent's Lists page, embedded; rows the agent writes while it is
 			     open are merged in and flashed (see the watcher on listPaneSubmits). -->
@@ -1212,6 +1329,7 @@
 	</SplitScreenLayout>
 
 	<!-- Trace Modal -->
+	<RewindConfirmModal v-model="showRewindConfirm" :count="rewindCount" :memories-count="rewindMemoriesCount" :busy="rewinding" @confirm="confirmRewind" />
 	<TraceModal
 		v-model="showTraceModal"
 		:report-id="report_id"
@@ -1238,8 +1356,10 @@
 		:source="citationChips.active.value?.source || null"
 		:anchor="citationChips.active.value?.anchor || null"
 		:number="citationChips.active.value?.number"
+		:page="citationChips.active.value?.page ?? null"
 		:translate="t"
-		:can-open="!isMobile"
+		:can-open="canOpenHere(citationChips.active.value?.source)"
+		can-view-files
 		@enter="citationChips.keep()"
 		@leave="citationChips.hideSoon()"
 		@open="openActiveCitation"
@@ -1247,6 +1367,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import GenericTool from '~/components/tools/GenericTool.vue'
 import RunToolGroupRow from '~/components/RunToolGroupRow.vue'
 import RunLiveIndicator from '~/components/RunLiveIndicator.vue'
@@ -1258,94 +1379,27 @@ import { placeSteers, isSteerApplied, groupSteersByParent } from '~/composables/
 import { describeDataOutput, isDataResultCall, isPendingWait, type RunActivity } from '~/composables/useRunActivity'
 import { createRunActivityMemo, useRunFold } from '~/composables/useRunFold'
 import { isRunWorking } from '~/composables/runWorkingDot'
-import { citeText, collectSources, stripCitations, FIGURE_TAGS, type CitationSource } from '~/composables/useCitations'
+import { citeText, isFileReadCall, mergeFileSources, sourcesOfBlock, stripCitations, FIGURE_TAGS, type CitationSource } from '~/composables/useCitations'
 import { FIGURE_CONTEXT } from '~/composables/figureModel'
 import { useCitationChips } from '~/composables/useCitationChips'
 import type { SourceItem } from '~/components/RunSourcesRow.vue'
 import { CHAT_VIZ_TEXT_PX } from '~/utils/chatVizText'
 import { useChatDisplay } from '~/composables/useChatDisplay'
 import PromptBoxV2 from '~/components/prompt/PromptBoxV2.vue'
-import CreateWidgetTool from '~/components/tools/CreateWidgetTool.vue'
-import CreateDataTool from '~/components/tools/CreateDataTool.vue'
-import CreateDashboardTool from '~/components/tools/CreateDashboardTool.vue'
+import { getToolComponent } from '~/utils/toolComponentRegistry'
+import ToolJobStrip from '~/components/tools/ToolJobStrip.vue'
 import CreateArtifactTool from '~/components/tools/CreateArtifactTool.vue'
-import ManageArtifactResourcesTool from '~/components/tools/ManageArtifactResourcesTool.vue'
-import ReadArtifactTool from '~/components/tools/ReadArtifactTool.vue'
-import ReadArtifactActivityTool from '~/components/tools/ReadArtifactActivityTool.vue'
-import ReadQueryTool from '~/components/tools/ReadQueryTool.vue'
-import RunQueryTool from '~/components/tools/RunQueryTool.vue'
-import AddParameterTool from '~/components/tools/AddParameterTool.vue'
-import SearchReportsTool from '~/components/tools/SearchReportsTool.vue'
-import ReadReportTool from '~/components/tools/ReadReportTool.vue'
-import EditArtifactTool from '~/components/tools/EditArtifactTool.vue'
-import CreateDocTool from '~/components/tools/CreateDocTool.vue'
-import EditDocTool from '~/components/tools/EditDocTool.vue'
-import CreateNoteTool from '~/components/tools/CreateNoteTool.vue'
-import SubmitListTool from '~/components/tools/SubmitListTool.vue'
-import EditNoteTool from '~/components/tools/EditNoteTool.vue'
-import MemoryTool from '~/components/tools/MemoryTool.vue'
-import RouteModelTool from '~/components/tools/RouteModelTool.vue'
-import DescribeTablesTool from '~/components/tools/DescribeTablesTool.vue'
 import DescribeEntityTool from '~/components/tools/DescribeEntityTool.vue'
-import ReadResourcesTool from '~/components/tools/ReadResourcesTool.vue'
 import InspectDataTool from '~/components/tools/InspectDataTool.vue'
 import MCPTool from '~/components/tools/MCPTool.vue'
 import WriteCsvTool from '~/components/tools/WriteCsvTool.vue'
-import WriteToExcelTool from '~/components/tools/WriteToExcelTool.vue'
-import WriteOfficeJsCodeTool from '~/components/tools/WriteOfficeJsCodeTool.vue'
-import ReadExcelRangeTool from '~/components/tools/ReadExcelRangeTool.vue'
-import ReadExcelAsCsvTool from '~/components/tools/ReadExcelAsCsvTool.vue'
-import SearchFilesTool from '~/components/tools/SearchFilesTool.vue'
-import GrepFilesTool from '~/components/tools/GrepFilesTool.vue'
-import ListFilesTool from '~/components/tools/ListFilesTool.vue'
-import ReadFileTool from '~/components/tools/ReadFileTool.vue'
-import GenerateImageTool from '~/components/tools/GenerateImageTool.vue'
-import AttachFileTool from '~/components/tools/AttachFileTool.vue'
 import InstructionSuggestions from '@/components/InstructionSuggestions.vue'
-import CreateInstructionTool from '~/components/tools/CreateInstructionTool.vue'
-import EditInstructionTool from '~/components/tools/EditInstructionTool.vue'
-import SendEmailTool from '~/components/tools/SendEmailTool.vue'
-import NotifyTool from '~/components/tools/NotifyTool.vue'
-import CreateScheduledTaskTool from '~/components/tools/CreateScheduledTaskTool.vue'
-import CancelScheduledTaskTool from '~/components/tools/CancelScheduledTaskTool.vue'
-import EditScheduledTaskTool from '~/components/tools/EditScheduledTaskTool.vue'
-import WebFetchTool from '~/components/tools/WebFetchTool.vue'
-import BrowserTool from '~/components/tools/BrowserTool.vue'
-import BrowserVisionTool from '~/components/tools/BrowserVisionTool.vue'
-import WebSearchTool from '~/components/tools/WebSearchTool.vue'
-import ClarifyTool from '~/components/tools/ClarifyTool.vue'
-import WaitTool from '~/components/tools/WaitTool.vue'
-import DelegateTool from '~/components/tools/DelegateTool.vue'
-import ReadSubAgentTool from '~/components/tools/ReadSubAgentTool.vue'
-import MessageSubAgentTool from '~/components/tools/MessageSubAgentTool.vue'
-import StopSubAgentTool from '~/components/tools/StopSubAgentTool.vue'
 import SubAgentWaveStrip from '~/components/report/SubAgentWaveStrip.vue'
-import SearchInstructionsTool from '~/components/tools/SearchInstructionsTool.vue'
-import ReadInstructionTool from '~/components/tools/ReadInstructionTool.vue'
-import CreatePromptTool from '~/components/tools/CreatePromptTool.vue'
-import EditPromptTool from '~/components/tools/EditPromptTool.vue'
-import SearchPromptsTool from '~/components/tools/SearchPromptsTool.vue'
-import ListConnectionsTool from '~/components/tools/ListConnectionsTool.vue'
-import GetConnectionTool from '~/components/tools/GetConnectionTool.vue'
-import CreateAgentTool from '~/components/tools/CreateAgentTool.vue'
-import CreateDemoDatasetTool from '~/components/tools/CreateDemoDatasetTool.vue'
-import ListSchemaTool from '~/components/tools/ListSchemaTool.vue'
-import DeleteListRowsTool from '~/components/tools/DeleteListRowsTool.vue'
-import SearchAgentsTool from '~/components/tools/SearchAgentsTool.vue'
-import RequestAgentSigninTool from '~/components/tools/RequestAgentSigninTool.vue'
-import SetReportAgentsTool from '~/components/tools/SetReportAgentsTool.vue'
-import SearchEvalsTool from '~/components/tools/SearchEvalsTool.vue'
-import CreateEvalTool from '~/components/tools/CreateEvalTool.vue'
-import ModelTrainingCard from '~/components/training/ModelTrainingCard.vue'
-import RunEvalTool from '~/components/tools/RunEvalTool.vue'
-import EditEvalTool from '~/components/tools/EditEvalTool.vue'
-import GetEvalRunTool from '~/components/tools/GetEvalRunTool.vue'
-import GetEvalRunsTool from '~/components/tools/GetEvalRunsTool.vue'
-import StopEvalRunTool from '~/components/tools/StopEvalRunTool.vue'
-import CancelWaitTool from '~/components/tools/CancelWaitTool.vue'
+import SubAgentRunPanel from '~/components/report/SubAgentRunPanel.vue'
+import ReportBroadcastPanel from '~/components/report/ReportBroadcastPanel.vue'
+import BroadcastAttachment from '~/components/broadcast/BroadcastAttachment.vue'
 import InstructionModalComponent from '~/components/InstructionModalComponent.vue'
 import DataSourceIcon from '~/components/DataSourceIcon.vue'
-import ExecuteCodeTool from '~/components/tools/ExecuteCodeTool.vue'
 import ToolWidgetPreview from '~/components/tools/ToolWidgetPreview.vue'
 import ListRowsView from '~/components/lists/ListRowsView.vue'
 import SplitScreenLayout from '~/components/report/SplitScreenLayout.vue'
@@ -1359,19 +1413,23 @@ import ContinuedFromCard from '~/components/dashboard/conversation/ContinuedFrom
 import ForkedQueriesPanel from '~/components/ForkedQueriesPanel.vue'
 import ArtifactFrame from '~/components/dashboard/ArtifactFrame.vue'
 import { artifactPageLibs } from '~/utils/artifactIframe'
+import { takeComposerPrefill } from '~/utils/composerPrefill'
 import { ensureArtifactLibs } from '~/utils/artifactLibs'
 import ForkPreparing from '~/components/ForkPreparing.vue'
 import CompletionItemFeedback from '~/components/CompletionItemFeedback.vue'
 import FollowUpSuggestions from '~/components/report/FollowUpSuggestions.vue'
 import RevealTransition from '~/components/report/RevealTransition.vue'
+import RewindConfirmModal from '~/components/report/RewindConfirmModal.vue'
 import TraceModal from '~/components/console/TraceModal.vue'
 import QueryCodeEditorModal from '~/components/tools/QueryCodeEditorModal.vue'
 import ImagePreviewModal from '~/components/ImagePreviewModal.vue'
 import Spinner from '~/components/Spinner.vue'
 import InstructionText from '~/components/instructions/InstructionText.vue'
 import PolishRequestCard from '~/components/report/PolishRequestCard.vue'
+import FixErrorRequestCard from '~/components/report/FixErrorRequestCard.vue'
 import CollapsiblePrompt from '~/components/report/CollapsiblePrompt.vue'
 import { parsePolishPrompt } from '~/utils/polishPrompt'
+import { parseFixErrorPrompt } from '~/utils/fixErrorPrompt'
 import ClarifyAnswerCard from '~/components/report/ClarifyAnswerCard.vue'
 import { parseClarifyPrompt } from '~/utils/clarifyPrompt'
 import { isToolRunning } from '~/utils/toolOutcome'
@@ -1495,6 +1553,7 @@ interface ChatMessage {
 
 const { t, locale: i18nLocale } = useI18n({ useScope: 'global' })
 const toast = useToast()
+const { getErrorMessage: getRewindErrorMessage } = useErrorMessage()
 const RTL_LOCALES = new Set(['he', 'ar', 'fa', 'ur'])
 const isRtl = computed(() => RTL_LOCALES.has(i18nLocale.value))
 const route = useRoute()
@@ -1659,7 +1718,8 @@ function isAwaitingUser(b: any): boolean {
 		!isConfirmationAnswered(cid)
 }
 // Work that outlives its tool call and carries its own Stop: an eval run still
-// going (attached to this turn or detached in the background), a sub-agent
+// going (attached to this turn or detached in the background), a tool step
+// moved to the background (ToolJobStrip), a sub-agent
 // still investigating, and a wait still armed (its card holds the countdown
 // and Cancel). The run fold never hides these cards.
 const LIVE_SUB_AGENT_STATUSES = new Set(['running', 'pending', 'waiting'])
@@ -1667,6 +1727,8 @@ const TERMINAL_EVAL_STATUSES = new Set(['success', 'error', 'stopped'])
 function hasRunningStopControl(b: any): boolean {
 	const te = b?.tool_execution
 	if (!te) return false
+	// A step moved to the background: its card holds the chip and Stop.
+	if (te.status === 'background') return true
 	if (te.tool_name === 'delegate') {
 		const id = te.result_json?.sub_agent_id
 		return !!id && LIVE_SUB_AGENT_STATUSES.has(String(subAgentById.value[id]?.status || ''))
@@ -1836,29 +1898,33 @@ function runFoldDuration(m: ChatMessage): string {
 // Citations: `{{cite:<id>}}` markers in an answer become numbered chips that
 // preview and open the cited result (grammar in useCitations). A source is
 // any data result (isDataResultCall) loaded in this conversation, so a follow-up can cite
-// an earlier turn's table.
+// an earlier turn's table — and any file the agent read (read_file), cited
+// with the page a finding is on and opened in the file panel at that page,
+// and each file a sandbox run saved (run_in_sandbox).
 // ---------------------------------------------------------------------------
 // Memoized per block and per message: a streamed token re-runs the rewrite
 // for the one message it lands in, and no result is re-described.
-const _sourceCache = new Map<string, { key: string; source: CitationSource | null }>()
+const _sourceCache = new Map<string, { key: string; sources: CitationSource[] }>()
 const citationSources = computed<CitationSource[]>(() => {
 	const out: CitationSource[] = []
 	for (const m of messages.value) {
 		if (m.role !== 'system') continue
 		for (const b of visibleBlocks(m)) {
 			const te = b.tool_execution
-			if (!isDataResultCall(te)) continue
+			if (!isDataResultCall(te) && !isFileReadCall(te)) continue
 			const key = `${te.id}:${te.status}:${te.created_step_id ?? ''}:${te.result_json ? 1 : 0}`
 			let hit = _sourceCache.get(String(b.id))
 			if (!hit || hit.key !== key) {
-				hit = { key, source: collectSources([b], describeDataOutput)[0] || null }
+				hit = { key, sources: sourcesOfBlock(b, describeDataOutput) }
 				_sourceCache.set(String(b.id), hit)
 			}
-			if (hit.source) out.push(hit.source)
+			out.push(...hit.sources)
 		}
 	}
-	return out
+	// One source per file, however many times it was read.
+	return mergeFileSources(out)
 })
+const citationPageLabel = (page: number) => t('reportView.citations.page', { page })
 const blockText = (b: any): string => b.content || b.plan_decision?.final_answer || b.plan_decision?.assistant || ''
 type MessageCitations = { text: Map<string, string>; cited: CitationSource[] }
 const _citationCache = new Map<string, { key: string; value: MessageCitations | null }>()
@@ -1880,7 +1946,7 @@ const messageCitations = computed(() => {
 		for (const b of blocks) {
 			const raw = blockText(b)
 			if (!raw.includes('{')) continue
-			text.set(String(b.id), citeText(raw, sources, cited, { streaming: !isBlockFinalized(b) && streamingRun, figures: true }).markdown)
+			text.set(String(b.id), citeText(raw, sources, cited, { streaming: !isBlockFinalized(b) && streamingRun, figures: true, pageLabel: citationPageLabel }).markdown)
 		}
 		const value = text.size ? { text, cited } : null
 		_citationCache.set(String(m.id), { key, value })
@@ -1902,32 +1968,64 @@ function runSources(m: ChatMessage): SourceItem[] {
 	if (!runFold(m)) return items
 	const own = new Set(visibleBlocks(m).map((b: any) => String(b.id)))
 	for (const source of citationSources.value) {
-		if (source.output.kind !== 'number' && own.has(source.key) && !cited.includes(source)) {
+		// A file the run read but did not cite is activity, not a source.
+		if (source.output.kind !== 'number' && source.output.kind !== 'file' && own.has(source.key) && !cited.includes(source)) {
 			items.push({ number: null, source })
 		}
 	}
 	return items
 }
-function openCitationSource(source: CitationSource) {
+// A file opens in the file panel, the same one its read_file card opens —
+// only a document or a picture has something to open there.
+function canOpenSource(source: CitationSource | null | undefined): boolean {
+	if (!source?.file) return true
+	return (source.file.kind === 'pdf' || source.file.kind === 'image') && !!source.file.fileId
+}
+// On a phone only files have somewhere to open (the full-screen file view);
+// data results still have no mobile surface, so they stay pinned previews.
+function canOpenHere(source: CitationSource | null | undefined): boolean {
+	if (!isMobile.value) return canOpenSource(source)
+	return !!source?.file && canOpenSource(source)
+}
+// Tool cards whose expand button opens a document (ReadFileTool) can expand
+// on a phone too; every other card's expand targets the desktop side panel.
+const FILE_READ_TOOLS = new Set(['read_file', 'read_email', 'read_chat_thread', 'read_note'])
+function canExpandTool(te: any): boolean {
+	return !isMobile.value || FILE_READ_TOOLS.has(String(te?.tool_name || ''))
+}
+function openCitationSource(source: CitationSource, page?: number | null) {
+	if (source.file) {
+		if (!canOpenSource(source)) return
+		openFilePreview({
+			fileId: source.file.fileId,
+			kind: source.file.kind,
+			targetPage: page || source.file.targetPage || 1,
+			pagesTotal: source.file.pagesTotal,
+			imageFileIds: source.file.imageFileIds,
+			name: source.file.name,
+		})
+		return
+	}
 	openDataPanel({ toolExecution: source.toolExecution, title: source.output.title, visual: source.output.kind === 'chart' })
 }
 // A click on a footnote opens it in the side pane; the hover preview it was
 // showing would only sit on top of what the reader just asked to see.
-function openSourceInPane(source: CitationSource) {
+function openSourceInPane(source: CitationSource, page?: number | null) {
 	citationChips.hide()
-	openCitationSource(source)
+	openCitationSource(source, page)
 }
 function openActiveCitation() {
-	const source = citationChips.active.value?.source
+	const active = citationChips.active.value
 	citationChips.hide()
-	if (source) openCitationSource(source)
+	if (active?.source) openCitationSource(active.source, active.page)
 }
 // Figures (`{{show:…}}`, ChatFigure.vue) resolve their source here and open
 // it in the side panel like a citation does.
 provide(FIGURE_CONTEXT, {
 	resolve: (key: string) => citationSources.value.find(s => s.key === key) || null,
-	open: (source: CitationSource) => openSourceInPane(source),
+	open: (source: CitationSource, page?: number | null) => openSourceInPane(source, page),
 	canHydrate: true,
+	canViewFiles: true,
 	reportId: report_id,
 	canEdit: true,
 })
@@ -1939,8 +2037,10 @@ const citationChips = useCitationChips<ChatMessage>({
 		return { source, number: at >= 0 ? at + 1 : null }
 	},
 	open: openCitationSource,
-	// A phone layout has no side panel: a tap pins the preview there instead.
-	canOpen: () => !isMobile.value,
+	// A phone layout has no side panel: a tap pins the preview there instead,
+	// except for a document or picture, which opens full screen. So does a
+	// file with nothing to open (a text or table read).
+	canOpen: (source) => canOpenHere(source),
 })
 
 function effortLabel(effort: string): string {
@@ -2273,6 +2373,8 @@ const reportLoaded = ref(false)
 const reportNotFound = ref(false)
 const completionsLoaded = ref(false)
 const report = ref<any | null>(null)
+// Only once the oldest page is loaded is the first loaded prompt the first one.
+const firstUserMessageId = computed(() => hasMore.value ? null : (messages.value.find((m: any) => m.role === 'user')?.id ?? null))
 // Row handed over by the draft composer that just created this report
 // (PromptBoxV2's createReport). Lets the page render the first prompt right
 // away; loadReport still fetches the canonical row and replaces it.
@@ -2328,7 +2430,7 @@ function syncSubAgentPolling() {
 		loadReportSummary().catch(() => {})
 	}
 }
-provide('subAgents', { byId: subAgentById, refresh: loadSubAgents })
+provide('subAgents', { byId: subAgentById, refresh: loadSubAgents, open: openSubAgentRunPanel })
 const stoppingWaveId = ref<string | null>(null)
 function wavesForMessage(m: any): any[] {
 	const sysId = m?.system_completion_id || m?.id
@@ -2881,6 +2983,7 @@ function webhookSourceIcon(source?: string): string {
 		// Machine-turn events (trigger_source doubles as external_platform)
 		case 'eval_run': return 'heroicons-beaker'
 		case 'wait': return 'heroicons-clock'
+		case 'tool_job': return 'heroicons-arrow-down-on-square-stack'
 		case 'checkin': return 'heroicons-arrow-path-rounded-square'
 		case 'sub_agent_wave': return 'heroicons-squares-2x2'
 		default: return 'heroicons-bolt'
@@ -2901,6 +3004,10 @@ function machineEventLabel(m: any): string {
 	}
 	if (meta && src === 'wait') {
 		return t('events.waitResumed', { reason: meta.reason || '' })
+	}
+	if (meta && src === 'tool_job') {
+		const key = ['success', 'error', 'stopped', 'interrupted'].includes(meta.status) ? meta.status : 'error'
+		return t(`events.toolJob.${key}`, { tool: meta.tool_name || '', duration: meta.duration || '' })
 	}
 	if (meta && src === 'sub_agent_wave') {
 		const counts = Object.entries(meta.counts || {}).map(([k, n]) => `${n} ${t(`tools.delegate.outcomes.${k}`, k)}`).join(' · ')
@@ -2962,6 +3069,10 @@ function machineEventIcon(m: any): string {
 	const src = (m as any)?.trigger_source
 	if (src === 'eval_run') return evalEventPassed(m) ? 'heroicons-check-circle' : 'heroicons-x-circle'
 	if (src === 'wait') return 'heroicons-clock'
+	if (src === 'tool_job') {
+		const st = m?.prompt?.meta?.status
+		return st === 'success' ? 'heroicons-check-circle' : st === 'stopped' ? 'heroicons-stop-circle' : 'heroicons-exclamation-triangle'
+	}
 	if (src === 'sub_agent_wave') return 'heroicons-squares-2x2'
 	if (src === 'checkin') {
 		const outcome = checkinOutcome(m)
@@ -3020,11 +3131,14 @@ function responseText(m: ChatMessage): string {
 
 function copyToClipboard(text?: string, messageId?: string) {
 	if (!text) return
-	navigator.clipboard.writeText(text)
-	if (messageId) {
-		copiedMessageId.value = messageId
-		setTimeout(() => { copiedMessageId.value = null }, 1500)
-	}
+	copyText(text).then(() => {
+		if (messageId) {
+			copiedMessageId.value = messageId
+			setTimeout(() => { copiedMessageId.value = null }, 1500)
+		}
+	}).catch(() => {
+		toast.add({ title: t('share.copyFailed'), color: 'red' })
+	})
 }
 
 function getScheduledStats(userMsg: ChatMessage): string | null {
@@ -3334,7 +3448,7 @@ const prefillText = ref('')
 watch(() => report.value?.mode, (m) => { if (m) currentPromptMode.value = m === 'training' ? 'training' : 'chat' }, { immediate: true })
 
 // Right panel view mode
-const rightPanelView = ref<'artifact' | 'agent' | 'summary' | 'file' | 'data' | 'list'>('artifact')
+const rightPanelView = ref<'artifact' | 'agent' | 'summary' | 'file' | 'data' | 'list' | 'broadcast' | 'subAgent'>('artifact')
 
 // A document/image opened from a read_file card into the side panel. Transient
 // by nature — it exists only while a file is selected, which is why it gets a
@@ -3355,9 +3469,11 @@ const filePanelOpenedSplit = ref(false)
 function openFilePreview(payload: any) {
 	if (!payload?.fileId) return
 	panelFile.value = payload
-	// Mobile keeps the inline/modal behaviour — mobileView is a separate closed
-	// union and opening a second surface there is its own piece of work.
-	if (isMobile.value) return
+	// A phone has no side panel: the document takes the whole screen instead.
+	if (isMobile.value) {
+		mobileView.value = 'file'
+		return
+	}
 	if (rightPanelView.value !== 'file') filePanelReturnView.value = rightPanelView.value
 	if (!isSplitScreen.value) {
 		filePanelOpenedSplit.value = true
@@ -3384,6 +3500,7 @@ function leftWidthFor(view: string): number {
 
 function closeFilePanel() {
 	panelFile.value = null
+	if (mobileView.value === 'file') mobileView.value = 'chat'
 	const openedSplit = filePanelOpenedSplit.value
 	filePanelOpenedSplit.value = false
 	if (rightPanelView.value !== 'file') return
@@ -3467,6 +3584,62 @@ async function openListPanel(payload: { listId: string; dsId: string; name?: str
 	rightPanelView.value = 'list'
 }
 
+// Broadcast panel: opened by a broadcast card ('broadcast:open') or ?broadcast=<id>.
+const panelBroadcastId = ref<string | null>(null)
+const broadcastPanelReturnView = ref<string>('artifact')
+const broadcastPanelOpenedSplit = ref(false)
+function openBroadcastPanelView(id: string) {
+	panelBroadcastId.value = id
+	if (isMobile.value) return
+	if (rightPanelView.value !== 'broadcast') broadcastPanelReturnView.value = rightPanelView.value
+	if (!isSplitScreen.value) {
+		broadcastPanelOpenedSplit.value = true
+		toggleSplitScreen()
+	}
+	rightPanelView.value = 'broadcast'
+}
+function closeBroadcastPanel() {
+	panelBroadcastId.value = null
+	const openedSplit = broadcastPanelOpenedSplit.value
+	broadcastPanelOpenedSplit.value = false
+	if (rightPanelView.value !== 'broadcast') return
+	const back = broadcastPanelReturnView.value as any
+	rightPanelView.value = (back === 'data' && !panelData.value) || (back === 'file' && !panelFile.value) || (back === 'list' && !panelList.value) ? 'artifact' : back
+	if (openedSplit && isSplitScreen.value) toggleSplitScreen()
+}
+// Sub-agent run panel: a child's whole run, opened from its delegate card.
+const panelSubAgentId = ref<string | null>(null)
+const subAgentPanelReturnView = ref<string>('artifact')
+const subAgentPanelOpenedSplit = ref(false)
+const panelSubAgentTitle = computed(() => (panelSubAgentId.value && subAgentById.value[panelSubAgentId.value]?.title) || '')
+function openSubAgentRunPanel(id: string) {
+	if (!id) return
+	panelSubAgentId.value = id
+	if (isMobile.value) return
+	if (rightPanelView.value !== 'subAgent') subAgentPanelReturnView.value = rightPanelView.value
+	if (!isSplitScreen.value) {
+		subAgentPanelOpenedSplit.value = true
+		toggleSplitScreen()
+	}
+	rightPanelView.value = 'subAgent'
+}
+function closeSubAgentRunPanel() {
+	panelSubAgentId.value = null
+	const openedSplit = subAgentPanelOpenedSplit.value
+	subAgentPanelOpenedSplit.value = false
+	if (rightPanelView.value !== 'subAgent') return
+	const back = subAgentPanelReturnView.value as any
+	rightPanelView.value = (back === 'data' && !panelData.value) || (back === 'file' && !panelFile.value) || (back === 'list' && !panelList.value) || (back === 'broadcast' && !panelBroadcastId.value) ? 'artifact' : back
+	if (openedSplit && isSplitScreen.value) toggleSplitScreen()
+}
+function onBroadcastOpen(e: any) { const id = e?.detail?.id; if (id) openBroadcastPanelView(id) }
+onMounted(() => {
+	window.addEventListener('broadcast:open', onBroadcastOpen)
+	const q = useRoute().query.broadcast
+	if (typeof q === 'string' && q) openBroadcastPanelView(q)
+})
+onUnmounted(() => window.removeEventListener('broadcast:open', onBroadcastOpen))
+
 function closeListPanel() {
 	panelList.value = null
 	const openedSplit = listPanelOpenedSplit.value
@@ -3519,7 +3692,7 @@ watch(() => listPaneSubmits.value.filter(te => te.status === 'success' && te.res
 })
 
 // Mobile view mode (full-screen single section on narrow screens)
-const mobileView = ref<'chat' | 'summary' | 'dashboard' | 'agent'>('chat')
+const mobileView = ref<'chat' | 'summary' | 'dashboard' | 'agent' | 'file'>('chat')
 const isMobile = ref(false)
 
 function checkMobile() {
@@ -3532,6 +3705,8 @@ function checkMobile() {
 let chatScrollSnapshot: { top: number; following: boolean } | null = null
 watch(mobileView, (view, prev) => {
 	if (!isMobile.value) return
+	// Leaving the file view (header X or another tab) closes the file.
+	if (prev === 'file' && view !== 'file') panelFile.value = null
 	if (prev === 'chat' && view !== 'chat') {
 		const el = scrollContainer.value
 		chatScrollSnapshot = el ? { top: el.scrollTop, following: isFollowing.value } : null
@@ -3640,199 +3815,10 @@ function hasCompletedContent(block: CompletionBlock): boolean {
 	return !!(block.content || block.tool_execution || block.status === 'completed' || block.status === 'stopped' || block.plan_decision?.analysis_complete || block.plan_decision?.final_answer)
 }
 
-function getToolComponent(toolName: string) {
-	// Native per-list tools (submit_<list>) stream under their own name
-	// before the gateway rewrite to submit_list.
-	if (toolName?.startsWith('submit_')) return SubmitListTool
-	// Native MCP tools (mcp__<connection>__<tool>) and call_tool stream under
-	// their own name before the rewrite to execute_mcp.
-	if (toolName?.startsWith('mcp__')) return MCPTool
-	switch (toolName) {
-    // 'create_data_model' removed
-		case 'create_widget':
-			return CreateWidgetTool
-    case 'create_data':
-      return CreateDataTool
-			case 'describe_tables':
-				return DescribeTablesTool
-		case 'describe_entity':
-			return DescribeEntityTool
-		case 'create_and_execute_code':
-			return ExecuteCodeTool
-		case 'create_dashboard':
-			return CreateDashboardTool
-		case 'manage_artifact_resources':
-            return ManageArtifactResourcesTool
-        case 'create_artifact':
-			return CreateArtifactTool
-		case 'read_artifact':
-			return ReadArtifactTool
-		case 'read_artifact_activity':
-			return ReadArtifactActivityTool
-		case 'read_query':
-			return ReadQueryTool
-		case 'run_query':
-			return RunQueryTool
-		case 'add_parameter':
-			return AddParameterTool
-		case 'search_reports':
-			return SearchReportsTool
-		case 'read_report':
-			return ReadReportTool
-		case 'edit_artifact':
-			return EditArtifactTool
-		case 'create_doc':
-			return CreateDocTool
-		case 'edit_doc':
-			return EditDocTool
-		case 'create_note':
-			return CreateNoteTool
-		case 'submit_list':
-			return SubmitListTool
-		case 'edit_note':
-			return EditNoteTool
-		case 'create_memory':
-		case 'edit_memory':
-		case 'search_memory':
-			return MemoryTool
-		case 'route_model':
-			return RouteModelTool
-		case 'read_resources':
-			return ReadResourcesTool
-		case 'inspect_data':
-			return InspectDataTool
-		case 'search_mcps':
-		case 'search_tools':
-		case 'call_tool':
-		case 'execute_mcp':
-			return MCPTool
-		case 'write_csv':
-			return WriteCsvTool
-		case 'write_to_excel':
-			return WriteToExcelTool
-		case 'write_officejs_code':
-			return WriteOfficeJsCodeTool
-		case 'read_excel_range':
-			return ReadExcelRangeTool
-		case 'read_excel_as_csv':
-			return ReadExcelAsCsvTool
-		case 'search_files':
-		case 'search_email':
-		case 'search_chat_messages':
-		case 'search_notes':
-			return SearchFilesTool
-		case 'grep_files':
-		case 'grep_notes':
-			return GrepFilesTool
-		case 'list_files':
-		case 'list_emails':
-		case 'list_chat_messages':
-		case 'list_notes':
-			return ListFilesTool
-		case 'read_file':
-		case 'read_email':
-		case 'read_chat_thread':
-		case 'read_note':
-			return ReadFileTool
-		case 'generate_image':
-			return GenerateImageTool
-		case 'attach_file':
-			return AttachFileTool
-		case 'suggest_instructions':
-			return InstructionSuggestions
-		case 'create_instruction':
-			return CreateInstructionTool
-		case 'edit_instruction':
-			return EditInstructionTool
-		case 'send_email':
-			return SendEmailTool
-		case 'notify':
-			return NotifyTool
-		case 'create_scheduled_task':
-			return CreateScheduledTaskTool
-		case 'wait':
-			return WaitTool
-		case 'delegate':
-			return DelegateTool
-		case 'message_sub_agent':
-			return MessageSubAgentTool
-		case 'read_sub_agent':
-			return ReadSubAgentTool
-		case 'stop_sub_agent':
-			return StopSubAgentTool
-		case 'cancel_scheduled_task':
-			return CancelScheduledTaskTool
-		case 'edit_scheduled_task':
-			return EditScheduledTaskTool
-		case 'search_instructions':
-			return SearchInstructionsTool
-		case 'read_instruction':
-			return ReadInstructionTool
-		case 'create_prompt':
-			return CreatePromptTool
-		case 'edit_prompt':
-			return EditPromptTool
-		case 'search_prompts':
-			return SearchPromptsTool
-		case 'list_connections':
-			return ListConnectionsTool
-		case 'get_connection':
-			return GetConnectionTool
-		case 'create_agent':
-			return CreateAgentTool
-		case 'create_demo_dataset':
-			return CreateDemoDatasetTool
-		case 'create_list':
-		case 'edit_list':
-			return ListSchemaTool
-		case 'delete_list_rows':
-			return DeleteListRowsTool
-		case 'search_agents':
-			return SearchAgentsTool
-		case 'request_agent_signin':
-			return RequestAgentSigninTool
-		case 'set_report_agents':
-			return SetReportAgentsTool
-		case 'search_evals':
-			return SearchEvalsTool
-		case 'create_eval':
-			return CreateEvalTool
-		case 'train_model':
-		case 'prepare_training_dataset':
-		case 'model_training_run':
-			return ModelTrainingCard
-		case 'run_eval':
-			return RunEvalTool
-		case 'edit_eval':
-			return EditEvalTool
-		case 'get_eval_run':
-			return GetEvalRunTool
-		case 'get_eval_runs':
-			return GetEvalRunsTool
-		case 'stop_eval_run':
-			return StopEvalRunTool
-		case 'cancel_wait':
-			return CancelWaitTool
-		case 'execute_code':
-		case 'execute_sql':
-			return ExecuteCodeTool
-		case 'web_fetch':
-			return WebFetchTool
-		case 'web_search':
-			return WebSearchTool
-		case 'browser_navigate':
-		case 'browser_snapshot':
-		case 'browser_extract':
-		case 'browser_act':
-			return BrowserTool
-		case 'browser_vision':
-			return BrowserVisionTool
-		case 'clarify':
-			return ClarifyTool
-		default:
-			return GenericTool
-	}
-}
+// Streamed process output kept per stream while a tool runs (the result
+// carries the last 20 KB of each; this is the same order of size).
+const LIVE_OUTPUT_MAX_CHARS = 64 * 1024
+
 
 function shouldUseToolComponent(toolExecution: ToolCall): boolean {
 	return getToolComponent(toolExecution.tool_name) !== null
@@ -4385,6 +4371,29 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 		}))
 		void checkHasArtifacts()
 	}
+	// The agent changed an artifact's publish state, sharing or schedule: the
+	// pane's Publish / Share controls re-read it.
+	if (eventType === 'tool.finished' && payload.status === 'success' && payload.tool_name === 'artifact_settings' &&
+		(payload.result_json?.changed || []).length) {
+		window.dispatchEvent(new CustomEvent('artifact:settings-changed', {
+			detail: { report_id, artifact_id: payload.result_json?.artifact_id }
+		}))
+	}
+	// A document the viewer's own run just wrote opens in the side pane, the
+	// way a new dashboard does — otherwise it sits behind an "Open document"
+	// click. Runs started elsewhere only refresh the list, never take over.
+	if (eventType === 'tool.finished' && payload.status === 'success' && payload.tool_name === 'create_doc') {
+		const docId = payload.result_json?.doc_id
+		if (docId) {
+			hasArtifacts.value = true
+			if (ownStream) requestedArtifactId.value = docId
+			window.dispatchEvent(new CustomEvent('artifact:created', {
+				detail: { report_id, artifact_id: docId, select: ownStream }
+			}))
+			if (ownStream) void handleOpenArtifact({ artifactId: docId })
+			void checkHasArtifacts()
+		}
+	}
 	// The server titled the report from the prompt (it fires seconds after
 	// send, while the run is still going). Report-scoped, not tied to a chat
 	// message, so it is handled before the sysMessage guard below.
@@ -4536,6 +4545,19 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 						nextTE.confirmation = prevTE.confirmation
 						if (!nextTE.progress_stage) nextTE.progress_stage = prevTE.progress_stage
 					}
+					// Same for the output a running tool has streamed so far
+					// (run_in_sandbox): only this client holds it until the result lands.
+					if (incomingHasTE && prevTE?.live_output && nextTE && !nextTE.live_output &&
+						String(prevTE.id) === String(nextTE.id) && isToolRunning(nextTE.status)) {
+						nextTE.live_output = prevTE.live_output
+						if (!nextTE.progress_stage) nextTE.progress_stage = prevTE.progress_stage
+					}
+					// ... and for where a run_in_sandbox call said it runs (its first
+					// progress event), which the stored row gets only with the result.
+					if (incomingHasTE && prevTE?.sandbox_target && nextTE && !nextTE.sandbox_target &&
+						String(prevTE.id) === String(nextTE.id)) {
+						nextTE.sandbox_target = prevTE.sandbox_target
+					}
 					Object.assign(existing, merged)
 					reapplyVizRefinement(existing.tool_execution)
 				} else {
@@ -4653,6 +4675,17 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 					}
 					// Reset result_json for fresh run to avoid stale shared references
 					lastBlock.tool_execution.result_json = {}
+					if (payload.backgroundable) {
+						// "Run in background" posts to the row: swap a placeholder id
+						// for the real one now, not at tool.finished.
+						const realId = payload.tool_execution_id
+						const curId = String(lastBlock.tool_execution.id || '')
+						if (typeof realId === 'string' && /^[0-9a-f-]{36}$/i.test(realId) && (curId.startsWith('temp-') || curId.startsWith('kickoff-'))) {
+							lastBlock.tool_execution.id = realId
+						}
+						;(lastBlock.tool_execution as any).backgroundable = true
+						;(lastBlock.tool_execution as any).started_at ||= new Date().toISOString()
+					}
 					// Every tool card may read its inputs while running (e.g. the
 					// search query). The per-tool branches below may still override.
 					if (payload.arguments && !(lastBlock.tool_execution as any).arguments_json) {
@@ -4747,8 +4780,23 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 					}
 
 					// Record progress stage for tool-specific UIs
-					if (payload.payload && lastBlock.tool_execution) {
+					// A liveness heartbeat (backgroundable tools) carries no stage.
+					if (payload.payload && !payload.payload.heartbeat && lastBlock.tool_execution) {
 						;(lastBlock.tool_execution as any).progress_stage = payload.payload.stage || null
+						// The approval keepalive re-sends the card. tool.confirmation is
+						// sent once, so a client that missed it (reconnect, reload, or the
+						// event landing on another block) drew "Waiting for your approval"
+						// with no buttons until the call timed out. Never re-open a card
+						// the user already answered here, or hang one on a finished tool.
+						const keepaliveCard = payload.payload.confirmation
+						const keepaliveTe = lastBlock.tool_execution as any
+						if (keepaliveCard?.confirmation_id &&
+							['awaiting_confirmation', 'awaiting_approval'].includes(payload.payload.stage) &&
+							!['success', 'error', 'stopped'].includes(keepaliveTe.status) &&
+							!isConfirmationAnswered(keepaliveCard.confirmation_id) &&
+							keepaliveTe.confirmation?.confirmation_id !== keepaliveCard.confirmation_id) {
+							keepaliveTe.confirmation = keepaliveCard
+						}
 						// Capture icon for read_resources submit_search stage if provided
 						if (payload.tool_name === 'read_resources' && payload.payload.stage === 'submit_search' && payload.payload.icon) {
 							lastBlock.tool_execution.result_json = lastBlock.tool_execution.result_json || {}
@@ -4772,6 +4820,15 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 								reason: payload.payload.reason || '',
 								// Who decided (mode, read-only rule, judge…), for the card's label.
 								decided_by: payload.payload.decided_by || null
+							}
+						}
+
+						// run_in_sandbox: its first progress event says where it will run,
+						// so the block can show it while the run is still going.
+						if (payload.tool_name === 'run_in_sandbox' && payload.payload.environment) {
+							;(lastBlock.tool_execution as any).sandbox_target = {
+								environment: payload.payload.environment,
+								network_policy: payload.payload.network_policy || null
 							}
 						}
 
@@ -4802,6 +4859,13 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 							te.progress_slot = p.stage === 'waiting_for_slot'
 								? { connection_name: p.connection_name || null, running: p.running ?? null, limit: p.limit ?? null, queued_ahead: p.queued_ahead ?? null }
 								: null
+							// The generated code is asking a language model about many
+							// values (llm.decide / classify / extract ...): live counts.
+							if (p.stage === 'llm') {
+								te.progress_llm = { done: p.done ?? 0, total: p.total ?? 0, cached: p.cached ?? 0, model: p.model || null, op: p.op || null }
+							} else if (p.stage === 'retry' || p.stage === 'generated_code') {
+								te.progress_llm = null
+							}
 							// On retry, capture the error that triggered it
 							if (p.stage === 'retry') {
 								te.progress_errors = te.progress_errors || []
@@ -4981,6 +5045,15 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 					if (msg) {
 						te.progress_stdout.push(msg)
 					}
+					// run_in_sandbox streams its process output as {stream, text}
+					// chunks. Kept as the tail of each stream: the block shows it
+					// while the run works and the result replaces it at the end.
+					const chunk = payload.payload
+					if (chunk && typeof chunk === 'object' && typeof chunk.text === 'string' && (chunk.stream === 'stdout' || chunk.stream === 'stderr')) {
+						const live = te.live_output || { stdout: '', stderr: '' }
+						const next = live[chunk.stream] + chunk.text
+						te.live_output = { ...live, [chunk.stream]: next.length > LIVE_OUTPUT_MAX_CHARS ? next.slice(-LIVE_OUTPUT_MAX_CHARS) : next }
+					}
 				}
 			}
 			break
@@ -5101,7 +5174,12 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 						blockWithTool.tool_execution.id = realId
 					}
 					blockWithTool.tool_execution.status = payload.status
-					blockWithTool.status = payload.status === 'success' ? 'success' : payload.status === 'stopped' ? 'stopped' : 'error'
+					blockWithTool.status = payload.status === 'success' ? 'success' : payload.status === 'stopped' ? 'stopped' : payload.status === 'background' ? 'completed' : 'error'
+					if (payload.status === 'background') {
+						// Detached: the step keeps running; ToolJobStrip polls it.
+						;(blockWithTool.tool_execution as any).background_at = payload.background_at || new Date().toISOString()
+						;(blockWithTool.tool_execution as any).backgroundable = true
+					}
 					if (payload.result_summary) {
 						blockWithTool.tool_execution.result_summary = payload.result_summary
 					}
@@ -5477,7 +5555,14 @@ async function loadCompletions({ skipEstimate = false } = {}) {
 					created_visualizations: b.tool_execution.created_visualizations,
 					// Agents this call referenced, with their resolved icon_token —
 					// the data tools' source icon comes from here.
-					data_sources: b.tool_execution.data_sources
+					data_sources: b.tool_execution.data_sources,
+					// Background runs (ToolJobStrip): the strip's clock, chip and poll.
+					started_at: b.tool_execution.started_at,
+					completed_at: b.tool_execution.completed_at,
+					backgroundable: b.tool_execution.backgroundable,
+					background_at: b.tool_execution.background_at,
+					background_reason: b.tool_execution.background_reason,
+					progress_json: b.tool_execution.progress_json
 				} : undefined
 			})) || []
 
@@ -5745,7 +5830,14 @@ async function loadPreviousCompletions(opts: { until?: string } = {}) {
                     created_visualizations: b.tool_execution.created_visualizations,
                     // Agents this call referenced, with their resolved icon_token —
                     // the data tools' source icon comes from here.
-                    data_sources: b.tool_execution.data_sources
+                    data_sources: b.tool_execution.data_sources,
+                    // Background runs (ToolJobStrip): the strip's clock, chip and poll.
+                    started_at: b.tool_execution.started_at,
+                    completed_at: b.tool_execution.completed_at,
+                    backgroundable: b.tool_execution.backgroundable,
+                    background_at: b.tool_execution.background_at,
+                    background_reason: b.tool_execution.background_reason,
+                    progress_json: b.tool_execution.progress_json
                 } : undefined
             })) || []
 
@@ -6028,7 +6120,8 @@ function startArtifactFramePrefetch(artifactId: string) {
     ensureArtifactLibs(artifactPageLibs({ reactBuild: 'development', babel: false, pdf: false }))
     artifactFramePrefetch.value = {
         artifactId,
-        queries: useMyFetch(`/api/queries?report_id=${report_id}&artifact_id=${artifactId}`),
+        // As the frame asks for it: used as it came, never written to (useMyFetch noClone).
+        queries: useMyFetch(`/api/queries?report_id=${report_id}&artifact_id=${artifactId}`, { noClone: true } as any),
         viewerContext: useMyFetch('/api/users/me/viewer_context'),
     }
 }
@@ -6255,7 +6348,7 @@ async function onQueuePrompt(data: { text: string, mentions: any[]; mode?: strin
 	const text = data.text.trim()
 	if (!text) return
 	try {
-		const { data: resp } = await useMyFetch(`/reports/${report_id}/completions`, {
+		const { data: resp, error: queueError } = await useMyFetch(`/reports/${report_id}/completions`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({
@@ -6272,6 +6365,11 @@ async function onQueuePrompt(data: { text: string, mentions: any[]; mode?: strin
 				queue: true
 			})
 		})
+		if (queueError.value) {
+			const limited = (queueError.value as any)?.data?.error_code === 'prompt.rate_limited'
+			toast.add({ title: limited ? t('errors.promptRateLimitedTitle') : t('errors.generic'), description: getRewindErrorMessage(queueError.value), color: limited ? 'amber' : 'red' })
+			return
+		}
 		const created = (resp.value as any)?.completions?.[0]
 		if (created?.id) queuedFromHere.add(String(created.id))
 		if (created && !messages.value.some(m => m.id === created.id)) {
@@ -6385,6 +6483,91 @@ async function rerunPrompt(m: ChatMessage) {
 	}
 	if (isRunBusy.value) onQueuePrompt(payload)
 	else onSubmitCompletion(payload)
+}
+
+// Rewind: remove a prompt and everything after it from the
+// conversation and the agent's context, then put the prompt back into the box
+// to edit and resend. Widgets/queries/dashboards built in those turns stay.
+function canRewindPrompt(m: ChatMessage) {
+	return !!report.value && isReportOwner.value
+		&& m.status !== 'queued'
+		&& m.message_type !== 'steering'
+		// Optimistic rows have no server id yet.
+		&& !String(m.id).startsWith('user-')
+}
+
+const showRewindConfirm = ref(false)
+const rewinding = ref(false)
+const rewindTarget = ref<ChatMessage | null>(null)
+// What the confirmation counts: the server's count of transcript rows that go
+// (dry run), or until it answers, the prompt and every later message shown.
+const rewindServerCount = ref<number | null>(null)
+const rewindCount = computed(() => {
+	if (rewindServerCount.value != null) return rewindServerCount.value
+	const target = rewindTarget.value
+	if (!target) return 0
+	const idx = messages.value.findIndex(m => m.id === target.id)
+	if (idx < 0) return 0
+	return messages.value.slice(idx).filter(m => m.role === 'user' || m.role === 'system').length
+})
+
+const rewindMemoriesCount = ref(0)
+
+async function askRewind(m: ChatMessage) {
+	if (!canRewindPrompt(m) || isRunBusy.value) return
+	rewindTarget.value = m
+	rewindMemoriesCount.value = 0
+	rewindServerCount.value = null
+	showRewindConfirm.value = true
+	// Dry run: how many memories came from the turns that would go (they are
+	// kept; the dialog says so). Best effort — the dialog works without it.
+	try {
+		const { data } = await useMyFetch(`/reports/${report_id}/rewind`, {
+			method: 'POST',
+			body: { completion_id: m.id, dry_run: true },
+		})
+		const preview = data.value as any
+		if (preview && rewindTarget.value?.id === m.id) {
+			rewindMemoriesCount.value = Number(preview.memories_kept || 0)
+			if (typeof preview.visible_removed_count === 'number') rewindServerCount.value = preview.visible_removed_count
+		}
+	} catch { /* preview only */ }
+}
+
+async function confirmRewind() {
+	const target = rewindTarget.value
+	if (!target || rewinding.value) return
+	rewinding.value = true
+	try {
+		const { data, error } = await useMyFetch(`/reports/${report_id}/rewind`, {
+			method: 'POST',
+			body: { completion_id: target.id },
+		})
+		if (error.value) {
+			toast.add({ title: t('reportView.rewindFailed'), description: getRewindErrorMessage(error.value, t('errors.generic')), color: 'red' })
+			return
+		}
+		const result = data.value as any
+		const removed = new Set<string>((result?.removed_ids || []).map(String))
+		messages.value = messages.value.filter(m => !removed.has(String(m.id)))
+		applyClearResult(result)
+		if (!result?.covers_until_completion_id) compactionWatermarkId.value = null
+		showRewindConfirm.value = false
+		// Put the prompt back into the box (reset first so the same text
+		// re-applies even when the box already held it).
+		prefillText.value = ''
+		await nextTick()
+		prefillText.value = result?.prompt?.content || target.prompt?.content || ''
+		toast.add({ title: t('reportView.rewindDone'), color: 'green' })
+		await loadCompletions()
+		promptBoxRef.value?.refreshContextEstimate?.(true)
+	} catch (e) {
+		console.error('Failed to rewind:', e)
+		toast.add({ title: t('reportView.rewindFailed'), description: getRewindErrorMessage(e, t('errors.generic')), color: 'red' })
+	} finally {
+		rewinding.value = false
+		if (!showRewindConfirm.value) rewindTarget.value = null
+	}
 }
 
 // A starter or follow-up question is sent here, not through the box: wait for
@@ -6552,6 +6735,27 @@ function onSubmitCompletion(data: { text: string, mentions: any[]; mode?: string
 	startStreaming(requestBody, sysId)
 }
 
+// A prompt the server refused before running it (rate limit): the turn ends
+// as an error carrying the server's localized reason, and a toast says it too.
+function showPromptRefused(idx: number, message: string) {
+	if (idx !== -1) {
+		const blocks = (messages.value[idx].completion_blocks || []).filter(b => b.status !== 'error')
+		messages.value[idx] = {
+			...messages.value[idx],
+			status: 'error',
+			completion_blocks: [...blocks, {
+				id: `error-${Date.now()}`,
+				block_index: 999,
+				status: 'error',
+				content: message,
+				title: 'Error',
+				icon: '❌',
+			}],
+		}
+	}
+	toast.add({ title: t('errors.promptRateLimitedTitle'), description: message, color: 'amber' })
+}
+
 async function startStreaming(requestBody: any, sysId: string) {
 
 	const controller = currentController
@@ -6569,11 +6773,21 @@ async function startStreaming(requestBody: any, sysId: string) {
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ ...requestBody, queue_if_busy: true }),
 			signal: controller?.signal,
-			stream: true
+			stream: true,
+			passStatuses: [429],
 		}
 		const raw: any = await useMyFetch(`/reports/${report_id}/completions`, options as any)
 		const res: Response = (raw?.data?.value ?? raw?.data) as unknown as Response
 
+		// Refused before the run started (the per-user prompt rate limit):
+		// nothing runs server-side, so don't try to reconnect. Show the reason.
+		if (res && res.status === 429) {
+			let body: any = {}
+			try { body = await res.json() } catch { /* not JSON */ }
+			if (!ownsStream()) return
+			showPromptRefused(ensureSys(), getRewindErrorMessage({ data: body }, t('errors.promptRateLimitedGeneric')))
+			return
+		}
 		if (!res?.ok || !res?.body) throw new Error(`Stream HTTP error: ${res?.status}`)
 
 		if (res.headers.get('content-type')?.includes('application/json')) {
@@ -6795,6 +7009,31 @@ function stopKickoffWatchdog() {
 	if (kickoffWatchdogHandle !== null) {
 		clearInterval(kickoffWatchdogHandle)
 		kickoffWatchdogHandle = null
+	}
+}
+
+// ---- Background tool runs (ToolJobStrip) ----
+// A person started this run in the app (the server checks again): scheduled,
+// webhook, chat-platform and machine-woken runs offer no "Run in background".
+function runIsInteractive(m: any): boolean {
+	const head = m?.parent_id ? messages.value.find((x: any) => String(x.id) === String(m.parent_id)) : null
+	return ![m, head].some((x: any) => x && (
+		x.trigger_source || x.webhook_id || x.scheduled_prompt_id
+		|| (x.external_platform && x.external_platform !== 'web')
+	))
+}
+// A step running in the background finished: reload its result and follow
+// the agent's wake turn (it starts within seconds of the finish).
+async function onToolJobFinished() {
+	if (isStreaming.value || watchTarget) return
+	for (let i = 0; i < 4; i++) {
+		await loadCompletions({ skipEstimate: true })
+		const sys = getLastInProgressSystem()
+		if (sys) {
+			if (!isStreaming.value && !watchTarget && !isPolling.value) startWatchStream(String(sys.id))
+			return
+		}
+		await new Promise((r) => setTimeout(r, 1500))
 	}
 }
 
@@ -7116,6 +7355,23 @@ function sendInitialMessageFromQuery() {
 	onSubmitCompletion({ text, mentions, mode, model_id: model_id || undefined, reasoning_effort: reasoning_effort || null, files })
 }
 
+// `?prefill=1`: see onMounted. The text itself waits in sessionStorage under
+// `bow.prefill:<report id>` (utils/composerPrefill.ts), never in the URL: it
+// names tables and columns, and a URL is sent to the server on a reload and
+// kept in the browser history. Read once, then removed. Also watched, for a
+// navigation that reuses this page (from one conversation to another).
+async function applyPrefillFromQuery() {
+	if (!route.query.prefill) return
+	const text = takeComposerPrefill(String(route.params.id || ''))
+	const { prefill: _p, ...rest } = route.query
+	router.replace({ query: rest })
+	if (!text) return
+	prefillText.value = ''
+	await nextTick()
+	prefillText.value = text
+}
+watch(() => route.query.prefill, (v) => { if (v) applyPrefillFromQuery() })
+
 onMounted(async () => {
 	// First prompt of a report just created from a draft (PromptBoxV2's
 	// createReport). Send it before any load: the report is new, so nothing
@@ -7163,7 +7419,13 @@ onMounted(async () => {
 	// Auto-open right pane based on report metadata (available immediately from loadReport)
 	// Skip auto-open in Excel mode — the taskpane is too narrow for split screen
 	if (!isExcel.value) {
-		if (hasArtifacts.value || (report.value as any)?.artifact_count > 0) {
+		// Opened on a broadcast (?broadcast=): keep that panel in front.
+		if (panelBroadcastId.value) {
+			isSplitScreen.value = true
+			rightPanelView.value = 'broadcast'
+			leftPanelWidth.value = Math.round(window.innerWidth * 0.45)
+			collapseSidebar()
+		} else if (hasArtifacts.value || (report.value as any)?.artifact_count > 0) {
 			isSplitScreen.value = true
 			rightPanelView.value = 'artifact'
 			leftPanelWidth.value = Math.round(window.innerWidth * 0.37)
@@ -7181,6 +7443,10 @@ onMounted(async () => {
 		// Pre-fill the prompt box without submitting (e.g. a training session draft).
 		prefillText.value = route.query.prompt as string
 	}
+	// `prefill` fills the box in a conversation that already has messages too
+	// (a dashboard's edit conversation, opened from "Fix with the agent"),
+	// never sends, and is read once so a reload does not fill it again.
+	applyPrefillFromQuery()
 
 	// If a system message is still in progress (after refresh), re-attach to
 	// its live SSE stream (watch endpoint); polling remains only as fallback.

@@ -32,10 +32,47 @@
 			</ToolWidgetPreview>
 			</KeepAlive>
 
+			<!-- A file the agent read: its name and the cited page, over the same
+			     viewer its read_file card uses, opened at that page. -->
+			<template v-if="visible && source?.file">
+			<div class="flex items-center gap-2 border-b border-line px-3 pb-2 pt-2.5" data-testid="citation-preview-file">
+				<span v-if="number" class="citation-number shrink-0" aria-hidden="true">{{ number }}</span>
+				<Icon name="heroicons:document-text" class="h-3.5 w-3.5 shrink-0 text-ink-muted" />
+				<span class="min-w-0 flex-1 truncate text-xs font-medium text-ink"><bdi>{{ title }}</bdi></span>
+				<span v-if="filePage" class="shrink-0 text-2xs text-ink-muted nums" data-testid="citation-preview-page">{{ filePageLabel }}</span>
+				<button
+					v-if="canOpen"
+					type="button"
+					class="shrink-0 rounded text-ink-muted hover:text-ink focus-visible:outline focus-visible:outline-1 focus-visible:outline-blue-500"
+					:aria-label="translate('reportView.citations.openSource', { title })"
+					:title="translate('reportView.citations.openSource', { title })"
+					data-testid="citation-preview-open"
+					@click="$emit('open')"
+				>
+					<Icon name="heroicons:arrows-pointing-out" class="h-3.5 w-3.5" />
+				</button>
+			</div>
+			<div v-if="fileViewable" class="p-2">
+				<FilePreview
+					:key="`${source.key}:${filePage || ''}`"
+					:kind="(source.file.kind as 'pdf' | 'image')"
+					:file-id="source.file.fileId"
+					:image-file-ids="source.file.imageFileIds"
+					:target-page="filePage"
+					:pages-total="source.file.pagesTotal"
+					:name="source.file.name"
+				/>
+			</div>
+			<div v-else-if="fileExcerpt" class="max-h-[200px] overflow-auto px-3 py-2" data-testid="citation-preview-excerpt">
+				<pre class="m-0 whitespace-pre-wrap break-words text-2xs leading-relaxed text-ink-2">{{ fileExcerpt }}</pre>
+			</div>
+			<div v-else class="px-3 py-3 text-2xs text-ink-muted">{{ translate('reportView.citations.fileNoPreview') }}</div>
+			</template>
+
 			<!-- Without a stored result to hand that card (a single value, or a
 			     shared link, which carries preview rows only): a light stand-in
 			     with the same tabs. -->
-			<template v-if="visible && source && !useResultCard">
+			<template v-if="visible && source && !source.file && !useResultCard">
 			<div class="flex items-center gap-2 px-3 pt-2.5" :class="tabs.length > 1 ? 'pb-1.5' : 'pb-2'">
 				<span v-if="number" class="citation-number shrink-0" aria-hidden="true">{{ number }}</span>
 				<span class="min-w-0 flex-1 truncate text-xs font-medium text-ink"><bdi>{{ title }}</bdi></span>
@@ -129,6 +166,7 @@ import { computed, nextTick, onErrorCaptured, ref, watch } from 'vue'
 import type { CitationSource } from '~/composables/useCitations'
 import RenderVisual from '~/components/RenderVisual.vue'
 import ToolWidgetPreview from '~/components/tools/ToolWidgetPreview.vue'
+import FilePreview from '~/components/FilePreview.vue'
 import Spinner from '~/components/Spinner.vue'
 
 const props = defineProps<{
@@ -139,6 +177,10 @@ const props = defineProps<{
 	translate: (key: string, values?: any) => string
 	/** Host opens the full result on click. */
 	canOpen?: boolean
+	/** The page a file citation points at. */
+	page?: number | null
+	/** File previews can load here (a signed-in reader; not a shared link). */
+	canViewFiles?: boolean
 }>()
 defineEmits<{ (e: 'enter'): void; (e: 'leave'): void; (e: 'open'): void }>()
 
@@ -149,8 +191,34 @@ const CHART_TYPES = new Set(['pie_chart', 'line_chart', 'bar_chart', 'area_chart
 const visible = computed(() => !!(props.source && props.anchor))
 const te = computed<any>(() => props.source?.toolExecution || null)
 // A single value reads better as the value itself than as a one-cell grid.
-const useResultCard = computed(() => props.source?.output.kind !== 'number'
+const useResultCard = computed(() => !props.source?.file && props.source?.output.kind !== 'number'
 	&& !!(te.value?.created_step || te.value?.created_widget))
+
+// --- file --------------------------------------------------------------------
+const filePage = computed<number | null>(() => props.page || props.source?.file?.targetPage || null)
+const filePageLabel = computed(() => {
+	const total = props.source?.file?.pagesTotal
+	return total
+		? props.translate('reportView.citations.pageOf', { page: filePage.value, total })
+		: props.translate('reportView.citations.page', { page: filePage.value })
+})
+const fileViewable = computed(() => {
+	const f = props.source?.file
+	return !!(props.canViewFiles && f && (f.kind === 'pdf' || f.kind === 'image') && f.fileId)
+})
+// A text read (or a shared link, where the viewer cannot load): what the
+// agent read, from the start of the cited page when the text marks it.
+const fileExcerpt = computed(() => {
+	const text = String(te.value?.result_json?.text || te.value?.result_json?.csv || '')
+	if (!text) return ''
+	const markText = `[page ${filePage.value}]`
+	const mark = filePage.value ? text.indexOf(markText) : -1
+	if (mark < 0) return text.slice(0, 900)
+	// Just the cited page: from its mark to the next one.
+	const start = mark + markText.length
+	const next = text.indexOf('[page ', start)
+	return text.slice(start, next > 0 ? next : undefined).trim().slice(0, 900)
+})
 const data = computed<any>(() => te.value?.created_step?.data || te.value?.result_json?.data || te.value?.result_json?.data_preview || null)
 const rows = computed<any[]>(() => (Array.isArray(data.value?.rows) ? data.value.rows : []))
 const title = computed(() => props.source?.output.title || props.translate('reportView.citations.untitled'))

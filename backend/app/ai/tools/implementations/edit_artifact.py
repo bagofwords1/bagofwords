@@ -9,6 +9,7 @@ planner can correct in its own loop — the planner IS the repair loop here.
 """
 
 import logging
+from collections import Counter
 from types import SimpleNamespace
 from typing import Any, AsyncIterator, Dict, List, Optional, Type
 
@@ -28,7 +29,7 @@ from app.ai.tools.schemas import (
 from app.ai.tools.schemas.edit_artifact import EditArtifactInput, EditArtifactOutput
 from app.ai.tools.artifact_verification import with_automatic_artifact_check
 from app.ai.tools.implementations._artifact_refs import (
-    migrate_positional_viz_refs, viz_reference_errors, design_errors, chart_prop_errors,
+    migrate_positional_viz_refs, viz_reference_errors, design_errors, chart_prop_errors, raw_chart_errors, focal_point_errors, viewer_name_errors,
     file_reference_errors, bow_file_literal_ids, normalize_file_id,
 )
 from app.ai.tools.implementations._artifact_files import attachable_files, FileLookupFailed
@@ -227,7 +228,9 @@ class EditArtifactTool(Tool):
             # from React): each removes something that cannot work in the
             # page runtime, so working code is left byte-for-byte.
             from app.ai.tools.implementations._artifact_refs import normalize_page_code
-            new_code, _repair_notes = normalize_page_code(new_code)
+            new_code, _repair_notes = normalize_page_code(
+                new_code, ui_version=content.get("ui_version"), previous_code=code,
+            )
             id_notes.extend(_repair_notes)
 
         # Embedded files: existing, minus removals, plus new. Ids are compared
@@ -297,6 +300,7 @@ class EditArtifactTool(Tool):
                 "visualization_ids": merged_viz_ids,
                 "files": merged_files,
                 "runtime_version": content.get("runtime_version"),
+                "ui_version": content.get("ui_version"),
             },
         )
         artifact_data = await collect_artifact_payload(db, shim)
@@ -331,6 +335,7 @@ class EditArtifactTool(Tool):
 
         screenshot_b64: Optional[str] = None
         render_errors: List[str] = []
+        known_charts: List[str] = []
         _pptx_tmp = None
 
         if artifact.mode == "slides":
@@ -368,9 +373,9 @@ class EditArtifactTool(Tool):
                 )
                 return
         else:
-            from app.ai.tools.implementations._artifact_parse import ParseCheckUnavailable, parse_check_page_code
+            from app.ai.tools.implementations._artifact_parse import ParseCheckUnavailable, parse_check_with_quote_repair
             try:
-                _parse_err = await parse_check_page_code(new_code)
+                new_code, _parse_err = await parse_check_with_quote_repair(new_code)
             except ParseCheckUnavailable as exc:
                 yield self._fail(artifact, "validation_unavailable", str(exc),
                                  {"remediation": "Restore the server JSX compiler and retry the edit."})
@@ -387,7 +392,11 @@ class EditArtifactTool(Tool):
             gate_errors: List[str] = viz_reference_errors(new_code, artifact_data)
             gate_errors += self._create_tool.params_wiring_errors(new_code, artifact_data, previous_code=code, previous_visualization_ids=existing_viz_ids)
             gate_errors += design_errors(new_code, artifact_data)
-            gate_errors += chart_prop_errors(new_code, artifact_data)
+            gate_errors += chart_prop_errors(new_code, artifact_data, previous_code=code)
+            gate_errors += raw_chart_errors(new_code, artifact_data, previous_code=code)
+            gate_errors += viewer_name_errors(new_code, artifact_data, previous_code=code)
+            _hc = runtime_ctx.get("head_completion")
+            gate_errors += focal_point_errors(new_code, artifact_data, previous_code=code, once_key=str(getattr(_hc, "id", "") or "") or None)
             if gate_errors:
                 yield self._fail(
                     artifact, "contract_errors",
@@ -400,14 +409,26 @@ class EditArtifactTool(Tool):
             try:
                 html = self._create_tool._build_thumbnail_html(artifact_data, new_code, mode="page")
                 screenshot_b64, render_errors = await self._create_tool._take_preview_screenshot(html)
-                fatal = self._create_tool.fatal_render_errors(render_errors)
+                # Charts the page already got wrong don't block this edit (they
+                # stay in render_errors, reported as a note); the ones it breaks
+                # do (no in-tool repair here: the planner fixes them).
+                chart_cache: Dict[str, Any] = {}
+                gating, known_charts = await self._create_tool._split_known_chart_errors(
+                    render_errors, artifact_data, code, chart_cache, previous_render_errors=artifact.render_errors)
+                fatal = self._create_tool.fatal_render_errors(gating)
                 if fatal:
                     from app.ai.tools.implementations._artifact_refs import render_error_hint
                     _fix_hint = render_error_hint(fatal[0])
+                    _maybe_old = (fatal == self._create_tool.chart_render_errors(fatal)
+                                  and chart_cache.get("baseline", Counter()) is None)
                     yield self._fail(
                         artifact, "render_failed",
-                        f"The edited code fails to render: {fatal[0]}",
-                        {"render_errors": render_errors, "remediation": (
+                        f"The edited code fails to render: {fatal[0]}"
+                        + (self._create_tool.CHART_BASELINE_MISSING_NOTE if _maybe_old else ""),
+                        {"render_errors": render_errors,
+                         # In render_errors too, but not why the edit failed.
+                         **({"known_chart_errors": known_charts} if known_charts else {}),
+                         "remediation": (
                             (f"{_fix_hint} " if _fix_hint else "")
                             + "Fix the ops to resolve the render error and retry.")},
                     )
@@ -433,8 +454,9 @@ class EditArtifactTool(Tool):
         # The runtime generation travels with the row: a legacy artifact stays
         # legacy across edits (its code was written for that look); a themed
         # one stays themed.
-        if content.get("runtime_version"):
-            new_content["runtime_version"] = content.get("runtime_version")
+        for key in ("runtime_version", "ui_version"):
+            if key in content:
+                new_content[key] = content[key]
         if 'sdk_version' in content:
             from app.services.artifact_resource_service import code_requirements
             new_content['sdk_version'] = content['sdk_version']
@@ -473,7 +495,7 @@ class EditArtifactTool(Tool):
         )
         if screenshot_b64 or render_errors:
             new_artifact.screenshot_base64 = screenshot_b64
-            new_artifact.render_errors = render_errors or None
+            new_artifact.render_errors = self._create_tool.stored_render_errors(render_errors) or None
         db.add(new_artifact)
         await db.commit()
 
@@ -553,6 +575,8 @@ class EditArtifactTool(Tool):
                         f"Applied {len(data.edits)} mechanical edit(s) to artifact '{new_artifact.title}' — now v{version_number}. "
                         "Contracts verified. "
                         + ("Render validated. " if render_checked is not False else self._create_tool.RENDER_UNCHECKED_NOTE.strip() + " ")
+                        + (self._create_tool.known_chart_errors_note(known_charts) + " " if known_charts else "")
+                        + "".join(e + " " for e in render_errors if e.startswith("[ui-layout] "))
                         + partial_data_warning(partial_data)
                         + ("Review the attached static screenshot within the visual-refinement budget; it cannot certify interactions." if review_images else "")
                     ),
@@ -563,6 +587,7 @@ class EditArtifactTool(Tool):
                     "diff_applied": True,
                     "applied_ops": len(data.edits),
                     **({"render_checked": False} if render_checked is False else {}),
+                    **({"known_chart_errors": known_charts} if known_charts else {}),
                     **({"warnings": id_notes} if id_notes else {}),
                 },
             },

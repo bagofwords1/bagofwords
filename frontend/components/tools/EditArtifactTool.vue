@@ -8,7 +8,7 @@
       <template v-else-if="status === 'stopped'">{{ t('tools.editArtifact.editing') }}</template>
       <template v-else-if="status === 'error'">{{ t('tools.editArtifact.failed') }}</template>
       <template v-else>{{ t('tools.editArtifact.edit') }}</template>
-      <template v-if="status === 'success' && diffApplied !== null"> · {{ diffApplied ? t('tools.editArtifact.diff') : t('tools.editArtifact.rewrite') }}</template></template>
+      <template v-if="status === 'success' && diffApplied === false"> · {{ t('tools.editArtifact.rewrite') }}</template></template>
     </ToolCallHeader>
     <div v-show="toolHeaderExpanded" class="tool-call-details w-full min-w-0 mt-2">
       <div class="mb-2 flex flex-wrap items-center gap-2 text-chat-3 text-ink-muted"><span v-if="status === 'stopped'" class="ms-1.5 text-chat-3 text-ink-muted">· {{ t('reportView.stopped') }}</span><span
@@ -143,6 +143,7 @@
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import ToolCallHeader from '~/components/tools/ToolCallHeader.vue'
 import { ref as activityRef } from 'vue'
 const toolHeaderExpanded = activityRef(false)
@@ -314,7 +315,7 @@ function openArtifact() {
 async function copyArtifactId() {
   if (!createdArtifact.value) return
   try {
-    await navigator.clipboard.writeText(createdArtifact.value)
+    await copyText(createdArtifact.value)
     toast.add({ title: t('tools.editArtifact.copied'), description: t('tools.editArtifact.copiedDesc'), color: 'green' })
   } catch {
     toast.add({ title: t('tools.editArtifact.copyFailed'), color: 'red' })

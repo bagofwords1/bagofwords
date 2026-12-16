@@ -170,7 +170,8 @@ class CreateAgentTool(Tool):
             resolved = await resolve_permissions(db, str(user.id), str(organization.id))
             if not can_create_agents(resolved):
                 yield self._reject(
-                    "You don't hold the create_data_source permission required to create agents.",
+                    "You don't have permission to create agents (needs create_data_source, or "
+                    "create-agent access on at least one connection).",
                     "permission_denied",
                 )
                 return

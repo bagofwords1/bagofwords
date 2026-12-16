@@ -17,6 +17,7 @@ from app.models.llm_usage_record import LLMUsageRecord
 @pytest.mark.parametrize("model_id,input_rate,output_rate", [
     ("gpt-6.2-sol", 2, 10),
     ("gpt-6.2-astra", 8, 40),
+    ("gpt-6.3-astra", 8, 40),
 ])
 @pytest.mark.parametrize("input_tokens,input_factor,output_factor", [
     (272_000, 1, 1),

@@ -131,12 +131,12 @@ class ListConnectionsTool(Tool):
                             connections=[],
                             total=0,
                             message=(
-                                "You don't hold the create_data_source permission, so there are "
+                                "You don't have create-agent access on any connection, so there are "
                                 "no connections you can build an agent on."
                             ),
                         ).model_dump(),
                         "observation": {
-                            "summary": "No buildable connections: caller lacks create_data_source.",
+                            "summary": "No buildable connections: caller lacks create-agent access.",
                             "artifacts": [],
                         },
                     },

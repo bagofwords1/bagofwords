@@ -51,6 +51,12 @@
     <!-- Mobile navigation is provided by the global mobile top bar in the
          default layout; the home page no longer renders its own duplicate. -->
 
+    <!-- Phones only: on larger screens the same invite is the bar at the top
+         of every page (layouts/default.vue). -->
+    <div v-if="!isLoading" class="sm:hidden relative z-10 px-4 pt-5">
+      <SharedTaskInvites />
+    </div>
+
     <div v-if="isLoading" class="flex flex-col items-center justify-center flex-grow py-20">
       <Spinner class="h-4 w-4 text-ink-muted" />
       <p class="text-sm text-gray-500 dark:text-gray-400 mt-2">{{ $t('common.loading') }}</p>
@@ -84,6 +90,12 @@
               @update:selectedDataSources="onAgentScopeChanged"
               @openInstructions="showInstructionsModal = true"
           />
+      </div>
+      <!-- Connectors this person still has to sign in to, before the starters:
+           the AI can't use one until they do. z-[15]: its lists open over
+           what follows, but under the prompt box's own menus (z-20). -->
+      <div class="w-full max-w-chat mx-auto px-1 relative z-[15]">
+        <ConnectorsSignInStrip />
       </div>
       <!-- Starter questions align to the composer's edges, not the page's. -->
       <div class="w-full max-w-chat mx-auto mt-0 space-x-3 space-y-3" v-if="resolvedDataSources">
@@ -176,7 +188,9 @@ import { useExcel } from '~/composables/useExcel';
 import { onMounted, nextTick } from 'vue';
 import Spinner from '@/components/Spinner.vue'
 import PromptBoxV2 from '~/components/prompt/PromptBoxV2.vue';
+import ConnectorsSignInStrip from '~/components/connectors/ConnectorsSignInStrip.vue';
 import McpModal from '~/components/McpModal.vue';
+import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue';
 import ReportAgentPanel from '~/components/report/ReportAgentPanel.vue';
 import ActivityIcon from '~/components/icons/ActivityIcon.vue';
 import McpIcon from '~/components/icons/McpIcon.vue';
@@ -317,7 +331,7 @@ const menuItems = computed(() => {
   const bottom: any[] = [
     { label: t('nav.dataAgents'), icon: 'i-heroicons-circle-stack', to: '/agents' },
     { label: t('nav.settings'), icon: 'i-heroicons-cog-6-tooth', to: '/settings' },
-    { label: t('nav.documentation'), icon: 'i-heroicons-book-open', click: () => window.open('https://docs.bagofwords.com', '_blank') },
+    { label: t('nav.documentation'), icon: 'i-heroicons-book-open', click: () => window.open('https://docs.bow.ai', '_blank') },
   ]
   if (isMcpEnabled.value && useCan('manage_settings')) {
     bottom.push({ label: t('nav.mcpServer'), slot: 'mcp', click: () => { showMcpModal.value = true } })
@@ -425,10 +439,16 @@ const getReports = async () => {
 const subscription = computed(() => (currentUser.value as any)?.organizations?.find((org: any) => org.id === organization.value.id)?.subscription)
 
 
+// Same as layouts/default.vue: redirect even when the logout call 401s
+// (session already revoked from another tab/device).
 async function signOff() {
-await signOut({
-  callbackUrl: '/'
-})
+  try {
+    await signOut({ redirect: false })
+  } catch {
+    // Already signed out server-side.
+  } finally {
+    window.location.href = '/users/sign-in'
+  }
 }
 </script>
 

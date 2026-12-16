@@ -115,6 +115,7 @@ export default defineNuxtConfig({
     '~/assets/css/transitions.css',
     '~/assets/css/data-table.css',
     '~/assets/css/mobile.css',
+    '~/assets/css/layout.css',
   ],
 
   imports: {
@@ -127,7 +128,7 @@ export default defineNuxtConfig({
   icon: {
     localApiEndpoint: '/_nuxt_icon',
     serverBundle: {
-      collections: ['heroicons'],
+      collections: ['heroicons', 'lucide'],
     },
     clientBundle: {
       scan: true,
@@ -289,7 +290,7 @@ export default defineNuxtConfig({
     server: {
       // Vite rejects requests whose Host header is not listed here (dev only).
       // Set BOW_ALLOWED_HOSTS (comma-separated, leading dot = any subdomain) to
-      // allow specific hosts, e.g., ".ngrok-free.app,.sndbx.bagofwords.com".
+      // allow specific hosts, e.g., ".ngrok-free.app,.sndbx.bow.ai".
       allowedHosts: process.env.BOW_ALLOWED_HOSTS
         ? process.env.BOW_ALLOWED_HOSTS.split(',').map(h => h.trim()).filter(Boolean)
         : [],

@@ -1,10 +1,11 @@
 """Read-only Exchange Web Services (EWS) wire layer.
 
-Builds the handful of SOAP requests the on-premises Exchange mail connector
-needs, sends them over a Windows-authenticated session, and turns responses
-into plain dicts. Only read operations exist here: GetFolder, FindFolder,
-FindItem and GetItem. There is deliberately no code that sends, moves, flags or
-deletes anything.
+Builds the handful of SOAP requests the on-premises Exchange mail and calendar
+connector needs, sends them over a Windows-authenticated session, and turns
+responses into plain dicts. Only read operations exist here: GetFolder,
+FindFolder, FindItem, GetItem and GetUserAvailability (free/busy). There is
+deliberately no code that sends, moves, flags, books, answers or deletes
+anything.
 
 Responses are parsed without DTDs or entity expansion and are size-bounded
 before parsing.
@@ -91,6 +92,11 @@ _HINTS = {
     "ErrorInvalidIdMalformed": "That id is not a valid Exchange id. Use the id exactly as it was returned.",
     "ErrorInvalidId": "That id is not a valid Exchange id. Use the id exactly as it was returned.",
     "ErrorInvalidServerVersion": "This Exchange server is older than the versions this connector supports (2013 and later).",
+    "ErrorCalendarViewRangeTooBig": "The calendar window is too long for Exchange. Narrow it and try again.",
+    "ErrorNoFreeBusyAccess": "This account is not allowed to see that person's free/busy information.",
+    "ErrorFreeBusyGenerationFailed": "Exchange could not work out free/busy information for that person.",
+    "ErrorProxyRequestProcessingFailed": "Exchange could not reach the server that holds that person's calendar.",
+    "ErrorTimeIntervalTooBig": "The availability window is too long for Exchange. Narrow it and try again.",
 }
 
 
@@ -170,10 +176,18 @@ class EwsTransport:
         several folders at once decide which failures to tolerate. Use
         :func:`ensure_success` when any failure should raise.
         """
+        return self._with_retry(operation, _response_messages)
+
+    def call_response(self, operation: ET.Element) -> ET.Element:
+        """Run an operation whose answer has no ``ResponseMessages`` list
+        (GetUserAvailability); returns its ``*Response`` element."""
+        return self._with_retry(operation, _response_element)
+
+    def _with_retry(self, operation: ET.Element, extract):
         payload = self._envelope(operation)
         for attempt in range(2):
             try:
-                return self._send(payload)
+                return extract(self._send(payload))
             except ExchangeError as exc:
                 if exc.code != "ErrorServerBusy" or attempt:
                     raise
@@ -188,7 +202,7 @@ class EwsTransport:
         ET.SubElement(envelope, f"{{{NS_SOAP}}}Body").append(operation)
         return ET.tostring(envelope, encoding="utf-8", xml_declaration=True)
 
-    def _send(self, payload: bytes) -> List[ET.Element]:
+    def _send(self, payload: bytes) -> ET.Element:
         if _is_rejected(self._key, time.monotonic()):
             raise ExchangeError("Unauthorized", _SIGN_IN_AGAIN)
         for attempt in range(2):
@@ -224,7 +238,8 @@ class EwsTransport:
             except requests.exceptions.SSLError as exc:
                 raise ExchangeError(
                     "TlsError",
-                    "TLS verification failed. Install the issuing certificate authority in the backend trust store.",
+                    "Could not verify the Exchange server's TLS certificate. Add the issuing certificate authority to the "
+                    "deployment trust store (REQUESTS_CA_BUNDLE), or turn off Verify SSL for this connection.",
                 ) from exc
             except requests.RequestException as exc:
                 self._sessions.reset()
@@ -249,7 +264,8 @@ class EwsTransport:
         return b"".join(chunks)
 
     @staticmethod
-    def _parse(body: bytes) -> List[ET.Element]:
+    def _parse(body: bytes) -> ET.Element:
+        """The SOAP ``Body`` of a response; a SOAP fault raises."""
         try:
             try:
                 root = fromstring(body)
@@ -264,13 +280,27 @@ class EwsTransport:
         if fault is not None:
             code = (fault.findtext(f"detail/{{{NS_E}}}ResponseCode") or "").strip() or "SoapFault"
             raise error_for(code, back_off=_back_off(fault))
-        messages = soap_body.findall(f"*/{_m('ResponseMessages')}/*")
-        if not messages:
-            raise ExchangeError("NotFound", "This URL is not an Exchange Web Services endpoint.")
-        for message in messages:
-            if message.findtext(_m("ResponseCode")) == "ErrorServerBusy":
-                raise error_for("ErrorServerBusy", back_off=_back_off(message))
-        return messages
+        return soap_body
+
+
+def _response_messages(soap_body: ET.Element) -> List[ET.Element]:
+    messages = soap_body.findall(f"*/{_m('ResponseMessages')}/*")
+    if not messages:
+        raise ExchangeError("NotFound", "This URL is not an Exchange Web Services endpoint.")
+    for message in messages:
+        if message.findtext(_m("ResponseCode")) == "ErrorServerBusy":
+            raise error_for("ErrorServerBusy", back_off=_back_off(message))
+    return messages
+
+
+def _response_element(soap_body: ET.Element) -> ET.Element:
+    if not len(soap_body):
+        raise ExchangeError("NotFound", "This URL is not an Exchange Web Services endpoint.")
+    response = soap_body[0]
+    for message in response.iter(_m("ResponseMessage")):
+        if message.findtext(_m("ResponseCode")) == "ErrorServerBusy":
+            raise error_for("ErrorServerBusy", back_off=_back_off(message))
+    return response
 
 
 def _back_off(node: ET.Element) -> Optional[float]:
@@ -310,9 +340,13 @@ def folder_id(value: str) -> ET.Element:
     return ET.Element(_t("FolderId"), {"Id": value})
 
 
-def _shape(parent: ET.Element, tag: str, fields: Sequence[str], *, body_type: Optional[str] = None) -> None:
+def _shape(parent: ET.Element, tag: str, fields: Sequence[str], *, body_type: Optional[str] = None,
+           mime: bool = False) -> None:
     shape = ET.SubElement(parent, _m(tag))
     ET.SubElement(shape, _t("BaseShape")).text = "IdOnly"
+    if mime:
+        # The schema fixes the order: IncludeMimeContent follows BaseShape.
+        ET.SubElement(shape, _t("IncludeMimeContent")).text = "true"
     if body_type:
         ET.SubElement(shape, _t("BodyType")).text = body_type
     extra = ET.SubElement(shape, _t("AdditionalProperties"))
@@ -422,6 +456,43 @@ def get_item(item_id: str) -> ET.Element:
     return op
 
 
+def probe_items(item_ids: Sequence[str]) -> ET.Element:
+    """GetItem for several ids at once, asking for nothing but the id: the
+    answer says, id by id, whether the caller can open that item."""
+    op = ET.Element(_m("GetItem"))
+    ET.SubElement(ET.SubElement(op, _m("ItemShape")), _t("BaseShape")).text = "IdOnly"
+    ids = ET.SubElement(op, _m("ItemIds"))
+    for item_id in item_ids:
+        ET.SubElement(ids, _t("ItemId"), {"Id": str(item_id)})
+    return op
+
+
+def get_item_mime(item_id: str) -> ET.Element:
+    """One message as RFC 822 (headers, text and attached files in one piece)."""
+    op = ET.Element(_m("GetItem"))
+    _shape(op, "ItemShape", ("item:Subject",), mime=True)
+    ET.SubElement(ET.SubElement(op, _m("ItemIds")), _t("ItemId"), {"Id": item_id})
+    return op
+
+
+def parse_mime(message: ET.Element) -> bytes:
+    """The RFC 822 bytes of a ``get_item_mime`` answer."""
+    import base64
+    import binascii
+
+    holder = message.find(_m("Items"))
+    node = holder[0] if holder is not None and len(holder) else None
+    if node is None:
+        raise error_for("ErrorItemNotFound")
+    content = node.findtext(_t("MimeContent"))
+    if not content:
+        raise ExchangeError("NoMimeContent", "Exchange did not return this message's content.")
+    try:
+        return base64.b64decode(content)
+    except (binascii.Error, ValueError):
+        raise ExchangeError("BadResponse", "Exchange returned an incomplete answer. Try again.")
+
+
 # -------------------------------------------------------------- response parts
 
 def _int(value: Optional[str]) -> Optional[int]:
@@ -504,6 +575,7 @@ def parse_item(node: ET.Element) -> Dict[str, Any]:
         "received": node.findtext(_t("DateTimeReceived")) or node.findtext(_t("DateTimeSent")),
         "parent_id": parent.get("Id") if parent is not None else None,
         "size": _int(node.findtext(_t("Size"))),
+        "has_attachments": (node.findtext(_t("HasAttachments")) or "").strip().lower() == "true",
         "from": mailbox_label(node.find(_t("From"))),
         "is_read": None if read is None else read.strip().lower() == "true",
         "preview": node.findtext(_t("Preview")),
@@ -539,3 +611,195 @@ def parse_message(message: ET.Element) -> Dict[str, Any]:
             name for name in (a.findtext(_t("Name")) for a in (attachments if attachments is not None else [])) if name
         ],
     }
+
+
+# ----------------------------------------------------------------- calendar
+#
+# Read-only like everything above: a calendar view, one item, and free/busy.
+
+#: Calendar listing properties every supported server serves. Attendee lists
+#: and bodies cannot be asked for in a FindItem; GetItem returns them.
+_CALENDAR_FIELDS = (
+    "item:Subject", "calendar:Start", "calendar:End", "calendar:IsAllDayEvent", "calendar:Location",
+    "calendar:Organizer", "calendar:LegacyFreeBusyStatus", "calendar:IsCancelled", "calendar:IsMeeting",
+    "calendar:MyResponseType", "calendar:CalendarItemType", "calendar:IsRecurring",
+    # Attendee display names: a CalendarView cannot return the attendee lists,
+    # so these are what a listing's search matches people by.
+    "item:DisplayTo", "item:DisplayCc",
+)
+#: Extras newer servers serve; dropped when a server refuses them.
+_CALENDAR_FIELDS_OPTIONAL = ("item:WebClientReadFormQueryString",)
+_CALENDAR_READ_FIELDS = _CALENDAR_FIELDS + (
+    "item:Body", "item:Sensitivity", "item:Categories",
+    "calendar:RequiredAttendees", "calendar:OptionalAttendees", "calendar:Resources",
+)
+_CALENDAR_READ_FIELDS_OPTIONAL = ("item:WebClientReadFormQueryString", "calendar:JoinOnlineMeetingUrl")
+
+#: Exchange's spellings, mapped to the words the agent sees.
+RESPONSE_TYPES = {
+    "Organizer": "organizer", "Accept": "accepted", "Tentative": "tentative", "Decline": "declined",
+    "NoResponseReceived": "not_responded", "Unknown": None,
+}
+FREE_BUSY = {
+    "Free": "free", "Tentative": "tentative", "Busy": "busy", "OOF": "out_of_office",
+    "WorkingElsewhere": "working_elsewhere", "NoData": None,
+}
+
+
+def find_calendar_items(mailbox: Optional[str], *, start: str, end: str, max_entries: int,
+                        rich: bool = True) -> ET.Element:
+    """The occurrences in a mailbox's Calendar overlapping [start, end):
+    a CalendarView expands recurring series, earliest first."""
+    op = ET.Element(_m("FindItem"), {"Traversal": "Shallow"})
+    _shape(op, "ItemShape", _CALENDAR_FIELDS + (_CALENDAR_FIELDS_OPTIONAL if rich else ()))
+    ET.SubElement(op, _m("CalendarView"), {
+        "MaxEntriesReturned": str(max_entries), "StartDate": start, "EndDate": end,
+    })
+    ET.SubElement(op, _m("ParentFolderIds")).append(distinguished_folder("calendar", mailbox))
+    return op
+
+
+def get_calendar_item(item_id: str, *, rich: bool = True) -> ET.Element:
+    op = ET.Element(_m("GetItem"))
+    _shape(op, "ItemShape", _CALENDAR_READ_FIELDS + (_CALENDAR_READ_FIELDS_OPTIONAL if rich else ()),
+           body_type="Text")
+    ET.SubElement(ET.SubElement(op, _m("ItemIds")), _t("ItemId"), {"Id": item_id})
+    return op
+
+
+def get_user_availability(addresses: Sequence[str], *, start: str, end: str,
+                          interval_minutes: int = 15) -> ET.Element:
+    """Free/busy for each address over [start, end), times in UTC.
+
+    ``start`` / ``end`` are UTC wall-clock times without an offset: the
+    request's time zone is UTC (no daylight saving), so Exchange reads and
+    answers every time as UTC.
+    """
+    op = ET.Element(_m("GetUserAvailabilityRequest"))
+    zone = ET.SubElement(op, _t("TimeZone"))
+    ET.SubElement(zone, _t("Bias")).text = "0"
+    for part in ("StandardTime", "DaylightTime"):
+        node = ET.SubElement(zone, _t(part))
+        for tag, value in (("Bias", "0"), ("Time", "00:00:00"), ("DayOrder", "1"),
+                           ("Month", "1"), ("DayOfWeek", "Sunday")):
+            ET.SubElement(node, _t(tag)).text = value
+    boxes = ET.SubElement(op, _m("MailboxDataArray"))
+    for address in addresses:
+        data = ET.SubElement(boxes, _t("MailboxData"))
+        ET.SubElement(ET.SubElement(data, _t("Email")), _t("Address")).text = address
+        ET.SubElement(data, _t("AttendeeType")).text = "Required"
+        ET.SubElement(data, _t("ExcludeConflicts")).text = "false"
+    options = ET.SubElement(op, _t("FreeBusyViewOptions"))
+    span = ET.SubElement(options, _t("TimeWindow"))
+    ET.SubElement(span, _t("StartTime")).text = start
+    ET.SubElement(span, _t("EndTime")).text = end
+    ET.SubElement(options, _t("MergedFreeBusyIntervalInMinutes")).text = str(interval_minutes)
+    ET.SubElement(options, _t("RequestedView")).text = "FreeBusy"
+    return op
+
+
+def _bool(value: Optional[str]) -> bool:
+    return (value or "").strip().lower() == "true"
+
+
+def _attendees(node: ET.Element, tag: str, kind: str) -> List[Dict[str, Any]]:
+    out = []
+    for attendee in node.findall(f"{_t(tag)}/{_t('Attendee')}"):
+        box = attendee.find(_t("Mailbox"))
+        address = (box.findtext(_t("EmailAddress")) or "").strip() if box is not None else ""
+        out.append({
+            "name": (box.findtext(_t("Name")) or "").strip() if box is not None else "",
+            "address": address if "@" in address else "",
+            "kind": kind,
+            "response": RESPONSE_TYPES.get((attendee.findtext(_t("ResponseType")) or "").strip()),
+        })
+    return out
+
+
+def parse_calendar_item(node: ET.Element) -> Dict[str, Any]:
+    identifier = node.find(_t("ItemId"))
+    organizer = node.find(_t("Organizer"))
+    org_box = organizer.find(_t("Mailbox")) if organizer is not None else None
+    org_address = (org_box.findtext(_t("EmailAddress")) or "").strip() if org_box is not None else ""
+    body = node.find(_t("Body"))
+    item_type = (node.findtext(_t("CalendarItemType")) or "").strip()
+    categories = [c.text for c in node.findall(f"{_t('Categories')}/{_t('String')}") if c.text]
+    return {
+        "id": identifier.get("Id") if identifier is not None else None,
+        "kind": _local(node.tag),
+        "subject": node.findtext(_t("Subject")) or "",
+        "start": node.findtext(_t("Start")),
+        "end": node.findtext(_t("End")),
+        "all_day": _bool(node.findtext(_t("IsAllDayEvent"))),
+        "location": (node.findtext(_t("Location")) or "").strip(),
+        "organizer": {
+            "name": (org_box.findtext(_t("Name")) or "").strip() if org_box is not None else "",
+            "address": org_address if "@" in org_address else "",
+        } if org_box is not None else None,
+        "show_as": FREE_BUSY.get((node.findtext(_t("LegacyFreeBusyStatus")) or "").strip()),
+        "cancelled": _bool(node.findtext(_t("IsCancelled"))),
+        "is_meeting": _bool(node.findtext(_t("IsMeeting"))),
+        "my_response": RESPONSE_TYPES.get((node.findtext(_t("MyResponseType")) or "").strip()),
+        "recurring": _bool(node.findtext(_t("IsRecurring"))) or item_type in ("Occurrence", "Exception"),
+        "web_url": _web_link(node.findtext(_t("WebClientReadFormQueryString"))),
+        "online_meeting_url": _web_link(node.findtext(_t("JoinOnlineMeetingUrl"))),
+        "body": (body.text or "") if body is not None else None,
+        "body_type": (body.get("BodyType") or "Text") if body is not None else None,
+        "sensitivity": (node.findtext(_t("Sensitivity")) or "").strip() or None,
+        "categories": categories,
+        "people_text": "; ".join(t for t in ((node.findtext(_t("DisplayTo")) or "").strip(),
+                                             (node.findtext(_t("DisplayCc")) or "").strip()) if t),
+        "attendees": (_attendees(node, "RequiredAttendees", "required")
+                      + _attendees(node, "OptionalAttendees", "optional")
+                      + _attendees(node, "Resources", "resource")),
+    }
+
+
+def parse_calendar_view(message: ET.Element) -> Dict[str, Any]:
+    root = message.find(_m("RootFolder"))
+    if root is None:
+        return {"items": [], "last": True}
+    holder = root.find(_t("Items"))
+    return {
+        "items": [parse_calendar_item(node) for node in (holder if holder is not None else [])],
+        "last": (root.get("IncludesLastItemInRange") or "true").lower() == "true",
+    }
+
+
+def parse_calendar_read(message: ET.Element) -> Dict[str, Any]:
+    holder = message.find(_m("Items"))
+    node = holder[0] if holder is not None and len(holder) else None
+    if node is None:
+        raise error_for("ErrorItemNotFound")
+    return parse_calendar_item(node)
+
+
+def _child(node: ET.Element, name: str) -> Optional[ET.Element]:
+    return next((c for c in node.iter() if _local(c.tag) == name), None)
+
+
+def parse_availability(response: ET.Element) -> List[Dict[str, Any]]:
+    """One ``{error, events}`` per requested address, in request order.
+
+    Matched by local name: servers differ on which namespace the view
+    elements carry."""
+    out = []
+    array = _child(response, "FreeBusyResponseArray")
+    if array is None:
+        top = _child(response, "ResponseMessage")
+        code = response_code(top) if top is not None else None
+        raise error_for(code or "ErrorInvalidRequest")
+    for entry in [c for c in array if _local(c.tag) == "FreeBusyResponse"]:
+        message = _child(entry, "ResponseMessage")
+        code = None
+        if message is not None and message.get("ResponseClass") == "Error":
+            code = next((c.text for c in message if _local(c.tag) == "ResponseCode"), None) or "Error"
+        events = []
+        for event in (c for c in entry.iter() if _local(c.tag) == "CalendarEvent"):
+            values = {_local(c.tag): (c.text or "").strip() for c in event}
+            events.append({
+                "start": values.get("StartTime"), "end": values.get("EndTime"),
+                "status": FREE_BUSY.get(values.get("BusyType") or ""),
+            })
+        out.append({"error": code, "events": events})
+    return out

@@ -12,9 +12,11 @@ from app.models.llm_provider import LLM_PROVIDER_DETAILS, EDITABLE_MODEL_ID_PROV
 from app.models.llm_model import LLM_MODEL_DETAILS, DEFAULT_CUSTOM_MODEL_CONTEXT_WINDOW
 from app.schemas.llm_schema import AnthropicCredentials, OpenAICredentials, GoogleCredentials, LLMModelSchema, LLMProviderCreate, LLMProviderTestConnection
 from app.ai.llm.llm import LLM
+from app.utils.llm_provider_types import LITELLM_PROVIDER_TYPE, is_openai_compatible
 from app.ai.llm.header_injection import validate_header_config
 from app.dependencies import async_session_maker
 from datetime import datetime
+from typing import Optional
 import json
 from app.core.telemetry import telemetry
 from app.core.url_safety import UnsafeURLError, check_admin_url
@@ -29,6 +31,17 @@ logger = get_logger(__name__)
 # not reuse stored secrets. Value is the default when the key is absent.
 _DESTINATION_CONFIG_KEYS = {"base_url": None, "endpoint_url": None, "verify_ssl": True}
 
+# additional_config keys that decide which identity a provider's stored secrets
+# act as, per provider type. The secrets still go to the same host, so an
+# admin may change these freely; a provider manager who does must enter the
+# secrets again, or the org's keys would act as a role the manager chose.
+_MANAGER_REBIND_CONFIG_KEYS = {"bedrock": {"role_arn": None, "external_id": None}}
+
+
+def _config_moved(before_cfg: dict, after_cfg: dict, keys: dict) -> bool:
+    before_cfg, after_cfg = before_cfg or {}, after_cfg or {}
+    return any(before_cfg.get(k, d) != after_cfg.get(k, d) for k, d in keys.items())
+
 # Auth modes that authenticate with the server's own cloud identity (no stored
 # secret): (modes, default mode, settings that decide where/what that identity
 # is used for). A provider manager may not move these or switch into them —
@@ -36,7 +49,9 @@ _DESTINATION_CONFIG_KEYS = {"base_url": None, "endpoint_url": None, "verify_ssl"
 # approved. See LLMService._host_identity_change.
 _HOST_IDENTITY_MODES = {
     "azure": ({"entra_default"}, "api_key", ("endpoint_url", "verify_ssl")),
-    "bedrock": ({"iam"}, "iam", ("region",)),
+    # The role is part of the scope: assuming another role with the host's
+    # identity reaches whatever that role can.
+    "bedrock": ({"iam"}, "iam", ("region", "role_arn", "external_id")),
     "vertex": ({"adc"}, "adc", ("project_id", "location")),
 }
 
@@ -57,6 +72,13 @@ def _host_identity_change(provider_type: str, before_cfg: dict, after_cfg: dict)
     keys = set(scope_keys) | set(_DESTINATION_CONFIG_KEYS)
     return any(before_cfg.get(k, _DESTINATION_CONFIG_KEYS.get(k)) != after_cfg.get(k, _DESTINATION_CONFIG_KEYS.get(k))
                for k in keys)
+
+
+def _without_proxy_facts(config):
+    """``config["litellm"]`` holds what a LiteLLM proxy reported; only discovery writes it."""
+    if isinstance(config, dict) and "litellm" in config:
+        return {k: v for k, v in config.items() if k != "litellm"}
+    return config
 
 
 def _check_provider_url(url: str) -> None:
@@ -116,7 +138,8 @@ def _prepare_decision_model(provider_type: str, model) -> None:
         cfg.pop(chat_key, None)
     decision_cfg = {k: v for k, v in cfg.items() if k in ("decision_format", "decision_path", "api_model_id",
                                                           "max_questions", "question_types", "timeout_ms",
-                                                          "keep_alive", "prompt_caching")}
+                                                          "keep_alive", "prompt_caching",
+                                                          "max_concurrency", "max_rps")}
     try:
         validate_settings(decision_cfg)
     except ValueError as exc:
@@ -198,11 +221,20 @@ class LLMService:
         # anything is persisted.
         for m in models or []:
             _prepare_decision_model(provider_data.provider_type, m)
+            if "config" in m:
+                m["config"] = _without_proxy_facts(m["config"])
 
         provider = LLMProvider(**provider_data.dict())
         self._set_provider_credentials(provider, credentials)
 
         provider.organization_id = organization.id
+
+        if provider.provider_type == LITELLM_PROVIDER_TYPE:
+            # Read the proxy before anything is saved: a refused key creates
+            # nothing. Also with no models: what it lists now is "seen", so a
+            # later automatic sync adds only models that arrive after this.
+            from app.services.litellm_sync_service import litellm_sync_service
+            models = await litellm_sync_service.prepare_new_provider(provider, models)
 
         # Persist the provider first so duplicate name errors are caught cleanly here
         db.add(provider)
@@ -296,7 +328,7 @@ class LLMService:
         # Which connection settings changed (keys only, never values), so the
         # audit trail shows who pointed a provider somewhere new.
         before_config = dict(provider.additional_config or {})
-        before_secret = (provider.api_key, provider.api_secret)
+        before_secret = (provider.api_key, provider.api_secret, provider.extra_secrets)
         # Allow updating provider additional_config (e.g., base_url) without requiring api_key
         if credentials is not None:
             self._set_provider_credentials(provider, credentials)
@@ -311,17 +343,18 @@ class LLMService:
                 ErrorCode.LLM_PROVIDER_HOST_IDENTITY_ADMIN_ONLY,
                 "This provider signs in with the server's own cloud identity. Only an admin can change where it connects or switch it to that sign-in.",
             )
-        moved = any(
-            before_config.get(k, default) != after_config.get(k, default)
-            for k, default in _DESTINATION_CONFIG_KEYS.items()
+        moved = _config_moved(before_config, after_config, _DESTINATION_CONFIG_KEYS)
+        rebound = as_manager and _config_moved(
+            before_config, after_config, _MANAGER_REBIND_CONFIG_KEYS.get(provider.provider_type, {})
         )
-        if as_manager and moved and (before_secret[0] or before_secret[1]):
+        if as_manager and (moved or rebound) and any(before_secret):
             # Like test_connection: no stored secret survives the move. Both
             # slots are cleared and rebuilt from this submission alone (the
             # credential merge would otherwise keep whichever one was omitted),
             # then checked against what the provider's auth mode needs.
             provider.api_key = None
             provider.api_secret = None
+            provider.extra_secrets = None
             self._set_provider_credentials(provider, credentials or {})
             if provider.api_key is None:
                 # Nothing submitted: store empty credentials (as for a provider
@@ -338,7 +371,15 @@ class LLMService:
         changed_settings = sorted(
             k for k in set(before_config) | set(after_config) if before_config.get(k) != after_config.get(k)
         )
-        secret_changed = before_secret != (provider.api_key, provider.api_secret)
+        secret_changed = before_secret != (provider.api_key, provider.api_secret, provider.extra_secrets)
+        auto_sync_disabled = False
+        headers_changed = before_config.get("headers") != after_config.get("headers")
+        if as_manager and (moved or secret_changed or headers_changed) and provider.provider_type == LITELLM_PROVIDER_TYPE:
+            # Automatic sync imports models and prices, which a manager may not
+            # do; it stays off until an admin approves the new proxy or key.
+            # Static headers count: an Authorization header replaces the key.
+            from app.services.litellm_sync_service import disable_auto_sync
+            auto_sync_disabled = disable_auto_sync(provider)
 
         db.add(provider)
         try:
@@ -368,7 +409,8 @@ class LLMService:
                          # "key_rotated", not "credentials_*": the audit
                          # sanitizer blanks any credential-named key.
                          "key_rotated": bool(secret_changed),
-                         "settings_changed": changed_settings},
+                         "settings_changed": changed_settings,
+                         **({"litellm_auto_sync_disabled": True} if auto_sync_disabled else {})},
             )
         except Exception:
             pass
@@ -457,7 +499,7 @@ class LLMService:
             output_cost_per_million_tokens_usd=getattr(model, "output_cost_per_million_tokens_usd", None),
             # Model-specific config (e.g. an explicit sampling temperature) —
             # update_model already accepts and merges this; creation should too.
-            config=dict(getattr(model, "config", None) or {}) or None,
+            config=_without_proxy_facts(dict(getattr(model, "config", None) or {})) or None,
             model_kind=getattr(model, "model_kind", None) or "chat",
         )
         # Same NULL-window guard as _create_models: a custom model with no
@@ -521,6 +563,8 @@ class LLMService:
             if "name" not in data and model.name == model.model_id:
                 model.name = new_model_id
             model.model_id = new_model_id
+            # What the proxy reported was about the old id.
+            model.config = _without_proxy_facts(model.config)
             # Re-pointing the id is the remedy for a deployment name that does
             # not resolve, and that failure classifies as model_not_found, which
             # opens a *sticky* fallback breaker keyed by this row's db id — an id
@@ -538,7 +582,7 @@ class LLMService:
                 )
         if data.get("config") is not None:
             # Reassign (not mutate) so SQLAlchemy detects the JSON change.
-            model.config = {**dict(model.config or {}), **data["config"]}
+            model.config = {**dict(model.config or {}), **_without_proxy_facts(data["config"])}
         db.add(model)
         await db.commit()
         await db.refresh(model)
@@ -584,13 +628,18 @@ class LLMService:
                 detail="Models of a preset provider are managed by the catalog and cannot be deleted. Disable the model instead.",
             )
 
-        model.deleted_at = datetime.now()
-        model.is_enabled = False
-        db.add(model)
+        self._soft_delete_model(db, model)
         await db.commit()
 
         logger.info("LLM model deleted: id=%s, name=%s, model_id=%s, org_id=%s", model.id, model.name, model.model_id, organization.id)
         return {"message": "Model deleted successfully"}
+
+    @staticmethod
+    def _soft_delete_model(db: AsyncSession, model: LLMModel) -> None:
+        """Take a model out of every picker and list; its usage history stays."""
+        model.deleted_at = datetime.now()
+        model.is_enabled = False
+        db.add(model)
 
     async def get_model_by_id(
         self,
@@ -1880,6 +1929,122 @@ class LLMService:
 
         return {"success": True, "temperature": temperature}
 
+    async def set_max_images(
+        self,
+        db: AsyncSession,
+        organization: Organization,
+        current_user: User,
+        model_id: str,
+        limit: int | None,
+    ):
+        """Set (or clear) the most images the model accepts in one request.
+
+        Stored on ``LLMModel.config['max_images_per_request']`` (merged, other
+        keys kept). None removes the limit. Self-hosted endpoints such as vLLM
+        reject requests over their ``--limit-mm-per-prompt``; the agent keeps
+        the newest images within this limit (see app.ai.llm.image_limit).
+        """
+        if limit is not None and limit <= 0:
+            raise HTTPException(status_code=400, detail="Max images per request must be a positive number")
+
+        model = await db.execute(
+            select(LLMModel).join(LLMProvider).filter(
+                LLMModel.id == model_id,
+                LLMProvider.organization_id == organization.id,
+            )
+        )
+        model = model.scalar_one_or_none()
+        if not model:
+            raise HTTPException(status_code=404, detail="Model not found")
+
+        from app.ai.llm.image_limit import CONFIG_KEY
+        cfg = dict(model.config or {})
+        if limit is not None:
+            cfg[CONFIG_KEY] = int(limit)
+        else:
+            cfg.pop(CONFIG_KEY, None)
+        # Reassign (not mutate) so SQLAlchemy detects the JSON change.
+        model.config = cfg
+        await db.commit()
+
+        logger.info(
+            "LLM model max images set: id=%s, model_id=%s, max_images_per_request=%s, org_id=%s",
+            model.id, model.model_id, limit, organization.id,
+        )
+        try:
+            await audit_service.log(
+                db=db, organization_id=str(organization.id),
+                action="llm_model.max_images_set", user_id=str(current_user.id),
+                resource_type="llm_model", resource_id=str(model.id),
+                details={"model_id": model.model_id, "max_images_per_request": limit},
+            )
+        except Exception:
+            pass
+
+        return {"success": True, "max_images_per_request": limit}
+
+    async def _org_model(self, db: AsyncSession, organization: Organization, model_id: str):
+        model = (await db.execute(
+            select(LLMModel).join(LLMProvider).filter(
+                LLMModel.id == model_id,
+                LLMProvider.organization_id == organization.id,
+            )
+        )).scalar_one_or_none()
+        if not model:
+            raise HTTPException(status_code=404, detail="Model not found")
+        return model
+
+    async def set_context_profile(
+        self,
+        db: AsyncSession,
+        organization: Organization,
+        current_user: User,
+        model_id: str,
+        profile: str,
+    ):
+        """Set (or reset to auto) the model's context profile.
+
+        Stored on ``LLMModel.config['context_profile']`` (merged, other keys
+        kept); ``auto`` removes the key so the organization's setting applies.
+        See app.ai.context_profiles.
+        """
+        from app.ai import context_profiles as cp
+        choice = cp.normalize_choice(profile)
+        if choice is None:
+            raise HTTPException(status_code=400, detail="Context profile must be auto, slim, compact or regular")
+        model = await self._org_model(db, organization, model_id)
+        cfg = dict(model.config or {})
+        if choice == cp.AUTO:
+            cfg.pop(cp.MODEL_CONFIG_KEY, None)
+        else:
+            cfg[cp.MODEL_CONFIG_KEY] = choice
+        # Reassign (not mutate) so SQLAlchemy detects the JSON change.
+        model.config = cfg
+        await db.commit()
+
+        logger.info(
+            "LLM model context profile set: id=%s, model_id=%s, context_profile=%s, org_id=%s",
+            model.id, model.model_id, choice, organization.id,
+        )
+        try:
+            await audit_service.log(
+                db=db, organization_id=str(organization.id),
+                action="llm_model.context_profile_set", user_id=str(current_user.id),
+                resource_type="llm_model", resource_id=str(model.id),
+                details={"model_id": model.model_id, "context_profile": choice},
+            )
+        except Exception:
+            pass
+        return {"success": True, **(await self.get_context_profile(db, organization, model_id))}
+
+    async def get_context_profile(self, db: AsyncSession, organization: Organization, model_id: str):
+        """The model's setting and the profile it resolves to: its own, the
+        organization's, or picked by its context window."""
+        from app.services.context_profile_service import model_resolution
+        model = await self._org_model(db, organization, model_id)
+        settings = await organization.get_settings(db)
+        return model_resolution(model, settings)
+
     async def set_context_window(
         self,
         db: AsyncSession,
@@ -2081,6 +2246,7 @@ class LLMService:
         if not model:
             raise HTTPException(status_code=404, detail="Model not found")
         _reject_decision_model(model, "reasoning settings")
+        provider_type = model.provider.provider_type
 
         cfg = dict(model.config or {})
         fields = update.model_fields_set
@@ -2138,7 +2304,7 @@ class LLMService:
             )
         except Exception:
             pass
-        return {"success": True, "reasoning": reasoning_info(model.model_id, cfg)}
+        return {"success": True, "reasoning": reasoning_info(model.model_id, cfg, provider_type)}
 
     async def test_reasoning(
         self,
@@ -2658,7 +2824,7 @@ class LLMService:
             need = {"api_key": ["api_key"], "access_keys": ["api_key", "api_secret"]}.get(mode, [])
         elif ptype == "vertex":
             need = ["api_key"] if (cfg.get("auth_mode") or "adc") == "service_account" else []
-        elif ptype == "custom":
+        elif is_openai_compatible(ptype):
             need = []
         else:
             need = ["api_key"]
@@ -2739,7 +2905,7 @@ class LLMService:
         # Azure: gates web search. Custom: for OpenAI-compatible servers whose
         # Chat Completions path drops tool calls (e.g. gpt-oss on vLLM/NIM
         # without a tool-call parser) but whose /v1/responses parses them.
-        if provider.provider_type in ("azure", "custom"):
+        if provider.provider_type == "azure" or is_openai_compatible(provider.provider_type):
             if "use_responses_api" in credentials:
                 existing_additional_config = {
                     **existing_additional_config,
@@ -2747,7 +2913,7 @@ class LLMService:
                 }
 
         # Custom (OpenAI-compatible): base_url (required), verify_ssl (optional)
-        if provider.provider_type == "custom":
+        if is_openai_compatible(provider.provider_type):
             base_url = credentials.get("base_url")
             if base_url:
                 _check_provider_url(base_url)
@@ -2790,11 +2956,53 @@ class LLMService:
 
                 existing_additional_config = { **existing_additional_config, "auth_mode": auth_mode }
 
+            # Assume role: non-secret settings → additional_config. Present
+            # keys replace the stored value; empty clears it.
+            from app.core.aws_session import EXTERNAL_ID_RE, ROLE_ARN_RE, ROLE_SESSION_NAME_RE
+            for field, pattern, label in (
+                ("role_arn", ROLE_ARN_RE, "Role ARN must look like arn:aws:iam::123456789012:role/name"),
+                ("external_id", EXTERNAL_ID_RE, "External ID must be 2-1224 characters: letters, digits and +=,.@:/-"),
+                ("role_session_name", ROLE_SESSION_NAME_RE, "Role session name must be 2-64 characters: letters, digits and +=,.@-"),
+            ):
+                if field not in credentials:
+                    continue
+                raw = credentials.get(field)
+                value = raw.strip() if isinstance(raw, str) else raw
+                if value:
+                    if not isinstance(value, str) or not pattern.match(value):
+                        raise HTTPException(status_code=400, detail=label)
+                    existing_additional_config = { **existing_additional_config, field: value }
+                else:
+                    existing_additional_config.pop(field, None)
+
             # Map AWS access keys to api_key/api_secret for encrypted storage
             if credentials.get("aws_access_key_id"):
                 api_key = credentials["aws_access_key_id"]
             if credentials.get("aws_secret_access_key"):
                 api_secret = credentials["aws_secret_access_key"]
+            # A session token belongs to one temporary key pair: a new token
+            # replaces the stored one, and a new key ID or secret without a
+            # token clears it. It means nothing outside access_keys auth, so
+            # leaving that mode clears it too.
+            session_token = (credentials.get("aws_session_token") or "").strip() or None
+            new_keys = bool(credentials.get("aws_access_key_id") or credentials.get("aws_secret_access_key"))
+            left_access_keys = existing_additional_config.get("auth_mode", "iam") != "access_keys"
+            if session_token or new_keys or left_access_keys:
+                extra = provider.decrypt_extra_secrets() if provider.extra_secrets else {}
+                token = None if left_access_keys else session_token
+                if extra.get("aws_session_token") != token:
+                    # Unchanged → leave the ciphertext alone, so re-saving the
+                    # form doesn't read as a credential change in the audit log.
+                    provider.encrypt_extra_secrets({**extra, "aws_session_token": token})
+
+            # The role's settings only mean something with a role, and api_key
+            # auth never assumes one: drop what's left over.
+            if existing_additional_config.get("auth_mode") == "api_key":
+                for field in ("role_arn", "external_id", "role_session_name"):
+                    existing_additional_config.pop(field, None)
+            elif not existing_additional_config.get("role_arn"):
+                existing_additional_config.pop("external_id", None)
+                existing_additional_config.pop("role_session_name", None)
 
         # Vertex: project_id + location + auth_mode are non-secret →
         # additional_config; the service account key JSON is a secret and rides
@@ -3813,24 +4021,29 @@ class LLMService:
             desired_small_default.is_small_default = True
             db.add(desired_small_default)
         
-    async def test_connection(
+    async def _effective_provider(
         self,
         db: AsyncSession,
         organization: Organization,
-        current_user: User,
-        provider: LLMProviderTestConnection,
         *,
+        provider_type: str,
+        name: Optional[str],
+        credentials: dict,
+        provider_id: Optional[str] = None,
         as_manager: bool = False,
     ):
-        logger.info("Testing LLM connection: provider_type=%s, name=%s, provider_id=%s, org_id=%s, user_id=%s", provider.provider_type, provider.name, getattr(provider, 'provider_id', None), organization.id, current_user.id)
+        """An in-memory provider for one outbound call (no DB writes), and the
+        saved provider it was built from, if any.
 
+        A saved provider's key and settings are the base; ``credentials`` go on
+        top. A stored key is used only while the destination is unchanged."""
         # When testing an already-saved provider, load it so blank credential
         # fields fall back to the stored (encrypted) values.
         stored_provider = None
-        if getattr(provider, 'provider_id', None):
+        if provider_id:
             result = await db.execute(
                 select(LLMProvider)
-                .filter(LLMProvider.id == provider.provider_id)
+                .filter(LLMProvider.id == provider_id)
                 .filter(LLMProvider.organization_id == organization.id)
                 .filter(LLMProvider.deleted_at == None)
             )
@@ -3840,8 +4053,8 @@ class LLMService:
 
         # Build an in-memory provider based on the payload (no DB writes)
         provider_obj = LLMProvider(
-            name=provider.name,
-            provider_type=provider.provider_type,
+            name=name,
+            provider_type=provider_type,
             organization_id=organization.id,
             is_preset=False,
             is_enabled=True,
@@ -3853,14 +4066,15 @@ class LLMService:
         # credentials supplied in the payload override these below.
         if stored_provider is not None:
             # The stored secret is bound to the stored provider type.
-            if provider.provider_type != stored_provider.provider_type:
+            if provider_type != stored_provider.provider_type:
                 raise HTTPException(status_code=400, detail="provider_type does not match the saved provider")
             provider_obj.api_key = stored_provider.api_key
             provider_obj.api_secret = stored_provider.api_secret
+            provider_obj.extra_secrets = stored_provider.extra_secrets
             provider_obj.additional_config = dict(stored_provider.additional_config or {})
 
         # Set credentials and merge provider-specific additional_config
-        self._set_provider_credentials(provider_obj, provider.credentials or {})
+        self._set_provider_credentials(provider_obj, credentials)
 
         # Same binding as a save: a provider manager can't test the host's own
         # cloud identity against a destination or scope an admin didn't save.
@@ -3877,18 +4091,41 @@ class LLMService:
         # for: if the payload moved the destination (endpoint, base URL,
         # TLS verification), drop the stored secrets so
         # only credentials typed into this request are used.
+        # A provider manager is also held to the identity the secrets act as
+        # (e.g. a Bedrock role), as on save.
         if stored_provider is not None:
             stored_config = stored_provider.additional_config or {}
             new_config = provider_obj.additional_config or {}
-            if any(
-                stored_config.get(k, default) != new_config.get(k, default)
-                for k, default in _DESTINATION_CONFIG_KEYS.items()
+            if _config_moved(stored_config, new_config, _DESTINATION_CONFIG_KEYS) or (
+                as_manager and _config_moved(
+                    stored_config, new_config, _MANAGER_REBIND_CONFIG_KEYS.get(provider_type, {})
+                )
             ):
                 provider_obj.api_key = None
                 provider_obj.api_secret = None
+                provider_obj.extra_secrets = None
                 # Re-apply the payload: config is unchanged, secrets now come
                 # from the payload alone.
-                self._set_provider_credentials(provider_obj, provider.credentials or {})
+                self._set_provider_credentials(provider_obj, credentials)
+
+        return provider_obj, stored_provider
+
+    async def test_connection(
+        self,
+        db: AsyncSession,
+        organization: Organization,
+        current_user: User,
+        provider: LLMProviderTestConnection,
+        *,
+        as_manager: bool = False,
+    ):
+        logger.info("Testing LLM connection: provider_type=%s, name=%s, provider_id=%s, org_id=%s, user_id=%s", provider.provider_type, provider.name, getattr(provider, 'provider_id', None), organization.id, current_user.id)
+
+        provider_obj, _ = await self._effective_provider(
+            db, organization, provider_type=provider.provider_type, name=provider.name,
+            credentials=provider.credentials or {}, provider_id=getattr(provider, 'provider_id', None),
+            as_manager=as_manager,
+        )
 
         # Choose a model to test from user-provided list, preferring default or custom
         selected_model = None

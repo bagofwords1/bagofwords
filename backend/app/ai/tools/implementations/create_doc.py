@@ -24,6 +24,7 @@ from app.ai.tools.schemas.events import (
 from app.services.artifact_service import new_artifact
 from app.models.visualization import Visualization
 
+from app.ai.citations import strip_citations
 from ._doc_markdown import (
     MAX_DOC_CHARS,
     extract_file_placeholders,
@@ -189,7 +190,9 @@ class CreateDocTool(Tool):
 
         yield ToolStartEvent(type="tool.start", payload={"title": data.title or "Document"})
 
-        markdown = data.markdown or ""
+        # Chat citation markers ({{cite:…}}, {{show:…}}) render only in the
+        # chat answer; a doc embeds with {{viz:…}} / {{file:…}} instead.
+        markdown = strip_citations(data.markdown or "") or ""
         if not markdown.strip():
             yield self._fail("Document markdown is empty. Provide the full document body.")
             return

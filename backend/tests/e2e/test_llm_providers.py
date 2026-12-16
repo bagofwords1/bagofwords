@@ -233,8 +233,8 @@ def test_llm_provider_with_base_url_creates_models(create_openai_provider_with_b
 
     # Verify model details
     model_ids = [m["model_id"] for m in provider_models]
-    assert "gpt-5.6-sol" in model_ids
-    assert "gpt-5.6-luna" in model_ids
+    assert "gpt-6.2-sol" in model_ids
+    assert "gpt-6-luna" in model_ids
     
     # All models should be enabled by default
     for model in provider_models:
@@ -257,37 +257,39 @@ def test_preset_openai_sync_migrates_to_gpt_56_models(test_client, create_user, 
     provider_models = [m for m in response.json() if m["provider_id"] == provider_id]
     by_model_id = {m["model_id"]: m for m in provider_models}
 
-    assert by_model_id["gpt-5.6-sol"]["is_enabled"] is True
+    assert by_model_id["gpt-5.6-sol"]["is_enabled"] is False
     assert by_model_id["gpt-5.6-sol"]["is_default"] is False
     assert by_model_id["gpt-5.6-sol"]["max_output_tokens"] == 128000
 
-    # Astra ships in the catalog and reaches the migrated provider, but it does
-    # not take the default: adding a model must not move an org onto a pricier
-    # one behind its back.
-    assert by_model_id["gpt-6-astra"]["is_enabled"] is True
+    # GPT-6.1 and older chat models (bar GPT-6 Luna) ship disabled: the sync
+    # keeps their rows for history but switches them off.
+    assert by_model_id["gpt-6-astra"]["is_enabled"] is False
     assert by_model_id["gpt-6-astra"]["is_default"] is False
 
-    # GPT-6.2 Sol takes the default while older models stay enabled;
-    # GPT-6 Luna takes the small default from GPT-5.6 Luna.
-    assert by_model_id["gpt-5.6-terra"]["is_enabled"] is True
+    # GPT-6.2 Sol takes the default; GPT-6 Luna takes the small default from
+    # GPT-5.6 Luna. GPT-6.3 Astra arrives enabled without taking the default:
+    # adding a model must not move an org onto a pricier one behind its back.
+    assert by_model_id["gpt-5.6-terra"]["is_enabled"] is False
     assert by_model_id["gpt-5.6-terra"]["is_default"] is False
     assert by_model_id["gpt-6.2-sol"]["is_default"] is True
     assert by_model_id["gpt-6.1-terra"]["is_default"] is False
-    assert by_model_id["gpt-6.2-astra"]["is_enabled"] is True
+    assert by_model_id["gpt-6.2-astra"]["is_enabled"] is False
     assert by_model_id["gpt-6.2-astra"]["is_default"] is False
+    assert by_model_id["gpt-6.3-astra"]["is_enabled"] is True
+    assert by_model_id["gpt-6.3-astra"]["is_default"] is False
 
-    assert by_model_id["gpt-6-sol"]["is_enabled"] is True
+    assert by_model_id["gpt-6-sol"]["is_enabled"] is False
     assert by_model_id["gpt-6-sol"]["is_default"] is False
     assert by_model_id["gpt-6-sol"]["max_output_tokens"] == 128000
 
-    # GPT-6.1 Sol arrives alongside GPT-6 Sol without taking the default.
-    assert by_model_id["gpt-6.1-sol"]["is_enabled"] is True
+    assert by_model_id["gpt-6.1-sol"]["is_enabled"] is False
     assert by_model_id["gpt-6.1-sol"]["is_default"] is False
-    assert by_model_id["gpt-6.1-terra"]["is_enabled"] is True
+    assert by_model_id["gpt-6.1-terra"]["is_enabled"] is False
 
     # The 2.5 image models replace gpt-image-1 and arrive flagged as image
     # models (the sync used to add them unflagged); the retired id is disabled.
-    for image_id in ("gpt-image-2.5-sunburst", "gpt-image-2.5-flare"):
+    for image_id in ("gpt-image-2.6-sunburst", "gpt-image-2.6-flare",
+                     "gpt-image-2.5-sunburst", "gpt-image-2.5-flare"):
         assert by_model_id[image_id]["is_enabled"] is True
         assert by_model_id[image_id]["supports_image_generation"] is True
         assert by_model_id[image_id]["is_default"] is False
@@ -297,10 +299,10 @@ def test_preset_openai_sync_migrates_to_gpt_56_models(test_client, create_user, 
     assert by_model_id["gpt-6-luna"]["is_small_default"] is True
     assert by_model_id["gpt-6-luna"]["is_default"] is False
 
-    assert by_model_id["gpt-5.6-luna"]["is_enabled"] is True
+    assert by_model_id["gpt-5.6-luna"]["is_enabled"] is False
     assert by_model_id["gpt-5.6-luna"]["is_small_default"] is False
 
-    assert by_model_id["gpt-5.5"]["is_enabled"] is True
+    assert by_model_id["gpt-5.5"]["is_enabled"] is False
     assert by_model_id["gpt-5.5"]["is_default"] is False
     assert by_model_id["gpt-5.5"]["max_output_tokens"] == 128000
     assert by_model_id["gpt-5.4-mini"]["is_enabled"] is False

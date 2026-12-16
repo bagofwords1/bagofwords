@@ -296,7 +296,9 @@ class TablePreviewService:
                 )
             )
         ).scalar_one_or_none()
-        if row is None:
+        from app.services.fabric_company_policy import visible_company_tables
+        visible = await visible_company_tables(db, connection)
+        if row is None or (visible is not None and row.name not in visible):
             raise AppError.not_found(ErrorCode.CONNECTION_TABLE_NOT_FOUND, "Table not found")
         return row
 
@@ -321,6 +323,12 @@ class TablePreviewService:
         from app.data_sources.fast.sources import source_for
 
         sql = preview_sql(conn_type, table, PREVIEW_ROW_LIMIT)
+
+        if getattr(client, "company_filtered", False) is True:
+            from app.data_sources.fast.sources import QuerySource
+            sql = preview_sql(conn_type, table, PREVIEW_ROW_LIMIT, named=False)
+            cols, rows = QuerySource(client).preview(sql, PREVIEW_ROW_LIMIT)
+            return sql, base_table_sql(conn_type, table, named=False), cols, rows, "query"
 
         src = source_for(client)
         reader = getattr(src, "sample_table", None)
@@ -358,8 +366,8 @@ class TablePreviewService:
             "table_id": str(table.id),
             "table_name": table.name,
             "language": spec.language,
-            "sql": preview_sql(connection.type, table, PREVIEW_ROW_LIMIT),
-            "base_sql": base_table_sql(connection.type, table),
+            "sql": preview_sql(connection.type, table, PREVIEW_ROW_LIMIT, named=not connection.active_company_policy),
+            "base_sql": base_table_sql(connection.type, table, named=not connection.active_company_policy),
             "row_limit": PREVIEW_ROW_LIMIT,
         }
 
@@ -378,10 +386,27 @@ class TablePreviewService:
                 type=connection.type,
             )
 
+        from app.data_sources.tracked_call import concurrency_limit, run_tracked_call
+        from app.services.query_run_service import current_stop_event
+
         try:
             client = await self._client(db, connection, table, spec, current_user)
+            limit = await concurrency_limit(db, connection, client)
+            # One recorded query on the connection's history, holding one of
+            # its slots, that the user's Stop and a manager's kill both reach.
             sql, base_sql, cols, rows, sampled_from = await asyncio.to_thread(
-                self._sample, client, connection.type, spec, table
+                run_tracked_call,
+                client,
+                lambda: self._sample(client, connection.type, spec, table),
+                query_text=preview_sql(connection.type, table, PREVIEW_ROW_LIMIT),
+                source="table_preview",
+                connection_id=str(connection.id),
+                connection_name=connection.name,
+                user_id=str(current_user.id) if current_user is not None else None,
+                organization_id=str(connection.organization_id),
+                max_concurrent_queries=limit,
+                stop_event=current_stop_event(),
+                rows_of=lambda result: len(result[3]),
             )
         except (AppError, HTTPException):
             # Typed errors pass through — above all CredentialsRequiredError
@@ -409,10 +434,10 @@ class TablePreviewService:
             "rows": [[_cell(v) for v in r] for r in rows],
             "row_limit": PREVIEW_ROW_LIMIT,
             "truncated": len(rows) >= PREVIEW_ROW_LIMIT,
-            "total_rows": table.no_rows or None,
+            "total_rows": None if getattr(connection, "active_company_policy", None) is not None else table.no_rows or None,
         }
 
-    async def completions(self, db: AsyncSession, connection: Connection) -> dict:
+    async def completions(self, db: AsyncSession, connection: Connection, user=None) -> dict:
         """The editor's suggestion catalog for `connection`.
 
         Loads only the four fields a suggestion needs, bounded: the catalog
@@ -436,7 +461,19 @@ class TablePreviewService:
                 .limit(MAX_COMPLETION_TABLES)
             )
         ).scalars().all()
-        return completion_catalog(connection.type, rows)
+        from app.services.fabric_company_policy import visible_company_tables
+        visible = await visible_company_tables(db, connection)
+        if visible is not None:
+            rows = [row for row in rows if row.name in visible]
+        catalog = completion_catalog(connection.type, rows)
+        if visible is not None:
+            from app.services.fabric_company_policy import reader_columns
+            columns = await reader_columns(db, connection, user)
+            for table in catalog["tables"]:
+                allowed = columns.get(table["name"])
+                if allowed is not None:
+                    table["columns"] = [c for c in table["columns"] if c["name"] in allowed]
+        return catalog
 
 
 

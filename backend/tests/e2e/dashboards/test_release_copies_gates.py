@@ -236,22 +236,31 @@ def test_conversation_services_refuse_a_copy_before_writing_anything(world):
 
 
 @pytest.mark.e2e
-def test_the_entity_bow_client_refuses_a_copy(world):
-    from app.errors import AppError
+def test_a_saved_query_run_from_a_copy_marks_nothing(world):
+    """A saved query whose source step is a published dashboard's copy gets
+    the BOW client as its runner only: bound to no conversation and no
+    release, so no copy, release or conversation takes on its access."""
     from app.models.organization import Organization
     from app.services.bow_source_access import install_entity_client
+    from tests.e2e.dashboards.release_copies import copy_rows
+
+    code = ("def generate_df(ds_clients, excel_files):\n"
+            "    return ds_clients['bow'].execute_query({'dataset': 'runs'})\n")
 
     async def check():
         async with async_session_maker() as db:
             org = await db.get(Organization, world.org_id)
             user = await db.get(User, world.user_id)
-            entity = SimpleNamespace(source_step_id=world.copy["step"],
+            entity = SimpleNamespace(source_step_id=world.copy["step"], code=code,
                                      bow_source_access={"organization_id": world.org_id, "scope_ids": None})
-            with pytest.raises(AppError) as refused:
-                await install_entity_client(db, org, user, entity, {})
-            assert refused.value.status_code == 403
+            clients = {}
+            await install_entity_client(db, org, user, entity, clients)
+            client = clients["bow"]
+            assert client._report_id is None and client._release_id is None and client._record is False
 
+    before = _run(copy_rows(world.copy))
     _run(check())
+    assert _run(copy_rows(world.copy)) == before
 
 
 @pytest.mark.e2e

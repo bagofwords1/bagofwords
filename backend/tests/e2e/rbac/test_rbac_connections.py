@@ -240,8 +240,8 @@ def test_connection_grant_alone_can_create_agents(
                               headers=hdr)
     assert denied.status_code == 403, denied.text
 
-    # An agent with NO connection belongs to no connection, so the grant scopes
-    # to nothing — that stays an org-level capability.
+    # Inline type/config creates a NEW connection: a grant on C1 confers
+    # nothing there, so that stays an org-level capability.
     no_conn = test_client.post(
         "/api/data_sources",
         json={"name": "built-without-connection", "type": "sqlite",
@@ -249,6 +249,69 @@ def test_connection_grant_alone_can_create_agents(
         headers=hdr,
     )
     assert no_conn.status_code == 403, no_conn.text
+
+
+def _connectionless(name):
+    return {"name": name, "generate_summary": False,
+            "generate_conversation_starters": False, "generate_ai_rules": False}
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("grant", ["create_data_sources", "manage_data_sources"])
+def test_connection_grant_can_create_connectionless_agent(
+    test_client, conn_world, invite_user_to_org, create_role, assign_role, grant_resource, grant
+):
+    """Anyone who may build agents on at least one connection may create an
+    agent with no connection (instructions/files only) — it exposes no data.
+    Linking a connection to it afterwards is still checked per connection, so
+    the empty agent is not a way around the connection grant."""
+    world = conn_world
+    org_id, admin = world["org_id"], world["admin"]
+
+    role = create_role(name=f"conn-only-{grant}", permissions=[],
+                       user_token=admin["token"], org_id=org_id)
+    assert role.status_code == 200, role.json()
+
+    def _member():
+        m = invite_user_to_org(org_id=org_id, admin_token=admin["token"])
+        r = assign_role(role_id=role.json()["id"], principal_type="user",
+                        principal_id=m["user_id"], user_token=admin["token"], org_id=org_id)
+        assert r.status_code in (200, 201), r.text
+        return m
+
+    builder, nobody = _member(), _member()
+    g = grant_resource(resource_type="connection", resource_id=world["c1"],
+                       principal_type="user", principal_id=builder["user_id"],
+                       permissions=[grant], user_token=admin["token"], org_id=org_id)
+    assert g.status_code == 200, g.json()
+
+    # No create authority anywhere → still denied.
+    denied = test_client.post("/api/data_sources", json=_connectionless(f"empty-{uuid.uuid4().hex[:6]}"),
+                              headers=_hdr(nobody["token"], org_id))
+    assert denied.status_code == 403, denied.text
+
+    hdr = _hdr(builder["token"], org_id)
+    ok = test_client.post("/api/data_sources", json=_connectionless(f"empty-{uuid.uuid4().hex[:6]}"),
+                          headers=hdr)
+    assert ok.status_code == 200, ok.text
+    agent_id = ok.json()["id"]
+
+    # Linking a connection later: only the granted one.
+    other = test_client.post(f"/api/data_sources/{agent_id}/connections/{world['c2']}?sync_tables=false",
+                             headers=hdr)
+    assert other.status_code == 403, other.text
+    granted = test_client.post(f"/api/data_sources/{agent_id}/connections/{world['c1']}?sync_tables=false",
+                               headers=hdr)
+    assert granted.status_code == 200, granted.text
+
+
+@pytest.mark.e2e
+def test_org_create_permission_can_create_connectionless_agent(test_client, conn_world):
+    """Org-level create_data_source (no connection grant) keeps its ability to
+    create a connectionless agent."""
+    r = test_client.post("/api/data_sources", json=_connectionless(f"empty-{uuid.uuid4().hex[:6]}"),
+                         headers=_hdr(conn_world["plain"]["token"], conn_world["org_id"]))
+    assert r.status_code == 200, r.text
 
 
 @pytest.mark.e2e

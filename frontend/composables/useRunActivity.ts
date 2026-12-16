@@ -79,7 +79,7 @@ export function isDataResultCall(te: any): boolean {
 // create_data output classification
 // ---------------------------------------------------------------------------
 
-export type DataOutputKind = 'table' | 'chart' | 'number' | 'none'
+export type DataOutputKind = 'table' | 'chart' | 'number' | 'none' | 'file'
 
 export interface DataOutput {
   kind: DataOutputKind
@@ -193,16 +193,20 @@ export const DELIVERABLE_TOOLS = new Set<string>([
   'suggest_instructions',
   'create_scheduled_task',
   'edit_scheduled_task',
+  'artifact_settings',
   'create_prompt',
   'edit_prompt',
   'create_eval',
   'edit_eval',
+  'move_evals',
   'run_eval',
   'train_model',
   'prepare_training_dataset',
   'model_training_run',
   'create_agent',
   'create_demo_dataset',
+  'create_broadcast',
+  'run_broadcast',
   'send_email',
   // Actions the user approved or asked to undo: their outcome ("deleted 12
   // rows", "cancelled") must stay in view after the run folds.
@@ -212,6 +216,11 @@ export const DELIVERABLE_TOOLS = new Set<string>([
   'cancel_scheduled_task',
   'stop_eval_run',
   'stop_sub_agent',
+  'delete_sandbox',
+  // A sandbox run that saved files to the report: its block carries the links
+  // (deliverableKey leaves out a run that saved nothing). Listed by name so a
+  // run is always its own row while live, where its output streams.
+  'run_in_sandbox',
 ])
 
 const CODE_TOOLS = new Set(['create_and_execute_code', 'execute_code', 'execute_sql'])
@@ -248,6 +257,9 @@ export function deliverableKey(block: any): string {
   if (name === 'create_artifact' || name === 'edit_artifact' || name === 'create_dashboard') {
     const id = rj.artifact_id || aj.artifact_id
     return id ? `artifact:${id}` : `block:${block.id}`
+  }
+  if (name === 'run_in_sandbox') {
+    return Array.isArray(rj.artifacts) && rj.artifacts.length ? `block:${block.id}` : ''
   }
   if (name === 'create_doc' || name === 'edit_doc') {
     const id = rj.doc_id || aj.doc_id
@@ -628,6 +640,8 @@ export interface RunToolGroup {
 }
 
 function toolCategory(name: string): string {
+  // create_sandbox makes no result the reader opens: it is a tool call like the rest.
+  if (/sandbox/.test(name)) return 'tools'
   if (/browser|web_fetch/.test(name)) return 'browser'
   if (/search|grep/.test(name)) return 'search'
   if (/read_file|list_files/.test(name)) return 'files'

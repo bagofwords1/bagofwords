@@ -90,6 +90,15 @@ class NotificationService:
         errors: list[ChannelResult] = []
         skipped: list[ChannelResult] = []
 
+        if report_id or attachment_builder is not None:
+            from app.dependencies import async_session_maker
+            from app.services.viewer_data_policy import delivery_has_company_policy
+            async with async_session_maker() as policy_db:
+                if await delivery_has_company_policy(policy_db, report_id, organization_id):
+                    skipped = [ChannelResult(channel=c.value, status="skipped", recipients=recipients,
+                                             error="Stored report delivery unavailable") for c in channels]
+                    return NotifyResponse(dispatched=[], errors=skipped, skipped=skipped)
+
         context = {
             "notification_type": notification_type,
             "share_url": share_url,
@@ -163,6 +172,7 @@ class NotificationService:
         retries: int = 0,
         retry_delay: float = 1.5,
         timeout: Optional[float] = None,
+        html_alternative: Optional[str] = None,
     ) -> "SendOutcome":
         """Send mail via the purpose-resolved transport.
 
@@ -180,7 +190,14 @@ class NotificationService:
 
         ``message_id`` / ``in_reply_to`` / ``references`` thread the message so a
         reply can be re-attached to a report (SMTP-config path only).
+
+        ``html_alternative`` (with a plain ``body``) sends ``multipart/alternative``:
+        the text part first, the HTML part clients prefer last.
         """
+        if attachments and db is not None and organization_id:
+            from app.services.viewer_data_policy import org_has_company_policy
+            if await org_has_company_policy(db, organization_id):
+                return SendOutcome(ok=False, source="none", error="Unverified attachment withheld")
         resolved = None
         if db is not None and organization_id:
             try:
@@ -204,12 +221,14 @@ class NotificationService:
                 subtype=subtype, attachments=attachments,
                 message_id=message_id, in_reply_to=in_reply_to, references=references,
                 retries=retries, retry_delay=retry_delay, timeout=timeout,
+                html_alternative=html_alternative,
             )
 
         return await self._send_via_global(
             recipients, subject, body,
             subtype=subtype, attachments=attachments,
             retries=retries, retry_delay=retry_delay, timeout=timeout,
+            html_alternative=html_alternative,
         )
 
     @staticmethod
@@ -253,6 +272,7 @@ class NotificationService:
         retries: int,
         retry_delay: float,
         timeout: Optional[float],
+        html_alternative: Optional[str] = None,
     ) -> "SendOutcome":
         from app.services.email.message_builder import build_email
         from app.services.email.sender import STAGE_CONFIG, send_message_result
@@ -285,6 +305,7 @@ class NotificationService:
                         subject=subject,
                         body=body,
                         body_subtype=subtype,
+                        html_alternative=html_alternative,
                         message_id=message_id,
                         in_reply_to=in_reply_to,
                         references=references,
@@ -337,6 +358,7 @@ class NotificationService:
         retries: int,
         retry_delay: float,
         timeout: Optional[float],
+        html_alternative: Optional[str] = None,
     ) -> "SendOutcome":
         """Send via the global bow-config fastapi-mail client."""
         fm = settings.email_client
@@ -352,6 +374,14 @@ class NotificationService:
             body=body,
             subtype=subtype,
         )
+        if html_alternative is not None:
+            # fastapi-mail attaches ``alternative_body`` after ``body``; the
+            # last part is the one clients prefer, so the HTML goes there.
+            message_kwargs.update(
+                subtype="plain",
+                alternative_body=html_alternative,
+                multipart_subtype="alternative",
+            )
         if attachments:
             message_kwargs["attachments"] = attachments
         message = MessageSchema(**message_kwargs)
@@ -612,6 +642,7 @@ class NotificationService:
         message_id: Optional[str] = None,
         in_reply_to: Optional[str] = None,
         references: Optional[list] = None,
+        html_alternative: Optional[str] = None,
     ) -> ChannelResult:
         """Send a free-form email with arbitrary subject/body.
 
@@ -635,8 +666,13 @@ class NotificationService:
 
         ``attachments`` follows the fastapi-mail dict shape, e.g.
         ``{"file": "/abs/path", "filename": "x.csv", "type": "text", "subtype": "csv"}``.
+
+        ``html_alternative`` sends a plain ``body`` together with an HTML
+        version of it (``multipart/alternative``).
         """
         if subtype not in ("plain", "html"):
+            subtype = "plain"
+        if html_alternative is not None:
             subtype = "plain"
 
         outcome = await self._resolved_send(
@@ -654,6 +690,7 @@ class NotificationService:
             retries=retries,
             retry_delay=retry_delay,
             timeout=timeout,
+            html_alternative=html_alternative,
         )
 
         if outcome.ok:
@@ -748,16 +785,19 @@ class NotificationService:
         link: str,
         organization_id: Optional[str] = None,
         locale: Optional[str] = None,
+        error: Optional[str] = None,
     ) -> bool:
-        """Email a shared connection's admins that it went down (or recovered).
+        """Email a shared connection's admins that it went down (or recovered),
+        or that its indexing failed (or recovered).
 
-        ``status`` is ``"down"`` or ``"up"``. No-ops without recipients or a
+        ``status`` is ``"down"``, ``"up"``, ``"indexing_failed"`` or
+        ``"indexing_recovered"``; ``error`` is shown for a failed indexing. No-ops without recipients or a
         configured transport — the in-app notification is the durable record
         and email is the nudge. Best-effort; a send failure is logged, never
         raised, so the triggering probe is unaffected. Returns True only when
         the mail actually went out.
         """
-        if not recipient_emails or status not in ("down", "up"):
+        if not recipient_emails or status not in ("down", "up", "indexing_failed", "indexing_recovered"):
             return False
 
         subject, html = render_connection_status_email(
@@ -765,6 +805,7 @@ class NotificationService:
             status=status,
             connection_name=connection_name,
             link=link,
+            error=error,
         )
         try:
             from app.dependencies import async_session_maker
@@ -787,6 +828,42 @@ class NotificationService:
             "Connection %s email sent to %s for '%s' via %s",
             status, recipient_emails, connection_name, outcome.source,
         )
+        return True
+
+    async def send_dashboard_schema_change(
+        self,
+        recipient_emails: List[str],
+        *,
+        agent_name: str,
+        dashboards: list,
+        base_url: str,
+        organization_id: Optional[str] = None,
+        locale: Optional[str] = None,
+    ) -> bool:
+        """Email one recipient group the published dashboards a schema change
+        affects (as they may see them). Best-effort, never raises; True only
+        when the mail went out."""
+        if not recipient_emails or not dashboards:
+            return False
+        from app.services.email_renderer import render_dashboard_schema_email
+
+        subject, html = render_dashboard_schema_email(
+            _valid_locale(locale), agent_name=agent_name, dashboards=dashboards, base_url=base_url)
+        try:
+            from app.dependencies import async_session_maker
+            async with async_session_maker() as send_db:
+                outcome = await self._resolved_send(
+                    recipient_emails, subject, html, subtype="html",
+                    db=send_db, organization_id=organization_id, purpose="system",
+                    retries=1, timeout=20,
+                )
+        except Exception as e:
+            logger.error("Failed to send dashboard schema email: %s", e)
+            return False
+        if not outcome.ok:
+            logger.warning("Dashboard schema email not sent (%s): %s", outcome.source, outcome.error)
+            return False
+        logger.info("Dashboard schema email sent to %s via %s", recipient_emails, outcome.source)
         return True
 
     async def send_scheduled_prompt_results(
@@ -814,6 +891,11 @@ class NotificationService:
         # (report_bursting): each member gets their own rows, external
         # addresses are skipped. Everything else keeps the single send below.
         try:
+            from app.dependencies import async_session_maker
+            from app.services.viewer_data_policy import delivery_has_company_policy
+            async with async_session_maker() as policy_db:
+                if await delivery_has_company_policy(policy_db, report_id, organization_id):
+                    return
             if await self._burst_scheduled_results(
                 report_id=report_id, report_title=report_title, subscribers=subscribers,
                 report_url=report_url, exec_summary=exec_summary, locale=locale,

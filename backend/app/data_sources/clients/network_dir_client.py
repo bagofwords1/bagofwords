@@ -35,12 +35,13 @@ import pandas as pd
 from app.ai.prompt_formatters import Table, TableColumn
 from app.data_sources.clients._document_text import (
     DOC_EXTS,
+    RENDERED_GREP_EXTS,
     doc_text_is_usable,
     doc_text_looks_garbled,
     extract_document_text,
     extract_pdf_pages_text,
 )
-from app.data_sources.clients._email_text import EMAIL_EXTS
+from app.data_sources.clients._bi_file_text import MAX_QVF_BYTES as MAX_BI_SOURCE_BYTES, is_bi_ext
 from app.data_sources.clients._file_source_common import (
     EXCEL_EXTS,
     read_excel_sheet,
@@ -120,13 +121,13 @@ def check_network_dir_root(
     the realpath must be inside one listed prefix; unset, system and app
     directories are refused (see ``_SYSTEM_DIRS``). An organization the
     operator gave its own roots (``security.organization_file_roots``) must
-    also stay inside those; ``organization_id`` defaults to the organization
-    of the current request."""
+    also stay inside those, and no root may hold another organization's;
+    ``organization_id`` defaults to the organization of the current request."""
     root = Path(root_path).expanduser().resolve()
     if organization_rules:
         from app.data_sources.clients._duckdb_lockdown import check_organization_roots
 
-        check_organization_roots(root, organization_id)
+        check_organization_roots(root, organization_id, contains=True)
     allowed = None
     try:
         from app.settings.config import settings
@@ -607,7 +608,7 @@ class NetworkDirClient(DataSourceClient):
                     f"File {file_id} is {path.stat().st_size / 1024 / 1024:.1f} MB, "
                     f"exceeds the {self.max_file_bytes / 1024 / 1024:.0f} MB limit."
                 )
-            text = extract_document_text(str(path), path.name)
+            text = extract_document_text(str(path), path.name, page_marks=True)  # [page N]: citable pages
             # Fall back to raw bytes when extraction yielded nothing OR only a
             # stray glyph (scanned / image-based / CID-font PDF) so the caller
             # can render it to images for a vision model instead of a junk read.
@@ -797,13 +798,14 @@ class NetworkDirClient(DataSourceClient):
         from app.data_sources.clients._local_grep_stream import LocalGrepStream
         path = self._resolve(entry["id"], must_exist=True)
         with path.open("rb") as stream:
-            if _ext(path.name) not in EMAIL_EXTS:
+            if _ext(path.name) not in RENDERED_GREP_EXTS:
                 tracked = LocalGrepStream(stream, path, offset, expected_version, check)
                 yield tracked, tracked, tracked.size
                 tracked.validate()
                 return
-            # Rendered email offsets do not correspond to source bytes, so
-            # keep strict source identity and bounded extraction for emails.
+            # Emails and BI app files are grepped as their rendered text.
+            # Those offsets do not correspond to source bytes, so keep strict
+            # source identity and bounded extraction.
             def identity():
                 stat = os.fstat(stream.fileno())
                 return f"{stat.st_dev}:{stat.st_ino}:{stat.st_size}:{stat.st_mtime_ns}:{stat.st_ctime_ns}"
@@ -812,7 +814,11 @@ class NetworkDirClient(DataSourceClient):
                 raise FileChanged()
             from app.data_sources.clients._streaming_grep import ScanStopped
             cap = min(self.max_file_bytes or 20_000_000, 20_000_000)
-            if os.fstat(stream.fileno()).st_size > cap:
+            # A BI app file's size is mostly its data; the outline is small
+            # and its extraction bounded on its own, so only the
+            # connection's file cap applies to the source.
+            source_cap = (self.max_file_bytes or MAX_BI_SOURCE_BYTES) if is_bi_ext(_ext(path.name)) else cap
+            if os.fstat(stream.fileno()).st_size > source_cap:
                 raise ScanStopped("too_large")
             data = self._file_text(path, max_chars=cap).encode("utf-8")
             with io.BytesIO(data) as rendered:
@@ -984,10 +990,11 @@ class NetworkDirClient(DataSourceClient):
         scope = self.root_path or "(unconfigured)"
         mode = "read/write" if self.writable else "read-only"
         sql = (
-            " Use execute_query with DuckDB SELECT or DESCRIBE for indexed captures and QVDs. "
+            " Use execute_query with DuckDB SELECT or DESCRIBE for indexed captures, QVDs and Windows event logs. "
             "Query indexed_files for file_id, table_name, status and reason. "
             "Report pending, failed, or truncated coverage when reporting totals. Discover fields with duckdb_columns() filtered by table_name and column_name. "
-            "packets contains frames from ready captures; quote dotted protocol fields and UNNEST repeated values."
+            "packets contains frames from ready captures; quote dotted protocol fields and UNNEST repeated values. "
+            "events contains the records of ready .evtx logs (time_created in UTC; event_data is JSON)."
         ) if self.index_file_tables else ""
         return f"Network directory {scope} ({mode}).{sql}"
 
@@ -1259,20 +1266,15 @@ class NetworkDirClient(DataSourceClient):
             if self.index_file_tables:
                 # Preserve the historical file-id form, including SQL-looking names.
                 # read_file enforces the directory scope even for a matching real path.
-                import duckdb
                 try:
                     is_file = (self._root() / query).is_file()
                 except (OSError, ValueError):
                     is_file = False
                 if is_file:
                     return self.read_file(query, sheet=kwargs.get("sheet"))
-                try:
-                    statements = duckdb.extract_statements(query)
-                except duckdb.ParserException:
+                from app.data_sources.clients._network_dir_tables import query_tables, reads_as_statements
+                if not reads_as_statements(query):
                     return self.read_file(query, sheet=kwargs.get("sheet"))
-                if not statements:
-                    return self.read_file(query, sheet=kwargs.get("sheet"))
-                from app.data_sources.clients._network_dir_tables import query_tables
                 return query_tables(self, query)
             return self.read_file(query, sheet=kwargs.get("sheet"))
         raise ValueError("Provide table_name or query (file id) to read a file")

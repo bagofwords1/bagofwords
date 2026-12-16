@@ -15,7 +15,7 @@ class SearchAgentsInput(BaseModel):
         description=(
             "Keyword, glob (`*`/`?`), or regex terms (case-insensitive, unioned, "
             "singular/plural-forgiving) matched against each agent's name, description, "
-            "primary instruction, and table/tool names. Pass 2-5 terms covering different "
+            "primary instruction, and table and column names. Pass 2-5 terms covering different "
             "angles of what you need. Omit to list all candidate agents. When nothing "
             "matches, the result falls back to all candidates ranked by your recent usage "
             "— pick from that list instead of searching again."
@@ -43,6 +43,12 @@ class SearchAgentsItem(BaseModel):
     item_kind: Optional[str] = None
     item_count: int = 0
     focused: bool = False
+    # Schema is in this run's context: focused, or loaded this run.
+    loaded: bool = False
+    # Tool family when it isn't tables: "email" | "chat" | "browser".
+    surface: Optional[str] = None
+    # Why it matched: "table(col, col)" entries for schema hits.
+    matched_on: Optional[List[str]] = None
     # False when the agent is accessible but OUTSIDE the report's manual
     # selection — focusing it via set_report_agents will ask the user.
     attached: bool = True

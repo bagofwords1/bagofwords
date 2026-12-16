@@ -42,6 +42,12 @@ class OracleConfig(BaseModel):
         description="Verify the server TLS certificate when using TCPS. Disable for certificates signed by an internal CA the backend host does not trust.",
         json_schema_extra={"ui:type": "boolean"},
     )
+    index_routines: bool = Field(
+        False,
+        title="Index stored procedures & functions",
+        description="Also index procedures, functions and packages with their source. The agent reads their logic and may call functions inside queries; use a read-only database account.",
+        json_schema_extra={"ui:type": "boolean"},
+    )
 
 
 class SapHanaCredentials(BaseModel):
@@ -536,7 +542,7 @@ class SQLConfig(BaseModel):
     index_routines: bool = Field(
         False,
         title="Index stored procedures & functions",
-        description="Also index procedures and functions with their source. The agent reads their logic and may call functions inside queries; use a read-only database account.",
+        description="Also index procedures and functions with their source. The agent reads their logic and may call scalar functions inside queries; use a read-only database account.",
         json_schema_extra={"ui:type": "boolean"},
     )
 
@@ -1144,6 +1150,23 @@ class MecmConfig(BaseModel):
 
 
 # AppDynamics (Cisco / Splunk AppDynamics)
+# The Analytics (ADQL) key is a credential, not configuration: it is stored
+# encrypted with the rest of the credentials and, on a per-user connection,
+# each user brings their own. It is optional on every sign-in method and only
+# shown while Analytics is enabled in the configuration.
+def _appdynamics_analytics_key_field():
+    return Field(
+        None,
+        title="Analytics API Key",
+        description="Key from Analytics → Configuration → API Keys with query permission for the event types to read. Sent only to the Events Service URL.",
+        json_schema_extra={
+            "ui:type": "password",
+            "ui:showWhen": {"analytics_enabled": True},
+            "ui:titleKey": "data.appdynamics.analyticsApiKeyTitle",
+        },
+    )
+
+
 class AppDynamicsUserPassCredentials(BaseModel):
     username: str = Field(
         ...,
@@ -1152,6 +1175,7 @@ class AppDynamicsUserPassCredentials(BaseModel):
         json_schema_extra={"ui:type": "string"},
     )
     password: str = Field(..., title="Password", description="", json_schema_extra={"ui:type": "password"})
+    analytics_api_key: Optional[str] = _appdynamics_analytics_key_field()
 
 
 class AppDynamicsApiClientCredentials(BaseModel):
@@ -1167,6 +1191,7 @@ class AppDynamicsApiClientCredentials(BaseModel):
         description="The API Client's secret. Short-lived OAuth tokens are fetched and refreshed automatically.",
         json_schema_extra={"ui:type": "password"},
     )
+    analytics_api_key: Optional[str] = _appdynamics_analytics_key_field()
 
 
 class AppDynamicsConfig(BaseModel):
@@ -1188,6 +1213,65 @@ class AppDynamicsConfig(BaseModel):
         description="Verify the controller's TLS certificate. Disable only for self-signed or private-CA certs on trusted networks (e.g. on-prem controllers).",
         json_schema_extra={"ui:type": "boolean"},
     )
+    # Analytics is a separate service with its own address, account name and
+    # key. Off by default: a connection saved before these fields existed
+    # validates and behaves exactly as it did.
+    analytics_enabled: bool = Field(
+        False,
+        title="Enable Analytics (ADQL)",
+        description="Optional. Query recorded Browser and Mobile events with ADQL through the Analytics Events Service. Controller metrics work without it.",
+        json_schema_extra={
+            "ui:type": "boolean", "ui:order": 10,
+            "ui:titleKey": "data.appdynamics.analyticsEnabledTitle",
+            "ui:descriptionKey": "data.appdynamics.analyticsEnabledDescription",
+        },
+    )
+    events_service_url: Optional[str] = Field(
+        None,
+        title="Events Service URL",
+        description="e.g. https://analytics.api.appdynamics.com (SaaS) or https://events.acme.com:9080 (on-prem).",
+        json_schema_extra={
+            "ui:type": "string", "ui:order": 11, "ui:showWhen": {"analytics_enabled": True},
+            "ui:titleKey": "data.appdynamics.eventsServiceUrlTitle",
+            "ui:descriptionKey": "data.appdynamics.eventsServiceUrlDescription",
+        },
+    )
+    analytics_account_name: Optional[str] = Field(
+        None,
+        title="Global Account Name",
+        description="The Analytics account identifier (License → Account → Global Account Name). It usually differs from the Account Name above and can be the EUM account name.",
+        json_schema_extra={
+            "ui:type": "string", "ui:order": 12, "ui:showWhen": {"analytics_enabled": True},
+            "ui:titleKey": "data.appdynamics.analyticsAccountNameTitle",
+            "ui:descriptionKey": "data.appdynamics.analyticsAccountNameDescription",
+        },
+    )
+    eum_discovery: bool = Field(
+        True,
+        title="Discover Browser and Mobile apps",
+        description="List Browser (EUM) and Mobile apps automatically through the Controller's UI routes. Turn off if your Controller does not allow it; apps stay queryable by numeric ID.",
+        json_schema_extra={
+            "ui:type": "boolean", "ui:advanced": True, "ui:order": 20,
+            "ui:titleKey": "data.appdynamics.eumDiscoveryTitle",
+            "ui:descriptionKey": "data.appdynamics.eumDiscoveryDescription",
+        },
+    )
+
+    @model_validator(mode="after")
+    def _analytics_settings_complete(self):
+        if not self.analytics_enabled:
+            return self
+        from app.data_sources.clients.appdynamics_events import normalize_events_url
+
+        if not (self.events_service_url or "").strip():
+            raise ValueError("Events Service URL is required when Analytics is enabled.")
+        try:
+            normalize_events_url(self.events_service_url)
+        except ValueError as e:
+            raise ValueError(str(e))
+        if not (self.analytics_account_name or "").strip():
+            raise ValueError("Global Account Name is required when Analytics is enabled.")
+        return self
 
 
 # CrowdStrike Falcon
@@ -1573,25 +1657,25 @@ class MssqlConfig(SQLConfig):
         None,
         title="Schema",
         description="Optional schema or comma-separated list of schemas",
-        json_schema_extra={"ui:type": "string"}
+        json_schema_extra={"ui:type": "string", "ui:order": 1}
     )
     odbc_driver: int = Field(
         18,
         title="ODBC Driver Version",
         description="ODBC driver version (17 or 18). Use 17 for SQL Server 2008 compatibility",
-        json_schema_extra={"ui:type": "select", "ui:options": [17, 18]}
+        json_schema_extra={"ui:type": "select", "ui:options": [17, 18], "ui:order": 1}
     )
     encrypt: bool = Field(
         True,
         title="Encrypt Connection",
         description="Encrypt the connection. Disable for SQL Server 2008 without TLS support",
-        json_schema_extra={"ui:type": "boolean"}
+        json_schema_extra={"ui:type": "boolean", "ui:order": 1}
     )
     additional_params: Optional[dict] = Field(
         default_factory=dict,
         title="Additional Connection Parameters",
         description="Extra ODBC keywords sent as-is, e.g. ApplicationIntent=ReadOnly. Security keys (Encrypt, credentials, driver) cannot be overridden.",
-        json_schema_extra={"ui:type": "keyvalue"}
+        json_schema_extra={"ui:type": "keyvalue", "ui:order": 1}
     )
     # Reader-safety settings, applied to every session BOW opens (see
     # MSSQLClient.session_setup_sql). They make BOW give way to the
@@ -1600,7 +1684,7 @@ class MssqlConfig(SQLConfig):
         True,
         title="Yield in Deadlocks",
         description="Run BOW queries with DEADLOCK_PRIORITY LOW, so in a deadlock SQL Server stops the BOW query instead of your application's transaction.",
-        json_schema_extra={"ui:type": "boolean"}
+        json_schema_extra={"ui:type": "boolean", "ui:order": 1}
     )
     lock_timeout_seconds: int = Field(
         15,
@@ -1608,13 +1692,20 @@ class MssqlConfig(SQLConfig):
         le=3600,
         title="Lock Timeout (seconds)",
         description="How long a BOW query waits for a lock held by another session before it fails. Keep it shorter than the query timeout. 0 means wait with no limit.",
-        json_schema_extra={"ui:type": "number"}
+        json_schema_extra={"ui:type": "number", "ui:order": 1}
     )
     isolation_level: Literal["default", "snapshot", "read_uncommitted"] = Field(
         "default",
         title="Isolation Level",
         description="default: READ COMMITTED, the server default (lock-free if the database has READ_COMMITTED_SNAPSHOT on). snapshot: reads take no locks; the database needs ALLOW_SNAPSHOT_ISOLATION ON, and long reads (such as large extractions) grow the tempdb version store while they run. read_uncommitted: reads take no locks but can return uncommitted (dirty) data.",
-        json_schema_extra={"ui:type": "select", "ui:options": ["default", "snapshot", "read_uncommitted"]}
+        json_schema_extra={"ui:type": "select", "ui:options": ["default", "snapshot", "read_uncommitted"], "ui:order": 1}
+    )
+    # Opt-in on top of routine indexing (app.ai.code_execution.procedure_calls).
+    run_procedures: bool = Field(
+        False,
+        title="Allow the agent to run indexed procedures",
+        description="The agent may EXEC the indexed stored procedures that an agent has enabled, and gets every result set back. A procedure runs with its owner's rights and BOW cannot see what it does; each call runs in a transaction that is always rolled back, which does not undo effects outside the database. Use a login with EXECUTE on the reviewed procedures only.",
+        json_schema_extra={"ui:type": "boolean", "ui:showWhen": {"index_routines": True}},
     )
 
 
@@ -1645,6 +1736,83 @@ class TrinoCredentials(BaseModel):
 class TrinoTokenCredentials(BaseModel):
     access_token: str = Field(..., title="Access token", description="A JWT or personal access token issued by the cluster (Starburst Galaxy: a user or service-account token; Enterprise: a JWT the coordinator's OAuth2 / JWT authenticator accepts)", json_schema_extra={"ui:type": "password"})
     user: str = Field("", title="User", description="Optional session user the token acts as; leave blank to use the token's identity", json_schema_extra={"ui:type": "string"})
+
+
+class TrinoKerberosPasswordCredentials(BaseModel):
+    """Kerberos sign-in with a typed principal and password.
+
+    The ticket is acquired from the password on the BOW server and presented
+    to the coordinator over SPNEGO. Works for a shared service account and for
+    each person's own login; needs only a krb5.conf on the BOW server.
+    """
+    kerberos_principal: str = Field(
+        ...,
+        title="Kerberos principal",
+        description="The account to sign in as, with its realm, for example alice@CORP.EXAMPLE.COM",
+        json_schema_extra={"ui:type": "string"},
+    )
+    kerberos_password: str = Field(
+        ...,
+        title="Password",
+        description="The account's domain password. If it is changed or expires, enter the new one here",
+        json_schema_extra={"ui:type": "password"},
+    )
+
+    @field_validator("kerberos_principal")
+    @classmethod
+    def _full_principal(cls, value: str) -> str:
+        value = (value or "").strip()
+        name, _, realm = value.rpartition("@")
+        if not name or not realm or any(c.isspace() for c in value):
+            raise ValueError("Enter the full principal with its realm, for example alice@CORP.EXAMPLE.COM")
+        return value
+
+    @field_validator("kerberos_password")
+    @classmethod
+    def _password_present(cls, value: str) -> str:
+        if not value:
+            raise ValueError("A password is required")
+        return value
+
+
+class TrinoKerberosCredentials(BaseModel):
+    """BOW's own Kerberos identity (keytab or default credential cache), as
+    for SQL Server. Needs krb5.conf and a keytab on the BOW server."""
+    use_kerberos: bool = Field(
+        True,
+        title="Use Kerberos",
+        description="Sign in with the BOW server's Kerberos identity. Needs krb5 on the BOW server (keytab + krb5.conf).",
+        json_schema_extra={"ui:type": "boolean"},
+    )
+    kerberos_principal: Optional[str] = Field(
+        None,
+        title="Service principal (optional)",
+        description="Client principal to sign in as, e.g. svc-bow@CORP.EXAMPLE.COM. Needs a matching keytab entry. Leave blank for the default credential cache.",
+        json_schema_extra={"ui:type": "string"},
+    )
+
+    @model_validator(mode="after")
+    def _kerberos_stays_on(self) -> "TrinoKerberosCredentials":
+        if not self.use_kerberos:
+            raise ValueError("Kerberos must remain enabled for this authentication method.")
+        return self
+
+
+class TrinoKerberosDelegatedCredentials(BaseModel):
+    """Per-user Kerberos SSO via constrained delegation (S4U2Self + S4U2Proxy),
+    the same flow as SQL Server's. No secret is stored for the user."""
+    use_kerberos: bool = Field(
+        True,
+        title="Use Kerberos SSO",
+        description="Queries run under your own Active Directory identity via Kerberos Constrained Delegation.",
+        json_schema_extra={"ui:type": "boolean"},
+    )
+
+    @model_validator(mode="after")
+    def _kerberos_stays_on(self) -> "TrinoKerberosDelegatedCredentials":
+        if not self.use_kerberos:
+            raise ValueError("Kerberos must remain enabled for this authentication method.")
+        return self
 
 
 class TrinoConfig(BaseModel):
@@ -1688,6 +1856,28 @@ class TrinoConfig(BaseModel):
         description="Optional IANA timezone for the session (for example Europe/Berlin); relative dates such as current_date are computed in it. Blank uses the cluster default",
         json_schema_extra={"ui:type": "string"},
     )
+    kerberos_service_name: Optional[str] = Field(
+        None,
+        title="Kerberos service name",
+        description="Only for Kerberos authentication: the service part of the coordinator's principal. Blank uses HTTP (the coordinator's http-server.authentication.krb5.service-name)",
+        json_schema_extra={"ui:type": "string"},
+    )
+    kerberos_hostname_override: Optional[str] = Field(
+        None,
+        title="Kerberos hostname override",
+        description="Only for Kerberos authentication: the host name in the coordinator's principal, when Host is an alias or a load balancer and the principal is registered for another name. Blank uses Host",
+        json_schema_extra={"ui:type": "string"},
+    )
+
+    @field_validator("kerberos_service_name", "kerberos_hostname_override")
+    @classmethod
+    def _principal_part(cls, value: Optional[str]) -> Optional[str]:
+        value = (value or "").strip()
+        if not value:
+            return None
+        if any(c.isspace() or c in "@/" for c in value):
+            raise ValueError("Enter a single name, without spaces, @ or /")
+        return value
 
 
 class StarburstConfig(TrinoConfig):
@@ -1760,6 +1950,23 @@ def parse_athena_database_spec(spec) -> tuple[list[str], list[str], bool]:
     return includes, excludes, multi
 
 
+def athena_unify_tables_enabled(value) -> bool:
+    """Read `unify_tables` (or another boolean setting) the way `AWSAthenaConfig` validates it.
+
+    The stored config is the raw request body, so this must accept exactly the
+    spellings pydantic's `bool` accepts (1, "yes", "on", ...), or a connection
+    validated as unified would run per-database. Anything pydantic rejects
+    (None, "maybe") is off.
+    """
+    from pydantic import TypeAdapter, ValidationError
+    if value is None:
+        return False
+    try:
+        return TypeAdapter(bool).validate_python(value)
+    except ValidationError:
+        return False
+
+
 def validate_table_exclude_pattern(value):
     from app.utils.safe_regex import compile_bounded, pattern_cost_problem
     if value is not None and value.strip():
@@ -1789,6 +1996,20 @@ class AWSAthenaConfig(BaseModel):
         json_schema_extra={"ui:type": "string", "ui:titleKey": "data.athena.tableExcludeTitle",
                            "ui:descriptionKey": "data.athena.tableExcludeDescription"},
     )
+    unify_tables: bool = Field(
+        False,
+        title="Unify tables across databases",
+        description="Join same-named tables across the matching databases into one table with a tenant_db column. Can't be changed after the connection is created.",
+        json_schema_extra={"ui:type": "boolean", "ui:titleKey": "data.athena.unifyTablesTitle",
+                           "ui:descriptionKey": "data.athena.unifyTablesDescription"},
+    )
+    include_information_schema: bool = Field(
+        False,
+        title="Index information schema",
+        description="Also index information_schema (schemata, tables, columns) so the agent can answer questions about the catalog itself. It lists every database the AWS role can see, not only the ones above. Not available with unified tables.",
+        json_schema_extra={"ui:type": "boolean", "ui:titleKey": "data.athena.includeInformationSchemaTitle",
+                           "ui:descriptionKey": "data.athena.includeInformationSchemaDescription"},
+    )
 
     @field_validator("table_exclude_pattern")
     @classmethod
@@ -1805,6 +2026,10 @@ class AWSAthenaConfig(BaseModel):
             raise ValueError("database needs at least one database name or pattern, not only !-exclusions")
         if multi and self.data_source != "AwsDataCatalog":
             raise ValueError("data_source must be AwsDataCatalog when database lists several databases or patterns")
+        if self.include_information_schema and self.unify_tables:
+            # information_schema names every tenant database; a unified
+            # connection only ever shows tenants through tenant_db.
+            raise ValueError("include_information_schema is not available when unify_tables is on")
         return self
 
 
@@ -2859,6 +3084,167 @@ class SparkConnectConfig(BaseModel):
 
 
 # OAuth Delegated Credentials (empty — user provides nothing, OAuth flow populates tokens)
+# Workday
+class _WorkdaySignInApp(BaseModel):
+    """Optional API client for per-user sign-in ("Sign in with Workday").
+    Consumed only by the OAuth authorize/token endpoints — construct_client
+    strips `oauth_`-prefixed keys before they reach the client."""
+    oauth_client_id: Optional[str] = Field(
+        None,
+        title="Sign-in API Client ID",
+        description="Optional. Client ID of a Workday API client registered with the Authorization Code grant "
+                    "and this server's redirect URL (Register API Client) — enables per-user sign-in, so each "
+                    "member queries under their own Workday security.",
+        json_schema_extra={"ui:type": "string"},
+    )
+    oauth_client_secret: Optional[str] = Field(
+        None,
+        title="Sign-in API Client Secret",
+        description="Secret of the sign-in API client.",
+        json_schema_extra={"ui:type": "password"},
+    )
+
+
+class WorkdayRefreshTokenCredentials(_WorkdaySignInApp):
+    """API Client for Integrations + a refresh token generated for an
+    Integration System User (Manage Refresh Tokens for Integrations)."""
+    client_id: str = Field(..., title="Client ID",
+                           description="Client ID of the API Client for Integrations (View API Clients).",
+                           json_schema_extra={"ui:type": "string"})
+    client_secret: str = Field(..., title="Client Secret", description="The API client's secret.",
+                               json_schema_extra={"ui:type": "password"})
+    refresh_token: str = Field(
+        ..., title="Refresh Token",
+        description="Refresh token generated for the Integration System User. Register the API client with "
+                    "Non-Expiring Refresh Tokens, and include the System functional area so WQL is available.",
+        json_schema_extra={"ui:type": "password"})
+
+
+class WorkdayJwtCredentials(_WorkdaySignInApp):
+    """API client with an x509 certificate (JWT Bearer grant) acting as an ISU."""
+    client_id: str = Field(..., title="Client ID", description="Client ID of the API client.",
+                           json_schema_extra={"ui:type": "string"})
+    isu_username: str = Field(..., title="Integration System User",
+                              description="User name of the Integration System User the token acts as.",
+                              json_schema_extra={"ui:type": "string"})
+    private_key: str = Field(..., title="Private Key (PEM)",
+                             description="RSA private key matching the x509 certificate registered on the API client.",
+                             json_schema_extra={"ui:type": "textarea"})
+
+
+class WorkdayIsuBasicCredentials(_WorkdaySignInApp):
+    """Integration System User with Basic auth — RaaS reports only."""
+    username: str = Field(..., title="Integration System User",
+                          description="User name of the Integration System User. Basic auth reaches RaaS reports "
+                                      "only; WQL needs an OAuth API client.",
+                          json_schema_extra={"ui:type": "string"})
+    password: str = Field(..., title="Password", description="",
+                          json_schema_extra={"ui:type": "password"})
+
+
+class WorkdayConfig(BaseModel):
+    host: str = Field(
+        ..., title="Host",
+        description="Workday API host, e.g. wd2-impl-services1.workday.com — or paste the REST API endpoint "
+                    "from View API Clients (https://<host>/ccx/api/v1/<tenant>) and the tenant is read from it.",
+        json_schema_extra={"ui:type": "string"})
+    tenant: Optional[str] = Field(
+        None, title="Tenant",
+        description="Tenant name as it appears in Workday URLs (e.g. acme_impl1). Optional when the host is a "
+                    "full endpoint URL.",
+        json_schema_extra={"ui:type": "string"})
+    raas_reports: Optional[str] = Field(
+        None, title="RaaS Reports",
+        description="Optional. One custom report per line: the report's web service URL "
+                    "(.../ccx/service/customreport2/<tenant>/<owner>/<Report_Name>) or <owner>/<Report_Name>. "
+                    "Query parameters other than format become default prompts. Each report becomes a table.",
+        json_schema_extra={"ui:type": "textarea"})
+    data_sources: Optional[str] = Field(
+        None, title="WQL Data Sources",
+        description="Optional comma-separated WQL data source aliases to index (e.g. allWorkers, "
+                    "allSupervisoryOrganizations). Empty indexes a curated HCM/Financials set.",
+        json_schema_extra={"ui:type": "textarea"})
+    discover_all: bool = Field(
+        False, title="Discover All Data Sources",
+        description="Index every WQL data source the integration user can see instead of the curated set. "
+                    "Large tenants expose hundreds.",
+        json_schema_extra={"ui:type": "boolean"})
+    oauth_authorize_url: Optional[str] = Field(
+        None, title="Authorization Endpoint (per-user sign-in)",
+        description="Optional. The Authorization Endpoint shown for the sign-in API client in View API Clients "
+                    "(https://<ui-host>/<tenant>/authorize). Defaults to <host>/<tenant>/authorize.",
+        json_schema_extra={"ui:type": "string"})
+    verify_ssl: bool = Field(
+        True, title="Verify SSL",
+        description="Verify the server TLS certificate. Disable only for internal CAs the backend host does not trust.",
+        json_schema_extra={"ui:type": "boolean"})
+
+
+# Sage Intacct
+class SageIntacctOAuthCredentials(BaseModel):
+    """REST API client (Sage developer console) using the client-credentials
+    grant as a Web Services user."""
+    client_id: str = Field(..., title="Client ID",
+                           description="Client ID of the REST API application from the Sage Intacct developer console.",
+                           json_schema_extra={"ui:type": "string"})
+    client_secret: str = Field(..., title="Client Secret", description="",
+                               json_schema_extra={"ui:type": "password"})
+    user_id: str = Field(
+        ..., title="Web Services User ID",
+        description="A Web Services user in the company (Company > Admin > Web Services users). Queries run "
+                    "with this user's role permissions.",
+        json_schema_extra={"ui:type": "string"})
+
+
+class SageIntacctSenderCredentials(BaseModel):
+    """XML Web Services: sender credentials (developer licence) plus a Web
+    Services user's company credentials."""
+    sender_id: str = Field(
+        ..., title="Web Services Sender ID",
+        description="Sender ID from the Web Services developer licence. The company must authorise it "
+                    "(Company > Setup > Company > Security > Web Services authorizations).",
+        json_schema_extra={"ui:type": "string"})
+    sender_password: str = Field(..., title="Sender Password", description="",
+                                 json_schema_extra={"ui:type": "password"})
+    user_id: str = Field(..., title="Web Services User ID",
+                         description="A Web Services-only user in the company.",
+                         json_schema_extra={"ui:type": "string"})
+    user_password: str = Field(..., title="User Password", description="",
+                               json_schema_extra={"ui:type": "password"})
+
+
+class SageIntacctConfig(BaseModel):
+    company_id: str = Field(..., title="Company ID",
+                            description="The Sage Intacct company ID you sign in with.",
+                            json_schema_extra={"ui:type": "string"})
+    entity_id: Optional[str] = Field(
+        None, title="Entity ID",
+        description="Optional. In a multi-entity company, read one entity (e.g. US). Empty reads at the top level.",
+        json_schema_extra={"ui:type": "string"})
+    objects: Optional[str] = Field(
+        None, title="Objects",
+        description="Optional comma-separated objects to index (REST: accounts-payable/bill; XML: APBILL). "
+                    "Empty indexes the core ledger, payables, receivables and dimension objects.",
+        json_schema_extra={"ui:type": "textarea"})
+    discover_all: bool = Field(
+        False, title="Discover All Objects",
+        description="Index every object the user can read, including custom objects. Companies expose hundreds.",
+        json_schema_extra={"ui:type": "boolean"})
+    max_concurrent: int = Field(
+        4, ge=1, le=20, title="Max Concurrent Requests",
+        description="Requests sent to the company at once. Keep it below your performance tier's concurrency "
+                    "limit; Sage Intacct throttles beyond it.",
+        json_schema_extra={"ui:type": "number"})
+    api_url: str = Field(
+        "https://api.intacct.com/ia/api/v1", title="REST API URL",
+        description="Advanced. The REST API base URL.",
+        json_schema_extra={"ui:type": "string"})
+    xml_gateway_url: str = Field(
+        "https://api.intacct.com/ia/xml/xmlgw.phtml", title="XML Gateway URL",
+        description="Advanced. The XML Web Services gateway URL.",
+        json_schema_extra={"ui:type": "string"})
+
+
 class OAuthDelegatedCredentials(BaseModel):
     """No user input needed. The OAuth authorization code flow populates tokens automatically."""
     pass
@@ -3167,6 +3553,11 @@ class SharePointOnpremConfig(SharePointConfig):
 
     site_url: str = Field(..., title="Site URL", description="SharePoint Server site URL, including /sites/name. Not the Central Administration URL.", json_schema_extra={"ui:type": "string"})
     allow_http: bool = Field(False, title="Allow HTTP (test labs only)", description="Allow unencrypted HTTP for an isolated lab. Use HTTPS with a trusted certificate for customer deployments.", json_schema_extra={"ui:type": "boolean"})
+    verify_ssl: bool = Field(True, title="Verify SSL",
+        description=("Verify the server TLS certificate. Disable only for internal CAs the backend host does not trust; "
+                     "prefer adding the CA to the deployment trust store, since with this off the Windows sign-in "
+                     "goes to a server whose identity is not checked."),
+        json_schema_extra={"ui:type": "boolean"})
     max_file_size_mb: int = Field(50, ge=1, le=250, title="Max file size (MB)", description="Reject oversized downloads before parsing; files are never silently truncated.", json_schema_extra={"ui:type": "number"})
     max_catalog_objects: int = Field(5000, ge=1, le=50000, title="Max Files", json_schema_extra={"ui:type": "number"})
     index_mode: str = Field(
@@ -3246,6 +3637,11 @@ class SharePointOnpremListsConfig(BaseModel):
         description="Allow unencrypted HTTP for an isolated lab. Use HTTPS with a trusted certificate for customer deployments.",
         json_schema_extra={"ui:type": "boolean"},
     )
+    verify_ssl: bool = Field(True, title="Verify SSL",
+        description=("Verify the server TLS certificate. Disable only for internal CAs the backend host does not trust; "
+                     "prefer adding the CA to the deployment trust store, since with this off the Windows sign-in "
+                     "goes to a server whose identity is not checked."),
+        json_schema_extra={"ui:type": "boolean"})
 
     @field_validator("site_url")
     @classmethod
@@ -3257,6 +3653,78 @@ class SharePointOnpremListsConfig(BaseModel):
 
 
 # Exchange Server (on-premises) mail — read-only, over Exchange Web Services.
+# Search index of a mailbox (Outlook Mail, Exchange Server). Off by default:
+# mail is then listed, searched and read live.
+def _mail_index_field(scope: str, description_key: str):
+    return Field(
+        "none",
+        title="Search index",
+        description=(
+            f"What BOW keeps a searchable copy of, for {scope}. "
+            "'None' searches the mail server live every time. "
+            "'Emails' indexes every message's subject, sender, recipients and text. "
+            "'Emails and attachments' also indexes the text inside attached files "
+            "(PDF, Word, Excel, PowerPoint, text), so a question can be answered from a file "
+            "someone sent. The index is shared by everyone who uses this connection."
+        ),
+        json_schema_extra={
+            "ui:type": "select",
+            "ui:integration": True,
+            "enum": ["none", "emails", "attachments"],
+            "ui:enumLabels": {
+                "none": "None (live only)",
+                "emails": "Emails",
+                "attachments": "Emails and attachments",
+            },
+            "ui:titleKey": "data.mailIndex.indexTitle",
+            "ui:descriptionKey": description_key,
+            "ui:enumLabelKeys": {
+                "none": "data.mailIndex.none",
+                "emails": "data.mailIndex.emails",
+                "attachments": "data.mailIndex.attachments",
+            },
+        },
+    )
+
+
+def _mail_lookback_field():
+    return Field(
+        365, ge=1, le=3650,
+        title="Index mail from the last (days)",
+        description="How far back the search index goes. Older mail stays reachable through live search.",
+        json_schema_extra={
+            "ui:type": "number", "ui:integration": True,
+            "ui:titleKey": "data.mailIndex.lookbackTitle",
+            "ui:descriptionKey": "data.mailIndex.lookbackDescription",
+        },
+    )
+
+
+def _mail_folders_field():
+    return Field(
+        None,
+        title="Folders to index",
+        description=(
+            "Optional. Folder paths to index, separated by commas, e.g. Inbox, Inbox/Orders. "
+            "Subfolders are included. Leave empty for the whole mailbox. Deleted Items, Junk, "
+            "Drafts and Outbox are never indexed."
+        ),
+        json_schema_extra={
+            "ui:type": "string", "ui:integration": True,
+            "ui:titleKey": "data.mailIndex.foldersTitle",
+            "ui:descriptionKey": "data.mailIndex.foldersDescription",
+        },
+    )
+
+
+def _check_mail_index(value):
+    from app.data_sources.clients.mail_index import MAIL_INDEX_MODES
+    mode = str(value or "none").strip().lower()
+    if mode not in MAIL_INDEX_MODES:
+        raise ValueError("Search index must be one of: none, emails, attachments.")
+    return mode
+
+
 class ExchangeOnpremConfig(BaseModel):
     ews_url: str = Field(
         ...,
@@ -3289,7 +3757,21 @@ class ExchangeOnpremConfig(BaseModel):
         json_schema_extra={"ui:type": "boolean", "ui:titleKey": "data.exchangeOnprem.ownTitle",
                            "ui:descriptionKey": "data.exchangeOnprem.ownDescription"},
     )
+    mail_index: str = _mail_index_field(
+        "the shared mailboxes listed above (and the account's own mailbox when the "
+        "connection signs in with one service account)",
+        "data.mailIndex.indexDescriptionExchange",
+    )
+    index_lookback_days: int = _mail_lookback_field()
+    index_folders: Optional[str] = _mail_folders_field()
     allow_http: bool = Field(False, title="Allow HTTP (test labs only)", description="Allow unencrypted HTTP for an isolated lab. Use HTTPS with a trusted certificate for customer deployments.", json_schema_extra={"ui:type": "boolean"})
+    verify_ssl: bool = Field(True, title="Verify SSL",
+        description=("Verify the server TLS certificate. Disable only for internal CAs the backend host does not trust; "
+                     "prefer adding the CA to the deployment trust store, since with this off the Windows sign-in "
+                     "goes to a server whose identity is not checked."),
+        json_schema_extra={"ui:type": "boolean"})
+
+    _mail_index_value = field_validator("mail_index", mode="before")(lambda cls, v: _check_mail_index(v))
 
     @model_validator(mode="after")
     def check_mailboxes(self):
@@ -3557,6 +4039,9 @@ class ConfluenceDcConfig(BaseModel):
     allow_http: bool = Field(False, title="Allow HTTP (test labs only)",
         description="Allow unencrypted HTTP for an isolated lab. Use HTTPS with a trusted certificate for real deployments.",
         json_schema_extra={"ui:type": "boolean"})
+    verify_ssl: bool = Field(True, title="Verify SSL",
+        description="Verify the server TLS certificate. Disable only for internal CAs the backend host does not trust.",
+        json_schema_extra={"ui:type": "boolean"})
     # No catalog (live only): keeps the index_mode consumers reporting "Live".
     index_mode: str = Field("none", title="Indexing", json_schema_extra={"ui:hidden": True})
 
@@ -3678,6 +4163,9 @@ class JiraDcConfig(BaseModel):
     allow_http: bool = Field(False, title="Allow HTTP (test labs only)",
         description="Allow unencrypted HTTP for an isolated lab. Use HTTPS with a trusted certificate for real deployments.",
         json_schema_extra={"ui:type": "boolean"})
+    verify_ssl: bool = Field(True, title="Verify SSL",
+        description="Verify the server TLS certificate. Disable only for internal CAs the backend host does not trust.",
+        json_schema_extra={"ui:type": "boolean"})
 
     @field_validator("projects")
     @classmethod
@@ -3746,6 +4234,237 @@ class JiraDcUserPassCredentials(BaseModel):
     @classmethod
     def _trim_username(cls, value):
         return value.strip()
+
+
+# Siemens Teamcenter (PLM: business objects, BOM, where-used and change links as tables;
+# attached documents as files; read-only, live, as the signed-in Teamcenter identity).
+TEAMCENTER_SSO_CALLBACK_PATH = "/api/connections/teamcenter/sso/callback"
+
+
+def _teamcenter_names(value, what):
+    if value is None or not str(value).strip():
+        return None
+    names = [" ".join(n.split()) for n in str(value).split(",") if n.strip()]
+    for n in names:
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_ \-.]{0,127}", n):
+            raise ValueError(f"Use {what} separated by commas, e.g. ItemRevision, ChangeNoticeRevision.")
+    return ", ".join(dict.fromkeys(names))
+
+
+class TeamcenterConfig(BaseModel):
+    base_url: str = Field(
+        ...,
+        title="Teamcenter URL",
+        description=(
+            "The address of the Teamcenter web tier (or Active Workspace gateway) that clients use, including its "
+            "context path, e.g. https://plm.example.com/tc."
+        ),
+        json_schema_extra={"ui:type": "string", "ui:order": 1},
+    )
+    object_types: Optional[str] = Field(
+        "ItemRevision, ChangeRequestRevision, ChangeNoticeRevision, ProblemReportRevision",
+        title="Object types",
+        description=(
+            "Comma-separated Teamcenter business object types to offer as tables, by internal name: your part and "
+            "document revision types (e.g. A2_PartRevision) and the change types. Each becomes one table with its "
+            "properties, including your site's custom ones."
+        ),
+        json_schema_extra={"ui:type": "string", "ui:order": 2},
+    )
+    revision_rule: str = Field(
+        "Latest Working", title="Revision rule",
+        description="The revision rule that configures BOMs unless a query names another, e.g. Latest Released.",
+        json_schema_extra={"ui:type": "string", "ui:order": 3},
+    )
+    include_documents: bool = Field(
+        True, title="Read attached documents",
+        description="Let the agent search and read the documents attached to items (PDF, Office, text). CAD files are never read.",
+        json_schema_extra={"ui:type": "boolean", "ui:order": 4},
+    )
+    sso_login_url: Optional[str] = Field(
+        None, title="SSO login URL",
+        description=(
+            "For Teamcenter SSO (Entra ID or Active Directory through Teamcenter Security Services): the TcSS login "
+            "service URL, ending in /weblogin/login_redirect, e.g. https://plm.example.com/tcssol/weblogin/login_redirect."
+        ),
+        json_schema_extra={"ui:type": "string", "ui:order": 5},
+    )
+    sso_app_id: Optional[str] = Field(
+        None, title="SSO application ID",
+        description=(
+            "The application ID registered for Bag of Words in the TcSS Identity Service. Register it with the "
+            "application root URL <your Bag of Words address>" + TEAMCENTER_SSO_CALLBACK_PATH + "."
+        ),
+        json_schema_extra={"ui:type": "string", "ui:order": 6},
+    )
+    saved_queries: Optional[str] = Field(
+        "Item Revision..., General...", title="Saved queries",
+        description="Saved queries used to find objects, tried in order; the first with a Type entry is used.",
+        json_schema_extra={"ui:type": "string", "ui:advanced": True, "ui:order": 10},
+    )
+    dataset_query: Optional[str] = Field(
+        "Dataset...", title="Document saved query",
+        description="The saved query used to search documents by name.",
+        json_schema_extra={"ui:type": "string", "ui:advanced": True, "ui:order": 11},
+    )
+    extra_properties: Optional[str] = Field(
+        None, title="Extra properties",
+        description="Comma-separated properties to add as columns beyond the standard and custom ones, e.g. fnd0InProcess.",
+        json_schema_extra={"ui:type": "string", "ui:advanced": True, "ui:order": 12},
+    )
+    file_extensions: Optional[str] = Field(
+        "pdf, docx, doc, xlsx, xls, pptx, ppt, txt, csv, rtf, md, html, xml, json", title="Document file types",
+        description="File extensions the agent may read from attached documents.",
+        json_schema_extra={"ui:type": "string", "ui:advanced": True, "ui:order": 13},
+    )
+    file_server_url: Optional[str] = Field(
+        None, title="File server URL",
+        description="The Teamcenter file server (FMS) address documents download from. Default: /fms on the Teamcenter host.",
+        json_schema_extra={"ui:type": "string", "ui:advanced": True, "ui:order": 14},
+    )
+    tc_group: Optional[str] = Field(None, title="Group", description="Optional Teamcenter group to sign in with.",
+        json_schema_extra={"ui:type": "string", "ui:advanced": True, "ui:order": 15})
+    tc_role: Optional[str] = Field(None, title="Role", description="Optional Teamcenter role to sign in with.",
+        json_schema_extra={"ui:type": "string", "ui:advanced": True, "ui:order": 16})
+    max_rows: int = Field(
+        2000, ge=1, le=10000, title="Max rows",
+        description="Upper bound on rows one query returns.",
+        json_schema_extra={"ui:type": "number", "ui:advanced": True, "ui:order": 17},
+    )
+    max_bom_depth: int = Field(
+        10, ge=1, le=50, title="Max BOM depth", description="Deepest BOM level a query may expand.",
+        json_schema_extra={"ui:type": "number", "ui:advanced": True, "ui:order": 18},
+    )
+    max_file_size_mb: int = Field(
+        50, ge=1, le=250, title="Max document size (MB)", description="Largest document the agent may read.",
+        json_schema_extra={"ui:type": "number", "ui:advanced": True, "ui:order": 19},
+    )
+    sso_app_id_param: Optional[str] = Field(
+        None, title="SSO application ID parameter",
+        description="The login URL parameter that carries the application ID. Default: appID.",
+        json_schema_extra={"ui:type": "string", "ui:advanced": True, "ui:order": 20},
+    )
+    sso_token_param: Optional[str] = Field(
+        None, title="SSO token parameter",
+        description="The parameter TcSS returns the token in. Default: the first parameter whose name contains \"token\".",
+        json_schema_extra={"ui:type": "string", "ui:advanced": True, "ui:order": 21},
+    )
+    sso_user_param: Optional[str] = Field(
+        None, title="SSO user parameter",
+        description="The parameter TcSS returns the Teamcenter user ID in. Default: the first whose name contains \"user\".",
+        json_schema_extra={"ui:type": "string", "ui:advanced": True, "ui:order": 22},
+    )
+    allow_http: bool = Field(False, title="Allow HTTP (test labs only)",
+        description="Allow unencrypted HTTP for an isolated lab. Use HTTPS with a trusted certificate for real deployments.",
+        json_schema_extra={"ui:type": "boolean", "ui:advanced": True, "ui:order": 23})
+
+    @field_validator("base_url")
+    @classmethod
+    def _url(cls, value):
+        value = str(value or "").strip()
+        if not re.match(r"^https?://[^\s/?#]+(/[^\s?#]*)?$", value):
+            raise ValueError("Enter the Teamcenter web tier address, e.g. https://plm.example.com/tc.")
+        return value.rstrip("/")
+
+    @field_validator("sso_login_url", "file_server_url")
+    @classmethod
+    def _optional_url(cls, value):
+        if value is None or not str(value).strip():
+            return None
+        value = str(value).strip()
+        if not re.match(r"^https?://[^\s/?#]+(/[^\s#]*)?$", value):
+            raise ValueError("Enter an HTTP(S) address.")
+        return value
+
+    @field_validator("object_types")
+    @classmethod
+    def _types(cls, value):
+        return _teamcenter_names(value, "type names")
+
+    @field_validator("saved_queries")
+    @classmethod
+    def _queries(cls, value):
+        if value is None or not str(value).strip():
+            return None
+        return ", ".join(dict.fromkeys(" ".join(q.split()) for q in str(value).split(",") if q.strip()))
+
+    @field_validator("extra_properties")
+    @classmethod
+    def _props(cls, value):
+        if value is None or not str(value).strip():
+            return None
+        names = [n.strip() for n in str(value).split(",") if n.strip()]
+        if not all(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", n) for n in names):
+            raise ValueError("Use property names separated by commas, e.g. a2_material, fnd0InProcess.")
+        return ", ".join(dict.fromkeys(names))
+
+    @field_validator("sso_app_id", "sso_app_id_param", "sso_token_param", "sso_user_param", "tc_group", "tc_role")
+    @classmethod
+    def _plain(cls, value):
+        if value is None or not str(value).strip():
+            return None
+        value = str(value).strip()
+        if not re.fullmatch(r"[A-Za-z0-9_.\- ]{1,128}", value):
+            raise ValueError("Use letters, digits, spaces, '.', '-' or '_'.")
+        return value
+
+    @model_validator(mode="after")
+    def _sso_pair(self):
+        if bool(self.sso_login_url) != bool(self.sso_app_id):
+            raise ValueError("Teamcenter SSO needs both the SSO login URL and the SSO application ID.")
+        return self
+
+
+class TeamcenterUserPassCredentials(BaseModel):
+    """A Teamcenter user ID and password (Session login)."""
+    model_config = ConfigDict(hide_input_in_errors=True)
+
+    username: str = Field(..., min_length=1, title="User ID", description="Teamcenter user ID.",
+        json_schema_extra={"ui:type": "string"})
+    password: str = Field(..., min_length=1, title="Password",
+        description="Teamcenter password. Sites that sign in only through Security Services refuse passwords: use SSO or Kerberos there.",
+        json_schema_extra={"ui:type": "password"})
+
+    @field_validator("username", "password")
+    @classmethod
+    def _not_blank(cls, value):
+        if not value.strip():
+            raise ValueError("Enter a value, not only spaces.")
+        return value
+
+    @field_validator("username")
+    @classmethod
+    def _trim(cls, value):
+        return value.strip()
+
+
+class TeamcenterKerberosCredentials(BaseModel):
+    """BOW's own Kerberos identity, answering the TcSS login service's Windows integrated sign-in."""
+    kerberos: bool = Field(True, json_schema_extra={"ui:hidden": True})
+    principal: str | None = Field(
+        None, title="Service principal",
+        description=(
+            "Optional service-account principal (svc_bow@CONTOSO.COM). Administrators mount krb5.conf and the client "
+            "keytab (KRB5_CLIENT_KTNAME) on the BOW server. Needs the SSO login URL and application ID, and Windows "
+            "integrated sign-in on the TcSS login service."
+        ),
+        json_schema_extra={"ui:type": "string"},
+    )
+
+
+class TeamcenterKerberosDelegatedCredentials(BaseModel):
+    """Per-user Kerberos SSO via constrained delegation (S4U2Self + S4U2Proxy) to the TcSS login service."""
+    use_kerberos: bool = Field(
+        True, title="Use Kerberos SSO",
+        description="Teamcenter is read under your own Active Directory identity via Kerberos Constrained Delegation.",
+        json_schema_extra={"ui:type": "boolean"},
+    )
+
+    @model_validator(mode="after")
+    def _kerberos_stays_on(self):
+        if not self.use_kerberos:
+            raise ValueError("Kerberos must remain enabled for this authentication method.")
+        return self
 
 
 # SharePoint Lists (Microsoft Graph — same auth as SharePoint, but surfaces
@@ -4014,11 +4733,55 @@ class OneNoteConfig(BaseModel):
 
 
 class OutlookMailConfig(BaseModel):
-    """Outlook Mail needs no admin-side configuration — each user's OAuth token
-    determines which mailbox is read, and messages are always searched live (the
-    mail client keeps no catalog). Kept separate from `OneDriveConfig` so the
-    drive-catalog knobs don't show up on the mail form."""
-    pass
+    """Outlook Mail. With nothing set, each user's sign-in decides which
+    mailbox is read (their own) and mail is always searched live. Naming a
+    shared mailbox makes the connection read that one mailbox for everyone,
+    and only then can a search index be kept: an index is shared by everyone
+    on the connection, so a person's own mailbox is never indexed. Kept
+    separate from `OneDriveConfig` so the drive-catalog knobs don't show up on
+    the mail form."""
+    mailbox: Optional[str] = Field(
+        None,
+        title="Shared mailbox",
+        description=(
+            "Optional. Address of a shared or team mailbox, e.g. support@example.com. "
+            "Everyone who uses this connection then reads this mailbox instead of their own; "
+            "Microsoft 365 still decides who may open it. Leave empty for each person's own mailbox."
+        ),
+        json_schema_extra={
+            "ui:type": "string", "ui:integration": True,
+            "ui:titleKey": "data.outlookMail.mailboxTitle",
+            "ui:descriptionKey": "data.outlookMail.mailboxDescription",
+        },
+    )
+    mail_index: str = _mail_index_field(
+        "the shared mailbox above (a person's own mailbox is never indexed)",
+        "data.mailIndex.indexDescriptionOutlook",
+    )
+    index_lookback_days: int = _mail_lookback_field()
+    index_folders: Optional[str] = _mail_folders_field()
+
+    _mail_index_value = field_validator("mail_index", mode="before")(lambda cls, v: _check_mail_index(v))
+
+    @field_validator("mailbox", mode="before")
+    @classmethod
+    def _mailbox_address(cls, value):
+        if value is None or not str(value).strip():
+            return None
+        from app.data_sources.clients.graph_mail_client import normalize_mailbox
+        address = normalize_mailbox(value)
+        if not address:
+            raise ValueError("Shared mailbox must be one email address, e.g. support@example.com.")
+        return address
+
+    @model_validator(mode="after")
+    def _index_needs_mailbox(self):
+        if self.mail_index != "none" and not self.mailbox:
+            raise ValueError(
+                "A search index needs a shared mailbox: name one above, or set the search index to None. "
+                "A person's own mailbox is never indexed."
+            )
+        return self
 
 
 class TeamsMessagesConfig(BaseModel):
@@ -4182,7 +4945,7 @@ class NetworkDirConfig(BaseModel):
         title="Indexing",
         description=(
             "Live mode reads files on demand. File list stores names, sizes, and dates. "
-            "Keywords and Full text also store decoded PCAP and QVD data for SQL queries. "
+            "Keywords and Full text also store decoded PCAP, QVD and Windows event log (EVTX) data for SQL queries. "
             "Full text indexes document contents for search. Refresh processes changed files."
         ),
         json_schema_extra={
@@ -4351,8 +5114,25 @@ class QVDConfig(BaseModel):
     file_paths: str = Field(
         ...,
         title="File Paths",
-        description="QVD file paths or glob patterns (one per line). e.g., /data/*.qvd",
+        description=(
+            "QVD and QVF file paths or glob patterns (one per line), e.g. /data/qlik/*.qvd and "
+            "/data/qlik/apps/*.qvf. QVD files become SQL tables; Qlik Sense app (.qvf) files are "
+            "read as app definitions (load script, measures, dimensions, sheets)."
+        ),
         json_schema_extra={"ui:type": "textarea"}
+    )
+    max_rows: Optional[int] = Field(
+        None,
+        ge=1,
+        title="Max Rows per File",
+        description=(
+            "Optional. Load only the first N rows of each QVD file larger than this, for files "
+            "too big to convert whole. Smaller files load in full. The agent is told which tables "
+            "are samples. Leave blank to load every row."
+        ),
+        # `minimum` again at the top level: Optional[int] puts the `ge=1` one
+        # inside `anyOf`, where the connection form does not look for it.
+        json_schema_extra={"ui:type": "number", "minimum": 1},
     )
 
 
@@ -4734,6 +5514,26 @@ class OracleBIConfig(BaseModel):
         title="Timeout (sec)",
         description="HTTP timeout for SOAP calls.",
         json_schema_extra={"ui:type": "number"},
+    )
+    subject_areas: Optional[str] = Field(
+        None,
+        title="Subject Areas",
+        description=(
+            "Optional comma-separated subject area names to index. Leave empty for every subject area "
+            "the account can see. Narrows the catalog only: it is not an access control."
+        ),
+        json_schema_extra={"ui:type": "string"},
+    )
+    api_version: Optional[str] = Field(
+        None,
+        title="Web Services Version",
+        description=(
+            "Version of the BI Web Services WSDL to speak (default v12). Set it when the instance does not "
+            "serve v12: see which versions answer at /analytics-ws/saw.dll/wsdl/<version> (older OBIEE "
+            "releases document v6 and v7)."
+        ),
+        pattern=r"^[vV]\d{1,2}$",
+        json_schema_extra={"ui:type": "string"},
     )
 
 
@@ -5129,6 +5929,17 @@ class MCPConfig(BaseModel):
         ),
         json_schema_extra={"ui:type": "json"}
     )
+    verify_ssl: bool = Field(
+        default=True,
+        title="Verify SSL",
+        description=(
+            "Verify the server TLS certificate. Disable only for a self-hosted MCP server whose "
+            "certificate comes from an internal CA the backend host does not trust; with it off, "
+            "credentials and tokens go to a server whose identity is not checked. Also applies to "
+            "the connection's OAuth endpoints."
+        ),
+        json_schema_extra={"ui:type": "boolean"}
+    )
 
 
 class BrowserConfig(BaseModel):
@@ -5294,6 +6105,17 @@ class CustomAPIConfig(BaseModel):
             "systems often use the service's $metadata path."
         ),
         json_schema_extra={"ui:type": "string"}
+    )
+    verify_ssl: bool = Field(
+        default=True,
+        title="Verify SSL",
+        description=(
+            "Verify the server TLS certificate. Disable only for a self-hosted API whose "
+            "certificate comes from an internal CA the backend host does not trust; with it off, "
+            "credentials and tokens go to a server whose identity is not checked. Also applies to "
+            "the connection's OAuth endpoints."
+        ),
+        json_schema_extra={"ui:type": "boolean"}
     )
 
 
@@ -5491,6 +6313,16 @@ class GitRepoConfig(BaseModel):
         description="Optional comma-separated globs (e.g. src/**, docs/**/*.md). Empty = whole repository.",
         json_schema_extra={"ui:type": "string"},
     )
+    verify_ssl: bool = Field(
+        True,
+        title="Verify SSL",
+        description=(
+            "Verify the server's TLS certificate. Disable only for a self-hosted server whose "
+            "certificate comes from an internal CA the backend host does not trust; with it off, "
+            "the access token goes to a server whose identity is not checked."
+        ),
+        json_schema_extra={"ui:type": "boolean"},
+    )
     allow_secret_files: bool = Field(
         False,
         title="Allow secret-looking files",
@@ -5541,7 +6373,94 @@ class GitPublicCredentials(BaseModel):
         extra = "allow"
 
 
+class GitLabConfig(BaseModel):
+    """One GitLab instance and, optionally, the groups and projects agents may use.
+
+    The connector calls only this instance's REST API (v4), so it works on an
+    air-gapped self-managed GitLab as on gitlab.com.
+    """
+    instance_url: str = Field(
+        "https://gitlab.com",
+        title="GitLab URL",
+        description=(
+            "Address of your GitLab, e.g. https://gitlab.example.com (include the path if GitLab runs under one, "
+            "such as https://example.com/gitlab). Leave https://gitlab.com for GitLab.com."
+        ),
+        json_schema_extra={"ui:type": "string"},
+    )
+    groups: Optional[str] = Field(
+        None,
+        title="Groups",
+        description=(
+            "Optional comma-separated group paths (e.g. analytics, platform/data). Their projects and subgroups "
+            "are in scope. Leave Groups and Projects empty to allow every project the signed-in identity can access."
+        ),
+        json_schema_extra={"ui:type": "string"},
+    )
+    projects: Optional[str] = Field(
+        None,
+        title="Projects",
+        description="Optional comma-separated project paths (e.g. analytics/dbt/warehouse-models), in addition to Groups.",
+        json_schema_extra={"ui:type": "string"},
+    )
+    verify_ssl: bool = Field(
+        True,
+        title="Verify SSL",
+        description=(
+            "Verify GitLab's TLS certificate. For a certificate from an internal certificate authority, add that "
+            "authority to the Bag of Words server's trust store instead of turning this off; with it off, tokens "
+            "go to a server whose identity is not checked."
+        ),
+        json_schema_extra={"ui:type": "boolean", "ui:advanced": True},
+    )
+    include_archived: bool = Field(
+        False,
+        title="Include archived projects",
+        description="List archived projects too.",
+        json_schema_extra={"ui:type": "boolean", "ui:advanced": True},
+    )
+
+    @field_validator("instance_url")
+    @classmethod
+    def _instance_url(cls, v):
+        from app.data_sources.clients.gitlab_client import normalize_instance_url
+        return normalize_instance_url(v)
+
+
+class GitLabOAuthAppCredentials(BaseModel):
+    """An OAuth application registered on the GitLab instance: each user signs in
+    with GitLab and the agent acts with that user's own permissions."""
+    client_id: str = Field(
+        ...,
+        title="Application ID",
+        description="The Application ID GitLab shows for the OAuth application.",
+        json_schema_extra={"ui:type": "string"},
+    )
+    client_secret: str = Field(
+        ...,
+        title="Secret",
+        description="The application's secret. GitLab shows it once, when the application is created.",
+        json_schema_extra={"ui:type": "password"},
+    )
+
+
+class GitLabTokenCredentials(BaseModel):
+    """A GitLab access token: personal, project, group or service account."""
+    token: str = Field(
+        ...,
+        title="Access token",
+        description=(
+            "A personal, group, project or service-account access token. Scope read_api for read-only tools; "
+            "api to also comment, approve and open merge requests and issues."
+        ),
+        json_schema_extra={"ui:type": "password"},
+    )
+
+
 __all__ = [
+    "GitLabConfig",
+    "GitLabOAuthAppCredentials",
+    "GitLabTokenCredentials",
     "GitRepoConfig",
     "GitTokenCredentials",
     "BitbucketTokenCredentials",
@@ -5591,6 +6510,10 @@ __all__ = [
     "SQLCredentials",
     "PrestoCredentials",
     "TrinoCredentials",
+    "TrinoTokenCredentials",
+    "TrinoKerberosPasswordCredentials",
+    "TrinoKerberosCredentials",
+    "TrinoKerberosDelegatedCredentials",
     "GoogleAnalyticsCredentials",
     "GCPCredentials",
     "AWSCostCredentials",

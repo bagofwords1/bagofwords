@@ -17,6 +17,10 @@ class ReportBase(BaseModel):
 
 class ReportCreate(ReportBase):
     files: Optional[List[str]] = []
+    # Start from a broadcast message this user received (the notification's
+    # "ask a follow-up"): the delivery is attached to the new report and its
+    # message and data become the agent's context. Not stored on the report.
+    broadcast_delivery_id: Optional[str] = None
     data_sources: Optional[List[str]] = []
     external_platform_id: Optional[str] = None
     # Create the report directly inside a project (folder). Validated against
@@ -135,6 +139,9 @@ class ReportSchema(ReportBase):
     theme_name: Optional[str] = None
     theme_overrides: Optional[dict] = None
     mode: Literal["chat", "training"] = "chat"
+    # The broadcast message this conversation follows up on, shown on its
+    # first prompt. Set only for the message's recipient (GET /reports/{id}).
+    broadcast_message: Optional[dict] = None
 
     @field_validator("mode", mode="before")
     @classmethod

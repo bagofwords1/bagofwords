@@ -26,11 +26,10 @@ class ApiKeyCreated(ApiKeyResponse):
     key: str
 
 
-
-
-
-
-
-
-
-
+class ApiKeyPolicy(BaseModel):
+    """GET /api_keys/policy: what the org allows for personal API keys."""
+    # Org setting allow_user_api_keys. False: no new keys, and existing
+    # personal keys do not authenticate until it is turned back on.
+    personal_keys_allowed: bool
+    # Org setting mcp_enabled (the whole MCP endpoint, tokens and OAuth).
+    mcp_enabled: bool

@@ -106,7 +106,8 @@ FINAL_STATUSES = ("success", "error", "timeout", "busy", "cancelled", "stale")
 # the user is still there. Every other source (dashboard and report refreshes,
 # entity runs, evals, …) is a batch job: it may wait its whole query timeout,
 # as it did before the limit was app-wide, so a burst queues and finishes.
-INTERACTIVE_SOURCES = frozenset({"agent", "step_run", "viewer_refresh"})
+# Table and custom table previews are watched from their modal.
+INTERACTIVE_SOURCES = frozenset({"agent", "step_run", "viewer_refresh", "table_preview", "custom_query_preview"})
 
 
 def slot_wait_seconds(
@@ -219,7 +220,8 @@ class QueryKilledError(Exception):
 # ---------------------------------------------------------------------------
 
 _attribution: ContextVar[dict[str, Any] | None] = ContextVar("bow_query_attribution", default=None)
-_ATTRIBUTION_KEYS = ("tool_execution_id", "tool_attempt", "code_attempt", "progress_sink", "interactive")
+_ATTRIBUTION_KEYS = ("tool_execution_id", "tool_attempt", "code_attempt", "progress_sink", "interactive",
+                     "run_job_id")
 
 
 @contextlib.contextmanager
@@ -397,6 +399,8 @@ class QueryHandle:
     queued_at: datetime
     queued_monotonic: float
     started_monotonic: float | None = None
+    policy_version: str | None = None
+    protected_statement: str | None = None
     state: str = "queued"
     kill_event: threading.Event = field(default_factory=threading.Event)
     finished: bool = False
@@ -774,6 +778,7 @@ def begin(
         "completion_id": meta.get("completion_id"),
         "agent_execution_id": meta.get("agent_execution_id"),
         "tool_execution_id": meta.get("tool_execution_id"),
+        "run_job_id": meta.get("run_job_id"),
         "step_id": meta.get("step_id"),
         "query_id": meta.get("query_id"),
         "entity_id": meta.get("entity_id"),
@@ -1035,6 +1040,8 @@ def finish(
         "lease_expires_at": None,
         "updated_at": now,
     }
+    if handle.policy_version:
+        values.update(policy_version=handle.policy_version, protected_statement=handle.protected_statement)
     if handle.started_monotonic is not None:
         values["duration_ms"] = round((time.monotonic() - handle.started_monotonic) * 1000.0, 1)
     else:

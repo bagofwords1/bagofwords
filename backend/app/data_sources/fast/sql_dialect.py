@@ -24,6 +24,7 @@ asserting "it didn't crash".
 """
 
 import logging
+import math
 import re
 import uuid
 from typing import TYPE_CHECKING, Tuple
@@ -118,9 +119,15 @@ def _estimate(**kw) -> "Estimate":
     return Estimate(total_bytes=total, **kw)
 
 
+def _exact(conn, statement: str):
+    """Run `statement` as written: no `text()` (it reads `:name` as a bind
+    marker, also inside a literal) and no parameters (`%` stays `%`)."""
+    return conn.exec_driver_sql(statement, execution_options={"no_parameters": True})
+
+
 def explain_postgresql(conn, sql: str) -> "Estimate":
     """Result-size estimate from `EXPLAIN (FORMAT JSON)`."""
-    row = conn.execute(text(f"EXPLAIN (FORMAT JSON) {strip_trailing_semicolon(sql)}")).scalar()
+    row = _exact(conn, f"EXPLAIN (FORMAT JSON) {strip_trailing_semicolon(sql)}").scalar()
     plan = row[0]["Plan"] if isinstance(row, list) else row["Plan"]
     return _estimate(
         rows=int(plan.get("Plan Rows") or 0),
@@ -134,7 +141,7 @@ def explain_mysql(conn, sql: str) -> "Estimate":
     One row per accessed table; the largest `rows` is the closest thing to a
     result-size estimate MySQL offers. It reports no width.
     """
-    res = conn.execute(text(f"EXPLAIN {strip_trailing_semicolon(sql)}")).mappings().all()
+    res = _exact(conn, f"EXPLAIN {strip_trailing_semicolon(sql)}").mappings().all()
     rows = 0
     for r in res:
         v = r.get("rows") or r.get("ROWS")
@@ -183,7 +190,7 @@ def explain_mssql(conn, sql: str) -> "Estimate":
 
     conn.exec_driver_sql("SET SHOWPLAN_XML ON")
     try:
-        plan_xml = conn.exec_driver_sql(strip_trailing_semicolon(sql)).scalar()
+        plan_xml = _exact(conn, strip_trailing_semicolon(sql)).scalar()
     finally:
         _showplan_off(conn)
 
@@ -234,7 +241,7 @@ def explain_oracle(conn, sql: str) -> "Estimate":
     """
     statement_id = "bow_" + _STATEMENT_ID_SAFE.sub("", uuid.uuid4().hex)[:20]
     inner = strip_trailing_semicolon(sql)
-    conn.exec_driver_sql(f"EXPLAIN PLAN SET STATEMENT_ID = '{statement_id}' FOR {inner}")
+    _exact(conn, f"EXPLAIN PLAN SET STATEMENT_ID = '{statement_id}' FOR {inner}")
     try:
         row = conn.execute(
             text(
@@ -299,7 +306,7 @@ def explain_snowflake(conn, sql: str) -> "Estimate":
     """
     import json as _json
 
-    raw = conn.execute(text(f"EXPLAIN USING JSON {strip_trailing_semicolon(sql)}")).scalar()
+    raw = _exact(conn, f"EXPLAIN USING JSON {strip_trailing_semicolon(sql)}").scalar()
     plan = _json.loads(raw) if isinstance(raw, (str, bytes)) else raw
     stats = (plan or {}).get("GlobalStats") or {}
     scanned = stats.get("bytesAssigned")
@@ -315,8 +322,70 @@ def explain_snowflake(conn, sql: str) -> "Estimate":
     )
 
 
+def _finite(value):
+    """A plan estimate as a float, or None when the planner had none.
+
+    Trino writes an unknown estimate as NaN — as the string "NaN" in its
+    JSON, or a bare NaN that `json.loads` reads as a float."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def explain_trino(conn, sql: str) -> "Estimate":
+    """Result-size and scan estimate from `EXPLAIN (TYPE IO, FORMAT JSON)`.
+
+    Trino and Starburst report both halves. The top-level `estimate` is the
+    query's output — `outputRowCount` and `outputSizeInBytes` — and each entry
+    of `inputTableColumnInfos` carries the estimate for one table read, after
+    the predicates pushed into it, so their sizes summed are the scan cost.
+
+    Either may be NaN: a connector without table statistics (a Hive table
+    nobody has ANALYZEd, most JDBC catalogs) gives the planner nothing to go
+    on. A missing half is left empty rather than guessed at, and with both
+    missing the estimate reports itself unsupported and the hard caps apply.
+    Asking needs no more than the right to run the query: EXPLAIN IO plans the
+    statement without executing it.
+    """
+    import json as _json
+
+    raw = _exact(conn, f"EXPLAIN (TYPE IO, FORMAT JSON) {strip_trailing_semicolon(sql)}").scalar()
+    plan = _json.loads(raw) if isinstance(raw, (str, bytes)) else (raw or {})
+    output = plan.get("estimate") or {}
+    rows = _finite(output.get("outputRowCount"))
+    size = _finite(output.get("outputSizeInBytes"))
+
+    scanned = None
+    for table in plan.get("inputTableColumnInfos") or []:
+        read = _finite((table.get("estimate") or {}).get("outputSizeInBytes"))
+        if read is None:
+            # One table without statistics makes the total unknown, not small.
+            scanned = None
+            break
+        scanned = (scanned or 0.0) + read
+
+    rows = int(rows) if rows is not None else None
+    width = max(math.ceil(size / rows), 1) if (rows and size is not None) else None
+    notes = []
+    if rows is None:
+        notes.append("no output row estimate (the catalog has no table statistics)")
+    elif width is None:
+        notes.append("row width unavailable in the plan")
+    if scanned is None:
+        notes.append("no scan estimate for every table read")
+    return _estimate(
+        rows=rows,
+        width_bytes=width,
+        scan_bytes=int(scanned) if scanned is not None else None,
+        note="; ".join(notes),
+    )
+
+
 EXPLAINERS = {
     "snowflake": explain_snowflake,
+    "trino": explain_trino,
     "sqlite": explain_sqlite,
     "postgresql": explain_postgresql,
     "mysql": explain_mysql,

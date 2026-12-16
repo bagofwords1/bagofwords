@@ -14,6 +14,7 @@ from .edit_artifact import EditArtifactMCPTool
 from .artifact_resources import ManageArtifactResourcesMCPTool
 from .send_email import SendEmailMCPTool
 from .list_agent_tools import ListAgentToolsMCPTool
+from .server_info import GetServerInfoMCPTool
 from .execute_mcp import ExecuteMCPMCPTool
 from .instructions import (
     ListInstructionsMCPTool,
@@ -25,6 +26,9 @@ from .instructions import (
 from .entities import DescribeEntityMCPTool, ListEntitiesMCPTool
 from .schema_tools import DescribeTablesMCPTool, EditSchemaMCPTool
 from .app_tools import GetVisualizationMCPTool, GetArtifactDataMCPTool
+from .get_artifact import GetArtifactMCPTool
+from .run_completion import RunCompletionTool, GetCompletionTool, StopCompletionTool
+from .discovery import ListModelsTool, ListReportsTool, GetReportTool
 
 from .evals import (
     SearchEvalsMCPTool, CreateEvalMCPTool, EditEvalMCPTool, RunEvalMCPTool,
@@ -40,14 +44,24 @@ MCP_TOOLS = {
     "get_eval_runs": GetEvalRunsMCPTool,
     "get_eval_run": GetEvalRunMCPTool,
     "browse_agents": BrowseAgentsTool,
+    # Full agent runs (progress / MCP tasks) and the lookups their parameters need
+    "run_completion": RunCompletionTool,
+    "get_completion": GetCompletionTool,
+    "stop_completion": StopCompletionTool,
+    "list_models": ListModelsTool,
+    "list_reports": ListReportsTool,
+    "get_report": GetReportTool,
     "create_report": CreateReportTool,
     "get_context": GetContextTool,
     "inspect_data": InspectDataMCPTool,
     "create_data": CreateDataMCPTool,
     "create_artifact": CreateArtifactMCPTool,
     "edit_artifact": EditArtifactMCPTool,
+    "get_artifact": GetArtifactMCPTool,
     "manage_artifact_resources": ManageArtifactResourcesMCPTool,
     "send_email": SendEmailMCPTool,
+    # Which BOW release this server runs
+    "get_server_info": GetServerInfoMCPTool,
     # Agent tool gateway (MCP servers + custom APIs attached to an agent)
     "list_agent_tools": ListAgentToolsMCPTool,
     "execute_mcp": ExecuteMCPMCPTool,

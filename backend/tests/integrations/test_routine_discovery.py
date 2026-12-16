@@ -271,3 +271,156 @@ class TestMysqlRoutines:
         assert "p_amount" in func_sig and "p_status" not in func_sig
         definition = routine_meta(net)["definition"]
         assert "status = p_status" in definition and "p_amount * 0.9" in definition
+
+
+# Oracle: run as SYSTEM. SALES owns the objects; LIMITED only holds EXECUTE,
+# which shows a package's spec but not its body. PL/SQL is sent verbatim
+# (exec_driver_sql), never through text(): `:=` and bind-looking tokens must
+# reach the server untouched.
+ORACLE_SEED = [
+    "CREATE USER sales IDENTIFIED BY \"Sales_Pass1\" QUOTA UNLIMITED ON users",
+    "GRANT CREATE SESSION, CREATE TABLE, CREATE PROCEDURE TO sales",
+    "CREATE USER limited IDENTIFIED BY \"Limited_Pass1\"",
+    "GRANT CREATE SESSION TO limited",
+    "CREATE USER hidden IDENTIFIED BY \"Hidden_Pass1\"",
+    "CREATE TABLE sales.orders (id NUMBER PRIMARY KEY, status VARCHAR2(20), amount NUMBER(10,2))",
+    """CREATE OR REPLACE PROCEDURE sales.close_month(
+           p_month IN DATE, p_rows OUT NUMBER, p_log IN OUT VARCHAR2) AS
+       BEGIN
+         SELECT COUNT(*) INTO p_rows FROM sales.orders WHERE status = 'COMPLETE';
+         p_log := p_log || ' closed';
+       END;""",
+    """CREATE OR REPLACE FUNCTION sales.net_amount(p_amount NUMBER) RETURN NUMBER AS
+       BEGIN
+         RETURN p_amount * 0.83;
+       END;""",
+    """CREATE OR REPLACE PACKAGE sales.billing AS
+         TYPE t_total IS RECORD (amount NUMBER, n NUMBER);
+         PROCEDURE invoice(p_order_id NUMBER);
+         PROCEDURE invoice(p_customer VARCHAR2);
+         PROCEDURE refresh_all;
+         FUNCTION total(p_year NUMBER) RETURN NUMBER;
+       END billing;""",
+    """CREATE OR REPLACE PACKAGE BODY sales.billing AS
+         PROCEDURE invoice(p_order_id NUMBER) IS BEGIN NULL; END;  -- VAT 17%
+         PROCEDURE invoice(p_customer VARCHAR2) IS BEGIN NULL; END;
+         PROCEDURE refresh_all IS BEGIN NULL; END;
+         FUNCTION total(p_year NUMBER) RETURN NUMBER IS BEGIN RETURN p_year; END;
+       END billing;""",
+    # Wrapped (obfuscated) source: unreadable to every account.
+    """BEGIN
+         DBMS_DDL.CREATE_WRAPPED('CREATE OR REPLACE PROCEDURE sales.opaque AS BEGIN NULL; END;');
+       END;""",
+    "CREATE OR REPLACE PROCEDURE hidden.secret AS BEGIN NULL; END;",
+    # Readable although "wrapped" is in its name, a parameter and a trailing comment.
+    "CREATE OR REPLACE PROCEDURE sales.wrapped_orders(wrapped NUMBER) AS -- wrapped\n"
+    "BEGIN NULL; END;",
+    # Declares a constant only: no body, nothing to call.
+    "CREATE OR REPLACE PACKAGE sales.consts AS c_vat CONSTANT NUMBER := 0.17; END consts;",
+    # Eleven overloads: OVERLOAD is VARCHAR2 ('1'..'11') and must sort numerically.
+    "CREATE OR REPLACE PACKAGE sales.many AS\n"
+    + "".join(f"  FUNCTION fn(p_{n} NUMBER) RETURN NUMBER;\n" for n in range(1, 12))
+    + "END many;",
+    # A read account: it sees the tables (no tables means no routines; see
+    # with_routines) and may run two routines, without owning any.
+    "GRANT SELECT ON sales.orders TO limited",
+    "GRANT EXECUTE ON sales.billing TO limited",
+    "GRANT EXECUTE ON sales.net_amount TO limited",
+]
+
+
+@pytest.fixture(scope="module")
+def oracle_container():
+    from testcontainers.oracle import OracleDbContainer
+
+    with OracleDbContainer() as container:
+        engine = sqlalchemy.create_engine(container.get_connection_url())
+        try:
+            with engine.connect() as conn:
+                for stmt in ORACLE_SEED:
+                    conn.exec_driver_sql(stmt)
+                conn.commit()
+        finally:
+            engine.dispose()
+        yield container
+
+
+def _oracle_client(container, user="sales", password="Sales_Pass1", schema=None):
+    from app.data_sources.clients.oracledb_client import OracledbClient
+
+    return OracledbClient(
+        host=container.get_container_host_ip(),
+        port=container.get_exposed_port(container.port),
+        service_name=container.dbname or "FREEPDB1",
+        user=user,
+        password=password,
+        schema=schema,
+        index_routines=True,
+    )
+
+
+@requires_docker
+class TestOracleRoutines:
+    def test_standalone_routines_are_indexed_next_to_unchanged_tables(self, oracle_container):
+        client = _oracle_client(oracle_container)
+        entries = client.get_schemas()
+        _assert_catalog_is_consistent(client, entries)
+        routines = _routines(entries)
+        proc = routines["SALES.CLOSE_MONTH"]
+        assert routine_kind(proc) == "procedure"
+        modes = {c.name: (c.metadata or {}).get("mode") for c in proc.columns}
+        assert modes == {"P_MONTH": "IN", "P_ROWS": "OUT", "P_LOG": "IN OUT"}
+        assert "status = 'COMPLETE'" in routine_meta(proc)["definition"]
+        assert routine_meta(proc)["definition"].startswith("CREATE OR REPLACE PROCEDURE")
+        fn = routines["SALES.NET_AMOUNT"]
+        assert routine_kind(fn) == "function"
+        assert routine_meta(fn)["returns"] == "NUMBER"
+        assert [c.name for c in fn.columns] == ["P_AMOUNT"]
+
+    def test_package_is_one_entry_with_every_subprogram(self, oracle_container):
+        pkg = _routines(_oracle_client(oracle_container).get_schemas())["SALES.BILLING"]
+        meta = routine_meta(pkg)
+        sigs = meta["signatures"]
+        assert sum(s.startswith("procedure SALES.BILLING.INVOICE(") for s in sigs) == 2
+        assert "procedure SALES.BILLING.REFRESH_ALL()" in sigs
+        assert any(s.startswith("function SALES.BILLING.TOTAL(P_YEAR NUMBER) returns NUMBER") for s in sigs)
+        definition = meta["definition"]
+        # Spec first, then body.
+        assert definition.startswith("CREATE OR REPLACE PACKAGE ")
+        assert 0 < definition.index("CREATE OR REPLACE PACKAGE BODY")
+        assert definition.count("VAT 17%") == 1
+
+    def test_wrapped_source_is_flagged_not_shown(self, oracle_container):
+        opaque = routine_meta(_routines(_oracle_client(oracle_container).get_schemas())["SALES.OPAQUE"])
+        assert opaque["definition_available"] is False
+        assert opaque["unavailable_reason"] == "wrapped"
+        assert "definition" not in opaque
+
+    def test_declarations_only_package_and_numeric_overload_order(self, oracle_container):
+        routines = _routines(_oracle_client(oracle_container).get_schemas())
+        consts = routines["SALES.CONSTS"]
+        assert routine_kind(consts) == "package"
+        assert routine_meta(consts)["signatures"] == []
+        # Owned by the login and has no body: no note about one.
+        assert "body" not in routine_meta(consts)["definition"].lower()
+        sigs = routine_meta(routines["SALES.MANY"])["signatures"]
+        assert sigs == [f"function SALES.MANY.FN(P_{n} NUMBER) returns NUMBER" for n in range(1, 12)]
+        assert "unavailable_reason" not in routine_meta(routines["SALES.WRAPPED_ORDERS"])
+
+    def test_execute_grantee_sees_spec_not_body(self, oracle_container):
+        client = _oracle_client(oracle_container, "limited", "Limited_Pass1", schema="sales")
+        routines = _routines(client.get_schemas())
+        pkg = routine_meta(routines["SALES.BILLING"])
+        assert "PROCEDURE refresh_all" in pkg["definition"]
+        assert "VAT 17%" not in pkg["definition"]
+        # Oracle does not list the body to this account, so it reads as "if any".
+        assert "not visible to this account" in pkg["definition"] or "not readable" in pkg["definition"]
+        assert "RETURN p_amount * 0.83" in routine_meta(routines["SALES.NET_AMOUNT"])["definition"]
+        # Never granted: invisible to this account, not listed.
+        assert "SALES.CLOSE_MONTH" not in routines
+
+    def test_schema_filter_scopes_routines(self, oracle_container):
+        client = _oracle_client(oracle_container, "system", oracle_container.oracle_password, schema="sales")
+        routines = _routines(client.get_schemas())
+        assert "SALES.CLOSE_MONTH" in routines
+        assert not any(name.startswith("HIDDEN.") for name in routines)

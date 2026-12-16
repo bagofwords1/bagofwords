@@ -461,11 +461,13 @@ async def test_no_external_subresource_tags_are_emitted():
 
     if BROWSER_AVAILABLE:
         # Dropping babel-standalone is the whole reason for pre-transpiling.
-        assert "text/babel" not in html, "artifact code was not pre-transpiled"
+        # Runtime comments can mention the MIME type. Only an actual script
+        # element with this type still depends on client-side compilation.
+        assert not re.search(r"""<script\b[^>]*\btype\s*=\s*["']?text/babel\b""", html, re.I), "artifact code was not pre-transpiled"
     else:
         # Documented fallback: without a usable headless browser the export
         # still has to work, so it ships Babel inline and compiles in-page.
-        assert "text/babel" in html
+        assert re.search(r"""<script\b[^>]*\btype\s*=\s*["']?text/babel\b""", html, re.I)
         assert "@babel/standalone" in html or "babel" in html.lower()
 
 

@@ -1,0 +1,76 @@
+from typing import Any, Dict, List, Literal, Optional
+
+from pydantic import BaseModel, Field
+
+
+class BroadcastDetailInput(BaseModel):
+    step_id: str = Field(..., description="A create_data step with MANY rows per person (e.g. their open deals).")
+    key_column: str = Field(..., description="Column in that step holding the same key as the recipients table.")
+    mode: Literal["file", "inline"] = Field("file", description="file = an .xlsx of their rows (≤1,000); inline = a short table in the message (≤10 rows).")
+    limit: Optional[int] = None
+    filename: Optional[str] = None
+
+
+class CreateBroadcastInput(BaseModel):
+    """Send one message to many people, each optionally with their own numbers.
+
+    Two shapes:
+    - **Personal**: ``recipients_step_id`` is the FINAL create_data step of the
+      analysis, one row per person, with a unique ``key_column`` (an email, or
+      an id matched to a member attribute via ``match_attribute``) and the
+      facts for that person (their value, team average, rank...). Optional
+      columns: ``send`` (false skips the row), ``reason``, ``angle``,
+      ``subject``/``body`` (used as written).
+    - **Same message**: ``audience_groups`` / ``audience_emails`` with no
+      recipients step; ``shared_step_ids`` give everyone the same data.
+
+    The user reviews samples on a card and approves or asks for changes.
+    """
+
+    title: str = Field(..., description="Short name, e.g. 'Weekly quota update'.")
+    broadcast_id: Optional[str] = Field(None, description="Revise this existing broadcast (after the user asked for changes) instead of creating a new one.")
+    recipients_step_id: Optional[str] = Field(None, description="step_id of the create_data step with one row per person.")
+    key_column: Optional[str] = Field(None, description="Unique column identifying the person (email or id).")
+    match_attribute: Optional[str] = Field(None, description="Member attribute the key matches (e.g. salesforce_owner_id). Omit when the key is an email.")
+    run_as_recipient: Optional[bool] = Field(None, description="Rerun the steps as each recipient (row-level security / viewer.* params). Detected automatically when omitted.")
+    audience_groups: List[str] = Field(default_factory=list, description="Group names (same message for everyone, or the audience when running as each recipient).")
+    audience_emails: List[str] = Field(default_factory=list, description="Member emails.")
+    shared_step_ids: List[str] = Field(default_factory=list, description="Steps shown the same to everyone (e.g. team leaderboard).")
+    details: List[BroadcastDetailInput] = Field(default_factory=list)
+    subject: str = Field("", description="Subject; may use {{column}} merge fields and {{first_name}}.")
+    template: str = Field("", description="Fixed text with {{column}} merge fields; put {{ai}} where the AI-written part goes. Leave empty for a fully AI-written message.")
+    ai_prompt: Optional[str] = Field(None, description="Instructions for the model that writes each person's message from their row (tone, what to highlight, length).")
+    channels: List[Literal["in_app", "email", "slack"]] = Field(default_factory=lambda: ["in_app", "email"])
+
+
+class RunBroadcastInput(BaseModel):
+    """Run an existing broadcast again, optionally on a new recipients step
+    (scheduled 'rerun the agent' mode). The run always waits for a person to
+    approve it."""
+
+    broadcast_id: str
+    recipients_step_id: Optional[str] = Field(None, description="The new create_data step to send from, if the analysis was redone.")
+
+
+class BroadcastSampleOut(BaseModel):
+    delivery_id: str
+    recipient: Optional[str] = None
+    subject: Optional[str] = None
+    body: Optional[str] = None
+    status: str
+    checks: List[Dict[str, Any]] = Field(default_factory=list)
+
+
+class CreateBroadcastOutput(BaseModel):
+    success: bool
+    status: Literal["sending", "scheduled", "waiting_approval", "rejected", "timed_out", "invalid",
+                    "permission_denied", "disabled", "failed", "draft"]
+    message: Optional[str] = None
+    broadcast_id: Optional[str] = None
+    run_id: Optional[str] = None
+    feedback: Optional[str] = None
+    to_send: int = 0
+    skipped: int = 0
+    unreachable: int = 0
+    failed: int = 0
+    samples: List[BroadcastSampleOut] = Field(default_factory=list)

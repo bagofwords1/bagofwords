@@ -12,6 +12,8 @@ the tests prove the token travels as a header and never in the URL.
     srv.url("owner/name")   # https://127.0.0.1:<port>/owner/name.git
     srv.stats               # Counter of (method, service) requests
     srv.fail = True         # every request answers 500 until reset
+    srv.api = fn            # fn(method, path, headers, body) -> (status, json) | None:
+                            # answer provider REST calls (PRs) on the same TLS port
     srv.stop()
 """
 from __future__ import annotations
@@ -71,6 +73,7 @@ class GitHttpsServer:
         self.auth_headers: list = []
         self.request_urls: list = []
         self.fail = False
+        self.api = None
         self._server = None
         self._thread = None
 
@@ -110,6 +113,13 @@ class GitHttpsServer:
 
         if self.fail:
             return await respond(500, [("content-type", "text/plain")], b"boom")
+        if self.api is not None:
+            answer = self.api(scope["method"], scope["path"], headers, body)
+            if answer is not None:
+                import json
+                status, data = answer
+                return await respond(status, [("content-type", "application/json")],
+                                     json.dumps(data).encode())
         if self.password is not None:
             expected = "Basic " + base64.b64encode(f"{self.username}:{self.password}".encode()).decode()
             if headers.get("authorization") != expected:

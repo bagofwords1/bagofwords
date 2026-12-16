@@ -106,6 +106,14 @@ onBeforeUnmount(() => observer?.disconnect())
 .chat-table-cell { min-width: 6rem; max-width: 22rem; white-space: normal; overflow-wrap: anywhere; }
 .chat-table td.is-scalar .chat-table-cell { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .chat-table-view :deep(.markstream-vue) { font-size: inherit; line-height: inherit; text-align: inherit; }
+/* Each cell is a nested MarkdownRender, whose root ships `content-visibility: auto`
+   with an 800x600 intrinsic size. In this scroll box Chrome skipped painting the
+   cells (blank until the user scrolled) and sized every row ~600px tall.
+   markstream's own TableNode opts nested renderers out the same way. */
+.chat-table-view :deep(.markdown-renderer) { content-visibility: visible; contain: content; contain-intrinsic-size: 0px 0px; }
+/* GFM cells hold only inline nodes, but the renderer wraps each in a block slot,
+   so `a **b** c` stacked onto three lines. Keep them on one line. */
+.chat-table-cell :deep(:is(.node-slot, .node-content)) { display: inline; }
 .chat-table-view :deep(.paragraph-node) { margin: 0; }
 .chat-table-fade { position: absolute; top: 0; bottom: 0.75rem; width: 1.5rem; pointer-events: none; }
 .fade-left { left: 0; background: linear-gradient(to right, rgb(var(--bow-bg-rgb)), transparent); }

@@ -490,8 +490,11 @@ const modelTitle = computed<string>(() => {
 })
 
 const runningLabel = computed(() => {
-  if (toolName.value === 'execute_mcp' && ['awaiting_confirmation', 'awaiting_approval'].includes(progressStage.value)) {
-    const label = t('tools.mcp.awaitingApproval', { name: args.value.tool_name || 'tool' })
+  // Only ask for approval when the card is on screen to give it. The keepalive
+  // sets the stage on its own; without the card the header asked the user for
+  // a decision there was no button to make, so fall through to "Calling …".
+  if (toolName.value === 'execute_mcp' && showApprovalCard.value) {
+    const label = t('tools.mcp.awaitingApproval', { name: args.value.tool_name || confirmation.value?.tool_name || 'tool' })
     const conn = confirmation.value?.connection_name
     return conn ? `${label} · ${conn}` : label
   }
@@ -500,6 +503,8 @@ const runningLabel = computed(() => {
   }
   if (modelTitle.value) return modelTitle.value
   if (remoteOp.value) return remoteOpLabel('running')
+  // search_tools also finds built-in tools (<more_tools>), not only MCP ones.
+  if (rawToolName.value === 'search_tools') return t('tools.mcp.searchingTools')
   if (toolName.value === 'search_mcps') return t('tools.mcp.searching')
   if (toolName.value === 'execute_mcp') {
     const label = args.value.tool_name || resultJson.value.connection_name || 'MCP tool'
@@ -567,11 +572,19 @@ const command = computed(() => {
   return ''
 })
 
+// A found tool's first sentence: built-in descriptions run to pages, and the
+// list is there to show WHICH tools matched, not how to use them.
+const oneLine = (text: string) => {
+  const flat = String(text || '').replace(/\s+/g, ' ').trim().replace(/^(ACTION|RESEARCH|READ|WRITE)\s*:\s*/, '')
+  const first = flat.split(/(?<=[.!?])\s/)[0] || flat
+  return first.length > 140 ? `${first.slice(0, 139).trimEnd()}…` : first
+}
+
 const preview = computed(() => {
   const rj = resultJson.value
   // search_mcps: show tool list
   if (toolName.value === 'search_mcps' && Array.isArray(rj.tools)) {
-    return rj.tools.map((t: any) => `${t.name} — ${t.description}`).join('\n')
+    return rj.tools.map((t: any) => `${t.name} — ${oneLine(t.description)}`).join('\n')
   }
   // execute_mcp: show preview data
   if (rj.preview) {

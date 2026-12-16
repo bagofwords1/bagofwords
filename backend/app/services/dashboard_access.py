@@ -79,9 +79,9 @@ async def counts_as_owner(db, artifact: Artifact, user) -> bool:
 
 
 async def can_edit(db, artifact: Artifact, user) -> bool:
-    """The owner, whoever can view the dashboard's project, or a person or
-    group granted 'edit' (collab01) -- while still in the dashboard's
-    organization."""
+    """The owner, whoever can view the dashboard's project, a person or
+    group granted 'edit' (collab01), or whoever may edit in its folder
+    (dashfold01) -- while still in the dashboard's organization."""
     from app.core.permission_resolver import principal_belongs_to_org
 
     if user is None or not await principal_belongs_to_org(db, user, str(artifact.organization_id)):
@@ -90,13 +90,23 @@ async def can_edit(db, artifact: Artifact, user) -> bool:
     # access_workspace) reads what is published and shared with them, even a
     # dashboard they own or were given to edit while they had the workspace:
     # no draft, no unpublished changes, no editor's controls.
-    from app.core.workspace_access import has_workspace_access
+    # Asked of the resolver directly (memoized per request): the list page
+    # calls this once per card, and membership was just checked above.
+    if not getattr(user, "is_service_account", False):
+        from app.core.permission_resolver import has_workspace_access, resolve_permissions
 
-    if not await has_workspace_access(db, user, str(artifact.organization_id)):
-        return False
+        resolved = await resolve_permissions(db, str(user.id), str(artifact.organization_id))
+        if not has_workspace_access(resolved.org_permissions):
+            return False
     if is_owner(artifact, user):
         return True
     if await _edit_granted(db, artifact, user):
+        return True
+    # Its folder (dashfold01): edit or manage on the folder, or one above it
+    # that it inherits from, makes its editors.
+    from app.services.dashboard_folders import EDITOR_ROLES, artifact_role
+
+    if await artifact_role(db, artifact, user) in EDITOR_ROLES:
         return True
     if not artifact.project_id:
         return False
@@ -243,9 +253,17 @@ async def is_org_admin(db, artifact: Artifact, user) -> bool:
 
 
 async def check_visibility(db, artifact: Artifact, user) -> None:
-    """Raise unless the dashboard's visibility lets `user` in (owner and
-    project already handled by the caller); the organization's admin always."""
+    """Raise unless the dashboard's visibility -- or its folder -- lets
+    `user` in (owner and project already handled by the caller); the
+    organization's admin always."""
     if await is_org_admin(db, artifact, user):
+        return
+    # Its folder (dashfold01): any role on it opens the published dashboard,
+    # whatever its own visibility -- a shared folder shares what is in it.
+    # roles_for counts only live members.
+    from app.services.dashboard_folders import artifact_role
+
+    if await artifact_role(db, artifact, user) is not None:
         return
     visibility = artifact.visibility or "none"
     if visibility == "public":
@@ -266,7 +284,7 @@ async def check_visibility(db, artifact: Artifact, user) -> None:
         raise AppError.forbidden()
 
 
-async def open_published(db, ref: str, user) -> tuple[Artifact, ArtifactRelease]:
+async def open_published(db, ref: str, user, *, live_company_view=False, viewer_layout=False) -> tuple[Artifact, ArtifactRelease]:
     """The dashboard and its live release, or the error `user` should get."""
     from app.services.bow_source_access import assert_read
 
@@ -281,10 +299,21 @@ async def open_published(db, ref: str, user) -> tuple[Artifact, ArtifactRelease]
     await assert_read(db, release.bow_source_access, user)
     if not editor:
         await check_visibility(db, artifact, user)
+    from app.services.dashboard_data import release_has_company_policy
+    if release.viewer_layout:
+        from app.core.permission_resolver import principal_belongs_to_org
+        if not user or not await principal_belongs_to_org(db, user, str(artifact.organization_id)):
+            raise _not_found()
+        if not (viewer_layout or live_company_view):
+            raise _not_found()
+    elif not live_company_view and await release_has_company_policy(db, release):
+        # The release may contain generated prose, charts, or rendered files.
+        # Until the full artifact can be rebuilt, withhold it before serialization.
+        raise _not_found()
     return artifact, release
 
 
-async def open_draft(db, ref: str, user) -> Artifact:
+async def open_draft(db, ref: str, user, *, verify_layout=False) -> Artifact:
     """The dashboard, for its editors -- and, to read, the organization's
     admin, as main's /r shows an admin every conversation's dashboard (#1400).
     Every draft route is a read; running and editing go through the
@@ -306,6 +335,10 @@ async def open_draft(db, ref: str, user) -> Artifact:
     editing = await editing_report_ids(db, artifact)
     if not editing:
         raise _not_found()
+    from app.services.viewer_data_policy import report_has_company_policy
+    for report_id in editing:
+        if not verify_layout and await report_has_company_policy(db, report_id, artifact.organization_id):
+            raise _not_found()
     await assert_read(db, await report_access(db, editing[0]), user)
     return artifact
 
@@ -314,6 +347,14 @@ async def admit_reader(db, artifact: Artifact, user) -> None:
     """Raise unless `user` may read this dashboard through /d: its editors,
     or -- once published -- whoever its sharing lets in. For what the page
     reaches besides the release (its runtime: forms, records, views)."""
+    from app.services.viewer_data_policy import org_has_company_policy
+    if await org_has_company_policy(db, artifact.organization_id):
+        raise _not_found()
+    await admit_reader_in_visible_org(db, artifact, user)
+
+
+async def admit_reader_in_visible_org(db, artifact: Artifact, user) -> None:
+    """Apply dashboard-specific checks after checking the workspace hold."""
     from app.services.bow_source_access import assert_read, report_access
 
     release = await published_release(db, artifact)

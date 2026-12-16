@@ -52,6 +52,33 @@
                  class="w-full border border-gray-300 dark:border-gray-600 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500" />
           <div v-if="field.description" class="text-2xs text-ink-muted mt-0.5">{{ field.description }}</div>
         </div>
+
+        <!-- Connection settings the registry marks `ui:integration` (e.g. an
+             Outlook shared mailbox and its search index). -->
+        <div v-if="configFields.length" class="space-y-3 border-t border-line pt-3" data-testid="integration-config">
+          <div v-for="field in configFields" :key="field.key" class="flex flex-col" :data-testid="`config-${field.key}`">
+            <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">{{ field.title }}</label>
+            <USelectMenu
+              v-if="field.options"
+              v-model="form.config[field.key]"
+              :options="field.options"
+              option-attribute="label"
+              value-attribute="value"
+            />
+            <UInput
+              v-else-if="field.type === 'integer' || field.type === 'number'"
+              v-model.number="form.config[field.key]"
+              type="number"
+              :min="field.minimum"
+              :max="field.maximum"
+            />
+            <UInput v-else v-model="form.config[field.key]" type="text" />
+            <div v-if="field.description" class="text-2xs text-ink-muted mt-0.5">{{ field.description }}</div>
+          </div>
+          <div v-if="indexNeedsMailbox" class="text-xs text-red-600 dark:text-red-400" data-testid="index-needs-mailbox">
+            {{ $t('data.mailIndex.needsMailbox') }}
+          </div>
+        </div>
       </template>
 
       <div class="rounded-md border border-blue-100 bg-blue-50 dark:bg-blue-950 p-3 text-xs text-blue-800 dark:text-blue-300 flex items-start gap-2">
@@ -79,14 +106,14 @@
           variant="ghost"
           size="sm"
           :loading="testing"
-          :disabled="hasMissingRequired"
+          :disabled="hasMissingRequired || indexNeedsMailbox"
           @click="onTest"
         >
           {{ $t('data.testCredentials') }}
         </UButton>
         <div class="flex items-center gap-2">
           <UButton color="gray" variant="ghost" size="sm" @click="emit('cancel')">{{ $t('data.cancel') }}</UButton>
-          <UButton type="submit" color="blue" size="sm" :loading="submitting" :disabled="!form.name || hasMissingRequired">
+          <UButton type="submit" color="blue" size="sm" :loading="submitting" :disabled="!form.name || hasMissingRequired || indexNeedsMailbox">
             {{ isEditMode ? $t('data.save') : $t('data.saveIntegration') }}
           </UButton>
         </div>
@@ -110,7 +137,7 @@ const emit = defineEmits<{
 }>()
 
 const toast = useToast()
-const { t } = useI18n()
+const { t, te } = useI18n()
 const isEditMode = computed(() => !!props.editConnection)
 
 interface FieldSpec {
@@ -144,7 +171,7 @@ const isSharedAuth = computed(() => {
 // What create / test send for the chosen variant. The default variant keeps
 // the original payload (config {}) so existing behavior is unchanged.
 function authPayload() {
-  const config: Record<string, any> = {}
+  const config: Record<string, any> = configValues()
   if (selectedAuth.value && selectedAuth.value !== defaultAuth.value) config.auth_type = selectedAuth.value
   return isSharedAuth.value
     ? { config, auth_policy: 'system_only', allowed_user_auth_modes: [] }
@@ -167,15 +194,92 @@ const credentialFields = computed<FieldSpec[]>(() => {
     }
   })
 })
+// Config fields the registry opts into this form with `ui:integration`. Most
+// integrations declare none, and the form is then credentials only.
+interface ConfigFieldSpec {
+  key: string
+  title: string
+  description?: string
+  type: string
+  minimum?: number
+  maximum?: number
+  default?: any
+  options?: { label: string, value: any }[]
+  showWhenIndexed: boolean
+}
+const configSchema = ref<Record<string, any>>({})
+function schemaText(key?: string): string | undefined {
+  return key && te(key) ? t(key) : undefined
+}
+const allConfigFields = computed<ConfigFieldSpec[]>(() => {
+  const properties = configSchema.value?.properties || {}
+  return Object.keys(properties)
+    .filter((k) => properties[k]?.['ui:integration'] === true)
+    .map((k) => {
+      const f = properties[k]
+      const variant = Array.isArray(f.anyOf) ? f.anyOf.find((v: any) => v?.type && v.type !== 'null') : null
+      return {
+        key: k,
+        title: schemaText(f['ui:titleKey']) ?? f.title ?? k,
+        description: schemaText(f['ui:descriptionKey']) ?? f.description,
+        type: f.type || variant?.type || 'string',
+        minimum: f.minimum,
+        maximum: f.maximum,
+        default: f.default,
+        options: Array.isArray(f.enum)
+          ? f.enum.map((value: any) => ({
+              value,
+              label: schemaText(f['ui:enumLabelKeys']?.[value]) ?? f['ui:enumLabels']?.[value] ?? String(value),
+            }))
+          : undefined,
+        showWhenIndexed: k.startsWith('index_'),
+      }
+    })
+})
+// The index's own knobs (how far back, which folders) only matter once an
+// index is on.
+const indexOn = computed(() => !!form.config.mail_index && form.config.mail_index !== 'none')
+const configFields = computed(() => allConfigFields.value.filter((f) => !f.showWhenIndexed || indexOn.value))
+const indexNeedsMailbox = computed(() =>
+  allConfigFields.value.some((f) => f.key === 'mailbox') && indexOn.value && !String(form.config.mailbox || '').trim()
+)
+// Runs after either load (field schema, connection detail) finishes, since
+// they race in edit mode.
+function applyStoredConfig() {
+  for (const f of allConfigFields.value) {
+    const v = storedConfig.value[f.key]
+    if (v !== undefined && v !== null) form.config[f.key] = v
+  }
+}
+function seedConfigDefaults() {
+  for (const f of allConfigFields.value) {
+    if (form.config[f.key] === undefined && f.default !== undefined && f.default !== null) form.config[f.key] = f.default
+  }
+}
+// What the form's config fields contribute to the saved config: blanks are
+// sent as null so clearing a field clears it on the connection too.
+function configValues(): Record<string, any> {
+  const out: Record<string, any> = {}
+  for (const f of allConfigFields.value) {
+    const v = form.config[f.key]
+    out[f.key] = (v === '' || v === undefined || (typeof v === 'number' && Number.isNaN(v))) ? (f.default ?? null) : v
+  }
+  return out
+}
+// The connection's stored config, kept so an edit sends back every key this
+// form does not show (auth_type, action scopes, ...).
+const storedConfig = ref<Record<string, any>>({})
+
 // In edit mode a blank field means "keep existing" (the PUT strips blanks),
 // which covers secrets in textareas too (a service-account key).
 const hasMissingRequired = computed(() =>
   credentialFields.value.some(f => f.required && !form.credentials[f.key] && !(isEditMode.value && (f.format === 'password' || f.format === 'textarea')))
 )
 
-const form = reactive<{ name: string, credentials: Record<string, any> }>({
+const form = reactive<{ name: string, credentials: Record<string, any>, config: Record<string, any> }>({
   name: props.integrationTitle || '',
   credentials: {},
+  config: {},
 })
 
 // "Auto-create a public agent" — sensible default for the common case where
@@ -240,6 +344,9 @@ async function loadFields() {
     fieldsByAuth.value = payload?.credentials_by_auth || {}
     authMeta.value = payload?.auth?.by_auth || {}
     setupGuide.value = payload?.setup_guide || null
+    configSchema.value = payload?.config || {}
+    applyStoredConfig()
+    seedConfigDefaults()
     // Pick the auth variant that isn't the empty "oauth" delegated one. By
     // convention the admin variant is the registry's default.
     defaultAuth.value = payload?.auth?.default || Object.keys(fieldsByAuth.value)[0] || ''
@@ -267,6 +374,8 @@ watch(() => props.editConnection, async (conn) => {
       let cfg: any = detail.config || {}
       if (typeof cfg === 'string') { try { cfg = JSON.parse(cfg) } catch { cfg = {} } }
       if (cfg?.auth_type) selectedAuth.value = cfg.auth_type
+      storedConfig.value = cfg && typeof cfg === 'object' ? cfg : {}
+      applyStoredConfig()
       const meta = detail.credentials_meta || {}
       // Copy in non-secret fields only — secrets stay blank with "unchanged"
       // placeholder. The backend treats blank as "keep existing".
@@ -291,7 +400,11 @@ async function handleSubmit() {
     if (isEditMode.value && props.editConnection) {
       const response = await useMyFetch(`/connections/${props.editConnection.id}`, {
         method: 'PUT',
-        body: { name: form.name, credentials },
+        // Config goes along only when this integration has settings here;
+        // it is the stored config with this form's fields laid over it.
+        body: allConfigFields.value.length
+          ? { name: form.name, credentials, config: { ...storedConfig.value, ...configValues() } }
+          : { name: form.name, credentials },
       })
       // useMyFetch resolves (never throws) on HTTP errors — surface them
       // instead of silently doing nothing.

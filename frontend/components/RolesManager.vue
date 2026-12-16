@@ -154,7 +154,8 @@
 
                     <!-- Permissions -->
                     <div v-else-if="activeTab === 'permissions'" class="py-4" data-testid="role-permissions">
-                        <label class="flex items-start gap-3 py-2 cursor-pointer">
+                        <p v-if="editingAppUserRole" class="text-xs text-ink-muted py-2" data-testid="role-app-user-hint">{{ $t('rolesManager.appUserHint') }}</p>
+                        <label v-else class="flex items-start gap-3 py-2 cursor-pointer">
                             <UCheckbox v-model="isFullAdmin" class="mt-0.5" />
                             <span>
                                 <span class="block text-sm text-ink">{{ $t('rolesManager.fullAdminAccess') }}</span>
@@ -344,8 +345,8 @@ const props = defineProps<{
 const defaultMemberRole = ref('member')
 const isOrgDefaultRole = (role: RoleData) => role.name === defaultMemberRole.value
 const isFullAdminRole = (role: RoleData) => !!role.permissions?.includes(FULL_ADMIN)
-// The built-in `member` role (or an org's override of it): editable, but its
-// name is fixed and it can't be deleted.
+// The built-in `member` / `app_user` role (or an org's override of it):
+// editable, but its name is fixed and it can't be deleted.
 const isBuiltinRole = (role: RoleData) =>
     !!role.overrides_system_role || (role.is_system && role.is_editable === true)
 
@@ -361,6 +362,14 @@ const searchQuery = ref('')
 const showModal = ref(false)
 const editingRole = ref<RoleData | null>(null)
 const editingBuiltinRole = computed(() => !!editingRole.value && isBuiltinRole(editingRole.value))
+// The app user role never carries the workspace or full admin (the server
+// refuses both), so the editor doesn't offer them.
+const APP_USER_ROLE = 'app_user'
+const APP_USER_FORBIDDEN = ['access_workspace', FULL_ADMIN]
+const editingAppUserRole = computed(() => {
+    const role = editingRole.value
+    return !!role && (role.overrides_system_role === APP_USER_ROLE || (role.is_system && role.name === APP_USER_ROLE))
+})
 const saving = ref(false)
 const activeTab = ref<'permissions' | 'access'>('permissions')
 const showQuotaColumn = computed(() => hasFeature('usage_limits') && useCan('manage_settings'))
@@ -459,10 +468,11 @@ const ensureEditorData = () => Promise.all([ensureRegistry(), ensureResources(),
 // Display groups. Anything the server registers that isn't listed here shows
 // under "Other", so a new permission is never hidden from the editor.
 const GROUPS: { key: string; perms: string[] }[] = [
-    { key: 'workspace', perms: ['access_workspace'] },
+    { key: 'workspace', perms: ['access_workspace', 'access_api'] },
     { key: 'agents', perms: ['create_data_source', 'create_connections', 'manage_connections'] },
     { key: 'knowledge', perms: ['manage_instructions', 'manage_entities', 'manage_evals'] },
     { key: 'code', perms: ['view_code', 'run_custom_code'] },
+    { key: 'broadcasts', perms: ['create_broadcasts', 'send_broadcasts', 'manage_broadcasts'] },
     { key: 'admin', perms: ['manage_members', 'manage_service_accounts', 'manage_settings', 'manage_llm', 'view_audit_logs', 'manage_identity_providers'] },
 ]
 
@@ -471,10 +481,11 @@ const registeredPerms = computed(() => Object.values(allCategories.value).flat()
 const permissionGroups = computed(() => {
     const known = new Set(registeredPerms.value)
     const grouped = new Set(GROUPS.flatMap((g) => g.perms))
+    const hidden = new Set(editingAppUserRole.value ? APP_USER_FORBIDDEN : [])
     const out = GROUPS
-        .map((g) => ({ key: g.key, perms: g.perms.filter((p) => known.has(p)) }))
+        .map((g) => ({ key: g.key, perms: g.perms.filter((p) => known.has(p) && !hidden.has(p)) }))
         .filter((g) => g.perms.length)
-    const other = registeredPerms.value.filter((p) => !grouped.has(p))
+    const other = registeredPerms.value.filter((p) => !grouped.has(p) && !hidden.has(p))
     if (other.length) out.push({ key: 'other', perms: other })
     return out
 })
@@ -483,11 +494,18 @@ const permissionGroups = computed(() => {
 const ORG_IMPLIED_BY: Record<string, string> = {
     view_code: 'run_custom_code',
     create_connections: 'manage_connections',
+    create_broadcasts: 'send_broadcasts',
+    send_broadcasts: 'manage_broadcasts',
 }
 
+// Walks the chain (create_broadcasts <- send_broadcasts <- manage_broadcasts).
 function impliedBy(perm: string): string | null {
-    const by = ORG_IMPLIED_BY[perm]
-    return by && form.permissions.includes(by) ? by : null
+    let by = ORG_IMPLIED_BY[perm]
+    while (by) {
+        if (form.permissions.includes(by)) return by
+        by = ORG_IMPLIED_BY[by]
+    }
+    return null
 }
 
 function togglePermission(perm: string, on: boolean) {
@@ -496,11 +514,12 @@ function togglePermission(perm: string, on: boolean) {
 }
 
 const KNOWN_PERMISSIONS = new Set([
-    'access_workspace', 'manage_files', 'view_code', 'run_custom_code', 'create_data_source', 'create_connections',
+    'access_workspace', 'access_api', 'manage_files', 'view_code', 'run_custom_code', 'create_data_source', 'create_connections',
     'manage_connections', 'manage_instructions', 'manage_entities', 'manage_evals', 'view_members',
     'manage_members', 'manage_service_accounts', 'manage_settings', 'manage_llm', 'view_audit_logs',
     'manage_identity_providers', 'view', 'view_schema', 'create_entities', 'manage',
     'manage_connection', 'create_data_sources', 'manage_data_sources',
+    'create_broadcasts', 'send_broadcasts', 'manage_broadcasts',
 ])
 
 function formatPermission(perm: string) {
@@ -710,7 +729,10 @@ const openEditModal = (role: RoleData) => openModal(role, null)
 
 // ── Save ─────────────────────────────────────────────────────────────────
 
-const errorDetail = (e: any, fallback: string) => e?.data?.detail || e?.message || fallback
+// Typed errors (a license seat limit when a role edit would promote its
+// holders past the Builder cap, …) localize through their error_code.
+const { getErrorMessage } = useErrorMessage()
+const errorDetail = (e: any, fallback: string) => getErrorMessage(e, e?.message || fallback)
 
 async function saveRole() {
     if (!canSave.value) return

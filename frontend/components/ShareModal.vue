@@ -327,6 +327,7 @@
 </template>
 
 <script lang="ts" setup>
+import { copyText } from '~/utils/clipboard'
 import { ref, computed, watch } from 'vue'
 import RoleSelect from '~/components/dashboard/share/RoleSelect.vue'
 
@@ -828,8 +829,9 @@ const saveVisibility = async (visibility: string, userIds?: string[], groupIds?:
             title: visibility === 'none' ? t('share.sharingDisabled') : t('share.sharingUpdated'),
             color: 'green',
         })
-    } catch {
-        toast.add({ title: t('share.sharingFailed'), color: 'red' })
+    } catch (e) {
+        // A refusal carries its reason (e.g. a conversation over access-rule data can't be shared).
+        toast.add({ title: t('share.sharingFailed'), description: getErrorMessage(e), color: 'red' })
     } finally {
         isSaving.value = false
     }
@@ -890,7 +892,7 @@ const removeSharedEntry = async (entry: any) => {
 
 const copyLink = async () => {
     try {
-        await navigator.clipboard.writeText(shareUrl.value)
+        await copyText(shareUrl.value)
         copied.value = true
         setTimeout(() => { copied.value = false }, 2000)
     } catch {

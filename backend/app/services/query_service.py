@@ -1,8 +1,10 @@
 from typing import Optional, List, Tuple
 from types import SimpleNamespace
+import asyncio
 import copy
+import logging
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
+from sqlalchemy import delete, select, func
 from sqlalchemy.orm import lazyload, selectinload
 from datetime import datetime
 
@@ -25,7 +27,30 @@ from app.ai.code_execution.query_params import (
 )
 from app.dependencies import async_session_maker
 from app.services.usage_policy_service import UsageLimitContext
+from app.errors.redact import describe_for_log
 from app.services.row_owner import query_report_id, step_report_id
+
+logger = logging.getLogger(__name__)
+
+
+async def flush_usage(usage_context: Optional[UsageLimitContext]) -> None:
+    """Persist a run's buffered data-plane metering (queries/bytes are
+    enqueued by the execute_query wrapper, not written synchronously).
+
+    Called from a `finally`: a failure is logged with the run's usage source
+    and the error's type and frames, never raised, so it cannot mask the run's
+    own result or error. Never the error's text: a failed insert quotes the
+    usage event's bound values, and its metadata carries the rendered SQL."""
+    if usage_context is None:
+        return
+    try:
+        await usage_context.flush()
+    except Exception as e:
+        logger.warning(
+            "Usage metering for source %s was not persisted: %s",
+            getattr(usage_context, "source", None), describe_for_log(e),
+        )
+
 
 def _report_execution_loads():
     """Loader options for the report graph a code run needs, eagerly.
@@ -608,85 +633,89 @@ class QueryService:
         db.add(step)
         await db.commit()
         await db.refresh(step)
-
-        # Execute code — load the report graph explicitly (lazy attribute
-        # access on widget.report dies in async for freshly created widgets).
-        report = (await db.execute(
-            select(Report).options(*_report_execution_loads()).where(Report.id == report_id)
-        )).scalar_one_or_none()
-        if not report:
-            raise ValueError("Report not found for step's widget")
-
-        # Build ds_clients using construct_clients for multi-connection support.
-        # Run as the user who triggered the run so user_required connections use
-        # their credentials (or admin → system-cred fallback).
-        from app.services.data_source_service import DataSourceService
-        ds_service = DataSourceService()
-        run_user = await db.get(User, user_id) if user_id else None
-        ds_clients = {}
-        run_sources = await self._report_data_sources(db, report, organization_id)
-        for ds in run_sources:
-            try:
-                ds_conns = await ds_service.construct_clients(db, ds, current_user=run_user)
-                ds_clients.update(ds_conns)
-            except Exception:
-                continue
-        excel_files = report.files
-        # Pre-resolve any load_step()/load_entity() refs in the saved code so
-        # reruns of code that reuses prior results keep working.
-        from app.ai.code_execution.loadables import resolve_loadables_for_code, load_step_settings
-        from app.models.organization import Organization
-        org = await db.get(Organization, str(organization_id or report.organization_id)) if (organization_id or getattr(report, "organization_id", None)) else None
-        usage_context = self._usage_context(organization_id, user_id, source="query_run", source_ref_id=query_id)
-        # Pass organization_settings so widget serialization honors the org's
-        # limit_row_count instead of falling back to the hardcoded 1000-row cap.
-        org_settings = await org.get_settings(db) if org else None
-        _ls_enabled, _ = load_step_settings(org_settings)
-        loadables = await resolve_loadables_for_code(
-            db, org, report, run_user, step.code, enable_load_step=_ls_enabled
-        )
-        from app.data_sources.clients.bow_client import install_bow_client
-        await install_bow_client(db, org, run_user, report, ds_clients)
-        from app.ai.code_execution.sandbox_helpers import build_sandbox_helpers
-        executor = StreamingCodeExecutor(organization_settings=org_settings, usage_context=usage_context,
-                                         sandbox_helpers=build_sandbox_helpers(org_settings, run_sources, rerun=True))
         try:
-            captured_queries: list = []
-            exec_df, execution_log, _ = await executor.execute_code_async(
-                code=step.code,
-                ds_clients=ds_clients,
-                excel_files=excel_files,
-                loadables=loadables,
-                captured_queries=captured_queries,
-                params=resolved_params,
-            )
-            identity_err = verify_identity_binds_in_queries(
-                captured_queries, resolved_params, specs
-            )
-            if identity_err:
-                raise ParamError(identity_err)
-            df = executor.format_df_for_widget(exec_df)
-            # Persist results on the new step
-            step.data = df
-            step.status = "success"
-        except Exception as e:
-            # Mark step as error and surface message to client
-            step.status = "error"
-            try:
-                step.status_reason = str(e)
-            except Exception:
-                step.status_reason = "Execution failed"
-        finally:
-            db.add(step)
-            await db.commit()
-            await db.refresh(step)
-            # Persist buffered data-plane metering (queries/bytes are enqueued
-            # by the execute_query wrapper, not written synchronously).
-            if usage_context is not None:
+
+            # Execute code — load the report graph explicitly (lazy attribute
+            # access on widget.report dies in async for freshly created widgets).
+            report = (await db.execute(
+                select(Report).options(*_report_execution_loads()).where(Report.id == report_id)
+            )).scalar_one_or_none()
+            if not report:
+                raise ValueError("Report not found for step's widget")
+
+            # Build ds_clients using construct_clients for multi-connection support.
+            # Run as the user who triggered the run so user_required connections use
+            # their credentials (or admin → system-cred fallback).
+            from app.services.data_source_service import DataSourceService
+            ds_service = DataSourceService()
+            run_user = await db.get(User, user_id) if user_id else None
+            ds_clients = {}
+            run_sources = await self._report_data_sources(db, report, organization_id)
+            for ds in run_sources:
                 try:
-                    await usage_context.flush()
+                    ds_conns = await ds_service.construct_clients(db, ds, current_user=run_user)
+                    ds_clients.update(ds_conns)
                 except Exception:
-                    pass
+                    continue
+            excel_files = report.files
+            # Pre-resolve any load_step()/load_entity() refs in the saved code so
+            # reruns of code that reuses prior results keep working.
+            from app.ai.code_execution.loadables import resolve_loadables_for_code, load_step_settings
+            from app.models.organization import Organization
+            org = await db.get(Organization, str(organization_id or report.organization_id)) if (organization_id or getattr(report, "organization_id", None)) else None
+            usage_context = self._usage_context(organization_id, user_id, source="query_run", source_ref_id=query_id)
+            from app.services.viewer_data_policy import report_has_company_policy
+            company_filtered = await report_has_company_policy(db, report.id, report.organization_id)
+            # Pass organization_settings so widget serialization honors the org's
+            # limit_row_count instead of falling back to the hardcoded 1000-row cap.
+            org_settings = await org.get_settings(db) if org else None
+            _ls_enabled, _ = load_step_settings(org_settings)
+            loadables = await resolve_loadables_for_code(
+                db, org, report, run_user, step.code, enable_load_step=_ls_enabled
+            )
+            from app.data_sources.clients.bow_client import install_bow_client
+            await install_bow_client(db, org, run_user, report, ds_clients)
+            from app.ai.code_execution.sandbox_helpers import build_sandbox_helpers, llm_scope_for
+            executor = StreamingCodeExecutor(organization_settings=org_settings, usage_context=usage_context,
+                                             sandbox_helpers=build_sandbox_helpers(org_settings, run_sources, rerun=True,
+                                                                                   llm_scope=llm_scope_for(org, run_user, report, step)))
+            try:
+                captured_queries: list = []
+                exec_df, execution_log, _ = await executor.execute_code_async(
+                    code=step.code,
+                    ds_clients=ds_clients,
+                    excel_files=excel_files,
+                    loadables=loadables,
+                    captured_queries=captured_queries,
+                    params=resolved_params,
+                )
+                identity_err = verify_identity_binds_in_queries(
+                    captured_queries, resolved_params, specs
+                )
+                if identity_err:
+                    raise ParamError(identity_err)
+                df = executor.format_df_for_widget(exec_df)
+                # Persist results on the new step
+                step.data = {} if company_filtered else df
+                step.status = "success"
+            except Exception as e:
+                # Mark step as error and surface message to client
+                step.status = "error"
+                try:
+                    step.status_reason = str(e)
+                except Exception:
+                    step.status_reason = "Execution failed"
+            finally:
+                db.add(step)
+                await db.commit()
+                await db.refresh(step)
+                await flush_usage(usage_context)
+
+        except asyncio.CancelledError:
+            # The user stopped this save (query_run_service): it leaves no
+            # step behind, not even the draft created above.
+            await self._discard_stopped_step(db, step)
+            raise
 
         # If this save originated from a tool execution, update it to point to the latest step
         try:
@@ -730,7 +759,28 @@ class QueryService:
                 pass
 
         step_schema = _enrich_step_schema(step, StepSchema.from_orm(step))
+        if company_filtered and step.status == "success":
+            step_schema.data = df
         return (QuerySchema.model_validate(q).model_dump(), step_schema.model_dump() if hasattr(step_schema, 'model_dump') else step_schema.dict())
+
+    @staticmethod
+    async def _discard_stopped_step(db: AsyncSession, step: Step) -> None:
+        """Delete the draft step of a save the user stopped. Best effort: the
+        session may be unusable after the cancellation, then a fresh one does it."""
+        step_id = str(step.id)
+        try:
+            await db.rollback()
+            await db.execute(delete(Step).where(Step.id == step_id))
+            await db.commit()
+            return
+        except Exception:
+            logger.debug("Discarding stopped step %s on the request session failed", step_id, exc_info=True)
+        try:
+            async with async_session_maker() as fresh:
+                await fresh.execute(delete(Step).where(Step.id == step_id))
+                await fresh.commit()
+        except Exception:
+            logger.warning("Could not discard the draft step %s of a stopped save", step_id, exc_info=True)
 
     async def run_query_viewer(
         self,
@@ -802,7 +852,12 @@ class QueryService:
         from datetime import datetime as _dt
 
         from app.services.viewer_result_store import find_viewer_result
-        existing = await find_viewer_result(
+        from app.services.viewer_data_policy import report_has_company_policy
+        company_filtered = await report_has_company_policy(db, step_report, organization_id)
+        if company_filtered and specs:
+            # Persisted parameter defaults and option labels can contain the publisher's data.
+            raise ValueError("Stored parameters are unavailable on a company-filtered report")
+        existing = None if company_filtered else await find_viewer_result(
             db, step_id=step.id, user_id=caller.id, params_fingerprint=fingerprint)
 
         # Freshness: a cached slice is stale once the step OR any loadable
@@ -821,6 +876,7 @@ class QueryService:
         cache_fresh = (
             existing is not None
             and existing.status == "success"
+            and getattr(existing, "stale_at", None) is None  # marked stale by a refresh
             and not request.force_refresh
             and (
                 freshness_floor is None
@@ -930,15 +986,25 @@ class QueryService:
         )
         from app.data_sources.clients.bow_client import install_bow_client
         await install_bow_client(db, org, caller, report, ds_clients)
-        from app.ai.code_execution.sandbox_helpers import build_sandbox_helpers
+        from app.ai.code_execution.sandbox_helpers import build_sandbox_helpers, llm_scope_for
         executor = StreamingCodeExecutor(
             organization_settings=org_settings, usage_context=usage_context,
-            sandbox_helpers=build_sandbox_helpers(org_settings, run_sources, rerun=True),
+            sandbox_helpers=build_sandbox_helpers(org_settings, run_sources, rerun=True,
+                                                                               llm_scope=llm_scope_for(org, caller, report, step)),
         )
         captured_queries: list = []
         try:
+            code = step.code
+            if company_filtered:
+                from app.data_sources.fabric_company_rls import shared_query_code
+                from app.services.protected_dashboard import entity_reference
+                ref = entity_reference(code)
+                if ref and ref in getattr(loadables, "protected_entities", {}):
+                    code = f"def generate_df(ds_clients, excel_files):\n    return load_entity({ref!r})"
+                else:
+                    code = shared_query_code(code, ds_clients)
             exec_df, execution_log, _ = await executor.execute_code_async(
-                code=step.code,
+                code=code,
                 ds_clients=ds_clients,
                 excel_files=report.files,
                 loadables=loadables,
@@ -965,25 +1031,22 @@ class QueryService:
             elif needs_credentials(e):
                 status_reason = CREDENTIALS_REQUIRED_REASON
         finally:
-            if usage_context is not None:
-                try:
-                    await usage_context.flush()
-                except Exception:
-                    pass
+            await flush_usage(usage_context)
 
         # Upsert the per-viewer cached result. Errors are not cached — a
         # failed run must not pin a viewer to an error until force_refresh.
         if status == "success":
-            from app.services.viewer_result_store import store_viewer_result
-            await store_viewer_result(
-                db, step_id=str(step.id), user_id=str(caller.id),
-                organization_id=str(organization_id or report.organization_id),
-                report_id=str(report.id), params_fingerprint=fingerprint,
-                status="success", status_reason=None, data=df,
-                applied_params=dict(resolved) if resolved else None,
-                executed_as="creator" if str(credential_user.id) != str(caller.id) else "viewer",
-                last_run_at=_dt.utcnow(),
-            )
+            if not company_filtered:
+                from app.services.viewer_result_store import store_viewer_result
+                await store_viewer_result(
+                    db, step_id=str(step.id), user_id=str(caller.id),
+                    organization_id=str(organization_id or report.organization_id),
+                    report_id=str(report.id), params_fingerprint=fingerprint,
+                    status="success", status_reason=None, data=df,
+                    applied_params=dict(resolved) if resolved else None,
+                    executed_as="creator" if str(credential_user.id) != str(caller.id) else "viewer",
+                    last_run_at=_dt.utcnow(),
+                )
             return {
                 "data": df or {},
                 "applied_params": resolved,
@@ -1271,9 +1334,10 @@ class QueryService:
         org_settings = await org.get_settings(db) if org else None
         from app.data_sources.clients.bow_client import install_bow_client
         await install_bow_client(db, org, run_user, report, ds_clients)
-        from app.ai.code_execution.sandbox_helpers import build_sandbox_helpers
+        from app.ai.code_execution.sandbox_helpers import build_sandbox_helpers, llm_scope_for
         executor = StreamingCodeExecutor(organization_settings=org_settings, usage_context=usage_context,
-                                         sandbox_helpers=build_sandbox_helpers(org_settings, run_sources, rerun=True))
+                                         sandbox_helpers=build_sandbox_helpers(org_settings, run_sources, rerun=True,
+                                                                               llm_scope=llm_scope_for(org, run_user, report, None, enforce=True)))
 
         # Params: an explicit declarations list on the request is validated
         # against the code (same rule as a builder save); otherwise the
@@ -1302,13 +1366,7 @@ class QueryService:
             # Surface error to client for preview display
             return {"preview": None, "error": str(e)}
         finally:
-            # Persist buffered data-plane metering (queries/bytes are enqueued
-            # by the execute_query wrapper, not written synchronously).
-            if usage_context is not None:
-                try:
-                    await usage_context.flush()
-                except Exception:
-                    pass
+            await flush_usage(usage_context)
 
     def _usage_context(
         self,

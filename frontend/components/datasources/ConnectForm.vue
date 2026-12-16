@@ -6,7 +6,7 @@
         <span class="text-sm text-gray-800 dark:text-gray-200">{{ selectedTitle }}</span>
       </div>
 
-      <fieldset :disabled="readOnly" :inert="readOnly || undefined" data-testid="connection-settings-fields">
+      <fieldset class="min-w-0" :disabled="readOnly" :inert="readOnly || undefined" data-testid="connection-settings-fields">
       <form ref="formElement" @submit.prevent="onSubmit" :class="embedded ? 'connection-fields' : 'space-y-3'">
         <div v-if="props.allowNameEdit !== false" class="connection-section p-3 rounded border border-gray-200 dark:border-gray-700 dark:bg-gray-800/40">
           <label for="connection-name" class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1 block">{{ $t('data.connectionName') }}</label>
@@ -71,7 +71,7 @@
 
         </div>
         <div v-if="group.name === 'main' && (!embedded || coreCredentialFields.length || authOptions.length > 1 || showRequireUserAuth)" class="connection-credentials connection-section p-3 rounded border border-gray-200 dark:border-gray-700 dark:bg-gray-800/40">
-          <div v-if="!embedded || hasExistingCredentials" class="flex items-center justify-between mb-2">
+          <div v-if="(!embedded || hasExistingCredentials) && showSystemCredentialFields" class="flex items-center justify-between mb-2">
             <div class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ $t('data.systemCredentials') }}</div>
             <div class="flex items-center gap-2">
               <span v-if="credentialsLocked" class="text-xs text-green-600">✓ {{ $t('data.credentialsSet') }}</span>
@@ -94,10 +94,10 @@
             </div>
           </div>
 
-          <div v-if="authOptions.length > 1" class="connection-auth-selector w-72 max-w-full mb-2">
+          <div v-if="authOptions.length > 1 && showSystemCredentialFields" class="connection-auth-selector w-72 max-w-full mb-2">
             <USelectMenu v-model="selectedAuth" :options="authOptions" option-attribute="label" value-attribute="value" @change="handleAuthChange" />
           </div>
-          <p v-if="authDescription && authOptions.length > 1" class="text-xs text-ink-muted mb-2" data-testid="auth-description">{{ authDescription }}</p>
+          <p v-if="authDescription && authOptions.length > 1 && showSystemCredentialFields" class="text-xs text-ink-muted mb-2" data-testid="auth-description">{{ authDescription }}</p>
 
           <!-- Locked state: show masked fields -->
           <div v-if="credentialsLocked && showSystemCredentialFields">
@@ -131,10 +131,12 @@
             </template>
           </div>
 
-          <div v-if="showRequireUserAuth && (isCreateMode || isCreateConnectionOnly || isConnectionEdit)" class="connection-auth-toggle flex items-center gap-2 mb-2 mt-4">
+          <p v-if="signInOnly && (isCreateMode || isCreateConnectionOnly || isConnectionEdit)" class="text-xs text-ink-muted mb-2 mt-4" data-testid="sign-in-only-hint">{{ $t('data.signInOnlyHint') }}</p>
+          <div v-if="showRequireUserAuth && (isCreateMode || isCreateConnectionOnly || isConnectionEdit)" class="connection-auth-toggle flex items-center gap-2 mb-2" :class="showSystemCredentialFields ? 'mt-4' : ''">
             <UToggle color="blue" v-model="require_user_auth" @change="clearTestResult()" />
             <span class="text-xs text-gray-700 dark:text-gray-300">{{ $t('data.requireUserAuth') }}</span>
           </div>
+          <p v-if="userAuthWithoutSystemCredentials" class="text-xs text-ink-muted mb-2" data-testid="user-auth-no-system-credentials-hint">{{ $t('data.userAuthNoSystemCredentialsHint') }}</p>
 
           <!-- Per-user auth for a shared secret that can act as any account
                (Qlik certificate): bind identity fields to member attributes. -->
@@ -220,6 +222,7 @@ import SSHServerVerification from './SSHServerVerification.vue'
 import SetupGuide from './SetupGuide.vue'
 import MemberIdentityBindings from '@/components/datasources/MemberIdentityBindings.vue'
 import { useEnterprise } from '~/ee/composables/useEnterprise'
+import { catalogMessage } from '~/composables/useErrorMessage'
 
 const { isLicensed } = useEnterprise()
 
@@ -367,6 +370,8 @@ const credentialsLocked = ref(false)
 const savedCredentialValues = ref<Record<string, any>>({})
 const savedCredentialAuth = ref<string | undefined>()
 const testedSettings = ref('')
+// The settings as loaded from the server; an unchanged edit form tests these.
+const savedSettings = ref('')
 const settingsSignature = () => JSON.stringify([formData.config, formData.credentials, selectedAuth.value, require_user_auth.value])
 const settingsChanged = computed(() => !!testedSettings.value && testedSettings.value !== settingsSignature())
 
@@ -388,13 +393,30 @@ const typeOptions = computed(() => available_ds.value || [])
 // system service-account token) — `supports_user_auth` from the fields
 // response; missing (older backend) means "don't hide".
 const typeSupportsUserAuth = computed(() => fields.value?.supports_user_auth !== false)
-const showRequireUserAuth = computed(() => (props.showRequireUserAuthToggle !== false) && isLicensed.value && typeSupportsUserAuth.value)
+// An auth method only users can sign in through (GitLab's OAuth application)
+// makes the connection per-user by construction: no toggle, always on. The
+// backend enforces the same rule whatever the form sends.
+const signInOnly = computed(() => !!selectedAuth.value && (fields.value?.sign_in_only_auth || []).includes(selectedAuth.value))
+const showRequireUserAuth = computed(() => (props.showRequireUserAuthToggle !== false) && isLicensed.value && typeSupportsUserAuth.value && !signInOnly.value)
 watch(typeSupportsUserAuth, (ok) => { if (!ok) require_user_auth.value = false })
+watch(signInOnly, (on, was) => {
+  if (on) require_user_auth.value = true
+  else if (was) require_user_auth.value = Boolean(props.initialRequireUserAuth)
+}, { immediate: true })
 
 // Preserve catalog fallback to English, then use the schema's readable label
 // when the backend knows a field that this frontend catalog does not yet know.
 function schemaTranslation(key?: string): string | undefined {
   return key && (te(key) || te(key, 'en')) ? t(key) : undefined
+}
+
+// `ui:showWhen: {config_field: value}` — a field that only applies while
+// another setting has that value (AppDynamics Analytics settings appear once
+// Analytics is switched on). Works for config and credential fields alike.
+function shownByConfig(field: any): boolean {
+  const when = field?.['ui:showWhen']
+  if (!when || typeof when !== 'object') return true
+  return Object.entries(when).every(([key, expected]) => (formData.config[key] ?? false) === expected)
 }
 
 const configFields = computed(() => {
@@ -407,13 +429,22 @@ const configFields = computed(() => {
     }))
     // Hide fields explicitly marked ui:hidden (e.g. deprecated/back-compat).
     .filter((f: any) => !(f['ui:hidden'] === true))
+    .filter(shownByConfig)
     .sort((a: any, b: any) => (a['ui:order'] ?? 0) - (b['ui:order'] ?? 0))
 })
 
 const advancedOpen = ref(false)
 const configGroups = computed(() => {
   if (!fields.value?.config) return [{ name: 'main', fields: [] }]
-  if (!['remote_ssh', 'remote_smb'].includes(selectedType.value)) return [{ name: 'main', fields: configFields.value }]
+  if (!['remote_ssh', 'remote_smb'].includes(selectedType.value)) {
+    // Fields a connector marks `ui:advanced` fold under "Advanced settings".
+    const advanced = configFields.value.filter((f: any) => f['ui:advanced'] === true)
+    if (!advanced.length) return [{ name: 'main', fields: configFields.value }]
+    return [
+      { name: 'main', fields: configFields.value.filter((f: any) => f['ui:advanced'] !== true) },
+      { name: 'advanced', fields: advanced },
+    ]
+  }
   const main = ['host', 'port', 'operating_system', 'share']
   return [
     { name: 'main', fields: main.flatMap(name => configFields.value.filter(f => f.field_name === name)) },
@@ -433,21 +464,56 @@ const authOptions = computed(() => {
   return opts
 })
 
-const showSystemCredentialFields = computed(() =>  !!props.forceShowSystemCredentials)
+// Per-user connections of some types (Exchange Server) hold no shared account:
+// each member signs in with their own, so there is nothing to enter here.
+const userAuthWithoutSystemCredentials = computed(() =>
+  !!fields.value?.user_auth_without_system_credentials && require_user_auth.value)
+const showSystemCredentialFields = computed(() =>
+  !!props.forceShowSystemCredentials && !userAuthWithoutSystemCredentials.value)
+// Under such a policy the method must be one members can sign in with.
+watch(userAuthWithoutSystemCredentials, (on) => {
+  if (!on) return
+  const byAuth = fields.value?.auth?.by_auth || {}
+  if (selectedAuth.value && (byAuth[selectedAuth.value]?.scopes || []).includes('user')) return
+  const member = Object.keys(byAuth).find((k) => (byAuth[k]?.scopes || []).includes('user'))
+  if (member && member !== selectedAuth.value) {
+    selectedAuth.value = member
+    handleAuthChange()
+  }
+}, { immediate: true })
 
 const credentialFields = computed(() => {
   const byAuth = fields.value?.credentials_by_auth
   const active = byAuth && selectedAuth.value ? byAuth[selectedAuth.value] : null
   const credsSchema = active || fields.value?.credentials
   if (!credsSchema?.properties) return [] as any[]
-  return Object.entries(credsSchema.properties).map(([field_name, schema]: any) => ({ field_name, ...schema }))
+  return Object.entries(credsSchema.properties).map(([field_name, schema]: any) => ({
+    field_name, ...schema,
+    title: schemaTranslation(schema['ui:titleKey']) ?? schema.title,
+  }))
 })
 
 // Core credential fields (exclude oauth_* fields). A field marked ui:hidden is
 // a fixed marker the auth method carries (e.g. "use the server's identity"):
 // it is still sent with its schema default, there is just nothing to edit.
 const coreCredentialFields = computed(() => {
-  return credentialFields.value.filter((f: any) => !f.field_name.startsWith('oauth_') && f['ui:hidden'] !== true)
+  return credentialFields.value.filter((f: any) => !f.field_name.startsWith('oauth_') && f['ui:hidden'] !== true && shownByConfig(f))
+})
+
+// A credential that belongs to a switched-off setting is not sent: clear what
+// was typed when its field goes away. When one appears on a saved connection,
+// open the credentials for editing — the locked view would show a mask for a
+// secret that was never entered.
+const gatedAtLoad = ref<string[]>([])
+const gatedCredentialNames = computed(() => credentialFields.value
+  .filter((f: any) => f['ui:showWhen'] && shownByConfig(f)).map((f: any) => f.field_name).join(','))
+watch(gatedCredentialNames, (now, before) => {
+  const visible = new Set(now ? now.split(',') : [])
+  for (const field of credentialFields.value) {
+    if (field['ui:showWhen'] && !visible.has(field.field_name)) delete (formData.credentials as any)[field.field_name]
+  }
+  const appeared = [...visible].some(name => !(before || '').split(',').includes(name))
+  if (appeared && credentialsLocked.value && ![...visible].every(name => gatedAtLoad.value.includes(name))) unlockCredentials()
 })
 
 // One line of help for auth methods that are set up outside this form. The
@@ -574,7 +640,9 @@ async function fetchFields() {
         initJsonFields()
         formData.credentials = { ...formData.credentials, ...(iv.credentials_meta || {}), ...(iv.credentials || {}) }
         savedCredentialValues.value = { ...formData.credentials }
+        gatedAtLoad.value = gatedCredentialNames.value ? gatedCredentialNames.value.split(',') : []
         testedSettings.value = settingsSignature()
+        savedSettings.value = testedSettings.value
         connectionTestPassed.value = true
         // Lock credentials if they already exist on the server
         if (iv.has_credentials && !props.unifiedEdit) {
@@ -679,7 +747,10 @@ function fieldLabel(name: string): string {
 }
 
 function describeApiError(err: any): string | null {
-  const detail = err?.data?.detail ?? err?.response?._data?.detail
+  const payload = err?.data ?? err?.response?._data
+  const localized = payload ? catalogMessage(payload, t, te) : null
+  if (localized) return localized
+  const detail = payload?.detail
   if (!detail) return null
   // A server error is deliberately generic ("Internal server error"); its
   // request id is what lets an operator find the real cause in the logs.
@@ -774,7 +845,7 @@ async function onSubmit() {
         auth_policy: auth_policy.value
       })
       // Only include credentials if user explicitly unlocked and edited them
-      if (!credentialsLocked.value) {
+      if (!credentialsLocked.value && showSystemCredentialFields.value) {
         const hasNewCredentials = Object.values(formData.credentials).some(v => v && String(v).trim())
         if (hasNewCredentials) {
           connectionPayload.credentials = editedCredentials()
@@ -860,14 +931,17 @@ async function testConnection() {
     let res: any
 
     // When editing a connection, send current form values so the backend merges
-    // new credentials with saved ones (blank fields keep existing values)
+    // new credentials with saved ones (blank fields keep existing values).
+    // An unchanged form sends nothing: the test then uses the saved settings,
+    // which is also the only test a connection with live access rules allows.
     if (isConnectionEdit.value && props.connectionId) {
       const overrides: any = {}
-      if (formData.config && Object.keys(formData.config).length > 0) {
+      const unchanged = !!savedSettings.value && savedSettings.value === settingsSignature()
+      if (!unchanged && formData.config && Object.keys(formData.config).length > 0) {
         overrides.config = { ...formData.config, auth_type: selectedAuth.value || undefined }
       }
       // Only send credential overrides if user explicitly unlocked them
-      if (!credentialsLocked.value && showSystemCredentialFields.value && formData.credentials && Object.keys(formData.credentials).length > 0) {
+      if (!unchanged && !credentialsLocked.value && showSystemCredentialFields.value && formData.credentials && Object.keys(formData.credentials).length > 0) {
         overrides.credentials = editedCredentials()
       }
       res = await useMyFetch(`/connections/${props.connectionId}/test`, {
@@ -910,6 +984,11 @@ async function testConnection() {
     testedSettings.value = settingsSignature()
     connectionTestPassed.value = ok || savableViaUserAuth
     if (ok) {
+      testResultLevel.value = 'success'
+      testResultMessage.value = String(msg)
+    } else if (savableViaUserAuth && userAuthWithoutSystemCredentials.value) {
+      // No shared account to test with: the server answering with a sign-in
+      // request is the whole check, and the message says so.
       testResultLevel.value = 'success'
       testResultMessage.value = String(msg)
     } else if (savableViaUserAuth) {

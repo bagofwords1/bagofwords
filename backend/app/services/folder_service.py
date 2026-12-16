@@ -5,17 +5,31 @@ from app.models.data_source import DataSource
 from app.models.folder import Folder
 
 
-async def expand_folder_permissions(db, org_id, permissions):
-    direct = {rid: rights for (kind, rid), rights in permissions.items() if kind == "folder"}
-    if not direct:
+async def expand_folder_permissions(db, org_id, permissions, workspace_member=False, has_public=True):
+    """Expand folder grants down the tree and onto the agents inside.
+
+    ``workspace_member`` says the caller is a member of ``org_id`` with
+    workspace access: they then view every public folder as if it were shared
+    with them as Viewer (service accounts and app users never do).
+    ``has_public`` False (the resolver already knows the org has no public
+    folder) skips the tree query for callers without folder grants.
+    """
+    direct = {rid: set(rights) for (kind, rid), rights in permissions.items() if kind == "folder"}
+    if not direct and not (workspace_member and has_public):
         return
     rows = (
         await db.execute(
-            select(Folder.id, Folder.parent_id, Folder.inherits_access).where(
+            select(Folder.id, Folder.parent_id, Folder.inherits_access, Folder.is_public).where(
                 Folder.organization_id == org_id, Folder.deleted_at.is_(None)
             )
         )
     ).all()
+    if workspace_member:
+        for row in rows:
+            if row.is_public:
+                direct.setdefault(row.id, set()).add("view")
+        if not direct:
+            return
     tree = {row.id: row.parent_id if row.inherits_access else None for row in rows}
     effective = {}
     for folder_id in tree:
@@ -172,7 +186,11 @@ async def load_report_folders(db, report):
     return report_folder_ids(report)
 
 
-async def can_read_folder_output(db, report, user):
+async def can_read_folder_output(db, report, user, *, author_reads=False):
+    """Whether `user` may use `report`'s folder output. `author_reads`: the
+    caller only shows the conversation (opening or listing it); its author
+    may then always read it. Continuing it (a new turn, a fork, a run) keeps
+    the full check, so losing a folder stops the agent working there."""
     from app.core.derived_access import visible_data_source_ids
     from app.models.organization import Organization
     from app.models.report import folder_report_sources as sources
@@ -185,6 +203,11 @@ async def can_read_folder_output(db, report, user):
             return True
     if not user:
         return False
+    if author_reads and report.user_id and str(report.user_id) == str(user.id):
+        # The author saw every turn of their own conversation when it ran; a
+        # later change to folder or agent access (a broken inheritance, an
+        # agent moved or deleted) never takes READING it away from them.
+        return True
     org = await db.get(Organization, report.organization_id)
     from app.core.permission_resolver import resolve_permissions
     rights = await resolve_permissions(db, user.id, org.id)
@@ -208,8 +231,15 @@ async def can_read_folder_output(db, report, user):
     if not await can_read_knowledge_scope(db, report, org, user, rights, archived=archived):
         return False
     if required:
-        visible = await visible_data_source_ids(db, user, org)
-        return required <= visible
+        missing = required - await visible_data_source_ids(db, user, org)
+        if missing and rights.has_org_permission("full_admin_access"):
+            # A full admin already sees every agent that exists, so what is
+            # left is agents deleted since the run. Like an archived folder
+            # above, a deleted agent no longer withholds the report from a
+            # full admin; for everyone else the recorded id still fails closed.
+            from app.models.data_source import DataSource
+            missing &= set(await db.scalars(select(DataSource.id).where(DataSource.id.in_(missing))))
+        return not missing
     return True
 
 

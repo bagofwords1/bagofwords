@@ -1270,7 +1270,7 @@ class KubernetesClient(DataSourceClient):
                 except IndexingCancelled:
                     raise
                 except Exception as e:  # never fail the whole catalog on CRD trouble
-                    self.mark_discovery_incomplete("kubernetes catalog")
+                    self.mark_discovery_incomplete("kubernetes catalog", e)
                     logger.warning("kubernetes: CRD discovery failed: %s", e)
         return tables
 
@@ -1363,8 +1363,8 @@ class KubernetesClient(DataSourceClient):
                 # the allowlist would otherwise be advertised and always return empty.
                 probe = self._list_objects(api, spec["api"], spec["plural"], spec["namespaced"],
                                            list(self.namespaces) or None, {}, limit=1)
-            except RuntimeError:
-                self.mark_discovery_incomplete("kubernetes catalog")
+            except RuntimeError as discovery_error:
+                self.mark_discovery_incomplete("kubernetes catalog", discovery_error)
                 continue
             if not probe:
                 continue

@@ -20,6 +20,14 @@ Deny by default: a new route is closed to app users until its path is added to
 ``_OPEN``. Service accounts are not members and are never gated (an API key
 holds exactly what its role grants); a personal API key or OAuth token is its
 owner and is gated like them.
+
+``access_api``: an app user whose roles carry it passes the gate when the
+request is authenticated with an API key or an OAuth access token (an
+application they signed in to with "Sign in with BOW"), on the HTTP API or MCP
+(the resolver counts it as workspace access then, see
+permission_resolver.has_workspace_access),
+and may manage their own API keys from a login session
+(``_OPEN_WITH_API_ACCESS``). In the browser they remain an app user.
 """
 from __future__ import annotations
 
@@ -49,6 +57,10 @@ _OPEN: Tuple[Tuple[re.Pattern, Iterable[str]], ...] = tuple(
         (r"^/users/me/avatar$", _ANY),
         (r"^/users/avatar/", _READ),
         (r"^/invites/accept$", _ANY),
+        # Approving an OAuth client's consent screen (/authorize): signing in
+        # to an app or a shared chat assistant through it. The token it mints
+        # is gated like its owner.
+        (r"^/oauth/authorize$", ("POST",)),
         # What the shell needs to render at all.
         (r"^/organizations$", _READ),
         (r"^/organization/locale$", _READ),
@@ -68,20 +80,55 @@ _OPEN: Tuple[Tuple[re.Pattern, Iterable[str]], ...] = tuple(
         (r"^/artifacts/[^/]+/access_requests?$", _ANY),
         (r"^/files/[^/]+/embed$", _READ),
         (r"^/embed/", _ANY),
+        # The folders shared with them (dashfold01): the list, a folder and
+        # its page, and asking for access. Making, sharing and moving are the
+        # workspace.
+        (r"^/dashboard-folders$", _READ),
+        (r"^/dashboard-folders/[0-9a-fA-F-]{36}(/items)?$", _READ),
+        (r"^/dashboard-folders/[0-9a-fA-F-]{36}/access-requests$", ("POST",)),
         # The launcher.
         (r"^/apps(/|$)", _ANY),
+        # A broadcast message sent to this person, and its attachments: app
+        # users can be broadcast recipients and read what they were sent
+        # (asking follow-up questions is the workspace).
+        (r"^/broadcasts/deliveries/[^/]+$", _READ),
+        (r"^/broadcasts/deliveries/[^/]+/attachments/\d+$", _READ),
     )
 )
 
 
+# Reachable, in a login session too, by an app user whose roles carry
+# ``access_api``: their own personal API keys (create, list, revoke, the org's
+# key policy), so they can mint the key their application then calls BOW with.
+# Every other route still needs the workspace -- for them, a key or token.
+_OPEN_WITH_API_ACCESS: Tuple[Tuple[re.Pattern, Iterable[str]], ...] = tuple(
+    (re.compile(pattern), methods) for pattern, methods in (
+        (r"^/api_keys(/|$)", _ANY),
+    )
+)
+
+
+def _strip_api(path: str) -> str:
+    if path.startswith("/api/"):
+        return path[4:]
+    if path == "/api":
+        return "/"
+    return path
+
+
+def _matches(table, path: str, method: str) -> bool:
+    path, method = _strip_api(path), (method or "GET").upper()
+    return any(pattern.match(path) and method in methods for pattern, methods in table)
+
+
 def is_open(path: str, method: str) -> bool:
     """Whether ``method path`` is reachable without workspace access."""
-    if path.startswith("/api/"):
-        path = path[4:]
-    elif path == "/api":
-        path = "/"
-    method = (method or "GET").upper()
-    return any(pattern.match(path) and method in methods for pattern, methods in _OPEN)
+    return _matches(_OPEN, path, method)
+
+
+def is_open_with_api_access(path: str, method: str) -> bool:
+    """Whether ``method path`` is reachable with ``access_api`` alone."""
+    return _matches(_OPEN_WITH_API_ACCESS, path, method)
 
 
 # ── signing up through a host application ──────────────────────────────────
@@ -142,6 +189,11 @@ class SignupIntent(NamedTuple):
 _signup_intent: contextvars.ContextVar[Optional[SignupIntent]] = contextvars.ContextVar(
     "bow_signup_intent", default=None)
 _stamped: contextvars.ContextVar[Optional[list]] = contextvars.ContextVar("bow_signup_stamped", default=None)
+
+
+def current_signup_intent() -> Optional[SignupIntent]:
+    """The embedded sign-in intent this request runs under, if any."""
+    return _signup_intent.get()
 
 
 def intent_for(host) -> SignupIntent:
@@ -349,7 +401,10 @@ def stamp_membership(membership, intent: SignupIntent, *, claimed_now: bool) -> 
     membership, which is the point."""
     if not membership.user_id or str(membership.organization_id) != intent.organization_id:
         return
-    if membership.created_via_host_application_id or (membership.role or "member") != "member":
+    # A new row starts as "member", or already as the intent's own role when the
+    # join-role resolvers saw this intent (organization_settings_service). Any
+    # other role was chosen explicitly (an invite, an OIDC "admin" rule) and stays.
+    if membership.created_via_host_application_id or (membership.role or "member") not in ("member", intent.role):
         return
     if claimed_now and membership.created_at is not None and membership.created_at < intent.started:
         return  # an invitation from before this window: it keeps its role
@@ -427,8 +482,18 @@ async def assert_workspace_access(db: AsyncSession, user, organization_id: str) 
         raise _refuse()
 
 
+async def _has_api_access(db: AsyncSession, user, organization_id: str) -> bool:
+    from app.core.permission_resolver import resolve_permissions
+    from app.core.permissions_registry import API_ACCESS
+
+    return API_ACCESS in (await resolve_permissions(db, str(user.id), str(organization_id))).org_permissions
+
+
 async def gate_organization(request: Request, db: AsyncSession, user, organization_id: str) -> None:
     if is_open(request.url.path, request.method):
+        return
+    if (_gated(user) and is_open_with_api_access(request.url.path, request.method)
+            and await _has_api_access(db, user, organization_id)):
         return
     await assert_workspace_access(db, user, organization_id)
 
@@ -448,11 +513,22 @@ async def gate_user(request: Request, db: AsyncSession, user) -> None:
             select(Membership.organization_id).where(
                 Membership.user_id == str(user.id), Membership.deleted_at.is_(None))
         )).scalars().all()
+        from app.core.permissions_registry import API_ACCESS
+
         cached = not org_ids
+        api_access = False
         for org_id in org_ids:
-            if _has((await resolve_permissions(db, str(user.id), str(org_id))).org_permissions):
+            permissions = (await resolve_permissions(db, str(user.id), str(org_id))).org_permissions
+            if _has(permissions):
                 cached = True
                 break
+            api_access = api_access or API_ACCESS in permissions
         request.state._workspace_somewhere = cached
+        request.state._api_access_somewhere = api_access
     if not cached:
+        # Their own API keys, for an app user holding `access_api` in some
+        # organization (gate_organization then checks the one named).
+        if (getattr(request.state, "_api_access_somewhere", False)
+                and is_open_with_api_access(request.url.path, request.method)):
+            return
         raise _refuse()

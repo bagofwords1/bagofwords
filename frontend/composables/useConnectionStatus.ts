@@ -167,3 +167,25 @@ export function indexingSummary(idx?: ConnectionIndexing | null): string {
   if (phase) return phase
   return 'discovering…'
 }
+
+/**
+ * Stop a connection's in-flight indexing run.
+ *
+ * `scope: 'org'` stops the shared-catalog run (needs manage_connection);
+ * `scope: 'user'` stops the caller's own catalog sync. Works whichever server
+ * worker receives it. What the run already read is kept, and the next
+ * reindex continues from there. Returns the updated run, or null when nothing
+ * was running any more.
+ */
+export async function stopConnectionIndexing(
+  connectionId: string,
+  scope: 'org' | 'user' = 'org',
+): Promise<ConnectionIndexing | null> {
+  const path = scope === 'user' ? 'my-schema/indexing/cancel' : 'indexing/cancel'
+  const { data, error } = await useMyFetch(`/connections/${connectionId}/${path}`, { method: 'POST' })
+  if (error.value) {
+    if ((error.value as any)?.statusCode === 404 || (error.value as any)?.status === 404) return null
+    throw error.value
+  }
+  return ((data.value as any)?.indexing as ConnectionIndexing) || null
+}

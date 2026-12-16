@@ -22,8 +22,14 @@ from app.schemas.llm_schema import (
     LLMModelSchema,
     LLMModelCreate,
     LLMModelUpdate,
-    LLMModelSchemaWithProvider
+    LLMModelSchemaWithProvider,
+    LiteLLMAutoSyncSettings,
+    LiteLLMDiscoverRequest,
+    LiteLLMDiscoverResponse,
+    LiteLLMSyncRequest,
+    LiteLLMSyncResponse,
 )
+from app.services.litellm_sync_service import litellm_sync_service
 from app.settings.logging_config import get_logger
 
 logger = get_logger(__name__)
@@ -219,6 +225,46 @@ async def update_provider(
     as_manager = await _require_provider_manage(db, current_user, organization, provider_id, "llm_provider.updated")
     return await llm_service.update_provider(db, organization, current_user, provider_id, provider, as_manager=as_manager)
 
+@router.post("/llm/litellm/discover", response_model=LiteLLMDiscoverResponse)
+@requires_permission('manage_llm')
+async def discover_litellm_models(
+    body: LiteLLMDiscoverRequest,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization)
+):
+    """List the chat models a LiteLLM proxy serves. Saves nothing. Org LLM admins only."""
+    return await litellm_sync_service.discover(db, organization, current_user, body)
+
+
+@router.post("/llm/providers/{provider_id}/litellm/sync", response_model=LiteLLMSyncResponse)
+@requires_permission('manage_llm')
+async def sync_litellm_models(
+    provider_id: str,
+    body: LiteLLMSyncRequest,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization)
+):
+    """Re-read a LiteLLM provider's proxy: refresh its models' facts, add the
+    named models, remove the named models that left the proxy. Org LLM admins only."""
+    return await litellm_sync_service.sync(db, organization, current_user, provider_id, body)
+
+
+@router.put("/llm/providers/{provider_id}/litellm/auto_sync", response_model=LLMProviderSchema)
+@requires_permission('manage_llm')
+async def set_litellm_auto_sync(
+    provider_id: str,
+    body: LiteLLMAutoSyncSettings,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization)
+):
+    """Switch a LiteLLM provider's automatic sync, and whether it adds new
+    models and removes models that left the proxy. Org LLM admins only."""
+    return await litellm_sync_service.set_auto_sync(db, organization, current_user, provider_id, body)
+
+
 @router.delete("/llm/providers/{provider_id}")
 @requires_permission('manage_llm')
 async def delete_provider(
@@ -407,6 +453,45 @@ async def set_model_temperature(
     as_manager = await _require_model_manage(db, current_user, organization, model_id, "llm_model.temperature")
     return await llm_service.set_temperature(db, organization, current_user, model_id, temperature)
 
+@router.post("/llm/models/{model_id}/set_max_images")
+@requires_permission('manage_llm', resource_scoped=True)
+async def set_model_max_images(
+    model_id: str,
+    limit: int | None = None,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization)
+):
+    """Set the most images the model accepts in one request (self-hosted endpoints). Omit to remove the limit."""
+    as_manager = await _require_model_manage(db, current_user, organization, model_id, "llm_model.max_images")
+    return await llm_service.set_max_images(db, organization, current_user, model_id, limit)
+
+@router.post("/llm/models/{model_id}/set_context_profile")
+@requires_permission('manage_llm', resource_scoped=True)
+async def set_model_context_profile(
+    model_id: str,
+    profile: str = "auto",
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization)
+):
+    """Set how much fixed prompt this model is sent: auto (the organization's
+    setting), slim, compact or regular. See app/ai/context_profiles.py."""
+    as_manager = await _require_model_manage(db, current_user, organization, model_id, "llm_model.context_profile")
+    return await llm_service.set_context_profile(db, organization, current_user, model_id, profile)
+
+@router.get("/llm/models/{model_id}/context_profile")
+@requires_permission('manage_llm', resource_scoped=True)
+async def get_model_context_profile(
+    model_id: str,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization)
+):
+    """The model's setting and the profile it resolves to (and why)."""
+    as_manager = await _require_model_manage(db, current_user, organization, model_id, "llm_model.context_profile")
+    return await llm_service.get_context_profile(db, organization, model_id)
+
 @router.post("/llm/models/{model_id}/set_context_window")
 @requires_permission('manage_llm', resource_scoped=True)
 async def set_model_context_window(
@@ -523,6 +608,8 @@ class DecisionSettingsUpdate(BaseModel):
     timeout_ms: Optional[int] = None
     keep_alive: Optional[str] = None
     prompt_caching: Optional[bool] = None
+    max_concurrency: Optional[int] = None
+    max_rps: Optional[float] = None
 
 
 @router.put("/llm/models/{model_id}/decision", response_model=LLMModelSchema)

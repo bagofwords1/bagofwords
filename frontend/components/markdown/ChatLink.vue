@@ -27,9 +27,11 @@ const props = defineProps<{ node: { href?: string; title?: string | null; text?:
 const { t } = useI18n({ useScope: 'global' })
 
 const isCitation = computed(() => String(props.node?.href || '').startsWith(CITATION_HREF_PREFIX))
+// A file chip reads "2 · p. 12"; its title already names the page.
+const number = computed(() => String(props.node?.text || '').split(' · ')[0])
 const label = computed(() => props.node?.title
-	? t('reportView.citations.chipLabel', { number: props.node.text, title: props.node.title })
-	: t('reportView.citations.chipLabelUntitled', { number: props.node?.text }))
+	? t('reportView.citations.chipLabel', { number: number.value, title: props.node.title })
+	: t('reportView.citations.chipLabelUntitled', { number: number.value }))
 </script>
 
 <style>
@@ -49,6 +51,7 @@ a.citation-chip {
 	font-weight: 600;
 	line-height: 1;
 	vertical-align: 0.15em;
+	white-space: nowrap;
 	text-decoration: none !important;
 	color: rgb(var(--bow-accent-rgb)) !important;
 	background: rgb(var(--bow-accent-subtle-rgb));

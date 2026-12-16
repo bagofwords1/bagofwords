@@ -28,7 +28,7 @@ def _auth(token, org_id):
 
 
 def _catalogue(hidden: list[str], *, n_events: int = 2400, hidden_at: int = 1900) -> str:
-    lines = ["# Device app events (GL_APP_EVENTS_V)", "", "events:"]
+    lines = ["# Device app events (APP_EVENTS_V)", "", "events:"]
     for i in range(n_events):
         if i == hidden_at:
             for name in hidden:
@@ -92,7 +92,7 @@ def test_agent_finds_entries_deep_in_a_long_instruction(
         json={
             "text": body,
             "title": "Device app events catalogue",
-            "description": "Every app event name in GL_APP_EVENTS_V with what it means.",
+            "description": "Every app event name in APP_EVENTS_V with what it means.",
             "kind": "instruction",
             "load_mode": "intelligent",
             "status": "published",

@@ -57,6 +57,7 @@ const SEARCH_ALIASES: Record<string, string[]> = {
   exchange_onprem: ['microsoft', 'email', 'mail', 'outlook', 'ews', 'on-prem', 'onprem'],
   confluence_dc: ['atlassian', 'wiki', 'knowledge base', 'pages', 'server', 'on-prem', 'onprem'],
   jira_dc: ['atlassian', 'issues', 'tickets', 'sprints', 'agile', 'jql', 'server', 'on-prem', 'onprem'],
+  teamcenter: ['siemens', 'plm', 'pdm', 'bom', 'bill of materials', 'parts', 'engineering change', 'ecn', 'ecr', 'cad', 'active workspace'],
   teams_messages: ['microsoft', 'teams', 'chat', 'messages', 'channels', 'office'],
   slack_messages: ['slack', 'chat', 'messages', 'channels', 'dm', 'threads'],
   onedrive: ['microsoft', 'office'],
@@ -153,6 +154,7 @@ export const DATA_SOURCE_CATEGORIES: { key: string; label: string }[] = [
   { key: 'bi', label: 'data.catBi' },
   { key: 'infra', label: 'data.catInfra' },
   { key: 'services', label: 'data.catServices' },
+  { key: 'dev', label: 'data.catDev' },
   { key: 'files', label: 'data.catFiles' },
   { key: 'custom', label: 'data.catCustom' },
 ]

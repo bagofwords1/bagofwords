@@ -1,0 +1,71 @@
+{
+  "folder": {
+    "report_id": "245dd315-b869-4c4d-a3c0-248f55e9f00c",
+    "wave_status": "done",
+    "cards": 2,
+    "scopes": [
+      "Agents: Americas Orders 8120",
+      "Agents: EMEA Orders 8120"
+    ],
+    "sub_agents": [
+      {
+        "id": "1a6d16c1-8296-4776-b918-cc7718b88a6f",
+        "title": "Americas revenue last month",
+        "status": "finished",
+        "outcome": "done"
+      },
+      {
+        "id": "a5ead58c-abd6-4b30-8538-4fc3518ae6e7",
+        "title": "EMEA revenue last month",
+        "status": "finished",
+        "outcome": "done"
+      }
+    ]
+  },
+  "auto": {
+    "report_id": "79fcd7f6-93a3-4aab-8210-02ee405a327d",
+    "wave_status": "done",
+    "cards": 2,
+    "scopes": [
+      "Agents: Americas Orders 8120",
+      "Agents: EMEA Orders 8120"
+    ],
+    "sub_agents": [
+      {
+        "id": "c98d662c-79c9-415d-8773-1d123589349e",
+        "title": "Americas last-month revenue",
+        "status": "finished",
+        "outcome": "partial"
+      },
+      {
+        "id": "272b6e24-ef98-48ab-bded-77d6ba3431e6",
+        "title": "EMEA last-month revenue",
+        "status": "finished",
+        "outcome": "blocked"
+      }
+    ]
+  },
+  "split": {
+    "report_id": "58666176-8a7f-4865-85c7-bb9fdb7e270d",
+    "wave_status": "done",
+    "cards": 2,
+    "scopes": [
+      "Agents: Americas Orders 8120, EMEA Orders 8120",
+      "Agents: Finance Budget 8120"
+    ],
+    "sub_agents": [
+      {
+        "id": "364ecd93-1700-4da4-b02c-3a46b5e13208",
+        "title": "Summing last month's Sales revenue",
+        "status": "finished",
+        "outcome": "done"
+      },
+      {
+        "id": "2165c506-ba28-480e-bbeb-a04dcb47df26",
+        "title": "Totaling Finance budget",
+        "status": "finished",
+        "outcome": "done"
+      }
+    ]
+  }
+}

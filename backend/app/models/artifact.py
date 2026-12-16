@@ -2,6 +2,7 @@ from sqlalchemy import Boolean, Column, DateTime, String, ForeignKey, Index, Int
 from sqlalchemy.orm import column_property, relationship
 from app.ee.encryption import EncryptedJSON
 from app.models.base import BaseSchema
+from app.models.dashboard_folder import DashboardFolder  # noqa: F401  (artifacts.folder_id's table)
 
 
 class Artifact(BaseSchema):
@@ -64,6 +65,14 @@ class Artifact(BaseSchema):
     owner_id = Column(String(36), ForeignKey('users.id', name='fk_artifacts_owner_id'), nullable=True, index=True)
     project_id = Column(String(36), ForeignKey('projects.id', name='fk_artifacts_project_id'),
                         nullable=True, index=True)
+    # The dashboard's folder (dashfold01): at most one. It never changes who
+    # owns the dashboard -- the folder only adds who may open or edit it
+    # (services/dashboard_folders.py). NULL = at its owner's root.
+    folder_id = Column(String(36), ForeignKey('dashboard_folders.id', name='fk_artifacts_folder_id',
+                                              ondelete='SET NULL'), nullable=True, index=True)
+    # When it was put in that folder: what "New" is measured by for whoever
+    # has it through the folder.
+    folder_added_at = Column(DateTime, nullable=True)
     visibility = Column(String(20), nullable=False, default='none', server_default='none')
     slug = Column(String(255), nullable=True)
     shared_run_identity = Column(String(20), nullable=False, default='viewer', server_default='viewer')
@@ -88,11 +97,22 @@ class Artifact(BaseSchema):
     chat_model_id = Column(String(36), nullable=True)  # llm_models id or 'org_default'; no FK
     cron_schedule = Column(String, nullable=True)
     refresh_on_view = Column(Boolean, nullable=False, default=True, server_default='1')
+    # A scheduled per-reader dashboard prepares the charts of the people who
+    # opened it within this many days (dashboard_prerun, prerun01).
+    prerun_visited_within_days = Column(Integer, nullable=False, default=7, server_default='7')
     last_run_at = Column(DateTime, nullable=True)
     # How the last refresh of the published release went (dashfc05):
     # 'success' | 'failed', and why it failed. last_run_at: the last success.
     last_run_status = Column(String(20), nullable=True)
     last_run_error = Column(Text, nullable=True)
+    # Retrying a scheduled refresh that failed for a reason that may pass
+    # (refretry01; dashboard_refresh_retry): how many more tries after the
+    # scheduled one (0: none) and the wait before the first (it doubles each
+    # time). While one is waiting, which try it is and when it runs.
+    refresh_retries = Column(Integer, nullable=False, default=3, server_default='3')
+    refresh_retry_delay_minutes = Column(Integer, nullable=False, default=5, server_default='5')
+    refresh_retry_attempt = Column(Integer, nullable=False, default=0, server_default='0')
+    refresh_retry_at = Column(DateTime, nullable=True)
     notification_subscribers = Column(JSON, nullable=True)
     # The live release. artifact_releases.artifact_id points back here, so the
     # key is created after both tables (use_alter) and cleared, not blocked,
@@ -270,6 +290,8 @@ class ArtifactVersion(BaseSchema):
 # e.g. the agent-delete foreign-key guard, must see them).
 from app.models import artifact_release  # noqa: E402,F401
 from app.models import dashboard_refresh_run  # noqa: E402,F401
+from app.models import dashboard_run_job  # noqa: E402,F401
+from app.models import dashboard_visit  # noqa: E402,F401
 from app.models import artifact_star  # noqa: E402,F401
 from app.models import artifact_list_seen  # noqa: E402,F401
 from app.models import dashboard_access_request  # noqa: E402,F401

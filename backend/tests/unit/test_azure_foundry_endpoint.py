@@ -95,6 +95,16 @@ class TestClientSelection:
         llm = LLM(_azure_model(endpoint_url=pasted))
         assert str(llm.client.client.base_url) == "https://myres.services.ai.azure.com/openai/v1/"
 
+    @pytest.mark.parametrize("pasted", [
+        # The Target URI the portal shows for a Responses-first deployment
+        # (GPT-6). Left in place it doubled into /openai/responses/openai/v1/.
+        "https://r.openai.azure.com/openai/responses?api-version=2025-04-01-preview",
+        "https://r.openai.azure.com/openai/chat/completions?api-version=2025-04-01-preview",
+    ])
+    def test_responses_target_uri_normalizes_to_the_v1_root(self, pasted):
+        llm = LLM(_azure_model(endpoint_url=pasted, use_responses_api=True))
+        assert str(llm.client.client.base_url) == "https://r.openai.azure.com/openai/v1/"
+
     def test_azure_openai_endpoint_still_uses_azure_client(self):
         # Regression guard: existing providers must not move off the Azure SDK.
         llm = LLM(_azure_model())

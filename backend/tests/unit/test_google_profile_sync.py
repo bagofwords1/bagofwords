@@ -26,10 +26,10 @@ from app.ee.oidc.google_profile_service import (
 
 USERINFO = {
     "id": "112432357396918455542",
-    "email": "bow@bagofwords.com",
+    "email": "bow@bow.ai",
     "name": "Bow Demo",
     "locale": "en",
-    "hd": "bagofwords.com",
+    "hd": "bow.ai",
 }
 
 PERSON = {
@@ -68,7 +68,7 @@ def _patched_client(transport):
 def _fake_account(token: str = "login-token", refresh: str = None) -> MagicMock:
     acc = MagicMock()
     acc.oauth_name = "google"
-    acc.account_email = "bow@bagofwords.com"
+    acc.account_email = "bow@bow.ai"
     acc.access_token = token
     acc.refresh_token = refresh
     acc.expires_at = None
@@ -97,7 +97,7 @@ def test_flatten_people_org_location_wins_over_locations():
 
 def test_flatten_userinfo_maps_allowlisted_names():
     out = _flatten_userinfo(USERINFO)
-    assert out == {"displayName": "Bow Demo", "locale": "en", "hostedDomain": "bagofwords.com"}
+    assert out == {"displayName": "Bow Demo", "locale": "en", "hostedDomain": "bow.ai"}
 
 
 # ── _resolve_google_profile ────────────────────────────────────────────────
@@ -114,7 +114,7 @@ async def test_resolve_merges_userinfo_and_people():
         "department": "Analytics",
         "organization": "Bag of Words",
         "locale": "en-US",
-        "hostedDomain": "bagofwords.com",
+        "hostedDomain": "bow.ai",
     }
 
 
@@ -124,7 +124,7 @@ async def test_resolve_degrades_to_userinfo_when_people_api_disabled():
     fields = ["displayName", "jobTitle", "hostedDomain"]
     with patch.object(httpx, "AsyncClient", _patched_client(_transport(people_status=403))):
         out = await _resolve_google_profile("tok", fields)
-    assert out == {"displayName": "Bow Demo", "jobTitle": None, "hostedDomain": "bagofwords.com"}
+    assert out == {"displayName": "Bow Demo", "jobTitle": None, "hostedDomain": "bow.ai"}
 
 
 @pytest.mark.asyncio
@@ -140,7 +140,7 @@ async def test_resolve_skips_people_call_for_userinfo_only_fields():
 
     with patch.object(httpx, "AsyncClient", _patched_client(httpx.MockTransport(handler))):
         out = await _resolve_google_profile("tok", ["hostedDomain"])
-    assert out == {"hostedDomain": "bagofwords.com"}
+    assert out == {"hostedDomain": "bow.ai"}
     assert all("people.googleapis" not in u for u in calls)
 
 

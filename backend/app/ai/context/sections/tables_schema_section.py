@@ -5,6 +5,25 @@ from app.schemas.data_source_schema import DataSourceSummarySchema
 from app.ai.prompt_formatters import Table as PromptTable
 from app.data_sources.routines import is_routine, routine_kind, routine_meta
 
+# Mailbox connections whose calendar tools a connection admin may turn on
+# (Outlook, Exchange Server). Mail search never covers the calendar, so the
+# planner is pointed at the calendar tools for schedule questions.
+# Appended to a mailbox's usage when the connection keeps a search index.
+_MAIL_INDEX_USAGE = (
+    " This mailbox has a SEARCH INDEX: search_email answers from it by default, matching ANY "
+    "words in a message or (when attachments are indexed) inside an attached file, ranked — "
+    "use plain distinctive words, names, numbers and IDs, not from:/subject: operators. Each hit "
+    "says where it matched; when that is an attachment, open it with read_email and the "
+    "attachment's file_id (page_range / sheet as shown) and answer from the file, naming it. "
+    "source=\"live\" asks the mail server directly (mail from the last minutes, unread state, "
+    "provider operators); source=\"index\" never falls back."
+)
+_CALENDAR_USAGE = (
+    " Meetings, schedules and availability are NOT in mail search: when this connection "
+    "offers list_calendar_events / read_calendar_event / find_meeting_times, use them "
+    "(pass the user's IANA time_zone when known) and cite the event's link."
+)
+
 
 # Schema usage tracking models for context snapshots
 class ColumnUsageItem(BaseModel):
@@ -149,7 +168,8 @@ def _render_powerbi_cloud_metadata_xml(t: PromptTable) -> str:
 #     the second segment of `name`, so it's derivable
 #   - splunk EVENT tables write index/sourcetype into `description` (flat
 #     metadata, no namespace — nothing rendered); oracle_bi and
-#     sap_datasphere put their qualifier in `name`
+#     sap_datasphere put their qualifier in `name` (oracle_bi's ids are the
+#     names Logical SQL takes; only its captions render, below)
 _TABLE_META_KEYS: dict[str, tuple[str, ...]] = {
     # TableauClient.execute_query(datasource_luid, ...) — LUID is a REQUIRED
     # positional the agent must supply; `name` is "{project}/{datasource}".
@@ -178,6 +198,14 @@ _TABLE_META_KEYS: dict[str, tuple[str, ...]] = {
     # come from. `shared_by` marks a subform under several parents, which has
     # no single path and must be read via the parent the question means.
     "priority_erp": ("title", "subform_of", "navigation", "shared_by"),
+    # WorkdayClient: `kind` says whether a table is a WQL data source (query
+    # with WQL text) or a RaaS report (query with a {"report": ...} spec), and
+    # `prompts` the report's default prompt values; `title` is the data
+    # source's / report's Workday name. None is in the table name.
+    "workday": ("kind", "title", "prompts"),
+    # SageIntacctClient: the object's label ("AP bill") — the name is the API
+    # path (accounts-payable/bill) or the XML name (APBILL).
+    "sage_intacct": ("title",),
     # MecmClient: WMI class names (SMS_FullCollectionMembership,
     # SMS_UpdateComplianceStatus) do not say what a class holds or how its
     # status codes read. The description is the only place that does, and
@@ -193,6 +221,15 @@ _TABLE_META_KEYS: dict[str, tuple[str, ...]] = {
     # is not persisted with the catalog, so this is the only place it renders.
     "qlik_sense_onprem": ("objectType", "sheetDescription"),
     "qlik_sense": ("objectType", "sheetDescription"),
+    # OracleBIClient names a table by what Logical SQL takes. Oracle BI shows
+    # users a caption instead, which can differ (a localized or renamed
+    # label); the client sets these only then, so the agent can match the
+    # user's word to the table without writing the caption in a query.
+    "oracle_bi": ("caption", "subjectAreaCaption"),
+    # QVDClient with a row cap (`max_rows`): the table holds only the first
+    # `kept_rows` of the file's `total_rows`. Nothing in the name says so, and
+    # a total over a sample read as the full figure is a wrong answer.
+    "qvd_sample": ("kept_rows", "total_rows"),
 }
 
 
@@ -201,6 +238,12 @@ _TABLE_META_KEYS: dict[str, tuple[str, ...]] = {
 # writer (`client.description`); how to NAME things in the answer has to be
 # said where the planner reads the schema.
 _PRESENTATION_NOTES: dict[str, str] = {
+    "qvd_sample": (
+        "Tables with a <qvd_sample> entry (or kept_rows on their index item) hold only the "
+        "first kept_rows rows of their QVD file (in file order), out of total_rows. Counts, "
+        "sums, averages and date ranges computed over them describe that sample, not the "
+        "whole file: say so in the answer, and never present them as complete totals."
+    ),
     "priority_erp": (
         "Priority forms and columns have a technical name (ORDNAME, PORDERS) and a "
         "title (a column's description; the title attribute on a form's priority_erp "
@@ -260,6 +303,10 @@ _FLAT_META_KEYS: tuple[str, ...] = (
 # This allowlist is the LAST gate before the prompt: a key absent here never
 # reaches the model no matter what discovery captured or persistence stored.
 _COLUMN_META_KEYS: tuple[str, ...] = (
+    # `synonyms` are the other words users say for a semantic-view dimension
+    # or metric ("medicine" for DRUG_NAME). Matching a question's wording to
+    # the right column depends on them.
+    "synonyms",
     "unique_name", "returns", "hidden", "relationship_key",
     "format_string", "data_category", "display_folder", "sort_by_column",
     "summarize_by", "contents", "from_form",
@@ -301,8 +348,16 @@ def _column_xml(c) -> str:
             if mv is None or mv == "":
                 continue
             # Booleans render lowercase so the attribute reads as XML
-            # (hidden="true"), not as Python (hidden="True").
-            mv = str(mv).lower() if isinstance(mv, bool) else str(mv)
+            # (hidden="true"), not as Python (hidden="True"); lists render
+            # as a plain comma list, not as a Python repr.
+            if isinstance(mv, bool):
+                mv = str(mv).lower()
+            elif isinstance(mv, (list, tuple)):
+                mv = ", ".join(str(v) for v in mv if v not in (None, ""))
+                if not mv:
+                    continue
+            else:
+                mv = str(mv)
             attrs += f' {mk}="{xml_escape(mv)}"'
         attrs += _aggregation_attr(col_meta, c.dtype)
     usage = getattr(c, 'usage_count', None)
@@ -391,6 +446,12 @@ def _render_analysis_services_semantics_xml(t: PromptTable) -> str:
         return ""
 
 
+# Bounds on a semantic view's verified queries in the prompt. All are stored;
+# these only keep one view with a long list from crowding out the schema.
+_MAX_VERIFIED_QUERIES = 30
+_MAX_VERIFIED_QUERY_SQL = 2000
+
+
 def _render_semantic_model_xml(t: PromptTable) -> str:
     """Render a semantic view's logical tables and internal joins.
 
@@ -424,6 +485,24 @@ def _render_semantic_model_xml(t: PromptTable) -> str:
             if rel.get("to_columns"):
                 attrs["to_columns"] = ", ".join(rel["to_columns"])
             parts.append(xml_tag("join", "", attrs))
+        # The view owner's verified question -> SQL pairs: the closest thing
+        # to a worked example of how this view is meant to be queried.
+        vqs = [vq for vq in model.get("verified_queries") or [] if isinstance(vq, dict) and vq.get("sql")]
+        for vq in vqs[:_MAX_VERIFIED_QUERIES]:
+            attrs = {}
+            if vq.get("question"):
+                attrs["question"] = str(vq["question"])
+            elif vq.get("name"):
+                attrs["name"] = str(vq["name"])
+            sql = str(vq["sql"])
+            if len(sql) > _MAX_VERIFIED_QUERY_SQL:
+                sql = sql[:_MAX_VERIFIED_QUERY_SQL] + " ..."
+            parts.append(xml_tag("verified_query", xml_escape(sql), attrs))
+        if len(vqs) > _MAX_VERIFIED_QUERIES:
+            parts.append(xml_tag(
+                "note",
+                f"{len(vqs) - _MAX_VERIFIED_QUERIES} more verified queries not shown.",
+            ))
         if not parts:
             return ""
         return xml_tag("semantic_model", "\n".join(parts))
@@ -472,7 +551,19 @@ ROUTINES_NOTE = (
     "computes (a metric definition, filters such as excluded statuses or test "
     "accounts, a fiscal calendar), read its source with describe_tables(\"<routine "
     "name>\") and apply the same logic in a SELECT over the underlying tables. A "
-    "function may be called inside a SELECT."
+    "scalar function may be called inside a SELECT; a table-valued function cannot "
+    "be used as a query source (FROM, JOIN, APPLY)."
+)
+# Added when a rendered procedure is runnable (MssqlConfig.run_procedures).
+RUNNABLE_PROCEDURES_NOTE = (
+    "Exception: a procedure marked runnable=\"true\" can run. Call it from code as "
+    "execute_query(\"EXEC schema.procedure @param = <literal>, ...\"): the call must be "
+    "the whole statement, with literal arguments only, and it returns a LIST of "
+    "DataFrames, one per result set. Prefer it when the user asks for that procedure's "
+    "output; read its source with describe_tables to know its parameters and result sets. "
+    "A step returns one table, so to show several result sets make one step per result "
+    "set (each sends the same call and returns its own result set): the procedure runs "
+    "once, and the other steps reuse its result sets."
 )
 
 
@@ -488,6 +579,15 @@ def _render_routine_xml(t: PromptTable, include_definition: bool = False) -> str
         if definition:
             attrs = {"truncated": "true"} if block.get("definition_truncated") else None
             parts.append(xml_tag("definition", xml_escape(definition), attrs))
+        elif block.get("unavailable_reason") == "wrapped":
+            parts.append(xml_tag(
+                "definition",
+                "Source is wrapped (obfuscated) by the database: no account and no "
+                "grant can read it. Do not suggest asking an admin for access. A "
+                "function can still be called inside a SELECT on sample inputs to "
+                "observe what it returns.",
+                {"available": "false"},
+            ))
         else:
             parts.append(xml_tag(
                 "definition",
@@ -498,6 +598,8 @@ def _render_routine_xml(t: PromptTable, include_definition: bool = False) -> str
                 {"available": "false"},
             ))
     attrs = {"name": t.name, "kind": kind}
+    if kind == "procedure" and block.get("runnable") is True:
+        attrs["runnable"] = "true"
     if getattr(t, "description", None):
         attrs["description"] = t.description
     if not block.get("definition_available", True):
@@ -511,7 +613,13 @@ def _render_routine_xml(t: PromptTable, include_definition: bool = False) -> str
 
 
 def _routines_note_xml(tables) -> str:
-    return xml_tag("routines_note", xml_escape(ROUTINES_NOTE)) if any(is_routine(t) for t in tables or []) else ""
+    routines = [t for t in tables or [] if is_routine(t)]
+    if not routines:
+        return ""
+    note = ROUTINES_NOTE
+    if any(routine_kind(t) == "procedure" and routine_meta(t).get("runnable") is True for t in routines):
+        note += " " + RUNNABLE_PROCEDURES_NOTE
+    return xml_tag("routines_note", xml_escape(note))
 
 
 class TablesSchemaContext(ContextSection):
@@ -545,6 +653,25 @@ class TablesSchemaContext(ContextSection):
         # to query) so the planner knows it exists and what it is for, instead
         # of being dropped for having no tables.
         no_connections: bool = False
+
+        # Set when some of this agent's tables come from a connection with live
+        # access rules: results are the reader's rows, and a refusal is final.
+        access_rules: bool = False
+        _ACCESS_RULES_NOTE: ClassVar[str] = (
+            "Some tables here are governed by access rules for the person you are working for. "
+            "Every result is limited to the rows and columns they may see, so describe numbers as "
+            "their accessible data (e.g. 'the orders you can see'), never as company-wide totals, "
+            "and never say no filters were applied. A query refused by access rules is final: do not "
+            "retry it or call it transient. Explain the reason it gives and, where possible, answer "
+            "with a query that uses only the tables and columns listed here. "
+            "Queries on these tables must be a single SELECT (CTEs, joins, subqueries, UNION, GROUP BY, "
+            "window functions and TOP/LIMIT are fine) built from ordinary scalar and aggregate functions "
+            "of the connection's SQL dialect: casts and conversions to basic types, string, date, math "
+            "and NULL-handling functions. OFFSET, PIVOT/UNPIVOT, APPLY/LATERAL, table-valued, JSON/XML "
+            "and system functions, COLLATE, temp tables and variables are refused. When a refusal names "
+            "a function or clause as not supported, that one construct is the problem: write the same "
+            "query without it instead of giving up."
+        )
 
         # MCP tools are registered natively, each carrying its schema in the
         # request's tools array. False only when the run could not build its
@@ -589,10 +716,13 @@ class TablesSchemaContext(ContextSection):
             lower-friction clarify posture (see the clarify protocol).
             """
             publish = (getattr(self.info, 'publish_status', None) or '').strip().lower()
+            parts = []
+            if self.access_rules:
+                parts.append(xml_tag("access_rules", xml_escape(self._ACCESS_RULES_NOTE)))
             if not publish:
-                return ""
+                return xml_tag("status", "\n".join(parts)) if parts else ""
             desc = self._PUBLISH_STATUS_DESCRIPTIONS.get(publish, "")
-            parts = [xml_tag("publishing", xml_escape(desc), {"value": publish})]
+            parts.append(xml_tag("publishing", xml_escape(desc), {"value": publish}))
             reliability = (getattr(self.info, 'reliability_status', None) or '').strip().lower()
             rel_desc = self._RELIABILITY_STATUS_DESCRIPTIONS.get(reliability)
             if rel_desc:
@@ -782,7 +912,13 @@ class TablesSchemaContext(ContextSection):
             for conn_id, tools in groups.items():
                 tool_xmls = []
                 for t in tools:
-                    desc = xml_escape(t.description or "")
+                    # A deferred tool is only named here: search_tools returns
+                    # its full description and schema, so one line is enough.
+                    if getattr(t, "deferred", False):
+                        from app.ai.tools.deferred_tools import short_description
+                        desc = xml_escape(short_description(t.description))
+                    else:
+                        desc = xml_escape(t.description or "")
                     policy = getattr(t, 'policy', None)
                     policy_attr = ' deferred="true"' if getattr(t, "deferred", False) else ""
                     if policy and policy != "allow":
@@ -903,6 +1039,9 @@ class TablesSchemaContext(ContextSection):
                     "read the WHOLE thread before answering · list_chat_messages to "
                     "browse one conversation or a time window (list_conversations=true "
                     "lists the channels and chats). Cite the Link: URL of the thread you used."
+                    + (" Meeting transcripts are NOT in chat search: when this connection "
+                       "offers list_meetings / read_meeting_transcript, find the meeting with "
+                       "list_meetings and read its transcript." if fs.type == "teams_messages" else "")
                 ))
                 attrs = {"name": fs.name, "type": fs.type, "kind": "messages"}
                 if fs.connection_id:
@@ -929,9 +1068,63 @@ class TablesSchemaContext(ContextSection):
                     "whole default mailbox, with a mailbox address as the folder it covers "
                     "that mailbox · read_email to open one. A non-default mailbox's "
                     "folders are prefixed with its address. Cite the message's Link: URL "
-                    "when one is shown."
+                    "when one is shown." + (_MAIL_INDEX_USAGE if fs.index_mode == "fulltext" else "")
+                    + _CALENDAR_USAGE
                 ))
                 attrs = {"name": fs.name, "type": fs.type, "kind": "mailbox"}
+                if fs.connection_id:
+                    attrs["id"] = fs.connection_id
+                return xml_tag("connection", "\n".join(inner), attrs)
+            if fs.type == "qvd":
+                # Hybrid: the QVD files are this source's tables; the Qlik Sense
+                # apps (.qvf) the same paths match are read live as files.
+                inner = [x for x in inner if not x.startswith("<index ")]
+                inner.append(xml_tag(
+                    "holds",
+                    "Qlik Sense app (.qvf) definitions: load script, data model, master measures "
+                    "and dimensions, variables, sheets. No data rows: the numbers are in this "
+                    "source's QVD tables. When a question names a measure or KPI, read how the app "
+                    "defines it before writing the query."
+                ))
+                inner.append(xml_tag(
+                    "usage",
+                    "list_files to see the apps · read_file to read one app's outline · "
+                    "grep_files to find a measure, field or table across the apps "
+                    "(e.g. pattern 'measure \"Sales'). Cite the app's name."
+                ))
+                attrs = {"name": fs.name, "type": fs.type, "kind": "files"}
+                if fs.connection_id:
+                    attrs["id"] = fs.connection_id
+                return xml_tag("connection", "\n".join(inner), attrs)
+            if fs.type == "teamcenter":
+                # Hybrid: the parts, BOMs and changes are this source's tables; the
+                # documents attached to them are read live through the file tools.
+                # Nothing is indexed and the scope is the Teamcenter identity, so no
+                # <scope>/<index> (they would read as "0 files").
+                inner = [x for x in inner if not x.startswith(("<index ", "<scope>"))]
+                inner.append(xml_tag(
+                    "auth",
+                    "read live as " + ("each signed-in user's own Teamcenter identity"
+                                       if fs.per_user else "this connection's Teamcenter identity")
+                    + "; Teamcenter access rules decide what is seen. Nothing is indexed."
+                ))
+                inner.append(xml_tag(
+                    "holds",
+                    "specifications, drawings, test reports and other documents attached to the "
+                    "parts and changes in this source's tables. When a question needs a value that "
+                    "is not a table column (a pressure, a tolerance, a requirement, a test result), "
+                    "find and read the document BEFORE concluding the answer is unavailable."
+                ))
+                inner.append(xml_tag(
+                    "usage",
+                    "search_files with the item ID and a word or two of the document name "
+                    "('PRT-1000 spec') — it matches document names and the items they are attached "
+                    "to, not file text · list_files with folder_id='<item id>/<revision>' lists one "
+                    "revision's documents · read_file to read one. Cite the document's name."
+                ))
+                if fs.note:
+                    inner.append(xml_tag("note", xml_escape(fs.note)))
+                attrs = {"name": fs.name, "type": fs.type, "kind": "documents"}
                 if fs.connection_id:
                     attrs["id"] = fs.connection_id
                 return xml_tag("connection", "\n".join(inner), attrs)
@@ -941,14 +1134,17 @@ class TablesSchemaContext(ContextSection):
                 # list_emails / read_email (Graph/Gmail mail clients).
                 inner.append(xml_tag(
                     "auth",
-                    "per-user — the signed-in user's own mailbox, read live. Nothing "
-                    "is indexed, so an empty count here does NOT mean no mail."
+                    xml_escape(fs.note) + " An empty count here does NOT mean no mail." if fs.note else (
+                        "per-user — the signed-in user's own mailbox, read live. Nothing "
+                        "is indexed, so an empty count here does NOT mean no mail."
+                    )
                 ))
                 inner.append(xml_tag(
                     "usage",
                     "search_email to find messages (keywords, sender) · list_emails to "
                     "browse a folder or time window · read_email to open one. Cite the "
-                    "message's Link: URL."
+                    "message's Link: URL." + (_MAIL_INDEX_USAGE if fs.index_mode == "fulltext" else "")
+                    + (_CALENDAR_USAGE if fs.type == "outlook_mail" else "")
                 ))
                 attrs = {"name": fs.name, "type": fs.type, "kind": "mailbox"}
                 if fs.connection_id:
@@ -1425,6 +1621,14 @@ class TablesSchemaContext(ContextSection):
                         attrs["instructions"] = str(int(getattr(t, 'referenced_instructions_count')))
                 except Exception:
                     pass
+                # A sampled table (QVD row cap) says so on its index line too:
+                # a table outside the rendered sample has no <qvd_sample> entry.
+                sample = (t.metadata_json or {}).get("qvd_sample") if isinstance(
+                    getattr(t, "metadata_json", None), dict) else None
+                if isinstance(sample, dict) and sample.get("kept_rows") is not None:
+                    attrs["kept_rows"] = str(sample.get("kept_rows"))
+                    if sample.get("total_rows") is not None:
+                        attrs["total_rows"] = str(sample.get("total_rows"))
                 # Emit self-closing <item .../> to avoid empty inner newlines
                 attrs_str = "".join(f' {k}="{xml_escape(str(v))}"' for k, v in attrs.items())
                 items_xml.append(f"<item{attrs_str}/>")

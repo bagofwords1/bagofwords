@@ -3,6 +3,7 @@ import base64
 import json
 import logging
 import time
+from collections import Counter
 from pathlib import Path
 from typing import AsyncIterator, Dict, Any, Type, List, Optional
 
@@ -33,7 +34,8 @@ from app.services.artifact_service import finish_version, new_artifact, new_vers
 from app.models.visualization import Visualization
 from app.dependencies import async_session_maker
 from app.services.thumbnail_service import ThumbnailService
-from app.services.artifact_libs import get_inline_scripts
+from app.services.artifact_ui import artifact_runtime, new_pages_use_ui, page_versions
+from app.services.artifact_libs import get_inline_scripts, get_ui_script
 from app.ai.code_execution.pptx_executor import PptxCodeExecutor, PptxPreviewService
 from sqlalchemy import desc
 from app.ai.tools.implementations._sandbox_context import (
@@ -114,7 +116,20 @@ class CreateArtifactTool(Tool):
             )
             return None, []
 
-        js_errors: list[str] = []
+        # Each channel has its own cap, so many chart warnings can never
+        # crowd a thrown error out. Charts come before console errors: repair
+        # prompts read the first few. One chart error per warning box on
+        # screen (read from the DOM after the render); the console warnings,
+        # which a remount or StrictMode repeats, only stand in when the page
+        # couldn't be read.
+        thrown: list[str] = []
+        console_errors: list[str] = []
+        chart_warnings: list[str] = []
+        chart_boxes: list = [None]
+
+        def _collected() -> list[str]:
+            charts = chart_warnings if chart_boxes[0] is None else chart_boxes[0]
+            return thrown + charts + console_errors
 
         try:
             import tempfile, os
@@ -141,20 +156,27 @@ class CreateArtifactTool(Tool):
                 # pageerror catches thrown/uncaught exceptions (incl. Babel
                 # transform errors), console 'error' catches failures that
                 # libraries report without throwing (React render errors).
+                # A chart that can't draw from its props only warns (kept as
+                # the fallback for the warning boxes read below); its message
+                # is kept as-is, so it is fatal and drives repair.
+                from app.ai.tools.implementations._artifact_refs import CHART_ERROR_PREFIX, is_chart_error
+
                 def _on_pageerror(err):
-                    if len(js_errors) < 10:
-                        js_errors.append(str(err))
+                    if len(thrown) < 10:
+                        thrown.append(str(err))
 
                 def _on_console(msg):
                     try:
-                        if msg.type == "error" and len(js_errors) < 10:
-                            text = msg.text or ""
+                        text = msg.text or ""
+                        if msg.type == "error":
                             # Skip noise that isn't a code defect
-                            if "favicon" in text.lower():
+                            if len(console_errors) >= 10 or "favicon" in text.lower():
                                 return
                             entry = f"[console.error] {text}"
-                            if not any(text in e for e in js_errors):
-                                js_errors.append(entry)
+                            if not any(text in e for e in thrown + console_errors):
+                                console_errors.append(entry)
+                        elif is_chart_error(msg.type, text) and len(chart_warnings) < 20:
+                            chart_warnings.append(text)
                     except Exception:
                         pass
 
@@ -172,19 +194,60 @@ class CreateArtifactTool(Tool):
                     page_url["url"] = f"file://{tmp.name}"
                     await page.goto(page_url["url"], wait_until="networkidle")
 
-                    # Wait for React to mount and charts to render (short timeout)
+                    # Wait for React to mount and charts to render (short timeout).
+                    # A page whose JS thread is blocked (a busy loop) can keep
+                    # Playwright's own timeout from firing, so each step on the
+                    # page also gets a hard bound a little above its own.
                     try:
-                        await page.wait_for_function(
+                        await asyncio.wait_for(page.wait_for_function(
                             "window.__ARTIFACT_RENDER_COMPLETE__ === true",
                             timeout=8000,
-                        )
+                        ), timeout=10)
                     except Exception:
                         pass  # Take screenshot anyway — partial render is still useful
 
                     await asyncio.sleep(0.3)
-                    screenshot_bytes = await page.screenshot(type="png", full_page=False)
+                    # One query of the DOM: it answers at once unless the
+                    # page's JS thread is blocked (a busy loop), which no wait
+                    # cures. 2 s, a quarter of the readiness wait above, so a
+                    # hung page falls back to the console warnings it logged.
+                    try:
+                        boxes, layout = await asyncio.wait_for(page.evaluate("""() => {
+                          const boxes = Array.from(document.querySelectorAll('[data-bow-chart-warning]'),
+                            e => [e.getAttribute('data-bow-chart-warning'), e.getAttribute('data-bow-chart-viz')]);
+                          const notes = [];
+                          if (window.ARTIFACT_DATA?.runtime?.ui_version === 1) {
+                            if (typeof window.UI?.layoutNotes === 'function') notes.push(...window.UI.layoutNotes());
+                            const any = (sel, test) => Array.from(document.querySelectorAll(sel))
+                              .some(e => e.getClientRects().length && test(e));
+                            if (document.documentElement.scrollWidth > innerWidth + 1) notes.push('page');
+                            if (any('.bui-value', e => e.scrollWidth > e.clientWidth + 1 ||
+                                e.scrollHeight > e.clientHeight + 1)) notes.push('metric');
+                            if (any('[data-bow-chart] canvas', e => !e.clientWidth || !e.clientHeight)) notes.push('plot');
+                          }
+                          return [boxes, notes];
+                        }"""), timeout=2)
+                        hints = {
+                            "matrix": "The matrix scrolls inside a narrow column. Give it a full row.",
+                            "space": "A tall panel has little content. Shorten it or let the plot fill the panel.",
+                            "goal": "Progress requires numeric value and target. Format with the format prop.",
+                            "contrast": "Some text has low contrast against its background. Check text and surface colors.",
+                            "hierarchy": "Many metrics have equal emphasis. Consider grouping them around the key answer.",
+                            "page": "Page overflows horizontally. Stack narrow columns or scroll the table locally.",
+                            "metric": "A metric exceeds its box. Widen it or shorten the displayed number.",
+                            "plot": "A visible chart has zero area. Give its container a height and width.",
+                        }
+                        console_errors.extend("[ui-layout] " + hints[key] for key in hints if key in layout)
+                        # Same form as the console warning: "[viz <id>]" keeps two
+                        # vizzes with one title apart.
+                        chart_boxes[0] = [CHART_ERROR_PREFIX + str(m) + (f" [viz {v}]" if v else "")
+                                          for m, v in boxes if m][:20]
+                    except Exception as e:
+                        logger.warning(f"Reading the chart warning boxes failed; using console warnings: {e!r}")
+                    screenshot_bytes = await asyncio.wait_for(
+                        page.screenshot(type="png", full_page=False, timeout=30000), timeout=35)
                     await browser.close()
-                    return base64.b64encode(screenshot_bytes).decode("utf-8"), js_errors
+                    return base64.b64encode(screenshot_bytes).decode("utf-8"), _collected()
                 finally:
                     os.unlink(tmp.name)
         except Exception as e:
@@ -195,7 +258,7 @@ class CreateArtifactTool(Tool):
                 "Artifact render check unavailable — dashboards are being saved WITHOUT a render "
                 f"check until this is fixed (set BOW_CHROMIUM_EXECUTABLE to a working Chromium): {e}"
             )
-            return None, js_errors
+            return None, _collected()
 
     async def _generate_thumbnail_background(
         self,
@@ -316,7 +379,7 @@ class CreateArtifactTool(Tool):
         # Page mode: Build self-contained HTML mirroring ArtifactFrame.vue's approach.
         # get_inline_scripts("page") already includes all vendored libs + artifact-globals.js
         # so we only need to inject ARTIFACT_DATA, the LLM code, and render-complete detection.
-        page_scripts = get_inline_scripts(mode="page")
+        page_scripts = get_inline_scripts(mode="page") + get_ui_script(artifact_data.get("runtime"))
         SC = '</' + 'script>'  # Avoid parser issues in this Python string too
 
         html = f"""<!DOCTYPE html>
@@ -411,14 +474,121 @@ class CreateArtifactTool(Tool):
     )
 
     @staticmethod
-    def fatal_render_errors(errors: List[str]) -> List[str]:
-        """Errors that gate completion: thrown/uncaught exceptions.
+    def stored_render_errors(errors: List[str]) -> List[str]:
+        """Layout suggestions belong to the current turn, never a later repair."""
+        return [e for e in (errors or []) if not e.startswith("[ui-layout] ")]
 
-        `[console.error]` entries are advisory — React dev builds log
+    @staticmethod
+    def fatal_render_errors(errors: List[str]) -> List[str]:
+        """Errors that gate completion: thrown/uncaught exceptions, and charts
+        that can't draw from their props (`[bow-chart] …`).
+
+        Preview layout notes and `[console.error]` entries are advisory — React dev builds log
         non-fatal warnings through console.error, so they inform repair but
         never fail an otherwise working artifact.
         """
-        return [e for e in (errors or []) if not e.startswith("[console.error]")]
+        return [e for e in (errors or []) if not e.startswith(("[console.error]", "[ui-layout] "))]
+
+    @staticmethod
+    def chart_render_errors(errors: List[str]) -> List[str]:
+        """The render errors of charts that can't draw from their props.
+
+        They drive repair like any fatal error, but a page whose only fatal
+        errors they are is still saved, with them as a warning: the rest of
+        the page works, and the viewer sees a box where the chart would be.
+        """
+        from app.ai.tools.implementations._artifact_refs import CHART_ERROR_PREFIX
+        return [e for e in (errors or []) if e.startswith(CHART_ERROR_PREFIX)]
+
+    @staticmethod
+    def _chart_list(chart_errors: List[str]) -> str:
+        from app.ai.tools.implementations._artifact_refs import CHART_ERROR_PREFIX
+        return "; ".join(e[len(CHART_ERROR_PREFIX):] if e.startswith(CHART_ERROR_PREFIX) else e for e in chart_errors)
+
+    @classmethod
+    def chart_errors_warning(cls, chart_errors: List[str], maybe_old: bool = False) -> str:
+        """What the planner reads about a page saved with charts that can't draw."""
+        return (f"Saved, but {len(chart_errors)} chart(s) can't draw and show a warning box instead: "
+                f"{cls._chart_list(chart_errors)}" + (cls.CHART_BASELINE_MISSING_NOTE if maybe_old else "")
+                + " Fix them with edit_artifact.")
+
+    @classmethod
+    def known_chart_errors_note(cls, known: List[str]) -> str:
+        """The non-blocking note for charts an edit found already broken."""
+        return (f"{len(known)} chart(s) were already broken before this edit (not blocking): "
+                f"{cls._chart_list(known)} Fix them with edit_artifact when you can.")
+
+    # Said with chart errors that could not be compared with the previous version.
+    CHART_BASELINE_MISSING_NOTE = (
+        " The previous version could not be rendered to compare, so a chart may have been broken "
+        "before this edit too."
+    )
+
+    async def _chart_baseline(
+        self, artifact_data: Dict[str, Any], previous_code: str,
+        previous_render_errors: Optional[List[str]], deadline_monotonic: Optional[float],
+    ) -> Optional[Counter]:
+        """The chart errors ``previous_code`` renders, as a multiset of
+        normalized messages; None when they can't be known.
+
+        Rendered, not read from the stored render_errors: versions saved
+        before chart errors were captured have none. Those stored errors are
+        the fallback when the previous render fails (no screenshot).
+        """
+        shot, before = None, []
+        remaining = None if deadline_monotonic is None else deadline_monotonic - time.monotonic()
+        if remaining is None or remaining > 0:
+            try:
+                html = self._build_thumbnail_html(artifact_data, previous_code, mode="page")
+                render = self._take_preview_screenshot(html)
+                shot, before = await (render if remaining is None else asyncio.wait_for(render, remaining))
+            except Exception as e:
+                logger.warning(f"Rendering the previous version to compare chart errors failed: {e}")
+        if shot is not None:
+            return Counter(" ".join(e.split()) for e in self.chart_render_errors(before))
+        stored = self.chart_render_errors(previous_render_errors or [])
+        logger.warning(
+            "The previous version could not be rendered to compare chart errors; "
+            + ("using its stored render errors." if stored else "every chart error counts as new.")
+        )
+        return Counter(" ".join(e.split()) for e in stored) if stored else None
+
+    async def _split_known_chart_errors(
+        self, errors: List[str], artifact_data: Dict[str, Any], previous_code: Optional[str],
+        cache: Dict[str, Any], *, previous_render_errors: Optional[List[str]] = None,
+        deadline_monotonic: Optional[float] = None,
+    ) -> tuple:
+        """(gating, known): ``errors`` split into those that gate and the chart
+        errors ``previous_code`` already rendered.
+
+        An edit is judged on the chart errors it adds, like chart_prop_errors:
+        a chart the page already got wrong never blocks an unrelated edit,
+        while a second chart broken the same way still counts (a multiset).
+        The previous code is rendered at most once per ``cache`` (one tool
+        call), and only when chart errors are all that could gate.
+        ``cache["baseline"] is None`` means no comparison was possible.
+        """
+        from app.ai.tools.implementations._artifact_refs import CHART_ERROR_PREFIX
+        charts = self.chart_render_errors(errors)
+        if previous_code is None or not charts or len(charts) != len(self.fatal_render_errors(errors)):
+            # Nothing to compare, or a thrown error fails/repairs this anyway.
+            return list(errors), []
+        if "baseline" not in cache:
+            cache["baseline"] = await self._chart_baseline(
+                artifact_data, previous_code, previous_render_errors, deadline_monotonic)
+        if cache["baseline"] is None:
+            return list(errors), []
+        left = Counter(cache["baseline"])
+        gating: List[str] = []
+        known: List[str] = []
+        for e in errors:
+            key = " ".join(e.split())
+            if e.startswith(CHART_ERROR_PREFIX) and left[key] > 0:
+                left[key] -= 1
+                known.append(e)
+            else:
+                gating.append(e)
+        return gating, known
 
     @staticmethod
     def params_wiring_errors(code: str, artifact_data: Dict[str, Any], *, previous_code: Optional[str] = None, previous_visualization_ids: Optional[List[str]] = None) -> List[str]:
@@ -648,6 +818,9 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
 
         sigkill_event = runtime_ctx.get("sigkill_event")
         executor = PptxCodeExecutor(logger=logger)
+        # Set when a run fails with an error no rewrite of the code can fix
+        # (e.g. the host refuses to run deck code): repairing is pointless.
+        terminal = {"hit": False}
 
         def _try(candidate_code: str) -> Optional[str]:
             """Run once; returns None on success, trimmed error text on failure."""
@@ -662,6 +835,7 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
                 return None
             except Exception as e:
                 logger.error(f"PPTX execution failed: {e}")
+                terminal["hit"] = bool(getattr(e, "terminal_execution_error", False))
                 return self._pptx_error_text(e)
 
         yield ToolProgressEvent(type="tool.progress", payload={"stage": "executing_pptx_code"})
@@ -675,6 +849,7 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
 
         while (
             error
+            and not terminal["hit"]
             and attempts < _pptx_repair_budget
             and _time_left()
             and not (sigkill_event and sigkill_event.is_set())
@@ -716,7 +891,9 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
             yield {
                 "code": original_code,
                 "ok": False,
-                "error": original_error,
+                # A refusal met on a repaired attempt is what the caller has
+                # to act on; the first run's code error no longer matters.
+                "error": error if terminal["hit"] else original_error,
                 "repair_attempts": attempts,
             }
 
@@ -729,14 +906,21 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
         deadline_monotonic: Optional[float] = None,
         max_repairs: Optional[int] = None,
         strict: bool = False,
+        previous_code: Optional[str] = None,
+        previous_render_errors: Optional[List[str]] = None,
     ) -> AsyncIterator[Any]:
         """Render-validate page code and repair it in-tool when it fails.
 
         max_repairs caps the LLM repair rounds (None = MAX_RENDER_REPAIR_ATTEMPTS;
         0 = pure validation, no repair LLM — the planner-authored path).
-        strict=True additionally fails the result when contract errors
-        (viz refs / params wiring) remain — they are merged into `errors`
-        instead of riding along as annotations.
+        Contract errors (viz refs, params wiring, page checks) left after the
+        repairs fail the result in both modes; they are merged into `errors`.
+        strict=True also fails on file-reference errors when render
+        validation is unavailable. previous_code (an edit): the chart errors
+        that code already rendered don't gate or drive repair (they stay in
+        `errors` and come back as "known_chart_errors"); only those the edit
+        adds count. previous_render_errors (its stored ones) stand in when
+        the previous code can't be rendered.
 
         Async generator: yields ToolProgressEvent items for the UI, then a
         final dict result:
@@ -748,6 +932,9 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
           repair context.
         - If repair can't produce a clean render, the ORIGINAL code and its
           errors are returned so what's persisted matches what was verified.
+        - Except when charts that can't draw are the only fatal errors left
+          (and no contract error): the last candidate is clean, and the result
+          carries them as "chart_errors" for the caller to warn about.
         """
         import time as _time
 
@@ -779,17 +966,27 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
             }
             return
         screenshot, errors = await self._take_preview_screenshot(html)
-        fatal = self.fatal_render_errors(errors)
+        chart_cache: Dict[str, Any] = {}
+
+        async def _gate(errs):
+            return await self._split_known_chart_errors(
+                errs, artifact_data, previous_code, chart_cache,
+                previous_render_errors=previous_render_errors, deadline_monotonic=deadline_monotonic)
+
+        gating, known_charts = await _gate(errors)
+        fatal = self.fatal_render_errors(gating)
         # Params-wiring contract rides the same repair loop: an unwired param
         # renders fine but silently never re-runs the data — as much a defect
         # as a thrown error, and fixable by the same in-tool repair.
         # The viz-reference contract rides along too: a reference to a viz that
         # isn't in the payload (or a payload viz the code never renders) is a
         # silent-wrong-data defect no screenshot can catch.
-        from app.ai.tools.implementations._artifact_refs import viz_reference_errors, design_errors, chart_prop_errors, file_reference_errors
+        from app.ai.tools.implementations._artifact_refs import viz_reference_errors, design_errors, chart_prop_errors, file_reference_errors, raw_chart_errors, focal_point_errors, viewer_name_errors
+        _hc = (runtime_ctx or {}).get("head_completion")
+        _layout_key = str(getattr(_hc, "id", "") or "") or None
         wiring = self.params_wiring_errors(code, artifact_data) if mode == "page" else []
         if mode == "page":
-            wiring = wiring + viz_reference_errors(code, artifact_data) + design_errors(code, artifact_data) + chart_prop_errors(code, artifact_data) + file_reference_errors(code, artifact_data)
+            wiring = wiring + viz_reference_errors(code, artifact_data) + design_errors(code, artifact_data) + chart_prop_errors(code, artifact_data) + file_reference_errors(code, artifact_data) + raw_chart_errors(code, artifact_data) + viewer_name_errors(code, artifact_data) + focal_point_errors(code, artifact_data, once_key=_layout_key)
 
         original_code = code
         original_screenshot = screenshot
@@ -810,7 +1007,15 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
                 type="tool.progress",
                 payload={"stage": "repairing_code", "attempt": attempts, "error_count": len(fatal) + len(wiring)},
             )
-            fixed = await self._fix_code(candidate, list(errors) + wiring, mode, runtime_ctx)
+            repair_errors = list(gating) + wiring
+            ui = (artifact_data.get("runtime") or {}).get("ui_version") == 1
+            if ui and "<script" in candidate and "</script>" not in candidate:
+                from app.ai.tools.implementations._artifact_refs import INCOMPLETE_PAGE_HINT
+                repair_errors.insert(0, INCOMPLETE_PAGE_HINT)
+            fixed = await self._fix_code(candidate, repair_errors, mode, runtime_ctx)
+            if ui and fixed:
+                from app.ai.tools.implementations._artifact_refs import normalize_page_code
+                fixed, _ = normalize_page_code(fixed, ui_version=1, previous_code=previous_code or "")
             if not fixed or fixed == candidate:
                 break
 
@@ -820,16 +1025,20 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
             )
             html = self._build_thumbnail_html(artifact_data, fixed, mode=mode)
             screenshot, errors = await self._take_preview_screenshot(html)
+            gating, known_charts = await _gate(errors)
             candidate = fixed
-            fatal = self.fatal_render_errors(errors)
+            fatal = self.fatal_render_errors(gating)
             wiring = self.params_wiring_errors(candidate, artifact_data) if mode == "page" else []
             if mode == "page":
-                wiring = wiring + viz_reference_errors(candidate, artifact_data) + design_errors(candidate, artifact_data) + chart_prop_errors(candidate, artifact_data) + file_reference_errors(candidate, artifact_data)
+                wiring = wiring + viz_reference_errors(candidate, artifact_data) + design_errors(candidate, artifact_data) + chart_prop_errors(candidate, artifact_data) + file_reference_errors(candidate, artifact_data) + raw_chart_errors(candidate, artifact_data) + viewer_name_errors(candidate, artifact_data) + focal_point_errors(candidate, artifact_data, once_key=_layout_key)
 
-        if strict and not fatal and wiring:
-            # Strict (planner-authored) mode: contract errors are as fatal as
-            # render errors — return them as the failure so nothing persists
-            # and the planner gets the exact list to fix.
+        if not fatal and wiring:
+            # Contract errors left after the repairs are as fatal as render
+            # errors, whoever wrote the code: return them as the failure so the
+            # planner gets the exact list to fix. The tool-generated path used
+            # to save such a page with only a note, so every page check (a
+            # viewer's name in the title, a dead control, raw charts) could
+            # be skipped by not sending code.
             yield {
                 "code": original_code,
                 "clean": False,
@@ -839,9 +1048,7 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
                 "params_wiring_errors": wiring,
             }
         elif not fatal:
-            # Render fatality decides candidate vs original; unconverged wiring
-            # only ANNOTATES — a rendering dashboard with a dead control still
-            # beats no dashboard, but the caller must be able to say so.
+            # Renders and passes every page check.
             yield {
                 "code": candidate,
                 "clean": True,
@@ -849,6 +1056,22 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
                 "errors": errors,
                 "repair_attempts": attempts,
                 "params_wiring_errors": wiring,
+                "known_chart_errors": known_charts,
+            }
+        elif not wiring and fatal == self.chart_render_errors(fatal):
+            # Only charts that can't draw are left after the repairs: the page
+            # works around their warning boxes, so it is saved, and the caller
+            # tells the planner which charts to fix.
+            yield {
+                "code": candidate,
+                "clean": True,
+                "screenshot": screenshot,
+                "errors": errors,
+                "repair_attempts": attempts,
+                "params_wiring_errors": wiring,
+                "chart_errors": fatal,
+                "known_chart_errors": known_charts,
+                "chart_baseline_missing": previous_code is not None and chart_cache.get("baseline", Counter()) is None,
             }
         else:
             # Repair didn't converge — return the original, verified-broken
@@ -1333,6 +1556,11 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
                 )
 
         replace_content = dict(replace_source.content or {}) if replace_source is not None else {}
+        versions = page_versions(
+            ARTIFACT_RUNTIME_VERSION,
+            replace_content if replace_source is not None else None,
+            upgrade=data.upgrade_ui,
+        ) if data.mode == "page" else {"runtime_version": ARTIFACT_RUNTIME_VERSION}
 
         # Create artifact early with pending status so frontend can show it
         if replace_source is not None:
@@ -1436,10 +1664,13 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
             )
             if data.resources:
                 prompt += '\nDeclared resources (use these names and fields):\n' + json.dumps([r.model_dump() for r in data.resources])
+            if data.mode == "page" and versions.get("ui_version") == 1 and not prior_code:
+                from app.ai.agents.planner.artifact_ui_reference import page_example
+                prompt += page_example(data.prompt, viz_profiles)
             # Static reference goes in the system prompt so provider-side prompt
             # caching reuses it across artifact calls (page mode only — slides
             # keeps its single-prompt path).
-            system_prompt = self._build_page_system_prompt() if data.mode == "page" else None
+            system_prompt = self._build_page_system_prompt(ui=bool(versions.get("ui_version"))) if data.mode == "page" else None
 
             # Stream from LLM
             yield ToolProgressEvent(type="tool.progress", payload={"stage": "llm_generating"})
@@ -1514,7 +1745,9 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
         # so they also hold where no browser can render.
         if data.mode == "page":
             from app.ai.tools.implementations._artifact_refs import normalize_page_code
-            code, _repair_notes = normalize_page_code(code)
+            code, _repair_notes = normalize_page_code(
+                code, ui_version=versions.get("ui_version"), previous_code=prior_code,
+            )
             warnings.extend(_repair_notes)
 
         # ═══════════════════════════════════════════════════════════════════════
@@ -1601,6 +1834,7 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
         render_clean = True
         repair_attempts = 0
         params_wiring_errors: list[str] = []
+        chart_errors: list[str] = []
         thumbnail_html: Optional[str] = None
         artifact_data: Optional[Dict[str, Any]] = None
 
@@ -1618,8 +1852,7 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
                 # exercises the null-guard path in every artifact before it is
                 # persisted.
                 "current_user": None,
-                # New artifacts always run on the themed runtime.
-                "runtime": {"version": ARTIFACT_RUNTIME_VERSION},
+                "runtime": artifact_runtime(versions),
             }
             from types import SimpleNamespace
             from app.services.artifact_payload import collect_params
@@ -1631,15 +1864,20 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
             if included_files:
                 artifact_data["files"] = await self._build_file_datauris(db, included_files)
 
-            from app.ai.tools.implementations._artifact_parse import ParseCheckUnavailable, parse_check_page_code
+            from app.ai.tools.implementations._artifact_parse import ParseCheckUnavailable, parse_check_with_quote_repair
             validation_unavailable = False
             parse_error = None
             if planner_authored:
                 try:
-                    parse_error = await parse_check_page_code(code)
+                    code, parse_error = await parse_check_with_quote_repair(code)
+                    if parse_error and versions.get("ui_version") == 1 and "<script" in code and "</script>" not in code:
+                        from app.ai.tools.implementations._artifact_refs import INCOMPLETE_PAGE_HINT
+                        parse_error += " " + INCOMPLETE_PAGE_HINT
                 except ParseCheckUnavailable as exc:
-                    validation_unavailable = True
-                    parse_error = str(exc)
+                    from app.ai.tools.implementations._artifact_refs import file_reference_errors
+                    missing = file_reference_errors(code, artifact_data)
+                    validation_unavailable = not missing
+                    parse_error = "; ".join(missing) if missing else str(exc)
 
             _validate_result: Optional[Dict[str, Any]] = None
             if parse_error is not None:
@@ -1662,11 +1900,12 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
                 render_errors = list(_validate_result["errors"] or [])
                 repair_attempts = int(_validate_result["repair_attempts"] or 0)
                 params_wiring_errors = list(_validate_result.get("params_wiring_errors") or [])
+                chart_errors = list(_validate_result.get("chart_errors") or [])
                 # Generation and its repair loop may both supply new source.
                 # Check the exact candidate that would become the completed version.
                 if render_clean and not planner_authored:
                     try:
-                        parse_error = await parse_check_page_code(code)
+                        code, parse_error = await parse_check_with_quote_repair(code)
                     except ParseCheckUnavailable as exc:
                         validation_unavailable = True
                         parse_error = str(exc)
@@ -1687,7 +1926,7 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
             "visualization_ids": included_viz_ids,
             # Stored rows are never rewritten; this stamp tells every host which
             # runtime generation (design system, className semantics) to apply.
-            "runtime_version": ARTIFACT_RUNTIME_VERSION,
+            **versions,
         }
 
         # Embedded files (generated images / uploaded images/PDFs) referenced by
@@ -1728,7 +1967,7 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
         # Persist screenshot and render errors for later retrieval (read_artifact)
         if screenshot_base64 or render_errors:
             artifact.screenshot_base64 = screenshot_base64
-            artifact.render_errors = render_errors or None
+            artifact.render_errors = self.stored_render_errors(render_errors) or None
 
         resource_artifact_version_id = str(artifact.id)
         try:
@@ -1992,12 +2231,20 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
                     "server — the PPTX file is still downloadable."
                 )
         elif data.mode == "page":
+            if chart_errors:
+                # Also without a screenshot: a render that broke off after the
+                # charts warned still names them.
+                summary_msg += ". " + self.chart_errors_warning(chart_errors)
             if not screenshot_base64:
-                summary_msg += "." + self.RENDER_UNCHECKED_NOTE
+                # The chart warning already ends its sentence.
+                summary_msg += ("" if chart_errors else ".") + self.RENDER_UNCHECKED_NOTE
+            elif chart_errors:
+                pass  # the warning above replaces "Render validation passed"
             elif repair_attempts:
                 summary_msg += f". Render validation passed after {repair_attempts} in-tool repair attempt(s)."
             else:
                 summary_msg += ". Render validation passed."
+            summary_msg += "".join(" " + e for e in render_errors if e.startswith("[ui-layout] "))
             console_warnings = [e for e in render_errors if e.startswith("[console.error]")]
             if console_warnings:
                 summary_msg += f" {len(console_warnings)} non-fatal console error(s) were logged."
@@ -2029,6 +2276,8 @@ Output the FULL corrected code in a ```python code block. No explanations, no di
             observation["render_errors"] = render_errors
         if repair_attempts:
             observation["repair_attempts"] = repair_attempts
+        if chart_errors:
+            observation["chart_errors"] = output["chart_errors"] = chart_errors
         # Wiring contract unmet after the repair budget: the dashboard renders
         # but its param control(s) are dead — say so instead of shipping it
         # silently, so the planner can follow up with edit_artifact.
@@ -2581,12 +2830,18 @@ prs.save(_pptx_output_path)
 
 Create a beautiful, varied presentation following these design principles. Each slide should look DIFFERENT from the others. Use visual elements, accent shapes, and thoughtful color choices:"""
 
-    def _build_page_system_prompt(self) -> str:
+    def _build_page_system_prompt(self, *, ui: bool | None = None) -> str:
         """Shared cacheable data-app guidance and runtime API contract."""
-        from app.ai.agents.planner.data_app_authoring import DATA_APP_AUTHORING
-
         from app.ai.agents.planner.artifact_sdk_reference import ARTIFACT_SDK_REFERENCE
-        return DATA_APP_AUTHORING + "\n\n" + SANDBOX_RUNTIME_PROMPT + "\n\n" + ARTIFACT_SDK_REFERENCE
+        from app.ai.agents.planner.artifact_ui_reference import UI_REFERENCE
+        from app.ai.agents.planner.data_app_authoring import CORRECTNESS, DATA_APP_AUTHORING, INTERACTIONS
+
+        if ui is None:
+            ui = new_pages_use_ui()
+        shared = (SANDBOX_RUNTIME_PROMPT, ARTIFACT_SDK_REFERENCE)
+        if ui:
+            return "\n\n".join((UI_REFERENCE, INTERACTIONS, CORRECTNESS, *shared))
+        return "\n\n".join((DATA_APP_AUTHORING, *shared))
 
     def _build_page_prompt(
         self,

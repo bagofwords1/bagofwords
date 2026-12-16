@@ -4,13 +4,17 @@ Connections are the underlying database connections that Domains (DataSources) l
 """
 import asyncio
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 from typing import Dict, List, Optional
 
 from app.ee.audit.service import audit_service
+from app.routes.query_run import query_run_id
+from app.services import query_run_service
 from app.dependencies import get_async_db, release_request_db
 from app.models.user import User
 from app.core.auth import current_user
@@ -28,6 +32,9 @@ from app.core.permissions_decorator import (
 from app.core.permission_resolver import resolve_permissions, FULL_ADMIN
 from app.models.membership import Membership
 from app.schemas.connection_schema import (
+    ConnectionIndexingRun,
+    ConnectionIndexingRunList,
+    ConnectionIndexingRunUser,
     ConnectionCreate,
     ConnectionUpdate,
     ConnectionSchema,
@@ -49,8 +56,10 @@ from app.schemas.connection_tool_schema import (
     BatchToolUpdate,
 )
 from app.schemas.custom_query_schema import (
+    CustomQueryStopResult,
     CustomQueryCreate,
     CustomQueryUpdate,
+    CustomQueryClsUpdate,
     CustomQueryPreviewRequest,
     CustomQueryPreviewResponse,
     CustomQueryRlsOptions,
@@ -61,6 +70,7 @@ from app.schemas.custom_query_schema import (
     RlsPrincipal,
     CustomQueryCapability,
     CustomQueryFromResult,
+    CustomQueryAgent,
     CustomQueryProgress,
     CustomQueryTarget,
     CustomTableRunDetail,
@@ -70,6 +80,7 @@ from app.services import custom_table_runs
 from app.services.custom_query_service import custom_query_service, is_accelerable_type
 from app.services.table_preview_service import table_preview_service, is_previewable_table
 from app.errors import AppError, ErrorCode
+from app.services.fabric_company_policy import ConnectionCompanyPolicy, POLICY_CONNECTORS, policy_identity, visible_company_tables
 from app.services.member_attributes import require_attribute_admin
 from app.services.member_identity import (
     member_mapped,
@@ -769,8 +780,41 @@ async def test_connection_params(
         data_source_type=data.type,
         config=data.config,
         credentials=data.credentials,
+        shared_credentials=getattr(data, "auth_policy", None) != "user_required",
     )
     return result
+
+
+class OpenAPIImportRequest(BaseModel):
+    """Exactly one of ``spec`` (JSON or YAML text) or ``url``."""
+    spec: Optional[str] = None
+    url: Optional[str] = None
+
+
+@router.post("/custom-api/openapi-import")
+@requires_permission(['manage_connections', 'create_connections', 'manage_connection'], resource_scoped=True)
+async def import_custom_api_openapi(
+    data: OpenAPIImportRequest,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """Parse an OpenAPI 3.x / Swagger 2.0 spec into candidate Custom API tools.
+
+    Read-only: returns the operations converted to endpoint definitions plus a
+    suggested base URL and auth type; the connect form lets the admin pick
+    which ones become tools and saves them through the normal create/update.
+    Open to anyone who can create a connection or manage one (the edit form
+    imports too). A URL is fetched server-side under the admin egress policy."""
+    from app.services.openapi_import import OpenAPIImportError, import_openapi
+    try:
+        return await import_openapi(spec=data.spec, url=data.url)
+    except OpenAPIImportError as e:
+        code = {
+            "fetch_failed": ErrorCode.OPENAPI_IMPORT_FETCH_FAILED,
+            "too_large": ErrorCode.OPENAPI_IMPORT_TOO_LARGE,
+        }.get(e.reason, ErrorCode.OPENAPI_IMPORT_INVALID)
+        raise AppError.bad_request(code, e.detail, detail=e.detail)
 
 
 @router.post("/test-tool", response_model=ConnectionToolTestResult)
@@ -802,6 +846,8 @@ async def test_connection_tool(
         # Edit mode: the form doesn't hold the saved secret, so merge the
         # stored connection underneath what the form sent.
         connection = await connection_service.get_connection(db, data.connection_id, organization)
+        if connection.active_company_policy is not None:
+            raise HTTPException(status_code=403, detail="Tool testing unavailable on a protected connection")
         stored_config = connection.config
         if isinstance(stored_config, str):
             stored_config = _json.loads(stored_config or "{}")
@@ -830,6 +876,15 @@ async def test_connection(
     """Test management credentials independently of the caller's query identity."""
     from app.services.connection_identity import management_requires_user_auth
     connection = await connection_service.get_connection(db, connection_id, organization)
+    if connection.active_company_policy is not None and overrides and (overrides.config or overrides.credentials):
+        # Live access rules pin the destination and credentials to what is
+        # saved (construct_client refuses overrides too); say so plainly
+        # instead of reporting it as a connection failure.
+        raise AppError.bad_request(
+            ErrorCode.CONNECTION_PROTECTED_TEST_SAVED_SETTINGS,
+            "Live access rules are on for this connection, so Test connection uses the saved settings. "
+            "Save your changes, then test again.",
+        )
     result = await connection_service.test_connection(
         db=db,
         connection_id=connection_id,
@@ -958,6 +1013,7 @@ async def test_connection_member_identity(
         return ConnectionTestResult(success=False, message=e.message, connectivity=False)
     result = await connection_service.test_connection_params(
         data_source_type=connection.type, config=config, credentials=credentials,
+        shared_credentials=False,
     )
     return ConnectionTestResult(
         success=result.get("success", False),
@@ -1108,6 +1164,12 @@ async def set_connection_query_identity(
         raise HTTPException(status_code=404, detail="Connection not found")
     if (connection.auth_policy or "system_only") != "user_required" or not supports_user_token(connection):
         raise HTTPException(status_code=400, detail="This connection does not support query-identity selection")
+    # Nothing stored on such a connection can read without a signed-in user
+    # (resolve_credentials ignores the toggle for it), so a service-account
+    # choice would only make the status lie about a run that cannot happen.
+    from app.services.connection_identity import management_requires_user_auth
+    if identity == QUERY_IDENTITY_SERVICE and management_requires_user_auth(connection):
+        raise HTTPException(status_code=400, detail="This connection has no service account: each user must sign in")
 
     from app.services.credential_coordination import lock_credential_writes
     await lock_credential_writes(db, str(current_user.id))
@@ -1169,7 +1231,9 @@ async def refresh_connection_schema(
     the in-flight row.
     """
     connection = await connection_service.get_connection(db, connection_id, organization)
-    row = await indexing_service.start(db=db, connection=connection)
+    row = await indexing_service.start(
+        db=db, connection=connection, trigger="manual", triggered_by=str(current_user.id),
+    )
     progress = _indexing_to_progress(row)
     return {
         "message": "Schema indexing started." if row.status == "pending" else "Schema indexing in progress.",
@@ -1216,14 +1280,20 @@ async def reindex_connection(
         # the caller was never asked for.
 
     if force:
-        existing = await indexing_service.get_active(db, connection_id, user_id=index_as_user)
-        if existing is not None:
-            existing.status = "cancelled"
-            existing.finished_at = datetime.utcnow()
-            existing.error = "Cancelled by user reindex request"
-            await db.commit()
+        # Stop the run being replaced — not just relabel it. Left running, it
+        # kept crawling next to its replacement and the slower of the two
+        # published last, over the newer catalog.
+        await indexing_service.request_cancel(
+            db, connection_id, user_id=index_as_user,
+            reason="Cancelled by user reindex request",
+        )
 
-    row = await indexing_service.start(db=db, connection=connection, user_id=index_as_user)
+    # A forced reindex starts from scratch; a plain one continues an
+    # interrupted run of the same crawl, if there is one to continue.
+    row = await indexing_service.start(
+        db=db, connection=connection, user_id=index_as_user, resume=not force,
+        trigger="manual", triggered_by=str(current_user.id),
+    )
     progress = _indexing_to_progress(row)
     return {
         "message": "Schema indexing started." if row.status == "pending" else "Schema indexing in progress.",
@@ -1255,6 +1325,7 @@ async def refresh_my_connection_schema(
     if background:
         row = await indexing_service.start(
             db=db, connection=connection, user_id=str(current_user.id), force_refresh=True,
+            trigger="manual", triggered_by=str(current_user.id),
         )
         progress = _indexing_to_progress(row)
         return {"indexing": progress.model_dump() if progress else None}
@@ -1327,10 +1398,137 @@ async def get_connection_indexing(
     return progress
 
 
+async def _indexing_run_users(db: AsyncSession, rows) -> dict:
+    """`{user id: ConnectionIndexingRunUser}` for everyone the runs mention."""
+    ids = {
+        str(v) for row in rows
+        for v in (getattr(row, "user_id", None), getattr(row, "triggered_by_user_id", None)) if v
+    }
+    if not ids:
+        return {}
+    found = (await db.execute(select(User.id, User.name, User.email).where(User.id.in_(ids)))).all()
+    return {
+        str(uid): ConnectionIndexingRunUser(id=str(uid), name=(name or email or None))
+        for uid, name, email in found
+    }
+
+
+def _indexing_run(row, users: dict, include_log: bool = False) -> ConnectionIndexingRun:
+    stats = row.stats_json or {}
+    count = stats.get("table_count", stats.get("tool_count"))
+    end = row.finished_at or (datetime.utcnow() if row.started_at and row.is_active() else None)
+    duration = (
+        max(0.0, round((end - row.started_at).total_seconds(), 1))
+        if row.started_at and end else None
+    )
+    unreadable = stats.get("unreadable_datasets")
+    return ConnectionIndexingRun(
+        id=str(row.id),
+        status=row.status,
+        scope="user" if row.user_id else "org",
+        scope_user=users.get(str(row.user_id)) if row.user_id else None,
+        trigger=row.trigger_source,
+        # A person who has since been removed still triggered the run.
+        triggered_by=(
+            users.get(str(row.triggered_by_user_id))
+            or ConnectionIndexingRunUser(id=str(row.triggered_by_user_id))
+        ) if row.triggered_by_user_id else None,
+        created_at=_iso_utc(row.created_at),
+        started_at=_iso_utc(row.started_at),
+        finished_at=_iso_utc(row.finished_at),
+        last_activity_at=_iso_utc(row.last_activity_at),
+        duration_s=duration,
+        phase=row.phase,
+        progress_done=row.progress_done or 0,
+        progress_total=row.progress_total or 0,
+        error=row.error,
+        item_count=int(count) if isinstance(count, (int, float)) and row.status == "completed" else None,
+        item_noun=stats.get("item_noun"),
+        item_noun_plural=stats.get("item_noun_plural"),
+        skipped_count=int(
+            stats.get("unreadable_dataset_count")
+            or (len(unreadable) if isinstance(unreadable, list) else 0)
+        ),
+        attempt=row.attempt or 1,
+        stats=stats if include_log else None,
+        events=(row.events_json or []) if include_log else None,
+    )
+
+
+@router.get("/{connection_id}/indexing/runs", response_model=ConnectionIndexingRunList)
+@requires_resource_permission('connection', 'manage_connection')
+async def list_connection_indexing_runs(
+    connection_id: str,
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    status: Optional[str] = Query(None, pattern="^(pending|running|completed|failed|cancelled)$"),
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """The connection's indexing runs, newest first: what started each one,
+    who asked for it, how it ended. Connection managers only — the history
+    covers every scope, including other people's personal catalog runs.
+
+    The log of a run is read with `GET …/indexing/runs/{run_id}`.
+    """
+    await connection_service.get_connection(db, connection_id, organization)
+    rows, total = await indexing_service.list_runs(
+        db, connection_id, limit=limit, offset=offset, status=status,
+    )
+    users = await _indexing_run_users(db, rows)
+    return ConnectionIndexingRunList(
+        runs=[_indexing_run(row, users) for row in rows],
+        total=total, limit=limit, offset=offset,
+    )
+
+
+@router.get("/{connection_id}/indexing/runs/{run_id}", response_model=ConnectionIndexingRun)
+@requires_resource_permission('connection', 'manage_connection')
+async def get_connection_indexing_run(
+    connection_id: str,
+    run_id: str,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """One indexing run with its log and statistics. 404 when the run is not
+    one of this connection's."""
+    await connection_service.get_connection(db, connection_id, organization)
+    row = await indexing_service.get_run(db, connection_id, run_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Indexing run not found")
+    users = await _indexing_run_users(db, [row])
+    return _indexing_run(row, users, include_log=True)
+
+
+@router.post("/{connection_id}/my-schema/indexing/cancel")
+async def cancel_my_connection_indexing(
+    connection_id: str,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """Stop the caller's OWN catalog sync for this connection (the run started
+    by sign-in or `my-schema/refresh`). Any user who can read the connection
+    may stop their own run; nobody else's. 404 when it is not running."""
+    connection = await connection_service.get_connection(db, connection_id, organization)
+    await _ensure_can_read_connection(db, organization, current_user, connection)
+    row = await indexing_service.request_cancel(db, connection_id, user_id=str(current_user.id))
+    if row is None:
+        raise HTTPException(status_code=404, detail="No active catalog sync to cancel")
+    progress = _indexing_to_progress(row)
+    return {
+        "message": "Catalog sync cancellation requested.",
+        "indexing": progress.model_dump() if progress else None,
+    }
+
+
 @router.post("/{connection_id}/indexing/cancel")
 @requires_resource_permission('connection', 'manage_connection')
 async def cancel_connection_indexing(
     connection_id: str,
+    user_id: Optional[str] = None,
     current_user: User = Depends(current_user),
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization),
@@ -1338,11 +1536,16 @@ async def cancel_connection_indexing(
     """Stop the in-flight indexing run for this connection.
 
     Signals the background runner to abort cooperatively — killing a long
-    QVD→Parquet convert mid-stream — and marks the run `cancelled`. Idempotent:
-    404 only when there is no active run to stop.
+    QVD→Parquet convert mid-stream — and marks the run `cancelled`. Works
+    whichever worker serves it (the run watches its row). Idempotent: 404 only
+    when there is no active run to stop.
+
+    Without `user_id` this stops the org-shared run; with it, that user's own
+    catalog sync (connection managers only). What the run finished is kept and
+    the next reindex continues from it.
     """
     connection = await connection_service.get_connection(db, connection_id, organization)
-    row = await indexing_service.request_cancel(db, connection_id)
+    row = await indexing_service.request_cancel(db, connection_id, user_id=user_id)
     if row is None:
         raise HTTPException(status_code=404, detail="No active indexing to cancel")
     progress = _indexing_to_progress(row)
@@ -1484,7 +1687,12 @@ async def get_connection_tables(
                 selected_ids = {str(r) for (r,) in rows.all()}
 
     result = []
+    visible = await visible_company_tables(db, connection)
+    from app.services.fabric_company_policy import reader_columns
+    allowed_columns = await reader_columns(db, connection, current_user) if visible is not None else {}
     for table in (connection.connection_tables or []):
+        if visible is not None and table.name not in visible:
+            continue
         # BOW custom tables are served by their own endpoint; they are not
         # introspected source tables and must not appear here. Soft-deleted
         # rows must not appear either.
@@ -1495,7 +1703,7 @@ async def get_connection_tables(
         result.append(ConnectionTableSchema(
             id=str(table.id),
             name=table.name,
-            column_count=len(table.columns) if table.columns else 0,
+            column_count=len(allowed_columns.get(table.name, table.columns or [])),
             preview_supported=can_manage and is_previewable_table(connection.type, table),
         ))
     return result
@@ -1516,7 +1724,7 @@ async def get_connection_completions(
     with the text to insert, quoted only where the dialect needs it.
     """
     connection = await connection_service.get_connection(db, connection_id, organization)
-    return await table_preview_service.completions(db, connection)
+    return await table_preview_service.completions(db, connection, current_user)
 
 
 @router.get(
@@ -1552,16 +1760,21 @@ async def preview_connection_table(
     table_id: str,
     current_user: User = Depends(current_user),
     db: AsyncSession = Depends(get_async_db),
-    organization: Organization = Depends(get_current_organization)
+    organization: Organization = Depends(get_current_organization),
+    run_id: Optional[str] = Depends(query_run_id),
 ):
     """Sample rows from one introspected table, for connection managers.
 
     The query is built server-side from the catalog row (quoted for the
-    source's dialect) — the caller only names which table.
+    source's dialect) — the caller only names which table. With
+    ``X-Query-Run-Id`` the caller can stop it (``/api/query-runs/{id}/stop``).
     """
     connection = await connection_service.get_connection(db, connection_id, organization)
     table = await table_preview_service.get_table(db, connection, table_id)
-    result = await table_preview_service.preview(db, connection, table, current_user)
+    result = await query_run_service.run(
+        run_id, lambda: table_preview_service.preview(db, connection, table, current_user),
+        user_id=str(current_user.id), organization_id=str(organization.id), kind="table_preview",
+    )
     try:
         # Reading source rows is data access, not configuration: record it.
         await audit_service.log(
@@ -1603,19 +1816,42 @@ async def list_custom_queries(
     await custom_query_service.ensure_enabled(db, organization)
     connection = await connection_service.get_connection(db, connection_id, organization)
     rows = await custom_query_service.list_custom_queries(db, str(connection.id))
-    # Only tables with a refresh in flight are looked up, so the common case
-    # (nothing running) costs no extra query.
-    busy = [r.id for r in rows if r.last_refresh_status in ("pending", "running")]
-    live = await custom_table_runs.live_progress(db, busy) if busy else {}
+    ids = [r.id for r in rows]
+    active = await custom_table_runs.active_runs(db, ids)
+    retries = await custom_table_runs.pending_retries(db, ids)
     return [
         CustomQuerySchema.from_model(
             r,
             await _active_agent_count(db, r.id),
             next_run_at=custom_query_service.next_run_at(str(r.id)),
-            refresh_progress=live.get(str(r.id)),
+            refresh_progress=_refresh_progress(active.get(str(r.id))),
+            active_run=active.get(str(r.id)),
+            next_retry=retries.get(str(r.id)),
         )
         for r in rows
     ]
+
+
+def _refresh_progress(run: Optional[dict]) -> Optional[dict]:
+    """How far a running refresh has got, in the shape the table list reads."""
+    if not run or run.get("status") != "running":
+        return None
+    return {"rows": run.get("rows") or 0, "source_rows": run.get("source_rows"),
+            "started_at": run["started_at"].isoformat() if run.get("started_at") else None,
+            "trigger": run.get("trigger")}
+
+
+async def _custom_query_schema(db: AsyncSession, cq) -> CustomQuerySchema:
+    """One table with its run in flight and any retry that is waiting."""
+    active = await custom_table_runs.active_runs(db, [cq.id])
+    retries = await custom_table_runs.pending_retries(db, [cq.id])
+    return CustomQuerySchema.from_model(
+        cq, await _active_agent_count(db, cq.id),
+        next_run_at=custom_query_service.next_run_at(str(cq.id)),
+        refresh_progress=_refresh_progress(active.get(str(cq.id))),
+        active_run=active.get(str(cq.id)),
+        next_retry=retries.get(str(cq.id)),
+    )
 
 
 @router.post("/{connection_id}/custom-queries/preview", response_model=CustomQueryPreviewResponse)
@@ -1625,17 +1861,23 @@ async def preview_custom_query(
     payload: CustomQueryPreviewRequest,
     current_user: User = Depends(current_user),
     db: AsyncSession = Depends(get_async_db),
-    organization: Organization = Depends(get_current_organization)
+    organization: Organization = Depends(get_current_organization),
+    run_id: Optional[str] = Depends(query_run_id),
 ):
     """Run the admin's SQL bounded to 100 rows, plus an estimate of what
-    materializing it unbounded would cost."""
+    materializing it unbounded would cost. With ``X-Query-Run-Id`` the caller
+    can stop it (``/api/query-runs/{id}/stop``)."""
     await custom_query_service.ensure_enabled(db, organization)
     connection = await connection_service.get_connection(db, connection_id, organization)
-    return await custom_query_service.preview(
-        db, connection, payload.definition_sql, current_user, target=payload.target,
-        refresh_config=payload.refresh_config.model_dump() if payload.refresh_config else None,
-        schedule=payload.model_dump(
-            include={"refresh_schedule_mode", "refresh_interval_minutes", "refresh_at_time"}),
+    return await query_run_service.run(
+        run_id,
+        lambda: custom_query_service.preview(
+            db, connection, payload.definition_sql, current_user, target=payload.target,
+            refresh_config=payload.refresh_config.model_dump() if payload.refresh_config else None,
+            schedule=payload.model_dump(
+                include={"refresh_schedule_mode", "refresh_interval_minutes", "refresh_at_time"}),
+        ),
+        user_id=str(current_user.id), organization_id=str(organization.id), kind="custom_query_preview",
     )
 
 
@@ -1719,17 +1961,61 @@ def _column_edits(payload):
     return [c.model_dump(exclude_unset=True) for c in payload.columns]
 
 
+async def _manageable_agent_ids(db, organization, user, connection) -> set:
+    """The agents on `connection` that `user` may manage.
+
+    Managing a connection does not make someone a manager of every agent
+    built on it: a private agent's tables are its owner's choice. Only these
+    agents are listed for, and can be given, a new custom table."""
+    from app.core.permission_resolver import get_ds_ids_with_permission
+
+    on_connection = {str(ds.id) for ds in (connection.data_sources or [])
+                     if getattr(ds, "deleted_at", None) is None}
+    everything, ids = await get_ds_ids_with_permission(db, str(user.id), str(organization.id), "manage")
+    return on_connection if everything else on_connection & {str(i) for i in ids}
+
+
+@router.get("/{connection_id}/custom-queries/agents", response_model=List[CustomQueryAgent])
+@requires_resource_permission('connection', 'manage_connection')
+async def list_custom_query_agents(
+    connection_id: str,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization)
+):
+    """The agents on this connection, for the "Add to agents" list of the
+    custom table save dialog."""
+    await custom_query_service.ensure_enabled(db, organization)
+    connection = await connection_service.get_connection(db, connection_id, organization)
+    manageable = await _manageable_agent_ids(db, organization, current_user, connection)
+    agents = [CustomQueryAgent(id=str(ds.id), name=ds.name or "")
+              for ds in (connection.data_sources or []) if str(ds.id) in manageable]
+    return sorted(agents, key=lambda a: a.name.lower())
+
+
 @router.post("/{connection_id}/custom-queries", response_model=CustomQuerySchema)
 @requires_resource_permission('connection', 'manage_connection')
 async def create_custom_query(
     connection_id: str,
     payload: CustomQueryCreate,
+    wait: bool = False,
     current_user: User = Depends(current_user),
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization)
 ):
     await custom_query_service.ensure_enabled(db, organization)
     connection = await connection_service.get_connection(db, connection_id, organization)
+    asked = [i for i in (payload.activate_for_datasource_ids or []) if i]
+    if payload.activate_for_datasource_id:
+        asked.append(payload.activate_for_datasource_id)
+    if asked:
+        # Agents of other connections are ignored (they never get the table);
+        # an agent on this one that the person does not manage is refused.
+        on_connection = {str(ds.id) for ds in (connection.data_sources or [])}
+        manageable = await _manageable_agent_ids(db, organization, current_user, connection)
+        if any(str(i) in on_connection and str(i) not in manageable for i in asked):
+            raise HTTPException(status_code=403,
+                                detail="You can add the table only to agents you manage.")
     cq = await custom_query_service.create(
         db, connection,
         name=payload.name,
@@ -1741,10 +2027,12 @@ async def create_custom_query(
         current_user=current_user,
         organization=organization,
         activate_for_datasource_id=payload.activate_for_datasource_id,
+        activate_for_datasource_ids=payload.activate_for_datasource_ids,
         target=payload.target,
         refresh_mode=payload.refresh_mode,
         refresh_config=payload.refresh_config.model_dump(exclude_unset=True) if payload.refresh_config else None,
         columns=_column_edits(payload),
+        wait=wait,
     )
     try:
         await audit_service.log(
@@ -1756,10 +2044,7 @@ async def create_custom_query(
         )
     except Exception:
         pass
-    return CustomQuerySchema.from_model(
-        cq, await _active_agent_count(db, cq.id),
-        next_run_at=custom_query_service.next_run_at(str(cq.id)),
-    )
+    return await _custom_query_schema(db, cq)
 
 
 @router.put("/{connection_id}/custom-queries/{cq_id}", response_model=CustomQuerySchema)
@@ -1768,6 +2053,7 @@ async def update_custom_query(
     connection_id: str,
     cq_id: str,
     payload: CustomQueryUpdate,
+    wait: bool = False,
     current_user: User = Depends(current_user),
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization)
@@ -1784,6 +2070,7 @@ async def update_custom_query(
         refresh_interval_minutes=payload.refresh_interval_minutes,
         refresh_at_time=payload.refresh_at_time,
         current_user=current_user,
+        wait=wait,
         organization_timezone=await custom_query_service._org_timezone(db, organization),
         refresh_mode=payload.refresh_mode,
         refresh_config=payload.refresh_config.model_dump(exclude_unset=True) if payload.refresh_config else None,
@@ -1799,10 +2086,7 @@ async def update_custom_query(
         )
     except Exception:
         pass
-    return CustomQuerySchema.from_model(
-        cq, await _active_agent_count(db, cq.id),
-        next_run_at=custom_query_service.next_run_at(str(cq.id)),
-    )
+    return await _custom_query_schema(db, cq)
 
 
 @router.post("/{connection_id}/custom-queries/{cq_id}/refresh", response_model=CustomQuerySchema)
@@ -1811,20 +2095,57 @@ async def refresh_custom_query(
     connection_id: str,
     cq_id: str,
     full: bool = False,
+    wait: bool = False,
     current_user: User = Depends(current_user),
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization)
 ):
     """Refresh now. `full=true` rebuilds an incremental table from scratch
-    instead of reading only what is new."""
+    instead of reading only what is new.
+
+    Returns at once with the refresh queued as a job (`active_run`); follow it
+    through the table list or its runs. `wait=true` runs it inside this
+    request instead and answers when it is done (400 with the error if it
+    fails), for scripts that want one call.
+    """
     await custom_query_service.ensure_enabled(db, organization)
     connection = await connection_service.get_connection(db, connection_id, organization)
     cq = await custom_query_service.get_custom_query(db, str(connection.id), cq_id)
-    cq = await custom_query_service.refresh(db, connection, cq, current_user=current_user, full=full)
-    return CustomQuerySchema.from_model(
-        cq, await _active_agent_count(db, cq.id),
-        next_run_at=custom_query_service.next_run_at(str(cq.id)),
-    )
+    if wait:
+        cq = await custom_query_service.refresh_now(db, connection, cq, current_user=current_user, full=full)
+    else:
+        await custom_query_service.submit(db, connection, cq, current_user=current_user, full=full)
+        await db.refresh(cq)
+    return await _custom_query_schema(db, cq)
+
+
+@router.post("/{connection_id}/custom-queries/{cq_id}/refresh/stop", response_model=CustomQueryStopResult)
+@requires_resource_permission('connection', 'manage_connection')
+async def stop_custom_query_refresh(
+    connection_id: str,
+    cq_id: str,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization)
+):
+    """Stop the table's refresh in flight, whichever worker runs it, or call
+    off a retry that is waiting. The previous data keeps being served."""
+    await custom_query_service.ensure_enabled(db, organization)
+    connection = await connection_service.get_connection(db, connection_id, organization)
+    cq = await custom_query_service.get_custom_query(db, str(connection.id), cq_id)
+    run = await custom_query_service.stop(db, cq, current_user=current_user)
+    if run is None:
+        return CustomQueryStopResult(stopped=False)
+    try:
+        await audit_service.log(
+            db, organization_id=str(organization.id), user_id=str(current_user.id),
+            action="connection.custom_query.refresh_stopped",
+            resource_type="connection", resource_id=str(connection.id),
+            details={"connection": connection.name, "name": cq.name, "run_id": run.get("id")},
+        )
+    except Exception:
+        pass
+    return CustomQueryStopResult(stopped=True, run=run)
 
 
 @router.get("/{connection_id}/custom-queries/{cq_id}/runs", response_model=CustomTableRunList)
@@ -1932,6 +2253,7 @@ async def custom_query_rls_options(
 
     return CustomQueryRlsOptions(
         attribute_keys=await available_attribute_keys(db, str(organization.id)),
+        custom_attribute_keys=await available_attribute_keys(db, str(organization.id), custom=True),
         groups=[RlsPrincipal(id=str(i), name=n or "") for i, n in groups],
         roles=[RlsPrincipal(id=str(i), name=n or "") for i, n in roles],
         members=[RlsPrincipal(id=str(i), name=e or "") for i, e in members],
@@ -1991,6 +2313,54 @@ async def set_custom_query_rls(
     )
 
 
+@router.put("/{connection_id}/custom-queries/{cq_id}/cls", response_model=CustomQuerySchema)
+@requires_resource_permission('connection', 'manage_connection')
+async def set_custom_query_cls(
+    connection_id: str,
+    cq_id: str,
+    payload: CustomQueryClsUpdate,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization)
+):
+    """Store which columns each person sees on this relation."""
+    await custom_query_service.ensure_enabled(db, organization)
+    connection = await connection_service.get_connection(db, connection_id, organization)
+    cq = await custom_query_service.get_custom_query(db, str(connection.id), cq_id)
+    before = {
+        "cls_enabled": bool(cq.cls_enabled),
+        "cls_policy": cq.cls_policy,
+    }
+    cq = await custom_query_service.set_cls(
+        db, cq,
+        cls_enabled=payload.cls_enabled,
+        cls_policy=payload.cls_policy,
+    )
+    try:
+        # Who changed a column policy, and from what to what — the record an
+        # auditor asks for, carrying both sides rather than just the new one.
+        await audit_service.log(
+            db, organization_id=str(organization.id), user_id=str(current_user.id),
+            action="connection.custom_query.cls_changed",
+            resource_type="connection", resource_id=str(connection.id),
+            details={
+                "connection": connection.name,
+                "name": cq.name,
+                "before": before,
+                "after": {
+                    "cls_enabled": bool(cq.cls_enabled),
+                    "cls_policy": cq.cls_policy,
+                },
+            },
+        )
+    except Exception:
+        logging.getLogger(__name__).exception("audit log failed for connection.custom_query.cls_changed")
+    return CustomQuerySchema.from_model(
+        cq, await _active_agent_count(db, cq.id),
+        next_run_at=custom_query_service.next_run_at(str(cq.id)),
+    )
+
+
 @router.post("/{connection_id}/custom-queries/{cq_id}/rls/preview",
              response_model=CustomQueryRlsPreviewResponse)
 @requires_resource_permission('connection', 'manage_connection')
@@ -2013,6 +2383,8 @@ async def preview_custom_query_as_user(
             "rls_mode": payload.rls_mode,
             "rls_policy": payload.rls_policy,
             "rls_default_deny": payload.rls_default_deny,
+            "cls_enabled": payload.cls_enabled,
+            "cls_policy": payload.cls_policy,
         },
     )
 
@@ -2198,6 +2570,11 @@ async def list_connection_queries(
     """
     from app.services import query_execution_service
 
+    from app.services.viewer_data_policy import org_has_company_policy
+    held = await org_has_company_policy(db, organization.id)
+    if held:
+        custom_query_service.ensure_rls_licensed()
+        await require_org_permission(db, str(current_user.id), str(organization.id), "full_admin_access")
     statuses = [s.strip() for s in (status or "").split(",") if s.strip()]
     return await query_execution_service.list_queries(
         db, organization, connection_id,
@@ -2207,7 +2584,7 @@ async def list_connection_queries(
         search=(search or None),
         limit=limit,
         offset=offset,
-        viewer=current_user,
+        viewer=current_user, policy_only=held,
     )
 
 
@@ -2252,3 +2629,379 @@ async def kill_connection_query(
     except Exception:
         pass
     return item
+
+
+# A staged mapping can be exercised with the signed-in manager's identity.
+# Keep activation separate from authoring so saving an incomplete mapping
+# cannot advertise a security guarantee to report readers.
+
+
+async def _fabric_policy_connection(db, connection_id, organization):
+    connection = await connection_service.get_connection(db, connection_id, organization)
+    if connection.type.lower() not in POLICY_CONNECTORS:
+        raise HTTPException(status_code=400, detail="Unsupported access policy connector")
+    return connection
+
+
+@router.get("/{connection_id}/company-policy")
+@requires_resource_permission("connection", "manage_connection")
+async def get_access_rules(connection_id: str, current_user: User = Depends(current_user),
+                           db: AsyncSession = Depends(get_async_db), organization: Organization = Depends(get_current_organization)):
+    from app.services.fabric_company_policy import policy_revision
+    custom_query_service.ensure_rls_licensed()
+    conn = await _fabric_policy_connection(db, connection_id, organization)
+    draft, live = conn.company_policy, conn.active_company_policy
+    return {"policy": draft or live, "live": live, "unpublished": draft is not None and draft != live,
+            "revision": policy_revision(draft, live)}
+
+
+@router.delete("/{connection_id}/company-policy", status_code=204)
+@requires_resource_permission("connection", "manage_connection")
+async def turn_off_access_rules(connection_id: str, revision: str,
+                                current_user: User = Depends(current_user), db: AsyncSession = Depends(get_async_db),
+                                organization: Organization = Depends(get_current_organization)):
+    """Stop enforcing a connection's access rules. The rules stay as the draft.
+
+    Needs no license: a lapsed license must never trap an organization behind
+    its own filter (see docs/design/custom-query-rls.md).
+    """
+    from app.services.fabric_company_policy import deactivate_company_policy
+    await require_org_permission(db, str(current_user.id), str(organization.id), "manage_connections")
+    await _fabric_policy_connection(db, connection_id, organization)
+    await deactivate_company_policy(db, organization, connection_id, current_user, revision=revision)
+
+
+@router.put("/{connection_id}/company-policy")
+@requires_resource_permission("connection", "manage_connection")
+async def save_access_rules(connection_id: str, payload: ConnectionCompanyPolicy, revision: str,
+                            current_user: User = Depends(current_user), db: AsyncSession = Depends(get_async_db),
+                            organization: Organization = Depends(get_current_organization)):
+    from app.services.fabric_company_policy import PolicyProblems, activate_company_policy, policy_revision
+    from app.settings.config import settings
+    custom_query_service.ensure_rls_licensed()
+    await require_org_permission(db, str(current_user.id), str(organization.id), "manage_connections")
+    if not settings.bow_config.features.fabric_company_rls_activation:
+        raise HTTPException(404, "Publishing access rules is disabled")
+    try:
+        await activate_company_policy(db, organization, connection_id, payload, current_user, revision=revision)
+    except PolicyProblems as exc:
+        from fastapi.responses import JSONResponse
+        return JSONResponse(status_code=400, content=exc.content())
+    data = payload.model_dump(mode="json")
+    return {"policy": data, "revision": policy_revision(data, data)}
+
+
+@router.get("/{connection_id}/company-policy/draft", response_model=ConnectionCompanyPolicy | None)
+@requires_resource_permission("connection", "manage_connection")
+async def get_company_policy_draft(
+    connection_id: str, current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db), organization: Organization = Depends(get_current_organization),
+):
+    connection = await _fabric_policy_connection(db, connection_id, organization)
+    custom_query_service.ensure_rls_licensed()
+    return connection.company_policy
+
+
+@router.put("/{connection_id}/company-policy/draft", response_model=ConnectionCompanyPolicy)
+@requires_resource_permission("connection", "manage_connection")
+async def save_company_policy_draft(
+    connection_id: str, payload: ConnectionCompanyPolicy, current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db), organization: Organization = Depends(get_current_organization),
+):
+    custom_query_service.ensure_rls_licensed()
+    connection = await _fabric_policy_connection(db, connection_id, organization)
+    from app.services.fabric_company_policy import check_policy_names
+    try:
+        check_policy_names(payload, connection.type)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    connection.company_policy = payload.model_dump(mode="json")
+    await audit_service.log(db, organization_id=str(organization.id), user_id=str(current_user.id),
+                            action="connection.company_policy.drafted", resource_type="connection",
+                            resource_id=str(connection.id), details={"tables": len(payload.tables)}, commit=False)
+    await db.commit()
+    return payload
+
+
+@router.post("/{connection_id}/company-policy/activate", status_code=204)
+@requires_resource_permission("connection", "manage_connection")
+async def activate_saved_company_policy(
+    connection_id: str, payload: ConnectionCompanyPolicy, current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db), organization: Organization = Depends(get_current_organization),
+):
+    from app.services.fabric_company_policy import PolicyProblems, activate_company_policy
+    from app.settings.config import settings
+
+    if not settings.bow_config.features.fabric_company_rls_activation:
+        raise HTTPException(404, "Activation unavailable")
+    await require_org_permission(db, str(current_user.id), str(organization.id), "manage_connections")
+    custom_query_service.ensure_rls_licensed()
+    try:
+        await activate_company_policy(db, organization, connection_id, payload, current_user)
+    except PolicyProblems as exc:
+        from fastapi.responses import JSONResponse
+        return JSONResponse(status_code=400, content=exc.content())
+
+
+@router.post("/{connection_id}/company-policy/check")
+@requires_resource_permission("connection", "manage_connection")
+async def check_access_rules(
+    connection_id: str, payload: ConnectionCompanyPolicy, current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db), organization: Organization = Depends(get_current_organization),
+):
+    """What publishing `payload` would do, checked on the live warehouse without publishing:
+    how many tables each kind of rule covers and the tables that need attention."""
+    from app.data_sources.fabric_company_rls import PolicyMappingError
+    from app.services.fabric_company_policy import coverage_counts, policy_problems
+    custom_query_service.ensure_rls_licensed()
+    await require_org_permission(db, str(current_user.id), str(organization.id), "manage_connections")
+    connection = await _fabric_policy_connection(db, connection_id, organization)
+    if connection.auth_policy != "system_only":
+        raise HTTPException(409, "A system-credential connection is required")
+    try:
+        expansion, problems = await policy_problems(db, connection, payload, current_user)
+    except PolicyMappingError as exc:
+        raise HTTPException(400, str(exc)) from None
+    except ValueError:
+        raise HTTPException(400, "Verify the mapped tables and columns, their key types, and the configured member identity.") from None
+    return {"counts": coverage_counts(expansion), "problems": problems}
+
+
+@router.get("/{connection_id}/company-policy/draft/preview")
+@requires_resource_permission("connection", "manage_connection")
+async def preview_company_policy_draft(
+    connection_id: str, table: str, member_email: str | None = None, checked_column: str | None = None,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db), organization: Organization = Depends(get_current_organization),
+):
+    custom_query_service.ensure_rls_licensed()
+    connection = await _fabric_policy_connection(db, connection_id, organization)
+    if not connection.company_policy:
+        raise HTTPException(status_code=404, detail="No saved mapping")
+    policy = ConnectionCompanyPolicy.model_validate(connection.company_policy)
+    return await _preview_access_rules(db, connection, organization, current_user, policy, table, member_email, checked_column)
+
+
+@router.post("/{connection_id}/company-policy/preview")
+@requires_resource_permission("connection", "manage_connection")
+async def preview_access_rules(connection_id: str, payload: ConnectionCompanyPolicy, table: str,
+                               member_email: str | None = None, checked_column: str | None = None,
+                               current_user: User = Depends(current_user), db: AsyncSession = Depends(get_async_db),
+                               organization: Organization = Depends(get_current_organization)):
+    custom_query_service.ensure_rls_licensed()
+    connection = await _fabric_policy_connection(db, connection_id, organization)
+    return await _preview_access_rules(db, connection, organization, current_user, payload, table, member_email, checked_column)
+
+
+async def _preview_access_rules(db, connection, organization, current_user, policy, table, member_email, checked_column):
+    from app.services.fabric_company_policy import effective_rules
+    # A table covered by the default rule previews with the rule derived for it.
+    requested = policy
+    policy = await effective_rules(db, connection, policy)
+    rule = next((r for r in policy.tables if r.table == table), None)
+    if rule is None:
+        raise HTTPException(status_code=404, detail="Table unavailable")
+    if connection.active_company_policy and requested != ConnectionCompanyPolicy.model_validate(connection.active_company_policy):
+        await require_org_permission(db, str(current_user.id), str(organization.id), "full_admin_access")
+    reader = current_user
+    if member_email and member_email.casefold() != current_user.email.casefold():
+        await require_org_permission(db, str(current_user.id), str(organization.id), "full_admin_access")
+        from app.models.membership import Membership
+        reader = await db.scalar(select(User).join(Membership, Membership.user_id == User.id).where(
+            func.lower(User.email) == member_email.lower(), Membership.organization_id == organization.id,
+            Membership.deleted_at.is_(None), User.is_active.is_(True)))
+        if reader is None:
+            raise HTTPException(404, "Member unavailable")
+    try:
+        employee, identity = await policy_identity(db, organization.id, reader, policy)
+    except ValueError:
+        raise HTTPException(status_code=403, detail="Sign in with the configured Entra tenant") from None
+    if connection.auth_policy != "system_only":
+        raise HTTPException(409, "A system-credential connection is required")
+    from app.data_sources.fabric_company_rls import row_exemption
+    # Rows are unfiltered for this reader when an exception names them, one of
+    # their groups or one of their roles. Column limits still apply.
+    exemption = row_exemption(policy, identity)
+    await audit_service.log(db, organization_id=str(organization.id), user_id=str(current_user.id),
+                            action="connection.access_policy.preview", resource_type="connection",
+                            resource_id=str(connection.id), details={"member_id": str(reader.id), "table": table})
+    client = await connection_service.construct_client(db, connection, reader,
+                                                        policy_preview=(policy, employee, identity))
+    try:
+        import json
+        from sqlglot import exp
+        from app.data_sources.fabric_company_rls import preview_projection, table_expression
+
+        catalog = await asyncio.to_thread(client._validated_policy_catalog, policy.model_copy(update={"tables": (rule,)}))
+        visible_count, columns = preview_projection(catalog[table], rule, employee, identity, checked_column)
+        result = {"columns": [], "data": []}
+        state = "no_columns"
+        if columns:
+            dialect = getattr(client, "policy_dialect", "fabric")
+            sql = exp.select("*").from_(table_expression(table, dialect)).limit(10).sql(dialect=dialect, identify=True)
+            frame = await asyncio.to_thread(client.execute_company_query, sql, policy, employee, identity,
+                                           preview_columns=columns)
+            result = json.loads(frame.to_json(orient="split", index=False, date_format="iso"))
+            state = "rows"
+            if frame.empty:
+                if rule.company_column is None or exemption is not None:
+                    state = "empty"
+                elif rule.row_values is not None:
+                    state = "empty" if rule.listed_values(identity) else "denied"
+                elif rule.row_attribute:
+                    from app.data_sources.fast.rls import resolve_source
+                    # An identity value can match zero rows. Only a missing value proves denial.
+                    has_values = identity is not None and bool(resolve_source(rule.row_attribute, identity))
+                    state = "empty" if has_values else "denied"
+                else:
+                    grant = await asyncio.to_thread(client.has_company_grant, rule)
+                    state = "empty" if grant else "denied"
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Company-filtered preview unavailable") from None
+    # How many rows this reader can reach, not just the sample size.
+    row_count = None
+    if state == "rows":
+        try:
+            count_dialect = getattr(client, "policy_dialect", "fabric")
+            count_sql = exp.select(exp.Count(this=exp.Star()).as_("n")).from_(table_expression(table, count_dialect)).sql(
+                dialect=count_dialect, identify=True)
+            counted = await asyncio.to_thread(client.execute_company_query, count_sql, policy, employee, identity)
+            row_count = int(counted.iloc[0, 0])
+        except Exception:
+            row_count = None
+    elif state in ("empty", "denied"):
+        row_count = 0
+    await audit_service.log(db, organization_id=str(organization.id), user_id=str(current_user.id),
+                            action="connection.company_policy.previewed", resource_type="connection",
+                            resource_id=str(connection.id), details={"table": table})
+    from fastapi.responses import JSONResponse
+    checked_visible = checked_column in columns if checked_column else None
+    return JSONResponse(content={**result, "access_status": state, "visible_column_count": visible_count,
+                                 "row_count": row_count,
+                                 "checked_visible": checked_visible,
+                                 "row_exemption": exemption.model_dump(mode="json") if exemption else None},
+                        headers={"Cache-Control": "no-store"})
+
+
+@router.get("/{connection_id}/company-policy/columns")
+@requires_resource_permission("connection", "manage_connection")
+async def company_policy_columns(connection_id: str, table: str, current_user: User = Depends(current_user),
+                                db: AsyncSession = Depends(get_async_db),
+                                organization: Organization = Depends(get_current_organization)):
+    """Read one indexed schema for the policy editor without expanding the catalog page."""
+    custom_query_service.ensure_rls_licensed()
+    connection = await _fabric_policy_connection(db, connection_id, organization)
+    if connection.active_company_policy is not None:
+        await require_org_permission(db, str(current_user.id), str(organization.id), "full_admin_access")
+    columns = await db.scalar(select(ConnectionTable.columns).where(
+        ConnectionTable.connection_id == connection_id, ConnectionTable.name == table,
+        ConnectionTable.kind == KIND_TABLE, ConnectionTable.deleted_at.is_(None)))
+    return [column["name"] for column in columns or [] if isinstance(column, dict) and column.get("name")]
+
+
+_COVERAGE_FILTERS = {"all", "protected", "missing", "pending",
+                     "rule", "default", "all_rows", "hidden", "excluded", "conflict", "none"}
+
+
+class CoverageRequest(BaseModel):
+    # The editor's unpublished draft; the saved draft is used when omitted.
+    policy: ConnectionCompanyPolicy | None = None
+
+
+@router.get("/{connection_id}/company-policy/coverage")
+@requires_resource_permission("connection", "manage_connection")
+async def access_policy_coverage(connection_id: str, search: str = "", status: str = "all",
+                                 inventory_only: bool = False, offset: int = 0, limit: int = 50,
+                                 current_user: User = Depends(current_user), db: AsyncSession = Depends(get_async_db),
+                                 organization: Organization = Depends(get_current_organization)):
+    """Count and page the indexed connection catalog independently of agent selection."""
+    return await _access_policy_coverage(db, organization, connection_id, None, search, status,
+                                         inventory_only, offset, limit)
+
+
+@router.post("/{connection_id}/company-policy/coverage")
+@requires_resource_permission("connection", "manage_connection")
+async def access_policy_draft_coverage(connection_id: str, body: CoverageRequest, search: str = "", status: str = "all",
+                                       inventory_only: bool = False, offset: int = 0, limit: int = 50,
+                                       current_user: User = Depends(current_user), db: AsyncSession = Depends(get_async_db),
+                                       organization: Organization = Depends(get_current_organization)):
+    """Coverage of the editor's unpublished draft: where each table's access would come from."""
+    return await _access_policy_coverage(db, organization, connection_id, body.policy, search, status,
+                                         inventory_only, offset, limit)
+
+
+async def _access_policy_coverage(db, organization, connection_id, draft_policy, search, status,
+                                  inventory_only, offset, limit):
+    """Each indexed table with the source of its access under the draft (`status`:
+    rule, default, all_rows, hidden, excluded, conflict, lookup or none) and
+    whether the live policy protects it. Default rules resolve against the whole
+    catalog, so counting and paging happen here rather than in SQL."""
+    from app.services.fabric_company_policy import connection_catalog, effective_policy
+    from app.settings.config import settings
+    custom_query_service.ensure_rls_licensed()
+    if status not in _COVERAGE_FILTERS:
+        raise HTTPException(400, "Unknown coverage filter")
+    conn = await _fabric_policy_connection(db, connection_id, organization)
+    catalog = await connection_catalog(db, conn.id)
+    live_data = conn.active_company_policy
+    draft_data = draft_policy if draft_policy is not None else (conn.company_policy or live_data)
+    live = await effective_policy(db, conn.id, conn.type, live_data)
+    draft = await effective_policy(db, conn.id, conn.type, draft_data)
+    live_rules = {r.table: r for r in live.policy.tables} if live else {}
+    draft_rules = {r.table: r for r in draft.policy.tables} if draft else {}
+    draft_status = draft.status if draft and draft.status else {}
+
+    def shared_settings(policy):
+        return policy.model_dump(exclude={"tables", "inventory", "default_rule"}) if policy else {}
+    pending = {n for n in live_rules.keys() | draft_rules.keys() if live_rules.get(n) != draft_rules.get(n)}
+    if live and draft and shared_settings(live.policy) != shared_settings(draft.policy):
+        pending.update(live_rules.keys() | draft_rules.keys())
+
+    inventory = list((draft.policy.inventory if draft else ()) or ())
+    unresolved = set(inventory) - set(catalog)
+    names = sorted(catalog)
+    if inventory_only:
+        wanted = set(inventory)
+        names = [n for n in names if n in wanted]
+    if search:
+        needle = search[:256].casefold()
+        names = [n for n in names if needle in n.casefold()]
+    grant_table = draft.policy.grants_table if draft else None
+    mapped = set(live_rules) | ({grant_table} if grant_table else set())
+
+    def effective(name):
+        if name in draft_status:
+            return draft_status[name]
+        if grant_table and name == grant_table:
+            return "lookup"
+        return "rule" if name in draft_rules else "none"
+    tests = {
+        "protected": lambda n: n in live_rules,
+        "missing": lambda n: n not in mapped,
+        "pending": lambda n: n in pending,
+    }
+    counts = {"all": len(names)}
+    for key, test in tests.items():
+        counts[key] = sum(1 for n in names if test(n))
+    effective_of = {n: effective(n) for n in names}
+    for key in ("rule", "default", "all_rows", "hidden", "excluded", "conflict", "none", "lookup"):
+        counts[key] = sum(1 for n in names if effective_of[n] == key)
+    if status in tests:
+        names = [n for n in names if tests[status](n)]
+    elif status != "all":
+        names = [n for n in names if effective_of[n] == status]
+    start = max(0, offset)
+    page = names[start:start + min(max(limit, 1), 100)]
+    from app.services.rls_identity_service import available_attribute_keys
+    properties = ["user.email", "groups", "roles"]
+    for custom in (False, True):
+        keys = await available_attribute_keys(db, str(organization.id), custom=custom)
+        properties.extend(("custom." if custom else "profile.") + key for key in keys)
+    filter_columns = draft.filter_column if draft else {}
+    return {"counts": counts, "pending_total": len(pending), "pending_tables": sorted(pending)[:12],
+            "unresolved_total": len(unresolved), "unresolved": sorted(unresolved)[:50], "properties": properties, "activation_enabled": settings.bow_config.features.fabric_company_rls_activation,
+            "active": bool(live_data), "tables": [
+                {"table": name, "protected": name in live_rules, "pending": name in pending,
+                 "status": effective_of[name], "filter_column": filter_columns.get(name),
+                 "projected_columns": len(live_rules[name].columns) if name in live_rules and live_rules[name].columns is not None else None}
+                for name in page]}

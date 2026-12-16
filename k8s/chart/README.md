@@ -94,7 +94,7 @@ BOW - a new ai data tool
 | extraEnvFrom | list | `[]` | Extra envFrom sources (ConfigMap or Secret refs) added after the main ConfigMap/secretRef. |
 | extraVolumeMounts | list | `[]` | Extra volume mounts to add to the main app container. |
 | extraVolumes | list | `[]` | Extra volumes to add to the pod. |
-| host | string | `"app.bagofwords.com"` | Hostname for the Ingress rule (e.g. `app.example.com`). |
+| host | string | `"app.bow.ai"` | Hostname for the Ingress rule (e.g. `app.example.com`). |
 | image | object | `{"registry":"docker.io","repository":"bagofwords/bagofwords","tag":"latest"}` | Docker image settings for the bagofwords application container. |
 | image.registry | string | `"docker.io"` | Container image registry. |
 | image.repository | string | `"bagofwords/bagofwords"` | Container image repository. |

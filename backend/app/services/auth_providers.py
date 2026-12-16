@@ -16,6 +16,7 @@ from httpx_oauth.clients.google import GoogleOAuth2
 from app.settings.config import settings
 from app.settings.bow_config import brand_for_issuer
 from app.core.auth import get_jwt_strategy
+from app.core.login_history import is_first_login, with_first_login
 
 import logging as _logging
 from app.errors.redact import redact_error
@@ -222,7 +223,7 @@ def _error_code_for(detail: Any) -> str:
     return "oauth_login_failed"
 
 
-_CALLBACK_ERROR_CODES = {"invitation_required", "oauth_email_missing", "oauth_login_failed", "account_link_required", "invite_link_required"}
+_CALLBACK_ERROR_CODES = {"invitation_required", "oauth_email_missing", "oauth_login_failed", "account_link_required", "invite_link_required", "account.disabled"}
 
 
 def _error_redirect(code: str) -> RedirectResponse:
@@ -230,6 +231,42 @@ def _error_redirect(code: str) -> RedirectResponse:
     if code not in _CALLBACK_ERROR_CODES:
         code = "oauth_login_failed"
     return RedirectResponse(f"/users/sign-in?error_code={code}", status_code=303)
+
+
+async def _refuse_disabled_account(user, provider: str, request: Request, email: str) -> None:
+    """Stop an SSO sign-in for an account that is switched off.
+
+    Removing someone's last membership deactivates their account
+    (app/core/user_lifecycle), and every API request re-checks ``is_active``.
+    Issuing a session anyway left the person on an endless spinner, and the
+    audit trail recorded a successful login. Password sign-in already refuses
+    with ``account.disabled`` (core/auth.py); this gives SSO the same answer.
+
+    Read fresh from the database: steps earlier in the callback (an invite
+    claimed in ``oauth_callback``, the OIDC ``org_mapping``) reactivate the
+    account in their own sessions, so the instance in hand may be stale.
+    """
+    from sqlalchemy import select
+    from app.dependencies import async_session_maker
+    from app.models.user import User
+
+    async with async_session_maker() as db:
+        is_active = await db.scalar(select(User.is_active).where(User.id == str(user.id)))
+    if is_active:
+        return
+    await _audit_auth_event(
+        action="auth.login_failed",
+        request=request,
+        user_id=str(user.id),
+        details={"provider": provider, "email": email, "reason": "account_disabled"},
+    )
+    raise HTTPException(
+        status_code=403,
+        detail={
+            "code": "account.disabled",
+            "message": "Your account has been disabled. Contact your administrator.",
+        },
+    )
 
 
 async def handle_callback(
@@ -327,11 +364,17 @@ async def _handle_callback(provider: str, request: Request, code: Optional[str],
             request=request,
         )
 
+        await _refuse_disabled_account(user, provider, request, str(account_email))
+
         await _audit_auth_event(
             action="auth.login",
             request=request,
             user_id=str(user.id),
-            details={"provider": provider, "email": str(account_email)},
+            details=with_first_login(
+                {"provider": provider, "email": str(account_email)},
+                # _record_login below stamps last_login; read it first.
+                await is_first_login(user.id),
+            ),
         )
 
         # Google profile / job-info sync — fetch the signed-in user's profile
@@ -487,13 +530,6 @@ async def _handle_callback(provider: str, request: Request, code: Optional[str],
         org_mapping_admits=org_mapping_admits,
     )
 
-    await _audit_auth_event(
-        action="auth.login",
-        request=request,
-        user_id=str(user.id),
-        details={"provider": provider, "email": str(account_email)},
-    )
-
     # Record immutable identity for optional external-app exchange. Failure does
     # not change ordinary SSO behavior; exchange stays unavailable until linked.
     if id_token_raw and _is_entra_provider(provider):
@@ -516,6 +552,21 @@ async def _handle_callback(provider: str, request: Request, code: Optional[str],
         await apply_org_mapping(cfg, user, login_groups)
     except Exception as e:
         _auth_logger.warning(f"OIDC org mapping failed for user {user.id}: {e}", exc_info=True)
+
+    # After org_mapping, which may have just reactivated the account; before
+    # anything else runs on the user's behalf or a session is issued.
+    await _refuse_disabled_account(user, provider, request, str(account_email))
+
+    await _audit_auth_event(
+        action="auth.login",
+        request=request,
+        user_id=str(user.id),
+        details=with_first_login(
+            {"provider": provider, "email": str(account_email)},
+            # _record_login below stamps last_login; read it first.
+            await is_first_login(user.id),
+        ),
+    )
 
     # OIDC group sync — sync group claims from id_token into BOW Groups
     if sync_groups and login_groups is not None:

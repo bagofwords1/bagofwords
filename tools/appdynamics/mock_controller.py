@@ -22,10 +22,14 @@ Faithfulness rules enforced on purpose:
   - OAuth tokens expire (default 300s, override APPD_MOCK_TOKEN_TTL to make
     refresh-on-401 observable in seconds).
   - The empty-grant account authenticates fine but sees zero applications.
+  - `/rest/applications` lists APM business applications ONLY. The seeded
+    Browser (EUM) and Mobile apps are absent from it, yet their numeric IDs
+    work on `/metrics` and `/metric-data` — exactly like a real controller.
 
 Seeded estate: a small bank — `retail-banking` and `mobile-banking` — with
 tiers, nodes, backends, BTs, External Calls metric branches (the service map),
-deterministic metric series, events, violations and snapshots.
+deterministic metric series, events, violations and snapshots; plus one
+Browser app (id 301) and one Mobile app (id 302) reachable by ID only.
 
 Run:  uv run --project backend uvicorn mock_controller:app --port 8090
       (from this directory; or via docker-compose.yaml)
@@ -62,6 +66,53 @@ APPLICATIONS = [
     {"id": 100, "name": "retail-banking", "description": "Customer-facing retail banking"},
     {"id": 200, "name": "mobile-banking", "description": "Mobile channel"},
 ]
+
+# Browser (EUM) and Mobile apps. The controller keeps them apart from APM
+# business applications: `/rest/applications` never lists them, but their
+# numeric IDs are valid on the per-application metric endpoints.
+EUM_APPLICATIONS = [
+    {"id": 301, "name": "storefront-web", "kind": "browser"},
+    {"id": 302, "name": "wallet-mobile", "kind": "mobile"},
+]
+
+# metric tree per EUM app: folder path -> children ({name, type})
+EUM_METRIC_TREE = {
+    301: {
+        "": [{"name": "End User Experience", "type": "folder"}],
+        "End User Experience": [{"name": "App", "type": "folder"},
+                                {"name": "Base Pages", "type": "folder"}],
+        "End User Experience|App": [
+            {"name": "End User Response Time (ms)", "type": "leaf"},
+            {"name": "First Byte Time (ms)", "type": "leaf"},
+            {"name": "Page Views with JavaScript Errors per Minute", "type": "leaf"},
+        ],
+        "End User Experience|Base Pages": [{"name": "checkout", "type": "folder"},
+                                           {"name": "home", "type": "folder"}],
+    },
+    302: {
+        "": [{"name": "Mobile", "type": "folder"}],
+        "Mobile": [{"name": "Apps", "type": "folder"}],
+        "Mobile|Apps": [{"name": "Android", "type": "folder"}],
+        "Mobile|Apps|Android": [{"name": "com.example.wallet", "type": "folder"}],
+        "Mobile|Apps|Android|com.example.wallet": [
+            {"name": "Network Requests per Minute", "type": "leaf"},
+            {"name": "Crashes per Minute", "type": "leaf"},
+        ],
+    },
+}
+
+# leaf metric path -> baseline value
+EUM_METRICS = {
+    301: {
+        "End User Experience|App|End User Response Time (ms)": 1850,
+        "End User Experience|App|First Byte Time (ms)": 240,
+        "End User Experience|App|Page Views with JavaScript Errors per Minute": 6,
+    },
+    302: {
+        "Mobile|Apps|Android|com.example.wallet|Network Requests per Minute": 420,
+        "Mobile|Apps|Android|com.example.wallet|Crashes per Minute": 2,
+    },
+}
 
 TIERS = {
     100: [
@@ -257,6 +308,21 @@ def _resolve_app(request: Request, app_ref: str) -> Optional[dict]:
     return None
 
 
+def _resolve_eum_app(request: Request, app_ref: str) -> dict | None:
+    """Browser/Mobile apps answer on the metric endpoints by numeric ID."""
+    if getattr(request.state, "login", "").startswith("emptyuser@"):
+        return None
+    for e in EUM_APPLICATIONS:
+        if str(e["id"]) == app_ref:
+            return e
+    return None
+
+
+def _app_not_found(app_ref: str) -> JSONResponse:
+    return JSONResponse({"error": f"Invalid application id {app_ref} is specified"},
+                        status_code=404)
+
+
 @app.post("/controller/api/oauth/access_token")
 async def oauth_token(request: Request):
     form = await request.form()
@@ -323,7 +389,11 @@ async def metric_browse(request: Request, app_ref: str):
         return err
     a = _resolve_app(request, app_ref)
     if not a:
-        return JSONResponse({"error": "application not found"}, status_code=404)
+        e = _resolve_eum_app(request, app_ref)
+        if not e:
+            return _app_not_found(app_ref)
+        path = (request.query_params.get("metric-path") or "").strip("|")
+        return EUM_METRIC_TREE[e["id"]].get(path, [])
     path = request.query_params.get("metric-path") or ""
     segs = [s for s in path.split("|") if s] if path else []
     tier_names = [t["name"] for t in TIERS[a["id"]]]
@@ -443,18 +513,31 @@ def _metric_instances(a: dict, path: str):
     return out
 
 
+def _eum_metric_instances(e: dict, path: str):
+    """Match a (possibly wildcarded) metric path against an EUM app's leaves."""
+    want = path.split("|")
+    out = []
+    for full, base in EUM_METRICS[e["id"]].items():
+        segs = full.split("|")
+        if len(segs) == len(want) and all(w in ("*", s) for w, s in zip(want, segs, strict=True)):
+            out.append((full, segs[-1], base))
+    return out
+
+
 @app.get("/controller/rest/applications/{app_ref}/metric-data")
 async def metric_data(request: Request, app_ref: str):
     if (err := _guard(request)) is not None:
         return err
     a = _resolve_app(request, app_ref)
-    if not a:
-        return JSONResponse({"error": "application not found"}, status_code=404)
+    e = None if a else _resolve_eum_app(request, app_ref)
+    if not a and not e:
+        return _app_not_found(app_ref)
     path = request.query_params.get("metric-path") or ""
     rollup = (request.query_params.get("rollup") or "false").lower() == "true"
     minutes = int(request.query_params.get("duration-in-mins") or 60)
+    instances = _metric_instances(a, path) if a else _eum_metric_instances(e, path)
     series = []
-    for i, (full_path, metric, base) in enumerate(_metric_instances(a, path)):
+    for i, (full_path, metric, base) in enumerate(instances):
         points = _series_points(full_path, base, minutes)
         if rollup and points:
             vals = [p["value"] for p in points]

@@ -110,10 +110,11 @@ class ElasticsearchHttpError(RuntimeError):
 
 class ElasticsearchClient(DataSourceClient):
 
-    # Parameters render only into the envelope's "sql" field (Elasticsearch
-    # SQL). Its string literal is single-quoted, a quote inside is doubled and a
-    # backslash is an ordinary character (Elasticsearch SQL reference, Lexical
-    # structure: string literals): standard.
+    # The envelope's "sql" field is Elasticsearch SQL. Its string literal is
+    # single-quoted, a quote inside is doubled and a backslash is an ordinary
+    # character (Elasticsearch SQL reference, Lexical structure: string
+    # literals): standard. No renderer is declared for it (client_profiles),
+    # so parameters reach the envelope only as bare JSON numbers.
     sql_literal_style = "standard"
     sql_in_json_envelope = True
     search_summary_results = True
@@ -492,8 +493,8 @@ class ElasticsearchClient(DataSourceClient):
                         streams.setdefault(s["name"], s)
             except IndexingCancelled:
                 raise
-            except Exception:
-                self.mark_discovery_incomplete("elasticsearch catalog")
+            except Exception as discovery_error:
+                self.mark_discovery_incomplete("elasticsearch catalog", discovery_error)
                 continue
         return list(streams.values())
 
@@ -547,7 +548,7 @@ class ElasticsearchClient(DataSourceClient):
                 except IndexingCancelled:
                     raise
                 except Exception as e:
-                    self.mark_discovery_incomplete("elasticsearch catalog")
+                    self.mark_discovery_incomplete("elasticsearch catalog", e)
                     errors.append(f"{target}: {e}")
                 continue
             path = f"/{target}/_mapping" if target else "/_mapping"
@@ -557,7 +558,7 @@ class ElasticsearchClient(DataSourceClient):
             except IndexingCancelled:
                 raise
             except Exception as e:
-                self.mark_discovery_incomplete("elasticsearch catalog")
+                self.mark_discovery_incomplete("elasticsearch catalog", e)
                 errors.append(f"{target or '_all'}: {e}")
         return mappings, errors
 
@@ -577,8 +578,8 @@ class ElasticsearchClient(DataSourceClient):
                                              params=self._target_params(target)) or {})
             except IndexingCancelled:
                 raise
-            except Exception:
-                self.mark_discovery_incomplete("elasticsearch catalog")
+            except Exception as discovery_error:
+                self.mark_discovery_incomplete("elasticsearch catalog", discovery_error)
                 continue
         return aliases
 
@@ -699,8 +700,8 @@ class ElasticsearchClient(DataSourceClient):
                 fetched.update(self._request("GET", f"/{','.join(chunk)}/_mapping") or {})
             except IndexingCancelled:
                 raise
-            except Exception:
-                self.mark_discovery_incomplete("elasticsearch catalog")
+            except Exception as discovery_error:
+                self.mark_discovery_incomplete("elasticsearch catalog", discovery_error)
                 continue
 
         tables: List[Table] = []
@@ -762,7 +763,7 @@ class ElasticsearchClient(DataSourceClient):
         except IndexingCancelled:
             raise
         except Exception as e:
-            self.mark_discovery_incomplete("elasticsearch catalog")
+            self.mark_discovery_incomplete("elasticsearch catalog", e)
             logger.warning(f"Kibana spaces enumeration failed ({e}); using default space")
             return ["default"]
 
@@ -798,7 +799,7 @@ class ElasticsearchClient(DataSourceClient):
         except IndexingCancelled:
             raise
         except Exception as e:
-            self.mark_discovery_incomplete("elasticsearch catalog")
+            self.mark_discovery_incomplete("elasticsearch catalog", e)
             logger.warning(f"Kibana _bulk_get failed: {e}")
             return {}
 
@@ -1023,7 +1024,7 @@ class ElasticsearchClient(DataSourceClient):
                 except IndexingCancelled:
                     raise
                 except Exception as e:
-                    self.mark_discovery_incomplete("elasticsearch catalog")
+                    self.mark_discovery_incomplete("elasticsearch catalog", e)
                     logger.warning(
                         f"Kibana dashboard catalog skipped "
                         f"{space}/{(dash.get('attributes') or {}).get('title')}: {e}")
@@ -1075,14 +1076,14 @@ class ElasticsearchClient(DataSourceClient):
         except IndexingCancelled:
             raise
         except Exception as e:
-            self.mark_discovery_incomplete("elasticsearch catalog")
+            self.mark_discovery_incomplete("elasticsearch catalog", e)
             logger.warning(f"Kibana dashboard catalog failed: {e}")
         try:
             tables.extend(self._kibana_saved_search_tables())
         except IndexingCancelled:
             raise
         except Exception as e:
-            self.mark_discovery_incomplete("elasticsearch catalog")
+            self.mark_discovery_incomplete("elasticsearch catalog", e)
             logger.warning(f"Kibana saved-search catalog failed: {e}")
         return tables
 

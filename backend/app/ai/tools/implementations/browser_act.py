@@ -19,9 +19,17 @@ from app.ai.tools.schemas import ToolEvent, ToolStartEvent, ToolProgressEvent, T
 from app.ai.tools.schemas.browser import BrowserActInput, BrowserOutput
 from app.ai.tools.implementations._browser_common import (
     ACTION_TIMEOUT_MS,
+    DOWNLOAD_SETTLE_S,
+    PAGE_FETCH_WAIT_S,
     build_snapshot,
     detect_block,
+    collect_downloads,
+    downloads_hint,
+    mark_action,
+    pending_file_request,
+    follow_new_tab,
     session_manager,
+    settle_downloads,
 )
 
 _ACTIONS = {"click", "type", "press", "hover", "select", "scroll"}
@@ -45,7 +53,7 @@ class BrowserActTool(Tool):
             input_schema=BrowserActInput.model_json_schema(),
             output_schema=BrowserOutput.model_json_schema(),
             requires_capability="browser",
-            timeout_seconds=ACTION_TIMEOUT_MS // 1000 + 20,
+            timeout_seconds=ACTION_TIMEOUT_MS // 1000 + 20 + PAGE_FETCH_WAIT_S + 10,
             tags=["browser", "web", "act", "click", "type"],
         )
 
@@ -92,6 +100,10 @@ class BrowserActTool(Tool):
 
         page = s.page
         s.pending_downloads = []
+        pages_before = list(s.context.pages) if s.context is not None else []
+        fetches_before = mark_action(s)
+        # Save files this action produces into the current turn.
+        await session_manager.track_downloads(s, runtime_ctx)
         locator = page.locator(f"aria-ref={data.ref}")
         yield ToolProgressEvent(type="tool.progress", payload={"stage": action})
 
@@ -125,6 +137,14 @@ class BrowserActTool(Tool):
             await page.wait_for_load_state("domcontentloaded", timeout=ACTION_TIMEOUT_MS)
         except Exception:
             pass
+        # A click may hand back a file (download, or a PDF opened in a new
+        # tab) or open a new page; collect the first, follow the second.
+        await settle_downloads(s, wait_s=DOWNLOAD_SETTLE_S if action in ("click", "press") else 0,
+                               before=fetches_before)
+        new_tab = await follow_new_tab(s, pages_before)
+        await collect_downloads(s, runtime_ctx)
+        loading = None if s.pending_downloads else pending_file_request(s, fetches_before)
+        page = s.page
 
         snap, truncated = await build_snapshot(page)
         blocked = await detect_block(page)
@@ -138,7 +158,10 @@ class BrowserActTool(Tool):
         yield ToolEndEvent(type="tool.end", payload={
             "output": out.model_dump(),
             "observation": {
-                "summary": f"{action} on {data.ref} → {cur_url}", "success": True,
+                "summary": f"{action} on {data.ref} → {cur_url}" + (" (opened in a new tab)" if new_tab else "") + downloads_hint(s.pending_downloads)
+                + (f" A request this action started ({loading[:120]}) is still loading; if it "
+                   f"delivers a file, call browser_snapshot in a few seconds to collect it."
+                   if loading else ""), "success": True,
                 "url": cur_url, "title": title, "snapshot": snap, "blocked_reason": blocked,
                 "downloads": s.pending_downloads or None,
             },

@@ -7,8 +7,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import Awaitable, Callable, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -157,3 +158,154 @@ async def parse_check_page_code(code: str, timeout_ms: int = 8000) -> Optional[s
     except (ImportError, OSError, RuntimeError) as exc:
         logger.exception("Artifact JSX validation unavailable")
         raise ParseCheckUnavailable("Server could not run the artifact JSX compiler.") from exc
+
+
+# --- In-word quote repair -------------------------------------------------
+#
+# Models write abbreviations and contractions with a plain quote mark inside a
+# word inside a string or JSX attribute value (title="AB"C", 'don't'). JSX
+# attribute values ignore backslash escapes, so the quote ends the value and
+# the page does not parse; asked to repair, the model tends to rewrite the
+# same text. The fix is deterministic: the parser points at (or just after)
+# the offending quote, and swapping that one mark for its typographic form
+# keeps the text readable and makes it plain string content.
+
+_MAX_QUOTE_REPAIRS = 5
+_ERROR_POS_RE = re.compile(r"\((\d+):(\d+)\)")
+_HEBREW_QUOTES = {'"': "\u05f4", "'": "\u05f3"}  # gershayim, geresh
+_TYPOGRAPHIC_QUOTES = {'"': "\u201d", "'": "\u2019"}  # right double / single
+
+ParseFn = Callable[[str], Awaitable[Optional[str]]]
+
+
+def _error_position(error: str) -> Optional[Tuple[int, int]]:
+    """(line, column) from a Babel diagnostic: line 1-based, column 0-based."""
+    first_line = error.split("\n", 1)[0]
+    match = _ERROR_POS_RE.search(first_line)
+    if not match:
+        return None
+    return int(match.group(1)), int(match.group(2))
+
+
+def _utf16_col_to_index(line: str, col: int) -> int:
+    """Babel counts columns in UTF-16 code units; map to a Python index."""
+    units = 0
+    for idx, ch in enumerate(line):
+        if units >= col:
+            return idx
+        units += 2 if ord(ch) > 0xFFFF else 1
+    return len(line)
+
+
+def _is_hebrew(ch: str) -> bool:
+    return "\u0590" <= ch <= "\u05ff"
+
+
+def _quote_candidates(line: str, err_idx: int) -> List[Tuple[int, int, str]]:
+    """Plain quotes on the error line at or before the error, best first.
+
+    Returns (start, end, replacement) spans. A quote with a letter on both
+    sides (mid-word) ranks above one with a letter on one side; within a rank
+    the quote nearest the error comes first. A backslash right before the
+    quote is part of the span: JSX attribute values keep it as a literal.
+    """
+    both: List[Tuple[int, int, str]] = []
+    one: List[Tuple[int, int, str]] = []
+    for q in range(min(err_idx, len(line) - 1), -1, -1):
+        mark = line[q]
+        if mark not in ("'", '"'):
+            continue
+        start = q - 1 if q > 0 and line[q - 1] == "\\" else q
+        left = line[start - 1] if start > 0 else ""
+        right = line[q + 1] if q + 1 < len(line) else ""
+        left_letter, right_letter = left.isalpha(), right.isalpha()
+        if not (left_letter or right_letter):
+            continue
+        table = _HEBREW_QUOTES if (_is_hebrew(left) or _is_hebrew(right)) else _TYPOGRAPHIC_QUOTES
+        span = (start, q + 1, table[mark])
+        (both if (left_letter and right_letter) else one).append(span)
+    return both + one
+
+
+async def repair_inword_quotes(code: str, parse_fn: ParseFn, error: Optional[str] = None) -> Tuple[str, Optional[str]]:
+    """Swap stray in-word quotes for typographic ones until ``code`` parses.
+
+    ``parse_fn`` returns a diagnostic carrying a ``(line:col)`` position, or
+    None when the source parses. Each attempt replaces one plain quote next
+    to a letter on the error line, at or before the reported position, and
+    re-parses; a swap that does not move the error forward is undone. Returns
+    ``(repaired_code, None)`` only when the result parses — otherwise the
+    original code and its original diagnostic, unchanged. Code that already
+    parses is returned as is.
+    """
+    original_error = error if error is not None else await parse_fn(code)
+    if original_error is None:
+        return code, None
+
+    current, current_error = code, original_error
+    tried: set = set()
+    repairs: List[Tuple[int, int]] = []
+    for _ in range(_MAX_QUOTE_REPAIRS):
+        pos = _error_position(current_error)
+        if pos is None:
+            break
+        line_no, col = pos
+        lines = current.split("\n")
+        if not 1 <= line_no <= len(lines):
+            break
+        line = lines[line_no - 1]
+        line_offset = sum(len(l) + 1 for l in lines[: line_no - 1])
+        candidates = [
+            c for c in _quote_candidates(line, _utf16_col_to_index(line, col))
+            if (line_offset + c[0], current) not in tried
+        ]
+        if not candidates:
+            break
+        start, end, replacement = candidates[0]
+        tried.add((line_offset + start, current))
+        attempt = current[: line_offset + start] + replacement + current[line_offset + end:]
+        attempt_error = await parse_fn(attempt)
+        if attempt_error is None:
+            repairs.append((line_no, start))
+            logger.info(
+                "artifact quote repair: fixed %d in-word quote(s) at (line, col) %s",
+                len(repairs), repairs,
+            )
+            return attempt, None
+        new_pos = _error_position(attempt_error)
+        if new_pos is not None and new_pos > pos:
+            repairs.append((line_no, start))
+            current, current_error = attempt, attempt_error
+    if repairs:
+        logger.info(
+            "artifact quote repair: %d swap(s) at (line, col) %s did not make the code parse; kept original",
+            len(repairs), repairs,
+        )
+    return code, original_error
+
+
+async def parse_check_with_quote_repair(code: str) -> Tuple[str, Optional[str]]:
+    """``parse_check_page_code`` plus in-word quote repair.
+
+    Returns ``(code, diagnostic)``: the input and None when it parses, the
+    repaired code and None when a quote swap made it parse, or the input and
+    the original diagnostic. A stored ``<script type="text/babel">`` wrapper
+    is kept around the repaired source. Raises ParseCheckUnavailable like
+    ``parse_check_page_code``.
+    """
+    from app.services.jsx_transpile import extract_babel_source
+
+    async def _parse(source: str) -> Optional[str]:
+        return await parse_check_page_code(source)
+
+    error = await _parse(code)
+    if error is None:
+        return code, None
+    src = extract_babel_source(code) or code
+    repaired, repaired_error = await repair_inword_quotes(src, _parse, error=error)
+    if repaired_error is not None or repaired == src:
+        return code, error
+    if src is code:
+        return repaired, None
+    at = code.find(src)
+    return code[:at] + repaired + code[at + len(src):], None

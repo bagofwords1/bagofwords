@@ -211,7 +211,6 @@ fixtures:
   org_settings:
     enable_sub_agents: true
     sub_agent_posture: proactive
-    sub_agent_allow_create_data: true
 
 cases:
   - name: rca_fans_out_and_concludes

@@ -402,8 +402,14 @@ async def construct_agent_clients(svc, db, ds: Any, user: Any, *, where: str,
 async def prepare_run_agents(db, organization: Any, user: Any, report: Any,
                              data_source_service: Any = None,
                              agent_ids: Optional[List[str]] = None,
-                             exclude_personal_connectors: bool = False, folder_ids=None) -> Tuple[List[Any], Dict[str, Any]]:
+                             exclude_personal_connectors: bool = False, folder_ids=None,
+                             restrict_agent_ids: Optional[List[str]] = None) -> Tuple[List[Any], Dict[str, Any]]:
     """``(agents, clients)`` for a run — the working set and its query clients.
+
+    ``restrict_agent_ids``: a hard ceiling applied after the run's own scope is
+    resolved (a delegated sub-agent's agents). Agents outside it get no client,
+    no schema and no roster line; the person's own connectors are not an agent
+    choice and stay. It can only narrow: an id the scope lacks is not added.
 
     An agent the user cannot reach 403s inside ``construct_clients``; it is
     skipped rather than failing the run, and AgentV2 then drops it from the
@@ -431,6 +437,10 @@ async def prepare_run_agents(db, organization: Any, user: Any, report: Any,
     svc = data_source_service or DataSourceService()
     agents = await resolve_run_agents(db, organization, user, report, agent_ids=agent_ids,
                                       exclude_personal_connectors=exclude_personal_connectors)
+    if restrict_agent_ids is not None:
+        from app.services.data_source_kind import is_connector
+        ceiling = {str(i) for i in restrict_agent_ids}
+        agents = [a for a in agents if str(a.id) in ceiling or is_connector(a)]
     eval_targets = getattr(report, "eval_target_ids", None)
     if getattr(report, "report_type", None) == "test" and eval_targets is not None:
         from app.core.permissions_decorator import require_org_permission, check_resource_permissions
@@ -479,7 +489,8 @@ async def prepare_run_agents(db, organization: Any, user: Any, report: Any,
                 set_committed_value(report, "additional_folders", [])
         elif not eval_targets:
             await require_org_permission(db, user.id, organization.id, "manage_evals")
-    if report is not None and (agent_ids is not None or getattr(report, "agent_folder_id", None)):
+    if report is not None and (agent_ids is not None or restrict_agent_ids is not None
+                               or getattr(report, "agent_folder_id", None)):
         scope_report_to_run_agents(report, agents)
     elif report is not None and report.data_sources:
         # AgentV2 also reads the report roster directly. Keep its manual pins
@@ -534,7 +545,18 @@ async def resolve_candidate_agents(
     ``attached_ids`` is the raw manual selection (empty under Auto). In manual
     mode the selection is the whole candidate pool — agents outside it are out
     of scope entirely.
+
+    A delegated sub-agent (``mode == "subagent"``) searches only its own run's
+    agents: ``prepare_run_agents`` scoped ``report.data_sources`` to them in
+    memory, and re-resolving the report's folder or Auto scope here would hand
+    a child narrowed by ``delegate(agent_ids/folders)`` the agents it was
+    narrowed away from. An un-narrowed child on an Auto report has no
+    attachments and falls through to Auto — the parent's own scope.
     """
+    if mode == "subagent" and getattr(report, "data_sources", None):
+        own = {str(ds.id) for ds in report.data_sources}
+        visible = [a for a in await accessible_agents(db, organization, user) if str(a.id) in own]
+        return visible, "attached", {str(a.id) for a in visible}
     if getattr(report, "agent_folder_id", None):
         agents = await resolve_run_agents(db, organization, user, report)
         if getattr(report, "report_type", None) == "test" and report.eval_target_ids is not None:
@@ -584,59 +606,65 @@ async def resolve_candidate_agents(
     return visible, "attached", {str(a.id) for a in visible}
 
 
-async def render_agents_full(db, organization: Any, report: Any, user: Any, data_sources: List[Any],
-                             context_hub: Any = None) -> str:
-    """Full tables/tools schema + always-on instructions for the given agents —
-    the same shape an attached agent's eager context has. Used by search_agents
-    results AND set_report_agents success observations, so the planner can act
-    on the schema immediately even if the rendered context lags a turn.
+async def render_loaded_agents(db, organization: Any, report: Any, user: Any, data_sources: List[Any], *,
+                               schemas_ctx: Any = None, context_hub: Any = None, top_k: int = 10,
+                               index_limit: int = 1000, known_text: str = "") -> str:
+    """Schema + always-on instructions for agents that joined the run mid-way.
 
-    ``context_hub``: the run's hub. Its MCP catalog is applied to the rendered
-    sections, so MCP tools are listed only when the run can call them (with
-    their deferred flag and policy) — never "in your tool list" for an agent
-    whose connection could not be set up for this run."""
+    The single render used when the planner loads an agent (see
+    AgentV2._append_loaded_agents). Same budget as the run's own schema block
+    (``top_k``/``index_limit``). Sections come from the run's cached
+    ``schemas_ctx`` when present (already built for this user, with the MCP
+    catalog applied); an agent missing from it is built fresh and gets the
+    run's MCP catalog, so MCP tools are listed only when the run can call
+    them. Instructions are limited to the always-on rules not already in
+    ``known_text`` (the run's standing <instructions> block): no skills or
+    instruction catalog — those are in the standing block once.
+    """
+    import copy
     import logging
     logger = logging.getLogger(__name__)
     if not data_sources:
         return ""
-    parts: List[str] = []
     ds_ids = [str(ds.id) for ds in data_sources]
+    parts: List[str] = []
     try:
-        from app.ai.context.builders.schema_context_builder import SchemaContextBuilder
-        builder = SchemaContextBuilder(db, data_sources, organization, report, user=user)
-        ctx = await builder.build(with_stats=True, data_source_ids=ds_ids)
-        unavailable: List[str] = []
-        if context_hub is not None and hasattr(context_hub, "apply_mcp_catalog_to"):
-            sections = list(getattr(ctx, "data_sources", None) or [])
-            had_tools = {id(s): bool(getattr(s, "mcp_tools", None)) for s in sections}
-            context_hub.apply_mcp_catalog_to(sections)
-            unavailable = [
-                getattr(getattr(s, "info", None), "name", None) or "?"
-                for s in sections if had_tools.get(id(s)) and not getattr(s, "mcp_tools", None)
-            ]
-        schema_xml = ctx.render_combined(top_k_per_ds=10, index_limit=1000)
-        if schema_xml:
-            parts.append(schema_xml)
-        if unavailable:
-            parts.append(
-                "<note>MCP tools of " + ", ".join(unavailable) + " are not in your tool list at this "
-                "step. For an agent that just joined this run they are added from the next step; "
-                "otherwise a connection could not be set up for this run, or its tools are off. "
-                "Call an MCP tool only once it is listed in <mcp_tools>.</note>"
-            )
+        cached = [s for s in (getattr(schemas_ctx, "data_sources", None) or []) if str(s.info.id) in ds_ids]
+        missing = [ds for ds in data_sources if str(ds.id) not in {str(s.info.id) for s in cached}]
+        base = schemas_ctx
+        sections = list(cached)
+        if missing:
+            from app.ai.context.builders.schema_context_builder import SchemaContextBuilder
+            fresh = await SchemaContextBuilder(db, missing, organization, report, user=user).build(
+                with_stats=True, data_source_ids=[str(d.id) for d in missing])
+            new = list(getattr(fresh, "data_sources", None) or [])
+            if context_hub is not None and hasattr(context_hub, "apply_mcp_catalog_to"):
+                context_hub.apply_mcp_catalog_to(new)
+            sections += new
+            base = base or fresh
+        if base is not None and sections:
+            ctx = copy.copy(base)
+            ctx.data_sources = sections
+            try:
+                xml = ctx.render_combined(top_k_per_ds=top_k, index_limit=index_limit)
+            except Exception:
+                xml = ctx.render()
+            if xml:
+                parts.append(xml)
     except Exception:
-        logger.exception("render_agents_full: schema render failed")
+        logger.exception("render_loaded_agents: schema render failed")
     try:
         from app.ai.context.builders.instruction_context_builder import InstructionContextBuilder
+        from app.ai.context.sections.instructions_section import InstructionsSection
         ib = InstructionContextBuilder(db, organization, current_user=user, data_source_ids=ds_ids)
         isec = await ib.build(query=None, data_source_ids=ds_ids)
-        # On demand nothing smart is inlined, so the planner (which reads this
-        # and can call read_instruction) needs the catalog. Off: unchanged.
-        inst_xml = isec.render(include_catalog=isec.on_demand)
-        if inst_xml and inst_xml.strip():
-            parts.append(inst_xml)
+        fresh_items = [i for i in (isec.items or []) if f'id="{i.id}"' not in (known_text or "")]
+        if fresh_items:
+            inst_xml = InstructionsSection(items=fresh_items).render()
+            if inst_xml and inst_xml.strip():
+                parts.append(inst_xml)
     except Exception:
-        logger.exception("render_agents_full: instruction render failed")
+        logger.exception("render_loaded_agents: instruction render failed")
     return "\n".join(parts)
 
 

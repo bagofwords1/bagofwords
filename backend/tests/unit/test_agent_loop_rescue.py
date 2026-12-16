@@ -211,13 +211,14 @@ async def test_planner_rejects_stream_without_semantic_output():
     """Stop + usage only — the production runaway shape (a few completion
     tokens, zero text/tool events, unmapped stop reason). A content_filter
     stop has its own, more specific error (see the content-filter tests
-    below), so this uses another unmapped reason."""
+    below), and so does a classifier refusal (test_deep_effort_output_limit),
+    so this uses another unmapped reason."""
     from app.ai.llm.types import MessageStopEvent, UsageEvent
 
     planner = _bare_planner()
 
     async def _empty_stream(**kwargs):
-        yield MessageStopEvent(stop_reason="other", raw_stop_reason="refusal")
+        yield MessageStopEvent(stop_reason="other", raw_stop_reason="pause_turn")
         yield UsageEvent(input_tokens=4478, output_tokens=4, cache_creation_tokens=8000)
 
     planner.llm.inference_stream_v2 = _empty_stream
@@ -229,7 +230,7 @@ async def test_planner_rejects_stream_without_semantic_output():
     assert not final.actions and final.action is None
     # Diagnostics survive: raw stop reason, event mix, token usage.
     details = final.error.details or {}
-    assert details.get("raw_stop_reason") == "refusal"
+    assert details.get("raw_stop_reason") == "pause_turn"
     assert details.get("stream_event_counts", {}).get("message_stop") == 1
     assert final.metrics is not None and final.metrics.token_usage is not None
     assert final.metrics.token_usage.prompt_tokens == 4478

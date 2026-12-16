@@ -59,6 +59,19 @@
                     </button>
 
                     <div v-if="isOpen(section.id)" class="px-5 pb-6 pt-2 space-y-6">
+                        <div v-if="section.id === 'retention'" class="space-y-1.5" data-testid="retention-notice">
+                            <p class="flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+                                <Icon name="heroicons:exclamation-triangle" class="w-3.5 h-3.5 shrink-0" />
+                                {{ $t('settings.aiSettingsPage.retention.warning') }}
+                            </p>
+                            <p v-if="!retentionLicensed" class="flex items-center gap-1.5 text-xs text-ink-muted" data-testid="retention-enterprise">
+                                <Icon name="heroicons:lock-closed" class="w-3.5 h-3.5 shrink-0" />
+                                {{ $t('settings.aiSettingsPage.retention.enterpriseRequired') }}
+                            </p>
+                            <p v-if="retentionPreviewText" class="text-xs text-ink-muted tabular-nums" data-testid="retention-preview">
+                                {{ retentionPreviewText }}
+                            </p>
+                        </div>
                         <template v-for="key in section.keys" :key="key">
                             <!-- Allow LLM See Data - highlighted, confirmation-gated -->
                             <div v-if="key === 'allow_llm_see_data'" data-testid="ai-setting-allow_llm_see_data" class="flex flex-col p-4 rounded-lg border border-amber-200 bg-amber-50/70 dark:border-amber-900/60 dark:bg-amber-950/40">
@@ -89,6 +102,24 @@
                                 :disabled="!configFeatures.tool_permission_mode.editable || configFeatures.tool_permission_mode.state === 'locked'"
                                 @updated="(f: any) => { configFeatures.tool_permission_mode = f }"
                             />
+                            <!-- Context profile and per-tool availability: one setting -->
+                            <ContextProfileSetting
+                                v-else-if="key === 'context_profile'"
+                                :feature="configFeatures.context_profile"
+                                :overrides-feature="configFeatures.context_tool_overrides"
+                                :disabled="!configFeatures.context_profile.editable || configFeatures.context_profile.state === 'locked'"
+                                @updated="(k: string, f: any) => { configFeatures[k] = f }"
+                            />
+                            <!-- Default decision model: a picker of the org's decision models -->
+                            <DefaultDecisionModelSetting
+                                v-else-if="key === 'default_decision_model_id'"
+                                :feature="configFeatures.default_decision_model_id"
+                                :label="featureLabel(key, configFeatures[key].name)"
+                                :description="featureDescription(key, configFeatures[key].description)"
+                                :child="!!FEATURE_PARENT[key]"
+                                :disabled="!configFeatures.default_decision_model_id.editable || configFeatures.default_decision_model_id.state === 'locked'"
+                                @updated="(f: any) => { configFeatures.default_decision_model_id = f }"
+                            />
                             <AiSettingRow
                                 v-else
                                 :setting-key="key"
@@ -96,6 +127,11 @@
                                 :label="featureLabel(key, configFeatures[key].name)"
                                 :description="featureDescription(key, configFeatures[key].description)"
                                 :child="!!FEATURE_PARENT[key]"
+                                :retention="RETENTION_KEYS.has(key)"
+                                :min="NUMBER_BOUNDS[key]?.min"
+                                :max="NUMBER_BOUNDS[key]?.max"
+                                :no-limit="NO_LIMIT_KEYS.has(key) || SERVER_DEFAULT_KEYS.has(key)"
+                                :empty-label="SERVER_DEFAULT_KEYS.has(key) ? $t('settings.aiSettingsPage.serverDefault') : undefined"
                                 @change="updateConfigFeature(key, configFeatures[key])"
                             />
                         </template>
@@ -186,10 +222,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useToast } from '#imports'
 import AiSettingRow from '~/components/settings/AiSettingRow.vue'
 import ToolPermissionModeSetting from '~/components/settings/ToolPermissionModeSetting.vue'
+import ContextProfileSetting from '~/components/settings/ContextProfileSetting.vue'
+import DefaultDecisionModelSetting from '~/components/settings/DefaultDecisionModelSetting.vue'
 import SettingsLoading from '~/components/settings/SettingsLoading.vue'
 import SettingsEmpty from '~/components/settings/SettingsEmpty.vue'
 
@@ -227,6 +265,15 @@ const featureDescription = (key: string, fallback?: string): string => {
     const path = `settings.aiSettingsPage.features.${key}.description`
     return te(path) ? t(path) : (fallback || '')
 }
+// Server-enforced ranges of number settings, mirrored on the input.
+const NUMBER_BOUNDS: Record<string, { min: number, max: number }> = {
+    llm_preview_max_cell_chars: { min: 100, max: 48000 },
+    sandbox_llm_max_values: { min: 1, max: 50000 },
+    sandbox_llm_max_values_background: { min: 1, max: 2000000 },
+    sandbox_llm_cache_days: { min: 0, max: 3650 },
+}
+// Last value the server accepted per setting (restored when a save fails).
+const savedValues = ref<Record<string, any>>({})
 const loading = ref(true)
 const error = ref('')
 
@@ -265,16 +312,38 @@ const FEATURE_PARENT: Record<string, string> = {
     custom_table_max_gb: 'enable_custom_queries',
     custom_table_max_scan_gb: 'enable_custom_queries',
     custom_table_max_requests: 'enable_custom_queries',
+    custom_table_max_minutes: 'enable_custom_queries',
     ml_training_row_limit: 'enable_ml_training',
     sandbox_web_fetch_max_urls: 'enable_sandbox_web_fetch',
     sandbox_browser_allow_mutating_requests: 'enable_sandbox_browser',
     sandbox_browser_max_pages: 'enable_sandbox_browser',
     sandbox_lists_max_rows: 'enable_sandbox_lists',
+    sandbox_llm_max_values: 'enable_sandbox_llm',
+    sandbox_llm_max_values_background: 'enable_sandbox_llm',
+    sandbox_llm_cache_days: 'enable_sandbox_llm',
+    background_tools_max_per_report: 'enable_background_tools',
+    background_tools_max_per_org: 'enable_background_tools',
     checkins_max_per_user_per_week: 'enable_agent_checkins',
     checkins_max_runs_per_org_per_day: 'enable_agent_checkins',
     ai_suggestion_expiry_days: 'enable_agent_dreaming',
     max_webhooks: 'allow_report_webhooks',
     webhook_rate_limit_per_min: 'allow_report_webhooks',
+    webhook_rate_limit_per_hour: 'allow_report_webhooks',
+    broadcast_max_recipients: 'enable_broadcasts',
+    broadcast_max_per_day: 'enable_broadcasts',
+    broadcast_second_approver_above: 'enable_broadcasts',
+    broadcast_allow_email: 'enable_broadcasts',
+    broadcast_allow_slack: 'enable_broadcasts',
+    broadcast_allow_external: 'enable_broadcasts',
+    broadcast_external_domains: 'enable_broadcasts',
+    broadcast_allow_auto_send: 'enable_broadcasts',
+    broadcast_allow_ai: 'enable_broadcasts',
+    broadcast_model: 'enable_broadcasts',
+    broadcast_monthly_budget_usd: 'enable_broadcasts',
+    broadcast_max_attachment_mb: 'enable_broadcasts',
+    broadcast_send_window: 'enable_broadcasts',
+    broadcast_retention_days: 'enable_broadcasts',
+    broadcast_require_source_access: 'enable_broadcasts',
 }
 
 // Page layout: settings grouped by what an admin is deciding, in display
@@ -285,13 +354,62 @@ const SECTIONS: { id: string, keys: string[] }[] = [
     { id: 'data', keys: ['allow_llm_see_data', 'enable_web_fetch'] },
     { id: 'capabilities', keys: ['enable_training_mode', 'enable_agent_notes', 'enable_custom_queries', 'enable_artifact_resources', 'enable_follow_ups', 'enable_voice_input', 'show_world'] },
     // What generated code (create_data) may do beyond querying. All off by default.
-    { id: 'sandbox', keys: ['enable_sandbox_web_fetch', 'enable_sandbox_browser', 'enable_sandbox_lists', 'enable_load_step', 'enable_ml_training'] },
+    { id: 'sandbox', keys: ['enable_sandbox_web_fetch', 'enable_sandbox_browser', 'enable_sandbox_lists', 'enable_sandbox_llm', 'enable_load_step', 'enable_ml_training'] },
     { id: 'learning', keys: ['enable_user_memory', 'suggest_instructions', 'enable_llm_judgement', 'auto_suggest_evals', 'enable_agent_dreaming', 'enable_agent_checkins'] },
-    { id: 'tools', keys: ['enable_mcp_tools', 'tools_max', 'tool_permission_mode'] },
-    { id: 'sub_agents', keys: ['enable_sub_agents', 'sub_agent_posture', 'sub_agent_max_steps', 'sub_agent_max_tokens', 'sub_agent_deadline_minutes', 'sub_agent_concurrency', 'sub_agent_max_per_wave', 'sub_agent_model', 'sub_agent_allow_model_override', 'sub_agent_allow_create_data'] },
-    { id: 'limits', keys: ['limit_row_count', 'mcp_create_data_preview_rows', 'agent_max_steps', 'agent_loop_retries', 'limit_code_retries', 'ai_tool_concurrency', 'query_timeout_seconds', 'max_concurrent_queries_per_connection', 'max_instructions_in_context', 'smart_instructions_on_demand', 'top_k_schema', 'top_k_schema_columns', 'top_k_metadata_resources', 'agent_roster_top_k'] },
-    { id: 'workspace', keys: ['allow_public_sharing', 'allow_access_requests', 'allow_report_webhooks', 'allow_forks', 'step_retention_days', 'file_retention_days'] },
+    { id: 'tools', keys: ['default_decision_model_id', 'context_profile', 'enable_mcp_tools', 'tools_max', 'defer_builtin_tools', 'tool_permission_mode', 'enable_background_tools'] },
+    { id: 'sub_agents', keys: ['enable_sub_agents', 'sub_agent_posture', 'sub_agent_max_steps', 'sub_agent_max_tokens', 'sub_agent_deadline_minutes', 'sub_agent_concurrency', 'sub_agent_max_per_wave', 'sub_agent_model', 'sub_agent_allow_model_override'] },
+    // How many prompts each user may send (each user has their own budget).
+    { id: 'rate_limits', keys: ['prompt_rate_limit_per_minute', 'prompt_rate_limit_per_hour', 'prompt_rate_limit_per_day'] },
+    { id: 'limits', keys: ['limit_row_count', 'mcp_create_data_preview_rows', 'llm_preview_max_cell_chars', 'agent_max_steps', 'agent_loop_retries', 'limit_code_retries', 'ai_tool_concurrency', 'query_timeout_seconds', 'max_concurrent_queries_per_connection', 'enable_query_cost_check', 'max_instructions_in_context', 'smart_instructions_on_demand', 'top_k_schema', 'top_k_schema_columns', 'top_k_metadata_resources', 'agent_roster_top_k'] },
+    // One message to many people, each with their own numbers (broadcasts).
+    { id: 'broadcasts', keys: ['enable_broadcasts'] },
+    { id: 'workspace', keys: ['allow_public_sharing', 'allow_access_requests', 'allow_user_api_keys', 'allow_report_webhooks', 'allow_forks', 'dashboard_prerun_with_user_signins', 'dashboard_prerun_max_people'] },
+    // Nightly deletes, for good. The *_retention_days in RETENTION_KEYS show
+    // 0 (off) as an empty "Keep forever" field; see app/services/retention/.
+    { id: 'retention', keys: ['report_retention_days', 'artifact_retention_days', 'file_retention_days', 'step_retention_days'] },
 ]
+
+const RETENTION_KEYS = new Set(['report_retention_days', 'artifact_retention_days', 'file_retention_days'])
+// Rate limits where 0 means "no limit" and shows as an empty "No limit" field.
+const NO_LIMIT_KEYS = new Set([
+    'prompt_rate_limit_per_minute', 'prompt_rate_limit_per_hour', 'prompt_rate_limit_per_day',
+    'webhook_rate_limit_per_min', 'webhook_rate_limit_per_hour',
+])
+// Settings where 0 means "use the server's default" and shows as an empty
+// field labelled so (the cache refresh timeout; see fast/limits.py OPTIONAL).
+const SERVER_DEFAULT_KEYS = new Set(['custom_table_max_minutes'])
+// Report and dashboard retention are enterprise (license feature
+// `data_retention`, enforced by the backend too); file retention is not.
+// The license loads after a hard reload, so the lock is watched, not set once.
+const ENTERPRISE_RETENTION_KEYS = ['report_retention_days', 'artifact_retention_days']
+const { hasFeature } = useEnterprise()
+const retentionLicensed = computed(() => hasFeature('data_retention'))
+const applyRetentionLock = () => {
+    for (const key of ENTERPRISE_RETENTION_KEYS) {
+        const f = configFeatures.value[key]
+        if (!f) continue
+        if (!retentionLicensed.value) f.state = 'locked'
+        else if (f.state === 'locked') f.state = f.value ? 'enabled' : 'disabled'
+    }
+}
+
+// What tonight's retention run would delete with the saved settings.
+interface RetentionPreview { reports: number, artifacts: number, files: number }
+const retentionPreview = ref<RetentionPreview | null>(null)
+const loadRetentionPreview = async () => {
+    try {
+        const { data, status } = await useMyFetch('/api/organization/retention/preview', { method: 'GET' })
+        if (status.value === 'success') retentionPreview.value = data.value as RetentionPreview
+    } catch {
+        retentionPreview.value = null
+    }
+}
+const retentionPreviewText = computed(() => {
+    const p = retentionPreview.value
+    if (!p) return ''
+    if (!p.reports && !p.artifacts && !p.files) return t('settings.aiSettingsPage.retention.previewNone')
+    return t('settings.aiSettingsPage.retention.preview', { reports: p.reports, artifacts: p.artifacts, files: p.files })
+})
 
 // Org settings that have a dedicated control elsewhere (LLM page: router and
 // fallback, with their license gate; Integrations: MCP endpoint and Excel
@@ -303,13 +421,18 @@ const MANAGED_ELSEWHERE = new Set(['model_routing', 'model_routing_decision', 'l
 // promise a control it does not provide.
 const HIDDEN = new Set(['enable_file_upload'])
 
+// Settings rendered inside another setting's control (ContextProfileSetting
+// shows the per-tool overrides under the profile).
+const RENDERED_WITH = new Set(['context_tool_overrides'])
+
 const configFeatures = ref<Record<string, Feature>>({})
+watch(retentionLicensed, applyRetentionLock)
 
 interface Section { id: string, keys: string[], total: number, on: number, booleans: number, hasLocked: boolean }
 
 const visibleSections = computed<Section[]>(() => {
     const cfg = configFeatures.value
-    const placed = new Set<string>([...MANAGED_ELSEWHERE, ...HIDDEN, ...Object.keys(FEATURE_PARENT)])
+    const placed = new Set<string>([...MANAGED_ELSEWHERE, ...HIDDEN, ...RENDERED_WITH, ...Object.keys(FEATURE_PARENT)])
     const groups = SECTIONS.map(s => ({ id: s.id, keys: s.keys.filter(k => cfg[k]) }))
     for (const g of groups) g.keys.forEach(k => placed.add(k))
     const other = Object.keys(cfg).filter(k => !placed.has(k))
@@ -400,6 +523,8 @@ const fetchSettings = async () => {
             }
         }
         configFeatures.value = generalConfig
+        savedValues.value = Object.fromEntries(Object.entries(generalConfig).map(([k, f]) => [k, f.value]))
+        applyRetentionLock()
 
     } catch (err: any) {
         error.value = err.message || t('settings.aiSettingsPage.fetchErrorGeneric')
@@ -417,7 +542,10 @@ const fetchSettings = async () => {
 
 // Update general config feature setting
 const updateConfigFeature = async (featureKey: string, feature: Feature) => {
-    const originalValue = !feature.value
+    // A toggle has already flipped, so its previous value is the opposite; a
+    // number/text field is restored to the last value the server accepted, so
+    // a refused value never changes the row's kind (number input -> toggle).
+    const originalValue = typeof feature.value === 'boolean' ? !feature.value : savedValues.value[featureKey]
     try {
         const payload = {
             config: {
@@ -442,8 +570,10 @@ const updateConfigFeature = async (featureKey: string, feature: Feature) => {
 
         // Update the local state from response
         const updatedConfig = (response.data?.value as SettingsResponse)?.config
+        if (RETENTION_KEYS.has(featureKey)) loadRetentionPreview()
         if (updatedConfig?.[featureKey]) {
             configFeatures.value[featureKey] = updatedConfig[featureKey] as Feature
+            savedValues.value[featureKey] = (updatedConfig[featureKey] as Feature).value
             if (orgSettings.value?.config) orgSettings.value.config[featureKey] = updatedConfig[featureKey]
         } else {
             // Fallback: manually update state based on new value
@@ -464,10 +594,11 @@ const updateConfigFeature = async (featureKey: string, feature: Feature) => {
         configFeatures.value[featureKey].value = originalValue
         configFeatures.value[featureKey].state = originalValue ? 'enabled' : 'disabled'
 
-        error.value = err.message || t('settings.aiSettingsPage.updateErrorGeneric')
+        // A refused save is reported in the toast only: the page-level error
+        // hides every section, leaving the admin nothing to correct.
         toast.add({
             title: t('settings.aiSettingsPage.toastUpdateTitle'),
-            description: error.value,
+            description: err.message || t('settings.aiSettingsPage.updateErrorGeneric'),
             color: 'red',
             timeout: 5000,
             icon: 'i-heroicons-exclamation-circle'
@@ -521,5 +652,6 @@ onMounted(async () => {
         if (Array.isArray(saved)) openSections.value = saved
     } catch {}
     await fetchSettings()
+    await loadRetentionPreview()
 })
 </script>

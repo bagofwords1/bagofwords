@@ -240,8 +240,8 @@ class TableauClient(DataSourceClient):
                         ds_description, fields = fut.result()
                     except IndexingCancelled:
                         raise
-                    except Exception:
-                        self.mark_discovery_incomplete("tableau catalog")
+                    except Exception as discovery_error:
+                        self.mark_discovery_incomplete("tableau catalog", discovery_error)
                         continue
                     columns = [
                         TableColumn(

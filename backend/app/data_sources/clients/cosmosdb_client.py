@@ -152,7 +152,7 @@ class CosmosdbClient(DataSourceClient):
                 raise
             except Exception as e:
                 logger.warning("cosmosdb: could not describe %s: %s", name, e)
-                self.mark_discovery_incomplete(name)
+                self.mark_discovery_incomplete(name, e)
         return tables
 
     @discovery_progress

@@ -20,6 +20,7 @@ from app.schemas.data_source_schema import DataSourceCreate, DataSourceBase, Dat
 from app.schemas.table_prompt_schema import TablePromptsResponse
 from app.schemas.metadata_indexing_job_schema import MetadataIndexingJobSchema
 from app.schemas.data_source_schema import DataSourceMembershipSchema, DataSourceInheritedAccess
+from app.schemas.data_source_schema import AgentOwnershipTransferIn, AgentOwnershipTransferOut
 from app.schemas.data_source_schema import ConnectorChatPreferenceUpdate, ConnectorChatPreference
 from app.schemas.agent_clone_schema import AgentCloneIn, AgentCloneOut
 from app.errors.redact import redact_error
@@ -31,7 +32,7 @@ from app.schemas.datasource_table_schema import (
     DeltaUpdateTablesResponse,
 )
 from app.core.permissions_decorator import requires_permission, requires_resource_permission, check_resource_permissions, require_org_permission
-from app.core.permission_resolver import resolve_permissions
+from app.core.permission_resolver import resolve_permissions, can_create_agents_somewhere
 from app.models.data_source import DataSource
 
 router = APIRouter(tags=["data_sources"])
@@ -200,13 +201,24 @@ async def create_data_source(
             db, str(current_user.id), str(organization.id),
             "connection", connection_ids, "create_data_sources",
         )
-    else:
-        # No connection to scope the grant to — an agent built on inline config
-        # belongs to no connection, so a per-connection grant confers nothing
-        # here and this stays an org-level capability.
+    elif data_source.type:
+        # Inline config creates a NEW connection: a per-connection grant on
+        # some other connection confers nothing here, so this stays an
+        # org-level capability.
         await require_org_permission(
             db, str(current_user.id), str(organization.id), "create_data_source",
         )
+    else:
+        # Connectionless agent (instructions, files, description). It exposes
+        # no data, and linking a connection later re-checks per-connection
+        # `create_data_sources`, so anyone who may build agents on at least
+        # one connection may create one.
+        resolved = await resolve_permissions(db, str(current_user.id), str(organization.id))
+        if not can_create_agents_somewhere(resolved):
+            raise HTTPException(
+                status_code=403,
+                detail="Creating an agent requires 'create_data_source' or 'create_data_sources' on a connection",
+            )
     return await data_source_service.create_data_source(db, organization, current_user, data_source)
 
 @router.delete("/data_sources/{data_source_id}")
@@ -638,6 +650,35 @@ async def remove_data_source_member(
     except Exception:
         pass
     return result
+
+
+@router.post("/data_sources/{data_source_id}/transfer", response_model=AgentOwnershipTransferOut)
+@requires_resource_permission('data_source', 'manage')
+async def transfer_data_source_ownership(
+    data_source_id: str,
+    payload: AgentOwnershipTransferIn,
+    http_request: Request,
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+    current_user: User = Depends(current_user)
+):
+    """Make another active member of the organization the agent's owner.
+
+    Open to the owner and to full admins (not to other managers); see
+    app/services/agent_ownership_service.py for what moves and what stays.
+    """
+    from app.services.agent_ownership_service import transfer_agent_ownership
+
+    result = await transfer_agent_ownership(
+        db, data_source_id=data_source_id, new_owner_id=payload.user_id,
+        actor=current_user, organization=organization, request=http_request,
+    )
+    return AgentOwnershipTransferOut(
+        data_source_id=str(result.data_source.id),
+        owner_user_id=result.owner_user_id,
+        previous_owner_user_id=result.previous_owner_user_id,
+        changed=result.changed,
+    )
 
 
 # ==================== Domain-Connection Routes ====================

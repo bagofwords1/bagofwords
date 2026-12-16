@@ -1,5 +1,5 @@
 <template>
-  <div :style="{ '--sidebar-w': sidebarWidth + 'px' }">
+  <div :style="{ '--sidebar-w': sidebarWidth + 'px', '--top-banner': showTopBanner ? bannerHeight : '0px' }">
     <!-- Fixed global onboarding banner shown above everything.
          Desktop-only: on mobile it clutters the top and steals height from
          full-height views (the report chat prompt box gets clipped). -->
@@ -31,6 +31,11 @@
           {{ $t('settings.licensePage.banner.viewLicense') }}
         </span>
       </div>
+    </div>
+    <!-- A scheduled task shared with me, not answered yet: stays on every page
+         until I turn it on or say Not now (desktop; phones see it on home). -->
+    <div v-if="showInviteBanner" class="hidden sm:block fixed top-0 start-0 end-0 z-[1000]">
+      <SharedTaskInvites variant="bar" />
     </div>
   <!-- Mobile top bar: the sidebar is off-canvas on phones, so this gives a
        hamburger to open it plus quick access to New Report. Hidden on sm+ and
@@ -96,7 +101,7 @@
               </span>
             </UTooltip>
           </button>
-    <div class="h-full px-3 py-4 bg-gray-50 dark:bg-gray-950 flex flex-col" :class="isShortSidebar ? 'overflow-y-auto' : ''">
+    <div class="sidebar-scroll h-full px-3 py-4 bg-gray-50 dark:bg-gray-950 flex flex-col" :class="isShortSidebar ? 'overflow-y-auto' : ''">
 
       <ul class="font-normal text-sm !ps-0 shrink-0">
         <li class="flex items-center mb-3" :class="isCollapsed ? 'flex-col gap-1' : 'justify-between'">
@@ -212,7 +217,7 @@
         </li>
         <li v-if="(!item.permission || useCan(item.permission)) && (!item.adminOnly || isAdmin) && (!item.canView || item.canView())" :class="[{ hidden: item.hidden }, item.gapBefore ? 'mt-2' : '']">
           <!-- Action item (e.g. Notifications → opens the bell modal) -->
-          <button v-if="item.action === 'notifications'" @click="notifOpen = true" :class="[
+          <button v-if="item.action === 'notifications'" data-testid="notifications-button" @click="notifOpen = true" :class="[
             'flex items-center px-2.5 py-1.5 w-full rounded-md text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800/70',
             isCollapsed ? 'justify-center' : 'gap-2.5'
           ]">
@@ -289,7 +294,7 @@
             </NuxtLink>
           </div>
         </div>
-        <ul v-show="projectsOpen" class="font-normal text-sm !ps-0 space-y-0.5 -me-1 pe-1" :class="isShortSidebar ? '' : 'flex-1 min-h-0 overflow-y-auto'">
+        <ul v-show="projectsOpen" class="sidebar-scroll font-normal text-sm !ps-0 space-y-0.5 -me-1 pe-1" :class="isShortSidebar ? '' : 'flex-1 min-h-0 overflow-y-auto'">
           <!-- Each row is a drop target for a report dragged from the list
                below: dropping files that report into the project without
                leaving the sidebar (the row menu's "Move to project" and its
@@ -364,7 +369,7 @@
             <SidebarReportsViewMenu v-if="recentReports.length" />
           </div>
         </div>
-        <div v-show="reportsOpen" class="-me-1 pe-1" :class="isShortSidebar ? '' : 'flex-1 min-h-0 overflow-y-auto'">
+        <div v-show="reportsOpen" class="sidebar-scroll -me-1 pe-1" :class="isShortSidebar ? '' : 'flex-1 min-h-0 overflow-y-auto'">
           <ul class="font-normal text-sm !ps-0 space-y-0.5">
             <!-- The draft being composed at /reports/new. There is no report
                  yet, so this row is a placeholder that keeps the rail from
@@ -856,6 +861,7 @@
 </template>
 
 <script setup lang="ts">
+import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
   import { markRaw } from 'vue'
   import Spinner from '~/components/Spinner.vue'
   import McpIcon from '~/components/icons/McpIcon.vue'
@@ -967,21 +973,9 @@
       && (useCanAny('manage_members', 'group') || useCanAny('manage_llm', 'llm_provider'))
   )
 
-  const hasApps = useState<boolean>('organizationHasApps', () => false)
-  onMounted(async () => {
-    try {
-      const { data } = await useMyFetch('/apps/available')
-      hasApps.value = !!(data.value as any)?.available
-    } catch {
-      // non-fatal: the entry stays hidden
-    }
-  })
-
   const mainNavItems: NavItem[] = [
     { href: '/automations', icon: 'heroicons-bolt', label: 'nav.automations' },
     { href: '/dashboards', icon: 'heroicons-chart-bar-square', label: 'nav.dashboards' },
-    // The app launcher, shown once the organization has an app at all.
-    { href: '/apps', icon: 'heroicons-squares-2x2', label: 'nav.apps', canView: () => hasApps.value },
     { href: 'notifications', action: 'notifications', icon: 'heroicons-bell', label: 'nav.notifications' },
     { href: '/agents', icon: 'heroicons-cube', label: 'nav.agents', gapBefore: true },
     { href: '/prompts', icon: 'heroicons-book-open', label: 'nav.prompts' },
@@ -1036,7 +1030,18 @@
   const canModifySettings = computed(() => useCan('manage_settings'))
   // Banner visibility is shared via useTopBanner so full-height views (Agents)
   // can subtract the banner height from their own 100vh box.
-  const { showGlobalOnboardingBanner, showLicenseBanner, showTopBanner } = useTopBanner()
+  // bannerHeight is exposed to full-height views as --top-banner (assets/css/layout.css).
+  const { showGlobalOnboardingBanner, showLicenseBanner, showInviteBanner, showTopBanner, bannerHeight } = useTopBanner()
+
+  // Unanswered shared scheduled tasks (the invite bar). Loaded once signed in,
+  // and again whenever the unread count moves (a share just arrived, or one
+  // was answered from the bell).
+  const { load: loadSharedTaskInvites } = useSharedTaskInvites()
+  const { unread: unreadNotifications } = useNotifications()
+  const { isExcel: inExcelForInvites } = useExcel()
+  watch([() => status.value, () => organization.value?.id, () => unreadNotifications.value], ([st, orgId]) => {
+    if (st === 'authenticated' && orgId && !inExcelForInvites.value) loadSharedTaskInvites()
+  }, { immediate: true })
 
   const showGlobalOnboardingBannerText = computed(() => {
     const ob = onboarding.value as any
@@ -1881,7 +1886,7 @@
     }, {
       label: t('nav.documentation'),
       icon: 'heroicons-book-open',
-      click: () => { window.open('https://docs.bagofwords.com', '_blank', 'noopener') }
+      click: () => { window.open('https://docs.bow.ai', '_blank', 'noopener') }
     }]
     if (isMcpEnabled.value && useCan('manage_settings')) {
       resources.push({
@@ -1964,16 +1969,37 @@ const createNewReport = () => {
   return router.push({ path: '/reports/new', query })
 }
 
+  // Always leave the app, even when the logout call fails. Logging out bumps
+  // the user's session epoch server-side, so every other tab/device holding the
+  // old token gets a 401 from /auth/jwt/logout; nuxt-auth's signOut has already
+  // cleared the local token by then and throws before redirecting, which left
+  // the page sitting there half signed out until a manual refresh.
   async function signOff() {
-    await signOut({ 
-      callbackUrl: '/' 
-    })
-    window.location.href = '/'
+    try {
+      await signOut({ redirect: false })
+    } catch {
+      // The session is already gone on the server; nothing left to revoke.
+    } finally {
+      window.location.href = '/users/sign-in'
+    }
   }
 
   </script>
 
 <style scoped>
+/* Sidebar scrollers (PROJECTS, REPORTS, and the whole column on short
+   windows). Unstyled, Windows draws its classic ~17px scrollbar with arrow
+   buttons, which dwarfs the 240px rail. Thin, low-contrast thumb on a
+   transparent track instead — close to the macOS overlay look. Both
+   properties are not inherited, hence the class on each scroller. */
+.sidebar-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(209 213 219) transparent; /* gray-300 */
+}
+.dark .sidebar-scroll {
+  scrollbar-color: rgb(55 65 81) transparent; /* gray-700 */
+}
+
 /* Reveal the report title when the server-generated one streams in over the
    "untitled report" placeholder (see onReportUpdated). Two passes: the text
    rises out of a slight blur, and a single light sheen runs across it so the

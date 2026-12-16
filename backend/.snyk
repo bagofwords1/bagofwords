@@ -118,3 +118,230 @@ ignore:
           thrift only as a client via the Databricks connector, so the path is not
           reached. Re-review when the databricks cap relaxes.
         expires: 2026-12-21T00:00:00.000Z
+  # CVE-2026-142228 — Data Amplification in httpx (High). Mirrors the repo-root
+  # .snyk entry; duplicated here so the backend project's pip scan honors it
+  # (snyk resolves the OSS policy relative to the manifest directory, so a scan
+  # of the backend project does not read the repo-root .snyk). httpx is the
+  # backend's outbound HTTP client across the LLM / data-source / OAuth clients;
+  # its decompression decoders inflate a crafted stacked-Content-Encoding
+  # response in a single read, exhausting the worker's memory. Availability-only
+  # (C:N/I:N/A:H), recoverable on restart; needs a crafted upstream response
+  # (AC:H), Proof-of-Concept maturity only. No installable fix — every httpx
+  # version is affected (fixedIn []); the upstream fix is merged to master but
+  # unreleased, and the app already pins httpx>=0.28.1,<0.29.
+  SNYK-PYTHON-HTTPX-23352778:
+    - '*':
+        reason: >-
+          Data Amplification (CVE-2026-142228) in httpx's decompression decoders,
+          reached via the backend's outbound httpx client when an upstream returns
+          a crafted stacked-Content-Encoding response. Availability-only
+          (C:N/I:N/A:H): worker memory exhaustion, recoverable on restart, no data
+          exposure or integrity impact; needs crafted input (AC:H), PoC maturity
+          only. No fix exists (all httpx versions affected, fixedIn []); the
+          upstream fix is on master but unreleased. Mirrors the repo-root .snyk
+          entry. Re-review on expiry; bump httpx and drop once a fixed release ships.
+        expires: 2026-12-21T00:00:00.000Z
+  # CVE-2026-142230 — Allocation of Resources Without Limits/Throttling in httpx2
+  # (High, CVSS 4.0 8.2, CWE-770). httpx2 (pydantic's next-generation httpx) is
+  # pulled in transitively by the MCP SDK (mcp>=2.3.0 requires httpx2>=2.10.0).
+  # When a client reads a response with (a)iter_lines(), a malicious server can
+  # send a ~1000:1 compressed body (gzip/deflate/brotli/zstd) with no newlines and
+  # httpx2's LineDecoder buffers the whole decompressed body unbounded, exhausting
+  # memory. In this backend httpx2 is reached ONLY by the mcp SDK's HTTP client
+  # talking to an ADMIN-configured MCP server (app/data_sources/clients/mcp_client.py
+  # via the pinned httpx2 client/factory in app/core/egress.py, Policy.ADMIN), so
+  # the crafted response would have to come from that admin-configured, trusted
+  # MCP endpoint — never attacker-controlled inbound request data to this backend.
+  # Availability-only (VC:N/VI:N/VA:H): worker memory exhaustion, recoverable on
+  # restart; attack complexity High with special conditions (AC:H/AT:P). No fix
+  # exists (all httpx2 versions affected, fixedIn []). The companion httpx2
+  # data-amplification advisory (SNYK-PYTHON-HTTPX2-23745904) WAS remediated this
+  # sweep by bumping httpx2 2.16.0 -> 2.18.0 in uv.lock; this one has no fix.
+  # Directly analogous to the accepted httpx (23352778) data-amplification entry.
+  SNYK-PYTHON-HTTPX2-23745956:
+    - '*':
+        reason: >-
+          Allocation of Resources (CVE-2026-142230, CWE-770) in httpx2's
+          LineDecoder: a ~1000:1 compressed, newline-free response read via
+          (a)iter_lines buffers the decompressed body unbounded. httpx2 is reached
+          only via the MCP SDK client talking to an admin-configured MCP server
+          (pinned, Policy.ADMIN), so the crafted response comes from a trusted
+          admin-configured upstream, never attacker-controlled inbound request
+          data. Availability-only (VC:N/VI:N/VA:H): worker memory exhaustion,
+          recoverable on restart; AC:H/AT:P. No fix exists (all versions affected,
+          fixedIn []). Re-review on expiry; bump httpx2 and drop once a fixed
+          release ships.
+        expires: 2026-12-21T00:00:00.000Z
+  # CVE-2026-144579 — Server-side Request Forgery (SSRF) in curl-cffi (Critical,
+  # CVSS 4.0 9.2, CWE-918). The flaw is in curl-cffi's OWN allow_redirects='safe'
+  # redirect-following: its is_internal_ip() omits 0.0.0.0 and IPv4-mapped IPv6
+  # (::ffff: prefix), so a malicious server can redirect a 'safe'-mode request to
+  # loopback or cloud metadata (169.254.169.254) and read the response. Affected
+  # [0.15.0,) with NO fixed version (the latest 0.17.0 is still vulnerable).
+  # NOT REACHABLE in this backend: curl-cffi is used only in
+  # app/ai/http/safe_client.py (pinned_curl_get) and
+  # app/ai/tools/implementations/web_fetch.py, and BOTH call curl with
+  # allow_redirects=False — the vulnerable 'safe' redirect path is never invoked.
+  # Every request is pinned to a pre-validated address via CURLOPT_RESOLVE
+  # (app/core/egress.py:curl_pinned_request), the actually-connected IP is
+  # re-validated afterwards (egress.check_connected_ip), and redirects are followed
+  # MANUALLY with each hop's host re-checked under Policy.PUBLIC via egress.check_host.
+  # The repo's own ip_violation/_embedded_v4 already blocks the exact addresses
+  # this CVE bypasses — verified: 0.0.0.0, ::ffff:169.254.169.254 and
+  # ::ffff:127.0.0.1 are all refused under Policy.PUBLIC, while public IPs pass.
+  # No installable fix exists; accepted as not-reachable and time-boxed.
+  SNYK-PYTHON-CURLCFFI-23775794:
+    - '*':
+        reason: >-
+          SSRF (CVE-2026-144579, CWE-918) in curl-cffi's own allow_redirects='safe'
+          redirect handling (is_internal_ip omits 0.0.0.0 and ::ffff: mapped
+          addresses). Not reachable here: both curl-cffi callers
+          (app/ai/http/safe_client.py, app/ai/tools/implementations/web_fetch.py)
+          use allow_redirects=False, pin to a pre-validated IP via CURLOPT_RESOLVE
+          (app/core/egress.py), re-validate the connected IP, and follow redirects
+          manually re-checking each hop under Policy.PUBLIC. The repo's own egress
+          guard already blocks 0.0.0.0 and IPv4-mapped IPv6 metadata/loopback
+          (verified), so the vulnerable 'safe' path is never used. No fixed version
+          exists (affected [0.15.0,), incl. the latest 0.17.0). Re-review on expiry;
+          drop and bump once a fixed curl-cffi ships.
+        expires: 2026-12-21T00:00:00.000Z
+  # CVE-2026-120506 — Out-of-bounds Write in orjson (Critical, CVSS 4.0 9.3,
+  # CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H, CWE-787), disclosed 2026-12-08.
+  # The heap overflow is in orjson's Rust `NumpyF64Array::write`: it reserves only
+  # size_of::<f64>() (8 bytes) per element for the output buffer, but a float64 can
+  # render to as many as 24 bytes of JSON text, and no per-element capacity check
+  # runs (the upstream bounds checks are `debug_assert!`, compiled out of release
+  # wheels). So serializing a crafted NumPy float64 array sized to cross an
+  # allocation boundary overflows the heap. It is a SERIALIZE-only bug, reached
+  # ONLY through `orjson.dumps(<numpy float64 array>, option=OPT_SERIALIZE_NUMPY)`:
+  # without OPT_SERIALIZE_NUMPY orjson raises TypeError on a numpy value and never
+  # enters the numpy writer, and `orjson.loads` is not affected at all.
+  # NOT REACHABLE in this backend. The only two consumers of OPT_SERIALIZE_NUMPY in
+  # the whole dependency tree are (a) FastAPI's ORJSONResponse and (b) plotly's
+  # figure JSON serializer (plotly/io/_json.py), and BOTH are unused here:
+  #   - main.py:163 builds FastAPI() with no default_response_class, so the default
+  #     is Starlette's stdlib JSONResponse, and ORJSONResponse is imported/used
+  #     nowhere in backend/app. Row-heavy payloads go through app/core/json_response.py,
+  #     which calls orjson.dumps WITHOUT OPT_SERIALIZE_NUMPY and, on JSONEncodeError,
+  #     falls back to the stdlib writer — so even a stray numpy object raises and
+  #     falls back rather than reaching the numpy path.
+  #   - plotly is pulled in only by the verticapy connector and is never imported in
+  #     backend/app; DataFrame->JSON serialization uses pandas `.to_json()`, not
+  #     plotly/orjson.
+  # The app's own two orjson call sites never pass the numpy option: app/core/
+  # json_response.py (no option) and app/ee/encryption/types.py (OPT_NON_STR_KEYS;
+  # its `loads` reads app-written decrypted data, not the vulnerable path). trino
+  # uses orjson only for `json.loads` (deserialize); clickhouse_connect binds
+  # `orjson.dumps` with no option (a numpy value would TypeError). NO fix is
+  # installable: every orjson version is affected (semver '[0,]', fixedIn []); the
+  # latest 3.13.0 is still vulnerable and bumping there would also expose the
+  # sibling CVE-2026-120505 (3.12+), so orjson stays pinned >=3.11.0,<4 (lock
+  # 3.11.9). Accepted as not-reachable and time-boxed alongside the Dec cohort;
+  # re-review on expiry — drop and bump the moment a fixed orjson ships, and
+  # re-check reachability if the backend ever adopts ORJSONResponse or server-side
+  # plotly JSON serialization. Mirrored in the repo-root .snyk.
+  SNYK-PYTHON-ORJSON-24169316:
+    - '*':
+        reason: >-
+          Out-of-bounds Write (CVE-2026-120506, CWE-787) in orjson's
+          NumpyF64Array::write when serializing a NumPy float64 array. Serialize-
+          only, reached ONLY via orjson.dumps(<numpy f64 array>,
+          option=OPT_SERIALIZE_NUMPY). Not reachable here: the only two
+          OPT_SERIALIZE_NUMPY consumers in the tree are FastAPI's ORJSONResponse
+          (unused — main.py:163 sets no default_response_class, ORJSONResponse used
+          nowhere) and plotly's figure JSON (plotly not imported in backend/app;
+          DataFrame->JSON uses pandas .to_json). The app's own orjson calls
+          (app/core/json_response.py, app/ee/encryption/types.py) never pass the
+          numpy option and json_response.py falls back to the stdlib writer on
+          JSONEncodeError; trino uses orjson only for loads. No fix exists (all
+          versions affected, fixedIn []; 3.13.0 still vulnerable). Re-review on
+          expiry; drop and bump once a fixed orjson ships.
+        expires: 2026-12-21T00:00:00.000Z
+  # CVE-2026-111186 — Heap-based Buffer Overflow in orjson (Critical, CVSS 4.0
+  # 9.2, CWE-122), disclosed 2026-12-10 (Trail of Bits). UNLIKE the NumPy-only
+  # sibling above (CVE-2026-120506), this lives in orjson's DEFAULT compact
+  # serializer and needs no option: orjson.dumps() pre-allocates the output
+  # buffer from a list/tuple's length, but encoded strings can consume the
+  # capacity reserved for later numeric elements and release builds skip the
+  # per-number capacity recheck, so serializing a mixed array of strings
+  # FOLLOWED BY numbers can overflow the heap (crash, disclosure of adjacent
+  # heap from an earlier request, or — with a groomed heap — RCE).
+  # REACHABLE here — this is an ACCEPTED RISK, not a false positive: query-result
+  # rows are typed List[List[Any]] (app/schemas/custom_query_schema.py:131,:225;
+  # connection_schema.py:246), i.e. arrays whose string columns precede numeric
+  # columns — exactly the vulnerable shape — and they reach two orjson.dumps
+  # sinks: app/core/json_response.py:49 (row-heavy HTTP responses for dashboards
+  # and runs) and app/ee/encryption/types.py:117 (encrypted Step.data writes).
+  # Partial mitigating context (not a full defense): the array bytes originate
+  # from the org's OWN authenticated/configured data sources, not anonymous
+  # public request bodies, and an RCE needs attacker-chosen string bytes plus a
+  # groomed heap — but organic data can still crash the process or leak adjacent
+  # heap, which in a multi-tenant deployment is a cross-request disclosure risk.
+  # NO installable fix: every orjson version is affected (semver '[0,]', fixedIn
+  # []); 3.13.0 is still vulnerable and bumping there also exposes the sibling
+  # orjson CVEs, so orjson stays pinned >=3.11.0,<4 (lock 3.11.9). Both sinks
+  # already carry a stdlib-json fallback (json_response's _stdlib_dumps;
+  # _dumps' TypeError path), so routing them off the orjson compact writer is the
+  # available mitigation — but it regresses the deliberately orjson-optimized hot
+  # paths (encrypted writes are guarded by tests/unit/test_encrypted_json_perf.py),
+  # a perf tradeoff the maintainers should own. Flagged for that decision in the
+  # accompanying PR and time-boxed with the Dec cohort; re-review on expiry and
+  # drop/bump the moment a fixed orjson ships. Mirrored in the repo-root .snyk.
+  SNYK-PYTHON-ORJSON-24223713:
+    - '*':
+        reason: >-
+          Heap-based Buffer Overflow (CVE-2026-111186, CWE-122) in orjson's
+          DEFAULT compact serializer: orjson.dumps() on a mixed array of strings
+          followed by numbers can overflow the output buffer (crash, cross-
+          request heap disclosure, potential RCE). REACHABLE here — accepted
+          risk, not a false positive: List[List[Any]] query rows
+          (custom_query_schema.py:131/:225, connection_schema.py:246) reach
+          orjson.dumps at app/core/json_response.py:49 and
+          app/ee/encryption/types.py:117. Context: the data comes from the org's
+          own authenticated data sources, not anonymous input. No fix exists (all
+          versions affected, fixedIn []; 3.13.0 still vulnerable). Mitigation
+          (route both sinks to the stdlib writer) regresses orjson-optimized hot
+          paths and is left to a maintainer decision in the PR. Re-review on
+          expiry; drop and bump once a fixed orjson ships.
+        expires: 2026-12-21T00:00:00.000Z
+  # CVE-2026-111182 — Comparison Using Wrong Factors in orjson (High, CWE-697),
+  # disclosed in the same Dec cohort (Trail of Bits). UNLIKE the two serializer
+  # siblings above, this is a DESERIALIZE (loads) bug: orjson's loads() key cache
+  # (src/deserialize/cache.rs, src/deserialize/pyobject.rs) reuses a cached key
+  # string on a 64-bit hash match WITHOUT comparing the strings, so an attacker
+  # who controls the KEYS of a decoded JSON object can collide hashes to overwrite
+  # or hide a field — including a field used for authorization — and, because the
+  # key cache persists across calls in the same process, a colliding key also
+  # changes the keys decoded for later requests in that worker.
+  # Not reachable here: nothing routes attacker-chosen JSON keys into
+  # orjson.loads. FastAPI request bodies are parsed by the stdlib json module,
+  # not orjson (main.py sets no ORJSONResponse/default_response_class;
+  # ORJSONResponse/ORJSONRequest appear nowhere in backend/app — the one
+  # default_response_class, app/ee/scim/routes.py, is SCIMResponse, not orjson).
+  # The ONLY orjson.loads in backend/app is app/ee/encryption/types.py:136, which
+  # decodes the app's OWN decrypted Step.data (data the app itself serialized and
+  # encrypted), not attacker-authored object keys; trino uses orjson only for
+  # json.loads on the org's own configured-source results. NO installable fix:
+  # every orjson version is affected (semver '[0,]', fixedIn []); 3.13.0 is still
+  # vulnerable and bumping there also exposes the sibling orjson CVEs, so orjson
+  # stays pinned >=3.11.0,<4 (lock 3.11.9). Accepted as not-reachable and
+  # time-boxed with the Dec cohort; re-review on expiry — drop and bump the moment
+  # a fixed orjson ships, and re-check reachability if the backend ever routes
+  # untrusted JSON through orjson.loads (e.g. adopts ORJSONRequest). Mirrored in
+  # the repo-root .snyk.
+  SNYK-PYTHON-ORJSON-24337611:
+    - '*':
+        reason: >-
+          Comparison Using Wrong Factors (CVE-2026-111182, CWE-697) in orjson's
+          loads() key cache: the decoder reuses a cached key string on a 64-bit
+          hash match without comparing strings, so an attacker who controls a
+          decoded JSON object's KEYS can collide hashes to overwrite/hide a field
+          (incl. an authorization field) and poison the process-wide key cache
+          for later requests. Deserialize-only (loads). Not reachable here:
+          FastAPI request bodies parse via the stdlib json module, not orjson (no
+          ORJSONResponse/ORJSONRequest in backend/app); the only orjson.loads
+          (app/ee/encryption/types.py:136) decodes the app's OWN decrypted
+          Step.data, not attacker-authored keys. No fix exists (all versions
+          affected, fixedIn []; 3.13.0 still vulnerable). Re-review on expiry;
+          drop and bump once a fixed orjson ships.
+        expires: 2026-12-21T00:00:00.000Z

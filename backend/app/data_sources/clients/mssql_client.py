@@ -1,15 +1,18 @@
 from app.data_sources.clients.progress import discovery_progress, discovery_items, discovery_phase, IndexingCancelled
-from app.data_sources.clients.base import DataSourceClient
+from app.data_sources.clients.base import DataSourceClient, _accepts_kwarg
+from app.data_sources.clients import schema_discovery
 
 import logging
 import re
+import threading
 import pandas as pd
 import sqlalchemy
 
 from app.data_sources.engine_pool import get_engine
-from app.data_sources.fk_reflection import attach_foreign_keys
+from app.data_sources.fk_reflection import attach_foreign_key_rows, attach_foreign_keys
 from app.data_sources.query_cancellation import capture_identity, track
 from sqlalchemy import text
+from app.data_sources.clients._exact_sql import read_sql_exact
 from contextlib import contextmanager
 from typing import Generator, List, Optional, Tuple
 from app.ai.prompt_formatters import Table, TableColumn
@@ -18,6 +21,40 @@ from functools import cached_property
 from app.data_sources.routines import build_routine_tables, mssql_variants, with_routines
 
 logger = logging.getLogger(__name__)
+
+
+# One schema's columns with their MS_Description comments.
+_SCHEMA_COLUMNS_ENRICHED = text("""
+    SELECT
+        c.table_schema,
+        c.table_name,
+        c.column_name,
+        c.data_type,
+        CAST(ep_col.value AS NVARCHAR(MAX)) AS column_comment,
+        CAST(ep_tbl.value AS NVARCHAR(MAX)) AS table_comment
+    FROM INFORMATION_SCHEMA.COLUMNS c
+    LEFT JOIN sys.columns sc
+        ON sc.name = c.column_name
+        AND sc.object_id = OBJECT_ID(QUOTENAME(c.table_schema) + '.' + QUOTENAME(c.table_name))
+    LEFT JOIN sys.extended_properties ep_col
+        ON ep_col.major_id = sc.object_id
+        AND ep_col.minor_id = sc.column_id
+        AND ep_col.name = 'MS_Description'
+    LEFT JOIN sys.extended_properties ep_tbl
+        ON ep_tbl.major_id = OBJECT_ID(QUOTENAME(c.table_schema) + '.' + QUOTENAME(c.table_name))
+        AND ep_tbl.minor_id = 0
+        AND ep_tbl.name = 'MS_Description'
+    WHERE c.table_catalog = :database AND c.table_schema = :schema
+    ORDER BY c.table_name, c.ordinal_position
+""")
+
+# The same without comments, for a login that cannot read extended properties.
+_SCHEMA_COLUMNS_BASIC = text("""
+    SELECT table_schema, table_name, column_name, data_type
+    FROM INFORMATION_SCHEMA.COLUMNS
+    WHERE table_catalog = :database AND table_schema = :schema
+    ORDER BY table_name, ordinal_position
+""")
 
 
 def _odbc_value(value):
@@ -168,7 +205,20 @@ def _session_setup_hook(sql: str):
     return hook
 
 
-class MSSQLClient(DataSourceClient):
+from app.data_sources.clients._protected_sql import ProtectedSql
+
+# Guards each client's per-call locks and kept result sets (_run_procedure).
+_PROCEDURE_LOCKS_GUARD = threading.Lock()
+
+
+class MSSQLClient(ProtectedSql, DataSourceClient):
+    policy_dialect = "tsql"
+
+    # Admin opt-in to EXEC indexed procedures an agent enabled
+    # (app.ai.code_execution.procedure_calls). Set per instance in __init__.
+    run_procedures = False
+    # Distinct procedure calls whose result sets a client keeps for its run.
+    PROCEDURE_RESULTS_KEPT = 16
 
     # T-SQL: '' only, backslash is ordinary (sqlglot tsql).
     sql_literal_style = "standard"
@@ -207,6 +257,7 @@ class MSSQLClient(DataSourceClient):
                  kerberos_impersonate: Optional[str] = None,
                  kerberos_expected_sid: Optional[str] = None,
                  index_routines: bool = False,
+                 run_procedures: bool = False,
                  deadlock_priority_low: bool = True,
                  lock_timeout_seconds: Optional[int] = DEFAULT_LOCK_TIMEOUT_SECONDS,
                  isolation_level: Optional[str] = "default"):
@@ -227,6 +278,8 @@ class MSSQLClient(DataSourceClient):
             )
         # Opt-in routine indexing (see app.data_sources.routines).
         self.index_routines = bool(index_routines)
+        # Only indexed procedures can be enabled, so this needs indexing on.
+        self.run_procedures = bool(run_procedures) and self.index_routines
         self.port = port
         self.database = database
         self.user = user
@@ -346,7 +399,17 @@ class MSSQLClient(DataSourceClient):
         # settings must not share pooled sessions.
         sql = self.session_setup_sql
         key = sql if ccache is None else f"{ccache}|{sql}"
-        return get_engine(self.sql_server_uri, key_extra=key, on_connect=_session_setup_hook(sql))
+        # AUTOCOMMIT is the ODBC connection attribute, not a T-SQL isolation
+        # level: the level set by `session_setup_sql` is untouched. In ODBC's
+        # other mode (manual commit) the driver starts the next transaction
+        # the moment it ends one, so every idle pooled session sat on the
+        # server "sleeping" with open_transaction_count = 1 until its next
+        # query or until the pool closed it -- what a DBA's blocking and
+        # long-transaction monitors alert on. BOW only reads here, one
+        # statement at a time, so it has no use for a transaction that spans
+        # statements.
+        return get_engine(self.sql_server_uri, key_extra=key, on_connect=_session_setup_hook(sql),
+                          isolation_level="AUTOCOMMIT")
 
     def _kerberos_ccache(self) -> Optional[str]:
         """Resolve the credential cache to use for this connection, if any."""
@@ -359,7 +422,7 @@ class MSSQLClient(DataSourceClient):
         return manager.service_ccache(self.kerberos_principal)
 
     @contextmanager
-    def connect(self) -> Generator[sqlalchemy.engine.base.Connection, None, None]:
+    def _policy_session(self) -> Generator[sqlalchemy.engine.base.Connection, None, None]:
         """Yield a connection to a SQL Server database."""
         conn = None
         try:
@@ -437,12 +500,25 @@ class MSSQLClient(DataSourceClient):
     DEADLOCK_RETRIES = 1
 
     def execute_query(self, sql: str) -> pd.DataFrame:
-        """Execute SQL statement and return the result as a DataFrame."""
+        """Execute SQL statement and return the result as a DataFrame.
+
+        An enabled procedure call (see procedure_calls) returns a list of
+        DataFrames instead, one per result set the procedure returned."""
+        self.refuse_catalog_reader()
+        if self.run_procedures:
+            from app.ai.code_execution.procedure_calls import check_procedure_call
+            # Checked again here: the guard already did, but this is the last
+            # place before the server, and the client is reached by more
+            # than one path.
+            if check_procedure_call(self, sql) is not None:
+                return self._run_procedure(sql)
+        if self.company_filtered:
+            return self.execute_company_query(sql, *self._company_reader)
         attempt = 0
         while True:
             try:
                 with self.connect() as conn:
-                    df = pd.read_sql(text(sql), conn)
+                    df = read_sql_exact(sql, conn)
                 return df
             except Exception as e:
                 code = _sql_server_error_code(e)
@@ -455,6 +531,75 @@ class MSSQLClient(DataSourceClient):
                     raise mapped from e
                 print(f"Error executing SQL: {e}")
                 raise
+
+    def _run_procedure(self, sql: str) -> List[pd.DataFrame]:
+        """Run one checked procedure call and return every result set.
+
+        The engine is in autocommit, so the call runs inside an explicit
+        transaction that is always rolled back: a procedure's own nested
+        BEGIN/COMMIT only lowers @@TRANCOUNT, and the final ROLLBACK undoes
+        its writes. It does not undo what a procedure does outside the
+        database, nor writes after a procedure ends the transaction itself
+        (a bare COMMIT or ROLLBACK at @@TRANCOUNT 1): the admin who enabled
+        the procedure owns that. Messages from row counts (no description)
+        are skipped; a result set with no rows is kept, with its columns.
+
+        The result sets are kept on this client for the rest of the run (a
+        client is built per run and per user): a step that sends the same call
+        again, to show another of its result sets, gets copies instead of
+        running the procedure again.
+        """
+        # Steps of one run can send the same call at once: the first runs
+        # it, the others wait for its result sets.
+        with _PROCEDURE_LOCKS_GUARD:
+            cache = self.__dict__.setdefault("_procedure_results", {})
+            locks = self.__dict__.setdefault("_procedure_locks", {})
+            lock = locks.setdefault(sql, threading.Lock())
+        with lock:
+            if sql in cache:
+                return [f.copy() for f in cache[sql]]
+            frames = self._run_procedure_once(sql)
+            with _PROCEDURE_LOCKS_GUARD:
+                cache[sql] = frames
+                while len(cache) > self.PROCEDURE_RESULTS_KEPT:
+                    oldest = next(iter(cache))
+                    cache.pop(oldest)
+                    locks.pop(oldest, None)
+        return [f.copy() for f in frames]
+
+    def _run_procedure_once(self, sql: str) -> List[pd.DataFrame]:
+        with self.connect() as conn:
+            raw = conn.connection
+            cursor = raw.cursor()
+            frames: List[pd.DataFrame] = []
+            try:
+                cursor.execute("BEGIN TRANSACTION")
+                cursor.execute(sql)
+                while True:
+                    if cursor.description:
+                        columns = [d[0] for d in cursor.description]
+                        rows = [tuple(r) for r in cursor.fetchall()]
+                        frames.append(pd.DataFrame.from_records(rows, columns=columns, coerce_float=True))
+                    if not cursor.nextset():
+                        break
+            except Exception as e:
+                mapped = self._explain_server_error(e, _sql_server_error_code(e))
+                if mapped is not None:
+                    raise mapped from e
+                raise
+            finally:
+                try:
+                    cursor.execute("IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION")
+                except Exception:
+                    # A session whose transaction state is unknown must not
+                    # go back to the pool.
+                    conn.invalidate()
+                finally:
+                    try:
+                        cursor.close()
+                    except Exception:
+                        pass
+        return frames
 
     def _explain_server_error(self, e: BaseException, code: Optional[int]) -> Optional[Exception]:
         """A clear error for the failures BOW's own settings produce, or None.
@@ -492,13 +637,180 @@ class MSSQLClient(DataSourceClient):
             )
         return None
 
-    def get_tables(self) -> List[Table]:
-        """Get tables with graceful fallback if enriched query fails."""
+    # Unread schemas are reported as table-name prefixes: tables are named
+    # `schema.table`, so a schema's tables start with `schema.`.
+    unindexed_table_prefix_separator = "."
+
+    def get_tables(self, unit_sink=None, event_sink=None) -> list[Table]:
+        """Tables and views with their columns and MS_Description comments.
+
+        Read one schema per statement (see clients/schema_discovery.py), so no
+        statement grows with the whole catalog. `BOW_SQL_DISCOVERY_MODE=catalog`
+        restores the single whole-catalog read.
+        """
+        self._unread_schemas: list[str] = []
+        self._unreadable: list[dict] = []
+        if not schema_discovery.per_schema_enabled():
+            return self._get_tables_catalog()
+        discovery_phase('listing_schemas')
+        try:
+            schemas = self._discovery_schemas()
+            result = schema_discovery.read_schemas(
+                schemas, self._read_schema,
+                client=self, engine="mssql", unit_sink=unit_sink, event_sink=event_sink,
+                secrets=[self.password] if getattr(self, "password", None) else [],
+                statements_per_schema=2,
+            )
+        except schema_discovery.DiscoveryFailed as exc:
+            # Nothing could be read: the typed "discovery incomplete" error,
+            # with the reason, and the previous catalog is kept.
+            logger.warning("mssql discovery: %s", exc)
+            self.mark_discovery_incomplete("mssql catalog", str(exc))
+            return []
+        for schema, failure in result.failures.items():
+            self._unread_schemas.append(schema)
+            self._unreadable.append(failure.entry())
+        return schema_discovery.tables_from_payloads(result.payloads.values())
+
+    def _discovery_schemas(self) -> list[str]:
+        """The configured schemas, or every schema that holds a table or view."""
+        if self._schemas:
+            return list(self._schemas)
+        try:
+            with self.connect() as conn:
+                rows = conn.execute(text(
+                    "SELECT s.name FROM sys.schemas s WHERE EXISTS ("
+                    "SELECT 1 FROM sys.objects o WHERE o.schema_id = s.schema_id AND o.type IN ('U', 'V')"
+                    ") ORDER BY s.name"
+                )).fetchall()
+        except IndexingCancelled:
+            raise
+        except Exception as exc:
+            secrets = [self.password] if getattr(self, "password", None) else []
+            raise schema_discovery.DiscoveryFailed(
+                f"could not list the schemas: {schema_discovery.describe(exc, secrets)}"
+            ) from exc
+        return [str(r[0]) for r in rows if r and r[0]]
+
+    def _read_schema(self, schema: str) -> dict:
+        """One schema as a JSON-serializable payload (what `unit_sink` stages).
+
+        If this login cannot read extended properties, the schema is read
+        without comments; after a permission error, or after a few other
+        failures, so are the ones after it. A time, cost or lock
+        limit is NOT such a failure: the plain read would hit it too, so it is
+        raised for the schema to be retried or skipped.
+        """
+        with self.connect() as conn, self._statement_limit(conn):
+            tables: dict = {}
+            with_comments = getattr(self, "_comments_available", True)
+            rows = None
+            if with_comments:
+                try:
+                    rows = conn.execute(_SCHEMA_COLUMNS_ENRICHED, {"database": self.database, "schema": schema}).fetchall()
+                except IndexingCancelled:
+                    raise
+                except Exception as exc:
+                    kind = schema_discovery.classify(exc)
+                    if kind not in ("permission", "other"):
+                        raise
+                    with_comments = False
+                    if schema_discovery.comments_unavailable_for_run(self, kind):
+                        logger.warning("mssql discovery: comments unreadable for this login, reading every "
+                                       "further schema without them: %s", type(exc).__name__)
+                    else:
+                        logger.warning("mssql discovery: comments unreadable for one schema, reading it "
+                                       "without them: %s", type(exc).__name__)
+            if rows is None:
+                rows = conn.execute(_SCHEMA_COLUMNS_BASIC, {"database": self.database, "schema": schema}).fetchall()
+            for row in rows:
+                table_schema, table_name, column_name, data_type = row[:4]
+                col_comment, tbl_comment = (row[4], row[5]) if with_comments and len(row) >= 6 else (None, None)
+                key = (table_schema, table_name)
+                if key not in tables:
+                    tables[key] = Table(
+                        name=f"{table_schema}.{table_name}",
+                        description=tbl_comment if tbl_comment else None,
+                        columns=[], pks=None, fks=None,
+                        metadata_json={"schema": table_schema},
+                    )
+                tables[key].columns.append(TableColumn(
+                    name=column_name, dtype=data_type, description=col_comment if col_comment else None,
+                ))
+            self._attach_foreign_keys(conn, tables, schemas=[schema])
+        return {
+            "schema": schema,
+            "comments": "ok" if with_comments else "unavailable",
+            "tables": [t.model_dump(mode="json") for t in tables.values()],
+        }
+
+    @contextmanager
+    def _statement_limit(self, conn):
+        """BOW's own limit for each catalog statement (the ODBC query timeout
+        of this connection), restored before the connection goes back to the
+        pool. Never above a timeout the connection already has."""
+        limit = int(schema_discovery.statement_limit_seconds())
+        raw = getattr(getattr(conn, "connection", None), "dbapi_connection", None)
+        previous = getattr(raw, "timeout", None) if raw is not None else None
+        applied = False
+        if limit > 0 and raw is not None and isinstance(previous, int) and (previous <= 0 or previous > limit):
+            try:
+                raw.timeout = limit
+                applied = True
+            except Exception:
+                logger.debug("mssql discovery: could not set the query timeout", exc_info=True)
+        try:
+            yield
+        finally:
+            if applied:
+                try:
+                    raw.timeout = previous
+                except Exception:
+                    conn.invalidate()
+
+    def unindexed_table_prefixes(self) -> list[str]:
+        """Schemas the last discovery could not read: the refresh keeps the
+        tables an earlier run indexed for them."""
+        return sorted(getattr(self, "_unread_schemas", None) or [])
+
+    def index_stats(self) -> dict:
+        unreadable = list(getattr(self, "_unreadable", None) or [])
+        if not unreadable:
+            return {}
+        return {"unreadable_datasets": unreadable, "unreadable_dataset_count": len(unreadable)}
+
+    def count_tables(self) -> int:
+        """Tables and views, counted from the catalog — what the connection
+        test needs, without reading every column of every table (see
+        connection_service._acount_tables_for_validation)."""
+        params = {"database": self.database}
+        where = ["table_catalog = :database"]
+        if self._schemas:
+            keys = []
+            for idx, sch in enumerate(self._schemas):
+                params[f"s{idx}"] = sch
+                keys.append(f":s{idx}")
+            where.append(f"table_schema IN ({', '.join(keys)})")
+        with self.connect() as conn:
+            return int(conn.execute(text(
+                f"SELECT count(*) FROM INFORMATION_SCHEMA.TABLES WHERE {' AND '.join(where)}"
+            ), params).scalar() or 0)
+
+    # -- whole catalog (BOW_SQL_DISCOVERY_MODE=catalog) -----------------------
+
+    def _get_tables_catalog(self) -> list[Table]:
+        """The whole catalog in one statement, with a plain fallback when the
+        comments cannot be read."""
         try:
             return self._get_tables_enriched()
         except IndexingCancelled:
             raise
-        except Exception:
+        except Exception as exc:
+            if schema_discovery.is_limit_error(exc):
+                # The plain read covers the same catalog and would hit the
+                # same limit: report it now instead of after a second wait.
+                secrets = [self.password] if getattr(self, "password", None) else []
+                raise RuntimeError(schema_discovery.describe(exc, secrets)) from exc
             logger.exception("MSSQL enriched table introspection failed; falling back to basic query")
             return self._get_tables_basic()
 
@@ -605,19 +917,46 @@ class MSSQLClient(DataSourceClient):
             self._attach_foreign_keys(conn, tables)
             return list(tables.values())
 
-    def _attach_foreign_keys(self, conn, tables) -> None:
+    def _attach_foreign_keys(self, conn, tables, schemas=None) -> None:
         """Populate `fks` on the tables just collected.
 
         `name_fn` mirrors the `f"{table_schema}.{table_name}"` this client uses
         for `Table.name` — the two must agree or downstream resolution, which is
         an exact string match, drops every edge without complaining.
         """
-        attach_foreign_keys(
-            conn,
-            tables,
-            self._schemas or None,
-            lambda schema, table: f"{schema}.{table}",
-        )
+        name_fn = lambda schema, table: f"{schema}.{table}"  # noqa: E731
+        try:
+            # One catalog query for every edge. SQLAlchemy's MSSQL dialect has
+            # no batched FK reflection: it made one round trip per table, so a
+            # 20,000-table database spent over ten minutes here, with no
+            # progress reported and no way to stop the run.
+            params, filters = {}, ""
+            schemas = list(schemas) if schemas else self._schemas
+            if schemas:
+                names = []
+                for idx, sch in enumerate(schemas):
+                    params[f"fk{idx}"] = sch
+                    names.append(f":fk{idx}")
+                filters = f"WHERE sp.name IN ({', '.join(names)})"
+            rows = conn.execute(text(f"""
+                SELECT sp.name, tp.name, cp.name, sr.name, tr.name, cr.name
+                FROM sys.foreign_key_columns fkc
+                JOIN sys.tables tp ON tp.object_id = fkc.parent_object_id
+                JOIN sys.schemas sp ON sp.schema_id = tp.schema_id
+                JOIN sys.columns cp ON cp.object_id = fkc.parent_object_id AND cp.column_id = fkc.parent_column_id
+                JOIN sys.tables tr ON tr.object_id = fkc.referenced_object_id
+                JOIN sys.schemas sr ON sr.schema_id = tr.schema_id
+                JOIN sys.columns cr ON cr.object_id = fkc.referenced_object_id AND cr.column_id = fkc.referenced_column_id
+                {filters}
+                ORDER BY sp.name, tp.name, fkc.constraint_object_id, fkc.constraint_column_id
+            """), params).fetchall()
+        except IndexingCancelled:
+            raise
+        except Exception:
+            logger.debug("MSSQL batched FK read failed; reflecting per table", exc_info=True)
+            attach_foreign_keys(conn, tables, (list(schemas) if schemas else self._schemas) or None, name_fn)
+            return
+        attach_foreign_key_rows(tables, rows, name_fn)
 
     def get_schema(self, table_id: str) -> Table:
         """This method is now obsolete. Please use get_tables() instead."""
@@ -625,10 +964,14 @@ class MSSQLClient(DataSourceClient):
             "get_schema() is obsolete. Use get_tables() instead.")
 
     @discovery_progress
-    def get_schemas(self, progress_callback=None):
+    def get_schemas(self, progress_callback=None, unit_sink=None, event_sink=None):
         """Tables and views, then stored procedures and functions (see
         app.data_sources.routines)."""
-        tables = self.get_tables()
+        # Forwarded only when accepted: shims and test doubles that replace
+        # get_tables may predate them.
+        extra = {k: v for k, v in (("unit_sink", unit_sink), ("event_sink", event_sink))
+                 if v is not None and _accepts_kwarg(self.get_tables, k)}
+        tables = self.get_tables(**extra)
         return with_routines(tables, lambda: self.get_routines(t.name for t in tables), source="mssql",
                              client=self, enabled=self.index_routines)
 
@@ -742,4 +1085,13 @@ class MSSQLClient(DataSourceClient):
     @property
     def description(self):
         description = f"SQL Server client for database '{self.database}' at {self.host}:{self.port}"
+        if self.run_procedures:
+            description += (
+                ". Stored procedures marked runnable=\"true\" in the schema can run: "
+                "execute_query(\"EXEC schema.procedure @param = 1, @other = 'text'\") returns a LIST of "
+                "DataFrames, one per result set (literal arguments only, the call is the whole statement). "
+                "A step returns one DataFrame: to show several result sets, use one step per result set, "
+                "each sending the same call and returning results[i]; the procedure runs once per run and "
+                "later identical calls reuse its result sets. Any other EXEC is refused."
+            )
         return description

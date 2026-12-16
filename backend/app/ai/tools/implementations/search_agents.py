@@ -1,16 +1,20 @@
-"""search_agents — discover agents (data sources) and load their full schema.
+"""search_agents — find agents (data sources); never loads their schema.
 
-RESEARCH tool. When a report is attached to many agents, the planner sees a thin
-``<available_agents>`` roster (name + one-liner) instead of every agent's full
-schema. search_agents lets it pull the right agent(s) IN: it matches by
-name/description/primary-instruction/table names, ranks by the caller's recent
-usage, and returns the matched agents' FULL tables/tools schema **and their
-always-loaded instructions** in the observation — exactly what an attached agent
-looks like today. Follow it with set_report_agents to keep those agents focused.
+RESEARCH tool. When a report reaches many agents, the planner sees a thin
+``<available_agents>`` roster. search_agents matches the query against each
+agent's name/description/primary instruction AND its schema (table and column
+names), and returns a ranked LIST: name, id, folder, one-liner, size, and the
+tables/columns that matched. It returns no schema. Loading is
+set_report_agents' job: the planner then appends the loaded agents' schema to
+the conversation once (see AgentV2._append_loaded_agents). The one exception:
+when exactly one agent matches by name/description, search loads it through
+the same run working set.
 """
 from typing import Any, AsyncIterator, Dict, List, Type
 import logging
+import os
 import re
+from dataclasses import dataclass, field
 
 from pydantic import BaseModel
 
@@ -31,9 +35,12 @@ from app.ai.tools.schemas.events import (
 
 logger = logging.getLogger(__name__)
 
-# How many matched agents get their FULL schema rendered into the observation.
-# The rest are listed as one-liners so a broad query can't dump everything.
-_FULL_RENDER_CAP = 3
+# Schema evidence per hit: how many matched tables / columns per table are shown.
+_EVIDENCE_TABLES = 3
+_EVIDENCE_COLUMNS = 4
+# Column matching reads every candidate table's column list. Above this many
+# tables across the candidates, fall back to table names only.
+_COLUMN_SCAN_TABLE_CAP = int(os.environ.get("BOW_SEARCH_AGENTS_COLUMN_SCAN_CAP", "20000"))
 _SPECIAL = re.compile(r"[\^\$\.\*\+\?\[\]\(\)\{\}\|]")
 
 
@@ -125,6 +132,118 @@ def match_quality(patterns, strong_haystack: str, weak_haystack: str):
     return None, 0
 
 
+@dataclass
+class AgentScore:
+    strong: bool = False
+    hits: int = 0          # query terms that matched anywhere (generic terms excluded)
+    weight: float = 0.0    # schema-match specificity, tie-break within equal hits
+    evidence: List[str] = field(default_factory=list)
+
+
+async def load_schema_index(db, ds_ids: List[str]) -> Dict[str, List[tuple]]:
+    """{agent id: [(table, [visible columns])]} for active tables. Columns the
+    admin excluded are left out: what the agent cannot see is not searchable.
+    Above _COLUMN_SCAN_TABLE_CAP tables in total, table names only."""
+    out: Dict[str, List[tuple]] = {i: [] for i in ds_ids}
+    if not ds_ids:
+        return out
+    from sqlalchemy import func as _func, select as _select
+    from app.models.datasource_table import DataSourceTable
+    active = (DataSourceTable.datasource_id.in_(ds_ids), DataSourceTable.is_active == True)  # noqa: E712
+    try:
+        n = (await db.execute(_select(_func.count()).select_from(DataSourceTable).where(*active))).scalar() or 0
+        with_cols = n <= _COLUMN_SCAN_TABLE_CAP
+        cols = (DataSourceTable.datasource_id, DataSourceTable.name) + (
+            (DataSourceTable.columns, DataSourceTable.excluded_columns) if with_cols else ())
+        for row in (await db.execute(_select(*cols).where(*active))).all():
+            names: List[str] = []
+            if with_cols:
+                hidden = {str(c).lower() for c in (row[3] or []) if c}
+                names = [str(c.get("name")) for c in (row[2] or [])
+                         if isinstance(c, dict) and c.get("name") and str(c.get("name")).lower() not in hidden]
+            out.setdefault(str(row[0]), []).append((row[1] or "", names))
+    except Exception:
+        logger.debug("search_agents: schema index lookup failed", exc_info=True)
+    return out
+
+
+def score_agents(terms: List[list], strong_text: Dict[str, str], schema: Dict[str, List[tuple]]) -> Dict[str, AgentScore]:
+    """Score every agent against the query; only agents with a hit are returned.
+
+    ``terms`` holds one pattern list per query term (compile_query_patterns of
+    that term alone), so a term's plural/regex variants count once.
+    strong = a term hit the descriptive text (name, description, one-liner).
+    Schema hits (table or column names) add evidence. A term that hits the
+    schema of most agents (``id``, ``created_at``, ``campaigns``) says nothing
+    about which agent to pick: it neither counts toward ``hits`` nor shows up
+    as evidence.
+    """
+    def hit(pats, text):
+        return any(p.search(text) for p in pats)
+
+    per_agent: Dict[str, Dict[int, List[tuple]]] = {}
+    for sid, tables in schema.items():
+        found: Dict[int, List[tuple]] = {}
+        for t_name, cols in tables:
+            for ti, pats in enumerate(terms):
+                t_hit = bool(t_name) and hit(pats, t_name)
+                c_hit = [c for c in cols if hit(pats, c)]
+                if t_hit or c_hit:
+                    found.setdefault(ti, []).append((t_name, c_hit))
+        per_agent[sid] = found
+    spread = {ti: sum(1 for f in per_agent.values() if ti in f) for ti in range(len(terms))}
+    generic_at = max(3, (len(strong_text) + 1) // 2)
+    out: Dict[str, AgentScore] = {}
+    for sid, text in strong_text.items():
+        strong_terms = {ti for ti, pats in enumerate(terms) if hit(pats, text)}
+        found = per_agent.get(sid, {})
+        specific = {ti for ti in found if spread[ti] < generic_at}
+        if not strong_terms and not specific:
+            continue
+        sc = AgentScore(strong=bool(strong_terms), hits=len(strong_terms | specific))
+        tables: Dict[str, set] = {}
+        for ti in sorted(specific):
+            sc.weight += len(found[ti]) / spread[ti]
+            for t_name, c_hit in found[ti]:
+                tables.setdefault(t_name, set()).update(c_hit)
+        for t_name, cols in list(tables.items())[:_EVIDENCE_TABLES]:
+            shown = sorted(cols)[:_EVIDENCE_COLUMNS]
+            sc.evidence.append(f"{t_name}({', '.join(shown)})" if shown else t_name)
+        if len(tables) > _EVIDENCE_TABLES:
+            sc.evidence.append(f"+{len(tables) - _EVIDENCE_TABLES} more tables")
+        out[sid] = sc
+    return out
+
+
+def render_hit(it) -> str:
+    """One line per agent: what the model needs to pick without the schema."""
+    bits = [f"id={it.id}"]
+    if it.item_count:
+        bits.append(f"{it.item_count} {it.item_kind or 'tables'}")
+    if it.folder_path:
+        bits.append(f"folder: {it.folder_path}")
+    if it.status and it.status != "published":
+        bits.append(it.status)
+    if it.surface == "email":
+        bits.append("EMAIL agent — use search_email/read_email/list_emails, not file tools")
+    elif it.surface == "chat":
+        bits.append("CHAT agent — use search_chat_messages/read_chat_thread/list_chat_messages, not file tools")
+    elif it.surface == "browser":
+        bits.append("BROWSER agent — use the browser tools")
+    if it.loaded:
+        bits.append("LOADED — schema in context")
+    if not it.attached:
+        bits.append("not attached to this report yet")
+    if it.needs_signin:
+        bits.append("SIGN-IN REQUIRED — do not load it; if the request needs it, call request_agent_signin with its id")
+    line = f"- {it.name} ({', '.join(bits)})"
+    if it.description:
+        line += f" — {it.description}"
+    if it.matched_on:
+        line += f"\n    matched: {'; '.join(it.matched_on)}"
+    return line
+
+
 def matches_directory_path(path: str, pattern: str) -> bool:
     """Match slash-delimited segments. A ** segment consumes zero or more."""
     from fnmatch import fnmatchcase
@@ -146,20 +265,19 @@ class SearchAgentsTool(Tool):
         return ToolMetadata(
             name="search_agents",
             description=(
-                "RESEARCH: Find agents (data sources) and load their schema on demand. "
-                "The report may show only a thin <available_agents> roster when many "
-                "agents are attached — call this to pull the right one(s) in. Matches "
-                "For agent folders/directories use directory=true, folder_id, or path_glob (Marketing/**); "
-                "these browse organization folders, including empty folders, within report scope. Matches "
-                "your `query` terms (keyword or regex, unioned) against each agent's "
-                "name, description, primary instruction, and table/tool names, ranks by "
-                "your recent usage, and returns the matched agents' FULL tables/tools "
-                "schema plus their always-on instructions in the result. Omit `query` to "
-                "list all candidate agents. After finding the right agent, call "
-                "set_report_agents to keep it focused for the rest of the task."
+                "RESEARCH: Find agents (data sources). Returns a ranked LIST — name, id, folder, "
+                "one-line description, size, and the tables/columns that matched — and NO schema. "
+                "Matches your `query` terms (keyword, glob or regex, unioned) against each agent's "
+                "name, description and primary instruction, and against its table and column names. "
+                "To work with an agent, load it with set_report_agents(agent_ids=[...]): its schema "
+                "is added to your context at the next step. (When exactly one agent matches by name "
+                "or description, the search loads it for you — the result says so.) Omit `query` to "
+                "list all candidate agents. For agent folders use directory=true, folder_id, or "
+                "path_glob (Marketing/**); these browse organization folders, including empty "
+                "folders, within report scope."
             ),
             category="research",
-            version="1.0.0",
+            version="2.0.0",
             input_schema=SearchAgentsInput.model_json_schema(),
             output_schema=SearchAgentsOutput.model_json_schema(),
             max_retries=1,
@@ -225,9 +343,9 @@ class SearchAgentsTool(Tool):
             if _qkey and _qkey in _seen:
                 prev = _seen[_qkey]
                 msg = (
-                    f"You already searched for this ({prev.get('head', 'same query')}). Those agents' "
-                    "schemas are loaded in your context — proceed directly to data work "
-                    "(create_data / inspect_data); do not search again."
+                    f"You already searched for this ({prev.get('head', 'same query')}); the result "
+                    "is above. Load the agent(s) you need with set_report_agents, or work with "
+                    "the ones already loaded — do not search again."
                 )
                 out = SearchAgentsOutput(success=True, agents=[], total=prev.get("total", 0), message=msg)
                 yield ToolEndEvent(type="tool.end", payload={"output": out.model_dump(),
@@ -253,150 +371,105 @@ class SearchAgentsTool(Tool):
                 return
 
             cand_ids = [str(ds.id) for ds in candidates]
-            # Table names per agent (for match recall) — one query for all candidates.
-            table_names: Dict[str, List[str]] = {cid: [] for cid in cand_ids}
-            try:
-                from app.models.datasource_table import DataSourceTable
-                from sqlalchemy import select as _select
-                rows = (await db.execute(
-                    _select(DataSourceTable.datasource_id, DataSourceTable.name)
-                    .where(DataSourceTable.datasource_id.in_(cand_ids), DataSourceTable.is_active == True)
-                )).all()
-                for dsid, tname in rows:
-                    table_names.setdefault(str(dsid), []).append(tname or "")
-            except Exception:
-                logger.debug("search_agents: table-name lookup failed", exc_info=True)
-
+            schema = await load_schema_index(db, cand_ids)
             one_liners = await load_agent_one_liners(db, candidates, organization, user)
 
             queries = [q for q in (data.query or []) if isinstance(q, str) and q.strip()]
             patterns = compile_query_patterns(queries)
+            term_patterns = [compile_query_patterns([q]) for q in queries]
 
             from app.ai.tools.implementations.agent_focus_common import signin_required_ids
             needs_signin = await signin_required_ids(db, candidates, user)
             usage = await rank_agents_for_user(db, str(organization.id), str(user.id) if user else None, cand_ids)
             focus_ids = set(str(x) for x in (getattr(report, "focused_data_source_ids", None) or [])) if report else set()
+            loaded = runtime_ctx.get("loaded_agent_ids")
+            loaded_ids = set(loaded) if isinstance(loaded, set) else set()
 
-            matched: List[Any] = []
-            strength: Dict[str, str] = {}
-            hits: Dict[str, int] = {}
-            for ds in candidates:
-                sid = str(ds.id)
-                if patterns:
-                    strong_hay = "\n".join([
-                        getattr(ds, "name", "") or "",
-                        one_liners.get(sid, ""), paths.get(sid, ""),
-                        getattr(ds, "description", "") or "",
-                        getattr(ds, "context", "") or "",
-                        sid,
-                    ])
-                    # One name per line: a glob must match within a single table
-                    # name, not span "orders" in one and "detail" in the next.
-                    weak_hay = "\n".join(table_names.get(sid, []))
-                    q, n = match_quality(patterns, strong_hay, weak_hay)
-                    if q is None:
-                        continue
-                    strength[sid] = q
-                    hits[sid] = n
-                matched.append(ds)
+            # Folder paths are NOT ranking signal: every agent in a folder shares
+            # its path, so a query naming the folder would mark all of them
+            # strong. Folders are browsed with directory/path_glob instead.
+            strong_text = {
+                str(ds.id): "\n".join([
+                    getattr(ds, "name", "") or "", one_liners.get(str(ds.id), ""),
+                    getattr(ds, "description", "") or "", getattr(ds, "context", "") or "", str(ds.id),
+                ])
+                for ds in candidates
+            }
+            scored = score_agents(term_patterns, strong_text, schema) if patterns else {}
 
-            # Zero matches must not dead-end the run: fall back to the
-            # usage-ranked candidates so the model can pick and proceed
-            # instead of reporting "no agents matched" and then guessing.
+            matched = [ds for ds in candidates if not patterns or str(ds.id) in scored]
             no_match_fallback = bool(patterns) and not matched
             folder_no_match = no_match_fallback and bool(getattr(report, "agent_folder_id", None))
             if no_match_fallback and not folder_no_match:
                 matched = list(candidates)
 
-            # Rank: match strength first (descriptive-field hits beat
-            # table-name-only), then term coverage, then the caller's usage.
-            matched.sort(
-                key=lambda ds: (
-                    strength.get(str(ds.id)) == "strong",
-                    hits.get(str(ds.id), 0),
-                    usage.get(str(ds.id), 0.0),
-                ),
-                reverse=True,
-            )
+            def _rank(ds):
+                s = scored.get(str(ds.id))
+                return (bool(s and s.strong), s.hits if s else 0, s.weight if s else 0.0, usage.get(str(ds.id), 0.0))
+            matched.sort(key=_rank, reverse=True)
             total = len(matched)
             matched = matched[: data.limit]
 
-            items = [
-                SearchAgentsItem(
-                    id=str(ds.id), name=getattr(ds, "name", "") or "",
-                    folder_path=paths.get(str(ds.id)),
-                    description=one_liners.get(str(ds.id), "") or None,
+            from app.ai.context.agent_roster import agent_tool_surface
+            items = []
+            for ds in matched:
+                sid = str(ds.id)
+                s = scored.get(sid)
+                tables = schema.get(sid) or []
+                items.append(SearchAgentsItem(
+                    id=sid, name=getattr(ds, "name", "") or "",
+                    folder_path=paths.get(sid),
+                    description=one_liners.get(sid, "") or None,
                     status=getattr(ds, "publish_status", None),
                     reliability_status=getattr(ds, "reliability_status", None),
-                    focused=str(ds.id) in focus_ids,
-                    attached=str(ds.id) in attached_ids,
-                    needs_signin=str(ds.id) in needs_signin,
-                    score=round(float(usage.get(str(ds.id), 0.0)), 3),
+                    item_kind="tables" if tables else None,
+                    item_count=len(tables),
+                    focused=sid in focus_ids,
+                    loaded=sid in focus_ids or sid in loaded_ids,
+                    attached=sid in attached_ids,
+                    needs_signin=sid in needs_signin,
+                    surface=agent_tool_surface(ds) or None,
+                    matched_on=(s.evidence if s else None) or None,
+                    score=round(float(usage.get(sid, 0.0)), 3),
                     **self._icon_hints(ds),
-                )
-                for ds in matched
-            ]
+                ))
 
-            # Render FULL schema + always-instructions for the top matches — this is
-            # what the agent "looks like today" when attached.
-            # Tiered rendering: full schema only for STRONG matches (or, with
-            # no strong match / on fallback, just the top-ranked one). Weak
-            # table-name-only matches stay one-liners — loading an irrelevant
-            # agent's schema pollutes attention for the rest of the run.
-            if no_match_fallback:
-                full_ds = matched[:1]
-            elif patterns:
-                strong_ds = [ds for ds in matched if strength.get(str(ds.id)) == "strong"]
-                full_ds = (strong_ds or matched[:1])[:_FULL_RENDER_CAP]
-            else:
-                full_ds = matched[:_FULL_RENDER_CAP]
-            detail = await self._render_full(db, organization, report, user, full_ds,
-                                             context_hub=runtime_ctx.get("context_hub"))
-
-            # Run working set: these agents' schemas stay rendered in context
-            # for the rest of the run (no persistence — see agent_v2).
-            _loaded = runtime_ctx.get("loaded_agent_ids")
-            if isinstance(_loaded, set):
-                _loaded.update(str(ds.id) for ds in full_ds)
+            # Exactly one agent matched the request by name/description: load it
+            # now (one fewer step). Anything else waits for an explicit
+            # set_report_agents — loading on a guess is what floods context.
+            auto = []
+            strong_items = [it for it in items if (scored.get(it.id) and scored[it.id].strong)]
+            if (patterns and not no_match_fallback and len(strong_items) == 1
+                    and strong_items[0].attached and not strong_items[0].needs_signin
+                    and not strong_items[0].loaded and isinstance(loaded, set)):
+                loaded.add(strong_items[0].id)
+                strong_items[0].loaded = True
+                auto = [strong_items[0]]
 
             if folder_no_match:
                 head = ("No matching agent in this folder. If a published instruction names an agent, "
                         "search for its exact name. If that search also fails, ask for clarification.")
             elif no_match_fallback:
-                head = (
-                    f"No direct match for {queries}; showing the {total} available {scope} "
-                    "agent(s) ranked by your recent usage — pick from these."
-                )
+                head = (f"No direct match for {queries}; showing the {total} available {scope} "
+                        "agent(s) ranked by your recent usage — pick from these.")
             else:
-                head = (
-                    f"Found {total} agent(s)"
-                    + (f" matching {queries}" if queries else "")
-                    + f" among {scope} agents."
-                )
-            from app.ai.context.agent_roster import agent_tool_surface
-            surface_by_id = {str(ds.id): agent_tool_surface(ds) for ds in matched}
-            listing = "\n".join(
-                f"- {it.name} (id={it.id}, {it.status or 'published'}"
-                + (", EMAIL agent — use search_email/read_email/list_emails, not file tools" if surface_by_id.get(it.id) == "email" else "")
-                + (", CHAT agent — use search_chat_messages/read_chat_thread/list_chat_messages, not file tools" if surface_by_id.get(it.id) == "chat" else "")
-                + (", matched on table names only" if strength.get(it.id) == "weak" else "")
-                + (f", folder: {it.folder_path}" if it.folder_path else "")
-                + (", focused" if it.focused else "")
-                + ("" if it.attached else ", not attached to this report yet")
-                + (", SIGN-IN REQUIRED — the user has not connected this agent; do not set_report_agents it — if the request needs it, call request_agent_signin with its id" if it.needs_signin else "")
-                + (f") — {it.description}" if it.description else ")")
-                for it in items
-            )
-            extra = ""
-            if total > len(full_ds):
-                extra = (
-                    f"\n\nFull schema shown for the top {len(full_ds)}. Narrow the query or call "
-                    "set_report_agents to focus a specific agent."
-                )
-            summary = f"{head}\n{listing}{extra}\n\n{detail}".strip()
+                head = f"Found {total} agent(s)" + (f" matching {queries}" if queries else "") + f" among {scope} agents."
+            listing = "\n".join(render_hit(it) for it in items)
+            if auto:
+                tail = (f"Loaded {auto[0].name} (the only agent matching by name/description): its schema "
+                        "is added to your context at the next step.")
+            elif any(not it.loaded and not it.needs_signin for it in items):
+                tail = ("No schema is loaded by this search. Pick the agent(s) you need and call "
+                        "set_report_agents(agent_ids=[...]) — their schema is added to your context at "
+                        "the next step. Do not query an agent before loading it.")
+            else:
+                tail = ""
+            if total > len(items):
+                tail += f"\n{total - len(items)} more not shown — narrow the query or raise limit."
+            summary = f"{head}\n{listing}\n\n{tail}".strip()
 
             if _qkey:
-                _seen[_qkey] = {"head": head, "total": total}
+                _seen[_qkey] = {"head": head, "summary": summary, "total": total}
             out = SearchAgentsOutput(success=True, agents=items, total=total, message=head)
             yield ToolEndEvent(type="tool.end", payload={
                 "output": out.model_dump(),
@@ -500,8 +573,3 @@ class SearchAgentsTool(Tool):
         except Exception:
             pass
         return hints
-
-    async def _render_full(self, db, organization, report, user, data_sources: List[Any],
-                           context_hub: Any = None) -> str:
-        from app.ai.tools.implementations.agent_focus_common import render_agents_full
-        return await render_agents_full(db, organization, report, user, data_sources, context_hub=context_hub)

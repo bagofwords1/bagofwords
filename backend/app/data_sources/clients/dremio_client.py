@@ -145,8 +145,10 @@ class DremioClient(DataSourceClient):
     def execute_query(self, sql: str) -> pd.DataFrame:
         """Run one read-only Dremio SQL statement → DataFrame (capped at max_rows)."""
         from app.ai.code_execution.sql_guard import check_sql
+        from app.ai.code_execution.text_rules import text_rules_for
 
-        check_sql(sql, "dremio")
+        with text_rules_for(self):
+            check_sql(sql, "dremio")
         return self._run(sql.strip().rstrip(";"), self.max_rows)
 
     # ---------------------------------------------------------------- catalog

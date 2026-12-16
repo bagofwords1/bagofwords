@@ -100,6 +100,7 @@
                                         <div class="inline-block rounded-xl px-3 py-2 bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-white text-start" :dir="promptDir(m.prompt?.content)">
                                             <div v-if="m.prompt?.content" class="pt-1 markdown-wrapper">
                                                 <PolishRequestCard v-if="parsePolishPrompt(m.prompt.content)" :request="parsePolishPrompt(m.prompt.content)!" />
+                                                <FixErrorRequestCard v-else-if="parseFixErrorPrompt(m.prompt.content)" :request="parseFixErrorPrompt(m.prompt.content)!" />
                                                 <ClarifyAnswerCard v-else-if="parseClarifyPrompt(m.prompt.content)" :answers="parseClarifyPrompt(m.prompt.content)!" />
                                                 <InstructionText
                                                     v-else
@@ -348,7 +349,7 @@
 
             <!-- Footer -->
             <footer class="flex-none border-t border-gray-100 dark:border-gray-800 py-2 text-center bg-white dark:bg-gray-900 z-10">
-                <a href="https://bagofwords.com" target="_blank" class="text-2xs text-ink-muted hover:text-ink-2 transition-colors">
+                <a href="https://bow.ai" target="_blank" class="text-2xs text-ink-muted hover:text-ink-2 transition-colors">
                     {{ $t('sharedConversation.poweredBy', { brand: 'BOW' }) }}
                 </a>
             </footer>
@@ -359,6 +360,7 @@
             :source="citationChips.active.value?.source || null"
             :anchor="citationChips.active.value?.anchor || null"
             :number="citationChips.active.value?.number"
+            :page="citationChips.active.value?.page ?? null"
             :translate="t"
             @enter="citationChips.keep()"
             @leave="citationChips.hideSoon()"
@@ -384,6 +386,8 @@ import { useChatDisplay } from '~/composables/useChatDisplay'
 import Spinner from '~/components/Spinner.vue'
 import CreateWidgetTool from '~/components/tools/CreateWidgetTool.vue'
 import CreateDemoDatasetTool from '~/components/tools/CreateDemoDatasetTool.vue'
+import CreateBroadcastTool from '~/components/tools/CreateBroadcastTool.vue'
+import RunBroadcastTool from '~/components/tools/RunBroadcastTool.vue'
 import ListSchemaTool from '~/components/tools/ListSchemaTool.vue'
 import DeleteListRowsTool from '~/components/tools/DeleteListRowsTool.vue'
 import CreateDataTool from '~/components/tools/CreateDataTool.vue'
@@ -405,6 +409,8 @@ import ListFilesTool from '~/components/tools/ListFilesTool.vue'
 import ReadFileTool from '~/components/tools/ReadFileTool.vue'
 import GenerateImageTool from '~/components/tools/GenerateImageTool.vue'
 import AttachFileTool from '~/components/tools/AttachFileTool.vue'
+import RunInSandboxTool from '~/components/tools/RunInSandboxTool.vue'
+import SandboxTool from '~/components/tools/SandboxTool.vue'
 import CreateArtifactTool from '~/components/tools/CreateArtifactTool.vue'
 import ManageArtifactResourcesTool from '~/components/tools/ManageArtifactResourcesTool.vue'
 import EditArtifactTool from '~/components/tools/EditArtifactTool.vue'
@@ -436,6 +442,7 @@ import EditInstructionTool from '~/components/tools/EditInstructionTool.vue'
 import SearchEvalsTool from '~/components/tools/SearchEvalsTool.vue'
 import CreateEvalTool from '~/components/tools/CreateEvalTool.vue'
 import EditEvalTool from '~/components/tools/EditEvalTool.vue'
+import MoveEvalsTool from '~/components/tools/MoveEvalsTool.vue'
 import GetEvalRunsTool from '~/components/tools/GetEvalRunsTool.vue'
 import StopEvalRunTool from '~/components/tools/StopEvalRunTool.vue'
 import RunEvalTool from '~/components/tools/RunEvalTool.vue'
@@ -453,6 +460,7 @@ import SendEmailTool from '~/components/tools/SendEmailTool.vue'
 import NotifyTool from '~/components/tools/NotifyTool.vue'
 import CreateScheduledTaskTool from '~/components/tools/CreateScheduledTaskTool.vue'
 import EditScheduledTaskTool from '~/components/tools/EditScheduledTaskTool.vue'
+import ArtifactSettingsTool from '~/components/tools/ArtifactSettingsTool.vue'
 import CancelScheduledTaskTool from '~/components/tools/CancelScheduledTaskTool.vue'
 import CancelWaitTool from '~/components/tools/CancelWaitTool.vue'
 import CreatePromptTool from '~/components/tools/CreatePromptTool.vue'
@@ -465,7 +473,9 @@ import InstructionText from '~/components/instructions/InstructionText.vue'
 import { dominantTextDir, localeTextDir, type TextDir } from '~/utils/textDirection'
 import ResponseLanguageScope from '~/components/report/ResponseLanguageScope.vue'
 import PolishRequestCard from '~/components/report/PolishRequestCard.vue'
+import FixErrorRequestCard from '~/components/report/FixErrorRequestCard.vue'
 import { parsePolishPrompt } from '~/utils/polishPrompt'
+import { parseFixErrorPrompt } from '~/utils/fixErrorPrompt'
 import ClarifyAnswerCard from '~/components/report/ClarifyAnswerCard.vue'
 import { parseClarifyPrompt } from '~/utils/clarifyPrompt'
 import { promptMentionsToRefs } from '~/utils/mentions'
@@ -803,7 +813,7 @@ function runSources(m: any): SourceItem[] {
     if (!runFold(m)) return items
     const own = new Set(timelineBlocks(m).map((b: any) => String(b.id)))
     for (const source of citationSources.value) {
-        if (source.output.kind !== 'number' && own.has(source.key) && !cited.includes(source)) {
+        if (source.output.kind !== 'number' && source.output.kind !== 'file' && own.has(source.key) && !cited.includes(source)) {
             items.push({ number: null, source })
         }
     }
@@ -977,6 +987,12 @@ function getToolComponent(toolName: string) {
             return ReadFileTool
         case 'attach_file':
             return AttachFileTool
+        case 'run_in_sandbox':
+            return RunInSandboxTool
+        case 'create_sandbox':
+        case 'sandbox_status':
+        case 'delete_sandbox':
+            return SandboxTool
         case 'manage_artifact_resources':
             return ManageArtifactResourcesTool
         case 'create_artifact':
@@ -1051,6 +1067,8 @@ function getToolComponent(toolName: string) {
             return CreateEvalTool
         case 'edit_eval':
             return EditEvalTool
+        case 'move_evals':
+            return MoveEvalsTool
         case 'get_eval_runs':
             return GetEvalRunsTool
         case 'stop_eval_run':
@@ -1087,6 +1105,8 @@ function getToolComponent(toolName: string) {
             return CreateScheduledTaskTool
         case 'edit_scheduled_task':
             return EditScheduledTaskTool
+        case 'artifact_settings':
+            return ArtifactSettingsTool
         case 'cancel_scheduled_task':
             return CancelScheduledTaskTool
         case 'cancel_wait':
@@ -1106,6 +1126,10 @@ function getToolComponent(toolName: string) {
         // mode drops the review controls and the links into the workspace.
         case 'create_demo_dataset':
             return CreateDemoDatasetTool
+        case 'create_broadcast':
+            return CreateBroadcastTool
+        case 'run_broadcast':
+            return RunBroadcastTool
         // Same contract: the proposed/saved schema from the run's own record,
         // review controls and the workspace link dropped in readonly mode.
         case 'create_list':

@@ -30,6 +30,8 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
+from app.data_sources.fast import limits as fast_limits
+
 MODE_FULL = "full"        # every refresh rebuilds the whole table (the default)
 MODE_APPEND = "append"    # no key: rows at/after the window start are replaced
 MODE_MERGE = "merge"      # unique key: rows are upserted, newest wins
@@ -185,6 +187,10 @@ class RefreshConfig:
     # Refuse to publish when the row count falls by more than this share.
     # None turns the guard off (tables that legitimately shrink).
     row_drop_guard_pct: int | None = None
+    # This table's refresh timeout in minutes; None uses the organization's
+    # (fast/limits.py, `refresh_seconds`). Not part of the definition hash:
+    # changing it never restarts a load.
+    max_refresh_minutes: int | None = None
 
     @property
     def incremental(self) -> bool:
@@ -215,6 +221,7 @@ class RefreshConfig:
             full_refresh_every_days=_int_or_none(
                 raw.get("full_refresh_every_days", DEFAULT_FULL_REFRESH_DAYS)),
             row_drop_guard_pct=_int_or_none(raw.get("row_drop_guard_pct")),
+            max_refresh_minutes=_int_or_none(raw.get("max_refresh_minutes")),
         )
 
     def to_dict(self) -> dict:
@@ -229,6 +236,7 @@ class RefreshConfig:
             "grain": self.grain,
             "full_refresh_every_days": self.full_refresh_every_days,
             "row_drop_guard_pct": self.row_drop_guard_pct,
+            "max_refresh_minutes": self.max_refresh_minutes,
         }
 
     def validate(self, sql: str = "") -> None:
@@ -245,6 +253,11 @@ class RefreshConfig:
                 raise IncrementalConfigError(f"{name} cannot be negative.")
         if self.row_drop_guard_pct is not None and not 1 <= self.row_drop_guard_pct <= 100:
             raise IncrementalConfigError("The row-drop guard must be between 1 and 100 percent.")
+        if self.max_refresh_minutes is not None:
+            bound = fast_limits.SETTINGS["custom_table_max_minutes"]
+            if not bound.low <= self.max_refresh_minutes <= bound.high:
+                raise IncrementalConfigError(
+                    f"The refresh timeout must be between {bound.low} and {bound.high:,} minutes.")
         if not self.incremental:
             return
         if not self.cursor_column:
@@ -588,10 +601,10 @@ def dialect_for(client) -> str | None:
     declared = getattr(client, "INCREMENTAL_DIALECT", None)
     if declared:
         return str(declared)
-    from app.ai.code_execution.sql_guard import CLIENT_DIALECTS
+    from app.ai.code_execution.sql_guard import dialect_for_client
     from app.data_sources.fast import sql_dialect
 
-    return CLIENT_DIALECTS.get(type(client).__name__) or sql_dialect.dialect_of(client) or None
+    return dialect_for_client(client) or sql_dialect.dialect_of(client) or None
 
 
 def window_writer(client):

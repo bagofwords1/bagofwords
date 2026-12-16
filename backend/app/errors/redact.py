@@ -309,7 +309,11 @@ def user_facing_error(exc: BaseException, secrets: Optional[Iterable[str]] = Non
             break
         seen.add(id(nxt))
         label = _label(nxt)
-        if label and label not in " ".join(parts):
+        said = " ".join(parts)
+        # A wrapper that already quotes its cause ("Failed to …: <cause>")
+        # must not be followed by the same sentence again.
+        message = str(nxt).strip()
+        if label and label not in said and not (len(message) > 12 and message in said):
             parts.append(f"caused by {label}")
         current = nxt
     return sanitize_user_message("; ".join(parts), secrets, max_len=max_len)

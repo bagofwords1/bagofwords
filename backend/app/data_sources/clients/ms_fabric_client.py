@@ -1,11 +1,13 @@
 from app.data_sources.clients.progress import discovery_progress, discovery_items, discovery_phase, IndexingCancelled
 from app.data_sources.clients.base import DataSourceClient
+from app.data_sources.clients._protected_sql import CatalogReaderGuard
 
 import logging
 import hashlib
 import json
 import time
 import pandas as pd
+from app.data_sources.policy_history import record_protected_execution
 import struct
 from contextlib import contextmanager
 from functools import cached_property
@@ -40,7 +42,7 @@ _CONNECT_RETRY_BACKOFF_SECONDS = 3
 _TRANSIENT_SQLSTATES = {"HYT00", "HYT01", "08001", "08S01"}
 
 
-class MsFabricClient(DataSourceClient):
+class MsFabricClient(CatalogReaderGuard, DataSourceClient):
     """Client for Microsoft Fabric Warehouse/Lakehouse SQL endpoints."""
 
     # Fabric T-SQL: '' only (sqlglot fabric).
@@ -68,6 +70,7 @@ class MsFabricClient(DataSourceClient):
         self.client_secret = client_secret
         self.schema = schema
         self._delegated_access_token = access_token
+        self._company_reader = None
 
         # Parse comma-separated schemas if provided
         self._schemas: List[str] = []
@@ -126,6 +129,8 @@ class MsFabricClient(DataSourceClient):
         per Fabric target, because the engine pool keys on it and two Fabric
         connections must not share one pool.
         """
+        if self._company_reader is not None:
+            raise ValueError("Extraction unavailable on a company-filtered connection")
         import sqlalchemy
 
         from app.data_sources.engine_pool import get_engine
@@ -159,6 +164,7 @@ class MsFabricClient(DataSourceClient):
     @contextmanager
     def extraction_connect(self):
         """Yield a SQLAlchemy Connection for extraction (see extraction_engine)."""
+        self.refuse_catalog_reader()
         with self.extraction_engine.connect() as conn:
             yield conn
 
@@ -215,6 +221,13 @@ class MsFabricClient(DataSourceClient):
     @contextmanager
     def connect(self) -> Generator:
         """Yield a connection to Microsoft Fabric SQL endpoint."""
+        if self._company_reader is not None:
+            raise ValueError("A raw connection is unavailable for a company-filtered reader")
+        with self._session() as conn:
+            yield conn
+
+    @contextmanager
+    def _session(self):
         conn = None
         try:
             conn = self._open_connection()
@@ -227,8 +240,129 @@ class MsFabricClient(DataSourceClient):
             if conn is not None:
                 conn.close()
 
+    @property
+    def company_filtered(self):
+        return getattr(self, "_company_reader", None) is not None
+
+    def bind_company_reader(self, policy, employee, identity=None):
+        if self.company_filtered or self._catalog_only:
+            raise ValueError("Company reader already bound")
+        self._company_reader = (policy, employee, identity)
+
+    def validate_company_policy(self, policy, problems=None):
+        self._validated_policy_catalog(policy, problems)
+
+    def _validated_policy_catalog(self, policy, problems=None):
+        """Check the exact catalog objects and comparable key types before publishing a mapping.
+
+        With `problems` (a dict), a problem with one protected table is recorded
+        under its name and the rest are still checked; a problem with the grant
+        table always raises. Columns are read with one query per schema.
+        """
+        from app.data_sources.fabric_company_rls import PolicyMappingError, require_policy_columns, split_table_name
+
+        def fail(table, message):
+            if problems is None or table == policy.grants_table:
+                raise PolicyMappingError(message)
+            problems.setdefault(table, message)
+
+        expected = list(dict.fromkeys([rule.table for rule in policy.tables]
+                                      + ([policy.grants_table] if policy.grants_table else [])))
+        by_schema = {}
+        for full_name in expected:
+            schema, name = split_table_name(full_name)
+            by_schema.setdefault(schema, set()).add(name)
+        catalog = {}
+        try:
+            with self._session() as conn:
+                cursor = conn.cursor()
+                try:
+                    for schema, names in by_schema.items():
+                        cursor.execute("""
+                            SELECT c.TABLE_SCHEMA, c.TABLE_NAME, c.COLUMN_NAME, c.DATA_TYPE
+                            FROM INFORMATION_SCHEMA.COLUMNS c JOIN INFORMATION_SCHEMA.TABLES t
+                              ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME
+                            WHERE t.TABLE_TYPE = 'BASE TABLE' AND c.TABLE_SCHEMA = ? ORDER BY c.TABLE_NAME, c.ORDINAL_POSITION
+                        """, schema)
+                        for s_, n, column, dtype in cursor.fetchall():
+                            if s_ == schema and n in names:
+                                catalog.setdefault(f"{schema}.{n}", {})[column] = dtype.lower()
+                finally:
+                    cursor.close()
+            for name in expected:
+                catalog.setdefault(name, {})
+            uses_grants = any(r.uses_grant_table for r in policy.tables)
+            grants = catalog.get(policy.grants_table) if policy.grants_table else None
+            identifier_types = {"tinyint", "smallint", "int", "bigint", "uniqueidentifier"}
+            text_types = {"nvarchar", "varchar"}
+            if uses_grants:
+                require_policy_columns(policy.grants_table, grants, [policy.employee_column, policy.source_column, policy.company_column])
+                if (grants.get(policy.employee_column) not in (text_types | identifier_types)
+                        or (policy.source_column and grants.get(policy.source_column) not in text_types)
+                        or grants.get(policy.company_column) not in (identifier_types | text_types)):
+                    raise ValueError("Incompatible grant schema")
+            for rule in policy.tables:
+                try:
+                    require_policy_columns(rule.table, catalog[rule.table], [rule.company_column, *(rule.columns or {})])
+                    if rule.uses_grant_table and catalog[rule.table].get(rule.company_column) != grants[policy.company_column]:
+                        if problems is None:
+                            raise ValueError("Incompatible grant schema")
+                        raise PolicyMappingError(f"The filter column on {rule.table} must match the type of {policy.grants_table}.{policy.company_column}.")
+                except PolicyMappingError as exc:
+                    fail(rule.table, str(exc))
+            return catalog
+        except PolicyMappingError:
+            raise
+        except Exception:
+            raise ValueError("The configured base tables and grant columns could not be verified") from None
+
+    def has_company_grant(self, rule):
+        self.refuse_catalog_reader()
+        from app.data_sources.fabric_company_rls import protect_query
+        policy, employee, identity = self._company_reader
+        statement, bindings = protect_query(f"SELECT * FROM {rule.table}", policy, employee,
+            identity=identity, dialect=getattr(self, "policy_dialect", "fabric"), grant_probe=True)
+        with self._session() as conn:
+            cursor = conn.cursor()
+            try:
+                return bool(cursor.execute(statement, *bindings).fetchone()[0])
+            finally:
+                cursor.close()
+
+    @record_protected_execution
+    def execute_company_query(self, sql, policy, employee, identity=None, *, preview_columns=None):
+        """Host-side execution. The authenticated caller supplies the binding."""
+        self.refuse_catalog_reader()
+        from app.data_sources.fabric_company_rls import PolicyRefusal, explain_no_access, explains_no_access, protect_query
+
+        from app.data_sources.policy_history import record_policy
+        record_policy(policy)
+        try:
+            if self.company_filtered and (policy, employee, identity) != self._company_reader:
+                raise ValueError("Company reader mismatch")
+            statement, bindings = protect_query(sql, policy, employee, identity=identity, preview_columns=preview_columns, query_values=getattr(self, "_protected_query_values", None))
+            if preview_columns is None and explains_no_access():
+                explain_no_access(sql, policy, identity, "fabric", self.has_company_grant)
+            with self._session() as conn:
+                cursor = conn.cursor()
+                try:
+                    record_policy(policy, statement, identity)
+                    cursor.execute(statement, *bindings)
+                    columns = [desc[0] for desc in cursor.description]
+                    return pd.DataFrame.from_records(cursor.fetchall(), columns=columns)
+                finally:
+                    cursor.close()
+        except PolicyRefusal:
+            raise
+        except Exception:
+            # Driver and parser diagnostics may contain source values.
+            raise ValueError("Company-filtered query unavailable") from None
+
     def execute_query(self, sql: str) -> pd.DataFrame:
         """Execute SQL statement and return the result as a DataFrame."""
+        self.refuse_catalog_reader()
+        if self.company_filtered:
+            return self.execute_company_query(sql, *self._company_reader)
         try:
             with self.connect() as conn:
                 cursor = conn.cursor()

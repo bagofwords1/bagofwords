@@ -54,6 +54,7 @@
                     <span v-if="i" class="mx-1 text-gray-300">·</span>{{ $t(`prompt.effort.levels.${lvl}`) }} → <code class="text-gray-700 dark:text-gray-300">{{ reasoning.levels?.[lvl] || '—' }}</code>
                 </span>
             </template>
+            <span v-else-if="reasoning?.wire_limited" data-testid="card-reasoning-wire-limited">{{ $t('settings.llms.reasoning.wireLimited') }}</span>
             <span v-else>{{ $t('settings.llms.reasoning.unsupported') }}</span>
             <span v-if="isDirty" class="ms-1 italic">({{ $t('settings.llms.reasoning.savedSettings') }})</span>
         </div>
@@ -112,6 +113,7 @@
 </template>
 
 <script setup lang="ts">
+import { isOpenAICompatible } from '~/utils/llmProviderTypes'
 // Reasoning settings for one model: how effort is sent (mode), the model's
 // default level, and raw request fields per level. Holds its own drafts; the
 // card calls save() with the rest of its fields.
@@ -155,7 +157,7 @@ const rawPlaceholder = computed(() => {
         return '{"thinking": {"type": "adaptive"}, "output_config": {"effort": "high"}}'
     }
     if (type === 'google' || id.includes('gemini')) return '{"thinking_config": {"thinking_budget": 8192}}'
-    if (type === 'custom') return '{"reasoning_effort": "high"}  or  {"think": "high"}'
+    if (isOpenAICompatible(type)) return '{"reasoning_effort": "high"}  or  {"think": "high"}'
     // Azure and OpenAI-compatible gateways serve most models over Chat
     // Completions; GPT-5.6 / GPT-6 (and native OpenAI) use the Responses API.
     const responses = type === 'openai' && !props.model?.provider?.additional_config?.base_url

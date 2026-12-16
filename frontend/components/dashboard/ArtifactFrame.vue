@@ -134,11 +134,28 @@
         <UTooltip v-if="!viewing" :text="isViewAsActive ? $t('artifactFrame.refreshDisabledViewAs') : $t('artifactFrame.refreshData')">
           <button
             @click="refreshDashboard"
-            :disabled="isRefreshing || isViewAsActive"
+            data-testid="artifact-refresh"
+            :disabled="isRefreshing || isViewAsActive || runJobsActive"
             class="p-1.5 hover:bg-gray-100 dark:hover:bg-gray-700 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Spinner v-if="isRefreshing" class="w-3.5 h-3.5 text-gray-500 dark:text-gray-400" />
-            <Icon v-else name="heroicons:arrow-path" class="w-3.5 h-3.5 text-gray-500 dark:text-gray-400" />
+            <Icon v-else name="lucide:database-backup" class="w-3.5 h-3.5 text-gray-500 dark:text-gray-400" />
+          </button>
+        </UTooltip>
+
+        <!-- Refresh artifact: no queries run. Moves to the newest version
+             (here or elsewhere) and otherwise draws the open one again.
+             Disabled under view-as: a full load reads data as YOU, the same
+             trap as Refresh data. -->
+        <UTooltip v-if="!verificationPreview" :text="isViewAsActive ? $t('artifactFrame.reloadArtifactDisabledViewAs') : $t('artifactFrame.reloadArtifact')">
+          <button
+            @click="refreshArtifact"
+            data-testid="artifact-reload"
+            :disabled="isReloadingArtifact || isRefreshing || isViewAsActive || runJobsActive"
+            class="p-1.5 hover:bg-gray-100 dark:hover:bg-gray-700 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <Spinner v-if="isReloadingArtifact" class="w-3.5 h-3.5 text-gray-500 dark:text-gray-400" />
+            <Icon v-else name="lucide:refresh-cw" class="w-3.5 h-3.5 text-gray-500 dark:text-gray-400" />
           </button>
         </UTooltip>
 
@@ -277,7 +294,7 @@
     <!-- Iframe Container -->
     <div ref="polishContainerRef" class="flex-1 min-h-0 relative bg-white dark:bg-gray-900">
       <!-- The version being viewed, as its preview page draws it. -->
-      <iframe v-if="viewingSrc" :key="viewingSrc" :src="viewingSrc" :title="$t('dashboardCollab.history.preview')"
+      <iframe v-if="viewingSrc" :key="`${viewingSrc}#${viewingEpoch}`" :src="viewingSrc" :title="$t('dashboardCollab.history.preview')"
         class="absolute inset-0 z-[35] w-full h-full border-0 bg-white dark:bg-gray-900" data-testid="frame-viewing" />
       <!-- This conversation's agent is changing a dashboard others edit too
            (collab01): outline it, as Figma does, with whose agent it is. -->
@@ -441,7 +458,7 @@
       <div v-else-if="showViewerGate" class="absolute inset-0 flex items-center justify-center bg-white dark:bg-gray-900">
         <ViewerRunGate :state="gateState" :report-id="reportId"
           :is-running="isViewerRunning" :source-errors="dataSourceErrors"
-          :error-message="gateErrorMessage" :source-type="gateSourceType" @run="runAsViewer" />
+          :error-message="gateErrorMessage" :source-type="gateSourceType" @run="runAsViewer('refresh')" />
       </div>
 
       <!-- Slides Mode with Preview Images - Use SlideViewer -->
@@ -498,7 +515,7 @@
       <!-- Iframe Render Error State -->
       <div v-else-if="iframeError" class="absolute inset-0 flex flex-col items-center justify-center bg-white dark:bg-gray-900">
         <Icon name="heroicons:exclamation-triangle" class="w-8 h-8 text-red-400 mb-3" />
-        <h3 class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Dashboard failed to render</h3>
+        <h3 class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{{ t('artifactFrame.renderFailedTitle') }}</h3>
         <!-- A viewer missing some charts' data: the likely cause is artifact
              code that assumed those rows exist. They cannot fix it (it is not
              their dashboard), so explain instead of offering Fix Error. -->
@@ -516,8 +533,16 @@
           variant="soft"
         >
           <Icon name="heroicons:wrench-screwdriver" class="w-4 h-4" />
-          Fix Error
+          {{ t('artifactFrame.fixError') }}
         </UButton>
+      </div>
+
+      <!-- Charts updating one by one (useDashboardRunJobs): a line on the top edge while they run,
+           and the count, Stop and Run the rest below it -->
+      <DashboardRunBar v-if="runJobs && !verificationPreview && !viewing && !showViewerGate && hasArtifact && !isDocMode" :jobs="runJobs" />
+      <div v-if="runJobs && !verificationPreview && !viewing && !showViewerGate && hasArtifact && !isDocMode"
+           class="absolute top-2 inset-x-0 z-30 flex justify-center pointer-events-none">
+        <div class="pointer-events-auto"><DashboardRunProgress :jobs="runJobs" /></div>
       </div>
 
       <!-- Iframe (shown when artifact exists and data is ready) -->
@@ -654,14 +679,16 @@
         </div>
       </UModal>
     </Teleport>
+    <RunJobHistoryModal v-if="!verificationPreview" v-model="runHistoryOpen" :base="`/reports/${encodeURIComponent(reportId)}`" />
   </div>
 </template>
 
 <script setup lang="ts">
+import { copyText } from '~/utils/clipboard'
 import type { ExportFormat } from '~/composables/useArtifactExports'
 import { handleTableLayoutMessage, loadTableLayouts } from '~/utils/artifactTableLayout';
 import type { ActivityEvent } from '~/composables/useArtifactRuntime'
-import { ref, computed, onMounted, onUnmounted, onBeforeUnmount, watch, toRaw, nextTick, provide } from 'vue';
+import { ref, shallowRef, computed, onMounted, onUnmounted, onBeforeUnmount, watch, toRaw, nextTick, provide } from 'vue';
 import { CHAT_VIZ_TEXT_PX } from '~/utils/chatVizText'
 import { artifactSandbox } from '~/utils/artifactSandbox'
 import { useMyFetch as useApplicationFetch } from '~/composables/useMyFetch';
@@ -680,12 +707,19 @@ import SlideViewer from './SlideViewer.vue';
 import DocViewer from './DocViewer.vue';
 import DocEditor from './DocEditor.vue';
 import ViewerRunGate from './ViewerRunGate.vue';
+import DashboardRunProgress from './DashboardRunProgress.vue';
+import DashboardRunBar from './DashboardRunBar.vue';
+import RunJobHistoryModal from './RunJobHistoryModal.vue';
+import { vizRunStatuses } from '~/utils/vizRunStatus';
 import { buildArtifactIframeHtml, isHtmlSlidesCode, inlineableArtifactLibs, artifactPageLibs } from '~/utils/artifactIframe';
 import { artifactLibSources, ensureArtifactLibs, whenArtifactLibsSettled } from '~/utils/artifactLibs';
 
 import { polishPromptPosition as computePolishPromptPosition, buildPolishPrompt } from '~/utils/polishPrompt';
+import { buildFixErrorPrompt } from '~/utils/fixErrorPrompt';
 import { newestVersionOf } from '~/utils/artifactVersionLatest';
 import { artifactRowCounts } from '~/utils/artifactRowCounts';
+import { restoreParamValue } from '~/utils/viewerInput';
+import { artifactFramePayload, postWithJsonFallback } from '~/utils/artifactFramePayload';
 import { viewingPath } from '~/utils/dashboardViewing';
 
 // A dashboard keeps its own dense chart and grid sizes even when it sits
@@ -704,7 +738,7 @@ const { relativeTime: formatRelativeTime } = useRelativeTime()
 // Copy artifact ID to clipboard
 async function copyArtifactId(id: string) {
   try {
-    await navigator.clipboard.writeText(id);
+    await copyText(id);
     toast.add({ title: t('artifactFrame.copied'), description: t('artifactFrame.artifactIdCopied'), color: 'green' });
   } catch {
     toast.add({ title: t('artifactFrame.copyFailed'), color: 'red' });
@@ -769,8 +803,10 @@ const props = defineProps<{
 const useMyFetch: typeof useApplicationFetch = (async (request: any, options: any = {}) => {
   if (!props.verificationPreview) return useApplicationFetch(request, options);
   const path = String(request).startsWith('/api/') ? String(request) : `/api${request}`;
+  // noClone is useMyFetch's own option (the broker's answer is never shared).
+  const { noClone: _noClone, ...fetchOptions } = options || {};
   try {
-    const value = await $fetch(path, options);
+    const value = await $fetch(path, fetchOptions);
     return { data: ref(value), error: ref(null), pending: ref(false), status: ref('success'), refresh: () => {} };
   } catch (error) {
     return { data: ref(null), error: ref(error), pending: ref(false), status: ref('error'), refresh: () => {} };
@@ -922,6 +958,31 @@ async function refreshDashboard() {
   // would resolve identity params as the caller, not the previewed member.
   if (isViewAsActive.value) return;
 
+  if (props.verificationPreview) return refreshDashboardBlocking();
+  if (runJobs.running.value) return;
+
+  isRefreshing.value = true;
+  try {
+    // Each chart runs as its own job: queued at once, the charts update one
+    // by one (chips in the frame, progress above it), nothing blocks the
+    // page. The owner's refresh updates the shared snapshot; anyone else's
+    // their own results. Ends in onChartsEnded.
+    const out: any = await runJobs.start('refresh');
+    if (out?.error) {
+      if (!runJobs.retryAfter.value) {
+        toast.add({ title: t('artifactFrame.error'), description: tm('artifactFrame.refreshDashboardFailed', selectedArtifact.value?.mode, { error: runJobs.lastError.value || '' }), color: 'red' });
+      }
+    } else if (!out?.jobs?.length && !out?.skipped?.length) {
+      toast.add({ title: t('artifactFrame.refreshNothing'), color: 'orange' });
+    }
+  } finally {
+    isRefreshing.value = false;
+  }
+}
+
+// The verification preview's refresh (it queues no jobs): one request that
+// reruns everything and waits for all of it.
+async function refreshDashboardBlocking() {
   isRefreshing.value = true;
   isLoading.value = true;
 
@@ -1274,13 +1335,20 @@ let paramRunCounter = 0;
 const latestParamRunForQid: Record<string, number> = {};
 // Snapshot embedded in the iframe's srcdoc; frozen per data load so live
 // param/view-as updates (postMessage) never trigger an iframe reload.
-const srcdocSeed = ref<any>(null);
+// Shallow: plain data (artifactFramePayload), set once per load, never edited.
+const srcdocSeed = shallowRef<any>(null);
+// What the seed was built from: the data list and files (both replaced, never
+// edited in place) and the JSON of frameContext(). While they still match, the
+// main frame's ARTIFACT_READY sends no data (only ARTIFACT_DATA_CURRENT): its
+// first render already has them.
+let seededFrom: { visualizations: any[]; files: any[]; context: string } | null = null;
 
 // Which sandbox runtime generation the selected artifact was authored for.
 // Read from content.runtime_version so a legacy row keeps its legacy look.
 function artifactRuntime() {
   const v = Number((selectedArtifact.value as any)?.content?.runtime_version || 0);
-  return { version: Number.isFinite(v) ? v : 0 };
+  const ui = (selectedArtifact.value as any)?.content?.ui_version;
+  return { version: Number.isFinite(v) ? v : 0, ...(ui != null ? { ui_version: ui } : {}) };
 }
 
 function paramsPayload() {
@@ -1433,6 +1501,9 @@ function queriesWithIdentityParams(): string[] {
 }
 
 function postParamsStatus(loading: boolean, error: string | null = null) {
+  // Any status posted is newer than one held for a load's push (an undeclared
+  // param's error, a newer run starting): the held one is not posted over it.
+  heldParamsStatus = null;
   paramRunLoading.value = loading;
   verificationEvent(error ? 'error' : 'params_status', { loading, message: error });
   postToRuntimeFrames({ type: 'ARTIFACT_PARAMS_STATUS', payload: { loading, error } });
@@ -1502,7 +1573,7 @@ async function runParamQueries(
           ...(runAs ? { run_as_user_id: runAs } : {}),
         },
       });
-      const res: any = runRes.value;
+      const res: any = toRaw(runRes.value);
       if (error.value || !res || res.status !== 'success') {
         const msg = (error.value as any)?.data?.detail || res?.error || 'Query run failed';
         if (!firstError) firstError = String(msg);
@@ -1512,25 +1583,33 @@ async function runParamQueries(
       logRun('ok', { rows: Array.isArray(res.data?.rows) ? res.data.rows.length : undefined });
       if (latestParamRunForQid[qid] !== myRun) return; // superseded mid-flight
       if (props.verificationPreview && res.verification_request_id) verificationRequests.set(qid, res.verification_request_id);
-      for (const viz of visualizationsData.value) {
-        if (viz.queryId === qid) {
-          viz.rows = res.data?.rows || [];
-          Object.assign(viz, artifactRowCounts(res.data));
-          viz.columns = res.data?.columns || [];
-          viz.stepStatus = 'success';
-        }
-      }
+      // Written as it lands, into the list as it is now (a reload since this
+      // query landed keeps its own rows), with a new chart object for each
+      // chart of this query. Not sent yet: the run sends once, at its end.
+      replaceVisualizationsData(visualizationsData.value.map((chart: any) => {
+        if (chart.queryId !== qid) return chart;
+        const viz = { ...chart };
+        viz.rows = res.data?.rows || [];
+        Object.assign(viz, artifactRowCounts(res.data));
+        viz.columns = res.data?.columns || [];
+        viz.stepStatus = 'success';
+        return viz;
+      }), { send: false });
     } catch (e: any) {
       if (!firstError) firstError = e?.message || 'Query run failed';
       logRun('error', { message: String(e?.message || 'Query run failed').slice(0, 300) });
     }
   }));
-  // New array identity so watchers fire and the fresh rows reach the iframe.
-  visualizationsData.value = [...visualizationsData.value];
+  // New list identity so the watcher fires and the fresh rows reach the
+  // iframe (once per run, with this run's ack).
+  replaceVisualizationsData([...visualizationsData.value]);
   // A fully superseded run stays quiet: the newer run owns the status line
   // and will push its own (fresher) data.
   if (myRun === paramRunCounter) {
-    postParamsStatus(false, firstError);
+    // During a data load its rows wait for the load's one push: so does its
+    // status, or the viewer would see "done" over the old rows.
+    if (selectedLoadInFlight()) heldParamsStatus = { run: myRun, error: firstError };
+    else postParamsStatus(false, firstError);
     syncParamsToUrl();
   }
 }
@@ -1562,9 +1641,85 @@ function readParamsFromUrl(): Record<string, any> {
   return out;
 }
 const iframeReady = ref(false);
-const visualizationsData = ref<any[]>([]);
+// The dashboard's data: every chart with its rows. Shallow on purpose: Vue
+// tracks the list, not the values inside it, so a large dashboard is not
+// wrapped row by row. The rule that comes with it: the list is replaced, never
+// edited in place (a chart or row changed inside it reaches neither the frame
+// nor the page). Every write goes through replaceVisualizationsData.
+const visualizationsData = shallowRef<any[]>([]);
+// send: false (a filter run's query as it lands) keeps the data watcher from
+// sending this list to the frame; the run sends once, at its end.
+let visualizationsSendDue = false;
+// A data load (fetchData) of the selected artifact sends once, at its end:
+// while one runs the watcher holds its sends, and after it what that send
+// carried is not sent again. The hold covers the whole load, network waits
+// included, so a filter run (or files change) landing during a load reaches
+// the frame with the load's one send, not before it: a refresh stays one push.
+// Loads are counted by the artifact each loads (a version is an artifact of
+// its own): one still running for an artifact no longer selected ends without
+// sending, so it holds nothing. sendHeld marks a held send.
+const dataLoadsInFlight = new Map<string | undefined, number>();
+function selectedLoadInFlight() {
+  return dataLoadsInFlight.has(selectedArtifactId.value);
+}
+let sendHeld = false;
+// The status of a filter run that ended during a load, posted right after the
+// push carrying its rows (fetchData's finally). Only if no newer run started
+// (that run owns the status line) and no status was posted since
+// (postParamsStatus drops it).
+let heldParamsStatus: { run: number; error: string | null } | null = null;
+function postHeldParamsStatus() {
+  const held = heldParamsStatus;
+  heldParamsStatus = null;
+  if (held && held.run === paramRunCounter) postParamsStatus(false, held.error);
+}
+// Everything held is given out by the end of the load it waited for, or here
+// when the selection changes first: that load will end without sending.
+function releaseHeld() {
+  if (sendHeld) {
+    sendHeld = false;
+    sendDataToIframe();
+  }
+  postHeldParamsStatus();
+}
+let loadSent: { visualizations: any[]; files: any[] } | null = null;
+function replaceVisualizationsData(next: any[], { send = true }: { send?: boolean } = {}) {
+  if (send) visualizationsSendDue = true;
+  visualizationsData.value = next;
+}
 const filesData = ref<any[]>([]);
 const reportData = ref<any>(null);
+
+// Each chart of the dashboard runs as its own job (useDashboardRunJobs, the
+// same as the published page /d): charts land as they finish, the others show
+// what they are doing, and a closed tab, a dropped connection or a restarted
+// server loses nothing. Not for the verification preview (its runs are the
+// one-request ones it counts).
+const runJobs = useDashboardRunJobs(
+  () => props.verificationPreview ? null : `/reports/${encodeURIComponent(props.reportId)}`,
+  { onChartsEnded, body: () => (selectedArtifactId.value ? { artifact_id: selectedArtifactId.value } : {}) },
+);
+const runJobsActive = computed(() => runJobs.running.value);
+const runHistoryOpen = ref(false);
+async function onChartsEnded() {
+  await refreshDataInPlace();
+}
+// Queries whose rows on screen are the reader's older result, kept after a
+// refresh until their own run ends (viewer_result.stale).
+const staleQueryIds = shallowRef<Set<string>>(new Set());
+// What each chart is doing, sent into the frame (ARTIFACT_VIZ_STATUS): the
+// cards draw a spinner, an error or "earlier data" over themselves.
+const vizStatuses = computed(() => vizRunStatuses({
+  visualizations: visualizationsData.value,
+  jobForQuery: runJobs.jobForQuery,
+  staleQueryIds: staleQueryIds.value,
+  currentJobIds: new Set(runJobs.batch.value),
+  t,
+}));
+function pushVizStatuses() {
+  postToRuntimeFrames({ type: 'ARTIFACT_VIZ_STATUS', payload: { statuses: vizStatuses.value } });
+}
+watch(vizStatuses, pushVizStatuses);
 
 // Resolve embedded files (generated images / uploaded images/PDFs) for the
 // artifact to short-lived, file-scoped token URLs the sandbox <BowFile> can load
@@ -1825,10 +1980,13 @@ watch(() => selectedArtifactItem.value?.artifact_id, (id, previous) => {
 // live edit. Docs and slides keep the explicit offer (a doc may be mid-edit).
 const newerOffer = ref<NewerOffer | null>(null);
 const newerDismissed = ref<Set<string>>(new Set());
-async function checkForNewerVersions() {
+// `latest`: the reader asked for the newest version (Refresh artifact), so it
+// follows the newest one even after an explicit pick, and docs/slides switch
+// instead of being offered. Returns the version it moved to, if any.
+async function checkForNewerVersions({ latest = false }: { latest?: boolean } = {}): Promise<NewerOffer | null> {
   const item = selectedArtifactItem.value;
   const viewed = viewing.value;
-  if (!item) return;
+  if (!item) return null;
   const isDashboard = item.mode === 'page';
   const completed = (a: ArtifactItem) => !a.status || a.status === 'completed';
   const knownHere = new Set(artifactsList.value.filter(completed).map(a => a.id));
@@ -1836,8 +1994,8 @@ async function checkForNewerVersions() {
   await fetchArtifactsList(true);
   if (item.artifact_id) await loadAllVersions();
   // The reader or stream may have switched versions while the requests ran.
-  if (selectedArtifactId.value !== item.id || viewing.value !== viewed) return;
-  if (viewed && !isDashboard) return;
+  if (selectedArtifactId.value !== item.id || viewing.value !== viewed) return null;
+  if (viewed && !isDashboard) return null;
   const offer = newerPaneVersion({
     selected: viewed ? { id: viewed.versionId, version: viewed.version } : item,
     newestHere: dashboardGroups.value.find(g => g.key === dashboardKeyOf(item))?.versions.find(completed),
@@ -1845,15 +2003,15 @@ async function checkForNewerVersions() {
     elsewhere: allVersions.value,
     knownElsewhere,
     reportId: String(props.reportId),
-    followLatest: isDashboard && !liveAhead.value && !paramRoute.query.version &&
-      (viewed?.versionId || item.id) !== (pickedVersionId || props.requestedArtifactId),
+    followLatest: latest || (isDashboard && !liveAhead.value && !paramRoute.query.version &&
+      (viewed?.versionId || item.id) !== (pickedVersionId || props.requestedArtifactId)),
   });
   if (!offer) {
     if (retryVersionId === item.id ||
         (selectedArtifact.value?.status === 'pending' && selectedArtifactItem.value?.status === 'completed')) {
       await loadSelectedVersion(item.id);
     }
-    return;
+    return null;
   }
   if (isDashboard) {
     if (offer.elsewhere) await openVersionById(offer.id);
@@ -1861,9 +2019,50 @@ async function checkForNewerVersions() {
       viewing.value = null;
       selectedArtifactId.value = offer.id;
     }
-  } else if (!newerDismissed.value.has(offer.id)) newerOffer.value = offer;
+  } else if (latest) {
+    newerOffer.value = null;
+    if (offer.elsewhere) await openVersionById(offer.id);
+    else await switchToArtifact(offer.id);
+  } else {
+    if (!newerDismissed.value.has(offer.id)) newerOffer.value = offer;
+    return null;
+  }
+  return offer;
 }
-useVisiblePoll(checkForNewerVersions, 15000, () => !props.verificationPreview && artifactsList.value.length > 0);
+useVisiblePoll(() => checkForNewerVersions(), 15000, () => !props.verificationPreview && artifactsList.value.length > 0);
+
+// Refresh artifact (toolbar): reruns no queries. Moves to the newest version
+// of the open artifact; when it is already the newest, loads it again from
+// scratch (its code, its saved rows, a fresh frame), which also clears a
+// render that went wrong.
+const isReloadingArtifact = ref(false);
+const viewingEpoch = ref(0);
+async function refreshArtifact() {
+  if (isReloadingArtifact.value || !selectedArtifactItem.value || isViewAsActive.value) return;
+  isReloadingArtifact.value = true;
+  try {
+    const moved = await checkForNewerVersions({ latest: true });
+    if (moved) {
+      toast.add({ title: t('artifactFrame.reloadArtifactUpdated', { n: moved.number }), color: 'green' });
+      return;
+    }
+    if (viewing.value) {
+      viewingEpoch.value++;
+    } else {
+      const id = selectedArtifactId.value;
+      if (!id) return;
+      iframeError.value = null;
+      await fetchSelectedArtifact();
+      if (selectedArtifactId.value === id) await fetchData(id);
+    }
+    toast.add({ title: t('artifactFrame.reloadArtifactUpToDate', { n: viewing.value?.version ?? selectedArtifactItem.value?.version ?? '' }), color: 'gray' });
+  } catch (error: any) {
+    console.error('[ArtifactFrame] Failed to reload artifact:', error);
+    toast.add({ title: t('artifactFrame.error'), description: t('artifactFrame.reloadArtifactFailed', { error: error?.message || '' }), color: 'red' });
+  } finally {
+    isReloadingArtifact.value = false;
+  }
+}
 async function acceptNewerOffer() {
   const offer = newerOffer.value;
   newerOffer.value = null;
@@ -2043,6 +2242,15 @@ function onHistoryChanged() {
   publishKey.value += 1;
   loadDashboardMeta(true);
 }
+// The agent published, shared or scheduled a dashboard (artifact_settings):
+// the one on screen re-reads its publish state and sharing.
+function handleArtifactSettingsChanged(event: Event) {
+  const detail = (event as CustomEvent).detail || {};
+  if (detail.report_id && detail.report_id !== props.reportId) return;
+  const onScreen = selectedArtifact.value?.artifact_id;
+  if (detail.artifact_id && onScreen && detail.artifact_id !== onScreen) return;
+  onHistoryChanged();
+}
 
 // The owner deleted the dashboard from its settings: the conversation stays,
 // the pane goes on with whatever artifact is left (or none).
@@ -2053,8 +2261,9 @@ async function onDashboardDeleted() {
 }
 
 // Viewer settings saved: re-render the canvas for the display-only ones that
-// show on it. The per-widget ⓘ (show_widget_info) flips window.__BOW_INFO in
-// the iframe, so updating reportData rebuilds the srcdoc live — no reload.
+// show on it. The per-widget ⓘ (show_widget_info) sets window.__BOW_INFO in
+// the frame's document, so updating reportData builds a new srcdoc: the frame
+// reloads with it (no page reload, no data fetch).
 function onSettingsSaved(settings: any) {
   if (settings && typeof settings.show_widget_info === 'boolean' && reportData.value) {
     reportData.value = { ...reportData.value, show_widget_info: settings.show_widget_info };
@@ -2183,6 +2392,9 @@ const moreMenuItems = computed<MenuItem[][]>(() => {
   const view: MenuItem[] = viewing.value ? [] : [
     { label: t('artifactFrame.fullScreen'), icon: 'i-heroicons-arrows-pointing-out', click: openFullscreen },
   ];
+  if (!viewing.value && !props.verificationPreview && !isDocMode.value) {
+    view.push({ label: t('chartRuns.history.open'), icon: 'i-heroicons-clock', click: () => { runHistoryOpen.value = true; } });
+  }
   if (props.report) {
     // What the editor works on, as /r showed until now: the dashboard's
     // draft, its newest version (phase 8). Whoever may not edit it lands on
@@ -2402,8 +2614,11 @@ const gateSourceType = computed<string | null>(() => {
 // "loading"), while that run is in flight, or when EVERY query is withheld.
 // Withheld is per query, so a viewer refused one dataset still gets every
 // chart they can read — the fork makes the same call (keep what ran).
+// While the viewer's chart jobs run the dashboard shows, each chart saying
+// what it is doing.
 const showViewerGate = computed(() =>
-  snapshotWithheld.value && (allWithheld.value || isViewerRunning.value || !hasOwnResult.value));
+  snapshotWithheld.value && !runJobsActive.value
+  && (allWithheld.value || isViewerRunning.value || !hasOwnResult.value));
 
 const gateState = computed<'loading' | 'signin' | 'connect' | 'no_access' | 'error' | 'ready'>(() => {
   if (isViewerRunning.value) return 'loading';
@@ -2419,9 +2634,22 @@ const gateState = computed<'loading' | 'signin' | 'connect' | 'no_access' | 'err
 // Run the dashboard's queries as the viewing user. Results land in the
 // viewer's own step_user_results rows (the shared snapshot is never touched);
 // whose credentials execute is the owner's "Run on my behalf" share setting.
-async function runAsViewer() {
+async function runAsViewer(trigger: 'open' | 'refresh' = 'refresh') {
   if (isViewerRunning.value) return;
   isViewerRunning.value = true;
+  if (!props.verificationPreview) {
+    // Queued at once: the gate lifts and the charts land one by one (only
+    // those without a fresh result of the viewer's, unless asked to refresh).
+    try {
+      const out: any = await runJobs.start(trigger);
+      if (out?.error && !runJobs.retryAfter.value && !viewerRunFailedReason.value) {
+        viewerRunFailedReason.value = runJobs.lastError.value;
+      }
+    } finally {
+      isViewerRunning.value = false;
+    }
+    return;
+  }
   try {
     const artifactParam = selectedArtifactId.value ? `?artifact_id=${selectedArtifactId.value}` : '';
     const { data, error } = await useMyFetch(`/api/r/${props.reportId}/run${artifactParam}`, { method: 'POST' });
@@ -2627,15 +2855,17 @@ function generateDashboardPrompt() {
   }));
 }
 
-// Fix render error - prefill prompt with error details
+// Fix render error - send a fix request for the render error straight away.
+// Chat shows it as a FixErrorRequestCard (see utils/fixErrorPrompt.ts).
 function fixRenderError() {
-  const errorMsg = iframeError.value || 'Unknown error';
-  const artifactTitle = selectedArtifact.value?.title || 'the dashboard';
-  const artifactId = selectedArtifact.value?.id || selectedArtifactId.value || '';
-  const prompt = `The dashboard "${artifactTitle}" (artifact_id: ${artifactId}) failed to render with this error:\n\`\`\`\n${errorMsg}\n\`\`\`\nPlease fix the artifact code so it renders correctly.`;
+  const prompt = buildFixErrorPrompt({
+    title: selectedArtifact.value?.title || 'the dashboard',
+    artifactId: String(selectedArtifact.value?.id || selectedArtifactId.value || ''),
+    error: iframeError.value || 'Unknown error',
+  });
 
   window.dispatchEvent(new CustomEvent('prompt:prefill', {
-    detail: { text: prompt, autoSubmit: false }
+    detail: { text: prompt, autoSubmit: true }
   }));
 }
 
@@ -2711,6 +2941,7 @@ onMounted(async () => {
   window.addEventListener('message', handleIframeMessage);
   window.addEventListener('artifact:select', handleArtifactSelect);
   window.addEventListener('artifact:created', handleArtifactCreated);
+  window.addEventListener('artifact:settings-changed', handleArtifactSettingsChanged);
 
   // Honour an explicit open request before anything auto-selects. Seeding here
   // (not via the event) makes the choice independent of mount timing:
@@ -2750,6 +2981,10 @@ onMounted(async () => {
   // Then fetch visualization data filtered by the selected artifact (if any)
   await fetchData(selectedArtifactId.value);
 
+  // Charts already running for this user (another tab, a reload mid-run):
+  // follow them instead of starting again.
+  if (!props.verificationPreview) await runJobs.attach();
+
   // Withheld dashboard, non-owner, no result of their own yet: run the
   // queries for them instead of rendering the artifact against empty data —
   // the gate shows "Loading your data" while it's in flight. Fires once per
@@ -2781,11 +3016,16 @@ onMounted(async () => {
 // Also when their last run stopped on a missing sign-in: only a run names the
 // connection to connect, and they may have connected since.
 async function autoRunForViewer() {
-  if (!snapshotWithheld.value || isReportOwner.value || isViewerRunning.value || autoRunTried.value) return;
-  const needsRun = !hasOwnResult.value || (viewerRunNeedsConnect.value && dataSourceErrors.value.length === 0);
+  // Out of date: withheld, or the reader's own rows from before a refresh.
+  const outOfDate = snapshotWithheld.value || staleQueryIds.value.size > 0;
+  if (!outOfDate || isReportOwner.value || isViewerRunning.value || autoRunTried.value) return;
+  // With chart jobs the server picks the charts with no fresh result of the
+  // viewer's (stale ones after a refresh included): ask once per load.
+  const needsRun = !props.verificationPreview || !hasOwnResult.value
+    || (viewerRunNeedsConnect.value && dataSourceErrors.value.length === 0);
   if (!needsRun) return;
   autoRunTried.value = true;
-  await runAsViewer();
+  await runAsViewer('open');
 }
 
 // Fetch list of all artifacts for the report
@@ -2878,6 +3118,11 @@ async function loadSelectedVersion(id: string) {
   }
 }
 
+// What was held during a load of the artifact selected until now goes to the
+// frame as it is at the change: still that artifact's document (sync, before
+// anything of the new selection is fetched or written), never the next one's.
+watch(selectedArtifactId, releaseHeld, { flush: 'sync' });
+
 watch(selectedArtifactId, (newId, oldId) => {
   // Mount owns the initial load, the watcher owns subsequent selections.
   if (oldId !== undefined && newId) return loadSelectedVersion(newId);
@@ -2887,6 +3132,7 @@ onUnmounted(() => {
   window.removeEventListener('message', handleIframeMessage);
   window.removeEventListener('artifact:select', handleArtifactSelect);
   window.removeEventListener('artifact:created', handleArtifactCreated);
+  window.removeEventListener('artifact:settings-changed', handleArtifactSettingsChanged);
   if (isPolishMode.value) exitPolishMode();
 });
 
@@ -2902,6 +3148,15 @@ function handleIframeMessage(event: MessageEvent) {
     verificationEvent('data_received', { data_revision: event.data.revision });
     return;
   }
+  // A frame booted from a document built in another theme (the fullscreen one
+  // opened after a toggle, or one that was loading when the toggle was posted)
+  // gets the current theme first; one built in it gets nothing (no re-render).
+  if (event.data?.type === 'ARTIFACT_READY' && builtSrcdoc && builtSrcdoc.colorMode !== artifactColorMode) {
+    (event.source as Window | null)?.postMessage({ type: 'ARTIFACT_SET_COLOR_MODE', mode: artifactColorMode }, '*');
+  }
+  if (event.data?.type === 'ARTIFACT_READY' && Object.keys(vizStatuses.value).length) {
+    (event.source as Window | null)?.postMessage({ type: 'ARTIFACT_VIZ_STATUS', payload: { statuses: vizStatuses.value } }, '*');
+  }
   if (event.data?.type === 'ARTIFACT_READY' && event.source === fullscreenRuntimeFrame.value?.contentWindow) {
     fullscreenReady.value = true;
     sendDataToIframe();
@@ -2909,7 +3164,12 @@ function handleIframeMessage(event: MessageEvent) {
     console.log('[ArtifactFrame] Iframe ready');
     iframeError.value = null;
     iframeReady.value = true;
-    sendDataToIframe();
+    // The one send on ready: what changed while the frame loaded. The
+    // verification preview counts every push, so it always gets one.
+    if (props.verificationPreview || !frameHasSeedData()) sendDataToIframe();
+    // Its seed is the data: no payload, the frame fires its data listeners
+    // (bow.data.subscribe) as for a push, after READY like that push was.
+    else iframeRef.value?.contentWindow?.postMessage({ type: 'ARTIFACT_DATA_CURRENT' }, '*');
   } else if (event.data?.type === 'ARTIFACT_ERROR') {
     verificationEvent('error', { source: 'runtime', message: event.data.payload?.message });
     console.error('[ArtifactFrame] Iframe render error:', event.data.payload?.message);
@@ -2929,6 +3189,26 @@ function handleIframeMessage(event: MessageEvent) {
   }
 }
 
+// The frame's data besides the rows and files, as the seed and pushes carry it.
+function frameContext() {
+  return {
+    report: toRaw(reportData.value),
+    current_user: toRaw(effectiveViewerContext.value),
+    params: paramsPayload(),
+    runtime: artifactRuntime(),
+    // This viewer's DataTable layouts — hand-set widths, column order (utils/artifactTableLayout).
+    table_layouts: loadTableLayouts(tableLayoutKey()),
+  };
+}
+
+// Whether the frame's srcdoc seed still holds the live data (nothing changed since it was frozen).
+function frameHasSeedData() {
+  return !!seededFrom
+    && seededFrom.visualizations === visualizationsData.value
+    && seededFrom.files === toRaw(filesData.value)
+    && seededFrom.context === JSON.stringify(frameContext());
+}
+
 // Send data to iframe via postMessage
 function sendDataToIframe() {
   const targets = [
@@ -2937,9 +3217,11 @@ function sendDataToIframe() {
   ].filter((w): w is Window => !!w);
   if (!targets.length) return;
 
-  const payload = JSON.parse(JSON.stringify({
+  // Without a copy of the rows; each frame's postMessage makes its own
+  // (utils/artifactFramePayload).
+  const payload = artifactFramePayload({
     report: toRaw(reportData.value),
-    visualizations: toRaw(visualizationsData.value),
+    visualizations: visualizationsData.value,
     files: toRaw(filesData.value),
     current_user: toRaw(effectiveViewerContext.value),
     params: paramsPayload(),
@@ -2949,14 +3231,14 @@ function sendDataToIframe() {
     ...(props.verificationPreview ? { verification_revision: ++verificationRevision } : {}),
     // Each push replaces the app's data: keep the preview's real policy in it.
     ...(props.verificationPreview && previewConversationPolicy ? { _fixture_conversation_policy: previewConversationPolicy } : {}),
-  }));
+  }, { separateRows: true });
 
   verificationEvent('data_sent', {
     data_revision: verificationRevision,
     request_ids: [...new Set(visualizationsData.value.map(v => verificationRequests.get(v.queryId)).filter(Boolean))],
   });
   try {
-    for (const target of targets) target.postMessage({ type: 'ARTIFACT_DATA', payload }, '*');
+    for (const target of targets) postWithJsonFallback(target, { type: 'ARTIFACT_DATA', payload });
   } catch (err: any) {
     console.error('[ArtifactFrame] Failed to send data to iframe:', err);
     iframeError.value = err?.message || 'Failed to send data to dashboard iframe';
@@ -2978,6 +3260,7 @@ async function fetchData(artifactId?: string, { inPlace = false }: { inPlace?: b
     dataReady.value = false;
   }
 
+  dataLoadsInFlight.set(artifactId, (dataLoadsInFlight.get(artifactId) || 0) + 1);
   try {
     // Fetch report info
     let reportDataSources: any[] = [];
@@ -3014,9 +3297,11 @@ async function fetchData(artifactId?: string, { inPlace = false }: { inPlace?: b
       prefetched = await pf.queries;
       if (prefetched?.error?.value || !Array.isArray(prefetched?.data?.value)) prefetched = null;
     }
-    const { data: queriesRes } = prefetched || await useMyFetch(`/api/queries${queryParams}`);
+    // The rows are used as they came (noClone, toRaw): no copy, and nothing
+    // here writes into the answer.
+    const { data: queriesRes } = prefetched || await useMyFetch(`/api/queries${queryParams}`, { noClone: true } as any);
     if (artifactId !== selectedArtifactId.value) return;
-    const queries = Array.isArray(queriesRes.value) ? queriesRes.value : [];
+    const queries = Array.isArray(queriesRes.value) ? toRaw(queriesRes.value) : [];
 
     // Build visualization data array
     const vizData: any[] = [];
@@ -3032,8 +3317,10 @@ async function fetchData(artifactId?: string, { inPlace = false }: { inPlace?: b
     let anyNeedsConnect = false;
 
     const nextParamSpecs: Record<string, any[]> = {};
+    const nextStale = new Set<string>();
     for (let qi = 0; qi < queries.length; qi++) {
       const query = queries[qi];
+      if (query.default_step?.viewer_result?.stale) nextStale.add(String(query.id));
       // list_queries already embeds the viewer-safe default Step. Re-fetching
       // it once per query duplicated the dashboard waterfall and payload.
       const step = query.default_step;
@@ -3117,6 +3404,7 @@ async function fetchData(artifactId?: string, { inPlace = false }: { inPlace?: b
       }
     }
     queryParamSpecs.value = nextParamSpecs;
+    staleQueryIds.value = nextStale;
     watchHydration(artifactId, queries.map((q: any) => q.default_step).filter((st: any) => st && !st.snapshot_withheld));
 
     // Stable control choices (static options + options-source query rows).
@@ -3138,9 +3426,9 @@ async function fetchData(artifactId?: string, { inPlace = false }: { inPlace?: b
         for (const spec of specs as any[]) {
           if (spec.source === 'identity') continue;
           if (Object.prototype.hasOwnProperty.call(urlValues, spec.name)) {
-            nextValues[spec.name] = urlValues[spec.name];
+            nextValues[spec.name] = restoreParamValue(spec, urlValues[spec.name]);
           } else if (spec.default !== undefined && spec.default !== null) {
-            nextValues[spec.name] = spec.default;
+            nextValues[spec.name] = restoreParamValue(spec, spec.default);
           }
         }
       }
@@ -3160,9 +3448,9 @@ async function fetchData(artifactId?: string, { inPlace = false }: { inPlace?: b
       for (const v of vizData) {
         if (!orderedIds.has(v.id)) ordered.push(v);
       }
-      visualizationsData.value = ordered;
+      replaceVisualizationsData(ordered);
     } else {
-      visualizationsData.value = vizData;
+      replaceVisualizationsData(vizData);
     }
     snapshotWithheld.value = anyWithheld;
     withheldCharts.value = nextWithheldCharts;
@@ -3216,15 +3504,21 @@ async function fetchData(artifactId?: string, { inPlace = false }: { inPlace?: b
       const { data } = await useMyFetch(`/api/artifacts/${selectedArtifact.value.artifact_id}/runtime/conversations/policy`);
       previewConversationPolicy = data.value || null;
     }
-    if (!inPlace) srcdocSeed.value = JSON.parse(JSON.stringify({
-      ...(previewConversationPolicy ? { _fixture_conversation_policy: previewConversationPolicy } : {}),
-      report: toRaw(reportData.value),
-      visualizations: toRaw(visualizationsData.value),
-      files: toRaw(filesData.value),
-      current_user: toRaw(effectiveViewerContext.value),
-      params: paramsPayload(),
-      runtime: artifactRuntime(),
-    }));
+    if (!inPlace) {
+      const context = frameContext();
+      srcdocSeed.value = artifactFramePayload({
+        ...(previewConversationPolicy ? { _fixture_conversation_policy: previewConversationPolicy } : {}),
+        report: context.report,
+        visualizations: visualizationsData.value,
+        files: toRaw(filesData.value),
+        current_user: context.current_user,
+        params: context.params,
+        runtime: context.runtime,
+        // Saved DataTable layouts on first paint (ARTIFACT_READY may send no data).
+        table_layouts: context.table_layouts,
+      });
+      seededFrom = { visualizations: visualizationsData.value, files: toRaw(filesData.value), context: JSON.stringify(context) };
+    }
 
     // The iframe libraries were requested at mount, in parallel with the data
     // above — usually they are here already. Waiting keeps the loading
@@ -3242,9 +3536,18 @@ async function fetchData(artifactId?: string, { inPlace = false }: { inPlace?: b
   } catch (e) {
     console.error('[ArtifactFrame] Failed to fetch data:', e);
   } finally {
+    const others = (dataLoadsInFlight.get(artifactId) || 1) - 1;
+    if (others) dataLoadsInFlight.set(artifactId, others);
+    else dataLoadsInFlight.delete(artifactId);
+    // A load of an artifact no longer selected ends here: it held nothing.
     if (artifactId === selectedArtifactId.value) {
       isLoading.value = false;
-      if (iframeReady.value) sendDataToIframe();
+      // The load's one send, to every ready frame (a frame reloading for a
+      // new srcdoc is not ready: its ARTIFACT_READY sends what it lacks).
+      sendHeld = false;
+      sendDataToIframe();
+      loadSent = { visualizations: visualizationsData.value, files: toRaw(filesData.value) };
+      postHeldParamsStatus();
     }
   }
 }
@@ -3542,9 +3845,24 @@ ${SC}
 `;
 });
 
+// The last frame document built and what it was built from.
+// colorMode: the theme it was built in (a later toggle reaches only live frames).
+let builtSrcdoc: { inputs: Record<string, any>; html: string; colorMode: string } | null = null;
+
+// The frame's document. One that goes away (doc mode, a full load, the viewer
+// gate, libraries pending) is not kept: the next one is built anew — a new
+// string, so the frame really reloads and reports ARTIFACT_READY — and the old
+// multi-MB string is let go. An in-place refresh never hides the document
+// (it leaves dataReady, the code and the libraries as they are).
+const iframeSrcdoc = computed(() => {
+  const html = frameDocument();
+  if (html === undefined) builtSrcdoc = null;
+  return html;
+});
+
 // Build the full iframe srcdoc with embedded data
 // Guard: only compute once ALL data is ready to prevent iframe loading with empty data
-const iframeSrcdoc = computed(() => {
+function frameDocument(): string | undefined {
   // Docs render in DocViewer, never in the sandbox iframe
   if (isDocMode.value) return undefined;
 
@@ -3585,8 +3903,37 @@ const iframeSrcdoc = computed(() => {
   // Wait for the host-fetched libraries (failed ones fall back to <script src>).
   const inlineLibs = artifactLibSources(inlineableArtifactLibs(opts));
   if (inlineLibs === null) return undefined;
-  return buildArtifactIframeHtml({ ...opts, inlineLibs });
-});
+  // Every build carries a new runtime nonce, so rebuilding from the same inputs
+  // would still reload the frame (an in-place refresh writes reportData anew).
+  const inputs = { ...opts, inlineLibs };
+  // The theme is not part of what decides a rebuild: a toggle reaches the live
+  // frame by postMessage (artifactColorMode), and a rebuild for any other
+  // reason reads the current theme.
+  const builtFrom = { ...inputs, colorMode: undefined };
+  if (!builtSrcdoc || !sameFrameInputs(builtSrcdoc.inputs, builtFrom)) {
+    builtSrcdoc = { inputs: builtFrom, html: buildArtifactIframeHtml(inputs), colorMode: inputs.colorMode };
+  }
+  return builtSrcdoc.html;
+}
+
+// Same frame options: each value the same, or a plain object (the seed, the
+// precompiled code, the inline libraries) whose own values are the same.
+function sameFrameInputs(a: Record<string, any>, b: Record<string, any>) {
+  const plain = (v: any) => !!v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype;
+  const same = (x: any, y: any) => Object.is(x, y) || (plain(x) && plain(y)
+    && Object.keys(x).length === Object.keys(y).length
+    && Object.keys(x).every((k) => Object.prototype.hasOwnProperty.call(y, k) && Object.is(x[k], y[k])));
+  return Object.keys(a).length === Object.keys(b).length
+    && Object.keys(a).every((k) => Object.prototype.hasOwnProperty.call(b, k) && same(a[k], b[k]));
+}
+
+// A new srcdoc is a new document in each frame showing it: until that document
+// reports ARTIFACT_READY nothing is posted to it (its READY sends what it
+// lacks). Sync, so a send right after the change cannot reach it.
+watch(iframeSrcdoc, () => {
+  iframeReady.value = false;
+  fullscreenReady.value = false;
+}, { flush: 'sync' });
 
 function frameIframeOptions(seed: any, artifactCode: string) {
   return {
@@ -3607,8 +3954,20 @@ function frameIframeOptions(seed: any, artifactCode: string) {
   };
 }
 
-// Re-send data when it changes
-watch([visualizationsData, filesData, iframeReady], () => {
+// Re-send data when it changes (not for a list written with send: false alone).
+// Not when the frame turns ready: its ARTIFACT_READY handler sends (or not) itself.
+watch([visualizationsData, filesData], ([, files], [, prevFiles]) => {
+  // The marker only dedupes the run that follows a load's own send; read it
+  // once and drop it, so it never keeps rows that newer data replaced.
+  const sentByLoad = loadSent;
+  loadSent = null;
+  const due = visualizationsSendDue || files !== prevFiles;
+  visualizationsSendDue = false;
+  if (!due) return;
+  // Held, never dropped: the load's end sends it (fetchData's finally), or a
+  // change of selection before that (releaseHeld).
+  if (selectedLoadInFlight()) { sendHeld = true; return; }
+  if (sentByLoad && sentByLoad.visualizations === visualizationsData.value && sentByLoad.files === toRaw(filesData.value)) return;
   if (iframeReady.value && (visualizationsData.value.length > 0 || filesData.value.length > 0)) {
     sendDataToIframe();
   }

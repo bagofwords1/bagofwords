@@ -12,7 +12,7 @@
       class="rounded border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-xs text-amber-800 dark:text-amber-300 space-y-1.5"
       data-testid="connection-tools-missing-scopes"
     >
-      <p>{{ t('connectionTools.missingScopes', { scopes: missingForEnabled.join(', ') }) }}</p>
+      <p>{{ t(missingScopesKey, { scopes: missingForEnabled.join(', ') }) }}</p>
       <button
         v-if="canSignIn"
         type="button"
@@ -37,8 +37,8 @@
     <section v-for="group in groups" :key="group.effect" class="space-y-1" :data-testid="`connection-tools-group-${group.effect}`">
       <div class="flex items-start gap-3 border-b border-gray-100 dark:border-gray-800 pb-1.5">
         <div class="min-w-0">
-          <h5 class="text-sm font-medium text-ink">{{ t(`connectionTools.effect.${group.effect}.title`) }}</h5>
-          <p class="text-xs text-ink-muted">{{ t(`connectionTools.effect.${group.effect}.hint`) }}</p>
+          <h5 class="text-sm font-medium text-ink">{{ groupText(group.effect, 'title') }}</h5>
+          <p class="text-xs text-ink-muted">{{ groupText(group.effect, 'hint') }}</p>
         </div>
         <UToggle
           v-if="canManage && group.effect !== 'read'"
@@ -139,7 +139,11 @@ const ALLOWED: Record<string, string[]> = {
 const BUILTIN_READS: Record<string, string[]> = {
   outlook_mail: ['list_emails', 'search_email', 'read_email'],
   teams_messages: ['list_chat_messages', 'search_chat_messages', 'read_chat_thread'],
+  exchange_onprem: ['list_emails', 'search_email', 'read_email'],
 }
+// Built-in connectors whose opt-in reads need no extra sign-in permission
+// (Windows sign-in: nothing to grant), so the hint must not promise one.
+const NO_SCOPE_TYPES = ['exchange_onprem']
 
 const tools = ref<Tool[]>([])
 const loading = ref(false)
@@ -149,8 +153,26 @@ const busy = reactive<Record<string, boolean>>({})
 const permissions = ref<{ known: boolean; missing: Record<string, string[]> }>({ known: false, missing: {} })
 const signingIn = ref(false)
 
+// Where the missing permission is granted differs by provider: Microsoft
+// needs an admin in Entra; GitLab asks for it on the next sign-in.
+const MISSING_SCOPES_KEY: Record<string, string> = {
+  gitlab: 'connectionTools.missingScopesSignIn',
+}
+const missingScopesKey = computed(() => MISSING_SCOPES_KEY[props.connectionType || ''] || 'connectionTools.missingScopes')
+
 const builtinReads = computed(() => BUILTIN_READS[props.connectionType || ''] || [])
 
+// A built-in connector already lists its always-on reads above, so a second
+// "Read" heading would look like the same thing twice: its read actions are
+// the opt-in ones (they need extra sign-in permissions).
+function groupText(effect: string, part: 'title' | 'hint') {
+  if (effect === 'read' && builtinReads.value.length) {
+    return NO_SCOPE_TYPES.includes(props.connectionType || '')
+      ? t(`connectionTools.optInReadNoScopes.${part}`)
+      : t(`connectionTools.optInRead.${part}`)
+  }
+  return t(`connectionTools.effect.${effect}.${part}`)
+}
 function allowedPolicies(effect?: string | null) {
   return ALLOWED[effect || 'read'] || ALLOWED.read
 }
@@ -188,7 +210,8 @@ async function load() {
 }
 
 async function loadPermissions() {
-  if (!BUILTIN_READS[props.connectionType || '']) return
+  // Only native actions declare scopes; MCP tools have nothing to check.
+  if (!BUILTIN_READS[props.connectionType || ''] && !tools.value.some(x => x.source === 'native')) return
   const { data } = await useMyFetch(`/connections/${props.connectionId}/tools/permissions`, { method: 'GET' })
   if (data.value) permissions.value = data.value as any
 }

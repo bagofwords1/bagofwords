@@ -1,11 +1,11 @@
 ---
 name: docs-update
-description: Update the product docs at docs.bagofwords.com (Mintlify) with text and fresh screenshots after a user-facing change ships. Use when a merged change alters user-visible behavior, adds a feature, or when asked to update/refresh documentation.
+description: Update the product docs at docs.bow.ai (Mintlify) with text and fresh screenshots after a user-facing change ships. Use when a merged change alters user-visible behavior, adds a feature, or when asked to update/refresh documentation.
 ---
 
 # Docs Update — Mintlify + fresh screenshots
 
-The product docs live on Mintlify (docs.bagofwords.com), managed through the
+The product docs live on Mintlify (docs.bow.ai), managed through the
 **Mintlify MCP server** — not in this repo. `docs/` here contains internal
 design docs only.
 

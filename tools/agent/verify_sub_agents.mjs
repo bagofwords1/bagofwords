@@ -79,7 +79,7 @@ await shot(page, 'settings-sub-agents-section', 'org settings: the Sub-agents se
 const settingsBefore = await api('/api/organization/settings');
 const cfg = settingsBefore.body?.config || {};
 const patch = {};
-for (const [k, v] of Object.entries({ enable_sub_agents: true, sub_agent_posture: 'proactive', sub_agent_allow_create_data: true, sub_agent_concurrency: 3, sub_agent_max_steps: 40 })) {
+for (const [k, v] of Object.entries({ enable_sub_agents: true, sub_agent_posture: 'proactive', sub_agent_concurrency: 3, sub_agent_max_steps: 40 })) {
   patch[k] = { ...(cfg[k] || {}), value: v };
 }
 const upd = await api('/api/organization/settings', { method: 'PUT', body: JSON.stringify({ config: patch }) });
@@ -117,10 +117,11 @@ await page.waitForTimeout(1200);
 await shot(page, 'background-tasks-popover', 'popover: per sub-agent title, live duration, steps, stop; Stop all on the wave');
 await page.mouse.move(10, 10);
 
-// Expand the first card for the live step rows.
+// Live cards open by default; the first card's step rows should appear on
+// their own (no click: a click would collapse it).
 const firstCard = page.locator('[data-testid^="delegate-card-"]').first();
-await firstCard.locator('div').first().click();
-await page.waitForTimeout(3500);
+await firstCard.locator('[data-testid="delegate-steps"]').waitFor({ state: 'visible', timeout: 30000 }).catch(() => log('no live step rows on the first card in 30s'));
+await page.waitForTimeout(1500);
 await shot(page, 'delegate-card-expanded-live', 'a delegate card expanded: goal + live tool calls of the child');
 
 // ============ STAGE 3: a mid-wave question is a normal turn ============

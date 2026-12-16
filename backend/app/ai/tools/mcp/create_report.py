@@ -156,6 +156,15 @@ class CreateReportTool(MCPTool):
                     "items": {"type": "string"},
                     "description": "Agent ids (from browse_agents) to add to the report's scope.",
                 },
+                "mode": {
+                    "type": "string",
+                    "enum": ["chat", "training"],
+                    "description": (
+                        "'chat' (default) or 'training': a training report runs BOW's training agent, whose "
+                        "instruction changes wait for approval. Needs training mode enabled for the organization "
+                        "and the right to manage instructions on every agent in the report."
+                    ),
+                },
             },
             "required": ["title"],
         }
@@ -232,6 +241,7 @@ class CreateReportTool(MCPTool):
                     data_sources=[ds.id for ds in attached],
                     agent_folder_ids=folder_ids or None,
                     external_platform_id=str(platform.id),
+                    mode="training" if args.get("mode") == "training" else None,
                 ),
                 current_user=user,
                 organization=organization,
@@ -243,6 +253,7 @@ class CreateReportTool(MCPTool):
         result = {
             "report_id": str(report.id),
             "title": report.title,
+            "mode": getattr(report, "mode", None) or "chat",
             "url": f"{base_url}/reports/{report.id}",
         }
         if not folder_ids:

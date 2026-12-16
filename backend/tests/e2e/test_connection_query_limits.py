@@ -9,6 +9,7 @@ query time; these tests cover the API that lets an admin set them:
   - out-of-range values are rejected, and a plain member cannot set them,
   - a connection carrying overrides still builds a working client.
 """
+import time
 import uuid
 from pathlib import Path
 
@@ -24,7 +25,7 @@ def _headers(token, org_id):
 
 
 @pytest.fixture
-def admin_conn(create_user, login_user, whoami, create_connection):
+def admin_conn(create_user, login_user, whoami, create_connection, test_client):
     if not CONNECTION_TEST_DB_PATH.exists():
         pytest.skip(f"SQLite test database missing at {CONNECTION_TEST_DB_PATH}")
     user = create_user()
@@ -38,6 +39,16 @@ def admin_conn(create_user, login_user, whoami, create_connection):
         user_token=token,
         org_id=org_id,
     )
+    # Creating the connection starts its first index, which writes the
+    # connection when it publishes (last_synced_at). Edits made while that
+    # write is in flight are refused (409 "Reload the connection") by design;
+    # these tests are about the limits, so let the first index settle first.
+    deadline = time.perf_counter() + 30
+    while time.perf_counter() < deadline:
+        r = test_client.get(f"/api/connections/{conn['id']}/indexing", headers=_headers(token, org_id))
+        if r.status_code == 200 and r.json()["status"] in ("completed", "failed", "cancelled"):
+            break
+        time.sleep(0.05)
     return token, org_id, conn["id"]
 
 

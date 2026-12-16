@@ -96,12 +96,16 @@ class ColumnUsageService:
         data_source_ids: Sequence[str],
         queries: Iterable,
         lineage: Optional[Dict[str, Iterable[str]]] = None,
+        *,
+        every_table: bool = False,
     ) -> Dict[str, TableColumnUsage]:
         """Columns a step used, keyed by DataSourceTable id, validated against
         the catalog. ``queries`` are the step's executed queries (SQL text or
         JSON envelopes); ``lineage`` is {table id: columns} from the step's
         data model (regex over output-column sources, kept as a fallback for
-        sources whose queries cannot be parsed)."""
+        sources whose queries cannot be parsed). ``every_table`` also returns
+        a table the queries read with no column resolved (``COUNT(*)``):
+        a dashboard depends on it all the same."""
         ds_ids = [str(d) for d in dict.fromkeys(data_source_ids or []) if d and not str(d).startswith("builtin:")]
         queries = [q for q in (queries or []) if isinstance(q, (str, dict)) and q]
         lineage = {str(k): set(v or []) for k, v in (lineage or {}).items() if k}
@@ -123,21 +127,23 @@ class ColumnUsageService:
 
         # 2. Which tables the queries touch.
         wanted: Set[str] = set(lineage)
+        queried: Set[str] = set()  # read by an executed query, not lineage only
         for q in queries:
             env = parse_json_envelope(q)
             if env is not None:
                 if isinstance(env.get("sql"), str):
                     refs = sql_table_references(env["sql"], None)
-                    wanted.update(t.key for t in (_match_table(p, stubs) for p in refs) if t)
+                    queried.update(t.key for t in (_match_table(p, stubs) for p in refs) if t)
                 elif isinstance(env.get("index"), str):
-                    wanted.update(t.key for t in _index_tables(env["index"], stubs))
+                    queried.update(t.key for t in _index_tables(env["index"], stubs))
                 continue
             for d in ([_query_dialect(q)] if _query_dialect(q) else dialects):
                 refs = sql_table_references(str(q), d)
                 hits = [t for t in (_match_table(p, stubs) for p in refs) if t]
                 if hits:
-                    wanted.update(t.key for t in hits)
+                    queried.update(t.key for t in hits)
                     break
+        wanted |= queried
         if not wanted:
             return {}
 
@@ -170,9 +176,15 @@ class ColumnUsageService:
             valid = {t.column(c) for c in cols} - {None}
             if valid:
                 found.setdefault(key, set()).update(valid)
+        if every_table:
+            # A table a query read with no column resolved (COUNT(*)) is a
+            # dependency all the same; one only the lineage regex named,
+            # with no column validated, is not.
+            for key in queried:
+                found.setdefault(key, set())
         return {
             key: TableColumnUsage(ds_of.get(key, ""), key, by_key[key].name, cols)
-            for key, cols in found.items() if key in by_key and cols
+            for key, cols in found.items() if key in by_key and (cols or every_table)
         }
 
     # -------------------------------------------------------------- write
@@ -317,7 +329,7 @@ class ColumnUsageService:
     async def load_stats(self, db: AsyncSession, table_ids: Iterable[str],
                          per_table_limit: Optional[int] = None) -> Dict[str, Dict[str, object]]:
         """{table id: {lowercased column name: stats row}} for the given
-        tables, in one query.
+        tables (one query per few hundred tables).
 
         Rows are plain SQL rows (attribute access by ColumnStats column name),
         not ORM entities: a 5,000-column table can carry thousands of rows and
@@ -336,22 +348,28 @@ class ColumnUsageService:
             ColumnStats.pos_feedback_count, ColumnStats.neg_feedback_count, ColumnStats.weighted_pos_feedback,
             ColumnStats.weighted_neg_feedback, ColumnStats.last_used_at, ColumnStats.last_feedback_at,
         ]
-        if per_table_limit and per_table_limit > 0:
-            # One statement: per table, its top rows in index order
-            # (ix_colstats_table_rank), glued with UNION ALL. Each branch is a
-            # bounded index range scan, so the read does not grow with the
-            # rows a table has accumulated.
-            branches = [
-                select(*cols).where(ColumnStats.datasource_table_id == tid)
-                .order_by(ColumnStats.rank_weight.desc()).limit(per_table_limit).subquery()
-                for tid in ids
-            ]
-            parts = [select(*[b.c[c.key] for c in cols]) for b in branches]
-            stmt = parts[0] if len(parts) == 1 else union_all(*parts)
-        else:
-            stmt = select(*cols).where(ColumnStats.datasource_table_id.in_(ids))
-        for r in (await db.execute(stmt)).all():
-            out.setdefault(str(r.datasource_table_id), {})[str(r.column_name).lower()] = r
+        # Chunked: every table costs bind parameters (two per UNION branch —
+        # its id and its LIMIT — or one per IN element), and a filtered schema
+        # build can ask for a catalog's worth of tables. One statement past the
+        # driver's ceiling (32767 on PostgreSQL) fails outright.
+        from app.core.sql_chunk import chunked
+        for chunk in chunked(ids, 250 if per_table_limit and per_table_limit > 0 else 500):
+            if per_table_limit and per_table_limit > 0:
+                # Per table, its top rows in index order
+                # (ix_colstats_table_rank), glued with UNION ALL. Each branch
+                # is a bounded index range scan, so the read does not grow
+                # with the rows a table has accumulated.
+                branches = [
+                    select(*cols).where(ColumnStats.datasource_table_id == tid)
+                    .order_by(ColumnStats.rank_weight.desc()).limit(per_table_limit).subquery()
+                    for tid in chunk
+                ]
+                parts = [select(*[b.c[c.key] for c in cols]) for b in branches]
+                stmt = parts[0] if len(parts) == 1 else union_all(*parts)
+            else:
+                stmt = select(*cols).where(ColumnStats.datasource_table_id.in_(chunk))
+            for r in (await db.execute(stmt)).all():
+                out.setdefault(str(r.datasource_table_id), {})[str(r.column_name).lower()] = r
         return out
 
     async def usage_for_step(self, db: AsyncSession, step_id: str) -> List[TableColumnUsage]:

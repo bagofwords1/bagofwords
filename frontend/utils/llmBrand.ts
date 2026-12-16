@@ -32,6 +32,8 @@ const PROVIDER_BRANDS: Record<string, LlmBrand> = {
     vertex: 'vertex',
     typesafe: 'typesafe',
     custom: 'custom',
+    // No LiteLLM mark is shipped: an unrecognized model behind the proxy gets the generic chip.
+    litellm: 'custom',
 }
 
 /**

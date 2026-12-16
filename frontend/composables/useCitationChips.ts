@@ -10,7 +10,7 @@
  * taps elsewhere or presses Escape.
  */
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { citationKeyFromHref, type CitationSource } from './useCitations'
+import { citationKeyFromHref, citationPageFromHref, type CitationSource } from './useCitations'
 
 export interface ActiveCitation {
   source: CitationSource
@@ -18,6 +18,8 @@ export interface ActiveCitation {
   anchor: { top: number; bottom: number; left: number; right: number }
   /** Shown by a tap or click rather than hover: stays until dismissed. */
   pinned: boolean
+  /** The page a file citation points at (`page="N"`), or null. */
+  page: number | null
 }
 
 const SHOW_DELAY_MS = 120
@@ -26,9 +28,9 @@ const HIDE_DELAY_MS = 160
 export function useCitationChips<M>(opts: {
   /** The source a chip of message `m` points at, with its number there. */
   resolve: (m: M, key: string) => { source: CitationSource; number: number | null } | null
-  open?: (source: CitationSource) => void
-  /** Whether `open` has somewhere to open into right now (default: yes). */
-  canOpen?: () => boolean
+  open?: (source: CitationSource, page?: number | null) => void
+  /** Whether `open` has somewhere to open `source` into right now (default: yes). */
+  canOpen?: (source?: CitationSource) => boolean
 }) {
   const active = ref<ActiveCitation | null>(null)
   let showTimer: ReturnType<typeof setTimeout> | null = null
@@ -39,25 +41,26 @@ export function useCitationChips<M>(opts: {
     if (hideTimer) { clearTimeout(hideTimer); hideTimer = null }
   }
 
-  function chipOf(e: Event): { el: HTMLElement; key: string } | null {
+  function chipOf(e: Event): { el: HTMLElement; key: string; page: number | null } | null {
     // Only a rendered chip (ChatLink), never an ordinary link in the answer.
     const el = (e.target as HTMLElement | null)?.closest?.('a.citation-chip') as HTMLElement | null
-    const key = el ? citationKeyFromHref(el.getAttribute('href')) : ''
-    return el && key ? { el, key } : null
+    const href = el?.getAttribute('href')
+    const key = el ? citationKeyFromHref(href) : ''
+    return el && key ? { el, key, page: citationPageFromHref(href) } : null
   }
 
-  function show(source: CitationSource, number: number | null, el: Element, pinned = false) {
+  function show(source: CitationSource, number: number | null, el: Element, pinned = false, page: number | null = null) {
     clearTimers()
     const r = el.getBoundingClientRect()
-    active.value = { source, number, pinned, anchor: { top: r.top, bottom: r.bottom, left: r.left, right: r.right } }
+    active.value = { source, number, pinned, page, anchor: { top: r.top, bottom: r.bottom, left: r.left, right: r.right } }
   }
 
   /** Preview after a short delay, so crossing a chip with the pointer does nothing. */
-  function preview(source: CitationSource, number: number | null, el: Element | null) {
+  function preview(source: CitationSource, number: number | null, el: Element | null, page: number | null = null) {
     if (!el) return
-    if (active.value?.source.key === source.key) { clearTimers(); return }
+    if (active.value?.source.key === source.key && active.value.page === page) { clearTimers(); return }
     clearTimers()
-    showTimer = setTimeout(() => show(source, number, el), SHOW_DELAY_MS)
+    showTimer = setTimeout(() => show(source, number, el, false, page), SHOW_DELAY_MS)
   }
 
   function hideSoon() {
@@ -88,7 +91,7 @@ export function useCitationChips<M>(opts: {
   function onOver(e: Event, m: M) {
     const chip = chipOf(e)
     const hit = chip && opts.resolve(m, chip.key)
-    if (chip && hit) preview(hit.source, hit.number, chip.el)
+    if (chip && hit) preview(hit.source, hit.number, chip.el, chip.page)
   }
 
   function onOut(e: Event) {
@@ -98,7 +101,7 @@ export function useCitationChips<M>(opts: {
   function onFocusIn(e: Event, m: M) {
     const chip = chipOf(e)
     const hit = chip && opts.resolve(m, chip.key)
-    if (chip && hit) show(hit.source, hit.number, chip.el)
+    if (chip && hit) show(hit.source, hit.number, chip.el, false, chip.page)
   }
 
   // Only a chip losing focus closes its preview — not any other control in
@@ -117,14 +120,14 @@ export function useCitationChips<M>(opts: {
     e.preventDefault()
     const hit = opts.resolve(m, chip.key)
     if (!hit) return
-    const showing = active.value?.source.key === hit.source.key
-    if (opts.open && (opts.canOpen?.() ?? true)) {
+    const showing = active.value?.source.key === hit.source.key && active.value.page === chip.page
+    if (opts.open && (opts.canOpen?.(hit.source) ?? true)) {
       hide()
-      opts.open(hit.source)
+      opts.open(hit.source, chip.page)
     } else if (showing && active.value?.pinned) {
       hide()
     } else {
-      show(hit.source, hit.number, chip.el, true)
+      show(hit.source, hit.number, chip.el, true, chip.page)
     }
   }
 

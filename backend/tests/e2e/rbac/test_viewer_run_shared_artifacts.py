@@ -317,11 +317,13 @@ def test_owner_rerun_invalidates_cached_viewer_results(
     assert resp.status_code == 200, resp.json()
     assert _public_step(test_client, report["id"], qid, token=viewer["token"])["viewer_result"]
 
-    # Owner refresh rewrites the shared snapshot → stale per-viewer rows drop.
+    # Owner refresh rewrites the shared snapshot: the viewer's own rows are
+    # kept, marked stale (never served as fresh), and the shared rows they
+    # may see are served instead.
     rerun_report(report["id"], user_token=owner["token"], org_id=admin["org_id"])
 
     step = _public_step(test_client, report["id"], qid, token=viewer["token"])
-    assert step["viewer_result"] is None
+    assert step["viewer_result"] is None or step["viewer_result"].get("stale") is True
     assert {r["month"] for r in step["data"]["rows"]} == FRESH_MONTHS
 
 

@@ -98,6 +98,7 @@ class OAuthServerService:
             "scopes": (client.scopes or "").split(),
             "trusted": bool(client.trusted),
             "entra_exchange": client.entra_exchange,
+            "id_jag": client.id_jag,
             "active_token_count": active_token_count,
             "last_used_at": last_used_at.isoformat() if last_used_at else None,
             "last_issued_at": last_issued_at.isoformat() if last_issued_at else None,
@@ -116,6 +117,7 @@ class OAuthServerService:
         trusted: bool = False,
         entra_exchange: Optional[dict] = None,
         application_id: Optional[str] = None,
+        id_jag: Optional[dict] = None,
     ) -> dict:
         """Create an OAuth client for an organization.
 
@@ -137,6 +139,7 @@ class OAuthServerService:
             scopes=scopes,
             trusted=trusted,
             entra_exchange=entra_exchange,
+            id_jag=id_jag,
         )
         if application_id:
             from app.services.connected_application_service import attach_application
@@ -161,6 +164,8 @@ class OAuthServerService:
         trusted: Optional[bool] = None,
         entra_exchange: Optional[dict] = None,
         update_entra_exchange: bool = False,
+        id_jag: Optional[dict] = None,
+        update_id_jag: bool = False,
     ) -> Optional[dict]:
         """Update an existing client's metadata, access surfaces, and trust.
 
@@ -192,12 +197,30 @@ class OAuthServerService:
         exchange_changed = update_entra_exchange and client.entra_exchange != entra_exchange
         if update_entra_exchange:
             client.entra_exchange = entra_exchange
-        if exchange_changed:
-            await db.execute(update(OAuthAccessToken).where(
+        id_jag_changed = update_id_jag and client.id_jag != id_jag
+        if update_id_jag:
+            client.id_jag = id_jag
+        if exchange_changed or id_jag_changed:
+            # Tokens minted from an external assertion follow the trust setting
+            # they were minted under, and have no refresh token. A change
+            # revokes only the tokens of the grant whose setting changed: an
+            # application can trust both, and editing one must not sign out
+            # the people connected through the other.
+            minted = (await db.execute(select(
+                OAuthAccessToken.id, OAuthAccessToken.exchange_context,
+            ).where(
                 OAuthAccessToken.client_id == client.client_id,
                 OAuthAccessToken.refresh_token_hash.is_(None),
                 OAuthAccessToken.deleted_at.is_(None),
-            ).values(deleted_at=datetime.utcnow()))
+            ))).all()
+            revoke = [
+                token_id for token_id, context in minted
+                if (id_jag_changed if "id_jag" in (context or {}) else exchange_changed)
+            ]
+            if revoke:
+                await db.execute(update(OAuthAccessToken).where(
+                    OAuthAccessToken.id.in_(revoke),
+                ).values(deleted_at=datetime.utcnow()))
         if scopes_changed:
             now = datetime.utcnow()
             # A scope edit changes the client's security boundary. Revoke both
@@ -699,7 +722,8 @@ class OAuthServerService:
         if not token_record or token_record.expires_at < datetime.utcnow():
             return None
 
-        if token_record.exchange_context:
+        id_jag_context = (token_record.exchange_context or {}).get("id_jag")
+        if token_record.exchange_context and not id_jag_context:
             from app.services.entra_token_exchange import active_config
             try:
                 active_config(token_record.exchange_context)
@@ -717,7 +741,11 @@ class OAuthServerService:
         )).scalar_one_or_none()
         if not client:
             return None
-        if token_record.exchange_context and client.entra_exchange != token_record.exchange_context:
+        if id_jag_context:
+            from app.services.id_jag_grant import token_context_valid
+            if not token_context_valid(token_record.exchange_context, client):
+                return None
+        elif token_record.exchange_context and client.entra_exchange != token_record.exchange_context:
             return None
         if not scopes.issubset(set((client.scopes or "").split())):
             return None
