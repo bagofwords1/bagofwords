@@ -1,0 +1,42 @@
+[
+ {
+  "scenario": "alice-signs-in-and-asks-jira",
+  "pass": true,
+  "seconds": 42
+ },
+ {
+  "scenario": "alice-asks-sharepoint",
+  "pass": true,
+  "seconds": 26
+ },
+ {
+  "scenario": "bob-signs-in-and-asks-jira",
+  "pass": true,
+  "seconds": 42
+ },
+ {
+  "scenario": "bob-asks-sharepoint",
+  "pass": true,
+  "seconds": 26
+ },
+ {
+  "scenario": "admin-asks-jira",
+  "pass": true,
+  "seconds": 31
+ },
+ {
+  "scenario": "admin-asks-sharepoint",
+  "pass": true,
+  "seconds": 25
+ },
+ {
+  "scenario": "bob-catalog-missing-is-indexed-by-his-question",
+  "pass": true,
+  "seconds": 39
+ },
+ {
+  "scenario": "bob-asks-again-after-indexing",
+  "pass": true,
+  "seconds": 30
+ }
+]
