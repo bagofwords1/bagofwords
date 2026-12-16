@@ -4,11 +4,11 @@ from app.models.base import BaseSchema
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 from app.models.report import Report
-from app.models.git_repository import GitRepository  # noqa: F401 - model import kept: it registers the mapper
-from app.models.prompt import Prompt  # noqa: F401 - model import kept: it registers the mapper
-from app.models.external_platform import ExternalPlatform  # noqa: F401 - model import kept: it registers the mapper
-from app.models.external_user_mapping import ExternalUserMapping  # noqa: F401 - model import kept: it registers the mapper
-from app.models.instruction import Instruction  # noqa: F401 - model import kept: it registers the mapper
+from app.models.git_repository import GitRepository  # noqa: F401 - kept: without it this module, imported on its own, no longer loads models (git_repository, metadata_indexing_job, metadata_resource)
+from app.models.prompt import Prompt  # noqa: F401 - kept: without it this module, imported on its own, no longer loads models (prompt, prompt_data_source_association)
+from app.models.external_platform import ExternalPlatform  # noqa: F401 - kept: without it this module, imported on its own, no longer loads models (external_platform)
+from app.models.external_user_mapping import ExternalUserMapping  # noqa: F401 - kept: without it this module, imported on its own, no longer loads models (external_user_mapping)
+from app.models.instruction import Instruction  # noqa: F401 - kept: without it this module, imported on its own, no longer loads models (instruction, instruction_feedback_event, instruction_label, instruction_stats …)
 
 class Organization(BaseSchema):
     __tablename__ = "organizations"
@@ -124,5 +124,4 @@ class Organization(BaseSchema):
         
         return settings
 
-from app.models.membership import Membership  # noqa: F401 - model import kept: it registers the mapper
-from app.models.organization_settings import OrganizationSettings  # noqa: F401 - model import kept: it registers the mapper
+from app.models.organization_settings import OrganizationSettings

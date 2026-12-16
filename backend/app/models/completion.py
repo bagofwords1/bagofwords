@@ -5,7 +5,7 @@ from .base import BaseSchema
 from app.core.fire_and_forget import spawn
 from app.streaming.completion_event_bus import websocket_manager
 import json
-from app.models.mention import MentionType  # noqa: F401 - model import kept: it registers the mapper
+from app.models.mention import MentionType  # noqa: F401 - kept: without it this module, imported on its own, no longer loads models (column_stats, data_source, datasource_table, domain_connection …)
 from app.ee.encryption import EncryptedJSON
 
 # Add these imports for the new functionality

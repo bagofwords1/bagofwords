@@ -1,7 +1,6 @@
 from sqlalchemy import Column, String, DateTime, Boolean, Integer, JSON
 from sqlalchemy.orm import relationship
 from fastapi_users.db import SQLAlchemyBaseUserTable
-from app.models.base import BaseSchema  # noqa: F401 - model import kept: it registers the mapper
 from app.models.base import Base
 from app.models.oauth_account import OAuthAccount
 import uuid
