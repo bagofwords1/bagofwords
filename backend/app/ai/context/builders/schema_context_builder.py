@@ -293,22 +293,21 @@ class SchemaContextBuilder:
         A member who saved a token or login before sign-in started indexing,
         or whose run failed, has no per-user catalog on a connection, and the
         agent would see no tables there. Rather than crawl the source inside
-        this build (a full walk, on the request's time), this starts the same
-        background run every sign-in starts (`start_member_catalog_sync`), in a
-        session of its own so the caller's transaction is never committed or
-        rolled back here.
+        this build (a full walk, on the request's time), this asks for the
+        same background run every sign-in starts. It only reads here: the run
+        is queued by the indexing worker in its own session
+        (`request_member_catalog_sync`), so the caller's transaction is never
+        committed, rolled back or waited on.
 
         Returns the connections whose catalog is being built, as
         `{name, type}`, so the agent can say so instead of finding nothing.
         Kerberos connections are left to the build's own discovery.
         """
-        from sqlalchemy.ext.asyncio import AsyncSession
-        from sqlalchemy.orm import selectinload
+        from sqlalchemy import desc
 
-        from app.models.connection import Connection
+        from app.models.connection_indexing import ConnectionIndexing
         from app.services.connection_identity import supports_user_kerberos_sso
-        from app.services.connection_indexing_service import ConnectionIndexingService
-        from app.services.member_catalog_sync import backstop_should_start, start_member_catalog_sync
+        from app.services.member_catalog_sync import backstop_should_start, request_member_catalog_sync
 
         try:
             have_rows = {
@@ -332,36 +331,23 @@ class SchemaContextBuilder:
             and not (legacy and len(overlay_conn_ids) == 1)
             and not supports_user_kerberos_sso(c)
         ]
-        if not missing:
-            return []
-
         indexing = []
-        svc = ConnectionIndexingService()
-        try:
-            async with AsyncSession(bind=self.db.bind, expire_on_commit=False) as own:
-                for conn in missing:
-                    try:
-                        latest = await svc.get_latest(own, str(conn.id), user_id=str(self.user.id))
-                        if latest is not None and latest.status in ("pending", "running"):
-                            indexing.append({"name": conn.name, "type": conn.type})
-                            continue
-                        if not backstop_should_start(latest):
-                            continue
-                        fresh = (await own.execute(
-                            select(Connection).options(selectinload(Connection.data_sources))
-                            .where(Connection.id == str(conn.id))
-                        )).scalar_one_or_none()
-                        if fresh is not None and await start_member_catalog_sync(
-                            own, fresh, self.user, trigger="sign_in",
-                        ):
-                            indexing.append({"name": conn.name, "type": conn.type})
-                    except Exception:
-                        logger.warning("schema_context: could not start the member catalog run for %s",
-                                       conn.id, exc_info=True)
-                        await own.rollback()
-        except Exception:
-            logger.warning("schema_context: member catalog check failed for data source %s",
-                           ds.id, exc_info=True)
+        for conn in missing:
+            try:
+                latest = (await self.db.execute(
+                    select(ConnectionIndexing.status, ConnectionIndexing.finished_at, ConnectionIndexing.updated_at)
+                    .where(ConnectionIndexing.connection_id == str(conn.id),
+                           ConnectionIndexing.user_id == str(self.user.id))
+                    .order_by(desc(ConnectionIndexing.created_at)).limit(1)
+                )).first()
+                if latest is not None and latest.status in ("pending", "running"):
+                    indexing.append({"name": conn.name, "type": conn.type})
+                elif backstop_should_start(latest):
+                    request_member_catalog_sync(str(conn.id), str(self.user.id))
+                    indexing.append({"name": conn.name, "type": conn.type})
+            except Exception:
+                logger.warning("schema_context: could not check the member catalog run for %s",
+                               conn.id, exc_info=True)
         return indexing
 
     async def build(

@@ -340,3 +340,67 @@ def test_the_agent_indexes_a_signed_in_member_whose_catalog_was_never_built(
     assert seen and seen <= catalog and "issues" in seen, seen
     # Once built, the catalog is no longer reported as indexing.
     assert "<indexing_connections>" not in _agent_context(ds_id, email)
+
+
+def test_the_backstop_never_writes_through_or_waits_on_the_agents_own_transaction(
+    jira, test_client, create_user, login_user, whoami, create_data_source,
+    refresh_schema, update_tables_status_delta, wait_for_connection_indexing,
+):
+    """The agent builds its schema inside a session that already holds writes
+    of its own (the run's completion rows). Starting the member's catalog run
+    from there must neither commit nor roll back that work, nor wait for it:
+    on SQLite a second writer blocks until the caller's transaction ends,
+    which stalled the prompt and then lost the run. The run is queued once
+    the caller is done."""
+    token, org, headers = _admin(create_user, login_user, whoami)
+    ds_id, conn_id, catalog = _published_agent(jira, test_client, create_data_source, refresh_schema,
+                                               update_tables_status_delta, token, org, headers)
+    member_h = _member(test_client, create_user, login_user, org, headers, "bob")
+    member_token = member_h["Authorization"].split()[1]
+    email = whoami(member_token)["email"]
+    assert _save(test_client, conn_id, member_h, "userpass",
+                 {"username": "bob", "password": jira["mock"].USERS["bob"]["password"]}).status_code == 200
+    wait_for_connection_indexing(connection_id=conn_id, user_token=member_token, org_id=org)
+
+    async def run():
+        from sqlalchemy import delete
+        from app.ai.context.builders.schema_context_builder import SchemaContextBuilder
+        from app.dependencies import async_session_maker
+        from app.models.connection_indexing import ConnectionIndexing
+        from app.models.data_source import DataSource
+        from app.models.organization import Organization
+        from app.models.user import User
+        from app.models.user_data_source_overlay import UserDataSourceColumn, UserDataSourceTable
+        async with async_session_maker() as db:
+            user = (await db.execute(select(User).where(User.email == email))).scalar_one()
+            uid = str(user.id)
+            # A pre-fix account: signed in, no catalog, no run (not reachable
+            # through the API any more).
+            tids = select(UserDataSourceTable.id).where(UserDataSourceTable.user_id == uid)
+            await db.execute(delete(UserDataSourceColumn).where(UserDataSourceColumn.user_data_source_table_id.in_(tids)))
+            await db.execute(delete(UserDataSourceTable).where(UserDataSourceTable.user_id == uid))
+            await db.execute(delete(ConnectionIndexing).where(ConnectionIndexing.user_id == uid))
+            await db.commit()
+
+            # The caller's own uncommitted write, held across the build.
+            original_name = user.name
+            user.name = "in-flight"
+            await db.flush()
+            ds = (await db.execute(select(DataSource).options(selectinload(DataSource.connections))
+                                   .where(DataSource.id == ds_id))).scalar_one()
+            org_row = await db.get(Organization, ds.organization_id)
+            rendered = (await SchemaContextBuilder(db, [ds], org_row, None, user=user).build()).render()
+
+            async with async_session_maker() as other:
+                seen_name = (await other.execute(select(User.name).where(User.id == uid))).scalar_one()
+            await db.rollback()   # the caller decides what happens to its work
+        return rendered, seen_name, original_name
+
+    rendered, seen_name, original_name = asyncio.run(run())
+    assert "<indexing_connections>" in rendered, rendered
+    assert seen_name == original_name, "the build committed the caller's transaction"
+
+    run_row = wait_for_connection_indexing(connection_id=conn_id, user_token=member_token, org_id=org)
+    assert run_row is not None and run_row["status"] == "completed", run_row
+    seen = _agent_tables(ds_id, email)
+    assert seen and seen <= catalog and "issues" in seen, seen

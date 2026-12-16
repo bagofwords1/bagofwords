@@ -52,6 +52,19 @@ async def has_catalog(db: AsyncSession, connection) -> bool:
     return await _linked_agent_count(db, str(connection.id)) > 0
 
 
+async def _start(db: AsyncSession, connection, user, trigger: str) -> bool:
+    """Queue the run; raises on failure. See `start_member_catalog_sync`."""
+    if not await has_catalog(db, connection):
+        return False
+    from app.services.connection_indexing_service import ConnectionIndexingService
+
+    await ConnectionIndexingService().start(
+        db=db, connection=connection, user_id=str(user.id),
+        trigger=trigger, triggered_by=str(user.id),
+    )
+    return True
+
+
 async def start_member_catalog_sync(
     db: AsyncSession,
     connection,
@@ -67,30 +80,88 @@ async def start_member_catalog_sync(
     connection settings. On failure the session is rolled back, so the caller
     can keep using it.
 
-    `db` is committed by the run's creation. Callers that hold uncommitted
-    work they do not own (the agent's schema build) must pass a session of
-    their own.
+    `db` is committed by the run's creation, so call this only from a request
+    that owns its session and has committed its own work (a sign-in). The
+    schema build, which runs inside someone else's transaction, uses
+    `request_member_catalog_sync` instead.
     """
+    connection_id, user_id = str(connection.id), str(user.id)
     try:
-        if not await has_catalog(db, connection):
-            return False
-        from app.services.connection_indexing_service import ConnectionIndexingService
-
-        await ConnectionIndexingService().start(
-            db=db, connection=connection, user_id=str(user.id),
-            trigger=trigger, triggered_by=str(user.id),
-        )
-        return True
+        return await _start(db, connection, user, trigger)
     except Exception:
-        logger.warning(
-            "Per-user catalog sync could not start for connection %s user %s",
-            getattr(connection, "id", None), getattr(user, "id", None), exc_info=True,
-        )
         try:
             await db.rollback()
         except Exception:
             pass
+        logger.warning("Per-user catalog sync could not start for connection %s user %s",
+                       connection_id, user_id, exc_info=True)
         return False
+
+
+# (connection_id, user_id) -> when a detached start was last requested.
+_REQUESTED: dict[tuple, float] = {}
+_REQUEST_DEDUPE_S = 60.0
+_DETACHED_ATTEMPTS = 8
+
+
+def request_member_catalog_sync(connection_id: str, user_id: str) -> None:
+    """Ask for a member's catalog run without waiting for it, or writing here.
+
+    For callers inside a transaction they do not own (the agent's schema
+    build). The run is queued from the indexing worker's own loop and
+    session, so this caller never commits, never rolls back and never waits:
+    on SQLite a second writer waits for the caller's open transaction, which
+    stalled the prompt that asked. A busy database is retried in the
+    background. Repeated requests within a minute are folded into one.
+    """
+    import time
+
+    key = (str(connection_id), str(user_id))
+    now = time.monotonic()
+    if now - _REQUESTED.get(key, -_REQUEST_DEDUPE_S) < _REQUEST_DEDUPE_S:
+        return
+    if len(_REQUESTED) > 10000:
+        _REQUESTED.clear()
+    _REQUESTED[key] = now
+    import asyncio
+
+    from app.services.connection_indexing_service import _get_background_loop
+    asyncio.run_coroutine_threadsafe(_start_detached(*key), _get_background_loop())
+
+
+async def _start_detached(connection_id: str, user_id: str) -> None:
+    import asyncio
+
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+    from sqlalchemy.orm import selectinload
+
+    from app.models.connection import Connection
+    from app.models.user import User
+    from app.settings.database import create_async_database_engine_for_indexing
+
+    engine = create_async_database_engine_for_indexing()
+    try:
+        factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+        for attempt in range(_DETACHED_ATTEMPTS):
+            try:
+                async with factory() as db:
+                    connection = (await db.execute(
+                        select(Connection).options(selectinload(Connection.data_sources))
+                        .where(Connection.id == connection_id)
+                    )).scalar_one_or_none()
+                    user = await db.get(User, user_id)
+                    if connection is None or user is None:
+                        return
+                    await _start(db, connection, user, "sign_in")
+                    return
+            except Exception:
+                if attempt == _DETACHED_ATTEMPTS - 1:
+                    logger.warning("Per-user catalog sync could not be queued for connection %s user %s",
+                                   connection_id, user_id, exc_info=True)
+                    return
+                await asyncio.sleep(min(2 ** attempt, 30))
+    finally:
+        await engine.dispose()
 
 
 def backstop_should_start(latest, now: Optional[datetime] = None) -> bool:

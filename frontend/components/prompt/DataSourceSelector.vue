@@ -252,7 +252,7 @@ const selectedConnectDs = ref<DataSource | null>(null)
 const signIn = useConnectionSignIn()
 const { t } = useI18n()
 const toast = useToast()
-const { fetchActiveAgents } = useActiveAgents()
+const { activeAgents, fetchActiveAgents } = useActiveAgents()
 
 // Mirror the agents page: if the source's pending-sign-in connection has
 // OAuth as its only user auth mode, redirect straight to the provider
@@ -521,27 +521,39 @@ watch(isAutoMode, (val) => {
     emit('update:autoMode', val)
 }, { immediate: true })
 
+// Split the shared agent list into what this user can pick now and what they
+// can connect. Also runs when the shared list changes under us (a sign-in from
+// the home page's sign-in strip, the mention menu), so an agent the user just
+// connected becomes usable here without a reload.
+function applySources(list: any[]) {
+    // Connectors (the user's own accounts/tools) live in the connectors
+    // menu, never in the agent picker.
+    const allSources = (list || []).filter((ds: any) => ds?.kind !== 'connector')
+    // A source is usable (selectable) when it doesn't require per-user
+    // credentials, or the user already has them / falls back to system auth.
+    const isUsable = (ds: any) => {
+        if (ds.auth_policy !== 'user_required') return true
+        const status = ds.user_status
+        if (status?.has_user_credentials) return true
+        // effective_auth === 'system' means the user can run via system/service-
+        // principal creds — including the admin fallback (uses_fallback).
+        // Treat that as usable so admins aren't forced through "Connect" for a
+        // source they can already query.
+        return status?.effective_auth === 'system'
+    }
+    dataSources.value = allSources.filter(isUsable)
+    // Everything else returned is a user_required source the user can connect.
+    connectableDataSources.value = allSources.filter((ds: any) => !isUsable(ds))
+}
+
+watch(activeAgents, (list) => {
+    if (!isLoading.value) applySources(list)
+})
+
 async function getDataSources(opts: { force?: boolean } = {}) {
     try {
         // Shared with the mention menu — see composables/useActiveAgents.ts.
-        // Connectors (the user's own accounts/tools) live in the connectors
-        // menu, never in the agent picker.
-        const allSources = (await fetchActiveAgents(opts)).filter((ds: any) => ds?.kind !== 'connector')
-        // A source is usable (selectable) when it doesn't require per-user
-        // credentials, or the user already has them / falls back to system auth.
-        const isUsable = (ds: any) => {
-            if (ds.auth_policy !== 'user_required') return true
-            const status = ds.user_status
-            if (status?.has_user_credentials) return true
-            // effective_auth === 'system' means the user can run via system/service-
-            // principal creds — including the admin fallback (uses_fallback).
-            // Treat that as usable so admins aren't forced through "Connect" for a
-            // source they can already query.
-            return status?.effective_auth === 'system'
-        }
-        dataSources.value = allSources.filter(isUsable)
-        // Everything else returned is a user_required source the user can connect.
-        connectableDataSources.value = allSources.filter((ds: any) => !isUsable(ds))
+        applySources(await fetchActiveAgents(opts))
         // Align the parent's selection to the objects just loaded. An empty
         // selection is Auto and stays empty: seeding it with the whole roster
         // (the old "landing page defaults to auto" branch) both froze Auto into
