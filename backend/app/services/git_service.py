@@ -1022,7 +1022,7 @@ class GitService:
             repo.git.checkout('-b', branch_name)
 
             # Write build contents to files
-            await self._write_build_to_repo(db, build, temp_dir, user_id=user_id)
+            skipped_no_target = await self._write_build_to_repo(db, build, temp_dir, user_id=user_id)
 
             # Commit changes
             repo.git.add('-A')
@@ -1067,6 +1067,7 @@ class GitService:
                     "pushed": True,
                     "pr_url": pr_url,
                     "build_id": build_id,
+                    "skipped_instructions": skipped_no_target,
                 }
             else:
                 return {
@@ -1074,6 +1075,7 @@ class GitService:
                     "pushed": False,
                     "message": "No changes to push",
                     "build_id": build_id,
+                    "skipped_instructions": skipped_no_target,
                 }
 
         except HTTPException:
@@ -1228,7 +1230,7 @@ class GitService:
 
     async def _write_build_to_repo(
         self, db: AsyncSession, build: InstructionBuild, repo_path: str, user_id: str | None = None
-    ):
+    ) -> List[str]:
         """
         Write build contents to the repository directory as markdown files.
         
@@ -1236,6 +1238,10 @@ class GitService:
         A single folder target uses bow/folders/<hierarchy>/; an agent there
         uses its agents/<name>/ subdirectory. Multi-target rules have one file
         under bow/shared and carry precise targets in YAML frontmatter.
+
+        Returns the titles of targeted instructions left out because they no
+        longer target any live agent or folder (agent deleted, or detached
+        from their last folder).
         """
         from app.services.build_service import BuildService
 
@@ -1266,6 +1272,10 @@ class GitService:
         written_count = 0
         skipped_linked = 0
         skipped_no_version = 0
+        # Targeted rules left with no live agent/folder (their agent was deleted,
+        # or they were detached from their last folder) apply to nobody: leave
+        # them out (one such rule must not fail the whole push) and report them.
+        skipped_no_target: List[str] = []
 
         for content in contents:
             version = content.instruction_version
@@ -1287,11 +1297,12 @@ class GitService:
             # agents are written to frontmatter only for instructions shared
             # across multiple agents (a single agent is implied by its folder).
             ds_ids = [d for d in version.data_source_ids or [] if d in layout.agents]
-            folder_ids = version.folder_ids or []
+            # A deleted folder is gone from the layout just like a deleted agent:
+            # drop it from the targets (the no-target rule below reports the rule
+            # if nothing is left) instead of failing the whole push.
+            folder_ids = [fid for fid in version.folder_ids or [] if fid in layout.folders]
             if rights and any(not rights.has_resource_permission("folder", fid, "view") for fid in folder_ids):
                 raise ValueError("Cannot export an unavailable folder")
-            if any(fid not in layout.folders for fid in folder_ids):
-                raise ValueError("Cannot export an instruction with an unavailable folder")
             if rights:
                 # A directory path discloses every ancestor, including for agent-only rules.
                 paths = [layout.folders[fid] for fid in folder_ids] + [layout.agents[aid] for aid in ds_ids]
@@ -1301,7 +1312,10 @@ class GitService:
                             raise ValueError("Cannot export an unavailable folder path")
             targets = sorted([layout.folders[f] for f in folder_ids] + [layout.agents[d] for d in ds_ids])
             if not targets and version.scope_mode == "targeted":
-                raise ValueError("Cannot export a targeted instruction with no available targets")
+                # Never fall back to global/: on sync-back that would widen the
+                # rule to every agent.
+                skipped_no_target.append(version.title or instruction.title or str(instruction.id))
+                continue
             agent_names = sorted(layout.names[d] for d in ds_ids) if len(targets) > 1 else []
 
             # RULE 2: Unlinked git instruction - write to original path (preserve extension)
@@ -1313,8 +1327,8 @@ class GitService:
             else:
                 # RULE 3: User-created instruction - organize by agent (data source).
                 # Keep only agents that still resolve (drops soft-deleted / unknown).
-                # One agent -> that agent's folder; none (applies to all, or every
-                # linked agent was deleted) -> "global"; several -> "shared", with
+                # One agent -> that agent's folder; none (applies to all, or a
+                # legacy untargeted rule whose agents were all deleted) -> "global"; several -> "shared", with
                 # the agent names recorded in the frontmatter.
                 folder = targets[0] if len(targets) == 1 else ('shared' if targets else 'global')
 
@@ -1425,7 +1439,8 @@ class GitService:
                 if not any(dir_path.iterdir()):
                     dir_path.rmdir()
 
-        logger.info(f"Push to git: wrote {written_count} file(s), pruned {pruned_count} stale, skipped {skipped_linked} linked, {skipped_no_version} without version")
+        logger.info(f"Push to git: wrote {written_count} file(s), pruned {pruned_count} stale, skipped {skipped_linked} linked, {skipped_no_version} without version, {len(skipped_no_target)} with no remaining target")
+        return skipped_no_target
 
     # ==================== PR Creation ====================
 

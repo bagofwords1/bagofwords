@@ -27,6 +27,8 @@ import sqlalchemy
 
 _COLUMNS_FROM = re.compile(r"FROM\s+(\S+)\.INFORMATION_SCHEMA\.COLUMNS", re.I)
 _SCHEMATA_FROM = re.compile(r"FROM\s+(\S+)\.INFORMATION_SCHEMA\.SCHEMATA", re.I)
+_SHOW_SV = re.compile(r"\s*SHOW\s+SEMANTIC\s+VIEWS\s+IN\s+(?:DATABASE|SCHEMA)\s+(\S+)", re.I)
+_DESC_SV = re.compile(r"\s*DESC(?:RIBE)?\s+SEMANTIC\s+VIEW\s+(\S+)", re.I)
 
 
 def _db_key(name: str) -> str:
@@ -35,10 +37,18 @@ def _db_key(name: str) -> str:
 
 
 class FakeSnowflakeAccount:
-    def __init__(self, databases: dict[str, dict[str, dict[str, list[str]]]]):
+    def __init__(
+        self,
+        databases: dict[str, dict[str, dict[str, list[str]]]],
+        semantic_views: dict[str, dict[str, dict[str, list[tuple]]]] | None = None,
+    ):
         # {database: {schema: {table: [column, ...]}}}, copied so a test that
         # revokes a database does not change the catalog other tests share.
         self.databases = copy.deepcopy(databases)
+        # {database: {schema: {view: [DESC SEMANTIC VIEW row, ...]}}}. Each row
+        # is (object_kind, object_name, parent_entity, property, property_value),
+        # the shape Snowflake returns.
+        self.semantic_views = copy.deepcopy(semantic_views or {})
         self.statements: list[str] = []
 
     def install(self, monkeypatch) -> None:
@@ -56,6 +66,19 @@ class FakeSnowflakeAccount:
         return [s for s in self.statements if re.search(rf"\b{database}\.INFORMATION_SCHEMA\b", s, re.I)]
 
     # -- answering --------------------------------------------------------
+    def _show_semantic_views(self, scope: str) -> list[tuple]:
+        """SHOW SEMANTIC VIEWS IN DATABASE x / IN SCHEMA x.y rows:
+        (created_on, name, database_name, schema_name, ...)."""
+        parts = [_db_key(p) for p in scope.split(".")]
+        db, only_schema = parts[0], (parts[1] if len(parts) > 1 else None)
+        rows = []
+        for schema, views in sorted(self.semantic_views.get(db, {}).items()):
+            if only_schema and schema != only_schema:
+                continue
+            for view in sorted(views):
+                rows.append((None, view, db, schema))
+        return rows
+
     def _columns(self, db: str, sql: str, params: dict) -> list[tuple]:
         catalog = self.databases.get(_db_key(db))
         if catalog is None:
@@ -80,8 +103,14 @@ class FakeSnowflakeAccount:
             if _db_key(m.group(1)) not in self.databases:
                 raise RuntimeError(f"Database '{m.group(1)}' does not exist or not authorized.")
             return [(1,)]
-        if re.match(r"\s*SHOW\s+SEMANTIC\s+VIEWS", sql, re.I):
-            return []
+        if m := _SHOW_SV.match(sql):
+            return self._show_semantic_views(m.group(1))
+        if m := _DESC_SV.match(sql):
+            db, schema, view = (_db_key(p) for p in m.group(1).split("."))
+            try:
+                return list(self.semantic_views[db][schema][view])
+            except KeyError:
+                raise RuntimeError(f"Semantic view '{m.group(1)}' does not exist or not authorized.")
         if re.match(r"\s*SELECT\s+1\s*$", sql, re.I):
             return [(1,)]
         raise NotImplementedError(f"fake Snowflake does not answer: {sql[:120]}")

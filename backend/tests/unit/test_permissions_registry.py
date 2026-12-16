@@ -21,6 +21,7 @@ EXPECTED_ORG_PERMS = {
     "manage_entities",
     "manage_evals",
     "access_workspace",
+    "access_api",
     "view_code", "run_custom_code",
     "use_agent_sandbox", "manage_sandboxes",
     "view_members", "manage_members", "manage_service_accounts",
@@ -32,7 +33,7 @@ EXPECTED_ORG_PERMS = {
 
 def test_all_permissions_is_exactly_expected_set():
     assert ALL_PERMISSIONS == EXPECTED_ORG_PERMS
-    assert len(ALL_PERMISSIONS) == 27
+    assert len(ALL_PERMISSIONS) == 28
 
 
 def test_full_admin_access_is_not_in_all_permissions():

@@ -871,6 +871,15 @@
         "title": "La connessione «{name}» è di nuovo online",
         "body": "«{name}» si è riconnessa ed è di nuovo attiva."
       },
+      "connection_indexing_failed": {
+        "title": "Indicizzazione di «{name}» non riuscita",
+        "body": "{error}. Gli agenti continuano a usare le ultime tabelle indicizzate finché un'esecuzione non riesce.",
+        "body_no_error": "L'indicizzazione di «{name}» non è riuscita. Gli agenti continuano a usare le ultime tabelle indicizzate finché un'esecuzione non riesce."
+      },
+      "connection_indexing_recovered": {
+        "title": "Indicizzazione di «{name}» ripristinata",
+        "body": "L'indicizzazione di «{name}» è di nuovo riuscita."
+      },
       "trigger_run": {
         "title": "⚡ \"{name}\" si è attivato — {summary}",
         "body": "L'indagine è terminata — apri la sessione per vedere i risultati."
@@ -2943,6 +2952,7 @@
       "view_code": "Vedere il codice generato",
       "run_custom_code": "Modificare ed eseguire codice personalizzato",
       "access_workspace": "Usare l'area di lavoro",
+      "access_api": "Usare BOW tramite API",
       "create_broadcasts": "Creare comunicazioni",
       "send_broadcasts": "Inviare comunicazioni",
       "manage_broadcasts": "Gestire comunicazioni"
@@ -2985,6 +2995,7 @@
       "view_audit_logs": "Vedere chi ha fatto cosa e quando",
       "manage_identity_providers": "Configurare il single sign-on",
       "access_workspace": "Aprire l'area di lavoro vera e propria: home, report, agenti. Senza, un membro ha solo le app condivise con lui.",
+      "access_api": "Usare BOW da un'applicazione con una chiave API o un token OAuth, come un membro. Nel browser vedono comunque solo le app condivise con loro.",
       "create_broadcasts": "Preparare comunicazioni e relativi esempi dai report di cui sono proprietari",
       "send_broadcasts": "Approvare e inviare le comunicazioni che possono modificare",
       "manage_broadcasts": "Vedere, modificare, approvare e mettere in pausa tutte le comunicazioni"
@@ -4761,8 +4772,8 @@
     },
     "connectionAlerts": {
       "heading": "E-mail di avviso",
-      "label": "E-mail di avviso connessione inattiva",
-      "description": "Invia un'e-mail agli amministratori della connessione quando una connessione condivisa va offline o si ripristina. Le notifiche in-app sono sempre attive.",
+      "label": "Email di avviso sulle connessioni",
+      "description": "Invia un'email agli amministratori quando una connessione condivisa cade o torna attiva, o quando la sua indicizzazione non riesce o viene ripristinata. Le notifiche nell'app sono sempre attive.",
       "saveError": "Impossibile salvare l'impostazione degli avvisi di connessione."
     },
     "welcomeEmail": {
@@ -5168,6 +5179,7 @@
     "change": "Modifica",
     "requireUserAuth": "Richiedi autenticazione utente",
     "signInOnlyHint": "Ogni utente accede con il proprio account. L'agente agisce con i suoi permessi.",
+    "userAuthNoSystemCredentialsHint": "Non serve un account condiviso: ogni membro accede con il proprio account e la connessione legge con i suoi permessi.",
     "oauthCredentialsOptional": "Credenziali OAuth (facoltative)",
     "oauthCredentialsHint": "Necessario solo se l'accesso utente usa una registrazione app diversa dal service principal sopra.",
     "useLlmToLearn": "Usa LLM per apprendere la sorgente dati",
@@ -5665,9 +5677,9 @@
       "required": "Compila i campi obbligatori: {fields}."
     },
     "connAlerts": {
-      "title": "E-mail di avviso guasto",
-      "label": "Invia e-mail agli amministratori quando questa connessione si interrompe",
-      "hint": "Invia un'e-mail agli amministratori quando questa connessione si interrompe. Le notifiche in-app sono sempre attive.",
+      "title": "Email di avviso",
+      "label": "Invia un'email agli amministratori quando questa connessione cade o la sua indicizzazione non riesce",
+      "hint": "Invia un'email agli amministratori quando questa connessione cade o la sua indicizzazione non riesce. Le notifiche nell'app sono sempre attive.",
       "orgOffNote": "Le e-mail di avviso a livello di organizzazione sono disattivate (Impostazioni → SMTP). Attivale per gestirlo per connessione.",
       "saveFailed": "Impossibile salvare l'impostazione."
     },
@@ -6038,7 +6050,8 @@
     "license.regular_seat_limit": "Limite di utenti standard raggiunto: la tua licenza ne consente {limit}. Rimuovi qualcuno o contatta il reparto vendite per aggiungere licenze.",
     "license.user_limit": "Limite di utenti della licenza raggiunto ({limit}). Contatta il reparto vendite per aumentarlo.",
     "broadcast.disabled": "Le comunicazioni sono disattivate per questa organizzazione.",
-    "broadcast.not_found": "Comunicazione non trovata."
+    "broadcast.not_found": "Comunicazione non trovata.",
+    "instruction.would_have_no_target": "Questa istruzione non si applicherebbe ad alcun agente o cartella. Eliminala oppure aggiungila prima a un altro agente o cartella."
   },
   "email": {
     "dashboardShare": {
@@ -6578,7 +6591,8 @@
     "removeFilter": "Rimuovi {name}",
     "chipAgent": "Agente",
     "chipPerson": "Da",
-    "chipMadeBy": "Eseguito da"
+    "chipMadeBy": "Eseguito da",
+    "unassigned": "Nessun agente o cartella"
   },
   "consoleInstructions": {
     "title": "Istruzioni",
@@ -9853,5 +9867,10 @@
       "shared_empty": "I dati condivisi “{title}” sono vuoti",
       "detail_unmatched": "I dettagli “{title}” non corrispondono a nessuno"
     }
+  },
+  "buildExplorer": {
+    "pushSkippedTitle": "{count} istruzione non è stata inviata | {count} istruzioni non sono state inviate",
+    "pushSkippedDescription": "Non si applica ad alcun agente o cartella (ad esempio, il suo agente è stato eliminato o è stata rimossa dalla cartella), quindi non ha effetto: {names} | Non si applicano ad alcun agente o cartella (ad esempio, il loro agente è stato eliminato o sono state rimosse dalla cartella), quindi non hanno effetto: {names}",
+    "instructionGone": "Questa istruzione non esiste più o non puoi visualizzarla."
   }
 }

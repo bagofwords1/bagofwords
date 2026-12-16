@@ -871,6 +871,15 @@
         "title": "La connexion « {name} » est de nouveau en ligne",
         "body": "« {name} » s'est reconnectée et est de nouveau active."
       },
+      "connection_indexing_failed": {
+        "title": "L'indexation de « {name} » a échoué",
+        "body": "{error}. Les agents continuent d'utiliser les dernières tables indexées jusqu'à ce qu'une exécution réussisse.",
+        "body_no_error": "L'indexation de « {name} » a échoué. Les agents continuent d'utiliser les dernières tables indexées jusqu'à ce qu'une exécution réussisse."
+      },
+      "connection_indexing_recovered": {
+        "title": "L'indexation de « {name} » est rétablie",
+        "body": "L'indexation de « {name} » a de nouveau réussi."
+      },
       "trigger_run": {
         "title": "⚡ « {name} » s'est déclenché — {summary}",
         "body": "L'enquête est terminée — ouvrez la session pour voir les résultats."
@@ -2943,6 +2952,7 @@
       "view_code": "Voir le code généré",
       "run_custom_code": "Modifier et exécuter du code personnalisé",
       "access_workspace": "Utiliser l'espace de travail",
+      "access_api": "Utiliser BOW via l'API",
       "create_broadcasts": "Créer des diffusions",
       "send_broadcasts": "Envoyer des diffusions",
       "manage_broadcasts": "Gérer les diffusions"
@@ -2985,6 +2995,7 @@
       "view_audit_logs": "Voir qui a fait quoi, et quand",
       "manage_identity_providers": "Configurer l'authentification unique",
       "access_workspace": "Ouvrir l'espace de travail lui-même : accueil, rapports, agents. Sans cela, un membre n'a que les applications partagées avec lui.",
+      "access_api": "Utiliser BOW depuis une application avec une clé API ou un jeton OAuth, comme un membre. Dans le navigateur, ils ne voient toujours que les applications partagées avec eux.",
       "create_broadcasts": "Préparer des diffusions et leurs exemples à partir des rapports dont ils sont propriétaires",
       "send_broadcasts": "Approuver et envoyer les diffusions qu'ils peuvent modifier",
       "manage_broadcasts": "Voir, modifier, approuver et mettre en pause toutes les diffusions"
@@ -4761,8 +4772,8 @@
     },
     "connectionAlerts": {
       "heading": "E-mails d'alerte",
-      "label": "E-mails d'alerte de connexion hors service",
-      "description": "Envoyer un e-mail aux administrateurs de la connexion lorsqu'une connexion partagée tombe en panne ou se rétablit. Les notifications dans l'application sont toujours actives.",
+      "label": "E-mails d'alerte des connexions",
+      "description": "Envoyer un e-mail aux administrateurs quand une connexion partagée tombe ou revient, ou quand son indexation échoue ou est rétablie. Les notifications dans l'application sont toujours actives.",
       "saveError": "Impossible d'enregistrer le paramètre d'alerte de connexion."
     },
     "welcomeEmail": {
@@ -5168,6 +5179,7 @@
     "change": "Modifier",
     "requireUserAuth": "Exiger l'authentification de l'utilisateur",
     "signInOnlyHint": "Chaque utilisateur se connecte avec son propre compte. L'agent agit avec ses autorisations.",
+    "userAuthNoSystemCredentialsHint": "Aucun compte partagé n'est nécessaire : chaque membre se connecte avec son propre compte, et la connexion lit avec ses autorisations.",
     "oauthCredentialsOptional": "Identifiants OAuth (facultatif)",
     "oauthCredentialsHint": "Nécessaire uniquement si la connexion utilisateur utilise un enregistrement d'application différent du principal de service ci-dessus.",
     "useLlmToLearn": "Utiliser le LLM pour apprendre la source de données",
@@ -5665,9 +5677,9 @@
       "required": "Remplissez les champs obligatoires : {fields}."
     },
     "connAlerts": {
-      "title": "E-mails d'alerte de panne",
-      "label": "Envoyer un e-mail aux administrateurs quand cette connexion tombe en panne",
-      "hint": "Envoie un e-mail aux administrateurs quand cette connexion tombe en panne. Les notifications dans l'application sont toujours actives.",
+      "title": "E-mails d'alerte",
+      "label": "Envoyer un e-mail aux administrateurs quand cette connexion tombe ou que son indexation échoue",
+      "hint": "Envoyer un e-mail aux administrateurs quand cette connexion tombe ou que son indexation échoue. Les notifications dans l'application sont toujours actives.",
       "orgOffNote": "Les e-mails d'alerte de l'organisation sont désactivés (Paramètres → SMTP). Activez-les pour le gérer par connexion.",
       "saveFailed": "Impossible d'enregistrer le réglage."
     },
@@ -6038,7 +6050,8 @@
     "license.regular_seat_limit": "Limite d'utilisateurs standard atteinte : votre licence en autorise {limit}. Retirez quelqu'un ou contactez le service commercial pour ajouter des licences.",
     "license.user_limit": "Limite d'utilisateurs de votre licence atteinte ({limit}). Contactez le service commercial pour l'augmenter.",
     "broadcast.disabled": "Les diffusions sont désactivées pour cette organisation.",
-    "broadcast.not_found": "Diffusion introuvable."
+    "broadcast.not_found": "Diffusion introuvable.",
+    "instruction.would_have_no_target": "Cette instruction ne s'appliquerait à aucun agent ni dossier. Supprimez-la ou ajoutez-la d'abord à un autre agent ou dossier."
   },
   "email": {
     "dashboardShare": {
@@ -6578,7 +6591,8 @@
     "removeFilter": "Retirer {name}",
     "chipAgent": "Agent",
     "chipPerson": "Par",
-    "chipMadeBy": "Effectué par"
+    "chipMadeBy": "Effectué par",
+    "unassigned": "Aucun agent ni dossier"
   },
   "consoleInstructions": {
     "title": "Instructions",
@@ -9853,5 +9867,10 @@
       "shared_empty": "Les données partagées « {title} » sont vides",
       "detail_unmatched": "Les détails « {title} » ne correspondent à personne"
     }
+  },
+  "buildExplorer": {
+    "pushSkippedTitle": "{count} instruction n'a pas été poussée | {count} instructions n'ont pas été poussées",
+    "pushSkippedDescription": "Elle ne s'applique à aucun agent ni dossier (par exemple, son agent a été supprimé ou elle a été retirée de son dossier) et n'a donc aucun effet : {names} | Elles ne s'appliquent à aucun agent ni dossier (par exemple, leur agent a été supprimé ou elles ont été retirées de leur dossier) et n'ont donc aucun effet : {names}",
+    "instructionGone": "Cette instruction n'existe plus ou vous ne pouvez pas la consulter."
   }
 }

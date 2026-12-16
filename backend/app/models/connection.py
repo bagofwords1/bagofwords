@@ -68,6 +68,12 @@ class Connection(BaseSchema):
     # the next automated probe still owes (and sends) the alert. A recovery
     # emails only when the outage's down alert was emailed.
     health_alert_state = Column(String(16), nullable=True, default=None)
+    # The indexing outcome last ANNOUNCED for this shared connection's org-wide
+    # catalog: NULL = nothing outstanding, "failed" = a failed-indexing alert
+    # went out (inbox only), "failed_emailed" = it went out with an email. One
+    # alert per run of failures; the next successful run announces the recovery
+    # (by email only when the failure was emailed). See connection_alerts.
+    indexing_alert_state = Column(String(16), nullable=True, default=None)
 
     # Authentication policy
     auth_policy = Column(String, nullable=False, default="system_only")  # system_only, user_required

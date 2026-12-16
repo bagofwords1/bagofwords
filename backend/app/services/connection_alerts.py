@@ -266,6 +266,7 @@ def _group_by_link(links: Dict[str, str]) -> Dict[str, List[str]]:
 
 async def _email_recipients(
     db: AsyncSession, connection, links: Dict[str, str], transition: str, name: str,
+    error: Optional[str] = None,
 ) -> bool:
     """Email each recipient (grouped by their link). True if any send went out."""
     from app.dependencies import _locale_from_org
@@ -315,8 +316,192 @@ async def _email_recipients(
                 link=f"{base_url.rstrip('/')}{link}",
                 organization_id=org_id,
                 locale=locale,
+                error=error,
             )
             sent = sent or bool(ok)
         except Exception:  # noqa: BLE001
             logger.warning("connection alert: email send failed for %s", getattr(connection, "id", "?"), exc_info=True)
     return sent
+
+
+# ── Indexing failed / recovered ────────────────────────────────────────────
+#
+# The health alert above answers "can we reach the source?". A source can be
+# reachable and still fail to index (a timeout mid-crawl, a permission error on
+# part of the catalog, the worker restarting), which leaves every agent on a
+# stale or partial catalog with nobody told. Same audience, channels and email
+# switches as the health alert; the bookkeeping is
+# ``Connection.indexing_alert_state``.
+
+INDEXING_FAILED = "failed"
+INDEXING_FAILED_EMAILED = "failed_emailed"
+_INDEXING_ANNOUNCED = (INDEXING_FAILED, INDEXING_FAILED_EMAILED)
+
+# Runs a person started and is watching: the failure is on their screen, so it
+# is not announced (as with a manual "Test connection"). Their success still
+# announces the recovery of an earlier announced failure.
+_WATCHED_TRIGGERS = ("manual", "sign_in")
+
+# Inbox/email carry the run's (already redacted) error, cut to stay readable;
+# the full text is in the run's log.
+_ERROR_PREVIEW_CHARS = 300
+
+
+def _error_preview(error: Optional[str]) -> str:
+    text = " ".join((error or "").split())
+    if len(text) > _ERROR_PREVIEW_CHARS:
+        text = text[: _ERROR_PREVIEW_CHARS - 1].rstrip() + "…"
+    # The sentence around it supplies its own full stop.
+    return text.rstrip(". ")
+
+
+async def _claim_indexing_state(db: AsyncSession, conn_id: str, expect, new) -> bool:
+    """Move ``indexing_alert_state`` from ``expect`` to ``new`` if it is still
+    ``expect``. Atomic, so two finishers of one run (the runner and the stale
+    reaper) can never both announce it."""
+    from app.models.connection import Connection
+
+    cond = (Connection.indexing_alert_state.is_(None) if expect is None
+            else Connection.indexing_alert_state == expect)
+    result = await db.execute(
+        update(Connection)
+        .where(and_(Connection.id == conn_id, cond))
+        .values(indexing_alert_state=new)
+        .execution_options(synchronize_session=False)
+    )
+    await db.commit()
+    return bool(result.rowcount)
+
+
+async def notify_indexing_outcome(db: AsyncSession, indexing_id: str, *, reaped: bool = False) -> None:
+    """Announce what a finished indexing run owes: a failure (first of a run
+    of failures) or a recovery (first success after an announced failure).
+
+    Only the org-wide catalog of a shared (``system_only``) connection alerts.
+    A failed run a person started (``manual`` / ``sign_in``) is not announced
+    unless it was ``reaped`` (its worker died: nobody saw it end). A failure
+    on a connection already announced as down is left to that alert.
+    Best-effort; the caller has already committed the run's outcome.
+    """
+    from sqlalchemy.orm import selectinload
+    from app.models.connection import Connection
+    from app.models.connection_indexing import ConnectionIndexing, ConnectionIndexingStatus
+
+    run = await db.get(ConnectionIndexing, indexing_id)
+    if run is None or run.user_id:
+        return
+    connection = (await db.execute(
+        select(Connection)
+        .where(Connection.id == str(run.connection_id))
+        .options(selectinload(Connection.data_sources))
+        .execution_options(populate_existing=True)
+    )).scalar_one_or_none()
+    if connection is None or getattr(connection, "deleted_at", None) is not None:
+        return
+    if (connection.auth_policy or "system_only") != "system_only":
+        return
+    conn_id = str(connection.id)
+
+    if run.status == ConnectionIndexingStatus.COMPLETED.value:
+        if connection.indexing_alert_state not in _INDEXING_ANNOUNCED:
+            return
+        if await _claim_indexing_state(db, conn_id, INDEXING_FAILED_EMAILED, None):
+            was_emailed = True
+        elif await _claim_indexing_state(db, conn_id, INDEXING_FAILED, None):
+            was_emailed = False
+        else:
+            return
+        await _deliver_indexing_alert(db, connection, "indexing_recovered", None, was_emailed)
+        return
+
+    if run.status != ConnectionIndexingStatus.FAILED.value:
+        return
+    if run.trigger_source in _WATCHED_TRIGGERS and not reaped:
+        return
+    if not connection.is_active or connection.health_alert_state in _ANNOUNCED_DOWN:
+        # The source itself is down: the down alert already says so.
+        return
+    if not await _claim_indexing_state(db, conn_id, None, INDEXING_FAILED):
+        return
+    await _deliver_indexing_alert(db, connection, "indexing_failed", run.error, True)
+
+
+async def _deliver_indexing_alert(
+    db: AsyncSession, connection, kind: str, error: Optional[str], email_allowed: bool,
+) -> None:
+    from app.models.notification import Notification, SEVERITY_ERROR, SEVERITY_INFO, SOURCE_CONNECTION
+    from app.services.inbox_service import inbox_service
+
+    org_id = str(connection.organization_id)
+    conn_id = str(connection.id)
+    name = connection.name or "Connection"
+    ntype = f"connection_{kind}"
+    other = "connection_indexing_recovered" if kind == "indexing_failed" else "connection_indexing_failed"
+    preview = _error_preview(error)
+
+    links = await _recipient_links(db, connection)
+    if not links:
+        logger.info("indexing alert: no recipients for connection %s", conn_id)
+        return
+
+    if kind == "indexing_failed":
+        severity = SEVERITY_ERROR
+        title = f'Indexing of "{name}" failed'
+        body = (
+            f'The schema indexing of the shared connection "{name}" failed. Agents '
+            "keep using the last indexed tables until a run succeeds."
+        )
+        if preview:
+            body += f" Error: {preview}"
+    else:
+        severity = SEVERITY_INFO
+        title = f'Indexing of "{name}" recovered'
+        body = f'The schema indexing of the shared connection "{name}" succeeded again.'
+
+    try:
+        await db.execute(
+            update(Notification)
+            .where(and_(
+                Notification.source == SOURCE_CONNECTION,
+                Notification.group_key == f"{other}:{conn_id}",
+                Notification.deleted_at.is_(None),
+            ))
+            .values(deleted_at=datetime.utcnow())
+        )
+        await db.commit()
+        i18n = {"name": name}
+        if preview:
+            i18n["error"] = preview
+        elif kind == "indexing_failed":
+            i18n["variant"] = "no_error"
+        for link, user_ids in _group_by_link(links).items():
+            await inbox_service.notify_users(
+                db,
+                organization_id=org_id,
+                user_ids=user_ids,
+                source=SOURCE_CONNECTION,
+                type=ntype,
+                title=title,
+                body=body,
+                severity=severity,
+                link=link,
+                subject={"kind": "connection", "connection_id": conn_id, "i18n": i18n},
+                group_key=f"{ntype}:{conn_id}",
+                resurface_after_hours=0,
+            )
+    except Exception:  # noqa: BLE001
+        logger.warning("indexing alert: inbox delivery failed for %s", conn_id, exc_info=True)
+
+    # Email: org toggle AND per-connection switch, as for the health alert. A
+    # recovery is emailed only when its failure was.
+    if not email_allowed:
+        return
+    connection_enabled = getattr(connection, "alert_emails_enabled", True)
+    if not (await org_email_enabled(db, org_id) and connection_enabled is not False):
+        return
+    sent = await _email_recipients(db, connection, links, kind, name, error=preview or None)
+    if sent and kind == "indexing_failed":
+        try:
+            await _claim_indexing_state(db, conn_id, INDEXING_FAILED, INDEXING_FAILED_EMAILED)
+        except Exception:  # noqa: BLE001
+            logger.warning("indexing alert: stamping email state failed for %s", conn_id, exc_info=True)

@@ -30,6 +30,7 @@ from app.models.user import User
 from app.models.organization import Organization
 from app.ai.tools.mcp import get_mcp_tool, list_mcp_tools
 from app.ai.tools.mcp.base import bind_jsonrpc_id
+from app.errors import AppError
 from app.errors.redact import describe_for_log
 from app.settings.config import settings
 
@@ -70,14 +71,24 @@ async def mcp_auth(
     Returns (user, organization). On failure, raises 401 with WWW-Authenticate
     header pointing to the OAuth protected resource metadata.
     """
-    async def _authed(user: User, org: Organization) -> Tuple[User, Organization]:
+    async def _authed(user: User, org: Organization, programmatic: bool = True) -> Tuple[User, Organization]:
+        if programmatic:
+            # An API key or OAuth token: an app user holding `access_api`
+            # passes the workspace check below (a login session does not).
+            from app.core.request_origin import mark_programmatic_request
+            mark_programmatic_request()
+            # A session cookie tried first (step 1) may have memoized this
+            # user's permissions as an app user's, without the baseline.
+            from app.core.permission_resolver import invalidate_rbac_memo
+            invalidate_rbac_memo(db, str(user.id), str(org.id))
         # Same membership invariant as the HTTP org dependency: a principal that
         # is no longer bound to the org (removed member) can't act via MCP even
         # with a still-valid JWT / API key / OAuth token. Service accounts pass
         # via their ServiceAccount row.
         from app.core.permission_resolver import assert_principal_belongs_to_org
         await assert_principal_belongs_to_org(db, user, org.id)
-        # MCP is the workspace: an app user (no access_workspace) is refused.
+        # MCP is the workspace: an app user (no access_workspace) is refused,
+        # unless their roles carry `access_api` and this is a key or token.
         from app.core.workspace_access import assert_workspace_access
         await assert_workspace_access(db, user, str(org.id))
         # Same as get_current_organization: the organization this request is
@@ -87,12 +98,18 @@ async def mcp_auth(
         return user, org
 
     # 1. Try JWT
+    session_refusal = None
     if jwt_user is not None:
         try:
             org = await resolve_organization(request, db)
-            return await _authed(jwt_user, org)
+            return await _authed(jwt_user, org, programmatic=False)
         except HTTPException:
             pass
+        except AppError as refusal:
+            # The session is refused (an app user: no workspace). A key or
+            # token sent alongside it may still carry `access_api`; if none
+            # does, this refusal is the answer.
+            session_refusal = refusal
 
     # 2. Try API key from X-API-Key header
     if api_key and api_key.startswith("bow_") and not api_key.startswith("bow_oauth_"):
@@ -136,6 +153,9 @@ async def mcp_auth(
                 org = await svc.get_organization_by_api_key(db, token)
                 if org:
                     return await _authed(user, org)
+
+    if session_refusal is not None:
+        raise session_refusal
 
     # No valid auth — return 401 with OAuth metadata
     resource_url = _resource_metadata_url(request)

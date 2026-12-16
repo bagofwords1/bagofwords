@@ -1727,6 +1727,12 @@ async def _authenticate(
             from app.core.request_origin import OAUTH_APP, set_origin
 
             set_origin(OAUTH_APP, str(context.client.id))
+            from app.core.request_origin import mark_programmatic_request
+            # An application the user signed in to ("Sign in with BOW") calls
+            # the API on their behalf: `access_api` counts as the workspace,
+            # as for their own API key. Not marked as an API-key request: the
+            # user is at the application, so the runs it starts are attended.
+            mark_programmatic_request()
             return context.user
         raise HTTPException(
             status_code=401,
@@ -1741,8 +1747,9 @@ async def _authenticate(
         user, key_row = await api_key_service.get_user_and_key_by_api_key(db, api_key)
         if user is not None:
             _remember_api_key(request, key_row)
-            from app.core.request_origin import mark_api_key_request
+            from app.core.request_origin import mark_api_key_request, mark_programmatic_request
             mark_api_key_request()  # runs this request starts are unattended
+            mark_programmatic_request()  # `access_api` counts as the workspace
             return user
 
     # Try API key from Authorization header (for MCP clients that use Bearer format)
@@ -1753,8 +1760,9 @@ async def _authenticate(
         user, key_row = await api_key_service.get_user_and_key_by_api_key(db, bearer_api_key)
         if user is not None:
             _remember_api_key(request, key_row)
-            from app.core.request_origin import mark_api_key_request
+            from app.core.request_origin import mark_api_key_request, mark_programmatic_request
             mark_api_key_request()  # runs this request starts are unattended
+            mark_programmatic_request()  # `access_api` counts as the workspace
             return user
     
     # No valid authentication

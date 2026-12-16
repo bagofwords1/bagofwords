@@ -455,9 +455,15 @@ def test_folder_role_levels_and_agent_exceptions(
                 request(member, "GET", f"folders/{folder}/knowledge/instructions").json()[0]["id"]
                 == created.json()["id"]
             )
-            assert request(
-                member, "DELETE", f"folders/{folder}/knowledge/instructions/{created.json()['id']}"
-            ).is_success
+            # Removing its last folder would leave it applying to nobody, so that
+            # is refused with a reason (not 403)...
+            rule_id = created.json()["id"]
+            detached = request(member, "DELETE", f"folders/{folder}/knowledge/instructions/{rule_id}")
+            assert detached.status_code == 409, detached.text
+            assert detached.json()["error_code"] == "instruction.would_have_no_target"
+            # ...while the same member may remove it once it is filed elsewhere too.
+            assert request(admin, "PUT", f"folders/{child}/knowledge/instructions/{rule_id}").is_success
+            assert request(member, "DELETE", f"folders/{folder}/knowledge/instructions/{rule_id}").is_success
         if capability == "manage_instructions":
             training = request(member, "POST", "reports", mode="training", agent_folder_id=folder)
             assert training.is_success, training.text

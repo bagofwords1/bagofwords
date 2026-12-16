@@ -2051,6 +2051,13 @@ class ConnectionService:
                     connection.type, connection_status,
                     require_key=connection.auth_policy != "user_required")
             success = bool(connection_status.get("success")) if isinstance(connection_status, dict) else bool(connection_status)
+            if (not success and isinstance(connection_status, dict) and connection.auth_policy == "user_required"
+                    and connection_status.get("requires_user_auth") and connection_status.get("connectivity")):
+                # A per-user connection with no shared account (Exchange
+                # Server): the server answering with a sign-in request is the
+                # whole health check, not a failure.
+                connection_status = {**connection_status, "success": True}
+                success = True
 
             connection_status = self._safe_status(connection_status, secrets)
 
@@ -3666,8 +3673,15 @@ class ConnectionService:
                     return connection.decrypt_credentials() or {}
                 except Exception:
                     pass
-            from app.schemas.data_source_registry import requires_no_credentials
+            from app.schemas.data_source_registry import (
+                requires_no_credentials, user_auth_without_system_credentials,
+            )
             if requires_no_credentials(connection.type):
+                return {}
+            if user_auth_without_system_credentials(connection.type):
+                # No shared account by design: the client is built without an
+                # identity, so Test connection can still check the server and
+                # anything that needs to read mail is refused by the client.
                 return {}
             from app.services.access_errors import CredentialsRequiredError
 

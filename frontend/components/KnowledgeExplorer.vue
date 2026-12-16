@@ -115,6 +115,7 @@
               <div class="px-2 py-1 flex items-center gap-1.5 text-2xs font-semibold text-gray-500 dark:text-gray-400">
                 <DataSourceIcon v-if="grp.type || grp.icon || grp.icon_token" :type="grp.type" :connector-key="grp.connector_key" :icon-token="grp.icon_token" :icon="grp.icon" class="w-3.5 h-3.5 shrink-0" />
                 <UIcon v-else-if="grp.isFolder" name="i-heroicons-folder" class="w-3.5 h-3.5 text-ink-muted shrink-0" />
+                <UIcon v-else-if="grp.id === '__unassigned__'" name="i-heroicons-exclamation-triangle" class="w-3.5 h-3.5 text-amber-500 shrink-0" />
                 <UIcon v-else name="i-heroicons-globe-alt" class="w-3.5 h-3.5 text-ink-muted shrink-0" />
                 <span v-text-dir class="flex-1 truncate">{{ grp.name }}</span>
                 <span class="text-ink-muted tabular-nums">{{ grp.rows.length }}</span>
@@ -1105,7 +1106,8 @@
     </div>
 
     <GitRepoModalComponent v-model="showGitModal" @changed="onGitChanged" />
-    <BuildExplorerModal v-if="canManageGit && gitPushRepoId" v-model="showPushBuilds" :git-repo-id="gitPushRepoId" />
+    <BuildExplorerModal v-if="canManageGit && gitPushRepoId" v-model="showPushBuilds" :git-repo-id="gitPushRepoId"
+      @open-instruction="openFromBuilds" />
 
     <!-- Org-wide instruction list + changelog. The tree browses one agent at a
          time; this is the view across all of them, and the only place
@@ -2340,13 +2342,20 @@ const openSkillCatalog = () => {
 // linger in the tree until a reload — drop it here, as deleteInstruction does.
 // Open an enabled skill in the normal instruction editor. The panel only holds
 // list rows, so fetch the full instruction the same way a deep link does.
-const openInstructionById = async (id: string) => {
+const openInstructionById = async (id: string): Promise<boolean> => {
   const existing = allInstructions.value.find(i => i.id === id)
-  if (existing) { openInstruction(existing); return }
+  if (existing) { openInstruction(existing); return true }
   try {
     const { data } = await useMyFetch<any>(`/api/instructions/${id}`, { method: 'GET' })
-    if (data.value) openInstruction(data.value as Instruction)
+    if (data.value) { openInstruction(data.value as Instruction); return true }
   } catch { /* the row may have just been deleted — leave the panel open */ }
+  return false
+}
+// Version Explorer rows can name an instruction deleted since that build: keep
+// the explorer open and say so instead of closing onto nothing.
+const openFromBuilds = async (id: string) => {
+  if (await openInstructionById(id)) showPushBuilds.value = false
+  else toast.add({ title: t('buildExplorer.instructionGone'), color: 'amber', icon: 'i-heroicons-exclamation-triangle' })
 }
 const onSkillCatalogChanged = async ({ removedId }: { removedId?: string | null } = {}) => {
   if (removedId) allInstructions.value = allInstructions.value.filter(i => i.id !== removedId)
@@ -2833,8 +2842,11 @@ const pendingGroups = computed(() => {
     const dss = ins.data_sources || []
     const folders = (ins as any).folders || []
     if (!dss.length && !folders.length) {
-      const key = '__global__'
-      if (!map.has(key)) map.set(key, { id: key, name: t('agentsPage.globalInstructions'), type: undefined, rows: [] })
+      // A targeted rule with no agent or folder applies to nobody: never file it
+      // under Global, where a reviewer would read it as applying to every agent.
+      const unassigned = ins.scope_mode === 'targeted'
+      const key = unassigned ? '__unassigned__' : '__global__'
+      if (!map.has(key)) map.set(key, { id: key, name: unassigned ? t('allInstructions.unassigned') : t('agentsPage.globalInstructions'), type: undefined, rows: [] })
       map.get(key)!.rows.push(ins)
     } else {
       for (const ds of dss) {

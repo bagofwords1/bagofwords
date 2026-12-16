@@ -280,6 +280,7 @@ async def get_instructions(
         pending_only=pending_only,
         light=light,
         live=live,
+        include_unassigned=True,
     )
     await release_request_db(db)  # free the pooled connection before serialization (Cause A, Phase 1)
     return result

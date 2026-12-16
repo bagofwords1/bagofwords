@@ -41,6 +41,20 @@ from app.data_sources.clients.mail_common import (
 from app.data_sources.clients.progress import discovery_progress
 
 DEFAULT_EWS_PATH = "/EWS/Exchange.asmx"
+
+
+class _NoIdentitySessions:
+    """Stand-in for ``WindowsAuthSessions`` on a connection without an identity.
+
+    A per-user connection holds no shared account: reading mail needs the
+    member's own sign-in, so any request is refused before it is sent.
+    """
+
+    def get(self):
+        raise ExchangeError("Unauthorized", "Sign in with your own Windows account to read this mailbox.")
+
+    def reset(self) -> None:
+        pass
 MAX_SHARED_MAILBOXES = 20
 
 # One round-trip per page keeps each call fast and the cursor fine-grained.
@@ -190,8 +204,17 @@ class ExchangeOnpremClient(ConnectorActionsMixin, ExchangeCalendarMixin, DataSou
             raise ValueError("List at least one shared mailbox, or include the account's own mailbox.")
         # None is the authenticated identity's own mailbox.
         self._mailboxes: List[Optional[str]] = ([None] if self.include_own_mailbox else []) + list(self.shared_mailboxes)
-        self._sessions = WindowsAuthSessions(
-            username, password, kerberos=bool(kerberos), principal=principal, verify_ssl=verify_ssl,
+        # A per-user connection with no shared account is built without an
+        # identity: Test connection can still check the server answers, and
+        # every mail read is refused until a member's own account is used.
+        # Half a login (a username without its password) is still refused.
+        self.has_identity = bool(kerberos) or bool(username) or bool(password)
+        self._verify_ssl = verify_ssl
+        self._sessions = (
+            WindowsAuthSessions(
+                username, password, kerberos=bool(kerberos), principal=principal, verify_ssl=verify_ssl,
+            )
+            if self.has_identity else _NoIdentitySessions()
         )
         self._ews = EwsTransport(self.ews_url, self._sessions, username=username, password=password)
         self._folders: Optional[List[dict]] = None
@@ -1006,7 +1029,57 @@ class ExchangeOnpremClient(ConnectorActionsMixin, ExchangeCalendarMixin, DataSou
 
     # ------------------------------------------------- connection lifecycle
 
+    def _probe_without_identity(self) -> dict:
+        """Test of a per-user connection that holds no shared account.
+
+        Nothing can be read without an identity, so this only checks that the
+        URL is an Exchange Web Services endpoint that asks for Windows sign-in.
+        ``connectivity`` is True when it does: the connection can be saved, and
+        each member then signs in with their own account.
+        """
+        import os
+
+        import requests
+
+        from app.core.egress import pinned_session
+
+        verify = self._verify_ssl
+        if isinstance(verify, str):
+            verify = verify.strip().lower() in ("1", "true", "yes", "on")
+        verify = True if verify is None else bool(verify)
+        session = pinned_session()
+        session.trust_env = False  # no ambient proxy / .netrc credentials
+        session.verify = (os.environ.get("REQUESTS_CA_BUNDLE") or True) if verify else False
+        try:
+            with session.get(self.ews_url, timeout=(10, 30), allow_redirects=False, stream=True) as response:
+                status = response.status_code
+                challenge = response.headers.get("WWW-Authenticate", "")
+        except requests.exceptions.SSLError:
+            return {"success": False, "connectivity": False, "message": (
+                "Could not verify the Exchange server's TLS certificate. Add the issuing certificate authority to the "
+                "deployment trust store (REQUESTS_CA_BUNDLE), or turn off Verify SSL for this connection.")}
+        except requests.RequestException:
+            return {"success": False, "connectivity": False, "message": (
+                "Cannot reach the Exchange server. Check the URL, DNS, network access and server availability.")}
+        finally:
+            session.close()
+        if status == 401 and re.search(r"\b(ntlm|negotiate)\b", challenge, re.IGNORECASE):
+            return {"success": False, "connectivity": True, "requires_user_auth": True, "message": (
+                "Exchange answered and asks for Windows sign-in. Each member signs in with their own "
+                "account, and mail is read with their permissions.")}
+        if 300 <= status < 400:
+            message = "Exchange redirected the request. Enter the server's own Exchange Web Services URL."
+        elif status == 401:
+            message = "The server asks for a sign-in Exchange does not use. Check that this is the Exchange Web Services URL."
+        elif status == 404:
+            message = "This URL is not an Exchange Web Services endpoint."
+        else:
+            message = f"The server did not ask for Windows sign-in (HTTP {status}). Check the Exchange Web Services URL."
+        return {"success": False, "connectivity": False, "message": message}
+
     def test_connection(self) -> dict:
+        if not self.has_identity:
+            return self._probe_without_identity()
         try:
             folders = self.list_mail_folders()
         except Exception as exc:
