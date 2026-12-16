@@ -41,6 +41,18 @@ Measured against the pinned `trino` driver and a live Galaxy cluster:
   (`CATALOG_NOT_FOUND`, `SCHEMA_NOT_FOUND`, `TABLE_NOT_FOUND`, `PERMISSION_DENIED`).
 - `frontend/public/data_sources_icons/starburst.png`,
   `frontend/composables/useDataSourcePicker.ts` (aliases).
+- `backend/app/data_sources/clients/_trino_result_cache.py` — optional
+  result caching on `starburst` connections (`cache_results`,
+  `cache_ttl_minutes`, 1–1440, default 15): an in-process TTL cache in front
+  of `execute_query`, keyed per identity (coordinator, catalogs, role,
+  timezone, user, hashed password/token, Kerberos principal) + normalized SQL.
+  Only reads are cached, never ones using `now()`, `current_date`, `random()`,
+  `uuid()`, `current_user` and the like; results over
+  `BOW_TRINO_RESULT_CACHE_MAX_ROWS` (100k) are not stored, and at most
+  `BOW_TRINO_RESULT_CACHE_MAX_ENTRIES` (256) per worker. `skip_server_results_cache`
+  sends `skip_results_cache=true` to bypass Starburst Enterprise's own results
+  cache (only sent when on: plain Trino rejects the unknown property).
+  Tests: `tests/unit/test_trino_result_cache.py`.
 - Driver: `trino` 0.337 → 0.340 (0.339 refuses credentials over plain HTTP,
   which is why the HTTPS passthrough has to land first).
 

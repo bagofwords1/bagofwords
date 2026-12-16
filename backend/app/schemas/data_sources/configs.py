@@ -1876,6 +1876,26 @@ class TrinoConfig(BaseModel):
 class StarburstConfig(TrinoConfig):
     port: int = Field(443, ge=1, le=65535, title="Port", description="443 for Starburst Galaxy, 8443 for a TLS-enabled Starburst Enterprise coordinator", json_schema_extra={"ui:type": "number"})
     protocol: str = Field("https", title="Protocol", description="Starburst requires TLS for every authentication method; keep https", json_schema_extra={"ui:type": "select", "ui:options": ["https", "http"]})
+    cache_results: bool = Field(
+        False,
+        title="Cache query results",
+        description="Reuse the result of a repeated read query for the time below instead of running it on the cluster again. Results are kept per signed-in identity and never shared between people; queries using now(), current_date, random() and similar are never cached",
+        json_schema_extra={"ui:type": "boolean"},
+    )
+    cache_ttl_minutes: int = Field(
+        15,
+        ge=1,
+        le=1440,
+        title="Cache TTL (minutes)",
+        description="How long a cached result is reused, from 1 minute to 1 day. Data that changes on the cluster within this window is not seen until the entry expires",
+        json_schema_extra={"ui:type": "number"},
+    )
+    skip_server_results_cache: bool = Field(
+        False,
+        title="Bypass Starburst's results cache",
+        description="Starburst Enterprise only: send skip_results_cache=true so every query reads live data even when the cluster's results cache is on. Needs the permission to set that session property. Galaxy's cache is set on the cluster and cannot be bypassed from here",
+        json_schema_extra={"ui:type": "boolean"},
+    )
 
 
 # Google Analytics

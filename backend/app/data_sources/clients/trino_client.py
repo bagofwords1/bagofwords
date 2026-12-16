@@ -52,6 +52,7 @@ from app.ai.prompt_formatters import TableFormatter
 from functools import cached_property
 from urllib.parse import quote_plus
 from app.data_sources.clients._sa_url import build_url, render
+from app.data_sources.clients._trino_result_cache import RESULT_CACHE, identity_scope, is_cacheable
 import hashlib
 import logging
 import os
@@ -66,6 +67,11 @@ logger = logging.getLogger(__name__)
 # traffic to us (the driver default, "trino-sqlalchemy", hides it among every
 # other SQLAlchemy app).
 QUERY_SOURCE = "bagofwords"
+
+# BOW-side result cache lifetime (Starburst connections; see _trino_result_cache).
+DEFAULT_CACHE_TTL_MINUTES = 15
+MIN_CACHE_TTL_MINUTES = 1
+MAX_CACHE_TTL_MINUTES = 1440
 
 # Trino's per-catalog metadata schema; never a user table.
 _SYSTEM_SCHEMAS = ("information_schema",)
@@ -439,6 +445,9 @@ class TrinoClient(DataSourceClient):
         kerberos_expected_sid: Optional[str] = None,
         kerberos_service_name: Optional[str] = None,
         kerberos_hostname_override: Optional[str] = None,
+        cache_results: bool = False,
+        cache_ttl_minutes: Optional[int] = None,
+        skip_server_results_cache: bool = False,
     ):
         self.host = host
         self.port = int(port) if port else (443 if str(protocol).lower() == "https" else 8080)
@@ -491,6 +500,22 @@ class TrinoClient(DataSourceClient):
             self.user = self.password = self.access_token = None
         if self.access_token and self.protocol != "https":
             raise ValueError("Token authentication requires HTTPS")
+        # Result caching (Starburst): BOW's own TTL cache in front of the
+        # cluster (_trino_result_cache), and the opt-out from Starburst
+        # Enterprise's server-side results cache (session property
+        # skip_results_cache, which plain Trino does not know, so it is only
+        # sent when asked for).
+        self.cache_results = bool(cache_results)
+        try:
+            ttl = int(cache_ttl_minutes) if cache_ttl_minutes is not None else DEFAULT_CACHE_TTL_MINUTES
+        except (TypeError, ValueError):
+            raise ValueError("Cache TTL must be a whole number of minutes")
+        if not MIN_CACHE_TTL_MINUTES <= ttl <= MAX_CACHE_TTL_MINUTES:
+            raise ValueError(
+                f"Cache TTL must be between {MIN_CACHE_TTL_MINUTES} and {MAX_CACHE_TTL_MINUTES} minutes"
+            )
+        self.cache_ttl_minutes = ttl
+        self.skip_server_results_cache = bool(skip_server_results_cache)
         # What discovery learns about the cluster as it reads (see get_tables).
         self._column_comments = True
         self._table_comments = True
@@ -664,6 +689,8 @@ class TrinoClient(DataSourceClient):
             args["roles"] = {"system": self.role}
         if self.timezone:
             args["timezone"] = self.timezone
+        if self.skip_server_results_cache:
+            args["session_properties"] = {"skip_results_cache": "true"}
         return args
 
     @contextmanager
@@ -745,7 +772,24 @@ class TrinoClient(DataSourceClient):
         after we have stopped listening. Going through the raw cursor also
         means the SQL is sent verbatim — no SQLAlchemy `:name` parameter
         parsing, so `'12:30'` and `::` are never mistaken for bind markers.
+
+        With `cache_results` on, a repeated read is answered from BOW's
+        result cache for `cache_ttl_minutes` (see `_trino_result_cache` for
+        what is cached and how entries are kept apart per identity).
         """
+        key = None
+        if self.cache_results and is_cacheable(sql):
+            key = RESULT_CACHE.key(identity_scope(self), sql)
+            cached = RESULT_CACHE.get(key)
+            if cached is not None:
+                logger.info("Trino result cache hit")
+                return cached
+        frame = self._run_query(sql)
+        if key is not None:
+            RESULT_CACHE.put(key, frame, self.cache_ttl_minutes * 60)
+        return frame
+
+    def _run_query(self, sql: str) -> pd.DataFrame:
         try:
             with self.connect() as conn:
                 raw = conn.connection.dbapi_connection
@@ -1215,7 +1259,10 @@ class TrinoClient(DataSourceClient):
         if self._discovery_query_limit:
             # A schema that cannot be listed in this long fails on its own,
             # well inside the run's idle limit, instead of holding a worker.
-            args["session_properties"] = {"query_max_execution_time": self._discovery_query_limit}
+            args["session_properties"] = {
+                **args.get("session_properties", {}),
+                "query_max_execution_time": self._discovery_query_limit,
+            }
         return args
 
     @contextmanager
