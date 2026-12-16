@@ -37,7 +37,7 @@ A = {
     "VerticaClient", "SybaseClient", "SapHanaClient", "PinotClient", "TimbrClient", "CSVClient", "QVDClient",
     "PBIXClient", "PowerBIReportServerClient", "SalesforceClient", "PostHogClient", "AzureDataExplorerClient",
     "FastQueryClient", "NetsuiteClient", "OracleBIClient", "SisenseClient", "PriorityErpClient",
-    "SapDatasphereClient", "MecmClient",
+    "SapDatasphereClient", "MecmClient", "WorkdayClient",
 }
 B = {
     # JSON query spec / envelope.
@@ -46,7 +46,7 @@ B = {
     "F5BigIpClient", "HpeOneViewClient", "IntuneClient", "JaegerClient", "KubernetesClient", "MondayClient",
     "NetAppOntapClient", "ServiceNowClient", "SharepointListsClient", "SpectrumClient", "VCenterClient",
     "JiraDcClient", "SharepointOnpremListsClient", "TeamcenterClient",
-    "ZabbixClient", "MongodbClient",
+    "ZabbixClient", "MongodbClient", "SageIntacctClient",
     # MDX / DAX.
     "SapBwXmlaClient", "InforOlapClient", "AnalysisServicesClient", "PowerBIClient", "InforEpmClient",
     # Other query text with no declared renderer.
@@ -104,7 +104,7 @@ def test_the_enumeration_covers_the_registry_and_the_accelerated_client(classes)
 
     names = [c.__name__ for c in classes]
     assert FastQueryClient in classes
-    assert len(names) == len(set(names)) == 114
+    assert len(names) == len(set(names)) == 116
     # Registry entries without a client_path resolve through the naming fallback.
     for key in ("postgresql", "oracledb", "bigquery", "netsuite", "mysql", "mariadb",
                 "clickhouse", "pinot", "druid", "aws_cost", "vertica", "aws_redshift", "sybase"):

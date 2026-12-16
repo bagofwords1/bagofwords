@@ -453,6 +453,69 @@ def get_oauth_params(connection: Connection) -> dict:
             "provider_name": "priority_erp",
         }
 
+    if conn_type == "workday":
+        # Per-tenant endpoints, ServiceNow-style: the token endpoint is the
+        # API host's /ccx/oauth2/<tenant>/token; the authorization endpoint is
+        # the one View API Clients shows for the sign-in client (often on the
+        # UI host), defaulting to <host>/<tenant>/authorize. The sign-in client
+        # is an API client registered with the Authorization Code grant — not
+        # the API Client for Integrations the connection itself uses.
+        from app.data_sources.clients.workday_client import WorkdayClient
+        cfg = _connection_config(connection)
+        try:
+            base_url, derived_tenant = WorkdayClient._normalize_host(cfg.get("host") or "")
+        except ValueError as exc:
+            raise ValueError(f"Connection {connection.id}: {exc}")
+        tenant = (cfg.get("tenant") or derived_tenant or "").strip().strip("/")
+        if not tenant:
+            raise ValueError(f"Connection {connection.id} missing tenant in config for Workday OAuth")
+        client_id = creds.get("oauth_client_id")
+        client_secret = creds.get("oauth_client_secret")
+        if not client_id or not client_secret:
+            raise ValueError(
+                f"Connection {connection.id} missing the sign-in API client for Workday OAuth. Register an "
+                "API client with the Authorization Code grant and this server's redirect URL (Register API "
+                "Client), then save its client ID and secret on the connection."
+            )
+        authorize_url = (cfg.get("oauth_authorize_url") or "").strip() or f"{base_url}/{tenant}/authorize"
+        return {
+            "authorize_url": authorize_url,
+            "token_url": f"{base_url}/ccx/oauth2/{tenant}/token",
+            "client_id": client_id,
+            "client_secret": client_secret,
+            # Access is decided by the API client's functional areas and the
+            # user's own security groups; Workday takes no scope parameter.
+            "scopes": "",
+            "token_endpoint_auth_method": "client_secret_basic",
+            "provider_name": "workday",
+            "verify_ssl": cfg.get("verify_ssl", True),
+        }
+
+    if conn_type == "sage_intacct":
+        # The REST API's own authorization server, next to the API base. The
+        # sign-in uses the REST API client the connection is configured with
+        # (or a separate one in oauth_client_id/secret).
+        from app.data_sources.clients.sage_intacct_client import DEFAULT_API_URL
+        cfg = _connection_config(connection)
+        api_url = (cfg.get("api_url") or DEFAULT_API_URL).strip().rstrip("/")
+        client_id = creds.get("oauth_client_id") or creds.get("client_id")
+        client_secret = creds.get("oauth_client_secret") or creds.get("client_secret")
+        if not client_id or not client_secret:
+            raise ValueError(
+                f"Connection {connection.id} missing the REST API client for Sage Intacct OAuth. Create an "
+                "application in the Sage Intacct developer console with this server's redirect URL and save "
+                "its client ID and secret on the connection."
+            )
+        return {
+            "authorize_url": f"{api_url}/oauth2/authorize",
+            "token_url": f"{api_url}/oauth2/token",
+            "client_id": client_id,
+            "client_secret": client_secret,
+            "scopes": "offline_access",
+            "token_endpoint_auth_method": "client_secret_post",
+            "provider_name": "sage_intacct",
+        }
+
     if conn_type == "snowflake":
         # Snowflake's built-in OAuth authorization server ("Snowflake OAuth", a
         # CUSTOM security integration): endpoints are account-specific, like
