@@ -1,6 +1,6 @@
 import pytest
 import uuid
-from main import app  # noqa: F401 - pytest fixture
+from main import app  # noqa: F401 - kept: importing main builds the app (side effect), the name itself is unused
 
 @pytest.mark.e2e
 def test_report_creation(

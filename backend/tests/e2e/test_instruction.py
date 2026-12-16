@@ -1,5 +1,5 @@
 import pytest
-from main import app  # noqa: F401 - pytest fixture
+from main import app  # noqa: F401 - kept: importing main builds the app (side effect), the name itself is unused
 
 @pytest.mark.e2e
 def test_global_instruction_creation(create_global_instruction,

@@ -1,5 +1,5 @@
 import pytest
-from main import app  # noqa: F401 - pytest fixture
+from main import app  # noqa: F401 - kept: importing main builds the app (side effect), the name itself is unused
 import os
 
 @pytest.mark.e2e

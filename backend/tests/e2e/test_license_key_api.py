@@ -159,7 +159,7 @@ def test_invalid_and_expired_keys_are_rejected_without_changing_state(
 @pytest.mark.e2e
 def test_license_key_endpoints_require_admin(create_user, login_user, whoami, license_sandbox):
     """Non-admin members cannot read or change the instance license key."""
-    from main import app  # noqa: F401 - pytest fixture
+    from main import app  # noqa: F401 - kept: importing main builds the app (side effect), the name itself is unused
 
     client, admin_H = _client_and_headers(create_user, login_user, whoami)
     org_id = admin_H["X-Organization-Id"]
