@@ -1,6 +1,6 @@
 from pydantic import BaseModel, validator
 from app.schemas.base import OptionalUTCDatetime
-from typing import Optional, List, Dict, Any, Union
+from typing import Optional, List, Dict, Any
 
 from typing import TYPE_CHECKING
 

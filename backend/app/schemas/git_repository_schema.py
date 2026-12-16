@@ -1,7 +1,5 @@
 from pydantic import BaseModel
 from typing import Optional
-from datetime import datetime
-import json
 from app.schemas.base import OptionalUTCDatetime, UTCDatetime
 
 
