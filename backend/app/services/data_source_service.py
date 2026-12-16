@@ -2362,6 +2362,9 @@ class DataSourceService:
                 # (an OAuth application only users sign in through): the form
                 # shows them as "each user signs in", without the toggle.
                 "sign_in_only_auth": sorted(sign_in_only_auth(data_source_type)),
+                # True when per-user authentication needs no shared account:
+                # the form hides the system credentials once the toggle is on.
+                "user_auth_without_system_credentials": bool(entry.user_auth_without_system_credentials),
             }
         except Exception as e:
             raise ValueError(f"Schema not found for {data_source_type}: {str(e)}")

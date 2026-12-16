@@ -5179,6 +5179,7 @@
     "change": "Ändra",
     "requireUserAuth": "Kräv användarautentisering",
     "signInOnlyHint": "Varje användare loggar in med sitt eget konto. Agenten agerar med användarens behörigheter.",
+    "userAuthNoSystemCredentialsHint": "Inget delat konto behövs: varje medlem loggar in med sitt eget konto, och anslutningen läser med medlemmens behörigheter.",
     "oauthCredentialsOptional": "OAuth-uppgifter (valfritt)",
     "oauthCredentialsHint": "Behövs bara om användarinloggningen använder en annan appregistrering än tjänstens huvudkonto ovan.",
     "useLlmToLearn": "Använd LLM för att lära känna datakällan",

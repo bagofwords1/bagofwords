@@ -5179,6 +5179,7 @@
     "change": "Modifier",
     "requireUserAuth": "Exiger l'authentification de l'utilisateur",
     "signInOnlyHint": "Chaque utilisateur se connecte avec son propre compte. L'agent agit avec ses autorisations.",
+    "userAuthNoSystemCredentialsHint": "Aucun compte partagé n'est nécessaire : chaque membre se connecte avec son propre compte, et la connexion lit avec ses autorisations.",
     "oauthCredentialsOptional": "Identifiants OAuth (facultatif)",
     "oauthCredentialsHint": "Nécessaire uniquement si la connexion utilisateur utilise un enregistrement d'application différent du principal de service ci-dessus.",
     "useLlmToLearn": "Utiliser le LLM pour apprendre la source de données",

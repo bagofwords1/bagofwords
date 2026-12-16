@@ -71,7 +71,7 @@
 
         </div>
         <div v-if="group.name === 'main' && (!embedded || coreCredentialFields.length || authOptions.length > 1 || showRequireUserAuth)" class="connection-credentials connection-section p-3 rounded border border-gray-200 dark:border-gray-700 dark:bg-gray-800/40">
-          <div v-if="!embedded || hasExistingCredentials" class="flex items-center justify-between mb-2">
+          <div v-if="(!embedded || hasExistingCredentials) && showSystemCredentialFields" class="flex items-center justify-between mb-2">
             <div class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ $t('data.systemCredentials') }}</div>
             <div class="flex items-center gap-2">
               <span v-if="credentialsLocked" class="text-xs text-green-600">✓ {{ $t('data.credentialsSet') }}</span>
@@ -94,10 +94,10 @@
             </div>
           </div>
 
-          <div v-if="authOptions.length > 1" class="connection-auth-selector w-72 max-w-full mb-2">
+          <div v-if="authOptions.length > 1 && showSystemCredentialFields" class="connection-auth-selector w-72 max-w-full mb-2">
             <USelectMenu v-model="selectedAuth" :options="authOptions" option-attribute="label" value-attribute="value" @change="handleAuthChange" />
           </div>
-          <p v-if="authDescription && authOptions.length > 1" class="text-xs text-ink-muted mb-2" data-testid="auth-description">{{ authDescription }}</p>
+          <p v-if="authDescription && authOptions.length > 1 && showSystemCredentialFields" class="text-xs text-ink-muted mb-2" data-testid="auth-description">{{ authDescription }}</p>
 
           <!-- Locked state: show masked fields -->
           <div v-if="credentialsLocked && showSystemCredentialFields">
@@ -132,10 +132,11 @@
           </div>
 
           <p v-if="signInOnly && (isCreateMode || isCreateConnectionOnly || isConnectionEdit)" class="text-xs text-ink-muted mb-2 mt-4" data-testid="sign-in-only-hint">{{ $t('data.signInOnlyHint') }}</p>
-          <div v-if="showRequireUserAuth && (isCreateMode || isCreateConnectionOnly || isConnectionEdit)" class="connection-auth-toggle flex items-center gap-2 mb-2 mt-4">
+          <div v-if="showRequireUserAuth && (isCreateMode || isCreateConnectionOnly || isConnectionEdit)" class="connection-auth-toggle flex items-center gap-2 mb-2" :class="showSystemCredentialFields ? 'mt-4' : ''">
             <UToggle color="blue" v-model="require_user_auth" @change="clearTestResult()" />
             <span class="text-xs text-gray-700 dark:text-gray-300">{{ $t('data.requireUserAuth') }}</span>
           </div>
+          <p v-if="userAuthWithoutSystemCredentials" class="text-xs text-ink-muted mb-2" data-testid="user-auth-no-system-credentials-hint">{{ $t('data.userAuthNoSystemCredentialsHint') }}</p>
 
           <!-- Per-user auth for a shared secret that can act as any account
                (Qlik certificate): bind identity fields to member attributes. -->
@@ -463,7 +464,23 @@ const authOptions = computed(() => {
   return opts
 })
 
-const showSystemCredentialFields = computed(() =>  !!props.forceShowSystemCredentials)
+// Per-user connections of some types (Exchange Server) hold no shared account:
+// each member signs in with their own, so there is nothing to enter here.
+const userAuthWithoutSystemCredentials = computed(() =>
+  !!fields.value?.user_auth_without_system_credentials && require_user_auth.value)
+const showSystemCredentialFields = computed(() =>
+  !!props.forceShowSystemCredentials && !userAuthWithoutSystemCredentials.value)
+// Under such a policy the method must be one members can sign in with.
+watch(userAuthWithoutSystemCredentials, (on) => {
+  if (!on) return
+  const byAuth = fields.value?.auth?.by_auth || {}
+  if (selectedAuth.value && (byAuth[selectedAuth.value]?.scopes || []).includes('user')) return
+  const member = Object.keys(byAuth).find((k) => (byAuth[k]?.scopes || []).includes('user'))
+  if (member && member !== selectedAuth.value) {
+    selectedAuth.value = member
+    handleAuthChange()
+  }
+}, { immediate: true })
 
 const credentialFields = computed(() => {
   const byAuth = fields.value?.credentials_by_auth
@@ -828,7 +845,7 @@ async function onSubmit() {
         auth_policy: auth_policy.value
       })
       // Only include credentials if user explicitly unlocked and edited them
-      if (!credentialsLocked.value) {
+      if (!credentialsLocked.value && showSystemCredentialFields.value) {
         const hasNewCredentials = Object.values(formData.credentials).some(v => v && String(v).trim())
         if (hasNewCredentials) {
           connectionPayload.credentials = editedCredentials()
@@ -967,6 +984,11 @@ async function testConnection() {
     testedSettings.value = settingsSignature()
     connectionTestPassed.value = ok || savableViaUserAuth
     if (ok) {
+      testResultLevel.value = 'success'
+      testResultMessage.value = String(msg)
+    } else if (savableViaUserAuth && userAuthWithoutSystemCredentials.value) {
+      // No shared account to test with: the server answering with a sign-in
+      // request is the whole check, and the message says so.
       testResultLevel.value = 'success'
       testResultMessage.value = String(msg)
     } else if (savableViaUserAuth) {

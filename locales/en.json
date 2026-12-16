@@ -6906,6 +6906,7 @@
     "change": "Change",
     "requireUserAuth": "Require user authentication",
     "signInOnlyHint": "Each user signs in with their own account. The agent acts with their permissions.",
+    "userAuthNoSystemCredentialsHint": "No shared account is needed: each member signs in with their own account, and the connection reads with their permissions.",
     "oauthCredentialsOptional": "OAuth Credentials (optional)",
     "oauthCredentialsHint": "Only needed if user sign-in uses a different app registration than the service principal above.",
     "useLlmToLearn": "Use LLM to learn data source",

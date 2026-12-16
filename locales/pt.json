@@ -5179,6 +5179,7 @@
     "change": "Alterar",
     "requireUserAuth": "Exigir autenticação do usuário",
     "signInOnlyHint": "Cada usuário entra com a própria conta. O agente age com as permissões dele.",
+    "userAuthNoSystemCredentialsHint": "Não é preciso uma conta compartilhada: cada membro entra com a própria conta, e a conexão lê com as permissões dele.",
     "oauthCredentialsOptional": "Credenciais OAuth (opcional)",
     "oauthCredentialsHint": "Necessário apenas se o login do usuário usar um registro de aplicativo diferente do principal de serviço acima.",
     "useLlmToLearn": "Usar LLM para aprender a fonte de dados",

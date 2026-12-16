@@ -6819,6 +6819,7 @@
     "change": "Cambiar",
     "requireUserAuth": "Requerir autenticación del usuario",
     "signInOnlyHint": "Cada usuario inicia sesión con su propia cuenta. El agente actúa con sus permisos.",
+    "userAuthNoSystemCredentialsHint": "No se necesita una cuenta compartida: cada miembro inicia sesión con su propia cuenta y la conexión lee con sus permisos.",
     "oauthCredentialsOptional": "Credenciales OAuth (opcional)",
     "oauthCredentialsHint": "Solo es necesario si el inicio de sesión del usuario usa un registro de aplicación distinto del principal de servicio anterior.",
     "useLlmToLearn": "Usar LLM para conocer la fuente de datos",
