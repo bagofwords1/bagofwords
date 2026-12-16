@@ -24,14 +24,33 @@ TOKENS).
 """
 import argparse
 import json
+import pathlib
 import sys
 import time
 
 import httpx
 
-# The mocks' own throwaway lab identities, not real secrets.
-JIRA_SVC = {"personal_access_token": "TkRBeE5UWTNPRGt3TVRJek9sTjJZMUJCVkhNZQ"}
-SHAREPOINT_SVC = {"username": "CORP\\svc-sharepoint", "password": "Lab-Svc-1!"}
+SHAREPOINT_MOCK = "tools/agent/mock_sharepoint_lists_server.py"
+
+
+def _mock(path, name):
+    """A mock server module, for its lab identities (USERS / TOKENS)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(name, pathlib.Path(__file__).resolve().parents[2] / path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _sharepoint_password(login):
+    import sys as _sys
+    _sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "backend"))
+    return _mock(SHAREPOINT_MOCK, "mock_sharepoint_lists_server").USERS[login]
+
+
+def _jira_token(login):
+    tokens = _mock("tools/jira/mock_jira_server.py", "mock_jira_server").TOKENS
+    return next(t for t, user in tokens.items() if user == login)
 
 
 def main():
@@ -84,9 +103,11 @@ def main():
     out = {
         "organization_id": org,
         "jira": agent("Jira (per-user)", "jira_dc",
-                      {"base_url": args.jira_url, "allow_http": True, "auth_type": "token"}, JIRA_SVC),
+                      {"base_url": args.jira_url, "allow_http": True, "auth_type": "token"},
+                      {"personal_access_token": _jira_token("svc")}),
         "sharepoint": agent("SharePoint Lists (per-user)", "sharepoint_onprem_lists",
-                            {"site_url": args.sharepoint_site, "allow_http": True}, SHAREPOINT_SVC),
+                            {"site_url": args.sharepoint_site, "allow_http": True},
+                            {"username": "CORP\\svc-sharepoint", "password": _sharepoint_password("svc-sharepoint")}),
     }
     print(json.dumps(out, indent=1))
 

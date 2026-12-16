@@ -21,8 +21,12 @@ import sys
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-JIRA_ALICE_PAT = "TkRBeE5UWTNPRGt3TVRJek9rRnNhV05sVUVGVQ"
-JIRA_BOB_PASSWORD = "bob-jira-pass-2c9"
+sys.path.insert(0, str(ROOT / "tools/agent"))
+from per_user_catalog_setup import _jira_token, _mock, _sharepoint_password  # noqa: E402
+
+# The mocks' own lab identities, read from the mocks rather than copied here.
+JIRA_ALICE_PAT = _jira_token("alice")
+JIRA_BOB_PASSWORD = _mock("tools/jira/mock_jira_server.py", "mock_jira_server").USERS["bob"]["password"]
 
 
 def scenarios(agents):
@@ -37,7 +41,7 @@ def scenarios(agents):
              {"tag": "jira", "connectionId": jira, "authModeLabel": "token",
               "credentials": [["access token", JIRA_ALICE_PAT]]},
              {"tag": "sharepoint", "connectionId": sp,
-              "credentials": [["user", "CORP\\dana"], ["password", "Lab-Dana-1!"]]},
+              "credentials": [["user", "CORP\\dana"], ["password", _sharepoint_password("dana")]]},
          ],
          "question": jira_q, "expect": ["OPS", "HR", "SEC"], "forbid": []},
         {"name": "alice-asks-sharepoint", "email": "alice@example.com",
@@ -47,7 +51,7 @@ def scenarios(agents):
              {"tag": "jira", "connectionId": jira, "authModeLabel": "user ?name|password",
               "credentials": [["user", "bob"], ["password", JIRA_BOB_PASSWORD]]},
              {"tag": "sharepoint", "connectionId": sp,
-              "credentials": [["user", "CORP\\noa"], ["password", "Lab-Noa-1!"]]},
+              "credentials": [["user", "CORP\\noa"], ["password", _sharepoint_password("noa")]]},
          ],
          "question": jira_q, "expect": ["OPS", "HR"], "forbid": [r"\bSEC\b", "Security"]},
         {"name": "bob-asks-sharepoint", "email": "bob@example.com",
