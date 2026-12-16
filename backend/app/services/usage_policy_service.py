@@ -251,6 +251,19 @@ class EffectiveUsageLimits:
         )
 
 
+def _log_add(log: List[tuple], amount: int) -> None:
+    """Buffer `amount` at the current minute. Entries of one minute are
+    merged: a batch of tens of thousands of LLM requests (llm.decide over a
+    table) keeps a log of minutes, not of requests, so the per-request quota
+    check that sums it stays cheap. Day windows start on a whole minute, so
+    the daily filter stays exact."""
+    at = _utcnow().replace(second=0, microsecond=0)
+    if log and log[-1][0] == at:
+        log[-1] = (at, log[-1][1] + amount)
+    else:
+        log.append((at, amount))
+
+
 @dataclass
 class UsageLimitContext:
     """Per-agent quota state.
@@ -364,7 +377,7 @@ class UsageLimitContext:
             return
         root = self._root()
         root._pending_tokens += int(amount)
-        root._pending_token_log.append((_utcnow(), int(amount)))
+        _log_add(root._pending_token_log, int(amount))
         if metadata is not None:
             root._last_metadata = metadata
 
@@ -376,7 +389,7 @@ class UsageLimitContext:
             return
         root = self._root()
         root._pending_cost_micro += int(amount_micro_usd)
-        root._pending_cost_log.append((_utcnow(), int(amount_micro_usd)))
+        _log_add(root._pending_cost_log, int(amount_micro_usd))
         if metadata is not None:
             root._last_cost_metadata = metadata
 

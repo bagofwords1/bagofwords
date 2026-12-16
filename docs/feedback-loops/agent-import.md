@@ -37,8 +37,9 @@ review tables on the new agent.
   - **import** (always a NEW agent; 409 `agent_import.name_taken` otherwise):
     rewrites connections/tables/tools onto the mapped names, dry-runs
     `AgentYamlService.apply` and prunes unknown members/tools into warnings, applies
-    it, then creates instructions in **one fresh build** (drafts by default,
-    `publish_instructions` keeps exported status), recreates folders, re-resolves
+    it, then creates instructions in **one fresh build** (each keeps its exported
+    status: active stays active, inactive stays inactive — see
+    `instruction-import-keeps-status.md`), recreates folders, re-resolves
     table references by name, imports suites under a unique name homed on the new
     agent, and saved queries.
 - `backend/app/routes/agent_bundle_import.py` (new) — `POST /api/agents/import/preview`
@@ -67,10 +68,10 @@ real export route over the bundled chinook SQLite file.
 
 | Test | Invariant |
 |---|---|
-| `test_exported_agent_imports_into_another_environment` | differently-named connection is suggested; exactly the chosen tables are active; instructions land as drafts with their folder and table reference; suite is homed on the new agent; ids never become titles |
+| `test_exported_agent_imports_into_another_environment` | differently-named connection is suggested; exactly the chosen tables are active; instructions keep their exported status (active and inactive) with their folder and table reference; the saved query stays published; suite is homed on the new agent; ids never become titles |
 | `test_import_never_overwrites_existing_agents_or_suites` | same name → 409; preview offers a free name; second import gets its own suite, first suite untouched |
 | `test_import_rejects_bad_bundles_and_unmapped_connections` | not-a-zip / no `agent.yaml` → `invalid_bundle`; all connections skipped → `no_connection` |
-| `test_import_leaves_out_what_the_target_does_not_have` | hand-written bundle nested in a folder: missing table + unknown member reported, not fatal; `publish_instructions` keeps status |
+| `test_import_leaves_out_what_the_target_does_not_have` | hand-written bundle nested in a folder: missing table + unknown member reported, not fatal; each instruction keeps its own status |
 | `test_import_requires_agent_building_permission` | plain member → 403 on preview and import, nothing created |
 
 Mutation check (rule 6): skipping the table-name rewrite fails 3 tests; dropping

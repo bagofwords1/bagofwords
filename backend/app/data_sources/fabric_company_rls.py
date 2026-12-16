@@ -84,6 +84,25 @@ def _matches(readers: "AttributeMatch", identity: Identity) -> bool:
     return bool(set(mine) & set(readers.values))
 
 
+MAX_ROW_VALUE_ENTRIES = 200
+RowValue = Annotated[str, Field(min_length=1, max_length=256, pattern=r"^[^\x00-\x1f\x7f]+$")]
+
+
+class RowValueGrant(BaseModel):
+    """One entry of a rule's listed values: the readers it names see the rows
+    whose filter column holds one of `values`.
+
+    The admin types the values in the rule itself, so a one-off ("x@x.com sees
+    customer 2") needs neither a grant table in the warehouse nor a member
+    attribute. Values are bound as parameters and compared byte-exactly, like
+    an attribute's values; readers are matched as a column limit matches them
+    (emails without case, groups and roles by name).
+    """
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    readers: AttributeMatch
+    values: Annotated[tuple[RowValue, ...], Field(min_length=1, max_length=256)]
+
+
 class TableGrant(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     table: TableName
@@ -93,15 +112,18 @@ class TableGrant(BaseModel):
     company_column: Identifier | None = None
     source: Annotated[str, Field(min_length=1, max_length=256)] | None = None
     row_attribute: AttributeSource | None = None
+    # Listed values: rows whose filter column holds a value listed for one of
+    # the reader's entries. An empty list shows nobody any row.
+    row_values: Annotated[tuple[RowValueGrant, ...], Field(max_length=MAX_ROW_VALUE_ENTRIES)] | None = None
     # A configured projection is closed to new source columns. None on a
     # column grants every authenticated reader of the row access to that field.
     columns: dict[Identifier, tuple[str, ...] | AttributeMatch | None] | None = None
 
     @model_validator(mode="after")
     def validate_projection(self):
-        if self.row_attribute and self.source:
+        if sum(bool(x) for x in (self.row_attribute, self.source, self.row_values is not None)) > 1:
             raise ValueError("Choose one row rule source")
-        if self.company_column is None and (self.row_attribute or self.source):
+        if self.company_column is None and (self.row_attribute or self.source or self.row_values is not None):
             raise ValueError("Choose the column that filters rows")
         if self.columns is not None and len({c.casefold() for c in self.columns}) != len(self.columns):
             raise ValueError("Column names must be unique")
@@ -109,7 +131,17 @@ class TableGrant(BaseModel):
 
     @property
     def uses_grant_table(self) -> bool:
-        return self.company_column is not None and not self.row_attribute
+        return self.company_column is not None and not self.row_attribute and self.row_values is None
+
+    def listed_values(self, identity: Identity | None) -> list[str]:
+        """The values listed for `identity` across this rule's entries, in order."""
+        if identity is None or not self.row_values:
+            return []
+        out: list[str] = []
+        for entry in self.row_values:
+            if _matches(entry.readers, identity):
+                out.extend(entry.values)
+        return list(dict.fromkeys(out))
 
     def visible_columns(self, employee: str, identity: Identity | None = None) -> list[str] | None:
         if self.columns is None:
@@ -590,7 +622,11 @@ def explain_no_access(sql, policy, identity, dialect, has_grant):
         rule = rules.get(key)
         if rule is None or rule.company_column is None:
             continue
-        if rule.row_attribute:
+        if rule.row_values is not None:
+            if not rule.listed_values(identity):
+                raise PolicyRefusal(f"You don't have access to any rows in {rule.table}: its access rule lists no "
+                                    f"{rule.company_column} values for you. Ask an admin to add you to the rule.")
+        elif rule.row_attribute:
             if rule.row_attribute != "user.email" and not (identity and resolve_source(rule.row_attribute, identity)):
                 why = {"groups": "you aren't in any group", "roles": "you have no role assigned"}.get(
                     rule.row_attribute, f"your {rule.row_attribute.split('.', 1)[-1]} isn't set")
@@ -750,6 +786,11 @@ def protect_query(sql: str, policy: CompanyPolicy, employee: str | None, *, iden
         key = exp.column(rule.company_column, table="r", quoted=True) if rule.company_column and not exempt else None
         if key is None:
             predicate = None
+        elif rule.row_values is not None:
+            allowed = rule.listed_values(identity)
+            if len(allowed) > 256:
+                raise ValueError("Too many policy values")
+            predicate = match_values(rule.table, key, allowed)
         elif rule.row_attribute:
             allowed = resolve_source(rule.row_attribute, identity) if identity else []
             if len(allowed) > 256:

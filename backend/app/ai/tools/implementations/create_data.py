@@ -933,6 +933,23 @@ def sandbox_helpers_directive(lists_sink, browser, sb) -> str:
     return ("\n\n" + "\n\n".join(parts)) if parts else ""
 
 
+async def sandbox_llm_directive(llm_helper) -> str:
+    """Coder prompt text for `llm`: the API and the models this user may use,
+    each with its provider model id AND its record id (the value to pass as
+    model=). Empty when the run has no `llm` or no usable model."""
+    if llm_helper is None:
+        return ""
+    from app.ai.code_execution.sandbox_llm import llm_directive_text
+    try:
+        cat = await llm_helper.catalog()
+    except Exception as e:  # noqa: BLE001 - the helper still errors clearly if used
+        logger.warning("create_data: llm model catalog unavailable: %s", e)
+        return ""
+    text = llm_directive_text(cat, llm_helper.max_values_now,
+                              llm_helper.max_values_background if llm_helper.can_background else None)
+    return ("\n\n" + text) if text else ""
+
+
 class CreateDataTool(Tool):
     # --- Visualization inference (post-execution) ---------------------------------------------
     @staticmethod
@@ -1822,7 +1839,7 @@ Do not use generic placeholders like "value" unless that is the actual column na
         with the same build_sandbox_helpers (their `lists` saves nothing)."""
         from app.ai.code_execution.sandbox_helpers import build_sandbox_helpers, sandbox_settings
         sb = sandbox_settings(organization_settings)
-        if not (sb.lists or sb.browser):
+        if not (sb.lists or sb.browser or sb.llm):
             return None, ""
         lists_sink = None
         if sb.lists and runtime_ctx.get("list_writes_allowed"):
@@ -1838,18 +1855,46 @@ Do not use generic placeholders like "value" unless that is the actual column na
             except Exception as e:
                 logger.warning("create_data: sandbox lists unavailable: %s", e)
         # The same builder every re-run of this code uses (Publish, refresh).
+        from app.ai.code_execution.sandbox_helpers import LLMScope
+        _org = runtime_ctx.get("organization")
+        _user = runtime_ctx.get("user")
+        _report = runtime_ctx.get("report")
         helpers = build_sandbox_helpers(
-            organization_settings, getattr(runtime_ctx.get("report"), "data_sources", None),
+            organization_settings, getattr(_report, "data_sources", None),
             rerun=False, lists_sink=lists_sink,
+            llm_scope=LLMScope(
+                organization_id=str(_org.id) if _org is not None else None,
+                user_id=str(_user.id) if _user is not None else None,
+                report_id=str(_report.id) if _report is not None else None,
+            ),
         )
         if helpers is None:
             return None, ""
-        return helpers, sandbox_helpers_directive(helpers.lists, helpers.browser, sb)
+        if helpers.llm is not None:
+            # llm.* plans its requests against the time this tool call has left.
+            helpers.llm.run_deadline = runtime_ctx.get("tool_deadline_monotonic")
+        directive = sandbox_helpers_directive(helpers.lists, helpers.browser, sb)
+        directive += await sandbox_llm_directive(helpers.llm)
+        return helpers, directive
 
     async def _commit_sandbox_helpers(self, helpers, runtime_ctx: Dict[str, Any]) -> Dict[str, Any]:
         """Save queued list rows and summarize what the code did (counts only)."""
         if helpers is None:
             return {}
+        if getattr(helpers, "llm", None) is not None:
+            # The code's LLM usage rows are written in the background; end the
+            # agent session's open transaction first so they are not queued
+            # behind it on SQLite, and wait so they exist when the run's cost
+            # is rolled up (and summary() can say if any were dropped).
+            try:
+                _lock = runtime_ctx.get("tool_db_lock")
+                _writer = runtime_ctx.get("db")
+                if _writer is not None:
+                    async with (_lock if _lock is not None else nullcontext()):
+                        await _writer.commit()
+                await helpers.llm.drain()
+            except Exception as e:
+                logger.warning("create_data: waiting for llm usage writes failed: %s", e)
         activity: Dict[str, Any] = dict(helpers.summary())
         sink = helpers.lists
         if sink is None:
@@ -1908,6 +1953,12 @@ Do not use generic placeholders like "value" unless that is the actual column na
             idempotent=False,
             required_permissions=[],
             tags=["data", "code", "execution"],
+            # Long queries may move to the background (lab flag
+            # enable_background_tools); off by default.
+            backgroundable=True,
+            detach_after_setup=True,
+            default_wait_s=120,
+            max_background_s=1800,
             # Child profiles decide whether tracked queries are permitted.
             # Keep the tool eligible before that profile filter runs, so
             # validation and bulk list writes remain available to children.
@@ -2296,6 +2347,10 @@ Do not use generic placeholders like "value" unless that is the actual column na
             usage_context=usage_ctx,
             sandbox_helpers=sandbox_helpers,
         )
+        if runtime_ctx.get("_background_hard_timeout_s"):
+            # Backgroundable run: the sandbox budget follows the tool's
+            # max_background_s rather than the default wall clock.
+            streamer.sandbox_timeout_s = int(runtime_ctx["_background_hard_timeout_s"])
 
         # Declared parameters: resolve creator-default values (the creation run
         # is the creator's preview) and teach the coder the params contract via
@@ -2409,6 +2464,15 @@ Do not use generic placeholders like "value" unless that is the actual column na
         )
 
         async def _resolve_loadables(step_refs, entity_refs):
+            if runtime_ctx.get("_tool_detached"):
+                # Moved to the background: the agent's turn may have ended, so
+                # never write through its session. Resolve on a fresh one.
+                async with async_session_maker() as _fresh_db:
+                    _loadables_resolver.db = _fresh_db
+                    try:
+                        return await _loadables_resolver.resolve(step_refs, entity_refs)
+                    finally:
+                        _loadables_resolver.db = None
             # The resolver reads (and via protect_report may commit) on the
             # agent's shared session: serialize with parallel siblings.
             _lock = runtime_ctx.get("tool_db_lock")
@@ -2425,9 +2489,16 @@ Do not use generic placeholders like "value" unless that is the actual column na
             else:
                 await _writer_db.commit()
 
+        # Setup is done: from here on nothing reads or writes through the
+        # agent's session (loadables use a fresh one once detached), so the
+        # call may move to the background (metadata detach_after_setup).
+        _bg_ready = runtime_ctx.get("_background_ready")
+        if _bg_ready is not None:
+            _bg_ready.set()
+
         query_stopped = False
         with tracer.start_as_current_span("create_data.codegen_and_execute") as codegen_span:
-            async for e in streamer.generate_and_execute_stream_v2(
+            _exec_stream = streamer.generate_and_execute_stream_v2(
                 request=CodeGenRequest(context=codegen_context),
                 ds_clients=runtime_ctx.get("ds_clients", {}),
                 excel_files=excel_files,
@@ -2437,7 +2508,20 @@ Do not use generic placeholders like "value" unless that is the actual column na
                 loadable_resolver_fn=_resolve_loadables,
                 params=resolved_default_params,
                 param_specs=declared_param_specs,
-            ):
+            )
+            if runtime_ctx.get("_background_hard_timeout_s"):
+                # Backgroundable run: a query silent for minutes still proves
+                # liveness every 30 s (runner idle timer, job heartbeat).
+                from app.ai.runner.background import with_heartbeat
+                _exec_stream = with_heartbeat(_exec_stream)
+            async for e in _exec_stream:
+                if e["type"] == "heartbeat":
+                    # No stage: the UI keeps its current stage and the runner
+                    # does not split stage timings on it.
+                    yield ToolProgressEvent(type="tool.progress", payload={
+                        "heartbeat": True, "elapsed_s": e.get("elapsed_s"), "timing": False,
+                    })
+                    continue
                 if e["type"] == "progress":
                     # Map internal stage names to UI-friendly names
                     mapped = dict(e["payload"])

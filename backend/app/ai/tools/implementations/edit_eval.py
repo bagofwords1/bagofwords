@@ -26,6 +26,7 @@ from app.ai.tools.schemas.events import (
 from app.ai.tools.schemas.edit_eval import EditEvalInput, EditEvalOutput
 from app.core.permission_resolver import resolve_permissions
 from app.models.eval import TEST_CASE_STATUSES, TestCase, TestSuite
+from app.services.eval_suite_moves import move_case, resolve_target_suite
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +40,8 @@ class EditEvalTool(Tool):
                 "ACTION: Edit an existing eval case — promote a draft to "
                 "active, archive, rename, re-tag, move to another suite, or "
                 "replace the prompt/expectations. Partial update: only the "
-                "fields you pass change. Changing a prompt's meaning "
+                "fields you pass change. To move several cases, or to a suite "
+                "by name, use move_evals. Changing a prompt's meaning "
                 "invalidates run-history comparisons — prefer create_eval for "
                 "a genuinely new scenario. Find cases with search_evals."
             ),
@@ -152,6 +154,35 @@ class EditEvalTool(Tool):
 
             changed: list[str] = []
 
+            # Suite moves go through the same rules as the HTTP route (folder
+            # suites keep their cases; authority over the case). This used to
+            # set case.suite_id directly, so chat could move a case into or out
+            # of a project folder's suite, which the API refuses. Done first so
+            # a refused move leaves every other field untouched.
+            target_suite = suite
+            if data.suite_id and str(data.suite_id) != str(case.suite_id):
+                res = await resolve_target_suite(db, str(organization.id), suite_id=data.suite_id)
+                outcome = None
+                if res.suite is not None:
+                    outcome = await move_case(db, organization, user, case, res.suite)
+                if res.suite is None or not outcome.ok:
+                    output = EditEvalOutput(
+                        success=False,
+                        case_id=str(case.id),
+                        rejected_reason=res.reason if res.suite is None else outcome.reason,
+                        message=res.message if res.suite is None else outcome.message,
+                    )
+                    yield ToolEndEvent(
+                        type="tool.end",
+                        payload={
+                            "output": output.model_dump(),
+                            "observation": {"summary": output.message, "artifacts": []},
+                        },
+                    )
+                    return
+                target_suite = res.suite
+                changed.append("suite")
+
             if data.name and data.name.strip() != case.name:
                 case.name = data.name.strip()
                 changed.append("name")
@@ -177,33 +208,6 @@ class EditEvalTool(Tool):
             if data.tags is not None:
                 case.tags_json = list(data.tags) or None
                 changed.append("tags")
-
-            target_suite = suite
-            if data.suite_id and str(data.suite_id) != str(case.suite_id):
-                target_suite = (
-                    await db.execute(
-                        select(TestSuite)
-                        .where(TestSuite.id == str(data.suite_id))
-                        .where(TestSuite.organization_id == str(organization.id))
-                        .where(TestSuite.deleted_at.is_(None))
-                    )
-                ).scalar_one_or_none()
-                if target_suite is None:
-                    output = EditEvalOutput(
-                        success=False,
-                        rejected_reason="suite_not_found",
-                        message=f"Suite {data.suite_id} not found in this organization.",
-                    )
-                    yield ToolEndEvent(
-                        type="tool.end",
-                        payload={
-                            "output": output.model_dump(),
-                            "observation": {"summary": output.message, "artifacts": []},
-                        },
-                    )
-                    return
-                case.suite_id = str(target_suite.id)
-                changed.append("suite")
 
             if changed:
                 db.add(case)

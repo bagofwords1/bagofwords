@@ -110,6 +110,16 @@
                                 :disabled="!configFeatures.context_profile.editable || configFeatures.context_profile.state === 'locked'"
                                 @updated="(k: string, f: any) => { configFeatures[k] = f }"
                             />
+                            <!-- Default decision model: a picker of the org's decision models -->
+                            <DefaultDecisionModelSetting
+                                v-else-if="key === 'default_decision_model_id'"
+                                :feature="configFeatures.default_decision_model_id"
+                                :label="featureLabel(key, configFeatures[key].name)"
+                                :description="featureDescription(key, configFeatures[key].description)"
+                                :child="!!FEATURE_PARENT[key]"
+                                :disabled="!configFeatures.default_decision_model_id.editable || configFeatures.default_decision_model_id.state === 'locked'"
+                                @updated="(f: any) => { configFeatures.default_decision_model_id = f }"
+                            />
                             <AiSettingRow
                                 v-else
                                 :setting-key="key"
@@ -120,7 +130,8 @@
                                 :retention="RETENTION_KEYS.has(key)"
                                 :min="NUMBER_BOUNDS[key]?.min"
                                 :max="NUMBER_BOUNDS[key]?.max"
-                                :no-limit="NO_LIMIT_KEYS.has(key)"
+                                :no-limit="NO_LIMIT_KEYS.has(key) || SERVER_DEFAULT_KEYS.has(key)"
+                                :empty-label="SERVER_DEFAULT_KEYS.has(key) ? $t('settings.aiSettingsPage.serverDefault') : undefined"
                                 @change="updateConfigFeature(key, configFeatures[key])"
                             />
                         </template>
@@ -216,6 +227,7 @@ import { useToast } from '#imports'
 import AiSettingRow from '~/components/settings/AiSettingRow.vue'
 import ToolPermissionModeSetting from '~/components/settings/ToolPermissionModeSetting.vue'
 import ContextProfileSetting from '~/components/settings/ContextProfileSetting.vue'
+import DefaultDecisionModelSetting from '~/components/settings/DefaultDecisionModelSetting.vue'
 import SettingsLoading from '~/components/settings/SettingsLoading.vue'
 import SettingsEmpty from '~/components/settings/SettingsEmpty.vue'
 
@@ -256,6 +268,9 @@ const featureDescription = (key: string, fallback?: string): string => {
 // Server-enforced ranges of number settings, mirrored on the input.
 const NUMBER_BOUNDS: Record<string, { min: number, max: number }> = {
     llm_preview_max_cell_chars: { min: 100, max: 48000 },
+    sandbox_llm_max_values: { min: 1, max: 50000 },
+    sandbox_llm_max_values_background: { min: 1, max: 2000000 },
+    sandbox_llm_cache_days: { min: 0, max: 3650 },
 }
 // Last value the server accepted per setting (restored when a save fails).
 const savedValues = ref<Record<string, any>>({})
@@ -297,11 +312,17 @@ const FEATURE_PARENT: Record<string, string> = {
     custom_table_max_gb: 'enable_custom_queries',
     custom_table_max_scan_gb: 'enable_custom_queries',
     custom_table_max_requests: 'enable_custom_queries',
+    custom_table_max_minutes: 'enable_custom_queries',
     ml_training_row_limit: 'enable_ml_training',
     sandbox_web_fetch_max_urls: 'enable_sandbox_web_fetch',
     sandbox_browser_allow_mutating_requests: 'enable_sandbox_browser',
     sandbox_browser_max_pages: 'enable_sandbox_browser',
     sandbox_lists_max_rows: 'enable_sandbox_lists',
+    sandbox_llm_max_values: 'enable_sandbox_llm',
+    sandbox_llm_max_values_background: 'enable_sandbox_llm',
+    sandbox_llm_cache_days: 'enable_sandbox_llm',
+    background_tools_max_per_report: 'enable_background_tools',
+    background_tools_max_per_org: 'enable_background_tools',
     checkins_max_per_user_per_week: 'enable_agent_checkins',
     checkins_max_runs_per_org_per_day: 'enable_agent_checkins',
     ai_suggestion_expiry_days: 'enable_agent_dreaming',
@@ -333,9 +354,9 @@ const SECTIONS: { id: string, keys: string[] }[] = [
     { id: 'data', keys: ['allow_llm_see_data', 'enable_web_fetch'] },
     { id: 'capabilities', keys: ['enable_training_mode', 'enable_agent_notes', 'enable_custom_queries', 'enable_artifact_resources', 'enable_follow_ups', 'enable_voice_input', 'show_world'] },
     // What generated code (create_data) may do beyond querying. All off by default.
-    { id: 'sandbox', keys: ['enable_sandbox_web_fetch', 'enable_sandbox_browser', 'enable_sandbox_lists', 'enable_load_step', 'enable_ml_training'] },
+    { id: 'sandbox', keys: ['enable_sandbox_web_fetch', 'enable_sandbox_browser', 'enable_sandbox_lists', 'enable_sandbox_llm', 'enable_load_step', 'enable_ml_training'] },
     { id: 'learning', keys: ['enable_user_memory', 'suggest_instructions', 'enable_llm_judgement', 'auto_suggest_evals', 'enable_agent_dreaming', 'enable_agent_checkins'] },
-    { id: 'tools', keys: ['context_profile', 'enable_mcp_tools', 'tools_max', 'defer_builtin_tools', 'tool_permission_mode'] },
+    { id: 'tools', keys: ['default_decision_model_id', 'context_profile', 'enable_mcp_tools', 'tools_max', 'defer_builtin_tools', 'tool_permission_mode', 'enable_background_tools'] },
     { id: 'sub_agents', keys: ['enable_sub_agents', 'sub_agent_posture', 'sub_agent_max_steps', 'sub_agent_max_tokens', 'sub_agent_deadline_minutes', 'sub_agent_concurrency', 'sub_agent_max_per_wave', 'sub_agent_model', 'sub_agent_allow_model_override'] },
     // How many prompts each user may send (each user has their own budget).
     { id: 'rate_limits', keys: ['prompt_rate_limit_per_minute', 'prompt_rate_limit_per_hour', 'prompt_rate_limit_per_day'] },
@@ -354,6 +375,9 @@ const NO_LIMIT_KEYS = new Set([
     'prompt_rate_limit_per_minute', 'prompt_rate_limit_per_hour', 'prompt_rate_limit_per_day',
     'webhook_rate_limit_per_min', 'webhook_rate_limit_per_hour',
 ])
+// Settings where 0 means "use the server's default" and shows as an empty
+// field labelled so (the cache refresh timeout; see fast/limits.py OPTIONAL).
+const SERVER_DEFAULT_KEYS = new Set(['custom_table_max_minutes'])
 // Report and dashboard retention are enterprise (license feature
 // `data_retention`, enforced by the backend too); file retention is not.
 // The license loads after a hard reload, so the lock is watched, not set once.

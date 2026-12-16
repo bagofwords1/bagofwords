@@ -98,6 +98,27 @@
     (function() {
       'use strict';
 
+  // Runtime libraries run after the data is set, so they cannot be plain
+  // <script src> tags. Delivered over MCP (srcdoc in another origin), the
+  // server ships them inline as inert text/x-bow-lib blocks; served by BOW,
+  // they load from /libs.
+  function loadLib(path, url, message) {
+    return new Promise(function(resolve, reject) {
+      var script = document.createElement('script');
+      var inline = document.querySelector('script[type="text/x-bow-lib"][data-src="' + path + '"]');
+      if (inline && inline.textContent.trim()) {
+        script.textContent = inline.textContent;
+        document.head.appendChild(script);
+        resolve();
+        return;
+      }
+      script.src = url;
+      script.onload = resolve;
+      script.onerror = function() { reject(new Error(message)); };
+      document.head.appendChild(script);
+    });
+  }
+
       // Run only as MCP-delivered content. MCP hosts get this shell as the
       // text of the ui:// resource (backend/app/routes/mcp.py
       // _load_html_bundle stamps __BOW_MCP_HOST_DELIVERED__ into it) and render
@@ -398,23 +419,11 @@
             runtime: data.runtime || { version: 0 }
           });
 
-          await new Promise(function(resolve, reject) {
-            var script = document.createElement('script');
-            script.src = '/libs/artifact-globals.js?v=11&revision=ui-3';
-            script.onload = resolve;
-            script.onerror = function() { reject(new Error('Artifact runtime could not load')); };
-            document.head.appendChild(script);
-          });
+          await loadLib('/libs/artifact-globals.js', '/libs/artifact-globals.js?v=11&revision=ui-3', 'Artifact runtime could not load');
 
           if (data.runtime && data.runtime.ui_version != null) {
             if (data.runtime.ui_version !== 1) throw new Error('Artifact UI version unavailable');
-            await new Promise(function(resolve, reject) {
-              var script = document.createElement('script');
-              script.src = '/libs/artifact-ui-v1.js?revision=ui-3';
-              script.onload = resolve;
-              script.onerror = function() { reject(new Error('Artifact UI could not load')); };
-              document.head.appendChild(script);
-            });
+            await loadLib('/libs/artifact-ui-v1.js', '/libs/artifact-ui-v1.js?revision=ui-3', 'Artifact UI could not load');
           }
 
           // Inject the LLM-generated artifact code
@@ -446,5 +455,7 @@
     })();
   </script>
 
+<script type="text/x-bow-lib" data-src="/libs/artifact-globals.js"></script>
+<script type="text/x-bow-lib" data-src="/libs/artifact-ui-v1.js"></script>
 </body>
 </html>

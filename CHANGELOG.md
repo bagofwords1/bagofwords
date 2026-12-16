@@ -1,6 +1,36 @@
 # Release Notes
 
+## Version 0.0.656 (December 16, 2026)
+- Added `llm` functions in generated code that classify, filter, score, extract or rewrite a whole column (#1950) — AI settings, "LLM functions in code" (off by default)
+- Added `llm.decide` for asking several questions about every row in one request, with saved answers, resume after a stop, and live progress (#2137) — AI settings, "Default decision model" and "Keep LLM answers (days)" (default 90)
+- Added background tool runs: a slow step can keep running while the conversation goes on, with Run in background and Stop (#2138) — lab setting "Background tool runs" (off by default)
+- Added running a full agent turn over MCP, with progress, tasks, cancel and a run viewer (#2196) — `run_completion`
+- Added the running Bag of Words version and its release notes over MCP (#2148) — `get_server_info`
+- Added BOW skills over MCP for clients that support the Skills extension, and training mode in `run_completion` (#2206) — `mode: "training"`
+- Added listing eval suites and moving eval cases between suites, creating a suite if asked, from a training chat (#2205)
+- Added Workday and Sage Intacct as data sources (#2207)
+- Added hiding the shared username and password on per-user Exchange Server connections (#2192)
+- Added a "List values per person" row mode to connection access rules, so a rule names which people or groups see which values, with no entitlement table (#2197)
+- Added running indexed SQL Server stored procedures from the agent, with every result set returned (#2199) — connection setting "Allow the agent to run indexed procedures" (off by default)
+- Added a refresh timeout per cache, with an organization default (#2200) — AI settings, "Cache refresh timeout (minutes)"
+- Renamed Custom tables to Cache and turned it on by default (#2200)
+- Changed new reports to open on Auto in the model picker instead of pinning today's default model; existing reports keep their model (#2201)
+- Changed the agent evals panel to open on Tests, with an "Open test case" link from each run result (#2203)
+- Changed the MCP server's reported name to `bow`, titled "Bag of Words" (#2196) — existing client configs keep working
+- Fixed Snowflake semantic view comments, synonyms and verified queries not reaching the agent (#2193)
+- Fixed Publish failing with "Something went wrong" on dashboards over a personal OAuth connection whose token refresh is refused (#2149)
+- Fixed Publish failing when a dashboard's thumbnail could not be copied; other publish failures now name the step they stopped at (#2149)
+- Fixed per-user Jira Data Center and Teamcenter connections having no tables after a member saved their own token, until Re-index (#2195)
+- Fixed documents the agent read not opening on mobile; they now open full screen (#2191)
+- Fixed the page shown in an answer for a document the agent read rendering at half width on desktop (#2191)
+- Fixed large cache refreshes running the server out of memory; loads now commit in chunks and stay all or nothing (#2204)
+- Fixed agent import turning every instruction Inactive; instructions and saved queries keep their exported status (#2202) — the "Publish imported instructions" toggle is removed
+- Fixed MCP artifact edits from an older version dropping later edits (#2196)
+- Fixed a training chat being able to file an eval case into a project folder's suite (#2205)
+- Fixed the MCP artifact viewer showing "Artifact runtime could not load" in external MCP clients (#2196)
+
 ## Version 0.0.655 (December 16, 2026)
+- Added API, OAuth and MCP access for app users, while the browser still shows them only their apps (#2189) — role permission "Use BOW through the API" (on by default for app users)
 - Added inbox and email alerts to connection admins when a shared connection's indexing fails, and when it recovers (#2187)
 - Fixed Push to Git failing on an instruction left with no agent or folder (#2177) — such instructions are now listed as "No agent or folder" in All instructions for managers to re-attach or delete
 

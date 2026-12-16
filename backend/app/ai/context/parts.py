@@ -44,6 +44,9 @@ class Outcome(str, Enum):
     DENIED = "denied"
     INTERRUPTED = "interrupted"
     OUTCOME_UNKNOWN = "outcome_unknown"
+    # Still working in the background (docs/design/background-tool-execution.md):
+    # not a failure, not a result yet. The agent is woken when it ends.
+    RUNNING = "running"
 
 
 class Tier(int, Enum):
@@ -126,7 +129,7 @@ class ToolResultPart:
 
     @property
     def is_error(self) -> bool:
-        return self.outcome is not Outcome.SUCCESS
+        return self.outcome not in (Outcome.SUCCESS, Outcome.RUNNING)
 
     def image_tokens(self) -> int:
         """Estimated prompt cost of the images this part still carries."""

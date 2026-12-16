@@ -56,6 +56,7 @@
       "lookup": "Holds what each person may see",
       "all": "All rows",
       "property": "Rows where {column} matches the person's {property}",
+      "listed": "Rows where {column} is listed for the person ({count} line) | Rows where {column} is listed for the person ({count} lines)",
       "grant": "Rows where {column} is granted to the person",
       "columns": "{count} column limited | {count} columns limited",
       "removed": "Rule removed, not published yet",
@@ -96,11 +97,22 @@
       "modeAllHelp": "No row filtering.",
       "modeProperty": "Match a person's property",
       "modePropertyHelp": "For example, region equals their Region.",
+      "modeListed": "List values per person",
+      "modeListedHelp": "For example, x{'@'}acme.com sees customer 2.",
       "modeGrant": "Look up in a grant table",
       "modeGrantHelp": "Per-person grants kept in your database.",
       "showRowsWhere": "Show rows where",
       "equalsProperty": "matches the person's",
       "isGranted": "is one of the values granted to the person.",
+      "isListed": "is one of the values listed for the person.",
+      "listedWho": "Who",
+      "listedSees": "sees {column}",
+      "listedColumn": "the column",
+      "listedValues": "Values",
+      "listedValuesHint": "Values, separated by commas",
+      "listedRemove": "Remove",
+      "listedAdd": "Add people",
+      "listedHelp": "A person matching several lines sees all of their values. Anyone not listed sees no rows.",
       "typeValue": "In the grant table, this table is called",
       "chooseColumn": "Choose a column",
       "columns": "Columns",
@@ -116,6 +128,7 @@
       "matchValuesHint": "Separate values with commas",
       "choosePrincipals": "Choose…",
       "unknownValues": "Not a group or role in this workspace: {values}",
+      "unknownMembers": "Not a member of this workspace: {values}",
       "tagHidden": "Hidden",
       "tagLimited": "Limited",
       "noColumns": "No columns are known for this table yet. Refresh the connection's schema to list them.",
@@ -144,6 +157,7 @@
       "summaryCount": "{name} can see {rows} rows · {visible} of {total} columns",
       "empty": "No rows match for this person.",
       "denied": "Nothing to match for this person, so they see no rows.",
+      "deniedListed": "Not listed in this rule, so they see no rows.",
       "noColumns": "No columns are visible to this person.",
       "sample": "Shows up to 10 rows and 4 columns.",
       "needsRule": "Add a rule to preview what people see.",
@@ -164,6 +178,9 @@
       "distinctColumns": "Choose a different column for each field.",
       "filterColumn": "Choose the column to filter on.",
       "property": "Choose the person's property.",
+      "listedEmpty": "Add at least one line.",
+      "listedReaders": "Choose who this line is for.",
+      "listedValues": "Enter at least one value.",
       "grantTableItself": "The grant table can't be filtered by itself.",
       "typeValue": "Enter this table's name as it appears in the grant table.",
       "typeValueTaken": "Another table already uses this name.",
@@ -1390,6 +1407,7 @@
     "removeFromQueue": "Remove from queue",
     "modelAuto": "Auto",
     "modelAutoHint": "Router picks the best model",
+    "modelAutoDefaultHint": "Uses your default model",
     "autoAgentsHint": "Any agent you can access",
     "searchAgents": "Search agents…",
     "noAgentsMatch": "No agents match",
@@ -2199,7 +2217,10 @@
       "executionFailed": "Execution failed",
       "executionSucceeded": "Execution succeeded",
       "retrying": "Retrying · attempt {n}",
-      "visualizing": "Visualizing"
+      "visualizing": "Visualizing",
+      "askingModel": "Asking {model}: {done} / {total} values",
+      "aModel": "a model",
+      "llmCached": "{n} saved"
     },
     "runQuery": {
       "running": "Running \"{title}\"…",
@@ -2696,6 +2717,13 @@
       "statusDraft": "Draft",
       "statusActive": "Active",
       "statusArchived": "Archived"
+    },
+    "moveEvals": {
+      "moving": "Moving evals",
+      "moved": "Moved {n} eval | Moved {n} evals",
+      "failed": "Evals not moved",
+      "newSuite": "New suite",
+      "notMoved": "{n} not moved"
     },
     "cancelWait": {
       "cancelling": "Cancelling wait",
@@ -5028,23 +5056,23 @@
           "description": "Maximum number of rows generated code should train a model on. Larger sources are sampled down to this size before fitting. Minimum 1000."
         },
         "enable_custom_queries": {
-          "name": "Custom tables (beta)",
-          "description": "Let connection admins define a query (SQL, or DAX on Power BI) that BOW materializes to an encrypted local copy on a schedule, so agents answer from the cached result instead of querying the source on every turn. Beta: off by default."
+          "name": "Cache",
+          "description": "Let connection admins define a query (SQL, or DAX on Power BI) that BOW runs on a schedule and keeps as an encrypted local copy, so agents answer from the cache instead of querying the source on every turn."
         },
         "custom_table_max_rows": {
-          "name": "Custom table row limit",
-          "description": "Most rows one custom table may hold. A query estimated or found to return more is refused and the previous data keeps being served. 1,000 to 100,000,000."
+          "name": "Cache row limit",
+          "description": "Most rows one cache may hold. A query estimated or found to return more is refused and the previous data keeps being served. 1,000 to 100,000,000."
         },
         "custom_table_max_gb": {
-          "name": "Custom table size limit (GB)",
-          "description": "Largest estimated result, and largest cached file, for one custom table. 1 to 64."
+          "name": "Cache size limit (GB)",
+          "description": "Largest estimated result, and largest cached file, for one cache. 1 to 64."
         },
         "custom_table_max_scan_gb": {
-          "name": "Custom table source scan limit (GB)",
+          "name": "Cache source scan limit (GB)",
           "description": "Most data the source may read for one refresh, where the source reports it before running (BigQuery, Snowflake). 1 to 10,240."
         },
         "custom_table_max_requests": {
-          "name": "Custom table request limit",
+          "name": "Cache request limit",
           "description": "Most requests one refresh may make to a source that is read page by page (Power BI, Analysis Services, SAP BusinessObjects, PostHog). Raise it together with the row limit: Power BI returns at most 100,000 rows per request and allows about 120 requests a minute. 16 to 10,000."
         },
         "enable_agent_notes": {
@@ -5195,6 +5223,26 @@
           "name": "Max list rows per code run",
           "description": "How many rows one run of generated code may submit to Agent Lists. 1 to 50,000."
         },
+        "enable_sandbox_llm": {
+          "name": "LLM functions in code",
+          "description": "Give generated code an `llm` helper that asks questions about a whole column or table at once: several typed questions per row in one request (decide), or classify, filter, score, extract and rewrite. It runs on the models the user may use; choice, yes/no and score questions use the organization's decision model when there is one. Repeated values are sent once and answers are saved, so a re-run or refresh only pays for new values. Every request is recorded as LLM usage."
+        },
+        "sandbox_llm_max_values": {
+          "name": "Max LLM values per code run",
+          "description": "How many distinct values one run of generated code may send to an LLM. Answers reused from earlier runs do not count. 1 to 50,000."
+        },
+        "sandbox_llm_max_values_background": {
+          "name": "Max LLM values per background run",
+          "description": "The same limit for a run that can continue in the background, such as labelling a whole table. 1 to 2,000,000."
+        },
+        "sandbox_llm_cache_days": {
+          "name": "Keep LLM answers (days)",
+          "description": "How long answers are kept so re-runs and refreshes on any server only pay for new values. Stored encrypted, never shared across organizations, and never kept longer than report retention. 0 keeps them in memory only. 0 to 3,650."
+        },
+        "default_decision_model_id": {
+          "name": "Default decision model",
+          "description": "The decision model used by LLM functions in code, the tool judge and the Auto router unless they name their own."
+        },
         "allow_access_requests": {
           "name": "Allow access requests",
           "description": "Let members ask a dashboard's editors for view access from the no-access page. When off, the page just names the owner to ask, and no new requests can be sent; requests already sent stay answerable."
@@ -5291,6 +5339,18 @@
           "name": "Tool availability",
           "description": "Override single built-in tools on top of the context profile."
         },
+        "enable_background_tools": {
+          "name": "Background tool runs",
+          "description": "Lets a long step (such as a slow query) keep running in the background while the conversation goes on. The agent picks up the result when it finishes; in the app, a step that runs over a minute offers \"Run in background\"."
+        },
+        "background_tools_max_per_report": {
+          "name": "Background steps per report",
+          "description": "How many steps may run in the background at once in one report (1–20). Beyond this, a step runs inline as usual."
+        },
+        "background_tools_max_per_org": {
+          "name": "Background steps per organization",
+          "description": "How many steps may run in the background at once across the organization (1–200)."
+        },
         "prompt_rate_limit_per_minute": {
           "name": "Prompts per user per minute",
           "description": "How many prompts each user may send per minute, from the app, the API, MCP, Slack or Teams. Each user has their own budget. Scheduled and webhook runs do not count. Empty means no limit."
@@ -5306,6 +5366,10 @@
         "webhook_rate_limit_per_hour": {
           "name": "Webhook rate limit (per hour)",
           "description": "Maximum inbound webhook deliveries accepted per hour per organization. Excess deliveries are rejected with 429. Empty means no limit."
+        },
+        "custom_table_max_minutes": {
+          "name": "Cache refresh timeout (minutes)",
+          "description": "How long one refresh of a cache may run before it is stopped and the previous data keeps being served. Each cache can set its own. Empty uses the deployment default (30 minutes unless the server sets another). 1 to 1,440."
         }
       },
       "retention": {
@@ -5333,7 +5397,7 @@
         "allowAll": "Allow \"Allow all\"",
         "allowAllDescription": "Let users turn off approval prompts for a report, or make it the default for new reports. It applies only to the report owner's own runs while they watch.",
         "judgeModel": "Model for Auto decisions",
-        "judgeModelHint": "Automatic uses the router's decision model when routing uses one, else the small default model.",
+        "judgeModelHint": "Automatic uses the default decision model, else the router's decision model when routing uses one, else the small default model.",
         "judgeModelOptions": {
           "automatic": "Automatic",
           "small": "Small default model",
@@ -5379,7 +5443,15 @@
       },
       "rateLimits": {
         "noLimit": "No limit"
-      }
+      },
+      "defaultDecisionModel": {
+        "none": "None (use chat models)",
+        "unavailable": "A model that is no longer available",
+        "notLoaded": "Saved model (list not loaded)",
+        "loadFailed": "Couldn't load the decision models.",
+        "retry": "Retry"
+      },
+      "serverDefault": "Server default"
     },
     "llms": {
       "searchPlaceholder": "Search LLMs...",
@@ -6935,7 +7007,7 @@
     "retry": "Retry",
     "reindex": "Reindex",
     "lastIndexed": "Last indexed",
-    "customQueries": "Custom tables",
+    "customQueries": "Cache",
     "schemaDiscovery": "Schema discovery",
     "stop": "Stop",
     "stopping": "Stopping…",
@@ -7563,6 +7635,7 @@
     "dashboard.publish_connection": "A connection this dashboard uses isn't working: {names}. Reconnect it and publish again.",
     "dashboard.publish_charts_failed": "These charts failed in your conversation: {names}. Fix them or remove them from the dashboard, then publish again.",
     "dashboard.publish_charts_running": "These charts are still running in your conversation: {names}. Wait for them to finish, then publish again.",
+    "dashboard.publish_failed": "Publishing stopped before anything was published. Details for support: step {stage}; {reason}",
     "dashboard.edit_first": "This dashboard has no draft to publish. Edit it first.",
     "dashboard.slug_invalid": "A link name uses 3 to 80 lowercase English letters, digits and hyphens, and starts and ends with a letter or digit.",
     "dashboard.slug_taken": "This link name is taken. Choose another.",
@@ -8580,7 +8653,8 @@
       "toastCreated": "Test case created",
       "toastDeleteFailed": "Failed to delete test case",
       "saveFailed": "Couldn't save the test case",
-      "runFailed": "Test case saved, but the run couldn't start"
+      "runFailed": "Test case saved, but the run couldn't start",
+      "caseNotFound": "Test case not found — it may have been deleted."
     },
     "filter": {
       "allSuites": "All suites",
@@ -8629,6 +8703,7 @@
       "prompt": "Prompt",
       "logs": "Logs",
       "openReport": "Open report",
+      "openTestCase": "Open test case",
       "model": "Model",
       "dataSources": "Data Sources",
       "files": "Files",
@@ -9694,7 +9769,13 @@
       "failed": "Follow-up failed"
     },
     "subAgentWaveDone": "{total} sub-agents finished · {counts}",
-    "subAgentWaveDoneTimedOut": "{total} sub-agents — deadline reached · {counts}"
+    "subAgentWaveDoneTimedOut": "{total} sub-agents — deadline reached · {counts}",
+    "toolJob": {
+      "success": "Background step finished: {tool} ({duration})",
+      "error": "Background step failed: {tool} ({duration})",
+      "stopped": "Background step stopped: {tool} ({duration})",
+      "interrupted": "Background step interrupted: {tool}"
+    }
   },
   "sessionEvents": {
     "run_stopped": "Run was stopped",
@@ -9847,8 +9928,8 @@
     "loadingPrompts": "Loading prompts…",
     "selectedCount": "{count} selected",
     "selectTables": "Select tables",
-    "customQuery": "Custom table",
-    "customQueriesOff": "Custom tables off",
+    "customQuery": "Cache",
+    "customQueriesOff": "Cache off",
     "enableCustomQueries": "Enable in AI settings",
     "reload": "Reload",
     "editQuery": "Edit {name}",
@@ -10817,13 +10898,13 @@
     "columns": "{count} columns",
     "empty": "This table has no rows.",
     "reload": "Reload",
-    "createCustomTable": "Create custom table from this",
+    "createCustomTable": "Cache this",
     "run": "Run",
     "resetQuery": "Reset",
     "runHint": "Ctrl/⌘ + Enter to run. Read-only queries only.",
     "ofTotal": "~{total} rows in table",
     "retry": "Try again",
-    "readOnlyHint": "Editing the query needs custom tables on this connection.",
+    "readOnlyHint": "Editing the query needs Cache on this connection.",
     "storageNote": "Read straight from table storage, so this preview has no query cost.",
     "signInRequired": "This connection runs with your own credentials. Sign in to see its rows.",
     "signIn": "Sign in",
@@ -11269,8 +11350,6 @@
     "includeEvals": "{n} eval suites ({cases} cases)",
     "includeQueries": "{n} saved queries",
     "includeStarters": "{n} conversation starters",
-    "publishLabel": "Publish imported instructions",
-    "publishHint": "Off: instructions and queries arrive as drafts for review. On: each keeps its exported status.",
     "skippedConnections": "Skipped: {names}",
     "membersLeftOut": "{n} member(s) from the bundle do not exist here and will be left out",
     "importButton": "Import agent",
@@ -11948,5 +12027,30 @@
     "pushSkippedTitle": "{count} instruction was not pushed | {count} instructions were not pushed",
     "pushSkippedDescription": "It applies to no agent or folder (for example, its agent was deleted or it was removed from its folder), so it has no effect: {names} | They apply to no agent or folder (for example, their agent was deleted or they were removed from their folder), so they have no effect: {names}",
     "instructionGone": "This instruction no longer exists or you can't view it."
+  },
+  "toolJob": {
+    "elapsed": "Running for {time}",
+    "runInBackground": "Run in background",
+    "movingToBackground": "Moving to background…",
+    "runningInBackground": "Running in background",
+    "stop": "Stop",
+    "stopping": "Stopping…",
+    "ranInBackground": "Ran in background · {time}",
+    "stopped": "Stopped in background · {time}",
+    "interrupted": "Interrupted: the background step was lost (server restart)",
+    "failedInBackground": "Failed in background · {time}"
+  },
+  "cacheModal": {
+    "newTitle": "New cache",
+    "editTitle": "Edit cache",
+    "delete": "Delete cache",
+    "created": "Cache created",
+    "updated": "Cache updated",
+    "deleted": "Cache deleted",
+    "timeoutLabel": "Stop a refresh after",
+    "timeoutUnit": "minutes",
+    "timeoutDefault": "Organization default ({minutes} min)",
+    "timeoutServerDefault": "Organization default",
+    "timeoutHint": "Leave empty to use the default set in AI settings. 1 to 1,440 minutes. A stopped refresh keeps the previous data."
   }
 }

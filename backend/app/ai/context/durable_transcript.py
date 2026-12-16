@@ -10,6 +10,7 @@ This module only joins those already-canonical records into the in-memory
 from __future__ import annotations
 
 import json
+import re
 from collections import OrderedDict
 from types import SimpleNamespace
 from typing import Any
@@ -27,12 +28,21 @@ from app.ai.persisted_summary import (
     build_tool_context_summary,
     tool_context_for_replay,
 )
+from app.ai.context.tool_time import format_tool_duration, tool_time_prefix
+
+# The time marker put before a replayed result (``[took 3m40s] ``).
+_TIME_PREFIX_RE = re.compile(r"^\[(?:took|ran in background) [^\]]*\] ")
 
 
 def _outcome(status: Any) -> Outcome:
     value = str(status or "").lower()
     if value in {"success", "completed"}:
         return Outcome.SUCCESS
+    if value == "background":
+        # A detached run still working. Must not fall through to
+        # OUTCOME_UNKNOWN ("inspect state before retrying"): the agent would
+        # read a healthy job as lost and start it again.
+        return Outcome.RUNNING
     if value in {"cancelled", "canceled", "stopped", "interrupted"}:
         return Outcome.INTERRUPTED
     if value in {"error", "failed", "denied"}:
@@ -47,7 +57,9 @@ def _outcome(status: Any) -> Outcome:
 def _result_content(
     tool_execution: Any, outcome: Outcome, allow_llm_see_data: bool = True
 ) -> tuple[str, str | None]:
-    if outcome is Outcome.OUTCOME_UNKNOWN:
+    if outcome is Outcome.RUNNING:
+        body = _running_body(tool_execution)
+    elif outcome is Outcome.OUTCOME_UNKNOWN:
         body = {
             "summary": (
                 "The previous process ended before this call recorded a result. "
@@ -79,7 +91,43 @@ def _result_content(
     digest = getattr(tool_execution, "result_summary", None)
     if not digest and isinstance(body, dict):
         digest = body.get("summary")
+    if outcome is Outcome.RUNNING:
+        digest = body.get("summary")
+    else:
+        # How long the call took, so the agent can choose wait_s and warn
+        # before repeating slow work. Fast calls get no marker.
+        prefix = tool_time_prefix(tool_execution)
+        if prefix:
+            content = prefix + content
+            digest = prefix + str(digest) if digest else prefix.strip()
     return content, str(digest) if digest else None
+
+
+def _running_body(tool_execution: Any) -> dict:
+    """What a replayed ``background`` row says: still running, do not re-run."""
+    import datetime as _dt
+
+    background_at = getattr(tool_execution, "background_at", None)
+    since = ""
+    if isinstance(background_at, _dt.datetime):
+        since = f" since {background_at.replace(microsecond=0).isoformat()}Z"
+        started = getattr(tool_execution, "started_at", None) or background_at
+        elapsed_ms = (_dt.datetime.now(_dt.timezone.utc).replace(tzinfo=None) - started).total_seconds() * 1000.0
+        since += f" ({format_tool_duration(elapsed_ms)} so far"
+        progress = getattr(tool_execution, "progress_json", None)
+        if isinstance(progress, dict) and progress.get("total"):
+            since += f", {int(progress.get('done') or 0):,}/{int(progress['total']):,}"
+            if progress.get("unit"):
+                since += f" {progress['unit']}"
+        since += ")"
+    return {
+        "status": "running_in_background",
+        "job_id": str(getattr(tool_execution, "id", "") or ""),
+        "summary": (
+            f"running in background{since}; do not re-run. "
+            "You will be woken when it finishes."
+        ),
+    }
 
 
 # A prior run's result replayed in digest form keeps its handles so the data
@@ -92,7 +140,7 @@ _REPLAY_DIGEST_MAX_IDS = 8
 def _replay_digest(content: str, digest: str | None) -> str | None:
     """``digest`` plus the result's top-level ``*_id`` / ``*_ids`` handles."""
     try:
-        body = json.loads(content)
+        body = json.loads(_TIME_PREFIX_RE.sub("", content or "", count=1))
     except (TypeError, ValueError):
         body = None
     handles: list[str] = []

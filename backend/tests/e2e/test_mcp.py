@@ -4,6 +4,8 @@ import json
 import pytest
 from pathlib import Path
 
+from app.settings.config import settings
+
 # Path to demo database for tests requiring data sources
 CHINOOK_DB_PATH = (Path(__file__).resolve().parent.parent.parent / "demo-datasources" / "chinook.sqlite").resolve()
 
@@ -212,8 +214,9 @@ def test_mcp_get_server_info(
     assert "result" in data
     result = data["result"]
     assert result["protocolVersion"] == "2025-11-25"
-    assert result["serverInfo"]["name"] == "bagofwords"
-    assert result["serverInfo"]["version"] == "1.0.0"
+    assert result["serverInfo"]["name"] == "bow"
+    assert result["serverInfo"]["title"] == "Bag of Words"
+    assert result["serverInfo"]["version"] == settings.PROJECT_VERSION
     assert "capabilities" in result
     assert "tools" in result["capabilities"]
 
@@ -251,7 +254,9 @@ def test_mcp_initialize(
     assert "result" in data
     result = data["result"]
     assert result["protocolVersion"] == "2025-11-25"
-    assert result["serverInfo"]["name"] == "bagofwords"
+    assert result["serverInfo"]["name"] == "bow"
+    assert result["serverInfo"]["title"] == "Bag of Words"
+    assert result["serverInfo"]["version"] == settings.PROJECT_VERSION
     assert "capabilities" in result
 
 
@@ -345,9 +350,12 @@ def test_mcp_tools_list(
     # (required_ds_permission, send_email without outbound mail; see
     # routes/mcp.py), so the count here is one lower than the unfiltered REST
     # endpoint. The caller is the org admin, so every builder and eval tool is listed.
-    assert len(tools) == 28
+    assert len(tools) == 36
 
     tool_names = [t["name"] for t in tools]
+    for name in ("run_completion", "get_completion", "stop_completion", "list_models",
+                 "list_reports", "get_report", "get_artifact"):
+        assert name in tool_names, name
     # Eval management tools (#1696), listed for an org admin.
     for name in ("search_evals", "create_eval", "edit_eval", "run_eval",
                  "stop_eval_run", "get_eval_runs", "get_eval_run"):
@@ -368,6 +376,7 @@ def test_mcp_tools_list(
     assert "edit_schema" in tool_names
     assert "list_agent_tools" in tool_names
     assert "execute_mcp" in tool_names
+    assert "get_server_info" in tool_names
     # App-only tools (hidden from LLM, used by MCP App UIs)
     assert "get_visualization" in tool_names
     assert "get_artifact_data" in tool_names
@@ -537,7 +546,7 @@ def test_mcp_rest_tools_endpoint(
     assert "tools" in data
 
     tools = data["tools"]
-    assert len(tools) == 29
+    assert len(tools) == 37
 
     tool_names = [t["name"] for t in tools]
     # Eval management tools (#1696), listed for an org admin.

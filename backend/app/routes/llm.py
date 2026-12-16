@@ -608,6 +608,8 @@ class DecisionSettingsUpdate(BaseModel):
     timeout_ms: Optional[int] = None
     keep_alive: Optional[str] = None
     prompt_caching: Optional[bool] = None
+    max_concurrency: Optional[int] = None
+    max_rps: Optional[float] = None
 
 
 @router.put("/llm/models/{model_id}/decision", response_model=LLMModelSchema)

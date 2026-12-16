@@ -60,6 +60,18 @@ AUTHORING_GUIDE_ON_FAILURE = (
 )
 
 
+BACKGROUND_RUNS_TEXT = (
+    "BACKGROUND RUNS\n"
+    "- A tool whose schema has `wait_s` may keep running in the background: you get a "
+    "running_in_background result with a job_id, and you are woken with its result when it ends. "
+    "Prefer `wait_s=0` when the work is known to be long (large llm.* runs, slow warehouses, a step "
+    "that took minutes before — history shows `took 3m40s`); otherwise omit it.\n"
+    "- Never re-issue a call that is running in the background (history: `running in background`). "
+    "Do independent work, or tell the user in one line what is running and END YOUR TURN. "
+    "Use tool_job_status(job_id) only to answer a question about it now.\n\n"
+)
+
+
 def _authoring_guide_text(planner_input) -> str:
     """Compact and slim: the essentials until a build fails, then the reference."""
     from app.ai.agents.planner.artifact_authoring import (
@@ -476,6 +488,19 @@ class PromptBuilderV3:
                 + (", and never write scraped rows yourself with a submit_<list> tool" if _sb_lists else "")
                 + ". Check the result's sandbox_activity counts and report them."
             )
+        if getattr(planner_input, "sandbox_llm_enabled", False):
+            web_fetch_directives_text += (
+                ("\n" if web_fetch_directives_text else "")
+                + "- **LLM over many rows runs in code (Sandbox):** generated code in `create_data` has `llm` "
+                "(decide: several typed questions per row in one request; classify, filter, score, extract, "
+                "generate) over a whole column or table, cached across runs, on the user's models (the org's "
+                "decision model for choice/yes-no/score questions when it has one). When the user wants rows "
+                "labeled, categorized, scored, filtered by meaning or fields pulled out of free text, make ONE "
+                "`create_data` call whose interpreted_prompt names the columns, every question with its labels, "
+                "and to filter/aggregate first; never label rows yourself or read them back to classify. If the "
+                "user needs every row labelled, say so (do not sample). The result's sandbox_activity.llm_line "
+                "says what it cost; a re-run only pays for new values."
+            )
 
         # Native web search runs inside the provider (OpenAI/Azure Responses) and
         # is model-decided. Scope it tightly so it doesn't fire on questions that
@@ -621,6 +646,10 @@ class PromptBuilderV3:
                 "Check the finished record and notes before claiming a correction was applied. "
                 "For an ended child, use its existing result and delegate a fresh follow-up if needed.\n\n"
             )
+        # Background tool runs (docs/design/background-tool-execution.md):
+        # only when the run may detach (tool_job_status is then offered).
+        if any(getattr(t, "name", None) == "tool_job_status" for t in (planner_input.tool_catalog or [])):
+            delegation_text += BACKGROUND_RUNS_TEXT
         # Root-cause step (3): with proactive sub-agents the fan-out IS the
         # delegation — the parent must not run the hypothesis tests itself.
         if _sub_agents_on and _posture != "explicit":

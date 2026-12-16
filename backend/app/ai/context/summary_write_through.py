@@ -26,7 +26,7 @@ logger = get_logger(__name__)
 TERMINAL_TOOL_EXECUTION_STATUSES = frozenset(
     {
         "success", "error", "failed", "completed", "cancelled", "canceled",
-        "denied", "interrupted", "outcome_unknown",
+        "denied", "interrupted", "outcome_unknown", "stopped",
     }
 )
 _WRITE_TIMEOUT_SECONDS = 1.0

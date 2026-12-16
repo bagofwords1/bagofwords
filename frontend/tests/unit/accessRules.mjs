@@ -183,3 +183,25 @@ test('row-filter exceptions are a change of their own and never mark tables unpu
   // A live policy saved before exceptions existed has none.
   assert.deepEqual(normalizePolicy({ ...live, row_exemptions: undefined }).row_exemptions, [])
 })
+
+test('listed values: a rule that names each person\'s values needs no grant table', () => {
+  const p = policy()
+  let rule = withRowMode(newRule('orders', p), 'listed', p, 'id')
+  assert.equal(rowMode(rule), 'listed')
+  assert.equal(rule.company_column, 'id')
+  assert.deepEqual(rule.row_values, [{ readers: { source: 'user.email', values: [] }, values: [] }])
+  // An unfinished line is a problem on the rule, never on the grant table.
+  assert.deepEqual(ruleProblems(rule, p).map(x => x.key), ['accessRules.problems.listedReaders'])
+  rule = { ...rule, row_values: [{ readers: { source: 'user.email', values: ['x@x.com'] }, values: [] }] }
+  assert.deepEqual(ruleProblems(rule, p).map(x => x.key), ['accessRules.problems.listedValues'])
+  rule = { ...rule, row_values: [{ readers: { source: 'user.email', values: ['x@x.com'] }, values: ['2'] }] }
+  const draft = policy({ tables: [rule] })
+  assert.deepEqual(policyProblems(draft), [])
+  // Survives the backend round trip, and leaving the mode drops the list.
+  assert.equal(rowMode(normalizePolicy(JSON.parse(JSON.stringify(draft))).tables[0]), 'listed')
+  const back = withRowMode(rule, 'property', p)
+  assert.equal(rowMode(back), 'property')
+  assert.ok(!('row_values' in back))
+  // Switching back keeps nothing stale; an empty list asks for a line.
+  assert.deepEqual(ruleProblems({ ...rule, row_values: [] }, p).map(x => x.key), ['accessRules.problems.listedEmpty'])
+})

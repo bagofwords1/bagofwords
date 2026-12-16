@@ -806,7 +806,8 @@
                                 :models="models"
                                 :model-value="selectedModel"
                                 :effort="selectedEffort"
-                                :show-auto="routingOn"
+                                show-auto
+                                :auto-hint="routingOn ? $t('prompt.modelAutoHint') : $t('prompt.modelAutoDefaultHint')"
                                 @update:model-value="(v) => selectModel(v || AUTO)"
                                 @update:effort="selectEffort"
                                 @close="close"
@@ -1443,7 +1444,8 @@ const canUseTrainingMode = computed(() => isTrainingModeEnabled.value && canMana
 const models = ref<any[]>([])
 const { rememberModels } = useModelLabels()
 const selectedModel = ref<string>('')
-// 'auto' is a sentinel: the Auto router picks the model (send model_id=null).
+// 'auto' is a sentinel: no model pinned (send model_id=null); the backend
+// resolves it per run — the Auto router when the org has it on, else the default.
 // It's truthy so canSubmit passes; payloads map it back to null (see modelIdForPayload).
 const AUTO = 'auto'
 const routingOn = ref(false)
@@ -1465,7 +1467,7 @@ const selectedModelProvider = computed(() => {
     const model = models.value.find(m => m.id === selectedModel.value)
     return model?.provider?.provider_type || null
 })
-// The model_id to send: null for Auto so the backend router engages.
+// The model_id to send: null for Auto so the backend resolves it per run.
 const modelIdForPayload = computed<string | null>(() =>
     selectedModel.value === AUTO ? null : (selectedModel.value || null)
 )
@@ -1744,25 +1746,17 @@ async function loadModels() {
             rememberModels(data.value)
             // Exclude image-generation models (e.g. gpt-image-2.5-sunburst) — not chat models.
             models.value = (data.value as any[]).filter(m => !m?.supports_image_generation)
-            // Set the default model as selected, or fall back to first enabled model
+            // An old report keeps the model stored on it (initialModel, also
+            // applied by the watcher below once the report loads). Everything
+            // else — home, the draft page, a report with nothing pinned —
+            // opens on Auto: model_id=null, which the backend resolves per run
+            // (the router when it's on, else report → user → org default).
+            // Picking a concrete default here would pin it on the new report.
             if (!selectedModel.value && models.value.length > 0) {
                 if (props.initialModel && models.value.find(m => m.id === props.initialModel)) {
                     selectedModel.value = props.initialModel
-                } else if (routingOn.value) {
-                    // Org router is on and nothing pinned → default to Auto so the
-                    // router actually engages (sends model_id=null).
+                } else {
                     selectedModel.value = AUTO
-                } else {
-                // Personal default first, then the inherited one (group → org), then the org default
-                const defaultModel = models.value.find(m => m.is_user_default)
-                    || models.value.find(m => m.is_inherited_default)
-                    || models.value.find(m => m.is_default)
-                if (defaultModel) {
-                    selectedModel.value = defaultModel.id
-                } else {
-                    // Fall back to first enabled model if no default is set
-                    selectedModel.value = models.value[0].id
-                }
                 }
             }
         }

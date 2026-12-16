@@ -58,21 +58,56 @@ MERGE = {**FULL, "refresh_mode": "merge",
 @pytest.mark.e2e
 def test_limits_default_to_the_shipped_values_and_are_readable(test_client, shop):
     config = test_client.get("/api/organization/settings", headers=shop["h"]).json()["config"]
+    # An optional limit ships unset (0): the deployment default applies.
     assert {k: config[k]["value"] for k in fast_limits.SETTINGS} == {
-        k: bound.default for k, bound in fast_limits.SETTINGS.items()}
+        k: 0 if k in fast_limits.OPTIONAL else bound.default for k, bound in fast_limits.SETTINGS.items()}
 
 
 @pytest.mark.e2e
 @pytest.mark.parametrize("key", sorted(fast_limits.SETTINGS))
 def test_a_limit_outside_its_range_is_refused_and_nothing_changes(test_client, shop, key):
     bound = fast_limits.SETTINGS[key]
+    optional = key in fast_limits.OPTIONAL
     for bad in (bound.low - 1, bound.high + 1, 0, -5, "many", 1.5, True, None):
+        if optional and bad in (0, None) and bad is not True:
+            continue            # clears an optional limit; covered below
         res = _set(test_client, shop, **{key: bad})
         assert res.status_code == 400, f"{key}={bad!r} was accepted: {res.text}"
     stored = test_client.get("/api/organization/settings", headers=shop["h"]).json()["config"][key]
-    assert stored["value"] == bound.default
+    assert stored["value"] == (0 if optional else bound.default)
     for edge in (bound.low, bound.high):
         assert _set(test_client, shop, **{key: edge}).status_code == 200
+
+
+@pytest.mark.e2e
+def test_the_org_refresh_timeout_can_be_set_and_cleared(test_client, shop):
+    key = "custom_table_max_minutes"
+    assert _set(test_client, shop, **{key: 90}).status_code == 200
+    config = test_client.get("/api/organization/settings", headers=shop["h"]).json()["config"]
+    assert config[key]["value"] == 90
+    assert _set(test_client, shop, **{key: 0}).status_code == 200
+    config = test_client.get("/api/organization/settings", headers=shop["h"]).json()["config"]
+    assert config[key]["value"] == 0
+
+
+@pytest.mark.e2e
+def test_a_caches_own_refresh_timeout_is_kept_validated_and_clearable(test_client, shop):
+    created = test_client.post(shop["base"], headers=shop["h"], params=WAIT,
+                               json={**FULL, "refresh_config": {"max_refresh_minutes": 120}})
+    assert created.status_code == 200, created.text
+    cq = created.json()
+    assert cq["refresh_config"]["max_refresh_minutes"] == 120
+    url = f"{shop['base']}/{cq['id']}"
+    for bad in (0, 1_441, -1):
+        res = test_client.put(url, headers=shop["h"], json={"refresh_config": {"max_refresh_minutes": bad}})
+        assert res.status_code == 400, f"{bad} was accepted: {res.text}"
+    # Another refresh setting edited alone keeps the timeout.
+    res = test_client.put(url, headers=shop["h"], json={"refresh_config": {"row_drop_guard_pct": 50}})
+    assert res.status_code == 200, res.text
+    assert res.json()["refresh_config"]["max_refresh_minutes"] == 120
+    res = test_client.put(url, headers=shop["h"], json={"refresh_config": {"max_refresh_minutes": None}})
+    assert res.status_code == 200, res.text
+    assert res.json()["refresh_config"]["max_refresh_minutes"] is None
 
 
 @pytest.mark.e2e

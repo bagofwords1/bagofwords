@@ -56,6 +56,7 @@
       "lookup": "Indica qué puede ver cada persona",
       "all": "Todas las filas",
       "property": "Filas donde {column} coincide con {property} de la persona",
+      "listed": "Filas donde {column} está enumerado para la persona ({count} línea) | Filas donde {column} está enumerado para la persona ({count} líneas)",
       "grant": "Filas donde {column} está permitido a la persona",
       "columns": "{count} columna limitada | {count} columnas limitadas",
       "removed": "Regla eliminada, sin publicar",
@@ -96,11 +97,22 @@
       "modeAllHelp": "Sin filtrar filas.",
       "modeProperty": "Coincidir con una propiedad de la persona",
       "modePropertyHelp": "Por ejemplo, la región es igual a su Región.",
+      "modeListed": "Enumerar valores por persona",
+      "modeListedHelp": "Por ejemplo, x{'@'}acme.com ve el cliente 2.",
       "modeGrant": "Consultar una tabla de permisos",
       "modeGrantHelp": "Permisos por persona guardados en tu base de datos.",
       "showRowsWhere": "Mostrar filas donde",
       "equalsProperty": "coincide con la propiedad de la persona",
       "isGranted": "es uno de los valores permitidos a la persona.",
+      "isListed": "es uno de los valores enumerados para la persona.",
+      "listedWho": "Quién",
+      "listedSees": "ve {column}",
+      "listedColumn": "la columna",
+      "listedValues": "Valores",
+      "listedValuesHint": "Valores, separados por comas",
+      "listedRemove": "Quitar",
+      "listedAdd": "Añadir personas",
+      "listedHelp": "Quien coincida con varias líneas ve todos sus valores. Quien no figure no ve ninguna fila.",
       "typeValue": "En la tabla de permisos, esta tabla se llama",
       "chooseColumn": "Elegir una columna",
       "columns": "Columnas",
@@ -116,6 +128,7 @@
       "matchValuesHint": "Separa los valores con comas",
       "choosePrincipals": "Elegir…",
       "unknownValues": "No es un grupo ni un rol de este espacio de trabajo: {values}",
+      "unknownMembers": "No es miembro de este espacio de trabajo: {values}",
       "tagHidden": "Oculta",
       "tagLimited": "Limitada",
       "noColumns": "Aún no se conocen columnas de esta tabla. Actualiza el esquema de la conexión para verlas.",
@@ -144,6 +157,7 @@
       "summaryCount": "{name} puede ver {rows} filas · {visible} de {total} columnas",
       "empty": "No hay filas que coincidan para esta persona.",
       "denied": "No hay nada con qué comparar para esta persona, así que no ve filas.",
+      "deniedListed": "No figura en esta regla, así que no ve ninguna fila.",
       "noColumns": "Esta persona no ve ninguna columna.",
       "sample": "Muestra hasta 10 filas y 4 columnas.",
       "needsRule": "Añade una regla para ver qué ven las personas.",
@@ -164,6 +178,9 @@
       "distinctColumns": "Elige una columna distinta para cada campo.",
       "filterColumn": "Elige la columna por la que filtrar.",
       "property": "Elige la propiedad de la persona.",
+      "listedEmpty": "Añade al menos una línea.",
+      "listedReaders": "Elige para quién es esta línea.",
+      "listedValues": "Introduce al menos un valor.",
       "grantTableItself": "La tabla de permisos no puede filtrarse a sí misma.",
       "typeValue": "Escribe el nombre de esta tabla tal como aparece en la tabla de permisos.",
       "typeValueTaken": "Otra tabla ya usa este nombre.",
@@ -1358,6 +1375,7 @@
     "removeFromQueue": "Quitar de la cola",
     "modelAuto": "Auto",
     "modelAutoHint": "El enrutador elige el mejor modelo",
+    "modelAutoDefaultHint": "Usa tu modelo predeterminado",
     "autoAgentsHint": "Cualquier agente al que tengas acceso",
     "searchAgents": "Buscar agentes…",
     "noAgentsMatch": "Ningún agente coincide",
@@ -2158,7 +2176,10 @@
       "executionFailed": "Ejecución fallida",
       "executionSucceeded": "Ejecución exitosa",
       "retrying": "Reintentando · intento {n}",
-      "visualizing": "Visualizando"
+      "visualizing": "Visualizando",
+      "askingModel": "Consultando a {model}: {done} / {total} valores",
+      "aModel": "un modelo",
+      "llmCached": "{n} guardados"
     },
     "runQuery": {
       "running": "Ejecutando \"{title}\"…",
@@ -2554,6 +2575,13 @@
       "statusDraft": "Borrador",
       "statusActive": "Activa",
       "statusArchived": "Archivada"
+    },
+    "moveEvals": {
+      "moving": "Moviendo evaluaciones",
+      "moved": "Se movió {n} evaluación | Se movieron {n} evaluaciones",
+      "failed": "Evaluaciones no movidas",
+      "newSuite": "Nueva suite",
+      "notMoved": "{n} sin mover"
     },
     "cancelWait": {
       "cancelling": "Cancelando espera",
@@ -4889,23 +4917,23 @@
           "description": "Número máximo de filas con las que el código generado debe entrenar un modelo. Las fuentes más grandes se muestrean hasta este tamaño antes de ajustar. Mínimo 1000."
         },
         "enable_custom_queries": {
-          "name": "Tablas personalizadas (beta)",
-          "description": "Permite a los administradores de conexiones definir SQL que BOW materializa en una copia local cifrada según una programación, de modo que los agentes respondan desde el resultado almacenado en lugar de consultar la fuente en cada turno. Beta: desactivado por defecto."
+          "name": "Caché",
+          "description": "Permite a los administradores de conexiones definir una consulta (SQL, o DAX en Power BI) que BOW ejecuta según una programación y guarda como copia local cifrada, de modo que los agentes respondan desde la caché en lugar de consultar la fuente en cada turno."
         },
         "custom_table_max_rows": {
-          "name": "Límite de filas de tabla personalizada",
-          "description": "Máximo de filas que puede contener una tabla personalizada. Una consulta que se estime o resulte devolver más se rechaza y se siguen sirviendo los datos anteriores. De 1.000 a 100.000.000."
+          "name": "Límite de filas de caché",
+          "description": "Máximo de filas que puede contener una caché. Una consulta que se estime o resulte devolver más se rechaza y se siguen sirviendo los datos anteriores. De 1.000 a 100.000.000."
         },
         "custom_table_max_gb": {
-          "name": "Límite de tamaño de tabla personalizada (GB)",
-          "description": "Mayor resultado estimado, y mayor archivo en caché, para una tabla personalizada. De 1 a 64."
+          "name": "Límite de tamaño de caché (GB)",
+          "description": "Mayor resultado estimado, y mayor archivo en caché, para una caché. De 1 a 64."
         },
         "custom_table_max_scan_gb": {
-          "name": "Límite de lectura en origen de tabla personalizada (GB)",
+          "name": "Límite de lectura en origen de caché (GB)",
           "description": "Máximo de datos que el origen puede leer en una actualización, cuando el origen lo informa antes de ejecutar (BigQuery, Snowflake). De 1 a 10.240."
         },
         "custom_table_max_requests": {
-          "name": "Límite de solicitudes de tabla personalizada",
+          "name": "Límite de solicitudes de caché",
           "description": "Máximo de solicitudes que una actualización puede hacer a un origen que se lee página a página (Power BI, Analysis Services, SAP BusinessObjects, PostHog). Auméntelo junto con el límite de filas: Power BI devuelve como máximo 100.000 filas por solicitud y permite unas 120 solicitudes por minuto. De 16 a 10.000."
         },
         "enable_agent_notes": {
@@ -5056,6 +5084,26 @@
           "name": "Máximo de filas de lista por ejecución",
           "description": "Cuántas filas puede enviar a las listas del agente una ejecución del código generado. De 1 a 50.000."
         },
+        "enable_sandbox_llm": {
+          "name": "Funciones LLM en el código",
+          "description": "Da al código generado un asistente `llm` que hace preguntas sobre una columna o tabla completa a la vez: varias preguntas tipadas por fila en una sola solicitud (decide), o clasificar, filtrar, puntuar, extraer y reescribir. Usa los modelos que el usuario puede usar; las preguntas de opción, sí/no y puntuación usan el modelo de decisión de la organización cuando existe. Los valores repetidos se envían una vez y las respuestas se guardan, así que una nueva ejecución o actualización solo paga por valores nuevos. Cada solicitud se registra como uso de LLM."
+        },
+        "sandbox_llm_max_values": {
+          "name": "Máximo de valores LLM por ejecución",
+          "description": "Cuántos valores distintos puede enviar a un LLM una ejecución del código generado. Las respuestas reutilizadas de ejecuciones anteriores no cuentan. De 1 a 50.000."
+        },
+        "sandbox_llm_max_values_background": {
+          "name": "Máx. de valores LLM por ejecución en segundo plano",
+          "description": "El mismo límite para una ejecución que puede continuar en segundo plano, como etiquetar una tabla completa. De 1 a 2.000.000."
+        },
+        "sandbox_llm_cache_days": {
+          "name": "Conservar respuestas LLM (días)",
+          "description": "Cuánto tiempo se conservan las respuestas para que las nuevas ejecuciones y actualizaciones en cualquier servidor solo paguen por valores nuevos. Se guardan cifradas, nunca se comparten entre organizaciones y nunca más tiempo que la retención de informes. 0 las mantiene solo en memoria. De 0 a 3.650."
+        },
+        "default_decision_model_id": {
+          "name": "Modelo de decisión predeterminado",
+          "description": "El modelo de decisión que usan las funciones LLM en el código, el juez de herramientas y el enrutador automático, salvo que indiquen el suyo."
+        },
         "allow_access_requests": {
           "name": "Permitir solicitudes de acceso",
           "description": "Permite que los miembros pidan acceso de lectura a los editores de un panel desde la página de sin acceso. Cuando está desactivado, la página solo indica a quién pedírselo y no se pueden enviar nuevas solicitudes; las ya enviadas siguen pudiéndose responder."
@@ -5152,6 +5200,18 @@
           "name": "Disponibilidad de herramientas",
           "description": "Ajusta herramientas integradas individuales por encima del perfil de contexto."
         },
+        "enable_background_tools": {
+          "name": "Pasos en segundo plano",
+          "description": "Permite que un paso largo (como una consulta lenta) siga ejecutándose en segundo plano mientras continúa la conversación. El agente retoma el resultado cuando termina; en la app, un paso que dura más de un minuto ofrece «Ejecutar en segundo plano»."
+        },
+        "background_tools_max_per_report": {
+          "name": "Pasos en segundo plano por informe",
+          "description": "Cuántos pasos pueden ejecutarse a la vez en segundo plano en un informe (1–20). Por encima de esto, el paso se ejecuta de forma normal."
+        },
+        "background_tools_max_per_org": {
+          "name": "Pasos en segundo plano por organización",
+          "description": "Cuántos pasos pueden ejecutarse a la vez en segundo plano en toda la organización (1–200)."
+        },
         "prompt_rate_limit_per_minute": {
           "name": "Mensajes por usuario por minuto",
           "description": "Cuántos mensajes puede enviar cada usuario por minuto, desde la aplicación, la API, MCP, Slack o Teams. Cada usuario tiene su propio cupo. Las ejecuciones programadas y de webhooks no cuentan. Vacío significa sin límite."
@@ -5167,6 +5227,10 @@
         "webhook_rate_limit_per_hour": {
           "name": "Límite de tasa de webhooks (por hora)",
           "description": "Número máximo de entregas de webhook entrantes aceptadas por hora y organización. Las entregas que lo superen se rechazan con un 429. Vacío significa sin límite."
+        },
+        "custom_table_max_minutes": {
+          "name": "Tiempo límite de actualización de caché (minutos)",
+          "description": "Cuánto puede durar una actualización de una caché antes de detenerse; se siguen sirviendo los datos anteriores. Cada caché puede definir el suyo. Vacío usa el valor del servidor (30 minutos salvo que el servidor defina otro). De 1 a 1.440."
         }
       },
       "retention": {
@@ -5194,7 +5258,7 @@
         "allowAll": "Permitir \"Permitir todo\"",
         "allowAllDescription": "Permite a los usuarios desactivar las solicitudes de aprobación en un informe, o hacerlo el modo predeterminado de los informes nuevos. Solo se aplica a las ejecuciones del propietario del informe mientras las sigue.",
         "judgeModel": "Modelo para las decisiones automáticas",
-        "judgeModelHint": "Automático usa el modelo de decisión del enrutador cuando el enrutamiento usa uno; si no, el modelo pequeño predeterminado.",
+        "judgeModelHint": "Automático usa el modelo de decisión predeterminado; si no hay, el modelo de decisión del enrutador cuando el enrutamiento usa uno; si no, el modelo pequeño predeterminado.",
         "judgeModelOptions": {
           "automatic": "Automático",
           "small": "Modelo pequeño predeterminado",
@@ -5240,7 +5304,15 @@
       },
       "rateLimits": {
         "noLimit": "Sin límite"
-      }
+      },
+      "defaultDecisionModel": {
+        "none": "Ninguno (usar modelos de chat)",
+        "unavailable": "Un modelo que ya no está disponible",
+        "notLoaded": "Modelo guardado (lista no cargada)",
+        "loadFailed": "No se pudieron cargar los modelos de decisión.",
+        "retry": "Reintentar"
+      },
+      "serverDefault": "Valor del servidor"
     },
     "llms": {
       "searchPlaceholder": "Buscar modelos...",
@@ -6848,7 +6920,7 @@
     "retry": "Reintentar",
     "reindex": "Reindexar",
     "lastIndexed": "Última indexación",
-    "customQueries": "Tablas personalizadas",
+    "customQueries": "Caché",
     "schemaDiscovery": "Descubrimiento del esquema",
     "stop": "Detener",
     "stopping": "Deteniendo…",
@@ -7486,6 +7558,7 @@
     "dashboard.publish_connection": "Una conexión que usa este panel no funciona: {names}. Vuelve a conectarla y publica de nuevo.",
     "dashboard.publish_charts_failed": "Estos gráficos fallaron en tu conversación: {names}. Corrígelos o quítalos del panel y vuelve a publicar.",
     "dashboard.publish_charts_running": "Estos gráficos todavía se están ejecutando en tu conversación: {names}. Espera a que terminen y vuelve a publicar.",
+    "dashboard.publish_failed": "La publicación se detuvo antes de publicar nada. Detalles para soporte: paso {stage}; {reason}",
     "dashboard.edit_first": "Este panel no tiene un borrador para publicar. Edítalo primero.",
     "dashboard.slug_invalid": "El nombre del enlace usa de 3 a 80 letras minúsculas en inglés, dígitos y guiones, y empieza y termina con una letra o un dígito.",
     "dashboard.slug_taken": "Este nombre de enlace ya está en uso. Elige otro.",
@@ -8474,7 +8547,8 @@
       "toastDeleteFailed": "No se pudo eliminar el caso de prueba",
       "emptyDescription": "Las pruebas evalúan cómo responden tus agentes a los prompts y las reglas.",
       "saveFailed": "No se pudo guardar el caso de prueba",
-      "runFailed": "El caso de prueba se guardó, pero la ejecución no pudo iniciarse"
+      "runFailed": "El caso de prueba se guardó, pero la ejecución no pudo iniciarse",
+      "caseNotFound": "No se encontró el caso de prueba; es posible que se haya eliminado."
     },
     "filter": {
       "allSuites": "Todas las suites",
@@ -8523,6 +8597,7 @@
       "prompt": "Indicación",
       "logs": "Registros",
       "openReport": "Abrir informe",
+      "openTestCase": "Abrir caso de prueba",
       "model": "Modelo",
       "dataSources": "Fuentes de datos",
       "files": "Archivos",
@@ -9620,7 +9695,13 @@
       "failed": "El seguimiento falló"
     },
     "subAgentWaveDone": "{total} subagentes terminados · {counts}",
-    "subAgentWaveDoneTimedOut": "{total} subagentes — plazo alcanzado · {counts}"
+    "subAgentWaveDoneTimedOut": "{total} subagentes — plazo alcanzado · {counts}",
+    "toolJob": {
+      "success": "Paso en segundo plano terminado: {tool} ({duration})",
+      "error": "Falló el paso en segundo plano: {tool} ({duration})",
+      "stopped": "Paso en segundo plano detenido: {tool} ({duration})",
+      "interrupted": "Paso en segundo plano interrumpido: {tool}"
+    }
   },
   "sessionEvents": {
     "run_stopped": "Se detuvo la ejecución",
@@ -9818,8 +9899,8 @@
     "loadingPrompts": "Cargando consultas…",
     "selectedCount": "{count} seleccionadas",
     "selectTables": "Seleccionar tablas",
-    "customQuery": "Tabla personalizada",
-    "customQueriesOff": "Tablas personalizadas desactivadas",
+    "customQuery": "Caché",
+    "customQueriesOff": "Caché desactivada",
     "enableCustomQueries": "Activar en ajustes de IA",
     "reload": "Recargar",
     "editQuery": "Editar {name}",
@@ -10788,13 +10869,13 @@
     "columns": "{count} columnas",
     "empty": "Esta tabla no tiene filas.",
     "reload": "Recargar",
-    "createCustomTable": "Crear tabla personalizada a partir de esta",
+    "createCustomTable": "Guardar en caché",
     "run": "Ejecutar",
     "resetQuery": "Restablecer",
     "runHint": "Ctrl/⌘ + Enter para ejecutar. Solo consultas de lectura.",
     "ofTotal": "~{total} filas en la tabla",
     "retry": "Reintentar",
-    "readOnlyHint": "Para editar la consulta, esta conexión necesita tablas personalizadas.",
+    "readOnlyHint": "Para editar la consulta, esta conexión necesita la caché.",
     "storageNote": "Leído directamente del almacenamiento de la tabla, así que esta vista previa no tiene coste de consulta.",
     "signInRequired": "Esta conexión usa tus propias credenciales. Inicia sesión para ver sus filas.",
     "signIn": "Iniciar sesión",
@@ -11240,8 +11321,6 @@
     "includeEvals": "{n} conjuntos de evaluación ({cases} casos)",
     "includeQueries": "{n} consultas guardadas",
     "includeStarters": "{n} iniciadores de conversación",
-    "publishLabel": "Publicar las instrucciones importadas",
-    "publishHint": "Desactivado: instrucciones y consultas llegan como borradores para revisar. Activado: cada una conserva su estado exportado.",
     "skippedConnections": "Omitidas: {names}",
     "membersLeftOut": "{n} miembro(s) del paquete no existen aquí y se omitirán",
     "importButton": "Importar agente",
@@ -11919,5 +11998,30 @@
     "pushSkippedTitle": "{count} instrucción no se envió | {count} instrucciones no se enviaron",
     "pushSkippedDescription": "No se aplica a ningún agente ni carpeta (por ejemplo, se eliminó su agente o se quitó de su carpeta), así que no tiene efecto: {names} | No se aplican a ningún agente ni carpeta (por ejemplo, se eliminó su agente o se quitaron de su carpeta), así que no tienen efecto: {names}",
     "instructionGone": "Esta instrucción ya no existe o no puedes verla."
+  },
+  "toolJob": {
+    "elapsed": "En ejecución desde hace {time}",
+    "runInBackground": "Ejecutar en segundo plano",
+    "movingToBackground": "Pasando a segundo plano…",
+    "runningInBackground": "En segundo plano",
+    "stop": "Detener",
+    "stopping": "Deteniendo…",
+    "ranInBackground": "Se ejecutó en segundo plano · {time}",
+    "stopped": "Detenido en segundo plano · {time}",
+    "interrupted": "Interrumpido: se perdió el paso en segundo plano (reinicio del servidor)",
+    "failedInBackground": "Falló en segundo plano · {time}"
+  },
+  "cacheModal": {
+    "newTitle": "Nueva caché",
+    "editTitle": "Editar caché",
+    "delete": "Eliminar caché",
+    "created": "Caché creada",
+    "updated": "Caché actualizada",
+    "deleted": "Caché eliminada",
+    "timeoutLabel": "Detener una actualización tras",
+    "timeoutUnit": "minutos",
+    "timeoutDefault": "Valor de la organización ({minutes} min)",
+    "timeoutServerDefault": "Valor de la organización",
+    "timeoutHint": "Déjelo vacío para usar el valor definido en los ajustes de IA. De 1 a 1.440 minutos. Una actualización detenida conserva los datos anteriores."
   }
 }

@@ -4,6 +4,7 @@ Message Context Builder - Ports proven logic from agent._build_messages_context(
 import json
 from app.ai.context.artifact_digest import ARTIFACT_DIGEST_TOOLS, digest_artifact
 from app.ai.context.hidden_data import hide_data_for_replay
+from app.ai.context.tool_time import tool_time_suffix
 from types import SimpleNamespace
 from typing import Optional, List, Dict, Any
 
@@ -333,6 +334,7 @@ def _digest_knowledge_tool(tool_execution) -> str:
 EVAL_TOOL_NAMES = (
     'search_evals', 'create_eval', 'edit_eval', 'run_eval',
     'get_eval_run', 'get_eval_runs', 'stop_eval_run',
+    'list_eval_suites', 'move_evals',
 )
 
 
@@ -426,6 +428,34 @@ def _digest_eval_tool(tool_execution) -> str:
             )
         more = f" (+{len(items)-5} more)" if len(items) > 5 else ""
         return f"{len(items)} run(s) — [{'; '.join(shown)}]{more}" if shown else "0 runs"
+
+    if name == 'list_eval_suites':
+        items = output.get('items') or []
+        total = output.get('total') if isinstance(output.get('total'), int) else len(items)
+        shown = [
+            f"{it.get('id','?')}:{(it.get('name') or '').strip()[:40]}({it.get('case_count', 0)})"
+            for it in items[:8]
+        ]
+        more = f" (+{len(items)-8} more)" if len(items) > 8 else ""
+        return f"{total} suite(s) — [{'; '.join(shown)}]{more}" if shown else f"{total} suite(s)"
+
+    if name == 'move_evals':
+        if output.get('success') is False and not output.get('suite_id'):
+            reason = output.get('rejected_reason') or output.get('message') or 'unknown'
+            cands = output.get('candidates') or []
+            if cands:
+                reason += " — candidates: " + "; ".join(f"{c.get('id','?')}:{c.get('name','')}" for c in cands[:5])
+            return f"rejected: {reason}"
+        parts = [f"suite: {output.get('suite_id','?')}:{output.get('suite_name','')}"]
+        if output.get('created_suite'):
+            parts.append("created")
+        parts.append(f"moved {len(output.get('moved') or [])}")
+        if output.get('unchanged'):
+            parts.append(f"already there {len(output.get('unchanged'))}")
+        rej = output.get('rejected') or []
+        if rej:
+            parts.append("not moved: [" + "; ".join(f"{r.get('case_id','?')}: {r.get('reason','?')}" for r in rej[:5]) + "]")
+        return "; ".join(parts)
 
     if name == 'edit_eval':
         if output.get('success') is False:
@@ -1378,6 +1408,12 @@ class MessageContextBuilder:
             ToolExecution.created_step_id,
             ToolExecution.error_message,
             ToolExecution.updated_at,
+            # Tool time in context (docs/design/background-tool-execution.md §5).
+            ToolExecution.started_at,
+            ToolExecution.completed_at,
+            ToolExecution.duration_ms,
+            ToolExecution.background_at,
+            ToolExecution.progress_json,
         )
         if completion_ids:
             tool_query = tool_query.add_columns(
@@ -1414,6 +1450,11 @@ class MessageContextBuilder:
                 created_step_id=row.created_step_id,
                 error_message=row.error_message,
                 updated_at=row.updated_at,
+                started_at=row.started_at,
+                completed_at=row.completed_at,
+                duration_ms=row.duration_ms,
+                background_at=row.background_at,
+                progress_json=_json_value(row.progress_json),
                 completion_id=row.completion_id,
                 # New executions carry the exact bounded history projection in
                 # a separate small column. Historical rows use the behavior-
@@ -1853,6 +1894,7 @@ class MessageContextBuilder:
                             if tool_execution.tool_action:
                                 tool_info += f" → {tool_execution.tool_action}"
                             tool_info += f" ({tool_execution.status})"
+                            tool_info += tool_time_suffix(tool_execution)
                             
                 
                             # Add widget/step information and data based on tool execution result
@@ -1952,9 +1994,8 @@ class MessageContextBuilder:
                                         digest_parts.append(summary)
                                     if obs.get('success') is False or rj.get('success') is False:
                                         digest_parts.append("FAILED")
-                                    dur = obs.get('execution_duration_ms') or rj.get('execution_duration_ms')
-                                    if dur:
-                                        digest_parts.append(f"{dur}ms")
+                                    # Its time comes from the generic tool_time_suffix on the
+                                    # Tool line (one source, the row's duration_ms, for all tools).
                                     if digest_parts:
                                         tool_info += " - " + "; ".join(digest_parts)
                                 elif tool_execution.tool_name in ('search_mcps', 'search_tools') and tool_execution.result_json:
@@ -2655,6 +2696,7 @@ class MessageContextBuilder:
                             if tool_execution.tool_action:
                                 tool_info += f" → {tool_execution.tool_action}"
                             tool_info += f" ({tool_execution.status})"
+                            tool_info += tool_time_suffix(tool_execution)
                             if tool_execution.status == 'success' and tool_execution.tool_name == 'create_widget' and tool_execution.result_json:
                                 result_json = tool_execution.result_json or {}
                                 widget_data = result_json.get('widget_data', {}) or {}
@@ -2742,9 +2784,8 @@ class MessageContextBuilder:
                                     digest_parts.append(summary)
                                 if obs.get('success') is False or rj.get('success') is False:
                                     digest_parts.append("FAILED")
-                                dur = obs.get('execution_duration_ms') or rj.get('execution_duration_ms')
-                                if dur:
-                                    digest_parts.append(f"{dur}ms")
+                                # Its time comes from the generic tool_time_suffix on the
+                                # Tool line (one source, the row's duration_ms, for all tools).
                                 if digest_parts:
                                     tool_info += " - " + "; ".join(digest_parts)
                             elif tool_execution.tool_name in ('search_mcps', 'search_tools') and tool_execution.result_json:

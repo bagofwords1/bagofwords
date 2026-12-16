@@ -2852,7 +2852,7 @@ _EXPECTED_LITERAL_RULES = {
     "PowerBIClient": "standard",
     "PowerBIReportServerClient": "standard", "PrestoClient": "standard", "PriorityErpClient": "standard",
     "PrometheusClient": None, "QVDClient": "standard", "QlikSenseClient": "standard",
-    "QlikSenseOnPremClient": "standard", "S3Client": "standard", "SalesforceClient": "backslash",
+    "QlikSenseOnPremClient": "standard", "S3Client": "standard", "SageIntacctClient": "standard", "SalesforceClient": "backslash",
     "SapBwXmlaClient": "standard", "SapDatasphereClient": "standard", "SapHanaClient": "standard",
     "ServiceNowClient": "standard", "SharepointClient": "standard",
     "SharepointListsClient": "standard", "SharepointOnpremClient": "standard", "SharepointOnpremListsClient": "standard", "SisenseClient": "standard",
@@ -2860,7 +2860,7 @@ _EXPECTED_LITERAL_RULES = {
     "SplunkClient": None, "SqliteClient": "standard", "TableauClient": "standard",
     "TeradataClient": "standard", "TimbrA2aClient": "standard", "TimbrClient": "standard",
     "TrinoClient": "standard", "VCenterClient": "standard", "VerticaClient": "doubled",
-    "XmlaClient": "standard", "ZabbixClient": "standard",
+    "WorkdayClient": "standard", "XmlaClient": "standard", "ZabbixClient": "standard",
 }
 
 

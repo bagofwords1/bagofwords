@@ -112,9 +112,10 @@ const props = withDefaults(defineProps<{
   /** Show the "open in side panel" affordance. Off unless the host page has
    *  a panel to open into. */
   canExpand?: boolean
-  /** Inline only: fit the WHOLE page in a taller frame instead of its width.
-   *  For a page placed in an answer as evidence (ChatFileFigure), where the
-   *  top strip of a page — often blank margin — would show nothing. */
+  /** Inline only: a taller frame, so a page placed in an answer as evidence
+   *  (ChatFileFigure) shows well past its top strip — often blank margin.
+   *  The page still fits the frame's WIDTH: fitting the whole page shrank it
+   *  to under half the chat column on desktop, too small to read. */
   wholePage?: boolean
 }>(), {
   fileId: null,
@@ -162,7 +163,7 @@ const frameHeight = computed(() => (props.wholePage ? '440px' : '200px'))
 //             keeps it. Chromium honors this; other viewers ignore it.
 const frameSrc = computed(() =>
   embedUrl.value
-    ? `${embedUrl.value}#page=${props.targetPage || 1}&view=${props.wholePage && !props.expanded ? 'Fit' : 'FitH'}&navpanes=0`
+    ? `${embedUrl.value}#page=${props.targetPage || 1}&view=FitH&navpanes=0`
       + (props.expanded ? '' : '&toolbar=0')
     : ''
 )

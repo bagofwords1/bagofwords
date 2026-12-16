@@ -18,6 +18,7 @@ from app.models.user import User
 from app.models.organization import Organization
 from app.models.artifact import ArtifactVersion
 from app.services.artifact_service import new_version
+from app.ai.tools.mcp._artifact_refs import artifact_ref, resolve_artifact
 from app.models.visualization import Visualization
 from app.models.query import Query
 from app.schemas.mcp import MCPEditArtifactInput, MCPEditArtifactOutput
@@ -39,7 +40,9 @@ class EditArtifactMCPTool(MCPTool):
         "Edit an existing dashboard or artifact by applying targeted changes. "
         "Preserves the existing design and only modifies what is requested. "
         "Use this instead of create_artifact when you want to modify an existing artifact. "
-        "Requires artifact_id from a previous create_artifact result."
+        "Pass the artifact_id from create_artifact, get_artifact or a previous edit: it stays the "
+        "same across edits, and the edit always applies to the artifact's latest version. "
+        "Each successful edit saves a new version and returns its version number."
     )
 
     @property
@@ -56,7 +59,9 @@ class EditArtifactMCPTool(MCPTool):
         runtime = {'db': db, 'user': user, 'organization': organization, 'report': report}
         output, observation = {}, {}
         async for event in ValidatedEdit().run_stream({
-            'artifact_id': input_data.artifact_id, 'edits': edits,
+            # The resolved latest version: the caller may have named the artifact
+            # or an older version of it.
+            'artifact_id': str(artifact.id), 'edits': edits,
             'expected_latest_version': input_data.expected_latest_version,
             'visualization_ids': input_data.visualization_ids, 'title': input_data.title,
         }, runtime):
@@ -65,10 +70,18 @@ class EditArtifactMCPTool(MCPTool):
                 observation = event.payload.get('observation') or {}
         from app.settings.config import settings
         success = output.get('success') is True
+        obs_error = observation.get('error')
+        conflict = isinstance(obs_error, dict) and obs_error.get('type') == 'version_conflict'
+        error_text = output.get('error') or (obs_error.get('message') if isinstance(obs_error, dict) else obs_error)
         return MCPEditArtifactOutput(report_id=report_id, success=success,
-            artifact_id=output.get('artifact_id'), resource_artifact_id=parent_id,
-            version=output.get('version'), diff_applied=success,
-            error_message=None if success else str(output.get('error') or observation.get('error') or 'Edit requires repair'),
+            artifact_id=parent_id, resource_artifact_id=parent_id,
+            version=output.get('version') if success else None,
+            version_id=output.get('artifact_id') if success else None,
+            based_on_version=artifact.version, diff_applied=success,
+            conflict=True if (conflict and not success) else None,
+            latest_version=artifact.version if (conflict and not success) else None,
+            latest_code=(artifact.content or {}).get('code') if (conflict and not success) else None,
+            error_message=None if success else str(error_text or 'Edit requires repair'),
             url=f"{settings.bow_config.base_url}/reports/{report_id}?artifact={output.get('artifact_id')}" if success else None).model_dump()
 
     async def execute(
@@ -94,18 +107,13 @@ class EditArtifactMCPTool(MCPTool):
 
         await self._authorize_artifact_authoring(db, user, organization, report)
 
-        # Load the existing artifact
+        # Resolve the artifact (its stable id, or any of its version ids) to the
+        # latest version of this conversation: an edit always builds on it.
         try:
-            result = await db.execute(
-                select(ArtifactVersion).where(
-                    ArtifactVersion.id == input_data.artifact_id,
-                    ArtifactVersion.organization_id == str(organization.id),
-                    # Only live artifacts of the caller-owned report being edited.
-                    ArtifactVersion.report_id == str(report.id),
-                    ArtifactVersion.deleted_at.is_(None),
-                )
+            resolved = await resolve_artifact(
+                db, input_data.artifact_id,
+                organization_id=str(organization.id), report_id=str(report.id),
             )
-            artifact = result.scalar_one_or_none()
         except Exception as e:
             return MCPEditArtifactOutput(
                 report_id=input_data.report_id,
@@ -113,12 +121,35 @@ class EditArtifactMCPTool(MCPTool):
                 error_message=f"Failed to load artifact: {str(e)}",
             ).model_dump()
 
-        if not artifact:
+        if not resolved:
             return MCPEditArtifactOutput(
                 report_id=input_data.report_id,
                 success=False,
                 error_message=f"Artifact {input_data.artifact_id} not found.",
             ).model_dump()
+
+        artifact = resolved.latest
+        if (input_data.expected_latest_version is not None
+                and input_data.expected_latest_version != artifact.version):
+            return MCPEditArtifactOutput(
+                report_id=str(report.id),
+                **artifact_ref(artifact),
+                resource_artifact_id=str(artifact.artifact_id),
+                success=False,
+                conflict=True,
+                latest_version=artifact.version,
+                latest_code=(artifact.content or {}).get("code"),
+                error_message=(
+                    f"The artifact is at version {artifact.version}, not "
+                    f"{input_data.expected_latest_version}. Nothing was changed: build the edit on "
+                    f"latest_code and retry with expected_latest_version={artifact.version}."
+                ),
+            ).model_dump()
+        rebased_note = (
+            f"You named version {resolved.requested.version}; the edit was applied to the latest "
+            f"version {artifact.version}, which keeps every earlier edit."
+            if resolved.named_older_version else None
+        )
 
         if artifact.mode == "doc":
             return MCPEditArtifactOutput(
@@ -138,13 +169,15 @@ class EditArtifactMCPTool(MCPTool):
         if not existing_code:
             return MCPEditArtifactOutput(
                 report_id=input_data.report_id,
-                artifact_id=str(artifact.id),
+                artifact_id=str(artifact.artifact_id),
                 success=False,
                 error_message="Artifact has no code to edit.",
             ).model_dump()
 
         if input_data.edits is not None:
-            return await self._validated_edit(input_data, input_data.edits, db, user, organization, report, artifact)
+            result = await self._validated_edit(input_data, input_data.edits, db, user, organization, report, artifact)
+            result['note'] = result.get('note') or rebased_note
+            return result
         if not input_data.edit_instruction.strip():
             return MCPEditArtifactOutput(report_id=str(report.id),success=False,
                 error_message='Supply edits or an edit instruction.').model_dump()
@@ -171,7 +204,7 @@ class EditArtifactMCPTool(MCPTool):
             )
             return MCPEditArtifactOutput(
                 report_id=str(report.id),
-                artifact_id=str(artifact.id),
+                artifact_id=str(artifact.artifact_id),
                 success=False,
                 error_message="No default LLM model configured for this organization.",
             ).model_dump()
@@ -305,7 +338,7 @@ class EditArtifactMCPTool(MCPTool):
             )
             return MCPEditArtifactOutput(
                 report_id=str(report.id),
-                artifact_id=str(artifact.id),
+                artifact_id=str(artifact.artifact_id),
                 success=False,
                 error_message=f"Code edit generation failed: {str(e)}",
             ).model_dump()
@@ -332,6 +365,7 @@ class EditArtifactMCPTool(MCPTool):
                 db, user, organization, report, artifact)
             await self._finish_tracking(db, tracking, success=result['success'],
                 summary='Artifact edit validated' if result['success'] else 'Artifact edit requires repair')
+            result['note'] = result.get('note') or rebased_note
             return result
 
         if artifact.mode == "page":
@@ -380,10 +414,11 @@ class EditArtifactMCPTool(MCPTool):
 
         return MCPEditArtifactOutput(
             report_id=str(report.id),
-            artifact_id=str(new_artifact.id),
+            **artifact_ref(new_artifact),
+            based_on_version=artifact.version,
             resource_artifact_id=str(artifact.artifact_id),
             success=True,
-            version=version_number,
             diff_applied=diff_applied,
+            note=rebased_note,
             url=url,
         ).model_dump()
