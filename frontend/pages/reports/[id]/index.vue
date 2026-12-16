@@ -82,6 +82,27 @@
 						@close="mobileView = 'chat'"
 						class="h-full"
 					/>
+					<!-- File View — the document the agent read, full screen. The
+					     phone's stand-in for the desktop file side panel. -->
+					<div v-else-if="mobileView === 'file' && panelFile" class="h-full min-h-0 flex flex-col overflow-hidden" data-testid="mobile-file-view">
+						<div class="flex items-center gap-2 px-3 py-2 border-b border-black/[0.08] text-xs font-medium text-ink-2">
+							<Icon :name="panelFile.kind === 'image' ? 'heroicons:photo' : 'heroicons:document-text'" class="w-3.5 h-3.5 shrink-0" />
+							<span class="truncate">{{ panelFile.name || $t('filePreview.document') }}</span>
+						</div>
+						<div class="flex-1 min-h-0 p-2 flex flex-col overflow-hidden">
+							<FilePreview
+								:key="panelFile.fileId"
+								:kind="panelFile.kind"
+								:file-id="panelFile.fileId"
+								:image-file-ids="panelFile.imageFileIds"
+								:target-page="panelFile.targetPage"
+								:pages-total="panelFile.pagesTotal"
+								:name="panelFile.name"
+								:expanded="true"
+								@open="(fid: string) => openImagePreview({ id: fid, filename: panelFile?.name || '' })"
+							/>
+						</div>
+					</div>
 				</div>
 			</div>
 		</div>
@@ -513,7 +534,7 @@
 														:data-sources="report?.data_sources"
 														:report-id="report_id"
 														:system-completion-id="m.system_completion_id || m.id"
-														:can-expand="!isMobile"
+														:can-expand="canExpandTool(block.tool_execution)"
 														@openFilePreview="openFilePreview"
 														@openDataPanel="openDataPanel"
 														@openListPanel="openListPanel"
@@ -570,7 +591,7 @@
 																:data-sources="report?.data_sources"
 																:report-id="report_id"
 																:system-completion-id="m.system_completion_id || m.id"
-																:can-expand="!isMobile"
+																:can-expand="canExpandTool(d.tool_execution)"
 																@openFilePreview="openFilePreview"
 																@openDataPanel="openDataPanel"
 																@openListPanel="openListPanel"
@@ -592,7 +613,7 @@
 												:items="runSources(m)"
 												:translate="responseT"
 												:dir="responseDir"
-												@open="(item, el) => isMobile || !canOpenSource(item.source) ? citationChips.pin(item.source, item.number, el) : openSourceInPane(item.source)"
+												@open="(item, el) => !canOpenHere(item.source) ? citationChips.pin(item.source, item.number, el) : openSourceInPane(item.source)"
 												@preview="(item, el) => citationChips.preview(item.source, item.number, el)"
 												@leave="citationChips.hideSoon()"
 											/>
@@ -1313,7 +1334,7 @@
 		:number="citationChips.active.value?.number"
 		:page="citationChips.active.value?.page ?? null"
 		:translate="t"
-		:can-open="!isMobile && canOpenSource(citationChips.active.value?.source)"
+		:can-open="canOpenHere(citationChips.active.value?.source)"
 		can-view-files
 		@enter="citationChips.keep()"
 		@leave="citationChips.hideSoon()"
@@ -1932,6 +1953,18 @@ function canOpenSource(source: CitationSource | null | undefined): boolean {
 	if (!source?.file) return true
 	return (source.file.kind === 'pdf' || source.file.kind === 'image') && !!source.file.fileId
 }
+// On a phone only files have somewhere to open (the full-screen file view);
+// data results still have no mobile surface, so they stay pinned previews.
+function canOpenHere(source: CitationSource | null | undefined): boolean {
+	if (!isMobile.value) return canOpenSource(source)
+	return !!source?.file && canOpenSource(source)
+}
+// Tool cards whose expand button opens a document (ReadFileTool) can expand
+// on a phone too; every other card's expand targets the desktop side panel.
+const FILE_READ_TOOLS = new Set(['read_file', 'read_email', 'read_chat_thread', 'read_note'])
+function canExpandTool(te: any): boolean {
+	return !isMobile.value || FILE_READ_TOOLS.has(String(te?.tool_name || ''))
+}
 function openCitationSource(source: CitationSource, page?: number | null) {
 	if (source.file) {
 		if (!canOpenSource(source)) return
@@ -1976,9 +2009,10 @@ const citationChips = useCitationChips<ChatMessage>({
 		return { source, number: at >= 0 ? at + 1 : null }
 	},
 	open: openCitationSource,
-	// A phone layout has no side panel: a tap pins the preview there instead.
-	// So does a file with nothing to open (a text or table read).
-	canOpen: (source) => !isMobile.value && canOpenSource(source),
+	// A phone layout has no side panel: a tap pins the preview there instead,
+	// except for a document or picture, which opens full screen. So does a
+	// file with nothing to open (a text or table read).
+	canOpen: (source) => canOpenHere(source),
 })
 
 function effortLabel(effort: string): string {
@@ -3398,9 +3432,11 @@ const filePanelOpenedSplit = ref(false)
 function openFilePreview(payload: any) {
 	if (!payload?.fileId) return
 	panelFile.value = payload
-	// Mobile keeps the inline/modal behaviour — mobileView is a separate closed
-	// union and opening a second surface there is its own piece of work.
-	if (isMobile.value) return
+	// A phone has no side panel: the document takes the whole screen instead.
+	if (isMobile.value) {
+		mobileView.value = 'file'
+		return
+	}
 	if (rightPanelView.value !== 'file') filePanelReturnView.value = rightPanelView.value
 	if (!isSplitScreen.value) {
 		filePanelOpenedSplit.value = true
@@ -3427,6 +3463,7 @@ function leftWidthFor(view: string): number {
 
 function closeFilePanel() {
 	panelFile.value = null
+	if (mobileView.value === 'file') mobileView.value = 'chat'
 	const openedSplit = filePanelOpenedSplit.value
 	filePanelOpenedSplit.value = false
 	if (rightPanelView.value !== 'file') return
@@ -3618,7 +3655,7 @@ watch(() => listPaneSubmits.value.filter(te => te.status === 'success' && te.res
 })
 
 // Mobile view mode (full-screen single section on narrow screens)
-const mobileView = ref<'chat' | 'summary' | 'dashboard' | 'agent'>('chat')
+const mobileView = ref<'chat' | 'summary' | 'dashboard' | 'agent' | 'file'>('chat')
 const isMobile = ref(false)
 
 function checkMobile() {
@@ -3631,6 +3668,8 @@ function checkMobile() {
 let chatScrollSnapshot: { top: number; following: boolean } | null = null
 watch(mobileView, (view, prev) => {
 	if (!isMobile.value) return
+	// Leaving the file view (header X or another tab) closes the file.
+	if (prev === 'file' && view !== 'file') panelFile.value = null
 	if (prev === 'chat' && view !== 'chat') {
 		const el = scrollContainer.value
 		chatScrollSnapshot = el ? { top: el.scrollTop, following: isFollowing.value } : null
