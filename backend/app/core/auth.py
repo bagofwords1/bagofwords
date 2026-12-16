@@ -304,7 +304,6 @@ class UserManager(BaseUserManager[User, str]):
             await reactivate_user_for_membership(session, str(user.id))
 
         # Update each open membership with the new user
-
         from sqlalchemy.exc import IntegrityError
         from app.core.permission_resolver import ensure_system_role_assignment
 
