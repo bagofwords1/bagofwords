@@ -5179,6 +5179,7 @@
     "change": "Ändern",
     "requireUserAuth": "Benutzerauthentifizierung erforderlich",
     "signInOnlyHint": "Jeder Benutzer meldet sich mit seinem eigenen Konto an. Der Agent handelt mit dessen Berechtigungen.",
+    "userAuthNoSystemCredentialsHint": "Kein gemeinsames Konto nötig: Jedes Mitglied meldet sich mit seinem eigenen Konto an, und die Verbindung liest mit dessen Berechtigungen.",
     "oauthCredentialsOptional": "OAuth-Zugangsdaten (optional)",
     "oauthCredentialsHint": "Nur nötig, wenn die Benutzeranmeldung eine andere App-Registrierung als der obige Dienstprinzipal verwendet.",
     "useLlmToLearn": "LLM zum Kennenlernen der Datenquelle verwenden",

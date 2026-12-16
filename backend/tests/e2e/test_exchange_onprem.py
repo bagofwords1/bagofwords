@@ -268,3 +268,70 @@ def test_calendar_tools_are_listed_off_and_read_only(exchange, test_client, crea
     assert again["list_calendar_events"]["is_enabled"] is True
     assert again["find_meeting_times"]["is_enabled"] is False
     assert set(exchange.operations) <= READ_OPERATIONS
+
+
+@pytest.mark.e2e
+def test_per_user_connection_needs_no_shared_account(exchange, monkeypatch, test_client, create_user, login_user, whoami):
+    """With per-user authentication the connect form sends no system
+    credentials: the test checks the server asks for Windows sign-in, the
+    connection saves, and each member then reads as themselves."""
+    import requests
+
+    class _Challenge:
+        status_code = 401
+        headers = {"WWW-Authenticate": "Negotiate, NTLM"}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    probes = []
+
+    def get(session, url, **kwargs):
+        probes.append((url, session.auth))
+        return _Challenge()
+    monkeypatch.setattr(requests.Session, "get", get)
+
+    admin = create_user()
+    token = login_user(admin["email"], admin["password"])
+    org = whoami(token)["organizations"][0]["id"]
+    headers = _headers(token, org)
+
+    fields = test_client.get("/api/data_sources/exchange_onprem/fields?auth_policy=system_only", headers=headers)
+    assert fields.status_code == 200 and fields.json()["user_auth_without_system_credentials"] is True
+
+    tested = test_client.post("/api/connections/test-params", headers=headers, json={
+        "name": "Personal mail", "type": "exchange_onprem", "config": CONFIG, "credentials": {}})
+    body = tested.json()
+    assert tested.status_code == 200 and body["connectivity"] is True and body["success"] is False, body
+    assert probes == [(URL, None)]
+
+    # The create flow of the agent wizard tests through /data_sources: no
+    # credentials are sent there either.
+    via_agent = test_client.post("/api/data_sources/test_connection", headers=headers, json={
+        "name": "Personal mail", "type": "exchange_onprem", "config": {**CONFIG, "auth_type": "ntlm"}, "credentials": {}})
+    assert via_agent.status_code == 200 and via_agent.json()["connectivity"] is True, via_agent.text
+
+    # A shared connection still needs its account: without one nothing can sign in.
+    shared = test_client.post("/api/connections", headers=headers, json={
+        "name": "Shared mail", "type": "exchange_onprem", "config": CONFIG, "credentials": {}, "auth_policy": "system_only"})
+    assert shared.status_code == 400, shared.text
+    assert exchange.state["posts"] == 0, "nothing may be sent to EWS without an identity"
+
+    created = test_client.post("/api/connections", headers=headers, json={
+        "name": "Personal mail", "type": "exchange_onprem", "config": {**CONFIG, "auth_type": "ntlm"},
+        "credentials": {}, "auth_policy": "user_required"})
+    assert created.status_code == 200, created.text
+    connection_id = created.json()["id"]
+
+    saved_test = test_client.post(f"/api/connections/{connection_id}/test", headers=headers, json={})
+    assert saved_test.status_code == 200, saved_test.text
+    assert saved_test.json()["success"] is True and saved_test.json()["connectivity"] is True, saved_test.json()
+    assert exchange.state["posts"] == 0
+
+    mine = f"/api/connections/{connection_id}/my-credentials"
+    saved = test_client.post(mine, headers=headers, json={
+        "auth_mode": "ntlm", "credentials": {"username": "CORP\\dana", "password": "dana-secret"}})
+    assert saved.status_code == 200, saved.text

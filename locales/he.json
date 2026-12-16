@@ -6819,6 +6819,7 @@
     "change": "שינוי",
     "requireUserAuth": "דרישת אימות משתמש",
     "signInOnlyHint": "כל משתמש מתחבר עם החשבון שלו. הסוכן פועל בהרשאות שלו.",
+    "userAuthNoSystemCredentialsHint": "אין צורך בחשבון משותף: כל חבר מתחבר עם החשבון שלו, והחיבור קורא בהרשאות שלו.",
     "oauthCredentialsOptional": "פרטי OAuth (אופציונלי)",
     "oauthCredentialsHint": "נדרש רק אם כניסת המשתמש משתמשת ברישום אפליקציה שונה מחשבון השירות שלמעלה.",
     "useLlmToLearn": "שימוש ב-LLM ללימוד מקור הנתונים",

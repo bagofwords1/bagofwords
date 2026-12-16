@@ -5179,6 +5179,7 @@
     "change": "Modifica",
     "requireUserAuth": "Richiedi autenticazione utente",
     "signInOnlyHint": "Ogni utente accede con il proprio account. L'agente agisce con i suoi permessi.",
+    "userAuthNoSystemCredentialsHint": "Non serve un account condiviso: ogni membro accede con il proprio account e la connessione legge con i suoi permessi.",
     "oauthCredentialsOptional": "Credenziali OAuth (facoltative)",
     "oauthCredentialsHint": "Necessario solo se l'accesso utente usa una registrazione app diversa dal service principal sopra.",
     "useLlmToLearn": "Usa LLM per apprendere la sorgente dati",
