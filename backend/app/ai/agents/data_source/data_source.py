@@ -1,4 +1,4 @@
-from app.project_manager import ProjectManager  # noqa: F401 - kept: importing it registers SQLAlchemy models this module is used with
+from app.project_manager import ProjectManager  # noqa: F401 - kept: without it this module, imported on its own, no longer loads models (agent_execution, build_content, completion, completion_block …)
 from app.models.data_source import DataSource
 from app.ai.llm import LLM
 import json
