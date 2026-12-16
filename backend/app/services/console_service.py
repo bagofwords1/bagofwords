@@ -1,6 +1,6 @@
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, text, literal, Integer, case, or_, not_, and_
+from sqlalchemy import select, func, Integer, case, or_, not_, and_
 from app.models.organization import Organization
 from app.models.user import User
 from app.models.completion import Completion
@@ -19,7 +19,7 @@ from app.schemas.console_schema import (
     AgentExecutionSummaryItem, AgentExecutionSummariesResponse,
     LLMUsageMetrics, LLMUsageItem,
 )
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict, List
 from datetime import datetime, timedelta, timezone
 from app.settings.logging_config import get_logger
 from app.ai.llm.reasoning import OPENAI_WIRE_PROVIDER_TYPES
@@ -27,7 +27,6 @@ from app.utils.llm_provider_types import OPENAI_COMPATIBLE_PROVIDER_TYPES
 from collections import Counter, defaultdict
 import json
 import re
-from pydantic import BaseModel
 from app.models.membership import Membership
 from app.models.tool_execution import ToolExecution
 from app.models.completion_block import CompletionBlock
@@ -44,11 +43,7 @@ from app.schemas.completion_v2_schema import CompletionBlockV2Schema
 from app.serializers.completion_v2 import serialize_block_v2
 from app.models.agent_execution import AgentExecution
 from app.models.context_snapshot import ContextSnapshot
-from app.models.tool_execution import ToolExecution
 from app.models.plan_decision import PlanDecision
-from app.models.completion import Completion
-from app.models.completion_feedback import CompletionFeedback
-from app.models.step import Step
 from sqlalchemy.orm import aliased
 from app.schemas.console_schema import ToolUsageMetrics, ToolUsageItem
 from app.ai.llm import pricing
@@ -57,7 +52,6 @@ from app.models.llm_model import LLMModel
 from app.models.usage_policy import UsageEvent
 from app.models.instruction_build import InstructionBuild
 from app.services.folder_monitoring import agent_links, detail_condition, reports_in_scope, visible_runs
-from app.models.report_data_source_association import report_data_source_association
 from app.models.data_source import DataSource
 from app.models.group import Group
 from app.models.group_membership import GroupMembership
@@ -2375,7 +2369,6 @@ class ConsoleService:
         full thread; the per-turn trace is lazy-loaded on selection via the
         existing agent_execution trace endpoint.
         """
-        from sqlalchemy.orm import aliased
 
         # Report (scoped to org) for header metadata.
         report_q = select(Report).where(
@@ -3255,7 +3248,6 @@ class ConsoleService:
         # Count low confidence (response_score < 3)
         # Scores are on the parent user completion, not the system completion
         # AgentExecution.completion_id -> system_completion -> parent_id -> user_completion (has scores)
-        from sqlalchemy.orm import aliased
         SystemCompletion = aliased(Completion)
         UserCompletion = aliased(Completion)
         low_confidence_query = (

@@ -21,13 +21,11 @@ from __future__ import annotations
 import difflib
 import fnmatch
 import logging
-import re
-import uuid
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import yaml
 from pydantic import ValidationError
-from sqlalchemy import select, delete
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 

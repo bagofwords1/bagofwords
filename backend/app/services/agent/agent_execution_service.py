@@ -1,7 +1,6 @@
 from typing import Optional, Dict, Any
 from datetime import datetime
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
 from app.models.agent_execution import AgentExecution
 
 

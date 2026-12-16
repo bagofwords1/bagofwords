@@ -10,7 +10,7 @@ from app.models.user import User
 from app.settings.config import settings
 from app.models.llm_provider import LLM_PROVIDER_DETAILS, EDITABLE_MODEL_ID_PROVIDER_TYPES
 from app.models.llm_model import LLM_MODEL_DETAILS, DEFAULT_CUSTOM_MODEL_CONTEXT_WINDOW
-from app.schemas.llm_schema import AnthropicCredentials, OpenAICredentials, GoogleCredentials, LLMModelSchema, LLMProviderCreate, LLMProviderTestConnection
+from app.schemas.llm_schema import LLMModelSchema, LLMProviderTestConnection
 from app.ai.llm.llm import LLM
 from app.utils.llm_provider_types import LITELLM_PROVIDER_TYPE, is_openai_compatible
 from app.ai.llm.header_injection import validate_header_config

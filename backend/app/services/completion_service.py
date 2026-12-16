@@ -30,7 +30,6 @@ from app.schemas.widget_schema import WidgetSchema
 from app.schemas.completion_v2_schema import (
     CompletionV2Schema,
     CompletionBlockV2Schema,
-    ToolExecutionUISchema,
     CompletionsV2Response,
 )
 from app.services.llm_service import LLMService
@@ -41,7 +40,6 @@ from app.serializers.completion_v2 import (
     serialize_block_v2_sync,
 )
 from app.models.visualization import Visualization
-from app.schemas.agent_execution_schema import PlanDecisionSchema
 from app.schemas.sse_schema import SSEEvent, format_sse_event
 from app.streaming.completion_stream import (
     CompletionEventQueue,
@@ -61,7 +59,6 @@ from app.services.rate_limit_service import RateLimitExceeded, check_prompt_rate
 from app.services.data_source_service import DataSourceService
 from app.services.sub_agent_locks import lock_report
 
-from app.streaming.completion_event_bus import websocket_manager
 from app.streaming.delivery import NO_BUFFER_HEADERS
 from app.settings.database import create_async_session_factory
 
@@ -102,7 +99,7 @@ _WATCH_TAIL_INTERVAL_SECONDS = float(os.getenv("BOW_WATCH_TAIL_INTERVAL_SECONDS"
 from sqlalchemy import select, update, func, delete
 from sqlalchemy.orm import defer, lazyload, selectinload
 
-from fastapi import BackgroundTasks, HTTPException
+from fastapi import HTTPException
 from app.core.telemetry import telemetry, telemetry_model_id
 from app.core import phase_trace
 from app.core.otel import get_tracer
@@ -245,7 +242,6 @@ async def _get_instruction_suggestions_for_completion(
     return instructions_data if instructions_data else None
 
 
-import re
 
 tracer = get_tracer(__name__)
 
