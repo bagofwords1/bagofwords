@@ -1,7 +1,6 @@
-from fastapi_users.db import SQLAlchemyBaseUserTable
 from app.models.base import Base
 from sqlalchemy import JSON, Column, String, ForeignKey
-from sqlalchemy.orm import relationship, Mapped, mapped_column
+from sqlalchemy.orm import relationship, Mapped
 from fastapi_users.db import SQLAlchemyBaseOAuthAccountTable
 import uuid
 

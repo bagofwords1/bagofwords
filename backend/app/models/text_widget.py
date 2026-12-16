@@ -1,5 +1,5 @@
 # Path: backend/app/models/text_widget.py
-from sqlalchemy import Column, Integer, String, ForeignKey, UUID, Boolean, JSON
+from sqlalchemy import Column, Integer, String, ForeignKey, JSON
 from sqlalchemy.orm import relationship
 from .base import BaseSchema
 

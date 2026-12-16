@@ -31,7 +31,6 @@ Which artifacts may appear in a host is the artifact's side of the opt-in
 pass the artifact's normal sharing.
 """
 from sqlalchemy import JSON, Boolean, Column, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
-from sqlalchemy.orm import relationship
 
 from app.models.base import Base, BaseSchema
 from app.models.connected_application import ApplicationConfiguration
