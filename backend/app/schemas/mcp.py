@@ -794,11 +794,21 @@ class MCPCreateArtifactInput(BaseModel):
     )
 
 
+_ARTIFACT_ID_DOC = (
+    "The artifact's stable id. It stays the same across edits: pass it to edit_artifact "
+    "and get_artifact."
+)
+_VERSION_DOC = "The version number this call saved (1 for a new artifact, +1 for each edit)."
+_VERSION_ID_DOC = "The id of this saved version (one per version; artifact_id is the one to keep)."
+
+
 class MCPCreateArtifactOutput(BaseModel):
     """Output for create_artifact MCP tool."""
     report_id: str
-    artifact_id: Optional[str] = None
-    resource_artifact_id: Optional[str] = None
+    artifact_id: Optional[str] = Field(default=None, description=_ARTIFACT_ID_DOC)
+    version: Optional[int] = Field(default=None, description=_VERSION_DOC)
+    version_id: Optional[str] = Field(default=None, description=_VERSION_ID_DOC)
+    resource_artifact_id: Optional[str] = Field(default=None, description="Same as artifact_id (kept for older clients).")
     success: bool
     visualization_count: Optional[int] = Field(default=None, description="Number of visualizations included in the artifact.")
     visualization_ids: Optional[List[str]] = Field(default=None, description="IDs of visualizations included.")
@@ -816,9 +826,31 @@ class MCPEditArtifactInput(BaseModel):
     Preserves existing design and only modifies what is requested.
     """
     report_id: str = Field(..., description="Report ID containing the artifact.")
-    artifact_id: str = Field(..., description="ID of the existing artifact to edit.")
-    edits: Optional[List[Dict[str, str]]] = Field(default=None, description='Optional exact find/replace edits, using the standard validated editing tool.')
-    expected_latest_version: Optional[int] = Field(default=None, ge=1)
+    artifact_id: str = Field(
+        ...,
+        description=(
+            "The artifact to edit: the artifact_id from create_artifact, edit_artifact or "
+            "get_artifact (it stays the same across edits). The edit always applies to the "
+            "artifact's latest version."
+        ),
+    )
+    edits: Optional[List[Dict[str, str]]] = Field(
+        default=None,
+        description=(
+            "Exact find/replace edits ([{\"find\": ..., \"replace\": ...}]) against the latest "
+            "version's code, applied all or none. Read the code with get_artifact first; "
+            "without it, use edit_instruction instead."
+        ),
+    )
+    expected_latest_version: Optional[int] = Field(
+        default=None,
+        ge=1,
+        description=(
+            "Optional guard: the version you last read (from get_artifact or a previous "
+            "result). If the artifact has a newer version, nothing is changed and the result "
+            "returns the latest version and code to build on."
+        ),
+    )
     edit_instruction: str = Field(default='', description="Natural language description of the change. E.g., 'Remove the filter bar', 'Make the revenue chart blue'.")
     visualization_ids: Optional[List[str]] = Field(default=None, description="Optional list of NEW visualization IDs to add. Existing ones are kept automatically.")
     title: Optional[str] = Field(default=None, description="Updated title. If not provided, existing title is kept.")
@@ -836,10 +868,16 @@ class MCPEditArtifactInput(BaseModel):
 class MCPEditArtifactOutput(BaseModel):
     """Output for edit_artifact MCP tool."""
     report_id: str
-    resource_artifact_id: Optional[str] = None
-    artifact_id: Optional[str] = None
+    artifact_id: Optional[str] = Field(default=None, description=_ARTIFACT_ID_DOC)
+    version: Optional[int] = Field(default=None, description=_VERSION_DOC)
+    version_id: Optional[str] = Field(default=None, description=_VERSION_ID_DOC)
+    based_on_version: Optional[int] = Field(default=None, description="The version this edit was applied to (always the latest).")
+    resource_artifact_id: Optional[str] = Field(default=None, description="Same as artifact_id (kept for older clients).")
     success: bool
-    version: Optional[int] = Field(default=None, description="New version number after edit.")
+    conflict: Optional[bool] = Field(default=None, description="True when expected_latest_version was older than the latest version; nothing was changed.")
+    latest_version: Optional[int] = Field(default=None, description="On a conflict: the artifact's current version.")
+    latest_code: Optional[str] = Field(default=None, description="On a conflict: the current version's code, to build the edit on.")
+    note: Optional[str] = None
     diff_applied: Optional[bool] = Field(default=None, description="True if surgical diff was applied, False if fell back to full rewrite.")
     error_message: Optional[str] = None
     url: Optional[str] = Field(default=None, description="Link to view the edited artifact. Always share this with the user.")

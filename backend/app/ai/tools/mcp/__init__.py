@@ -25,6 +25,9 @@ from .instructions import (
 from .entities import DescribeEntityMCPTool, ListEntitiesMCPTool
 from .schema_tools import DescribeTablesMCPTool, EditSchemaMCPTool
 from .app_tools import GetVisualizationMCPTool, GetArtifactDataMCPTool
+from .get_artifact import GetArtifactMCPTool
+from .run_completion import RunCompletionTool, GetCompletionTool, StopCompletionTool
+from .discovery import ListModelsTool, ListReportsTool, GetReportTool
 
 from .evals import (
     SearchEvalsMCPTool, CreateEvalMCPTool, EditEvalMCPTool, RunEvalMCPTool,
@@ -40,12 +43,20 @@ MCP_TOOLS = {
     "get_eval_runs": GetEvalRunsMCPTool,
     "get_eval_run": GetEvalRunMCPTool,
     "browse_agents": BrowseAgentsTool,
+    # Full agent runs (progress / MCP tasks) and the lookups their parameters need
+    "run_completion": RunCompletionTool,
+    "get_completion": GetCompletionTool,
+    "stop_completion": StopCompletionTool,
+    "list_models": ListModelsTool,
+    "list_reports": ListReportsTool,
+    "get_report": GetReportTool,
     "create_report": CreateReportTool,
     "get_context": GetContextTool,
     "inspect_data": InspectDataMCPTool,
     "create_data": CreateDataMCPTool,
     "create_artifact": CreateArtifactMCPTool,
     "edit_artifact": EditArtifactMCPTool,
+    "get_artifact": GetArtifactMCPTool,
     "manage_artifact_resources": ManageArtifactResourcesMCPTool,
     "send_email": SendEmailMCPTool,
     # Agent tool gateway (MCP servers + custom APIs attached to an agent)
