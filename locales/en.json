@@ -8646,7 +8646,8 @@
       "toastCreated": "Test case created",
       "toastDeleteFailed": "Failed to delete test case",
       "saveFailed": "Couldn't save the test case",
-      "runFailed": "Test case saved, but the run couldn't start"
+      "runFailed": "Test case saved, but the run couldn't start",
+      "caseNotFound": "Test case not found — it may have been deleted."
     },
     "filter": {
       "allSuites": "All suites",
@@ -8695,6 +8696,7 @@
       "prompt": "Prompt",
       "logs": "Logs",
       "openReport": "Open report",
+      "openTestCase": "Open test case",
       "model": "Model",
       "dataSources": "Data Sources",
       "files": "Files",

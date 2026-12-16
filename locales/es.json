@@ -8540,7 +8540,8 @@
       "toastDeleteFailed": "No se pudo eliminar el caso de prueba",
       "emptyDescription": "Las pruebas evalúan cómo responden tus agentes a los prompts y las reglas.",
       "saveFailed": "No se pudo guardar el caso de prueba",
-      "runFailed": "El caso de prueba se guardó, pero la ejecución no pudo iniciarse"
+      "runFailed": "El caso de prueba se guardó, pero la ejecución no pudo iniciarse",
+      "caseNotFound": "No se encontró el caso de prueba; es posible que se haya eliminado."
     },
     "filter": {
       "allSuites": "Todas las suites",
@@ -8589,6 +8590,7 @@
       "prompt": "Indicación",
       "logs": "Registros",
       "openReport": "Abrir informe",
+      "openTestCase": "Abrir caso de prueba",
       "model": "Modelo",
       "dataSources": "Fuentes de datos",
       "files": "Archivos",

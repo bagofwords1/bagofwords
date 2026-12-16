@@ -24,8 +24,8 @@
             <!-- Sub-tabs + toolbar -->
             <div v-if="!openRunId" class="flex items-center gap-2 mb-4">
                 <div class="flex items-center gap-1">
-                    <button type="button" :class="tabClass('runs')" @click="activeTab = 'runs'">{{ $t('evals.tabs.runs') }}</button>
                     <button type="button" :class="tabClass('tests')" @click="activeTab = 'tests'">{{ $t('evals.tabs.tests') }}</button>
+                    <button type="button" :class="tabClass('runs')" @click="activeTab = 'runs'">{{ $t('evals.tabs.runs') }}</button>
                 </div>
                 <div class="ms-auto flex items-center gap-2">
                     <slot name="actions" />
@@ -66,7 +66,7 @@
                         <tr v-if="loadingCases">
                             <td colspan="5" class="text-center text-ink-muted text-xs py-8">{{ $t('common.loading') }}</td>
                         </tr>
-                        <tr v-for="c in pagedCases" :key="c.id" class="hover:bg-gray-50 dark:hover:bg-gray-800/50">
+                        <tr v-for="c in pagedCases" :key="c.id" :data-case-id="c.id" :class="['hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors', highlightCaseId === c.id ? 'bg-blue-50 dark:bg-blue-500/10' : '']">
                             <td class="py-2 pe-2 w-8 align-top">
                                 <input type="checkbox" :checked="selectedIds.has(c.id)" @change="toggleOne(c.id)" />
                             </td>
@@ -113,7 +113,7 @@
 
             <!-- Runs tab: nested run detail (stays inside the explorer) -->
             <div v-else-if="activeTab === 'runs' && openRunId">
-                <EvalRunDetail :run-id="openRunId" embedded @back="closeRunDetail" />
+                <EvalRunDetail :run-id="openRunId" embedded @back="closeRunDetail" @open-case="openCaseFromRun" />
             </div>
 
             <!-- Runs tab (manual checks + automation, one list) -->
@@ -281,7 +281,9 @@ interface RunItem {
     status?: string
 }
 
-const activeTab = ref<'tests' | 'runs' | 'automation'>(props.initialSuiteId ? 'tests' : 'runs')
+// Test cases are the panel's main view; runs are opened from it (or arrive via
+// initialRunId, which switches to the runs tab below).
+const activeTab = ref<'tests' | 'runs' | 'automation'>('tests')
 const loadingCases = ref(false)
 const loadingRuns = ref(false)
 const allCases = ref<TestCaseRow[]>([])
@@ -492,6 +494,28 @@ const openRunId = ref<string>('')
 watch(() => props.initialRunId, (id) => {
     if (id && id !== openRunId.value) { activeTab.value = 'runs'; openRunId.value = String(id) }
 }, { immediate: true })
+// A run's case result links back to the test case that produced it: leave the
+// run, land on the Tests tab with that case on screen and highlighted, and open
+// its editor when the viewer may edit it.
+const highlightCaseId = ref('')
+async function openCaseFromRun(caseId: string) {
+    openRunId.value = ''
+    activeTab.value = 'tests'
+    searchTerm.value = ''
+    if (!allCases.value.length) await loadCases()
+    const idx = agentCases.value.findIndex(c => c.id === caseId)
+    if (idx < 0) {
+        toast.add({ title: t('evals.tests.caseNotFound'), color: 'amber' })
+        return
+    }
+    casesPage.value = Math.floor(idx / casesLimit) + 1
+    highlightCaseId.value = caseId
+    await nextTick()
+    document.querySelector(`tr[data-case-id="${CSS.escape(caseId)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    const c = agentCases.value[idx]
+    if (canEditCase(c)) editCase(c)
+}
+
 function closeRunDetail() {
     openRunId.value = ''
     // Statuses moved while the detail was open — refresh the table.
