@@ -145,7 +145,7 @@ def test_a_captcha_locked_account_is_refused_with_its_own_code(
 
 
 def test_members_read_issues_as_themselves(
-    jira, test_client, create_user, login_user, whoami, create_data_source,
+    jira, test_client, create_user, login_user, whoami, create_data_source, wait_for_connection_indexing,
 ):
     token, org, headers = _admin(create_user, login_user, whoami)
     ds_id, conn_id = _source(jira, test_client, create_data_source, token, org, headers, projects="OPS")
@@ -156,6 +156,11 @@ def test_members_read_issues_as_themselves(
     r = _save(test_client, conn_id, bob_h, "userpass", {"username": "bob", "password": jira["mock"].USERS["bob"]["password"]})
     assert r.status_code == 200 and r.json().get("identity") == "bob", r.json()
     assert _save(test_client, conn_id, alice_h, "token", {"personal_access_token": _token(jira, "alice")}).status_code == 200
+    # Saving a login starts that member's own catalog indexing, which calls
+    # Jira as them in the background. Let both runs end so the log below holds
+    # only the file listing's requests.
+    for member_h in (bob_h, alice_h):
+        wait_for_connection_indexing(connection_id=conn_id, user_token=member_h["Authorization"].split()[1], org_id=org)
 
     jira["mock"].REQUEST_LOG.clear()
     bob_files = _file_ids(test_client.get(endpoint, headers=bob_h))
