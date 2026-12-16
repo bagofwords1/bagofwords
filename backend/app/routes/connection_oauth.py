@@ -462,18 +462,10 @@ async def _finish_sign_in(db, connection, user, tokens: dict, return_path, front
     # and a log line. Now the walk runs as a tracked job (a per-user
     # ConnectionIndexing row) and sign-in returns immediately; `indexing=1` on
     # the redirect tells the UI to poll it.
-    indexing_started = False
-    try:
-        from app.schemas.data_source_registry import tool_provider_types
-        if connection.type not in tool_provider_types() and (connection.data_sources or []):
-            from app.services.connection_indexing_service import ConnectionIndexingService
-            await ConnectionIndexingService().start(
-                db=db, connection=connection, user_id=str(user.id),
-                trigger="sign_in", triggered_by=str(user.id),
-            )
-            indexing_started = True
-    except Exception as e:
-        logger.warning(f"Could not start per-user catalog sync after OAuth sign-in: {e}")
+    # The same helper every per-user sign-in uses (manual token or login,
+    # credentials saved on an agent), so they all index the same way.
+    from app.services.member_catalog_sync import start_member_catalog_sync
+    indexing_started = await start_member_catalog_sync(db, connection, user)
 
     # Redirect back to frontend — to where the sign-in started when the signed
     # state carries a return path (e.g. the agent-creation tables step).

@@ -22,6 +22,9 @@ from fastapi import HTTPException
 from app.schemas.data_source_schema import DataSourceUserStatus
 from app.schemas.data_source_registry import resolve_client_class
 import json
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 class UserDataSourceCredentialsService:
@@ -45,6 +48,41 @@ class UserDataSourceCredentialsService:
             conn.allowed_user_auth_modes,
             conn
         )
+
+    async def _index_member_catalog(self, db: AsyncSession, data_source: DataSource, user: User) -> None:
+        """Build the member's own catalog after they save credentials here.
+
+        Same as every other per-user sign-in (OAuth, a manual token or login):
+        a background per-user indexing run, so the save returns at once and the
+        connection settings show the run. Best-effort either way.
+
+        Credentials saved here belong to this agent only, while a run indexes
+        a connection for every agent it is linked to, with the credentials
+        found on the first. So the run is used only when each per-user
+        connection here serves this agent alone; a connection shared with
+        other agents keeps this agent's own sync, which reads these
+        credentials and no others.
+        """
+        from app.services.member_catalog_sync import _linked_agent_count, start_member_catalog_sync
+
+        delegated = [
+            c for c in (data_source.connections or [])
+            if (getattr(c, "auth_policy", None) or "system_only") == "user_required"
+        ]
+        try:
+            shared = [c for c in delegated if await _linked_agent_count(db, str(c.id)) > 1]
+        except Exception:
+            shared = delegated
+        if delegated and not shared:
+            for conn in delegated:
+                await start_member_catalog_sync(db, conn, user)
+            return
+        try:
+            from app.services.data_source_service import DataSourceService
+            await DataSourceService().get_user_data_source_schema(db=db, data_source=data_source, user=user)
+        except Exception:
+            logger.warning("Per-user schema sync after saving credentials failed for data source %s",
+                           data_source.id, exc_info=True)
 
     @staticmethod
     def _user_auth_variant(ds_type: str, allowed_user_auth_modes, auth_mode: str):
@@ -526,13 +564,7 @@ class UserDataSourceCredentialsService:
             )
             await db.commit()
 
-        # Refresh per-user schema overlay (best-effort)
-        try:
-            from app.services.data_source_service import DataSourceService
-            ds_service = DataSourceService()
-            await ds_service.get_user_data_source_schema(db=db, data_source=data_source, user=user)
-        except Exception:
-            pass
+        await self._index_member_catalog(db, data_source, user)
 
         return UserDataSourceCredentialsSchema.from_orm(row)
 
@@ -611,13 +643,7 @@ class UserDataSourceCredentialsService:
             )
             await db.commit()
 
-        # Refresh per-user schema overlay (best-effort)
-        try:
-            from app.services.data_source_service import DataSourceService
-            ds_service = DataSourceService()
-            await ds_service.get_user_data_source_schema(db=db, data_source=data_source, user=user)
-        except Exception:
-            pass
+        await self._index_member_catalog(db, data_source, user)
 
         return UserDataSourceCredentialsSchema.from_orm(row)
 

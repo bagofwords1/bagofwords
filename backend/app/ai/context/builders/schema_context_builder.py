@@ -287,44 +287,82 @@ class SchemaContextBuilder:
         # the safe direction (a schema present twice, never absent).
         self.organization_settings = organization_settings
 
-    async def _warm_empty_overlay(self, ds, overlay_conn_ids, denied_conn_ids, overlay_cols) -> list:
-        """Populate this user's empty per-user overlay for `ds`, then re-read it.
+    async def _start_missing_member_catalogs(self, ds, overlay_conn_ids) -> list:
+        """Start indexing the per-user catalogs this member is missing.
 
-        Same per-connection warm the tables selector runs on first read
-        (`DataSourceService._warm_user_overlay_if_empty`), which is a no-op for a
-        connection already warm or recently attempted. Best-effort: on failure
-        the agent sees what it saw before — no tables — never the service catalog.
-        Table catalogs only: a file source's per-user index is a full walk the
-        member starts themselves (see `_FILE_SOURCE_TYPES`).
+        A member who saved a token or login before sign-in started indexing,
+        or whose run failed, has no per-user catalog on a connection, and the
+        agent would see no tables there. Rather than crawl the source inside
+        this build (a full walk, on the request's time), this starts the same
+        background run every sign-in starts (`start_member_catalog_sync`), in a
+        session of its own so the caller's transaction is never committed or
+        rolled back here.
+
+        Returns the connections whose catalog is being built, as
+        `{name, type}`, so the agent can say so instead of finding nothing.
+        Kerberos connections are left to the build's own discovery.
         """
+        from sqlalchemy.ext.asyncio import AsyncSession
+        from sqlalchemy.orm import selectinload
+
+        from app.models.connection import Connection
+        from app.services.connection_identity import supports_user_kerberos_sso
         from app.services.connection_indexing_service import ConnectionIndexingService
-        from app.services.data_source_service import DataSourceService
-        indexing = ConnectionIndexingService()
-        targets = []
-        for conn in (ds.connections or []):
-            if str(conn.id) not in overlay_conn_ids or getattr(conn, "type", None) in self._FILE_SOURCE_TYPES:
-                continue
-            try:
-                if await indexing.get_active(self.db, str(conn.id), user_id=str(self.user.id)) is not None:
-                    continue
-            except Exception:
-                logger.debug("schema_context: per-user indexing lookup failed", exc_info=True)
-            targets.append(conn)
-        if not targets:
-            return []
+        from app.services.member_catalog_sync import backstop_should_start, start_member_catalog_sync
+
         try:
-            await DataSourceService()._warm_user_overlay_if_empty(self.db, ds, self.user, targets)
+            have_rows = {
+                str(r) for r in (await self.db.execute(
+                    select(UserDataSourceTable.connection_id).where(
+                        UserDataSourceTable.data_source_id == str(ds.id),
+                        UserDataSourceTable.user_id == str(self.user.id),
+                    ).distinct()
+                )).scalars().all()
+            }
         except Exception:
-            logger.warning("schema_context: overlay warm failed for data source %s", ds.id, exc_info=True)
+            logger.debug("schema_context: overlay connection lookup failed", exc_info=True)
             return []
-        return (await self.db.execute(
-            select(*overlay_cols).where(
-                UserDataSourceTable.data_source_id == str(ds.id),
-                UserDataSourceTable.user_id == str(self.user.id),
-                UserDataSourceTable.is_accessible == True,
-                DataSourceService._overlay_connection_predicate(overlay_conn_ids, denied_conn_ids),
-            )
-        )).all()
+        # Rows from before overlays were connection-aware carry no connection;
+        # on a single-connection agent they are that connection's catalog.
+        legacy = "None" in have_rows
+        missing = [
+            c for c in (ds.connections or [])
+            if str(c.id) in overlay_conn_ids
+            and str(c.id) not in have_rows
+            and not (legacy and len(overlay_conn_ids) == 1)
+            and not supports_user_kerberos_sso(c)
+        ]
+        if not missing:
+            return []
+
+        indexing = []
+        svc = ConnectionIndexingService()
+        try:
+            async with AsyncSession(bind=self.db.bind, expire_on_commit=False) as own:
+                for conn in missing:
+                    try:
+                        latest = await svc.get_latest(own, str(conn.id), user_id=str(self.user.id))
+                        if latest is not None and latest.status in ("pending", "running"):
+                            indexing.append({"name": conn.name, "type": conn.type})
+                            continue
+                        if not backstop_should_start(latest):
+                            continue
+                        fresh = (await own.execute(
+                            select(Connection).options(selectinload(Connection.data_sources))
+                            .where(Connection.id == str(conn.id))
+                        )).scalar_one_or_none()
+                        if fresh is not None and await start_member_catalog_sync(
+                            own, fresh, self.user, trigger="sign_in",
+                        ):
+                            indexing.append({"name": conn.name, "type": conn.type})
+                    except Exception:
+                        logger.warning("schema_context: could not start the member catalog run for %s",
+                                       conn.id, exc_info=True)
+                        await own.rollback()
+        except Exception:
+            logger.warning("schema_context: member catalog check failed for data source %s",
+                           ds.id, exc_info=True)
+        return indexing
 
     async def build(
         self,
@@ -464,6 +502,8 @@ class SchemaContextBuilder:
             # renderer can keep the data source and flag them, instead of the
             # source silently vanishing when one of several connections is down.
             unhealthy_conns: Dict[str, Dict[str, Any]] = {}
+            # Connections whose per-user catalog is being built for this member.
+            indexing_conns: List[Dict[str, Any]] = []
 
             if use_overlay:
                 # Only the three fields the build reads (identity, name, link),
@@ -511,17 +551,10 @@ class SchemaContextBuilder:
                                 UserDataSourceTable.is_accessible == True,
                             )
                         )).all()
-                    else:
-                        # A member who saved a token or login but whose catalog
-                        # was never indexed (credentials saved before sign-in
-                        # started a sync, or that sync failed) would otherwise
-                        # face an agent with zero tables until they press
-                        # Re-index. Warm their overlay now, exactly as the
-                        # tables selector does on first read. Connections with
-                        # a per-user run already in flight are left to it.
-                        overlay_tables = await self._warm_empty_overlay(
-                            ds, overlay_conn_ids, denied_conn_ids, _overlay_cols,
-                        )
+                # A connection this member has no catalog for yet (signed in
+                # before sign-in indexed, or its run failed): start its run in
+                # the background and tell the agent, rather than show nothing.
+                indexing_conns = await self._start_missing_member_catalogs(ds, overlay_conn_ids)
                 # Every table this user can actually see. Relationships are read
                 # from the canonical row, which was indexed by a broader
                 # identity, so one can point at a table absent from this user's
@@ -1122,6 +1155,7 @@ class SchemaContextBuilder:
                         list(unhealthy_conns.values())
                         if (tables or file_scopes) else []
                     ),
+                    indexing_connections=indexing_conns,
                 )
             )
 

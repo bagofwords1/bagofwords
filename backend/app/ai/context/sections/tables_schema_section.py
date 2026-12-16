@@ -576,6 +576,11 @@ class TablesSchemaContext(ContextSection):
         # and tell the model which connections are temporarily unavailable,
         # instead of silently omitting the whole agent. Each item: {name, type}.
         unhealthy_connections: List[Dict[str, Any]] = []
+        # Connections whose catalog is being built for this member right now
+        # (a per-user indexing run they have not finished yet). Rendered so the
+        # agent says "still indexing" instead of concluding there is no data,
+        # and kept even when nothing else is: that is when it matters most.
+        indexing_connections: List[Dict[str, Any]] = []
 
         # For a `browser` connection: {"url_patterns": [...], "allow_downloads": bool}.
         # A browser agent has no tables/mcp_tools/file_scopes (its tools are
@@ -1146,6 +1151,25 @@ class TablesSchemaContext(ContextSection):
                 ))
             return xml_tag("unavailable_connections", "\n".join(items))
 
+        def _render_indexing_connections_xml(self) -> str:
+            """Flag connections whose catalog is still being built for this member."""
+            conns = self.indexing_connections or []
+            if not conns:
+                return ""
+            items = []
+            for c in conns:
+                attrs = {"name": (c.get("name") or "unknown")}
+                if c.get("type"):
+                    attrs["type"] = c["type"]
+                items.append(xml_tag(
+                    "connection",
+                    "the catalog of what this person can see here is being indexed right now; "
+                    "its tables and files are not listed yet. Tell them it is still indexing and "
+                    "to ask again in a minute or two; do not conclude the source has no data.",
+                    attrs,
+                ))
+            return xml_tag("indexing_connections", "\n".join(items))
+
         def render(self) -> str:
             # Group tables by connection
             conn_groups = self._group_tables_by_connection()
@@ -1204,6 +1228,10 @@ class TablesSchemaContext(ContextSection):
                 mcp_parts = self._render_mcp_tools_xml()
                 if mcp_parts:
                     content_parts.append(mcp_parts)
+
+            indexing_xml = self._render_indexing_connections_xml()
+            if indexing_xml:
+                content_parts.append(indexing_xml)
 
             # Build data_source attributes
             ds_attrs = {"name": self.info.name, "id": self.info.id}
@@ -1621,6 +1649,7 @@ class TablesSchemaContext(ContextSection):
             # Connections withheld because they are unreachable. Surfacing them
             # keeps a multi-connection agent present when one connection is down.
             unhealthy_xml = ds._render_unhealthy_connections_xml()
+            indexing_xml = ds._render_indexing_connections_xml()
             # Drop the data source only when it has NOTHING to contribute — no
             # live relational tables, index, MCP tools, file connections, browser
             # scope, or unhealthy connection to report. A source keeps its place as
@@ -1632,7 +1661,7 @@ class TablesSchemaContext(ContextSection):
                         "Answer from its description and instructions.")
                 if getattr(ds, "no_connections", False) else ""
             )
-            if not (sample_xml or index_xml or mcp_xml or file_xml or browser_xml or unhealthy_xml or no_data_xml):
+            if not (sample_xml or index_xml or mcp_xml or file_xml or browser_xml or unhealthy_xml or indexing_xml or no_data_xml):
                 continue
 
             # Check if multi-connection (sample_xml will contain <connection> tags if so)
@@ -1672,6 +1701,8 @@ class TablesSchemaContext(ContextSection):
                 inner_parts.append(browser_xml)
             if unhealthy_xml:
                 inner_parts.append(unhealthy_xml)
+            if indexing_xml:
+                inner_parts.append(indexing_xml)
             if no_data_xml:
                 inner_parts.append(no_data_xml)
 
