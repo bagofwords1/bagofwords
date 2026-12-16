@@ -9298,8 +9298,6 @@
     "includeEvals": "{n} Evaluierungs-Suites ({cases} Fälle)",
     "includeQueries": "{n} gespeicherte Abfragen",
     "includeStarters": "{n} Gesprächsstarter",
-    "publishLabel": "Importierte Anweisungen veröffentlichen",
-    "publishHint": "Aus: Anweisungen und Abfragen kommen als Entwürfe zur Prüfung. An: jede behält ihren exportierten Status.",
     "skippedConnections": "Übersprungen: {names}",
     "membersLeftOut": "{n} Mitglied(er) aus dem Paket gibt es hier nicht; sie werden ausgelassen",
     "importButton": "Agent importieren",
