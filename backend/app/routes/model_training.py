@@ -99,7 +99,7 @@ async def runs(
     items = (
         await db.scalars(
             select(ModelTrainingRun)
-            .options(defer(ModelTrainingRun.dataset))
+            .options(defer(ModelTrainingRun.dataset), defer(ModelTrainingRun.decision_head))
             .where(ModelTrainingRun.organization_id == organization.id, ModelTrainingRun.deleted_at.is_(None))
             .order_by(ModelTrainingRun.created_at.desc())
         )
@@ -137,4 +137,11 @@ async def examples(
     current_user: User = Depends(current_user),
 ):
     run = await service.get_run(db, organization, current_user, run_id, with_dataset=True)
+    if run.recipe.get("step_id") and run.created_by != current_user.id:
+        raise HTTPException(403, "Only the training author may review Step examples")
+    if run.recipe.get("model_type") == "decision":
+        import json
+        rows = run.dataset
+        return [[{"role":"user", "content":json.dumps(row["inputs"], ensure_ascii=False)},
+                 {"role":"assistant", "content":row["label"]}] for row in rows if row["split"] == "train"][:5]
     return [row["messages"] for row in run.dataset if row["split"] == "train"][:5]

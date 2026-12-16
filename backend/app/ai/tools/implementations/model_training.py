@@ -13,7 +13,7 @@ from app.services.model_training.schema import PrepareDataset
 
 class RunAction(BaseModel):
     run_id: str
-    action: Literal["train", "status", "deploy", "enable", "undeploy"]
+    action: Literal["train", "cancel", "status", "deploy", "enable", "undeploy"]
     agent_ids: list[str] = Field(default_factory=list, description="Agents to enable the ready version on")
 
 
@@ -25,9 +25,13 @@ class DatasetTool(Tool):
     @property
     def metadata(self):
         return ToolMetadata(
-            name="prepare_training_dataset",
+            name="train_model",
             description=(
-                "Build a draft supervised dataset for the explicitly focused agents you manage. "
+                "Create a versioned training draft from step_id (the saved result of create_data or read_query). "
+                "For decision classification set model_type=decision, input_columns and target_column. "
+                "For generative LoRA choose input_columns and target_column, messages_column for JSON chat, "
+                "or run_id_column for verified BOW tool histories. Use group_column to keep related rows together. "
+                "Then call model_training_run action=train with this run_id when training was requested. "
                 "Use reviewed private traces and/or user-approved question/answer examples. "
                 "Select epochs, LoRA rank, learning rate and max runtime. Compare earlier run metrics to tune "
                 "one parameter per experiment. Reserve held-out examples. Return split counts before training."
@@ -55,7 +59,7 @@ class TrainingRunTool(Tool):
         return ToolMetadata(
             name="model_training_run",
             description=(
-                "Manage the focused agents' SageMaker LoRA job. train submits a reviewed draft and incurs compute charges; "
+                "Manage a focused decision model or LoRA run. Use cancel to stop a draft or GPU job. For decision models enable assigns a prompt classifier with model-ID labels as the agent router. train submits a reviewed draft and incurs compute charges; "
                 "status reads live progress, loss and measurements; deploy attaches a trained adapter to shared inference; "
                 "enable selects a ready adapter for Auto; undeploy removes its assignments and releases its adapter component. Start or enable only when requested. Reuse the run_id on retries. "
                 "Report measured metrics separately from projections; never infer accuracy from loss."
@@ -71,6 +75,54 @@ class TrainingRunTool(Tool):
     async def run_stream(self, tool_input, runtime_ctx):
         async for event in training_events(tool_input, runtime_ctx, False):
             yield event
+
+
+class PredictInput(BaseModel):
+    step_id: str
+    run_id: str
+
+
+class PredictTool(Tool):
+    @property
+    def input_model(self):
+        return PredictInput
+
+    @property
+    def metadata(self):
+        return ToolMetadata(
+            name="predict",
+            description="Score a saved Step with a ready decision run_id. Saves the rows with predictions and class probabilities as a new Step for read_query or create_artifact.",
+            category="action",
+            allowed_modes=["training", "chat"],
+            input_schema=PredictInput.model_json_schema(),
+            required_permissions=[],
+            max_retries=0,
+        )
+
+    async def run_stream(self, tool_input, runtime_ctx):
+        if runtime_ctx.get("is_eval_run") or runtime_ctx.get("mode") not in {"training", "chat"}:
+            yield ToolErrorEvent(type="tool.error", payload={"error": "Requires an interactive report"})
+            return
+        try:
+            args = PredictInput.model_validate(tool_input)
+            yield ToolStartEvent(type="tool.start", payload={})
+            result = await service.predict(
+                runtime_ctx["db"],
+                runtime_ctx["organization"],
+                runtime_ctx["user"],
+                runtime_ctx["report"],
+                args.run_id,
+                args.step_id,
+            )
+            yield ToolEndEvent(
+                type="tool.end",
+                payload={
+                    "output": result,
+                    "observation": {**result, "summary": f"Saved predictions for {result['rows']} rows"},
+                },
+            )
+        except (HTTPException, ValueError) as exc:
+            yield ToolErrorEvent(type="tool.error", payload={"error": getattr(exc, "detail", str(exc))})
 
 
 async def training_events(args, ctx, prepare):
@@ -95,6 +147,8 @@ async def training_events(args, ctx, prepare):
                 raise HTTPException(403, "Focus the report on every training source")
             if action.action == "train":
                 run = await service.submit(db, run)
+            elif action.action == "cancel":
+                run = await service.cancel(db, run)
             elif action.action == "deploy" or (action.action == "status" and run.status == "deploying"):
                 run = await service.deploy(db, org, user, run)
             elif action.action == "undeploy" or (action.action == "status" and run.status == "retiring"):
@@ -106,6 +160,7 @@ async def training_events(args, ctx, prepare):
         output = {
             "id": run.id,
             "status": run.status,
+            "model_type": run.recipe.get("model_type", "generative"),
             "metrics": {k: v for k, v in run.metrics.items() if k != "artifact"},
         }
         yield ToolEndEvent(

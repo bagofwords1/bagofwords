@@ -8358,6 +8358,11 @@
     "newPeopleAs": "nya personer går med som {role}"
   },
   "modelTraining": {
+    "majority": "Majoritetsklass",
+    "accuracyPct": "Testnoggrannhet",
+    "decision": "Beslutsmodell",
+    "maxCost": "Maximal träningskostnad",
+    "auc": "ROC AUC",
     "deployment_failed": "Driftsättningen misslyckades",
     "retiring": "Tar bort adapter",
     "retired": "Avpublicerad",

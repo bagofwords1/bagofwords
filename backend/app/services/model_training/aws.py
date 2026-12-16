@@ -207,3 +207,8 @@ def detach(provider, run):
     if component["InferenceComponentStatus"] != "Deleting":
         sm.delete_inference_component(InferenceComponentName=name)
     return False
+
+
+def stop(provider, run):
+    sm = session(provider).client("sagemaker")
+    sm.stop_training_job(TrainingJobName=job_name(run))

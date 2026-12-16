@@ -472,7 +472,7 @@ console.log('useRunActivity: shared-link payload assertions passed')
   assert.deepEqual(ids([d1, edit, d2, d3]), [[d1.id], [edit.id], [d2.id, d3.id]])
 
   // Every listed deliverable (and submit_*) stands alone; a plain read still groups.
-  for (const name of ['prepare_training_dataset', 'model_training_run', 'create_doc', 'edit_doc', 'create_dashboard', 'create_scheduled_task', 'send_email', 'submit_review', 'execute_sql']) {
+  for (const name of ['train_model', 'prepare_training_dataset', 'model_training_run', 'create_doc', 'edit_doc', 'create_dashboard', 'create_scheduled_task', 'send_email', 'submit_review', 'execute_sql']) {
     const x = tool('read_file'), y = tool(name)
     assert.deepEqual(ids([x, y]), [[x.id], [y.id]], name)
   }

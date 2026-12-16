@@ -4722,18 +4722,23 @@ class AgentV2:
         with route_model. A non-small pick is disclosed in the chat as a
         ``route_model`` step with ``cause="decision"`` and its probabilities.
         """
-        from app.ai.model_router import decide_starting_model, routing_decision_settings
-        if routing_decision_settings(self.organization_settings)["method"] != "decision":
-            return
-        prompt_text = ""
-        if self.head_completion is not None and getattr(self.head_completion, "prompt", None):
-            prompt_text = (self.head_completion.prompt or {}).get("content", "") or ""
-        outcome = await decide_starting_model(
-            self.db, self.organization, self.organization_settings,
-            candidates=candidates, small_model=self.model, prompt_text=prompt_text,
-            usage_context=self.usage_limit_context,
-            user=getattr(self.head_completion, "user", None),
+        from app.ai.model_router import decide_starting_model, routing_decision_settings, trained_router_pick
+        cfg = routing_decision_settings(self.organization_settings)
+        user = getattr(self.head_completion, "user", None)
+        prompt_text = (getattr(self.head_completion, "prompt", None) or {}).get("content", "") or ""
+        outcome = await trained_router_pick(
+            self.db, self.organization, user, self.report, candidates, prompt_text, cfg["min_confidence"]
         )
+        if outcome is None:
+            if cfg["method"] != "decision":
+                return
+            outcome = await decide_starting_model(
+                self.db, self.organization, self.organization_settings,
+                candidates=candidates, small_model=self.model, prompt_text=prompt_text,
+                usage_context=self.usage_limit_context, user=user,
+            )
+        if outcome.model is not None and outcome.model.id == self.model.id:
+            return
         if outcome.model is None:
             logger.info("[routing] upfront decision kept small model (%s)", outcome.reason)
             return

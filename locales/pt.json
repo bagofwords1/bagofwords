@@ -8358,6 +8358,11 @@
     "newPeopleAs": "novas pessoas entram como {role}"
   },
   "modelTraining": {
+    "majority": "Classe majoritária",
+    "accuracyPct": "Acurácia no teste",
+    "decision": "Modelo de decisão",
+    "maxCost": "Custo máximo de treinamento",
+    "auc": "ROC AUC",
     "deployment_failed": "Falha na implantação",
     "retiring": "Removendo adaptador",
     "retired": "Implantação removida",

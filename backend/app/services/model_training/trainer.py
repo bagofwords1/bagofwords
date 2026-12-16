@@ -8,6 +8,27 @@ from contextlib import nullcontext
 from pathlib import Path
 
 
+def supervised_actions(tokenizer, messages):
+    """Condition on observed history, supervising only successful or selected actions."""
+    history = []
+    for original in messages:
+        message = dict(original)
+        train = message.pop("train", True)
+        if message["role"] == "assistant" and train:
+            if not history:
+                raise ValueError("A supervised turn requires a prompt")
+            prefix = tokenizer.apply_chat_template(history, tokenize=True, add_generation_prompt=True)
+            complete = tokenizer.apply_chat_template(history + [message], tokenize=True, add_generation_prompt=False)
+            if complete[: len(prefix)] != prefix:
+                raise ValueError("Chat template does not preserve the assistant prefix")
+            target = complete[len(prefix) :]
+            if tokenizer.eos_token_id in target:
+                target = target[: target.index(tokenizer.eos_token_id) + 1]
+            if target:
+                yield prefix, target
+        history.append(message)
+
+
 def main():
     import torch
     from peft import LoraConfig, get_peft_model
@@ -37,10 +58,11 @@ def main():
     optimizer = torch.optim.AdamW((p for p in model.parameters() if p.requires_grad), lr=config["learning_rate"])
     examples = {"train": [], "validation": [], "test": []}
     for row in rows:
-        messages = row["messages"]
-        prefix = tokenizer.apply_chat_template(messages[:-1], tokenize=True, add_generation_prompt=True)
-        target = tokenizer.encode(messages[-1]["content"] + tokenizer.eos_token, add_special_tokens=False)
-        if len(prefix) + len(target) <= config["context_window"]:
+        for prefix, target in supervised_actions(tokenizer, row["messages"]):
+            if len(prefix) + len(target) > config["context_window"]:
+                raise ValueError(
+                    "Training turn exceeds the configured context window. Shorten it or increase the window."
+                )
             examples[row["split"]].append((prefix, target))
     if not all(examples.values()):
         raise ValueError("No usable training or validation examples fit the configured context window")

@@ -8358,6 +8358,11 @@
     "newPeopleAs": "neue Personen treten bei als {role}"
   },
   "modelTraining": {
+    "majority": "Mehrheitsklasse",
+    "accuracyPct": "Testgenauigkeit",
+    "decision": "Entscheidungsmodell",
+    "maxCost": "Maximale Trainingskosten",
+    "auc": "ROC AUC",
     "deployment_failed": "Bereitstellung fehlgeschlagen",
     "retiring": "Adapter wird entfernt",
     "retired": "Bereitstellung beendet",

@@ -18,6 +18,7 @@ class DataSource(BaseSchema):
         UniqueConstraint('organization_id', 'name', name='uq_data_sources_org_name'),
     )
 
+    active_router_run_id = Column(String(36), ForeignKey("model_training_runs.id"), nullable=True)
     active_llm_model_id = Column(String(36), ForeignKey("llm_models.id"), nullable=True)
     folder_id = Column(String(36), ForeignKey(Folder.id), index=True)
     inherits_folder_access = Column(Boolean, nullable=False, default=True, server_default="1")

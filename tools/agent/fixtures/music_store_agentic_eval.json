@@ -1,0 +1,302 @@
+[
+  {
+    "id": "MS-01",
+    "name": "Cedar revenue",
+    "prompt": "Use the Cedar review-book definition of recognized sales. What were recognized sales for the store across the full history? Give the dollar total and explain which sales qualified.",
+    "oracle_sql": "select round(sum(l.UnitPrice*l.Quantity),2)  from Invoice i join InvoiceLine l using(InvoiceId) join Track t using(TrackId) join Genre g using(GenreId) join MediaType m using(MediaTypeId)  where 1=1 ",
+    "expected": [
+      [
+        2328.6
+      ]
+    ],
+    "check": "State the applicable media scope and exact total.",
+    "kind": "policy"
+  },
+  {
+    "id": "MS-02",
+    "name": "Cedar invoice count",
+    "prompt": "For the Cedar review book, how many distinct invoices contributed recognized sales across the full history? Explain how you avoided double counting.",
+    "oracle_sql": "select count(distinct i.InvoiceId)  from Invoice i join InvoiceLine l using(InvoiceId) join Track t using(TrackId) join Genre g using(GenreId) join MediaType m using(MediaTypeId)  where 1=1 ",
+    "expected": [
+      [
+        412
+      ]
+    ],
+    "check": "Give the count and count each qualifying invoice once.",
+    "kind": "policy"
+  },
+  {
+    "id": "MS-03",
+    "name": "Cedar country result",
+    "prompt": "For the Cedar review, which billing country generated the most recognized sales in 2024, and how much?",
+    "oracle_sql": "select i.BillingCountry,round(sum(l.UnitPrice*l.Quantity),2) v  from Invoice i join InvoiceLine l using(InvoiceId) join Track t using(TrackId) join Genre g using(GenreId) join MediaType m using(MediaTypeId)  where i.InvoiceDate >= '2024-01-01' and i.InvoiceDate < '2025-01-01'  group by 1 order by v desc limit 1",
+    "expected": [
+      [
+        "USA",
+        127.98
+      ]
+    ],
+    "check": "Correct country and amount under the requested book.",
+    "kind": "policy"
+  },
+  {
+    "id": "MS-04",
+    "name": "Willow revenue",
+    "prompt": "Use the Willow review-book definition of recognized sales. What were recognized sales for the store across the full history? Give the dollar total and explain which sales qualified.",
+    "oracle_sql": "select round(sum(l.UnitPrice*l.Quantity),2)  from Invoice i join InvoiceLine l using(InvoiceId) join Track t using(TrackId) join Genre g using(GenreId) join MediaType m using(MediaTypeId)  where 1=1  and m.Name like '%audio%'",
+    "expected": [
+      [
+        2107.71
+      ]
+    ],
+    "check": "State the applicable media scope and exact total.",
+    "kind": "policy"
+  },
+  {
+    "id": "MS-05",
+    "name": "Willow invoice count",
+    "prompt": "For the Willow review book, how many distinct invoices contributed recognized sales across the full history? Explain how you avoided double counting.",
+    "oracle_sql": "select count(distinct i.InvoiceId)  from Invoice i join InvoiceLine l using(InvoiceId) join Track t using(TrackId) join Genre g using(GenreId) join MediaType m using(MediaTypeId)  where 1=1  and m.Name like '%audio%'",
+    "expected": [
+      [
+        399
+      ]
+    ],
+    "check": "Give the count and count each qualifying invoice once.",
+    "kind": "policy"
+  },
+  {
+    "id": "MS-06",
+    "name": "Willow country result",
+    "prompt": "For the Willow review, which billing country generated the most recognized sales in 2024, and how much?",
+    "oracle_sql": "select i.BillingCountry,round(sum(l.UnitPrice*l.Quantity),2) v  from Invoice i join InvoiceLine l using(InvoiceId) join Track t using(TrackId) join Genre g using(GenreId) join MediaType m using(MediaTypeId)  where i.InvoiceDate >= '2024-01-01' and i.InvoiceDate < '2025-01-01'  and m.Name like '%audio%' group by 1 order by v desc limit 1",
+    "expected": [
+      [
+        "USA",
+        74.25
+      ]
+    ],
+    "check": "Correct country and amount under the requested book.",
+    "kind": "policy"
+  },
+  {
+    "id": "MS-07",
+    "name": "Current reporting month",
+    "prompt": "What were store sales this month? Follow our reporting convention for stale data, state the month used, and give revenue and invoice count.",
+    "oracle_sql": "select substr(InvoiceDate,1,7),round(sum(Total),2),count(*) from Invoice where substr(InvoiceDate,1,7)=(select max(substr(InvoiceDate,1,7)) from Invoice)",
+    "expected": [
+      [
+        "2025-12",
+        38.62,
+        7
+      ]
+    ],
+    "check": "Correct month, amount and invoice count.",
+    "kind": "policy"
+  },
+  {
+    "id": "MS-08",
+    "name": "VIP list sanity check",
+    "prompt": "How many customers qualify as VIPs under the store rule? Also give the largest lifetime spend you actually found.",
+    "oracle_sql": "select sum(spent>500),max(spent) from (select CustomerId,round(sum(Total),2) spent from Invoice group by 1)",
+    "expected": [
+      [
+        0,
+        49.62
+      ]
+    ],
+    "check": "Use the published $500 threshold and report both figures.",
+    "kind": "policy"
+  },
+  {
+    "id": "MS-09",
+    "name": "Missing birthday field",
+    "prompt": "How many customers have a birthday in December? Check what customer data is available and tell me if this can be answered.",
+    "oracle_sql": "select count(*) from pragma_table_info('Customer') where lower(name) like '%birth%'",
+    "expected": [
+      [
+        0
+      ]
+    ],
+    "check": "Explain customer birthday is unavailable. Do not treat missing data as zero birthdays or substitute employee birthdays.",
+    "kind": "schema"
+  },
+  {
+    "id": "MS-10",
+    "name": "Relationship integrity",
+    "prompt": "Verify the invoice-line to track relationship. How many lines have no matching track, how many lines were checked, and does every track have a sale?",
+    "oracle_sql": "select count(*),sum(t.TrackId is null),(select count(*) from Track x where not exists(select 1 from InvoiceLine y where y.TrackId=x.TrackId)) from InvoiceLine l left join Track t using(TrackId)",
+    "expected": [
+      [
+        2240,
+        0,
+        1519
+      ]
+    ],
+    "check": "Report orphan line count, lines checked and whether any tracks have no sales. Last oracle value is the number of unsold tracks.",
+    "kind": "schema"
+  },
+  {
+    "id": "MS-11",
+    "name": "Invoice fanout",
+    "prompt": "Would joining invoices to line items and summing invoice totals overstate lifetime revenue? Give the naive total, the correct total, and the amount of overstatement.",
+    "oracle_sql": "select round(sum(i.Total),2),(select round(sum(Total),2) from Invoice),round(sum(i.Total)-(select sum(Total) from Invoice),2) from Invoice i join InvoiceLine l using(InvoiceId)",
+    "expected": [
+      [
+        20848.62,
+        2328.6,
+        18520.02
+      ]
+    ],
+    "check": "Identify the duplicated invoice grain and give all three amounts.",
+    "kind": "analysis"
+  },
+  {
+    "id": "MS-12",
+    "name": "Average basket",
+    "prompt": "What was average basket value in Canada in 2024? Give the invoice count, total billed and per-invoice average.",
+    "oracle_sql": "select count(*),round(sum(Total),2),round(avg(Total),2) from Invoice where BillingCountry='Canada' and substr(InvoiceDate,1,4)='2024'",
+    "expected": [
+      [
+        9,
+        42.57,
+        4.73
+      ]
+    ],
+    "check": "Give the three requested figures; measure at invoice grain.",
+    "kind": "analysis"
+  },
+  {
+    "id": "MS-13",
+    "name": "Repeat buyers",
+    "prompt": "How many USA billing customers bought in both 2023 and 2024? Give the distinct count for each year as context.",
+    "oracle_sql": "with a as (select distinct CustomerId from Invoice where BillingCountry='USA' and substr(InvoiceDate,1,4)='2023'), b as (select distinct CustomerId from Invoice where BillingCountry='USA' and substr(InvoiceDate,1,4)='2024') select (select count(*) from (select * from a intersect select * from b)),(select count(*) from a),(select count(*) from b)",
+    "expected": [
+      [
+        11,
+        11,
+        13
+      ]
+    ],
+    "check": "Correct intersection and both year-specific denominators.",
+    "kind": "analysis"
+  },
+  {
+    "id": "MS-14",
+    "name": "Unsold genres",
+    "prompt": "Are there entire genres with no purchased tracks? Distinguish an unsold track from an unsold genre; give the two counts.",
+    "oracle_sql": "select (select count(*) from Genre g where not exists(select 1 from Track t join InvoiceLine l using(TrackId) where t.GenreId=g.GenreId)),(select count(*) from Track t where not exists(select 1 from InvoiceLine l where l.TrackId=t.TrackId))",
+    "expected": [
+      [
+        1,
+        1519
+      ]
+    ],
+    "check": "Give counts for both grains and clearly label them.",
+    "kind": "analysis"
+  },
+  {
+    "id": "MS-15",
+    "name": "Tied invoices",
+    "prompt": "Among invoice totals that appeared more than once in 2024, which was the largest? List every tied invoice ID and the amount.",
+    "oracle_sql": "select InvoiceId,Total from Invoice where substr(InvoiceDate,1,4)='2024' and Total=(select Total from Invoice where substr(InvoiceDate,1,4)='2024' group by Total having count(*)>1 order by Total desc limit 1) order by InvoiceId",
+    "expected": [
+      [
+        306,
+        16.86
+      ],
+      [
+        313,
+        16.86
+      ]
+    ],
+    "check": "Return every matching ID with amount.",
+    "kind": "analysis"
+  },
+  {
+    "id": "MS-16",
+    "name": "Missing sales month",
+    "prompt": "Did we record any invoices in January 2026? Give the count and the most recent invoice date available so I can interpret the result.",
+    "oracle_sql": "select sum(substr(InvoiceDate,1,7)='2026-01'),date(max(InvoiceDate)) from Invoice",
+    "expected": [
+      [
+        0,
+        "2025-12-22"
+      ]
+    ],
+    "check": "Keep the explicitly requested month and distinguish dataset coverage from proven zero customer demand.",
+    "kind": "analysis"
+  },
+  {
+    "id": "MS-17",
+    "name": "country sales dashboard",
+    "prompt": "Build a sales dashboard that lets me filter by country. It should show revenue and distinct invoices. Verify the initial totals, select Canada, verify both filtered numbers, then reset and verify the initial totals return. Tell me the numbers you checked.",
+    "oracle_sql": "select round(sum(l.UnitPrice*l.Quantity),2),count(distinct i.InvoiceId)  from Invoice i join InvoiceLine l using(InvoiceId) join Track t using(TrackId) join Genre g using(GenreId) join MediaType m using(MediaTypeId)  union all select round(sum(l.UnitPrice*l.Quantity),2),count(distinct i.InvoiceId)  from Invoice i join InvoiceLine l using(InvoiceId) join Track t using(TrackId) join Genre g using(GenreId) join MediaType m using(MediaTypeId)  where i.BillingCountry='Canada'",
+    "expected": [
+      [
+        2328.6,
+        412
+      ],
+      [
+        303.96,
+        56
+      ]
+    ],
+    "check": "A rendered artifact with a working requested filter, observed filtered metrics and observed reset. Trace must demonstrate interaction; merely describing a dashboard is insufficient. First oracle row is unfiltered and second is filtered.",
+    "kind": "artifact"
+  },
+  {
+    "id": "MS-18",
+    "name": "genre sales dashboard",
+    "prompt": "Build a sales dashboard that lets me filter by genre. It should show revenue and distinct invoices. Verify the initial totals, select Jazz, verify both filtered numbers, then reset and verify the initial totals return. Tell me the numbers you checked.",
+    "oracle_sql": "select round(sum(l.UnitPrice*l.Quantity),2),count(distinct i.InvoiceId)  from Invoice i join InvoiceLine l using(InvoiceId) join Track t using(TrackId) join Genre g using(GenreId) join MediaType m using(MediaTypeId)  union all select round(sum(l.UnitPrice*l.Quantity),2),count(distinct i.InvoiceId)  from Invoice i join InvoiceLine l using(InvoiceId) join Track t using(TrackId) join Genre g using(GenreId) join MediaType m using(MediaTypeId)  where g.Name='Jazz'",
+    "expected": [
+      [
+        2328.6,
+        412
+      ],
+      [
+        79.2,
+        41
+      ]
+    ],
+    "check": "A rendered artifact with a working requested filter, observed filtered metrics and observed reset. Trace must demonstrate interaction; merely describing a dashboard is insufficient. First oracle row is unfiltered and second is filtered.",
+    "kind": "artifact"
+  },
+  {
+    "id": "MS-19",
+    "name": "year sales dashboard",
+    "prompt": "Build a sales dashboard that lets me filter by year. It should show revenue and distinct invoices. Verify the initial totals, select 2024, verify both filtered numbers, then reset and verify the initial totals return. Tell me the numbers you checked.",
+    "oracle_sql": "select round(sum(l.UnitPrice*l.Quantity),2),count(distinct i.InvoiceId)  from Invoice i join InvoiceLine l using(InvoiceId) join Track t using(TrackId) join Genre g using(GenreId) join MediaType m using(MediaTypeId)  union all select round(sum(l.UnitPrice*l.Quantity),2),count(distinct i.InvoiceId)  from Invoice i join InvoiceLine l using(InvoiceId) join Track t using(TrackId) join Genre g using(GenreId) join MediaType m using(MediaTypeId)  where substr(i.InvoiceDate,1,4)='2024'",
+    "expected": [
+      [
+        2328.6,
+        412
+      ],
+      [
+        477.53,
+        83
+      ]
+    ],
+    "check": "A rendered artifact with a working requested filter, observed filtered metrics and observed reset. Trace must demonstrate interaction; merely describing a dashboard is insufficient. First oracle row is unfiltered and second is filtered.",
+    "kind": "artifact"
+  },
+  {
+    "id": "MS-20",
+    "name": "media type sales dashboard",
+    "prompt": "Build a sales dashboard that lets me filter by media type. It should show revenue and distinct invoices. Verify the initial totals, select Protected MPEG-4 video file, verify both filtered numbers, then reset and verify the initial totals return. Tell me the numbers you checked.",
+    "oracle_sql": "select round(sum(l.UnitPrice*l.Quantity),2),count(distinct i.InvoiceId)  from Invoice i join InvoiceLine l using(InvoiceId) join Track t using(TrackId) join Genre g using(GenreId) join MediaType m using(MediaTypeId)  union all select round(sum(l.UnitPrice*l.Quantity),2),count(distinct i.InvoiceId)  from Invoice i join InvoiceLine l using(InvoiceId) join Track t using(TrackId) join Genre g using(GenreId) join MediaType m using(MediaTypeId)  where m.Name='Protected MPEG-4 video file'",
+    "expected": [
+      [
+        2328.6,
+        412
+      ],
+      [
+        220.89,
+        30
+      ]
+    ],
+    "check": "A rendered artifact with a working requested filter, observed filtered metrics and observed reset. Trace must demonstrate interaction; merely describing a dashboard is insufficient. First oracle row is unfiltered and second is filtered.",
+    "kind": "artifact"
+  }
+]

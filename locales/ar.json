@@ -8358,6 +8358,11 @@
     "newPeopleAs": "ينضم الأشخاص الجدد بصفة {role}"
   },
   "modelTraining": {
+    "majority": "الفئة الأكثر شيوعًا",
+    "accuracyPct": "دقة الاختبار",
+    "decision": "نموذج القرار",
+    "maxCost": "الحد الأقصى لتكلفة التدريب",
+    "auc": "ROC AUC",
     "deployment_failed": "فشل النشر",
     "retiring": "جارٍ إزالة المهايئ",
     "retired": "تم إلغاء النشر",

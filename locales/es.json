@@ -9300,6 +9300,11 @@
     "showMore": "Mostrar más"
   },
   "modelTraining": {
+    "majority": "Clase mayoritaria",
+    "accuracyPct": "Precisión en prueba",
+    "decision": "Modelo de decisión",
+    "maxCost": "Coste máximo de entrenamiento",
+    "auc": "ROC AUC",
     "deployment_failed": "Error de despliegue",
     "retiring": "Retirando adaptador",
     "retired": "Retirado",

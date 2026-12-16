@@ -319,6 +319,26 @@ class StepService:
 
         return resolve_param_values(specs, submitted, identity)
 
+    async def full_step_frame(self, db, report, step_id, organization, user, *, settings=None, db_clients=None):
+        """Re-execute a report Step as its current reader when stored rows are capped."""
+        from app.models.report import Report
+        from app.services.exec_context import ExecContext
+        from sqlalchemy import select
+        from sqlalchemy.orm import selectinload
+
+        full_report = (await db.execute(
+            select(Report).options(selectinload(Report.data_sources), selectinload(Report.files))
+            .where(Report.id == str(report.id), Report.organization_id == organization.id)
+        )).scalar_one()
+        step, _ = await self._load_step_for_rerun(db, step_id, report=full_report)
+        specs = self._step_param_specs(step)
+        params = await self._resolve_step_params(
+            db, step, getattr(step, "applied_params", None), user, str(organization.id), specs)
+        ctx = ExecContext.from_report(
+            full_report, credential_user=user, organization=organization, organization_settings=settings)
+        return await self._execute_step_code(
+            db, step, ctx, db_clients=db_clients, params=params, param_specs=specs, return_raw_df=True)
+
     async def _execute_step_code(
         self,
         db: AsyncSession,

@@ -25,7 +25,8 @@
     </header>
     <div class="space-y-4 p-4">
       <p class="flex flex-wrap items-center gap-1.5 break-all font-mono text-xs text-ink-muted">
-        {{ run.recipe?.base_model }} · LoRA r{{ run.recipe?.rank }}
+        {{ run.recipe?.base_model }} <span v-if="run.recipe?.model_type === 'decision'">→ {{ run.recipe.target_column }}</span>
+        <span v-else>· LoRA r{{ run.recipe?.rank }}</span>
         <span v-if="m.phase" class="ms-auto">{{ m.phase }}</span>
       </p>
       <details v-if="m.samples" @toggle="loadExamples">
@@ -36,8 +37,9 @@
         </summary>
         <div class="mt-2 max-h-64 space-y-3 overflow-auto rounded border border-line p-3">
           <div v-for="(pair, i) in examples" :key="i" class="space-y-1 text-xs">
-            <p class="whitespace-pre-wrap font-medium">{{ pair[0].content }}</p>
-            <p class="whitespace-pre-wrap text-ink-2">{{ pair[1].content }}</p>
+            <p v-for="(message, j) in pair" :key="j" class="whitespace-pre-wrap break-words text-ink-2">
+              <strong>{{ message.role }}</strong> {{ message.content || JSON.stringify(message.tool_calls) }}
+            </p>
           </div>
         </div>
       </details>
@@ -144,6 +146,18 @@ const metrics = computed(() => {
     data.push({ key: 'speed', value: num(last.value.tokens_per_second) })
   if (m.value.estimated_training_usd != null)
     data.push({ key: 'cost', value: money(m.value.estimated_training_usd) })
+  if (m.value.max_training_usd != null && m.value.estimated_training_usd == null)
+    data.push({ key: 'maxCost', value: money(m.value.max_training_usd) })
+  if (run.value?.recipe?.model_type === 'decision' && m.value.evaluation?.total) {
+    const evaluation = m.value.evaluation
+    const percent = (value: number) => new Intl.NumberFormat(locale.value, {
+      style: 'percent', maximumFractionDigits: 1,
+    }).format(value)
+    data.push({ key: 'majority', value: percent(evaluation.base.correct / evaluation.base.total) })
+    if (evaluation.auc != null) data.push({ key: 'auc', value: num(evaluation.auc) })
+    data.push({ key: 'accuracyPct', value: percent(evaluation.correct / evaluation.total) })
+    return data
+  }
   if (m.value.evaluation?.base)
     data.push({
       key: 'baseAccuracy',
@@ -152,7 +166,7 @@ const metrics = computed(() => {
   if (m.value.evaluation?.total)
     data.push(
       { key: 'accuracy', value: m.value.evaluation.correct + ' / ' + m.value.evaluation.total },
-      { key: 'generation', value: num(m.value.evaluation.generation_tokens_per_second) },
+      ...(m.value.evaluation.generation_tokens_per_second != null ? [{ key: 'generation', value: num(m.value.evaluation.generation_tokens_per_second) }] : []),
     )
   return data
 })

@@ -56,6 +56,7 @@
             class="grow text-sm font-medium text-ink"
             >{{ r.name }}</span
           >
+          <span class="text-xs text-ink-muted">{{ r.recipe?.model_type === 'decision' ? t('modelTraining.decision') : 'LoRA' }}</span>
           <span class="text-xs text-ink-muted">{{ t('modelTraining.' + r.status) }}</span
           ><UIcon name="i-heroicons-chevron-down" />
         </button>

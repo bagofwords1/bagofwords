@@ -1,6 +1,7 @@
 import asyncio
 import hashlib
 import random
+import uuid
 from collections import Counter
 from datetime import UTC
 
@@ -21,7 +22,7 @@ from app.models.llm_provider import LLMProvider
 from app.models.model_training import ModelTrainingRun
 from app.models.plan_decision import PlanDecision
 from app.services.connected_application_service import agent_ceiling
-from app.services.model_training import aws
+from app.services.model_training import aws, decision, steps
 
 
 async def authorize(db, org, user, ids, permission="manage"):
@@ -69,7 +70,7 @@ async def provider_for(db, org):
     return provider
 
 
-async def reviewed_examples(db, org, user, agents):
+async def reviewed_examples(db, org, user, agents, *, execution_ids=None):
     exposure = execution_exposed_agents
     head = aliased(Completion)
     held_back = (
@@ -118,8 +119,8 @@ async def reviewed_examples(db, org, user, agents):
             .exists(),
         )
         .order_by(AgentExecution.created_at.desc())
-        .limit(500)
     )
+    query = query.where(AgentExecution.id.in_(execution_ids)) if execution_ids is not None else query.limit(500)
     rows = []
     for execution_id, report_id, prompt, judgment, answer, context in (await db.execute(query)).all():
         score = ((judgment or {}).get("response") or {}).get("score")
@@ -128,7 +129,7 @@ async def reviewed_examples(db, org, user, agents):
             continue
         if " ".join(question.casefold().split()) in held_back_prompts:
             continue
-        if context and context.strip() != question.strip():
+        if execution_ids is None and context and context.strip() != question.strip():
             question += "\n" + context
         rows.append((str(report_id), question, answer, str(execution_id)))
     return rows
@@ -163,27 +164,62 @@ def split_examples(rows):
 
 
 async def prepare(db, org, user, report, spec):
-    agents = sorted(set(spec.agent_ids))
+    agents = sorted(set(spec.agent_ids or report.focused_data_source_ids or []))
     await authorize(db, org, user, agents)
     if not set(agents).issubset(set(report.focused_data_source_ids or [])):
         raise HTTPException(422, "Focus the training conversation on the selected agents first")
-    provider = await provider_for(db, org)
-    pairs = await reviewed_examples(db, org, user, agents) if spec.include_reviewed_traces else []
-    for sample in spec.examples:
-        pairs.append((hashlib.sha256(sample.question.encode()).hexdigest(), sample.question, sample.answer, None))
-    dataset = split_examples(pairs)
-    cfg = provider.additional_config
-    recipe = {
-        **spec.recipe.model_dump(),
-        "base_model": cfg["base_model"],
-        "revision": cfg["revision"],
-        "context_window": cfg.get("context_window", 2048),
-    }
+    local = spec.model_type == "decision"
+    provider = None if local else await provider_for(db, org)
+    cfg = {} if local else provider.additional_config
+    recipe = (
+        {"base_model": "Logistic regression"}
+        if local
+        else {
+            **spec.recipe.model_dump(),
+            "base_model": cfg["base_model"],
+            "revision": cfg["revision"],
+            "context_window": cfg.get("context_window", 2048),
+        }
+    )
+    recipe["model_type"] = spec.model_type
+    if spec.step_id:
+        rows, access = await steps.read_rows(db, org, user, report, spec.step_id, agents)
+        if (
+            access
+            and not spec.run_id_column
+            and (access.get("scope_ids") is None or not set(access["scope_ids"]).issubset(agents))
+        ):
+            raise HTTPException(403, "Choose a Step scoped to the selected agents")
+        if spec.run_id_column:
+            ids = [row.get(spec.run_id_column) for row in rows]
+            if not all(isinstance(value, str) and value for value in ids):
+                raise ValueError("Select a column of execution IDs")
+            eligible = await reviewed_examples(db, org, user, agents, execution_ids=ids)
+            dataset = await steps.trajectories(db, rows, spec.run_id_column, eligible)
+        else:
+            dataset = steps.from_rows(rows, spec)
+        recipe.update(
+            spec.model_dump(
+                include={
+                    "step_id",
+                    "input_columns",
+                    "target_column",
+                    "group_column",
+                    "messages_column",
+                    "run_id_column",
+                }
+            )
+        )
+    else:
+        pairs = await reviewed_examples(db, org, user, agents) if spec.include_reviewed_traces is not False else []
+        for sample in spec.examples:
+            pairs.append((hashlib.sha256(sample.question.encode()).hexdigest(), sample.question, sample.answer, None))
+        dataset = split_examples(pairs)
     run = ModelTrainingRun(
         organization_id=org.id,
         report_id=report.id,
         created_by=user.id,
-        provider_id=provider.id,
+        provider_id=provider.id if provider else None,
         name=spec.name,
         agent_ids=agents,
         recipe=recipe,
@@ -191,10 +227,11 @@ async def prepare(db, org, user, report, spec):
         status="draft",
         metrics={
             "samples": dict(Counter(r["split"] for r in dataset)),
+            "max_training_usd": None if local else cfg["training_hourly_usd"] * recipe["max_seconds"] / 3600,
             "monthly_cases": spec.monthly_cases,
             "baseline_cost_per_case_usd": spec.baseline_cost_per_case_usd,
-            "endpoint_hourly_usd": cfg["endpoint_hourly_usd"],
-            "training_hourly_usd": cfg["training_hourly_usd"],
+            "endpoint_hourly_usd": cfg.get("endpoint_hourly_usd"),
+            "training_hourly_usd": cfg.get("training_hourly_usd"),
         },
     )
     db.add(run)
@@ -239,6 +276,19 @@ def view(run):
 
 
 async def submit(db, run):
+    if run.recipe.get("model_type") == "decision":
+        if run.status != "draft":
+            return run
+        await db.refresh(run, ["dataset"])
+        head, evaluation = await asyncio.to_thread(decision.fit, run.dataset)
+        await db.execute(
+            update(ModelTrainingRun)
+            .where(ModelTrainingRun.id == run.id, ModelTrainingRun.status == "draft")
+            .values(status="trained", decision_head=head, metrics={**run.metrics, "evaluation": evaluation})
+        )
+        await db.commit()
+        await db.refresh(run)
+        return run
     provider = await db.get(LLMProvider, run.provider_id)
     if run.status in ("draft", "submitting"):
         await db.execute(
@@ -270,6 +320,24 @@ async def submit(db, run):
             )
             await db.commit()
             await db.refresh(run)
+    return run
+
+
+async def cancel(db, run):
+    if run.status == "draft":
+        await db.execute(
+            update(ModelTrainingRun)
+            .where(ModelTrainingRun.id == run.id, ModelTrainingRun.status == "draft")
+            .values(status="stopped")
+        )
+        await db.commit()
+        await db.refresh(run)
+    if run.status == "training":
+        provider = await db.get(LLMProvider, run.provider_id)
+        await asyncio.to_thread(aws.stop, provider, run)
+        return await refresh(db, run)
+    if run.status != "stopped":
+        raise HTTPException(409, "Only drafts or active training jobs can be stopped")
     return run
 
 
@@ -319,6 +387,12 @@ async def refresh(db, run):
 
 
 async def deploy(db, org, user, run):
+    if run.recipe.get("model_type") == "decision":
+        if run.status not in {"trained", "ready", "retired"}:
+            raise HTTPException(409, "Train the decision model before deploying it")
+        run.status = "ready"
+        await db.commit()
+        return run
     await refresh(db, run)
     if run.status not in {"trained", "retired", "deploying", "ready"}:
         raise HTTPException(409, "Training must finish before deployment")
@@ -382,10 +456,22 @@ async def enable(db, org, user, run, agent_ids):
     await authorize(db, org, user, run.agent_ids)
     if run.status != "ready" or not agent_ids or not set(agent_ids).issubset(run.agent_ids):
         raise HTTPException(409, "Choose a ready model and an agent from its training scope")
+    assignment = {"active_llm_model_id": run.output_model_id}
+    if run.recipe.get("model_type") == "decision":
+        if len(run.agent_ids) != 1 or run.recipe["input_columns"] != ["prompt"]:
+            raise HTTPException(422, "A router needs a single agent and one prompt input")
+        from app.ai.model_router import resolve_routing_candidates
+
+        candidates = await resolve_routing_candidates(db, org, user)
+        if not set(run.decision_head["classes"]).issubset({model.model_id for model in candidates}):
+            raise HTTPException(422, "Router labels must match eligible model IDs")
+        assignment = {"active_router_run_id": run.id}
+    elif not run.output_model_id:
+        raise HTTPException(409, "Deploy the adapter before enabling it")
     await db.execute(
         update(DataSource)
         .where(DataSource.organization_id == org.id, DataSource.id.in_(agent_ids))
-        .values(active_llm_model_id=run.output_model_id)
+        .values(**assignment)
     )
     await db.commit()
     return run
@@ -396,6 +482,15 @@ async def undeploy(db, run):
         return run
     if run.status not in {"ready", "retiring", "deploying", "deployment_failed"}:
         raise HTTPException(409, "This run has no deployed adapter")
+    if run.recipe.get("model_type") == "decision":
+        await db.execute(
+            update(DataSource)
+            .where(DataSource.organization_id == run.organization_id, DataSource.active_router_run_id == run.id)
+            .values(active_router_run_id=None)
+        )
+        run.status = "retired"
+        await db.commit()
+        return run
     # Stop routing before requesting asynchronous removal. A replaced assignment
     # belongs to another model and survives this version's retirement.
     run.status = "retiring"
@@ -415,3 +510,43 @@ async def undeploy(db, run):
         run.failure = None
         await db.commit()
     return run
+
+
+async def predict(db, org, user, report, run_id, step_id):
+    from app.models.step import Step
+    from app.schemas.query_schema import QueryCreate
+    from app.services.query_service import QueryService
+
+    run = await get_run(db, org, user, run_id)
+    if run.status != "ready" or run.recipe.get("model_type") != "decision":
+        raise HTTPException(409, "Choose a deployed decision model")
+    if not set(run.agent_ids).issubset(report.focused_data_source_ids or []):
+        raise HTTPException(403, "Focus the report on all model agents")
+    rows, _ = await steps.read_rows(db, org, user, report, step_id, run.agent_ids)
+    columns = run.recipe["input_columns"]
+    if any(not set(columns).issubset(row) for row in rows):
+        raise ValueError("The prediction Step is missing required inputs")
+    inputs = [{c: row[c] for c in columns} for row in rows]
+    results = await asyncio.to_thread(decision.predict, run.decision_head, inputs)
+    if any(row.keys() & results[0].keys() for row in rows):
+        raise ValueError("Rename existing prediction columns before scoring")
+    values = [row | prediction for row, prediction in zip(rows, results, strict=True)]
+    query = await QueryService().create_query(
+        db, QueryCreate(title=run.name, report_id=report.id), org.id, user.id, commit=False
+    )
+    grid = {"columns": [{"field": c, "headerName": c} for c in values[0]], "rows": values}
+    step = Step(
+        slug="step-" + uuid.uuid4().hex,
+        query_id=query.id,
+        widget_id=query.widget_id,
+        status="success",
+        title=run.name,
+        data=grid,
+        code=f"# Prediction from model {run.id}\nsource = load_step({step_id!r})",
+        prompt=f"Predict using {run.name}",
+    )
+    db.add(step)
+    await db.flush()
+    query.default_step_id = step.id
+    await db.commit()
+    return {"step_id": step.id, "query_id": query.id, "rows": len(rows), "columns": list(results[0]), "run_id": run.id}

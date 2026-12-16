@@ -41,10 +41,50 @@ class Example(BaseModel):
 
 
 class PrepareDataset(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    step_id: str | None = Field(default=None, min_length=1)
+    model_type: Literal["generative", "decision"] = "generative"
+    input_columns: list[str] = Field(default_factory=list, max_length=64)
+    target_column: str | None = None
+    messages_column: str | None = None
+    run_id_column: str | None = None
+    group_column: str | None = None
     monthly_cases: int | None = Field(default=None, gt=0, le=1000000000)
     baseline_cost_per_case_usd: float | None = Field(default=None, gt=0)
     name: str = Field(min_length=1, max_length=100)
-    agent_ids: list[str] = Field(min_length=1, max_length=10)
+    agent_ids: list[str] = Field(default_factory=list, max_length=10)
     examples: list[Example] = Field(default_factory=list, max_length=500)
-    include_reviewed_traces: bool = True
+    include_reviewed_traces: bool | None = None
     recipe: Recipe = Field(default_factory=Recipe)
+
+    @model_validator(mode="after")
+    def validate_source(self):
+        if not self.step_id:
+            if (
+                self.model_type == "decision"
+                or self.input_columns
+                or self.target_column
+                or self.messages_column
+                or self.run_id_column
+                or self.group_column
+            ):
+                raise ValueError("Provide the source step_id")
+            return self
+        if self.examples or ("include_reviewed_traces" in self.model_fields_set and self.include_reviewed_traces):
+            raise ValueError("A Step must be the only source for a training run")
+        if self.messages_column or self.run_id_column:
+            if (
+                self.model_type != "generative"
+                or self.input_columns
+                or self.target_column
+                or (self.messages_column and self.run_id_column)
+            ):
+                raise ValueError("Select exactly one trajectory source")
+        elif (
+            not self.input_columns
+            or not self.target_column
+            or self.target_column in self.input_columns
+            or len(set(self.input_columns)) != len(self.input_columns)
+        ):
+            raise ValueError("Choose distinct input columns and a separate target column")
+        return self

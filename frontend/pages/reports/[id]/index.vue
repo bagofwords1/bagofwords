@@ -3797,6 +3797,7 @@ function getToolComponent(toolName: string) {
 			return SearchEvalsTool
 		case 'create_eval':
 			return CreateEvalTool
+		case 'train_model':
 		case 'prepare_training_dataset':
 		case 'model_training_run':
 			return ModelTrainingCard

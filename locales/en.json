@@ -9329,6 +9329,11 @@
     "showMore": "Show more"
   },
   "modelTraining": {
+    "majority": "Majority baseline",
+    "accuracyPct": "Test accuracy",
+    "decision": "Decision model",
+    "maxCost": "Maximum training cost",
+    "auc": "ROC AUC",
     "deployment_failed": "Deployment failed",
     "retiring": "Removing adapter",
     "retired": "Undeployed",

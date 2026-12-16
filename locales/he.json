@@ -9320,6 +9320,11 @@
     "showMore": "הצגת עוד"
   },
   "modelTraining": {
+    "majority": "דיוק לפי מחלקת הרוב",
+    "accuracyPct": "דיוק בבדיקה",
+    "decision": "מודל החלטה",
+    "maxCost": "עלות אימון מרבית",
+    "auc": "ROC AUC",
     "deployment_failed": "הפריסה נכשלה",
     "retiring": "מסיר מתאם",
     "retired": "הפריסה הוסרה",

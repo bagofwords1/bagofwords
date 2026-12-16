@@ -355,29 +355,12 @@ class ReadQueryTool(Tool):
             r.page = page
             return r
 
-        from app.models.report import Report
         from app.services.step_service import StepService
 
-        svc = StepService()
         try:
-            full_report = (await db.execute(
-                select(Report).options(selectinload(Report.data_sources), selectinload(Report.files))
-                .where(Report.id == str(report.id))
-            )).scalar_one()
-            step, _ = await svc._load_step_for_rerun(db, r.step_id, report=full_report)
-            specs = svc._step_param_specs(step)
-            user = runtime_ctx.get("user")
-            params = await svc._resolve_step_params(
-                db, step, getattr(step, "applied_params", None), user, str(organization.id), specs)
-            from app.services.exec_context import ExecContext
-            ctx = ExecContext.from_report(
-                full_report, credential_user=user,
-                organization=organization, organization_settings=settings,
-            )
-            df = await svc._execute_step_code(
-                db, step, ctx,
-                db_clients=runtime_ctx.get("ds_clients") or None,
-                params=params, param_specs=specs, return_raw_df=True,
+            df = await StepService().full_step_frame(
+                db, report, r.step_id, organization, runtime_ctx.get("user"),
+                settings=settings, db_clients=runtime_ctx.get("ds_clients") or None,
             )
         except Exception as exc:
             r.error = f"Could not re-run the query to read rows past the snapshot: {exc}"

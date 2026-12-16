@@ -487,7 +487,7 @@ async def decide_starting_model(
     return DecisionOutcome(model=target, **base)
 
 
-async def assigned_agent_model(db, organization, user, report):
+async def _single_routing_agent(db, organization, user, report):
     """Use an adapter only in its focused agent scope, including all training sources."""
     from app.models.data_source import DataSource
     from app.models.report_data_source_association import report_data_source_association as attached
@@ -503,17 +503,55 @@ async def assigned_agent_model(db, organization, user, report):
     if focus:
         statement = statement.where(DataSource.id == focus[0])
     sources = (await db.scalars(statement.limit(2))).all()
-    if len(sources) != 1 or not sources[0].active_llm_model_id:
+    return sources[0] if len(sources) == 1 else None
+
+
+async def trained_router_pick(db, organization, user, report, candidates, prompt, threshold):
+    """A local classifier can select only from the caller's eligible models."""
+    from sqlalchemy.orm import defer
+    from app.models.model_training import ModelTrainingRun
+    from app.services.model_training.decision import predict
+    from app.ai.tools.implementations.agent_focus_common import accessible_agents
+
+    agent = await _single_routing_agent(db, organization, user, report)
+    if not agent or not agent.active_router_run_id:
+        return None
+    if agent.id not in {a.id for a in await accessible_agents(db, organization, user)}:
+        return None
+    run = await db.scalar(select(ModelTrainingRun).options(defer(ModelTrainingRun.dataset)).where(
+        ModelTrainingRun.id == agent.active_router_run_id,
+        ModelTrainingRun.organization_id == organization.id,
+        ModelTrainingRun.status == "ready", ModelTrainingRun.deleted_at.is_(None)))
+    if not run or run.agent_ids != [agent.id] or run.recipe.get("input_columns") != ["prompt"]:
+        return None
+    head = run.decision_head
+    scores = predict(head, [{"prompt": prompt}])[0]
+    picked = scores["prediction"]
+    confidence = scores["probability_" + picked]
+    eligible = {model.model_id: model for model in candidates}
+    if picked not in eligible or confidence < threshold:
+        return DecisionOutcome(reason="no_confident_eligible_pick")
+    probabilities = sorted(
+        ({"value": label, "probability": scores["probability_" + label]}
+         for label in head["classes"] if label in eligible), key=lambda item: -item["probability"])
+    return DecisionOutcome(model=eligible[picked], confidence=confidence, probabilities=probabilities,
+                           decision_model=run)
+
+
+async def assigned_agent_model(db, organization, user, report):
+    """Use an adapter only in its focused agent scope, including all training sources."""
+    source = await _single_routing_agent(db, organization, user, report)
+    if not source or not source.active_llm_model_id:
         return None
     model = await db.scalar(select(LLMModel).join(LLMModel.provider).where(
-        LLMModel.id == sources[0].active_llm_model_id, LLMModel.organization_id == organization.id,
+        LLMModel.id == source.active_llm_model_id, LLMModel.organization_id == organization.id,
         LLMProvider.organization_id == organization.id, LLMProvider.is_enabled.is_(True),
         LLMProvider.deleted_at.is_(None), LLMModel.is_enabled.is_(True), LLMModel.deleted_at.is_(None),
         LLMModel.model_kind == "agent"))
     if not model:
         return None
     ids = set((model.config or {}).get("training_agent_ids", []))
-    if sources[0].id not in ids:
+    if source.id not in ids:
         return None
     from app.ai.tools.implementations.agent_focus_common import accessible_agents
     visible = {source.id for source in await accessible_agents(db, organization, user)}
