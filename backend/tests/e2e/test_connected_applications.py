@@ -4,7 +4,7 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 
-from tests.e2e.test_oauth_app import APP_REDIRECT_URI, _issue_token, _pkce_pair, _allow_multiple_orgs
+from tests.e2e.test_oauth_app import APP_REDIRECT_URI, _issue_token, _pkce_pair, _allow_multiple_orgs  # noqa: F401 - pytest fixture
 
 
 @pytest.mark.parametrize("action", ["disable", "delete"])

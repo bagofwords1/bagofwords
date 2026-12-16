@@ -9,7 +9,6 @@ Covers the Phase 6 acceptance gates:
   - idempotency: firing reindex while one is running returns the same row
   - inlined indexing payload on the data source GET
 """
-import asyncio
 import time
 from pathlib import Path
 

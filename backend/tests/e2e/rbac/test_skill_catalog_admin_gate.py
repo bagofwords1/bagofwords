@@ -5,7 +5,6 @@ org and the planner acts on it. So enabling one is org-level
 `manage_instructions` authority, the same gate as POST /instructions/global —
 never something a plain member can do.
 """
-import uuid
 
 import pytest
 

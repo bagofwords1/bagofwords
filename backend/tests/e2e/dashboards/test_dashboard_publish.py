@@ -587,7 +587,6 @@ def test_a_publish_that_fails_to_start_saves_nothing_after_failing_a_stale_one(c
     (PR #1455 review)."""
     from datetime import timedelta
 
-    from app.services import dashboard_publish
 
     aid = own(corpus_rows, corpus, "conv_three_dash/dash_sales")
     stale = corpus_rows.insert("artifact_releases", artifact_id=aid, organization_id=corpus.cast.org_id,

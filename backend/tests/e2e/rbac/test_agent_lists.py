@@ -260,7 +260,7 @@ def _build(world, actor="admin", report_key="report", platform_context=None):
 
 def test_registry_exposes_one_native_tool_per_visible_list(world):
     import json
-    from app.models.agent_list import AgentList
+    from app.models.agent_list import AgentList  # noqa: F401 - registers SQLAlchemy models
     from app.services.agent_lists.compiler import compile_list_schema
 
     d1, routing = _build(world)

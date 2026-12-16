@@ -29,7 +29,6 @@ import asyncio
 from datetime import datetime, timedelta
 
 import pytest
-from sqlalchemy import select
 
 from app.dependencies import async_session_maker
 from app.models.organization import Organization
