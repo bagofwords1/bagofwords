@@ -1,8 +1,5 @@
-from typing import Any, Dict, List, Optional, Literal, TYPE_CHECKING
+from typing import Any, Dict, List, Optional, Literal
 from pydantic import BaseModel
-
-if TYPE_CHECKING:
-    pass
 
 
 class ToolDescriptor(BaseModel):
