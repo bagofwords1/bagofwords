@@ -227,7 +227,7 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("slack_messages_client", "SlackMessagesClient",
              "Slack search text with no declared renderer, slack_messages_client.py:1202"),
     _refused("exchange_onprem_client", "ExchangeOnpremClient",
-             "mail search text with no declared renderer, exchange_onprem_client.py:1074"),
+             "mail search text with no declared renderer, exchange_onprem_client.py:1147"),
     _refused("network_dir_client", "NetworkDirClient",
              f"{_FILE}, or DuckDB SQL over the indexed file tables with no declared renderer, network_dir_client.py:1251"),
     _refused("git_repo_client", "GitHubRepoClient", f"{_FILE}, inherited from network_dir_client.py:1251"),
@@ -285,7 +285,7 @@ _DUCKDB_FILES = ("one DuckDB SELECT over the connection's own views, on a locked
 EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
     # DuckDB file connections (P2) and accelerated custom tables.
     _exempt("csv_client", "CSVClient", f"{_DISPATCH}: {_DUCKDB_FILES}, csv_client.py:176"),
-    _exempt("qvd_client", "QVDClient", f"{_DISPATCH}: {_DUCKDB_FILES}, qvd_client.py:1317"),
+    _exempt("qvd_client", "QVDClient", f"{_DISPATCH}: {_DUCKDB_FILES}, qvd_client.py:1330"),
     _exempt("pbix_client", "PBIXClient", f"{_DISPATCH}: {_DUCKDB_FILES}, pbix_client.py:378"),
     _exempt("powerbi_report_server_client", "PowerBIReportServerClient",
             f"{_DISPATCH}: {_DUCKDB_FILES} (report ids and export format checked before any URL), "
@@ -389,8 +389,8 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
     _exempt("network_dir_client", "NetworkDirClient",
             f"{_DISPATCH}: file name or JSON file spec read (network_dir_client.py:559), or one DuckDB SELECT "
             "over the selected file tables: told from a file name by a parse on a locked engine "
-            "(network_dir_client.py:1275), then checked before it is parsed and run on a locked engine "
-            "(network_dir_client.py:1277)"),
+            "(network_dir_client.py:1276), then checked before it is parsed and run on a locked engine "
+            "(network_dir_client.py:1278)"),
     _exempt("graph_drive_client", "GraphDriveClient", f"{_SPEC}: file id or JSON file spec read by GET, graph_drive_client.py:572"),
     _exempt("google_drive_client", "GoogleDriveClient", f"{_SPEC}: file id read by GET, google_drive_client.py:166"),
     _exempt("gmail_mail_client", "GmailMailClient", f"{_SPEC}: message id or Gmail search by GET, gmail_mail_client.py:212"),
@@ -399,10 +399,10 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
             "each request a GET to a read method the client names, the agent's text only in the query "
             "string, slack_messages_client.py:339"),
     _exempt("exchange_onprem_client", "ExchangeOnpremClient",
-            f"{_SPEC}: message id read with GetItem (exchange_onprem_client.py:840) or a mail search with "
-            "FindItem (exchange_onprem_client.py:465); the client builds no other operation than GetFolder, "
+            f"{_SPEC}: message id read with GetItem (exchange_onprem_client.py:863) or a mail search with "
+            "FindItem (exchange_onprem_client.py:488); the client builds no other operation than GetFolder, "
             "FindFolder, FindItem, GetItem and GetUserAvailability (_exchange_ews; the calendar tools run "
-            "through call_tool, not execute_query), exchange_onprem_client.py:1074"),
+            "through call_tool, not execute_query), exchange_onprem_client.py:1147"),
     # S3, Google Cloud Storage and Azure Blob: one object read by its key.
     _exempt("_object_store_common", "ObjectStoreClient",
             f"{_SPEC}: object key or JSON file spec read with read_file, _object_store_common.py:867"),
