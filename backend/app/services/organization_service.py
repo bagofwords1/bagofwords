@@ -2,7 +2,7 @@ import csv
 import io
 import re
 import uuid
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 from app.models.organization import Organization
@@ -16,10 +16,8 @@ from app.schemas.organization_schema import (
     MEMBERSHIP_NOTE_MAX_LENGTH,
     ORGANIZATION_NAME_MAX_LENGTH,
 )
-from app.schemas.organization_settings_schema import OrganizationSettingsCreate
 from app.services.organization_settings_service import OrganizationSettingsService
 from app.schemas.user_schema import UserSchema
-from uuid import UUID
 from app.models.user import User
 from typing import List, TYPE_CHECKING
 from sqlalchemy.orm import selectinload
@@ -30,7 +28,6 @@ from app.services.llm_service import LLMService
 from app.services.test_suite_service import TestSuiteService
 from app.services.skill_catalog_service import SkillCatalogService
 from app.settings.config import settings
-from fastapi import Request
 from typing import Optional
 from app.settings.logging_config import get_logger
 from app.core.telemetry import telemetry, derive_org_domain
@@ -252,11 +249,7 @@ class OrganizationService:
         return result.scalar_one_or_none()
     
     async def get_members(self, db: AsyncSession, organization: Organization, current_user: User) -> List[MembershipSchema]:
-        from app.models.role_assignment import RoleAssignment
-        from app.models.role import Role
         from app.models.group_membership import GroupMembership
-        from app.models.group import Group
-        from app.schemas.organization_schema import RoleSummarySchema
 
         result = await db.execute(
             select(Membership)

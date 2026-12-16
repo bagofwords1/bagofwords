@@ -12,7 +12,6 @@ from app.services.retention.settings import (
     ENTERPRISE_RETENTION_KEYS, RETENTION_KEYS, RETENTION_LICENSE_FEATURE, normalize_setting as normalize_retention,
 )
 from app.schemas.organization_settings_schema import (
-    OrganizationSettingsCreate,
     OrganizationSettingsUpdate,
     OrganizationSettingsConfig,
     FeatureConfig,
@@ -21,7 +20,7 @@ from app.schemas.organization_settings_schema import (
     DefaultMemberRoleSchema,
 )
 from datetime import datetime
-from typing import List, Optional
+from typing import Optional
 import logging
 import os
 import hashlib
@@ -953,7 +952,6 @@ class OrganizationSettingsService:
                 detail="Domain-based signup requires an enterprise license.",
             )
 
-        from app.models.role import Role
 
         normalized_domains: list[str] = []
         seen: set[str] = set()
@@ -1063,7 +1061,6 @@ class OrganizationSettingsService:
         is a core setting — unlike signup_policy it is not gated behind the
         enterprise ``domain_signup`` feature.
         """
-        from app.models.role import Role
 
         role_name = (role or "").strip() or "member"
         # Same resolver as provisioning (see update_signup_policy).
@@ -1391,7 +1388,6 @@ class OrganizationSettingsService:
 
     async def update_smtp(self, db: AsyncSession, organization: Organization, current_user: User, data):
         """Persist the org's SMTP server; the password is Fernet-encrypted."""
-        from app.schemas.organization_settings_schema import OrgSmtpSchema
         from app.services.email.secrets import encrypt_secret
 
         settings = await self.get_settings(db, organization, current_user)
@@ -1909,7 +1905,7 @@ class OrganizationSettingsService:
         timezone: str | None,
     ) -> dict:
         """Set or clear the org timezone. None/empty clears to UTC default."""
-        from zoneinfo import ZoneInfo, available_timezones
+        from zoneinfo import available_timezones
 
         new_tz: str | None
         if timezone in (None, ""):
