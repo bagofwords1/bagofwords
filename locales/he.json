@@ -2576,6 +2576,13 @@
       "statusActive": "פעילה",
       "statusArchived": "בארכיון"
     },
+    "moveEvals": {
+      "moving": "מעביר בדיקות איכות",
+      "moved": "הועברה בדיקת איכות {n} | הועברו {n} בדיקות איכות",
+      "failed": "בדיקות האיכות לא הועברו",
+      "newSuite": "חבילה חדשה",
+      "notMoved": "{n} לא הועברו"
+    },
     "cancelWait": {
       "cancelling": "מבטל המתנה",
       "cancelledSingular": "בוטלה המתנה ממתינה {count}",

@@ -334,6 +334,7 @@ def _digest_knowledge_tool(tool_execution) -> str:
 EVAL_TOOL_NAMES = (
     'search_evals', 'create_eval', 'edit_eval', 'run_eval',
     'get_eval_run', 'get_eval_runs', 'stop_eval_run',
+    'list_eval_suites', 'move_evals',
 )
 
 
@@ -427,6 +428,34 @@ def _digest_eval_tool(tool_execution) -> str:
             )
         more = f" (+{len(items)-5} more)" if len(items) > 5 else ""
         return f"{len(items)} run(s) — [{'; '.join(shown)}]{more}" if shown else "0 runs"
+
+    if name == 'list_eval_suites':
+        items = output.get('items') or []
+        total = output.get('total') if isinstance(output.get('total'), int) else len(items)
+        shown = [
+            f"{it.get('id','?')}:{(it.get('name') or '').strip()[:40]}({it.get('case_count', 0)})"
+            for it in items[:8]
+        ]
+        more = f" (+{len(items)-8} more)" if len(items) > 8 else ""
+        return f"{total} suite(s) — [{'; '.join(shown)}]{more}" if shown else f"{total} suite(s)"
+
+    if name == 'move_evals':
+        if output.get('success') is False and not output.get('suite_id'):
+            reason = output.get('rejected_reason') or output.get('message') or 'unknown'
+            cands = output.get('candidates') or []
+            if cands:
+                reason += " — candidates: " + "; ".join(f"{c.get('id','?')}:{c.get('name','')}" for c in cands[:5])
+            return f"rejected: {reason}"
+        parts = [f"suite: {output.get('suite_id','?')}:{output.get('suite_name','')}"]
+        if output.get('created_suite'):
+            parts.append("created")
+        parts.append(f"moved {len(output.get('moved') or [])}")
+        if output.get('unchanged'):
+            parts.append(f"already there {len(output.get('unchanged'))}")
+        rej = output.get('rejected') or []
+        if rej:
+            parts.append("not moved: [" + "; ".join(f"{r.get('case_id','?')}: {r.get('reason','?')}" for r in rej[:5]) + "]")
+        return "; ".join(parts)
 
     if name == 'edit_eval':
         if output.get('success') is False:

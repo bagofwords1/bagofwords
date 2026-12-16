@@ -442,6 +442,7 @@ import EditInstructionTool from '~/components/tools/EditInstructionTool.vue'
 import SearchEvalsTool from '~/components/tools/SearchEvalsTool.vue'
 import CreateEvalTool from '~/components/tools/CreateEvalTool.vue'
 import EditEvalTool from '~/components/tools/EditEvalTool.vue'
+import MoveEvalsTool from '~/components/tools/MoveEvalsTool.vue'
 import GetEvalRunsTool from '~/components/tools/GetEvalRunsTool.vue'
 import StopEvalRunTool from '~/components/tools/StopEvalRunTool.vue'
 import RunEvalTool from '~/components/tools/RunEvalTool.vue'
@@ -1066,6 +1067,8 @@ function getToolComponent(toolName: string) {
             return CreateEvalTool
         case 'edit_eval':
             return EditEvalTool
+        case 'move_evals':
+            return MoveEvalsTool
         case 'get_eval_runs':
             return GetEvalRunsTool
         case 'stop_eval_run':

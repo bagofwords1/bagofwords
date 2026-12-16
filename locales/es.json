@@ -2576,6 +2576,13 @@
       "statusActive": "Activa",
       "statusArchived": "Archivada"
     },
+    "moveEvals": {
+      "moving": "Moviendo evaluaciones",
+      "moved": "Se movió {n} evaluación | Se movieron {n} evaluaciones",
+      "failed": "Evaluaciones no movidas",
+      "newSuite": "Nueva suite",
+      "notMoved": "{n} sin mover"
+    },
     "cancelWait": {
       "cancelling": "Cancelando espera",
       "cancelledSingular": "Se canceló {count} espera pendiente",

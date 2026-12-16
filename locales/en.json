@@ -2718,6 +2718,13 @@
       "statusActive": "Active",
       "statusArchived": "Archived"
     },
+    "moveEvals": {
+      "moving": "Moving evals",
+      "moved": "Moved {n} eval | Moved {n} evals",
+      "failed": "Evals not moved",
+      "newSuite": "New suite",
+      "notMoved": "{n} not moved"
+    },
     "cancelWait": {
       "cancelling": "Cancelling wait",
       "cancelledSingular": "Cancelled {count} pending wait",
