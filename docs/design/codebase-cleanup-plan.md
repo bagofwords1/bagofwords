@@ -1,0 +1,453 @@
+# BoW codebase cleanup and simplification plan
+
+**Status:** ACTIVE, approved 2026-12-15 · **Baseline:** `main` @ `b78279894`, measured 2026-12-15
+**Progress:** 36 / 82 steps done · **Open PRs:** 42 (see "Open PRs and merge order") · **Open decisions:** D1, D5, D9, and a yes/no on P5.9 (see "Decisions needed")
+
+> This file is the single tracker for the cleanup: every step updates its own row in the
+> same PR that does the work.
+
+## Context
+
+The codebase has grown fast (backend `app/` ≈ 553k LOC in 1,481 files; frontend ≈ 205k LOC)
+with very heavy parallel work (414 remote branches active in the last month) and **no lint,
+format or typecheck gate in CI**. The result, measured by a read-only survey:
+
+| Area | Finding |
+|---|---|
+| Backend unused code | 620 unused imports, 109 unused variables, 31 redefinitions (ruff F401/F841/F811) |
+| Backend latent bugs | 28 undefined-name sites (F821); at least 2 are real `NameError`s on error paths |
+| Backend dead modules | unused `Planner` v1 (764 LOC), 2 unregistered data source clients, 2 inactive tools, ~35 never-imported modules (~5.5k LOC), empty files and shims |
+| Backend duplication | 69 groups of identical function bodies; `_now`/`_utcnow` in 13 files, `_env_int` in 7, `_audit` in 11, text clippers in 22, identical `get_tables` in 8 SQL clients, `azure_client` ≈ copy of `openai_client` |
+| Backend tests | ~220 copies of an auth-header helper, 112 `_run`, 144 `generate_df` |
+| Frontend unused code | 9 unreferenced components, 11 dead exports, 33+ unused imports, 6 unused dependencies, 7 undeclared ones, 776 KB unused images |
+| Frontend duplication | `formatDate` re-implemented in 28 files, `formatDuration` 17, `formatBytes` 9, `timeAgo` 6, clipboard in 40, debounce in 24; 5 integration modals, 7 console charts and 2 instruction-create components repeat structure |
+| Repo hygiene | duplicate workflow, stale root config, stray dirs (`documents/`, `audit/`, `sbom/`), 75 one-off `backend/scripts`, doc drift in `AGENTS.md` |
+
+Intended outcome: less code, one implementation per concept, and a small set of CI checks
+that stops the cleaned-up categories from growing back.
+
+## Guardrails (apply to every step)
+
+1. **Behaviour-preserving.** A cleanup step changes no user-visible behaviour. Bugs found on
+   the way (P0.3, P0.4) are fixed in their own PRs, never mixed into a refactor.
+2. **One step = one small PR.** Target ≤ ~400 changed lines or one directory. Split further
+   rather than grow a PR.
+3. **Merge fast, avoid hot files.** These files change daily; touch them only in a dedicated,
+   minimal PR and rebase right before merge: `backend/app/ai/agent_v2.py`,
+   `services/data_source_service.py`, `services/connection_service.py`,
+   `services/report_service.py`, `frontend/pages/reports/[id]/index.vue`,
+   `components/KnowledgeExplorer.vue`, `components/dashboard/ArtifactFrame.vue`,
+   `components/prompt/PromptBoxV2.vue`. Never touch `locales/*.json`, `CHANGELOG.md`, `VERSION`.
+4. **No mass reformat.** `ruff format` would rewrite 1,328 of 1,481 backend files and conflict
+   with every open branch (see D1).
+5. **Re-verify before deleting.** Survey lists are a snapshot. Before removing anything, grep
+   again for the name, for string/dynamic references, and check the discovery mechanisms:
+   tools are auto-imported by `pkgutil` (`ai/tools/implementations/__init__.py`), data source
+   clients resolve by `{type}_client` name, Nuxt components by path-derived name
+   (`frontend/.nuxt/components.d.ts`), icons by runtime-built path.
+6. **Never touch** `backend/alembic/versions/**` or `tests/fixtures/released_migrations`.
+7. **Reuse before adding.** A shared helper goes into an existing module when one fits
+   (`backend/app/utils/`, `frontend/composables/useFormatDate.ts`, `useRelativeTime`,
+   `useDebouncedRef`, `useErrorMessage`, `utils/fileTree.ts`); a new module only when none does.
+
+## Per-step procedure
+
+1. Set the step's row to `◐` and branch `claude/cleanup-<ID>-<slug>` from fresh `main`.
+2. Re-measure the step's scope (command in the phase's "Method") and note the number.
+3. Make the change. Keep to the step's scope.
+4. Run the verification set for the side touched (below).
+5. Open the PR: title `refactor(<scope>): <outcome>` (`chore`/`test`/`ci` where apt), body per
+   `.agents/templates/PR_DESCRIPTION_STANDARD.md` (`.claude/templates/` until #2179 merges). Pure refactors need **no** CHANGELOG/VERSION
+   change. Frontend PRs under `pages|components|layouts|assets` either state "zero visual
+   effect" or carry before/after screenshots per the `ui-evidence` skill.
+6. In the same PR, update this file: status `☑`, PR number, one-line note with the measured
+   before → after, bump the Progress counter, append to the Progress log.
+
+**Status legend:** `☐` todo · `◐` in progress · `☑` done · `⊘` skipped (reason in Notes) · `⏸` blocked on a decision
+
+## Verification set
+
+DevBox (`BOW_SANDBOX_DEVBOX=1`): the stack is already running; use `bow-stack`, never start
+processes or re-sync the venv. The DevBox venv is on `PATH`, so the invocation is plain
+`python -m pytest` / `ruff` from `backend/` with `TESTING=true ENVIRONMENT=production` (the
+env the CI unit job sets); exact commands are in Appendix A.
+
+| Side | Commands |
+|---|---|
+| Backend, always | `ruff check --select F401,F811,F841,F821 --no-fix <touched paths>` · `pytest tests/unit -n 4 --db=sqlite` (≈7 min) · `bow-stack status` healthy after reload |
+| Backend, targeted | `pytest tests/e2e/<area> -m e2e --db=sqlite` for the area touched (always pass a path) |
+| Frontend, always | `node --test --test-concurrency=4 tests/unit/*.mjs` · `yarn build` (check only, do not serve) · load the touched pages on `http://localhost:3000` with the DevBox admin, no console errors |
+| Compare | Failures are judged against the P0.2 baseline, not against zero (backend unit tests are `continue-on-error` in CI today) |
+
+---
+
+## Phase 0 — Setup and safety net
+
+| ID | Step | Status | PR | Notes |
+|---|---|---|---|---|
+| P0.1 | Copy this plan to `docs/design/codebase-cleanup-plan.md`; set Status to ACTIVE | ☑ | branch `claude/cleanup-P0.1-plan` | Plan stored in repo |
+| P0.2 | Record baselines in an appendix of the plan: ruff counts per directory, backend unit + frontend unit pass/fail lists on `main`, `yarn build` result, exact test commands that work in the DevBox | ☑ | branch `claude/cleanup-P0.1-plan` | See "Appendix A". Backend unit: 44 failed / 43,492 passed; frontend unit 252 / 252; `yarn build` ok |
+| P0.3 | Triage all 28 F821 undefined names. Fix the real ones with a test each: `services/report_service.py:5002` (`logging`), `ai/tools/implementations/create_data.py:2071` (`ToolErrorEvent`); check `llm_service.py:2224`, `agent_reliability_service.py:695`, `external_platform_service.py:926`, `routes/connection.py:2357`. `fix(...)` PR; CHANGELOG per `release-notes` skill if user-facing | ☑ | #2142 | 28 F821 triaged: 6 real bugs fixed with 13 test cases, 22 are unimported names in annotations (no runtime error) and remain for a later step. F821 28 → 22 |
+| P0.4 | Check at runtime whether `<DocFileEmbed>` in `components/dashboard/DocViewer.vue:12,28` resolves (registered name is `DashboardDocFileEmbed`). Fix with UI evidence if broken | ☑ | #2141 | Confirmed broken at runtime (`Failed to resolve component: DocFileEmbed`): images in shared and exported documents rendered nothing. Fixed by importing the component; before/after in the PR |
+
+## Phase 1 — Backend: unused imports, variables, redefinitions
+
+**Method.** Per directory: `ruff check --select F401,F811 --fix app/<dir> --exclude '**/__init__.py'`,
+then review the diff. Rules:
+- `__init__.py` (48 hits) is handled by hand: keep intentional re-exports and make them explicit
+  (`__all__` or `import x as x`); `ai/tools/schemas/__init__.py` has 33 of them.
+- `app/models/**`: imports can exist only to register SQLAlchemy mappers. Keep any model import
+  whose removal changes mapper configuration; mark it `# noqa: F401` with a reason.
+- F841 is never auto-fixed: the right-hand side may have side effects. Keep the call, drop the name.
+- F811: remove the redundant local re-import, keep the module-level one.
+
+| ID | Step (baseline findings) | Status | PR | Notes |
+|---|---|---|---|---|
+| P1.1 | `app/core`, `app/ee`, `app/data_sources` (51) | ☑ | #2150 | 43 → 15. Eleven connector clients keep their unused imports (`client_profiles.py` cites `file:line` in them and a test checks the citations); `_graph_throttle.py` is left to #2165 |
+| P1.2 | `app/schemas` (54) | ☑ | #2151 | 54 → 0. One duplicated pydantic `Config` removed by hand |
+| P1.3 | `app/models` (76), mapper-import rule above | ☑ | #2152 | 75 → 0. 9 imports of other model modules kept with `noqa`; each was tested by removing it alone, and its comment names the models it keeps loaded |
+| P1.4 | `app/routes` (108) | ☑ | #2153 | 88 → 0. 1 import kept: `app/dependencies.py` resolves `get_current_organization` lazily, and that lookup is what loads 36 model modules for `bow_settings.py` |
+| P1.5 | `app/ai` except `agent_v2.py` and `tools/schemas/__init__.py` (≈165) | ☑ | #2154 | 115 → 5. `create_widget.py` left alone: it fails to import today, and removing its unused import would register a dormant tool (see P2.5). `planner.py` left to #2173 |
+| P1.6 | `app/ai/tools/schemas/__init__.py` explicit re-exports (33) | ☑ | #2155 | 48 → 3 across `app/ai` package `__init__.py` files, via `__all__` (the planner package is set by #2173). Adds 33 names to what `app.ai.tools` star-imports; removes none |
+| P1.7 | `app/services` A–L except hot files (≈110) | ☑ | #2156 | 113 → 0 in scope. 4 imports kept with `noqa`. The two hot files were in this PR by mistake until review and are out |
+| P1.8 | `app/services` M–Z except hot files (≈100) | ☑ | #2157 | 91 → 3. 4 imports kept with `noqa`. Generated `sandboxd_proto/*_pb2*.py` left alone (their imports are load-bearing). `report_service.py` was in this PR by mistake until review and is out |
+| P1.9 | Hot files, one tiny PR each: `agent_v2.py`, `data_source_service.py`, `connection_service.py`, `report_service.py` | ☑ | #2167, #2168, #2169, #2170 | 8, 11, 9 and 4 findings → 0, one file per PR. `agent_v2` keeps one alias a unit test imports from it |
+| P1.10 | All F841 unused variables (109), by hand | ☐ |  | Tried ruff's unsafe fix as a draft and dropped it: it turns pure assignments into bare expressions (`profile.get("row_count", 0)`). Each of the 109 sites needs a read to decide between deleting the line and keeping the call. Now 131 findings with the hot files |
+| P1.11 | `backend/tests`: same F401/F811 pass, by sub-suite | ☑ | #2171, #2172 | `tests/unit` 94 → 0 (2 fixture imports kept); e2e and shared helpers 65 removed, 25 kept (fixtures, models, `from main import app` for its side effect). Every `conftest.py` skipped; F811 not touched; `tests/{contracts,load,prompts,training}` not done |
+| P1.12 | Ratchet: add a CI job running `ruff check --select F401,F811,F841,F821 app` (D6: yes) | ◐ | #2186 (draft) | `backend/ruff-gate.toml`: F401, F811, F821 with a commented exception list; passes on all cleanup branches merged, 659 findings on `main`. **The workflow file is in the PR description, not the branch:** the token may not push workflows. Merge last, after #2142, #2150–#2157, #2165, #2167–#2170, #2173, #2184, #2185. F841 and `backend/tests` are not gated yet |
+
+## Phase 2 — Backend: dead code
+
+**Method.** Per candidate: grep the module path and every public name across `backend/`,
+`tools/`, `docs/`, `k8s/`, `deploy/`; check dynamic discovery (guardrail 5) and subprocess
+entry points (`*_worker.py`); delete; run unit tests plus the e2e path of the owning area.
+Tests that exist only to exercise a deleted module are deleted in the same PR; a test that
+also covers live behaviour is kept and repointed. List every removed test file in the PR body.
+
+| ID | Step | Status | PR | Notes |
+|---|---|---|---|---|
+| P2.1 | Delete empty files and pure shims: `ai/agent.py`, `ai/agents/router.py`, `schemas/application_schema.py`, `services/git_repository_service.py` | ☑ | #2146 | 4 files (3 empty). Same import results as `main` |
+| P2.2 | Delete stray root scripts `backend/repro_dup_schedule.py`, `backend/bow-eval.py` | ☑ | #2147 | Both conditions in `tests/evals/PLAN.md` for deleting `bow-eval.py` hold |
+| P2.3 | Delete `ai/agents/planner/planner.py` (`Planner` v1, never instantiated) and its re-export | ☑ | #2173 | 764 lines; the package `__init__` gets `__all__ = ["PlannerV2", "PlannerV3"]` |
+| P2.4 | Delete `data_sources/clients/gcp_client.py` and `google_analytics_client.py` after confirming no registry type maps to them | ☑ | #2174 | No registry type; both modules fail to import on `main` |
+| P2.5 | Delete inactive tools `create_widget.py`, `create_dashboard.py` after confirming stored tool executions still render (frontend keeps `CreateWidgetTool.vue`) | ☐ |  | Not started. `create_widget.py` already fails to import (never registered), so deleting it cannot change runtime; `create_dashboard.py` is importable with `is_active=False` and `agent_v2` still branches on both tool names |
+| P2.6 | Remove deprecated `CodeExecutionManager` shim (`code_execution.py:2401`), migrate its single caller | ☐ | | |
+| P2.7 | Never-imported non-tool modules, verify then delete in one PR: `schemas/dbt_config_schema.py`, `schemas/completion_block_schema.py`, `schemas/llm_usage_schema.py`, `services/agent/tool_execution_service.py`, `services/agent/plan_decision_service.py`, `ai/runner/errors.py`, `ai/context/persisted_summary.py`, `ai/context/data_preview.py` | ☐ | | |
+| P2.8 | Never-imported tool implementations (~20): for each, confirm `is_active`/catalog status; delete only the inactive ones | ☐ | | |
+| P2.9 | Make tool auto-import failures visible: `ai/tools/implementations/__init__.py` swallows `Exception` silently; log the failure (no behaviour change otherwise) | ☑ | #2175 | Warning names the module and error; 111 tools before and after. The test breaks the first module in discovery order and checks every later one is still imported. `create_widget` now logs one warning per start until P2.5 |
+| P2.10 | Run `vulture` (via `uvx`, not added to deps) at 80% confidence on `app/`; triage into a follow-up list in this file | ☐ | | |
+| P2.11 | Decouple `PromptBuilderV3` from deprecated `PromptBuilder` (move shared pieces into v3 or a base) (D2: yes) | ☑ | #2183 | Seven helpers and two constants moved unchanged to `prompt_parts.py` (`PromptParts`); syntax-tree identical |
+| P2.12 | Remove `planner_v2.py`, `prompt_builder.py` and the `BOW_PLANNER=v2` branch (D2: yes) | ☑ | #2184 | Contains #2183 and #2173. The knowledge harness already used `PlannerV3`, so v2 was reachable only through the env switch. `BOW_PLANNER=v2` now logs a warning instead of being ignored silently. Legacy-only test cases removed, listed in the PR |
+| P2.13 | Triage the ~61 app modules imported only by tests: confirm each is unreachable at runtime (guardrail 5), then delete module and its tests together, one PR per package. Modules reached by `pkgutil`/registry name are live and stay | ☐ | | |
+
+## Phase 3 — Backend: unify duplicated helpers
+
+**Method.** Start each step by re-running the identical-body scan (script saved to
+`tools/agent/find_duplicate_functions.py` in P3.1) and diffing the near-duplicates. Pick the
+most complete copy as canonical, move it to the shared home, replace the others with imports,
+delete the local definitions. Where bodies differ, keep behaviour: either parametrise or leave
+that copy alone and note it. Every shared helper introduced here ships with a unit test in
+`tests/unit` covering the behaviours of the copies it replaces (written before the call sites
+are migrated, so it pins the contract).
+
+| ID | Step | Status | PR | Notes |
+|---|---|---|---|---|
+| P3.1 | Commit the duplicate-function scan script; record the group count (baseline 69) | ☑ | #2164 | 83 groups (182 functions) at the script's default `--min-nodes 25`; 45 at 40, 130 at 15 (generated `*_pb2*` stubs skipped). This replaces the unreproducible 69 |
+| P3.2 | Time helpers: one `utcnow`/`naive_utc` in `app/utils` replacing `_now` (9 files), `_utcnow` (4), `_naive_utc` (5). Raw `datetime.utcnow()` calls (515) stay out of scope | ☐ |  | Looked at, not started: the per-module `_now`/`_utcnow` are test seams (`checkin_service`, `usage_policy_service` are patched by name), and two bodies use `datetime.now(timezone.utc)` instead of `utcnow()`. Keep each module-level name (import the shared function under it) or the patches break |
+| P3.3 | Env helpers: one `env_int`/`env_float` replacing 7 + 4 copies (`trino_client.py:137`, `schema_discovery.py:56`, `_graph_throttle.py`, `repo_cache.py`, `connection_status_sweep.py`, `dashboard_run_jobs.py`, `agent_v2.py:647`, `ai/viz_refinement.py`) | ☑ | #2165 | Six modules on `app/utils/env.py`; 702-case differential run, 0 differences. `dashboard_run_jobs`, `agent_v2` and the three `_int_env` variants behave differently and stay |
+| P3.4 | Text clippers: one `clip_text` replacing `_clip`/`_short`/`_snippet`/`_truncate` (22 copies) where semantics match | ☐ | | |
+| P3.5 | Singletons: `_jsonable` (4 files), `_english_stem` (2), `parse_html` (`ai/http/safe_client.py:97` vs `web_fetch.py:72`), `public_sharing_allowed` (3 policy services), `_is_anthropic_model_id` (`llm.py:285`, `pricing.py:102`), `_record_usage_limit_sync` (twice in `llm.py`) | ☐ | | |
+| P3.6 | Audit wrappers: one shared helper for the 6 service-side `_audit` copies (`dashboard_collab`, `dashboard_folders`, `dashboard_prerun`, `dashboard_refresh`, `dashboard_settings_service`, `retention/jobs`) | ☐ | | |
+| P3.7 | Same for the 5 route-side `_audit` copies (`frame_ancestors`, `trigger_sharing`, `app_log`, `shared_scheduled_task`, `mcp_apps`) | ☐ | | |
+| P3.8 | Data source clients, small helpers: `short_error` (db2, ibmi, teradata), `_split_list` (4 clients), `planner_scope_note` (6) into a shared `clients/_common.py` | ☐ | | |
+| P3.9 | Data source clients, pairs: opensearch/elasticsearch `_flatten_properties` + `_union_table`; mariadb/mysql `_attach_foreign_keys`; graph mail/teams clip helper | ☐ | | |
+| P3.10 | Data source clients: shared `get_tables` for the 8 SQL clients with identical bodies (mixin or base method) | ☐ | | |
+| P3.11 | LLM clients: `azure_client` reuses `openai_client` `_translate_messages`/`_attach_images`/`_build_content`; single `generate_image` for `openai_client` + `openai_responses_client` | ☐ | | |
+| P3.12 | Clear remaining identical-body groups from the P3.1 scan, one PR per package | ☐ | | |
+| P3.13 | Replace `print(` with module loggers (203 calls, 45 files), one PR per package | ☐ | | |
+
+## Phase 4 — Tests: unify helpers, close coverage gaps
+
+**Method.** Add the shared helper to `tests/fixtures` (or reuse one already there), then
+migrate one test directory per PR. Tests-only PRs; no production code changes. A failing
+test is fixed or its root cause filed as an issue; it is never skipped, disabled or deleted
+to get a green run.
+
+| ID | Step | Status | PR | Notes |
+|---|---|---|---|---|
+| P4.1 | Add one `auth_headers(token, org_id)` helper; migrate `tests/e2e/rbac` first as the pattern | ☐ | | |
+| P4.2 | Migrate remaining auth-header copies (~220 total), one PR per top-level test directory | ☐ | | |
+| P4.3 | Replace 112 local `_run = asyncio.run` wrappers with one shared helper or async tests | ☐ | | |
+| P4.4 | One shared `generate_df` (144 copies) | ☐ | | |
+| P4.5 | One shared `_Planner` stub (11 files) and one fake LLM (7 files) in `tests/mocks` | ☐ | | |
+| P4.6 | Frontend: confirm whether the 42 `.mjs` test files outside `frontend/tests/unit` run anywhere (CI globs only `tests/unit/*.mjs`). For each: run it; passing and useful → move under `tests/unit` or widen the CI glob; obsolete → delete; failing → fix or file an issue | ☐ | | |
+| P4.7 | Frontend: survey the 181 `.mjs` unit tests for duplicated setup/helpers (not measured in the baseline survey); record the count here and unify the repeated ones into a shared test helper | ☐ | | |
+| P4.8 | Make backend unit tests gate CI: fix the failures listed in the P0.2 baseline, then remove `continue-on-error: true` from the unit-test job in `.github/workflows/e2e-tests.yml` (blocked on D7) | ⊘ |  | D7: no. The unit-test job stays non-blocking |
+
+## Phase 5 — Frontend: unused code
+
+**Method.** Before deleting a component, grep PascalCase, kebab-case, `Lazy` prefix, the
+prefixed auto-import name and the bare basename across the repo. After each step: unit tests,
+`yarn build`, open the affected pages.
+
+| ID | Step | Status | PR | Notes |
+|---|---|---|---|---|
+| P5.1 | Remove the 33 confirmed unused imports (e.g. `DataSourceIcon` in 7 tool components, `Spinner` in 4 files, permission composables in 5) excluding hot files | ☑ | #2158 | 30 removed in 27 files (re-measured: 34 candidates, 4 in hot or legacy files). Zero visual effect |
+| P5.2 | Same for hot files (`layouts/default.vue`, `KnowledgeExplorer.vue`), one tiny PR | ☑ | #2166 | 2 lines in 2 files |
+| P5.3 | Delete unreferenced components: `ExportMenu`, `InstructionFolderPicker`, `PublishModal`, `RunStepHeader`, `TrainingInstructionsSummary`, `datasources/ResourcesSelector`, `home/RecentReports`, `monitoring/ManageSuitesModal`, `ee/components/UpgradeBanner` (1,443+ LOC) | ☑ | #2159 | 9 components, 1,473 lines |
+| P5.4 | Delete dead exports: `publishStatusDotClass`, `publishStatusOptions`, `isExcelSession`, `baseConnectionName`, `dominantDir`, `PromptMode`, `defaultRecurringSchedule`, `getOperatorsForType`, `mentionsField`. Keep `useDebouncedRef` (adopted in P6.7) | ☑ | #2160 | 9 exports plus `PUBLISH_STATUSES`, which only one of them read, and the `decideDir` import they left unused |
+| P5.5 | Remove unused dependencies: `gridstack` + `plugins/gridstack.min.css`, `vue-draggable-resizable` + its plugin, `http-proxy`, `@nuxt/types`, `@nuxt/typescript-build`, `@nuxt/typescript-runtime` | ☐ | | |
+| P5.6 | Declare the 7 dependencies imported but not listed: `echarts`, `markdown-it`, `dompurify`, `@vueuse/core`, `@tiptap/vue-3`, `@tiptap/starter-kit`, `@tiptap/pm` (pin to the versions currently resolved) | ☐ | | |
+| P5.7 | Delete unused images `public/assets/empty-states/empty-{waterfall,dunes,leaves,meadow}.png`. Do not touch `data_sources_icons/` or `llm_providers_icons/` | ☑ | #2161 | 4 images, 784 KB |
+| P5.8 | Remove the 24 `console.log` leftovers (13 in `GitRepoModalComponent.vue`, 6 in `ArtifactFrame.vue`) | ☑ | #2162 | 17 removed; `ArtifactFrame.vue` (6) and `pages/reports/[id]/index.vue` (1) remain as hot files |
+| P5.9 | Remove `frontend/.repro/`; fold the 6 Playwright configs into as few as CI and the skills need | ⏸ |  | `.repro/` kept (D10). The two configs are not deleted yet: they are the only way to run the five `*.shot.ts` screenshot specs (4 under `tests/instructions`, 1 under `tests/empty-states`), so deleting them alone orphans those specs. Needs a yes/no on deleting configs and specs together |
+| P5.10 | Add ESLint (flat config, `eslint-plugin-vue` + `typescript-eslint`) with **only** unused-import/unused-variable rules and a `yarn lint` script (D6: yes) | ☐ | | |
+| P5.11 | Fix what P5.10 reports (multi-line imports, unused locals), one PR per components subfolder | ⏸ | | |
+| P5.12 | Remove legacy island `pages/old_agents/**` (11 pages), `layouts/data.vue`, `datasources/DataSourceGrid.vue`, `instructions/PrimaryInstructionMenu.vue` (≈4.9k LOC) (D3: yes) | ☑ | #2182 | 4,946 lines incl. one Playwright spec that only opened the legacy list. Build ok, unit 252 / 252 |
+
+## Phase 6 — Frontend: unify duplicated logic
+
+**Method.** These touch rendered output, so each step must keep the exact output of every
+call site. Where a local copy formats differently from the shared one, either pass options to
+preserve it or capture before/after screenshots (Hebrew capture where direction matters).
+One PR per components subfolder. Every shared util or composable introduced here ships with
+a `tests/unit/*.mjs` test that pins the output of the local copies it replaces.
+
+| ID | Step | Status | PR | Notes |
+|---|---|---|---|---|
+| P6.1 | `formatDate`: replace local copies with `composables/useFormatDate.ts` in `components/tools`, `console`, integration modals | ☐ | | |
+| P6.2 | `formatDate`: remaining files (28 total; skip `pages/old_agents` until D3) | ☐ | | |
+| P6.3 | `formatDuration`: one util, replace 17 copies (10 in `components/tools/*Tool.vue`) | ☐ | | |
+| P6.4 | `formatBytes`: use the auto-imported `utils/fileTree.ts` version, delete 9 shadowing copies | ☐ | | |
+| P6.5 | `timeAgo` → `useRelativeTime` (6 files); `truncateText` (9) and `formatNumber` (7) → one util each | ☐ | | |
+| P6.6 | Clipboard: one `useClipboardCopy` composable (extend `useCodeBlockCopy` if it fits); migrate 40 direct `navigator.clipboard` call sites, per subfolder | ☐ | | |
+| P6.7 | Debounce: migrate ~24 hand-rolled timers to `useDebouncedRef`, per subfolder | ☐ | | |
+| P6.8 | Polling: one `usePolling` composable for the 14 `startPolling`/`stopPolling` pairs | ☐ | | |
+| P6.9 | Console charts: extract the shared card header + chart setup from the 7 `components/console/*Chart.vue` files | ☐ | | |
+| P6.10 | Integration modals: move the shared parts of Slack/Teams/GoogleChat/Email/WhatsApp modals onto `IntegrationConnectionForm.vue` (or a shared base), one modal per PR | ☐ | | |
+| P6.11 | Instruction create: extract a shared composable for the logic common to `InstructionGlobalCreateComponent.vue` and `InstructionPrivateCreateComponent.vue` (56% line overlap) | ☐ | | |
+| P6.12 | Error toasts: add one `useApiErrorToast` on top of `useErrorMessage`; adopt per subfolder (487 red toasts in 148 files; stop when remaining sites are genuinely bespoke) | ☐ | | |
+
+## Phase 7 — Repo hygiene
+
+| ID | Step | Status | PR | Notes |
+|---|---|---|---|---|
+| P7.1 | Delete `.github/workflows/ds-integrations.yml` (subset of `integrations.yml`) | ☑ | #2143 | Same workflow name, jobs and steps as `integrations.yml` |
+| P7.2 | Delete stale root `bow-config.dev.yaml` after confirming only `configs/bow-config.dev.yaml` is loaded (`app/settings/config.py:58`) | ☑ | #2144 | Loader reads `configs/bow-config.dev.yaml` or root `bow-config.yaml`; no other reference |
+| P7.3 | Move `documents/*` and the ~22 loose `docs/*.md` design docs into `docs/design/`; fix links; remove `audit/` (1 file) into docs | ⏸ |  | Not started: only about 10 of the 25 loose `docs/*.md` are design docs (`*-plan`, `*-analysis`, `*-audit`, `*-gap`); the rest are setup guides, and `documents/` holds old product docs. About 40 references would move (blocked on D9) |
+| P7.4 | `sbom/`: stop tracking generated output if CI regenerates it; otherwise leave and note | ⊘ |  | No workflow regenerates `sbom/`; it is committed by hand (last: `498847a52`). Left tracked |
+| P7.5 | Keep one `sandbox-feedback-loop` skill: the `.claude` runbook becomes the `.agents/skills` copy and `.claude/skills` keeps a stub that points to it; list `security-scan` in `AGENTS.md`. (Originally "remove the duplicate `.claude` copy"; the two files turned out to be different documents, see D8) | ☑ | #2178, #2145 | The report process and template from the old `.agents` file are kept as section 7. The stub repeats the skill's `name` and `description`; keeping them in step is manual, by decision |
+| P7.6 | Fix doc drift: `AGENTS.md`/`frontend/AGENTS.md` say 3 locales (10 ship); PR standard cites a missing `.github/pull_request_template.md`; `docs/design/i18n.md` cites a sync check that does not exist | ☑ | #2145 | Also lists `security-scan` in `AGENTS.md` (from P7.5). Measured, not fixed: catalogs differ from `en.json` by 11 (`he`), 31 (`es`) and 1,746 keys (the other seven) |
+| P7.7 | `backend/scripts` (75 files, CI uses only `ci_time_budget.py`): delete one-off `repro_*`/`verify_*`/`screenshot_*` scripts not referenced by any doc or skill (D4: yes) | ☑ | #2180 | 9 of 75 files had no reference by file or module name; the other 66 are cited (mostly by feedback-loop reports) and stay |
+| P7.8 | `tools/agent` (306 scripts): same triage, keep everything referenced by a skill or `AGENTS.md` (D4: yes) | ☑ | #2181 | 7 of 439 files. 26 more have no direct reference but sit in directories a report cites as a whole, and stay |
+
+## Phase 8 — Structural simplification (backlog, not scheduled)
+
+These are the largest wins but sit in the hottest files, so each needs its own short design
+doc and owner before any step is scheduled. Listed so the plan is complete; they start only
+after Phases 1–7 and are tracked as their own tables when opened.
+
+| ID | Candidate | First slice |
+|---|---|---|
+| S1 | `AgentV2` (11,288 lines; `main_execution` 3,673) | Extract one self-contained stage of `main_execution` behind unchanged tests |
+| S2 | `pages/reports/[id]/index.vue` (7,700 LOC, 37 fetches, ~261 functions) | Move one feature's state + fetches into a composable |
+| S3 | SQL data source clients (114 `*_client.py`) | Shared SQL base for `test_connection`/`get_schemas`, starting from P3.10 |
+| S4 | `HTTPException` → `AppError` (1,288 raises; 59 services raise HTTP errors) | Add `get_or_404` helpers, convert one service |
+| S5 | `KnowledgeExplorer.vue` (4,898 LOC, Options API) and the 7 other Options API files | Convert the small ones to `<script setup lang="ts">` first |
+| S6 | Settings access (227 `os.environ` reads, 455 `BOW_*` names) | Inventory, then route one package through `app.settings` |
+| S7 | Other 300+ line functions (76 total) and god services | Pick by churn after S1 |
+
+## Decisions needed
+
+| # | Question | Recommendation |
+|---|---|---|
+| D1 | Apply ruff's 24.7k auto-fixes (`UP`, `I`, `W293`) and `ruff format` (1,328 files)? | **Not now.** It conflicts with every open branch. Revisit as a single coordinated commit with `.git-blame-ignore-revs` during a quiet window. |
+| D2 | Remove planner v2 (`BOW_PLANNER=v2`) and the deprecated prompt builder? | **Decided 2026-12-15: yes.** No deployment sets `BOW_PLANNER=v2`. |
+| D3 | Remove the `pages/old_agents` island? | **Decided 2026-12-15: yes.** `pages/old_agents` is not a supported route. |
+| D4 | Prune one-off scripts in `backend/scripts` and `tools/agent`? | **Decided 2026-12-15: yes**, for scripts no doc or skill references. |
+| D5 | `media/pr` is 674 MB of PR screenshots in git (no LFS). | Out of scope for this plan; needs a storage policy (LFS or external bucket). Flagged only. |
+| D6 | Add CI gates so cleaned categories stay clean (P1.12 backend ruff subset, P5.10 frontend ESLint unused rules)? | **Decided 2026-12-15: yes.** |
+| D7 | Make the backend unit-test job blocking (it is `continue-on-error: true` today, so a broken unit test still shows green)? | **Decided 2026-12-15: no.** The job stays `continue-on-error`; steps keep comparing against the baseline by hand. |
+| D8 | Two different files shared the skill name `sandbox-feedback-loop` (8 lines in common). Which one is the source of truth? | **Decided 2026-12-15:** the `.claude` version. It becomes the `.agents/skills` copy and `.claude/skills` keeps a stub that points to it (P7.5). |
+| D9 | P7.3: which loose docs move to `docs/design/`? | Move only the ten `*-plan` / `*-analysis` / `*-audit` / `*-gap` files; leave the setup guides where they are; decide separately whether `documents/` (old product docs) is deleted or kept. |
+| D10 | P5.9: delete `frontend/.repro/` although a feedback-loop report cites it? Fold which Playwright configs? | **Decided 2026-12-15:** keep `.repro/`; delete only `pw.shot.config.ts` and `pw.empty.config.ts` if nobody uses them by hand. |
+
+## Out of scope
+
+Alembic migrations, locale catalogs and their key drift, `CHANGELOG.md`/`VERSION`, the
+`any` count in the frontend (4,977), `except Exception: pass` sites (~830), raw
+`datetime.utcnow()` calls, a redundancy audit of the ~18,000 existing test functions, and any
+behaviour or UI change.
+
+## Suggested order
+
+P0 → P1 and P5 in parallel (mechanical, independent) → P2 and P7 → P3, P4, P6 → gated steps
+as decisions land → Phase 8 by separate design.
+
+## Open PRs and merge order
+
+All 42 cleanup PRs are open as of 2026-12-16. Every branch was merged into one tree locally, with no conflict, after the review fixes; the ruff gate passes on that tree and it has the same mappers and tables as `main`.
+
+**Order that matters:**
+
+1. **#2163 first** (this file), so later steps can update their own rows.
+2. **#2173 and #2183 before #2184.** #2184 contains both; merging it alone also works and leaves the other two with nothing to add.
+3. **#2186 last**, after #2142, #2150–#2157, #2165, #2167–#2170, #2173, #2184 and #2185. Until then its gate reports findings on `main`. Its workflow file has to be added by a maintainer.
+4. **Everything else in any order.** Where two PRs touch the same file they change different lines, or the same line identically.
+
+**After merging:** #2160 + #2182 leave three `publishStatus*` helpers unused; #2141, #2142, #2182 and #2184 have suggested CHANGELOG lines in their descriptions.
+
+| PR | Step | Title | Note |
+|---|---|---|---|
+| #2141 | P0.4 | fix(docs): render images embedded in shared and exported documents | User-facing fix; CHANGELOG line suggested in the PR |
+| #2142 | P0.3 | fix(backend): six undefined names that turned handled errors into server errors | User-facing fix; CHANGELOG lines suggested in the PR. Needed by #2186 |
+| #2143 | P7.1 | ci: remove the duplicate ds-integrations workflow |  |
+| #2144 | P7.2 | chore: remove the stale root bow-config.dev.yaml |  |
+| #2145 | P7.6 | docs: bring agent guides in line with the repo |  |
+| #2146 | P2.1 | refactor(backend): delete three empty modules and an unused shim |  |
+| #2147 | P2.2 | chore(backend): delete two one-off scripts from the backend root |  |
+| #2150 | P1.1 | refactor(backend): remove unused imports in app/core, app/ee, app/data_sources | Needed by #2186 |
+| #2151 | P1.2 | refactor(backend): remove unused imports in app/schemas | Needed by #2186 |
+| #2152 | P1.3 | refactor(backend): remove unused imports in app/models | Needed by #2186 |
+| #2153 | P1.4 | refactor(backend): remove unused imports in app/routes | Needed by #2186 |
+| #2154 | P1.5 | refactor(backend): remove unused imports in app/ai | Needed by #2186 |
+| #2155 | P1.6 | refactor(backend): make package re-exports explicit with __all__ | Needed by #2186 |
+| #2156 | P1.7 | refactor(backend): remove unused imports in app/services (A-L) | Needed by #2186 |
+| #2157 | P1.8 | refactor(backend): remove unused imports in app/services (M-Z) | Needed by #2186 |
+| #2158 | P5.1 | refactor(frontend): remove 30 unused imports |  |
+| #2159 | P5.3 | refactor(frontend): delete nine components nothing renders |  |
+| #2160 | P5.4 | refactor(frontend): delete nine exports nothing uses | After this and #2182: remove three `publishStatus*` helpers that become unused |
+| #2161 | P5.7 | chore(frontend): delete four unused empty-state images |  |
+| #2162 | P5.8 | refactor(frontend): remove leftover console.log debug output |  |
+| #2163 | P0.1 | docs(design): codebase cleanup plan, baselines and tracker | **Merge first.** The tracker itself |
+| #2164 | P3.1 | chore(tools): add a scan for functions with identical bodies |  |
+| #2165 | P3.3 | refactor(backend): one env_int/env_float helper for six modules | Needed by #2186 |
+| #2166 | P5.2 | refactor(frontend): remove two unused imports in hot files |  |
+| #2167 | P1.9 | refactor(backend): remove unused imports in agent_v2.py | Single hot file. Needed by #2186 |
+| #2168 | P1.9 | refactor(backend): remove unused imports in data_source_service.py | Single hot file. Needed by #2186 |
+| #2169 | P1.9 | refactor(backend): remove unused imports in connection_service.py | Single hot file. Needed by #2186 |
+| #2170 | P1.9 | refactor(backend): remove unused imports in report_service.py | Single hot file. Needed by #2186 |
+| #2171 | P1.11 | test(backend): remove unused imports in tests/unit |  |
+| #2172 | P1.11 | test(backend): remove unused imports in tests/e2e and the shared test helpers |  |
+| #2173 | P2.3 | refactor(backend): delete the unused Planner v1 | Contained in #2184 |
+| #2174 | P2.4 | refactor(backend): delete two data source clients no type resolves to |  |
+| #2175 | P2.9 | fix(tools): log a tool module that fails to import instead of skipping it silently |  |
+| #2178 | P7.5 | docs(skills): one sandbox-feedback-loop skill, under .agents/skills |  |
+| #2179 | follow-up to P7.5 | docs: move the issue and PR templates to .agents/templates | After this merges, drop the "until #2179 merges" note in the per-step procedure |
+| #2180 | P7.7 | chore(backend): delete nine one-off scripts nothing references |  |
+| #2181 | P7.8 | chore(tools): delete seven one-off agent scripts nothing references |  |
+| #2182 | P5.12 | refactor(frontend): remove the legacy /old_agents pages | See #2160 |
+| #2183 | P2.11 | refactor(planner): move the prompt pieces both builders share into prompt_parts | Contained in #2184 |
+| #2184 | P2.12 | refactor(planner): remove planner v2, its prompt builder and the BOW_PLANNER switch | Contains #2173 and #2183: merge those two first, or merge this one and they become no-ops |
+| #2185 | P1 | refactor(backend): clear the remaining unused imports and annotation-only undefined names | Needed by #2186 |
+| #2186 (draft) | P1.12 | ci: add the ruff gate config for backend/app | **Merge last**, and add the workflow from its description (the token could not push it) |
+
+## Progress log
+
+| Date | Step | PR | Result |
+|---|---|---|---|
+| 2026-12-15 | — | — | Plan drafted from read-only survey at `b78279894` |
+| 2026-12-15 | P0.1 | branch `claude/cleanup-P0.1-plan` | Plan approved and stored in `docs/design/` |
+| 2026-12-15 | — | — | Plan extended for tests: P2.13, P4.6–P4.8, D7, helper-test rule in Phases 3 and 6 |
+| 2026-12-15 | P0.2 | branch `claude/cleanup-P0.1-plan` | Baselines recorded in Appendix A |
+| 2026-12-15 | P0.3, P0.4 | #2142, #2141 | Six undefined-name bugs and the unresolved `DocFileEmbed` fixed, each with a failing-first test |
+| 2026-12-15 | P1.1–P1.9, P1.11 | #2150–#2157, #2167–#2172 | Backend `app/`: F401 621 → 34, F811 31 → 0, F821 28 → 22 with every step PR merged (measured on a local merge of all 33 branches: no conflicts). Tests: 155 unused imports removed |
+| 2026-12-15 | P2.1–P2.4, P2.9 | #2146, #2147, #2173–#2175 | 9 dead files removed (≈1,300 lines); tool import failures are logged |
+| 2026-12-15 | P3.1, P3.3 | #2164, #2165 | Duplicate-function scan committed (84 groups); env helpers unified |
+| 2026-12-15 | P5.1–P5.4, P5.7, P5.8 | #2158–#2162, #2166 | 32 unused imports, 9 components (1,473 lines), 10 exports, 4 images, 17 `console.log` removed |
+| 2026-12-15 | P7.1, P7.2, P7.6 | #2143–#2145 | Duplicate workflow, stale config and doc drift fixed; P7.3, P7.5, P5.9 wait on D8–D10 |
+| 2026-12-15 | P7.5 (D8) | #2178, #2179 | One `sandbox-feedback-loop` skill under `.agents/skills` with a stub in `.claude`; the two templates moved to `.agents/templates` |
+| 2026-12-15 | P2.11, P2.12 (D2) | #2183, #2184 | Planner v2, the legacy prompt builder and `BOW_PLANNER` removed |
+| 2026-12-15 | P5.12 (D3), P7.7, P7.8 (D4) | #2182, #2180, #2181 | Legacy `/old_agents` pages removed (4,946 lines); 16 unreferenced scripts deleted |
+| 2026-12-15 | P1.12 (D6) | #2185, #2186 | Remaining F401/F821 cleared; gate config written. With every branch merged: F401 21 (all listed exceptions), F811 0, F821 0; 42 branches merge without conflict, net ≈ −10,400 lines |
+| 2026-12-16 | review round 1 | 41 PRs | Reviewer findings applied: hot files taken out of #2156/#2157, 6 unneeded keeps removed and the rest given exact reasons, a vacuous test assertion in #2175 replaced, `BOW_PLANNER=v2` now warns (#2184), stale references and doc lines fixed. Follow-up after #2160 and #2182 both merge: `publishStatusLabel`, `publishStatusDescription` and `publishStatusBadgeClass` in `useDataSourcePublishStatus.ts` become unused |
+
+## Appendix A — Baselines (P0.2)
+
+Measured 2026-12-15 in a DevBox on `main` @ `5037f058c` (the plan branch adds docs only).
+
+### Commands that work in the DevBox
+
+| What | Command (from the directory shown) | Time |
+|---|---|---|
+| Ruff subset | `backend/`: `ruff check --select F401,F811,F841,F821 --no-fix app` (ruff 0.15.18, already in the venv) | seconds |
+| Backend unit | `backend/`: `TESTING=true ENVIRONMENT=production python -m pytest tests/unit -n 4 --db=sqlite -q -p no:cacheprovider` | ≈29 min here (≈7 min on a CI runner) |
+| Backend e2e, targeted | `backend/`: `TESTING=true ENVIRONMENT=production python -m pytest tests/e2e/<path> -m e2e --db=sqlite -q -p no:cacheprovider` | per file |
+| Frontend unit | `frontend/`: `node --test --test-concurrency=4 tests/unit/*.mjs` | ≈4 min |
+| Frontend build | `frontend/`: `yarn build` (check only; leaves `.output/`, which is git-ignored) | ≈12 min |
+
+A step can run in a `git worktree` next to the DevBox checkout: the venv is on `PATH` and
+pytest resolves `app` from the working directory, so the running stack is not disturbed.
+
+### Ruff, `backend/app` (789 findings)
+
+| Directory | F401 | F811 | F841 | F821 |
+|---|---|---|---|---|
+| `core` | 11 | 0 | 2 | 0 |
+| `ee` | 5 | 0 | 1 | 0 |
+| `data_sources` | 27 | 0 | 5 | 1 |
+| `schemas` | 50 | 4 | 0 | 1 |
+| `models` | 73 | 2 | 1 | 5 |
+| `routes` | 88 | 0 | 20 | 1 |
+| `ai` | 171 | 0 | 44 | 4 |
+| `services` | 183 | 25 | 36 | 16 |
+| other (`app/*.py`, `settings`) | 13 | 0 | 0 | 0 |
+| **Total** | **621** | **31** | **109** | **28** |
+
+`backend/tests`: F811 925 (almost all pytest fixtures re-declared as parameters, which is how
+fixtures work; P1.11 must not "fix" those), F401 376, F841 71, F821 3.
+
+### Backend unit tests
+
+`44 failed, 43492 passed, 271 skipped, 2 xfailed`. Failures by file:
+
+| File | Failed | Cause seen |
+|---|---|---|
+| `test_qvd_max_rows.py` | 29 | DevBox-only: the preinstalled `/usr/local/bin/qvd2parquet` exits 0 without writing a parquet file (`qvd.warm.failed`); CI builds the current `tools/qvd2parquet` |
+| `test_qvd_resumable_conversion.py` | 4 | same |
+| `test_qvd_client.py` | 2 | same |
+| `test_network_dir_packet_index.py` | 1 | same (mixed QVD + document) |
+| `test_planner_upload_origin.py` | 3 | `'OpenAIResponsesClient' object has no attribute '_azure_mode'` |
+| `test_client_classification.py` | 1 | source-line citation drifted |
+| `test_connector_egress.py` | 1 | a connector on `requests` has no row in the egress matrix |
+| `test_connected_application_upgrade.py` | 1 | released-database upgrade |
+| `test_query_concurrency.py` | 1 | timing (burst ordering) |
+| `test_splunk_client.py` | 1 | timing (linear-time check) |
+
+A step's run is compared against this list; the two timing tests may flip either way.
+
+### Frontend
+
+`node --test` over the 138 files in `tests/unit/*.mjs`: 252 tests, 252 pass. `yarn build`: exit 0.
+
+## Appendix B — What the first steps taught (read before continuing)
+
+**How the steps are landing.** The plan file is not on `main` yet, so step PRs branch from
+`main` and carry code only; this tracker is updated on `claude/cleanup-P0.1-plan`. Once that
+branch merges, the per-step procedure applies as written.
+
+**Merge order.** See "Open PRs and merge order" above.
+
+**Verification in batches.** The backend unit suite takes 25–30 min in a DevBox. Steps that
+touch disjoint files were merged into a local throwaway branch and verified together once;
+each PR says so. A failure is then bisected by re-running the failing test on the single branch.
+
+**Traps found (each one bit at least once):**
+
+| Trap | What happens | Rule |
+|---|---|---|
+| `app/models` has no `__init__.py` | A model is mapped only when something imports its module. An "unused" model import can be what registers it | After an F401 fix, import each edited module alone on `main` and on the branch and diff the loaded `app.models.*` set; keep the import with `# noqa: F401` and the reason where it differs |
+| Re-exports through a module | A test or another module imports the name from the edited module (`tests/unit/test_vision_image_retention.py` ← `agent_v2`; `web_fetch.cf_requests`) | AST-scan `backend/` and `tools/` for `from <module> import <name>`, `<alias>.<name>` and `"<module>.<name>"` patch targets |
+| Tool auto-discovery swallows import errors | `create_widget.py` fails to import today and is silently skipped; removing its unused import would register the tool | Compare the set of loaded `app.*` modules after `import main` (1,058 on `main`). Leave that file to P2.5 |
+| Generated protobuf (`services/sandbox/sandboxd_proto/*_pb2*.py`) | Its "unused" imports register descriptor dependencies; removing one breaks the module | Never lint generated files; exclude them in P1.12 |
+| Line numbers cited in code | `app/ai/code_execution/client_profiles.py` cites `file:line` in connector clients; `test_renderer_completeness` and `test_client_classification` check them | Do not add or remove lines above a cited position in those clients without updating the citation in the same PR |
+| `pkgutil.walk_packages` skips namespace packages | An "import everything" check built on it silently covers a fraction of `app/` | Enumerate `app/**/*.py` instead (1,484 modules; 3 fail on `main`: `create_widget`, `gcp_client`, `google_analytics_client`) |
+| `__all__` naming something another PR deletes | Git merges both cleanly and the package then exports a name that does not exist (ruff F822; two such names already exist in `schemas/data_sources/configs.py` on `main`) | Merge all open step branches locally and lint the result before opening PRs |
+| `ruff --exclude` with explicit paths | Ruff ignores `--exclude` for files named on the command line, so the hot files were cleaned in the wide PRs as well as in their own (caught in review of #2156/#2157) | Pass directories, or add `--force-exclude` |
+| A lazy module `__getattr__` | `app/dependencies.py` resolves some names lazily; importing such a name is what loads the modules behind it, so the import looks unused and is not | Test a doubtful import by removing it alone and comparing the modules loaded, on the same branch |
+| A keep attributed by batch | A `noqa` reason copied onto every kept line was wrong for several of them | Test each kept import on its own; the comment names the models it keeps loaded |
+| pytest fixtures look like unused imports | `conftest.py` and some test modules import fixtures by name; F811 in tests is almost always a fixture parameter | Skip every `conftest.py`; keep any imported name that is a fixture; never fix F811 in tests |
+| Spread syntax in the frontend | A name used only as `...name(...)` looks unused to a naive scan | Count `...name` as a use; confirm zero remaining occurrences after removal |
+| A token without the `workflow` scope | A push that adds or edits a file under `.github/workflows` is rejected (deleting one is allowed) | Put the workflow text in the PR description for a maintainer to add |
+| `yarn build` in the live checkout | It rewrites `.nuxt` under the running dev server, which then stops answering | Build in a `git worktree` with `node_modules` symlinked, or run `bow-stack restart frontend` afterwards |
+| A `git worktree` lacks downloaded vendor files | `frontend/public/libs` is filled at boot, so 9 Babel/PDF unit tests fail in a fresh worktree | Copy `frontend/public/libs/` into the worktree before running `tests/unit` |
