@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from app.services.scheduled_task_naming import (
-    SCHEDULED_TASK_DEFAULT_TITLES, is_placeholder_title, name_from_prompt,
+    is_placeholder_title, name_from_prompt,
     synced_report_title, task_display_name,
 )
 

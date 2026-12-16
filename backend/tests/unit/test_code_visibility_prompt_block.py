@@ -8,7 +8,6 @@ still gets the SQL back in prose. The constraint reduces unprompted code in
 answers; the payload redaction in app/core/code_visibility.py is what actually
 withholds code. Do not let a green run here be read as "code cannot leak".
 """
-import pytest
 
 from app.ai.agents.planner.prompt_builder_v3 import PromptBuilderV3
 from app.schemas.ai.planner import PlannerInput

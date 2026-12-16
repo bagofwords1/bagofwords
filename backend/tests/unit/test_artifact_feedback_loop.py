@@ -21,7 +21,7 @@ investigation:
 """
 from __future__ import annotations
 
-from typing import AsyncIterator, Type
+from typing import AsyncIterator
 
 import pytest
 from pydantic import BaseModel, Field

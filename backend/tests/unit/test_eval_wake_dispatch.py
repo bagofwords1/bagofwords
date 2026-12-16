@@ -6,7 +6,7 @@ restart. These tests cover the dispatch/claim wiring deterministically; the
 create-then-clear ordering and the actual completion are exercised in the
 sandbox loop.
 """
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 

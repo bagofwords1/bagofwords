@@ -1,17 +1,9 @@
 """Unit tests for git_file_walker.py"""
 
-import os
-import tempfile
-from pathlib import Path
 
-import pytest
 
 from app.core.git_file_walker import (
-    ALLOWED_EXTENSIONS,
     MAX_FILE_SIZE,
-    SKIP_DIRS,
-    GitFileInfo,
-    _load_bowignore,
     classify_file,
     extract_repo_name,
     walk_repo_files,

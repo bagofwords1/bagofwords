@@ -16,7 +16,6 @@ import importlib.util
 import json
 from pathlib import Path
 
-import pytest
 import sqlalchemy as sa
 
 from app.data_sources.clients.mcp_client import McpClient

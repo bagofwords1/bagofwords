@@ -11,7 +11,6 @@ They also pin the code-matching key shared with the frontend
 (frontend/tests/unit/artifactPrecompiled.mjs asserts the same vectors) and the
 "only one plain text/babel script" shape rule.
 """
-import asyncio
 import os
 
 import pytest

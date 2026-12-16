@@ -16,7 +16,6 @@ the connection string, so it binds `APP=BagOfWords-<principal>` to give each
 principal its own bucket.
 """
 
-import pytest
 
 from app.data_sources.engine_pool import _key
 

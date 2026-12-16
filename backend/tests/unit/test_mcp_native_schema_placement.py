@@ -7,7 +7,6 @@ The context hub applies the run's catalog to the block, so a tool the
 registry left out (disabled or denied under the strictest setting across the
 run's agents, or MCP not offered at all) is never listed, and policies match.
 """
-import pytest
 
 from app.ai.context.sections.tables_schema_section import (
     MCPToolItem, TablesSchemaContext,

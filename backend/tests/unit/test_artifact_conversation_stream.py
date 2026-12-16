@@ -45,7 +45,6 @@ from sqlalchemy.exc import OperationalError
 
 import app.ai.llm.pii.loader as pii_loader
 import app.dependencies
-from app.ai.llm.pii.redactor import build_redactor
 from app.ai.llm.pii.policy import compile_config
 from app.dependencies import async_session_maker
 from app.models.agent_execution import AgentExecution
