@@ -10,7 +10,7 @@ queryexec03. Idempotent;
 downgrade turns it back off only where it is on.
 
 Revision ID: cachedef01
-Revises: appuserapi01
+Revises: bgtools01
 Create Date: 2026-12-16
 """
 import json
@@ -20,7 +20,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "cachedef01"
-down_revision = "appuserapi01"
+down_revision = "bgtools01"
 branch_labels = None
 depends_on = None
 
