@@ -5864,6 +5864,7 @@
     "dashboard.publish_connection": "Uma conexão usada por este painel não está funcionando: {names}. Reconecte-a e publique novamente.",
     "dashboard.publish_charts_failed": "Estes gráficos falharam na sua conversa: {names}. Corrija-os ou remova-os do painel e publique novamente.",
     "dashboard.publish_charts_running": "Estes gráficos ainda estão em execução na sua conversa: {names}. Aguarde até terminarem e publique novamente.",
+    "dashboard.publish_failed": "A publicação parou antes de qualquer coisa ser publicada. Detalhes para o suporte: etapa {stage}; {reason}",
     "dashboard.edit_first": "Este painel não tem um rascunho para publicar. Edite-o primeiro.",
     "dashboard.slug_invalid": "Um nome de link usa de 3 a 80 letras minúsculas em inglês, dígitos e hifens, e começa e termina com uma letra ou um dígito.",
     "dashboard.slug_taken": "Este nome de link já está em uso. Escolha outro.",

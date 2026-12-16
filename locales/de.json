@@ -5864,6 +5864,7 @@
     "dashboard.publish_connection": "Eine Verbindung, die dieses Dashboard nutzt, funktioniert nicht: {names}. Verbinde sie neu und veröffentliche erneut.",
     "dashboard.publish_charts_failed": "Diese Diagramme sind in deiner Unterhaltung fehlgeschlagen: {names}. Behebe sie oder entferne sie aus dem Dashboard und veröffentliche dann erneut.",
     "dashboard.publish_charts_running": "Diese Diagramme laufen in deiner Unterhaltung noch: {names}. Warte, bis sie fertig sind, und veröffentliche dann erneut.",
+    "dashboard.publish_failed": "Die Veröffentlichung wurde abgebrochen, bevor etwas veröffentlicht wurde. Details für den Support: Schritt {stage}; {reason}",
     "dashboard.edit_first": "Für dieses Dashboard gibt es keinen Entwurf zum Veröffentlichen. Bearbeite es zuerst.",
     "dashboard.slug_invalid": "Ein Linkname besteht aus 3 bis 80 englischen Kleinbuchstaben, Ziffern und Bindestrichen und beginnt und endet mit einem Buchstaben oder einer Ziffer.",
     "dashboard.slug_taken": "Dieser Linkname ist bereits vergeben. Wählen Sie einen anderen.",

@@ -5864,6 +5864,7 @@
     "dashboard.publish_connection": "Una connessione usata da questa dashboard non funziona: {names}. Ricollegala e pubblica di nuovo.",
     "dashboard.publish_charts_failed": "Questi grafici non sono riusciti nella tua conversazione: {names}. Correggili o rimuovili dalla dashboard, poi pubblica di nuovo.",
     "dashboard.publish_charts_running": "Questi grafici sono ancora in esecuzione nella tua conversazione: {names}. Attendi che finiscano, poi pubblica di nuovo.",
+    "dashboard.publish_failed": "La pubblicazione si è interrotta prima che venisse pubblicato qualcosa. Dettagli per il supporto: passaggio {stage}; {reason}",
     "dashboard.edit_first": "Questa dashboard non ha una bozza da pubblicare. Modificala prima.",
     "dashboard.slug_invalid": "Un nome di link usa da 3 a 80 lettere inglesi minuscole, cifre e trattini, e inizia e finisce con una lettera o una cifra.",
     "dashboard.slug_taken": "Questo nome di link è già in uso. Scegline un altro.",
