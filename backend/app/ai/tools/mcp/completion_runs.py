@@ -57,6 +57,13 @@ _TOOL_LABELS = {
     "web_fetch": "Fetching a web page",
     "send_email": "Sending an email",
     "clarify": "Asking for clarification",
+    # Training runs
+    "search_instructions": "Checking existing instructions",
+    "create_instruction": "Drafting an instruction",
+    "edit_instruction": "Revising an instruction",
+    "create_eval": "Writing an eval",
+    "edit_eval": "Revising an eval",
+    "run_eval": "Running evals",
 }
 
 
@@ -302,7 +309,53 @@ async def run_result(db: AsyncSession, completion: Completion, user: User, organ
     ]
     if completion.follow_ups:
         result["follow_ups"] = completion.follow_ups
+    training = await training_summary(db, completion, organization)
+    if training is not None:
+        result["training"] = training
     return result
+
+
+async def training_summary(db: AsyncSession, completion: Completion, organization: Organization) -> Optional[Dict[str, Any]]:
+    """What a training run left for review, or None for a chat run.
+
+    Training changes are collected in a draft instruction build that a person
+    approves from the report in BOW; nothing is live until then.
+    """
+    from app.models.agent_execution import AgentExecution
+    from app.models.instruction_build import InstructionBuild
+
+    report = await db.get(Report, str(completion.report_id))
+    if report is None or getattr(report, "mode", None) != "training":
+        return None
+    execution = (await db.execute(
+        select(AgentExecution).where(AgentExecution.completion_id == str(completion.id))
+    )).scalars().first()
+    # The build this run created for its changes. (AgentExecution.build_id is
+    # the build the run READ instructions from, usually the live main build.)
+    build = None
+    if execution is not None:
+        build = (await db.execute(
+            select(InstructionBuild)
+            .where(InstructionBuild.agent_execution_id == str(execution.id))
+            .order_by(InstructionBuild.created_at.desc())
+        )).scalars().first()
+    from app.services.instruction_service import InstructionService
+    changed = await InstructionService().get_instructions_by_report(db, str(report.id), organization)
+    status = getattr(build, "status", None)
+    return {
+        "build_id": str(build.id) if build is not None else None,
+        "build_status": status,
+        # Created or edited in this report's training sessions (all of its runs).
+        "instructions": changed,
+        "review_url": report_url(str(report.id)),
+        "note": (
+            "No instruction changes were drafted." if build is None and not changed else
+            "Changes are a draft until a person approves the build from the report in Bag of Words. "
+            "Test them first with run_eval(build_id=...)."
+            if status in (None, "draft", "pending_approval") else
+            f"The build is {status}."
+        ),
+    }
 
 
 async def wait_until_finished(
