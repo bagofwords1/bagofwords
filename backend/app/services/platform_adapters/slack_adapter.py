@@ -5,9 +5,7 @@ import os
 from typing import Dict, Any, Optional
 from .base_adapter import PlatformAdapter
 
-from app.models.external_user_mapping import ExternalUserMapping  # noqa: F401 - kept: importing it registers SQLAlchemy models this module is used with
-from app.models.organization import Organization  # noqa: F401 - kept: importing it registers SQLAlchemy models this module is used with
-from app.models.user import User  # noqa: F401 - kept: importing it registers SQLAlchemy models this module is used with
+from app.models.organization import Organization  # noqa: F401 - kept: without it this module, imported on its own, no longer loads models (connection, dashboard_layout_version, former_names, git_repository …)
 from app.settings.config import settings
 
 class SlackAdapter(PlatformAdapter):

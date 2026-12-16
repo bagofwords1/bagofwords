@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from typing import Dict, Any, Optional
 from app.models.external_platform import ExternalPlatform
-from app.models.external_user_mapping import ExternalUserMapping  # noqa: F401 - kept: importing it registers SQLAlchemy models this module is used with
+from app.models.external_user_mapping import ExternalUserMapping  # noqa: F401 - kept: without it this module, imported on its own, no longer loads models (external_user_mapping)
 
 class PlatformAdapter(ABC):
     """Base class for platform adapters"""

@@ -14,7 +14,7 @@ from app.models.group import Group
 from app.models.group_membership import GroupMembership
 from app.models.role_assignment import RoleAssignment
 from app.models.resource_grant import ResourceGrant
-from app.models.user import User  # noqa: F401 - kept: importing it registers SQLAlchemy models this module is used with
+from app.models.user import User  # noqa: F401 - kept: without it this module, imported on its own, no longer loads models (oauth_account, user, user_connection_credentials, user_data_source_credentials)
 from app.models.membership import Membership
 from app.core.permission_resolver import (
     assert_full_admin_exists, resolve_permissions, invalidate_rbac_memo, FULL_ADMIN, GROUP_MANAGER_PERMISSION,
