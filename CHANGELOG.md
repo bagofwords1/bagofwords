@@ -8,6 +8,7 @@
 - Added the running Bag of Words version and its release notes over MCP (#2148) — `get_server_info`
 - Added BOW skills over MCP for clients that support the Skills extension, and training mode in `run_completion` (#2206) — `mode: "training"`
 - Added listing eval suites and moving eval cases between suites, creating a suite if asked, from a training chat (#2205)
+- Added Workday and Sage Intacct as data sources (#2207)
 - Added hiding the shared username and password on per-user Exchange Server connections (#2192)
 - Added a "List values per person" row mode to connection access rules, so a rule names which people or groups see which values, with no entitlement table (#2197)
 - Added running indexed SQL Server stored procedures from the agent, with every result set returned (#2199) — connection setting "Allow the agent to run indexed procedures" (off by default)
