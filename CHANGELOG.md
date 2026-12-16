@@ -1,5 +1,9 @@
 # Release Notes
 
+## Version 0.0.655 (December 16, 2026)
+- Added inbox and email alerts to connection admins when a shared connection's indexing fails, and when it recovers (#2187)
+- Fixed Push to Git failing on an instruction left with no agent or folder (#2177) — such instructions are now listed as "No agent or folder" in All instructions for managers to re-attach or delete
+
 ## Version 0.0.654 (December 14, 2026)
 - Added querying Windows event logs (`.evtx`) on network-directory connections, by time, Event ID and provider (#2130)
 - Added AppDynamics tables for where a slow request spent its time, which Analytics fields exist, and Mobile crash groups and crash rates (#2131)
