@@ -152,7 +152,7 @@ are migrated, so it pins the contract).
 
 | ID | Step | Status | PR | Notes |
 |---|---|---|---|---|
-| P3.1 | Commit the duplicate-function scan script; record the group count (baseline 69) | ☑ | #2164 | 84 groups (188 functions) at the script's default `--min-nodes 25`; 45 at 40, 131 at 15. This replaces the unreproducible 69 |
+| P3.1 | Commit the duplicate-function scan script; record the group count (baseline 69) | ☑ | #2164 | 83 groups (182 functions) at the script's default `--min-nodes 25`; 45 at 40, 130 at 15 (generated `*_pb2*` stubs skipped). This replaces the unreproducible 69 |
 | P3.2 | Time helpers: one `utcnow`/`naive_utc` in `app/utils` replacing `_now` (9 files), `_utcnow` (4), `_naive_utc` (5). Raw `datetime.utcnow()` calls (515) stay out of scope | ☐ |  | Looked at, not started: the per-module `_now`/`_utcnow` are test seams (`checkin_service`, `usage_policy_service` are patched by name), and two bodies use `datetime.now(timezone.utc)` instead of `utcnow()`. Keep each module-level name (import the shared function under it) or the patches break |
 | P3.3 | Env helpers: one `env_int`/`env_float` replacing 7 + 4 copies (`trino_client.py:137`, `schema_discovery.py:56`, `_graph_throttle.py`, `repo_cache.py`, `connection_status_sweep.py`, `dashboard_run_jobs.py`, `agent_v2.py:647`, `ai/viz_refinement.py`) | ☑ | #2165 | Six modules on `app/utils/env.py`; 702-case differential run, 0 differences. `dashboard_run_jobs`, `agent_v2` and the three `_int_env` variants behave differently and stay |
 | P3.4 | Text clippers: one `clip_text` replacing `_clip`/`_short`/`_snippet`/`_truncate` (22 copies) where semantics match | ☐ | | |
@@ -302,6 +302,7 @@ as decisions land → Phase 8 by separate design.
 | 2026-12-15 | P2.11, P2.12 (D2) | #2183, #2184 | Planner v2, the legacy prompt builder and `BOW_PLANNER` removed |
 | 2026-12-15 | P5.12 (D3), P7.7, P7.8 (D4) | #2182, #2180, #2181 | Legacy `/old_agents` pages removed (4,946 lines); 16 unreferenced scripts deleted |
 | 2026-12-15 | P1.12 (D6) | #2185, #2186 | Remaining F401/F821 cleared; gate config written. With every branch merged: F401 21 (all listed exceptions), F811 0, F821 0; 42 branches merge without conflict, net ≈ −10,400 lines |
+| 2026-12-16 | review round 1 | 41 PRs | Reviewer findings applied: hot files taken out of #2156/#2157, 6 unneeded keeps removed and the rest given exact reasons, a vacuous test assertion in #2175 replaced, `BOW_PLANNER=v2` now warns (#2184), stale references and doc lines fixed. Follow-up after #2160 and #2182 both merge: `publishStatusLabel`, `publishStatusDescription` and `publishStatusBadgeClass` in `useDataSourcePublishStatus.ts` become unused |
 
 ## Appendix A — Baselines (P0.2)
 
@@ -384,6 +385,9 @@ each PR says so. A failure is then bisected by re-running the failing test on th
 | Line numbers cited in code | `app/ai/code_execution/client_profiles.py` cites `file:line` in connector clients; `test_renderer_completeness` and `test_client_classification` check them | Do not add or remove lines above a cited position in those clients without updating the citation in the same PR |
 | `pkgutil.walk_packages` skips namespace packages | An "import everything" check built on it silently covers a fraction of `app/` | Enumerate `app/**/*.py` instead (1,484 modules; 3 fail on `main`: `create_widget`, `gcp_client`, `google_analytics_client`) |
 | `__all__` naming something another PR deletes | Git merges both cleanly and the package then exports a name that does not exist (ruff F822; two such names already exist in `schemas/data_sources/configs.py` on `main`) | Merge all open step branches locally and lint the result before opening PRs |
+| `ruff --exclude` with explicit paths | Ruff ignores `--exclude` for files named on the command line, so the hot files were cleaned in the wide PRs as well as in their own (caught in review of #2156/#2157) | Pass directories, or add `--force-exclude` |
+| A lazy module `__getattr__` | `app/dependencies.py` resolves some names lazily; importing such a name is what loads the modules behind it, so the import looks unused and is not | Test a doubtful import by removing it alone and comparing the modules loaded, on the same branch |
+| A keep attributed by batch | A `noqa` reason copied onto every kept line was wrong for several of them | Test each kept import on its own; the comment names the models it keeps loaded |
 | pytest fixtures look like unused imports | `conftest.py` and some test modules import fixtures by name; F811 in tests is almost always a fixture parameter | Skip every `conftest.py`; keep any imported name that is a fixture; never fix F811 in tests |
 | Spread syntax in the frontend | A name used only as `...name(...)` looks unused to a naive scan | Count `...name` as a use; confirm zero remaining occurrences after removal |
 | A token without the `workflow` scope | A push that adds or edits a file under `.github/workflows` is rejected (deleting one is allowed) | Put the workflow text in the PR description for a maintainer to add |
