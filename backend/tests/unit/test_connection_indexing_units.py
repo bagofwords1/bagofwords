@@ -17,7 +17,6 @@ from app.models.base import BaseSchema
 from app.models.connection import Connection
 from app.models.connection_indexing import (
     ConnectionIndexing,
-    ConnectionIndexingStatus,  # noqa: F401 - registers SQLAlchemy models
     ConnectionIndexingUnit,
 )
 from app.models.organization import Organization
