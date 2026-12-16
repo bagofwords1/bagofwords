@@ -46,7 +46,7 @@
  * chat pages' CSS switches stamped blocks from `unicode-bidi: plaintext` to
  * `isolate` so the explicit dir governs alignment.
  */
-import { countDirWords, decideDir, resolveDirTree, type DirCounts, type DirNode, type DirNodeKind, type TextDir } from '~/utils/textDirection'
+import { countDirWords, resolveDirTree, type DirCounts, type DirNode, type DirNodeKind, type TextDir } from '~/utils/textDirection'
 
 const BLOCK_SELECTOR = 'ol, ul, li, p, h1, h2, h3, h4, h5, h6, blockquote, table, tr, th, td'
 // `.markstream-vue` is the renderer's own root class, so every MarkdownRender
