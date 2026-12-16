@@ -185,7 +185,7 @@
 import { useModelLabels } from '~/composables/useModelLabels'
 import { useRouter } from 'vue-router';
 import { useExcel } from '~/composables/useExcel';
-import { onMounted, nextTick } from 'vue';
+import { onMounted } from 'vue';
 import Spinner from '@/components/Spinner.vue'
 import PromptBoxV2 from '~/components/prompt/PromptBoxV2.vue';
 import ConnectorsSignInStrip from '~/components/connectors/ConnectorsSignInStrip.vue';

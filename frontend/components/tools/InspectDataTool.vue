@@ -90,7 +90,6 @@ const { t } = useResponseI18n()
 import { useCachedTableNames } from '~/composables/useFastTable'
 import { groupToolTables, type ToolTableGroup } from '~/composables/useToolTables'
 import { computed, ref } from 'vue'
-import DataSourceIcon from '~/components/DataSourceIcon.vue'
 import Spinner from '~/components/Spinner.vue'
 
 interface ToolExecution {

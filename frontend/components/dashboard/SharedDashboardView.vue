@@ -391,7 +391,6 @@ import { sharedDashboardApi, type SharedDashboardSource } from '~/utils/sharedDa
 import { awaitsViewerInput, isOwnSuccess, seedParamValues } from '~/utils/viewerInput';
 import ArtifactResourceExplorer from '~/components/ArtifactResourceExplorer.vue';
 import DashboardHistoryModal from '~/components/dashboard/DashboardHistoryModal.vue';
-import PresenceAvatars from '~/components/dashboard/collab/PresenceAvatars.vue';
 import DraftVersionBar from '~/components/dashboard/collab/DraftVersionBar.vue';
 import NewerVersionOverlay from '~/components/dashboard/NewerVersionOverlay.vue';
 import { newerDraftVersion, type NewerOffer } from '~/utils/newerDashboardVersion';
