@@ -40,7 +40,7 @@ from app.ai.runner.tool_runner import ToolRunner
 from app.ai.viz_refinement import VizRefinementTracker
 from app.ai.runner.policies import RetryPolicy, TimeoutPolicy
 from app.ai.context.builders.observation_context_builder import ObservationContextBuilder
-from app.ai.agents.planner.prompt_builder import PromptBuilder, _RECENT_OBS_FULL
+from app.ai.agents.planner.prompt_parts import PromptParts, _RECENT_OBS_FULL
 
 
 # ---------------------------------------------------------------------------
@@ -651,7 +651,7 @@ def test_prompt_compaction_keeps_entire_last_batch_full():
         past.append({"tool_name": "inspect_data", "execution_number": 10 + j, "loop_index": 42,
                      "observation": {"summary": f"batch-{j}", "details": "y" * 50}})
 
-    compacted = PromptBuilder._compact_past_observations(past)
+    compacted = PromptParts._compact_past_observations(past)
     tail = compacted[-batch_size:]
     # Whole batch survives in full (has 'observation' payload with details)
     assert all("observation" in o and "details" in o["observation"] for o in tail)
@@ -662,7 +662,7 @@ def test_prompt_compaction_keeps_entire_last_batch_full():
 def test_prompt_compaction_without_loop_index_behaves_like_before():
     past = [{"tool_name": "t", "execution_number": i,
              "observation": {"summary": f"s{i}", "details": "z"}} for i in range(12)]
-    compacted = PromptBuilder._compact_past_observations(past)
+    compacted = PromptParts._compact_past_observations(past)
     assert all("observation" in o for o in compacted[-_RECENT_OBS_FULL:])
     assert all("observation" not in o for o in compacted[: 12 - _RECENT_OBS_FULL])
 

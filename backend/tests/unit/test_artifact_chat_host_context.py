@@ -16,7 +16,6 @@ import re
 
 import pytest
 
-from app.ai.agents.planner.prompt_builder import PromptBuilder
 from app.ai.agents.planner.prompt_builder_v3 import PromptBuilderV3
 from app.schemas.ai.planner import PlannerInput
 from app.services import dashboard_chat
@@ -71,7 +70,7 @@ def test_twenty_keys_are_allowed():
 
 # ── the bubble block ─────────────────────────────────────────────────────
 
-def _block(ctx, builder=PromptBuilder) -> str:
+def _block(ctx, builder=PromptBuilderV3) -> str:
     prompt = builder.build_prompt(PlannerInput(
         user_message="What did this customer buy?", organization_name="Acme", organization_ai_analyst_name="Analyst",
         external_platform="artifact_chat", platform_context=ctx))
@@ -81,7 +80,7 @@ def _block(ctx, builder=PromptBuilder) -> str:
 
 
 def _builders():
-    return [("v2", PromptBuilder, None), ("v3-transcript", PromptBuilderV3, "1"), ("v3-legacy", PromptBuilderV3, "0")]
+    return [("v3-transcript", PromptBuilderV3, "1"), ("v3-legacy", PromptBuilderV3, "0")]
 
 
 @pytest.mark.parametrize("label,builder,transcript", _builders())

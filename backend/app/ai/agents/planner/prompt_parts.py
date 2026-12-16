@@ -1,10 +1,8 @@
-"""Prompt pieces shared by the planner prompt builders.
+"""Prompt pieces used by ``PromptBuilderV3``.
 
-These static helpers render parts of the planner prompt that do not depend on
-how the prompt is delivered (native tool_use or the legacy JSON envelope):
-the user's message, the platform and artifact-chat context, the open
-artifact, and the compaction of past observations. They were methods of the
-legacy ``PromptBuilder``; ``PromptBuilderV3`` uses them from here.
+Static helpers that render self-contained parts of the planner prompt: the
+user's message, the platform and artifact-chat context, the open artifact,
+and the compaction of past observations.
 """
 from __future__ import annotations
 

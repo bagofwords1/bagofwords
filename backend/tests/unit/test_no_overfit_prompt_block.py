@@ -1,9 +1,8 @@
 """The shared NO OVERFIT block must appear in every prompt that can call
 create_instruction / edit_instruction:
 
-- knowledge harness (PlannerV2 / prompt_builder, mode="knowledge")
-- training mode on the active builder (PromptBuilderV3, mode="training")
-- training mode on the legacy fallback (prompt_builder, BOW_PLANNER=v2)
+- knowledge harness (PromptBuilderV3, mode="knowledge")
+- training mode (PromptBuilderV3, mode="training")
 
 The block is the model-facing half of the anti-overfit contract; the server
 half is the generality gate (rejected_reason='overfit'). If a refactor drops
@@ -13,7 +12,6 @@ test makes that visible.
 import pytest
 
 from app.ai.agents.planner.prompt_blocks import NO_OVERFIT_BLOCK
-from app.ai.agents.planner.prompt_builder import PromptBuilder
 from app.ai.agents.planner.prompt_builder_v3 import PromptBuilderV3
 from app.schemas.ai.planner import PlannerInput
 
@@ -33,11 +31,6 @@ def test_block_has_the_essentials():
     assert "DIFFERENT user" in NO_OVERFIT_BLOCK
 
 
-def test_knowledge_harness_prompt_contains_no_overfit_block():
-    prompt = PromptBuilder.build_prompt(_input("knowledge"))
-    assert SENTINEL in prompt
-
-
 def test_v3_knowledge_system_prompt_contains_no_overfit_block():
     """The harness now runs on PlannerV3 — the v3 knowledge system prompt is
     the active carrier of the block."""
@@ -55,11 +48,6 @@ def test_v3_knowledge_system_prompt_contains_no_overfit_block():
     )
     assert "user_explicit_correction" not in v3_trig.system
     assert "user_explicit_correction" in v3_trig.messages[0]["content"]
-
-
-def test_v2_training_prompt_contains_no_overfit_block():
-    prompt = PromptBuilder.build_prompt(_input("training"))
-    assert SENTINEL in prompt
 
 
 def test_v3_training_system_prompt_contains_no_overfit_block():

@@ -377,14 +377,13 @@ def test_the_tools_are_listed_for_reports_only(sandbox_cast):
 
 
 def test_the_prompt_mentions_the_sandbox_only_when_its_tools_are_in_the_catalog():
-    from app.ai.agents.planner.prompt_builder import PromptBuilder
     from app.schemas.ai.planner import ToolDescriptor
 
     with_tools = types.SimpleNamespace(tool_catalog=[ToolDescriptor(name="run_in_sandbox"), ToolDescriptor(name="create_data")])
     without = types.SimpleNamespace(tool_catalog=[ToolDescriptor(name="create_data")])
-    assert "agent_sandbox_guidance" in PromptBuilder._render_agent_sandbox_block(with_tools)
+    assert "agent_sandbox_guidance" in sandbox_prompt.prompt_section(with_tools.tool_catalog)
     assert "input_file_ids" in sandbox_prompt.prompt_section(with_tools.tool_catalog)
-    assert PromptBuilder._render_agent_sandbox_block(without) == "" == sandbox_prompt.prompt_section(without.tool_catalog)
+    assert sandbox_prompt.prompt_section(without.tool_catalog) == ""
     assert sandbox_prompt.prompt_section(None) == ""
 
 
