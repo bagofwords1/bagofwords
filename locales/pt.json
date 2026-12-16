@@ -98,7 +98,7 @@
       "modeProperty": "Comparar com uma propriedade da pessoa",
       "modePropertyHelp": "Por exemplo, região igual à Região dela.",
       "modeListed": "Listar valores por pessoa",
-      "modeListedHelp": "Por exemplo, x@acme.com vê o cliente 2.",
+      "modeListedHelp": "Por exemplo, x{'@'}acme.com vê o cliente 2.",
       "modeGrant": "Consultar uma tabela de permissões",
       "modeGrantHelp": "Permissões por pessoa guardadas no seu banco de dados.",
       "showRowsWhere": "Mostrar linhas em que",

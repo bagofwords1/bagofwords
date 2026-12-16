@@ -98,7 +98,7 @@
       "modeProperty": "مطابقة خاصية للشخص",
       "modePropertyHelp": "مثلاً: المنطقة تساوي منطقته.",
       "modeListed": "سرد القيم لكل شخص",
-      "modeListedHelp": "مثلاً: x@acme.com يرى العميل 2.",
+      "modeListedHelp": "مثلاً: x{'@'}acme.com يرى العميل 2.",
       "modeGrant": "البحث في جدول صلاحيات",
       "modeGrantHelp": "صلاحيات لكل شخص محفوظة في قاعدة بياناتك.",
       "showRowsWhere": "عرض الصفوف التي يكون فيها",

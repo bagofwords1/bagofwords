@@ -98,7 +98,7 @@
       "modeProperty": "Match a person's property",
       "modePropertyHelp": "For example, region equals their Region.",
       "modeListed": "List values per person",
-      "modeListedHelp": "For example, x@acme.com sees customer 2.",
+      "modeListedHelp": "For example, x{'@'}acme.com sees customer 2.",
       "modeGrant": "Look up in a grant table",
       "modeGrantHelp": "Per-person grants kept in your database.",
       "showRowsWhere": "Show rows where",

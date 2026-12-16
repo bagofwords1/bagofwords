@@ -98,7 +98,7 @@
       "modeProperty": "Mit einer Eigenschaft der Person abgleichen",
       "modePropertyHelp": "Zum Beispiel: Region entspricht ihrer Region.",
       "modeListed": "Werte pro Person auflisten",
-      "modeListedHelp": "Zum Beispiel: x@acme.com sieht Kunde 2.",
+      "modeListedHelp": "Zum Beispiel: x{'@'}acme.com sieht Kunde 2.",
       "modeGrant": "In einer Berechtigungstabelle nachschlagen",
       "modeGrantHelp": "Berechtigungen pro Person in Ihrer Datenbank.",
       "showRowsWhere": "Zeilen anzeigen, in denen",

@@ -98,7 +98,7 @@
       "modeProperty": "Matcha en egenskap hos personen",
       "modePropertyHelp": "Till exempel att region är lika med deras Region.",
       "modeListed": "Lista värden per person",
-      "modeListedHelp": "Till exempel ser x@acme.com kund 2.",
+      "modeListedHelp": "Till exempel ser x{'@'}acme.com kund 2.",
       "modeGrant": "Slå upp i en behörighetstabell",
       "modeGrantHelp": "Behörigheter per person i er databas.",
       "showRowsWhere": "Visa rader där",

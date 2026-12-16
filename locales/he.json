@@ -98,7 +98,7 @@
       "modeProperty": "התאמה למאפיין של האדם",
       "modePropertyHelp": "לדוגמה, האזור שווה לאזור שלו.",
       "modeListed": "רשימת ערכים לכל אדם",
-      "modeListedHelp": "לדוגמה, x@acme.com רואה את לקוח 2.",
+      "modeListedHelp": "לדוגמה, x{'@'}acme.com רואה את לקוח 2.",
       "modeGrant": "בדיקה בטבלת הרשאות",
       "modeGrantHelp": "הרשאות לכל אדם שנשמרות במסד הנתונים שלכם.",
       "showRowsWhere": "הצגת שורות שבהן",

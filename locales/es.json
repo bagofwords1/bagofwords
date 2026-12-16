@@ -98,7 +98,7 @@
       "modeProperty": "Coincidir con una propiedad de la persona",
       "modePropertyHelp": "Por ejemplo, la región es igual a su Región.",
       "modeListed": "Enumerar valores por persona",
-      "modeListedHelp": "Por ejemplo, x@acme.com ve el cliente 2.",
+      "modeListedHelp": "Por ejemplo, x{'@'}acme.com ve el cliente 2.",
       "modeGrant": "Consultar una tabla de permisos",
       "modeGrantHelp": "Permisos por persona guardados en tu base de datos.",
       "showRowsWhere": "Mostrar filas donde",
