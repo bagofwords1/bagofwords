@@ -49,7 +49,7 @@ class GetServerInfoMCPTool(MCPTool):
             None,
         )
         return MCPGetServerInfoOutput(
-            name="bagofwords",
+            name="bow",
             version=version,
             release_date=release["date"] if release else None,
             release_notes=release["entries"] if release else [],

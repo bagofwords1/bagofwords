@@ -44,7 +44,11 @@ MCP_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0]
 
 # serverInfo of the initialize handshake (and GET /mcp): the BOW release this
 # server runs, so a client can tell which version it is connected to.
-MCP_SERVER_INFO = {"name": "bagofwords", "version": settings.PROJECT_VERSION}
+# The name this server reports to MCP clients (serverInfo.name). Clients key a
+# server by its URL and by the name in their own config, never by this, so
+# configs written as "bagofwords" keep working.
+MCP_SERVER_NAME = "bow"
+MCP_SERVER_INFO = {"name": MCP_SERVER_NAME, "title": "Bag of Words", "version": settings.PROJECT_VERSION}
 
 
 def negotiate_protocol_version(requested: Any) -> str:

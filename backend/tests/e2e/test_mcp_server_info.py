@@ -31,7 +31,7 @@ def test_handshake_and_get_report_the_running_release(test_client, mcp_api_key):
     """Both server-info answers carry the release from VERSION, not a fixed string."""
     init = _rpc(test_client, mcp_api_key, "initialize")["result"]["serverInfo"]
     get = test_client.get("/api/mcp", headers={"X-API-Key": mcp_api_key}).json()["result"]["serverInfo"]
-    assert init == get == {"name": "bagofwords", "version": settings.PROJECT_VERSION}
+    assert init == get == {"name": "bow", "title": "Bag of Words", "version": settings.PROJECT_VERSION}
 
 
 @pytest.mark.e2e
@@ -52,7 +52,7 @@ def test_get_server_info_returns_version_and_its_release_notes(test_client, mcp_
     assert data["result"]["isError"] is False
     info = json.loads(data["result"]["content"][0]["text"])
 
-    assert info["name"] == "bagofwords"
+    assert info["name"] == "bow"
     assert info["version"] == settings.PROJECT_VERSION
     listed = {v["version"]: v for v in _load_changelog()["versions"]}
     expected = listed.get(settings.PROJECT_VERSION)

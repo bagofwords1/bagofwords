@@ -31,7 +31,7 @@ async def test_returns_the_entry_of_the_running_version(changelog_of, version):
     info = await GetServerInfoMCPTool().execute({}, None, None, None)
     entry = next(v for v in CHANGELOG["versions"] if v["version"] == version)
     assert info == {
-        "name": "bagofwords",
+        "name": "bow",
         "version": version,
         "release_date": entry["date"],
         "release_notes": entry["entries"],
