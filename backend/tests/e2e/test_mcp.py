@@ -212,7 +212,8 @@ def test_mcp_get_server_info(
     assert "result" in data
     result = data["result"]
     assert result["protocolVersion"] == "2025-11-25"
-    assert result["serverInfo"]["name"] == "bagofwords"
+    assert result["serverInfo"]["name"] == "bow"
+    assert result["serverInfo"]["title"] == "Bag of Words"
     assert result["serverInfo"]["version"] == "1.0.0"
     assert "capabilities" in result
     assert "tools" in result["capabilities"]
@@ -251,7 +252,8 @@ def test_mcp_initialize(
     assert "result" in data
     result = data["result"]
     assert result["protocolVersion"] == "2025-11-25"
-    assert result["serverInfo"]["name"] == "bagofwords"
+    assert result["serverInfo"]["name"] == "bow"
+    assert result["serverInfo"]["title"] == "Bag of Words"
     assert "capabilities" in result
 
 

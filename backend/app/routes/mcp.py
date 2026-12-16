@@ -193,6 +193,11 @@ def _mcp_response(
     return response
 
 
+# The name this server reports to MCP clients (serverInfo.name). Clients key a
+# server by its URL and by the name in their own config, never by this, so
+# configs written as "bagofwords" keep working.
+MCP_SERVER_NAME = "bow"
+
 router = APIRouter(tags=["mcp"])
 
 
@@ -389,7 +394,8 @@ async def mcp_get_endpoint(
         "result": {
             "protocolVersion": MCP_PROTOCOL_VERSION,
             "serverInfo": {
-                "name": "bagofwords",
+                "name": MCP_SERVER_NAME,
+                "title": "Bag of Words",
                 "version": "1.0.0",
             },
             "capabilities": MCP_CAPABILITIES,
@@ -446,7 +452,8 @@ async def mcp_endpoint(
         return _mcp_response(jsonrpc_response(request.id, {
             "protocolVersion": version,
             "serverInfo": {
-                "name": "bagofwords",
+                "name": MCP_SERVER_NAME,
+                "title": "Bag of Words",
                 "version": "1.0.0",
             },
             "capabilities": MCP_CAPABILITIES,
