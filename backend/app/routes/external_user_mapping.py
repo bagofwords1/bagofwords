@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
-from typing import List, Optional
+from typing import List
 
 from app.dependencies import get_async_db
 from app.models.user import User
@@ -15,7 +15,6 @@ from app.schemas.external_user_mapping_schema import (
     ExternalUserMappingUpdate,
     ExternalUserMappingSchema
 )
-from app.models.external_user_mapping import ExternalUserMapping
 
 router = APIRouter(tags=["organization_settings"])
 external_user_mapping_service = ExternalUserMappingService()
