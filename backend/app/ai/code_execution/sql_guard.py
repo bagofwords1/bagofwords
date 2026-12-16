@@ -701,6 +701,15 @@ def _ensure_read_only(client, query) -> str | dict:
         except CypherNotAllowed as e:
             raise ReadOnlyViolation(str(e)) from e
     elif profile.kind == "sql":
+        # A procedure an admin let this agent run (SQL Server only): the one
+        # statement shape procedure_calls accepts, nothing else.
+        from app.ai.code_execution.procedure_calls import ProcedureCallRefused, check_procedure_call
+
+        try:
+            if check_procedure_call(client, query) is not None:
+                return query
+        except ProcedureCallRefused as e:
+            raise ReadOnlyViolation(str(e)) from e
         if profile.dialect in _LEXED_DIALECTS:
             return _check_postgres(query, profile.dialect)
         if profile.family == "PostgresqlMultiClient":

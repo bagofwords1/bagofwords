@@ -1,6 +1,7 @@
 """
 Schema Context Builder - builds TablesSchemaContext object for schemas
 """
+import json
 from typing import List, Optional, Dict, Any
 import logging
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -103,6 +104,31 @@ def _fixed_column_title(table_metadata, column_metadata):
         return None
     title = column_metadata.get("title")
     return title if isinstance(title, str) and title.strip() else None
+
+
+def _connection_runs_procedures(connection) -> bool:
+    """Whether an admin let this connection run its indexed procedures
+    (MssqlConfig.run_procedures; app.ai.code_execution.procedure_calls)."""
+    cfg = getattr(connection, "config", None)
+    if isinstance(cfg, str):
+        try:
+            cfg = json.loads(cfg)
+        except Exception:
+            return False
+    return isinstance(cfg, dict) and cfg.get("run_procedures") is True and cfg.get("index_routines") is True
+
+
+def _mark_runnable_procedure(metadata_json, connection):
+    """A copy of a procedure's metadata marked runnable when its connection
+    runs procedures; anything else unchanged. Whether the agent enabled it is
+    the table's own is_active, checked again at query time."""
+    from app.data_sources.routines import PROCEDURE, routine_kind, routine_meta
+
+    if connection is None or routine_kind(metadata_json) != PROCEDURE or not _connection_runs_procedures(connection):
+        return metadata_json
+    marked = dict(metadata_json)
+    marked["routine"] = {**routine_meta(metadata_json), "runnable": True}
+    return marked
 
 
 def _strip_client_only_metadata(metadata_json):
@@ -728,6 +754,8 @@ class SchemaContextBuilder:
                     metadata_json = _strip_client_only_metadata(_redact_source_metadata(
                         getattr(base, 'metadata_json', None) if base is not None else None
                     ))
+                    metadata_json = _mark_runnable_procedure(metadata_json, getattr(
+                        getattr(base, 'connection_table', None), 'connection', None) if base is not None else None)
                     # Extract connection info from the base table
                     conn_id = None
                     conn_name = None
@@ -831,7 +859,9 @@ class SchemaContextBuilder:
                         "pks": filter_columns(getattr(t, 'pks', []) or [], excluded),
                         "fks": filter_fks(getattr(t, 'fks', []) or [], excluded),
                         "excluded_columns": excluded or None,
-                        "metadata_json": _strip_client_only_metadata(getattr(t, 'metadata_json', None)),
+                        "metadata_json": _mark_runnable_procedure(
+                            _strip_client_only_metadata(getattr(t, 'metadata_json', None)),
+                            getattr(getattr(t, 'connection_table', None), 'connection', None)),
                         "centrality_score": getattr(t, 'centrality_score', None),
                         "richness": getattr(t, 'richness', None),
                         "degree_in": getattr(t, 'degree_in', None),

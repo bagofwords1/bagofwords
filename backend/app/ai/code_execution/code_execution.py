@@ -727,8 +727,14 @@ def ml_training_settings(organization_settings) -> Tuple[bool, int]:
 class CodeSecurityVisitor(ast.NodeVisitor):
     """AST visitor that checks for dangerous code patterns."""
 
-    def __init__(self, extra_forbidden_modules: FrozenSet[str] = frozenset()):
+    def __init__(self, extra_forbidden_modules: FrozenSet[str] = frozenset(),
+                 allow_procedure_calls: bool = False):
         self.errors: List[str] = []
+        # With a connection that runs enabled procedures in the run, a string
+        # may hold EXEC: the read-only guard decides on the final text, per
+        # connection (procedure_calls). Every other pattern still applies.
+        self._sql_in_string = (_FORBIDDEN_SQL_IN_STRING_REGEX_NO_EXEC if allow_procedure_calls
+                               else _FORBIDDEN_SQL_IN_STRING_REGEX)
         # Org-gated modules (ML_TRAINING_MODULES when training is off) join
         # the static denylist for this validation only.
         self.forbidden_modules = FORBIDDEN_MODULES | frozenset(extra_forbidden_modules)
@@ -806,7 +812,7 @@ class CodeSecurityVisitor(ast.NodeVisitor):
         # description" isn't flagged — we only match keywords that appear in
         # real SQL context (CREATE TABLE, DELETE FROM, UPDATE x SET, ...).
         if isinstance(node.value, str) and len(node.value) > 5:
-            match = _FORBIDDEN_SQL_IN_STRING_REGEX.search(node.value)
+            match = self._sql_in_string.search(node.value)
             if match:
                 snippet = node.value[:50].replace('\n', ' ')
                 self.errors.append(
@@ -819,7 +825,7 @@ class CodeSecurityVisitor(ast.NodeVisitor):
         # regex — prose inside f-strings shouldn't trip the validator either.
         for part in node.values:
             if isinstance(part, ast.Constant) and isinstance(part.value, str):
-                match = _FORBIDDEN_SQL_IN_STRING_REGEX.search(part.value)
+                match = self._sql_in_string.search(part.value)
                 if match:
                     snippet = part.value[:50].replace('\n', ' ')
                     self.errors.append(
@@ -828,12 +834,15 @@ class CodeSecurityVisitor(ast.NodeVisitor):
         self.generic_visit(node)
 
 
-def validate_python_code(code: str, extra_forbidden_modules: FrozenSet[str] = frozenset()) -> None:
+def validate_python_code(code: str, extra_forbidden_modules: FrozenSet[str] = frozenset(),
+                         allow_procedure_calls: bool = False) -> None:
     """
     Validate Python code for security issues using AST analysis.
 
     ``extra_forbidden_modules`` adds org-gated modules (e.g. ML_TRAINING_MODULES
     when `enable_ml_training` is off) to the static denylist for this call.
+    ``allow_procedure_calls``: a client in the run may run enabled stored
+    procedures, so EXEC in a string is left to the read-only guard.
 
     Raises:
         UnsafePythonError: If the code contains dangerous constructs.
@@ -845,7 +854,8 @@ def validate_python_code(code: str, extra_forbidden_modules: FrozenSet[str] = fr
         # with a more descriptive error
         return
 
-    visitor = CodeSecurityVisitor(extra_forbidden_modules=extra_forbidden_modules)
+    visitor = CodeSecurityVisitor(extra_forbidden_modules=extra_forbidden_modules,
+                                  allow_procedure_calls=allow_procedure_calls)
     visitor.visit(tree)
 
     if visitor.errors:
@@ -890,6 +900,7 @@ _FORBIDDEN_SQL_REGEX = re.compile(
 # the description" doesn't trigger the bare-verb match above. Each pattern
 # requires the keyword to sit next to a syntactic partner that real SQL always
 # has (TABLE/VIEW/INTO/FROM/SET/...), which prose basically never does.
+_EXEC_IN_STRING_PATTERN = r'\bEXEC(UTE)?\s+(\w+\.)*\w+'
 _FORBIDDEN_SQL_IN_STRING_PATTERNS = [
     r'\bCREATE\s+(OR\s+REPLACE\s+)?(TEMP(ORARY)?\s+)?(TABLE|VIEW|INDEX|DATABASE|SCHEMA|FUNCTION|PROCEDURE|TRIGGER|SEQUENCE|ROLE|USER|MATERIALIZED)\b',
     r'\bDROP\s+(TABLE|VIEW|INDEX|DATABASE|SCHEMA|FUNCTION|PROCEDURE|TRIGGER|SEQUENCE|COLUMN|CONSTRAINT|ROLE|USER)\b',
@@ -902,7 +913,7 @@ _FORBIDDEN_SQL_IN_STRING_PATTERNS = [
     r'\bREPLACE\s+INTO\b',
     r'\bGRANT\s+[\w,\s*]+\s+ON\b',
     r'\bREVOKE\s+[\w,\s*]+\s+(ON|FROM)\b',
-    r'\bEXEC(UTE)?\s+(\w+\.)*\w+',
+    _EXEC_IN_STRING_PATTERN,
     r'\bCALL\s+\w+\s*\(',
     r'\bLOAD\s+DATA\b',
     r'\bINTO\s+OUTFILE\b',
@@ -912,12 +923,47 @@ _FORBIDDEN_SQL_IN_STRING_REGEX = re.compile(
     '|'.join(_FORBIDDEN_SQL_IN_STRING_PATTERNS),
     re.IGNORECASE,
 )
+_FORBIDDEN_SQL_IN_STRING_REGEX_NO_EXEC = re.compile(
+    '|'.join(p for p in _FORBIDDEN_SQL_IN_STRING_PATTERNS if p is not _EXEC_IN_STRING_PATTERN),
+    re.IGNORECASE,
+)
+
+
+def _is_result_sets(result: Any) -> bool:
+    """A procedure call's result: a list of DataFrames, one per result set."""
+    return isinstance(result, list) and all(isinstance(r, pd.DataFrame) for r in result)
+
+
+def _result_rows(result: Any) -> Optional[int]:
+    """Rows a query returned: for result sets, the rows of all of them."""
+    if _is_result_sets(result):
+        return sum(len(r) for r in result)
+    return len(result) if hasattr(result, '__len__') else None
+
+
+def _result_sets_notice(result: Any) -> Optional[str]:
+    """For a procedure call that returned several result sets: what came
+    back, so the planner does not present one of them as the whole output
+    (it reaches the observation as a data notice)."""
+    if not _is_result_sets(result) or len(result) < 2:
+        return None
+    sets = "; ".join(
+        f"[{i}] {len(r)} rows: {', '.join(map(str, list(r.columns)[:8]))}{', ...' if len(r.columns) > 8 else ''}"
+        for i, r in enumerate(result)
+    )
+    return (
+        f"The procedure call returned {len(result)} result sets: {sets}. A step shows one table; "
+        "if the user asked for the procedure's output, show every result set (one step per result "
+        "set, each sending the same call and returning results[i]; the procedure does not run again)."
+    )
 
 
 def estimate_result_size_bytes(result: Any) -> int:
     """Best-effort size of the result payload exposed to generated code."""
     if result is None:
         return 0
+    if _is_result_sets(result) and result:
+        return sum(estimate_result_size_bytes(r) for r in result)
     if isinstance(result, bytes):
         return len(result)
     if isinstance(result, str):
@@ -1585,7 +1631,7 @@ class QueryCapturingClientWrapper:
                         # sending anything and returned no rows.
                         if odata and (returned or sent):
                             captured.identity_reads = self._sent_reads(sent)
-                    rows = len(result) if hasattr(result, '__len__') else None
+                    rows = _result_rows(result)
                 except BaseException as exc:
                     if tracking_open:
                         tracking_open = False
@@ -1618,7 +1664,7 @@ class QueryCapturingClientWrapper:
                 sent_request = _attrs.get(SENT_REQUEST_ATTR) if isinstance(_attrs, dict) else None
                 if isinstance(sent_request, str) and sent_request.strip():
                     timing["sent_request"] = sent_request[:SENT_REQUEST_MAX_CHARS]
-                note = query_notice(result)
+                note = query_notice(result) or _result_sets_notice(result)
                 if note:
                     timing["notice"] = note.strip()[:QUERY_NOTICE_MAX_CHARS]
                 source_qid = _source_query_id(_attrs)
@@ -2522,9 +2568,11 @@ class StreamingCodeExecutor:
             # sklearn/scipy are org-gated: when training is off they are
             # rejected here, with a reason, instead of failing mid-run.
             _ml_enabled, _ = ml_training_settings(self.organization_settings)
+            from app.ai.code_execution.procedure_calls import allows_procedure_calls
             validate_python_code(
                 code,
                 extra_forbidden_modules=frozenset() if _ml_enabled else ML_TRAINING_MODULES,
+                allow_procedure_calls=any(allows_procedure_calls(c) for c in (ds_clients or {}).values()),
             )
             # Param values must never travel through string formatting — the
             # rendering wrapper is the only place values meet SQL.

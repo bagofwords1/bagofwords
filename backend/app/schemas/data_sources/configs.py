@@ -542,7 +542,7 @@ class SQLConfig(BaseModel):
     index_routines: bool = Field(
         False,
         title="Index stored procedures & functions",
-        description="Also index procedures and functions with their source. The agent reads their logic and may call functions inside queries; use a read-only database account.",
+        description="Also index procedures and functions with their source. The agent reads their logic and may call scalar functions inside queries; use a read-only database account.",
         json_schema_extra={"ui:type": "boolean"},
     )
 
@@ -1657,25 +1657,25 @@ class MssqlConfig(SQLConfig):
         None,
         title="Schema",
         description="Optional schema or comma-separated list of schemas",
-        json_schema_extra={"ui:type": "string"}
+        json_schema_extra={"ui:type": "string", "ui:order": 1}
     )
     odbc_driver: int = Field(
         18,
         title="ODBC Driver Version",
         description="ODBC driver version (17 or 18). Use 17 for SQL Server 2008 compatibility",
-        json_schema_extra={"ui:type": "select", "ui:options": [17, 18]}
+        json_schema_extra={"ui:type": "select", "ui:options": [17, 18], "ui:order": 1}
     )
     encrypt: bool = Field(
         True,
         title="Encrypt Connection",
         description="Encrypt the connection. Disable for SQL Server 2008 without TLS support",
-        json_schema_extra={"ui:type": "boolean"}
+        json_schema_extra={"ui:type": "boolean", "ui:order": 1}
     )
     additional_params: Optional[dict] = Field(
         default_factory=dict,
         title="Additional Connection Parameters",
         description="Extra ODBC keywords sent as-is, e.g. ApplicationIntent=ReadOnly. Security keys (Encrypt, credentials, driver) cannot be overridden.",
-        json_schema_extra={"ui:type": "keyvalue"}
+        json_schema_extra={"ui:type": "keyvalue", "ui:order": 1}
     )
     # Reader-safety settings, applied to every session BOW opens (see
     # MSSQLClient.session_setup_sql). They make BOW give way to the
@@ -1684,7 +1684,7 @@ class MssqlConfig(SQLConfig):
         True,
         title="Yield in Deadlocks",
         description="Run BOW queries with DEADLOCK_PRIORITY LOW, so in a deadlock SQL Server stops the BOW query instead of your application's transaction.",
-        json_schema_extra={"ui:type": "boolean"}
+        json_schema_extra={"ui:type": "boolean", "ui:order": 1}
     )
     lock_timeout_seconds: int = Field(
         15,
@@ -1692,13 +1692,20 @@ class MssqlConfig(SQLConfig):
         le=3600,
         title="Lock Timeout (seconds)",
         description="How long a BOW query waits for a lock held by another session before it fails. Keep it shorter than the query timeout. 0 means wait with no limit.",
-        json_schema_extra={"ui:type": "number"}
+        json_schema_extra={"ui:type": "number", "ui:order": 1}
     )
     isolation_level: Literal["default", "snapshot", "read_uncommitted"] = Field(
         "default",
         title="Isolation Level",
         description="default: READ COMMITTED, the server default (lock-free if the database has READ_COMMITTED_SNAPSHOT on). snapshot: reads take no locks; the database needs ALLOW_SNAPSHOT_ISOLATION ON, and long reads (such as large extractions) grow the tempdb version store while they run. read_uncommitted: reads take no locks but can return uncommitted (dirty) data.",
-        json_schema_extra={"ui:type": "select", "ui:options": ["default", "snapshot", "read_uncommitted"]}
+        json_schema_extra={"ui:type": "select", "ui:options": ["default", "snapshot", "read_uncommitted"], "ui:order": 1}
+    )
+    # Opt-in on top of routine indexing (app.ai.code_execution.procedure_calls).
+    run_procedures: bool = Field(
+        False,
+        title="Allow the agent to run indexed procedures",
+        description="The agent may EXEC the indexed stored procedures that an agent has enabled, and gets every result set back. A procedure runs with its owner's rights and BOW cannot see what it does; each call runs in a transaction that is always rolled back, which does not undo effects outside the database. Use a login with EXECUTE on the reviewed procedures only.",
+        json_schema_extra={"ui:type": "boolean", "ui:showWhen": {"index_routines": True}},
     )
 
 

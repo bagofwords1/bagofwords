@@ -51,7 +51,7 @@ for (const [i, prompt] of prompts.entries()) {
     if (!(await page.getByTestId('agent-scope-panel').count())) await page.getByTestId('agent-scope-trigger').click();
     await page.getByTestId('agent-scope-panel').getByText(process.env.BOW_AGENT, { exact: true }).click();
     await page.waitForTimeout(800);
-    await page.mouse.click(60, 600);
+    await page.mouse.click(1000, 820);  // empty main area, away from the sidebar
   }
   await input.click();
   await page.keyboard.type(prompt);
