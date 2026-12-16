@@ -11,7 +11,7 @@ from app.models.user import User
 logger = logging.getLogger(__name__)
 from app.models.organization import Organization
 from app.models.data_source import DataSource
-from app.errors import AppError
+from app.errors import AppError, ErrorCode
 from app.errors.redact import redact_error
 from app.core.egress import acheck_connection_params as _acheck_connection_destination
 from app.schemas.data_source_registry import (
