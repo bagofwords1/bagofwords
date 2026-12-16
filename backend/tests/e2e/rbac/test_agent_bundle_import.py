@@ -115,6 +115,12 @@ def source_bundle(bootstrap_admin, sqlite_data_source, create_instruction,
         text="Revenue is sum of invoice totals.", category="general",
         data_source_ids=[ds["id"]], status="published", user_token=token, org_id=org_id,
     )
+    # An inactive (draft) instruction: the bundle must carry it back as
+    # inactive, next to the active ones, with no import option involved.
+    create_instruction(
+        text="Ignore the legacy invoices table.", category="general",
+        data_source_ids=[ds["id"]], status="draft", user_token=token, org_id=org_id,
+    )
     d = test_client.post(
         "/api/instructions/directories",
         json={"name": "Measures", "data_source_id": ds["id"]}, headers=hdr,
@@ -171,7 +177,7 @@ def test_exported_agent_imports_into_another_environment(
     assert c["name"] == src_conn_name
     assert c["mapped_connection_id"] == conn["id"] and c["suggested"] is True
     assert c["tables_total"] == len(chosen) and c["tables_found"] == len(chosen)
-    assert preview["counts"]["instructions"] == 2
+    assert preview["counts"]["instructions"] == 3
     assert preview["counts"]["folders"] == 1
     assert preview["counts"]["evals"] == 1 and preview["counts"]["queries"] == 1
 
@@ -181,7 +187,7 @@ def test_exported_agent_imports_into_another_environment(
     result = r.json()
     ds_id = result["data_source_id"]
     assert result["name"] == src_name
-    assert result["instructions_created"] == 2 and result["instructions_failed"] == 0
+    assert result["instructions_created"] == 3 and result["instructions_failed"] == 0
     assert result["references_resolved"] == 1 and result["references_unresolved"] == 0
     assert result["evals_created"] == 1 and result["queries_created"] == 1
     assert result["tables_missing"] == 0
@@ -190,7 +196,8 @@ def test_exported_agent_imports_into_another_environment(
     active = sorted(t["name"] for t in _tables(test_client, ds_id, hdr) if t.get("is_active"))
     assert active == sorted(chosen)
 
-    # Instructions land on the new agent as drafts (default) and keep folders.
+    # Instructions keep the status they were exported with (active stays
+    # active, inactive stays inactive) and keep folders.
     li = test_client.get(
         "/api/instructions",
         params={"data_source_ids": ds_id, "include_global": False, "include_drafts": True},
@@ -198,14 +205,17 @@ def test_exported_agent_imports_into_another_environment(
     )
     assert li.status_code == 200, li.text
     items = li.json()["items"] if isinstance(li.json(), dict) else li.json()
-    assert len(items) == 2
-    assert {i["status"] for i in items} == {"draft"}
+    assert len(items) == 3
+    assert {i["text"]: i["status"] for i in items} == {
+        "Album titles are unique per artist.": "published",
+        "Revenue is sum of invoice totals.": "published",
+        "Ignore the legacy invoices table.": "draft",
+    }
     # Untitled instructions stay untitled — the export names their files by
     # id, and that id must not leak in as a title.
     uuid_like = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
     assert not any(uuid_like.match(i.get("title") or "") for i in items), items
-    assert {i["text"] for i in items} == {
-        "Album titles are unique per artist.", "Revenue is sum of invoice totals."}
+
     tree = test_client.get("/api/instructions/directories",
                            params={"data_source_id": ds_id}, headers=hdr).json()
     assert [d["name"] for d in tree["directories"]] == ["measures"]
@@ -215,6 +225,11 @@ def test_exported_agent_imports_into_another_environment(
     suites = test_client.get("/api/tests/suites", params={"data_source_id": ds_id}, headers=hdr)
     assert suites.status_code == 200, suites.text
     assert [s["name"] for s in suites.json()] == ["Music smoke"]
+
+    # The saved query keeps its published status too.
+    ents = test_client.get("/api/entities", params={"data_source_ids": ds_id}, headers=hdr)
+    assert ents.status_code == 200, ents.text
+    assert [e["status"] for e in ents.json()] == ["published"]
 
 
 @pytest.mark.e2e
@@ -284,7 +299,7 @@ def test_import_leaves_out_what_the_target_does_not_have(
 ):
     """A hand-written bundle (the format is the contract, not just our export):
     unknown members are dropped, missing tables are reported, a bundle nested
-    under one folder is accepted, and imported instructions can be published."""
+    under one folder is accepted, and each instruction keeps its own status."""
     if not CHINOOK_PATH.exists():
         pytest.skip("chinook fixture missing")
     target = bootstrap_admin("dst")
@@ -306,6 +321,7 @@ def test_import_leaves_out_what_the_target_does_not_have(
     bundle = _zip({
         "export/agent.yaml": yaml.safe_dump(manifest),
         "export/instructions/rule.md": "---\ntitle: Rule\nstatus: published\n---\n\nUse UTC.\n",
+        "export/instructions/off.md": "---\ntitle: Paused\nstatus: draft\n---\n\nUse PST.\n",
     })
 
     pv = _post_bundle(test_client, "import/preview", bundle, hdr,
@@ -316,7 +332,7 @@ def test_import_leaves_out_what_the_target_does_not_have(
     assert pv["members_unresolved"] == ["nobody@elsewhere.example"]
 
     r = _post_bundle(test_client, "import", bundle, hdr, {
-        "connection_map": {"old-db": conn["id"]}, "publish_instructions": True,
+        "connection_map": {"old-db": conn["id"]},
     })
     assert r.status_code == 200, r.text
     res = r.json()
@@ -325,11 +341,12 @@ def test_import_leaves_out_what_the_target_does_not_have(
 
     items = test_client.get(
         "/api/instructions",
-        params={"data_source_ids": res["data_source_id"], "include_global": False},
+        params={"data_source_ids": res["data_source_id"], "include_global": False,
+                "include_drafts": True},
         headers=hdr,
     ).json()
     items = items["items"] if isinstance(items, dict) else items
-    assert [i["status"] for i in items] == ["published"]
+    assert {i["title"]: i["status"] for i in items} == {"Rule": "published", "Paused": "draft"}
 
 
 @pytest.mark.e2e

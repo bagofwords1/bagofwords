@@ -57,7 +57,8 @@ test('agent manager imports an exported agent from a zip', async ({ page }) => {
   await page.getByTestId('import-open-agent').click();
   await expect(page).toHaveURL(/\/agents\/[0-9a-f-]{36}/);
 
-  // The new agent exists next to the source, with the instruction as a draft.
+  // The new agent exists next to the source, and the instruction keeps the
+  // status it was exported with (published stays published).
   const agents = await (await page.request.get('/api/data_sources', { headers })).json();
   const imported = agents.find((a: any) => a.name === importedName);
   expect(imported, 'imported agent should exist').toBeTruthy();
@@ -66,5 +67,5 @@ test('agent manager imports an exported agent from a zip', async ({ page }) => {
     headers, params: { data_source_ids: imported.id, include_global: 'false', include_drafts: 'true' },
   })).json();
   const items = Array.isArray(list) ? list : list.items;
-  expect(items.map((i: any) => [i.text, i.status])).toEqual([[`Imported rule ${stamp}`, 'draft']]);
+  expect(items.map((i: any) => [i.text, i.status])).toEqual([[`Imported rule ${stamp}`, 'published']]);
 });

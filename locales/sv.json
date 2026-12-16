@@ -9317,8 +9317,6 @@
     "includeEvals": "{n} utvärderingssviter ({cases} fall)",
     "includeQueries": "{n} sparade frågor",
     "includeStarters": "{n} konversationsstartare",
-    "publishLabel": "Publicera importerade instruktioner",
-    "publishHint": "Av: instruktioner och frågor kommer som utkast för granskning. På: var och en behåller sin exporterade status.",
     "skippedConnections": "Överhoppade: {names}",
     "membersLeftOut": "{n} medlem(mar) i paketet finns inte här och utelämnas",
     "importButton": "Importera agent",

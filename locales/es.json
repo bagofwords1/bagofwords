@@ -11312,8 +11312,6 @@
     "includeEvals": "{n} conjuntos de evaluación ({cases} casos)",
     "includeQueries": "{n} consultas guardadas",
     "includeStarters": "{n} iniciadores de conversación",
-    "publishLabel": "Publicar las instrucciones importadas",
-    "publishHint": "Desactivado: instrucciones y consultas llegan como borradores para revisar. Activado: cada una conserva su estado exportado.",
     "skippedConnections": "Omitidas: {names}",
     "membersLeftOut": "{n} miembro(s) del paquete no existen aquí y se omitirán",
     "importButton": "Importar agente",

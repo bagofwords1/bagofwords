@@ -11341,8 +11341,6 @@
     "includeEvals": "{n} eval suites ({cases} cases)",
     "includeQueries": "{n} saved queries",
     "includeStarters": "{n} conversation starters",
-    "publishLabel": "Publish imported instructions",
-    "publishHint": "Off: instructions and queries arrive as drafts for review. On: each keeps its exported status.",
     "skippedConnections": "Skipped: {names}",
     "membersLeftOut": "{n} member(s) from the bundle do not exist here and will be left out",
     "importButton": "Import agent",

@@ -9317,8 +9317,6 @@
     "includeEvals": "{n} conjuntos de avaliação ({cases} casos)",
     "includeQueries": "{n} consultas salvas",
     "includeStarters": "{n} iniciadores de conversa",
-    "publishLabel": "Publicar instruções importadas",
-    "publishHint": "Desligado: instruções e consultas chegam como rascunhos para revisão. Ligado: cada uma mantém o status exportado.",
     "skippedConnections": "Ignoradas: {names}",
     "membersLeftOut": "{n} membro(s) do pacote não existem aqui e ficarão de fora",
     "importButton": "Importar agente",

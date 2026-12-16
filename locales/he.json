@@ -11332,8 +11332,6 @@
     "includeEvals": "{n} חבילות בדיקות איכות ({cases} מקרים)",
     "includeQueries": "{n} שאילתות שמורות",
     "includeStarters": "{n} פותחי שיחה",
-    "publishLabel": "פרסום ההנחיות המיובאות",
-    "publishHint": "כבוי: הנחיות ושאילתות מגיעות כטיוטות לבדיקה. פעיל: כל אחת שומרת על הסטטוס שיוצא.",
     "skippedConnections": "דולגו: {names}",
     "membersLeftOut": "{n} חברים מהחבילה אינם קיימים כאן ולא ייכללו",
     "importButton": "ייבוא סוכן",

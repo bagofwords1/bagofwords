@@ -9317,8 +9317,6 @@
     "includeEvals": "{n} suite di valutazione ({cases} casi)",
     "includeQueries": "{n} query salvate",
     "includeStarters": "{n} spunti di conversazione",
-    "publishLabel": "Pubblica le istruzioni importate",
-    "publishHint": "Disattivato: istruzioni e query arrivano come bozze da rivedere. Attivato: ognuna mantiene lo stato esportato.",
     "skippedConnections": "Saltate: {names}",
     "membersLeftOut": "{n} membro/i del pacchetto non esistono qui e verranno esclusi",
     "importButton": "Importa agente",

@@ -9317,8 +9317,6 @@
     "includeEvals": "{n} suites d’évaluation ({cases} cas)",
     "includeQueries": "{n} requêtes enregistrées",
     "includeStarters": "{n} amorces de conversation",
-    "publishLabel": "Publier les instructions importées",
-    "publishHint": "Désactivé : instructions et requêtes arrivent en brouillon pour relecture. Activé : chacune garde son statut exporté.",
     "skippedConnections": "Ignorées : {names}",
     "membersLeftOut": "{n} membre(s) du paquet n’existent pas ici et seront omis",
     "importButton": "Importer l’agent",
