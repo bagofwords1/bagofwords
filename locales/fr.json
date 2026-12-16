@@ -1266,6 +1266,7 @@
     "removeFromQueue": "Retirer de la file d'attente",
     "modelAuto": "Auto",
     "modelAutoHint": "Le routeur choisit le meilleur modèle",
+    "modelAutoDefaultHint": "Utilise votre modèle par défaut",
     "autoAgentsHint": "Tout agent auquel vous avez accès",
     "loadingDataSources": "Chargement des sources de données…",
     "noDataSources": "Aucune source de données trouvée",

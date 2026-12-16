@@ -1358,6 +1358,7 @@
     "removeFromQueue": "הסרה מהתור",
     "modelAuto": "אוטומטי",
     "modelAutoHint": "הנתב בוחר את המודל המתאים",
+    "modelAutoDefaultHint": "משתמש במודל ברירת המחדל שלך",
     "autoAgentsHint": "כל סוכן שיש לך גישה אליו",
     "searchAgents": "חיפוש סוכנים…",
     "noAgentsMatch": "אין סוכנים תואמים",

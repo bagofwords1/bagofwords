@@ -1266,6 +1266,7 @@
     "removeFromQueue": "Aus Warteschlange entfernen",
     "modelAuto": "Auto",
     "modelAutoHint": "Router wählt das beste Modell",
+    "modelAutoDefaultHint": "Verwendet dein Standardmodell",
     "autoAgentsHint": "Jeder Agent, auf den Sie Zugriff haben",
     "loadingDataSources": "Datenquellen werden geladen…",
     "noDataSources": "Keine Datenquellen gefunden",
