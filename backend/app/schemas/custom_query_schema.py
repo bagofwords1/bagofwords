@@ -30,6 +30,9 @@ class CustomQueryRefreshConfig(BaseModel):
     full_refresh_every_days: Optional[int] = None
     # Keep the previous data when the row count falls by more than this share.
     row_drop_guard_pct: Optional[int] = None
+    # This cache's refresh timeout in minutes (1 to 1,440). None (or cleared
+    # with null) uses the organization's, then the deployment default.
+    max_refresh_minutes: Optional[int] = None
 
 
 class CustomQueryColumnEdit(BaseModel):

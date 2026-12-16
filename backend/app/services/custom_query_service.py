@@ -279,8 +279,9 @@ def next_run_at(cq_id: str):
 
 
 # How long one run keeps loading windows before it pauses and hands the rest
-# to the next run. Each window still has the extractor's own ceiling.
-LOAD_RUN_BUDGET_SECONDS = extractor.DEFAULT_MAX_SECONDS
+# to the next run. None: the run's own refresh timeout (`_Run.max_seconds`).
+# Each window still has that same ceiling.
+LOAD_RUN_BUDGET_SECONDS: Optional[float] = None
 # Runs in a row a load may fail before it is abandoned: restarted from scratch
 # for a first load, or — when a table is already being served — set aside so
 # incremental refreshes carry on while the rebuild waits for another day.
@@ -364,6 +365,19 @@ SOURCE_LET_GO_SECONDS = float(os.environ.get("BOW_CUSTOM_TABLE_LET_GO_S") or 10.
 SOURCE_STALLED_SECONDS = 300.0
 
 
+def _limit_of(run) -> float:
+    """The refresh timeout of `run` (any object; the deployment default if it has none)."""
+    limit = getattr(run, "limit_seconds", None)
+    return limit() if callable(limit) else extractor.DEFAULT_MAX_SECONDS
+
+
+def _limit_text(seconds: float) -> str:
+    """`30-minute` for whole minutes, else `90s`: the limit as the admin set it."""
+    if seconds >= 60 and float(seconds).is_integer() and int(seconds) % 60 == 0:
+        return f"{int(seconds) // 60}-minute"
+    return f"{seconds:g}s"
+
+
 class _Run:
     """One refresh in flight: what it was asked, what it found, what it did.
 
@@ -435,6 +449,11 @@ class _Run:
         # The organization's limits, attached to the client when it was
         # prepared; every unit of work below reads them from here.
         self.limits = fast_limits.of(self.client)
+        # How long one unit of work may run: the table's own timeout, else the
+        # organization's, else the deployment default. Read once per run so an
+        # edit mid-refresh applies from the next one.
+        self.max_seconds = fast_limits.refresh_seconds(
+            self.limits, self.config.max_refresh_minutes, extractor.DEFAULT_MAX_SECONDS)
         # We write the window predicate ourselves unless the admin placed it
         # (placeholders) or the source takes it as request fields.
         self.at_source = incremental.filters_at_source(self.client, self.sql)
@@ -488,8 +507,13 @@ class _Run:
             for w in self.load.get("windows") or []
         ]
 
+    def limit_seconds(self) -> float:
+        """This run's refresh timeout; the deployment default before `snapshot`."""
+        return getattr(self, "max_seconds", None) or extractor.DEFAULT_MAX_SECONDS
+
     def over_budget(self) -> bool:
-        return time.monotonic() - self.started > LOAD_RUN_BUDGET_SECONDS
+        budget = LOAD_RUN_BUDGET_SECONDS if LOAD_RUN_BUDGET_SECONDS is not None else self.limit_seconds()
+        return time.monotonic() - self.started > budget
 
     def elapsed_ms(self) -> int:
         return int((time.monotonic() - self.started) * 1000)
@@ -516,8 +540,8 @@ class CustomQueryService:
             raise HTTPException(
                 status_code=403,
                 detail=(
-                    "Custom tables are in beta and disabled for this organization. "
-                    "An admin can enable them in Settings."
+                    "Cache is turned off for this organization. "
+                    "An admin can turn it on in AI settings."
                 ),
             )
 
@@ -1858,8 +1882,9 @@ class CustomQueryService:
         from app.services.custom_table_jobs import PHASE_LABELS
 
         where = f" while {PHASE_LABELS[run.phase]}" if run.phase in PHASE_LABELS else ""
+        limit = _limit_of(run)
         error = extractor.ExtractionAborted(
-            f"Refresh exceeded the {extractor.DEFAULT_MAX_SECONDS}s limit{where} and was stopped; "
+            f"Refresh exceeded the {_limit_text(limit)} limit{where} and was stopped; "
             f"the previous data is still being served."
         )
         # A limit is not retried: the same query meets it again, and each try
@@ -1868,7 +1893,7 @@ class CustomQueryService:
         # stalled connection may answer on another one. Once: a query that
         # is simply too slow to return its first row looks the same.
         quiet = time.monotonic() - (run.last_rows_at or run.query_sent_at or run.started)
-        if quiet >= min(SOURCE_STALLED_SECONDS, extractor.DEFAULT_MAX_SECONDS / 2):
+        if quiet >= min(SOURCE_STALLED_SECONDS, limit / 2):
             error.retryable = True
             error.max_attempts = 2
         return error
@@ -1921,7 +1946,7 @@ class CustomQueryService:
         by itself) the source is asked to cancel, and what the thread then
         raises is reported as the limit, not as the cancellation.
         """
-        limit = extractor.DEFAULT_MAX_SECONDS + LIMIT_GRACE_SECONDS
+        limit = _limit_of(run) + LIMIT_GRACE_SECONDS
         # The loader's limit starts when it sends the query, after it has
         # estimated the result. This one must not end before that one: a load
         # still inside the loader's limit would be cancelled while its rows
@@ -1939,7 +1964,7 @@ class CustomQueryService:
 
         run.timed_out = True
         run.abort.set()
-        run.note(f"Over the {extractor.DEFAULT_MAX_SECONDS}s limit; asking the source to stop the query.",
+        run.note(f"Over the {_limit_text(_limit_of(run))} limit; asking the source to stop the query.",
                  "warning")
         await asyncio.to_thread(jobs._cancel_at_source, run)
         try:
@@ -2293,8 +2318,8 @@ class CustomQueryService:
     def _limits(self, run: "_Run") -> loader.Limits:
         return loader.Limits(
             max_rows=run.limits.max_rows, max_bytes=run.limits.max_bytes,
-            deadline=time.monotonic() + extractor.DEFAULT_MAX_SECONDS,
-            should_abort=run.abort.is_set, max_seconds=extractor.DEFAULT_MAX_SECONDS,
+            deadline=time.monotonic() + run.limit_seconds(),
+            should_abort=run.abort.is_set, max_seconds=run.limit_seconds(),
             on_rows=run.on_rows,
         )
 
