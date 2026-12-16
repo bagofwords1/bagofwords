@@ -9,6 +9,9 @@
 # Run it the way CI does:
 #   cd backend && ruff check --config ruff-gate.toml app
 #
+# Keep this file in backend/: the per-file patterns below are resolved
+# relative to the directory the config file is in.
+#
 # An import that looks unused but is needed (it registers a SQLAlchemy model,
 # or a test reaches a name through the module) gets `# noqa: F401` and the
 # reason on its own line. Do not add a file here for that.
