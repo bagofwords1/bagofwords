@@ -3779,6 +3779,33 @@ class DataSourceService:
             return client_overrides(await run_scope(db, str(conn.id), ids, pinned or ()))
         return client_overrides(await scope_for_agents(db, str(conn.id), [str(data_source.id)]))
 
+    async def _attach_runnable_procedures(self, db: AsyncSession, client, data_source: DataSource,
+                                          connection) -> None:
+        """Attach the procedures this agent may run: the indexed procedures of
+        THIS connection that the agent has enabled (app.ai.code_execution.
+        procedure_calls). Functions and packages never run this way."""
+        from app.ai.code_execution.procedure_calls import RUNNABLE_PROCEDURES_ATTR
+        from app.data_sources.routines import PROCEDURE, routine_kind
+        from app.models.datasource_table import DataSourceTable
+        from app.models.connection_table import ConnectionTable
+
+        rows = (await db.execute(
+            select(ConnectionTable.name, ConnectionTable.metadata_json)
+            .join(DataSourceTable, DataSourceTable.connection_table_id == ConnectionTable.id)
+            .where(
+                DataSourceTable.datasource_id == str(data_source.id),
+                DataSourceTable.is_active.is_(True),
+                ConnectionTable.connection_id == str(connection.id),
+            )
+        )).all()
+        runnable = set()
+        for name, meta in rows:
+            if routine_kind(meta) != PROCEDURE or not isinstance(name, str) or "." not in name:
+                continue
+            schema, _, proc = name.partition(".")
+            runnable.add((schema.strip("[]").lower(), proc.strip("[]").lower()))
+        setattr(client, RUNNABLE_PROCEDURES_ATTR, frozenset(runnable))
+
     async def _attach_table_scope(self, db: AsyncSession, client, data_source: DataSource, connection) -> None:
         """Attach the agent's table selection to a SQL client so it holds at
         query time (enforced by the code-execution wrapper, see
@@ -3838,6 +3865,8 @@ class DataSourceService:
         )).all()
         if not rows:
             return
+        if getattr(client, "run_procedures", False) is True:
+            await self._attach_runnable_procedures(db, client, data_source, connection)
         # Clients that name tables `schema.table` inside a default database
         # (Snowflake) say which one, so a table from another database can't
         # pass for an enabled table with the same schema and name.

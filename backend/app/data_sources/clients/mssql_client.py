@@ -4,6 +4,7 @@ from app.data_sources.clients import schema_discovery
 
 import logging
 import re
+import threading
 import pandas as pd
 import sqlalchemy
 
@@ -206,9 +207,18 @@ def _session_setup_hook(sql: str):
 
 from app.data_sources.clients._protected_sql import ProtectedSql
 
+# Guards each client's per-call locks and kept result sets (_run_procedure).
+_PROCEDURE_LOCKS_GUARD = threading.Lock()
+
 
 class MSSQLClient(ProtectedSql, DataSourceClient):
     policy_dialect = "tsql"
+
+    # Admin opt-in to EXEC indexed procedures an agent enabled
+    # (app.ai.code_execution.procedure_calls). Set per instance in __init__.
+    run_procedures = False
+    # Distinct procedure calls whose result sets a client keeps for its run.
+    PROCEDURE_RESULTS_KEPT = 16
 
     # T-SQL: '' only, backslash is ordinary (sqlglot tsql).
     sql_literal_style = "standard"
@@ -247,6 +257,7 @@ class MSSQLClient(ProtectedSql, DataSourceClient):
                  kerberos_impersonate: Optional[str] = None,
                  kerberos_expected_sid: Optional[str] = None,
                  index_routines: bool = False,
+                 run_procedures: bool = False,
                  deadlock_priority_low: bool = True,
                  lock_timeout_seconds: Optional[int] = DEFAULT_LOCK_TIMEOUT_SECONDS,
                  isolation_level: Optional[str] = "default"):
@@ -267,6 +278,8 @@ class MSSQLClient(ProtectedSql, DataSourceClient):
             )
         # Opt-in routine indexing (see app.data_sources.routines).
         self.index_routines = bool(index_routines)
+        # Only indexed procedures can be enabled, so this needs indexing on.
+        self.run_procedures = bool(run_procedures) and self.index_routines
         self.port = port
         self.database = database
         self.user = user
@@ -487,8 +500,18 @@ class MSSQLClient(ProtectedSql, DataSourceClient):
     DEADLOCK_RETRIES = 1
 
     def execute_query(self, sql: str) -> pd.DataFrame:
-        """Execute SQL statement and return the result as a DataFrame."""
+        """Execute SQL statement and return the result as a DataFrame.
+
+        An enabled procedure call (see procedure_calls) returns a list of
+        DataFrames instead, one per result set the procedure returned."""
         self.refuse_catalog_reader()
+        if self.run_procedures:
+            from app.ai.code_execution.procedure_calls import check_procedure_call
+            # Checked again here: the guard already did, but this is the last
+            # place before the server, and the client is reached by more
+            # than one path.
+            if check_procedure_call(self, sql) is not None:
+                return self._run_procedure(sql)
         if self.company_filtered:
             return self.execute_company_query(sql, *self._company_reader)
         attempt = 0
@@ -508,6 +531,75 @@ class MSSQLClient(ProtectedSql, DataSourceClient):
                     raise mapped from e
                 print(f"Error executing SQL: {e}")
                 raise
+
+    def _run_procedure(self, sql: str) -> List[pd.DataFrame]:
+        """Run one checked procedure call and return every result set.
+
+        The engine is in autocommit, so the call runs inside an explicit
+        transaction that is always rolled back: a procedure's own nested
+        BEGIN/COMMIT only lowers @@TRANCOUNT, and the final ROLLBACK undoes
+        its writes. It does not undo what a procedure does outside the
+        database, nor writes after a procedure ends the transaction itself
+        (a bare COMMIT or ROLLBACK at @@TRANCOUNT 1): the admin who enabled
+        the procedure owns that. Messages from row counts (no description)
+        are skipped; a result set with no rows is kept, with its columns.
+
+        The result sets are kept on this client for the rest of the run (a
+        client is built per run and per user): a step that sends the same call
+        again, to show another of its result sets, gets copies instead of
+        running the procedure again.
+        """
+        # Steps of one run can send the same call at once: the first runs
+        # it, the others wait for its result sets.
+        with _PROCEDURE_LOCKS_GUARD:
+            cache = self.__dict__.setdefault("_procedure_results", {})
+            locks = self.__dict__.setdefault("_procedure_locks", {})
+            lock = locks.setdefault(sql, threading.Lock())
+        with lock:
+            if sql in cache:
+                return [f.copy() for f in cache[sql]]
+            frames = self._run_procedure_once(sql)
+            with _PROCEDURE_LOCKS_GUARD:
+                cache[sql] = frames
+                while len(cache) > self.PROCEDURE_RESULTS_KEPT:
+                    oldest = next(iter(cache))
+                    cache.pop(oldest)
+                    locks.pop(oldest, None)
+        return [f.copy() for f in frames]
+
+    def _run_procedure_once(self, sql: str) -> List[pd.DataFrame]:
+        with self.connect() as conn:
+            raw = conn.connection
+            cursor = raw.cursor()
+            frames: List[pd.DataFrame] = []
+            try:
+                cursor.execute("BEGIN TRANSACTION")
+                cursor.execute(sql)
+                while True:
+                    if cursor.description:
+                        columns = [d[0] for d in cursor.description]
+                        rows = [tuple(r) for r in cursor.fetchall()]
+                        frames.append(pd.DataFrame.from_records(rows, columns=columns, coerce_float=True))
+                    if not cursor.nextset():
+                        break
+            except Exception as e:
+                mapped = self._explain_server_error(e, _sql_server_error_code(e))
+                if mapped is not None:
+                    raise mapped from e
+                raise
+            finally:
+                try:
+                    cursor.execute("IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION")
+                except Exception:
+                    # A session whose transaction state is unknown must not
+                    # go back to the pool.
+                    conn.invalidate()
+                finally:
+                    try:
+                        cursor.close()
+                    except Exception:
+                        pass
+        return frames
 
     def _explain_server_error(self, e: BaseException, code: Optional[int]) -> Optional[Exception]:
         """A clear error for the failures BOW's own settings produce, or None.
@@ -993,4 +1085,13 @@ class MSSQLClient(ProtectedSql, DataSourceClient):
     @property
     def description(self):
         description = f"SQL Server client for database '{self.database}' at {self.host}:{self.port}"
+        if self.run_procedures:
+            description += (
+                ". Stored procedures marked runnable=\"true\" in the schema can run: "
+                "execute_query(\"EXEC schema.procedure @param = 1, @other = 'text'\") returns a LIST of "
+                "DataFrames, one per result set (literal arguments only, the call is the whole statement). "
+                "A step returns one DataFrame: to show several result sets, use one step per result set, "
+                "each sending the same call and returning results[i]; the procedure runs once per run and "
+                "later identical calls reuse its result sets. Any other EXEC is refused."
+            )
         return description

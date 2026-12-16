@@ -20,7 +20,9 @@ setup_haiku_llm.py):
 
     cd backend
     uv run python ../tools/agent/procedure_exec_live.py setup    # two agents: routines indexed, tables only
+    uv run python ../tools/agent/procedure_exec_live.py allow-procedures   # the opt-in (disallow-procedures: off)
     uv run python ../tools/agent/procedure_exec_live.py probe    # the guards, no LLM
+    uv run python ../tools/agent/procedure_exec_live.py run-probe  # real driver: result sets, rollback
 """
 import json
 import os
@@ -84,6 +86,58 @@ def setup(name: str = AGENT, index_routines: bool = True) -> None:
     print(json.dumps({"agent": ds_id, "indexed": sorted(names), "activate": r.status_code}, indent=2))
 
 
+def allow_procedures(on: bool = True) -> None:
+    """Turn "Allow the agent to run indexed procedures" on (or off) for the
+    indexed agent's connection, as an admin would in its settings."""
+    c, H = _client()
+    ds = next(d for d in c.get("/api/data_sources", headers=H).json() if d["name"] == AGENT)
+    conns = c.get(f"/api/data_sources/{ds['id']}", headers=H).json().get("connections") or []
+    conn = conns[0]
+    config = {**(conn.get("config") or {}), "index_routines": True, "run_procedures": on}
+    r = c.put(f"/api/connections/{conn['id']}", json={"config": config}, headers=H)
+    print(json.dumps({"connection": conn["id"], "status": r.status_code,
+                      "run_procedures": (r.json().get("config") or {}).get("run_procedures")
+                      if r.status_code == 200 else r.text[:300]}))
+
+
+def run_probe() -> None:
+    """Run procedures through the real SQL Server client and the real driver,
+    no LLM: every result set comes back, an enabled procedure that deletes rows
+    leaves the database unchanged (the call is rolled back), and a procedure
+    the agent did not enable is refused before anything is sent."""
+    import pyodbc  # noqa: F401  (needs the ODBC driver)
+
+    from app.ai.code_execution.procedure_calls import RUNNABLE_PROCEDURES_ATTR
+    from app.data_sources.clients.mssql_client import MSSQLClient
+
+    server = _server()
+
+    def client(runnable):
+        c = MSSQLClient(server["host"], server["port"], "MusicStore", user=server["user"],
+                        password=server["password"], schema="dbo", encrypt=False,
+                        index_routines=True, run_procedures=True)
+        setattr(c, RUNNABLE_PROCEDURES_ATTR, frozenset(("dbo", n.lower()) for n in runnable))
+        return c
+
+    def invoices(c):
+        return int(c.execute_query("SELECT COUNT(*) AS n FROM dbo.Invoices")["n"].iloc[0])
+
+    out = {}
+    c = client(["usp_CustomerListeningProfile", "usp_PurgeInvoicesBefore"])
+    sets = c.execute_query("EXEC dbo.usp_CustomerListeningProfile @CustomerId = 8")
+    out["profile_result_sets"] = [len(f) for f in sets]
+    before = invoices(c)
+    purge = c.execute_query("EXEC dbo.usp_PurgeInvoicesBefore @Cutoff = '2024-06-01'")
+    out["purge"] = {"invoices_before": before, "result_sets": len(purge), "invoices_after": invoices(c)}
+    try:
+        client(["usp_CustomerListeningProfile"]).execute_query("EXEC dbo.usp_PurgeInvoicesBefore @Cutoff = '2024-06-01'")
+        out["not_enabled"] = "RAN"
+    except Exception as e:
+        out["not_enabled"] = f"refused: {e}"
+    out["invoices_at_end"] = invoices(c)
+    print(json.dumps(out, indent=2))
+
+
 def probe() -> None:
     """Run the three checks on the statements the agent writes, without an
     LLM: the code scan of generated Python, the read-only check of the final
@@ -132,5 +186,9 @@ if __name__ == "__main__":
     if cmd == "setup":
         setup()
         setup(AGENT_NO_ROUTINES, index_routines=False)
+    elif cmd == "run-probe":
+        run_probe()
+    elif cmd in ("allow-procedures", "disallow-procedures"):
+        allow_procedures(cmd == "allow-procedures")
     else:
         probe()

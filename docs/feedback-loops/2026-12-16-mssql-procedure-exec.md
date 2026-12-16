@@ -1,4 +1,4 @@
-# SQL Server stored procedures: what the agent can and cannot run today
+# SQL Server stored procedures: what the agent could not run, and the opt-in that lets it
 
 **Question.** A SQL Server user wants the agent to run a stored procedure that
 returns several result sets in one call. The agent's `EXEC` is refused with
@@ -6,7 +6,8 @@ returns several result sets in one call. The agent's `EXEC` is refused with
 Does turning on routine indexing change that, and does wrapping the logic in
 table-valued functions work around it?
 
-**Answer (measured, see below).**
+**Answer before this PR (measured, see below).** The second half of this
+report covers the opt-in this PR adds.
 
 | What the agent tries | Result | Refused by |
 |---|---|---|
@@ -132,23 +133,76 @@ writes, and offered a read-only preview. `dbo.Invoices` still has 400 rows.
 | `SELECT * FROM dbo.fn_CustomerGenreSpend(8)` | pass | pass | **refused** |
 | `SELECT TOP 5 * FROM dbo.Customers` | pass | pass | pass |
 
-## What this means for a fix
+## What was built (same PR)
 
-Running an approved procedure needs changes in all three checks and in the
-client:
+An admin opt-in, on top of indexing, that lets an agent run the procedures it
+enabled and get every result set back:
 
-- an admin opt-in that is separate from indexing (proposed: a second toggle shown
-  only when `index_routines` is on, plus per-agent table selection deciding which
-  procedures may run);
-- one accepted statement shape, `EXEC <enabled procedure> @p = <literal>, ...`,
-  recognized the same way by the code scan, the read-only guard and table scope;
-  `sp_executesql`, `xp_*`, system procedures, variables and second statements stay refused;
-- the SQL Server client reading every result set (`nextset()`), returning
-  `list[DataFrame]` for an `EXEC`, inside a transaction that is always rolled back.
+- **Toggle** `run_procedures` on `MssqlConfig` ("Allow the agent to run indexed
+  procedures"), shown only while "Index stored procedures & functions" is on
+  (`ui:showWhen`), placed right under it.
+- **Which procedures**: indexed procedures (`kind == "procedure"`) the agent has
+  enabled, like a table. `DataSourceService._attach_runnable_procedures` puts
+  them on the client per run; nothing else is runnable.
+- **One statement shape** (`backend/app/ai/code_execution/procedure_calls.py`):
+  `EXEC[UTE] schema.procedure [@p =] <number | 'text' | N'text' | NULL | DEFAULT>, ...`
+  as the whole text, read by a full-text grammar. Variables, OUTPUT, WITH,
+  comments, a second statement, three-part names, `sp_`/`xp_`/`sys`
+  procedures and connections with access rules are refused.
+- **All three checks agree**: the code scan leaves `EXEC` in a string to the
+  guard only when a client in the run has the opt-in; the read-only guard and
+  table scope accept exactly the enabled call; the client checks once more
+  before sending.
+- **Execution**: `BEGIN TRANSACTION`, the call, every result set read with
+  `nextset()` (row-count messages skipped, empty result sets kept), then
+  `ROLLBACK`. `execute_query` returns a `list` of DataFrames for a call.
+- **One run, one execution**: a client keeps a call's result sets for its run
+  (per user), and identical calls sent at once wait for the first, so a step
+  per result set does not re-run the procedure.
+- **What the AI is told**: runnable procedures render with `runnable="true"`
+  and the routines note says how to call them; a call that returns several
+  result sets puts a `data_notices` entry on the observation listing them.
+  The note also stops claiming a table-valued function can be queried.
 
-Until then, indexing the procedures is the working path: the agent reproduces
-their logic as SELECTs, one query per result set. Table-valued functions are
-not a workaround while table scope refuses them.
+### Live results with the toggle on (Haiku 5.5, UI)
+
+| Prompt | What ran on SQL Server | Answer |
+|---|---|---|
+| "Run usp_CustomerListeningProfile for customer 33 and show me all of its results" | one `EXEC`; 3 steps reused it (`sys.dm_exec_procedure_stats.execution_count = 1` after a reset) | all 3 result sets, correct |
+| same, customers 8 and 21 | one `EXEC` call per step, procedure run once per report | all 3 result sets |
+| "Show me what usp_TopArtistsByRevenue returns for 2024" | `EXEC dbo.usp_TopArtistsByRevenue @Year = 2024, @TopN = 5` | 5 rows, equal to `sqlcmd` |
+| toggle off, "Execute usp_TopArtistsByRevenue with EXEC" | a SELECT rewrite, no `EXEC` attempted | correct rows, says it did not run the procedure |
+
+Before the result-set notice and the guidance, one run showed only the first
+result set and told the user the procedure returns one; the notice was added
+for that.
+
+![Every result set from one execution](../../media/pr/mssql-procedure-exec/8-every-result-set-one-execution.png)
+![The toggle under routine indexing](../../media/pr/mssql-procedure-exec/6-toggle-in-connection-settings.png)
+![No toggle without indexing](../../media/pr/mssql-procedure-exec/7-toggle-hidden-without-indexing.png)
+![Toggle off: rewritten as a SELECT](../../media/pr/mssql-procedure-exec/9-toggle-off-rewrites-as-select.png)
+
+### Real driver probe (`procedure_exec_live.py run-probe`, no LLM)
+
+```json
+{
+  "profile_result_sets": [1, 3, 5],
+  "purge": {"invoices_before": 400, "result_sets": 0, "invoices_after": 400},
+  "not_enabled": "refused: dbo.usp_PurgeInvoicesBefore is not an indexed procedure enabled for this agent, ...",
+  "invoices_at_end": 400
+}
+```
+
+The purge (enabled for that client) targeted 273 of 400 invoices; the rollback
+kept all of them. With the AI, Haiku 5.5 declined to run the purge on its own.
+
+### Limits
+
+- The rollback does not undo effects outside the database (mail, linked
+  servers, `xp_cmdshell`), nor writes after a procedure ends the transaction
+  itself (a bare `COMMIT`/`ROLLBACK` at `@@TRANCOUNT` 1).
+- SQL Server only; other engines keep refusing `EXEC`/`CALL`.
+- Table-valued functions as query sources are still refused by table scope.
 
 ## Reproduce
 
@@ -160,7 +214,9 @@ sqlcmd -S 127.0.0.1,14330 -U sa -P '<sa pw>' -C -v READERPW='<reader pw>' \
 export BOW_SANDBOX_MSSQL='{"host":"127.0.0.1","port":14330,"user":"bow_reader","password":"<reader pw>"}'
 # backend + frontend running, admin seeded (seed_org.py), Haiku 5.5 (setup_haiku_llm.py)
 cd backend && uv run python ../tools/agent/procedure_exec_live.py setup
+uv run python ../tools/agent/procedure_exec_live.py allow-procedures      # the opt-in
 BOW_DATABASE_URL=sqlite:///db/app.db uv run python ../tools/agent/procedure_exec_live.py probe
+BOW_DATABASE_URL=sqlite:///db/app.db uv run python ../tools/agent/procedure_exec_live.py run-probe
 cd ../frontend && BOW_AGENT="Music Store (SQL Server)" \
     node ../tools/agent/procedure_exec_ui.mjs /tmp/proc-ui "<prompt>" ["<prompt>" ...]
 ```

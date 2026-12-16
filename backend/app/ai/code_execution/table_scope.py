@@ -2103,6 +2103,16 @@ def enforce_table_scope(client, query) -> None:
 
 
 def _enforce_table_scope(client, query: str, scope: TableScope) -> None:
+    from app.ai.code_execution.procedure_calls import ProcedureCallRefused, check_procedure_call
+
+    # A procedure call runs only when the procedure is one this agent enabled
+    # (procedure_calls checks the agent's selection of procedures, which this
+    # scope's tables do not describe).
+    try:
+        if check_procedure_call(client, query) is not None:
+            return
+    except ProcedureCallRefused as e:
+        raise TableScopeViolation(str(e)) from e
     dialect = dialect_for_client(client)
     if not dialect:
         profile = guard_profile(client)
