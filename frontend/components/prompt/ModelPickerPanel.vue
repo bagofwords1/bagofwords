@@ -22,7 +22,7 @@
           <Icon name="heroicons-sparkles" class="w-4 h-4 text-ink-muted me-2 flex-shrink-0" />
           <span class="flex flex-col flex-1 text-start min-w-0">
             <span class="font-medium">{{ $t('prompt.modelAuto') }}</span>
-            <span class="text-gray-500 dark:text-gray-400 text-2xs truncate">{{ $t('prompt.modelAutoHint') }}</span>
+            <span class="text-gray-500 dark:text-gray-400 text-2xs truncate">{{ autoHint || $t('prompt.modelAutoHint') }}</span>
           </span>
           <Icon v-if="props.modelValue === AUTO" name="heroicons-check" class="w-4 h-4 text-blue-500 ms-2 flex-shrink-0" />
         </button>
@@ -128,12 +128,14 @@ const props = withDefaults(defineProps<{
   modelValue: string | null
   effort: string | null
   showAuto?: boolean
+  // Auto's sub-line; defaults to the router wording.
+  autoHint?: string
   showDefault?: boolean
   defaultLabel?: string
   defaultHint?: string
   // Off where the consumer has no reasoning level to set (broadcasts).
   showEffort?: boolean
-}>(), { showAuto: false, showDefault: false, defaultLabel: '', defaultHint: '', showEffort: true })
+}>(), { showAuto: false, autoHint: '', showDefault: false, defaultLabel: '', defaultHint: '', showEffort: true })
 
 const emit = defineEmits<{
   (e: 'update:modelValue', v: string | null): void

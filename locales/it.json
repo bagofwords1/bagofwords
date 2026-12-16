@@ -1283,6 +1283,7 @@
     "removeFromQueue": "Rimuovi dalla coda",
     "modelAuto": "Auto",
     "modelAutoHint": "Il router sceglie il modello migliore",
+    "modelAutoDefaultHint": "Usa il tuo modello predefinito",
     "autoAgentsHint": "Qualsiasi agente a cui hai accesso",
     "loadingDataSources": "Caricamento delle origini dati…",
     "noDataSources": "Nessuna origine dati trovata",
