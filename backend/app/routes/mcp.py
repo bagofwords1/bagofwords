@@ -18,7 +18,7 @@ import re
 from typing import Any, Optional, Union, Tuple
 
 from fastapi import APIRouter, Depends, Request, HTTPException
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from starlette.responses import StreamingResponse
 from app.streaming.delivery import NO_BUFFER_HEADERS
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,7 +29,8 @@ from app.dependencies import get_async_db, require_mcp_enabled, get_current_orga
 from app.models.user import User
 from app.models.organization import Organization
 from app.ai.tools.mcp import get_mcp_tool, list_mcp_tools
-from app.ai.tools.mcp.base import bind_jsonrpc_id
+from app.ai.tools.mcp.base import bind_jsonrpc_id, bind_progress_sink
+from app.ai.tools.mcp import tasks as mcp_tasks
 from app.errors import AppError
 from app.errors.redact import describe_for_log
 from app.settings.config import settings
@@ -230,7 +231,25 @@ def jsonrpc_error(id: Any, code: int, message: str) -> dict:
 MCP_CAPABILITIES = {
     "tools": {},
     "resources": {},
+    # MCP tasks (2025-11-25): tools that declare execution.taskSupport can be
+    # called as tasks; see app/ai/tools/mcp/tasks.py.
+    "tasks": {
+        "list": {},
+        "cancel": {},
+        "requests": {"tools": {"call": {}}},
+    },
 }
+
+# Seconds without a tool's own progress after which a call that asked for
+# progress gets a generic "still working" notification.
+PROGRESS_HEARTBEAT_SECONDS = 15.0
+
+# In-flight tools/call requests on this worker, for notifications/cancelled:
+# (user id, JSON-RPC request id) -> the tool's asyncio task. Stateless HTTP
+# sends the cancellation as its own POST, which reaches this worker only when
+# the client's connection stays on it; elsewhere it is a no-op, as the spec
+# allows (cancellation is best effort).
+_INFLIGHT_CALLS: dict[tuple[str, str], "asyncio.Task"] = {}
 
 # UI resource definitions for MCP Apps
 MCP_UI_RESOURCES = [
@@ -244,13 +263,18 @@ MCP_UI_RESOURCES = [
         "name": "Artifact Viewer",
         "mimeType": "text/html;profile=mcp-app",
     },
+    {
+        "uri": "ui://bagofwords/completion",
+        "name": "Run Viewer",
+        "mimeType": "text/html;profile=mcp-app",
+    },
 ]
 
 # Cache for loaded HTML bundles
 _html_bundle_cache: dict[str, str] = {}
 
 
-_ALLOWED_BUNDLE_NAMES = {"mcp-artifact-app", "mcp-visualization-app", "artifact-sandbox"}
+_ALLOWED_BUNDLE_NAMES = {"mcp-artifact-app", "mcp-visualization-app", "mcp-completion-app", "artifact-sandbox"}
 
 # Stamped into every bundle delivered as ui:// resource text. The shells only
 # start their postMessage runtime when it is present, so the copy served by URL
@@ -317,10 +341,13 @@ def _load_html_bundle(name: str) -> str:
     # Inline /libs/ script references so the bundle is fully self-contained
     def _inline_script(match: re.Match) -> str:
         attrs = match.group(1)
-        src_match = re.search(r'src="(/libs/[^"]+)"', attrs)
+        if "text/x-bow-lib" in attrs:
+            return match.group(0)  # deferred: filled by _inline_lib below
+        src_match = re.search(r'(?<![\w-])src="(/libs/[^"]+)"', attrs)
         if not src_match:
             return match.group(0)
-        rel_path = src_match.group(1).lstrip("/")
+        # Cache-busting query strings (?v=11) name the same file.
+        rel_path = src_match.group(1).split("?", 1)[0].lstrip("/")
         # Resolve relative to the HTML file's parent (frontend/public/)
         lib_path = os.path.normpath(os.path.join(html_dir, rel_path))
         if not os.path.isfile(lib_path):
@@ -331,6 +358,23 @@ def _load_html_bundle(name: str) -> str:
         return f"<script>{js_content}</script>"
 
     content = re.sub(r"<script\b([^>]*\bsrc=\"/libs/[^\"]+\"[^>]*)>\s*</script>", _inline_script, content)
+
+    # Libraries a bundle runs later (after its data arrives) are declared as
+    # inert <script type="text/x-bow-lib" data-src="/libs/..."> blocks: fill
+    # them here, and the app runs the text when it needs it.
+    def _inline_lib(match: re.Match) -> str:
+        rel_path = match.group(1).lstrip("/")
+        lib_path = os.path.normpath(os.path.join(html_dir, rel_path))
+        if not lib_path.startswith(os.path.join(os.path.normpath(html_dir), "libs") + os.sep) or not os.path.isfile(lib_path):
+            logger.warning("MCP bundle '%s': deferred lib not found at %s", name, lib_path)
+            return match.group(0)
+        with open(lib_path, "r", encoding="utf-8") as lf:
+            js_content = lf.read()
+        return f'<script type="text/x-bow-lib" data-src="{match.group(1)}">{js_content}</script>'
+
+    content = re.sub(
+        r'<script type="text/x-bow-lib" data-src="(/libs/[A-Za-z0-9_.\-/]+\.js)"></script>', _inline_lib, content,
+    )
     content = _stamp_host_delivered(content)
 
     _html_bundle_cache[name] = content
@@ -387,6 +431,17 @@ async def mcp_endpoint(
     log_id = bind_jsonrpc_id(request.id)
     logger.info("MCP request method=%r id=%r", request.method, log_id)
 
+    if request.method.startswith("notifications/"):
+        # Notifications get no JSON-RPC response (202 Accepted, per the
+        # Streamable HTTP transport).
+        if request.method == "notifications/cancelled":
+            request_id = (request.params or {}).get("requestId")
+            inflight = _INFLIGHT_CALLS.get((str(user.id), str(request_id)))
+            if inflight is not None and not inflight.done():
+                logger.info("MCP request id=%r cancelled by the client", request_id)
+                inflight.cancel()
+        return Response(status_code=202, headers={"MCP-Protocol-Version": MCP_PROTOCOL_VERSION})
+
     if request.method == "initialize":
         version = negotiate_protocol_version((request.params or {}).get("protocolVersion"))
         return _mcp_response(jsonrpc_response(request.id, {
@@ -427,6 +482,8 @@ async def mcp_endpoint(
                 entry["_meta"] = tool["_meta"]
             if tool.get("annotations"):
                 entry["annotations"] = tool["annotations"]
+            if tool.get("execution"):
+                entry["execution"] = tool["execution"]
             mcp_tools.append(entry)
         return _mcp_response(jsonrpc_response(request.id, {"tools": mcp_tools}))
 
@@ -479,41 +536,122 @@ async def mcp_endpoint(
                               "window": limited.window, "limit": limited.limit},
                 }))
 
-        if not use_sse:
-            # Non-streaming fallback: return plain JSON as before
+        def _call_result(result: Any) -> dict:
+            text = json.dumps(result, default=str)
+            out = {
+                "content": [{"type": "text", "text": text}],
+                "isError": bool(tool.result_is_error(result)),
+            }
+            if isinstance(result, dict):
+                # Same object, typed: MCP Apps and newer clients read this
+                # rather than re-parsing the text block.
+                out["structuredContent"] = json.loads(text)
+            return out
+
+        # Task-augmented call (MCP tasks): start the work and answer at once
+        # with the task; the client polls tasks/get and fetches tasks/result.
+        task_params = params.get("task")
+        if task_params is not None:
+            if not getattr(tool, "task_support", None):
+                return _mcp_response(jsonrpc_error(
+                    request.id, -32601, f"Tool {tool_name} does not support task execution",
+                ))
             try:
-                result = await tool.execute(arguments, db, user, organization)
+                task = await tool.start_task(arguments, db, user, organization)
+            except Exception as e:
+                logger.error("MCP tools/call %r id=%r task start failed: %s", tool_name, log_id, describe_for_log(e))
+                detail = getattr(e, "detail", None) or str(e)
                 return _mcp_response(jsonrpc_response(request.id, {
-                    "content": [{"type": "text", "text": json.dumps(result)}],
-                    "isError": False,
+                    "content": [{"type": "text", "text": str(detail)}],
+                    "isError": True,
                 }))
+            ttl = task_params.get("ttl") if isinstance(task_params, dict) else None
+            if isinstance(ttl, int) and ttl > 0:
+                task["ttl"] = ttl
+            logger.info("MCP tools/call %r id=%r started task %s", tool_name, log_id, task.get("taskId"))
+            return _mcp_response(jsonrpc_response(request.id, {"task": task}))
+
+        progress_token = (params.get("_meta") or {}).get("progressToken")
+        inflight_key = (str(user.id), str(request.id)) if request.id is not None else None
+
+        if not use_sse:
+            # Non-streaming fallback: return plain JSON as before (no channel
+            # for progress notifications).
+            tool_task = asyncio.create_task(tool.execute(arguments, db, user, organization))
+            if inflight_key:
+                _INFLIGHT_CALLS[inflight_key] = tool_task
+            try:
+                result = await tool_task
+                return _mcp_response(jsonrpc_response(request.id, _call_result(result)))
+            except asyncio.CancelledError:
+                if tool_task.cancelled():
+                    # Cancelled by the client: no response is expected.
+                    return Response(status_code=202, headers={"MCP-Protocol-Version": MCP_PROTOCOL_VERSION})
+                raise
             except Exception as e:
                 logger.error("MCP tools/call %r id=%r failed: %s", tool_name, log_id, describe_for_log(e))
                 return _mcp_response(jsonrpc_response(request.id, {
                     "content": [{"type": "text", "text": str(e)}],
                     "isError": True,
                 }))
+            finally:
+                if inflight_key:
+                    _INFLIGHT_CALLS.pop(inflight_key, None)
 
-        # SSE streaming: send progress heartbeats every 5s while tool executes
+        # SSE streaming: progress notifications (when the client sent a
+        # progressToken) and keepalives while the tool executes, then the result.
         async def _sse_tool_stream():
+            loop = asyncio.get_running_loop()
+            progress_queue: asyncio.Queue = asyncio.Queue()
+
+            async def _sink(message: str, progress: Optional[float], total: Optional[float]) -> None:
+                progress_queue.put_nowait((message, progress, total))
+
+            # The tool's task copies this context, sink included.
+            bind_progress_sink(_sink if progress_token is not None else None)
             tool_task = asyncio.create_task(tool.execute(arguments, db, user, organization))
+            bind_progress_sink(None)
+            if inflight_key:
+                _INFLIGHT_CALLS[inflight_key] = tool_task
+
+            sent = 0.0
+            started = last_progress = loop.time()
+
+            def _progress_event(message: str, progress: Optional[float], total: Optional[float]) -> str:
+                nonlocal sent, last_progress
+                # progress must increase with every notification (spec).
+                sent = max(sent + 1, float(progress)) if progress is not None else sent + 1
+                note_params = {"progressToken": progress_token, "progress": sent, "message": message}
+                if total is not None and total >= sent:
+                    note_params["total"] = total
+                last_progress = loop.time()
+                note = {"jsonrpc": "2.0", "method": "notifications/progress", "params": note_params}
+                return f"event: message\ndata: {json.dumps(note)}\n\n"
 
             try:
-                while not tool_task.done():
-                    try:
-                        await asyncio.wait_for(asyncio.shield(tool_task), timeout=5.0)
-                    except asyncio.TimeoutError:
-                        # Tool still running — send SSE comment to keep connection alive.
-                        # Comments are ignored by all SSE clients per spec, so this
-                        # won't be mistaken for a tool result by any MCP client.
+                while True:
+                    if tool_task.done() and progress_queue.empty():
+                        break
+                    getter = asyncio.ensure_future(progress_queue.get())
+                    done, _ = await asyncio.wait({tool_task, getter}, timeout=5.0,
+                                                 return_when=asyncio.FIRST_COMPLETED)
+                    if getter in done:
+                        yield _progress_event(*getter.result())
+                        continue
+                    getter.cancel()
+                    if tool_task.done():
+                        continue
+                    if progress_token is not None and loop.time() - last_progress >= PROGRESS_HEARTBEAT_SECONDS:
+                        yield _progress_event(f"Still working ({int(loop.time() - started)}s)", None, None)
+                    else:
+                        # SSE comment: ignored by every client, keeps the connection alive.
                         yield ": keepalive\n\n"
 
-                # Tool finished — get result
+                if tool_task.cancelled():
+                    # Cancelled by the client (notifications/cancelled): no response.
+                    return
                 result = tool_task.result()
-                final_response = jsonrpc_response(request.id, {
-                    "content": [{"type": "text", "text": json.dumps(result)}],
-                    "isError": False,
-                })
+                final_response = jsonrpc_response(request.id, _call_result(result))
                 yield f"event: message\ndata: {json.dumps(final_response)}\n\n"
 
             except Exception as e:
@@ -525,9 +663,69 @@ async def mcp_endpoint(
                     "isError": True,
                 })
                 yield f"event: message\ndata: {json.dumps(error_response)}\n\n"
+            finally:
+                if inflight_key and _INFLIGHT_CALLS.get(inflight_key) is tool_task:
+                    _INFLIGHT_CALLS.pop(inflight_key, None)
 
         return StreamingResponse(
             _sse_tool_stream(),
+            media_type="text/event-stream",
+            headers={**NO_BUFFER_HEADERS, "MCP-Protocol-Version": MCP_PROTOCOL_VERSION},
+        )
+
+    elif request.method in ("tasks/get", "tasks/cancel", "tasks/list"):
+        handler = {
+            "tasks/get": mcp_tasks.get_task,
+            "tasks/cancel": mcp_tasks.cancel_task,
+            "tasks/list": mcp_tasks.list_tasks,
+        }[request.method]
+        try:
+            result = await handler(db, request.params, user, organization)
+        except mcp_tasks.TaskError as e:
+            return _mcp_response(jsonrpc_error(request.id, e.code, e.message))
+        return _mcp_response(jsonrpc_response(request.id, result))
+
+    elif request.method == "tasks/result":
+        # Blocks until the task ends. The request session is released first:
+        # the wait polls with short sessions of its own.
+        from app.dependencies import async_session_maker
+        try:
+            await db.commit()
+        except Exception:
+            pass
+        await db.close()
+        accept_header = raw_request.headers.get("accept", "")
+        waiter = asyncio.create_task(
+            mcp_tasks.task_result(async_session_maker, request.params, user, organization)
+        )
+
+        def _result_message(task: "asyncio.Task") -> dict:
+            try:
+                return jsonrpc_response(request.id, task.result())
+            except mcp_tasks.TaskError as e:
+                return jsonrpc_error(request.id, e.code, e.message)
+
+        if "text/event-stream" not in accept_header:
+            try:
+                await asyncio.wait({waiter})
+            finally:
+                if not waiter.done():
+                    waiter.cancel()
+            return _mcp_response(_result_message(waiter))
+
+        async def _sse_result_stream():
+            try:
+                while not waiter.done():
+                    done, _ = await asyncio.wait({waiter}, timeout=5.0)
+                    if not done:
+                        yield ": keepalive\n\n"
+                yield f"event: message\ndata: {json.dumps(_result_message(waiter))}\n\n"
+            finally:
+                if not waiter.done():
+                    waiter.cancel()
+
+        return StreamingResponse(
+            _sse_result_stream(),
             media_type="text/event-stream",
             headers={**NO_BUFFER_HEADERS, "MCP-Protocol-Version": MCP_PROTOCOL_VERSION},
         )
@@ -545,6 +743,7 @@ async def mcp_endpoint(
         bundle_map = {
             "ui://bagofwords/visualization": "mcp-visualization-app",
             "ui://bagofwords/artifact": "mcp-artifact-app",
+            "ui://bagofwords/completion": "mcp-completion-app",
         }
 
         bundle_name = bundle_map.get(uri)
