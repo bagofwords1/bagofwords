@@ -10,7 +10,8 @@ functions that only raise, pass or return a constant.
     python tools/agent/find_duplicate_functions.py backend/tests --min-nodes 40
     python tools/agent/find_duplicate_functions.py --json > groups.json
 
-Exit code is always 0: this is a survey, not a gate.
+Exit code is 0 whatever it finds: this is a survey, not a gate. A path that
+is not a directory is a usage error (exit code 2).
 """
 from __future__ import annotations
 
@@ -47,6 +48,8 @@ def scan(root: pathlib.Path, min_nodes: int) -> list[list[dict]]:
     for path in sorted(root.rglob("*.py")):
         if any(part in {"__pycache__", "node_modules", ".venv", "versions"} for part in path.parts):
             continue
+        if "_pb2" in path.name:  # generated protobuf / gRPC stubs
+            continue
         try:
             tree = ast.parse(path.read_text(encoding="utf-8"))
         except (SyntaxError, UnicodeDecodeError):
@@ -74,6 +77,8 @@ def main() -> int:
     args = parser.parse_args()
 
     root = (REPO / args.path).resolve()
+    if not root.is_dir():
+        parser.error(f"not a directory: {args.path} (paths are relative to the repo root)")
     groups = scan(root, args.min_nodes)
     if args.json:
         json.dump(groups, sys.stdout, indent=2)
