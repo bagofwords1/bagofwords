@@ -1,6 +1,22 @@
 # Release Notes
 
+## Version 0.0.656 (December 16, 2026)
+- Added `llm` functions in generated code that classify, filter, score, extract or rewrite a whole column (#1950) — AI settings, "LLM functions in code" (off by default)
+- Added `llm.decide` for asking several questions about every row in one request, with saved answers, resume after a stop, and live progress (#2137) — AI settings, "Default decision model" and "Keep LLM answers (days)" (default 90)
+- Added background tool runs: a slow step can keep running while the conversation goes on, with Run in background and Stop (#2138) — lab setting "Background tool runs" (off by default)
+- Added running a full agent turn over MCP, with progress, tasks, cancel and a run viewer (#2196) — `run_completion`
+- Added the running Bag of Words version and its release notes over MCP (#2148) — `get_server_info`
+- Added hiding the shared username and password on per-user Exchange Server connections (#2192)
+- Fixed Snowflake semantic view comments, synonyms and verified queries not reaching the agent (#2193)
+- Fixed Publish failing with "Something went wrong" on dashboards over a personal OAuth connection whose token refresh is refused (#2149)
+- Fixed Publish failing when a dashboard's thumbnail could not be copied; other publish failures now name the step they stopped at (#2149)
+- Fixed per-user Jira Data Center and Teamcenter connections having no tables after a member saved their own token, until Re-index (#2195)
+- Fixed documents the agent read not opening on mobile; they now open full screen (#2191)
+- Fixed MCP artifact edits from an older version dropping later edits (#2196)
+- Fixed the MCP artifact viewer showing "Artifact runtime could not load" in external MCP clients (#2196)
+
 ## Version 0.0.655 (December 16, 2026)
+- Added API, OAuth and MCP access for app users, while the browser still shows them only their apps (#2189) — role permission "Use BOW through the API" (on by default for app users)
 - Added inbox and email alerts to connection admins when a shared connection's indexing fails, and when it recovers (#2187)
 - Fixed Push to Git failing on an instruction left with no agent or folder (#2177) — such instructions are now listed as "No agent or folder" in All instructions for managers to re-attach or delete
 
