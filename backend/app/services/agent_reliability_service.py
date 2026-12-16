@@ -32,7 +32,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set, TYPE_CHECKING
 
 from sqlalchemy import select, or_, cast, String as SAString
 
@@ -66,8 +66,6 @@ from app.schemas.agent_automation_schema import (
     MODE_AUTO_APPROVE,
     MODE_EVAL_AUTO,
 )
-
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:  # names used only in annotations
     from sqlalchemy.ext.asyncio import AsyncSession

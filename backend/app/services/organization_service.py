@@ -21,7 +21,7 @@ from app.services.organization_settings_service import OrganizationSettingsServi
 from app.schemas.user_schema import UserSchema
 from uuid import UUID
 from app.models.user import User
-from typing import List
+from typing import List, TYPE_CHECKING
 from sqlalchemy.orm import selectinload
 from fastapi import HTTPException
 from app.errors import AppError
@@ -40,8 +40,6 @@ from app.core.user_lifecycle import (
     reactivate_user_for_membership,
     revoke_member_org_access,
 )
-
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:  # names used only in annotations
     from app.schemas.organization_schema import RoleSummarySchema

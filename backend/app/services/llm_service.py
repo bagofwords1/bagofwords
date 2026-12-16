@@ -16,15 +16,13 @@ from app.utils.llm_provider_types import LITELLM_PROVIDER_TYPE, is_openai_compat
 from app.ai.llm.header_injection import validate_header_config
 from app.dependencies import async_session_maker
 from datetime import datetime
-from typing import Optional
+from typing import Optional, TYPE_CHECKING
 import json
 from app.core.telemetry import telemetry
 from app.core.url_safety import UnsafeURLError, check_admin_url
 from app.ee.audit.service import audit_service
 from app.errors import AppError, ErrorCode
 from app.settings.logging_config import get_logger
-
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:  # names used only in annotations
     from app.schemas.llm_schema import ModelReasoningUpdate

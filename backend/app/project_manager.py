@@ -4,8 +4,7 @@ import datetime
 import json
 import uuid
 from app.schemas.completion_schema import PromptSchema
-from app.services.instruction_service import InstructionService  # noqa: F401 - kept: importing it registers SQLAlchemy models this module is used with
-from app.schemas.instruction_schema import InstructionCreate, InstructionSchema  # noqa: F401 - kept: importing it registers SQLAlchemy models this module is used with
+from app.services.instruction_service import InstructionService  # noqa: F401 - kept: without it this module, imported on its own, no longer loads models (completion_feedback, connection_tool, llm_provider, rate_limit_event)
 from app.models.instruction import Instruction
 from app.models.widget import Widget
 from app.models.step import Step
@@ -165,7 +164,7 @@ class ProjectManager:
         in one batched upsert. ``success`` defaults to the step's status.
         Best-effort: never raises. Returns the number of column rows written.
         """
-        from app.services.column_usage_service import ColumnUsageService, TableColumnUsage  # noqa: F401 - kept: importing it registers SQLAlchemy models this module is used with
+        from app.services.column_usage_service import ColumnUsageService
 
         try:
             ok = (step.status == "success") if success is None else bool(success)

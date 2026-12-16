@@ -21,7 +21,7 @@ from app.schemas.organization_settings_schema import (
     DefaultMemberRoleSchema,
 )
 from datetime import datetime
-from typing import List, Optional
+from typing import List, Optional, TYPE_CHECKING
 import logging
 import os
 import hashlib
@@ -31,8 +31,6 @@ from app.ee.audit.service import audit_service
 from app.core.telemetry import telemetry
 from app.data_sources.fast import limits as fast_limits
 from app.ai.data_preview import PREVIEW_CELL_CHARS_MAX, PREVIEW_CELL_CHARS_MIN, PREVIEW_CELL_CHARS_SETTING
-
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:  # names used only in annotations
     from app.schemas.organization_settings_schema import EntraProfileSyncConfig, GoogleProfileSyncConfig
