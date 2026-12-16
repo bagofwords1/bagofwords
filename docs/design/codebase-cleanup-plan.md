@@ -1,7 +1,7 @@
 # BoW codebase cleanup and simplification plan
 
 **Status:** ACTIVE, approved 2026-12-15 · **Baseline:** `main` @ `b78279894`, measured 2026-12-15
-**Progress:** 36 / 82 steps done · **Open decisions:** D1, D5, D9, and a yes/no on P5.9 (see "Decisions needed")
+**Progress:** 36 / 82 steps done · **Open PRs:** 42 (see "Open PRs and merge order") · **Open decisions:** D1, D5, D9, and a yes/no on P5.9 (see "Decisions needed")
 
 > This file is the single tracker for the cleanup: every step updates its own row in the
 > same PR that does the work.
@@ -284,6 +284,64 @@ behaviour or UI change.
 P0 → P1 and P5 in parallel (mechanical, independent) → P2 and P7 → P3, P4, P6 → gated steps
 as decisions land → Phase 8 by separate design.
 
+## Open PRs and merge order
+
+All 42 cleanup PRs are open as of 2026-12-16. Every branch was merged into one tree locally, with no conflict, after the review fixes; the ruff gate passes on that tree and it has the same mappers and tables as `main`.
+
+**Order that matters:**
+
+1. **#2163 first** (this file), so later steps can update their own rows.
+2. **#2173 and #2183 before #2184.** #2184 contains both; merging it alone also works and leaves the other two with nothing to add.
+3. **#2186 last**, after #2142, #2150–#2157, #2165, #2167–#2170, #2173, #2184 and #2185. Until then its gate reports findings on `main`. Its workflow file has to be added by a maintainer.
+4. **Everything else in any order.** Where two PRs touch the same file they change different lines, or the same line identically.
+
+**After merging:** #2160 + #2182 leave three `publishStatus*` helpers unused; #2141, #2142, #2182 and #2184 have suggested CHANGELOG lines in their descriptions.
+
+| PR | Step | Title | Note |
+|---|---|---|---|
+| #2141 | P0.4 | fix(docs): render images embedded in shared and exported documents | User-facing fix; CHANGELOG line suggested in the PR |
+| #2142 | P0.3 | fix(backend): six undefined names that turned handled errors into server errors | User-facing fix; CHANGELOG lines suggested in the PR. Needed by #2186 |
+| #2143 | P7.1 | ci: remove the duplicate ds-integrations workflow |  |
+| #2144 | P7.2 | chore: remove the stale root bow-config.dev.yaml |  |
+| #2145 | P7.6 | docs: bring agent guides in line with the repo |  |
+| #2146 | P2.1 | refactor(backend): delete three empty modules and an unused shim |  |
+| #2147 | P2.2 | chore(backend): delete two one-off scripts from the backend root |  |
+| #2150 | P1.1 | refactor(backend): remove unused imports in app/core, app/ee, app/data_sources | Needed by #2186 |
+| #2151 | P1.2 | refactor(backend): remove unused imports in app/schemas | Needed by #2186 |
+| #2152 | P1.3 | refactor(backend): remove unused imports in app/models | Needed by #2186 |
+| #2153 | P1.4 | refactor(backend): remove unused imports in app/routes | Needed by #2186 |
+| #2154 | P1.5 | refactor(backend): remove unused imports in app/ai | Needed by #2186 |
+| #2155 | P1.6 | refactor(backend): make package re-exports explicit with __all__ | Needed by #2186 |
+| #2156 | P1.7 | refactor(backend): remove unused imports in app/services (A-L) | Needed by #2186 |
+| #2157 | P1.8 | refactor(backend): remove unused imports in app/services (M-Z) | Needed by #2186 |
+| #2158 | P5.1 | refactor(frontend): remove 30 unused imports |  |
+| #2159 | P5.3 | refactor(frontend): delete nine components nothing renders |  |
+| #2160 | P5.4 | refactor(frontend): delete nine exports nothing uses | After this and #2182: remove three `publishStatus*` helpers that become unused |
+| #2161 | P5.7 | chore(frontend): delete four unused empty-state images |  |
+| #2162 | P5.8 | refactor(frontend): remove leftover console.log debug output |  |
+| #2163 | P0.1 | docs(design): codebase cleanup plan, baselines and tracker | **Merge first.** The tracker itself |
+| #2164 | P3.1 | chore(tools): add a scan for functions with identical bodies |  |
+| #2165 | P3.3 | refactor(backend): one env_int/env_float helper for six modules | Needed by #2186 |
+| #2166 | P5.2 | refactor(frontend): remove two unused imports in hot files |  |
+| #2167 | P1.9 | refactor(backend): remove unused imports in agent_v2.py | Single hot file. Needed by #2186 |
+| #2168 | P1.9 | refactor(backend): remove unused imports in data_source_service.py | Single hot file. Needed by #2186 |
+| #2169 | P1.9 | refactor(backend): remove unused imports in connection_service.py | Single hot file. Needed by #2186 |
+| #2170 | P1.9 | refactor(backend): remove unused imports in report_service.py | Single hot file. Needed by #2186 |
+| #2171 | P1.11 | test(backend): remove unused imports in tests/unit |  |
+| #2172 | P1.11 | test(backend): remove unused imports in tests/e2e and the shared test helpers |  |
+| #2173 | P2.3 | refactor(backend): delete the unused Planner v1 | Contained in #2184 |
+| #2174 | P2.4 | refactor(backend): delete two data source clients no type resolves to |  |
+| #2175 | P2.9 | fix(tools): log a tool module that fails to import instead of skipping it silently |  |
+| #2178 | P7.5 | docs(skills): one sandbox-feedback-loop skill, under .agents/skills |  |
+| #2179 | follow-up to P7.5 | docs: move the issue and PR templates to .agents/templates | After this merges, drop the "until #2179 merges" note in the per-step procedure |
+| #2180 | P7.7 | chore(backend): delete nine one-off scripts nothing references |  |
+| #2181 | P7.8 | chore(tools): delete seven one-off agent scripts nothing references |  |
+| #2182 | P5.12 | refactor(frontend): remove the legacy /old_agents pages | See #2160 |
+| #2183 | P2.11 | refactor(planner): move the prompt pieces both builders share into prompt_parts | Contained in #2184 |
+| #2184 | P2.12 | refactor(planner): remove planner v2, its prompt builder and the BOW_PLANNER switch | Contains #2173 and #2183: merge those two first, or merge this one and they become no-ops |
+| #2185 | P1 | refactor(backend): clear the remaining unused imports and annotation-only undefined names | Needed by #2186 |
+| #2186 (draft) | P1.12 | ci: add the ruff gate config for backend/app | **Merge last**, and add the workflow from its description (the token could not push it) |
+
 ## Progress log
 
 | Date | Step | PR | Result |
@@ -368,7 +426,7 @@ A step's run is compared against this list; the two timing tests may flip either
 `main` and carry code only; this tracker is updated on `claude/cleanup-P0.1-plan`. Once that
 branch merges, the per-step procedure applies as written.
 
-**Merge order.** All 33 step branches were merged together locally with no conflict, so they can land in any order.
+**Merge order.** See "Open PRs and merge order" above.
 
 **Verification in batches.** The backend unit suite takes 25–30 min in a DevBox. Steps that
 touch disjoint files were merged into a local throwaway branch and verified together once;
