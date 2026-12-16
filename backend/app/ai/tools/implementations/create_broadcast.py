@@ -19,7 +19,7 @@ Gates: org ``enable_broadcasts``; ``create_broadcasts`` to create,
 from __future__ import annotations
 
 import logging
-from typing import Any, AsyncIterator, Dict, List, Optional, Type
+from typing import Any, AsyncIterator, Dict, List, Type
 
 from pydantic import BaseModel
 

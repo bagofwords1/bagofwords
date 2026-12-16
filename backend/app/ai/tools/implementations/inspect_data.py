@@ -1,10 +1,9 @@
-import json
 from contextlib import nullcontext
 import time
-from typing import AsyncIterator, Dict, Any, Type, List, Optional
+from typing import AsyncIterator, Dict, Any, Type, List
 from pydantic import BaseModel
 
-from app.ee.audit.tool_audit import log_tool_audit, _truncate_queries
+from app.ee.audit.tool_audit import log_tool_audit
 from app.ai.tools.base import Tool
 from app.ai.tools.metadata import ToolMetadata
 from app.ai.tools.schemas.inspect_data import InspectDataInput, InspectDataOutput

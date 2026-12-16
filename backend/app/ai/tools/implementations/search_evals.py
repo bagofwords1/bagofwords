@@ -25,8 +25,7 @@ from app.ai.tools.schemas.search_evals import (
 )
 from app.core.permission_resolver import resolve_permissions
 from app.core.eval_scope import (
-    eval_agent_scope, holds_any_eval_authority, can_view_case, can_edit_case,
-    is_relevant_to_session,
+    eval_agent_scope, holds_any_eval_authority, can_view_case, is_relevant_to_session,
 )
 from app.models.eval import TestCase, TestSuite
 

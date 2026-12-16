@@ -16,9 +16,8 @@ import json
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 import contextlib
-from contextlib import redirect_stdout
 from dataclasses import dataclass
-from typing import Dict, Any, Tuple, List, Optional, Callable, Coroutine, FrozenSet
+from typing import Dict, Any, Tuple, List, Optional, Callable, FrozenSet
 
 from app.ai.http.safe_client import SafeHttpClient
 from app.ai.data_visibility import allow_llm_see_data, cut_before_value, names_only_structure, redact_error_text

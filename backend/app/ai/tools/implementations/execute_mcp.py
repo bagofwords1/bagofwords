@@ -1,6 +1,5 @@
 import json
 import logging
-import time
 from typing import AsyncIterator, Dict, Any, Optional, Type
 from pydantic import BaseModel
 
@@ -1233,7 +1232,6 @@ Do not use when:
             TOOL_POLICY_ALLOW,
             TOOL_POLICY_ASK,
             TOOL_POLICY_DENY,
-            TOOL_POLICY_AUTO,
         )
         from app.ai.tools.schemas import ToolConfirmationEvent
 

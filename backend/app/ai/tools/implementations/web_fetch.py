@@ -4,7 +4,7 @@ import re
 from typing import Any, AsyncIterator, Dict, List, Optional, Tuple, Type
 from urllib.parse import urlparse, urljoin
 
-from curl_cffi import requests as cf_requests
+from curl_cffi import requests as cf_requests  # noqa: F401 - tests patch the shared curl_cffi module through this name
 from curl_cffi.requests.exceptions import RequestException, Timeout
 from pydantic import BaseModel
 from selectolax.parser import HTMLParser
