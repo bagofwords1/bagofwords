@@ -1,7 +1,7 @@
 """llm_answer_cache: persistent answers of `llm.*` in generated code
 
 Revision ID: llmanswercache01
-Revises: ratelimit01
+Revises: appuserapi01
 Create Date: 2026-12-14
 
 A new, empty table (answers saved as they arrive, read by refreshes on any
@@ -18,7 +18,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "llmanswercache01"
-down_revision: str | None = "ratelimit01"
+down_revision: str | None = "appuserapi01"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
