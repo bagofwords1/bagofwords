@@ -27,16 +27,24 @@ skip sections 1 and 2 entirely; if it is unset or `0`, skip section 0.
   `bow-stack logs backend` (`$BOW_WORKSPACE/run/backend.log`).
 - Branches: `bow-stack switch <ref>`, not `git checkout`. A fresh database:
   `bow-stack reset-db`, never deleting db files.
+- `pytest --db=postgres` and `--db=external` would run against the app
+  database here (`TEST_DATABASE_URL` is pre-set to it): see
+  `backend/tests/AGENTS.md` before using either. The default `--db=sqlite` is safe.
 - Full mapping of setup steps to DevBox equivalents: root `AGENTS.md`, "DevBox".
 - Sections 3–6 (driving the UI, agents, verification, iterating) still apply.
 
 ## 1. Boot the sandbox
 
+The app targets **Python 3.13** (3.12+ works; a sandbox's default `python` may
+be 3.11). `tools/agent/boot_stack.sh` followed by
+`cd backend && uv run python ../tools/agent/seed_org.py` does this section and
+the next in one go; the manual steps are below.
+
 Backend (FastAPI, port 8000) — sqlite needs `BOW_DATABASE_URL`:
 
 ```bash
 cd backend
-uv sync --extra dev
+uv sync --frozen --extra dev   # --frozen: never rewrite uv.lock
 mkdir -p db
 BOW_DATABASE_URL='sqlite:///db/app.db' uv run alembic upgrade head
 BOW_DATABASE_URL='sqlite:///db/app.db' uv run python main.py   # run in background, log to a file
@@ -168,6 +176,12 @@ a report in `docs/feedback-loops/<topic>.md` (never a new
 2. **Isolate the root cause** and cite it as `file.py:line` references.
 3. **Fix**, re-run the same loop, and show the observed output flipping.
 4. **Write the report** from this template:
+
+The reproduction is usually a test. Tests run on SQLite by default, and the
+autouse `run_migrations` fixture gives each one a migrated database
+(`backend/tests/conftest.py`); `--db=postgres` is the testcontainers leg and
+`--db=external` is for when Docker is unavailable (but see the DevBox note in
+section 0).
 
 ```markdown
 # Feedback Loop — <symptom, quoted from the report>
